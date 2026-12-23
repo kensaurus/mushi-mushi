@@ -242,6 +242,51 @@ describe('a page loaded twice on each side', () => {
   })
 })
 
+// 2026-12-24: pages of a phone app were opened in the web app of the same repository, and each showed its not-found page.
+describe('an address the web app does not have', () => {
+  const load: PageSignals = { overflowX: false, consoleErrors: 0, errorTexts: [], axeSerious: 0, axeRules: [], controls: ['Home'] }
+  const seen = (first: boolean, second: boolean | { missing: 'failed' | 'time' }): PairSide =>
+    side([8, 8], { shotHash: 'a', signals: load, broken: first, notFound: first, second: typeof second === 'boolean' ? { signals: load, broken: second, notFound: second } : second })
+  const there = seen(false, false)
+  const nowhere = seen(true, true)
+
+  it('on both sides could not be compared: not worse, not fine, and not blamed on missing secrets', () => {
+    const r = pairVerdict([page('/bills', nowhere, nowhere), page('/budgets', nowhere, nowhere), page('/', there, there)])
+    expect(r).toMatchObject({ verdict: 'needs_you', compared: 1, worst: null, line: 'Screens: 2 of 3 pages could not be compared' })
+    expect(r.notChecked).toEqual([{ path: '/bills', why: 'not_found' }, { path: '/budgets', why: 'not_found' }])
+    expect(r.detail).toBe("1 of 3 compared, none worse. Could not be compared: /bills, /budgets don't exist in the web app. A page Mushi Mushi could not compare is never a pass.")
+  })
+  it('is the same with one load a side, or with a second load that did not fit', () => {
+    const once = side([8], { shotHash: 'a', signals: load, broken: true, notFound: true })
+    expect(pairVerdict([page('/bills', once, once)]).notChecked).toEqual([{ path: '/bills', why: 'not_found' }])
+    expect(pairVerdict([page('/bills', seen(true, { missing: 'time' }), nowhere)]).notChecked).toEqual([{ path: '/bills', why: 'not_found' }])
+  })
+  it('only with the change is a loss, and says so', () => {
+    const r = pairVerdict([page('/pricing', there, nowhere)])
+    expect(r.verdict).toBe('hold')
+    expect(r.line).toBe('Screens: /pricing now shows the not-found page (held)')
+    expect(r.detail).toContain('/pricing opened before this change and shows the not-found page with it.')
+    expect(r.worse).toEqual([{ path: '/pricing', why: 'It opened before the change and shows the not-found page with it' }])
+    const two = pairVerdict([page('/pricing', there, nowhere), page('/faq', there, nowhere)])
+    expect(two.detail).toContain('Also worse: /faq (now shows the not-found page).')
+  })
+  it('in one load of two is nobody\'s fault yet', () => {
+    expect(pairVerdict([page('/pricing', there, seen(true, false))]).notChecked).toEqual([{ path: '/pricing', why: 'loads_differ' }])
+    expect(pairVerdict([page('/pricing', there, seen(true, { missing: 'time' }))]).notChecked).toEqual([{ path: '/pricing', why: 'time_up' }])
+    expect(pairVerdict([page('/pricing', seen(false, true), nowhere)]).notChecked).toEqual([{ path: '/pricing', why: 'loads_differ' }])
+  })
+  it('only before the change is a new page', () => {
+    const r = pairVerdict([page('/new', nowhere, there)])
+    expect(r.notChecked).toEqual([{ path: '/new', why: 'new_page' }])
+    expect(r.detail).toContain('1 not checked: 1 is new with this change.')
+  })
+  it('advises another look only when another page needs one', () => {
+    const r = pairVerdict([page('/bills', nowhere, nowhere), page('/a', there, seen(true, false))])
+    expect(r.detail).toContain("/bills doesn't exist in the web app")
+    expect(r.detail).toContain('Run it again, or look at the two pictures.')
+  })
+})
+
 describe('a main version that had not finished loading', () => {
   const base = side([5], { shotHash: 'a', unfinished: true })
   it('is not checked: never worse, never a pass', () => {

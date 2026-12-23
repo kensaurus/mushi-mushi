@@ -33,9 +33,10 @@ export interface PageSignals {
 /**
  * Why a page with a difference could not be compared: it still changed when the
  * capture stopped waiting, its loads disagree, its second load failed, the time
- * was used up before it, or it had more errors but the capture kept no words.
+ * was used up before it, it had more errors but the capture kept no words, or
+ * the app has no page at that address on either side.
  */
-export type Uncomparable = 'still_loading' | 'loads_differ' | 'second_failed' | 'time_up' | 'errors_unnamed'
+export type Uncomparable = 'still_loading' | 'loads_differ' | 'second_failed' | 'time_up' | 'errors_unnamed' | 'not_found'
 
 export interface LoadsFindings {
   /** Agreed by every load of both sides, in plain words. */

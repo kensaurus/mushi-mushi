@@ -62,6 +62,8 @@ export interface PairSide {
   shotHash: string | null
   /** The page did not load: an error page, a blank page or a failed navigation. */
   broken: boolean
+  /** The app has no page at this address: it showed its not-found page (`broken` too). */
+  notFound?: boolean
   /** The page sits behind a sign-in the capture did not have. */
   signInNeeded: boolean
   /** The picture was taken while the page still loaded: it shows the app's menu and nothing of the page itself. */
@@ -71,7 +73,7 @@ export interface PairSide {
   /** One of its loads still changed when the capture stopped waiting. */
   neverSettled?: boolean
   /** The page's second load, or why there is none; absent when the capture loads a page once (older CLI). */
-  second?: { signals: PageSignals | null; broken: boolean } | { missing: 'failed' | 'time' }
+  second?: { signals: PageSignals | null; broken: boolean; notFound?: boolean } | { missing: 'failed' | 'time' }
 }
 
 export interface PairPage {
@@ -86,7 +88,7 @@ export interface PairPage {
   pairwise?: PairwiseRecord | null
 }
 
-export type NotCheckedWhy = 'no_base' | 'no_head' | 'unscored' | 'broken' | 'loading' | 'sign_in' | 'confirming' | 'noisy' | 'comparing' | 'side_by_side_failed' | 'side_by_side_disagrees' | 'side_by_side_timed_out' | Uncomparable
+export type NotCheckedWhy = 'no_base' | 'no_head' | 'new_page' | 'unscored' | 'broken' | 'loading' | 'sign_in' | 'confirming' | 'noisy' | 'comparing' | 'side_by_side_failed' | 'side_by_side_disagrees' | 'side_by_side_timed_out' | Uncomparable
 
 export interface PairResult {
   verdict: 'ship' | 'hold' | 'needs_you'
@@ -95,7 +97,7 @@ export interface PairResult {
   /** Compared pages whose picture changed. */
   changed: number
   /** The largest confirmed drop, or the page that stopped loading. */
-  worst: { path: string; before: number | null; after: number | null; drop: number | null; stoppedLoading: boolean; belowFloor?: boolean; signals?: string[] } | null
+  worst: { path: string; before: number | null; after: number | null; drop: number | null; stoppedLoading: boolean; notFound?: boolean; belowFloor?: boolean; signals?: string[] } | null
   /** Every page that got worse and why, the lead one first (30 at most). Absent when none did. */
   worse?: Array<{ path: string; why: string }>
   notChecked: Array<{ path: string; why: NotCheckedWhy; spread?: number }>
@@ -142,6 +144,7 @@ export function fmtScore(n: number): string {
 const WHY_WORDS: Record<NotCheckedWhy, (one: boolean) => string> = {
   no_base: () => 'no base capture',
   no_head: () => 'no capture of the fix',
+  new_page: (one) => (one ? 'is new with this change' : 'are new with this change'),
   unscored: () => 'not scored yet',
   broken: () => 'did not load without secrets',
   loading: () => 'had not finished loading on the main version',
@@ -157,10 +160,11 @@ const WHY_WORDS: Record<NotCheckedWhy, (one: boolean) => string> = {
   second_failed: () => 'failed on the second load',
   time_up: (one) => (one ? 'had no time left for its second load' : 'had no time left for their second load'),
   errors_unnamed: () => 'had more console errors, but the capture kept no words for them',
+  not_found: (one) => (one ? "doesn't exist in the web app" : "don't exist in the web app"),
 }
 
 /** The pages whose difference is nobody's fault yet: neither worse nor fine (screen-loads.ts). */
-const UNCOMPARABLE: ReadonlySet<NotCheckedWhy> = new Set<NotCheckedWhy>(['still_loading', 'loads_differ', 'second_failed', 'time_up', 'errors_unnamed'])
+const UNCOMPARABLE: ReadonlySet<NotCheckedWhy> = new Set<NotCheckedWhy>(['still_loading', 'loads_differ', 'second_failed', 'time_up', 'errors_unnamed', 'not_found'])
 
 /** How many of these pages the sentence names for each reason; the rest are counted. */
 const MAX_NAMED_UNCOMPARABLE = 4
@@ -177,6 +181,8 @@ function uncomparableText(items: ReadonlyArray<{ path: string; why: NotCheckedWh
     const more = paths.length - MAX_NAMED_UNCOMPARABLE
     return `${paths.slice(0, MAX_NAMED_UNCOMPARABLE).join(', ')}${more > 0 ? ` and ${more} more` : ''} ${WHY_WORDS[why](paths.length === 1)}`
   })
+  // Another run finds no page there either.
+  if (items.every((i) => i.why === 'not_found')) return `Could not be compared: ${parts.join('; ')}.`
   return `Could not be compared: ${parts.join('; ')}. ${twice ? 'Pages are loaded twice on each side.' : 'Each page was loaded once on each side.'} Run it again, or look at the two pictures.`
 }
 
@@ -205,7 +211,7 @@ export function pairVerdict(
   const needsConfirm: string[] = []
   const needsPairwise: string[] = []
   const drops: Array<{ path: string; before: number; after: number; drop: number; belowFloor: boolean }> = []
-  const stopped: string[] = []
+  const stopped: Array<{ path: string; notFound: boolean }> = []
   const flagged: Array<{ path: string; signals: string[] }> = []
   const renamed: Array<{ path: string; from: string; to: string[] }> = []
   let compared = 0
@@ -219,13 +225,16 @@ export function pairVerdict(
     const missed: Uncomparable | null = missing.includes('failed') ? 'second_failed' : missing.includes('time') ? 'time_up' : null
     const brokenLoads = (side: PairSide) => [side.broken, ...(side.second && 'broken' in side.second ? [side.second.broken] : [])]
     const before = brokenLoads(p.base)
+    const nowhere = (side: PairSide) => !!side.notFound && !(side.second && 'broken' in side.second && !side.second.notFound)
+    if (nowhere(p.base) && nowhere(p.head)) { notChecked.push({ path: p.path, why: 'not_found' }); continue }
+    if (nowhere(p.base) && !missed && !brokenLoads(p.head).some(Boolean)) { notChecked.push({ path: p.path, why: 'new_page' }); continue }
     // The base itself did not load (most often: the sandbox has no secrets): nothing to compare against.
     if (before.every(Boolean)) { notChecked.push({ path: p.path, why: 'broken' }); continue }
     if (missed) { notChecked.push({ path: p.path, why: missed }); continue }
     const after = brokenLoads(p.head)
     if (before.some(Boolean) || (after.some(Boolean) && !after.every(Boolean))) { notChecked.push({ path: p.path, why: 'loads_differ' }); continue }
     // It loaded before the fix and in no load after: worse, whatever the scores say.
-    if (after.every(Boolean)) { stopped.push(p.path); compared++; changed++; continue }
+    if (after.every(Boolean)) { stopped.push({ path: p.path, notFound: nowhere(p.head) }); compared++; changed++; continue }
     // The base picture shows only the menu, so everything the head shows would read as "new" or "gone"
     // (glot.it /literacy, 2026-12-22: "8 buttons gone" was the menu a loaded lesson hides). Never a pass either.
     if (p.base.unfinished) { notChecked.push({ path: p.path, why: 'loading' }); continue }
@@ -303,23 +312,23 @@ export function pairVerdict(
 
   if (stopped.length > 0 || flagged.length > 0 || drops.length > 0) {
     const worst = stopped.length > 0
-      ? { path: stopped[0]!, before: null, after: null, drop: null, stoppedLoading: true }
+      ? { path: stopped[0]!.path, before: null, after: null, drop: null, stoppedLoading: true, ...(stopped[0]!.notFound ? { notFound: true } : {}) }
       : flagged.length > 0
         ? { path: flagged[0]!.path, before: null, after: null, drop: null, stoppedLoading: false, signals: flagged[0]!.signals }
         : { path: drops[0]!.path, before: drops[0]!.before, after: drops[0]!.after, drop: drops[0]!.drop, stoppedLoading: false, belowFloor: drops[0]!.belowFloor }
     const line = worst.stoppedLoading
-      ? `Screens: ${worst.path} no longer loads (held)`
+      ? `Screens: ${worst.path} ${worst.notFound ? 'now shows the not-found page' : 'no longer loads'} (held)`
       : worst.signals
         ? `Screens: ${worst.path} got worse: ${worst.signals[0]} (held)`
         : `Screens: ${fmtScore(worst.before!)} → ${fmtScore(worst.after!)} on ${worst.path}${worst.belowFloor ? `, below the floor of ${floor}` : ''} (held)`
     // Every page that got worse, in the order `worst` was picked from; the first one is the lead.
     const alsoNamed = [
-      ...stopped.map((path) => `${path} (no longer loads)`),
+      ...stopped.map((s) => `${s.path} (${s.notFound ? 'now shows the not-found page' : 'no longer loads'})`),
       ...flagged.map((f) => `${f.path} (${f.signals.join('; ')})`),
       ...drops.map((d) => `${d.path} (${fmtScore(d.before)} → ${fmtScore(d.after)})`),
     ].slice(1)
     const worse = [
-      ...stopped.map((path) => ({ path, why: 'It loaded before the change and does not load with it' })),
+      ...stopped.map((s) => ({ path: s.path, why: s.notFound ? 'It opened before the change and shows the not-found page with it' : 'It loaded before the change and does not load with it' })),
       ...flagged.map((f) => ({ path: f.path, why: f.signals.join('; ').slice(0, 300) })),
       ...drops.map((d) => ({
         path: d.path,
@@ -331,7 +340,7 @@ export function pairVerdict(
       ? ''
       : `Also worse: ${alsoNamed.slice(0, MAX_NAMED_WORSE).join(', ')}${unnamed > 0 ? `, and ${unnamed} more` : ''}.`
     const lead = worst.stoppedLoading
-      ? `${worst.path} loaded before this change and does not load with it.`
+      ? worst.notFound ? `${worst.path} opened before this change and shows the not-found page with it.` : `${worst.path} loaded before this change and does not load with it.`
       : worst.signals
         ? `On ${worst.path}, measured without the judge: ${worst.signals.join('; ')}.`
         : worst.belowFloor

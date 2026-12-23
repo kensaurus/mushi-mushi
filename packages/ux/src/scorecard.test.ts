@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { secondLoad } from './second-load.js'
 import { captureFolder, capturePage, COMPARED_WAIT, FACTS_SCRIPT, readCaptures, runScorecard, scorecardRunId, type Scorer } from './scorecard.js'
 import { mergeGrouping, UX_DIMENSIONS, type UxPageFacts, type UxPageScore } from './scorecard-rubric.js'
 
@@ -274,6 +275,28 @@ describe('how long a page must hold still before its picture', () => {
   it('a page that never holds still is pictured at the limit and counts as not settled', async () => {
     const ticking = Array.from({ length: 60 }, (_, i): [number, string] => [i * 1000, `Tick ${i}`])
     expect((await pictured(ticking, COMPARED_WAIT)).settleMs).toBeGreaterThanOrEqual(COMPARED_WAIT.maxMs)
+  })
+})
+
+describe('capturePage keeps a status that says the page did not open', () => {
+  const status = async (code: number | null) => {
+    const page = {
+      on: () => {},
+      setViewportSize: async () => {},
+      goto: async () => (code === null ? null : { status: () => code }),
+      waitForTimeout: async () => {},
+      screenshot: async () => Buffer.from([1]),
+      evaluate: async () => ({ title: 'x', breadcrumb: '', headings: [], text: 'x', controls: [], overflowX: false, busy: false, sig: 's' }),
+      url: () => 'https://app.test/x',
+      locator: () => ({ count: async () => 0 }),
+    } as unknown as Parameters<typeof capturePage>[0]
+    const { facts } = await capturePage(page, { baseUrl: 'https://app.test', path: '/x', viewport: { width: 1280, height: 800 }, axe: false, wait: { quietMs: 0, maxMs: 1000 } })
+    return [facts.httpStatus, (secondLoad(facts) as { httpStatus?: number }).httpStatus]
+  }
+  it('on both loads, and nothing for a page that opened', async () => {
+    expect(await status(404)).toEqual([404, 404])
+    expect(await status(200)).toEqual([undefined, undefined])
+    expect(await status(null)).toEqual([undefined, undefined])
   })
 })
 

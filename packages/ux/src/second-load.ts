@@ -14,7 +14,7 @@ import type { UxPageFacts } from './scorecard-rubric.js'
 
 /** What the second load said, or why there is none: 'failed' = it did not open, 'time' = the capture's time was used up. */
 export type SecondLoad =
-  | (Pick<UxPageFacts, 'title' | 'headings' | 'text' | 'controls' | 'settleMs' | 'axe' | 'overflowX' | 'consoleErrors'> & Partial<Pick<UxPageFacts, 'links' | 'errorTexts'>>)
+  | (Pick<UxPageFacts, 'title' | 'headings' | 'text' | 'controls' | 'settleMs' | 'axe' | 'overflowX' | 'consoleErrors'> & Partial<Pick<UxPageFacts, 'links' | 'errorTexts' | 'httpStatus'>>)
   | { missing: 'failed' | 'time' }
 
 /** Facts of a compared capture: the first load's, the second load, and the commit the app was served from. */
@@ -36,5 +36,6 @@ export function secondLoad(f: UxPageFacts): SecondLoad {
     consoleErrors: f.consoleErrors,
     ...(f.links ? { links: f.links } : {}),
     ...(f.errorTexts ? { errorTexts: f.errorTexts } : {}),
+    ...(f.httpStatus ? { httpStatus: f.httpStatus } : {}),
   }
 }

@@ -26,6 +26,7 @@ function shotOf(side: CheckScreenSide, when: 'Before' | 'After', path: string): 
 /** Why a page was not compared, for a person who sees both pictures and may never have heard how the check compares. */
 function whyLine(why: string): string {
   if (why === 'side_by_side_disagrees') return 'Mushi Mushi could not tell which one is better. Compare them yourself.'
+  if (why === 'not_found') return `This page ${notComparedWords(why)}, so there was nothing to compare.`
   if (couldNotCompare(why)) return `This page ${notComparedWords(why)}, so Mushi Mushi cannot say whether the change made it worse. Look at the two pictures, or press Check again.`
   return `This page ${notComparedWords(why)}.`
 }

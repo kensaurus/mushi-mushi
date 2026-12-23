@@ -88,6 +88,8 @@ export async function shotReadUrls(
 
 const FactsLinks = boundedArray(z.object({ label: z.string().max(120), to: z.string().regex(/^[0-9a-f]{16}$/) }), 200)
 const FactsErrorTexts = boundedArray(z.string().max(200), 20)
+/** What the page's address answered with, from 400 up (mushi-ux scorecard.ts). */
+const FactsHttpStatus = z.number().int().min(400).max(599).optional()
 
 /** The second load of a compared page (mushi-ux second-load.ts): what is compared, or why it is missing. */
 const SecondLoad = z.union([
@@ -103,6 +105,7 @@ const SecondLoad = z.union([
     overflowX: z.boolean(),
     consoleErrors: z.number().int().min(0).max(10_000),
     errorTexts: FactsErrorTexts.optional(),
+    httpStatus: FactsHttpStatus,
   }),
 ])
 
@@ -122,6 +125,7 @@ const Facts = z.object({
   overflowX: z.boolean(),
   consoleErrors: z.number().int().min(0).max(10_000),
   errorTexts: FactsErrorTexts.optional(),
+  httpStatus: FactsHttpStatus,
   cls: z.number().min(0).max(100),
   viewport: z.object({ width: z.number().int().min(200).max(4000), height: z.number().int().min(200).max(4000) }),
   // How the words look (console review 2026-12-18): shares of the visible text elements, measured in the page.

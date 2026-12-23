@@ -16,6 +16,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import type { PageSignals } from './screen-loads.ts'
 import type { PairPage, PairSide } from './screen-pair.ts'
 import { parsePairwiseRecord } from './screen-pairwise.ts'
+import { siteNotFound } from './ux-site-check.ts'
 
 export const BRANCH_CAPTURE_KIND = 'branch_capture'
 export type PairSideName = 'base' | 'head'
@@ -29,6 +30,7 @@ interface HealthFacts {
   links?: ReadonlyArray<{ label: string; to: string }>
   overflowX?: boolean
   consoleErrors?: number
+  httpStatus?: number
   errorTexts?: readonly string[]
   settleMs?: number | null
   axe?: { critical?: number; serious?: number; rules?: readonly string[] } | null
@@ -76,7 +78,7 @@ export function pageLoads(facts: HealthFacts | null | undefined, path: string): 
   const never = (f: HealthFacts | null | undefined) => typeof f?.settleMs === 'number' && f.settleMs >= NEVER_SETTLED_MS
   return {
     ...(never(facts) || never(measured) ? { neverSettled: true } : {}),
-    ...(second && 'missing' in second ? { second: { missing: second.missing } } : measured ? { second: { signals: pageSignals(measured), broken: pageHealth({ ...measured, path }).broken } } : {}),
+    ...(second && 'missing' in second ? { second: { missing: second.missing } } : measured ? { second: { signals: pageSignals(measured), broken: pageHealth({ ...measured, path }).broken || pageNotFound(measured), ...(pageNotFound(measured) ? { notFound: true } : {}) } } : {}),
   }
 }
 
@@ -105,6 +107,11 @@ export function pageHealth(facts: HealthFacts | null | undefined): { broken: boo
   const asksSignIn = passwordField && (SIGN_IN_WORDS.test(lead) || controls.some((c) => SIGN_IN_WORDS.test(c)))
   const isSignInPage = SIGN_IN_PATH.test(facts.path ?? '')
   return { broken, signInNeeded: !broken && asksSignIn && !isSignInPage }
+}
+
+/** Pure: the app has no page at this address: its status says so, or the page's own title or first heading does (a static host answers 200). */
+export function pageNotFound(facts: HealthFacts | null | undefined): boolean {
+  return !!facts && siteNotFound({ statusCode: facts.httpStatus, title: facts.title, headings: facts.headings })
 }
 
 export interface RunRow {
@@ -191,8 +198,9 @@ export async function screenPairOfRun(db: SupabaseClient, projectId: string, run
     // A page this side did not capture is not compared (Not checked), never read as "stopped loading".
     if (!s) return null
     const health = pageHealth(s.facts ? { ...s.facts, path } : null)
+    const notFound = pageNotFound(s.facts)
     const judgments = [s.score, s.score_confirm].filter((v): v is number => typeof v === 'number').map(Number)
-    return { judgments, shotHash: s.capture_hash, broken: health.broken, signInNeeded: health.signInNeeded, ...(unfinished[side].has(path) ? { unfinished: true } : {}), signals: pageSignals(s.facts), ...pageLoads(s.facts, path) }
+    return { judgments, shotHash: s.capture_hash, broken: health.broken || notFound, ...(notFound ? { notFound } : {}), signInNeeded: health.signInNeeded, ...(unfinished[side].has(path) ? { unfinished: true } : {}), signals: pageSignals(s.facts), ...pageLoads(s.facts, path) }
   }
   const spreads = await pageSpreads(db, projectId, paths, run.started_at)
   return paths.map((path) => {

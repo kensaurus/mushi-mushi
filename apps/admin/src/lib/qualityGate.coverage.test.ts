@@ -27,8 +27,9 @@ describe('screensCoverageLine', () => {
   })
 
   it('names the pages whose difference could not be compared, apart from the worse ones', () => {
+    expect(line(['not_found', 'not_found', 'new_page'])).toBe("0 of 3 pages compared · 2 don't exist in the web app · 1 is new with this change · noise ±0.5, held at a drop of 2")
     expect(line(['still_loading', 'loads_differ', 'loads_differ'])).toBe('0 of 3 pages compared · 2 looked different from one load to the next · 1 was still loading after 15 s · noise ±0.5, held at a drop of 2')
-    for (const why of ['still_loading', 'loads_differ', 'second_failed', 'time_up', 'errors_unnamed']) expect(couldNotCompare(why)).toBe(true)
+    for (const why of ['still_loading', 'loads_differ', 'second_failed', 'time_up', 'errors_unnamed', 'not_found']) expect(couldNotCompare(why)).toBe(true)
     for (const why of ['no_base', 'comparing', 'broken', 'something new']) expect(couldNotCompare(why)).toBe(false)
   })
 })

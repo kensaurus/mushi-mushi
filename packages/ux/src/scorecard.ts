@@ -234,7 +234,8 @@ export async function capturePage(
   const consoleErrors = collectPageErrors(page)
   await page.setViewportSize(input.viewport)
   let t0 = Date.now()
-  await gotoPatiently(page, surfaceUrl(input.baseUrl, input.path))
+  const response = await gotoPatiently(page, surfaceUrl(input.baseUrl, input.path))
+  const status = typeof response?.status === 'function' ? response.status() : 0
   if (input.steps?.length) {
     await settle(page)
     await replay(page, input.steps)
@@ -278,6 +279,7 @@ export async function capturePage(
           }
         : null,
       overflowX: probes?.overflowX ?? f.overflowX,
+      ...(status >= 400 ? { httpStatus: status } : {}),
       consoleErrors: consoleErrors.length,
       errorTexts: errorTexts(consoleErrors),
       cls: probes?.cls ?? 0,

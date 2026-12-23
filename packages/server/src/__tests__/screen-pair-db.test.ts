@@ -9,7 +9,7 @@
 import { describe, expect, it } from 'vitest'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 import { UxScorecardFacts } from '../../supabase/functions/_shared/ux-scorecard-io.ts'
-import { pageHealth, pageLoads, screenPairFor, sidePageKey, splitSidePageKey, unfinishedPages } from '../../supabase/functions/_shared/screen-pair-db.ts'
+import { pageHealth, pageLoads, pageNotFound, screenPairFor, sidePageKey, splitSidePageKey, unfinishedPages } from '../../supabase/functions/_shared/screen-pair-db.ts'
 
 const P = 'p1'
 const FIX = 'fix-1'
@@ -42,12 +42,31 @@ describe('pageHealth', () => {
   })
 })
 
+describe('an address the app does not have', () => {
+  it('is known by its status, or by its own words when a static host answers 200', () => {
+    expect(pageNotFound({ ...facts('You wandered off the path'), httpStatus: 404 })).toBe(true)
+    expect(pageNotFound({ ...facts('Lost'), httpStatus: 410 })).toBe(true)
+    expect(pageNotFound({ title: '404 · App', headings: ['This page is not here'], text: 'The link is missing', controls: ['Home'] })).toBe(true)
+    expect(pageNotFound(facts('404: This page could not be found'))).toBe(true)
+  })
+  it('a failure of the server or a page that names 404 further down is not one', () => {
+    expect(pageNotFound({ ...facts('Oops'), httpStatus: 500 })).toBe(false)
+    expect(pageNotFound({ title: 'Status codes', headings: ['Status codes', '404 Not Found'], text: 'What each code means', controls: [] })).toBe(false)
+    expect(pageNotFound(null)).toBe(false)
+  })
+})
+
 describe('pageLoads', () => {
   const stored = (over: Record<string, unknown> = {}) => ({
     key: '/__head__/s', path: '/s', label: 'S', earlyText: '', settleMs: 900, axe: { critical: 0, serious: 0, rules: [] }, overflowX: false, consoleErrors: 0, cls: 0,
     viewport: { width: 1280, height: 800 }, ...facts('Settings'), ...over,
   })
   const second = { ...facts('Settings'), settleMs: 800, axe: null, overflowX: true, consoleErrors: 1, errorTexts: ['The list could not be saved'], links: [{ label: 'New year', to: 'ab12'.repeat(4) }] }
+  it('the status is stored for both loads and reaches the comparison', () => {
+    const kept = UxScorecardFacts.parse(stored({ httpStatus: 404, second: { ...second, httpStatus: 404 } }))
+    expect(kept.httpStatus).toBe(404)
+    expect(pageLoads(kept, '/s').second).toMatchObject({ broken: true, notFound: true })
+  })
   it('the second load and the commit survive the upload, and the second load is measured like the first', () => {
     const kept = UxScorecardFacts.parse(stored({ second, commit: HEAD }))
     expect(kept).toMatchObject({ commit: HEAD, second: { overflowX: true, errorTexts: ['The list could not be saved'] } })
