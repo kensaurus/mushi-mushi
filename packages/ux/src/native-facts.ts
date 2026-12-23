@@ -149,13 +149,15 @@ const clampDim = (n: number) => Math.max(200, Math.min(4000, Math.round(n)))
 
 /**
  * What only the comparison of two captures reads (the errors' words, the links' fingerprints, the second
- * load, the commit). This list names every fact the upload keeps, so until 2026-12-23 it dropped them:
+ * load, the commit, a status that is no page, a wait that ended while it loaded). This list names every fact the upload keeps, so until 2026-12-23 it dropped them:
  * errors were compared by their count, and a renamed link read as gone.
  */
 function comparedFacts(g: Partial<ComparedFacts>): Partial<ComparedFacts> {
   return {
     ...(Array.isArray(g.errorTexts) ? { errorTexts: g.errorTexts.slice(0, 20).map((t) => String(t).slice(0, 200)) } : {}),
     ...(Array.isArray(g.links) ? { links: g.links.slice(0, 200) } : {}),
+    ...(typeof g.httpStatus === 'number' && g.httpStatus >= 400 && g.httpStatus < 600 ? { httpStatus: Math.trunc(g.httpStatus) } : {}),
+    ...(g.stillLoading === true ? { stillLoading: true } : {}),
     ...(g.second && typeof g.second === 'object' ? { second: g.second } : {}),
     ...(typeof g.commit === 'string' && /^[0-9a-f]{40}$/.test(g.commit) ? { commit: g.commit } : {}),
   }

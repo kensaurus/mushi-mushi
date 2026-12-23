@@ -63,6 +63,8 @@ describe('nativeFacts', () => {
       commit: 'a'.repeat(40),
     }
     expect(nativeFacts({ folder: 'x', given: given as never })).toMatchObject({ errorTexts: given.errorTexts, links: given.links, second: given.second, commit: given.commit })
+    expect(nativeFacts({ folder: 'x', given: { ...given, httpStatus: 404, stillLoading: true } as never })).toMatchObject({ httpStatus: 404, stillLoading: true })
+    expect(nativeFacts({ folder: 'x', given: { httpStatus: 200, stillLoading: false } as never })).not.toHaveProperty('httpStatus')
     expect(nativeFacts({ folder: 'x', given: { commit: 'main' } as never })).not.toHaveProperty('commit')
     expect(nativeFacts({ folder: 'x' })).not.toHaveProperty('errorTexts')
   })
