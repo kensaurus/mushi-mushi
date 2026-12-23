@@ -22,7 +22,7 @@ import {
   type CaptureSourceRow,
   type TimelineRunRow,
 } from '../../supabase/functions/_shared/ux-timeline.ts'
-import { reuseScore, runCostFromSurfaces, scoreCacheKey } from '../../supabase/functions/_shared/ux-score-cache.ts'
+import { reuseScore, runCostFromSurfaces, scoreCacheKey, withoutBuildTime } from '../../supabase/functions/_shared/ux-score-cache.ts'
 import { UX_DIMENSIONS, UX_SCORECARD_PROMPT_VERSION, type UxPageFacts, type UxPageScore } from '../../supabase/functions/_shared/ux-scorecard.ts'
 
 const P = '11111111-1111-1111-1111-111111111111'
@@ -281,6 +281,55 @@ describe('scorecard verdict cache (P8)', () => {
     expect(await scoreCacheKey(facts, 'a1b2c3d4e5f60718', 'ux-scorecard-next')).not.toBe(k)
     expect(await scoreCacheKey(facts, undefined)).toBeNull()
     expect(await scoreCacheKey(facts, 'not-a-hash')).toBeNull()
+  })
+
+  describe('the build time beside a version label', () => {
+    const SHOT = 'a1b2c3d4e5f60718'
+    const key = (text: string, more: Partial<UxPageFacts> = {}) => scoreCacheKey({ ...facts, ...more, text }, SHOT)
+    const page = (stamp: string, rest = 'Plan renews on 2026.12.14') => `Outside the page content: Settings dev · ${stamp}\n${rest}`
+
+    it('is not a change: the same page from two builds has one key', async () => {
+      expect(await key(page('vdev (2026.12.14.1104)'))).toBe(await key(page('vdev (2026.12.15.0932)')))
+      expect(await key(page('v1.4.0 (2026.12.14.1104)'))).toBe(await key(page('v1.4.0 (2026.12.15.0932)')))
+      expect(await key('x', { controls: ['About v1.4.0 (2026.12.14.1104)'] })).toBe(await key('x', { controls: ['About v1.4.0 (2026.12.15.0932)'] }))
+    })
+
+    it('a date, a price or a count in the page’s own words is still a change', async () => {
+      const at = page('vdev (2026.12.14.1104)')
+      expect(await key(page('vdev (2026.12.14.1104)', 'Plan renews on 2026.12.15'))).not.toBe(await key(at))
+      // The same shape of number, with no version label in front of it.
+      for (const [a, b] of [
+        ['Backup (2026.12.14.1104)', 'Backup (2026.12.15.0932)'],
+        ['Last visited (2026.12.14.1104)', 'Last visited (2026.12.15.0932)'],
+        ['Total (12.40)', 'Total (13.40)'],
+        ['Version 7 (12 reports)', 'Version 7 (13 reports)'],
+      ] as const) {
+        expect(await key(a), a).not.toBe(await key(b))
+      }
+    })
+
+    it('a changed word beside it, or a new version, is still a change', async () => {
+      const at = await key(page('vdev (2026.12.14.1104)'))
+      expect(await key(page('vdev (2026.12.15.0932) Offline'))).not.toBe(at)
+      expect(await key(page('vdev (2026.12.15.0932)').replace('Settings dev', 'Settings Plus dev'))).not.toBe(at)
+      expect(await key(page('v1.5.0 (2026.12.14.1104)'))).not.toBe(await key(page('v1.4.0 (2026.12.14.1104)')))
+    })
+
+    it('a page without one keeps its words as they are', () => {
+      for (const t of ['Checks: 7 of 7 passed', 'v1.4.0', 'Released 2026.12.14 (v1.4.0)', 'vdev (today)']) expect(withoutBuildTime(t)).toBe(t)
+    })
+
+    it('a finding that quotes the old build time stays, so the reused score is the same', () => {
+      const scores = Object.fromEntries(UX_DIMENSIONS.map((d) => [d, 9])) as UxPageScore['scores']
+      const quote = { dimension: 'copy', severity: 'high', title: 'Build text shows', evidence: '"vdev (2026.12.14.1104)"', fix: 'Hide it' } as unknown as UxPageScore['issues'][number]
+      const cached: UxPageScore = { key: '/settings', page: 'Settings', scores, why: {}, capped: {}, overall: 9, issues: [quote], claims: [], promptVersion: UX_SCORECARD_PROMPT_VERSION }
+      const before = reuseScore(cached, { ...facts, text: page('vdev (2026.12.14.1104)') })!
+      const after = reuseScore(cached, { ...facts, text: page('vdev (2026.12.15.0932)') })!
+      expect(before.issues[0]!.evidenceSeen).toBe(true)
+      expect(after).toEqual(before)
+      // A quote that is really gone is still dropped.
+      expect(reuseScore(cached, { ...facts, text: 'Settings' })!.issues[0]!.evidenceSeen).toBe(false)
+    })
   })
 
   it('re-applies today’s caps to the reused score', () => {

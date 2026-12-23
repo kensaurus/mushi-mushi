@@ -32,6 +32,8 @@ const state = vi.hoisted(() => ({
   /** What the model answers for `look`, and the system text it was last given. */
   look: undefined as unknown,
   system: '',
+  /** The page's own prompt, as the model was sent it. */
+  user: '',
   authMethod: 'apiKey' as string,
 }))
 
@@ -54,8 +56,9 @@ vi.mock('../../supabase/functions/_shared/llm-failover.ts', () => ({
   },
 }))
 vi.mock('../../supabase/functions/_shared/claude-messages.ts', () => ({
-  claudeGenerateText: async (o: { system: string }) => {
+  claudeGenerateText: async (o: { system: string; messages?: unknown }) => {
     state.system = o.system
+    state.user = JSON.stringify(o.messages ?? '')
     return { text: '' }
   },
 }))
@@ -186,6 +189,22 @@ describe('POST …/ux-scorecard/:runId/score (P8 verdict cache)', () => {
     const row = db.table('ux_surfaces').find((r) => r.run_id === 'run-new')
     expect(row).toMatchObject({ judge_cached: true, cost_usd: 0, score: 9, capture_hash: await scoreCacheKey(facts, SHOT) })
     expect(db.table('ux_runs').find((r) => r.id === 'run-new')).toMatchObject({ cost_usd: 0, cost: { judged: 0, cached: 1, unpriced: 0 } })
+  })
+
+  it('reuses the verdict of the same page from another build, and keeps the words as captured', async () => {
+    await seedEarlierVerdict('Checks: 7 of 7 passed vdev (2026.12.14.1104)')
+    const now = { ...facts, text: 'Checks: 7 of 7 passed vdev (2026.12.15.0932)' }
+    const res = await app.call('POST', scorePath, { pid: P, runId: RUN }, { facts: now, shots: [], shot_hash: SHOT })
+    expect(res.body.data).toMatchObject({ cached: true })
+    expect(state.modelCalls).toBe(0)
+    expect(db.table('ux_surfaces').find((r) => r.run_id === 'run-new')!.facts).toMatchObject({ text: now.text })
+  })
+
+  it('sends the model the words as captured, build time included', async () => {
+    const now = { ...facts, text: 'Checks: 7 of 7 passed vdev (2026.12.15.0932)' }
+    await app.call('POST', scorePath, { pid: P, runId: RUN }, { facts: now, shots: [], shot_hash: SHOT })
+    expect(state.modelCalls).toBe(1)
+    expect(state.user).toContain('vdev (2026.12.15.0932)')
   })
 
   it('scores a changed page with the model and records its price', async () => {
