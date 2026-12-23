@@ -113,7 +113,9 @@ export const FACTS_SCRIPT = `(() => {
     if (ok ? Number(ok[2]) >= 0.1 && (Number(ok[3]) <= 40 || Number(ok[3]) >= 345) : rgb ? Number(rgb[1]) > 120 && Number(rgb[1]) > 1.6 * Number(rgb[2]) && Number(rgb[1]) > 1.6 * Number(rgb[3]) : false) red++
   }
   const share = (n) => (textNodes ? Math.round((n / textNodes) * 1000) / 1000 : 0)
-  const busy = !!document.querySelector('[aria-busy="true"]') || [...document.querySelectorAll('[class*="skeleton" i], .animate-pulse')].some(visible) || /\\b(loading|checking|reading|fetching|composing)\\b[^.\\n]{0,40}(…|\\.\\.\\.)/i.test(text)
+  // A hidden element shows nobody a wait: a sign-in button in the menu of the other screen size stayed
+  // aria-busy without a backend, and 6 of 8 pages of one app never counted as settled (2026-12-23).
+  const busy = [...document.querySelectorAll('[aria-busy="true"]')].some((el) => visible(el) || [...el.querySelectorAll('*')].some(visible)) || [...document.querySelectorAll('[class*="skeleton" i], .animate-pulse')].some(visible) || /\\b(loading|checking|reading|fetching|composing)\\b[^.\\n]{0,40}(…|\\.\\.\\.)/i.test(text)
   return {
     title: document.title,
     breadcrumb: crumb ? clean(crumb.innerText) : '',
