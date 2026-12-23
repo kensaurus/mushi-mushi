@@ -301,7 +301,7 @@ class FakeApp {
       const c: Ctx = {
         req: { json: async () => opts.body, param: (k: string) => params[k], query: () => undefined, header: () => undefined },
         get: (k: string) => vars[k], set: (k: string, v: unknown) => { vars[k] = v },
-        json: (body: unknown, status = 200) => ({ body, status }),
+        json: (body: unknown, status = 200) => ({ body, status, headers: new Headers() }),
       }
       let result: unknown
       const go = async (i: number): Promise<void> => {

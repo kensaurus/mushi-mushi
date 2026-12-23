@@ -313,6 +313,7 @@ export function registerIntelligenceSyntheticRoutes(app: Hono<{ Variables: Varia
       if (rateErr) {
         const msg = rateErr.message ?? '';
         if (msg.includes('rate_limit_exceeded')) {
+          c.header('Retry-After', '3600');
           return c.json(
             {
               ok: false,

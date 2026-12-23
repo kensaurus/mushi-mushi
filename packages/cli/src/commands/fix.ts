@@ -3,6 +3,7 @@ import { loadConfig, type CliConfig } from '../config.js';
 import { apiCall, outputIsJson, requireConfig, requireUuid, type ApiError } from '../cli-shared.js';
 import { MushiCliError } from '../errors.js';
 import { assertEndpoint } from '../endpoint.js';
+import { printErrLine, printLine } from '../print.js';
 
 /**
  * Exit status when a merge or fix dispatch waits for a person's OK (ADR 0088):
@@ -30,9 +31,77 @@ function approvalOf(result: ApiError): CliApproval | null {
 }
 
 function printWaiting(approval: CliApproval): void {
-  console.error(`Waiting for a person's OK: ${approval.url ?? 'open the Mushi console → Waiting for your OK'}`);
-  if (approval.summary) console.error(`  ${approval.summary}`);
-  if (approval.expiresAt) console.error(`  The request waits until ${approval.expiresAt}. Nothing has run yet.`);
+  printErrLine(`Waiting for a person's OK: ${approval.url ?? 'open the Mushi console → Waiting for your OK'}`);
+  if (approval.summary) printErrLine(`  ${approval.summary}`);
+  if (approval.expiresAt) printErrLine(`  The request waits until ${approval.expiresAt}. Nothing has run yet.`);
+}
+
+/** The part of a report `fixes tail` reads. */
+interface TailedReport {
+  active_dispatch?: { id: string } | null;
+  fix_attempts?: Array<{ status?: string | null; pr_url?: string | null }>;
+}
+
+const TAIL_RETRY_MS = 1_000;
+/** Connections in a row that bring nothing before `fixes tail` gives up. */
+const TAIL_SILENT_TRIES = 5;
+
+interface TailEvent {
+  name: string;
+  text: string;
+  /** The same for the same event on another connection. */
+  key: string;
+  /** The stream ends here, the fix does not. */
+  reconnect: boolean;
+}
+
+/** The events of one connection. Any other end than run.completed or run.failed is the connection's, not the fix's. */
+async function* tailEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<TailEvent> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) return;
+      buffer += decoder.decode(value, { stream: true });
+      // A frame ends with an empty line, and one read may hold half of it.
+      const frames = buffer.split('\n\n');
+      buffer = frames.pop() ?? '';
+      for (const frame of frames) {
+        const event = tailEventOf(frame);
+        if (event) yield event;
+      }
+    }
+  } catch {
+    // A dropped connection: the caller connects again.
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
+
+/**
+ * One frame of the fix stream, or null for one that says nothing new: the heartbeat
+ * comments, and the older `status`, `error` and `done` frames that repeat the `run.*` ones.
+ */
+function tailEventOf(frame: string): TailEvent | null {
+  const name = /^event: (.+)$/m.exec(frame)?.[1];
+  const raw = /^data: (.+)$/m.exec(frame)?.[1];
+  if (!name || !raw || !(name.startsWith('run.') || name === 'fix.event')) return null;
+  let data: Record<string, unknown>;
+  try {
+    data = JSON.parse(raw) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  const said = (name === 'fix.event' ? data : data.payload ?? {}) as Record<string, unknown>;
+  const output = (said.output ?? {}) as Record<string, unknown>;
+  const text = [said.label, said.status, said.detail, said.message, output.prUrl]
+    .filter((x): x is string => typeof x === 'string' && x !== '')
+    .join('  ');
+  // A fix event keeps its id on every connection; a run event gets a new one.
+  const id = name === 'fix.event' ? /^id: (.+)$/m.exec(frame)?.[1] : undefined;
+  return { name, text, key: `${name} ${id ?? text}`, reconnect: name === 'run.failed' && said.retryable === true };
 }
 
 const APPROVAL_POLL_MS = 5_000;
@@ -96,7 +165,7 @@ async function resolveTargetRepoId(repo: string, cfg: CliConfig): Promise<string
     cfg,
   );
   if (!res.ok) {
-    console.error('Error listing linked repos:', res.error.message);
+    printErrLine('Error listing linked repos:', res.error.message);
     process.exit(1);
   }
   const linked = res.data ?? [];
@@ -238,7 +307,7 @@ Examples:
     const emitEvent = (type: string, data: Record<string, unknown>) => {
       if (isTTY) {
         const ts = new Date().toISOString()
-        console.log(`[${ts}] ${type}`, JSON.stringify(data))
+        printLine(`[${ts}] ${type}`, JSON.stringify(data))
       } else {
         process.stdout.write(JSON.stringify({ type, ...data }) + '\n')
       }
@@ -275,7 +344,7 @@ Examples:
       // An API key only asks: a person approves the fix in the console (ADR 0088).
       const approval = approvalOf(result)
       if (!approval) {
-        console.error('Error dispatching fix:', result.error.message)
+        printErrLine('Error dispatching fix:', result.error.message)
         process.exit(1)
       }
       emitEvent('dispatch.approval_required', { approvalId: approval.id, url: approval.url ?? null, expiresAt: approval.expiresAt ?? null })
@@ -283,12 +352,12 @@ Examples:
       if (!opts.wait) process.exit(EXIT_AWAITING_APPROVAL)
       const decided = await waitForApproval(approval.id, cfg)
       if (!decided) {
-        console.error('Nobody approved it within 30 minutes. The request still waits in the console.')
+        printErrLine('Nobody approved it within 30 minutes. The request still waits in the console.')
         process.exit(EXIT_AWAITING_APPROVAL)
       }
       const refusal = approvalRefusal(decided)
       if (refusal) {
-        console.error(refusal)
+        printErrLine(refusal)
         process.exit(1)
       }
       const approvedId = (decided.result as { dispatchId?: unknown } | null | undefined)?.dispatchId
@@ -307,7 +376,7 @@ Examples:
 
     // The route answers with the dispatch job id; poll that job.
     if (!dispatchId) {
-      console.error('No dispatchId returned — cannot poll.')
+      printErrLine('No dispatchId returned — cannot poll.')
       process.exit(1)
     }
 
@@ -332,14 +401,14 @@ Examples:
       if (s && TERMINAL.has(s)) {
         const success = s === 'completed'
         if (!success) {
-          console.error(`Fix ended with status: ${s}${pollResult.data.error ? ` — ${pollResult.data.error}` : ''}`)
+          printErrLine(`Fix ended with status: ${s}${pollResult.data.error ? ` — ${pollResult.data.error}` : ''}`)
           process.exit(1)
         }
         process.exit(0)
       }
     }
 
-    console.error('Polling timed out after 10 minutes. The fix may still be running.')
+    printErrLine('Polling timed out after 10 minutes. The fix may still be running.')
     process.exit(1)
   })
 
@@ -354,70 +423,72 @@ fixes
   .requiredOption('--report-id <id>', 'Report ID to follow')
   .action(async (opts: { reportId: string }) => {
     const config = loadConfig()
-    if (!config.apiKey) { console.error('Run `mushi login` first'); process.exit(1) }
-    if (!config.endpoint) { console.error('No endpoint configured. Run `mushi init`'); process.exit(1) }
+    if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(1) }
+    if (!config.endpoint) { printErrLine('No endpoint configured. Run `mushi init`'); process.exit(1) }
+    requireUuid(opts.reportId, '--report-id')
 
-    // The key goes in the headers: never over plain http:// to another machine.
-    const url = `${assertEndpoint(config.endpoint)}/v1/admin/reports/${opts.reportId}/dispatch/stream`
-    console.log(`Tailing dispatch stream for report ${opts.reportId}…`)
-    console.log(`(Ctrl-C to stop)\n`)
-
-    const res = await fetch(url, {
-      headers: {
-        'Authorization': `Bearer ${config.apiKey}`,
-        'X-Mushi-Api-Key': config.apiKey,
-        'X-Mushi-Project': config.projectId ?? '',
-        'Accept': 'text/event-stream',
-      },
-    })
-
-    if (!res.ok || !res.body) {
-      console.error(`Failed to connect: HTTP ${res.status}`)
-      const text = await res.text().catch(() => '')
-      if (text) console.error(text.slice(0, 300))
+    // The stream belongs to the fix job, so ask the report which one is running.
+    const report = await apiCall<TailedReport>(`/v1/admin/reports/${encodeURIComponent(opts.reportId)}`, config)
+    if (!report.ok) {
+      printErrLine(`Error: ${report.error.message}`)
       process.exit(1)
     }
+    const dispatchId = report.data.active_dispatch?.id
+    if (!dispatchId) {
+      printLine('No fix is running for this report.')
+      const last = report.data.fix_attempts?.[0]
+      if (last?.status) printLine(`Last attempt: ${[last.status, last.pr_url].filter(Boolean).join(', ')}`)
+      process.exit(0)
+    }
 
-    const decoder = new TextDecoder()
-    const reader = res.body.getReader()
+    printLine(`Tailing the fix for report ${opts.reportId}…`)
+    printLine(`(Ctrl-C to stop)\n`)
+
+    // The key goes in the headers: never over plain http:// to another machine.
+    const url = `${assertEndpoint(config.endpoint)}/v1/admin/fixes/dispatch/${encodeURIComponent(dispatchId)}/stream`
+    const headers = {
+      'Authorization': `Bearer ${config.apiKey}`,
+      'X-Mushi-Api-Key': config.apiKey,
+      'X-Mushi-Project': config.projectId ?? '',
+      'Accept': 'text/event-stream',
+    }
 
     // Handle Ctrl-C gracefully
-    let done = false
     process.on('SIGINT', () => {
-      done = true
-      void reader.cancel()
-      console.log('\nDisconnected.')
+      printLine('\nDisconnected.')
       process.exit(0)
     })
 
-    while (!done) {
-      const { value, done: streamDone } = await reader.read()
-      if (streamDone) break
-      const chunk = decoder.decode(value, { stream: true })
-      // Parse SSE lines and pretty-print them
-      for (const line of chunk.split('\n')) {
-        if (line.startsWith('data: ')) {
-          const raw = line.slice(6).trim()
-          if (raw === '[DONE]') {
-            console.log('\n[stream ended]')
-            process.exit(0)
+    // The api ends a stream after some minutes, a fix can take longer: connect
+    // again until the fix itself ends. Each connection tells the story from the
+    // start, so a line is printed once.
+    const printed = new Set<string>()
+    let silentTries = 0
+    while (silentTries < TAIL_SILENT_TRIES) {
+      silentTries++
+      const res = await fetch(url, { headers }).catch(() => null)
+      if (res && res.status >= 400 && res.status < 500 && res.status !== 429) {
+        printErrLine(`Failed to connect: HTTP ${res.status}`)
+        const text = await res.text().catch(() => '')
+        if (text) printErrLine(text.slice(0, 300))
+        process.exit(1)
+      }
+      if (res?.ok && res.body) {
+        for await (const event of tailEvents(res.body)) {
+          silentTries = 0
+          if (event.reconnect) break
+          if (!printed.has(event.key)) {
+            printed.add(event.key)
+            printLine(`${new Date().toISOString()}  ${event.name.padEnd(24)}  ${event.text}`)
           }
-          try {
-            const event = JSON.parse(raw) as Record<string, unknown>
-            const ts = new Date().toISOString()
-            const type = (event.type ?? event.event ?? 'event') as string
-            const status = (event.status ?? event.data ?? '') as string
-            console.log(`${ts}  ${type.padEnd(24)}  ${status}`)
-          } catch {
-            console.log(line)
-          }
-        } else if (line.startsWith('event: ')) {
-          // SSE event name line — captured as context for the next data line
-        } else if (line && !line.startsWith(':')) {
-          console.log(line)
+          if (event.name === 'run.completed') process.exit(0)
+          if (event.name === 'run.failed') process.exit(1)
         }
       }
+      await new Promise((resolve) => setTimeout(resolve, TAIL_RETRY_MS))
     }
+    printErrLine('Lost the connection before the fix finished. Run the command again to keep watching.')
+    process.exit(1)
   })
 
 fixes
@@ -438,11 +509,11 @@ fixes
   .option('--json', 'Machine-readable JSON output')
   .action(async (fixId: string, opts: { method: string; override?: boolean; wait?: boolean; json?: boolean }) => {
     const config = loadConfig()
-    if (!config.apiKey) { console.error('Run `mushi login` first'); process.exit(1) }
-    if (!config.endpoint) { console.error('No endpoint configured. Run `mushi init`'); process.exit(1) }
+    if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(1) }
+    if (!config.endpoint) { printErrLine('No endpoint configured. Run `mushi init`'); process.exit(1) }
 
     if (opts.override) {
-      console.error(
+      printErrLine(
         'Overriding an AI review "hold" needs a person in the Mushi console: open the fix, read the findings, and choose Merge anyway with a reason. The CLI signs in with an API key, which cannot override (ADR 0030).',
       )
       process.exit(1)
@@ -450,7 +521,7 @@ fixes
 
     const method = opts.method as 'squash' | 'merge' | 'rebase'
     if (!['squash', 'merge', 'rebase'].includes(method)) {
-      console.error('--method must be squash, merge, or rebase')
+      printErrLine('--method must be squash, merge, or rebase')
       process.exit(1)
     }
 
@@ -474,25 +545,25 @@ fixes
         if (!opts.wait) process.exit(EXIT_AWAITING_APPROVAL)
         const decided = await waitForApproval(approval.id, config)
         if (!decided) {
-          console.error('Nobody approved it within 30 minutes. The request still waits in the console.')
+          printErrLine('Nobody approved it within 30 minutes. The request still waits in the console.')
           process.exit(EXIT_AWAITING_APPROVAL)
         }
         const refusal = approvalRefusal(decided)
         if (refusal) {
           if (opts.json) console.log(JSON.stringify({ ok: false, approval: decided }, null, 2))
-          else console.error(refusal)
+          else printErrLine(refusal)
           process.exit(1)
         }
         if (opts.json) console.log(JSON.stringify({ ok: true, approval: decided }, null, 2))
-        else console.log(`Approved and merged${typeof decided.result?.sha === 'string' ? ` (${decided.result.sha})` : ''}.`)
+        else printLine(`Approved and merged${typeof decided.result?.sha === 'string' ? ` (${decided.result.sha})` : ''}.`)
         return
       }
       if (opts.json) {
         console.log(JSON.stringify({ ok: false, error: result.error }, null, 2))
       } else {
-        console.error('Merge failed:', result.error.message)
+        printErrLine('Merge failed:', result.error.message)
         if (result.error.code === 'REVIEW_HOLD') {
-          console.error(`Read the review: mushi fixes review ${fixId} --show. To merge anyway, override the hold in the Mushi console (with a reason).`)
+          printErrLine(`Read the review: mushi fixes review ${fixId} --show. To merge anyway, override the hold in the Mushi console (with a reason).`)
         }
       }
       process.exit(1)
@@ -505,12 +576,12 @@ fixes
     }
 
     if (data.alreadyMerged) {
-      console.log(`PR was already merged. Report status: ${data.reportStatus ?? 'unknown'}`)
+      printLine(`PR was already merged. Report status: ${data.reportStatus ?? 'unknown'}`)
     } else {
-      console.log(`Merged successfully. Report status: ${data.reportStatus ?? 'fixed'}`)
+      printLine(`Merged successfully. Report status: ${data.reportStatus ?? 'fixed'}`)
     }
     if (data.review) {
-      console.log(`${data.review.label}${data.review.overridden ? ' (overridden)' : ''}`)
+      printLine(`${data.review.label}${data.review.overridden ? ' (overridden)' : ''}`)
     }
   })
 
@@ -526,16 +597,16 @@ interface CliFixReview {
 }
 
 function printReview(review: CliFixReview): void {
-  console.log(review.label)
-  if (review.reason) console.log(review.reason)
-  if (review.summary) console.log(`\n${review.summary}`)
+  printLine(review.label)
+  if (review.reason) printLine(review.reason)
+  if (review.summary) printLine(`\n${review.summary}`)
   for (const f of review.findings) {
     const where = f.file === '(general)' ? '' : ` ${f.file}${f.line ? `:${f.line}` : ''}`
-    console.log(`  - ${f.severity}${where}: ${f.issue} Fix: ${f.suggested_fix}`)
+    printLine(`  - ${f.severity}${where}: ${f.issue} Fix: ${f.suggested_fix}`)
   }
-  for (const r of review.removesBehavior) console.log(`  - removes: ${r}`)
-  if (review.needsHumanDecision) console.log(`Needs your decision: ${review.needsHumanDecision}`)
-  if (review.commentUrl) console.log(`On GitHub: ${review.commentUrl}`)
+  for (const r of review.removesBehavior) printLine(`  - removes: ${r}`)
+  if (review.needsHumanDecision) printLine(`Needs your decision: ${review.needsHumanDecision}`)
+  if (review.commentUrl) printLine(`On GitHub: ${review.commentUrl}`)
 }
 
 fixes
@@ -545,15 +616,15 @@ fixes
   .option('--json', 'Machine-readable JSON output')
   .action(async (fixId: string, opts: { show?: boolean; json?: boolean }) => {
     const config = loadConfig()
-    if (!config.apiKey) { console.error('Run `mushi login` first'); process.exit(1) }
-    if (!config.endpoint) { console.error('No endpoint configured. Run `mushi init`'); process.exit(1) }
+    if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(1) }
+    if (!config.endpoint) { printErrLine('No endpoint configured. Run `mushi init`'); process.exit(1) }
 
     const result = opts.show
       ? await apiCall<{ review?: CliFixReview }>(`/v1/admin/fixes/${fixId}/timeline`, config)
       : await apiCall<{ review?: CliFixReview; reused?: boolean; message?: string }>(`/v1/admin/fixes/${fixId}/review`, config, { method: 'POST' })
     if (!result.ok) {
       if (opts.json) console.log(JSON.stringify({ ok: false, error: result.error }, null, 2))
-      else console.error(opts.show ? 'Could not read the review:' : 'Review not started:', result.error.message)
+      else printErrLine(opts.show ? 'Could not read the review:' : 'Review not started:', result.error.message)
       process.exit(1)
     }
     const review = result.data?.review
@@ -563,7 +634,7 @@ fixes
     }
     // The server keeps the review of a commit it already read (P2-14) and says so.
     const reused = (result.data as { reused?: boolean; message?: string } | undefined)?.reused === true
-    if (!opts.show) console.log(reused ? ((result.data as { message?: string }).message ?? 'This commit was already reviewed.') : 'Review queued. It takes a few minutes; check with --show.')
+    if (!opts.show) printLine(reused ? ((result.data as { message?: string }).message ?? 'This commit was already reviewed.') : 'Review queued. It takes a few minutes; check with --show.')
     if (review) printReview(review)
   })
 
@@ -588,7 +659,7 @@ Docs: https://kensaur.us/mushi-mushi/docs/admin/verified-merge`)
       const started = await apiCall<CliVerification | null>(`/v1/admin/fixes/${fixId}/verify`, config, { method: 'POST' })
       if (!started.ok) {
         if (json) console.log(JSON.stringify({ ok: false, error: started.error }, null, 2))
-        else console.error('Re-check not started:', started.error.message)
+        else printErrLine('Re-check not started:', started.error.message)
         process.exit(1)
       }
       evaluatedBefore = started.data?.evaluatedAt ?? null
@@ -599,7 +670,7 @@ Docs: https://kensaur.us/mushi-mushi/docs/admin/verified-merge`)
     const notYet = opts.rerun && !result.ok && result.error.code === 'NOT_FOUND'
     if (!result.ok && !notYet) {
       if (json) console.log(JSON.stringify({ ok: false, error: result.error }, null, 2))
-      else console.error('Could not read the verification:', result.error.message)
+      else printErrLine('Could not read the verification:', result.error.message)
       process.exit(1)
     }
     const verification = result.ok ? (result.data ?? null) : null
@@ -611,15 +682,15 @@ Docs: https://kensaur.us/mushi-mushi/docs/admin/verified-merge`)
       return
     }
     if (status === 'queued') {
-      console.log(`Re-check queued; its result is not in yet. See it in a few minutes: mushi fixes verify ${fixId}`)
+      printLine(`Re-check queued; its result is not in yet. See it in a few minutes: mushi fixes verify ${fixId}`)
       if (!verification) return
-      console.log(`The result from before the re-check${evaluatedAt ? ` (${evaluatedAt})` : ''}:`)
+      printLine(`The result from before the re-check${evaluatedAt ? ` (${evaluatedAt})` : ''}:`)
     }
     if (!verification) {
-      console.log('No verification for this fix yet. Mushi checks open agent PRs every 10 minutes after their review.')
+      printLine('No verification for this fix yet. Mushi checks open agent PRs every 10 minutes after their review.')
       return
     }
-    for (const line of renderVerification(verification)) console.log(line)
+    for (const line of renderVerification(verification)) printLine(line)
   })
 
 fixes
@@ -628,8 +699,8 @@ fixes
   .option('--json', 'Machine-readable JSON output')
   .action(async (fixId: string, opts: { json?: boolean }) => {
     const config = loadConfig()
-    if (!config.apiKey) { console.error('Run `mushi login` first'); process.exit(1) }
-    if (!config.endpoint) { console.error('No endpoint configured. Run `mushi init`'); process.exit(1) }
+    if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(1) }
+    if (!config.endpoint) { printErrLine('No endpoint configured. Run `mushi init`'); process.exit(1) }
 
     const result = await apiCall<{
       check_run_status?: string | null
@@ -641,7 +712,7 @@ fixes
       if (opts.json) {
         console.log(JSON.stringify({ ok: false, error: result.error }, null, 2))
       } else {
-        console.error('CI refresh failed:', result.error.message)
+        printErrLine('CI refresh failed:', result.error.message)
       }
       process.exit(1)
     }
@@ -657,7 +728,7 @@ fixes
     const updated = data.check_run_updated_at
       ? new Date(data.check_run_updated_at).toISOString()
       : '—'
-    console.log(`CI status: ${status} · conclusion: ${conclusion} · updated: ${updated}`)
+    printLine(`CI status: ${status} · conclusion: ${conclusion} · updated: ${updated}`)
   })
 
 fixes
@@ -666,8 +737,8 @@ fixes
   .option('--json', 'Machine-readable JSON output')
   .action(async (fixId: string, opts: { json?: boolean }) => {
     const config = loadConfig()
-    if (!config.apiKey) { console.error('Run `mushi login` first'); process.exit(1) }
-    if (!config.endpoint) { console.error('No endpoint configured. Run `mushi init`'); process.exit(1) }
+    if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(1) }
+    if (!config.endpoint) { printErrLine('No endpoint configured. Run `mushi init`'); process.exit(1) }
 
     const result = await apiCall<{ rerun?: Array<{ runId: number }>; headSha?: string }>(
       `/v1/admin/fixes/${fixId}/ci/rerun`,
@@ -676,7 +747,7 @@ fixes
     )
     if (!result.ok) {
       if (opts.json) console.log(JSON.stringify({ ok: false, error: result.error }, null, 2))
-      else console.error('Re-run failed:', result.error.message)
+      else printErrLine('Re-run failed:', result.error.message)
       process.exit(1)
     }
     const runs = result.data?.rerun ?? []
@@ -684,7 +755,7 @@ fixes
       console.log(JSON.stringify({ ok: true, ...result.data }, null, 2))
       return
     }
-    console.log(`Re-ran ${runs.length} run${runs.length === 1 ? '' : 's'}: ${runs.map((r) => `#${r.runId}`).join(', ')}`)
+    printLine(`Re-ran ${runs.length} run${runs.length === 1 ? '' : 's'}: ${runs.map((r) => `#${r.runId}`).join(', ')}`)
   })
 
 }

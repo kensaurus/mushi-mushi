@@ -67,6 +67,7 @@ beforeEach(() => {
       forwarded = JSON.parse(String(init?.body)) as Record<string, unknown>
       return new Response(JSON.stringify(gatesAnswer.body), { status: gatesAnswer.status })
     }
+    if (String(input).endsWith('/functions/v1/test-gen-from-story')) return Response.json({ ok: true, data: { qaStoryId: 'qa-1', prUrl: null, prReason: 'No repo.' } })
     throw new Error(`unexpected fetch ${String(input)}`)
   })
 })
@@ -148,5 +149,17 @@ describe('gateEvidenceFromBody', () => {
   it('caps the number of findings', () => {
     const many = Array.from({ length: 2_001 }, () => DEAD_HANDLER)
     expect(gateEvidenceFromBody({ findings: many }).ok).toBe(false)
+  })
+})
+
+describe('POST /v1/admin/inventory/:projectId/stories/:storyNodeId/generate-test', () => {
+  // Installed MCP packages up to 0.39 refuse an answer with a field they do not list.
+  it.each([
+    ['the CLI', {}, {}, true],
+    ['an MCP package that does not know the field', { 'X-Mushi-Client': 'mcp-stdio/0.39.0' }, {}, false],
+    ['an MCP package that asks for it', { 'X-Mushi-Client': 'mcp-stdio/0.40.0' }, { with_pr_reason: true }, true],
+  ])('says why there is no pull request to %s: %#', async (_name, headers, body, told) => {
+    const res = await app.request(`/v1/admin/inventory/${P}/stories/sign-in/generate-test`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers } as Record<string, string>, body: JSON.stringify(body) })
+    expect(await res.json()).toEqual({ ok: true, data: { qaStoryId: 'qa-1', prUrl: null, ...(told ? { prReason: 'No repo.' } : {}) } })
   })
 })

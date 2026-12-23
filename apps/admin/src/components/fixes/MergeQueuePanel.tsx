@@ -168,7 +168,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
     const before = release
     setRelease({ ...release, ...patch })
     setSaving(true)
-    const res = await saveSetting(proof.ask, patch.autoDecide === true ? 'Decide for me: on' : patch.mergeWithoutCi === true ? 'Merge without CI: on' : patch.readyLocalDrafts === true ? 'Ready worker drafts: on' : 'How fixes are released', () => saveReleaseSettings(projectId, patch))
+    const res = await saveSetting(proof.ask, patch.autoDecide === true ? 'Decide for me: on' : patch.mergeWithoutCi === true ? 'Merge without CI: on' : patch.readyLocalDrafts === true ? 'Ready worker drafts: on' : patch.ownerMergesOnly === false ? 'Only the owner merges: off' : 'How fixes are released', () => saveReleaseSettings(projectId, patch))
     setSaving(false)
     if (!res) {
       setRelease(before)
@@ -563,6 +563,8 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
         />
       )}
     </Card>
+    {/* A looser setting is saved only after the owner's code; without this the page waits for ever. */}
+    {proof.dialog}
     </section>
   )
 }

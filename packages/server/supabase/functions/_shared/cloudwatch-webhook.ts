@@ -19,6 +19,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { bodyTooLarge, withinBodyLimit } from './body-limit.ts';
 import { isTrustedSubscribeUrl, verifySnsDelivery } from './sns-verify.ts';
 import { ingestCloudWatchAlarm, parseCloudWatchAlarm } from './cloudwatch-ingest.ts';
 import { clientIpOf } from './edge-proxy.ts';
@@ -69,7 +70,9 @@ export async function handleCloudWatchWebhook(req: Request, deps: CloudWatchWebh
   if (req.method !== 'POST') return json({ ok: false, error: 'METHOD_NOT_ALLOWED' }, 405);
   const t0 = Date.now();
   // SNS sends Content-Type text/plain; the body is JSON regardless.
-  const rawBody = await req.text();
+  const sized = await withinBodyLimit(req, 'cloudwatch');
+  if (!sized) return bodyTooLarge('cloudwatch');
+  const rawBody = await sized.text();
   let messageIdHint: string | null = null;
   try {
     const peek = JSON.parse(rawBody) as { MessageId?: unknown };

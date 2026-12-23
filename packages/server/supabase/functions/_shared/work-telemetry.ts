@@ -85,14 +85,16 @@ const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/
 const MASKED_ACCOUNT_RE = /^[A-Za-z0-9._+-]{0,3}\*{3}@[A-Za-z0-9.*-]{1,60}$/
 
 /** A compiler's or linter's code frame quotes the file: `  12 | const x`, `> 12 | …`, tsc's `12   const x`. */
-const SOURCE_LINE = /^\s*>?\s*\d+\s*\|/
+const SOURCE_LINE = /^\s*(?:>\s*)?\d+\s*\|/
 const TSC_SOURCE_LINE = /^\s*\d+\s{2,}\S/
 const URL_CREDENTIALS = /\b(https?:\/\/)[^\s/@]+@/gi
 /** A Cursor sign-in link signs the machine in for whoever opens it: shown only on the owner's switch dialog (cursor-login.ts). */
-const LOGIN_LINK = /\bhttps?:\/\/(?:www\.)?cursor\.com\/\S*(?:login|auth)\S*/gi
+const CURSOR_LINK = /\bhttps?:\/\/(?:www\.)?cursor\.com\/(\S*)/gi
+const hideLoginLink = (link: string, rest: string): string => (/login|auth/i.test(rest) ? '[sign-in link hidden]' : link)
 const BEARER = /\b(bearer\s+)\S+/gi
 const AUTH_WORD = /\b((?:token|authorization|password|passwd|secret|api[_-]?key)\s*[:=]\s*)(?!bearer\b)\S+/gi
-const EMAIL = /\b([A-Za-z0-9])[A-Za-z0-9._%+-]*@([A-Za-z0-9])[A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*\.([A-Za-z]{2,})\b/g
+/** An address with what stands before it in its word (group 1), or a word without one: each word is read once. */
+const EMAIL = /(?=[A-Za-z0-9._%+-]+@[A-Za-z0-9][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b)([A-Za-z0-9._%+-]*?)\b([A-Za-z0-9])[A-Za-z0-9._%+-]*@([A-Za-z0-9])[A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*\.([A-Za-z]{2,})\b|[A-Za-z0-9._%+-]+/g
 /** An absolute path (POSIX, home-relative or a Windows drive) at the start of a word: only its last part is kept. */
 const ABS_PATH = /(^|[\s'"(=,])((?:~|[A-Za-z]:)?(?:[\\/][^\s\\/'"()<>,;]+){2,})/g
 /** A long run of key-like characters (a token, a hash) carries nothing a person reads. */
@@ -100,7 +102,7 @@ const LONG_TOKEN = /\b[A-Za-z0-9+/_-]{40,}={0,2}/g
 
 /** Mask an e-mail address to `s***@g***.com`. */
 export function maskEmail(text: string): string {
-  return text.replace(EMAIL, (_m, a: string, d: string, tld: string) => `${a}***@${d}***.${tld}`)
+  return text.replace(EMAIL, (word, before: string | undefined, a: string, d: string, tld: string) => (before === undefined ? word : `${before}${a}***@${d}***.${tld}`))
 }
 
 /**
@@ -115,7 +117,7 @@ export function cleanLogLine(raw: unknown): string | null {
   const one = raw.replace(/[\u0000-\u001f\u007f]+/g, ' ')
   if (SOURCE_LINE.test(one) || TSC_SOURCE_LINE.test(one)) return null
   let s = one
-    .replace(LOGIN_LINK, '[sign-in link hidden]')
+    .replace(CURSOR_LINK, hideLoginLink)
     .replace(URL_CREDENTIALS, '$1')
     .replace(BEARER, '$1[hidden]')
     .replace(AUTH_WORD, '$1[hidden]')

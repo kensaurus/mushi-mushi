@@ -46,6 +46,7 @@
  */
 
 import { runForRequestMethod } from '../../_shared/request-write-scope.ts'
+import { limitBody } from '../../_shared/body-limit.ts'
 import type { Context, Next } from 'npm:hono@4'
 import type { Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
@@ -250,7 +251,7 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
   // (the CLI unless it says so). The answer repeats `client`, so Lazycow can tell an older server.
   // Returns device_code (secret, for CLI polling) + user_code (for the user
   // to read aloud/compare) + the browser verification URL.
-  app.post('/v1/cli/auth/device/start', async (c) => {
+  app.post('/v1/cli/auth/device/start', limitBody('sdk'), async (c) => {
     const db = getServiceClient()
     const ip = extractClientIp(c)
 
@@ -465,7 +466,7 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
   // but leaves the raw token re-deliverable to the same device_code for
   // TOKEN_REDELIVERY_GRACE_MS, so a dropped HTTP response doesn't turn into a
   // terminal invalid_grant. After the grace window the raw token is nulled.
-  app.post('/v1/cli/auth/device/token', async (c) => {
+  app.post('/v1/cli/auth/device/token', limitBody('sdk'), async (c) => {
     const db = getServiceClient()
     const ip = extractClientIp(c)
 
@@ -727,7 +728,7 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
     const { data, error } = await insertProjectWithFreeSlug(db, { name, owner_id: userId, organization_id: organizationId })
 
     if (error || !data) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: error?.message ?? 'Project insert returned no row' } }, 500)
+      return dbError(c, error)
     }
     const slug = data.slug
 
@@ -941,7 +942,7 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
       created_by: userId,
     })
     if (keyErr) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: keyErr.message } }, 500)
+      return dbError(c, keyErr)
     }
 
     void emitFunnelEvent(db, {

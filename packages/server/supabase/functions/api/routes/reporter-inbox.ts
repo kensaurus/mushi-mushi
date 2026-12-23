@@ -52,7 +52,7 @@ import {
   timelineKindForNotification,
   type ReporterNotificationRow,
 } from '../../_shared/reporter-copy.ts';
-import { dbError, jsonError } from '../shared.ts';
+import { parseUuidParam, dbError, jsonError } from '../shared.ts';
 import type { ReporterAuth } from './reporter-auth.ts';
 import { keepOwn, ownNotifications, ownReportsOrFilter, reporterCaller, TOKEN_HASH_RE, type OwnedRow, type OwnNotification, type ReporterCaller } from './reporter-own.ts';
 import { fixRollout, githubRepoKeys, reporterFacingStatus, reporterFixUrl, type FixLinkAttempt, type FixRollout } from '../../_shared/reporter-fix-notice.ts';
@@ -366,7 +366,9 @@ export function registerReporterInboxRoutes(
 
   app.get('/v1/reporter/reports/:id', apiKeyAuth, async (c) => {
     const projectId = c.get('projectId') as string;
-    const reportId = c.req.param('id')!;
+    const idParam = parseUuidParam(c);
+    if (!idParam.ok) return idParam.error;
+    const reportId = idParam.value;
     const auth = await resolveReporterTokenHash(c, projectId);
     if (!auth.ok) return authFailure(c, auth);
 
@@ -414,7 +416,9 @@ export function registerReporterInboxRoutes(
 
   app.post('/v1/reporter/reports/:id/read', apiKeyAuth, async (c) => {
     const projectId = c.get('projectId') as string;
-    const reportId = c.req.param('id')!;
+    const idParam = parseUuidParam(c);
+    if (!idParam.ok) return idParam.error;
+    const reportId = idParam.value;
     const auth = await resolveReporterTokenHash(c, projectId);
     if (!auth.ok) return authFailure(c, auth);
 

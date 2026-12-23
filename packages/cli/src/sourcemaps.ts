@@ -1,8 +1,9 @@
 /**
  * FILE: packages/cli/src/sourcemaps.ts
- * PURPOSE: mushi sourcemaps upload — uploads source map files to the Mushi
- *          platform. Idempotent: a sha256 check gate prevents re-uploading a
- *          file that is already stored for the given release.
+ * PURPOSE: mushi sourcemaps upload — records which source maps a release has.
+ *          The server keeps file name, sha256, size and Debug ID, not the
+ *          content, and resolves no stack with them (docs/BACKLOG.md BL-296).
+ *          Idempotent: a file already recorded for the release is not sent.
  *
  * USAGE:
  *   mushi sourcemaps upload --release 1.0.0 --dir ./dist
@@ -13,7 +14,7 @@ import { createReadStream } from 'node:fs'
 import { readFile, readdir, writeFile } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
 import { join, relative, basename } from 'node:path'
-import * as p from '@clack/prompts'
+import * as p from './prompts.js'
 import { insecureEndpointReason } from './endpoint.js'
 
 export interface SourcemapsUploadOptions {
@@ -123,8 +124,8 @@ async function uploadFile(
       { headers: { Authorization: `Bearer ${apiKey}`, 'X-Mushi-Api-Key': apiKey } },
     )
     if (checkRes.ok) {
-      const json = (await checkRes.json()) as { exists?: boolean }
-      if (json.exists) return { ok: true, skipped: true }
+      const json = (await checkRes.json()) as { data?: { exists?: boolean } }
+      if (json.data?.exists) return { ok: true, skipped: true }
     }
   } catch {
     // Connectivity issue on existence check — proceed with upload anyway.
@@ -222,10 +223,8 @@ export async function runSourcemapsUpload(
     return
   }
 
-  // Phase 3 uplift: --inject builds a Debug-ID map (mapPath → uuid) so that
-  // compiled .js files and their .map counterparts carry a shared UUID.
-  // Stack-trace resolution can then match by debugId rather than fragile
-  // release/filename keys.
+  // --inject writes one UUID into each compiled .js file and its .map. Nothing
+  // on the server matches by it yet; it is only recorded.
   const debugIds = new Map<string, string>()
   if (opts.inject) {
     const injectSpin = p.spinner()

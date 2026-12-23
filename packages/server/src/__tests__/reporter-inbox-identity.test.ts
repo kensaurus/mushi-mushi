@@ -12,6 +12,8 @@ import { makeFakeDb, type FakeDb, type Row } from './__stubs__/fake-supabase.ts'
 
 const P = '1000000c-0000-4000-8000-000000000000'
 const T = 'rk1_' + 'a'.repeat(64)
+/** Sorts before the other ids. */
+const REPORT_A = '0a000000-0000-4000-8000-000000000001'
 const T_NEW = 'rk1_' + 'b'.repeat(64)
 const T_OTHER = 'rk1_' + 'c'.repeat(64)
 const A = '3f1c2d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f'
@@ -34,6 +36,7 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => ({
 }))
 vi.mock('../../supabase/functions/_shared/storage.ts', () => ({ getStorageAdapter: async () => ({}), getStorageSettings: async () => null }))
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
+vi.mock('../../supabase/functions/api/routes/reporter-auth.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), resolveReporterAuth: async () => ({ ok: true, tokenHash }) }))
 // A token verifies as `ok:<person>`; the expired ones below go through the real signature check.
 vi.mock('../../supabase/functions/_shared/end-user-identity.ts', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -56,6 +59,8 @@ beforeAll(async () => {
   const { registerReporterInboxRoutes } = await import('../../supabase/functions/api/routes/reporter-inbox.ts')
   app = new Hono()
   registerReporterInboxRoutes(app as never, async () => ({ ok: true, tokenHash }))
+  const { registerPublicRoutes } = await import('../../supabase/functions/api/routes/public.ts')
+  registerPublicRoutes(app as never)
 })
 
 const report = (id: string, token: string, person: string | null, extra: Row = {}): Row => ({
@@ -73,9 +78,9 @@ beforeEach(() => {
       { id: B, external_user_id: 'person-b', jwt_verified_at: '2026-12-01T00:00:00Z' },
       { id: NAMED, external_user_id: 'named-only', jwt_verified_at: null },
     ],
-    reports: [report('a', T, A), report('anon', T, null), report('named', T, NAMED), report('b-phone', T_OTHER, B)],
+    reports: [report(REPORT_A, T, A), report('anon', T, null), report('named', T, NAMED), report('b-phone', T_OTHER, B)],
     reporter_report_follows: [],
-    reporter_notifications: [note('n-a', 'a', T), note('n-anon', 'anon', T), note('n-b', 'b-phone', T_OTHER)],
+    reporter_notifications: [note('n-a', REPORT_A, T), note('n-anon', 'anon', T), note('n-b', 'b-phone', T_OTHER)],
     report_comments: [],
     project_settings: [{ project_id: P, assistant_identity_secret_ref: 'vault://s1' }],
   })
@@ -90,15 +95,15 @@ const listed = async (identity?: string) => ((await call('/v1/reporter/reports',
 
 describe('whose reports the inbox shows on a shared browser', () => {
   it('the person signed in: their own, on this browser and their phone, plus what nobody is linked to here', async () => {
-    expect(await listed(`ok:${A}`)).toEqual(['a', 'anon'])
+    expect(await listed(`ok:${A}`)).toEqual([REPORT_A, 'anon'])
     expect(await listed(`ok:${B}`)).toEqual(['anon', 'b-phone'])
   })
 
   it('after a sign-out: never the last person\'s reports', async () => {
     expect(await listed()).toEqual(['anon', 'named'])
-    expect((await call('/v1/reporter/reports/a')).status).toBe(404)
-    expect((await call('/v1/reporter/reports/a', `ok:${B}`)).status).toBe(404)
-    expect((await call('/v1/reporter/reports/a', `ok:${A}`)).status).toBe(200)
+    expect((await call(`/v1/reporter/reports/${REPORT_A}`)).status).toBe(404)
+    expect((await call(`/v1/reporter/reports/${REPORT_A}`, `ok:${B}`)).status).toBe(404)
+    expect((await call(`/v1/reporter/reports/${REPORT_A}`, `ok:${A}`)).status).toBe(200)
   })
 
   it('an app that only names its users keeps its list', async () => {
@@ -109,17 +114,17 @@ describe('whose reports the inbox shows on a shared browser', () => {
     const unsigned = `h.${b64(JSON.stringify({ sub: 'person-a' }))}.s`
     for (const bad of [unsigned, expired('person-a', { key: 'guess' }), expired('person-a', { projectId: 'another-app' }), expired('person-a', { ago: 25 * 3600 })]) {
       expect(await listed(bad)).toEqual(['anon', 'named'])
-      expect((await call('/v1/reporter/reports/a', bad)).status).toBe(404)
+      expect((await call(`/v1/reporter/reports/${REPORT_A}`, bad)).status).toBe(404)
     }
   })
 
   it('an app with no identity secret keeps its list: another app of the organization verified the person', async () => {
     db.table('project_settings')[0]!.assistant_identity_secret_ref = null
-    expect(await listed()).toEqual(['a', 'anon', 'named'])
+    expect(await listed()).toEqual([REPORT_A, 'anon', 'named'])
   })
 
   it('a genuine identity that just expired keeps its own person\'s reports on this browser, and nobody else\'s', async () => {
-    expect(await listed(expired('person-a'))).toEqual(['a', 'anon', 'named'])
+    expect(await listed(expired('person-a'))).toEqual([REPORT_A, 'anon', 'named'])
     expect(await listed(expired('person-b'))).toEqual(['anon', 'named'])
     expect(await listed('not-a-token')).toEqual(['anon', 'named'])
   })
@@ -127,9 +132,9 @@ describe('whose reports the inbox shows on a shared browser', () => {
   it('signing in again after a new token still finds the earlier reports, their updates and the reply thread', async () => {
     tokenHash = T_NEW
     expect(await listed()).toEqual([])
-    expect(await listed(`ok:${A}`)).toEqual(['a'])
-    expect((await call('/v1/reporter/updates', `ok:${A}`)).json.data).toMatchObject({ unread_total: 1, latest: [{ report_id: 'a' }] })
-    expect((await call('/v1/reporter/reports/a/read', `ok:${A}`, 'POST')).json.data.unread_total).toBe(0)
+    expect(await listed(`ok:${A}`)).toEqual([REPORT_A])
+    expect((await call('/v1/reporter/updates', `ok:${A}`)).json.data).toMatchObject({ unread_total: 1, latest: [{ report_id: REPORT_A }] })
+    expect((await call(`/v1/reporter/reports/${REPORT_A}/read`, `ok:${A}`, 'POST')).json.data.unread_total).toBe(0)
   })
 })
 
@@ -157,16 +162,36 @@ describe('whose updates it shows', () => {
   })
 })
 
+describe('GET /v1/notifications names only the caller\'s own reports', () => {
+  const notices = async () => (await call('/v1/notifications')).json.data.notifications as Array<{ id: string; report_id: string; payload: Row }>
+
+  it('an update of a followed report carries the follower\'s own report id', async () => {
+    db.table('reports').push(report('canon', T_OTHER, B))
+    db.table('reporter_report_follows').push({ project_id: P, report_id: 'canon', source_report_id: 'anon', reporter_token_hash: T })
+    db.table('reporter_notifications').push({ ...note('n-followed', 'canon', T), notification_type: 'fixed', payload: { message: 'Fixed', reportId: 'canon' } })
+    const list = await notices()
+    expect(list.find((n) => n.id === 'n-followed')).toMatchObject({ report_id: 'anon', payload: { reportId: 'anon' } })
+    expect(JSON.stringify(list)).not.toContain('canon"')
+  })
+
+  it('the notice about a duplicate does not say which report it was joined to', async () => {
+    db.table('reporter_notifications').push({ ...note('n-dup', 'anon', T), notification_type: 'duplicate_linked', payload: { message: 'Joined', reportId: 'anon', canonicalReportId: 'someone-elses' } })
+    const list = await notices()
+    expect(list.map((n) => n.id)).toContain('n-dup')
+    expect(JSON.stringify(list)).not.toContain('someone-elses')
+  })
+})
+
 describe('one report, for a reply or a reopen', () => {
   it('opens for its person from another device, with the thread\'s own key', async () => {
-    const { report: row } = await own.ownReport(db as never, { projectId: P, tokenHash: T_NEW, endUserId: A, expiredSub: null }, P, 'a')
-    expect(row).toMatchObject({ id: 'a', reporter_token_hash: T })
+    const { report: row } = await own.ownReport(db as never, { projectId: P, tokenHash: T_NEW, endUserId: A, expiredSub: null }, P, REPORT_A)
+    expect(row).toMatchObject({ id: REPORT_A, reporter_token_hash: T })
   })
 
   it('does not open for the next person, or for a token of another browser', async () => {
-    expect((await own.ownReport(db as never, { projectId: P, tokenHash: T, endUserId: null, expiredSub: null }, P, 'a')).report).toBeNull()
-    expect((await own.ownReport(db as never, { projectId: P, tokenHash: T, endUserId: B, expiredSub: null }, P, 'a')).report).toBeNull()
-    expect((await own.ownReport(db as never, { projectId: P, tokenHash: T_NEW, endUserId: null, expiredSub: 'person-a' }, P, 'a')).report).toBeNull()
+    expect((await own.ownReport(db as never, { projectId: P, tokenHash: T, endUserId: null, expiredSub: null }, P, REPORT_A)).report).toBeNull()
+    expect((await own.ownReport(db as never, { projectId: P, tokenHash: T, endUserId: B, expiredSub: null }, P, REPORT_A)).report).toBeNull()
+    expect((await own.ownReport(db as never, { projectId: P, tokenHash: T_NEW, endUserId: null, expiredSub: 'person-a' }, P, REPORT_A)).report).toBeNull()
   })
 })
 

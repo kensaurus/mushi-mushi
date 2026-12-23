@@ -28,22 +28,22 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 
 | Auth | Count |
 | --- | ---: |
-| `adminOrApiKey` | 353 |
+| `adminOrApiKey` | 354 |
 | `apiKeyAuth` | 62 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
 | `jwtAuth` | 616 |
 | `jwtOrApiKey` | 1 |
 | `public` | 64 |
-| `requireAuth` | 28 |
+| `requireAuth` | 27 |
 | `requireAuthOrApiKey` | 14 |
 | `unknown` | 1 |
 
 | Auth kind | Routes |
 | --- | ---: |
-| `adminOrApiKey` | 368 |
+| `adminOrApiKey` | 369 |
 | `apiKey` | 63 |
-| `jwt` | 651 |
+| `jwt` | 650 |
 | `public` | 56 |
 | `service` | 8 |
 
@@ -61,8 +61,8 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 
 | Stability | Routes |
 | --- | ---: |
-| `internal` | 1071 |
-| `public` | 75 |
+| `internal` | 1035 |
+| `public` | 111 |
 
 ## Routes by path
 
@@ -468,7 +468,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | DELETE | `/v1/admin/pdca/:id` | `requireAuth` | jwt | checked | accessibleProjectIds, allowed, assertCallerProjectScope, assertRunAccess, checkProjectAccessIfNamed | internal | api | `packages/server/supabase/functions/api/routes/pdca.ts` |
 | GET | `/v1/admin/pdca/:id` | `requireAuth` | jwt | checked | accessibleProjectIds, allowed, assertCallerProjectScope, assertRunAccess, checkProjectAccessIfNamed | internal | api | `packages/server/supabase/functions/api/routes/pdca.ts` |
 | POST | `/v1/admin/pdca/:id/trigger` | `requireAuth` | jwt | checked | accessibleProjectIds, allowed, assertCallerProjectScope, assertRunAccess, checkProjectAccessIfNamed | internal | api | `packages/server/supabase/functions/api/routes/pdca.ts` |
-| POST | `/v1/admin/pdca/improve-qa-stories` | `requireAuth` | jwt | checked | assertTargetProjectAccess, checkProjectAccessIfNamed | internal | api | `packages/server/supabase/functions/api/routes/pdca.ts` |
+| POST | `/v1/admin/pdca/improve-qa-stories` | `adminOrApiKey` | adminOrApiKey | checked | allowed, assertTargetProjectAccess, checkProjectAccessIfNamed, claimTenantRateLimitStrict, improveQaStories, userCanAccessProject | public | api | `packages/server/supabase/functions/api/routes/pdca.ts` |
 | GET | `/v1/admin/pdca/stats` | `requireAuth` | jwt | checked | callerProjectIds, checkProjectAccessIfNamed, resolveOwnedProject | internal | api | `packages/server/supabase/functions/api/routes/pdca.ts` |
 | GET | `/v1/admin/pipeline` | `jwtAuth` | jwt | checked | allowed, ciJobsForHeads, enumerateAccessibleProjectIds, projectIds, readActionFacts, readDispatchers, readExpired, readHeldReverts, readIntake, readLocalInfra, readOpenReverts, readPipeline, readRegisteredLanes, scopedProjectIds, summarizeIntake, userCanAccessProject | internal | api-ext | `packages/server/supabase/functions/api/routes/pipeline.ts` |
 | POST | `/v1/admin/pipeline/actions` | `jwtAuth` | jwt | checked | allowed, ciJobsForHeads, expireAction, member, requeueClaims, revertAction, sendFollowup, userCanAccessProject | internal | api-ext | `packages/server/supabase/functions/api/routes/pipeline.ts` |
@@ -507,7 +507,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/admin/projects/:id/assistant/logs` | `jwtAuth` | jwt | checked | projectConfigDenied | internal | api-more | `packages/server/supabase/functions/api/routes/sdk-assistant.ts` |
 | PUT | `/v1/admin/projects/:id/attention-budget` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/promise-health.ts` |
 | POST | `/v1/admin/projects/:id/audit` | `adminOrApiKey` | adminOrApiKey | checked | allowed, consume, refreshStaleInventoryGates, resolveOwnedProject, resolvePlanForScope | internal | api-ext | `packages/server/supabase/functions/api/routes/fullstack-audit.ts` |
-| POST | `/v1/admin/projects/:id/audit-pipelines` | `jwtAuth` | jwt | checked | callerCanAccessProject | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
+| POST | `/v1/admin/projects/:id/audit-pipelines` | `jwtAuth` | jwt | checked | callerCanAccessProject, skillScope | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
 | GET | `/v1/admin/projects/:id/audit-pipelines/:runId/not-filed` | `jwtAuth` | jwt | checked | callerCanAccessProject | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
 | GET | `/v1/admin/projects/:id/autofix` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject | internal | api | `packages/server/supabase/functions/api/routes/autofix.ts` |
 | POST | `/v1/admin/projects/:id/autofix/toggle` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject | internal | api | `packages/server/supabase/functions/api/routes/autofix.ts` |
@@ -598,9 +598,9 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/admin/projects/:id/identity-secret` | `jwtAuth` | jwt | checked | projectConfigDenied | internal | api | `packages/server/supabase/functions/api/routes/identity-secret.ts` |
 | POST | `/v1/admin/projects/:id/identity-secret` | `jwtAuth` | jwt | checked | projectConfigDenied | internal | api | `packages/server/supabase/functions/api/routes/identity-secret.ts` |
 | GET | `/v1/admin/projects/:id/ingest-setup` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject, ingest, ingestSetup | internal | api | `packages/server/supabase/functions/api/routes/sync.ts` |
-| GET | `/v1/admin/projects/:id/journeys` | `adminOrApiKey` | adminOrApiKey | checked | allowed, buildJourneyMap, callerCanAccessProject, projectAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/journeys.ts` |
-| PUT | `/v1/admin/projects/:id/journeys/recording` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/journeys.ts` |
-| POST | `/v1/admin/projects/:id/journeys/scan` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/journeys.ts` |
+| GET | `/v1/admin/projects/:id/journeys` | `adminOrApiKey` | adminOrApiKey | checked | allowed, buildJourneyMap, callerCanAccessProject, projectAccess | internal | api-ext | `packages/server/supabase/functions/api/routes/journeys.ts` |
+| PUT | `/v1/admin/projects/:id/journeys/recording` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api-ext | `packages/server/supabase/functions/api/routes/journeys.ts` |
+| POST | `/v1/admin/projects/:id/journeys/scan` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api-ext | `packages/server/supabase/functions/api/routes/journeys.ts` |
 | POST | `/v1/admin/projects/:id/keys` | `jwtAuth` | jwt | checked | callerCanAccessProject | internal | api | `packages/server/supabase/functions/api/routes/project-keys.ts` |
 | DELETE | `/v1/admin/projects/:id/keys/:keyId` | `jwtAuth` | jwt | checked | callerCanAccessProject | internal | api | `packages/server/supabase/functions/api/routes/project-keys.ts` |
 | PATCH | `/v1/admin/projects/:id/keys/:keyId/scopes` | `jwtAuth` | jwt | checked | callerCanAccessProject | internal | api | `packages/server/supabase/functions/api/routes/project-keys.ts` |
@@ -767,7 +767,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | POST | `/v1/admin/projects/:pid/sdk-upgrade/lockfile-helper` | `jwtAuth` | jwt | checked | callerCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/sdk-upgrade.ts` |
 | PUT | `/v1/admin/projects/:pid/test-accounts` | `jwtAuth` | jwt | checked | callerCanAccessProject | internal | api-loop | `packages/server/supabase/functions/api/routes/personas.ts` |
 | GET | `/v1/admin/projects/:pid/timeline` | `adminOrApiKey` | adminOrApiKey | checked | access, allowed, callerCanAccessProject | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-timeline.ts` |
-| POST | `/v1/admin/projects/:pid/timeline/baselines` | `adminOrApiKey` | adminOrApiKey | checked | access, allowed, callerCanAccessProject, claimTenantRateLimit | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-timeline.ts` |
+| POST | `/v1/admin/projects/:pid/timeline/baselines` | `adminOrApiKey` | adminOrApiKey | checked | access, allowed, callerCanAccessProject, claimTenantRateLimit | public | api-loop | `packages/server/supabase/functions/api/routes/ux-timeline.ts` |
 | PATCH | `/v1/admin/projects/:pid/timeline/baselines/:id` | `adminOrApiKey` | adminOrApiKey | checked | access, allowed, callerCanAccessProject | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-timeline.ts` |
 | GET | `/v1/admin/projects/:pid/timeline/run-plan` | `adminOrApiKey` | adminOrApiKey | checked | access, allowed, callerCanAccessProject | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-timeline.ts` |
 | PATCH | `/v1/admin/projects/:pid/timeline/settings` | `adminOrApiKey` | adminOrApiKey | checked | access, allowed, callerCanAccessProject | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-timeline.ts` |
@@ -846,7 +846,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/admin/queue/summary` | `jwtAuth` | jwt | checked | callerProjectIds | internal | api | `packages/server/supabase/functions/api/routes/queue.ts` |
 | GET | `/v1/admin/queue/throughput` | `jwtAuth` | jwt | checked | callerProjectIds | internal | api | `packages/server/supabase/functions/api/routes/queue.ts` |
 | GET | `/v1/admin/release-batch` | `jwtAuth` | jwt | checked | ciJobsForHeads, enumerateAccessibleProjectIds, projectIds, readReleaseBatch, userCanAccessProject | internal | api-ext | `packages/server/supabase/functions/api/routes/release-batch.ts` |
-| GET | `/v1/admin/releases` | `adminOrApiKey` | adminOrApiKey | checked | intersectOrgAndProjectScope | internal | api-loop | `packages/server/supabase/functions/api/routes/releases.ts` |
+| GET | `/v1/admin/releases` | `adminOrApiKey` | adminOrApiKey | checked | intersectOrgAndProjectScope | public | api-loop | `packages/server/supabase/functions/api/routes/releases.ts` |
 | DELETE | `/v1/admin/releases/:id` | `adminOrApiKey` | adminOrApiKey | checked | assertReleaseRowAccess, assertTargetProjectAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/releases.ts` |
 | GET | `/v1/admin/releases/:id` | `adminOrApiKey` | adminOrApiKey | checked | assertReleaseRowAccess, assertTargetProjectAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/releases.ts` |
 | PATCH | `/v1/admin/releases/:id` | `adminOrApiKey` | adminOrApiKey | checked | assertReleaseRowAccess, assertTargetProjectAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/releases.ts` |
@@ -942,22 +942,22 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | POST | `/v1/admin/settings/test-slack` | `jwtAuth` | jwt | checked | resolveOwnedProject | internal | api | `packages/server/supabase/functions/api/routes/settings-research.ts` |
 | GET | `/v1/admin/setup` | `jwtAuth` | jwt | checked | buildSetupResponse, enumerateAccessibleProjectIds | internal | api | `packages/server/supabase/functions/api/routes/onboarding-setup.ts` |
 | GET | `/v1/admin/setup-gaps` | `jwtAuth` | jwt | checked | checkProject, enumerateAccessibleProjectIds, github, loadAgentCredits, userCanAccessProject | internal | api-ext | `packages/server/supabase/functions/api/routes/setup-gaps.ts` |
-| GET | `/v1/admin/signals/heat` | `jwtAuth` | jwt | checked | callerProjectIds, readSignalHeat | internal | api-more | `packages/server/supabase/functions/api/routes/signal-heat.ts` |
-| GET | `/v1/admin/skill-runs` | `jwtAuth` | jwt | checked | enumerateAccessibleProjectIds, userCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/skill-runs.ts` |
-| GET | `/v1/admin/skills` | `requireAuthOrApiKey` | adminOrApiKey | checked | checkProjectAccessIfNamed | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
-| GET | `/v1/admin/skills/:slug` | `requireAuthOrApiKey` | adminOrApiKey | checked | checkProjectAccessIfNamed | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
+| GET | `/v1/admin/signals/heat` | `jwtAuth` | jwt | checked | callerProjectIds, readSignalHeat | internal | api-ext | `packages/server/supabase/functions/api/routes/signal-heat.ts` |
+| GET | `/v1/admin/skill-runs` | `jwtAuth` | jwt | checked | enumerateAccessibleProjectIds, skillScope, userCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/skill-runs.ts` |
+| GET | `/v1/admin/skills` | `requireAuthOrApiKey` | adminOrApiKey | checked | accessibleProjectIds, callerProjectIds, checkProjectAccessIfNamed, requestScope, skillScope | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
+| GET | `/v1/admin/skills/:slug` | `requireAuthOrApiKey` | adminOrApiKey | checked | accessibleProjectIds, callerProjectIds, checkProjectAccessIfNamed, requestScope, skillScope | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
 | GET | `/v1/admin/skills/cloud-readiness` | `requireAuthOrApiKey` | adminOrApiKey | checked | checkProjectAccessIfNamed | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
 | GET | `/v1/admin/skills/pipelines` | `requireAuthOrApiKey` | adminOrApiKey | checked | checkProjectAccessIfNamed | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
-| POST | `/v1/admin/skills/pipelines` | `requireAuthOrApiKey` | adminOrApiKey | checked | assertTargetProjectAccess, checkProjectAccessIfNamed, claimTenantRateLimit | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
+| POST | `/v1/admin/skills/pipelines` | `requireAuthOrApiKey` | adminOrApiKey | checked | assertTargetProjectAccess, checkProjectAccessIfNamed, claimTenantRateLimit, skillScope | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
 | DELETE | `/v1/admin/skills/pipelines/:id` | `requireAuthOrApiKey` | adminOrApiKey | checked | accessibleProjectIds, allowed, assertCallerProjectScope, assertRunAccess, checkProjectAccessIfNamed | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
 | GET | `/v1/admin/skills/pipelines/:id` | `requireAuthOrApiKey` | adminOrApiKey | checked | accessibleProjectIds, allowed, assertCallerProjectScope, assertRunAccess, checkProjectAccessIfNamed | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
 | POST | `/v1/admin/skills/pipelines/:runId/start` | `requireAuthOrApiKey` | adminOrApiKey | checked | accessibleProjectIds, allowed, assertCallerProjectScope, assertRunAccess, checkProjectAccessIfNamed | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
 | POST | `/v1/admin/skills/pipelines/:runId/steps/:stepIndex/checkin` | `requireAuthOrApiKey` | adminOrApiKey | checked | accessibleProjectIds, allowed, assertCallerProjectScope, assertRunAccess, checkProjectAccessIfNamed | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
-| GET | `/v1/admin/skills/sources` | `requireAuthOrApiKey` | adminOrApiKey | checked | accessibleProjectIds, callerProjectIds, checkProjectAccessIfNamed, shapeSharedSource, sharedSourcesFor | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
+| GET | `/v1/admin/skills/sources` | `requireAuthOrApiKey` | adminOrApiKey | checked | accessibleProjectIds, callerProjectIds, checkProjectAccessIfNamed, shapeSharedSource, sharedSourcesFor, skillScope | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
 | POST | `/v1/admin/skills/sources` | `requireAuthOrApiKey` | adminOrApiKey | checked | assertTargetProjectAccess, checkProjectAccessIfNamed | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
 | DELETE | `/v1/admin/skills/sources/:id` | `requireAuthOrApiKey` | adminOrApiKey | checked | assertTargetProjectAccess, checkProjectAccessIfNamed | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
 | POST | `/v1/admin/skills/sources/:id/sync` | `requireAuthOrApiKey` | adminOrApiKey | checked | accessibleProjectIds, checkProjectAccessIfNamed | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
-| GET | `/v1/admin/skills/stats` | `requireAuthOrApiKey` | adminOrApiKey | checked | checkProjectAccessIfNamed | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
+| GET | `/v1/admin/skills/stats` | `requireAuthOrApiKey` | adminOrApiKey | checked | checkProjectAccessIfNamed, skillScope | internal | api-ext | `packages/server/supabase/functions/api/routes/skills.ts` |
 | GET | `/v1/admin/slack/link` | `jwtAuth` | jwt | token | Preview of a Slack account link by its one-time token | internal | api-loop | `packages/server/supabase/functions/api/routes/slack-link.ts` |
 | POST | `/v1/admin/slack/link` | `jwtAuth` | jwt | checked | auditOnWorkspaceApps, project_access_role | internal | api-loop | `packages/server/supabase/functions/api/routes/slack-link.ts` |
 | GET | `/v1/admin/slack/links` | `jwtAuth` | jwt | account | The caller's own Slack account links (listSlackLinks by user id) | internal | api-loop | `packages/server/supabase/functions/api/routes/slack-link.ts` |
@@ -1040,7 +1040,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | POST | `/v1/ingest/radar` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api-more | `packages/server/supabase/functions/api/routes/radar.ts` |
 | POST | `/v1/ingest/recipe` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api-more | `packages/server/supabase/functions/api/routes/recipe-ingest.ts` |
 | POST | `/v1/ingest/recipe/csv` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-more | `packages/server/supabase/functions/api/routes/recipe-ingest.ts` |
-| POST | `/v1/ingest/recipe/events` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api-more | `packages/server/supabase/functions/api/routes/recipe-ingest.ts` |
+| POST | `/v1/ingest/recipe/events` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api-more | `packages/server/supabase/functions/api/routes/recipe-ingest.ts` |
 | POST | `/v1/ingest/runner` | `apiKeyAuth` | apiKey | checked | allowed, ingestRunner | public | api, api-ext | `packages/server/supabase/functions/api/routes/ci-runner-ingest.ts` |
 | POST | `/v1/ingest/spans` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api | `packages/server/supabase/functions/api/routes/public.ts` |
 | POST | `/v1/intake/voice` | `adminOrApiKey` | adminOrApiKey | checked | ingestVoice, resolveOwnedProject | public | api | `packages/server/supabase/functions/api/routes/intake-voice.ts` |
@@ -1067,8 +1067,8 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/mcp-oauth/request` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api | `packages/server/supabase/functions/api/routes/mcp-oauth.ts` |
 | POST | `/v1/mcp-oauth/token` | `public` | public | token | OAuth token endpoint; a one-time authorization code with PKCE, or a refresh token, names the grant; rate limited | internal | api | `packages/server/supabase/functions/api/routes/mcp-oauth.ts` |
 | GET | `/v1/me/tester-status` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
-| GET | `/v1/notifications` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api | `packages/server/supabase/functions/api/routes/public.ts` |
-| POST | `/v1/notifications/:id/read` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api | `packages/server/supabase/functions/api/routes/public.ts` |
+| GET | `/v1/notifications` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api | `packages/server/supabase/functions/api/routes/public.ts` |
+| POST | `/v1/notifications/:id/read` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api | `packages/server/supabase/functions/api/routes/public.ts` |
 | GET | `/v1/openapi.json` | `public` | public | none | The public OpenAPI contract (versioned alias); the same document for every caller, no tenant data | internal | api-repo | `packages/server/supabase/functions/api/routes/openapi.ts` |
 | POST | `/v1/ops/events` | `apiKeyAuth` | apiKey | checked | allowed, ingestEvent | public | api-more | `packages/server/supabase/functions/api/routes/ops.ts` |
 | POST | `/v1/ops/slack/commands` | `public` | public | signature | Slack calls it; the raw body is verified with the signing secret of the team it names (ops.ts verifyFromTeam) before anything is read or written | public | api-more | `packages/server/supabase/functions/api/routes/ops.ts` |
@@ -1110,20 +1110,20 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | POST | `/v1/push/test` | `jwtAuth` | jwt | checked | claimTenantRateLimit | public | api-ext | `packages/server/supabase/functions/api/routes/push.ts` |
 | GET | `/v1/push/vapid-public-key` | `public` | public | none | The server's public Web Push (VAPID) key; the same document for every caller, no tenant data | public | api-ext | `packages/server/supabase/functions/api/routes/push.ts` |
 | GET | `/v1/region/resolve` | `public` | public | none | Which region serves a project id: a region name and its public endpoint, nothing of the project itself | internal | api | `packages/server/supabase/functions/api/routes/discovery.ts` |
-| GET | `/v1/reporter/feature-board` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api | `packages/server/supabase/functions/api/routes/reporter-feature-board.ts` |
-| POST | `/v1/reporter/feature-board/:id/vote` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api | `packages/server/supabase/functions/api/routes/reporter-feature-board.ts` |
-| GET | `/v1/reporter/notification-prefs` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api | `packages/server/supabase/functions/api/routes/reporter-prefs.ts` |
-| PUT | `/v1/reporter/notification-prefs` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api | `packages/server/supabase/functions/api/routes/reporter-prefs.ts` |
-| POST | `/v1/reporter/notifications/read-all` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api | `packages/server/supabase/functions/api/routes/reporter-inbox.ts` |
-| DELETE | `/v1/reporter/push-subscriptions` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api | `packages/server/supabase/functions/api/routes/reporter-prefs.ts` |
-| POST | `/v1/reporter/push-subscriptions` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api | `packages/server/supabase/functions/api/routes/reporter-prefs.ts` |
-| GET | `/v1/reporter/reports` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api | `packages/server/supabase/functions/api/routes/reporter-inbox.ts` |
-| GET | `/v1/reporter/reports/:id` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api | `packages/server/supabase/functions/api/routes/reporter-inbox.ts` |
-| GET | `/v1/reporter/reports/:id/comments` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api | `packages/server/supabase/functions/api/routes/public.ts` |
-| POST | `/v1/reporter/reports/:id/read` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api | `packages/server/supabase/functions/api/routes/reporter-inbox.ts` |
-| POST | `/v1/reporter/reports/:id/reopen` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api | `packages/server/supabase/functions/api/routes/public.ts` |
-| POST | `/v1/reporter/reports/:id/reply` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api | `packages/server/supabase/functions/api/routes/public.ts` |
-| GET | `/v1/reporter/updates` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api | `packages/server/supabase/functions/api/routes/reporter-inbox.ts` |
+| GET | `/v1/reporter/feature-board` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api | `packages/server/supabase/functions/api/routes/reporter-feature-board.ts` |
+| POST | `/v1/reporter/feature-board/:id/vote` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api | `packages/server/supabase/functions/api/routes/reporter-feature-board.ts` |
+| GET | `/v1/reporter/notification-prefs` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api | `packages/server/supabase/functions/api/routes/reporter-prefs.ts` |
+| PUT | `/v1/reporter/notification-prefs` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api | `packages/server/supabase/functions/api/routes/reporter-prefs.ts` |
+| POST | `/v1/reporter/notifications/read-all` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api | `packages/server/supabase/functions/api/routes/reporter-inbox.ts` |
+| DELETE | `/v1/reporter/push-subscriptions` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api | `packages/server/supabase/functions/api/routes/reporter-prefs.ts` |
+| POST | `/v1/reporter/push-subscriptions` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api | `packages/server/supabase/functions/api/routes/reporter-prefs.ts` |
+| GET | `/v1/reporter/reports` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api | `packages/server/supabase/functions/api/routes/reporter-inbox.ts` |
+| GET | `/v1/reporter/reports/:id` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api | `packages/server/supabase/functions/api/routes/reporter-inbox.ts` |
+| GET | `/v1/reporter/reports/:id/comments` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api | `packages/server/supabase/functions/api/routes/public.ts` |
+| POST | `/v1/reporter/reports/:id/read` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api | `packages/server/supabase/functions/api/routes/reporter-inbox.ts` |
+| POST | `/v1/reporter/reports/:id/reopen` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api | `packages/server/supabase/functions/api/routes/public.ts` |
+| POST | `/v1/reporter/reports/:id/reply` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api | `packages/server/supabase/functions/api/routes/public.ts` |
+| GET | `/v1/reporter/updates` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api | `packages/server/supabase/functions/api/routes/reporter-inbox.ts` |
 | POST | `/v1/reports` | `apiKeyAuth` | apiKey | checked | checkIngestQuota, ingestReport | public | api | `packages/server/supabase/functions/api/routes/public.ts` |
 | GET | `/v1/reports/:id/status` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api | `packages/server/supabase/functions/api/routes/public.ts` |
 | POST | `/v1/reports/batch` | `apiKeyAuth` | apiKey | checked | checkIngestQuota, ingestReport | public | api | `packages/server/supabase/functions/api/routes/public.ts` |
@@ -1131,27 +1131,27 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/reputation` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api | `packages/server/supabase/functions/api/routes/public.ts` |
 | GET | `/v1/schemas` | `public` | public | none | Index of the published JSON Schemas; the same document for every caller, no tenant data | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
 | GET | `/v1/schemas/:name` | `public` | public | none | One published JSON Schema; the same document for every caller, no tenant data | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
-| POST | `/v1/sdk/activity` | `apiKeyAuth` | apiKey | checked | resolveEndUser | internal | api-loop | `packages/server/supabase/functions/api/routes/rewards.ts` |
-| POST | `/v1/sdk/assistant` | `apiKeyAuth` | apiKey | checked | withAnthropicOrOpenAi | internal | api-more | `packages/server/supabase/functions/api/routes/sdk-assistant.ts` |
+| POST | `/v1/sdk/activity` | `apiKeyAuth` | apiKey | checked | resolveEndUser | public | api-loop | `packages/server/supabase/functions/api/routes/rewards.ts` |
+| POST | `/v1/sdk/assistant` | `apiKeyAuth` | apiKey | checked | withAnthropicOrOpenAi | public | api-more | `packages/server/supabase/functions/api/routes/sdk-assistant.ts` |
 | GET | `/v1/sdk/config` | `apiKeyAuth` | apiKey | checked | brandFooterDefaultForProject, normalizeSdkConfig | public | api | `packages/server/supabase/functions/api/routes/public.ts` |
-| POST | `/v1/sdk/discovery` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api | `packages/server/supabase/functions/api/routes/public.ts` |
+| POST | `/v1/sdk/discovery` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api | `packages/server/supabase/functions/api/routes/public.ts` |
 | POST | `/v1/sdk/erase-subject` | `public` | public | token | A host backend erases one user's data; an HS256 erase token signed with that project's identity secret names project and user | internal | api | `packages/server/supabase/functions/api/routes/erase-subject.ts` |
-| POST | `/v1/sdk/events` | `apiKeyAuth` | apiKey | checked | resolveEndUser | internal | api | `packages/server/supabase/functions/api/routes/events.ts` |
+| POST | `/v1/sdk/events` | `apiKeyAuth` | apiKey | checked | resolveEndUser | public | api | `packages/server/supabase/functions/api/routes/events.ts` |
 | POST | `/v1/sdk/export-subject` | `public` | public | token | A host backend exports one user's data; an HS256 export token signed with that project's identity secret names project and user | internal | api | `packages/server/supabase/functions/api/routes/erase-subject.ts` |
-| GET | `/v1/sdk/hall-of-fame` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api-loop | `packages/server/supabase/functions/api/routes/rewards.ts` |
+| GET | `/v1/sdk/hall-of-fame` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api-loop | `packages/server/supabase/functions/api/routes/rewards.ts` |
 | GET | `/v1/sdk/latest-version` | `public` | public | none | Latest published SDK versions (npm catalog); the same document for every caller, no tenant data | internal | api | `packages/server/supabase/functions/api/routes/public.ts` |
-| DELETE | `/v1/sdk/me` | `apiKeyAuth` | apiKey | checked | holdAnswer, projectIds | internal | api-loop | `packages/server/supabase/functions/api/routes/rewards.ts` |
-| GET | `/v1/sdk/me/consent` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api-loop | `packages/server/supabase/functions/api/routes/rewards.ts` |
-| POST | `/v1/sdk/me/consent` | `apiKeyAuth` | apiKey | checked | resolveEndUser | internal | api-loop | `packages/server/supabase/functions/api/routes/rewards.ts` |
-| GET | `/v1/sdk/me/credits` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api-loop | `packages/server/supabase/functions/api/routes/releases.ts` |
-| GET | `/v1/sdk/me/export` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api-loop | `packages/server/supabase/functions/api/routes/rewards.ts` |
-| GET | `/v1/sdk/me/history` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api-loop | `packages/server/supabase/functions/api/routes/rewards.ts` |
+| DELETE | `/v1/sdk/me` | `apiKeyAuth` | apiKey | checked | holdAnswer, projectIds | public | api-loop | `packages/server/supabase/functions/api/routes/rewards.ts` |
+| GET | `/v1/sdk/me/consent` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api-loop | `packages/server/supabase/functions/api/routes/rewards.ts` |
+| POST | `/v1/sdk/me/consent` | `apiKeyAuth` | apiKey | checked | resolveEndUser | public | api-loop | `packages/server/supabase/functions/api/routes/rewards.ts` |
+| GET | `/v1/sdk/me/credits` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api-loop | `packages/server/supabase/functions/api/routes/releases.ts` |
+| GET | `/v1/sdk/me/export` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api-loop | `packages/server/supabase/functions/api/routes/rewards.ts` |
+| GET | `/v1/sdk/me/history` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api-loop | `packages/server/supabase/functions/api/routes/rewards.ts` |
 | POST | `/v1/sdk/me/payout/onboard` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api-loop | `packages/server/supabase/functions/api/routes/rewards.ts` |
 | GET | `/v1/sdk/me/payout/status` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api-loop | `packages/server/supabase/functions/api/routes/rewards.ts` |
-| GET | `/v1/sdk/me/points` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api-loop | `packages/server/supabase/functions/api/routes/rewards.ts` |
-| GET | `/v1/sdk/me/tier` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api-loop | `packages/server/supabase/functions/api/routes/rewards.ts` |
-| POST | `/v1/sdk/session` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api | `packages/server/supabase/functions/api/routes/sessions.ts` |
-| POST | `/v1/security/results` | `apiKeyAuth` | apiKey | checked | allowed, postResult | internal | api-loop | `packages/server/supabase/functions/api/routes/security-proof.ts` |
+| GET | `/v1/sdk/me/points` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api-loop | `packages/server/supabase/functions/api/routes/rewards.ts` |
+| GET | `/v1/sdk/me/tier` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api-loop | `packages/server/supabase/functions/api/routes/rewards.ts` |
+| POST | `/v1/sdk/session` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api | `packages/server/supabase/functions/api/routes/sessions.ts` |
+| POST | `/v1/security/results` | `apiKeyAuth` | apiKey | checked | allowed, postResult | public | api-loop | `packages/server/supabase/functions/api/routes/security-proof.ts` |
 | GET | `/v1/sourcemaps` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api | `packages/server/supabase/functions/api/routes/public.ts` |
 | POST | `/v1/sourcemaps` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api | `packages/server/supabase/functions/api/routes/public.ts` |
 | GET | `/v1/super-admin/metrics` | `jwtAuth` | jwt | operator | Mushi Mushi operator only (requireSuperAdmin / isOperator / isOperatorUser) | internal | api-ext | `packages/server/supabase/functions/api/routes/modernization-health-super.ts` |
@@ -1193,7 +1193,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | POST | `/v1/tester/wallet/redeem` | `jwtAuth` | jwt | checked | the caller's organization_members row | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
 | POST | `/v1/ux/captures` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-captures.ts` |
 | POST | `/v1/ux/captures/:runId/coverage` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-capture-coverage.ts` |
-| POST | `/v1/ux/captures/build-ready` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject, queueWorkerCapture | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-capture-build.ts` |
+| POST | `/v1/ux/captures/build-ready` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject, queueWorkerCapture | public | api-loop | `packages/server/supabase/functions/api/routes/ux-capture-build.ts` |
 | POST | `/v1/webhooks/fine-tuning/openai` | `public` | public | signature | OpenAI calls it; the shared secret header is compared in constant time; no secret configured means refused before anything is read or written | internal | api-repo | `packages/server/supabase/functions/api/routes/fine-tuning.ts` |
 | POST | `/v1/webhooks/github` | `public` | public | signature | GitHub calls it; the X-Hub-Signature-256 HMAC is verified before anything is read or written | internal | api | `packages/server/supabase/functions/api/routes/public.ts` |
 | GET | `/v1/webhooks/github/app-authorize` | `public` | public | token | GitHub's App authorization redirect; the signed connect state (openConnectState) names the project | internal | api-ext | `packages/server/supabase/functions/api/routes/github-connect.ts` |
@@ -1486,9 +1486,9 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/admin/projects/:id/home` | api | api-ext |
 | ALL | `/v1/admin/projects/:id/home/live-site` | api | api-ext |
 | ALL | `/v1/admin/projects/:id/home/thumbnail` | api | api-ext |
-| ALL | `/v1/admin/projects/:id/journeys` | api | api-loop |
-| ALL | `/v1/admin/projects/:id/journeys/recording` | api | api-loop |
-| ALL | `/v1/admin/projects/:id/journeys/scan` | api | api-loop |
+| ALL | `/v1/admin/projects/:id/journeys` | api, api-loop | api-ext |
+| ALL | `/v1/admin/projects/:id/journeys/recording` | api, api-loop | api-ext |
+| ALL | `/v1/admin/projects/:id/journeys/scan` | api, api-loop | api-ext |
 | ALL | `/v1/admin/projects/:id/local-followups` | api | api-ext |
 | ALL | `/v1/admin/projects/:id/north-star-baseline` | api, api-more | api-repo |
 | ALL | `/v1/admin/projects/:id/ops-key` | api | api-more |
@@ -1693,7 +1693,7 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/admin/safety/platform/widget` | api | api-loop |
 | ALL | `/v1/admin/sentry/verdict-backfill` | api | api-ext |
 | ALL | `/v1/admin/setup-gaps` | api | api-ext |
-| ALL | `/v1/admin/signals/heat` | api | api-more |
+| ALL | `/v1/admin/signals/heat` | api, api-more | api-ext |
 | ALL | `/v1/admin/skill-runs` | api, api-ext | api-repo |
 | ALL | `/v1/admin/skills` | api | api-ext |
 | ALL | `/v1/admin/slack/link` | api | api-loop |

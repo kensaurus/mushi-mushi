@@ -14,6 +14,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { AI_PART, withAiInteractionLine, withPlainAiNotice } from './ai-text-mark.ts'
+import { slackLink, slackText } from './chat-text.ts'
 import { sendBotMessage } from './slack.ts'
 import { sendTelegramMessage } from './telegram.ts'
 import { sendWebPushToUser } from './web-push.ts'
@@ -48,13 +49,15 @@ function num(v: unknown): number | undefined {
 /** Plain-text body for chat surfaces; the Slack variant adds mrkdwn links. */
 export function voiceReturnText(
   event: VoiceReturnEvent,
-  summary: string,
+  rawSummary: string,
   details: VoiceReturnDetails,
   flavour: 'plain' | 'slack',
 ): string {
+  const value = (text: string, max: number) => (flavour === 'slack' ? slackText(text, max) : text.slice(0, max))
+  const summary = value(rawSummary, 1000)
   const link = details.prUrl
     ? flavour === 'slack'
-      ? `<${details.prUrl}|draft PR>`
+      ? slackLink(details.prUrl, 'draft PR')
       : details.prUrl
     : null
   switch (event) {
@@ -63,7 +66,7 @@ export function voiceReturnText(
         ? `\u{1F527} Draft PR is open for "${summary}": ${link}\n\nReview and merge it from the console — nothing lands without you.`
         : `\u{1F527} Draft PR is open for "${summary}".`
     case 'fix_failed':
-      return `❌ The fix attempt for "${summary}" failed${details.error ? `: ${details.error.slice(0, 300)}` : ''}.\n\nOpen the report in the console for the full log.`
+      return `❌ The fix attempt for "${summary}" failed${details.error ? `: ${value(details.error, 300)}` : ''}.\n\nOpen the report in the console for the full log.`
     case 'fix_merged':
       return `✅ The fix for "${summary}" was merged${link ? ` (${link})` : ''}.`
     case 'fix_dispatched':

@@ -33,6 +33,8 @@ import type { Hono, Context } from 'npm:hono@4'
 import type { ContentfulStatusCode } from 'npm:hono@4/utils/http-status'
 import type { Variables } from '../types.ts'
 import { z } from 'npm:zod@3'
+import { limitBody } from '../../_shared/body-limit.ts'
+import { publicIdeaBody } from '../../_shared/public-ideas.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { isAgentAccount } from '../../_shared/fix-decisions.ts'
@@ -117,6 +119,8 @@ import { reporterKey } from '../../_shared/reporter-token.ts'
 import { forwardedClientIp } from '../../_shared/edge-proxy.ts'
 import { parseSentryDsn, sentrySelfHostedHosts } from '../../_shared/sentry-dsn.ts'
 import { minimalTremendousPayload } from '../../_shared/tremendous-payload.ts'
+import { secondsToUtcMidnight } from '../../_shared/retry-after.ts'
+import { dbError } from '../shared.ts'
 
 // ─── Helper: forward submission event to developer's Sentry DSN ──────────────
 // Parses the DSN to extract the store endpoint and sends a minimal Sentry
@@ -387,7 +391,7 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
       .eq('project_id', project.id)
       .order('vote_count', { ascending: false })
       .limit(100)
-    if (error) return c.json({ error: error.message }, 500)
+    if (error) return dbError(c, error)
 
     // The view's vote_count only counts authenticated `feature_request_votes`.
     // Anonymous roadmap votes land in `feature_request_reporter_votes`, so merge
@@ -407,6 +411,7 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
     const merged = (tickets ?? [])
       .map((t) => ({
         ...t,
+        body: publicIdeaBody(t.body),
         vote_count: (Number(t.vote_count) || 0) + (reporterVotes.get(t.id as string) ?? 0),
       }))
       .sort((a, b) => b.vote_count - a.vote_count)
@@ -458,7 +463,7 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
       project_id: project.id,
       reporter_token_hash: tokenHash,
     })
-    if (insErr) return c.json({ error: insErr.message }, 500)
+    if (insErr) return dbError(c, insErr)
     return c.json({ voted: true, action: 'added' })
   })
 
@@ -840,7 +845,7 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
     const { data: raw, error } = await (supabase as any).rpc('get_tester_apps_enriched', { p_tester_id: tester.id })
     if (error) {
       rlog.error('get_tester_apps_enriched RPC failed', { error: error.message })
-      return c.json({ error: error.message }, 500)
+      return c.json({ error: 'db_error' }, 500)
     }
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1004,7 +1009,7 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
       .select()
       .single()
 
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     return c.json({ ok: true, data: data }, 201)
   })
 
@@ -1014,7 +1019,7 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
     const authUserId = c.get('userId') as string
     const supabase = getServiceClient()
     const tester = await resolveTester(supabase, authUserId)
-    if (!tester) return c.json({ ok: false, error: { code: 'not_a_tester' } }, 403)
+    if (!tester) return c.json({ ok: false, error: { code: 'not_a_tester', message: 'This account is not a tester.' } }, 403)
 
     const { data: app } = await supabase
       .from('published_apps')
@@ -1022,7 +1027,7 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
       .eq('slug', slug)
       .single()
 
-    if (!app) return c.json({ ok: false, error: { code: 'app_not_found' } }, 404)
+    if (!app) return c.json({ ok: false, error: { code: 'app_not_found', message: 'App not found.' } }, 404)
 
     await supabase
       .from('tester_app_subscriptions')
@@ -1155,7 +1160,7 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
 
     if (subErr) {
       rlog.error('Failed to insert tester_submission', { error: subErr.message })
-      return c.json({ error: subErr.message }, 500)
+      return c.json({ error: 'db_error' }, 500)
     }
 
     // Wave 6: Wire into ingestReport() so the submission lands in the reports
@@ -1521,7 +1526,7 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
 
     const access = await requireSubmissionProjectAccess(supabase, userId, id)
     if (!access.ok) {
-      return c.json({ ok: false, error: { code: access.error } }, access.status)
+      return c.json({ ok: false, error: { code: access.error, message: access.status === 404 ? 'Submission not found.' : 'You cannot review this submission.' } }, access.status)
     }
 
     const { data: sub } = await supabase
@@ -1565,6 +1570,7 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
     if (action === 'accepted' && points > 0) {
       const withinCap = await checkDailyBountyCap(supabase, sub.tester_id, sub.app_id, bountyAction, bounty.dailyCap)
       if (!withinCap) {
+        c.header('Retry-After', String(secondsToUtcMidnight()))
         return c.json({
           ok: false,
           error: { code: 'daily_cap_exceeded', message: 'Daily acceptance cap reached for this bounty tier.' },
@@ -1754,7 +1760,7 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
   // ── Tremendous webhook receiver ──────────────────────────────────────────────
   // Tremendous sends signed POST events when an order status changes.
   // HMAC-SHA256 signed with the secret stored in TREMENDOUS_WEBHOOK_SECRET.
-  app.post('/v1/webhooks/tremendous', async (c) => {
+  app.post('/v1/webhooks/tremendous', limitBody('tremendous'), async (c) => {
     const supabase = getServiceClient()
 
     // Verify HMAC signature.

@@ -54,6 +54,7 @@ import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { parseBody, QaStoryRunnerBodySchema, type QaStoryRunnerBody } from '../_shared/validate.ts'
 import { startCronRun } from '../_shared/telemetry.ts'
 import { resolveLlmKey } from '../_shared/byok.ts'
+import { discordText, slackText } from '../_shared/chat-text.ts'
 import { sendBotMessage, sendSlackText, buildQaStoryRunBlocks, sendDiscordNotification } from '../_shared/slack.ts'
 import { dispatchPluginEventDetached } from '../_shared/plugins.ts'
 import { safeFetch } from '../_shared/inventory-guards.ts'
@@ -964,9 +965,11 @@ Deno.serve(
             )
 
             if (isNewFailure || shouldNotifyRepeat || isRecovery) {
+              // Both chats get this text: no labelled link or mention in the name for either.
+              const storyName = slackText(discordText(story.name, 200), 300)
               if (isRecovery) {
                 // Post a threaded recovery message
-                const recoveryText = `\u{1F7E2} QA story *${story.name}* recovered after ${story.consecutive_failures} consecutive failure(s).${runUrl ? ` <${runUrl}|View run>` : ''}`
+                const recoveryText = `\u{1F7E2} QA story *${storyName}* recovered after ${story.consecutive_failures} consecutive failure(s).${runUrl ? ` <${runUrl}|View run>` : ''}`
                 if (channelId && story.slack_failure_ts) {
                   await sendBotMessage({ channel: channelId, text: recoveryText, threadTs: story.slack_failure_ts, db, projectId: pid })
                 } else if (channelId) {
@@ -975,7 +978,7 @@ Deno.serve(
                   await sendSlackText(webhookUrl, recoveryText)
                 }
                 if (discordWebhookUrl) {
-                  await sendDiscordNotification(discordWebhookUrl, recoveryText.replace(/\*/g, '**'), { title: 'QA Story Recovered', color: 0x57f287 })
+                  await sendDiscordNotification(discordWebhookUrl, recoveryText, { title: 'QA Story Recovered', color: 0x57f287 })
                 }
                 stateUpdate.slack_failure_ts = null
                 stateUpdate.last_notified_at = now.toISOString()
@@ -996,7 +999,7 @@ Deno.serve(
                   runUrl,
                 })
                 const failCount = result.assertion_failures?.length ?? 0
-                const fallbackText = `\u26A0\uFE0F QA story *${story.name}* ${newStatus === 'error' ? 'errored' : `failed ${failCount} assertion(s)`} (run ${newConsecutive}).${runUrl ? ` <${runUrl}|View run>` : ''}`
+                const fallbackText = `\u26A0\uFE0F QA story *${storyName}* ${newStatus === 'error' ? 'errored' : `failed ${failCount} assertion(s)`} (run ${newConsecutive}).${runUrl ? ` <${runUrl}|View run>` : ''}`
 
                 if (channelId) {
                   const threadTs = isNewFailure ? null : (story.slack_failure_ts ?? null)
@@ -1009,8 +1012,7 @@ Deno.serve(
                   await sendSlackText(webhookUrl, fallbackText)
                 }
                 if (discordWebhookUrl) {
-                  const discordText = fallbackText.replace(/\*/g, '**').replace(/<([^|]+)\|([^>]+)>/g, '[$2]($1)')
-                  await sendDiscordNotification(discordWebhookUrl, discordText, { title: 'QA Story Failed', color: 0xed4245 })
+                  await sendDiscordNotification(discordWebhookUrl, fallbackText, { title: 'QA Story Failed', color: 0xed4245 })
                 }
                 stateUpdate.last_notified_at = now.toISOString()
                 rlog.info('slack notif sent', { storyId: story.id, runId, consecutive: newConsecutive, isNew: isNewFailure })

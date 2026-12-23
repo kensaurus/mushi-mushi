@@ -13,13 +13,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 let hostProviders = 0
 let footprint = 1
-let verified: { externalUserId: string; endUserId: string } | null = null
+let known = true
+let lookupFails = false
+let verified: { externalUserId: string } | null = null
+const marked: unknown[] = []
 
 function fakeDb() {
   const chain: Record<string, unknown> = {}
   let table = ''
   for (const m of ['select', 'eq', 'limit', 'in', 'order']) chain[m] = () => chain
-  chain.maybeSingle = async () => ({ data: table === 'end_users' ? { id: 'eu-1' } : null, error: null })
+  chain.maybeSingle = async () => (lookupFails ? { data: null, error: { message: 'connection lost' } } : { data: known && table === 'end_users' ? { id: 'eu-1' } : null, error: null })
   chain.then = (resolve: (v: unknown) => unknown) =>
     Promise.resolve({
       data: null,
@@ -42,10 +45,11 @@ vi.mock('../../supabase/functions/_shared/logger.ts', () => {
 })
 vi.mock('../../supabase/functions/_shared/end-user-identity.ts', () => ({
   MUSHI_USER_TOKEN_HEADER: 'X-Mushi-User-Token',
-  verifyEndUserToken: async (_db: unknown, _p: string, token: string | undefined) => (token ? verified : null),
+  checkEndUserToken: async (_db: unknown, _p: string, token: string | undefined) => (token ? verified : null),
 }))
 vi.mock('../../supabase/functions/_shared/verify-host-jwt.ts', () => ({
   verifyHostJwt: async () => ({ sub: 'user-42' }),
+  markJwtVerified: async (_db: unknown, id: string) => { marked.push(id) },
 }))
 
 // Modules rewards.ts imports read Deno.env at load time.
@@ -65,6 +69,9 @@ async function access(headers: Record<string, string> = {}) {
 beforeEach(() => {
   hostProviders = 0
   footprint = 1
+  known = true
+  lookupFails = false
+  marked.length = 0
   verified = null
 })
 
@@ -74,7 +81,7 @@ describe('authorizeEndUserPrivacyAccess without a host auth provider', () => {
   })
 
   it('refuses a signed token for a different user', async () => {
-    verified = { externalUserId: 'someone-else', endUserId: 'eu-9' }
+    verified = { externalUserId: 'someone-else' }
     expect(await access({ 'X-Mushi-User-Token': 'signed' })).toMatchObject({
       ok: false,
       status: 403,
@@ -83,12 +90,12 @@ describe('authorizeEndUserPrivacyAccess without a host auth provider', () => {
   })
 
   it('allows a request signed for this user who has used the project', async () => {
-    verified = { externalUserId: 'user-42', endUserId: 'eu-1' }
+    verified = { externalUserId: 'user-42' }
     expect(await access({ 'X-Mushi-User-Token': 'signed' })).toEqual({ ok: true, endUserId: 'eu-1' })
   })
 
   it('treats a verified user with no footprint in this project as unknown', async () => {
-    verified = { externalUserId: 'user-42', endUserId: 'eu-1' }
+    verified = { externalUserId: 'user-42' }
     footprint = 0
     expect(await access({ 'X-Mushi-User-Token': 'signed' })).toEqual({ ok: true, endUserId: null })
   })
@@ -99,5 +106,30 @@ describe('authorizeEndUserPrivacyAccess with a host auth provider', () => {
     hostProviders = 1
     expect(await access()).toMatchObject({ ok: false, status: 401, code: 'HOST_JWT_REQUIRED' })
     expect(await access({ 'X-Mushi-Host-Jwt': 'jwt' })).toEqual({ ok: true, endUserId: 'eu-1' })
+  })
+})
+
+describe('authorizeEndUserPrivacyAccess for a person nobody knows', () => {
+  it.each([0, 1])('without proof, gives the same answer as for a known one (host providers: %s)', async (providers) => {
+    hostProviders = providers
+    const knownAnswer = await access()
+    known = false
+    expect(await access()).toEqual(knownAnswer)
+    expect(knownAnswer).toMatchObject({ ok: false, status: 401 })
+  })
+
+  it('with proof, there is nothing to hand out or delete', async () => {
+    known = false
+    verified = { externalUserId: 'user-42' }
+    expect(await access({ 'X-Mushi-User-Token': 'signed' })).toEqual({ ok: true, endUserId: null })
+    hostProviders = 1
+    expect(await access({ 'X-Mushi-Host-Jwt': 'jwt' })).toEqual({ ok: true, endUserId: null })
+    expect(marked).toEqual([])
+  })
+
+  it('a lookup that fails is not "nobody"', async () => {
+    verified = { externalUserId: 'user-42' }
+    lookupFails = true
+    expect(await access({ 'X-Mushi-User-Token': 'signed' })).toMatchObject({ ok: false, status: 500, code: 'DB_ERROR' })
   })
 })

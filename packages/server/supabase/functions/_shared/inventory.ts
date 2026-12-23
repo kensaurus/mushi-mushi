@@ -17,7 +17,7 @@
 
 import { z } from 'npm:zod@3'
 import { boundedArray } from './bounded-array.ts'
-import { parse as parseYaml } from 'npm:yaml@2'
+import { Lexer, LineCounter, parseDocument, Parser } from 'npm:yaml@2'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 
 import { findOrCreateNode, createEdge } from './knowledge-graph.ts'
@@ -253,21 +253,57 @@ function formatSegment(seg: string | number, idx: number): string {
   return idx === 0 ? seg : `.${seg}`
 }
 
+/**
+ * Stored inventories are at most 13,328 characters (2026-12-23); design partners had about 80 KB.
+ * The slowest text of this length takes about 1.3 s, and a function gets 2 s of CPU time a request.
+ * packages/inventory-schema has a copy of the three limits; inventory-yaml-limits.test.ts compares both.
+ */
+export const MAX_INVENTORY_YAML_CHARS = 100_000
+/** An inventory goes about ten levels deep. */
+const MAX_YAML_LEVELS = 50
+/** The names in one group; lists have their own limits in the schema. */
+const MAX_YAML_NAMES = 1_000
+
+const count = (n: number): string => n.toLocaleString('en-US')
+
+/**
+ * Why this text is not handed to the YAML parser, or null. It is read token by
+ * token and reading stops at the first limit, so nothing deep is ever built.
+ */
+function yamlOverLimit(raw: string): string | null {
+  if (raw.length > MAX_INVENTORY_YAML_CHARS) return `This inventory is too long: ${count(raw.length)} characters. At most ${count(MAX_INVENTORY_YAML_CHARS)} are read.`
+  const parser = new Parser()
+  for (const lexeme of new Lexer().lex(raw)) {
+    for (const _ of parser.next(lexeme)) { /* only the open groups matter here */ }
+    if (parser.stack.length > MAX_YAML_LEVELS) return `This inventory is nested too deeply. At most ${MAX_YAML_LEVELS} levels are read.`
+    const open = parser.stack.at(-1)
+    const names = open?.type === 'block-map' || (open?.type === 'flow-collection' && open.start.source === '{') ? open.items.length : 0
+    if (names > MAX_YAML_NAMES) return `One group of this inventory holds too many names. At most ${count(MAX_YAML_NAMES)} are read.`
+  }
+  return null
+}
+
+/** The parsed YAML. Throws the first error with its line and column; the parser's own excerpts take minutes on a long line. */
+function readYaml(raw: string): unknown {
+  const lineCounter = new LineCounter()
+  const doc = parseDocument(raw, { prettyErrors: false, lineCounter })
+  const first = doc.errors[0]
+  if (first) {
+    const { line, col } = lineCounter.linePos(first.pos[0])
+    throw new Error(`${first.message} at line ${line}, column ${col}`)
+  }
+  return doc.toJS()
+}
+
 export function parseInventoryYaml(raw: string): ParseResult {
+  const issue = (code: string, message: string): ParseResult => ({ ok: false, issues: [{ path: '$', code, message }] })
   let json: unknown
   try {
-    json = parseYaml(raw)
+    const over = yamlOverLimit(raw)
+    if (over) return issue('YAML_TOO_LARGE', over)
+    json = readYaml(raw)
   } catch (err) {
-    return {
-      ok: false,
-      issues: [
-        {
-          path: '$',
-          code: 'YAML_PARSE',
-          message: err instanceof Error ? err.message : 'invalid yaml',
-        },
-      ],
-    }
+    return issue('YAML_PARSE', err instanceof Error ? err.message : 'invalid yaml')
   }
   return validateInventoryObject(json)
 }

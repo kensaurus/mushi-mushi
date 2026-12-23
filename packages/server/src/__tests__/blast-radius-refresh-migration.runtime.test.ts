@@ -1,5 +1,5 @@
 /**
- * Runs migration 20261223120300_blast_radius_refresh on real Postgres (PGlite), twice, on the
+ * Runs migration 20261224020300_blast_radius_refresh on real Postgres (PGlite), twice, on the
  * view and functions the earlier migrations made: get_blast_radius answers with data at once,
  * a link added later is there after the next run of the job, and one daily job is scheduled.
  */
@@ -18,7 +18,7 @@ const part = (file: string, from: string, to: string): string => {
   return text.slice(start, end + to.length)
 }
 const GRAPH = '20260416300000_phase2_knowledge_graph.sql'
-const MIGRATION = sql('20261223120300_blast_radius_refresh.sql')
+const MIGRATION = sql('20261224020300_blast_radius_refresh.sql')
 const id = (n: number) => `1000000a-0000-4000-8000-00000000000${n}`
 let db: PGlite
 
@@ -50,7 +50,7 @@ afterAll(async () => {
   await db.close()
 })
 
-describe('migration 20261223120300_blast_radius_refresh on Postgres', () => {
+describe('migration 20261224020300_blast_radius_refresh on Postgres', () => {
   it('fills an empty cache, so get_blast_radius answers with the direct and the indirect link', async () => {
     expect(await affected(id(1))).toEqual([])
     await db.exec(MIGRATION)

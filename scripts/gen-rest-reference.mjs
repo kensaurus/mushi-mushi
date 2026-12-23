@@ -84,6 +84,7 @@ export function renderRoutesJson(spec, routes, contract) {
       path: r.openApiPath,
       auth: r.auth,
       status: r.operationId ? 'contract' : (reasons[routeKey(r)]?.reason ?? 'unlisted'),
+      ...(!r.operationId && reasons[routeKey(r)]?.why ? { why: reasons[routeKey(r)].why } : {}),
       operationId: r.operationId,
       servedBy: r.functions,
       source: r.file,

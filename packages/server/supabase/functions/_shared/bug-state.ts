@@ -470,7 +470,7 @@ const NOTHING_CHANGED = /^(?:i (?:didn['’]t|did not) change (?:anything|any fi
  */
 function inlinePlain(s: string): string {
   const spans: string[] = []
-  const held = s.replace(/\u0000/g, ' ').replace(/`+([^`\n]+?)`+/g, (_m, c: string) => `\u0000${spans.push(c) - 1}\u0000`).replace(/`/g, '')
+  const held = s.replace(/\u0000/g, ' ').replace(/(?<!`)`+([^`\n]+?)`+/g, (_m, c: string) => `\u0000${spans.push(c) - 1}\u0000`).replace(/`/g, '')
   const plain = held
     .replace(/(^|[^\w*])(\*\*|__)(?=[^\s*_])([^\n]*?[^\s*_])\2(?![\w*])/g, '$1$3')
     .replace(/(^|[^\w*])\*(?=[^\s*).,;:])([^*\n]*?[^\s*])\*(?![\w*])/g, '$1$2')
@@ -496,6 +496,9 @@ function agentRequest(category: string, error: string | null | undefined, report
 
 const questionLine = (request: string): string => `The coding agent needs your decision: "${request}"`
 
+/** How much of the answer is read for its first sentence. */
+const REASON_READ_MAX = 4_000
+
 /**
  * The agent's own reason, without the stored prefix and verdict line: its
  * first sentence that says more than "I changed nothing", at most 140 chars.
@@ -505,7 +508,8 @@ export function agentReasonHead(error: string | null | undefined): string | null
   const text = inlinePlain(
     splitAgentAnswer(answerBody(error)).notes
       // Headings and quote marks only at a line start: "PR #1431" and "a > b" keep theirs.
-      .replace(/(^|\n)\s*(?:#{1,6}|>)\s*/g, '$1'),
+      .replace(/(^|\n)\s*((?:#{1,6}|>)\s*)?/g, (all, start: string, mark?: string) => (mark ? start : all))
+      .slice(0, REASON_READ_MAX),
   )
     .replace(/\s+/g, ' ')
     .trim()

@@ -272,6 +272,7 @@ export function registerRepoDigestRoutes(app: Hono<{ Variables: Variables }>): v
     } else {
       const claim = await claimDigestBuild(db, userId, projectId)
       if (claim === 'limited') {
+        c.header('Retry-After', '3600')
         return c.json({ ok: false, error: { code: 'RATE_LIMITED', message: `Up to ${DIGEST_BUILDS_PER_HOUR} new digests per hour per project. Copying one you already made is not limited.` } }, 429)
       }
       if (claim === 'unavailable') {

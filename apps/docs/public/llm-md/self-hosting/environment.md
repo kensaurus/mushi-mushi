@@ -265,7 +265,8 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | `MUSHI_SELF_PROJECT_ID` | Optional | — | — |
 | `MUSHI_ALLOW_INTERNAL_PUSH` | Optional | — | — |
 | `MUSHI_ALLOW_LOCAL_SANDBOX` | Optional | — | — |
-| `MUSHI_ALLOW_PRIVATE_STORAGE_ENDPOINT` | Optional | — | — |
+| `MUSHI_ALLOW_PRIVATE_STORAGE_ENDPOINT` | Optional | `off` | Self-host: 1 lets an app keep its files in storage inside your own network, also over http. Everyone who can edit an app's storage settings then chooses which internal host this server calls. Default: off. |
+| `MUSHI_ALLOW_PRIVATE_APP_HOSTS` | Optional | — | Self-host: 1 lets the crawler, the synthetic checks, plugin webhooks and Jira call a host in your own network, by its https host name. Everyone who can edit an app's inventory, crawler settings, plugins or Jira address then chooses which internal host this server calls, so set it only where you trust them all. Default: off. |
 | `JIRA_DONE_TRANSITION_ID` | Optional | — | — |
 | `CURSOR_USE_V0_WEBHOOK` | Optional | — | — |
 | `MUSHI_CI_SYNC_BATCH` | Optional | — | — |
@@ -294,6 +295,7 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | `LANGFUSE_PUBLIC_KEY` | Optional | — | Langfuse LLM traces. LANGFUSE_HOST is an alias of LANGFUSE_BASE_URL. |
 | `LANGFUSE_SECRET_KEY` | Optional | — | — |
 | `LANGFUSE_BASE_URL` | Optional | — | Unset means Japan. EU keys need https://cloud.langfuse.com, US keys https://us.cloud.langfuse.com. |
+| `LANGFUSE_TRACE_EMBEDDINGS` | Optional | — | Embedding calls stay out of Langfuse, which bills by the item. on sends them too. Their cost is in llm_invocations. |
 | `LANGFUSE_HOST` | Optional | — | — |
 | `SENTRY_DSN_SERVER` | Optional | — | Server errors to Sentry. SENTRY_DSN_SERVER wins; SENTRY_DSN also works. |
 | `SENTRY_DSN` | Optional | — | — |
@@ -352,10 +354,13 @@ The `deploy/.env` file Compose reads. Generate it with `npx mushi-mushi selfhost
 | `LANGFUSE_SECRET_KEY` | Optional | — | Optional: Langfuse tracing |
 | `LANGFUSE_PUBLIC_KEY` | Optional | — | — |
 | `LANGFUSE_BASE_URL` | Optional | — | — |
+| `LANGFUSE_TRACE_EMBEDDINGS` | Optional | — | on sends embedding calls to Langfuse too |
 | `MUSHI_INIT_OWNER_EMAIL` | Optional | — | Optional: headless bootstrap of the first team, app and reporter key (POST /v1/admin/bootstrap). The owner signs up in the console first. |
 | `MUSHI_INIT_ORG_NAME` | Optional | — | — |
 | `MUSHI_INIT_PROJECT_NAME` | Optional | — | — |
 | `MUSHI_INIT_REPORTER_KEY` | Optional | — | — |
+| `MUSHI_ALLOW_PRIVATE_APP_HOSTS` | Optional | — | 1 lets the crawler, the synthetic checks, plugin webhooks and Jira call a private address in your network. |
+| `MUSHI_ALLOW_PRIVATE_STORAGE_ENDPOINT` | Optional | — | 1 lets an app keep its files in storage inside your network. |
 
 ## Console build (`VITE_*`)
 

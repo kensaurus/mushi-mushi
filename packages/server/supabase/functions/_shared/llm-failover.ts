@@ -47,6 +47,7 @@ import { assertLlmNotPaused, LlmPausedError, LlmSwitchUnavailableError } from '.
 import { sanitizeLlmError } from './llm-error-sanitize.ts';
 import {
   ANTHROPIC_LOW_CREDIT_BODY,
+  classifyProviderError,
   DEFAULT_ROUTES_URL,
   drillFailure,
   getRouteCandidates,
@@ -61,6 +62,7 @@ import { platformRouteKey, projectOpenRouterPrivacy, routeProviderAllowed } from
 import { aiProviderForProject } from './ai-provider.ts';
 import { runWithOpenRouterPrivacy, runWithRouteParams } from './route-request-params.ts';
 import { isPrivacyNoProviderError } from './openrouter-privacy.ts';
+import { StreamEmptyError, StreamSilentError } from './text-stream.ts';
 
 const log = rootLog.child('llm-failover');
 
@@ -197,6 +199,29 @@ export function classifyLlmError(err: unknown): 'payment' | 'quota' | 'auth' | '
   return 'other';
 }
 
+/** The HTTP status the vendor answered with, where the SDKs keep it; undefined when nothing answered. */
+function httpStatusOf(err: unknown): number | undefined {
+  const e = err as { status?: unknown; statusCode?: unknown; response?: { status?: unknown } } | null;
+  const status = e?.status ?? e?.statusCode ?? e?.response?.status;
+  return typeof status === 'number' ? status : undefined;
+}
+
+/**
+ * The status, when the vendor refused the model or a setting of the request
+ * rather than what we asked of it: an id it does not know, a parameter this
+ * model does not take. Every call on that route row fails the same way, so the
+ * next candidate should answer. Null for a 400 about our own content (too long,
+ * a broken image), which another model would not cure.
+ */
+function modelRefusalStatus(err: unknown): number | null {
+  const status = httpStatusOf(err);
+  if (status !== 400 && status !== 404) return null;
+  // The AI SDK keeps the vendor's error code in the body, not in the message.
+  const { responseBody } = err as { responseBody?: unknown };
+  const text = `${String(err)} ${typeof responseBody === 'string' ? responseBody : ''}`;
+  return classifyProviderError(status, text) === 'config' ? status : null;
+}
+
 /** Spent-credit wording from Anthropic, OpenAI and OpenRouter (lower-cased input). */
 function isPaymentMessage(msg: string): boolean {
   return (
@@ -245,7 +270,8 @@ type CandidateOutcome<T> =
   // callers like `withAnthropicOrOpenAi` can still `instanceof`-check it
   // (e.g. `NoObjectGeneratedError.isInstance`) after it round-trips through
   // this helper.
-  | { ok: false; kind: 'payment' | 'quota' | 'auth' | 'transient_exhausted'; lastError: string }
+  // `status` is the vendor's HTTP answer, when there was one.
+  | { ok: false; kind: 'payment' | 'quota' | 'auth' | 'transient_exhausted'; lastError: string; status?: number }
   | { ok: false; kind: 'fatal'; lastError: string; error: unknown };
 
 /**
@@ -265,6 +291,8 @@ export async function callWithTransientRetry<T>(
       return { ok: true, result };
     } catch (err) {
       const lastError = sanitizeLlmError(err).slice(0, 500);
+      // The person already waited out one silence (text-stream.ts): no second one on this key.
+      if (err instanceof StreamSilentError) return { ok: false, kind: 'transient_exhausted', lastError };
       const kind = classifyLlmError(err);
 
       if (kind === 'transient') {
@@ -287,11 +315,12 @@ export async function callWithTransientRetry<T>(
           ok: false,
           kind: 'transient_exhausted',
           lastError: `${lastError} (after ${transientAttempt} transient retries on this key)`,
+          status: httpStatusOf(err),
         };
       }
 
       if (kind === 'payment' || kind === 'quota' || kind === 'auth') {
-        return { ok: false, kind, lastError };
+        return { ok: false, kind, lastError, status: httpStatusOf(err) };
       }
 
       return { ok: false, kind: 'fatal', lastError, error: err };
@@ -553,6 +582,7 @@ async function nextCanCover(err: unknown): Promise<string | null> {
   // Claude (and its server-side fallback chain) declined. Not the key's fault
   // and not transient; another vendor runs different safety policies.
   if (isClaudeRefusal(err)) return 'refusal';
+  if (err instanceof StreamEmptyError) return 'no_text';
   return null;
 }
 
@@ -629,6 +659,8 @@ export async function withPlatformRoute<T>(
   for (const { c, key } of mapped) {
     if (key || (claudeOff && c.provider === 'anthropic')) continue;
     noteOutcome(c.provider, 'config');
+    // No status: the vendor was never asked. kenji puts a switched model back
+    // only for a refusal the vendor itself answered.
     void reportProviderFailure(cfg, { project: ROUTES_APP, app: ROUTES_APP, feature: route.feature, provider: c.provider, model: c.model, class: 'config' });
   }
   const runnable = mapped.filter((x) => x.key && (x.key.provider === 'anthropic' ? fns.anthropic : fns.openai));
@@ -682,12 +714,13 @@ export async function withPlatformRoute<T>(
       log.warn('Route candidate has no no-training provider; trying the next', { feature: route.feature, provider: c.provider, model: c.model });
       continue;
     }
-    if (outcome.kind === 'fatal') {
+    const refused = outcome.kind === 'fatal' ? modelRefusalStatus(outcome.error) : null;
+    if (outcome.kind === 'fatal' && refused === null) {
       if (!(await nextCanCover(outcome.error))) throw outcome.error;
       log.warn('Route candidate could not answer; trying the next', { feature: route.feature, provider: c.provider, model: c.model });
       continue;
     }
-    const cls = breakerClass(outcome.kind);
+    const [cls, status] = outcome.kind === 'fatal' ? (['config', refused] as const) : ([breakerClass(outcome.kind), outcome.status] as const);
     noteOutcome(c.provider, cls);
     void reportProviderFailure(cfg, {
       project: ROUTES_APP,
@@ -696,8 +729,9 @@ export async function withPlatformRoute<T>(
       provider: c.provider,
       model: c.model,
       class: cls,
+      status: drill ? undefined : (status ?? undefined),
     });
-    log.warn('Route candidate failed; trying the next', { feature: route.feature, provider: c.provider, model: c.model, kind: outcome.kind });
+    log.warn('Route candidate failed; trying the next', { feature: route.feature, provider: c.provider, model: c.model, kind: outcome.kind, class: cls, status });
   }
   throw new LlmFailoverError({
     code: 'ALL_KEYS_EXHAUSTED',

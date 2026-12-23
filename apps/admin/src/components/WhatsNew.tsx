@@ -27,8 +27,8 @@ interface ChangelogHighlight {
  */
 interface ChangelogUpgrade {
   change: string
-  /** safer = a safer default for everyone; opt-in = off until you turn it on; unchanged = existing apps keep today's behaviour. */
-  default: 'safer' | 'opt-in' | 'unchanged'
+  /** safer = a safer default for everyone; opt-in = off until you turn it on; unchanged = existing apps keep today's behaviour; applies = apps that use the feature already get the change too. */
+  default: 'safer' | 'opt-in' | 'unchanged' | 'applies'
   turnOff: string
 }
 
@@ -46,6 +46,7 @@ const UPGRADE_DEFAULT_LABEL: Record<ChangelogUpgrade['default'], string> = {
   safer: 'Safer by default',
   'opt-in': 'Off until you turn it on',
   unchanged: "Your apps keep today's behaviour",
+  applies: 'Also changes apps that use it already',
 }
 
 interface ChangelogFile {

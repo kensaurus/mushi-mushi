@@ -81,7 +81,7 @@ export function registerByokUsageMeterRoutes(app: Hono<{ Variables: Variables }>
         }
         return dbError(c, error);
       }
-      if (!data) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+      if (!data) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
       return c.json({ ok: true, data });
     },
   );

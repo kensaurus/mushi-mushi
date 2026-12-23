@@ -1,7 +1,18 @@
 import type { Command } from 'commander';
 import { loadConfig } from '../config.js';
 import { apiCall, die, requireConfig, fmtDate } from '../cli-shared.js';
+import { oneLine } from '../command-helpers.js';
 import type { SkillRow, PipelineRunRow, StepRunRow } from '../cli-types.js';
+import { printErrLine, printLine } from '../print.js';
+
+/** What the last sync stored about a source: which skills it kept out, and why. */
+async function syncNotice(id: string, config: ReturnType<typeof loadConfig>): Promise<string> {
+  const sources = await apiCall<Array<{ id: string; last_sync_error?: string | null }>>(
+    `/v1/admin/skills/sources?project_id=${config.projectId}`, config,
+  )
+  const notice = sources.ok ? sources.data?.find((s) => s.id === id)?.last_sync_error : null
+  return notice || 'The Skill Pipelines page in the console says which skill was kept out, and why.'
+}
 
 export function registerSkillsCommands(program: Command): void {
 const skills = program.command('skills').description('Manage agent skill catalog')
@@ -16,7 +27,7 @@ skills
   .option('--json', 'Machine-readable output')
   .action(async (opts: { category?: string; search?: string; page: string; limit: string; json?: boolean }) => {
     const config = loadConfig()
-    if (!config.apiKey) { console.error('Run `mushi login` first'); process.exit(2) }
+    if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(2) }
     const qs = new URLSearchParams()
     if (opts.category) qs.set('category', opts.category)
     if (opts.search) qs.set('q', opts.search)
@@ -26,21 +37,21 @@ skills
       `/v1/admin/skills?${qs}`,
       config,
     )
-    if (!result.ok) { console.error('Failed:', result.error); process.exit(1) }
+    if (!result.ok) { printErrLine('Failed:', result.error); process.exit(1) }
     const rows = result.data ?? []
     if (opts.json) {
       console.log(JSON.stringify({ skills: rows, count: rows.length }, null, 2))
       return
     }
-    if (rows.length === 0) { console.log('No skills in catalog. Add a source with `mushi skills sync`.'); return }
-    console.log(`\nSkill catalog (${rows.length} skills):\n`)
+    if (rows.length === 0) { printLine('No skills in catalog. Add a source with `mushi skills sync`.'); return }
+    printLine(`\nSkill catalog (${rows.length} skills):\n`)
     let lastCat = ''
     for (const s of rows) {
-      if (s.category !== lastCat) { lastCat = s.category; console.log(`\n  [${s.category}]`) }
+      if (s.category !== lastCat) { lastCat = s.category; printLine(`\n  [${s.category}]`) }
       const chain = s.chain_slugs?.length ? ` → ${s.chain_slugs.length} steps` : ''
-      console.log(`    ${s.slug.padEnd(40)} ${s.title}${chain}`)
+      printLine(`    ${s.slug.padEnd(40)} ${s.title}${chain}`)
     }
-    console.log()
+    printLine()
   })
 
 skills
@@ -48,14 +59,14 @@ skills
   .description('Show full details and chain for a skill')
   .action(async (slug: string) => {
     const config = loadConfig()
-    if (!config.apiKey) { console.error('Run `mushi login` first'); process.exit(2) }
+    if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(2) }
     const result = await apiCall<SkillRow & { body_md: string }>(`/v1/admin/skills/${slug}`, config)
-    if (!result.ok) { console.error('Skill not found:', slug); process.exit(1) }
+    if (!result.ok) { printErrLine('Skill not found:', slug); process.exit(1) }
     const s = result.data!
-    console.log(`\n${s.title} (${s.slug})\n${'─'.repeat(50)}`)
-    console.log(`Category:  ${s.category}`)
-    console.log(`Chain:     ${s.chain_slugs?.length ? s.chain_slugs.join(' → ') : 'none'}`)
-    console.log(`\nDescription:\n  ${s.description}\n`)
+    printLine(`\n${s.title} (${s.slug})\n${'─'.repeat(50)}`)
+    printLine(`Category:  ${s.category}`)
+    printLine(`Chain:     ${s.chain_slugs?.length ? s.chain_slugs.join(' → ') : 'none'}`)
+    printLine(`\nDescription:\n  ${s.description}\n`)
   })
 
 skills
@@ -64,8 +75,8 @@ skills
   .option('--source-id <id>', 'Sync only a specific source ID')
   .action(async (opts: { sourceId?: string }) => {
     const config = loadConfig()
-    if (!config.apiKey) { console.error('Run `mushi login` first'); process.exit(2) }
-    if (!config.projectId) { console.error('No projectId. Run `mushi config projectId <uuid>`'); process.exit(2) }
+    if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(2) }
+    if (!config.projectId) { printErrLine('No projectId. Run `mushi config projectId <uuid>`'); process.exit(2) }
     let ids: string[]
     if (opts.sourceId) {
       ids = [opts.sourceId]
@@ -73,24 +84,30 @@ skills
       const sourcesResult = await apiCall<Array<{ id: string; repo_slug: string }>>(
         `/v1/admin/skills/sources?project_id=${config.projectId}`, config,
       )
-      if (!sourcesResult.ok) { console.error('Failed to list sources:', sourcesResult.error); process.exit(1) }
+      if (!sourcesResult.ok) { printErrLine('Failed to list sources:', sourcesResult.error); process.exit(1) }
       ids = (sourcesResult.data ?? []).map((s) => s.id)
     }
 
     if (ids.length === 0) {
-      console.log('No skill sources configured. Add one in the Skill Pipelines console page.')
+      printLine('No skill sources configured. Add one in the Skill Pipelines console page.')
       return
     }
     for (const id of ids) {
-      console.log(`Syncing source ${id.slice(0, 8)}…`)
-      const result = await apiCall<{ synced?: number; skipped?: number; errors?: number; status?: 'running' }>(
+      printLine(`Syncing source ${id.slice(0, 8)}…`)
+      const result = await apiCall<{ synced?: number; skipped?: number; errors?: number; kept_out?: number; status?: 'running' }>(
         `/v1/admin/skills/sources/${id}/sync`, config, { method: 'POST' },
       )
-      if (!result.ok) { console.error('  Sync failed:', result.error) }
-      else if (result.data?.status === 'running') console.log('  Still running in the background; `mushi skills list` shows the result in a few minutes.')
-      else console.log(`  Done: ${result.data?.synced ?? 0} synced, ${result.data?.skipped ?? 0} skipped, ${result.data?.errors ?? 0} errors`)
+      if (!result.ok) { printErrLine('  Sync failed:', result.error) }
+      else if (result.data?.status === 'running') printLine('  Still running in the background; `mushi skills list` shows the result in a few minutes.')
+      else {
+        const { synced = 0, skipped = 0, errors = 0, kept_out: keptOut = 0 } = result.data ?? {}
+        // The server counts a kept-out skill in `errors` too, for CLIs that don't know `kept_out`.
+        const kept = keptOut > 0 ? `${keptOut} kept out, ` : ''
+        printLine(`  Done: ${synced} synced, ${skipped} skipped, ${kept}${Math.max(0, errors - keptOut)} errors`)
+        if (keptOut > 0) printLine(`  ${await syncNotice(id, config)}`)
+      }
     }
-    console.log()
+    printLine()
   })
 
 const pipeline = program.command('pipeline').description('Manage skill pipeline runs')
@@ -128,10 +145,10 @@ consoleCmd
       const data = await fetchTimeline()
       if (data.timeline.length !== lastLen) {
         console.clear()
-        console.log(`Console · ${data.report_id}`)
+        printLine(`Console · ${data.report_id}`)
         for (const e of data.timeline) {
-          console.log(`${fmtDate(e.at)} [${e.lane}] ${e.title}`)
-          if (e.body) console.log(`  ${e.body}`)
+          printLine(`${fmtDate(e.at)} [${e.lane}] ${oneLine(e.title, 200)}`)
+          if (e.body) printLine(`  ${e.body}`)
         }
         lastLen = data.timeline.length
       }
@@ -147,8 +164,8 @@ pipeline
   .option('--json', 'Machine-readable output')
   .action(async (reportId: string, opts: { skill: string; mode: string; json?: boolean }) => {
     const config = loadConfig()
-    if (!config.apiKey) { console.error('Run `mushi login` first'); process.exit(2) }
-    if (!config.projectId) { console.error('No projectId. Run `mushi config projectId <uuid>`'); process.exit(2) }
+    if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(2) }
+    if (!config.projectId) { printErrLine('No projectId. Run `mushi config projectId <uuid>`'); process.exit(2) }
     const result = await apiCall<PipelineRunRow>(
       `/v1/admin/skills/pipelines`,
       config,
@@ -162,20 +179,20 @@ pipeline
         }),
       },
     )
-    if (!result.ok) { console.error('Failed:', result.error); process.exit(1) }
+    if (!result.ok) { printErrLine('Failed:', result.error); process.exit(1) }
     if (opts.json) { console.log(JSON.stringify(result.data, null, 2)); return }
     const runId = result.data?.id ?? ''
     const chain = result.data?.chain_slugs ?? []
-    console.log(`\nPipeline started!\n`)
-    console.log(`  Run ID:  ${runId.slice(0, 8)}…  (full: ${runId})`)
-    console.log(`  Skill:   ${opts.skill}`)
-    console.log(`  Chain:   ${chain.length > 0 ? chain.join(' → ') : '(root only)'}`)
-    console.log(`  Mode:    ${opts.mode}`)
+    printLine(`\nPipeline started!\n`)
+    printLine(`  Run ID:  ${runId.slice(0, 8)}…  (full: ${runId})`)
+    printLine(`  Skill:   ${opts.skill}`)
+    printLine(`  Chain:   ${chain.length > 0 ? chain.join(' → ') : '(root only)'}`)
+    printLine(`  Mode:    ${opts.mode}`)
     if (opts.mode === 'handoff') {
-      console.log(`\n  Get context packet:  mushi pipeline watch ${runId.slice(0, 8)}`)
-      console.log(`  Check in step 0:     mushi pipeline checkin ${runId.slice(0, 8)} --step 0 --status passed`)
+      printLine(`\n  Get context packet:  mushi pipeline watch ${runId.slice(0, 8)}`)
+      printLine(`  Check in step 0:     mushi pipeline checkin ${runId.slice(0, 8)} --step 0 --status passed`)
     }
-    console.log()
+    printLine()
   })
 
 pipeline
@@ -184,40 +201,40 @@ pipeline
   .option('--json', 'Machine-readable output')
   .action(async (runIdOrPrefix: string, opts: { json?: boolean }) => {
     const config = loadConfig()
-    if (!config.apiKey) { console.error('Run `mushi login` first'); process.exit(2) }
+    if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(2) }
     // Resolve full ID from prefix if needed
     let runId = runIdOrPrefix
     if (runIdOrPrefix.length < 36) {
       const list = await apiCall<PipelineRunRow[]>(
         `/v1/admin/skills/pipelines?project_id=${config.projectId}&limit=50`, config,
       )
-      if (!list.ok) { console.error('Failed:', list.error); process.exit(1) }
+      if (!list.ok) { printErrLine('Failed:', list.error); process.exit(1) }
       const match = list.data.find((r) => r.id.startsWith(runIdOrPrefix))
-      if (!match) { console.error('Run not found:', runIdOrPrefix); process.exit(1) }
+      if (!match) { printErrLine('Run not found:', runIdOrPrefix); process.exit(1) }
       runId = match.id
     }
     const result = await apiCall<PipelineRunRow & { steps: StepRunRow[]; context_packet: string | null }>(
       `/v1/admin/skills/pipelines/${runId}`, config,
     )
-    if (!result.ok) { console.error('Failed:', result.error); process.exit(1) }
+    if (!result.ok) { printErrLine('Failed:', result.error); process.exit(1) }
     if (opts.json) { console.log(JSON.stringify(result.data, null, 2)); return }
     const run = result.data!
     const statusIcon = run.status === 'completed' ? '✅' : run.status === 'failed' ? '❌' : run.status === 'running' ? '⏳' : '⚪'
-    console.log(`\n${statusIcon}  Pipeline ${runId.slice(0, 8)} · ${run.root_skill_slug} · ${run.mode}\n`)
+    printLine(`\n${statusIcon}  Pipeline ${runId.slice(0, 8)} · ${run.root_skill_slug} · ${run.mode}\n`)
     const steps = run.steps ?? []
     for (const step of steps) {
       const icon = step.status === 'passed' ? '✅' : step.status === 'failed' ? '❌' : step.status === 'running' ? '⏳' : '⚪'
       const pr = step.pr_url ? ` → ${step.pr_url}` : ''
-      console.log(`  ${icon} Step ${step.step_index + 1}: ${step.skill_slug}${pr}`)
-      if (step.notes) console.log(`        ${step.notes}`)
+      printLine(`  ${icon} Step ${step.step_index + 1}: ${step.skill_slug}${pr}`)
+      if (step.notes) printLine(`        ${step.notes}`)
     }
     if (run.context_packet) {
-      console.log(`\n${'─'.repeat(60)}`)
-      console.log(`Context Packet (paste into your Cursor agent):\n`)
-      console.log(run.context_packet.slice(0, 6000))
-      if (run.context_packet.length > 6000) console.log('\n… [truncated — full packet via --json]')
+      printLine(`\n${'─'.repeat(60)}`)
+      printLine(`Context Packet (paste into your Cursor agent):\n`)
+      printLine(run.context_packet.slice(0, 6000))
+      if (run.context_packet.length > 6000) printLine('\n… [truncated — full packet via --json]')
     }
-    console.log()
+    printLine()
   })
 
 pipeline
@@ -232,15 +249,15 @@ pipeline
     opts: { step: number; status: string; notes?: string; prUrl?: string },
   ) => {
     const config = loadConfig()
-    if (!config.apiKey) { console.error('Run `mushi login` first'); process.exit(2) }
+    if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(2) }
     let runId = runIdOrPrefix
     if (runIdOrPrefix.length < 36) {
       const list = await apiCall<PipelineRunRow[]>(
         `/v1/admin/skills/pipelines?project_id=${config.projectId}&limit=50`, config,
       )
-      if (!list.ok) { console.error('Failed:', list.error); process.exit(1) }
+      if (!list.ok) { printErrLine('Failed:', list.error); process.exit(1) }
       const match = list.data.find((r) => r.id.startsWith(runIdOrPrefix))
-      if (!match) { console.error('Run not found:', runIdOrPrefix); process.exit(1) }
+      if (!match) { printErrLine('Run not found:', runIdOrPrefix); process.exit(1) }
       runId = match.id
     }
     const result = await apiCall(
@@ -251,9 +268,9 @@ pipeline
         body: JSON.stringify({ status: opts.status, notes: opts.notes, pr_url: opts.prUrl }),
       },
     )
-    if (!result.ok) { console.error('Failed:', result.error); process.exit(1) }
-    console.log(`  Step ${opts.step} → ${opts.status}. Console live flow updated.`)
-    console.log(`  Next: mushi pipeline watch ${runId.slice(0, 8)}`)
-    console.log()
+    if (!result.ok) { printErrLine('Failed:', result.error); process.exit(1) }
+    printLine(`  Step ${opts.step} → ${opts.status}. Console live flow updated.`)
+    printLine(`  Next: mushi pipeline watch ${runId.slice(0, 8)}`)
+    printLine()
   })
 }

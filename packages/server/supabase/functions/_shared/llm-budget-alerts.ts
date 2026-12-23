@@ -11,6 +11,7 @@
  * `project_settings.llm_budget_alert_state` = `{ month: 'YYYY-MM', tier }`.
  */
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { escapeMrkdwn } from './chat-text.ts'
 import { readLlmBudgetState, unpricedEstimateNote } from './llm-budget.ts'
 
 export type BudgetTier = 0 | 50 | 80 | 100
@@ -109,7 +110,7 @@ export async function runLlmBudgetAlerts(
       const to = row.alert_email ?? (await deps.ownerEmail(row.project_id))
       const results = await Promise.allSettled([
         to ? deps.email(to, subject, `${text}\n\n${alert.consoleUrl}`) : Promise.resolve(),
-        row.slack_channel_id ? deps.slack(row.project_id, row.slack_channel_id, `${text} <${alert.consoleUrl}|Open settings>`) : Promise.resolve(),
+        row.slack_channel_id ? deps.slack(row.project_id, row.slack_channel_id, `${escapeMrkdwn(text)} <${alert.consoleUrl}|Open settings>`) : Promise.resolve(),
         deps.operator(alert, text),
       ])
       if (results.every((r) => r.status === 'rejected')) throw new Error('every alert channel failed')
@@ -184,7 +185,7 @@ export async function runLlmSpendAlerts(
       const to = row.alert_email ?? (await deps.ownerEmail(row.project_id))
       const results = await Promise.allSettled([
         to ? deps.email(to, subject, `${text}\n\n${url}`) : Promise.reject(new Error('no email')),
-        row.slack_channel_id ? deps.slack(row.project_id, row.slack_channel_id, `${text} <${url}|Open settings>`) : Promise.reject(new Error('no slack')),
+        row.slack_channel_id ? deps.slack(row.project_id, row.slack_channel_id, `${escapeMrkdwn(text)} <${url}|Open settings>`) : Promise.reject(new Error('no slack')),
         deps.operator(
           { projectId: row.project_id, projectName: name, tier: 50, spendUsd: state.spendUsd, budgetUsd: alertUsd, resetsAt: state.resetsAt, consoleUrl: url },
           text,

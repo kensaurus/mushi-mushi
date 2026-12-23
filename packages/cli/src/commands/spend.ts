@@ -15,6 +15,7 @@ import { apiCall, fmtDate, outputIsJson, requireConfig, requireUuid } from '../c
 import { dieOrgError, oneLine, orgSegment, requireYes } from '../command-helpers.js'
 import { MushiCliError } from '../errors.js'
 import { readTextFileCapped } from '../file-io.js'
+import { printLine } from '../print.js'
 
 const VENDORS = ['vercel', 'aws', 'supabase', 'other'] as const
 /** The api's cap on the CSV itself; refused here before the upload. */
@@ -88,7 +89,7 @@ export function registerSpendCommands(program: Command): void {
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      for (const line of renderLedger(result.data)) console.log(line)
+      for (const line of renderLedger(result.data)) printLine(line)
     })
 
   spend
@@ -118,9 +119,9 @@ export function registerSpendCommands(program: Command): void {
         console.log(JSON.stringify(r, null, 2))
         return
       }
-      console.log(`Imported ${r.rowsImported} of ${r.rowsRead} row(s) (${r.format}), ${usd(r.totalUsd)} for ${r.periodStart ?? '—'} → ${r.periodEnd ?? '—'}. Import ${r.importId}.`)
-      if (r.unmatchedApps.length > 0) console.log(`  No app matched: ${r.unmatchedApps.map((a) => oneLine(a, 40)).join(', ')}`)
-      for (const reason of r.skipReasons.slice(0, 5)) console.log(`  Skipped: ${oneLine(reason, 120)}`)
+      printLine(`Imported ${r.rowsImported} of ${r.rowsRead} row(s) (${r.format}), ${usd(r.totalUsd)} for ${r.periodStart ?? '—'} → ${r.periodEnd ?? '—'}. Import ${r.importId}.`)
+      if (r.unmatchedApps.length > 0) printLine(`  No app matched: ${r.unmatchedApps.map((a) => oneLine(a, 40)).join(', ')}`)
+      for (const reason of r.skipReasons.slice(0, 5)) printLine(`  Skipped: ${oneLine(reason, 120)}`)
     })
 
   spend
@@ -138,6 +139,6 @@ export function registerSpendCommands(program: Command): void {
         { method: 'DELETE' },
       )
       if (!result.ok) dieOrgError(result)
-      console.log(`Removed import ${id}: ${result.data.rowsRemoved} row(s) removed, ${result.data.rowsRestored} restored from ${result.data.restoredFrom} older import(s).`)
+      printLine(`Removed import ${id}: ${result.data.rowsRemoved} row(s) removed, ${result.data.rowsRestored} restored from ${result.data.restoredFrom} older import(s).`)
     })
 }

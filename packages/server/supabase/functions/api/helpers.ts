@@ -5,7 +5,7 @@ import { propagateRequestId } from '../_shared/internal-headers.ts';
 import { log } from '../_shared/logger.ts';
 import { checkIngestQuota } from '../_shared/quota.ts';
 import { getStorageAdapter } from '../_shared/storage.ts';
-import { reportProjectFromKey, reportSubmissionSchema } from '../_shared/schemas.ts';
+import { APP_VERSION_MAX, cutLabel, reportProjectFromKey, reportSubmissionSchema } from '../_shared/schemas.ts';
 import { rejectionIssues, rejectionReason, rejectionSdkPackage } from '../_shared/report-rejection.ts';
 import { normalizeReportCategory } from '../_shared/report-category.ts';
 import { insertReportRow } from '../_shared/report-insert.ts';
@@ -24,9 +24,11 @@ import { childTraceparent } from '../_shared/trace.ts';
 // classify-report before the LLM call — meaning raw emails, IPs, JWTs, and
 // API keys were stored unmasked and visible to MCP mcp:read clients and any
 // future data export. Scrubbing at insert time closes that gap.
-import { scrubPii } from '../_shared/pii-scrubber.ts';
+import { scrubParams, scrubPii } from '../_shared/pii-scrubber.ts';
 import { scrubEnvironment, scrubHostFields, scrubText, scrubTrail, scrubUrl } from '../_shared/scrub-url.ts';
 import { cleanSenderMetadata, scrubSenderMetadata, senderSentryUrl } from '../_shared/sender-metadata.ts';
+import { cutText, cutTexts, REPORT_LIMITS } from '../_shared/report-limits.ts';
+import { slackText } from '../_shared/chat-text.ts';
 import { sendBotMessage, sendSlackText } from '../_shared/slack.ts';
 import { upsertProjectSdkObservationAsync } from '../_shared/sdk-observation.ts';
 import { emitProductEvent } from '../_shared/product-events.ts';
@@ -387,12 +389,17 @@ export async function ingestReport(
     }
   }
   // Page addresses can carry a sign-in code, a token or an email. Older SDKs send them as they are.
-  report.environment = scrubEnvironment(report.environment);
-  report.timeline = report.timeline?.map((e) => ({ ...e, payload: scrubTrail(e.payload) }));
+  // Every text is cut after it is cleaned, so a cut never hides half a key (report-limits.ts).
+  const { field } = REPORT_LIMITS;
+  report.metadata = cutTexts(report.metadata, REPORT_LIMITS.metadata);
+  report.environment = cutTexts(scrubEnvironment(report.environment), field);
+  report.selectedElement = cutTexts(report.selectedElement, field);
+  report.sentryContext = cutTexts(report.sentryContext, field);
+  report.timeline = report.timeline?.map((e) => ({ ...e, payload: cutTexts(scrubTrail(e.payload), field) }));
   report.breadcrumbs = report.breadcrumbs?.map((b) => ({
     ...b,
     message: scrubText(b.message),
-    ...(b.data ? { data: scrubTrail(b.data) } : {}),
+    ...(b.data ? { data: cutTexts(scrubTrail(b.data), field) } : {}),
   }));
 
   const encoder = new TextEncoder();
@@ -591,7 +598,7 @@ export async function ingestReport(
   // SEC (Wave 5 Gap-A): scrub PII from text fields before writing to Postgres.
   // This ensures the at-rest copy is already redacted — not just the pre-LLM copy.
   const safeDescription = scrubText(sanitizeText(report.description) ?? '');
-  const safeUserIntent = scrubText(sanitizeText(report.userIntent) ?? '') || null;
+  const safeUserIntent = cutText(scrubText(sanitizeText(report.userIntent) ?? ''), REPORT_LIMITS.intent) || null;
 
   const recentDuplicateId = await findRecentDuplicateReport(
     db,
@@ -611,11 +618,17 @@ export async function ingestReport(
   const safeConsoleLogs = Array.isArray(report.consoleLogs)
     ? report.consoleLogs.map((entry: Record<string, unknown>) => ({
         ...entry,
-        message: typeof entry.message === 'string' ? scrubText(entry.message) : entry.message,
+        message: typeof entry.message === 'string' ? cutText(scrubText(entry.message), REPORT_LIMITS.message) : entry.message,
+        ...(typeof entry.stack === 'string' ? { stack: cutText(entry.stack, REPORT_LIMITS.stack) } : {}),
       }))
     : report.consoleLogs;
   const safeNetworkLogs = Array.isArray(report.networkLogs)
-    ? report.networkLogs.map((entry: Record<string, unknown>) => {
+    ? report.networkLogs.map((sent: Record<string, unknown>) => {
+        const entry: Record<string, unknown> = {
+          ...sent,
+          method: cutText(String(sent.method), REPORT_LIMITS.field),
+          ...(typeof sent.error === 'string' ? { error: cutText(sent.error, REPORT_LIMITS.requestError) } : {}),
+        };
         const scrubHeaders = (raw: unknown): unknown => {
           if (!raw || typeof raw !== 'object') return raw;
           const out: Record<string, unknown> = {};
@@ -630,7 +643,7 @@ export async function ingestReport(
           }
           return out;
         };
-        const sentUrl = typeof entry.url === 'string' ? scrubUrl(entry.url) : null;
+        const sentUrl = typeof sent.url === 'string' ? cutText(scrubUrl(sent.url), REPORT_LIMITS.address) : null;
         if (sentUrl === null) return {
           ...entry,
           requestHeaders: scrubHeaders(entry.requestHeaders),
@@ -638,9 +651,7 @@ export async function ingestReport(
         };
         try {
           const u = new URL(sentUrl);
-          u.searchParams.forEach((_v: string, k: string) => {
-            u.searchParams.set(k, scrubPii(u.searchParams.get(k)!));
-          });
+          scrubParams(u);
           return {
             ...entry,
             url: scrubPii(u.toString()),
@@ -704,7 +715,7 @@ export async function ingestReport(
     app_version: sanitizeText(
       report.appVersion ??
         (typeof (report.metadata as Record<string, unknown> | undefined)?.appVersion === 'string'
-          ? ((report.metadata as Record<string, unknown>).appVersion as string)
+          ? cutLabel((report.metadata as Record<string, unknown>).appVersion as string, APP_VERSION_MAX)
           : null),
     ),
     sdk_package: sanitizeText(report.sdkPackage),
@@ -1050,7 +1061,7 @@ export async function ingestReport(
           .select('slack_webhook_url, slack_channel_id, slack_bot_token_ref')
           .eq('project_id', projectId)
           .maybeSingle();
-        const text = `⚠️ New report queued (classification paused — circuit breaker open)\n• Report: \`${reportId}\`\n• Category: ${report?.category ?? 'unknown'}\nCheck the Mushi Mushi console to re-enable classification.`;
+        const text = `⚠️ New report queued (classification paused — circuit breaker open)\n• Report: \`${reportId}\`\n• Category: ${slackText(String(report?.category ?? 'unknown'), 60)}\nCheck the Mushi Mushi console to re-enable classification.`;
         if (ps?.slack_webhook_url) {
           await sendSlackText(ps.slack_webhook_url, text);
         } else if (ps?.slack_channel_id) {

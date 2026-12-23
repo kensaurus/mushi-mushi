@@ -60,8 +60,9 @@ interface ProposerOutput {
   rationale_by_story: Record<string, string>
 }
 
-function extractFencedJson(text: string): unknown {
-  const fence = text.match(/```(?:json|yaml|JSON|YAML)?\s*([\s\S]*?)```/)
+/** @internal Exported for tests. */
+export function extractFencedJson(text: string): unknown {
+  const fence = text.match(/```(?:json|yaml|JSON|YAML)?([\s\S]*?)```/)
   const src = fence ? fence[1]!.trim() : text.trim()
   return JSON.parse(src)
 }

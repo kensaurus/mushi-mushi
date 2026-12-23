@@ -62,6 +62,21 @@ export function isAllowedRedirectUri(uri: string): boolean {
 }
 
 /**
+ * Where a redirect URI leads, for the consent page: the host of a web address,
+ * and scheme plus host for an app link, so `app://claude.ai` never reads as the
+ * website claude.ai.
+ */
+export function redirectAddress(uri: string): string {
+  try {
+    const url = new URL(uri)
+    if (!url.host) return uri
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.host : `${url.protocol}//${url.host}`
+  } catch {
+    return uri
+  }
+}
+
+/**
  * Map the requested OAuth scope string to project API key scopes.
  * `mcp:write` implies the full CLI-login key (report:write + both MCP scopes,
  * same set `mushi login` mints); anything else degrades to read-only.

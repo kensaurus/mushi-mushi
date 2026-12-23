@@ -15,6 +15,7 @@
 
 import { Hono } from 'npm:hono@4';
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { limitBody } from '../_shared/body-limit.ts';
 import { chunk, sha256Hex } from '../_shared/code-indexer.ts';
 import type { CodebaseScopeSettings } from '../_shared/codebase-scope.ts';
 import {
@@ -582,7 +583,7 @@ async function handleReviewAttention(
   if (!rawPrUrl) return json({ ok: true, ignored: 'no_pr_url' });
   const prUrl = canonicalPrUrl(rawPrUrl) ?? rawPrUrl;
   const db = getDb();
-  const { data: attempt } = await db
+  const { data: attempt, error: attemptError } = await db
     .from('fix_attempts')
     .select('id, project_id')
     .in('pr_url', [...new Set([prUrl, rawPrUrl])])
@@ -590,6 +591,7 @@ async function handleReviewAttention(
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
+  if (attemptError) throw new RepoLookupError(`fix_attempts lookup failed: ${attemptError.message}`, attemptError);
   if (!attempt) return json({ ok: true, ignored: 'pr_not_a_mushi_fix' });
   const row =
     event === 'pull_request_review'
@@ -629,7 +631,7 @@ async function handlePullRequestState(
   const prUrlForms = [...new Set([prUrl, rawPrUrl])];
 
   const db = getDb();
-  let { data: attempt } = await db
+  const found = await db
     .from('fix_attempts')
     .select('id, project_id, report_id, agent, branch, commit_sha, pr_url, pr_number, merged_at, pr_state')
     .in('pr_url', prUrlForms)
@@ -640,6 +642,8 @@ async function handlePullRequestState(
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
+  if (found.error) throw new RepoLookupError(`fix_attempts lookup failed: ${found.error.message}`, found.error);
+  let attempt = found.data;
   // Any merged PR, a Mushi fix too: a lockfile change re-runs the vulnerability watch.
   // ADR 0129: a merged pull request moves the bug guards it renamed and retires the ones it deleted.
   if (payload.action === 'closed' && payload.pull_request?.merged && payload.repository?.full_name && payload.pull_request.number && payload.pull_request.head?.sha) {
@@ -715,6 +719,7 @@ async function handlePullRequestState(
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
+    if (reread.error) throw new RepoLookupError(`fix_attempts lookup failed: ${reread.error.message}`, reread.error);
     attempt = reread.data;
     if (!attempt) {
       return new Response(
@@ -738,7 +743,8 @@ async function handlePullRequestState(
   if (payload.action === 'synchronize') {
     const head = payload.pull_request?.head?.sha ?? null;
     if (head && head !== attempt.commit_sha) {
-      await db.from('fix_attempts').update({ commit_sha: head }).eq('id', attempt.id);
+      const { error } = await db.from('fix_attempts').update({ commit_sha: head }).eq('id', attempt.id);
+      if (error) throw new RepoLookupError(`the new head of a fix could not be saved: ${error.message}`, error);
     }
     const requeued = await requeueReviewForNewHead(
       db,
@@ -780,15 +786,21 @@ async function handlePullRequestState(
     });
     runInBackground(shipCheckClosedFixFromWebhook(db, attempt, payload), 'release-ship-check');
     runInBackground(recordReviewsOnDecision(db, attempt, payload), 'review-attention');
+    if (closed.unsaved) throw new RepoLookupError(`a closed fix was not saved completely: ${closed.unsaved.message}`, closed.unsaved);
     return new Response(
       JSON.stringify({ ok: true, fix_attempt_id: attempt.id, pr_state: newState, report_status: closed.reportStatus }),
       { status: 200, headers: { 'Content-Type': 'application/json' } },
     );
   }
 
-  if (attempt.pr_state !== newState) {
-    await db.from('fix_attempts').update({ pr_state: newState }).eq('id', attempt.id);
-  }
+  const { error: stateError } = attempt.pr_state !== newState
+    ? await db.from('fix_attempts').update({ pr_state: newState }).eq('id', attempt.id)
+    : { error: null };
+  // Thrown last: the rest of the delivery is still worth having now.
+  const stateSaved = (res: Response): Response => {
+    if (stateError) throw new RepoLookupError(`the state of a pull request could not be saved: ${stateError.message}`, stateError);
+    return res;
+  };
 
   await emitFixEvent(db, {
     fix_attempt_id: attempt.id,
@@ -805,13 +817,13 @@ async function handlePullRequestState(
   // record the `fixes_succeeded` usage_event.
   if (newState === 'merged') {
     runInBackground(recordReviewsOnDecision(db, attempt, payload), 'review-attention');
-    return await handleFixPrMerged(payload);
+    return stateSaved(await handleFixPrMerged(payload));
   }
 
-  return new Response(
+  return stateSaved(new Response(
     JSON.stringify({ ok: true, fix_attempt_id: attempt.id, pr_state: newState }),
     { status: 200, headers: { 'Content-Type': 'application/json' } },
-  );
+  ));
 }
 
 /**
@@ -868,10 +880,11 @@ async function handleCheckRun(
   // reuses its branch name, and maybeSingle errors on two rows.
   // Lead rows only: a combined fix's children take its CI from the lead (ADR 0111).
   const q = db.from('fix_attempts').select('id, project_id, check_run_status, check_run_conclusion, ci_infra').in('project_id', projectIds).is('combined_into', null);
-  const { data: attempt } = await (headRef ? q.eq('branch', headRef) : q.eq('commit_sha', headSha))
+  const { data: attempt, error: attemptError } = await (headRef ? q.eq('branch', headRef) : q.eq('commit_sha', headSha))
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
+  if (attemptError) throw new RepoLookupError(`fix_attempts lookup failed: ${attemptError.message}`, attemptError);
   if (!attempt) {
     return new Response(
       JSON.stringify({ ok: true, ignored: 'check_not_a_mushi_fix', headRef, headSha }),
@@ -1129,7 +1142,7 @@ async function handleFixPrMerged(payload: {
   const prUrlForms = [...new Set([prUrl, rawPrUrl])];
 
   const db = getDb();
-  const { data: attempt } = await db
+  const { data: attempt, error: attemptError } = await db
     .from('fix_attempts')
     .select(
       'id, project_id, report_id, agent, branch, commit_sha, pr_url, pr_number, merged_at, summary, rationale, files_changed',
@@ -1142,6 +1155,7 @@ async function handleFixPrMerged(payload: {
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
+  if (attemptError) throw new RepoLookupError(`fix_attempts lookup failed: ${attemptError.message}`, attemptError);
 
   if (!attempt) {
     return new Response(
@@ -1150,7 +1164,7 @@ async function handleFixPrMerged(payload: {
     );
   }
 
-  const { justMerged } = await finalizeFixMerge(db, attempt, {
+  const { justMerged, unsaved } = await finalizeFixMerge(db, attempt, {
     prUrl,
     prNumber: payload.pull_request?.number,
     repository: payload.repository?.full_name,
@@ -1169,6 +1183,7 @@ async function handleFixPrMerged(payload: {
       });
     }
   }
+  if (unsaved) throw new RepoLookupError(`the merge of a fix could not be saved: ${unsaved.message}`, unsaved);
 
   return new Response(
     JSON.stringify({
@@ -2497,7 +2512,7 @@ function mushiCheckEvent(payload: {
   };
 }
 
-app.post('/webhooks-github-indexer', async (c) => {
+app.post('/webhooks-github-indexer', limitBody('github'), async (c) => {
   const raw = await c.req.text();
 
   // Internal modes (sweep from cron / "Index now", push from the api):
@@ -2522,7 +2537,7 @@ app.post('/webhooks-github-indexer', async (c) => {
   // audit-log + per-IP rate-limit + 24h replay-cache posture as the other
   // GitHub webhook route (api/routes/public.ts `/v1/webhooks/github`).
   const t0 = Date.now();
-  const { audit, checkReplay, checkRateLimit } = createWebhookMiddleware('github');
+  const { audit, checkReplay, hasAcceptedDuplicate, checkRateLimit } = createWebhookMiddleware('github');
   const auditDeliveryId = c.req.header('X-GitHub-Delivery') ?? null;
   const sourceIp = clientIpOf((n) => c.req.header(n));
 
@@ -2530,15 +2545,18 @@ app.post('/webhooks-github-indexer', async (c) => {
   try {
     checkRateLimit(sourceIp);
     await checkReplay(auditRow.id, auditDeliveryId);
+    // The signature covers the body, not the delivery id. (Index: migration 20261224010000.)
+    if (await hasAcceptedDuplicate(auditRow.id, { bodyHash: auditRow.bodyHash })) throw new ReplayAttackError('Body already processed');
   } catch (err) {
     if (err instanceof RateLimitError) {
       await auditRow.resolve('rejected_rate_limit', 429, Date.now() - t0, err.message);
       return c.json({ ok: false, error: err.message }, 429);
     }
     if (err instanceof ReplayAttackError) {
-      await auditRow.resolve('rejected_replay', 409, Date.now() - t0, err.message);
-      return c.json({ ok: false, error: 'Duplicate delivery' }, 409);
+      await auditRow.resolve('rejected_replay', 200, Date.now() - t0, err.message);
+      return c.json({ ok: true, action: 'duplicate' });
     }
+    await auditRow.resolve('error', 500, Date.now() - t0, 'Could not check for a repeated delivery');
     throw err;
   }
 
@@ -2552,15 +2570,27 @@ app.post('/webhooks-github-indexer', async (c) => {
   // events GitHub sends is answered from function_logs, msg "github delivery".
   log.info('github delivery', deliveryLogFields(event, auditDeliveryId, raw));
 
-  // Resolve the audit row now: it tracks the security gate (signature +
-  // replay + rate limit), which has passed. Downstream business-logic
-  // outcomes (per-event success/failure) are already tracked separately in
-  // `fix_events` and `project_repos.last_index_error`, and this handler has
-  // ~10 distinct event-type branches/early-returns below — threading a
-  // second resolve() through each would duplicate that bookkeeping without
-  // adding signal to the webhook_audit_log dashboard.
-  await auditRow.resolve('accepted', 200, Date.now() - t0);
+  // Seen only when it was handled: a 5xx answer (or a throw) is an error row, so
+  // the delivery can be sent again. What each event did is tracked in
+  // `fix_events` and `project_repos.last_index_error`.
+  try {
+    const res = await handleVerifiedDelivery(raw, event, deliveryId, (id) => auditRow.setProject(id));
+    await auditRow.resolve(res.status < 500 ? 'accepted' : 'error', res.status, Date.now() - t0);
+    return res;
+  } catch (err) {
+    await auditRow.resolve('error', 500, Date.now() - t0, err instanceof Error ? err.message.slice(0, 300) : String(err).slice(0, 300));
+    throw err;
+  }
+});
 
+/** The work of one signed GitHub App delivery. A 5xx answer or a throw means it was not handled. */
+async function handleVerifiedDelivery(
+  raw: string,
+  event: string,
+  deliveryId: string,
+  setProject: (projectId: string) => Promise<void>,
+): Promise<Response> {
+  const json = (body: unknown, status = 200) => Response.json(body, { status });
   // pull_request.*: covers opened / reopened / converted_to_draft /
   // ready_for_review / closed. Each updates `fix_attempts.pr_state`, emits a
   // `pr_state_changed` fix_event, and for merged PRs records the
@@ -2590,7 +2620,7 @@ app.post('/webhooks-github-indexer', async (c) => {
       'synchronize',
     ]);
     if (!supportedActions.has(prPayload.action ?? '')) {
-      return c.json({ ok: true, ignored: `pull_request.${prPayload.action ?? 'unknown'}` }, 202);
+      return json({ ok: true, ignored: `pull_request.${prPayload.action ?? 'unknown'}` }, 202);
     }
     // ADR 0116: "Mushi check" on EVERY pull request of a connected repo (fixes, releases, people's PRs).
     // It runs after the answer and never changes the fix bookkeeping below.
@@ -2635,7 +2665,7 @@ app.post('/webhooks-github-indexer', async (c) => {
         recheckPrCheck(getDb() as never, { gh: liveGithub(), detailsUrl: liveDetailsUrl, now: new Date() }, rerun.check_run.external_id!).then(() => undefined),
         'mushi-check-rerun',
       );
-      return c.json({ ok: true, rerun: 'mushi-check' }, 202);
+      return json({ ok: true, rerun: 'mushi-check' }, 202);
     }
     return await handleCheckRun(crPayload, deliveryId);
   }
@@ -2657,12 +2687,12 @@ app.post('/webhooks-github-indexer', async (c) => {
     // The release post carries the commit subject (tsumagoi has no release post of its own).
     if (event === 'deployment_status') runInBackground(routeGithubDeployOps(getDb() as never, JSON.parse(raw), { commitSubject: githubCommitSubject }), 'ops-deploy');
     const routed = await routeGithubShipEvent(getDb(), event, JSON.parse(raw) as GithubShipPayload);
-    if (routed.projectIds[0]) await auditRow.setProject(routed.projectIds[0]);
-    return c.json(routed.body, routed.status);
+    if (routed.projectIds[0]) await setProject(routed.projectIds[0]);
+    return json(routed.body, routed.status);
   }
 
   if (event !== 'push' && event !== 'installation_repositories') {
-    return c.json({ ok: true, ignored: event }, 202);
+    return json({ ok: true, ignored: event }, 202);
   }
 
   const payload = JSON.parse(raw) as PushPayload;
@@ -2672,7 +2702,7 @@ app.post('/webhooks-github-indexer', async (c) => {
   const repo = payload.repository?.name;
   const ref = payload.after;
   if (!installationId || !owner || !repo || !ref) {
-    return c.json({ error: 'missing webhook fields' }, 400);
+    return json({ error: 'missing webhook fields' }, 400);
   }
 
   const db = getDb();
@@ -2693,17 +2723,17 @@ app.post('/webhooks-github-indexer', async (c) => {
       repoFullName,
       error: projectErr.message,
     });
-    return c.json({ ok: false, error: { code: 'DB_ERROR', message: projectErr.message } }, transient ? 503 : 500);
+    return json({ ok: false, error: { code: 'DB_ERROR', message: projectErr.message } }, transient ? 503 : 500);
   }
   const project = projectRow as InternalPushRepoRow | null;
 
   if (!project?.project_id) {
-    return c.json({ ok: true, ignored: 'no_project_for_repo', repoFullName }, 202);
+    return json({ ok: true, ignored: 'no_project_for_repo', repoFullName }, 202);
   }
 
   const projectId = project.project_id;
   // Lets the radar count accepted deliveries per project (webhook_never_delivered).
-  await auditRow.setProject(projectId);
+  await setProject(projectId);
   const token = await mintInstallationToken(installationId);
   const pushed = await indexPushForProject(db, {
     row: project,
@@ -2713,7 +2743,7 @@ app.post('/webhooks-github-indexer', async (c) => {
     payload,
     deliveryId,
   });
-  return c.json(pushed.body, pushed.status);
-});
+  return json(pushed.body, pushed.status);
+}
 
 Deno.serve(app.fetch);

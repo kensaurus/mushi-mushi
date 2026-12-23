@@ -13,7 +13,7 @@ description: Wire Langfuse LLM tracing and Sentry error tracking into a self-hos
 
 ## Langfuse (LLM tracing)
 
-When the Langfuse keys are set, LLM calls are traced to Langfuse with the model, token counts, latency and metadata such as the project and report IDs (string metadata is PII-scrubbed first). Every call is also recorded in the `llm_invocations` table, Langfuse or not.
+When the Langfuse keys are set, every AI call is sent to Langfuse with its model, token counts, cost, latency and metadata such as the project and report IDs (string metadata is PII-scrubbed first). Every call is also recorded in the `llm_invocations` table, Langfuse or not.
 
 ```bash
 cd packages/server
@@ -28,7 +28,23 @@ Set `LANGFUSE_BASE_URL` to the region your keys belong to: `https://cloud.langfu
 
   Which key paid for a call is recorded in `llm_invocations.key_source` (`byok` or `env`), not in Langfuse. See [BYOK](/security/byok).
 
+### Cost
+
+Each row in `llm_invocations` is one generation in Langfuse, with the same cost. Embeddings are the exception (below). Langfuse uses that cost instead of its own price list, so a model it does not know yet still shows what it cost.
+
+- A call without a price shows no cost. Its metadata has the reason (`unpricedReason`) and the token counts.
+- If the price list was unreachable, Mushi Mushi prices the row later. Langfuse keeps the generation without a cost, so the table is the record to trust.
+- `langfuse_trace_id` on the row is the trace. Deleting a report or a person's data deletes the traces found through it.
+
+Embeddings stay out of Langfuse, so its totals leave them out. They can be most of your calls at almost no cost, and Langfuse bills by the item. Their cost is on the **Costs** page and in `llm_invocations`, under the stage `embedding`. To send them too:
+
+```bash
+npx supabase secrets set LANGFUSE_TRACE_EMBEDDINGS=on
+```
+
 ### What gets traced
+
+Functions with several steps have a trace of their own. Any other AI call gets a trace with the function's name.
 
 | Trace | Function |
 | --- | --- |

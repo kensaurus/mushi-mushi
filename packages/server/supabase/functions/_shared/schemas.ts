@@ -48,6 +48,19 @@ export function reportProjectFromKey(
   }
 }
 
+/**
+ * A label the host app or the SDK sets (a version, a release, a session): kept to
+ * `max` characters. A long one is cut, never a reason to refuse the report.
+ */
+export function cutLabel(value: string, max: number): string {
+  // Not inside an emoji: Postgres refuses half of one in jsonb.
+  return value.length <= max ? value : value.slice(0, max).replace(/[\uD800-\uDBFF]$/, '')
+}
+const label = (max: number) => z.string().transform((s) => cutLabel(s, max))
+
+/** Longest app version kept: a release name such as `app@1.115.0+build.42` fits many times. */
+export const APP_VERSION_MAX = 200
+
 export const reportSubmissionSchema = z.object({
   id: z.string().optional(),
   projectId: z.string(),
@@ -57,7 +70,7 @@ export const reportSubmissionSchema = z.object({
    * configured. Stored as `reports.user_category` so the console can
    * filter by it independently of the LLM-assigned `category`.
    */
-  userCategory: z.string().max(128).optional(),
+  userCategory: label(128).optional(),
   description: z.string().min(20, 'Description must be at least 20 characters').max(5000),
   // Lenient: numbers/booleans coerce to text, but null means "not given";
   // z.coerce alone would store the literal string 'null'.
@@ -94,12 +107,13 @@ export const reportSubmissionSchema = z.object({
     // v2 inventory hints (whitepaper §4.7) — both optional for back-compat
     // with older SDKs. The Triage LLM v2 prompt grounds against these to
     // map a freeform report to an Action node in the bidirectional graph.
-    route: z.string().max(500).optional(),
-    nearestTestid: z.string().max(120).optional(),
+    route: label(500).optional(),
+    nearestTestid: label(120).optional(),
   }).passthrough(),
 
   consoleLogs: boundedArray(z.object({
     level: z.enum(['log', 'warn', 'error', 'info', 'debug']),
+    // Long texts are cut at ingest, after they are cleaned (report-limits.ts).
     message: z.string(),
     timestamp: z.number(),
     stack: z.string().optional(),
@@ -144,7 +158,7 @@ export const reportSubmissionSchema = z.object({
    */
   metadata: z.record(z.unknown()).optional(),
 
-  sessionId: z.string().optional(),
+  sessionId: label(200).optional(),
   reporterToken: z.string(),
   /**
    * §3c: SDK-supplied SHA-256 hex of stable device characteristics.
@@ -154,10 +168,10 @@ export const reportSubmissionSchema = z.object({
    * this pattern rejected it, so every report from an RN app got a 400.
    */
   fingerprintHash: z.string().regex(/^[a-f0-9]{64}$|^fbk_[a-f0-9]{8}$|^rnfp_[a-f0-9]{8}$/).optional(),
-  appVersion: z.string().optional(),
-  sdkPackage: z.string().max(120).optional(),
-  sdkVersion: z.string().max(40).optional(),
-  proactiveTrigger: z.string().optional(),
+  appVersion: label(APP_VERSION_MAX).optional(),
+  sdkPackage: label(120).optional(),
+  sdkVersion: label(40).optional(),
+  proactiveTrigger: label(200).optional(),
 
   /**
    * Mushi-side breadcrumb ring buffer (max 50 entries on the SDK side).
@@ -205,9 +219,9 @@ export const reportSubmissionSchema = z.object({
     replayId: z.string().max(80).optional(),
     traceId: z.string().max(80).optional(),
     spanId: z.string().max(40).optional(),
-    transactionName: z.string().max(500).optional(),
-    release: z.string().max(200).optional(),
-    environment: z.string().max(80).optional(),
+    transactionName: label(500).optional(),
+    release: label(200).optional(),
+    environment: label(80).optional(),
     sessionId: z.string().max(80).optional(),
     user: z.object({
       id: z.string().max(200).optional(),

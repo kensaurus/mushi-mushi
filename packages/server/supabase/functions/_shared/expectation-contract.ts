@@ -22,7 +22,7 @@
  * merge, hold, close or dispatch.
  */
 
-import { changeRisk, isCopyPath, isTestPath, isUiPath, pathRisk, type RiskTier } from './quality-gate.ts'
+import { changeRisk, isCopyPath, isTestPath, isUiPath, pathRisk, STARTS_PROGRAMS, type RiskTier } from './quality-gate.ts'
 import type { PrCheckItem, PrCheckOutcome } from './pr-check-types.ts'
 import { textOnly } from './outbound-text.ts'
 
@@ -56,15 +56,16 @@ export interface Expectation {
   from?: 'file_list'
   /**
    * The risk rules it was judged by. 2 (2026-12-17): the changed lines and the bug's report count, not
-   * only the file names. Absent: an older contract; expectation-fill.ts judges an open fix's again.
+   * only the file names. 3 (2026-12-23): settings that start programs, and keys in any file (ADR 0154).
+   * Absent: an older contract; expectation-fill.ts judges an open fix's again.
    */
   riskRules?: number
 }
 
-export const RISK_RULES = 2
+export const RISK_RULES = 3
 
 export interface ExpectationInput {
-  files: ReadonlyArray<{ filename: string; patch: string | null }>
+  files: ReadonlyArray<{ filename: string; patch: string | null; status?: string; changes?: number | null }>
   filesComplete: boolean
   checks: readonly PrCheckItem[]
   outcome: PrCheckOutcome
@@ -100,7 +101,7 @@ export const NOT_CHECKED_CORRECTNESS = 'Whether the change is right: Mushi Mushi
 const LEGACY_NOT_CHECKED_CORRECTNESS = 'Whether the change is right: Mushi checks screens, rules and risk, not the logic. CI and you do.'
 
 const DOC_FILE = /\.(md|mdx|txt|rst|adoc)$/i
-const CONFIG_AREAS = new Set(['checks and build config', 'security headers', 'access rules', 'deploy and app configuration', 'instructions for coding agents'])
+const CONFIG_AREAS = new Set(['checks and build config', 'security headers', 'access rules', 'deploy and app configuration', 'instructions for coding agents', STARTS_PROGRAMS])
 
 /** Added plus removed lines of a unified diff; null when there is none. */
 export function patchLines(patch: string | null): number | null {
@@ -153,7 +154,7 @@ export function computeExpectation(input: ExpectationInput): Expectation {
   const notChecked = input.checks.filter((c) => c.status === 'not_checked').map((c) => c.label)
   if (!input.filesComplete) notChecked.push('Some changed files: GitHub listed more than Mushi Mushi reads')
   else if (input.files.some((f) => f.patch === null)) notChecked.push('Files GitHub sent no diff for (binary or too large)')
-  return contractOf(input.files.map((f) => ({ filename: f.filename, patch: f.patch })), input.filesComplete, lines, checked, held, notChecked, input.outcome, input.about)
+  return contractOf(input.files.map((f) => ({ filename: f.filename, patch: f.patch, additions: f.status === 'removed' ? 0 : f.changes })), input.filesComplete, lines, checked, held, notChecked, input.outcome, input.about)
 }
 
 /** Areas whose review never reads as "about 2 minutes". */

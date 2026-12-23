@@ -27,6 +27,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { Badge } from '../ui'
+import { isQuietFocus } from '../../lib/quietFocus'
 import type { ReportBreadcrumbLite } from './types'
 
 interface Props {
@@ -163,7 +164,9 @@ export function BreadcrumbPeek({
       className="inline-flex min-w-0 max-w-full flex-1"
       onMouseEnter={open}
       onMouseLeave={close}
-      onFocusCapture={open}
+      onFocusCapture={() => {
+        if (!isQuietFocus()) open()
+      }}
       onBlurCapture={close}
     >
       {children}

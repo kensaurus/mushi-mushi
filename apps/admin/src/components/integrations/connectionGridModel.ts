@@ -241,13 +241,16 @@ export function buildConnectionGrid(input: ConnectionGridInput): GridTile[] {
   const teams = webhookTile('teams', 'Teams', 'microsoftteams', Boolean(input.teamsConfigured))
 
   const linearProbe = latestProbe(input.history, 'linear')
+  const linearPaused = isPaused(input, 'linear')
   const linear: GridTile = withNeverChecked(
     {
       id: 'linear',
       label: 'Linear',
       brand: 'linear',
       anchor: 'integrations-linear',
-      view: connectionFromProbe({ configured: input.linearConnected, probe: linearProbe, now: input.now }),
+      view: input.linearConnected && linearPaused
+        ? { state: 'attention', label: 'Paused', detail: LINEAR_PAUSED }
+        : connectionFromProbe({ configured: input.linearConnected, probe: linearProbe, now: input.now }),
       lastAt: input.linearConnected ? (linearProbe?.checked_at ?? null) : null,
       lastLabel: input.linearConnected && linearProbe ? 'Checked' : null,
       checkKind: 'linear',
@@ -290,6 +293,12 @@ export function buildConnectionGrid(input: ConnectionGridInput): GridTile[] {
     langfuse,
   ]
 }
+
+/** The team paused this tracker: nothing is sent there. */
+export const isPaused = (input: Pick<ConnectionGridInput, 'routing'>, type: string): boolean =>
+  input.routing?.some((r) => r.integration_type === type && !r.is_active) ?? false
+
+export const LINEAR_PAUSED = 'Paused: nothing is sent to Linear.'
 
 /** Jira, GitHub Issues or PagerDuty, with the same verdict as its card (RoutingProviderCard). */
 function routingTile(

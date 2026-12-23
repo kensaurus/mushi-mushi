@@ -6,6 +6,7 @@ import { apiCall, die, fmtDate, outputIsJson, requireConfig, requireUuid } from 
 import { MushiCliError } from '../errors.js'
 import { checkRecipe, MANIFEST, pushPayload, starterManifest } from '../recipe/local.js'
 import { describeCheck, localLimitExceeded, pushVerdict, type RecipePushAnswer } from '../recipe/report.js'
+import { printErrText, printLine } from '../print.js'
 
 const SOURCE_ELEMENTS = ['gates', 'env', 'routes'] as const
 
@@ -74,11 +75,11 @@ export function registerRecipeCommands(program: Command): void {
         writeFileSync(target, `${JSON.stringify(starterManifest(root), null, 2)}\n`, { flag: opts.force ? 'w' : 'wx' })
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
-        process.stderr.write(`${MANIFEST} already exists. Use --force to overwrite it.\n`)
+        printErrText(`${MANIFEST} already exists. Use --force to overwrite it.\n`)
         process.exitCode = 1
         return
       }
-      console.log(`Wrote ${MANIFEST}. Check the guesses, then run \`mushi recipe check\`.`)
+      printLine(`Wrote ${MANIFEST}. Check the guesses, then run \`mushi recipe check\`.`)
     })
 
   recipe
@@ -92,7 +93,7 @@ export function registerRecipeCommands(program: Command): void {
       const root = resolve(opts.dir)
       const maxScore = opts.maxScore === undefined ? null : Number(opts.maxScore)
       if (maxScore !== null && (!Number.isInteger(maxScore) || maxScore < 0 || maxScore > 100)) {
-        process.stderr.write('error: --max-score must be a whole number from 0 to 100.\n')
+        printErrText('error: --max-score must be a whole number from 0 to 100.\n')
         process.exitCode = 1
         return
       }
@@ -100,20 +101,20 @@ export function registerRecipeCommands(program: Command): void {
       const json = outputIsJson(opts.json)
       const local = { ok: result.ok, issues: result.issues, tokenCount: result.tokenCount, design: result.design, findings: result.findings }
       if (json && !opts.push) console.log(JSON.stringify(local, null, 2))
-      else if (!json) for (const line of describeCheck(result)) console.log(line)
+      else if (!json) for (const line of describeCheck(result)) printLine(line)
       if (!result.ok) {
         process.exitCode = 1
         return
       }
       const overLocal = localLimitExceeded(result.design?.score ?? null, maxScore)
-      if (overLocal) process.stderr.write(`Deviance score ${result.design?.score} is above --max-score ${maxScore}.\n`)
+      if (overLocal) printErrText(`Deviance score ${result.design?.score} is above --max-score ${maxScore}.\n`)
       if (!opts.push) {
         if (overLocal) process.exitCode = 1
         return
       }
       const sha = headSha(root)
       if (!sha || !/^[0-9a-f]{7,64}$/i.test(sha)) {
-        process.stderr.write('error: could not read the commit SHA (set GITHUB_SHA or run inside a git checkout).\n')
+        printErrText('error: could not read the commit SHA (set GITHUB_SHA or run inside a git checkout).\n')
         process.exitCode = 1
         return
       }
@@ -126,8 +127,8 @@ export function registerRecipeCommands(program: Command): void {
       if (!res.ok) die(res)
       const verdict = pushVerdict(res.data, maxScore, result.design?.score ?? null)
       if (json) console.log(JSON.stringify({ ...res.data, local, failed: verdict.failed }, null, 2))
-      else for (const line of verdict.lines) console.log(line)
-      for (const line of verdict.errors) process.stderr.write(`${line}\n`)
+      else for (const line of verdict.lines) printLine(line)
+      for (const line of verdict.errors) printErrText(`${line}\n`)
       if (verdict.failed) process.exitCode = 1
     })
 
@@ -145,8 +146,8 @@ export function registerRecipeCommands(program: Command): void {
         console.log(JSON.stringify(res.data, null, 2))
         return
       }
-      console.log(`Worst: ${res.data.worst}`)
-      for (const e of Object.values(res.data.elements)) console.log(`  ${e.state.padEnd(14)} ${e.label} — ${e.reason}`)
+      printLine(`Worst: ${res.data.worst}`)
+      for (const e of Object.values(res.data.elements)) printLine(`  ${e.state.padEnd(14)} ${e.label} — ${e.reason}`)
     })
 
   recipe
@@ -168,13 +169,13 @@ export function registerRecipeCommands(program: Command): void {
         return
       }
       if (!res.data.ok) {
-        console.log(`Nothing editable: ${res.data.reason ?? 'unknown reason'}`)
+        printLine(`Nothing editable: ${res.data.reason ?? 'unknown reason'}`)
         return
       }
-      console.log(`${res.data.element} on ${res.data.branch ?? '?'} @ ${(res.data.headSha ?? '').slice(0, 7)}`)
+      printLine(`${res.data.element} on ${res.data.branch ?? '?'} @ ${(res.data.headSha ?? '').slice(0, 7)}`)
       for (const f of res.data.files) {
         const state = !f.exists ? 'new file' : f.content === null ? 'not shown' : `${f.content.length} chars, sha ${(f.sha ?? '').slice(0, 7)}`
-        console.log(`  ${f.writable ? 'writable' : 'locked  '} ${f.path}  (${state})${f.reason ? ` — ${f.reason}` : ''}`)
+        printLine(`  ${f.writable ? 'writable' : 'locked  '} ${f.path}  (${state})${f.reason ? ` — ${f.reason}` : ''}`)
       }
     })
 
@@ -194,8 +195,8 @@ export function registerRecipeCommands(program: Command): void {
         return
       }
       const j = res.data
-      console.log(`${j.element} change ${j.id}: ${j.status} (started ${fmtDate(j.created_at)}${j.finished_at ? `, finished ${fmtDate(j.finished_at)}` : ''})`)
-      if (j.pr_url) console.log(`  Draft PR: ${j.pr_url}`)
-      if (j.error) console.log(`  ${j.error}`)
+      printLine(`${j.element} change ${j.id}: ${j.status} (started ${fmtDate(j.created_at)}${j.finished_at ? `, finished ${fmtDate(j.finished_at)}` : ''})`)
+      if (j.pr_url) printLine(`  Draft PR: ${j.pr_url}`)
+      if (j.error) printLine(`  ${j.error}`)
     })
 }

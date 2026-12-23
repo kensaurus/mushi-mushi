@@ -138,10 +138,24 @@ describe('a click', () => {
     expect(onSelect).toHaveBeenCalledTimes(2)
     expect(props.onOpen).not.toHaveBeenCalled()
     expect(path).toBe('/reports')
-    // Enter on the focused link arrives as a click with detail 0.
+    // A screen reader's press arrives as a click with detail 0.
     await click(title(), { detail: 0 })
     expect(path).toBe(`/reports/${ROW.id}`)
     expect(onSelect).toHaveBeenCalledTimes(2)
+  })
+
+  // Firefox makes a click with detail 1 from Enter, so the row only got selected there (2026-12-23).
+  it('Enter on the title opens the bug, and leaves no click behind', async () => {
+    const onSelect = vi.fn()
+    const props = await render({ onSelect })
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    await act(async () => { title().dispatchEvent(enter) })
+    expect(props.onOpen).toHaveBeenCalledTimes(1)
+    expect(enter.defaultPrevented).toBe(true)
+    const newTab = new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true })
+    await act(async () => { title().dispatchEvent(newTab) })
+    expect(newTab.defaultPrevented).toBe(false)
+    expect(props.onOpen).toHaveBeenCalledTimes(1)
   })
 
   it('a passing mouse moves nothing beside the panel', async () => {

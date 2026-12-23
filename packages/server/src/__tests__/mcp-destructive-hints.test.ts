@@ -95,6 +95,7 @@ describe('mcp destructive hints — manifest-tools.ts projects hints onto ToolDe
         }
       },
       ERR_INVALID_PARAMS: -32602,
+      ERR_INVALID_REQUEST: -32600,
     })
 
     for (const name of DESTRUCTIVE_TOOLS) {

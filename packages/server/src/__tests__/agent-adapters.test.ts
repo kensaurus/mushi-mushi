@@ -1642,6 +1642,23 @@ describe('one PR per bug for cloud agents (ADR 0075 §6)', () => {
     expect(gate({ ...review, status: 'completed', verdict: 'merge', head_sha: 'bbb' })).toMatchObject({ ok: true })
   })
 
+  it("another project's review still holds the merge, without its words", () => {
+    const row = {
+      id: 'r1', fix_attempt_id: 'theirs', status: 'completed', verdict: 'hold', head_sha: 'bbb',
+      summary: 'their summary', findings: [{ title: 'their finding' }], fixes_report: 'their report', risk: 'high',
+      scope_creep: 'their scope', needs_human_decision: 'their question', comment_url: 'https://example.com/theirs', skip_reason: null as string | null, members: [{ report_id: 'their-report', outcome: 'x', note: 'their note' }],
+    }
+    const gate = (attemptIds: string[]) =>
+      decidePrGate({ rows: [row as never], attemptIds, error: null }, 'bbb', { override: false, overrideReason: null, confirmPendingReview: false, authMethod: 'jwt', role: 'owner' })
+    const other = gate(['mine'])
+    expect(other).toMatchObject({ ok: false, code: 'REVIEW_HOLD', review: { state: 'hold', verdict: 'hold', headSha: 'bbb', fixAttemptId: null } })
+    expect(JSON.stringify(other)).not.toMatch(/their/)
+    row.skip_reason = 'round_cap'
+    row.status = 'skipped'
+    expect(gate(['mine'])).toMatchObject({ review: { skipReason: 'round_cap' } })
+    expect(gate(['theirs'])).toMatchObject({ review: { fixAttemptId: 'theirs', summary: 'their summary' } })
+  })
+
   it('never moves the PR back to an older attempt', async () => {
     const db = makeFakeDb({
       fix_attempts: [

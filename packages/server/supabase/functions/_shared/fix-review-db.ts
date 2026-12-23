@@ -285,7 +285,11 @@ export interface PrReviewSummary {
   pending: boolean
 }
 
-/** Review state per open PR (`owner/repo#n`), for the console's PR list. Empty on a failed read. */
+/**
+ * Review state per open PR (`owner/repo#n`), for the PR list: the reviews of
+ * this project's own fixes only. Another project's review of the same PR still
+ * counts at the merge gate. Empty on a failed read.
+ */
 export async function reviewStatesForPrs(
   db: SupabaseClient,
   projectId: string,
@@ -294,10 +298,11 @@ export async function reviewStatesForPrs(
   const out = new Map<string, PrReviewSummary>()
   for (const pr of prs) {
     const found = await loadReviewsForPr(db, { projectId, repo: pr.repo, number: pr.number })
-    if (found.error || found.rows.length === 0) continue
+    const own = found.rows.filter((r) => found.attemptIds.includes(r.fix_attempt_id))
+    if (found.error || own.length === 0) continue
     out.set(`${pr.repo}#${pr.number}`, {
-      review: toPublicReview(pickDisplayRow(found.rows, null), pr.headSha),
-      pending: found.rows.some((r) => isReviewPending(r, pr.headSha)),
+      review: toPublicReview(pickDisplayRow(own, null), pr.headSha),
+      pending: own.some((r) => isReviewPending(r, pr.headSha)),
     })
   }
   return out
@@ -310,6 +315,17 @@ function pickDisplayRow(rows: FixReviewRow[], preferAttemptId: string | null): F
     rows.find((r) => r.fix_attempt_id === preferAttemptId) ??
     [...rows].sort((a, b) => String(b.reviewed_at ?? '').localeCompare(String(a.reviewed_at ?? '')))[0]
   )
+}
+
+/** What a review decides (state, verdict, commit), without a word of what it says. */
+function stateOnly(r: PublicFixReview): PublicFixReview {
+  return {
+    ...toPublicReview(null),
+    state: r.state, label: r.label, verdict: r.verdict, stale: r.stale, rerunning: r.rerunning, headSha: r.headSha,
+    // A code, not words: the merge queue reads from it whether another review is coming.
+    skipReason: r.skipReason,
+    reason: 'This pull request was reviewed from another project. Its findings are shown there.',
+  }
 }
 
 export type GateEvaluation =
@@ -363,7 +379,9 @@ export function decidePrGate(found: PrReviews, currentHead: string | null, calle
     return { ok: true, review: toPublicReview(null), overridden: false, mergedBeforeReview: false, expectedHeadSha: null, ...base }
   }
   const shown = pickDisplayRow(found.rows, preferAttemptId)
-  const review = toPublicReview(shown, currentHead)
+  const whole = toPublicReview(shown, currentHead)
+  // Another project's review still decides, but its words stay with that project.
+  const review = found.attemptIds.includes(shown.fix_attempt_id) ? whole : stateOnly(whole)
   const hold = found.rows.find((r) => r.verdict === 'hold')
   if (hold) {
     const plain = mergeGate(hold, { currentHead })

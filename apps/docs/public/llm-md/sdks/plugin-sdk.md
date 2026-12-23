@@ -59,6 +59,12 @@ app.post('/mushi/webhook', expressMiddleware(handler))
 app.listen(8080)
 ```
 
+The client needs a key with the `mcp:write` scope; the SDK key in your app is
+refused with a 403. `comment` adds a team note, or a reply to the reporter
+with `visibleToReporter: true`. `setStatus(id, 'fixed', reason)` closes the
+report, tells its reporter and keeps the reason as a team note. A status you
+set comes back to your handler as `report.status_changed`.
+
 ## Hono adapter
 
 ```ts

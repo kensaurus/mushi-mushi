@@ -221,6 +221,7 @@ export function registerReportPipelineRoutes(app: Hono<{ Variables: Variables }>
     })
     if (rateErr) {
       const limited = (rateErr.message ?? '').includes('rate_limit_exceeded')
+      if (limited) c.header('Retry-After', '3600')
       return c.json(
         {
           ok: false,
@@ -299,6 +300,7 @@ export function registerReportPipelineRoutes(app: Hono<{ Variables: Variables }>
     })
     if (rateErr) {
       const limited = (rateErr.message ?? '').includes('rate_limit_exceeded')
+      if (limited) c.header('Retry-After', '3600')
       return c.json(
         {
           ok: false,

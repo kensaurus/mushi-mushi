@@ -450,7 +450,7 @@ export function triageRecommendedActions(report: Row | null, reportId: string): 
   } else if (status === 'fixed') {
     actions.push({
       action: 'verify_fix',
-      reason: 'A fix was applied — verify it resolved the issue, then mark the report verified (or reopen it).',
+      reason: 'A fix was applied — check that it resolved the issue, and reopen the report if not. A person confirms it, in the app or in the console.',
       tool: 'get_fix_context',
       args: { reportId },
     })
@@ -965,7 +965,8 @@ export function connectorReportDocumentOf(report: Row, reportId: string, console
   }
   const lines = Object.entries(detail)
     .filter(([, v]) => v !== null && v !== undefined && v !== '')
-    .map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`)
+    // Each string is fenced before it is serialised.
+    .map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v, (_key, x: unknown) => (typeof x === 'string' ? fence(x) : x))}`)
   return {
     id: `report:${reportId}`,
     title: fence(summary.slice(0, 160)) || `Report ${reportId}`,

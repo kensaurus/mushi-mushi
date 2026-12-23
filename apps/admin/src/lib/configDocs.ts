@@ -206,11 +206,11 @@ const SETTINGS_GENERAL: ConfigDoc[] = [
     label: 'Classification model',
     summary: 'Which LLM writes the plain-English read on each report after noise is filtered out.',
     howItWorks:
-      'Stage 2 is the deep classifier — it labels severity, category, intent, dedup hints, and reproduction steps. The choice trades cost vs depth: Sonnet 5.5 is the recommended default; Opus is slow but catches subtle cases; Haiku 5.5 costs about a twentieth of Sonnet 5.5 but is rougher. The selected model is read on every report, so changes apply immediately to new traffic.',
+      'Stage 2 is the deep classifier — it labels severity, category, intent, dedup hints, and reproduction steps. The choice trades cost vs depth: Sonnet 5.5 is the recommended default; Opus is slow but catches subtle cases; Haiku costs far less but is rougher. The picker shows each price. The selected model is read on every report, so changes apply immediately to new traffic.',
     default: { value: 'claude-sonnet-5-5' },
     recommended: {
-      value: "claude-opus-5-5",
-      why: "The diagnosis reads code and logs to find a root cause: the agentic coding and knowledge work Opus 5.5 is built for, and Anthropic suggests starting most workloads there. It costs about twice Sonnet 5.5 ($4 / $20 against $2 / $10 per million tokens), once per report that reaches diagnosis.",
+      value: "Claude Opus",
+      why: "The diagnosis reads code and logs to find a root cause: the agentic coding and knowledge work Opus is built for, and Anthropic suggests starting most workloads there. It costs more than Sonnet, once per report that reaches diagnosis. The picker names the newest Opus and its price.",
       sources: [
         { label: "Anthropic: Models overview", href: 'https://platform.claude.com/docs/en/models/overview', checked: '2026-10-22' },
         { label: "Anthropic: Choosing a model", href: 'https://platform.claude.com/docs/en/about-claude/models/choosing-a-model', checked: '2026-10-22' },
@@ -234,11 +234,11 @@ const SETTINGS_GENERAL: ConfigDoc[] = [
     label: 'Quick check model',
     summary: 'Which Claude model runs the fast first pass on every report.',
     howItWorks:
-      'Stage 1 reads each new report, filters spam and test noise, and sorts the easy bugs. Only reports it is unsure about go on to the triage model. Haiku 4.5 is the default; Haiku 5.5 costs a tenth as much per token. Only Claude models are accepted, because Stage 1 calls Claude first and OpenAI only as a fallback.',
+      'Stage 1 reads each new report, filters spam and test noise, and sorts the easy bugs. Only reports it is unsure about go on to the triage model. Haiku 4.5 is the default; newer Haiku models cost less, and the picker shows each price. Only Claude models are accepted, because Stage 1 calls Claude first and OpenAI only as a fallback.',
     default: { value: 'claude-haiku-4-5 (stored as claude-haiku-4-5-20251001, the same model)' },
     recommended: {
-      value: "claude-haiku-5-5",
-      why: "The quick check sorts every report: high-volume classification, which Anthropic positions Haiku for. Haiku 5.5 costs a tenth of Haiku 4.5 ($0.10 / $0.50 against $1 / $5 per million tokens).",
+      value: "Claude Haiku",
+      why: "The quick check sorts every report: high-volume classification, which Anthropic positions Haiku for. The picker names the newest Haiku and its price.",
       sources: [
         { label: "Anthropic: Models overview", href: 'https://platform.claude.com/docs/en/models/overview', checked: '2026-10-22' },
         { label: "Anthropic: Choosing a model", href: 'https://platform.claude.com/docs/en/about-claude/models/choosing-a-model', checked: '2026-10-22' },
@@ -264,8 +264,8 @@ const SETTINGS_GENERAL: ConfigDoc[] = [
       'Review re-reads classified reports and scores the triage for accuracy, severity, component and reproduction steps. Sonnet 5.5 is the default. Haiku 5.5 is much cheaper, but Review on the same model as the triage tends to agree with it, so scores read more generously.',
     default: { value: 'claude-sonnet-5-5' },
     recommended: {
-      value: "claude-sonnet-5-5",
-      why: "Never the model it checks: a model scores text it finds more probable higher (self-preference). With diagnosis on Opus 5.5, Sonnet 5.5 checks it from outside at half the price.",
+      value: "Claude Sonnet",
+      why: "Never the model it checks: a model scores text it finds more probable higher (self-preference). With diagnosis on Opus, Sonnet checks it from outside at a lower price.",
       sources: [
         { label: "Adaline: LLM-as-a-judge reliability and bias (2026-04-08)", href: 'https://www.adaline.ai/blog/llm-as-a-judge-reliability-bias', checked: '2026-10-22' },
         { label: "Future AGI: Evaluating LLM judge bias mitigation (2026)", href: 'https://futureagi.com/blog/evaluating-llm-judge-bias-mitigation-2026/', checked: '2026-10-22' },
@@ -288,11 +288,11 @@ const SETTINGS_GENERAL: ConfigDoc[] = [
     label: 'Fix model',
     summary: "Which Claude model Mushi Mushi's own fix agent writes code fixes with.",
     howItWorks:
-      'When Mushi Mushi drafts a fix itself (agent claude_code), it sends the report, the relevant files and your repo context to this model and turns its edits into a draft pull request. Sonnet 5.5 is the default. Haiku 5.5 costs a twentieth as much and suits small, local fixes; Opus 5.5 costs twice as much and suits hard, cross-file bugs. Cursor Cloud and GitHub cloud agents use their own model settings.',
+      'When Mushi Mushi drafts a fix itself (agent claude_code), it sends the report, the relevant files and your repo context to this model and turns its edits into a draft pull request. Sonnet 5.5 is the default. Haiku costs far less and suits small, local fixes; Opus costs more and suits hard, cross-file bugs. Cursor Cloud and GitHub cloud agents use their own model settings.',
     default: { value: 'claude-sonnet-5-5' },
     recommended: {
-      value: "claude-opus-5-5",
-      why: "Writing a fix is agentic coding, which Anthropic recommends Opus 5.5 for. A fix that fails review costs another run, so the stronger model is usually cheaper per merged fix.",
+      value: "Claude Opus",
+      why: "Writing a fix is agentic coding, which Anthropic recommends Opus for. A fix that fails review costs another run, so the stronger model is usually cheaper per merged fix.",
       sources: [
         { label: "Anthropic: Choosing a model", href: 'https://platform.claude.com/docs/en/about-claude/models/choosing-a-model', checked: '2026-10-22' },
       ],

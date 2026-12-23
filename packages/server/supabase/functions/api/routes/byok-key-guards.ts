@@ -212,7 +212,7 @@ export async function sharedKeyWriteGuard(
     .or(keyOwnerFilter(owner))
     .maybeSingle();
   if (error) return dbError(c, error);
-  if (!data) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+  if (!data) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
   // A universal key serves every app of its owner (ADR 0031): only that
   // owner changes it, in the console. Co-owners see it read-only.
   const keyOwnerId = (data as { owner_user_id?: string | null }).owner_user_id;

@@ -57,7 +57,7 @@ interface Props {
 }
 
 const SELECT =
-  'h-8 max-w-full rounded-md border border-edge bg-surface-raised px-2 text-sm font-medium text-fg [field-sizing:content] hover:border-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:min-h-10'
+  'h-8 max-w-full rounded-md border border-edge bg-surface-raised px-2 text-sm font-medium text-fg [field-sizing:content] not-supports-[field-sizing:content]:w-28 hover:border-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:min-h-10'
 
 interface SelectProps {
   name: string
@@ -123,7 +123,8 @@ export function ReportsFilterBar({ searchInput, onSearchInputChange, searchInput
             autoComplete="off"
             aria-label="Search reports by summary or description"
             title="Press / to search"
-            className="h-8 w-72 max-w-full text-sm! max-sm:min-h-10 max-sm:w-full"
+            containerClassName="min-w-0 flex-1 basis-36 sm:max-w-72 max-sm:basis-full"
+            className="h-8 text-sm! max-sm:min-h-10"
           />
           <Select name="severity" value={severity} off="Severity" ariaLabel="Filter by severity" onSetFilter={onSetFilter}>
             {options(SEVERITY_CHIPS)}

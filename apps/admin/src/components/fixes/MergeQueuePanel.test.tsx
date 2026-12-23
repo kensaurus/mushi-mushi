@@ -10,6 +10,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as MergeQueueLib from '../../lib/mergeQueue'
+import type * as PersonProofLib from '../../lib/personProof'
 import type * as QualityGateLib from '../../lib/qualityGate'
 
 const mocks = vi.hoisted(() => ({
@@ -20,6 +21,8 @@ const mocks = vi.hoisted(() => ({
   removed: [] as string[],
   restored: [] as string[],
   success: vi.fn(),
+  /** Answers the server gives before it saves. */
+  refusals: [] as unknown[],
 }))
 vi.mock('../../lib/qualityGate', async (importOriginal) => {
   const actual = await importOriginal<typeof QualityGateLib>()
@@ -53,7 +56,7 @@ vi.mock('../../lib/mergeQueue', async (importOriginal) => {
     loadMergeQueue: () => new Promise((resolve) => { mocks.resolve = resolve }),
     saveReleaseSettings: async (_projectId: string, patch: unknown) => {
       mocks.saved.push(patch)
-      return { ok: true, data: {} }
+      return mocks.refusals.shift() ?? { ok: true, data: {} }
     },
     removeFromMergeQueue: async (id: string) => {
       mocks.removed.push(id)
@@ -65,6 +68,11 @@ vi.mock('../../lib/mergeQueue', async (importOriginal) => {
     },
   }
 })
+
+vi.mock('../../lib/personProof', async (importOriginal) => ({
+  ...(await importOriginal<typeof PersonProofLib>()),
+  readPersonProofStatus: async () => ({ ok: false, error: 'not read in this test' }),
+}))
 
 // Its own reads are covered by FixQualityPanel.test.tsx (ADR 0102).
 vi.mock('./QualityGateSettings', () => ({ QualityGateSettings: () => null }))
@@ -240,6 +248,20 @@ describe('MergeQueuePanel', () => {
     expect(sw.getAttribute('aria-checked')).toBe('false')
     await act(async () => sw.click())
     expect(mocks.saved).toEqual([{ ownerMergesOnly: true }])
+  })
+
+  it('turning "Only the owner merges" off asks for the code; Cancel leaves it on', async () => {
+    mocks.saved = []
+    mocks.refusals = [{ ok: false, error: { code: 'PERSON_PROOF_REQUIRED', reason: 'not_fresh', message: 'Verify it is you.' } }]
+    await render()
+    await answer([], [{ projectId: 'p1', mode: 'train', intervalMinutes: 360, maxMembers: 15, autoDecide: true, ownerMergesOnly: true }])
+    const sw = () => host.querySelector('button[role="switch"][aria-label^="Let nothing merge in this app except an owner"]') as HTMLButtonElement
+    await act(async () => sw().click())
+    expect(document.body.textContent).toContain('Only the owner merges: off')
+    await act(async () => (document.querySelector('[data-testid="verify-its-you-cancel"]') as HTMLElement).click())
+    expect(mocks.saved).toEqual([{ ownerMergesOnly: false }])
+    expect(sw().getAttribute('aria-checked')).toBe('true')
+    expect(sw().disabled).toBe(false)
   })
 
   it('shows the proof state of a row, and a held row that no CI tested says so (ADR 0083)', async () => {

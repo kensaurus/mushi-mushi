@@ -13,6 +13,7 @@ import { apiCall, outputIsJson, requireConfig, requireUuid } from '../cli-shared
 import { dieOrgError, oneLine, orgSegment } from '../command-helpers.js'
 import { MushiCliError } from '../errors.js'
 import { readTextFileCapped } from '../file-io.js'
+import { printLine } from '../print.js'
 
 /** The api's cap on a resource CSV. */
 const MAX_RESOURCE_CSV_BYTES = 256 * 1024
@@ -158,7 +159,7 @@ export function registerPortfolioCommands(program: Command): void {
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      for (const line of renderPortfolio(result.data)) console.log(line)
+      for (const line of renderPortfolio(result.data)) printLine(line)
     })
 
   portfolio
@@ -174,7 +175,7 @@ export function registerPortfolioCommands(program: Command): void {
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      for (const line of renderPortfolioFindings(result.data)) console.log(line)
+      for (const line of renderPortfolioFindings(result.data)) printLine(line)
     })
 
   portfolio
@@ -190,7 +191,7 @@ export function registerPortfolioCommands(program: Command): void {
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      for (const line of renderPortfolioResources(result.data)) console.log(line)
+      for (const line of renderPortfolioResources(result.data)) printLine(line)
     })
 
   const groups = portfolio
@@ -210,8 +211,8 @@ export function registerPortfolioCommands(program: Command): void {
         console.log(JSON.stringify(result.data.groups, null, 2))
         return
       }
-      if (result.data.groups.length === 0) console.log('No groups yet. Add one: mushi portfolio groups add "Client work"')
-      for (const g of result.data.groups) console.log(`${g.slug.padEnd(24)} ${g.name}  (${g.project_ids.length} app${g.project_ids.length === 1 ? '' : 's'})  ${g.id}`)
+      if (result.data.groups.length === 0) printLine('No groups yet. Add one: mushi portfolio groups add "Client work"')
+      for (const g of result.data.groups) printLine(`${g.slug.padEnd(24)} ${g.name}  (${g.project_ids.length} app${g.project_ids.length === 1 ? '' : 's'})  ${g.id}`)
     })
 
   groups
@@ -227,7 +228,7 @@ export function registerPortfolioCommands(program: Command): void {
       })
       if (!result.ok) dieOrgError(result)
       if (outputIsJson(opts.json)) console.log(JSON.stringify(result.data.group, null, 2))
-      else console.log(`Created "${result.data.group.name}" (${result.data.group.slug}) ${result.data.group.id}`)
+      else printLine(`Created "${result.data.group.name}" (${result.data.group.slug}) ${result.data.group.id}`)
     })
 
   groups
@@ -244,7 +245,7 @@ export function registerPortfolioCommands(program: Command): void {
         { method: 'PUT', body: JSON.stringify({ project_ids: ids }) },
       )
       if (!result.ok) dieOrgError(result)
-      console.log(`Added ${result.data.added}, removed ${result.data.removed}.`)
+      printLine(`Added ${result.data.added}, removed ${result.data.removed}.`)
     })
 
   groups
@@ -259,7 +260,7 @@ export function registerPortfolioCommands(program: Command): void {
         { method: 'PATCH', body: JSON.stringify({ name }) },
       )
       if (!result.ok) dieOrgError(result)
-      console.log(`Renamed to "${result.data.group.name}" (${result.data.group.slug}).`)
+      printLine(`Renamed to "${result.data.group.name}" (${result.data.group.slug}).`)
     })
 
   groups
@@ -274,7 +275,7 @@ export function registerPortfolioCommands(program: Command): void {
         { method: 'DELETE' },
       )
       if (!result.ok) dieOrgError(result)
-      console.log('Group deleted. Its apps are unchanged.')
+      printLine('Group deleted. Its apps are unchanged.')
     })
 
   portfolio
@@ -301,9 +302,9 @@ export function registerPortfolioCommands(program: Command): void {
         console.log(JSON.stringify(r, null, 2))
         return
       }
-      console.log(`Imported ${r.imported} row(s); ${r.errorCount} refused.`)
-      for (const e of r.errors) console.log(`  ${oneLine(e, 120)}`)
-      if (r.errorCount > r.errors.length) console.log(`  … ${r.errorCount - r.errors.length} more`)
-      if (r.skippedOverLimit > 0) console.log(`  ${r.skippedOverLimit} row(s) past the 500-row limit were not read; import them in a second file.`)
+      printLine(`Imported ${r.imported} row(s); ${r.errorCount} refused.`)
+      for (const e of r.errors) printLine(`  ${oneLine(e, 120)}`)
+      if (r.errorCount > r.errors.length) printLine(`  … ${r.errorCount - r.errors.length} more`)
+      if (r.skippedOverLimit > 0) printLine(`  ${r.skippedOverLimit} row(s) past the 500-row limit were not read; import them in a second file.`)
     })
 }

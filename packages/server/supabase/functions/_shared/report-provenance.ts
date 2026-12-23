@@ -164,7 +164,7 @@ export interface FindingVerdict {
 /** The verdicts of a verification answer (skill-audit-steps.ts buildVerifyStepPrompt); empty when it has none. */
 export function verdictsOf(answer: string | null | undefined): FindingVerdict[] {
   const text = answer ?? ''
-  for (const raw of [/```(?:json)?\s*([\s\S]*?)```/i.exec(text)?.[1], text]) {
+  for (const raw of [/```(?:json)?([\s\S]*?)```/i.exec(text)?.[1], text]) {
     const start = raw?.indexOf('{') ?? -1
     const end = raw?.lastIndexOf('}') ?? -1
     if (!raw || start < 0 || end <= start) continue

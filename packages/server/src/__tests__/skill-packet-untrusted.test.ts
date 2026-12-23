@@ -11,7 +11,7 @@ const skills = [
   { id: '2', slug: 'workflow-pr', source_id: null, updated_at: null, title: 'Workflow: PR', description: '', body_md: 'SKILL-STEP: open a draft PR. '.repeat(400), chain_slugs: [] },
 ]
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({
-  getServiceClient: () => ({ from: () => ({ select: () => ({ in: () => ({ eq: async () => ({ data: skills }) }) }) }) }),
+  getServiceClient: () => ({ from: () => ({ select: () => ({ in: () => ({ eq: () => ({ in: async () => ({ data: skills }) }) }) }) }) }),
 }))
 
 const { composeRunPacket } = await import('../../supabase/functions/_shared/skill-packet.ts')
@@ -31,7 +31,7 @@ const report = {
   ragFiles: [{ path: 'src/pay.ts', snippet: `\`\`\`\n${ESCAPE}` }],
 }
 const compose = (over: Partial<typeof report> = {}, maxTotalChars?: number) =>
-  composeRunPacket({ rootSkillSlug: 'debug-error', chainSlugs: ['workflow-pr'], reportContext: { ...report, ...over }, ...(maxTotalChars ? { options: { maxTotalChars } } : {}) })
+  composeRunPacket({ rootSkillSlug: 'debug-error', chainSlugs: ['workflow-pr'], reportContext: { ...report, ...over }, scope: { own: [], visible: ['any'] }, ...(maxTotalChars ? { options: { maxTotalChars } } : {}) })
 
 /** The packet cut into the marked block and everything around it. */
 function split(packet: string): { inside: string; outside: string } {

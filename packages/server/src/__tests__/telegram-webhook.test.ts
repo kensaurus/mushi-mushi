@@ -117,6 +117,13 @@ describe('secret token gate', () => {
     expect(mocks.sendMessage).not.toHaveBeenCalled()
   })
 
+  it('answers 413 when the update is over the size limit', async () => {
+    const { deps, mocks } = makeDeps(seededDb())
+    const res = await handler.handleTelegramWebhook(request(message({ text: 'a'.repeat(1024 * 1024) })), deps)
+    expect([res.status, (await res.json()).error.code]).toEqual([413, 'PAYLOAD_TOO_LARGE'])
+    expect(mocks.ingestVoice).not.toHaveBeenCalled()
+  })
+
   it('rejects when the project has no webhook secret configured', async () => {
     const db = seededDb({ project_settings: [{ project_id: PROJECT, telegram_webhook_secret_hash: null }] })
     const { deps } = makeDeps(db)

@@ -32,7 +32,8 @@
  *   Remove the <PageHelp> call once migrated.
  */
 
-import { useLayoutEffect, type ReactNode } from 'react'
+import { useLayoutEffect, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router-dom'
 import { CopyViewLinkButton } from './CopyViewLinkButton'
 import { isDevFacingHint } from '../lib/devHintCopy'
@@ -114,6 +115,17 @@ export interface PageHeaderBarProps {
   helpExtra?: ReactNode
   /** Force-override help panel open state. Leave undefined for collapsed by default. */
   helpDefaultOpen?: boolean
+  /**
+   * Draw the header as one line: this (the page's tabs) between the title and the actions, for a page of
+   * panes. Needs an `@container` parent. Under 56rem the tabs take a line of their own and the title
+   * shows; on one line the sidebar and the breadcrumb already say it, and only screen readers hear it.
+   */
+  strip?: ReactNode
+  /**
+   * Id of a line that already exists above this content (the open bug's own line): the copy-link and the
+   * "?" go there and the title is for screen readers, so the content starts with the thing itself.
+   */
+  toolbarSlotId?: string
 }
 
 /**
@@ -138,7 +150,11 @@ export function PageHeaderBar({
   helpRelatedLinks,
   helpExtra,
   helpDefaultOpen,
+  strip,
+  toolbarSlotId,
 }: PageHeaderBarProps) {
+  const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null)
+  useLayoutEffect(() => setToolbarSlot(toolbarSlotId ? document.getElementById(toolbarSlotId) : null), [toolbarSlotId])
   const { pathname } = useLocation()
   const glyph = icon !== undefined ? icon : hasPageIcon(pathname) ? <PageIcon pathname={pathname} /> : null
   const registerPageHelp = usePageHelpRegister()
@@ -189,6 +205,38 @@ export function PageHeaderBar({
     : description && !hasHelp && !isDevFacingHint(description)
       ? description
       : null
+  if (toolbarSlot) {
+    return (
+      <>
+        <h2 className="sr-only">{title}</h2>
+        {createPortal(
+          <>
+            {children}
+            {showCopyLink && <CopyViewLinkButton />}
+            {hasHelp && helpTitle && helpWhatIsIt ? (
+              <PageHelpPopover iconOnly title={helpTitle} whatIsIt={helpWhatIsIt} useCases={helpUseCases} howToUse={helpHowToUse} flowPath={helpFlowPath} relatedLinks={helpRelatedLinks} extra={helpExtra} />
+            ) : null}
+          </>,
+          toolbarSlot,
+        )}
+      </>
+    )
+  }
+  if (strip !== undefined) {
+    return (
+      <div className="flex w-full min-w-0 flex-wrap items-center gap-x-3 px-4 @max-4xl:pt-1 @4xl:min-h-10 @4xl:flex-nowrap" data-page-header="">
+        <h2 className="flex min-h-10 items-center text-lg font-semibold tracking-tight text-fg @4xl:sr-only" {...(showProjectScope ? { 'aria-label': `${title} · ${projectScope}` } : {})}>{title}</h2>
+        <div className="min-w-0 flex-1 @max-4xl:order-last @max-4xl:basis-full">{strip}</div>
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          {children}
+          {showCopyLink && <CopyViewLinkButton />}
+          {hasHelp && helpTitle && helpWhatIsIt ? (
+            <PageHelpPopover iconOnly title={helpTitle} whatIsIt={helpWhatIsIt} useCases={helpUseCases} howToUse={helpHowToUse} flowPath={helpFlowPath} relatedLinks={helpRelatedLinks} extra={helpExtra} />
+          ) : null}
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="mb-3 w-full min-w-0" data-page-header="">
       {/* Row one: the section tag, the title and the page's actions on one line

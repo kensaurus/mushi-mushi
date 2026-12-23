@@ -325,7 +325,7 @@ function jsonList(v: unknown): Array<Record<string, unknown>> {
 /** `"schema"."name"`, `schema.name` or `"name"`; group 1 is the name. */
 const IDENT = String.raw`(?:"?\w+"?\.)?"?(\w+)"?`
 /** PostgREST RPC: `… "public"."fn"("a" := pgrst_body."a") pgrst_call`. */
-const RPC_CALL = new RegExp(String.raw`${IDENT}\s*\([^()]*\)\s*pgrst_call`, 'i')
+const RPC_CALL = new RegExp(String.raw`(?<!\w)${IDENT}\s*\([^()]*\)\s*pgrst_call`, 'i')
 const PGRST_WRITE = new RegExp(String.raw`^WITH pgrst_source AS \(\s*(INSERT INTO|UPDATE|DELETE FROM) ${IDENT}`, 'i')
 const PGRST_READ = new RegExp(String.raw`^WITH pgrst_source AS \(\s*SELECT .*? FROM ${IDENT}`, 'i')
 const FN_CALL = new RegExp(String.raw`^SELECT\s+${IDENT}\s*\(`, 'i')

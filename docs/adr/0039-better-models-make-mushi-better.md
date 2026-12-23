@@ -131,3 +131,68 @@ not hard coding" (Claude credit at $1.30, OpenAI at $221).
 - Rejected: a mushi-local `MUSHI_HOSTED_LLM_ORDER` (the owner wants one control
   plane), and flipping `ai_provider`'s default, which would also take away
   customers' own Claude keys.
+
+## Amendment 2026-12-23: a new release needs no code change
+
+The rule above says every feature improves when models improve. In practice a
+release waited for people: an id had to be added to a list, a price to a page,
+an evidence row to the router, and a request shape to the client. Two Claude
+releases on one day showed the cost. From now on:
+
+- **A successor is recognised by its shape** (`_shared/model-line.ts`). An id
+  is split into its words (the line) and its numbers (the version). A model
+  follows another when the line is the same, the version is higher, no
+  published price is higher and the context is no smaller. Snapshots,
+  previews and fast variants follow nothing, and an unknown price is never
+  "no dearer". The repository that keeps the shared AI routes has its own copy
+  of the rule and its own tests. It is stricter in one place: it moves a live
+  route only when both context sizes are known.
+- **Stored model ids stay concrete.** There is no "latest" alias in a route, a
+  setting or a cost row, so what ran can always be named. A model a person
+  saved is never changed.
+- **Requests** (`claude-request.ts`): a Claude release this code does not know
+  gets the strictest current rules (no sampling settings, no forced tool, no
+  way to turn thinking off). `schema_enforcement_failed`
+  is resent once, in the time the call has left; both calls are counted.
+- **Known models** (`known-models.ts`) are the daily model registry plus the
+  list in `llm-cost.ts`, which is what is left when the registry cannot be
+  read. The aliases a self-hosted server writes, and the budget's estimate for
+  an unpriced call, still use the list: both need a small, fixed set.
+- **The router** (ADR 0140): a listed model with no evidence for a role takes a
+  copy of its predecessor's at the lowest weight, marked `inherited_from` in the
+  candidates and named in `why`; a cost per run copied with it is marked too. It
+  runs its own default variant. Until it has five outcomes of its own in the
+  role (`INHERITED_TRIAL_OUTCOMES`), the comparison on price and quality neither drops it
+  because of its predecessor nor drops the predecessor because of it, and the
+  quality floor does not apply to it: at the lowest weight one lost run would
+  put it under the floor for good. The price of credit, the caps and the
+  reviewer's family rule hold as before.
+- **Costs in Langfuse** come from the same price lookup as the
+  `llm_invocations` row, for every call the row is written for, except
+  embeddings: Langfuse bills by the item, and they are most of the calls at
+  almost no cost (`LANGFUSE_TRACE_EMBEDDINGS=on` sends them). A call with no
+  price is sent with no cost and the reason, never 0. A row priced later, after
+  the price list was unreachable, keeps the older trace as it was sent.
+- **The console** keeps words, not lists: pickers, names and prices come from
+  `GET /v1/admin/byok/anthropic/models` (`claude-catalog.ts`). A
+  recommendation moves to the newest release that stands in for it.
+- **The ratchet**: `pnpm check:residue` counts model ids written in the source
+  and refuses a higher count. The cost importer's dated price table
+  (`scripts/lib/model-prices.mjs`, ADR 0098) is a script run by hand and is not
+  counted.
+
+- **A route's first model** (kept in the shared route table) moves by itself only
+  after both models were scored on the same golden cases and the newer one is no
+  worse. Mushi Mushi posts no such scores yet, so a person switches it with one
+  press on the Routes tab.
+- **Known limit:** a model can need data retention that the platform key's
+  account does not have. Nothing here checks that beforehand. The vendor's 400
+  is reported as `config`, the next step of the route answers, and a model that
+  was switched in is put back.
+
+What does not move by itself: the stage defaults in `models.ts`. They are tied
+to the prompt eval record (ADR 0089), so a new default needs a new eval run.
+
+Rejected: an alias such as `claude-opus-latest` (the vendor decides the day
+behaviour changes, and the cost row no longer says what ran), and copying a
+predecessor's price (a price is read, never guessed).

@@ -28,6 +28,7 @@ import type { Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey } from '../../_shared/auth.ts'
+import { limitBody } from '../../_shared/body-limit.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { UX_CAPTURES_BUCKET } from '../../_shared/ux-runs.ts'
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
@@ -44,7 +45,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const PROVENANCE_KEYS = new Set(['app_version', 'build_number', 'ota_id', 'commit_sha', 'env_url', 'captured_at', 'os_version', 'device_model'])
 
 export function registerUxCaptureRoutes(app: Hono<{ Variables: Variables }>): void {
-  app.post('/v1/ux/captures', adminOrApiKey({ scope: ['mcp:write', 'worker:run'] }), async (c) => {
+  app.post('/v1/ux/captures', adminOrApiKey({ scope: ['mcp:write', 'worker:run'] }), limitBody('ci'), async (c) => {
     const userId = c.get('userId') as string
     const raw = await c.req.json().catch(() => null)
     const parsed = UxCapturesBody.safeParse(raw)

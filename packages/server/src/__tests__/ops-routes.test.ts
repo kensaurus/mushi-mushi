@@ -77,6 +77,8 @@ interface Harness {
   background: Promise<unknown>[]
   rate: { strict: { allowed: boolean; unavailable?: boolean; retryAfterSec?: number } }
   minted: Array<Record<string, unknown>>
+  /** [outcome, status] of each audited request. */
+  audits: unknown[][]
 }
 
 function harness(seed: Record<string, Array<Record<string, unknown>>> = {}, region: string | null = null): Harness {
@@ -111,6 +113,7 @@ function harness(seed: Record<string, Array<Record<string, unknown>>> = {}, regi
   const background: Promise<unknown>[] = []
   const rate: Harness['rate'] = { strict: { allowed: true } }
   const minted: Array<Record<string, unknown>> = []
+  const audits: unknown[][] = []
   const fetchImpl = (async (url: string | URL, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body ?? '{}'))
     slack.push({ url: String(url), body })
@@ -143,7 +146,7 @@ function harness(seed: Record<string, Array<Record<string, unknown>>> = {}, regi
     logAudit: (async () => {}) as never,
     logOrgAudit: (async () => {}) as never,
     verifySlack: verifySlackRequest,
-    webhookMiddleware: () => ({ audit: async () => ({ id: 'a1', resolve: async () => {} }), checkReplay: async () => {}, checkRateLimit: () => {} }),
+    webhookMiddleware: () => ({ audit: async () => ({ id: 'a1', resolve: async (outcome, status) => void audits.push([outcome, status]) }), checkReplay: async () => {}, checkRateLimit: () => {} }),
     runInBackground: (p) => void background.push(p),
     fetchImpl,
     now: () => NOW,
@@ -151,7 +154,7 @@ function harness(seed: Record<string, Array<Record<string, unknown>>> = {}, regi
     supabaseUrl: () => 'https://proj.supabase.co',
     functionRegion: () => region,
   })
-  return { app, db, slack, background, rate, minted }
+  return { app, db, slack, background, rate, minted, audits }
 }
 
 const json = (body: unknown, headers: Record<string, string> = {}) => ({ method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) })
@@ -374,6 +377,32 @@ describe('Slack endpoints', () => {
     const res = await h.app.request('/v1/ops/slack/commands', { method: 'POST', headers: await signed(body), body })
     expect(res.status).toBe(200)
     expect((await res.json()).text).toContain('not connected')
+  })
+
+  describe.each([
+    ['commands', (team: string) => form({ team_id: team, command: '/kensaurus', text: 'status', trigger_id: 't9' })],
+    ['interactions', (team: string) => form({ payload: JSON.stringify({ type: 'block_actions', trigger_id: 't9', team: { id: team }, actions: [] }) })],
+  ])('%s: a request nobody could verify', (path, bodyFor) => {
+    const post = async (h: Harness, team: string) => {
+      const body = bodyFor(team)
+      return (await h.app.request(`/v1/ops/slack/${path}`, { method: 'POST', headers: await signed(body), body })).status
+    }
+
+    it('from an unknown workspace is answered 200 and never counts as seen', async () => {
+      const h = harness()
+      expect(await post(h, 'T0NOPE')).toBe(200)
+      expect(h.audits).toEqual([['rejected_signature', 200]])
+    })
+
+    it.each<[string, (h: Harness) => void]>([
+      ['the settings', (h) => { h.db.options.failRead = (table) => (table === 'ops_slack_settings' ? 'connection lost' : null) }],
+      ['the signing secret', (h) => { h.db.options.rpcError = (fn) => (fn === 'vault_get_secret' ? { code: 'XX000', message: 'connection lost' } : null) }],
+    ])('while %s cannot be read is a 500 that never counts as seen', async (_what, fail) => {
+      const h = harness()
+      fail(h)
+      expect(await post(h, 'T0TEAM')).toBe(500)
+      expect(h.audits).toEqual([['error', 500]])
+    })
   })
 
   it('a data command acks at once and answers through response_url (Slack’s host only)', async () => {

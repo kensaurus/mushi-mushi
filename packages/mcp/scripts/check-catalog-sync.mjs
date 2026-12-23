@@ -15,7 +15,9 @@
  *
  *  3. Every catalog tool is classified (`returnsUntrusted` or UNWRAPPED_TOOLS),
  *     both transports wrap every result not in UNWRAPPED_TOOLS, and the
- *     hosted UNWRAPPED_TOOLS set equals the catalog's.
+ *     hosted UNWRAPPED_TOOLS set equals the catalog's. A tool with an output
+ *     schema also names its outside text and declares the notice its
+ *     structured copy starts with, on both transports.
  *
  *  4. Every /v1/ API path either server (or the hosted manifest) calls is a
  *     route the api function registers.
@@ -269,6 +271,43 @@ console.log(`\n── Check 3: Untrusted-output wrapping ───────�
     }
     if (ok) info(`${canonicalToolNames.size} tools classified: ${flagged.size} wrapped, ${listed.size} unwrapped (listed with a reason), same on both transports`)
   }
+}
+
+// CHECK 3a: the structured copy. Some clients show the model only
+// structuredContent and the images, so a tool with an output schema whose text
+// is wrapped must have an entry in tool-result-data.ts (which fields hold
+// other people's text), declare the notice in the generated card, and get its
+// structuredContent from structuredUntrusted on both transports.
+console.log(`\n── Check 3a: Notice in the structured copy ────────────────────────────────`)
+{
+  const NOTICE = 'data_notice'
+  const readText = (rel) => read(rel).replace(/\r\n/g, '\n')
+  const shared = readText('packages/mcp/src/tool-result-data.ts')
+  const card = JSON.parse(readText('packages/server/supabase/functions/_shared/mcp-discovery-tools.json')).tools
+  const stdio = readText('packages/mcp/src/server.ts')
+  const fieldsSource = shared.match(/export const RESULT_TEXT_FIELDS[^=]*=\s*\{([\s\S]*?)\n\}/)?.[1]
+  const unwrapped = new Set([...(canonicalContent.match(/export const UNWRAPPED_TOOLS[^=]*=\s*\{([\s\S]*?)\n\};/)?.[1] ?? '').matchAll(/^ {2}([a-z_]+):/gm)].map((m) => m[1]))
+  let ok = true
+  const bad = (msg) => { ok = false; fail(msg) }
+  if (!fieldsSource) bad('Could not find RESULT_TEXT_FIELDS in packages/mcp/src/tool-result-data.ts')
+  if (!shared.includes(`DATA_NOTICE_FIELD = '${NOTICE}'`)) bad(`tool-result-data.ts no longer names the notice field '${NOTICE}'`)
+  const named = new Set([...(fieldsSource ?? '').matchAll(/^ {2}([a-z_]+):/gm)].map((m) => m[1]))
+  const structured = Object.entries(card).filter(([name, t]) => t.outputSchema && !unwrapped.has(name)).map(([name]) => name)
+  for (const name of structured) {
+    if (!named.has(name)) bad(`"${name}" has an output schema and can return other people's text: name those fields in RESULT_TEXT_FIELDS (packages/mcp/src/tool-result-data.ts)`)
+    if (!card[name].outputSchema.properties?.[NOTICE]) bad(`"${name}" does not declare ${NOTICE} in mcp-discovery-tools.json — run scripts/sync-mcp-discovery-card.mjs`)
+    if (card[name].outputSchema.required?.includes(NOTICE)) bad(`"${name}" requires ${NOTICE}: it must stay optional`)
+  }
+  for (const name of named) if (!structured.includes(name)) bad(`RESULT_TEXT_FIELDS names "${name}", which has no output schema or is in UNWRAPPED_TOOLS`)
+  if (!/structuredContent: structuredUntrusted\(name, r\.structuredContent/.test(stdio)) bad('The stdio server does not build structuredContent with structuredUntrusted(…)')
+  // Hosted: the value of every structuredContent is `data`, and every such `data` is cleaned.
+  for (const m of hostedContent.matchAll(/structuredContent(?::| =) ([^\n]*(?:\n\s+[?:][^\n]*)*)/g)) {
+    const cleaned = /^data\b/.test(m[1])
+      ? /const data = structuredUntrusted\(/.test(hostedContent.slice(Math.max(0, m.index - 400), m.index))
+      : /UNWRAPPED_TOOLS\.has\([\s\S]*structuredUntrusted\(/.test(m[1])
+    if (!cleaned) bad(`A structuredContent in the hosted server is not built with structuredUntrusted(…): ${m[0].slice(0, 90)}`)
+  }
+  if (ok) info(`${structured.length} tools with an output schema name their outside text and declare ${NOTICE}`)
 }
 
 // CHECK 3b: the same rule for resources. Every RESOURCE_CATALOG entry is

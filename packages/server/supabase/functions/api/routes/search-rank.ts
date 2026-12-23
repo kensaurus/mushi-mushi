@@ -144,6 +144,7 @@ export function registerSearchRankRoutes(app: Hono<{ Variables: Variables }>): v
     });
     if (rateErr) {
       const limited = (rateErr.message ?? '').includes('rate_limit_exceeded');
+      if (limited) c.header('Retry-After', '3600');
       return bad(c, limited ? 'RATE_LIMITED' : 'RATE_LIMIT_UNAVAILABLE', limited ? `Checked ${RUNS_PER_HOUR} times in the last hour already.` : 'Not started. Retry in a moment.', limited ? 429 : 503);
     }
     const supabaseUrl = Deno.env.get('SUPABASE_URL');

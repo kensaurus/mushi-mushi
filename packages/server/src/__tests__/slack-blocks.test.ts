@@ -124,7 +124,7 @@ describe('buildReportBlocks', () => {
     })
     const section = (blocks[1] as { text: { text: string } }).text.text
     const [first, second, third] = section.split('\n')
-    expect(first).toBe('*Profit & loss tab crashes when opened*')
+    expect(first).toBe('*Profit &amp; loss tab crashes when opened*')
     expect(second).toContain('ReferenceError: currentPath')
     expect(third).toContain(':mag: currentPath is referenced before initialization')
   })

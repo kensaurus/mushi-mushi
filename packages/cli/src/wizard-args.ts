@@ -11,6 +11,7 @@
 
 import { FRAMEWORK_IDS, isFrameworkId, type FrameworkId } from './detect'
 import { TEMPLATE_IDS, isTemplateId, type TemplateId } from './template'
+import { printErrText } from './print.js'
 
 /** Minimum Node major both shims require. Kept in sync with each package's `engines.node`. */
 export const MIN_NODE_MAJOR = 20
@@ -148,7 +149,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
 export function assertNodeVersion(binName: string): void {
   const major = Number(process.versions.node.split('.')[0])
   if (!Number.isFinite(major) || major < MIN_NODE_MAJOR) {
-    process.stderr.write(
+    printErrText(
       `${binName} requires Node.js ${MIN_NODE_MAJOR} or newer. You are on ${process.versions.node}.\n` +
         'Upgrade Node (https://nodejs.org/) and try again.\n',
     )

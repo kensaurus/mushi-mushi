@@ -1,8 +1,9 @@
 import type { Command } from 'commander';
 import { apiCall, die, requireConfig, fmtDate, pad, outputIsJson, printResult } from '../cli-shared.js';
 import type { ReportListData, ReportDetail } from '../cli-types.js';
-import { resolveProjectId } from '../command-helpers.js';
+import { oneLine, resolveProjectId } from '../command-helpers.js';
 import { MushiCliError } from '../errors.js';
+import { printErrText, printLine } from '../print.js';
 
 /** The severities `reports file` accepts (the server checks the same set). */
 const FILE_REPORT_SEVERITIES = ['critical', 'high', 'medium', 'low'] as const;
@@ -87,16 +88,16 @@ Examples:
       json: opts.json,
       render(d) {
         const rows = d.reports
-        if (rows.length === 0) { console.log('No reports found.'); return }
-        console.log(`${pad('ID', 38)} ${pad('SEV', 9)} ${pad('STATUS', 12)} ${pad('CREATED', 17)} SUMMARY`)
-        console.log('─'.repeat(110))
+        if (rows.length === 0) { printLine('No reports found.'); return }
+        printLine(`${pad('ID', 38)} ${pad('SEV', 9)} ${pad('STATUS', 12)} ${pad('CREATED', 17)} SUMMARY`)
+        printLine('─'.repeat(110))
         for (const r of rows) {
           const sev = r.severity ?? 'unset'
           const status = r.status ?? 'new'
-          const summary = (r.summary ?? r.description ?? '').slice(0, 50)
-          console.log(`${pad(r.id, 38)} ${pad(sev, 9)} ${pad(status, 12)} ${pad(fmtDate(r.created_at), 17)} ${summary}`)
+          const summary = oneLine(r.summary ?? r.description, 50)
+          printLine(`${pad(r.id, 38)} ${pad(sev, 9)} ${pad(status, 12)} ${pad(fmtDate(r.created_at), 17)} ${summary}`)
         }
-        if (d.total > rows.length) console.log(`\n  … ${d.total - rows.length} more. Use --limit to see more.`)
+        if (d.total > rows.length) printLine(`\n  … ${d.total - rows.length} more. Use --limit to see more.`)
       },
     })
   })
@@ -114,7 +115,7 @@ reports
       }> }>(`/v1/sync/reports/${id}/timeline`, config)
       if (!result.ok) {
         if (result.httpStatus === 404 || result.error.code === 'NOT_FOUND') {
-          process.stderr.write(`error: report "${id}" not found\n`)
+          printErrText(`error: report "${id}" not found\n`)
           process.exit(3)
         }
         die(result)
@@ -127,11 +128,11 @@ reports
         console.log(JSON.stringify(data, null, 2))
         return
       }
-      console.log(`Timeline for ${data.report_id}`)
-      console.log('─'.repeat(72))
+      printLine(`Timeline for ${data.report_id}`)
+      printLine('─'.repeat(72))
       for (const e of data.timeline) {
-        console.log(`${fmtDate(e.at)}  [${e.lane}] ${e.title}${e.status ? ` (${e.status})` : ''}`)
-        if (e.body) console.log(`    ${e.body.replace(/\n/g, '\n    ')}`)
+        printLine(`${fmtDate(e.at)}  [${e.lane}] ${oneLine(e.title, 200)}${e.status ? ` (${e.status})` : ''}`)
+        if (e.body) printLine(`    ${e.body.replace(/\n/g, '\n    ')}`)
       }
     }
 
@@ -160,7 +161,7 @@ reports
     const result = await apiCall<ReportDetail>(`/v1/sync/reports/${id}`, config)
     if (!result.ok) {
       if (result.httpStatus === 404 || result.error.code === 'NOT_FOUND') {
-        process.stderr.write(`error: report "${id}" not found\n`)
+        printErrText(`error: report "${id}" not found\n`)
         process.exit(3)
       }
       die(result)
@@ -168,21 +169,21 @@ reports
     printResult(result.data, {
       json: opts.json,
       render(r) {
-        console.log(`Report: ${r.id}`)
-        console.log(`  Status:   ${r.status ?? 'new'}`)
-        console.log(`  Severity: ${r.severity ?? 'unset'}`)
-        console.log(`  Category: ${r.category ?? '—'}`)
-        console.log(`  Created:  ${fmtDate(r.created_at)}`)
-        if (r.summary) console.log(`  Summary:  ${r.summary}`)
+        printLine(`Report: ${r.id}`)
+        printLine(`  Status:   ${r.status ?? 'new'}`)
+        printLine(`  Severity: ${r.severity ?? 'unset'}`)
+        printLine(`  Category: ${r.category ?? '—'}`)
+        printLine(`  Created:  ${fmtDate(r.created_at)}`)
+        if (r.summary) printLine(`  Summary:  ${oneLine(r.summary, 500)}`)
         if (r.description) {
-          console.log(`  Description:`)
-          console.log(`    ${r.description.replace(/\n/g, '\n    ')}`)
+          printLine(`  Description:`)
+          printLine(`    ${r.description.replace(/\n/g, '\n    ')}`)
         }
-        if (r.environment?.url) console.log(`  URL:      ${r.environment.url}`)
-        if (r.component) console.log(`  Component: ${r.component}`)
-        if (r.sentry_event_id) console.log(`  Sentry:   ${r.sentry_event_id}`)
-        if (r.fix_id) console.log(`  Fix:      ${r.fix_id}`)
-        if (r.tags && Object.keys(r.tags).length > 0) console.log(`  Tags:     ${JSON.stringify(r.tags)}`)
+        if (r.environment?.url) printLine(`  URL:      ${r.environment.url}`)
+        if (r.component) printLine(`  Component: ${r.component}`)
+        if (r.sentry_event_id) printLine(`  Sentry:   ${r.sentry_event_id}`)
+        if (r.fix_id) printLine(`  Fix:      ${r.fix_id}`)
+        if (r.tags && Object.keys(r.tags).length > 0) printLine(`  Tags:     ${JSON.stringify(r.tags)}`)
       },
     })
   })
@@ -205,7 +206,7 @@ Examples:
     if (opts.severity) body['severity'] = opts.severity
     if (opts.note) body['note'] = opts.note
     if (Object.keys(body).length === 0) {
-      process.stderr.write('error: provide at least one of --status, --severity, or --note\n')
+      printErrText('error: provide at least one of --status, --severity, or --note\n')
       process.exit(2)
     }
     const result = await apiCall<ReportDetail>(`/v1/sync/reports/${id}`, config, {
@@ -214,7 +215,7 @@ Examples:
     })
     if (!result.ok) {
       if (result.httpStatus === 404 || result.error.code === 'NOT_FOUND') {
-        process.stderr.write(`error: report "${id}" not found\n`)
+        printErrText(`error: report "${id}" not found\n`)
         process.exit(3)
       }
       die(result)
@@ -222,10 +223,10 @@ Examples:
     printResult(result.data, {
       json: opts.json,
       render() {
-        console.log(`✓ Updated report ${id}`)
-        if (opts.status) console.log(`  Status:   ${opts.status}`)
-        if (opts.severity) console.log(`  Severity: ${opts.severity}`)
-        if (opts.note) console.log(`  Note:     ${opts.note}`)
+        printLine(`✓ Updated report ${id}`)
+        if (opts.status) printLine(`  Status:   ${opts.status}`)
+        if (opts.severity) printLine(`  Severity: ${opts.severity}`)
+        if (opts.note) printLine(`  Note:     ${opts.note}`)
       },
     })
   })
@@ -245,7 +246,7 @@ reports
     })
     if (!result.ok) {
       if (result.httpStatus === 404 || result.error.code === 'NOT_FOUND') {
-        process.stderr.write(`error: report "${id}" not found\n`)
+        printErrText(`error: report "${id}" not found\n`)
         process.exit(3)
       }
       die(result)
@@ -253,8 +254,8 @@ reports
     printResult(result.data, {
       json: opts.json,
       render() {
-        console.log(`✓ Resolved report ${id}`)
-        if (opts.note) console.log(`  Note: ${opts.note}`)
+        printLine(`✓ Resolved report ${id}`)
+        if (opts.note) printLine(`  Note: ${opts.note}`)
       },
     })
   })
@@ -274,35 +275,28 @@ reports
     })
     if (!result.ok) {
       if (result.httpStatus === 404 || result.error.code === 'NOT_FOUND') {
-        process.stderr.write(`error: report "${id}" not found\n`)
+        printErrText(`error: report "${id}" not found\n`)
         process.exit(3)
       }
       die(result)
     }
     printResult(result.data, {
       json: opts.json,
-      render() { console.log(`✓ Reopened report ${id}`) },
+      render() { printLine(`✓ Reopened report ${id}`) },
     })
   })
 
 reports
   .command('verify <id>')
-  .description('Mark a fixed report as verified by the reporter (operator shortcut)')
-  .option('--note <text>', 'Optional audit note')
-  .option('--json', 'Output as JSON (alias for -o json)')
-  .action(async (id: string, opts: { note?: string; json?: boolean }) => {
-    const config = requireConfig()
-    const body: Record<string, string> = { status: 'verified' }
-    if (opts.note) body['note'] = opts.note
-    const result = await apiCall<ReportDetail>(`/v1/sync/reports/${id}`, config, {
-      method: 'PATCH',
-      body: JSON.stringify(body),
-    })
-    if (!result.ok) die(result)
-    printResult(result.data, {
-      json: opts.json,
-      render() { console.log(`✓ Verified report ${id}`) },
-    })
+  .description('Not available here: a person confirms that a fix works, in the app or in the Mushi console')
+  .option('--note <text>', 'Not used')
+  .option('--json', 'Not used')
+  .action((id: string) => {
+    printErrText(
+      'error: a person confirms that a fix works: the reporter in the app, or someone on the team in the Mushi console. ' +
+      `The CLI signs in with an API key, which cannot. To mark it fixed: mushi reports resolve ${id}\n`,
+    )
+    process.exit(1)
   })
 
 reports
@@ -320,14 +314,14 @@ reports
     })
     if (!result.ok) {
       if (result.httpStatus === 404 || result.error.code === 'NOT_FOUND') {
-        process.stderr.write(`error: report "${id}" not found\n`)
+        printErrText(`error: report "${id}" not found\n`)
         process.exit(3)
       }
       die(result)
     }
     printResult(result.data, {
       json: opts.json,
-      render() { console.log(`✓ Dismissed report ${id}`) },
+      render() { printLine(`✓ Dismissed report ${id}`) },
     })
   })
 
@@ -350,14 +344,14 @@ Examples:
     })
     if (!result.ok) {
       if (result.httpStatus === 404 || result.error.code === 'NOT_FOUND') {
-        process.stderr.write(`error: report "${id}" not found\n`)
+        printErrText(`error: report "${id}" not found\n`)
         process.exit(3)
       }
       die(result)
     }
     printResult(result.data, {
       json: opts.json,
-      render() { console.log(`✓ Reply sent to reporter for report ${id}`) },
+      render() { printLine(`✓ Reply sent to reporter for report ${id}`) },
     })
   })
 
@@ -382,15 +376,15 @@ Examples:
       json: opts.json,
       render(d) {
         const rows = d.reports
-        if (rows.length === 0) { console.log(`No reports matching "${query}".`); return }
-        console.log(`${rows.length} result${rows.length === 1 ? '' : 's'} for "${query}":`)
-        console.log('')
+        if (rows.length === 0) { printLine(`No reports matching "${query}".`); return }
+        printLine(`${rows.length} result${rows.length === 1 ? '' : 's'} for "${query}":`)
+        printLine('')
         for (const r of rows) {
-          console.log(`  ${r.id}`)
-          console.log(`    ${r.severity ?? 'unset'} · ${r.status ?? 'new'} · ${fmtDate(r.created_at)}`)
+          printLine(`  ${r.id}`)
+          printLine(`    ${r.severity ?? 'unset'} · ${r.status ?? 'new'} · ${fmtDate(r.created_at)}`)
           const text = r.summary ?? r.description ?? ''
-          if (text) console.log(`    ${text.slice(0, 80)}`)
-          console.log('')
+          if (text) printLine(`    ${text.slice(0, 80)}`)
+          printLine('')
         }
       },
     })
@@ -428,10 +422,10 @@ Examples:
     printResult(result.data, {
       json: opts.json,
       render(d) {
-        console.log(`✓ Filed report ${d.reportId}`)
-        console.log(`  ${d.title}`)
-        console.log(`  Triage runs now; see it with: mushi reports show ${d.reportId}`)
-        if (d.queued) console.log(`  Queued at the end of lane ${d.queued.laneId}.`)
+        printLine(`✓ Filed report ${d.reportId}`)
+        printLine(`  ${oneLine(d.title, 200)}`)
+        printLine(`  Triage runs now; see it with: mushi reports show ${d.reportId}`)
+        if (d.queued) printLine(`  Queued at the end of lane ${d.queued.laneId}.`)
       },
     })
   })

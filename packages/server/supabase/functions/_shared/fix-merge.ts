@@ -241,7 +241,10 @@ export async function finalizeFixMerge(
     /** Who merged it, when the caller knows (the webhook's merged_by, the console user). ADR 0124. */
     decider?: Decider | null;
   },
-): Promise<{ justMerged: boolean; reportStatus: string | null }> {
+): Promise<{ justMerged: boolean; reportStatus: string | null; unsaved?: { message: string; code?: string | null } }> {
+  // The first read or write of the attempt or its report that failed. The rest still runs, and
+  // running it again completes it; the webhook answers an error so the delivery can be sent again.
+  let unsaved: { message: string; code?: string | null } | null = null;
   // A person's own pull request was linked by the text it opened with. Is the fix in what merged?
   if (attempt.agent === OUTSIDE_FIX_AGENT && !meta.shippedVia) {
     const held = await holdUnprovenOutsideMerge(db, attempt, meta);
@@ -257,7 +260,7 @@ export async function finalizeFixMerge(
   // gate's track record never count a merge that did not happen. What the customer got (the
   // report Fixed, Live, the fixes_succeeded meter) follows "shipped", as before.
   const shippedAt = resolveMergedAt(meta.mergedAt, nowDate);
-  const { data: mergedRow } = meta.shippedVia
+  const { data: mergedRow, error: mergedErr } = meta.shippedVia
     ? await db
         .from('fix_attempts')
         .update({
@@ -279,6 +282,7 @@ export async function finalizeFixMerge(
         .select('id')
         .maybeSingle();
   const justMerged = !!mergedRow || meta.combinedLead?.justMerged === true;
+  unsaved ??= mergedErr;
 
   if (!justMerged && attempt.merged_at && !meta.shippedVia) {
     await db.from('fix_attempts').update({ pr_state: 'merged' }).eq('id', attempt.id);
@@ -336,12 +340,13 @@ export async function finalizeFixMerge(
       .in('status', ['queued', 'running']);
   }
 
-  const { data: report } = await db
+  const { data: report, error: reportErr } = await db
     .from('reports')
     .select('id, status, reporter_token_hash, source, pattern_key, custom_metadata')
     .eq('id', attempt.report_id)
     .eq('project_id', attempt.project_id)
     .maybeSingle();
+  unsaved ??= reportErr;
 
   let reportStatus: string | null = report?.status ?? null;
   const previousStatus = report?.status ?? null;
@@ -369,7 +374,7 @@ export async function finalizeFixMerge(
 
   let resolveExternal = false;
   if (leaveOpen) {
-    await db
+    const { error } = await db
       .from('reports')
       .update({
         updated_at: now,
@@ -385,6 +390,7 @@ export async function finalizeFixMerge(
       .eq('id', attempt.report_id)
       .eq('project_id', attempt.project_id)
       .eq('status', report!.status);
+    unsaved ??= error;
   } else if (report && !settled) {
     // Every close this path makes says how and by which PR, so a wrong close can be traced
     // (2026-12-06: three closes had fixed_at and nothing else). A console merge is a person's.
@@ -400,6 +406,7 @@ export async function finalizeFixMerge(
       })
       .eq('id', attempt.report_id)
       .eq('project_id', attempt.project_id);
+    unsaved ??= error;
     if (!error) {
       reportStatus = 'fixed';
       resolveExternal = true;
@@ -565,10 +572,13 @@ export async function finalizeFixMerge(
   // A combined fix (ADR 0111): every other report the pull request fixed
   // moves the same way, each on its own.
   if (!meta.combinedLead) {
-    await forEachCombinedChild(db, attempt.id, 'merge', (child) => finalizeFixMerge(db, child, { ...meta, combinedLead: { justMerged } }));
+    await forEachCombinedChild(db, attempt.id, 'merge', async (child) => {
+      unsaved ??= (await finalizeFixMerge(db, child, { ...meta, combinedLead: { justMerged } })).unsaved ?? null;
+    });
   }
 
-  return { justMerged, reportStatus };
+  if (unsaved) log.error('a merged fix was not saved completely', { fixAttemptId: attempt.id, reportId: attempt.report_id, err: unsaved.message });
+  return { justMerged, reportStatus, ...(unsaved ? { unsaved } : {}) };
 }
 
 /** Most reports one batch PR body can bring back to Fixing. */

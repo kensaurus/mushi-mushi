@@ -53,11 +53,13 @@ vi.mock('../../supabase/functions/_shared/verify-host-jwt.ts', () => ({
     if (!hostJwtValid) throw new Error('bad signature')
     return { sub: o.expectedSub }
   },
+  markJwtVerified: async () => {},
 }))
 vi.mock('../../supabase/functions/_shared/end-user-identity.ts', () => ({
   MUSHI_USER_TOKEN_HEADER: 'X-Mushi-User-Token',
   verifyEndUserToken: async (_db: unknown, _p: string, token: string | undefined) =>
     token && userTokenFor ? { externalUserId: userTokenFor, endUserId: 'eu-x' } : null,
+  checkEndUserToken: async (_db: unknown, _p: string, token: string | undefined) => (token && userTokenFor ? { externalUserId: userTokenFor } : null),
 }))
 
 let app: Hono

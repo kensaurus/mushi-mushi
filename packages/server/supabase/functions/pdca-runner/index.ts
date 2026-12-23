@@ -6,7 +6,8 @@
  *
  * Trigger: cron picks queued runs + manual trigger via POST.
  * POST body (manual): { run_id: string }
- * POST body (TDD improve): { mode: 'qa_story_improve', project_id?: string }
+ * POST body (TDD improve): { mode: 'qa_story_improve', story_id?, project_id? }: one test, or one
+ *   project's. `all_projects: true` is the schedule's; a body that names nothing is refused.
  *
  * A2A: publishes run-started and run-finished events via a2a-push-notify
  * so external agents (Cursor Cloud, Devin) can subscribe to progress.
@@ -19,6 +20,7 @@ import { getServiceClient } from '../_shared/db.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { log } from '../_shared/logger.ts'
+import { safeFetch } from '../_shared/inventory-guards.ts'
 import { withAnthropicOrOpenAi } from '../_shared/llm-failover.ts'
 import { sendBotMessage, sendSlackText } from '../_shared/slack.ts'
 import { createTrace } from '../_shared/observability.ts'
@@ -28,6 +30,7 @@ import { priceLlmCall } from '../_shared/llm-cost.ts'
 import { withLlmUsage } from '../_shared/llm-usage.ts'
 import { OPENAI_PRIMARY } from '../_shared/models.ts'
 import { PDCA_DEFAULT_MODEL, resolvePdcaModel } from '../_shared/pdca-models.ts'
+import { improveScope, type ImproveScope } from '../_shared/story-improve.ts'
 import { criticPersonaBrief, personaFromRow, type PersonaRow } from '../_shared/personas.ts'
 
 declare const Deno: {
@@ -81,7 +84,7 @@ const IMPROVE_MODEL = PDCA_DEFAULT_MODEL
 
 async function runQaStoryImprover(
   db: ReturnType<typeof getServiceClient>,
-  projectId: string | null,
+  scope: ImproveScope,
 ): Promise<Response> {
   const MAX_PER_RUN = 5
 
@@ -99,16 +102,27 @@ async function runQaStoryImprover(
     .order('updated_at', { ascending: true })
     .limit(MAX_PER_RUN)
 
-  if (projectId) q = q.eq('project_id', projectId)
+  if (scope.projectId) q = q.eq('project_id', scope.projectId)
+  if (scope.storyId) q = q.eq('id', scope.storyId)
 
-  const { data: stories } = await q
+  const { data: stories, error: storiesError } = await q
+  if (storiesError) {
+    log.error('reading the stories to improve failed', { scope: 'pdca-runner', err: storiesError.message })
+    return new Response(JSON.stringify({ ok: false, error: 'Could not read the tests to improve' }), {
+      status: 500, headers: { 'content-type': 'application/json' },
+    })
+  }
   if (!stories || stories.length === 0) {
-    return new Response(JSON.stringify({ ok: true, message: 'no stories to improve', improved: 0 }), {
+    return new Response(JSON.stringify({ ok: true, message: 'no stories to improve', improved: 0, ...(scope.storyId ? { reason: 'not_eligible' } : {}) }), {
       headers: { 'content-type': 'application/json' },
     })
   }
 
   let improved = 0
+  let failed = 0
+  // For a run that names one story: why it kept no new version, or how the new one is approved.
+  let reason: string | null = null
+  let approval: string | null = null
   for (const story of stories) {
     // Get last 3 failed runs for this story within the 24h window
     const { data: failedRuns } = await db
@@ -120,7 +134,10 @@ async function runQaStoryImprover(
       .order('started_at', { ascending: false })
       .limit(3)
 
-    if (!failedRuns || failedRuns.length === 0) continue
+    if (!failedRuns || failedRuns.length === 0) {
+      reason = 'no_recent_failure'
+      continue
+    }
 
     // Idempotency: the selector only ever picks the original
     // (source='test_gen_from_story') parent and its updated_at is not bumped
@@ -133,7 +150,10 @@ async function runQaStoryImprover(
       .select('id', { count: 'exact', head: true })
       .eq('parent_story_id', story.id as string)
       .eq('source', 'pdca')
-    if ((existingChildren ?? 0) > 0) continue
+    if ((existingChildren ?? 0) > 0) {
+      reason = 'already_improved'
+      continue
+    }
 
     const failureSummary = failedRuns
       .map((r, i) => {
@@ -190,14 +210,16 @@ async function runQaStoryImprover(
       )
 
       if (result.confidence < 0.3) {
-        llmSpan.end({ model: IMPROVE_MODEL, error: 'low_confidence' })
+        reason = 'low_confidence'
+        llmSpan.end({ model: IMPROVE_MODEL, error: reason })
         await trace.end()
         continue
       }
 
       // Never persist/enable an improved script that contains a credential.
       if (hasSecret(result.improved_script)) {
-        llmSpan.end({ model: IMPROVE_MODEL, error: 'secret_detected' })
+        reason = 'secret_detected'
+        llmSpan.end({ model: IMPROVE_MODEL, error: reason })
         await trace.end()
         log.warn('improved script contained a secret — skipped', {
           scope: 'pdca-runner',
@@ -212,7 +234,7 @@ async function runQaStoryImprover(
       const automationMode = story.automation_mode as 'auto' | 'review' | 'approve'
       const approvalStatus = automationMode === 'auto' ? 'approved' : 'pending_review'
 
-      await db.from('qa_stories').insert({
+      const { error: insertError } = await db.from('qa_stories').insert({
         project_id: story.project_id,
         name: `${story.name as string} (PDCA v${(story.pdca_iteration as number) + 1})`,
         // Preserve the original natural-language prompt so future PDCA
@@ -231,14 +253,19 @@ async function runQaStoryImprover(
         enabled: approvalStatus === 'approved',
       })
 
+      if (insertError) throw new Error(insertError.message)
+
+      approval = approvalStatus
       improved++
-    } catch {
-      // Non-fatal: continue to next story
+    } catch (err) {
+      // Non-fatal: continue to next story, but say so in the answer.
+      failed++
+      log.warn('improving a story failed', { scope: 'pdca-runner', storyId: story.id, err: String(err) })
     }
   }
 
   return new Response(
-    JSON.stringify({ ok: true, message: `improved ${improved} stories`, improved }),
+    JSON.stringify({ ok: true, message: `improved ${improved} stories`, improved, failed, ...(scope.storyId ? { reason, approval } : {}) }),
     { headers: { 'content-type': 'application/json' } },
   )
 }
@@ -255,7 +282,13 @@ Deno.serve(
 
     // ── Phase 3: QA story PDCA auto-improve mode ──────────────────────────
     if (body.mode === 'qa_story_improve') {
-      return await runQaStoryImprover(db, body.project_id ?? null)
+      const scope = improveScope(body)
+      if ('refused' in scope) {
+        return new Response(JSON.stringify({ ok: false, error: scope.refused }), {
+          status: 400, headers: { 'content-type': 'application/json' },
+        })
+      }
+      return await runQaStoryImprover(db, scope)
     }
 
     let runId: string | null = body.run_id ?? null
@@ -317,7 +350,7 @@ Deno.serve(
     // Fetch initial page content
     let currentInput = ''
     try {
-      const res = await fetch(run.target_url as string, { headers: { Accept: 'text/html' } })
+      const res = await safeFetch(run.target_url as string, { headers: { Accept: 'text/html' } }, { url: {} })
       currentInput = await res.text()
     } catch {
       currentInput = `<!-- Could not fetch ${run.target_url} -->`

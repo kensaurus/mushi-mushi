@@ -22,6 +22,7 @@ import { useNavCounts, toneForBacklog } from '../lib/useNavCounts'
 import { navBadgeStatus, navSlicesForPaths, renderNavBadge, resolveNavBadge } from '../lib/navBadges'
 import { NavRailFlyout } from './sidebar/NavRailFlyout'
 import { NavRailLink, railBadgeText, railDescriptionId } from './sidebar/NavRailLink'
+import { NavRailFamily } from './sidebar/NavRailFamily'
 import { workspaceSectionAttention } from '../lib/workspaceNavMeta'
 import { checkSectionAttention, actSectionAttention, doSectionAttention, planSectionAttention, startSectionAttention, workspaceSlicesAttention } from '../lib/extendedNavMeta'
 import { useProjectSnapshots } from '../lib/useProjectSnapshots'
@@ -68,7 +69,7 @@ import { isConsentFocusPath, useFocusMode } from '../lib/focusMode'
 import { useSidebarCollapsed } from '../lib/sidebarCollapsed'
 import { PageHelpProvider } from '../lib/pageHelpContext'
 import { appChromeHeaderClass, appChromeMainClass, mobileNavBelowAppChromeClass } from '../lib/appChrome'
-import { PAGE_SHELL_CLASS, pageLayoutWidthForPath, pageSurfaceForPath } from '../lib/pageLayout'
+import { PAGE_SHELL_CLASS, pageLayoutWidthForPath, pageFrameForPath, pageSurfaceForPath } from '../lib/pageLayout'
 import { AnimatedDisclosure } from './motion/AnimatedDisclosure'
 import { NavSectionStagger } from './motion/NavSectionStagger'
 import { CHIP_TONE, COUNT_TONE } from '../lib/chipTone'
@@ -195,6 +196,7 @@ export function Layout({ children }: { children: ReactNode }) {
   )
   const pageShellWidth = pageLayoutWidthForPath(pathname)
   const pageSurface = pageSurfaceForPath(pathname)
+  const pageFrame = pageFrameForPath(pathname)
   const [focusModePreference, setFocusMode] = useFocusMode()
   /** Consent routes always hide chrome; preference still drives the toggle. */
   const focusMode = focusModePreference || isConsentFocusPath(pathname)
@@ -331,7 +333,7 @@ export function Layout({ children }: { children: ReactNode }) {
         },
       },
       // `[` toggles the desktop sidebar between full (224px) and an
-      // icon-only rail (48px). Mirrors Linear's collapsible-sidebar
+      // rail of icons with their names (72px). Mirrors Linear's collapsible-sidebar
       // hotkey so muscle memory transfers from there. Mobile is a
       // separate overlay (`mobileOpen`) and isn't touched.
       {
@@ -515,17 +517,27 @@ export function Layout({ children }: { children: ReactNode }) {
 
   function renderRailLink(item: NavItem) {
     const { label, path, icon, description, requiresFeature } = item
+    const row = {
+      to: path,
+      label,
+      description,
+      icon,
+      active: isCurrentNav(path),
+      gated: !!requiresFeature && !has(requiresFeature) && !isSuperAdmin,
+      badge: resolveNavBadge(path, navCounts, navExtras),
+      onNavigate: () => setMobileOpen(false),
+    }
+    const kids = sidebarChildGroups(path)
+    if (kids.length === 0) return <NavRailLink key={path} {...row} />
     return (
-      <NavRailLink
+      <NavRailFamily
         key={path}
-        to={path}
-        label={label}
-        description={description}
-        icon={icon}
-        active={isCurrentNav(path)}
-        gated={!!requiresFeature && !has(requiresFeature) && !isSuperAdmin}
-        badge={resolveNavBadge(path, navCounts, navExtras)}
-        onNavigate={() => setMobileOpen(false)}
+        {...row}
+        groups={kids.map((g) => ({
+          id: g.id,
+          title: g.title,
+          pages: g.items.map((child) => ({ path: child.path, label: child.label, icon: child.icon, current: isCurrent(child.path), badge: renderNavBadge(child.path, navCounts, navExtras) })),
+        }))}
       />
     )
   }
@@ -616,7 +628,7 @@ export function Layout({ children }: { children: ReactNode }) {
           description={
             compact
               ? 'Brings back the full nav with section names and labels.'
-              : 'Shrinks the nav to an icon rail.'
+              : 'Shrinks the nav to icons with a word under each.'
           }
           hint="Press [ to toggle"
         />
@@ -637,11 +649,12 @@ export function Layout({ children }: { children: ReactNode }) {
         }
       >
         <IconSidebar className={compact ? 'nav-rail-icon' : 'h-4 w-4'} />
+        {compact ? <span className="nav-rail-word">Expand</span> : null}
       </button>
     </Tooltip>
   )
 
-  // `compact` collapses the sidebar to an icon rail (~48px wide) — same
+  // `compact` collapses the sidebar to an icon rail (72px wide) — same
   // content tree, but section headers, item labels, mode toggle, and most
   // footer chrome are hidden in favour of `title` tooltips. Mobile always
   // gets `compact: false` because the mobile sidebar is a full overlay, and
@@ -706,13 +719,13 @@ export function Layout({ children }: { children: ReactNode }) {
         {/* The rail has no room beside the mark, so Expand is the first tile
             under it: top of the rail, far from sign-out at the bottom. */}
         {desktop && compact && (
-          <div className="px-2.5 pb-2">{renderSidebarToggle(true)}</div>
+          <div className="px-1 pb-1">{renderSidebarToggle(true)}</div>
         )}
       </div>
 
       {/* Navigation — ghost scrollbar at rest; thin bar on hover/focus only. */}
       <div className="sidebar-rail-nav-wrap relative flex min-h-0 flex-1 flex-col">
-      <nav aria-label="Main navigation" className={`min-h-0 flex-1 overflow-y-auto ${compact ? 'px-2.5 py-2.5' : 'py-2 px-2'}`}>
+      <nav aria-label="Main navigation" className={`min-h-0 flex-1 overflow-y-auto ${compact ? 'px-1 py-2' : 'py-2 px-2'}`}>
         {visibleNav.map((section, sectionIdx) => {
           const stageId = SECTION_TO_STAGE[section.id]
           const isActiveStage = stageId !== undefined && stageId === activeStage
@@ -781,7 +794,7 @@ export function Layout({ children }: { children: ReactNode }) {
                         ? renderParentWithChildren(item, sidebarChildGroups(item.path))
                         : renderNavLink(item, compact)}
                       {/* The icon rail has no room for the list: it shows
-                          only the sub-page you are on, under its page. */}
+                          only the sub-page you are on, under its page; the rest open beside it. */}
                       {compact && item.path === openParent
                         ? childItems.filter((child) => isCurrent(child.path)).map((child) => renderNavLink(child, true))
                         : null}
@@ -801,7 +814,7 @@ export function Layout({ children }: { children: ReactNode }) {
           `border-edge` rule (not the /60 hairline the nav groups use) so
           "account + app chrome" reads as a different class of thing from the
           PDCA navigation above it. */}
-      <div className={`${compact ? 'flex flex-col gap-1 px-2.5 py-2.5 border-t border-edge' : 'px-3 py-2.5 space-y-2 border-t border-edge/60'}`}>
+      <div className={`${compact ? 'flex flex-col gap-1 px-1 py-2 border-t border-edge' : 'px-3 py-2.5 space-y-2 border-t border-edge/60'}`}>
         {!compact && setupOpen && (
           <Link
             to="/onboarding"
@@ -849,6 +862,7 @@ export function Layout({ children }: { children: ReactNode }) {
               aria-label={focusMode ? 'Exit focus mode' : 'Focus mode'}
             >
               <IconEye className="nav-rail-icon" />
+              <span className="nav-rail-word">{focusMode ? 'Exit' : 'Focus'}</span>
             </Btn>
           </Tooltip>
         )}
@@ -898,6 +912,7 @@ export function Layout({ children }: { children: ReactNode }) {
               aria-label="Sign out"
             >
               <IconSignOut className="nav-rail-icon" />
+              <span className="nav-rail-word">Sign out</span>
             </Btn>
           </Tooltip>
         )}
@@ -932,7 +947,7 @@ export function Layout({ children }: { children: ReactNode }) {
           // 10px gutters either side. At the old w-14 the row cleared the rail
           // border by 6px, which is what made an otherwise fine icon column
           // read as squeezed against the edge.
-          className={`hidden md:flex flex-shrink-0 min-h-0 border-r border-edge/60 bg-surface-root flex-col motion-safe:transition-[width] motion-safe:duration-base ${sidebarCollapsed ? 'w-16' : 'w-60'}`}
+          className={`hidden md:flex flex-shrink-0 min-h-0 border-r border-edge/60 bg-surface-root flex-col motion-safe:transition-[width] motion-safe:duration-base ${sidebarCollapsed ? 'w-18' : 'w-60'}`}
           data-collapsed={sidebarCollapsed ? 'true' : 'false'}
         >
           {renderSidebarContent(sidebarCollapsed, true)}
@@ -1090,21 +1105,25 @@ export function Layout({ children }: { children: ReactNode }) {
           <main
             id="main-content"
             data-page-surface={pageSurface}
-            className={`flex-1 min-h-0 overflow-y-auto overscroll-y-contain ${pageSurface === 'panels' ? '' : 'bg-surface '}${appChromeMainClass}`}
+            data-page-frame={pageFrame}
+            // "Skip to main content" puts the keyboard here, not only the view.
+            tabIndex={-1}
+            className={`flex-1 min-h-0 outline-none ${pageFrame === 'panes' ? 'overflow-hidden' : 'overflow-y-auto overscroll-y-contain'} ${pageSurface === 'panels' ? '' : 'bg-surface '}${appChromeMainClass}`}
           >
             <div
               // Keeps the bottom-right corner free: the report launcher is 52px on a 24px gutter, so the
               // last control on a page can scroll clear of it (80px on a phone, 16px more air above that).
-              className={`${PAGE_SHELL_CLASS[pageShellWidth]} pb-20 sm:pb-24 motion-safe:transition-[transform,opacity] motion-safe:duration-base`}
+              // A page of panes (Bugs) fills the column to its edges; each pane has its own padding and foot.
+              className={pageFrame === 'panes' ? 'flex h-full min-h-0 flex-col' : `${PAGE_SHELL_CLASS[pageShellWidth]} pb-20 sm:pb-24 motion-safe:transition-[transform,opacity] motion-safe:duration-base`}
               data-page-width={pageShellWidth}
             >
               <ScrollToHashAnchor />
               {children}
-              {!focusMode && <DemoProjectHint />}
+              {!focusMode && pageFrame === 'page' && <DemoProjectHint />}
               {/* No page help under the content (owner 2026-12-06): it lives in the header's
                   "How this page works" panel, with the page's related pages. */}
               {/* Developer details (components/readout/ReadoutPanel) portal here, so they close every page. */}
-              <div id={PAGE_FOOT_SLOT_ID} className="mt-4 empty:hidden" />
+              {pageFrame === 'page' && <div id={PAGE_FOOT_SLOT_ID} className="mt-4 empty:hidden" />}
             </div>
           </main>
         </PageHelpProvider>

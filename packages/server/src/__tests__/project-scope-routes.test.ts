@@ -13,6 +13,7 @@
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
+import { refusalOf } from '../../../../scripts/lib/caller-routes.mjs'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 
 const ORG_A = 'a0000000-0000-4000-8000-000000000001'
@@ -44,8 +45,10 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => {
   return { jwtAuth: pass, apiKeyAuth: pass, adminOrApiKey: () => pass }
 })
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
+const strictLimit = vi.hoisted(() => vi.fn(async (): Promise<{ allowed: boolean; retryAfterSec?: number; unavailable?: boolean }> => ({ allowed: true })))
 vi.mock('../../supabase/functions/_shared/tenant-observability.ts', () => ({
   claimTenantRateLimit: vi.fn(async () => ({ allowed: true, retryAfterSec: 0 })),
+  claimTenantRateLimitStrict: strictLimit,
   logTenantContext: () => {},
   tenantContextFromHono: () => ({}),
 }))
@@ -94,7 +97,8 @@ function seed(extra: Record<string, Array<Record<string, unknown>>> = {}) {
         { id: REPORT_A, project_id: PA, summary: 'A summary', stage2_analysis: { rootCause: 'A cause' } },
         { id: REPORT_B, project_id: PB, summary: 'B secret summary', stage2_analysis: { rootCause: 'B cause' } },
       ],
-      agent_skills: [{ slug: 'fix-it', title: 'Fix it', description: 'd', body_md: 'b', chain_slugs: [], is_active: true }],
+      skill_sources: [{ id: 'src-c', project_id: 'curator', repo_slug: 'kensaurus/skills', ref: 'main', enabled: true }],
+      agent_skills: [{ source_id: 'src-c', slug: 'fix-it', title: 'Fix it', description: 'd', body_md: 'b', chain_slugs: [], is_active: true }],
       skill_pipeline_runs: [],
       skill_pipeline_step_runs: [],
       ...extra,
@@ -286,5 +290,62 @@ describe('pdca: improve QA stories', () => {
     expect(status).toBe(200)
     const sent = JSON.parse(String((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body))
     expect(sent).toEqual({ mode: 'qa_story_improve', project_id: PA })
+  })
+
+  // Auth is mocked in this file, so the kind of key is asked of the route table.
+  it('takes a key that may write, and no reading or SDK key', () => {
+    const refusal = (scope: string) => refusalOf({ method: 'POST', path: '/v1/admin/pdca/improve-qa-stories', scopes: [scope] })
+    expect(refusal('mcp:write')).toBeNull()
+    expect(refusal('mcp:read')).toMatch(/needs a key with mcp:write/)
+    expect(refusal('report:write')).toMatch(/needs a key with mcp:write/)
+  })
+
+  it('wraps the runner\'s answer in data, as the CLI and MCP read it', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, message: 'improved 2 stories', improved: 2 }), { status: 200 }))
+    const { json } = await call('POST', '/v1/admin/pdca/improve-qa-stories', { project_id: PA })
+    expect(json).toEqual({ ok: true, data: { improved: 2, message: 'improved 2 stories' } })
+  })
+
+  it('a runner that fails is an error, never a result', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ok: false, error: 'No AI key' }), { status: 500 }))
+    const { status, json } = await call('POST', '/v1/admin/pdca/improve-qa-stories', { project_id: PA })
+    expect(status).toBe(502)
+    expect(json.error).toEqual({ code: 'IMPROVE_FAILED', message: 'No AI key' })
+  })
+
+  it('AI calls that all failed are an error, not "nothing to improve"', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, improved: 0, failed: 2 }), { status: 200 }))
+    const { status, json } = await call('POST', '/v1/admin/pdca/improve-qa-stories', { project_id: PA })
+    expect(status).toBe(502)
+    expect(json.error.message).toContain('failed for 2')
+  })
+
+  it('refuses the key of a viewer', async () => {
+    seed({ projects: [{ id: PA, name: 'App A', owner_id: OTHER, organization_id: ORG_A }], organization_members: [{ organization_id: ORG_A, user_id: USER, role: 'viewer' }] })
+    auth = { userId: USER, authMethod: 'apiKey', projectId: PA }
+    const { status } = await call('POST', '/v1/admin/pdca/improve-qa-stories', { project_id: PA })
+    expect(status).toBe(403)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('stops at the day\'s limit for generated tests', async () => {
+    const today = new Date().toISOString()
+    seed({
+      project_settings: [{ project_id: PA, tdd_max_gens_per_day: 1 }],
+      qa_stories: [{ id: 's1', project_id: PA, source: 'pdca', created_at: today }],
+    })
+    const { status, json } = await call('POST', '/v1/admin/pdca/improve-qa-stories', { project_id: PA })
+    expect(status).toBe(429)
+    expect(json.error.code).toBe('QUOTA_EXCEEDED')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  // A run whose rewrites are all thrown away adds no test, so the day's limit never sees it.
+  it('stops repeated runs, and does not run when that cannot be counted', async () => {
+    strictLimit.mockResolvedValueOnce({ allowed: false, retryAfterSec: 600 })
+    expect((await call('POST', '/v1/admin/pdca/improve-qa-stories', { project_id: PA })).status).toBe(429)
+    strictLimit.mockResolvedValueOnce({ allowed: false, retryAfterSec: 30, unavailable: true })
+    expect((await call('POST', '/v1/admin/pdca/improve-qa-stories', { project_id: PA })).status).toBe(503)
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })

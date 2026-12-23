@@ -21,7 +21,7 @@ import { overrideRow, parsePriceOverride, writePriceOverride } from '../../_shar
 import { requireSuperAdmin } from '../../_shared/super-admin.ts'
 import type { Variables } from '../types.ts'
 import { projectOrgRow } from '../../_shared/project-org.ts'
-import { memberTeams } from '../shared.ts'
+import { dbError, memberTeams } from '../shared.ts'
 
 function db() { return getServiceClient() }
 
@@ -629,10 +629,10 @@ export function registerCostsRoutes(parent: Hono<{ Variables: Variables }>) {
       : { data: [] as never[], error: null }
 
     if (invRes.error) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: invRes.error.message } }, 500)
+      return dbError(c, invRes.error)
     }
     if (ledgerRes.error) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: ledgerRes.error.message } }, 500)
+      return dbError(c, ledgerRes.error)
     }
 
     let rows: CostRow[] = (invRes.data ?? []).map((row) => invocationToRow(row))
@@ -708,10 +708,10 @@ export function registerCostsRoutes(parent: Hono<{ Variables: Variables }>) {
     ])
 
     if (invRes.error) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: invRes.error.message } }, 500)
+      return dbError(c, invRes.error)
     }
     if (ledgerRes.error) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: ledgerRes.error.message } }, 500)
+      return dbError(c, ledgerRes.error)
     }
 
     const agg = new Map<string, {
@@ -756,7 +756,7 @@ export function registerCostsRoutes(parent: Hono<{ Variables: Variables }>) {
     const projectId = c.req.query('project_id')
     if (!projectId) return c.json({ ok: false, error: { code: 'ERROR', message: 'project_id required' } }, 400)
     const { data: project, error: projErr } = await projectOrgRow(db(), projectId)
-    if (projErr) return c.json({ ok: false, error: { code: 'DB_ERROR', message: projErr.message } }, 500)
+    if (projErr) return dbError(c, projErr)
     const orgId = (project as { organization_id?: string | null } | null)?.organization_id
     // The vendor check is the team's: someone not on the team gets none (review r5).
     if (!orgId || !(await memberTeams(db(), c.get('userId') as string)).has(orgId)) return c.json({ ok: true, data: { providers: [], rows: [] } })
@@ -770,8 +770,8 @@ export function registerCostsRoutes(parent: Hono<{ Variables: Variables }>) {
         .order('day', { ascending: false })
         .limit(200),
     ])
-    if (instRes.error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: instRes.error.message } }, 500)
-    if (rowsRes.error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: rowsRes.error.message } }, 500)
+    if (instRes.error) return dbError(c, instRes.error)
+    if (rowsRes.error) return dbError(c, rowsRes.error)
     const instances = (instRes.data ?? []) as Array<{ id: string; config: { provider?: unknown } | null; read_credential_ref: string | null }>
     // One entry per provider: an admin key on any of its instances is enough to check.
     const providers = (['openai', 'anthropic'] as const).map((provider) => {

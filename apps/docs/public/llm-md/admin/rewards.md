@@ -312,7 +312,8 @@ The rewards pipeline stores:
   **These three routes need proof of who is asking.** Since 2026-09-22 each
   one requires either your host JWT (`verifyUserToken`, the same signing key
   the rewards pipeline uses) or a signed `X-Mushi-User-Token` for that end
-  user; without one the route answers `IDENTITY_PROOF_REQUIRED`, and a token
+  user; without one the route answers `IDENTITY_PROOF_REQUIRED`, whether or not the
+  person is known, and a token
   for somebody else answers `IDENTITY_SUBJECT_MISMATCH`. Before that, an
   `identify()` id alone was enough — and those ids are usually guessable, so
   one person could export or erase another person's data. Wire

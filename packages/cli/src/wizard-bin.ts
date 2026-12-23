@@ -30,6 +30,7 @@ import {
   WIZARD_PROBE_ENV,
   type ParsedArgs,
 } from './wizard-args'
+import { printErrText, printText } from './print.js'
 
 const ISSUES_URL = 'https://github.com/kensaurus/mushi-mushi/issues'
 
@@ -67,9 +68,9 @@ function forwardToCli(bin: string, argv: readonly string[]): boolean {
   // A spawn failure (ENOENT, missing dist) or a kill leaves status null; say
   // why instead of exiting 1 silently.
   if (result.error) {
-    process.stderr.write(`${bin}: could not start @mushi-mushi/cli (${result.error.message})\n`)
+    printErrText(`${bin}: could not start @mushi-mushi/cli (${result.error.message})\n`)
   } else if (result.signal) {
-    process.stderr.write(`${bin}: @mushi-mushi/cli was stopped by ${result.signal}\n`)
+    printErrText(`${bin}: @mushi-mushi/cli was stopped by ${result.signal}\n`)
   }
   process.exit(result.status ?? 1)
 }
@@ -89,29 +90,29 @@ async function main(argv: readonly string[], opts: WizardBinOptions): Promise<vo
   try {
     parsed = parseArgs(argv)
   } catch (err) {
-    process.stderr.write(`${opts.bin}: ${err instanceof Error ? err.message : String(err)}\n`)
+    printErrText(`${opts.bin}: ${err instanceof Error ? err.message : String(err)}\n`)
     process.exit(1)
   }
 
   if (bareWord !== undefined && !parsed.template && !parsed.showHelp && !parsed.showVersion) {
-    process.stderr.write(newAppHint(bareWord) + '\n')
+    printErrText(newAppHint(bareWord) + '\n')
   }
 
   if (parsed.showHelp) {
-    process.stdout.write(`${opts.usage}\n\n${FLAGS_HELP}\n`)
+    printText(`${opts.usage}\n\n${FLAGS_HELP}\n`)
     return
   }
 
   if (parsed.showVersion) {
-    process.stdout.write(opts.version + '\n')
+    printText(opts.version + '\n')
     return
   }
 
   if (parsed.template) {
     try {
-      process.stdout.write(scaffoldTemplate(parsed.template, parsed.templateDir))
+      printText(scaffoldTemplate(parsed.template, parsed.templateDir))
     } catch (err) {
-      process.stderr.write(`${opts.bin}: ${err instanceof Error ? err.message : String(err)}\n`)
+      printErrText(`${opts.bin}: ${err instanceof Error ? err.message : String(err)}\n`)
       process.exit(1)
     }
     return
@@ -151,11 +152,11 @@ export function wizardUpgradeCommand(bin: string): string {
 export function runWizardBin(argv: readonly string[], opts: WizardBinOptions): Promise<void> {
   return main(argv, opts).catch((err: unknown) => {
     const message = err instanceof Error ? err.message : String(err)
-    process.stderr.write(`\n${opts.bin}: ${message}\n`)
+    printErrText(`\n${opts.bin}: ${message}\n`)
     if (process.env.DEBUG?.includes('mushi') && err instanceof Error && err.stack) {
-      process.stderr.write(err.stack + '\n')
+      printErrText(err.stack + '\n')
     }
-    process.stderr.write(`\nIf this is a bug, please report it at ${ISSUES_URL}\n`)
+    printErrText(`\nIf this is a bug, please report it at ${ISSUES_URL}\n`)
     process.exit(1)
   })
 }

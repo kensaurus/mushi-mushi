@@ -10,6 +10,7 @@
 import type { Command } from 'commander'
 import { apiCall, die, fmtDate, outputIsJson, requireConfig } from '../cli-shared.js'
 import { oneLine, resolveProjectId } from '../command-helpers.js'
+import { printLine } from '../print.js'
 
 interface CodeHealthData {
   godFiles: Array<{ id: string; rule_id: string; severity: 'error' | 'warn' | 'info'; file_path: string | null; line: number | null; message: string }>
@@ -71,7 +72,7 @@ export function registerCodeHealthCommands(program: Command): void {
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      for (const line of renderCodeHealth(result.data)) console.log(line)
+      for (const line of renderCodeHealth(result.data)) printLine(line)
     })
 
   codeHealth
@@ -93,10 +94,10 @@ export function registerCodeHealthCommands(program: Command): void {
         return
       }
       if (!d.hasRun) {
-        console.log('No code-health run yet.')
+        printLine('No code-health run yet.')
         return
       }
-      console.log(`${d.projectName ?? projectId}: ${d.errorCount} error(s), ${d.warnCount} warning(s), ${d.godFileCount} oversized file(s) · last run ${fmtDate(d.latestRunAt)}`)
-      if (d.topPriorityLabel) console.log(`Next: ${d.topPriorityLabel}`)
+      printLine(`${d.projectName ?? projectId}: ${d.errorCount} error(s), ${d.warnCount} warning(s), ${d.godFileCount} oversized file(s) · last run ${fmtDate(d.latestRunAt)}`)
+      if (d.topPriorityLabel) printLine(`Next: ${d.topPriorityLabel}`)
     })
 }

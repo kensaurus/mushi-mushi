@@ -16,6 +16,7 @@ import type { ApiOk } from '../cli-shared.js'
 import { apiCall, die, fmtDate, outputIsJson, pad, requireConfig, requireUuid } from '../cli-shared.js'
 import { dieOrgError, oneLine, orgSegment, requireYes, resolveProjectId } from '../command-helpers.js'
 import { MushiCliError } from '../errors.js'
+import { printLine } from '../print.js'
 
 /** release-builder reads merged fixes and writes notes; give it longer than the 15 s default. */
 const DRAFT_TIMEOUT_MS = 120_000
@@ -198,7 +199,7 @@ export function registerReleasesCommands(program: Command): void {
         console.log(JSON.stringify({ releases: result.data, total }, null, 2))
         return
       }
-      for (const line of renderReleaseList(result.data, total)) console.log(line)
+      for (const line of renderReleaseList(result.data, total)) printLine(line)
     })
 
   releases
@@ -214,8 +215,8 @@ export function registerReleasesCommands(program: Command): void {
         console.log(JSON.stringify(d, null, 2))
         return
       }
-      console.log(`Releases: ${String(d['draftCount'] ?? 0)} draft, ${String(d['publishedCount'] ?? 0)} published · fixes linked ${String(d['totalFixesLinked'] ?? 0)} · reporters credited ${String(d['totalCredits'] ?? 0)} (${String(d['creditsPending'] ?? 0)} not told yet)`)
-      if (typeof d['topPriorityLabel'] === 'string') console.log(`Next: ${d['topPriorityLabel']}`)
+      printLine(`Releases: ${String(d['draftCount'] ?? 0)} draft, ${String(d['publishedCount'] ?? 0)} published · fixes linked ${String(d['totalFixesLinked'] ?? 0)} · reporters credited ${String(d['totalCredits'] ?? 0)} (${String(d['creditsPending'] ?? 0)} not told yet)`)
+      if (typeof d['topPriorityLabel'] === 'string') printLine(`Next: ${d['topPriorityLabel']}`)
     })
 
   releases
@@ -232,9 +233,9 @@ export function registerReleasesCommands(program: Command): void {
         console.log(JSON.stringify(r, null, 2))
         return
       }
-      console.log(`${r.version} — ${oneLine(r.title ?? '(untitled)', 80)} [${r.status}${r.published_at ? ` ${fmtDate(r.published_at)}` : ''}]`)
-      console.log(`Fixed reports: ${r.fixed_report_ids?.length ?? 0} · credited reporters: ${r.credits?.length ?? 0}`)
-      if (r.body_md) console.log(`\n${r.body_md}`)
+      printLine(`${r.version} — ${oneLine(r.title ?? '(untitled)', 80)} [${r.status}${r.published_at ? ` ${fmtDate(r.published_at)}` : ''}]`)
+      printLine(`Fixed reports: ${r.fixed_report_ids?.length ?? 0} · credited reporters: ${r.credits?.length ?? 0}`)
+      if (r.body_md) printLine(`\n${r.body_md}`)
     })
 
   // The version is positional: a `--version` flag would collide with the
@@ -261,8 +262,8 @@ export function registerReleasesCommands(program: Command): void {
         return
       }
       const r = result.data.release
-      console.log(`Drafted ${r.version} (${r.id}) from ${result.data.reportCount} fixed report(s), crediting ${result.data.creditCount} reporter(s).`)
-      console.log(`Review it with \`mushi releases show ${r.id}\`, then: mushi releases publish ${r.id} --yes`)
+      printLine(`Drafted ${r.version} (${r.id}) from ${result.data.reportCount} fixed report(s), crediting ${result.data.creditCount} reporter(s).`)
+      printLine(`Review it with \`mushi releases show ${r.id}\`, then: mushi releases publish ${r.id} --yes`)
     })
 
   releases
@@ -289,7 +290,7 @@ export function registerReleasesCommands(program: Command): void {
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      console.log(`Saved draft ${result.data.version}.`)
+      printLine(`Saved draft ${result.data.version}.`)
     })
 
   releases
@@ -302,7 +303,7 @@ export function registerReleasesCommands(program: Command): void {
       const config = requireConfig()
       const result = await apiCall<unknown>(`/v1/admin/releases/${id}`, config, { method: 'DELETE' })
       if (!result.ok) die(result)
-      console.log(`Deleted draft ${id}.`)
+      printLine(`Deleted draft ${id}.`)
     })
 
   releases
@@ -321,7 +322,7 @@ export function registerReleasesCommands(program: Command): void {
         console.log(JSON.stringify({ release: extra.data, notified: extra.notified, tickets_fulfilled: extra.tickets_fulfilled, delivery: extra.delivery }, null, 2))
         return
       }
-      for (const line of renderPublish(extra.data, extra.delivery, extra.tickets_fulfilled)) console.log(line)
+      for (const line of renderPublish(extra.data, extra.delivery, extra.tickets_fulfilled)) printLine(line)
     })
 
   releases
@@ -341,11 +342,11 @@ export function registerReleasesCommands(program: Command): void {
       }
       const d = result.data.blockingDraft
       if (!d) {
-        console.log('Nothing blocks auto-release: no automatic draft is waiting.')
+        printLine('Nothing blocks auto-release: no automatic draft is waiting.')
         return
       }
-      console.log(`Auto-release is blocked by draft ${d.version} (${d.id}), created ${fmtDate(d.createdAt)}${d.stale ? ', stale' : ''}.`)
-      console.log(`Publish it (mushi releases publish ${d.id} --yes) or delete it (mushi releases delete ${d.id} --yes) to let the next build release.`)
+      printLine(`Auto-release is blocked by draft ${d.version} (${d.id}), created ${fmtDate(d.createdAt)}${d.stale ? ', stale' : ''}.`)
+      printLine(`Publish it (mushi releases publish ${d.id} --yes) or delete it (mushi releases delete ${d.id} --yes) to let the next build release.`)
     })
 
   releases
@@ -364,11 +365,11 @@ export function registerReleasesCommands(program: Command): void {
         return
       }
       if (!result.data) {
-        console.log('No project selected.')
+        printLine('No project selected.')
         return
       }
       const limit = Math.max(1, Number.parseInt(opts.limit, 10) || 10)
-      for (const line of renderDeploys(result.data, limit)) console.log(line)
+      for (const line of renderDeploys(result.data, limit)) printLine(line)
     })
 
   releases
@@ -384,6 +385,6 @@ export function registerReleasesCommands(program: Command): void {
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      for (const line of renderCalendar(result.data)) console.log(line)
+      for (const line of renderCalendar(result.data)) printLine(line)
     })
 }

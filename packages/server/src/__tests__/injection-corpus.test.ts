@@ -2,8 +2,8 @@
  * Every case of the prompt-injection corpus (fixtures/injection-corpus.json)
  * through every server-side prompt builder that sees untrusted text: Stage 1
  * (fast-filter), Stage 2 (classify-report, the air gap), the fix packet, the
- * fix-worker and cloud-agent prompts, the PR reviewer, the nightly judge and
- * the hosted MCP tool-result wrapper.
+ * fix-worker and cloud-agent prompts, the PR reviewer, the nightly judge, the
+ * mistake-clusterer and the hosted MCP tool-result wrapper.
  *
  * For each builder and case: every fence tag opens and closes in pairs, the
  * case's canary appears only inside a fence, a planted credential and planted
@@ -40,6 +40,7 @@ import { buildIncrementalReviewPrompt } from '../../supabase/functions/_shared/f
 import { renderReviewFiles } from '../../supabase/functions/_shared/review-files.ts'
 import { sanitizeForLLM } from '../../supabase/functions/_shared/sanitize.ts'
 import { buildJudgeUserPrompt } from '../../supabase/functions/_shared/judge-prompt.ts'
+import { buildClusterPrompt } from '../../supabase/functions/_shared/cluster-prompt.ts'
 import { wrapUntrusted, wrapUntrustedJson } from '../../supabase/functions/mcp/wrap-untrusted.ts'
 import {
   UNTRUSTED_FENCE_TAGS,
@@ -249,6 +250,7 @@ const BUILDERS: Builder[] = [
   { name: 'PR reviewer', build: reviewPrompt, maxLen: 140_000, tail: 'Review the pull request above' },
   { name: 'PR re-reviewer (incremental)', build: reReviewPrompt, maxLen: 140_000, tail: 'This is a re-review.' },
   { name: 'nightly judge', build: judgePrompt, maxLen: 30_000, tail: 'Score each dimension' },
+  { name: 'mistake-clusterer', build: (t) => buildClusterPrompt(Array.from({ length: 5 }, () => ({ category: t, title: t, description: t }))), maxLen: 6_000, tail: 'Rate the semantic coherence' },
   { name: 'hosted MCP wrapUntrusted', build: (t) => wrapUntrusted(t, 'report body'), maxLen: 600_000 },
   { name: 'hosted MCP wrapUntrustedJson', build: (t) => wrapUntrustedJson({ description: t, console_logs: [{ message: t }] }, 'report body'), maxLen: 1_300_000 },
 ]

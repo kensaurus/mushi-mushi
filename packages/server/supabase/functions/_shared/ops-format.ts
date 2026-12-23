@@ -17,11 +17,12 @@
  * line (ops-rules.ts), ONE primary button (Open in Mushi Mushi), and the
  * day's release message (buildReleaseRollup).
  *
- * Dependency-free on purpose (ops-rules.ts is pure too): `api` (Sentry webhook), webhooks-github-indexer
+ * Dependency-free on purpose (chat-text.ts and ops-rules.ts are pure too): `api` (Sentry webhook), webhooks-github-indexer
  * and site-watch-poll import the Ops emitter, which imports this, and `api`
  * sits at Supabase's deploy size limit. The vitest suite imports it directly.
  */
 
+import { escapeMrkdwn } from './chat-text.ts'
 import { humanSpan, opsStatusLine, opsWhyLine } from './ops-rules.ts'
 
 export const OPS_CATEGORIES = ['payments', 'releases', 'alerts'] as const
@@ -96,7 +97,8 @@ export interface OpsEventRow {
 
 // ── PII guard ───────────────────────────────────────────────────────────────
 
-const EMAIL_RE = /[A-Z0-9._%+-]+@([A-Z0-9-]+(?:\.[A-Z0-9-]+)*\.[A-Z]{2,})/gi
+/** A word an address can start with, and the address's domain (group 1) when it is one: each word is read once. */
+const EMAIL_RE = /[A-Z0-9._%+-]+(?:@([A-Z0-9-]+(?:\.[A-Z0-9-]+)*\.[A-Z]{2,}))?/gi
 // International form: + then 8 to 15 digits with optional spaces, dots,
 // hyphens and parentheses between them.
 const INTL_PHONE_RE = /(?<![\w+])\+\d[\d\s().-]{6,22}\d(?![\w])/g
@@ -126,8 +128,7 @@ function phoneMatches(text: string): string[] {
 /** 'email' or 'phone' when the text carries one, else null. */
 export function findPii(text: string | null | undefined): 'email' | 'phone' | null {
   if (!text) return null
-  EMAIL_RE.lastIndex = 0
-  if (EMAIL_RE.test(text)) return 'email'
+  for (const m of text.matchAll(EMAIL_RE)) if (m[1]) return 'email'
   return phoneMatches(text).length > 0 ? 'phone' : null
 }
 
@@ -150,9 +151,24 @@ export function findEventPii(input: Pick<OpsEventInput, 'title' | 'body' | 'fact
 
 /** An email becomes its domain (`@example.com`), a phone number `[phone]`. */
 export function redactPii(text: string): string {
-  let out = text.replace(EMAIL_RE, (_m, domain: string) => `@${domain}`)
-  for (const p of phoneMatches(out)) out = out.split(p).join('[phone]')
-  return out
+  return hidePhones(text.replace(EMAIL_RE, (word, domain?: string) => (domain ? `@${domain}` : word)))
+}
+
+/** Each number found is hidden wherever it stands, also inside a longer word: one read, however many there are. */
+function hidePhones(text: string): string {
+  const phones = new Set(phoneMatches(text))
+  if (phones.size === 0) return text
+  const lengths = [...new Set([...phones].map((p) => p.length))].sort((a, b) => b - a)
+  let out = ''
+  let hidden = 0
+  for (let i = 0; i < text.length; i++) {
+    const length = '0123456789(+'.includes(text[i]!) ? lengths.find((n) => phones.has(text.slice(i, i + n))) : undefined
+    if (!length) continue
+    // Numbers that overlap are hidden as one, to the end of the last.
+    if (i >= hidden) out += `${text.slice(hidden, i)}[phone]`
+    hidden = Math.max(hidden, i + length)
+  }
+  return out + text.slice(hidden)
 }
 
 /** Redact every text field of an event (Mushi Mushi's own sources). */
@@ -201,11 +217,6 @@ export function isRefundKind(kind: string): boolean {
 }
 
 // ── Slack message ───────────────────────────────────────────────────────────
-
-/** Escape the three characters Slack mrkdwn treats as control characters. */
-export function escapeMrkdwn(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
 
 /** True for a scheduled summary (`sales.daily`, `ops.digest`), not one payment or one alert. */
 function isReportKind(kind: string): boolean {
@@ -265,10 +276,12 @@ const OPS_MARKS = ['✅', '🔴', '⚠️', '⚠', '🚀', '↩️', '↩', '�
  * the deploy and mean nothing to a reader, so the post never shows them
  * (2026-11-20: "help her take photo web is live · fix(events): … [skip ota]").
  */
-const CI_MARKERS = /\s*\[(?:skip[ -](?:ci|mobile|ota|release|actions|android|ios)|release:[^\]]*|no ci)\]/gi
+const CI_MARKERS = /(?<!\s)\s*\[(?:skip[ -](?:ci|mobile|ota|release|actions|android|ios)|release:[^\]]*|no ci)\]/gi
 
 export function stripLeadingMark(title: string): string {
-  const unmarked = title.replace(CI_MARKERS, '').trim()
+  // A marker ends in "]", so nothing after the last one can be a marker.
+  const last = title.lastIndexOf(']') + 1
+  const unmarked = (title.slice(0, last).replace(CI_MARKERS, '') + title.slice(last)).trim()
   if (unmarked && unmarked !== title.trim()) title = unmarked
   let t = title.trim()
   for (let i = 0; i < 3; i++) {
@@ -594,7 +607,7 @@ export function cleanErrorTitle(raw: string | null | undefined): { title: string
   const json = /[{[]\s*["{[]/.exec(first)
   if (json && json.index > 0) {
     snippet = [first.slice(json.index).trim(), snippet].filter(Boolean).join('\n')
-    first = first.slice(0, json.index).replace(/[\s:=-]+$/, '').trim()
+    first = first.slice(0, json.index).replace(/(?<![\s:=-])[\s:=-]+$/, '').trim()
   }
   first = first.replace(/^Error:\s+/, '')
   return { title: cutAtWord(first, OPS_ERROR_TITLE_MAX), snippet: snippet ? snippet.slice(0, 400) : null }

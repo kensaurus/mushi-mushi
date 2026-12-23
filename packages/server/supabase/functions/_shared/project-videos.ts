@@ -10,7 +10,8 @@
  * <project>/ whole (project-files.ts), so these files go with it.
  */
 
-import { RELEASE_KITS_BUCKET, sha256Bytes } from './connectors/store-media.ts'
+import { createHash } from 'node:crypto'
+import { RELEASE_KITS_BUCKET } from './connectors/store-media.ts'
 import type { getServiceClient } from './db.ts'
 import { removeStoredFiles } from './storage-remove.ts'
 
@@ -147,7 +148,8 @@ async function clearUnfinished(db: Db, projectId: string, now: Date): Promise<vo
 
 /**
  * Reserve a video and a signed upload URL. The same file again is not a second video: a ready one comes
- * back with no upload, an unfinished one gets a fresh URL and what the caller says about it now.
+ * back with no upload, an unfinished one gets a fresh URL and what the caller says about it now. A ready one from
+ * Lazycow takes the name Lazycow has for it now; a file added by hand never renames it.
  */
 export async function reserveVideo(
   db: Db,
@@ -187,11 +189,37 @@ export async function reserveVideo(
     }
     if (!row) throw new Error('The video could not be reserved: no row')
   }
+  if (row.status === 'ready' && v.source === 'lazycow' && row.source === 'lazycow' && row.title !== v.title) {
+    const { data, error } = await db.from('project_videos').update({ title: v.title }).eq('id', row.id).eq('project_id', projectId).select(COLS).maybeSingle()
+    check(error, 'The video could not be renamed')
+    row = (data as VideoRow | null) ?? row
+  }
   const [video] = await signed(db, [row], input.ttlSec, input.publicUrl)
   if (row.status === 'ready') return { video, uploadUrl: null }
   const { data: slot, error: signErr } = await db.storage.from(RELEASE_KITS_BUCKET).createSignedUploadUrl(row.storage_path, { upsert: true })
   if (signErr || !slot?.signedUrl) throw new Error('Could not sign an upload URL.')
   return { video, uploadUrl: input.publicUrl(slot.signedUrl) }
+}
+
+/**
+ * Size and SHA-256 of a stored file, read piece by piece. Whole videos do not fit: a function has 256 MB for all the
+ * requests it is serving, and a 60 MB file held twice ended it with a 546 (2026-12-23).
+ */
+async function measure(file: ReadableStream<Uint8Array>, most: number): Promise<{ size: number; sha256: string }> {
+  const hash = createHash('sha256')
+  const reader = file.getReader()
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) return { size, sha256: hash.digest('hex') }
+    size += value.byteLength
+    // Longer than declared is already the wrong file.
+    if (size > most) {
+      await reader.cancel()
+      return { size, sha256: '' }
+    }
+    hash.update(value)
+  }
 }
 
 /** After the PUT: the stored file must be there, as long as the caller said and with the same hash. */
@@ -207,16 +235,18 @@ export async function finalizeVideo(
   if (!row) return { refused: { code: 'NOT_FOUND', message: 'No such video in this app.' } }
   if (row.status === 'ready') return { video: (await signed(db, [row], input.ttlSec, input.publicUrl))[0] }
 
-  const { data: blob, error: dlErr } = await db.storage.from(RELEASE_KITS_BUCKET).download(row.storage_path)
-  if (dlErr || !blob) return { refused: { code: 'ASSET_REFUSED', message: 'The file is not uploaded yet.' } }
+  const { data: file, error: dlErr } = await db.storage.from(RELEASE_KITS_BUCKET).download(row.storage_path).asStream()
+  if (dlErr || !file) return { refused: { code: 'ASSET_REFUSED', message: 'The file is not uploaded yet.' } }
   const refuse = async (message: string): Promise<VideoRefusal> => {
     // A file that is not the one promised is not kept. The row waits for the right one, or is cleared in a day.
     await removeStoredFiles(db, RELEASE_KITS_BUCKET, [row.storage_path])
     return { refused: { code: 'ASSET_REFUSED', message } }
   }
-  const size = (blob as Blob).size
-  if (size !== Number(row.bytes)) return refuse(`The uploaded file is ${size} bytes, not the ${row.bytes} declared.`)
-  if (await sha256Bytes(new Uint8Array(await (blob as Blob).arrayBuffer())) !== row.sha256) return refuse('The uploaded file does not match the sha256 the uploader sent.')
+  const declared = Number(row.bytes)
+  const got = await measure(file as ReadableStream<Uint8Array>, declared)
+  if (got.size > declared) return refuse(`The uploaded file is longer than the ${declared} bytes declared.`)
+  if (got.size < declared) return refuse(`The uploaded file is ${got.size} bytes, not the ${declared} declared.`)
+  if (got.sha256 !== row.sha256) return refuse('The uploaded file does not match the sha256 the uploader sent.')
 
   // Several uploads can be open at once, so the limit is asked again here.
   if (await countOf(db, projectId, 'ready') >= MAX_PROJECT_VIDEOS) return tooMany()

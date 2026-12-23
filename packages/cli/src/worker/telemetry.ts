@@ -24,20 +24,22 @@ export type RunKind = 'fix' | 'conflict' | 'audit' | 'fresh_eyes' | 'followup' |
 const LINE_MAX = 160
 const LOG_LINES = 4
 
-const SOURCE_LINE = /^\s*>?\s*\d+\s*\|/
+const SOURCE_LINE = /^\s*(?:>\s*)?\d+\s*\|/
 const TSC_SOURCE_LINE = /^\s*\d+\s{2,}\S/
 const URL_CREDENTIALS = /\b(https?:\/\/)[^\s/@]+@/gi
 /** A Cursor sign-in link signs the machine in for whoever opens it; it reaches the console only as the sign-in report (cursor-login.ts). */
-const LOGIN_LINK = /\bhttps?:\/\/(?:www\.)?cursor\.com\/\S*(?:login|auth)\S*/gi
+const CURSOR_LINK = /\bhttps?:\/\/(?:www\.)?cursor\.com\/(\S*)/gi
+const hideLoginLink = (link: string, rest: string): string => (/login|auth/i.test(rest) ? '[sign-in link hidden]' : link)
 const BEARER = /\b(bearer\s+)\S+/gi
 const AUTH_WORD = /\b((?:token|authorization|password|passwd|secret|api[_-]?key)\s*[:=]\s*)(?!bearer\b)\S+/gi
-const EMAIL = /\b([A-Za-z0-9])[A-Za-z0-9._%+-]*@([A-Za-z0-9])[A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*\.([A-Za-z]{2,})\b/g
+/** An address with what stands before it in its word (group 1), or a word without one: each word is read once. */
+const EMAIL = /(?=[A-Za-z0-9._%+-]+@[A-Za-z0-9][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b)([A-Za-z0-9._%+-]*?)\b([A-Za-z0-9])[A-Za-z0-9._%+-]*@([A-Za-z0-9])[A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*\.([A-Za-z]{2,})\b|[A-Za-z0-9._%+-]+/g
 const ABS_PATH = /(^|[\s'"(=,])((?:~|[A-Za-z]:)?(?:[\\/][^\s\\/'"()<>,;]+){2,})/g
 const LONG_TOKEN = /\b[A-Za-z0-9+/_-]{40,}={0,2}/g
 
 /** `worker.account@example.com` → `w***@e***.com`. */
 export function maskEmail(text: string): string {
-  return text.replace(EMAIL, (_m, a: string, d: string, tld: string) => `${a}***@${d}***.${tld}`)
+  return text.replace(EMAIL, (word, before: string | undefined, a: string, d: string, tld: string) => (before === undefined ? word : `${before}${a}***@${d}***.${tld}`))
 }
 
 /**
@@ -47,7 +49,7 @@ export function maskEmail(text: string): string {
 export function cleanLine(raw: string): string | null {
   const one = raw.replace(/[\u0000-\u001f\u007f]+/g, ' ')
   if (SOURCE_LINE.test(one) || TSC_SOURCE_LINE.test(one)) return null
-  let s = one.replace(LOGIN_LINK, '[sign-in link hidden]').replace(URL_CREDENTIALS, '$1').replace(BEARER, '$1[hidden]').replace(AUTH_WORD, '$1[hidden]')
+  let s = one.replace(CURSOR_LINK, hideLoginLink).replace(URL_CREDENTIALS, '$1').replace(BEARER, '$1[hidden]').replace(AUTH_WORD, '$1[hidden]')
   s = maskEmail(s)
     .replace(ABS_PATH, (_m, lead: string, path: string) => `${lead}…/${path.split(/[\\/]/).filter(Boolean).pop() ?? ''}`)
     .replace(LONG_TOKEN, '[hidden]')

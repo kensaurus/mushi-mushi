@@ -87,6 +87,12 @@ app.post('/mushi/webhook', expressMiddleware(handler))
 app.listen(3000)
 ```
 
+The client needs a key with the `mcp:write` scope; the SDK key in your app is
+refused with a 403. `comment` adds a team note, or a reply to the reporter
+with `visibleToReporter: true`. `setStatus(id, 'fixed', reason)` closes the
+report, tells its reporter and keeps the reason as a team note. A status you
+set comes back to your handler as `report.status_changed`.
+
 ## Hono / Edge
 
 ```ts
@@ -209,4 +215,4 @@ MIT
 <!-- mushi-readme-stats-footer -->
 ---
 
-<sub>Monorepo scale (July 2026): 84 edge functions · 798 SQL migrations · 13 outbound plugins · 11 inbound adapters · 19 pipeline agents. Canonical counts: <a href="https://github.com/kensaurus/mushi-mushi/blob/master/docs/stats.md">docs/stats.md</a> · <code>pnpm docs-stats</code></sub>
+<sub>Monorepo scale (July 2026): 84 edge functions · 801 SQL migrations · 13 outbound plugins · 11 inbound adapters · 19 pipeline agents. Canonical counts: <a href="https://github.com/kensaurus/mushi-mushi/blob/master/docs/stats.md">docs/stats.md</a> · <code>pnpm docs-stats</code></sub>

@@ -299,7 +299,7 @@ const comments = await mushi.listMyComments(reportId)
 const comment = await mushi.replyToReport(reportId, 'Still happening on iOS 18')
 // → MushiReporterComment | null
 
-// The project's public contributor leaderboard
+// Contributors of this app who said yes to rewards
 const leaders = await mushi.getHallOfFame(10)
 // → MushiHallOfFameEntry[]  (display_name, tier_name, points_30d, total_points)
 ```

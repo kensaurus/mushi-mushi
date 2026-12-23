@@ -10,6 +10,7 @@ import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { DATA_NOTICE_FIELD, dataNotice } from '../tool-result-data.js'
 import { createMushiServer } from '../server.js'
 import { TOOL_CATALOG } from '../catalog.js'
 import { TOOL_FEATURE_MAP } from '../feature-groups.js'
@@ -69,7 +70,7 @@ describe('get_ci_bill', () => {
     expect(urls).toEqual([`/v1/admin/ci/bill?days=30&project_id=${PROJECT_ID}`, `/v1/admin/ci/bill?days=90&project_id=${PROJECT_ID}`])
     expect(methods).toEqual(['GET', 'GET'])
     expect(res.isError).toBeFalsy()
-    expect(res.structuredContent).toEqual(BILL)
+    expect(res.structuredContent).toEqual({ [DATA_NOTICE_FIELD]: dataNotice('get_ci_bill'), ...BILL })
     const text = (res.content as Array<{ text: string }>)[0]!.text
     expect(text).toContain('<mushi-data role=')
     await client.close()

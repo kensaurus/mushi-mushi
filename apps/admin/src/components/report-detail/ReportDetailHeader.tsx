@@ -1,9 +1,14 @@
+import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { Badge, RelativeTime } from '../ui'
 import { ReportSourceTag } from '../reports/ReportSourceTag'
-import { REPORT_SOURCE_META, reportSourceKind, reportSourceLabel } from '../../lib/reportSourceKind'
+import { REPORT_SOURCE_META, reportSourceKind } from '../../lib/reportSourceKind'
 import { DEPLOY_LIVE_TONE, deployLiveLabel, deployLiveTitle } from './deployLive'
-import { MetaChip } from './ReportSurface'
+import { BugFactsBeside, Fact } from '../reports/BugFacts'
 import { DeleteReportMenu } from './DeleteReportMenu'
+import { inlineMarkdown } from './DiagnosisFixHero'
+import { bugCause } from './bugCause'
+import { VitalText } from '../signal/VitalText'
 import { reportHasReporter } from './reporterPresence'
 import { StatusPill } from '../signal/StatusMark'
 import { reportRunStatus } from '../reports/reportRunStatus'
@@ -21,6 +26,7 @@ export function ReportDetailHeader({
   reporterShort,
   showInternals = false,
   stateInHeader = false,
+  state,
   onChanged,
 }: {
   report: ReportDetail
@@ -28,11 +34,13 @@ export function ReportDetailHeader({
   /** Operator accounts: keep the reporter's short id beside the label. */
   showInternals?: boolean
   /**
-   * The bug's one status sits in the bar above (BugStateBar, ADR 0075 §4), so
+   * The bug's one status is `state` (BugStateBar, ADR 0075 §4), so
    * this card drops its status pill and deploy chip: "Fixing" here beside
    * "Fix failed" there would be the contradiction the bar removed.
    */
   stateInHeader?: boolean
+  /** The bug's status and its one button, under the title. */
+  state?: ReactNode
   /** Read the report again after it was closed from the ⋯ menu. */
   onChanged?: () => void
 }) {
@@ -56,146 +64,137 @@ export function ReportDetailHeader({
   const sourceRow = { source: report.source ?? null, metadata_source: (report.custom_metadata as { source?: string } | null)?.source ?? null, environment: report.environment }
   const sourceKind = reportSourceKind(sourceRow)
   const filedBy = sourceKind === 'user' ? null : REPORT_SOURCE_META[sourceKind]
+  const { story, cause, unsure } = bugCause(report, heading.text)
+  // "◆ Sentry" already says it; "via Sentry" would say it again.
+  const viaSentry = sourceRow.metadata_source === 'sentry_webhook' && sourceKind !== 'sentry'
+  const statusHere = !stateInHeader
   return (
-    <div
-      // No severity ring: colour alone said it, and the labels line below says it in a word (ADR 0147).
-      className="layout-section"
-    >
-      {/* No crumb in the card: the console's own crumb already reads
-          "Bugs › …", and a second "Reports › …" named the page twice, with
-          a different word (R2 sweep 2026-11-18). */}
-      <div className="flex items-start justify-between gap-3">
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2 flex-wrap">
-          <ReportSourceTag report={sourceRow} reporterKind={(report as { reporter_kind?: string | null }).reporter_kind ?? null} />
-          {stateInHeader ? null : <StatusPill status={reportRunStatus(report.status)} label={statusLabel(report.status)} />}
-          {/* Source and status only: severity and category are set in the
-              triage bar and read in the classification card. "Medium" and
-              "Bug" were on the page five times each (round-3 sweep 2026-11-19). */}
-          {report.deploy_live && !stateInHeader && <DeployLiveBadge deployLive={report.deploy_live} />}
-          {/* "◆ Sentry" already leads the row; "via Sentry" said it again. */}
-          {(report.custom_metadata as { source?: string } | null)?.source === 'sentry_webhook' && sourceKind !== 'sentry' && (
-            <Badge title="Ingested from a Sentry webhook — errors and user feedback routed into Mushi Mushi">
-              via Sentry
-            </Badge>
-          )}
-          {isLocalDevUrl(report.environment?.url) && (
-            <Badge title={LOCAL_DEV_TOOLTIP}>
-              Local dev
-            </Badge>
-          )}
-        </div>
-        {/* The headline, as page text (no cut-off box, R2 sweep 2026-11-18).
-            The short summary, not the full text: a clipped summary fell back
-            to the raw Sentry dump, 3 lines at 1440 and 6 at 390, repeated word
-            for word in User report > Description (round-3 sweep 2026-11-19).
-            The full text is on hover and in Description. */}
-        <h2
-          className="mt-2 max-w-4xl text-lg font-semibold leading-snug text-balance text-fg wrap-break-word"
-          title={heading.full !== heading.text ? heading.full : undefined}
-          data-testid="report-detail-title"
-        >
-          {heading.text}
-          {/* The tracker id that led the title, small and after it (N11, 2026-12-01). */}
-          {heading.trackerId ? (
-            <span className="ml-2 whitespace-nowrap text-xs font-normal text-fg-muted" data-testid="title-tracker-id">
-              {heading.trackerId}
-            </span>
+    // The panel's order (BugPanel): the title, how far it is with the one button, the facts, the story.
+    // No crumb and no severity here: the console's own crumb names the page, and severity is one of the
+    // labels under "Felt · Broke · Saw" (ADR 0147; North Star T9).
+    <div className="flex min-w-0 flex-col gap-3" data-testid="bug-head">
+      <div className="flex min-w-0 items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          {statusHere ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusPill status={reportRunStatus(report.status)} label={statusLabel(report.status)} />
+              {report.deploy_live && <DeployLiveBadge deployLive={report.deploy_live} />}
+            </div>
           ) : null}
-        </h2>
-        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
-          <MetaChip label="Reported">
-            <RelativeTime value={report.created_at} />
-          </MetaChip>
-          <MetaChip
-            label="Project"
-            to={`/projects?project=${encodeURIComponent(report.project_id)}`}
-            title={report.project_name ? `${report.project_name} (${report.project_id})` : report.project_id}
+          {/* The short summary, not the full text: a clipped summary fell back to the raw Sentry dump, 3 lines at
+              1440 and 6 at 390 (round-3 sweep 2026-11-19). The full text is on hover and in Description. */}
+          <h2
+            className="max-w-4xl text-xl leading-7 font-semibold tracking-tight text-pretty text-fg wrap-break-word"
+            title={heading.full !== heading.text ? heading.full : undefined}
+            data-testid="report-detail-title"
           >
-            {report.project_name ? (
-              <span>{report.project_name}</span>
-            ) : (
-              <code>{report.project_id.slice(0, 8)}</code>
-            )}
-          </MetaChip>
-          <MetaChip
-            label="Reporter"
-            title={
-              report.end_user_id
-                ? 'All reports from this user (across sessions and devices)'
-                : 'All reports from this reporter token (one browser/device)'
-            }
-            // Identified users filter by the durable end_users FK (stable
-            // across devices); anonymous reporters fall back to the
-            // per-device token hash.
-            // No reporter (integration / Sentry import): no link. It used
-            // to open /reports?reporter=null, an empty list.
-            to={filedBy ? undefined : (reporterReportsHref(report) ?? undefined)}
-          >
-            <span className="max-w-48 truncate" title={filedBy?.hint ?? reporterTitle ?? undefined}>
-              {filedBy ? `No user · ${reportSourceLabel(sourceRow)}` : reporter.text}
-            </span>
-            {/* Real spaces as well as the flex gap: copied text and screen
-                readers read "Signed-in user b850e61a · view all", not
-                "userb850e61a·" (report 1a629775). Whitespace between flex
-                items takes no room, so the layout is unchanged. */}
-            {reporter.shortId && !filedBy ? <>{' '}<span className="text-3xs text-fg-faint">{reporter.shortId}</span></> : null}
-            {(report.reporter_identity?.jwt_verified_at || report.reporter_jwt_verified) && (
-              <span
-                className="text-3xs text-ok font-semibold"
-                title="Identity verified via signed JWT"
-              >
-                ✓ verified
+            {heading.text}
+            {/* The tracker id that led the title, small and after it (N11, 2026-12-01). */}
+            {heading.trackerId ? (
+              <span className="ml-2 whitespace-nowrap text-xs font-normal text-fg-muted" data-testid="title-tracker-id">
+                {heading.trackerId}
               </span>
-            )}
-            {reporterReportsHref(report) && !filedBy ? <>{' '}<span className="text-fg-faint">· view all</span></> : null}
-          </MetaChip>
-          {report.session_id && (
-            <MetaChip
-              label="Session"
-              title={`All reports from session ${report.session_id}`}
-              to={`/reports?session=${encodeURIComponent(report.session_id)}`}
-            >
-              {/* A session id ("ms_mxcwc") is not a word a person reads (walk r8 #39): the
-                  chip says what the link does; the id is in its title. */}
-              <span>all reports from this visit</span>
-            </MetaChip>
-          )}
-          {pageRoute && (
-            <MetaChip
-              label="Page"
-              title={`Activity for page: ${pageRoute}`}
-              to={`/activity?route=${encodeURIComponent(pageRoute)}`}
-            >
-              <span className="max-w-56 truncate">{pageRoute}</span>
-            </MetaChip>
-          )}
-          {report.area_tag && (
-            <MetaChip
-              label="Area"
-              to={`/reports?area=${encodeURIComponent(report.area_tag)}`}
-            >
-              {report.area_tag}
-            </MetaChip>
-          )}
-          {report.screenshot_url && (
-            // The picture on this page refreshes its link; a raw link here would expire after an hour.
-            <a
-              href="#report-screenshot"
-              className="flex flex-col gap-0.5 rounded border border-edge bg-surface-overlay px-2 py-1 text-xs hover:bg-surface-raised transition-opacity"
-            >
-              <span className="text-2xs font-semibold text-fg-secondary">Screenshot</span>
-              <span className="text-fg-muted">view →</span>
-            </a>
-          )}
+            ) : null}
+          </h2>
         </div>
+        <PresenceBadges reportId={report.id} projectId={report.project_id} />
+        {/* At the far end, never beside Fix: owners and admins only. Closing needs no fix destination (F27). */}
+        <DeleteReportMenu reportId={report.id} close={onChanged ? { status: report.status, source: report.source ?? null, hasReporter: reportHasReporter(report), onClosed: onChanged } : undefined} />
       </div>
-      <PresenceBadges reportId={report.id} projectId={report.project_id} />
-      {/* At the far end, never beside Fix: owners and admins only. Closing needs no fix destination (F27). */}
-      <DeleteReportMenu reportId={report.id} close={onChanged ? { status: report.status, source: report.source ?? null, hasReporter: reportHasReporter(report), onClosed: onChanged } : undefined} />
-      </div>
+
+      {state}
+
+      <BugFactsBeside
+        facts={
+          <>
+            <Fact label="Filed by">
+              <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                <ReportSourceTag report={sourceRow} reporterKind={(report as { reporter_kind?: string | null }).reporter_kind ?? null} />
+                {viaSentry ? <Badge title="Ingested from a Sentry webhook — errors and user feedback routed into Mushi Mushi">via Sentry</Badge> : null}
+                {/* A machine's report has no person to name and no list to open (it used to open /reports?reporter=null). */}
+                {filedBy ? (
+                  <span data-testid="bug-reporter" title={filedBy.hint}>No user</span>
+                ) : (
+                  <FactLink
+                    to={reporterReportsHref(report)}
+                    title={report.end_user_id ? 'All reports from this user (across sessions and devices)' : 'All reports from this reporter token (one browser/device)'}
+                    testId="bug-reporter"
+                  >
+                    <span title={reporterTitle ?? undefined}>{reporter.text}</span>
+                    {/* Real spaces: copied text and screen readers read "Signed-in user · view all" (report 1a629775). */}
+                    {reporter.shortId ? <>{' '}<span className="text-2xs text-fg-muted">{reporter.shortId}</span></> : null}
+                    {reporterReportsHref(report) ? <>{' '}<span className="text-fg-muted">· view all</span></> : null}
+                  </FactLink>
+                )}
+                {(report.reporter_identity?.jwt_verified_at || report.reporter_jwt_verified) && (
+                  <span className="text-2xs font-semibold text-ok" title="Identity verified via signed JWT">✓ verified</span>
+                )}
+                <span className="whitespace-nowrap text-fg-secondary">· <RelativeTime value={report.created_at} /></span>
+              </span>
+            </Fact>
+            <Fact label="App">
+              <FactLink to={`/projects?project=${encodeURIComponent(report.project_id)}`} title={report.project_name ? `${report.project_name} (${report.project_id})` : report.project_id}>
+                {report.project_name ? report.project_name : <code>{report.project_id.slice(0, 8)}</code>}
+              </FactLink>
+            </Fact>
+            <Fact label="Where">
+              {report.area_tag || pageRoute ? (
+                <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                  {report.area_tag ? <FactLink to={`/reports?area=${encodeURIComponent(report.area_tag)}`} title={`Bugs in ${report.area_tag}`}>{report.area_tag}</FactLink> : null}
+                  {pageRoute ? <FactLink to={`/activity?route=${encodeURIComponent(pageRoute)}`} title={`Activity for page: ${pageRoute}`}>{pageRoute}</FactLink> : null}
+                </span>
+              ) : null}
+            </Fact>
+            <Fact label="Sent from">{isLocalDevUrl(report.environment?.url) ? <span title={LOCAL_DEV_TOOLTIP}>Local dev</span> : null}</Fact>
+            <Fact label="See also">
+              {report.session_id || report.screenshot_url ? (
+                <span className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+                  {/* The picture on this page refreshes its link; a raw link here would expire after an hour. */}
+                  {report.screenshot_url ? <a href="#report-screenshot" className={FACT_LINK}>Screenshot</a> : null}
+                  {/* A session id ("ms_mxcwc") is not a word a person reads (walk r8 #39): it is in the title. */}
+                  {report.session_id ? (
+                    <FactLink to={`/reports?session=${encodeURIComponent(report.session_id)}`} title={`All reports from session ${report.session_id}`}>
+                      All reports from this visit
+                    </FactLink>
+                  ) : null}
+                </span>
+              ) : null}
+            </Fact>
+          </>
+        }
+      >
+        {/* What happened and why. The first run tour stops at the first of these anchors; the diagnosis card
+            keeps the fix and the steps. */}
+        {story || cause ? (
+          <div className="flex max-w-3xl flex-col gap-3 border-t border-rule-subtle pt-3 text-sm text-pretty wrap-break-word @xl:border-t-0 @xl:pt-0 @xl:text-base" data-testid="bug-cause" data-tour-id="report-diagnosis">
+            {story ? (
+              <section data-testid="bug-cause-story">
+                <h3 className="text-sm font-semibold text-fg">What is going on</h3>
+                <p className="mt-1 text-fg-secondary @xl:text-fg"><VitalText text={story} /></p>
+              </section>
+            ) : null}
+            {cause ? (
+              <section data-testid="bug-cause-why">
+                <h3 className="text-sm font-semibold text-fg">
+                  Why it broke
+                  {unsure ? <span className="font-normal text-fg-secondary"> · low confidence</span> : null}
+                </h3>
+                <p className="mt-1 text-fg-secondary @xl:text-fg">{inlineMarkdown(cause)}</p>
+              </section>
+            ) : null}
+          </div>
+        ) : null}
+      </BugFactsBeside>
     </div>
   )
+}
+
+/** On a phone two of them stack: 28 px a line keeps each a target of its own (WCAG 2.5.8). */
+const FACT_LINK = 'min-w-0 text-fg max-sm:inline-block max-sm:leading-7 underline decoration-edge underline-offset-2 wrap-anywhere hover:decoration-fg'
+
+/** A fact that opens its list; plain words when there is none to open. */
+function FactLink({ to, title, testId, children }: { to: string | null | undefined; title: string; testId?: string; children: ReactNode }) {
+  return to ? <Link to={to} title={title} className={FACT_LINK} data-testid={testId}>{children}</Link> : <span data-testid={testId}>{children}</span>
 }
 
 /** The merged fix vs what production runs; the reason is on hover. */

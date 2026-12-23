@@ -46,10 +46,11 @@ import { LlmBudgetExceededError } from '../_shared/llm-budget.ts';
 import { QuotaCheckUnavailableError, quotaDeferralBody } from '../_shared/quota-deferral.ts';
 import { awardTriagedPoints } from '../_shared/triage-points.ts';
 import { dispatchPluginEventDetached } from '../_shared/plugins.ts';
-import { createExternalIssue } from '../_shared/integrations.ts';
+import { openIssuesForNewReport } from '../_shared/integrations.ts';
 import { buildReportGraph } from '../_shared/knowledge-graph.ts';
 import { requireServiceRoleAuth } from '../_shared/auth.ts';
 import { parseBody, ClassifyReportBodySchema } from '../_shared/validate.ts';
+import { unpackOnRead } from '../_shared/encoded-body.ts';
 import { nativePlaybookForReport } from '../_shared/native-config-db.ts';
 import { STAGE2_EFFORT, STAGE2_MODEL, STAGE2_FALLBACK, VISION_EFFORT } from '../_shared/models.ts';
 import { claudeGenerateObject, claudeStreamObject } from '../_shared/claude-messages.ts';
@@ -80,13 +81,12 @@ import {
   gatherMcpTriageContext,
   formatMcpTriageContextForPrompt,
 } from '../_shared/mcp-triage-context.ts'
-import { linearSearchIssues } from '../_shared/linear-mcp-client.ts'
-import { isLinearConnected } from '../_shared/linear.ts';
 import {
   recommendSkills as recommendSkillsForReport,
   SKILL_REC_EMBEDDING_MODEL,
   type SkillRecClassification,
 } from '../_shared/skill-recommend.ts';
+import { skillScope } from '../_shared/skill-catalog.ts';
 import { clipAtWord } from '../_shared/text-clip.ts';
 import { AI_PART } from '../_shared/ai-text-mark.ts';
 import { lookupKnownIssues } from '../_shared/known-issues.ts';
@@ -124,7 +124,7 @@ Deno.serve(
       const unauthorized = requireServiceRoleAuth(req);
       if (unauthorized) return unauthorized;
       // Validate request body — returns 400 with structured error on failure.
-      const parsedBody = await parseBody(ClassifyReportBodySchema, req);
+      const parsedBody = await parseBody(ClassifyReportBodySchema, unpackOnRead(req));
       if (parsedBody instanceof Response) return parsedBody;
       const {
         reportId,
@@ -1045,49 +1045,7 @@ Deno.serve(
             ? childTraceparent((report.metadata as Record<string, unknown>).traceparent as string)
             : undefined;
 
-        // ── Linear dedup: if Linear is connected, search for an existing issue
-        // matching this component + summary before createExternalIssue creates a
-        // new one. If a duplicate is found, link it and skip creation via Linear.
-        void (async () => {
-          try {
-            if (await isLinearConnected(db, projectId)) {
-              const searchQuery = [classification.component, classification.summary]
-                .filter(Boolean)
-                .join(' ')
-              const existing = await linearSearchIssues(db, projectId, searchQuery)
-              if (existing.length > 0) {
-                const match = existing[0]
-                // Only link if not already linked to this report
-                const { data: already } = await db
-                  .from('report_external_issues')
-                  .select('id')
-                  .eq('report_id', reportId)
-                  .eq('system', 'linear')
-                  .eq('external_id', match.identifier)
-                  .maybeSingle()
-                if (!already) {
-                  await db.from('report_external_issues').insert({
-                    report_id: reportId,
-                    project_id: projectId,
-                    system: 'linear',
-                    external_id: match.identifier,
-                    external_url: match.url || null,
-                  })
-                  log.info('Linear dedup: linked existing issue', {
-                    reportId,
-                    linearIssue: match.identifier,
-                    projectId,
-                  })
-                  return // Skip creating a new Linear issue below
-                }
-              }
-            }
-          } catch (dedupErr) {
-            // Dedup is best-effort — log and let createExternalIssue proceed
-            log.warn('Linear dedup search failed', { reportId, err: String(dedupErr) })
-          }
-
-          void createExternalIssue(
+        void keepAlive(openIssuesForNewReport(
           db,
           projectId,
           {
@@ -1099,28 +1057,7 @@ Deno.serve(
             component: classification.component,
           },
           storedTraceparent,
-        )
-          .then((externalIssues) => {
-            if (externalIssues.length === 0) return;
-            db.from('report_external_issues')
-              .insert(
-                externalIssues.map((ei) => ({
-                  report_id: reportId,
-                  project_id: projectId,
-                  system: ei.provider,
-                  external_id: ei.externalId,
-                  external_url: ei.url || null,
-                })),
-              )
-              .then(
-                () => log.info('External issues linked', { count: externalIssues.length, reportId }),
-                (e: unknown) => log.error('report_external_issues insert failed', { err: String(e), reportId }),
-              );
-          })
-          .catch((e: unknown) =>
-            log.error('createExternalIssue failed', { err: String(e), reportId }),
-          );
-        })()
+        )).catch((e: unknown) => log.error('openIssuesForNewReport failed', { err: String(e), reportId }));
       }
 
       // Vision analysis (V5.3 air-gap): image-only call with trusted system prompt;
@@ -1663,6 +1600,7 @@ async function recommendSkills(
   await recommendSkillsForReport({
     db,
     reportId,
+    sourceIds: async () => (await skillScope(db, [projectId])).visible,
     classification,
     embed: (text) =>
       createEmbedding(text, { model: SKILL_REC_EMBEDDING_MODEL, projectId, functionName: 'classify-report' }),

@@ -62,7 +62,7 @@ import {
   type SdkHealthTaskKind,
   type TaskReport,
 } from '../../_shared/sdk-health.ts'
-import { dbError, parseUuidParam, userCanAccessProject } from '../shared.ts'
+import { dbErrorAs, dbError, parseUuidParam, userCanAccessProject } from '../shared.ts'
 
 const slog = log.child('sdk-health')
 
@@ -218,7 +218,7 @@ async function fileTask(
   if (error || !data) {
     // Most likely before migration 20261026120000 (reports.source has no 'sdk_health'): say so, never a quiet 200.
     slog.warn('sdk-health task insert failed', { projectId, kind, err: error?.message })
-    return c.json({ ok: false, error: { code: 'TASK_NOT_FILED', message: `The task was not filed: ${(error?.message ?? 'no row returned').slice(0, 200)}` } }, 500)
+    return dbErrorAs(c, error, 'TASK_NOT_FILED', 'The task was not filed. Try again in a moment.')
   }
   const reportId = (data as { id: string }).id
   await logAudit(db, projectId, userId, 'report.created', 'report', reportId, { source: 'sdk_health', kind }).catch(() => {})

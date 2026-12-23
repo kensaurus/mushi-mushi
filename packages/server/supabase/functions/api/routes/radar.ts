@@ -15,6 +15,7 @@
 
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
+import { limitBody } from '../../_shared/body-limit.ts'
 import { boundedArray, boundedRecord } from '../../_shared/bounded-array.ts'
 import { adminOrApiKey, apiKeyAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
@@ -178,7 +179,7 @@ export function registerRadarRoutes(app: Hono<{ Variables: Variables }>, deps: R
     }
   })
 
-  app.post('/v1/ingest/radar', deps.apiKeyAuth, requireCiIngestKey(deps.getServiceClient), async (c) => {
+  app.post('/v1/ingest/radar', deps.apiKeyAuth, requireCiIngestKey(deps.getServiceClient), limitBody('ci'), async (c) => {
     const projectId = c.get('projectId') as string | null
     if (!projectId) return jsonError(c, 'PROJECT_KEY_REQUIRED', 'Use a key bound to the project this CI builds.', 400)
     const db = deps.getServiceClient()

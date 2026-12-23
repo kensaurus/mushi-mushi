@@ -14,7 +14,7 @@ import { Hono } from 'hono'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 import { finalPolicies } from './__fixtures__/migration-policies.ts'
 
-const MIGRATION = '20261223120100_region_routing_reads.sql'
+const MIGRATION = '20261224020100_region_routing_reads.sql'
 const migrationsDir = resolve(__dirname, '../../supabase/migrations')
 const PROJECT_ID = '30000000-0000-4000-8000-000000000001'
 

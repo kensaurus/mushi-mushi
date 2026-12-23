@@ -23,6 +23,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { insertProjectWithFreeSlug } from '../../_shared/project-slug.ts'
 import { seedSampleReport } from '../../_shared/sample-report.ts'
 import type { Variables } from '../types.ts'
+import { dbErrorAs } from '../shared.ts'
 
 export function registerBootstrapRoutes(app: Hono<{ Variables: Variables }>) {
   app.post('/v1/admin/bootstrap', async (c) => {
@@ -56,7 +57,7 @@ export function registerBootstrapRoutes(app: Hono<{ Variables: Variables }>) {
     if (ownerEmail) {
       for (let page = 1; page <= 20 && !ownerId; page++) {
         const { data, error } = await db.auth.admin.listUsers({ page, perPage: 1000 })
-        if (error) return c.json({ ok: false, error: { code: 'OWNER_LOOKUP_FAILED', message: error.message } }, 500)
+        if (error) return dbErrorAs(c, error, 'OWNER_LOOKUP_FAILED', 'Could not look up the owner.')
         ownerId = data.users.find((u) => u.email?.toLowerCase() === ownerEmail)?.id ?? null
         if (data.users.length < 1000) break
       }
@@ -98,7 +99,7 @@ export function registerBootstrapRoutes(app: Hono<{ Variables: Variables }>) {
           if (!(error?.code === '23505' || /duplicate key|unique constraint/i.test(error?.message ?? ''))) break
         }
         if (!created) {
-          return c.json({ ok: false, error: { code: 'ORG_CREATE_FAILED', message: lastError?.message ?? 'no free slug' } }, 500)
+          return dbErrorAs(c, lastError, 'ORG_CREATE_FAILED', 'Could not create the organization.')
         }
         const { error: memberErr } = await db.from('organization_members').insert({
           organization_id: created.id,
@@ -109,7 +110,7 @@ export function registerBootstrapRoutes(app: Hono<{ Variables: Variables }>) {
         })
         if (memberErr) {
           await db.from('organizations').delete().eq('id', created.id)
-          return c.json({ ok: false, error: { code: 'ORG_CREATE_FAILED', message: memberErr.message } }, 500)
+          return dbErrorAs(c, memberErr, 'ORG_CREATE_FAILED', 'Could not add the owner to the organization.')
         }
         result.org_id = created.id
         resolvedOrgId = created.id
@@ -117,7 +118,7 @@ export function registerBootstrapRoutes(app: Hono<{ Variables: Variables }>) {
     } else if (ownerId && projectName && !resolvedOrgId) {
       const { data: personalOrgId, error } = await db.rpc('bootstrap_personal_org', { p_user_id: ownerId })
       if (error || !personalOrgId) {
-        return c.json({ ok: false, error: { code: 'ORG_CREATE_FAILED', message: error?.message ?? 'no personal org' } }, 500)
+        return dbErrorAs(c, error, 'ORG_CREATE_FAILED', 'Could not create the personal organization.')
       }
       resolvedOrgId = personalOrgId as string
     }
@@ -139,7 +140,7 @@ export function registerBootstrapRoutes(app: Hono<{ Variables: Variables }>) {
           organization_id: resolvedOrgId,
         })
         if (error || !data) {
-          return c.json({ ok: false, error: { code: 'PROJECT_CREATE_FAILED', message: error?.message ?? 'insert failed' } }, 500)
+          return dbErrorAs(c, error, 'PROJECT_CREATE_FAILED', 'Could not create the project.')
         }
         result.project_id = data.id
         resolvedProjectId = data.id
@@ -175,7 +176,7 @@ export function registerBootstrapRoutes(app: Hono<{ Variables: Variables }>) {
           is_active: true,
         })
         if (error) {
-          return c.json({ ok: false, error: { code: 'KEY_CREATE_FAILED', message: error.message } }, 500)
+          return dbErrorAs(c, error, 'KEY_CREATE_FAILED', 'Could not create the key.')
         }
         result.reporter_key_prefix = keyPrefix
       }

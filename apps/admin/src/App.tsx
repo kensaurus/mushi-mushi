@@ -450,10 +450,13 @@ export function App() {
                   <Route path="/billing/cancel" element={<CheckoutReturnRedirect outcome="cancelled" />} />
                   <Route path="/dashboard" element={<FirstRunGate><DashboardPage /></FirstRunGate>} />
                   <Route path="/console" element={<Navigate to="/dashboard" replace />} />
-                  <Route path="/reports" element={<FirstRunGate><ReportsPage /></FirstRunGate>} />
+                  {/* The list and the bug opened from it are one page: the list stays mounted beside the bug.
+                      FirstRunGate acts on /reports only (lib/firstRun): a link to one bug always opens it. */}
+                  <Route path="/reports" element={<FirstRunGate><ReportsPage /></FirstRunGate>}>
+                    <Route path=":id" element={<ReportDetailPage />} />
+                  </Route>
                   {/* Review r4 P2-11b: Signals is a page of its own, not the Bugs page's ?view=signals. */}
                   <Route path="/signals" element={<FirstRunGate><SignalsPage /></FirstRunGate>} />
-                  <Route path="/reports/:id" element={<ReportDetailPage />} />
                   <Route path="/content" element={<ContentQualityPage />} />
                   <Route path="/content/:id" element={<ContentQualityDetailPage />} />
                   <Route path="/projects" element={<ProjectsPage />} />

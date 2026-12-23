@@ -3,6 +3,7 @@ import { textForModel } from './report-for-model.ts'
 import { isOpenRouterBaseUrl, openAiCompatibleModelId } from './openai-model-id.ts'
 import { openRouterPrivacyFields, rewritePrivacy404, type OpenRouterPrivacy } from './openrouter-privacy.ts'
 import { createTrace } from './observability.ts'
+import { EMBEDDING_KIND, tracesCallKind } from './langfuse-host.ts'
 import { log } from './logger.ts'
 import { isForeignKeyViolation, rowIsGone } from './error-codes.ts'
 import { markKeyStatus, markKeyUsed, projectOpenRouterPrivacy, resolveLlmKey } from './byok.ts'
@@ -27,6 +28,8 @@ export interface EmbeddingOptions {
   functionName?: string
   /** Report the embedding is for, when there is one. */
   reportId?: string
+  /** The caller's Langfuse trace, when it has one. */
+  langfuseTraceId?: string
 }
 
 interface ResolvedOpenAi {
@@ -319,6 +322,7 @@ function recordEmbeddingCall(
   try {
     void recordLlmUsage(getServiceClient(), {
       functionName: opts.functionName ?? 'embeddings',
+      langfuseTraceId: opts.langfuseTraceId ?? null,
       stage: 'embedding',
       projectId: opts.projectId ?? null,
       reportId: opts.reportId ?? null,
@@ -702,13 +706,11 @@ export async function generateAndStoreEmbedding(
     return
   }
 
-  const trace = createTrace('embedding', {
-    reportId,
-    model: embeddingModel,
-    keySource: resolved.source,
-  })
-  const span = trace.span('openai.embed')
-  const usageOpts: EmbeddingOptions = { ...opts, reportId: opts.reportId ?? reportId }
+  const trace = tracesCallKind(EMBEDDING_KIND)
+    ? createTrace('embedding', { reportId, model: embeddingModel, keySource: resolved.source })
+    : null
+  const span = trace?.span('openai.embed')
+  const usageOpts: EmbeddingOptions = { ...opts, reportId: opts.reportId ?? reportId, langfuseTraceId: trace?.id }
   const state: EmbeddingCallState = { resolved, body: null }
   const startedAt = Date.now()
 
@@ -739,7 +741,7 @@ export async function generateAndStoreEmbedding(
 
     if (!response || !response.ok) {
       recordEmbeddingCall(usageOpts, embeddingModel, state, startedAt, new Error(`Embedding API error: ${response?.status ?? 'no-response'}`))
-      span.end({ model: embeddingModel, error: `${response?.status ?? 'no-response'}: ${lastErrBody.slice(0, 200)}` })
+      span?.end({ model: embeddingModel, error: `${response?.status ?? 'no-response'}: ${lastErrBody.slice(0, 200)}` })
       embLog.error('Embedding API error', {
         reportId,
         status: response?.status,
@@ -756,7 +758,7 @@ export async function generateAndStoreEmbedding(
     const tokenUsage = result.usage?.total_tokens
     // A 200 is a paid call even when a gateway returned no vector.
     recordEmbeddingCall(usageOpts, embeddingModel, state, startedAt)
-    span.end({ model: embeddingModel, inputTokens: tokenUsage })
+    span?.end({ model: embeddingModel, inputTokens: tokenUsage })
     if (!embedding) {
       // 200 OK without an embedding array. `generateAndStoreEmbedding` is
       // best-effort — report similarity grouping is a quality-of-life
@@ -795,10 +797,10 @@ export async function generateAndStoreEmbedding(
     }
   } catch (err) {
     if (!state.body) recordEmbeddingCall(usageOpts, embeddingModel, state, startedAt, err)
-    span.end({ model: embeddingModel, error: String(err) })
+    span?.end({ model: embeddingModel, error: String(err) })
     embLog.error('Embedding generation error', { reportId, err: String(err) })
   }
-  await trace.end()
+  await trace?.end()
 }
 
 export interface SimilarReport {

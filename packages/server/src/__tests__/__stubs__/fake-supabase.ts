@@ -58,6 +58,13 @@ interface FakeDbOptions {
    */
   readDelayMs?: (table: string) => number
   /**
+   * Return only the columns a `select('a, b, table(c)')` names, null when the row has none, as
+   * PostgREST does. A select with `*` or an alias still returns whole rows.
+   */
+  selectedOnly?: boolean
+  /** table → the column defaults an insert fills in (mimics `DEFAULT now()` and serial ids). */
+  defaults?: Record<string, () => Row>
+  /**
    * Called with a delete's rows just before they go, as a BEFORE DELETE trigger sees them. Suites
    * use it to check the state a database trigger will read (for example that a team's new owner is
    * set before its membership row goes); the trigger's own effect is proved on Postgres.
@@ -84,6 +91,16 @@ function splitTopLevel(list: string): string[] {
   return out
 }
 
+/** Only the columns a select names; `table(a, b)` and `table!inner(a, b)` pick inside the embedded row. */
+function pickColumns(row: Row, cols: string): Row {
+  return Object.fromEntries(splitTopLevel(cols).map((c) => c.trim()).filter(Boolean).map((c) => {
+    const embed = /^(\w+)(?:!\w+)*\s*\(([\s\S]*)\)$/.exec(c)
+    if (!embed) return [c, row[c] ?? null]
+    const inner = row[embed[1]!] as Row | Row[] | null | undefined
+    return [embed[1]!, Array.isArray(inner) ? inner.map((r) => pickColumns(r, embed[2]!)) : inner ? pickColumns(inner, embed[2]!) : null]
+  }))
+}
+
 /** SQL LIKE (`%` and `_`) as an anchored RegExp. */
 function likePattern(pattern: string): RegExp {
   const body = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.')
@@ -91,10 +108,10 @@ function likePattern(pattern: string): RegExp {
 }
 
 function readPath(row: Row, key: string): unknown {
-  // `col->>key`, and deeper paths such as `col->a->>b`.
-  if (!/^\w+(?:->>?\w+)+$/.test(key)) return row[key]
+  // `col->>key`, deeper paths such as `col->a->>b`, and a column of an embedded row (`table.col`).
+  if (key in row || !/^\w+(?:(?:->>?|\.)\w+)+$/.test(key)) return row[key]
   let v: unknown = row
-  for (const part of key.split(/->>?/)) {
+  for (const part of key.split(/->>?|\./)) {
     if (!v || typeof v !== 'object') return undefined
     v = (v as Record<string, unknown>)[part]
   }
@@ -111,6 +128,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
   /** Sort keys in call order, as PostgREST applies `order=a.desc,b.asc`. */
   private _order: Array<{ key: string; ascending: boolean; nullsFirst?: boolean }> = []
   private returning = false
+  private _cols: string | null = null
   private onConflict: string[] | null = null
   private ignoreDuplicates = false
   /** select(cols, { count: 'exact', head }) — return the match count, and no rows when head. */
@@ -123,7 +141,8 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
     private payload: Row | Row[] | null = null,
   ) {}
 
-  select(_cols?: string, opts?: { count?: string; head?: boolean }): this {
+  select(cols?: string, opts?: { count?: string; head?: boolean }): this {
+    if (cols && this.db.options.selectedOnly && /^[\w\s,!()]+$/.test(cols)) this._cols = cols
     if (this.op !== 'select') this.returning = true
     if (opts?.count) this._count = true
     if (opts?.head) this._head = true
@@ -365,6 +384,8 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
     if (this._single && this.db.options.strictSingle && out.length > 1) {
       return { data: null, error: { code: 'PGRST116', message: 'JSON object requested, multiple (or no) rows returned' } }
     }
+    const cols = this._cols
+    if (cols) out = out.map((r) => pickColumns(r, cols))
     if (this._single) return { data: out[0] ?? null, error: null, ...count }
     return { data: out, error: null, ...count }
   }
@@ -398,6 +419,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
           if (partial && partial.where(item) && rows.some((r) => partial.where(r) && partial.keys.every((k) => r[k] === item[k]))) {
             return { data: null, error: { code: '23505', message: `duplicate key on ${this.table} (partial unique index)` } }
           }
+          for (const [k, v] of Object.entries(this.db.options.defaults?.[this.table]?.() ?? {})) if (item[k] === undefined) item[k] = v
           if (this.db.options.autoId && item.id === undefined) item.id = crypto.randomUUID()
           rows.push({ ...item })
         }

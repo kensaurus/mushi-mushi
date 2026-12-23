@@ -50,6 +50,8 @@ The Zod schema (and a hand-written JSON Schema copy) for what your app says it d
 
 `parseInventory(yamlString)` parses and validates YAML. `validateInventory(value)` does the same for an object you already parsed. Both return `{ ok, inventory, issues }`.
 
+YAML with more than 100,000 characters, 50 levels or 1,000 names in one group is refused with one issue, `YAML_TOO_LARGE`. Mushi's server has the same limits.
+
 ## Why it exists
 
 Error tools catch what crashes, and tests catch what someone tested. Neither
@@ -131,4 +133,4 @@ MIT.
 <!-- mushi-readme-stats-footer -->
 ---
 
-<sub>Monorepo scale (July 2026): 84 edge functions · 798 SQL migrations · 13 outbound plugins · 11 inbound adapters · 19 pipeline agents. Canonical counts: <a href="https://github.com/kensaurus/mushi-mushi/blob/master/docs/stats.md">docs/stats.md</a> · <code>pnpm docs-stats</code></sub>
+<sub>Monorepo scale (July 2026): 84 edge functions · 801 SQL migrations · 13 outbound plugins · 11 inbound adapters · 19 pipeline agents. Canonical counts: <a href="https://github.com/kensaurus/mushi-mushi/blob/master/docs/stats.md">docs/stats.md</a> · <code>pnpm docs-stats</code></sub>

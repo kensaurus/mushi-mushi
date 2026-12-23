@@ -38,6 +38,10 @@ const MOVED: Array<{ file: string; register: string; count: number }> = [
   { file: 'events-admin', register: 'registerEventsAdminRoutes', count: 5 },
   { file: 'portfolio-funnel', register: 'registerPortfolioFunnelRoutes', count: 1 },
   { file: 'push', register: 'registerPushRoutes', count: 3 },
+  // 2026-12-24, from api-more (its upload budget): the Signals tab's strip per screen.
+  { file: 'signal-heat', register: 'registerSignalHeatRoutes', count: 1 },
+  // 2026-12-24, back from api-loop (its upload budget): the Journey optimizer.
+  { file: 'journeys', register: 'registerJourneyRoutes', count: 3 },
 ]
 
 // 2026-11-27: api-ext reached the deployment size limit (HTTP 413), so the
@@ -73,8 +77,6 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   // ADR 0095: the security check for Supabase apps (read, scan, verify, settings).
   { file: 'repo-housekeeping', register: 'registerRepoHousekeepingRoutes', count: 6 },
   { file: 'reporter-admin', register: 'registerReporterAdminRoutes', count: 8 },
-  // 2026-12-01: api-ext within ~17 KB of its budget after b5; the Journey optimizer moved from it.
-  { file: 'journeys', register: 'registerJourneyRoutes', count: 3 },
   // 2026-12-02: the native config checks (ADR 0086) took api and api-ext past their budgets.
   { file: 'rewards', register: 'registerRewardsRoutes', count: 33 },
   { file: 'releases', register: 'registerReleasesRoutes', count: 7 },
@@ -303,6 +305,16 @@ describe('route groups that run in api-repo', () => {
           expect(covers(passed, p), `${f}: ${p}`).toBe(true)
         }
       }
+    }
+  })
+
+  it('the function that served a group before passes it on to api-ext (2026-12-24)', () => {
+    for (const [from, name, file] of [[more, 'api-more', 'signal-heat'], [loop, 'api-loop', 'journeys']] as const) {
+      const at = from.indexOf("proxyToFunction(c.req.raw, 'api-ext'")
+      expect(at, name).toBeGreaterThan(0)
+      expect(from.slice(at)).toContain(`c.req.path.replace(/^\\/${name}(?=\\/)/, '')`)
+      const passed = [...from.slice(0, at).matchAll(/'(\/v1\/[^']+)'/g)].map((m) => m[1])
+      for (const [, p] of fn(`api/routes/${file}.ts`).matchAll(/app\.(?:get|post|put|patch|delete)\(\s*'([^']+)'/g)) expect(passed, `${name}: ${p}`).toContain(p)
     }
   })
 

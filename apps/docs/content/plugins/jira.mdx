@@ -23,8 +23,8 @@ Mushi Mushi opens and resolves the Jira issues itself; you do not need the npm p
 
 [`@mushi-mushi/plugin-jira`](https://www.npmjs.com/package/@mushi-mushi/plugin-jira)
 is a library for doing the same from your own server with Jira OAuth 2.0
-(3LO): `buildAuthorizeUrl`, `exchangeCode`, `refreshTokens` and
-`createJiraPluginHandler`. See its README for the code. The console's
+(3LO): `buildAuthorizeUrl`, `exchangeCode`, `refreshTokens`,
+`createJiraPluginHandler` and `createJiraWebhookReceiver`. See its README for the code. The console's
 Marketplace has no Jira listing, so you can't install it from the console. On
 a Mushi Mushi server you run yourself, add a `plugin_registry` row for it and
 install it like any listed plugin.
@@ -37,3 +37,13 @@ install it like any listed plugin.
 
 The report → issue mapping is kept in memory, so after a restart status
 changes and fix comments for older reports are skipped.
+
+The way back is `createJiraWebhookReceiver`, for a Jira webhook on **Issue
+updated** and **Comment created**, with **Exclude body** off. It marks the report
+`fixed` when its Jira issue is done and Jira says it was fixed: the resolution,
+or without one the status name, is Done, Fixed, Resolved, Complete or Completed.
+Any other end ("Won't do", "Duplicate", "Closed", a name of your own) leaves a
+team note, and the report stays open. New Jira comments become team notes.
+
+Jira gets its answer before the work is done. If a step after that fails, the
+error is in your server's log and Jira does not send the event again.

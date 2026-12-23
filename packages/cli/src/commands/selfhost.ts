@@ -56,6 +56,7 @@ import { probeEndpointHealth } from '../cli-shared.js'
 import { CONFIG_PATH, loadConfig, updateSavedConfig } from '../config.js'
 import { HOSTED_CONSOLE_BASE, normalizeConsoleBase } from '../console-url.js'
 import { assertEndpoint } from '../endpoint.js'
+import { printErrText, printLine, printText } from '../print.js'
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
 
@@ -119,7 +120,7 @@ function runSupabase(
   step: SelfhostStep,
   opts: { cwd?: string; secrets: string[] },
 ): { ok: boolean; stderr: string } {
-  process.stdout.write(`  › ${step.label} … `)
+  printText(`  › ${step.label} … `)
   for (const f of step.files ?? []) writeFileSync(f.path, f.content, { mode: 0o600 })
   try {
     const r = spawnSync('supabase', step.args, {
@@ -132,11 +133,11 @@ function runSupabase(
       env: { ...process.env, SUPABASE_YES: '1' },
     })
     if (r.error || r.status !== 0) {
-      process.stdout.write('✗\n')
+      printText('✗\n')
       const stderr = redact((r.stderr ?? '').trim() || (r.stdout ?? '').trim(), opts.secrets)
       return { ok: false, stderr: stderr || r.error?.message || `exited with ${r.status ?? r.signal}` }
     }
-    process.stdout.write('✓\n')
+    printText('✓\n')
     return { ok: true, stderr: '' }
   } finally {
     for (const f of step.files ?? []) rmSync(f.path, { force: true })
@@ -467,14 +468,14 @@ async function resolveLlmKeys(
 ): Promise<{ anthropicKey?: string; openaiKey?: string }> {
   const fromEnv = (name: string) => {
     const v = process.env[name]?.trim()
-    if (v && !printOnly) console.log(`  Using ${name} from your shell.`)
+    if (v && !printOnly) printLine(`  Using ${name} from your shell.`)
     return v || undefined
   }
   const anthropicKey = opts.anthropicKey || fromEnv('ANTHROPIC_API_KEY')
   const openaiKey = opts.openaiKey || fromEnv('OPENAI_API_KEY')
   if (anthropicKey || openaiKey || printOnly || !isInteractive()) return { anthropicKey, openaiKey }
 
-  const p = await import('@clack/prompts')
+  const p = await import('../prompts.js')
   const pasted = await p.password({
     message: 'Paste an Anthropic (sk-ant-…) or OpenAI (sk-…) API key, or press Enter to skip',
   })
@@ -485,11 +486,11 @@ async function resolveLlmKeys(
 }
 
 function printNoLlmNote(): void {
-  console.log('  No LLM key set. Reports are still ingested, stored and shown in the console,')
-  console.log('  and get a rule-based category and severity. Without a key there is no')
-  console.log('  plain-English diagnosis, no fix drafts and no duplicate detection.')
-  console.log('  Add one later: supabase secrets set ANTHROPIC_API_KEY=… (or OPENAI_API_KEY=…),')
-  console.log('  or per app in the console under Settings → AI keys.')
+  printLine('  No LLM key set. Reports are still ingested, stored and shown in the console,')
+  printLine('  and get a rule-based category and severity. Without a key there is no')
+  printLine('  plain-English diagnosis, no fix drafts and no duplicate detection.')
+  printLine('  Add one later: supabase secrets set ANTHROPIC_API_KEY=… (or OPENAI_API_KEY=…),')
+  printLine('  or per app in the console under Settings → AI keys.')
 }
 
 async function runSelfhostUp(opts: UpOptions): Promise<void> {
@@ -501,7 +502,7 @@ async function runSelfhostUp(opts: UpOptions): Promise<void> {
   const consoleUrl = opts.consoleUrl || opts.adminBaseUrl
 
   if (!printOnly && !existsSync(join(supabaseDir, 'config.toml'))) {
-    process.stderr.write(
+    printErrText(
       `✗ ${supabaseDir} has no config.toml. Run this from a clone of the mushi-mushi repo, or pass --cwd <repo root>.\n`,
     )
     process.exit(1)
@@ -511,7 +512,7 @@ async function runSelfhostUp(opts: UpOptions): Promise<void> {
   const ref = opts.projectRef || linkedRef
   if (!printOnly && ref === CLOUD_PROJECT_REF) {
     // db push / db query go to the LINKED project whatever --supabase-url says.
-    process.stderr.write(
+    printErrText(
       '✗ This checkout is linked to the Mushi Mushi Cloud project. Pass --project-ref <your ref> to link your own.\n',
     )
     process.exit(1)
@@ -521,7 +522,7 @@ async function runSelfhostUp(opts: UpOptions): Promise<void> {
   const supabaseUrl =
     opts.supabaseUrl?.replace(/\/+$/, '') || (ref ? `https://${ref}.supabase.co` : undefined)
   if (!supabaseUrl && !printOnly) {
-    process.stderr.write(
+    printErrText(
       '✗ Unknown Supabase project. Pass --project-ref <ref> (or --supabase-url <url> for a custom domain).\n',
     )
     process.exit(1)
@@ -532,17 +533,17 @@ async function runSelfhostUp(opts: UpOptions): Promise<void> {
     try {
       endpoint = assertEndpoint(endpoint)
     } catch (err) {
-      process.stderr.write(`✗ ${err instanceof Error ? err.message : String(err)}\n`)
+      printErrText(`✗ ${err instanceof Error ? err.message : String(err)}\n`)
       process.exit(1)
     }
   }
 
-  console.log('')
+  printLine('')
   if (printOnly) {
-    console.log(cliVersion ? '--print-commands: nothing is run.' : 'supabase CLI not found.')
-    console.log(`Run these from ${serverDir} (Supabase CLI 3.x; for 2.x use --linked instead of --remote):\n`)
+    printLine(cliVersion ? '--print-commands: nothing is run.' : 'supabase CLI not found.')
+    printLine(`Run these from ${serverDir} (Supabase CLI 3.x; for 2.x use --linked instead of --remote):\n`)
   } else {
-    console.log(`mushi selfhost up — deploying Mushi Mushi to ${resolvedUrl}\n`)
+    printLine(`mushi selfhost up — deploying Mushi Mushi to ${resolvedUrl}\n`)
   }
 
   const llm = await resolveLlmKeys(opts, printOnly)
@@ -565,74 +566,74 @@ async function runSelfhostUp(opts: UpOptions): Promise<void> {
       printOnly ? '.' : tmpDir,
     )
     if (!built.ok) {
-      process.stderr.write(`✗ ${built.error}\n`)
+      printErrText(`✗ ${built.error}\n`)
       process.exit(1)
     }
 
     if (printOnly) {
-      console.log('# generate one secret and use it in BOTH files below')
-      console.log('  $ openssl rand -hex 32')
-      console.log('')
+      printLine('# generate one secret and use it in BOTH files below')
+      printLine('  $ openssl rand -hex 32')
+      printLine('')
       for (const step of built.steps) {
-        console.log(`# ${step.label}`)
+        printLine(`# ${step.label}`)
         for (const f of step.files ?? []) {
-          console.log(`  $ cat > ${f.path} <<'EOF'`)
-          for (const line of f.content.trimEnd().split('\n')) console.log(`  ${line}`)
-          console.log('  EOF')
+          printLine(`  $ cat > ${f.path} <<'EOF'`)
+          for (const line of f.content.trimEnd().split('\n')) printLine(`  ${line}`)
+          printLine('  EOF')
         }
         const cleanup = (step.files ?? []).map((f) => f.path).join(' ')
-        console.log(`  $ ${selfhostStepCommand(step)}${cleanup ? ` && rm ${cleanup}` : ''}`)
-        console.log('')
+        printLine(`  $ ${selfhostStepCommand(step)}${cleanup ? ` && rm ${cleanup}` : ''}`)
+        printLine('')
       }
       if (!llm.anthropicKey && !llm.openaiKey) {
-        console.log('# LLM key (optional): add ANTHROPIC_API_KEY=… or OPENAI_API_KEY=… to mushi-secrets.env')
-        console.log('')
+        printLine('# LLM key (optional): add ANTHROPIC_API_KEY=… or OPENAI_API_KEY=… to mushi-secrets.env')
+        printLine('')
       }
       if (!opts.skipDeploy) {
-        console.log('# A plain `supabase functions deploy` leaves _shared/deploy-info.ts unstamped, so')
-        console.log('# /health reports version "dev". `mushi selfhost up` stamps the commit for you.')
-        console.log('')
+        printLine('# A plain `supabase functions deploy` leaves _shared/deploy-info.ts unstamped, so')
+        printLine('# /health reports version "dev". `mushi selfhost up` stamps the commit for you.')
+        printLine('')
       }
-      console.log('─────────────────────────────────────────────────')
-      console.log('Then point the CLI at it and check it:')
-      console.log(`  mushi config endpoint ${endpoint}`)
-      if (consoleUrl) console.log(`  mushi config consoleUrl ${consoleUrl}`)
-      console.log(`  curl ${endpoint}/health`)
-      console.log(`  mushi login --endpoint ${endpoint}`)
-      console.log('  mushi selfhost doctor')
+      printLine('─────────────────────────────────────────────────')
+      printLine('Then point the CLI at it and check it:')
+      printLine(`  mushi config endpoint ${endpoint}`)
+      if (consoleUrl) printLine(`  mushi config consoleUrl ${consoleUrl}`)
+      printLine(`  curl ${endpoint}/health`)
+      printLine(`  mushi login --endpoint ${endpoint}`)
+      printLine('  mushi selfhost doctor')
       return
     }
 
     // Supabase CLI 3.x refuses hosted changes it cannot confirm; ask once here.
     if (!opts.yes) {
       if (!isInteractive()) {
-        process.stderr.write(
+        printErrText(
           '✗ selfhost up changes your Supabase project (migrations, secrets, functions). Pass --yes to confirm in a non-interactive shell.\n',
         )
         process.exit(1)
       }
-      const p = await import('@clack/prompts')
+      const p = await import('../prompts.js')
       const ok = await p.confirm({
         message: `Push migrations, set secrets${opts.skipDeploy ? '' : ' and deploy every edge function'} on ${resolvedUrl}?`,
       })
       if (p.isCancel(ok) || !ok) process.exit(1)
     }
-    if (envToken) console.log('  Using MUSHI_INTERNAL_CALLER_SECRET from your shell.')
+    if (envToken) printLine('  Using MUSHI_INTERNAL_CALLER_SECRET from your shell.')
     if (!llm.anthropicKey && !llm.openaiKey) printNoLlmNote()
-    console.log('')
+    printLine('')
 
     const secrets = [internalToken, llm.anthropicKey ?? '', llm.openaiKey ?? '']
     const stamper = built.steps.some((s) => s.stampDeployInfo) ? await loadDeployStamper(root) : null
     if (!stamper && !opts.skipDeploy) {
-      console.log('  This clone cannot stamp the deploy (no scripts/deploy-edge-function.mjs helpers): /health will report "dev".')
+      printLine('  This clone cannot stamp the deploy (no scripts/deploy-edge-function.mjs helpers): /health will report "dev".')
     }
     let failed = false
     for (const step of built.steps) {
       const result = runStamped(step, root, stamper, () => runSupabase(step, { cwd: serverDir, secrets }))
       if (result.ok) continue
-      process.stderr.write(`    ${result.stderr.split('\n').slice(0, 3).join('\n    ')}\n`)
+      printErrText(`    ${result.stderr.split('\n').slice(0, 3).join('\n    ')}\n`)
       if (step.critical) {
-        process.stderr.write('\n✗ Critical step failed: resolve the error above and re-run `mushi selfhost up`.\n')
+        printErrText('\n✗ Critical step failed: resolve the error above and re-run `mushi selfhost up`.\n')
         process.exit(1)
       }
       failed = true
@@ -643,41 +644,41 @@ async function runSelfhostUp(opts: UpOptions): Promise<void> {
     const patch = selfhostConfigPatch(config, endpoint, consoleUrl)
     if (patch) {
       updateSavedConfig(patch)
-      console.log(`  › saved endpoint${patch.consoleUrl ? ' + consoleUrl' : ''} to ${CONFIG_PATH} ✓`)
+      printLine(`  › saved endpoint${patch.consoleUrl ? ' + consoleUrl' : ''} to ${CONFIG_PATH} ✓`)
     } else {
-      console.log(`  › ${CONFIG_PATH} holds a key for ${config.endpoint}; left unchanged. Switch with:`)
-      console.log(`      mushi config endpoint ${endpoint}`)
-      if (consoleUrl) console.log(`      mushi config consoleUrl ${consoleUrl}`)
+      printLine(`  › ${CONFIG_PATH} holds a key for ${config.endpoint}; left unchanged. Switch with:`)
+      printLine(`      mushi config endpoint ${endpoint}`)
+      if (consoleUrl) printLine(`      mushi config consoleUrl ${consoleUrl}`)
     }
 
-    console.log('')
-    console.log('Proof step…')
+    printLine('')
+    printLine('Proof step…')
     const probe = await probeEndpointHealth(endpoint).catch(() => null)
     if (!probe?.ok) {
-      console.log(`  WARN  ${endpoint}/health did not return 200: check the function logs.`)
+      printLine(`  WARN  ${endpoint}/health did not return 200: check the function logs.`)
     } else {
-      console.log(`  OK    /health ${probe.status} ${probe.latencyMs}ms`)
+      printLine(`  OK    /health ${probe.status} ${probe.latencyMs}ms`)
     }
     const health = await serverHealthCheck(endpoint, fetch)
-    for (const line of formatSelfhostCheck(health)) console.log(`  ${line}`)
+    for (const line of formatSelfhostCheck(health)) printLine(`  ${line}`)
 
-    console.log('')
+    printLine('')
     if (failed) {
-      console.log('Some steps failed (see above). Fix them and re-run, or deploy the rest by hand.')
+      printLine('Some steps failed (see above). Fix them and re-run, or deploy the rest by hand.')
       process.exit(2)
     }
-    console.log('✓  selfhost up complete.')
-    console.log('')
-    console.log('Next steps:')
+    printLine('✓  selfhost up complete.')
+    printLine('')
+    printLine('Next steps:')
     if (!consoleUrl) {
-      console.log(`  0. Serve the admin console (${SELF_HOST_DOCS}/admin-spa), then:`)
-      console.log('       mushi config consoleUrl <console url>')
-      console.log('     Without it, `mushi login` opens the Mushi Mushi Cloud console.')
+      printLine(`  0. Serve the admin console (${SELF_HOST_DOCS}/admin-spa), then:`)
+      printLine('       mushi config consoleUrl <console url>')
+      printLine('     Without it, `mushi login` opens the Mushi Mushi Cloud console.')
     }
-    console.log('  1. Sign up in your console (the first account owns the instance).')
-    console.log(`  2. mushi login --endpoint ${endpoint}`)
-    console.log('  3. mushi selfhost doctor')
-    console.log('  4. mushi init   (in your app repo)')
+    printLine('  1. Sign up in your console (the first account owns the instance).')
+    printLine(`  2. mushi login --endpoint ${endpoint}`)
+    printLine('  3. mushi selfhost doctor')
+    printLine('  4. mushi init   (in your app repo)')
   } finally {
     if (!printOnly) rmSync(tmpDir, { recursive: true, force: true })
   }
@@ -732,11 +733,11 @@ export function buildComposeEnv(
 function runSelfhostSecrets(opts: { out: string; force?: boolean; publicUrl?: string }): void {
   const out = resolve(opts.out)
   if (opts.publicUrl && !isPlainHttpUrl(opts.publicUrl)) {
-    process.stderr.write(`✗ --public-url must be a plain http(s) URL (got: ${opts.publicUrl}).\n`)
+    printErrText(`✗ --public-url must be a plain http(s) URL (got: ${opts.publicUrl}).\n`)
     process.exit(1)
   }
   if (!existsSync(dirname(out))) {
-    process.stderr.write(`✗ ${dirname(out)} does not exist.\n`)
+    printErrText(`✗ ${dirname(out)} does not exist.\n`)
     process.exit(1)
   }
   const body = buildComposeEnv(
@@ -750,15 +751,15 @@ function runSelfhostSecrets(opts: { out: string; force?: boolean; publicUrl?: st
     writeFileSync(out, body, { mode: 0o600, flag: opts.force ? 'w' : 'wx' })
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
-      process.stderr.write(`✗ ${out} already exists. Pass --force to replace it (this rotates every secret).\n`)
+      printErrText(`✗ ${out} already exists. Pass --force to replace it (this rotates every secret).\n`)
       process.exit(1)
     }
     throw err
   }
-  console.log(`✓ Wrote ${out} (mode 600).`)
-  console.log('  Generated: POSTGRES_PASSWORD, JWT_SECRET, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY,')
-  console.log('             MUSHI_INTERNAL_CALLER_SECRET')
-  console.log('  Optional:  ANTHROPIC_API_KEY or OPENAI_API_KEY (edit the file)')
+  printLine(`✓ Wrote ${out} (mode 600).`)
+  printLine('  Generated: POSTGRES_PASSWORD, JWT_SECRET, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY,')
+  printLine('             MUSHI_INTERNAL_CALLER_SECRET')
+  printLine('  Optional:  ANTHROPIC_API_KEY or OPENAI_API_KEY (edit the file)')
 }
 
 // ─── selfhost doctor ─────────────────────────────────────────────────────────
@@ -906,7 +907,7 @@ async function runSelfhostDoctor(opts: DoctorOptions): Promise<void> {
   // The key goes to this endpoint: never over plain http:// to another machine.
   const endpoint = config.endpoint ? assertEndpoint(config.endpoint) : undefined
   if (!endpoint) {
-    process.stderr.write('error: endpoint required — pass --endpoint or run `mushi login` first.\n')
+    printErrText('error: endpoint required — pass --endpoint or run `mushi login` first.\n')
     process.exit(1)
   }
 
@@ -958,7 +959,7 @@ async function runSelfhostDoctor(opts: DoctorOptions): Promise<void> {
     // Problems first; OK lines last.
     const rank = { fail: 0, warn: 1, info: 2, pass: 3 } as const
     for (const check of [...checks].sort((a, b) => rank[a.status] - rank[b.status])) {
-      for (const line of formatSelfhostCheck(check)) console.log(line)
+      for (const line of formatSelfhostCheck(check)) printLine(line)
     }
   }
   if (code !== 0) process.exit(code)

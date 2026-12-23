@@ -153,3 +153,34 @@ export function agentQuestion(state: Pick<BugState, 'line' | 'agent_verdict' | '
   const asked = `The coding agent needs your decision: "${state.agent_reason}"`
   return state.line === asked || (state.agent_repeated === true && state.line.startsWith(`${asked} `)) ? state.agent_reason : null
 }
+
+/**
+ * The step to draw for this bug, as a stored status StatusStepper knows; null for a closed bug, which is
+ * on no step. The server's state decides, so the steps never say Live for a fix that only merged, or
+ * Classified while one is being written. Where the state does not say (a decision is waiting), the
+ * stored status does.
+ */
+export function bugStepStatus(state: BugState | null | undefined, status: string): string | null {
+  switch (state?.state) {
+    case 'closed':
+      return null
+    case 'new':
+      return 'new'
+    case 'diagnosed':
+      return 'classified'
+    case 'drafting':
+    case 'ready_to_review':
+    case 'fix_failed':
+    case 'merged':
+      return 'fixing'
+    case 'live':
+      return status === 'verified' ? 'verified' : 'fixed'
+    default:
+      return status
+  }
+}
+
+/** The steps already say it: a chip with the same word beside them would be a second status. */
+export function stepsSayIt(state: BugState, shownLabel: string): boolean {
+  return (state.state === 'new' || state.state === 'diagnosed' || state.state === 'drafting') && !state.reopened && shownLabel === state.label && shownLabel !== SORTED_LABEL
+}

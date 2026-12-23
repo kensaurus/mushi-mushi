@@ -34,6 +34,7 @@ import { byokLiftsFreeCap, checkDiagnosisQuota } from '../_shared/quota.ts'
 import { projectHasOwnLlmKey } from '../_shared/byok.ts'
 import { FIRST_READ_CHECK_REASON } from '../_shared/first-read-check.ts'
 import { parseBody, FastFilterBodySchema } from '../_shared/validate.ts'
+import { postToFunction } from '../_shared/encoded-body.ts'
 import { summarizeReplayEvents } from '../_shared/replay-evidence.ts'
 import { summarizeHostDiagnostics } from '../_shared/host-diagnostics.ts'
 import { STAGE1_FALLBACK } from '../_shared/models.ts'
@@ -776,7 +777,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
       const supabaseUrl = Deno.env.get('SUPABASE_URL')!
       const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 
-      const stage2Res = await fetch(`${supabaseUrl}/functions/v1/classify-report`, {
+      const stage2Res = await postToFunction(`${supabaseUrl}/functions/v1/classify-report`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

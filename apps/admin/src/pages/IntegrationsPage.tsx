@@ -52,7 +52,7 @@ import {
   type RoutingProviderDef,
 } from '../components/integrations/types'
 import { CONNECTION_WORD, ConnectionGrid, tileRunStatus, useConnectionTiles } from '../components/integrations/ConnectionGrid'
-import { alertChannelGap, type GridToolId } from '../components/integrations/connectionGridModel'
+import { alertChannelGap, isPaused, type GridToolId } from '../components/integrations/connectionGridModel'
 import { integrationToolForHash } from '../lib/integrationAnchors'
 import { Drawer } from '../components/Drawer'
 import { BrandIcon } from '../components/ui/BrandIcon'
@@ -399,7 +399,7 @@ export function IntegrationsPage() {
     statsQuery.reload()
   }
 
-  const toggleRoutingActive = async (provider: RoutingProviderDef, active: boolean) => {
+  const toggleRoutingActive = async (provider: { type: RoutingProviderDef['type'] | 'linear'; label: string }, active: boolean) => {
     const existing = routing.find((r) => r.integration_type === provider.type)
     if (!existing) return
     const res = await apiFetch('/v1/admin/integrations', {
@@ -646,6 +646,9 @@ export function IntegrationsPage() {
             linearConnected={linearConnected}
             workspaceName={(platform?.linear as Record<string, string | null | undefined> | undefined)?.linear_workspace_name ?? null}
             teamId={(platform?.linear as Record<string, string | null | undefined> | undefined)?.linear_team_id ?? null}
+            hearsFromLinear={Boolean((platform?.linear as Record<string, string | null | undefined> | undefined)?.linear_webhook_secret_ref)}
+            paused={isPaused({ routing }, 'linear')}
+            onResume={() => void toggleRoutingActive({ type: 'linear', label: 'Linear' }, true)}
             latestProbe={latestByKind['linear']}
             sparkline={sparklineByKind['linear'] ?? []}
             onReload={reloadAll}

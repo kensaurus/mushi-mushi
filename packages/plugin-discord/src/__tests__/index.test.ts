@@ -51,6 +51,49 @@ describe('createDiscordPlugin', () => {
     expect(fields.some((f) => f.name === 'Severity' && f.value === 'critical')).toBe(true)
   })
 
+  it('shows report and fix text as plain text that mentions nobody', async () => {
+    const { plugin, fetchMock } = makePlugin()
+    const text = '@everyone <@123> <@&456> [Open](https://example.com)\n\u202Eline two'
+    const base = { occurredAt: '2026-04-17T00:00:00Z', projectId: 'p-1', pluginSlug: 'discord' }
+    const report = { id: 'r-1111-2222-3333', status: 'classified', title: text }
+    const fix = { id: 'f-1', status: text, summary: text }
+    await deliver(plugin, { ...base, deliveryId: 'd-report.classified', event: 'report.classified', data: { report, classification: { severity: text, category: text, confidence: 0.9 } } })
+    await deliver(plugin, { ...base, deliveryId: 'd-fix.proposed', event: 'fix.proposed', data: { report, fix } })
+    await deliver(plugin, { ...base, deliveryId: 'd-fix.applied', event: 'fix.applied', data: { report, fix } })
+    await deliver(plugin, { ...base, deliveryId: 'd-report.status_changed', event: 'report.status_changed', data: { report, previousStatus: text, newStatus: text } })
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+    for (const [, init] of fetchMock.mock.calls as Array<[string, RequestInit]>) {
+      const body = JSON.parse(init.body as string) as { embeds: unknown[]; allowed_mentions?: unknown }
+      expect(body.allowed_mentions).toEqual({ parse: [] })
+      const shown = JSON.stringify(body.embeds)
+      expect(shown).toContain('line two')
+      expect(shown).not.toMatch(/@everyone|<@[!&]?\d|\]\(|\\n|\u202E/)
+    }
+  })
+
+  it('still posts when an event leaves a text out', async () => {
+    const { plugin, fetchMock } = makePlugin()
+    const base = { occurredAt: '2026-04-17T00:00:00Z', projectId: 'p-1', pluginSlug: 'discord' }
+    const report = { id: 'r-1111-2222-3333', status: 'fixed' }
+    await deliver(plugin, { ...base, deliveryId: 'd-a', event: 'report.status_changed', data: { report, newStatus: 'fixed' } })
+    await deliver(plugin, { ...base, deliveryId: 'd-b', event: 'fix.applied', data: { report, fix: { id: 'f-1' } } })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect((fetchMock.mock.calls[0] as [string, RequestInit])[1].body).toContain('from **unknown** to **fixed**')
+  })
+
+  it('keeps every text within the length Discord accepts', async () => {
+    const { plugin, fetchMock } = makePlugin()
+    const long = 'x'.repeat(5000)
+    await deliver(plugin, {
+      event: 'report.classified', deliveryId: 'd-long', occurredAt: '2026-04-17T00:00:00Z', projectId: 'p-1', pluginSlug: 'discord',
+      data: { report: { id: 'r-1', status: 'classified', title: long }, classification: { severity: long, category: long, confidence: 0.9 } },
+    })
+    const [embed] = (JSON.parse((fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string) as { embeds: Array<{ title: string; description: string; fields: Array<{ value: string }> }> }).embeds
+    expect(embed!.title.length).toBeLessThanOrEqual(256)
+    expect(embed!.description.length).toBeLessThanOrEqual(4096)
+    for (const f of embed!.fields) expect(f.value.length).toBeLessThanOrEqual(1024)
+  })
+
   it('uses orange color for high severity', async () => {
     const { plugin, fetchMock } = makePlugin()
     await deliver(plugin, {

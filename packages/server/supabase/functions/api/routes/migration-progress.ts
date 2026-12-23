@@ -160,7 +160,7 @@ export function registerMigrationProgressRoutes(app: Hono<{ Variables: Variables
     if (projectFilter.projectId) {
       const access = await callerCanAccessProject(c, db, userId, projectFilter.projectId);
       if (!access.allowed) {
-        return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+        return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
       }
       query = query.eq('project_id', projectFilter.projectId);
       if (scope === 'mine') query = query.eq('user_id', userId);
@@ -250,7 +250,7 @@ export function registerMigrationProgressRoutes(app: Hono<{ Variables: Variables
     if (projectId) {
       const access = await callerCanAccessProject(c, db, userId, projectId);
       if (!access.allowed) {
-        return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+        return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
       }
     }
 

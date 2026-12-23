@@ -43,10 +43,13 @@ import { Hono } from 'npm:hono@4'
 import type { Variables } from '../api/types.ts'
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts'
 import { requestLoggingMiddleware } from '../_shared/request-logging.ts'
+import { wholeNumberPaging } from '../_shared/paging-params.ts'
+import { retryAfterOnLimits } from '../_shared/retry-after.ts'
 import { routeGuard } from '../_shared/route-guard.ts'
 import { ROUTE_KEYS } from './route-keys.generated.ts'
 import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts'
 import { proxyToFunction } from '../_shared/edge-proxy.ts'
+import { decodeBody } from '../_shared/encoded-body.ts'
 import { registerUxCloudRoutes } from '../api/routes/ux-cloud.ts'
 import { registerFreshEyesRoutes } from '../api/routes/fresh-eyes.ts'
 import { registerUxScorecardRoutes } from '../api/routes/ux-scorecard.ts'
@@ -75,7 +78,6 @@ import { registerRepoHousekeepingRoutes } from '../api/routes/repo-housekeeping.
 import { registerReporterAdminRoutes } from '../api/routes/reporter-admin.ts'
 import { registerGithubShareRoutes } from '../api/routes/github-share.ts'
 import { registerConnectionsRoutes } from '../api/routes/connections.ts'
-import { registerJourneyRoutes } from '../api/routes/journeys.ts'
 import { registerBugTrailRoutes } from '../api/routes/bug-trail.ts'
 import { registerRewardsRoutes } from '../api/routes/rewards.ts'
 import { registerReleasesRoutes } from '../api/routes/releases.ts'
@@ -99,7 +101,10 @@ app.onError(sentryHonoErrorHandler)
 app.use('*', requestLoggingMiddleware())
 // Deny by default: a route missing from the route manifest answers 404 (_shared/route-guard.ts).
 app.use('*', routeGuard('/api-loop', ROUTE_KEYS))
+app.use('*', retryAfterOnLimits())
+app.use('*', wholeNumberPaging())
 app.use('/v1/*', stdioMcpUsage())
+app.use('/v1/*', decodeBody())
 
 // First-time user tests (ADR 0053), the UX scorecard (ADR 0067). UX runs (ADR 0020) moved to api-repo on
 // 2026-12-10, when the deploy timeline and the r3 batch took api-loop 44 KB past its upload budget.
@@ -136,8 +141,6 @@ registerConnectorRoutes(app)
 registerVulnerabilityRoutes(app)
 registerRepoHousekeepingRoutes(app)
 registerReporterAdminRoutes(app)
-// The Journey optimizer (ADR 0058), moved from api-ext near its upload budget (2026-12-01).
-registerJourneyRoutes(app)
 // Where dismissed bugs and signals went: Progress's three dismissed figures and the Signals trail (2026-12-02).
 registerBugTrailRoutes(app)
 // "Use the same GitHub access as <app>" and Connections for every app (owner, 2026-12-01).
@@ -196,6 +199,17 @@ for (const path of [
 ]) {
   app.all(path, (c) =>
     proxyToFunction(c.req.raw, 'api-repo', c.req.path.replace(/^\/api-loop(?=\/)/, ''), {
+      supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
+      clientIpSecret: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined,
+    }),
+  )
+}
+
+// The Journey optimizer moved back to api-ext on 2026-12-24 for this function's upload budget. The previous
+// `api` still sends it here while a deploy runs and after a rollback of api alone. Remove after the next release.
+for (const path of ['/v1/admin/projects/:id/journeys', '/v1/admin/projects/:id/journeys/scan', '/v1/admin/projects/:id/journeys/recording']) {
+  app.all(path, (c) =>
+    proxyToFunction(c.req.raw, 'api-ext', c.req.path.replace(/^\/api-loop(?=\/)/, ''), {
       supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
       clientIpSecret: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined,
     }),

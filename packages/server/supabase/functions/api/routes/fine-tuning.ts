@@ -1,5 +1,6 @@
 import type { Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
+import { limitBody } from '../../_shared/body-limit.ts';
 import type { ExportSampleRow } from '../../_shared/fine-tune.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
@@ -86,13 +87,13 @@ export function registerFineTuningRoutes(app: Hono<{ Variables: Variables }>): v
       .select('*')
       .eq('id', jobId)
       .single();
-    if (loadErr || !job) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+    if (loadErr || !job) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
 
     // Fine-tuning state transitions are mutations — require an
     // owner/admin role on the project's org (or legacy direct ownership).
     const access = await callerCanAccessProject(c, db, userId, job.project_id);
     if (!access.allowed || (access.role !== 'owner' && access.role !== 'admin')) {
-      return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+      return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
     }
 
     if (job.status !== 'pending' && job.status !== 'rejected' && job.status !== 'failed') {
@@ -153,13 +154,13 @@ export function registerFineTuningRoutes(app: Hono<{ Variables: Variables }>): v
     const db = getServiceClient();
 
     const { data: job } = await db.from('fine_tuning_jobs').select('*').eq('id', jobId).single();
-    if (!job) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+    if (!job) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
 
     // Fine-tuning state transitions are mutations — require an
     // owner/admin role on the project's org (or legacy direct ownership).
     const access = await callerCanAccessProject(c, db, userId, job.project_id);
     if (!access.allowed || (access.role !== 'owner' && access.role !== 'admin')) {
-      return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+      return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
     }
 
     if (job.status !== 'exported') {
@@ -211,13 +212,13 @@ export function registerFineTuningRoutes(app: Hono<{ Variables: Variables }>): v
     const db = getServiceClient();
 
     const { data: job } = await db.from('fine_tuning_jobs').select('*').eq('id', jobId).single();
-    if (!job) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+    if (!job) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
 
     // Fine-tuning state transitions are mutations — require an
     // owner/admin role on the project's org (or legacy direct ownership).
     const access = await callerCanAccessProject(c, db, userId, job.project_id);
     if (!access.allowed || (access.role !== 'owner' && access.role !== 'admin')) {
-      return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+      return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
     }
 
     if (job.status !== 'training') {
@@ -277,10 +278,10 @@ export function registerFineTuningRoutes(app: Hono<{ Variables: Variables }>): v
   // source of truth — but when OpenAI supports signed webhooks it lets us
   // advance jobs without waiting for the next cron tick. Fails closed: if
   // `OPENAI_WEBHOOK_SECRET` is unset, any payload is rejected.
-  app.post('/v1/webhooks/fine-tuning/openai', async (c) => {
+  app.post('/v1/webhooks/fine-tuning/openai', limitBody('fineTuning'), async (c) => {
     const secret = Deno.env.get('OPENAI_WEBHOOK_SECRET');
     if (!secret?.trim()) {
-      return c.json({ ok: false, error: { code: 'WEBHOOK_NOT_CONFIGURED' } }, 503);
+      return c.json({ ok: false, error: { code: 'WEBHOOK_NOT_CONFIGURED', message: 'This webhook is not set up on this server.' } }, 503);
     }
     const given = c.req.header('x-openai-signature') ?? '';
     // OpenAI will document the signing scheme once webhooks GA; until then we
@@ -290,7 +291,7 @@ export function registerFineTuningRoutes(app: Hono<{ Variables: Variables }>): v
     for (let i = 0, n = Math.max(secret.length, given.length); i < n; i++) {
       diff |= (secret.charCodeAt(i) || 0) ^ (given.charCodeAt(i) || 0);
     }
-    if (diff !== 0) return c.json({ ok: false, error: { code: 'INVALID_SIGNATURE' } }, 401);
+    if (diff !== 0) return c.json({ ok: false, error: { code: 'INVALID_SIGNATURE', message: 'The signature does not match.' } }, 401);
 
     type Evt = {
       type?: string;
@@ -303,7 +304,7 @@ export function registerFineTuningRoutes(app: Hono<{ Variables: Variables }>): v
     };
     const body = (await c.req.json().catch(() => ({}))) as Evt;
     const vendorJobId = body.data?.id;
-    if (!vendorJobId) return c.json({ ok: false, error: { code: 'MISSING_JOB_ID' } }, 400);
+    if (!vendorJobId) return c.json({ ok: false, error: { code: 'MISSING_JOB_ID', message: 'The event names no job.' } }, 400);
 
     const db = getServiceClient();
     const { data: row } = await db
@@ -364,13 +365,13 @@ export function registerFineTuningRoutes(app: Hono<{ Variables: Variables }>): v
     const db = getServiceClient();
 
     const { data: job } = await db.from('fine_tuning_jobs').select('*').eq('id', jobId).single();
-    if (!job) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+    if (!job) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
 
     // Fine-tuning state transitions are mutations — require an
     // owner/admin role on the project's org (or legacy direct ownership).
     const access = await callerCanAccessProject(c, db, userId, job.project_id);
     if (!access.allowed || (access.role !== 'owner' && access.role !== 'admin')) {
-      return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+      return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
     }
 
     if (job.status !== 'trained' && job.status !== 'rejected') {
@@ -435,13 +436,13 @@ export function registerFineTuningRoutes(app: Hono<{ Variables: Variables }>): v
     const db = getServiceClient();
 
     const { data: job } = await db.from('fine_tuning_jobs').select('*').eq('id', jobId).single();
-    if (!job) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+    if (!job) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
 
     // Fine-tuning state transitions are mutations — require an
     // owner/admin role on the project's org (or legacy direct ownership).
     const access = await callerCanAccessProject(c, db, userId, job.project_id);
     if (!access.allowed || (access.role !== 'owner' && access.role !== 'admin')) {
-      return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+      return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
     }
 
     const body = await c.req.json().catch(() => ({}));
@@ -485,13 +486,13 @@ export function registerFineTuningRoutes(app: Hono<{ Variables: Variables }>): v
       .select('id, project_id, status')
       .eq('id', jobId)
       .single();
-    if (!job) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+    if (!job) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
 
     // Fine-tuning state transitions are mutations — require an
     // owner/admin role on the project's org (or legacy direct ownership).
     const access = await callerCanAccessProject(c, db, userId, job.project_id);
     if (!access.allowed || (access.role !== 'owner' && access.role !== 'admin')) {
-      return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+      return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
     }
 
     await db
@@ -520,13 +521,13 @@ export function registerFineTuningRoutes(app: Hono<{ Variables: Variables }>): v
       .select('id, project_id, status, export_storage_path')
       .eq('id', jobId)
       .single();
-    if (!job) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+    if (!job) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
 
     // Fine-tuning state transitions are mutations — require an
     // owner/admin role on the project's org (or legacy direct ownership).
     const access = await callerCanAccessProject(c, db, userId, job.project_id);
     if (!access.allowed || (access.role !== 'owner' && access.role !== 'admin')) {
-      return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+      return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
     }
 
     // The row is the only record of the export file: the file goes first.

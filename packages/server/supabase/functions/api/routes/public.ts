@@ -2,10 +2,12 @@ import type { Hono, Context } from 'npm:hono@4';
 import type { Variables } from '../types.ts'
 import { streamSSE } from 'npm:hono@4/streaming';
 
+import { bodyTooLargeError, limitBody, withinBodyLimit } from '../../_shared/body-limit.ts';
 import { toSseEvent, sanitizeSseString, sseHeartbeat } from '../../_shared/sse.ts';
 import { AguiEmitter } from '../../_shared/agui.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { requireCiIngestKey } from '../../_shared/ci-ingest-key.ts';
+import { reportColumnsFor } from '../../_shared/key-exposure.ts';
 import { log } from '../../_shared/logger.ts';
 import { scrubText, scrubUrl } from '../../_shared/scrub-url.ts';
 import { parseGithubRepoUrl, resolveProjectGithubToken } from '../../_shared/github.ts';
@@ -46,6 +48,7 @@ import { currentRegion, lookupProjectRegion, regionEndpoint } from '../../_share
 import { createWebhookMiddleware, ReplayAttackError, RateLimitError } from '../../_shared/webhook-middleware.ts';
 import { getStorageAdapter, invalidateStorageCache } from '../../_shared/storage.ts';
 import { reportSubmissionSchema, discoveryEventSchema } from '../../_shared/schemas.ts';
+import { cutText, REPORT_LIMITS } from '../../_shared/report-limits.ts';
 import { checkAntiGaming, isOwnAutomationKey } from '../../_shared/anti-gaming.ts';
 import { logAntiGamingEvent } from '../../_shared/telemetry.ts';
 import { awardPoints, getReputation } from '../../_shared/reputation.ts';
@@ -59,7 +62,7 @@ import { getAvailableTags } from '../../_shared/ontology.ts';
 import { executeNaturalLanguageQuery } from '../../_shared/nl-query.ts';
 import { getPlan, listPlans } from '../../_shared/plans.ts';
 import { ANTHROPIC_SONNET } from '../../_shared/models.ts';
-import { dbError, ownedProjectIds, callerProjectIds } from '../shared.ts';
+import { parseUuidParam, dbError, ownedProjectIds, callerProjectIds } from '../shared.ts';
 import {
   coerceSdkConfigUpdate,
   ingestReport,
@@ -71,6 +74,7 @@ import {
 } from '../helpers.ts';
 import { isMissingAccentColumn, widgetPauseFrom, withoutAccentColumn, type WidgetSwitchRow } from '../../_shared/sdk-config.ts';
 import { safeParse, ApiReportBodySchema } from '../../_shared/validate.ts';
+import { claimIngestBudget } from './ingest-budget.ts';
 import { registerReporterFeatureBoardRoutes } from './reporter-feature-board.ts';
 import { registerReporterInboxRoutes } from './reporter-inbox.ts';
 import { ownNotifications, ownReport, reporterCaller, TOKEN_HASH_RE, type OwnedRow, type OwnNotification } from './reporter-own.ts';
@@ -90,7 +94,7 @@ import {
   routePatPushWebhook,
 } from '../../_shared/github-push-forward.ts';
 import { resolveReporterAuth } from './reporter-auth.ts';
-import { reporterKey, sentryReporterKey } from '../../_shared/reporter-token.ts';
+import { sentryReporterKey } from '../../_shared/reporter-token.ts';
 import { claimIpRateLimit, extractClientIp } from './cli-auth.ts';
 import { unsubscribeSecret, verifyUnsubscribeToken } from '../../_shared/lifecycle-unsubscribe.ts';
 import { brandFooterDefaultForProject } from '../../_shared/brand-footer.ts';
@@ -392,7 +396,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
   //   - Reject testid/api arrays larger than 200 entries each
   //   - Strip query strings and fragments from `route` on the way in
   // ============================================================
-  app.post('/v1/sdk/discovery', apiKeyAuth, async (c) => {
+  app.post('/v1/sdk/discovery', apiKeyAuth, limitBody('sdk'), async (c) => {
     const projectId = c.get('projectId') as string;
     const db = getServiceClient();
     // "Count visits" off for the app, or unread: a found page says who opened what, so store nothing.
@@ -490,7 +494,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     return c.json({ ok: true, data: { accepted: true } });
   });
 
-  app.post('/v1/reports', apiKeyAuth, async (c) => {
+  app.post('/v1/reports', apiKeyAuth, limitBody('report'), async (c) => {
     try {
       const projectId = c.get('projectId') as string;
       // A body that is not JSON is the client's mistake: answer 400, and do
@@ -538,9 +542,10 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       // Per-project burst rate limit — see claimReportIngestBurst above for the
       // cap, the fail-open/fail-closed classification, and the weighting rule.
       const rateMiss =
-        (await claimReportIngestBurst(db, projectId, 1)) ??
         // One IP or one device can't use up the app's burst or its month (ingest-sender-limit.ts).
-        (await claimSenderLimits(db, projectId, ipAddress, [typeof body?.reporterToken === 'string' ? body.reporterToken : undefined]));
+        // Claimed first: a refused sender must not take a slot of the app's burst.
+        (await claimSenderLimits(db, projectId, ipAddress, [typeof body?.reporterToken === 'string' ? body.reporterToken : undefined])) ??
+        (await claimReportIngestBurst(db, projectId, 1));
       if (rateMiss) {
         c.header('Retry-After', String(rateMiss.retryAfterSeconds));
         return c.json(
@@ -581,7 +586,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     }
   });
 
-  app.post('/v1/reports/batch', apiKeyAuth, async (c) => {
+  app.post('/v1/reports/batch', apiKeyAuth, limitBody('reportBatch'), async (c) => {
     const projectId = c.get('projectId') as string;
     let body: unknown;
     try {
@@ -613,9 +618,9 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     // Claimed for the truncated `batch`, not `reports` — anything past the
     // first 10 is dropped, so it must not be charged.
     const rateMiss =
-      (await claimReportIngestBurst(db, projectId, batch.length)) ??
-      // The same per-sender caps as a single report, one slot per report in the batch.
-      (await claimSenderLimits(db, projectId, ipAddress, batch.map((r) => (typeof r?.reporterToken === 'string' ? r.reporterToken : undefined))));
+      // The same per-sender caps as a single report, one slot per report in the batch, and claimed first.
+      (await claimSenderLimits(db, projectId, ipAddress, batch.map((r) => (typeof r?.reporterToken === 'string' ? r.reporterToken : undefined)))) ??
+      (await claimReportIngestBurst(db, projectId, batch.length));
     if (rateMiss) {
       c.header('Retry-After', String(rateMiss.retryAfterSeconds));
       return c.json(
@@ -673,7 +678,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     };
   }
 
-  app.post('/v1/webhooks/sentry', async (c) => {
+  app.post('/v1/webhooks/sentry', limitBody('sentry'), async (c) => {
     const t0 = Date.now();
     const { audit, hasAcceptedDuplicate, checkRateLimit } = createWebhookMiddleware('sentry');
     const { readSentryHookHeaders, verifySentryDelivery } = await import('../../_shared/sentry-webhook-verify.ts');
@@ -719,17 +724,12 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     // "last inbound delivery" receipt (proves the round trip end-to-end).
     void auditRow.setProject(projectId).catch(() => {});
 
-    const { data: settings } = await db
-      .from('project_settings')
-      .select('sentry_webhook_secret, sentry_consume_user_feedback')
-      .eq('project_id', projectId)
-      .single();
-
-    // The console stores the secret in Vault and keeps a `vault://` ref in the
-    // column; read the plaintext back. An unreadable ref yields null, which
-    // rejects like a missing secret.
-    const { dereferenceMaybeVault } = await import('../../_shared/integration-probes.ts');
-    const webhookSecret = await dereferenceMaybeVault(db, settings?.sentry_webhook_secret ?? null);
+    const { readProjectSecret, SECRET_READ_FAILED } = await import('../../_shared/settings-secrets.ts');
+    const { secret: webhookSecret, failed: secretUnread, settings } = await readProjectSecret(db, projectId, 'sentry_webhook_secret', ['sentry_consume_user_feedback']);
+    if (secretUnread) {
+      await auditRow.resolve('error', 503, Date.now() - t0, SECRET_READ_FAILED.code);
+      return c.json({ ok: false, error: SECRET_READ_FAILED }, 503);
+    }
 
     let verdict: Awaited<ReturnType<typeof verifySentryDelivery>>;
     try {
@@ -746,6 +746,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     }
     if (!verdict.ok) {
       await auditRow.resolve(verdict.auditOutcome, verdict.status, Date.now() - t0, verdict.message);
+      if (verdict.status === 200) return c.json({ ok: true, data: { action: 'duplicate' } });
       return c.json({ ok: false, error: { code: verdict.code, message: verdict.message } }, verdict.status);
     }
 
@@ -796,13 +797,13 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       const feedback = pd.feedback;
       const reportId = crypto.randomUUID();
 
-      await db.from('reports').insert({
+      const { error: insertError } = await db.from('reports').insert({
         id: reportId,
         project_id: targetProjectId,
         source: 'sentry',
         // Sentry's payload is not type-checked: only a string goes into a
         // text column.
-        description: typeof feedback.message === 'string' ? feedback.message : '',
+        description: typeof feedback.message === 'string' ? cutText(feedback.message, REPORT_LIMITS.description) : '',
         user_category: 'other',
         category: 'other',
         status: 'new',
@@ -828,6 +829,10 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
         },
         created_at: new Date().toISOString(),
       });
+      if (insertError) {
+        await auditRow.resolve('error', 500, Date.now() - t0, insertError.message);
+        return c.json({ ok: false, error: { code: 'INGEST_FAILED', message: 'Sentry ingest failed' } }, 500);
+      }
 
       triggerClassification(reportId, targetProjectId);
       await auditRow.resolve('accepted', 200, Date.now() - t0);
@@ -912,7 +917,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
   // re-encoding altering bytes. Project is identified via querystring
   // because Sentry doesn't propagate custom headers to internal integrations.
 
-  app.post('/v1/webhooks/sentry/seer', async (c) => {
+  app.post('/v1/webhooks/sentry/seer', limitBody('sentry'), async (c) => {
     const t0 = Date.now();
     const { parseIssueWebhookBody, parseSeerAutofixBody, applySeerAnalysis } = await import(
       '../../_shared/seer.ts'
@@ -959,16 +964,11 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     void auditRow.setProject(projectId).catch(() => {});
 
     const db = getServiceClient();
-    const { data: settings } = await db
-      .from('project_settings')
-      .select('sentry_webhook_secret, sentry_seer_enabled')
-      .eq('project_id', projectId)
-      .maybeSingle();
-
     // Same Vault-backed secret and the same checks as /v1/webhooks/sentry:
     // signature, timestamp window, Request-ID + body replay.
-    const { dereferenceMaybeVault } = await import('../../_shared/integration-probes.ts');
-    const seerSecret = await dereferenceMaybeVault(db, settings?.sentry_webhook_secret ?? null);
+    const { readProjectSecret, SECRET_READ_FAILED } = await import('../../_shared/settings-secrets.ts');
+    const { secret: seerSecret, failed: secretUnread, settings } = await readProjectSecret(db, projectId, 'sentry_webhook_secret', ['sentry_seer_enabled']);
+    if (secretUnread) return done(c.json({ ok: false, error: SECRET_READ_FAILED }, 503), SECRET_READ_FAILED.code);
     let verdict: Awaited<ReturnType<typeof verifySentryDelivery>>;
     try {
       verdict = await verifySentryDelivery(
@@ -984,6 +984,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     }
     if (!verdict.ok) {
       await auditRow.resolve(verdict.auditOutcome, verdict.status, Date.now() - t0, verdict.message);
+      if (verdict.status === 200) return c.json({ ok: true, data: { action: 'duplicate' } });
       return c.json({ ok: false, error: { code: verdict.code, message: verdict.message } }, verdict.status);
     }
     if (!settings?.sentry_seer_enabled) {
@@ -994,7 +995,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     try {
       body = JSON.parse(rawBody);
     } catch {
-      return done(c.json({ ok: false, error: { code: 'BAD_JSON' } }, 400), 'Invalid JSON body');
+      return done(c.json({ ok: false, error: { code: 'BAD_JSON', message: 'The request body is not valid JSON.' } }, 400), 'Invalid JSON body');
     }
 
     const issue = parseIssueWebhookBody(body);
@@ -1085,28 +1086,31 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
   // A repo with the Mushi GitHub App installed gets pushes through the App
   // instead; this route skips those repos so nothing is indexed twice.
 
-  app.post('/v1/webhooks/github', async (c) => {
+  app.post('/v1/webhooks/github', limitBody('github'), async (c) => {
     const t0 = Date.now();
-    const { audit, checkReplay, checkRateLimit } = createWebhookMiddleware('github');
+    const { audit, checkReplay, hasAcceptedDuplicate, checkRateLimit } = createWebhookMiddleware('github');
     const event = c.req.header('X-GitHub-Event');
     const sig = c.req.header('X-Hub-Signature-256') ?? '';
     const deliveryId = c.req.header('X-GitHub-Delivery') ?? null;
     const body = await c.req.text();
     const sourceIp = clientIpOf((n) => c.req.header(n));
 
-    const auditRow = await audit(c as never, body, deliveryId);
+    const auditRow = await audit(c as never, body, deliveryId, sig);
     try {
       checkRateLimit(sourceIp);
       await checkReplay(auditRow.id, deliveryId);
+      // The signature covers the body, not the delivery id.
+      if (await hasAcceptedDuplicate(auditRow.id, { bodyHash: auditRow.bodyHash })) throw new ReplayAttackError('Body already processed');
     } catch (err) {
       if (err instanceof RateLimitError) {
         await auditRow.resolve('rejected_rate_limit', 429, Date.now() - t0, err.message);
         return c.json({ ok: false, error: { code: 'RATE_LIMITED', message: err.message } }, 429);
       }
       if (err instanceof ReplayAttackError) {
-        await auditRow.resolve('rejected_replay', 409, Date.now() - t0, err.message);
-        return c.json({ ok: false, error: { code: 'DUPLICATE', message: 'Duplicate delivery' } }, 409);
+        await auditRow.resolve('rejected_replay', 200, Date.now() - t0, err.message);
+        return c.json({ ok: true, data: { action: 'duplicate' } });
       }
+      await auditRow.resolve('error', 500, Date.now() - t0, 'Could not check for a repeated delivery');
       throw err;
     }
 
@@ -1142,8 +1146,10 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       return c.json(pushed.body, pushed.status);
     }
 
+    // Nothing below is verified until the signature matched, so no answer before
+    // that is 'accepted': it would make the real delivery with this id a repeat.
     if (event !== 'check_run' && event !== 'check_suite') {
-      await auditRow.resolve('accepted', 200, Date.now() - t0);
+      await auditRow.resolve('rejected_signature', 200, Date.now() - t0, 'Not verified: an event this address does not handle');
       return c.json({ ok: true, data: { event, action: 'ignored' } });
     }
 
@@ -1161,24 +1167,25 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       | undefined;
 
     if (!repo?.full_name || !checkRun?.head_sha) {
-      // The webhook is well-formed JSON but missing fields we need; treat as
-      // accepted-but-ignored so the audit log reflects the no-op outcome
-      // rather than an orphan 'pending' row.
-      await auditRow.resolve('accepted', 200, Date.now() - t0, 'missing repo or sha');
+      await auditRow.resolve('rejected_signature', 200, Date.now() - t0, 'Not verified: missing repo or sha');
       return c.json({ ok: true, data: { reason: 'missing repo or sha' } });
     }
 
     const db = getServiceClient();
 
     // Match by commit_sha — the fix-worker persists this on PR creation.
-    const { data: candidates } = await db
+    const { data: candidates, error: candidatesError } = await db
       .from('fix_attempts')
       .select('id, project_id')
       .eq('commit_sha', checkRun.head_sha)
       .limit(5);
+    if (candidatesError) {
+      await auditRow.resolve('error', 500, Date.now() - t0, candidatesError.message);
+      return dbError(c, candidatesError);
+    }
 
     if (!candidates || candidates.length === 0) {
-      await auditRow.resolve('accepted', 200, Date.now() - t0, 'no matching fix_attempt');
+      await auditRow.resolve('rejected_signature', 200, Date.now() - t0, 'Not verified: no matching fix_attempt');
       return c.json({ ok: true, data: { reason: 'no matching fix_attempt' } });
     }
 
@@ -1191,18 +1198,13 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     // posture is FAIL CLOSED: if we can't verify the signature, we refuse the
     // write entirely. Operators must either configure a github_webhook_secret
     // per project or stop sending the webhook.
-    // The column holds a `vault://` ref; an unreadable ref resolves to null
-    // and is skipped like a missing secret.
-    const { dereferenceMaybeVault } = await import('../../_shared/settings-secrets.ts');
+    const { readProjectSecret, SECRET_READ_FAILED } = await import('../../_shared/settings-secrets.ts');
+    let secretUnread = false;
     let verified = false;
     let verifiedProjectId: string | null = null;
     for (const cand of candidates) {
-      const { data: settings } = await db
-        .from('project_settings')
-        .select('github_webhook_secret')
-        .eq('project_id', cand.project_id)
-        .single();
-      const secret = await dereferenceMaybeVault(db, (settings?.github_webhook_secret as string | null) ?? null);
+      const { secret, failed } = await readProjectSecret(db, cand.project_id, 'github_webhook_secret');
+      secretUnread ||= failed;
       if (!secret) continue;
       if (await githubSignatureMatches(sig, body, secret)) {
         verified = true;
@@ -1211,6 +1213,12 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       }
     }
 
+    // Said after the work, so a project that did verify is up to date now.
+    const askAgain = async () => {
+      await auditRow.resolve('error', 503, Date.now() - t0, SECRET_READ_FAILED.code);
+      return c.json({ ok: false, error: SECRET_READ_FAILED }, 503);
+    };
+    if (!verified && secretUnread) return askAgain();
     if (!verified) {
       await auditRow.resolve('rejected_signature', 401, Date.now() - t0, 'No matching github_webhook_secret');
       return c.json(
@@ -1261,6 +1269,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       }),
     });
 
+    if (secretUnread) return askAgain();
     await auditRow.resolve('accepted', 200, Date.now() - t0);
     return c.json({ ok: true, data: { updated: targetIds.length, verified } });
   });
@@ -1269,14 +1278,17 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
   // SDK STATUS
   // ============================================================
 
+  // What a report is about goes only to a private agent key: the SDK's key is public.
   app.get('/v1/reports/:id/status', apiKeyAuth, async (c) => {
-    const reportId = c.req.param('id')!;
+    const idParam = parseUuidParam(c);
+    if (!idParam.ok) return idParam.error;
+    const reportId = idParam.value;
     const projectId = c.get('projectId') as string;
     const db = getServiceClient();
 
     const { data, error } = await db
       .from('reports')
-      .select('status, category, severity, summary')
+      .select(reportColumnsFor(c, ['status']))
       .eq('id', reportId)
       .eq('project_id', projectId)
       .single();
@@ -1325,7 +1337,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     const db = getServiceClient();
     let query = db
       .from('reports')
-      .select('id, status, category, severity, summary, created_at')
+      .select(reportColumnsFor(c, ['id', 'status', 'created_at']))
       .eq('project_id', projectId)
       .order('created_at', { ascending: false })
       .limit(25);
@@ -1342,19 +1354,25 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     return c.json({ ok: true, data: { reports: data ?? [] } });
   });
 
-  // Reporter reputation
+  // Reporter reputation. The token goes in a header (reporter-auth.ts); ?reporterToken= still works.
   app.get('/v1/reputation', apiKeyAuth, async (c) => {
     const projectId = c.get('projectId') as string;
-    const reporterToken = c.req.query('reporterToken');
-    if (!reporterToken)
-      return c.json(
-        { ok: false, error: { code: 'MISSING_TOKEN', message: 'reporterToken query required' } },
-        400,
-      );
-
     const db = getServiceClient();
-    const rep = await getReputation(db, projectId, await reporterKey(reporterToken));
-    return c.json({ ok: true, data: rep });
+    const budget = await claimIngestBudget(
+      db,
+      projectId,
+      clientIpOf((n) => c.req.header(n)),
+      { scope: 'sdk_reputation', perProjectPerMinute: 600, perIpPerMinute: 60 },
+      (scope, err) => log.error('reputation_rate_limit_claim_failed', { projectId, scope, err }),
+    );
+    if (budget === 'limited') {
+      c.header('Retry-After', '60');
+      return c.json({ ok: false, error: { code: 'RATE_LIMITED', message: 'Too many reputation requests. Retry in 60 seconds.' } }, 429);
+    }
+    const auth = await resolveReporterAuth(c, projectId);
+    if (!auth.ok) return c.json({ ok: false, error: { code: auth.code, message: auth.message } }, auth.status as 400 | 401);
+
+    return c.json({ ok: true, data: await getReputation(db, projectId, auth.tokenHash) });
   });
 
   // Reporter notifications
@@ -1372,7 +1390,9 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
 
   app.get('/v1/reporter/reports/:id/comments', apiKeyAuth, async (c) => {
     const projectId = c.get('projectId') as string;
-    const reportId = c.req.param('id')!;
+    const idParam = parseUuidParam(c);
+    if (!idParam.ok) return idParam.error;
+    const reportId = idParam.value;
     const auth = await resolveReporterTokenHash(c, projectId);
     if (!auth.ok)
       return c.json(
@@ -1396,9 +1416,11 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     return c.json({ ok: true, data: { comments: comments ?? [] } });
   });
 
-  app.post('/v1/reporter/reports/:id/reply', apiKeyAuth, async (c) => {
+  app.post('/v1/reporter/reports/:id/reply', apiKeyAuth, limitBody('sdk'), async (c) => {
     const projectId = c.get('projectId') as string;
-    const reportId = c.req.param('id')!;
+    const idParam = parseUuidParam(c);
+    if (!idParam.ok) return idParam.error;
+    const reportId = idParam.value;
     const auth = await resolveReporterTokenHash(c, projectId);
     if (!auth.ok)
       return c.json(
@@ -1578,9 +1600,11 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     return c.json({ ok: true, data: { comment, feedback: feedbackOutcome } }, 201);
   });
 
-  app.post('/v1/reporter/reports/:id/reopen', apiKeyAuth, async (c) => {
+  app.post('/v1/reporter/reports/:id/reopen', apiKeyAuth, limitBody('sdk'), async (c) => {
     const projectId = c.get('projectId') as string;
-    const reportId = c.req.param('id')!;
+    const idParam = parseUuidParam(c);
+    if (!idParam.ok) return idParam.error;
+    const reportId = idParam.value;
     const auth = await resolveReporterTokenHash(c, projectId);
     if (!auth.ok) {
       return c.json(
@@ -1683,9 +1707,10 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
         // reporter, and category / severity are dropped.
         notifications: notifications.map((n) => ({
           id: n.id,
-          report_id: n.report_id ?? null,
+          // A followed report is named by the reporter's own id, never the other reporter's.
+          report_id: n.ownId,
           notification_type: n.notification_type === 'classified' ? 'reviewing' : n.notification_type,
-          payload: reporterSafePayload(n),
+          payload: { ...reporterSafePayload(n), reportId: n.ownId },
           read_at: n.read_at ?? null,
           created_at: n.created_at,
         })),
@@ -1842,7 +1867,9 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
   })
 
   app.post('/v1/notifications/:id/read', apiKeyAuth, async (c) => {
-    const notifId = c.req.param('id')!;
+    const idParam = parseUuidParam(c);
+    if (!idParam.ok) return idParam.error;
+    const notifId = idParam.value;
     const projectId = c.get('projectId') as string;
     const auth = await resolveReporterTokenHash(c, projectId);
     if (!auth.ok)
@@ -1877,7 +1904,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
   // PII: span_json is scrubbed of known PII fields before storage.
   // ══════════════════════════════════════════════════════════════════════════
 
-  app.post('/v1/ingest/spans', apiKeyAuth, async (c) => {
+  app.post('/v1/ingest/spans', apiKeyAuth, limitBody('ci'), async (c) => {
     const projectId = c.get('projectId') as string;
     const db = getServiceClient();
 
@@ -1978,7 +2005,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
   //
   // The endpoint is intentionally append-only: each CI push creates a new
   // gate_run row. The admin console's /code-health page shows the latest run.
-  app.post('/v1/ingest/metrics', apiKeyAuth, requireCiIngestKey(getServiceClient), async (c) => {
+  app.post('/v1/ingest/metrics', apiKeyAuth, requireCiIngestKey(getServiceClient), limitBody('ci'), async (c) => {
     const projectId = c.get('projectId') as string;
     const db = getServiceClient();
 
@@ -2102,16 +2129,18 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
   });
 
   // ══════════════════════════════════════════════════════════════════════════
-  // Source-map / Debug-ID endpoints  (Phase 3 uplift — Debug-ID story)
+  // Source-map records: which map files a release has. Nothing resolves a stack
+  // with them (docs/BACKLOG.md BL-296).
   //
   // GET  /v1/sourcemaps?sha256=<hex>&release=<str>
   //   Idempotency probe: returns { exists: true|false } so the CLI can skip
-  //   re-uploading files already stored for this release.
+  //   files already recorded for this release.
   //
   // POST /v1/sourcemaps  (multipart/form-data)
-  //   Fields: file (Blob), filename (string), release (string),
+  //   Fields: filename (string), release (string), size_bytes? (whole number),
+  //           file? (Blob; only its size is read, and wins over size_bytes),
   //           sha256 (string), debug_id? (string — UUID injected via --inject)
-  //   Stores the map in the `sourcemaps` table for later stack-trace resolution.
+  //   Records name, hash, size and Debug ID; the file's content is not kept.
   // ══════════════════════════════════════════════════════════════════════════
 
   app.get('/v1/sourcemaps', apiKeyAuth, requireCiIngestKey(getServiceClient), async (c) => {
@@ -2158,9 +2187,11 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       );
     }
 
+    const sized = await withinBodyLimit(c.req.raw, 'sourcemap');
+    if (!sized) return c.json({ ok: false, error: bodyTooLargeError('sourcemap') }, 413);
     let form: FormData;
     try {
-      form = await c.req.formData();
+      form = await sized.formData();
     } catch {
       return c.json({ ok: false, error: { code: 'INVALID_FORM', message: 'Expected multipart/form-data body' } }, 400);
     }
@@ -2172,7 +2203,11 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     if (typeof filename !== 'string' || typeof release !== 'string' || typeof sha256 !== 'string') {
       return c.json({ ok: false, error: { code: 'MISSING_FIELDS', message: 'filename, release, and sha256 are required' } }, 400);
     }
-    const sizeBytes = file instanceof File ? file.size : null;
+    const statedSize = form.get('size_bytes');
+    if (statedSize !== null && !(typeof statedSize === 'string' && /^\d{1,15}$/.test(statedSize))) {
+      return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'size_bytes must be a whole number of bytes' } }, 400);
+    }
+    const sizeBytes = file instanceof File ? file.size : statedSize === null ? null : Number(statedSize);
     const { error } = await db.from('sourcemaps').upsert(
       {
         project_id: projectId,

@@ -75,7 +75,7 @@ nothing unless you add `--push`. This rule needs the CLI release after 0.52.1.
 
 ## What it does not do
 
-- It does not read workflow files, so step 3 is yours to do.
+- In workflow files it only looks for AI agents that strangers can start, so step 3 is yours to do.
 - It reads the default branch, or the folder you run the command in. It does
   not read every branch.
 - We tested it on copies of the four published settings files with a harmless

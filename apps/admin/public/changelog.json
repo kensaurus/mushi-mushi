@@ -18,6 +18,162 @@
       "summary": "The list of jobs that should run now comes from the database migrations themselves. A job that is missing or switched off shows as \"Needs you\" in Health and in mushi doctor, unless a reason for it is on record."
     },
     {
+      "id": "2026-12-23-chats-always-answer-or-say-why",
+      "date": "2026-12-23",
+      "title": "The chats no longer hang",
+      "summary": "Ask Mushi Mushi and the codebase chat no longer hang when an AI provider refuses or goes silent. Another provider answers, or you see a clear message."
+    },
+    {
+      "id": "2026-12-23-ci-explanations-read-the-failed-step",
+      "date": "2026-12-23",
+      "title": "CI explanations read what the failed step printed",
+      "summary": "An explanation of a failed CI job now works from the failed step's command and its own output, where it used to see little more than lines that say error. For this, more of that step's output goes to the AI model than before. As before, lines that name a secret are left out, web addresses are replaced, and at most 60 lines are sent. The repair agents get the same text."
+    },
+    {
+      "id": "2026-12-23-paused-skill-in-a-started-run",
+      "date": "2026-12-23",
+      "title": "A started run says why a paused skill is missing",
+      "summary": "When a skill is paused or removed while a run is open, the run no longer gives out the steps that still need it. The step says why in one sentence. Steps that passed stay readable.",
+      "upgrade": {
+        "change": "A cloud or read-only step whose skill is paused does not start: the step and its run end as failed, with the reason on the step. A run keeps the skill text it started with, so start a new run when the skill is back.",
+        "default": "safer",
+        "turnOff": "There is no switch. Correct the skill in its repo, sync again, then start the run again."
+      }
+    },
+    {
+      "id": "2026-12-23-linear-done-marks-the-report-fixed",
+      "date": "2026-12-23",
+      "title": "A completed Linear issue marks its report fixed",
+      "summary": "When a Linear issue that Mushi Mushi opened is completed, the open report is now marked fixed and the person who reported it is told. The docs said so before, but the report stayed open. This needs a webhook that a Linear workspace admin adds, because Linear does not let our sign-in add one: the Linear card on the Integrations page shows the address and takes the signing secret. A canceled or duplicate issue leaves a team note, and the report stays open. Reports that Mushi Mushi grouped as the same bug can share one Linear issue, and completing it marks each of them fixed. The other way round, marking a report fixed completes its Linear issue, once no other report linked to it is open, also when Linear is connected with its sign-in alone. An issue you open with Sync on a report is now linked like the others, so it closes with its report in every tracker. An event Mushi Mushi could not handle is answered with an error, so Linear sends it again. We checked our requests against Linear's published schema of 17 December 2026, not with a real Linear account. While Linear is paused, nothing is sent there: no new issue and no change to an old one. The Linear card says so, and Resume on it starts again. Reports closed from Slack or by Sentry now also keep the time they were fixed.",
+      "upgrade": {
+        "change": "If you connected Linear and its webhook: completing a linked issue closes its report as fixed, tells its reporter and stops a fix still running on it. Marking a report fixed moves its linked Linear issue to a completed state, unless the issue has ended already, another report linked to it is still open or Linear is paused. Only changes from now on count. A report you reopened after the move stays open.",
+        "default": "applies",
+        "turnOff": "It works only while Linear is connected: disconnect it on the Integrations page. A closed report can be reopened."
+      }
+    },
+    {
+      "id": "2026-12-23-webhooks-and-storage-check-the-address",
+      "date": "2026-12-23",
+      "title": "Webhooks and your own storage check the address before each call",
+      "summary": "Mushi Mushi now looks up a plugin webhook's, a Jira server's or a storage server's name before every call, and does not call a private address. The same signed message sent twice by GitHub or Linear counts once. Story tests can be written from your current inventory again and arrive as a draft pull request; when none can be opened, the answer says why. Ask Mushi finds a fix you name. The Discord plugin shows report text as plain text. The prompt that groups past mistakes was reworded; we did not measure what that does to its coherence scores.",
+      "upgrade": {
+        "change": "On a server you run yourself, a plugin webhook or Jira at a private address needs MUSHI_ALLOW_PRIVATE_APP_HOSTS=1, and storage at a private or http address needs MUSHI_ALLOW_PRIVATE_STORAGE_ENDPOINT=1. Writing a test from a story uses your app's AI key and opens a draft pull request in your repo.",
+        "default": "safer",
+        "turnOff": "The two settings above, on a server you run yourself. On Mushi Mushi Cloud the check has no switch. No pull request for a story test: mushi tdd gen --no-pr, or openPr false in MCP."
+      }
+    },
+    {
+      "id": "2026-12-23-a-person-confirms-a-fix",
+      "date": "2026-12-23",
+      "title": "Only a person confirms that a fix works",
+      "summary": "Confirmed means somebody saw the fix work: the person who reported the bug, or someone on your team in the console, or one of Mushi Mushi's own checks in production. A key (the CLI, MCP, CI) or an AI agent's own account marks a bug fixed, not confirmed. The audit log shows who changed a bug's status on its page.",
+      "upgrade": {
+        "change": "PATCH /v1/admin/reports/{id} and PATCH /v1/sync/reports/{id} answer 403 PERSON_ONLY when a key sends status \"verified\", and 403 AGENT_ACCOUNT when an AI agent's own account sends it. mushi reports verify changes nothing. Send \"fixed\" instead. Bugs that are already confirmed stay as they are.",
+        "default": "safer",
+        "turnOff": "There is no switch. Confirm a bug in the console, or let its reporter tap \"it works\"."
+      }
+    },
+    {
+      "id": "2026-12-23-api-answers-in-plain-words",
+      "date": "2026-12-23",
+      "title": "The API says what is wrong with a call",
+      "summary": "A database error is one plain sentence instead of the database's own words. A call over a limit says in Retry-After when to ask again, and a page in a browser can read it. Disconnecting Linear deletes its stored keys, and tells you when one could not be deleted. CI recipe pushes and events have a call limit of their own, so they no longer use up the one for reports. The key inside your app reads less: it learns which project it belongs to, its name and its own scopes, and no longer the counts or linked repos. The widget's idea board fills once you publish the app, as the public roadmap does.",
+      "upgrade": {
+        "change": "An id that is not a UUID answers 400 instead of 500, and a limit, offset or page that is not a whole number answers 400. Every 429 carries Retry-After. GET /v1/sdk/me/export, DELETE /v1/sdk/me and the payout routes ask for the person's proof first: without it they answer 401 also for a person who is not known, where export and delete answered 200 before. With proof, an unknown person still gets 200 there: nothing to hand out or delete. When a report hits the limit, the browser SDK keeps it on the device and sends it later, without two more tries first. mushi whoami with an app key shows no report counts; use an agent key. If your script matched the text of a database error, match error.code instead.",
+        "default": "safer",
+        "turnOff": "There is no switch. Calls with correct values answer as they did."
+      }
+    },
+    {
+      "id": "2026-12-23-source-maps-are-only-recorded",
+      "date": "2026-12-23",
+      "title": "What a source-map upload does, said plainly",
+      "summary": "The command line help, the CI action and the docs said that uploaded source maps make stack traces readable. They do not: Mushi Mushi records each file's name, hash and size, nothing more. The texts now say so. If you connected Sentry, upload your source maps there: Sentry makes the stacks readable.",
+      "upgrade": {
+        "change": "The packaged GitHub Action no longer uploads source maps unless you ask for it. If your workflow relied on the default, that step no longer runs. Nothing already recorded is deleted, and mushi sourcemaps upload still works.",
+        "default": "applies",
+        "turnOff": "Set upload-sourcemaps: 'true' in the action's inputs to record them as before."
+      }
+    },
+    {
+      "id": "2026-12-23-report-status-by-key",
+      "date": "2026-12-23",
+      "title": "Your app's key reads a report's status only",
+      "summary": "Asked for a report by its ID or its trace, your app's key now gets the status. The category, severity and summary need a private key that can read reports, such as the one your editor uses. An update about a report that somebody follows now always names their own report.",
+      "upgrade": {
+        "change": "GET /v1/reports/{id}/status and /v1/reports/by-trace leave out category, severity and summary for an SDK key.",
+        "default": "safer",
+        "turnOff": "There is no switch. Use a key with mcp:read from your server or editor to read them."
+      }
+    },
+    {
+      "id": "2026-12-23-merge-queue-asks-for-the-code",
+      "date": "2026-12-23",
+      "title": "The merge queue settings ask for your code again",
+      "summary": "On Fixes, switching \"Only the owner merges\" off, or \"Decide for me\", \"Merge without CI\" or \"Ready worker drafts\" on, now opens the window for the code from your authenticator app. Before, the switch stopped with no window."
+    },
+    {
+      "id": "2026-12-23-skill-scripts-checked-at-sync",
+      "date": "2026-12-23",
+      "title": "A skill's scripts are checked before agents get it",
+      "summary": "The skill sync now also reads the scripts a skill brings or names, not only its SKILL.md. If one unpacks hidden code and runs it, the new version is kept out. If the version from before can start its scripts too, agents do not get the skill until it is clean. The Sources tab says which file and line, and what to do.",
+      "upgrade": {
+        "change": "The next sync of each skill repo reads every skill once more, with its scripts. A skill can be kept out that was stored before. A skill with more than 200 scripts or 2 MB of them is kept out too.",
+        "default": "safer",
+        "turnOff": "There is no switch. Correct the file in the skill's repo and sync again."
+      }
+    },
+    {
+      "id": "2026-12-23-very-large-pull-requests",
+      "date": "2026-12-23",
+      "title": "Very large pull requests get a clear answer",
+      "summary": "The Mushi check reads up to 3,000 files or 2 million characters of changes. For a larger pull request it now says that the rest was not read, and ends as Not checked. A check that stops twice before it can finish ends the same way, with the reason on the pull request.",
+      "upgrade": {
+        "change": "A pull request with more than 2 million characters of changes ends as Not checked and waits for a person.",
+        "default": "safer",
+        "turnOff": "There is no switch. Split the pull request to have all of it read."
+      }
+    },
+    {
+      "id": "2026-12-23-agent-files-wait-for-a-person",
+      "date": "2026-12-23",
+      "title": "Agent files and keys in a fix wait for you",
+      "summary": "An AI fix that changes MCP servers, skills, editor tasks, dev containers or git hooks, or that writes a key into any file, now merges only after a person read it. The AI and agents scan also finds keys saved in agent settings, skills that hide packed code, and AI agents in GitHub workflows that anyone can start. An app now reads skills only from its own team's repos and the curated pack.",
+      "upgrade": {
+        "change": "A few more AI fixes wait for a person before they merge. The next scan can file new findings for skills, saved keys and workflows. On a server you run yourself, the crawler no longer calls an app at a private address unless you set MUSHI_ALLOW_PRIVATE_APP_HOSTS=1.",
+        "default": "safer",
+        "turnOff": "A scan rule: Security, AI and agents, the rule's switch. The wait before a merge has no switch; reading the changes for a minute lets the fix go on."
+      }
+    },
+    {
+      "id": "2026-12-23-contributor-board-needs-a-yes",
+      "date": "2026-12-23",
+      "title": "The contributor board shows only people who said yes",
+      "summary": "The board your app can show with getHallOfFame() now lists only people who said yes to rewards and whom this app has seen. It sends a name, a tier and points, and nothing made from an email address. Release credits follow the same rule: an app gets them only for people it has seen.",
+      "upgrade": {
+        "change": "The board can be shorter, or empty until people say yes to rewards. email_hash stays in the answer and is always null.",
+        "default": "safer",
+        "turnOff": "There is no switch."
+      }
+    },
+    {
+      "id": "2026-12-23-new-claude-models-appear-by-themselves",
+      "date": "2026-12-23",
+      "title": "New Claude models appear by themselves, with their price",
+      "summary": "The model pickers in Settings now list a new Claude release as soon as Mushi Mushi knows it, with its current price. The recommended model moves to a newer release when it costs no more.",
+      "upgrade": {
+        "change": "The Claude model pickers read their list and prices from Mushi Mushi's model and price lists.",
+        "default": "unchanged",
+        "turnOff": "There is nothing to turn off: a model you chose is never changed, and a new one runs only when you pick it."
+      }
+    },
+    {
+      "id": "2026-12-23-long-texts-are-faster",
+      "date": "2026-12-23",
+      "title": "Long bug reports open faster in your editor",
+      "summary": "Mushi Mushi is faster on long texts. The MCP server also cleans both copies of an answer the same way: the text, and the structured copy that some editors show their AI instead. The npm server starts the structured copy with a note that the answer is data, not instructions. In a new report, very long texts are now shortened, and an app's own details are stored up to eight levels deep."
+    },
+    {
       "id": "2026-12-23-count-visits-switch",
       "date": "2026-12-23",
       "title": "A switch per app: Count visits",

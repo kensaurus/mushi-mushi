@@ -51,6 +51,7 @@
 import type { Hono, Context } from 'npm:hono@4'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import type { Variables } from '../types.ts'
+import { limitBody } from '../../_shared/body-limit.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log as rootLog } from '../../_shared/logger.ts'
 import { reportError, reportMessage } from '../../_shared/sentry.ts'
@@ -69,6 +70,7 @@ import { verifySlackRequest } from '../../_shared/slack-verify.ts'
 import { applyReportStatusTransition } from '../../_shared/report-transition.ts'
 import { sendSlackReporterReply } from '../../_shared/slack-reporter-reply.ts'
 import type { VoiceIngestInput, VoiceIngestResult } from '../../_shared/voice-intake.ts'
+import { escapeMrkdwn } from '../../_shared/chat-text.ts'
 import { clientIpOf } from '../../_shared/edge-proxy.ts'
 import { SLACK_ACTING_ROLES, slackMemberForProject, slackRefusalText, type MemberRole } from '../../_shared/slack-identity.ts'
 import {
@@ -258,17 +260,12 @@ export function decodeSlackEntities(s: string): string {
   return s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
 }
 
-/** Escape Slack mrkdwn control characters in untrusted text. */
-export function escapeSlackText(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
-
 function truncate(s: string, max: number): string {
   return s.length <= max ? s : `${s.slice(0, max - 1)}…`
 }
 
 function quoteBlock(s: string): string {
-  return escapeSlackText(truncate(s, 2500))
+  return escapeMrkdwn(truncate(s, 2500))
     .split('\n')
     .map((line) => `>${line}`)
     .join('\n')
@@ -296,7 +293,7 @@ export function buildVoiceResultMessage(
           type: 'section',
           text: {
             type: 'mrkdwn',
-            text: `*Proposed action:* ${escapeSlackText(result.action ?? 'unknown')}\n${escapeSlackText(truncate(result.summary ?? '', 1500))}`,
+            text: `*Proposed action:* ${escapeMrkdwn(result.action ?? 'unknown')}\n${escapeMrkdwn(truncate(result.summary ?? '', 1500))}`,
           },
         },
         {
@@ -331,7 +328,7 @@ export function buildVoiceResultMessage(
       ]
       // The proposed summary is the intent model's words (Art. 50(2)).
       return {
-        text: `${AI_INTERACTION_LINE} I heard: "${truncate(transcript, 200)}" — confirm?`,
+        text: `${AI_INTERACTION_LINE} I heard: "${escapeMrkdwn(truncate(transcript, 200))}" — confirm?`,
         blocks: result.summary ? withSlackAiBlock(blocks, AI_PART.summary) : blocks,
       }
     }
@@ -339,7 +336,7 @@ export function buildVoiceResultMessage(
       const link = result.reportId ? buildReportDeepLink(result.reportId) : null
       const aiSummary = hasAiNotice(result.message)
       const text =
-        `:white_check_mark: ${escapeSlackText(aiSummary ? stripPlainAiNotice(result.message) : result.message)}` +
+        `:white_check_mark: ${escapeMrkdwn(aiSummary ? stripPlainAiNotice(result.message) : result.message)}` +
         (link ? ` <${link}|Open report>` : result.reportId ? ` (\`${result.reportId.slice(0, 8)}\`)` : '')
       // The line moves into the marked block; the fallback text keeps it too.
       return aiSummary
@@ -348,14 +345,14 @@ export function buildVoiceResultMessage(
     }
     case 'refused':
       return {
-        text: `:no_entry: ${escapeSlackText(result.message)}\n${quoteBlock(transcript)}`,
+        text: `:no_entry: ${escapeMrkdwn(result.message)}\n${quoteBlock(transcript)}`,
       }
     case 'failed':
-      return { text: `:x: ${escapeSlackText(result.message)}` }
+      return { text: `:x: ${escapeMrkdwn(result.message)}` }
     case 'duplicate':
       return null
     default:
-      return { text: escapeSlackText(result.message) }
+      return { text: escapeMrkdwn(result.message) }
   }
 }
 
@@ -598,7 +595,7 @@ export async function ingestSlackAudioFile(
   } catch (err) {
     log.error('slack clip download failed', { projectId: input.projectId, fileId, err: String(err) })
     await postThreaded(db, input.projectId, input.channelId, input.threadTs, {
-      text: `:x: I couldn't fetch that clip — ${escapeSlackText(String((err as Error).message ?? err))}`,
+      text: `:x: I couldn't fetch that clip — ${escapeMrkdwn(String((err as Error).message ?? err))}`,
     })
     return null
   }
@@ -719,7 +716,7 @@ interface ReportRow {
 }
 
 function reportLabel(r: ReportRow): string {
-  return escapeSlackText(truncate((r.title ?? r.summary ?? r.description ?? '(untitled)').replace(/\s+/g, ' '), 80))
+  return escapeMrkdwn(truncate((r.title ?? r.summary ?? r.description ?? '(untitled)').replace(/\s+/g, ' '), 80))
 }
 
 async function listOpenReports(db: SupabaseClient, projectId: string, limit: number): Promise<ReportRow[]> {
@@ -761,7 +758,7 @@ async function findProjectReport(
   const matches = ((data as ReportRow[] | null) ?? []).filter((r) => r.id.toLowerCase().startsWith(needle))
   if (matches.length === 1) return { ok: true, report: matches[0] }
   if (matches.length === 0) return { ok: false, message: 'No recent report starts with that id.' }
-  return { ok: false, message: `${matches.length} reports start with \`${escapeSlackText(needle)}\` — add more characters.` }
+  return { ok: false, message: `${matches.length} reports start with \`${escapeMrkdwn(needle)}\` — add more characters.` }
 }
 
 export interface SlashReply {
@@ -795,7 +792,7 @@ export async function runMushiCommand(
       const lines = rows.map((r) => {
         const link = buildReportDeepLink(r.id, projectId)
         const id = link ? `<${link}|\`${r.id.slice(0, 8)}\`>` : `\`${r.id.slice(0, 8)}\``
-        return `• ${id} *${escapeSlackText(r.severity ?? '?')}* [${escapeSlackText(r.status)}] ${reportLabel(r)}`
+        return `• ${id} *${escapeMrkdwn(r.severity ?? '?')}* [${escapeMrkdwn(r.status)}] ${reportLabel(r)}`
       })
       return eph(`*Open reports (latest ${rows.length}):*\n${lines.join('\n')}`)
     }
@@ -805,9 +802,9 @@ export async function runMushiCommand(
       const r = found.report
       const link = buildReportDeepLink(r.id, projectId)
       const body =
-        `*${reportLabel(r)}* — [${escapeSlackText(r.status)}]` +
-        (r.severity ? ` · ${escapeSlackText(r.severity)}` : '') +
-        `\n${escapeSlackText(truncate((r.summary ?? r.description ?? '(no summary yet)').trim(), 600))}` +
+        `*${reportLabel(r)}* — [${escapeMrkdwn(r.status)}]` +
+        (r.severity ? ` · ${escapeMrkdwn(r.severity)}` : '') +
+        `\n${escapeMrkdwn(truncate((r.summary ?? r.description ?? '(no summary yet)').trim(), 600))}` +
         (link ? `\n<${link}|Open in console>` : `\n\`${r.id}\``)
       return eph(body)
     }
@@ -819,7 +816,7 @@ export async function runMushiCommand(
         requestedStatus: 'resolved',
         actor: { kind: 'slack', id: form.user_id },
       })
-      if (!result.ok) return eph(`:x: Could not resolve — ${escapeSlackText(result.message)}`)
+      if (!result.ok) return eph(`:x: Could not resolve — ${escapeMrkdwn(result.message)}`)
       return eph(`:white_check_mark: Resolved \`${found.report.id.slice(0, 8)}\` — ${reportLabel(found.report)}`)
     }
     case 'reply': {
@@ -833,7 +830,7 @@ export async function runMushiCommand(
         message: cmd.text,
         actor: { slackUserId: form.user_id || null, slackChannelId: form.channel_id ?? null, via: 'slash_command' },
       })
-      if (!sent.ok) return eph(`:x: Reply not sent — ${escapeSlackText(sent.message)}`)
+      if (!sent.ok) return eph(`:x: Reply not sent — ${escapeMrkdwn(sent.message)}`)
       return eph(
         `:speech_balloon: Replied on \`${found.report.id.slice(0, 8)}\` — ${reportLabel(found.report)}\n${quoteBlock(truncate(cmd.text, 600))}`,
       )
@@ -918,7 +915,7 @@ async function verifyOrReject(c: Ctx, rawBody: string): Promise<Response | null>
 
 export function registerSlackEventsRoutesWith(app: Hono<{ Variables: Variables }>, deps: SlackVoiceDeps): void {
   // ── Events API ───────────────────────────────────────────────────────────
-  app.post('/v1/webhooks/slack/events', async (c) => {
+  app.post('/v1/webhooks/slack/events', limitBody('slack'), async (c) => {
     const rawBody = await c.req.text()
     const rejected = await verifyOrReject(c, rawBody)
     if (rejected) return rejected
@@ -955,7 +952,7 @@ export function registerSlackEventsRoutesWith(app: Hono<{ Variables: Variables }
   })
 
   // ── Slash commands ───────────────────────────────────────────────────────
-  app.post('/v1/webhooks/slack/commands', async (c) => {
+  app.post('/v1/webhooks/slack/commands', limitBody('slack'), async (c) => {
     const t0 = Date.now()
     const rawBody = await c.req.text()
     const form = parseSlashCommandForm(rawBody)
@@ -972,8 +969,8 @@ export function registerSlackEventsRoutesWith(app: Hono<{ Variables: Variables }
         return c.json({ ok: false, error: { code: 'RATE_LIMITED', message: 'Rate limited' } }, 429)
       }
       if (err instanceof ReplayAttackError) {
-        await auditRow.resolve('rejected_replay', 409, Date.now() - t0, err.message)
-        return c.json({ ok: false, error: { code: 'DUPLICATE', message: 'Duplicate delivery' } }, 409)
+        await auditRow.resolve('rejected_replay', 200, Date.now() - t0, err.message)
+        return c.body(null, 200)
       }
       throw err
     }

@@ -12,6 +12,7 @@ import type { Command } from 'commander'
 import { apiCall, die, outputIsJson, requireConfig } from '../cli-shared.js'
 import { resolveProjectId } from '../command-helpers.js'
 import { MushiCliError } from '../errors.js'
+import { printLine } from '../print.js'
 
 const POSITIONS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const
 const THEMES = ['auto', 'light', 'dark', 'inherit'] as const
@@ -95,7 +96,7 @@ export function registerWidgetCommands(program: Command): void {
         console.log(JSON.stringify({ enabled: result.data.enabled !== false, canEdit: result.data.canEdit ?? null, widget: view(result.data) }, null, 2))
         return
       }
-      for (const line of renderWidget(result.data)) console.log(line)
+      for (const line of renderWidget(result.data)) printLine(line)
     })
 
   widget
@@ -132,7 +133,7 @@ export function registerWidgetCommands(program: Command): void {
         console.log(JSON.stringify({ enabled: result.data.enabled !== false, widget: view(result.data) }, null, 2))
         return
       }
-      console.log('Saved. Installed SDKs pick this up at their next start.')
-      for (const line of renderWidget(result.data)) console.log(line)
+      printLine('Saved. Installed SDKs pick this up at their next start.')
+      for (const line of renderWidget(result.data)) printLine(line)
     })
 }

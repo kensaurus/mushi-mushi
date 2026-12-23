@@ -381,10 +381,10 @@ jobs:
       # docs/execplans/knip-baseline/. Lower them as findings are paid down;
       # never raise them to get a red run green.
       - name: Check dead code (knip, production)
-        run: pnpm exec knip --production --max-issues 10
+        run: pnpm exec knip --production --max-issues 9
 
       - name: Check dead code (knip, default + config hints)
-        run: pnpm exec knip --max-issues 10 --treat-config-hints-as-errors
+        run: pnpm exec knip --max-issues 9 --treat-config-hints-as-errors
 
       - name: Check debug residue and suppression ratchet
         # console.(log|debug|warn), @ts-ignore/@ts-expect-error, eslint-disable
@@ -423,6 +423,12 @@ jobs:
         # command, or an explicit reason in scripts/surface-parity.json.
         # `node scripts/check-surface-parity.mjs --suggest` prints entries.
         run: pnpm check:surface-parity
+
+      - name: Check tool routes
+        # Every api path the CLI, the MCP servers and the plugins call must
+        # exist and accept the key they send. Their tests mock fetch, which
+        # answers any path, so commands shipped that could only ever 404.
+        run: pnpm check:tool-routes
 
       - name: Check MCP registry manifest
         # packages/mcp/server.json must match packages/mcp/package.json's version

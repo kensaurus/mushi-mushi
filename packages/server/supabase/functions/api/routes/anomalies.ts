@@ -13,7 +13,7 @@ import { Hono, type Context } from 'npm:hono@4'
 import { requireAuth } from '../middleware/auth.ts'
 import { checkProjectAccessIfNamed } from '../middleware/project.ts'
 import { getServiceClient } from '../../_shared/db.ts'
-import {
+import { dbError,
   assertTargetProjectAccess,
   callerCanAccessProject,
   ownedProjectIds,
@@ -209,7 +209,7 @@ export function registerAnomaliesRoutes(parent: Hono<{ Variables: Variables }>) 
     if (status) q = q.eq('status', status)
 
     const { data, error, count } = await q
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     return c.json({ ok: true, data, total: count, page, limit })
   })
 
@@ -276,7 +276,7 @@ export function registerAnomaliesRoutes(parent: Hono<{ Variables: Variables }>) 
       .update(update)
       .eq('id', id)
       .eq('project_id', projectId)
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     return c.json({ ok: true })
   })
 
@@ -298,7 +298,7 @@ export function registerAnomaliesRoutes(parent: Hono<{ Variables: Variables }>) 
       .limit(500)
     if (metricName) q = q.eq('metric_name', metricName)
     const { data, error } = await q
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     return c.json({ ok: true, data })
   })
 
@@ -347,7 +347,7 @@ export function registerAnomaliesRoutes(parent: Hono<{ Variables: Variables }>) 
     }
 
     const { error } = await db().from('metric_series').insert(points)
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     return c.json({ ok: true, inserted: points.length }, 201)
   })
 

@@ -72,6 +72,12 @@ describe('buildConnectionGrid', () => {
     expect(brokenConnections(tiles).map((t) => t.id)).toEqual(['jira'])
   })
 
+  it('a paused Linear says so instead of reading its last check', () => {
+    const grid = (is_active: boolean) => buildConnectionGrid(input({ linearConnected: true, history: [probe('linear')], routing: [{ integration_type: 'linear', is_active }] })).find((t) => t.id === 'linear')!
+    expect(grid(false).view).toMatchObject({ state: 'attention', label: 'Paused' })
+    expect(grid(true).view.state).toBe('working')
+  })
+
   // Mushi's own Langfuse (set in its environment) counted as one of the user's
   // connections: a new app read "2 connected" with nothing connected
   // (integrator's new-user walk, 2026-10-28).

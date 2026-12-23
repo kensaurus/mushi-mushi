@@ -286,13 +286,67 @@ const VOICE_SESSION_EXAMPLE = {
   updated_at: AT,
 }
 
+/** Who the reporter is, on every /v1/reporter/* and /v1/notifications route (reporter-auth.ts). */
+const REPORTER: Schema[] = [P('ReporterTokenHash'), P('ReporterTs'), P('ReporterHmac'), P('UserToken')]
+const REPORTER_BAD = 'MISSING_TOKEN (a reporter header is missing), BAD_TOKEN_HASH or BAD_TIMESTAMP'
+const REPORTER_ERRORS: Record<string, Schema> = {
+  '400': fail(`${REPORTER_BAD}.`),
+  '401': fail('STALE_REQUEST (X-Reporter-Ts is more than 5 minutes off) or INVALID_HMAC. For the key: MISSING_API_KEY, INVALID_API_KEY or KEY_NOT_MIGRATED.'),
+  '403': fail('ORG_KEY_NOT_ALLOWED: an account key can not be used here, only a project key.'),
+  '500': R('ServerError'),
+  '503': R('AuthUnavailable'),
+}
+const SDK_KEY = [{ mushiApiKey: ['report:write'] }]
+const FEEDBACK_SIGNAL = oneOfText('confirms', 'wrong_target', 'agent_fixed_wrong_thing', 'already_fixed', 'noise', 'not_fixed')
+const REPORTER_REPORT_EXAMPLE = {
+  id: REPORT, status: 'fixed', title: 'Save on Settings fails without a message', title_ai_generated: true,
+  summary: 'Save on Settings fails without a message', description: 'The Save button on the settings page does nothing.',
+  user_category: 'bug', page: '/settings', app_version: '1.4.0', screenshot_thumb_url: null, group_bucket: 'none', closed_reason: null,
+  fixed_in_version: '1.4.1', fix_rollout: 'live', fix_url: null, awaiting_reporter: false, followed: false, created_at: AT,
+  last_admin_reply_at: null, last_reporter_reply_at: null, parent_report_id: null, verified_at: null, reopened_at: null,
+  regression_count: 0, last_event_at: LATER, last_event_preview: 'A fix is now in the app — does it work for you?', unread_count: 1,
+}
+const REPORTER_COMMENT_EXAMPLE = { id: 42, author_kind: 'reporter', author_name: 'Reporter', body: 'It works again, thank you.', visible_to_reporter: true, feedback_signal: 'confirms', created_at: LATER }
+const REPORTER_PREFS_EXAMPLE = {
+  email: 'ad***@example.com', email_verified: false, email_pending: true, unsubscribed: false, channels: { in_app: true, email: true, push: false },
+  push_subscriptions: 0, available: { email: true, push: false }, unavailable_reason: { email: null, push: 'project_disabled' },
+}
+
+/** The routes about one signed-in person of the app (rewards.ts). */
+const PERSON_ID: Schema = { name: 'userId', in: 'query', required: true, description: 'Your own id for the person, as you pass it to identify().', schema: STR }
+/** The person's own proof: one of the two headers. */
+const PERSON_PROOF: Schema[] = [P('UserToken'), P('HostJwt')]
+const ORG_KEY = 'ORG_KEY_NOT_ALLOWED: an account key can not be used here, only a project key.'
+const KEY_ONLY: Record<string, Schema> = { '401': R('Unauthorized'), '403': fail(ORG_KEY), '500': R('ServerError'), '503': R('AuthUnavailable') }
+const PERSON_READ: Record<string, Schema> = {
+  '400': fail('MISSING_USER_ID.'),
+  ...KEY_ONLY,
+  '403': fail(`IDENTITY_SUBJECT_MISMATCH: X-Mushi-User-Token was sent and does not belong to this person. ${ORG_KEY}`),
+  '422': fail('NO_ORG: the project belongs to no team.'),
+  '429': fail('RATE_LIMITED: 300 a minute per project, shared by the points, tier, history, consent and contributor board routes. Try again after a minute.'),
+}
+const PROOF_401 = 'HOST_JWT_REQUIRED (the project has a host auth provider: send X-Mushi-Host-Jwt) or IDENTITY_PROOF_REQUIRED (it has none: send X-Mushi-User-Token). For the key: MISSING_API_KEY, INVALID_API_KEY or KEY_NOT_MIGRATED.'
+const PROOF_403 = `HOST_JWT_INVALID, HOST_JWT_SUBJECT_MISMATCH or IDENTITY_SUBJECT_MISMATCH: the proof is not valid, or belongs to someone else. ${ORG_KEY}`
+const PRIVACY_429 = fail('RATE_LIMITED: 30 a minute per project, shared by the consent, export and deletion routes. Try again after a minute.')
+/** The proof of a yes: which text the person answered, and who asked. */
+const CONSENT_PROOF = about(
+  obj({ text_version: { type: 'string', minLength: 1, maxLength: 64 }, how: oneOfText('question', 'app') }),
+  'Needed for a yes: the version of the text this person answered, and whether the SDK’s question or your app asked.',
+)
+const TIER_EXAMPLE = { slug: 'contributor', display_name: 'Contributor', points_threshold: 100, perks: { badge: 'contributor' } }
+/** What a counting route answers when "Count visits" is off for the app. */
+const NOT_COUNTED = about({ type: 'boolean', const: false }, 'There when nothing was stored because the app does not count visits. Do not send it again.')
+
 const TAGS: Array<{ name: string; description: string }> = [
   { name: 'ingest', description: 'Send bug reports, spans and metrics from an app, a server or CI, and read back what the SDK needs.' },
+  { name: 'reporter', description: 'What the person who sent a report sees: their reports, updates, replies and notification choices. What the in-app widget uses.' },
+  { name: 'person', description: 'What a signed-in person of your app can see and decide: points and tier, consent, a copy of their data, and deletion.' },
   { name: 'sync', description: 'Read one project’s reports and lessons with its API key, and reply to a reporter. What the CLI and the MCP server use.' },
   { name: 'reports', description: 'Search reports across every project the caller can reach, and open one in full.' },
   { name: 'fixes', description: 'Ask for a fix, follow it, choose the coding agent and see whether the fix is proven.' },
   { name: 'security', description: 'Security check of the connected Supabase project, the AI and agents scan of the repo, and endpoint probes.' },
   { name: 'inventory', description: 'The app’s map of screens and actions, and what the checks found in it.' },
+  { name: 'tests', description: 'The tests Mushi Mushi writes and runs for the app.' },
   { name: 'integrations', description: 'What Mushi Mushi does with issues from connected tools.' },
   { name: 'releases', description: 'What is live, which fixes each deploy carried, and the app’s videos.' },
   { name: 'costs', description: 'What each app costs to run and how many paying customers cover it.' },
@@ -314,7 +368,6 @@ const VOICE_READ = [{ mushiApiKey: ['mcp:read'] }, { mushiApiKey: ['voice:write'
 const PROJECT_SESSION: Record<string, Schema> = { '400': R('BadRequest'), ...SESSION, '404': R('NotFound') }
 const SLACK_ERRORS: Record<string, Schema> = {
   '401': fail('BAD_SIGNATURE.'),
-  '409': fail('DUPLICATE: Slack sent the same request twice.'),
   '429': fail('RATE_LIMITED.'),
   '500': R('ServerError'),
 }
@@ -337,7 +390,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
     openapi: '3.1.0',
     info: {
       title: 'Mushi Mushi REST API',
-      version: '2.2.0',
+      version: '2.3.0',
       summary:
         'Public REST surface for the Mushi Mushi autofix platform. Pair with the MCP transport at /functions/v1/mcp for richer agent flows.',
       description:
@@ -413,6 +466,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
       parameters: {
         ReportId: { name: 'id', in: 'path', required: true, description: 'The report’s id.', schema: UUID },
         ProjectId: { name: 'id', in: 'path', required: true, description: 'The project’s id.', schema: UUID },
+        ProjectPid: { name: 'pid', in: 'path', required: true, description: 'The project’s id.', schema: UUID },
         InventoryProjectId: { name: 'projectId', in: 'path', required: true, description: 'The project’s id.', schema: UUID },
         DispatchId: { name: 'id', in: 'path', required: true, description: 'dispatchId from the dispatch answer.', schema: UUID },
         SessionId: { name: 'id', in: 'path', required: true, description: 'The voice session’s id.', schema: UUID },
@@ -421,6 +475,11 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
         IdempotencyKey: { name: 'Idempotency-Key', in: 'header', description: 'Any text you make up for this request. Sending it again within 24 hours returns the first answer (with Idempotency-Replayed: true) instead of doing the work twice.', schema: STR },
         LastEventId: { name: 'Last-Event-ID', in: 'header', description: 'The id of the last event you got, to continue from there.', schema: STR },
         ProjectHeader: { name: 'X-Mushi-Project-Id', in: 'header', description: 'Which project. Your first one, when left out.', schema: UUID },
+        ReporterTokenHash: { name: 'X-Reporter-Token-Hash', in: 'header', required: true, description: 'Lowercase hex SHA-256 of the reporter token the report was sent with. Never send the token itself.', schema: { type: 'string', pattern: '^[0-9a-fA-F]{64}$' } },
+        ReporterTs: { name: 'X-Reporter-Ts', in: 'header', required: true, description: 'The time now, in Unix milliseconds. More than 5 minutes off is refused.', schema: INT },
+        ReporterHmac: { name: 'X-Reporter-Hmac', in: 'header', required: true, description: 'Hex HMAC-SHA256 with the project API key as the secret, over `<project id>.<X-Reporter-Ts>.<X-Reporter-Token-Hash>`.', schema: { type: 'string', pattern: '^[0-9a-fA-F]{64}$' } },
+        UserToken: { name: 'X-Mushi-User-Token', in: 'header', description: 'Signed identity token of the signed-in person, when the app uses identifyWithToken(). It also opens the reports they sent from other devices.', schema: STR },
+        HostJwt: { name: 'X-Mushi-Host-Jwt', in: 'header', description: 'Your own sign-in token of this person, when the project has a host auth provider.', schema: STR },
         SlackSignature: { name: 'X-Slack-Signature', in: 'header', required: true, schema: STR },
         SlackTimestamp: { name: 'X-Slack-Request-Timestamp', in: 'header', required: true, schema: STR },
       },
@@ -588,6 +647,59 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           oneOfText('new', 'pending', 'submitted', 'queued', 'classified', 'grouped', 'fixing', 'fixed', 'dismissed', 'triaged', 'in_progress', 'resolved', 'verified', 'reopened'),
           'Where the report is. new, pending, submitted and queued: not diagnosed yet. classified, grouped and triaged: diagnosed. fixing and in_progress: being fixed. fixed, resolved, verified and dismissed: closed.',
         ),
+        ReporterReport: obj({
+          id: UUID,
+          status: S('ReportStatus'),
+          title: STR,
+          title_ai_generated: about(BOOL, 'The title is AI-written. Say so where you show it.'),
+          summary: { ...orNull(STR), deprecated: true, description: 'Use `title`.' },
+          description: about(orNull(STR), 'The reporter’s own words.'),
+          user_category: about(orNull(STR), 'What the reporter picked.'),
+          page: about(orNull(STR), 'Path of the page it was sent from, without the query.'),
+          app_version: orNull(STR),
+          screenshot_thumb_url: about(orNull(URI), 'Signed link to the screenshot. It stops working after 10 minutes.'),
+          group_bucket: about(oneOfText('none', 'few', 'many'), 'How many people reported the same: few is 2 to 9, many is 10 or more.'),
+          closed_reason: about(orNull(STR), 'Why it was closed without a fix, for example duplicate, not_reproducible or wont_fix.'),
+          fixed_in_version: orNull(STR),
+          fix_rollout: about(orNull(oneOfText('live', 'checking', 'unproven')), 'Where the merged fix is. checking: not seen in the app yet. unproven: still not seen after 7 days. null: no merged fix.'),
+          fix_url: about(orNull(URI), 'The pull request that fixed it. null unless the project turned this link on.'),
+          awaiting_reporter: about(BOOL, 'The team asked a question and waits for an answer.'),
+          followed: about(BOOL, 'It was joined to another report; status and version come from that one.'),
+          created_at: TIME,
+          last_admin_reply_at: orNull(TIME),
+          last_reporter_reply_at: orNull(TIME),
+          parent_report_id: about(orNull(UUID), 'The report this one reopened.'),
+          verified_at: orNull(TIME),
+          reopened_at: orNull(TIME),
+          regression_count: about(INT, 'How often it came back.'),
+          last_event_at: TIME,
+          last_event_preview: about(orNull(STR), 'One line about the newest update, in English.'),
+          unread_count: INT,
+        }),
+        ReporterComment: obj({
+          id: INT,
+          author_kind: oneOfText('admin', 'reporter'),
+          author_name: orNull(STR),
+          body: STR,
+          visible_to_reporter: BOOL,
+          feedback_signal: orNull(FEEDBACK_SIGNAL),
+          created_at: TIME,
+        }),
+        ReporterFeedback: obj(
+          { ok: BOOL, code: about(STR, 'VERIFIED: the fix is confirmed. REOPENED: child_report_id is the new report. ALREADY_APPLIED: nothing changed. SIGNAL_RECORDED: noted, status unchanged.') },
+          { report_id: UUID, child_report_id: UUID, status: S('ReportStatus') },
+        ),
+        ReporterPrefs: obj({
+          email: about(orNull(STR), 'Masked. The full address is never sent back.'),
+          email_verified: BOOL,
+          email_pending: about(BOOL, 'The link in the confirmation email was not opened yet.'),
+          unsubscribed: BOOL,
+          channels: obj({ in_app: BOOL, email: BOOL, push: BOOL }),
+          push_subscriptions: about(INT, 'Browsers that get push for this reporter.'),
+          available: about(obj({ email: BOOL, push: BOOL }), 'What this app offers.'),
+          unavailable_reason: obj({ email: orNull(oneOfText('not_configured', 'project_disabled')), push: orNull(oneOfText('not_configured', 'project_disabled')) }),
+        }),
+        RewardTier: obj({ slug: STR, display_name: STR, points_threshold: INT, perks: about(OPEN, 'Whatever the team wrote for this tier.') }),
         SyncReport: obj(
           {
             id: UUID,
@@ -778,7 +890,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             remediation: about(orNull(STR), 'What to do about it.'),
             fixPrUrl: orNull(STR),
           },
-          { target: about({}, 'What it is about, as { kind, name }, or null.'), evidence: about({}, 'What the live test saw, or null.') },
+          { target: about(orNull(obj({ kind: STR, name: STR })), 'What it is about, for example a table and its name.'), evidence: about({}, 'What the live test saw, or null.') },
           { additionalProperties: true },
         ),
         AiScanFinding: obj(
@@ -860,7 +972,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
         IngestError: {
           type: 'object',
           description:
-            'Ingest-specific 400/413 envelope. Codes: INGEST_ERROR (the full report schema rejected the body; message names the field, e.g. "environment.timezone: Required"), PROJECT_MISMATCH (body projectId is not the key’s project), INVALID_JSON, INVALID_PAYLOAD, SPAN_TOO_LARGE.',
+            'Ingest-specific 400/413 envelope. Codes: INGEST_ERROR (the full report schema rejected the body; message names the field, e.g. "environment.timezone: Required"), PROJECT_MISMATCH (body projectId is not the key’s project), INVALID_JSON, INVALID_PAYLOAD, SPAN_TOO_LARGE, PAYLOAD_TOO_LARGE.',
           required: ['ok', 'error'],
           properties: {
             ok: { type: 'boolean', const: false },
@@ -1030,6 +1142,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             },
             ...KEYED,
             '402': R('QuotaExceeded'),
+            '413': { description: 'PAYLOAD_TOO_LARGE: the body is over 8 MB.', content: json(S('IngestError')) },
             '429': R('RateLimited'),
           },
         },
@@ -1052,6 +1165,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             '400': { description: 'INVALID_JSON, or VALIDATION_ERROR: a non-empty reports array is required.', content: json(S('IngestError')) },
             ...KEYED,
             '402': R('QuotaExceeded'),
+            '413': { description: 'PAYLOAD_TOO_LARGE: the body is over 32 MB.', content: json(S('IngestError')) },
             '429': R('RateLimited'),
           },
         },
@@ -1059,7 +1173,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
       '/v1/reports/{id}/status': {
         get: {
           summary: 'Status of one report this project filed',
-          description: 'Poll this after filing a report. severity and summary stay null until the report is diagnosed, usually within a minute.',
+          description: 'Poll this after filing a report. An SDK key gets the status only. A private key with mcp:read also gets category, severity and summary; severity and summary stay null until the report is diagnosed, usually within a minute.',
           operationId: 'getReportStatus',
           tags: ['ingest'],
           security: [{ mushiApiKey: ['report:write'] }],
@@ -1067,7 +1181,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           responses: {
             '200': ok(
               'Status and, once diagnosed, the summary',
-              obj({ status: S('ReportStatus'), category: orNull(STR), severity: orNull(STR), summary: orNull(STR) }),
+              obj({ status: S('ReportStatus') }, { category: orNull(STR), severity: orNull(STR), summary: orNull(STR) }),
               { status: 'classified', category: 'bug', severity: 'high', summary: 'Save on Settings fails without a message' },
             ),
             ...KEYED,
@@ -1078,7 +1192,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
       '/v1/reports/by-trace': {
         get: {
           summary: 'Reports that share a W3C or Sentry trace id (Sentry → Mushi Mushi deep links)',
-          description: 'Send traceId or sentryTraceId (or both). Newest first, at most 25. No match is an empty list, not a 404.',
+          description: 'Send traceId or sentryTraceId (or both). Newest first, at most 25. No match is an empty list, not a 404. category, severity and summary come only with a private key that has mcp:read.',
           operationId: 'getReportsByTrace',
           tags: ['ingest'],
           security: [{ mushiApiKey: ['report:write'] }],
@@ -1090,12 +1204,988 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             '200': ok(
               'Matching reports',
               obj({
-                reports: list(obj({ id: UUID, status: STR, category: orNull(STR), severity: orNull(STR), summary: orNull(STR), created_at: TIME }), { maxItems: 25 }),
+                reports: list(obj({ id: UUID, status: STR, created_at: TIME }, { category: orNull(STR), severity: orNull(STR), summary: orNull(STR) }), { maxItems: 25 }),
               }),
               { reports: [{ id: REPORT, status: 'classified', category: 'bug', severity: 'high', summary: 'Save on Settings fails without a message', created_at: AT }] },
             ),
             '400': fail('MISSING_TRACE (neither id given) or INVALID_TRACE (not 32 hex characters).'),
             ...KEYED,
+          },
+        },
+      },
+      // ── What the reporter sees (SDK key + the reporter's own proof) ──
+      '/v1/reporter/reports': {
+        get: {
+          summary: 'The reporter’s own reports',
+          description: 'Unread first, then the latest activity; at most the 25 newest reports. Reports closed as spam are left out.',
+          operationId: 'listReporterReports',
+          tags: ['reporter'],
+          security: SDK_KEY,
+          parameters: [...REPORTER, { name: 'status', in: 'query', description: 'open leaves out fixed, resolved, verified and dismissed reports.', schema: oneOfText('open') }],
+          responses: { '200': ok('The reports', obj({ reports: list(S('ReporterReport'), { maxItems: 25 }) }), { reports: [REPORTER_REPORT_EXAMPLE] }), ...REPORTER_ERRORS },
+        },
+      },
+      '/v1/reporter/reports/{id}': {
+        get: {
+          summary: 'One of the reporter’s reports, with what happened to it',
+          description: 'The timeline goes from oldest to newest and holds the updates and the messages the reporter may see.',
+          operationId: 'getReporterReport',
+          tags: ['reporter'],
+          security: SDK_KEY,
+          parameters: [P('ReportId'), ...REPORTER],
+          responses: {
+            '200': ok(
+              'The report',
+              obj({
+                report: S('ReporterReport'),
+                timeline: list(
+                  obj(
+                    {
+                      kind: oneOfText('received', 'reviewing', 'duplicate_linked', 'info_requested', 'comment', 'reporter_comment', 'fix_started', 'merged', 'fixed', 'released', 'verified', 'reopened', 'closed'),
+                      at: TIME,
+                      text: about(STR, 'Ready to show, in English.'),
+                    },
+                    {
+                      body: about(STR, 'The message itself, for comment, reporter_comment and info_requested.'),
+                      version: STR,
+                      closed_reason: STR,
+                      fix_reason: about(STR, 'For fixed: live or unproven.'),
+                      comment_id: INT,
+                      custom: about({ type: 'boolean', const: true }, 'The team wrote `text`. Show it as it is, do not translate it.'),
+                    },
+                  ),
+                ),
+                can_verify: about(BOOL, 'The reporter may say now whether the fix works.'),
+              }),
+              { report: REPORTER_REPORT_EXAMPLE, timeline: [{ kind: 'received', at: AT, text: 'You reported this' }, { kind: 'fixed', at: LATER, text: 'A fix is now in the app — does it work for you?', version: '1.4.1', fix_reason: 'live' }], can_verify: true },
+            ),
+            ...REPORTER_ERRORS,
+            '404': R('NotFound'),
+          },
+        },
+      },
+      '/v1/reporter/reports/{id}/comments': {
+        get: {
+          summary: 'Messages on one of the reporter’s reports',
+          description: 'Oldest first: what the team wrote to the reporter, and the reporter’s own replies. Notes inside the team are left out.',
+          operationId: 'listReporterComments',
+          tags: ['reporter'],
+          security: SDK_KEY,
+          parameters: [P('ReportId'), ...REPORTER],
+          responses: { '200': ok('The messages', obj({ comments: list(S('ReporterComment')) }), { comments: [REPORTER_COMMENT_EXAMPLE] }), ...REPORTER_ERRORS, '404': R('NotFound') },
+        },
+      },
+      '/v1/reporter/reports/{id}/reply': {
+        post: {
+          summary: 'Reply as the reporter, or say whether the fix works',
+          description:
+            'Send `body`, `feedback_signal` or both. confirms closes a fixed report as confirmed. not_fixed, wrong_target and agent_fixed_wrong_thing reopen it as a new report. The other signals are only noted. The reply is stored even when the signal could not be applied: `feedback` is null then. 10 replies an hour per reporter.',
+          operationId: 'sendReporterReply',
+          tags: ['reporter'],
+          security: SDK_KEY,
+          parameters: [P('ReportId'), ...REPORTER],
+          requestBody: body(obj({}, { body: { type: 'string', maxLength: 2000 }, feedback_signal: FEEDBACK_SIGNAL }), { body: 'It works again, thank you.', feedback_signal: 'confirms' }),
+          responses: {
+            '201': ok(
+              'Stored',
+              obj({ comment: S('ReporterComment'), feedback: { oneOf: [S('ReporterFeedback'), { type: 'null' }] } }),
+              { comment: REPORTER_COMMENT_EXAMPLE, feedback: { ok: true, code: 'VERIFIED', report_id: REPORT, status: 'verified' } },
+            ),
+            ...REPORTER_ERRORS,
+            '400': fail(`EMPTY_REPLY, REPLY_TOO_LONG or INVALID_FEEDBACK_SIGNAL. Also ${REPORTER_BAD}.`),
+            '404': R('NotFound'),
+            '429': R('RateLimited'),
+          },
+        },
+      },
+      '/v1/reporter/reports/{id}/reopen': {
+        post: {
+          summary: 'Say that a closed report is not fixed',
+          description: 'Makes a new report linked to this one; `outcome.child_report_id` is its id. Safe to repeat: while that one is open, the same id comes back with code ALREADY_APPLIED.',
+          operationId: 'reopenReporterReport',
+          tags: ['reporter'],
+          security: SDK_KEY,
+          parameters: [P('ReportId'), ...REPORTER],
+          requestBody: body(obj({}, { note: about(STR, 'What is still wrong. Cut after 2000 characters.') }), { note: 'Save still does nothing on my phone.' }, false),
+          responses: {
+            '201': ok('Reopened', obj({ outcome: S('ReporterFeedback') }), { outcome: { ok: true, code: 'REOPENED', report_id: REPORT, child_report_id: OTHER, status: 'reopened' } }),
+            ...REPORTER_ERRORS,
+            '404': R('NotFound'),
+            '409': fail('NOT_REOPENABLE: only a fixed, resolved or verified report can be reopened.'),
+          },
+        },
+      },
+      '/v1/reporter/reports/{id}/read': {
+        post: {
+          summary: 'Mark one report’s updates as read',
+          description: 'Safe to repeat. `unread_total` counts what is left on all the reporter’s reports; null when it could not be counted.',
+          operationId: 'markReporterReportRead',
+          tags: ['reporter'],
+          security: SDK_KEY,
+          parameters: [P('ReportId'), ...REPORTER],
+          responses: { '200': ok('Marked', obj({ marked_read: INT, unread_total: orNull(INT) }), { marked_read: 1, unread_total: 0 }), ...REPORTER_ERRORS, '404': R('NotFound') },
+        },
+      },
+      '/v1/reporter/notifications/read-all': {
+        post: {
+          summary: 'Mark all of the reporter’s updates as read',
+          description: 'Safe to repeat.',
+          operationId: 'markAllReporterNotificationsRead',
+          tags: ['reporter'],
+          security: SDK_KEY,
+          parameters: REPORTER,
+          responses: { '200': ok('Marked', obj({ marked_read: INT, unread_total: { type: 'integer', const: 0 } }), { marked_read: 2, unread_total: 0 }), ...REPORTER_ERRORS },
+        },
+      },
+      '/v1/reporter/updates': {
+        get: {
+          summary: 'How many updates are unread, and the newest three',
+          description: 'For a badge or a short notice. `since` narrows `latest` only, never `unread_total`. A `since` that is not a date is ignored.',
+          operationId: 'getReporterUpdates',
+          tags: ['reporter'],
+          security: SDK_KEY,
+          parameters: [...REPORTER, { name: 'since', in: 'query', description: 'Only updates after this time; use `server_time` of your last call.', schema: TIME }],
+          responses: {
+            '200': ok(
+              'Unread updates',
+              obj({
+                unread_total: about(INT, 'Stops counting at 500.'),
+                latest: list(
+                  obj({
+                    report_id: orNull(UUID),
+                    kind: oneOfText('reviewing', 'duplicate_linked', 'info_requested', 'comment', 'fix_started', 'merged', 'fixed', 'released', 'verified', 'reopened', 'closed'),
+                    preview: about(STR, 'One line, in English.'),
+                    at: TIME,
+                  }),
+                  { maxItems: 3 },
+                ),
+                server_time: TIME,
+              }),
+              { unread_total: 1, latest: [{ report_id: REPORT, kind: 'fixed', preview: 'A fix is now in the app — does it work for you?', at: LATER }], server_time: LATER },
+            ),
+            ...REPORTER_ERRORS,
+          },
+        },
+      },
+      '/v1/notifications': {
+        get: {
+          summary: 'The reporter’s updates as a list',
+          description: 'Newest first. Unread only, unless includeRead=1. A `since` that is not a date is ignored.',
+          operationId: 'listReporterNotifications',
+          tags: ['reporter'],
+          security: SDK_KEY,
+          parameters: [
+            ...REPORTER,
+            { name: 'since', in: 'query', description: 'Only updates after this time.', schema: TIME },
+            { name: 'includeRead', in: 'query', schema: oneOfText('1') },
+            { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } },
+          ],
+          responses: {
+            '200': ok(
+              'The updates',
+              obj({
+                notifications: list(
+                  obj({
+                    id: UUID,
+                    report_id: orNull(UUID),
+                    notification_type: about(STR, 'For example reviewing, fix_started, fixed, released, comment_reply, info_requested, closed or points_awarded. New ones can appear.'),
+                    payload: obj(
+                      { reportId: orNull(UUID), message: about(STR, 'Ready to show.') },
+                      { version: STR, closedReason: STR, fixReason: oneOfText('live', 'unproven'), points: NUM, commentId: { type: ['integer', 'string'] }, custom: about({ type: 'boolean', const: true }, 'The team wrote `message`. Show it as it is.') },
+                    ),
+                    read_at: orNull(TIME),
+                    created_at: TIME,
+                  }),
+                ),
+                server_time: TIME,
+              }),
+              {
+                notifications: [{ id: OTHER, report_id: REPORT, notification_type: 'fixed', payload: { reportId: REPORT, message: 'A fix is now in the app — does it work for you?', version: '1.4.1', fixReason: 'live' }, read_at: null, created_at: LATER }],
+                server_time: LATER,
+              },
+            ),
+            ...REPORTER_ERRORS,
+          },
+        },
+      },
+      '/v1/notifications/{id}/read': {
+        post: {
+          summary: 'Mark one update as read',
+          description: 'Safe to repeat. Answers ok as well when the id is unknown, already read or someone else’s; nothing changes then.',
+          operationId: 'markReporterNotificationRead',
+          tags: ['reporter'],
+          security: SDK_KEY,
+          parameters: [{ name: 'id', in: 'path', required: true, description: 'The update’s id.', schema: UUID }, ...REPORTER],
+          responses: { '200': answer('Done', obj({ ok: { type: 'boolean', const: true } }), { ok: true }), ...REPORTER_ERRORS },
+        },
+      },
+      '/v1/reporter/notification-prefs': {
+        get: {
+          summary: 'How the reporter wants to hear about updates',
+          description: 'Also says which channels this app offers, and why one is missing.',
+          operationId: 'getReporterNotificationPrefs',
+          tags: ['reporter'],
+          security: SDK_KEY,
+          parameters: REPORTER,
+          responses: { '200': ok('The choices', S('ReporterPrefs'), REPORTER_PREFS_EXAMPLE), ...REPORTER_ERRORS },
+        },
+        put: {
+          summary: 'Change how the reporter hears about updates',
+          description:
+            'What you leave out stays as it is. A new address gets one confirmation email, and nothing else is sent to it until its link is opened. `email: null` forgets the address.',
+          operationId: 'updateReporterNotificationPrefs',
+          tags: ['reporter'],
+          security: SDK_KEY,
+          parameters: REPORTER,
+          requestBody: body(obj({}, { email: about(orNull({ type: 'string', format: 'email' }), 'A new address, or null to forget it.'), channels: obj({}, { email: BOOL, push: BOOL }) }), { email: 'ada@example.com' }),
+          responses: {
+            '200': ok(
+              'Saved',
+              { allOf: [S('ReporterPrefs'), obj({ verification_sent: about(BOOL, 'A confirmation email is on its way.') })] },
+              { ...REPORTER_PREFS_EXAMPLE, verification_sent: true },
+            ),
+            ...REPORTER_ERRORS,
+            '400': fail(`BAD_REQUEST (the body is not JSON). Also ${REPORTER_BAD}.`),
+            '409': fail('EMAIL_NOT_AVAILABLE or PUSH_NOT_AVAILABLE; error.reason is not_configured or project_disabled.'),
+            '422': fail('VALIDATION_ERROR: not an email address, not a boolean, or email turned on without an address.'),
+            '429': fail('RATE_LIMITED: one confirmation email a minute per reporter and 60 an hour per project.'),
+            '502': fail('EMAIL_SEND_FAILED: the choices are saved, the confirmation email was not sent.'),
+            '503': fail('RATE_LIMITED or AUTH_UNAVAILABLE: a check could not run. Nothing was done; try again.'),
+          },
+        },
+      },
+      '/v1/reporter/push-subscriptions': {
+        post: {
+          summary: 'Send updates to this browser as push notifications',
+          description: 'Pass on what PushManager.subscribe() gave you. It also turns push on for the reporter. The endpoint must belong to the push service of Chrome, Firefox, Safari or Edge. 20 an hour per reporter.',
+          operationId: 'addReporterPushSubscription',
+          tags: ['reporter'],
+          security: SDK_KEY,
+          parameters: REPORTER,
+          requestBody: body(
+            obj({
+              endpoint: { type: 'string', format: 'uri', maxLength: 1024 },
+              keys: obj({ p256dh: { type: 'string', maxLength: 256, pattern: '^[A-Za-z0-9_-]+={0,2}$' }, auth: { type: 'string', maxLength: 64, pattern: '^[A-Za-z0-9_-]+={0,2}$' } }),
+            }),
+            { endpoint: 'https://fcm.googleapis.com/fcm/send/example', keys: { p256dh: 'ZXhhbXBsZS1wdWJsaWMta2V5', auth: 'ZXhhbXBsZS1hdXRo' } },
+          ),
+          responses: {
+            '200': ok('Subscribed', obj({ subscribed: { type: 'boolean', const: true } }), { subscribed: true }),
+            ...REPORTER_ERRORS,
+            '400': fail(`BAD_REQUEST (the body is not JSON). Also ${REPORTER_BAD}.`),
+            '409': fail('PUSH_NOT_AVAILABLE; error.reason is not_configured or project_disabled.'),
+            '422': fail('VALIDATION_ERROR: a field is missing or malformed, or the endpoint is not a known push service.'),
+            '429': fail('RATE_LIMITED: 20 an hour per reporter.'),
+            '503': fail('RATE_LIMITED or AUTH_UNAVAILABLE: a check could not run. Nothing was done; try again.'),
+          },
+        },
+        delete: {
+          summary: 'Stop push notifications to one browser',
+          description: 'Safe to repeat: `removed` is 0 when the endpoint was not stored. Push turns off when it was the reporter’s last browser.',
+          operationId: 'removeReporterPushSubscription',
+          tags: ['reporter'],
+          security: SDK_KEY,
+          parameters: REPORTER,
+          requestBody: body(obj({ endpoint: URI }), { endpoint: 'https://fcm.googleapis.com/fcm/send/example' }),
+          responses: {
+            '200': ok('Removed', obj({ removed: INT }), { removed: 1 }),
+            ...REPORTER_ERRORS,
+            '400': fail(`BAD_REQUEST (the body is not JSON). Also ${REPORTER_BAD}.`),
+            '422': fail('VALIDATION_ERROR: endpoint is required.'),
+          },
+        },
+      },
+      '/v1/reporter/feature-board': {
+        get: {
+          summary: 'Feature requests people can vote on',
+          description: 'Most votes first, at most 50; empty until the owner publishes the app. Names and addresses of the people who asked are never included.',
+          operationId: 'getReporterFeatureBoard',
+          tags: ['reporter'],
+          security: SDK_KEY,
+          parameters: REPORTER,
+          responses: {
+            '200': ok(
+              'The board',
+              obj({
+                tickets: list(
+                  obj({
+                    id: UUID,
+                    subject: STR,
+                    body: STR,
+                    status: oneOfText('open', 'in_progress', 'resolved', 'closed', 'cancelled'),
+                    status_label: about(STR, '`status`, or shipped once it is in the app.'),
+                    vote_count: INT,
+                    comment_count: INT,
+                    created_at: TIME,
+                    shipped_at: orNull(TIME),
+                    shipped_note: orNull(STR),
+                    my_vote: BOOL,
+                  }),
+                  { maxItems: 50 },
+                ),
+              }),
+              { tickets: [{ id: OTHER, subject: 'Dark mode', body: 'A dark theme for the evening, please.', status: 'open', status_label: 'open', vote_count: 3, comment_count: 0, created_at: AT, shipped_at: null, shipped_note: null, my_vote: false }] },
+            ),
+            ...REPORTER_ERRORS,
+          },
+        },
+      },
+      '/v1/reporter/feature-board/{id}/vote': {
+        post: {
+          summary: 'Vote for a feature request, or take the vote back',
+          description: 'A switch: the second call removes the vote. Read `voted` for the state after the call.',
+          operationId: 'toggleReporterFeatureVote',
+          tags: ['reporter'],
+          security: SDK_KEY,
+          parameters: [{ name: 'id', in: 'path', required: true, description: 'The feature request’s id.', schema: UUID }, ...REPORTER],
+          responses: {
+            '200': ok('The vote now', obj({ voted: BOOL, action: oneOfText('added', 'removed', 'already_voted') }), { voted: true, action: 'added' }),
+            ...REPORTER_ERRORS,
+            '400': fail(`INVALID_CATEGORY (not a feature request). Also ${REPORTER_BAD}.`),
+            '404': R('NotFound'),
+          },
+        },
+      },
+      // ── One signed-in person of the app (rewards.ts) ──
+      '/v1/sdk/activity': {
+        post: {
+          summary: 'Send what a person did in the app, for points',
+          description:
+            'Points come from the project’s own rules, and only for people who said yes to rewards. An action without a rule earns nothing. A 200 means nothing was counted, and `reason` says why; do not send those events again. Limits: 10 a minute per person, 120 per address and 1,200 per project.',
+          operationId: 'sendActivity',
+          tags: ['person'],
+          security: SDK_KEY,
+          parameters: PERSON_PROOF,
+          requestBody: body(
+            obj(
+              {
+                user_id: { type: 'string', minLength: 1, maxLength: 512, description: 'Your own id for the person.' },
+                events: list(
+                  obj(
+                    { action: { type: 'string', minLength: 1, maxLength: 64, description: 'Your own name for it. What Mushi Mushi awards itself, for example anything that starts with report_, is refused.' } },
+                    { metadata: OPEN },
+                  ),
+                  { minItems: 1, maxItems: 100 },
+                ),
+              },
+              {
+                user_traits: obj({}, { email: { type: 'string', format: 'email' }, name: { type: 'string', maxLength: 120 }, provider: { type: 'string', maxLength: 32 } }),
+                opted_in: about(BOOL, 'The person’s answer to rewards. Changing the answer of someone already known needs their proof. A no always stops this batch.'),
+                consent: CONSENT_PROOF,
+                reporter_token_hash: about(STR, 'The reporter token the SDK keeps on this device. Only a digest of it is stored.'),
+                host_jwt: about(STR, 'The same as the X-Mushi-Host-Jwt header.'),
+              },
+            ),
+            { user_id: 'user-42', opted_in: true, consent: { text_version: '2026-12-23', how: 'question' }, events: [{ action: 'lesson_complete', metadata: { lesson: 'intro' } }] },
+          ),
+          responses: {
+            '200': ok(
+              'Nothing was counted',
+              obj({ accepted: { type: 'integer', const: 0 }, total: INT, reason: oneOfText('rewards_disabled', 'not_opted_in', 'declined', 'consent_text_missing', 'consent_needs_identity', 'identity_required') }),
+              { accepted: 0, total: 1, reason: 'not_opted_in' },
+            ),
+            '201': ok('Read', obj({ accepted: about(INT, 'Events that were read. A rule or a daily limit may still give no points for one.'), total: INT }), { accepted: 1, total: 1 }),
+            '400': fail('INVALID_JSON.'),
+            ...KEY_ONLY,
+            '403': fail(`SERVER_ONLY_ACTION: an action only Mushi Mushi awards; the whole batch is refused. ${PROOF_403}`),
+            '422': fail('INVALID_ACTIVITY_BATCH (error.issues names each field) or PROJECT_NO_ORG.'),
+            '429': R('RateLimited'),
+            '500': fail('END_USER_RESOLVE_FAILED or another server-side code.'),
+            '503': fail('RATE_LIMIT_UNAVAILABLE, END_USER_RESOLVE_FAILED, CONSENT_WRITE_FAILED or AUTH_UNAVAILABLE. Nothing was counted; try again.'),
+          },
+        },
+      },
+      '/v1/sdk/me/consent': {
+        get: {
+          summary: 'What a person answered about rewards',
+          description: 'Needs the person’s own proof in one of the two headers. Someone never asked, or not known, is `unasked`.',
+          operationId: 'getRewardsConsent',
+          tags: ['person'],
+          security: SDK_KEY,
+          parameters: [PERSON_ID, ...PERSON_PROOF],
+          responses: {
+            '200': ok('The answer', obj({ answer: oneOfText('yes', 'no', 'unasked'), text_version: { type: ['string', 'null'] } }), { answer: 'yes', text_version: '2026-12-23' }),
+            ...PERSON_READ,
+            '401': fail(PROOF_401),
+            '403': fail(PROOF_403),
+            '503': fail('CONSENT_UNAVAILABLE or AUTH_UNAVAILABLE. Try again.'),
+          },
+        },
+        post: {
+          summary: 'Save a person’s yes or no to rewards',
+          description: 'Needs the person’s own proof in one of the two headers. Safe to repeat.',
+          operationId: 'setRewardsConsent',
+          tags: ['person'],
+          security: SDK_KEY,
+          parameters: PERSON_PROOF,
+          requestBody: body(obj({ user_id: { type: 'string', minLength: 1, maxLength: 512 }, opted_in: BOOL }, { consent: CONSENT_PROOF }), { user_id: 'user-42', opted_in: true, consent: { text_version: '2026-12-23', how: 'question' } }),
+          responses: {
+            '200': ok('Saved', obj({ opted_in: BOOL }), { opted_in: true }),
+            '400': fail('INVALID_JSON.'),
+            ...KEY_ONLY,
+            '401': fail(PROOF_401),
+            '403': fail(PROOF_403),
+            '422': fail('INVALID_BODY, CONSENT_TEXT_REQUIRED (a yes without `consent`) or NO_ORG (the project belongs to no team).'),
+            '429': PRIVACY_429,
+            '500': fail('END_USER_RESOLVE_FAILED or another server-side code.'),
+            '503': fail('CONSENT_WRITE_FAILED or AUTH_UNAVAILABLE. Nothing was saved; try again.'),
+          },
+        },
+      },
+      '/v1/sdk/me/points': {
+        get: {
+          summary: 'A person’s points and tier',
+          description: 'All zero for someone this app has not seen.',
+          operationId: 'getMyPoints',
+          tags: ['person'],
+          security: SDK_KEY,
+          parameters: [PERSON_ID, P('UserToken')],
+          responses: {
+            '200': ok(
+              'The points',
+              obj({
+                total_points: INT,
+                points_30d: about(INT, 'Earned in the last 30 days.'),
+                points_lifetime: INT,
+                tier: { oneOf: [S('RewardTier'), { type: 'null' }], description: 'null below the first tier.' },
+                next_tier: { oneOf: [S('RewardTier'), { type: 'null' }], description: 'null at the highest tier.' },
+                report_submit_pts: about(INT, 'What the next bug report earns.'),
+              }),
+              { total_points: 120, points_30d: 60, points_lifetime: 120, tier: TIER_EXAMPLE, next_tier: { ...TIER_EXAMPLE, slug: 'champion', display_name: 'Champion', points_threshold: 500 }, report_submit_pts: 10 },
+            ),
+            ...PERSON_READ,
+          },
+        },
+      },
+      '/v1/sdk/me/tier': {
+        get: {
+          summary: 'A person’s tier',
+          description: '`data` is null for someone without a tier.',
+          operationId: 'getMyTier',
+          tags: ['person'],
+          security: SDK_KEY,
+          parameters: [PERSON_ID, P('UserToken')],
+          responses: {
+            '200': ok('The tier', { oneOf: [{ allOf: [S('RewardTier'), obj({ id: UUID })] }, { type: 'null' }] }, { id: OTHER, ...TIER_EXAMPLE }),
+            ...PERSON_READ,
+          },
+        },
+      },
+      '/v1/sdk/me/history': {
+        get: {
+          summary: 'What earned a person points',
+          description: 'Newest first.',
+          operationId: 'getMyPointsHistory',
+          tags: ['person'],
+          security: SDK_KEY,
+          parameters: [PERSON_ID, { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 200, default: 50 } }, P('UserToken')],
+          responses: {
+            '200': ok(
+              'The entries',
+              obj({
+                items: list(
+                  obj({
+                    action: STR,
+                    points_awarded: about(INT, '0 when nothing was given; rejected_reason says why.'),
+                    rejected_reason: orNull(STR),
+                    metadata: orNull(OPEN),
+                    created_at: TIME,
+                  }),
+                ),
+                total: about(INT, 'About how many entries there are in all. Large numbers are estimated.'),
+              }),
+              { items: [{ action: 'report.submitted', points_awarded: 10, rejected_reason: null, metadata: { report_id: REPORT }, created_at: AT }], total: 1 },
+            ),
+            ...PERSON_READ,
+          },
+        },
+      },
+      '/v1/sdk/me/credits': {
+        get: {
+          summary: 'Releases that thank a person',
+          description: 'Published releases of this app that credit the person for a report, until the person has been told. Empty without a person, and for someone this app has not seen.',
+          operationId: 'getMyReleaseCredits',
+          tags: ['person'],
+          security: SDK_KEY,
+          parameters: [{ name: 'X-Mushi-User-Id', in: 'header', description: 'Your own id for the person, as you pass it to identify().', schema: STR }],
+          responses: {
+            '200': ok(
+              'The credits',
+              list(
+                obj({
+                  id: UUID,
+                  contribution_type: oneOfText('reporter', 'first_reproducer', 'top_voter'),
+                  display_name_at_time: about(orNull(STR), 'The name shown when the release was published.'),
+                  releases: obj({
+                    id: UUID,
+                    version: STR,
+                    title: orNull(STR),
+                    body_md: about(orNull(STR), 'The release notes, in Markdown.'),
+                    published_at: orNull(TIME),
+                    ai_generated: BOOL,
+                    ai_model: orNull(STR),
+                    human_edited: BOOL,
+                    ai_label: about(orNull(STR), 'Show it beside the notes when it is there: AI wrote them and nobody has edited them.'),
+                    ai_notice: orNull(STR),
+                  }),
+                }),
+              ),
+              [
+                {
+                  id: OTHER,
+                  contribution_type: 'reporter',
+                  display_name_at_time: 'Aki',
+                  releases: { id: REPORT, version: '1.4.1', title: 'Saving works again', body_md: 'Fixed: Save did nothing.', published_at: AT, ai_generated: false, ai_model: null, human_edited: false, ai_label: null, ai_notice: null },
+                },
+              ],
+            ),
+            ...KEY_ONLY,
+          },
+        },
+      },
+      '/v1/sdk/hall-of-fame': {
+        get: {
+          summary: 'The board of contributors',
+          description: 'People with the most points, highest first. Only people who said yes to rewards and whom this app has seen, so it can be shorter than the limit, or empty.',
+          operationId: 'getContributorBoard',
+          tags: ['person'],
+          security: SDK_KEY,
+          parameters: [{ name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50, default: 10 } }],
+          responses: {
+            '200': answer(
+              'The board',
+              obj({
+                ok: { type: 'boolean', const: true },
+                data: list(
+                  obj({
+                    display_name: about(STR, '"Anonymous" for someone without a name.'),
+                    email_hash: { type: 'null', description: 'Always null. Kept for older SDK versions.' },
+                    tier_slug: orNull(STR),
+                    tier_name: orNull(STR),
+                    points_30d: about(INT, 'Earned in the last 30 days.'),
+                    total_points: INT,
+                  }),
+                ),
+                meta: obj({ project_name: STR }),
+              }),
+              { ok: true, data: [{ display_name: 'Aki', email_hash: null, tier_slug: 'contributor', tier_name: 'Contributor', points_30d: 60, total_points: 120 }], meta: { project_name: 'Example app' } },
+            ),
+            ...KEY_ONLY,
+            '429': PERSON_READ['429'],
+          },
+        },
+      },
+      '/v1/sdk/me/export': {
+        get: {
+          summary: 'A copy of what is stored about a person',
+          description:
+            'Needs the person’s own proof in one of the two headers. With proof, `data` is null for someone this app has not seen. The keys follow what is stored and can grow; `project` holds what this app has: reports, messages, sessions, and links to screenshots.',
+          operationId: 'exportMyData',
+          tags: ['person'],
+          security: SDK_KEY,
+          parameters: [PERSON_ID, ...PERSON_PROOF],
+          responses: {
+            '200': ok('The copy', orNull(obj({ project: OPEN }, {}, { additionalProperties: true })), { project: { subject: 'user-42', generated_at: AT, reports: [], screenshots: [] } }),
+            '400': fail('MISSING_USER_ID.'),
+            ...KEY_ONLY,
+            '401': fail(PROOF_401),
+            '403': fail(PROOF_403),
+            '422': fail('NO_ORG: the project belongs to no team.'),
+            '429': PRIVACY_429,
+            '500': fail('EXPORT_FAILED: the copy is not complete, so none is sent. DB_ERROR: the person could not be looked up. Try again.'),
+          },
+        },
+      },
+      '/v1/sdk/me': {
+        delete: {
+          summary: 'Delete a person',
+          description:
+            'Needs the person’s own proof in one of the two headers. Removes the person with their points, sessions, page views and events, in every app of the team. Bug reports they sent stay, no longer linked to them. Cannot be undone. Safe to repeat: with proof, `deleted` is false when there is no such person.',
+          operationId: 'deleteMyData',
+          tags: ['person'],
+          security: SDK_KEY,
+          parameters: [PERSON_ID, ...PERSON_PROOF],
+          responses: {
+            '200': ok(
+              'Done',
+              obj({ deleted: BOOL }, { erased: about({ type: 'object', additionalProperties: INT }, 'How many rows went, by kind.') }),
+              { deleted: true, erased: { end_users: 1, sessions: 3, page_views: 12, product_events: 40 } },
+            ),
+            '400': fail('MISSING_USER_ID.'),
+            ...KEY_ONLY,
+            '401': fail(PROOF_401),
+            '403': fail(PROOF_403),
+            '409': fail('LEGAL_HOLD: the team must keep the data for now. The request is saved and runs when that ends; error.message can be shown to the person.'),
+            '422': fail('NO_ORG: the project belongs to no team.'),
+            '429': PRIVACY_429,
+            '500': fail('DELETE_FAILED or DB_ERROR: nothing was deleted. Try again.'),
+          },
+        },
+      },
+      // ── What the SDK counts ──
+      '/v1/sdk/session': {
+        post: {
+          summary: 'Start, continue or end a visit',
+          description:
+            'Send session_start first; the other kinds change the visit with the same session_id. The query and fragment of `route` are dropped. Limits: 3,000 a minute per project and 600 per address.',
+          operationId: 'sendSessionEvent',
+          tags: ['ingest'],
+          security: SDK_KEY,
+          parameters: [P('UserToken')],
+          requestBody: body(
+            obj(
+              { kind: oneOfText('session_start', 'session_heartbeat', 'session_end', 'page_view'), session_id: { type: 'string', minLength: 1, maxLength: 128, description: 'Made up by the app, one per visit.' } },
+              {
+                ts: about(TIME, 'Now, when left out or more than 5 minutes ahead.'),
+                route: orNull({ type: 'string', maxLength: 1024 }),
+                referrer: orNull({ type: 'string', maxLength: 1024 }),
+                page_view_count: { type: 'integer', minimum: 0, maximum: 100000 },
+                reporter_token_hash: orNull({ type: 'string', maxLength: 128, description: 'The reporter token the SDK keeps on this device. Only a digest of it is stored.' }),
+                user_agent: orNull({ type: 'string', maxLength: 512 }),
+                sdk_version: { type: 'string', maxLength: 32 },
+                rage_clicks: { type: 'integer', minimum: 0, maximum: 10000, description: 'The total of this visit so far.' },
+                lcp_ms: { type: 'integer', minimum: 0, maximum: 600000, description: 'Largest Contentful Paint.' },
+                cls: { type: 'number', minimum: 0, maximum: 100, description: 'Cumulative Layout Shift.' },
+                inp_ms: { type: 'integer', minimum: 0, maximum: 600000, description: 'Interaction to Next Paint.' },
+              },
+            ),
+            { kind: 'session_start', session_id: 'visit-1', ts: AT, route: '/settings', sdk_version: '1.4.0' },
+          ),
+          responses: {
+            '200': ok(
+              'Taken',
+              obj({ accepted: { type: 'boolean', const: true } }, { recorded: NOT_COUNTED, automated: about({ type: 'boolean', const: true }, 'The browser says it is a robot or a test. The visit is left out of the counts.') }),
+              { accepted: true },
+            ),
+            '400': fail('INVALID_JSON.'),
+            ...KEY_ONLY,
+            '422': fail('INVALID_SESSION_EVENT; error.issues names each field.'),
+            '429': R('RateLimited'),
+          },
+        },
+      },
+      '/v1/sdk/events': {
+        post: {
+          summary: 'Send product events',
+          description:
+            'What people did in the app, for funnels and journeys. At most 64 KB. A property whose name looks private (email, phone, token and the like) is left out. An event named identify is not stored: it joins what this device did before to `user_id`. A project keeps at most 200 different names; more are dropped. An event more than 25 hours old or 5 minutes ahead gets the time it arrived. Limits: 600 a minute per project and 300 per address.',
+          operationId: 'sendProductEvents',
+          tags: ['ingest'],
+          security: SDK_KEY,
+          requestBody: body(
+            obj(
+              {
+                events: list(
+                  obj(
+                    { name: { type: 'string', pattern: '^[a-z][a-z0-9_]{1,63}$' } },
+                    {
+                      ts: about(TIME, 'Now, when left out.'),
+                      properties: { type: 'object', maxProperties: 40, additionalProperties: { type: ['string', 'number', 'boolean', 'null'] }, description: 'Flat. Long texts are cut at 256 characters.' },
+                      dedup_key: { type: 'string', minLength: 1, maxLength: 128, description: 'An event with the same key is stored once.' },
+                    },
+                  ),
+                  { minItems: 1, maxItems: 50 },
+                ),
+              },
+              {
+                anon_id: orNull({ type: 'string', maxLength: 128, description: 'The reporter token of this device. Only a digest of it is stored.' }),
+                user_id: orNull({ type: 'string', maxLength: 256, description: 'Your own id for the signed-in person.' }),
+                user_traits: orNull(obj({}, { email: orNull({ type: 'string', maxLength: 320 }), name: orNull({ type: 'string', maxLength: 120 }) }, { additionalProperties: true })),
+                session_id: orNull({ type: 'string', maxLength: 128 }),
+                sdk_version: orNull({ type: 'string', maxLength: 32 }),
+                surface: about(oneOfText('web', 'console', 'docs', 'cli', 'mobile'), 'web, when left out.'),
+              },
+            ),
+            { session_id: 'visit-1', surface: 'web', events: [{ name: 'checkout_started', ts: AT, properties: { items: 2 }, dedup_key: 'visit-1-checkout' }] },
+          ),
+          responses: {
+            '200': ok(
+              'Taken',
+              obj(
+                { accepted: about(INT, 'Events stored.'), dropped: about(INT, 'Events left out on purpose. Do not send them again.') },
+                { recorded: NOT_COUNTED, reason: about(oneOfText('disabled', 'settings_unread', 'automated_agent'), 'Why the whole batch was left out.') },
+              ),
+              { accepted: 1, dropped: 0 },
+            ),
+            '400': fail('INVALID_JSON.'),
+            ...KEY_ONLY,
+            '403': fail(`INSUFFICIENT_SCOPE: the key lacks report:write. ${ORG_KEY}`),
+            '413': fail('PAYLOAD_TOO_LARGE: over 64 KB.'),
+            '422': fail('INVALID_EVENT_BATCH; error.issues names each field.'),
+            '429': R('RateLimited'),
+            '500': fail('INSERT_FAILED or another server-side code.'),
+          },
+        },
+      },
+      '/v1/sdk/discovery': {
+        post: {
+          summary: 'Tell Mushi Mushi which page was opened',
+          description:
+            'Builds the app’s map of screens. Send names and labels, never what people typed. Email addresses, phone numbers and the like in the texts are blacked out. One entry a minute is kept per page and person. 60 a minute per project and address.',
+          operationId: 'sendDiscoveryEvent',
+          tags: ['ingest'],
+          security: SDK_KEY,
+          requestBody: body(
+            obj(
+              { route: { type: 'string', minLength: 1, maxLength: 400, pattern: '^/', description: 'The path. A query is dropped.' } },
+              {
+                page_title: orNull({ type: 'string', maxLength: 300 }),
+                dom_summary: orNull({ type: 'string', maxLength: 240 }),
+                testids: list({ type: 'string', minLength: 1, maxLength: 120 }, { maxItems: 200, description: 'The data-testid values on the page.' }),
+                network_paths: list({ type: 'string', minLength: 1, maxLength: 200 }, { maxItems: 200, description: 'Paths the page called.' }),
+                query_param_keys: list({ type: 'string', minLength: 1, maxLength: 80 }, { maxItems: 50, description: 'Names only, never the values.' }),
+                user_id_hash: orNull({ type: 'string', pattern: '^[0-9a-f]{64}$', description: 'SHA-256 of your id for the person.' }),
+                sdk_version: orNull({ type: 'string', maxLength: 40 }),
+              },
+            ),
+            { route: '/settings', page_title: 'Settings', testids: ['save-button'], network_paths: ['/api/settings'], query_param_keys: ['tab'], sdk_version: '1.4.0' },
+          ),
+          responses: {
+            '200': ok('Taken', obj({ accepted: BOOL }, { reason: about(oneOfText('throttled'), 'This page was already noted in the last minute.'), recorded: NOT_COUNTED }), { accepted: true }),
+            '400': fail('INVALID_JSON.'),
+            ...KEY_ONLY,
+            '422': fail('INVALID_DISCOVERY_EVENT; error.issues names each field.'),
+            '429': R('RateLimited'),
+          },
+        },
+      },
+      '/v1/sdk/assistant': {
+        post: {
+          summary: 'Ask the in-app assistant',
+          description:
+            'Answers from the page you describe and from what the team wrote for it, nothing else. The answer is written by AI: show that beside it. Off until the team turns it on. 240 questions an hour per project.',
+          operationId: 'askAssistant',
+          tags: ['reporter'],
+          security: SDK_KEY,
+          parameters: [P('UserToken')],
+          requestBody: body(
+            obj(
+              { message: { type: 'string', minLength: 1, description: 'Cut after 2,000 characters.' } },
+              {
+                threadId: about(orNull(UUID), 'From the last answer, to go on with the conversation.'),
+                context: about(
+                  orNull(obj({}, { route: STR, title: STR, summary: STR, filters: OPEN, selection: orNull(obj({}, { kind: STR, id: STR, label: STR })) }, { additionalProperties: true })),
+                  'The page the person is on.',
+                ),
+              },
+            ),
+            { message: 'How do I change my name?', context: { route: '/settings', title: 'Settings' } },
+          ),
+          responses: {
+            '200': {
+              ...ok(
+                'An answer, or a question back',
+                obj(
+                  { kind: oneOfText('answer', 'clarify'), threadId: UUID, ai_generated: { type: 'boolean', const: true }, model: about(STR, 'The model that wrote it.') },
+                  {
+                    text: about(STR, 'For answer.'),
+                    steps: list(obj({ label: STR }, { detail: STR }), { maxItems: 6, description: 'For answer, when there are steps.' }),
+                    question: about(STR, 'For clarify.'),
+                    options: list(STR, { minItems: 2, maxItems: 4, description: 'For clarify: answers to choose from.' }),
+                  },
+                ),
+                { kind: 'answer', text: 'Open Settings, then Profile.', threadId: OTHER, ai_generated: true, model: 'example-model' },
+              ),
+              headers: { 'X-Mushi-AI-Generated': { description: 'Which part of the answer AI wrote.', schema: STR } },
+            },
+            '400': fail('INVALID_JSON or EMPTY_MESSAGE.'),
+            ...KEY_ONLY,
+            '403': fail(`ASSISTANT_DISABLED: the team has not turned it on. ${ORG_KEY}`),
+            '429': fail('RATE_LIMITED: 240 questions an hour per project.'),
+            '502': fail('ASSISTANT_ERROR: the AI did not answer. Try again.'),
+            '503': fail('ASSISTANT_NEEDS_KEY (the team has to add an AI key), ASSISTANT_UNAVAILABLE (try again in a minute) or AUTH_UNAVAILABLE.'),
+          },
+        },
+      },
+      // ── What CI sends ──
+      '/v1/ingest/recipe/events': {
+        post: {
+          summary: 'Tell Mushi Mushi that a build, a deploy or a release happened',
+          description:
+            'For CI that Mushi Mushi can not read by itself. Needs a key only CI holds. Compare `stored` with `received`: an event that could not be saved is not stored, and the answer is still 200. A release.published event also starts a Mushi Mushi release when the project turned that on; only the last one in the batch counts, and the key needs mcp:write. 30 calls a minute per project, counted together with the reports it receives.',
+          operationId: 'sendRecipeEvents',
+          tags: ['ingest'],
+          security: SDK_KEY,
+          requestBody: body(
+            obj(
+              {
+                events: list(
+                  {
+                    oneOf: [
+                      obj(
+                        { type: { type: 'string', const: 'build.completed' }, id: { type: 'string', minLength: 1, maxLength: 100, description: 'Your id of the build. The same id updates the same build.' }, conclusion: oneOfText('success', 'failure', 'cancelled'), completedAt: about(TIME, 'In UTC, with a Z at the end.') },
+                        { workflow: { type: 'string', maxLength: 200 }, branch: { type: 'string', maxLength: 200 }, commit: { type: 'string', maxLength: 64 }, startedAt: about(TIME, 'In UTC, with a Z at the end.'), minutes: { type: 'number', minimum: 0, maximum: 100000, description: 'Billed minutes.' } },
+                      ),
+                      obj(
+                        { type: { type: 'string', const: 'deploy.completed' }, targetId: { type: 'string', minLength: 1, maxLength: 80, description: 'Which target of your recipe.' }, ok: BOOL },
+                        { environment: { type: 'string', maxLength: 60 }, version: { type: 'string', maxLength: 100 }, commit: { type: 'string', maxLength: 64 }, error: { type: 'string', maxLength: 300 } },
+                      ),
+                      obj(
+                        { type: { type: 'string', const: 'release.published' }, targetId: { type: 'string', minLength: 1, maxLength: 80 }, version: { type: 'string', minLength: 1, maxLength: 100 } },
+                        { commit: { type: 'string', maxLength: 64 } },
+                      ),
+                    ],
+                  },
+                  { minItems: 1, maxItems: 50 },
+                ),
+              },
+              {},
+              { additionalProperties: false },
+            ),
+            { events: [{ type: 'deploy.completed', targetId: 'web', environment: 'production', version: '1.4.1', commit: SHA, ok: true }] },
+          ),
+          responses: {
+            '200': ok(
+              'Taken',
+              obj(
+                { received: INT, stored: INT, autoReleaseChecked: about({ type: 'integer', enum: [0, 1] }, '1 when a release may start, if the project turned that on.') },
+                {
+                  autoReleaseVersion: about(STR, 'The version of the release.published event that counted.'),
+                  autoReleaseIgnoredVersions: about(list(STR), 'Other versions in the batch.'),
+                  autoReleaseSkipped: about(oneOfText('key_lacks_mcp_write', 'browser_exposed_key'), 'Why this key can not start a release.'),
+                },
+              ),
+              { received: 1, stored: 1, autoReleaseChecked: 0 },
+            ),
+            '400': fail('VALIDATION_ERROR; error.message names each field.'),
+            ...KEYED,
+            '403': fail(`CI_KEY_REQUIRED: this key has been sent from a web page or an app. Mint a separate key for CI. ${ORG_KEY}`),
+            '429': R('RateLimited'),
+            '503': fail('KEY_CHECK_UNAVAILABLE or AUTH_UNAVAILABLE: the key could not be checked. Try again.'),
+          },
+        },
+      },
+      '/v1/security/results': {
+        post: {
+          summary: 'Send the result of a security scan from CI',
+          description:
+            'What the Mushi Mushi security workflow posts. New findings become reports, most severe first, up to a daily limit; a known one is linked to its open report. Secrets and code are never kept. At most 4 MB, and 120 results an hour per project.',
+          operationId: 'sendSecurityResult',
+          tags: ['security'],
+          security: [{ mushiApiKey: ['mcp:write'] }],
+          requestBody: body(
+            obj(
+              { tool: oneOfText('osv-scanner', 'gitleaks', 'claude-code-security-review', 'zap-baseline', 'nuclei') },
+              {
+                report: about({ type: ['object', 'array', 'string'], additionalProperties: true }, 'The scanner’s own output: SARIF for osv-scanner and gitleaks, JSON for claude-code-security-review and zap-baseline, JSON lines as one text for nuclei. Leave it out only with `status`.'),
+                status: about(orNull(oneOfText('error', 'skipped')), 'When the scan did not run to its end.'),
+                skip_reason: orNull({ type: 'string', maxLength: 300 }),
+                commit_sha: orNull({ type: 'string', pattern: '^[0-9a-fA-F]{7,40}$' }),
+                ref: orNull({ type: 'string', maxLength: 200 }),
+                event: about(oneOfText('pull_request', 'push', 'schedule', 'workflow_dispatch', 'manual'), 'manual, when left out.'),
+                pr_number: orNull({ type: 'integer', minimum: 1 }),
+                run_url: orNull({ type: 'string', format: 'uri', maxLength: 500 }),
+                target_url: orNull({ type: 'string', format: 'uri', maxLength: 500, description: 'The site that was scanned.' }),
+                tool_version: orNull({ type: 'string', maxLength: 60 }),
+                started_at: about(orNull(TIME), 'In UTC, with a Z at the end.'),
+              },
+            ),
+            {
+              tool: 'osv-scanner', commit_sha: SHA, ref: 'main', event: 'push',
+              report: {
+                runs: [{
+                  tool: { driver: { name: 'osv-scanner', rules: [{ id: 'GHSA-xxxx-xxxx-xxxx', shortDescription: { text: 'Example hole in example-lib' }, properties: { 'security-severity': '9.1' } }] } },
+                  results: [{ ruleId: 'GHSA-xxxx-xxxx-xxxx', message: { text: "Package 'example-lib@1.0.0' is vulnerable to 'GHSA-xxxx-xxxx-xxxx'." }, locations: [{ physicalLocation: { artifactLocation: { uri: 'package-lock.json' } } }] }],
+                }],
+              },
+            },
+          ),
+          responses: {
+            '201': ok(
+              'Stored',
+              obj({
+                runId: UUID,
+                lane: oneOfText('dependencies', 'secrets', 'ai_review', 'dast'),
+                status: oneOfText('passed', 'findings', 'error', 'skipped'),
+                counts: about(obj({ critical: INT, high: INT, medium: INT, low: INT, info: INT, total: INT, deduped: INT, filed: INT }), 'By severity. deduped: already known. filed: new reports.'),
+                filed: about(list(obj({ reportId: UUID, fingerprint: STR, severity: STR })), 'New reports.'),
+                linked: about(list(obj({ reportId: UUID, fingerprint: STR, by: oneOfText('vuln_watch', 'open_report') })), 'Findings an open report already covers.'),
+                notFiled: about(INT, 'Findings stored without a report.'),
+                truncated: about(INT, 'Findings counted but not stored, over the limit of one run.'),
+                warnings: about(list(STR), 'For people. Show them in the CI log.'),
+              }),
+              {
+                runId: RUN, lane: 'dependencies', status: 'findings', counts: { critical: 1, high: 0, medium: 0, low: 0, info: 0, total: 1, deduped: 0, filed: 1 },
+                filed: [{ reportId: REPORT, fingerprint: HOST_ID, severity: 'critical' }], linked: [], notFiled: 0, truncated: 0, warnings: [],
+              },
+            ),
+            '400': fail('VALIDATION_ERROR; error.issues names each field.'),
+            ...KEYED,
+            '409': fail('MIGRATION_PENDING: this server has not had the update this feature needs.'),
+            '413': fail('PAYLOAD_TOO_LARGE: over 4 MB.'),
+            '422': fail('UNREADABLE_REPORT: `report` is not what this tool writes.'),
+            '429': R('RateLimited'),
+          },
+        },
+      },
+      '/v1/ux/captures/build-ready': {
+        post: {
+          summary: 'Tell Mushi Mushi that the app’s debug build is ready for screenshots',
+          description:
+            'What the Mushi Mushi screens workflow posts after it uploaded the build. Mushi Mushi looks the run up on GitHub itself, then one of your computers takes the screens. Without `runId` a capture is queued now, if a computer can take it.',
+          operationId: 'sendCaptureBuildReady',
+          tags: ['ingest'],
+          security: MCP_WRITE,
+          parameters: [{ name: 'X-Mushi-Project-Id', in: 'header', description: 'Which project. Needed unless the key belongs to one; it must be that one then.', schema: UUID }],
+          requestBody: body(
+            obj(
+              {
+                githubRunId: { oneOf: [INT, { type: 'string', pattern: '^\\d{1,19}$' }], description: 'github.run_id of the workflow run.' },
+                appId: { type: 'string', maxLength: 150, pattern: '^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$', description: 'The app id that was built.' },
+              },
+              { runId: about(orNull(STR), 'The run id Mushi Mushi started the workflow with, like 20261201-101500-ab12. Empty, null or left out when it was started by hand.'), artifact: { type: 'string', const: 'mushi-debug-apk' } },
+              { additionalProperties: false },
+            ),
+            { runId: '20260115-093000-ab12', githubRunId: 1234567890, artifact: 'mushi-debug-apk', appId: 'com.example.app' },
+          ),
+          responses: {
+            '200': ok(
+              'The build is known',
+              obj({ runId: STR, capturedOn: about(orNull(STR), 'The computer that takes the screens.'), message: STR }),
+              { runId: '20260115-093000-ab12', capturedOn: 'example-pc', message: 'The build is ready. Your computer example-pc takes the screens next.' },
+            ),
+            '400': fail('VALIDATION_ERROR; error.message says which field.'),
+            ...READS,
+            '402': fail('LLM_BUDGET_EXCEEDED or RUN_BUDGET_RESERVED: the app’s AI budget does not cover the check.'),
+            '404': R('NotFound'),
+            '409': fail('GITHUB_NOT_CONNECTED, BUILD_NOT_FOUND (GitHub shows no such run or build), RUN_ENDED, NO_COMPUTER or CAPTURE_RUNNING; error.message says what to do.'),
+            '503': fail('RUN_BUDGET_UNAVAILABLE or AUTH_UNAVAILABLE. Nothing was started; try again.'),
+          },
+        },
+      },
+      // ── The app's screens ──
+      '/v1/admin/projects/{pid}/timeline/baselines': {
+        post: {
+          summary: 'Keep the current screenshots as one version’s look',
+          description: 'Copies the newest screenshot of each screen under the version or release you name. Doing it again for the same version replaces them. 12 an hour per project.',
+          operationId: 'pinScreens',
+          tags: ['releases'],
+          security: MCP_WRITE,
+          parameters: [P('ProjectPid')],
+          requestBody: body(
+            obj({}, {
+              version: { type: 'string', maxLength: 80, description: 'Letters, digits and . _ + -. Needed without release_id.' },
+              release_id: about(UUID, 'A release of this project. Its version counts then.'),
+              surfaces: list({ type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,119}$' }, { maxItems: 240, description: 'Only these screens. All, when left out or empty.' }),
+            }),
+            { version: '1.4.1' },
+          ),
+          responses: {
+            '200': ok(
+              'No screenshot could be kept',
+              obj({ version: STR, release_id: orNull(UUID), pinned: { type: 'integer', const: 0 }, failed: INT, screens: INT }),
+              { version: '1.4.1', release_id: null, pinned: 0, failed: 5, screens: 5 },
+            ),
+            '201': ok(
+              'Kept',
+              obj({ version: STR, release_id: orNull(UUID), pinned: about(INT, 'Screenshots kept.'), failed: about(INT, 'Screenshots that could not be copied.'), screens: INT }),
+              { version: '1.4.1', release_id: null, pinned: 5, failed: 0, screens: 5 },
+            ),
+            '400': fail('VALIDATION_ERROR; error.message says what is missing.'),
+            ...READS,
+            '404': R('NotFound'),
+            '409': fail('NO_CAPTURES: there are no screenshots to keep yet.'),
+            '429': fail('RATE_LIMITED: 12 an hour per project.'),
           },
         },
       },
@@ -1128,7 +2218,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             '201': ok('Stored', obj({ inserted: about(INT, 'Spans stored.'), total: about(INT, 'Spans received.') }), { inserted: 1, total: 1 }),
             '400': { description: 'INVALID_JSON or INVALID_PAYLOAD.', content: json(S('IngestError')) },
             ...KEYED,
-            '413': { description: 'SPAN_TOO_LARGE: each span may be 8 KB at most.', content: json(S('IngestError')) },
+            '413': { description: 'SPAN_TOO_LARGE: each span may be 8 KB at most. PAYLOAD_TOO_LARGE: the body is over 8 MB.', content: json(S('IngestError')) },
             '429': R('RateLimited'),
           },
         },
@@ -1183,6 +2273,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             '400': { description: 'INVALID_JSON or INVALID_PAYLOAD.', content: json(S('IngestError')) },
             ...KEYED,
             '403': fail('CI_KEY_REQUIRED: this key has been sent from a web page or an app. Mint a separate key for CI. Also ORG_KEY_NOT_ALLOWED.'),
+            '413': { description: 'PAYLOAD_TOO_LARGE: the body is over 8 MB.', content: json(S('IngestError')) },
             '429': R('RateLimited'),
             '503': failLater('KEY_CHECK_UNAVAILABLE or AUTH_UNAVAILABLE: the key could not be checked. Try again.'),
           },
@@ -1230,13 +2321,14 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
                   mode: oneOfText('hosted', 'self-hosted'),
                   region: orNull(STR),
                   hosting_region: orNull(STR),
+                  encoded_body: BOOL,
                   loadFreeze: orNull(BOOL),
                   dbMemory: orNull(STR),
                 },
                 {},
                 { additionalProperties: true },
               ),
-              { status: 'ok', version: '0123456', deployed_at: AT, mode: 'hosted', region: 'us', hosting_region: null, loadFreeze: false, dbMemory: null },
+              { status: 'ok', version: '0123456', deployed_at: AT, mode: 'hosted', region: 'us', hosting_region: null, encoded_body: true, loadFreeze: false, dbMemory: null },
             ),
           },
         },
@@ -1245,7 +2337,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
       '/v1/sync/whoami': {
         get: {
           summary: 'Which project this key belongs to, with report counts and linked repos (any project key)',
-          description: 'The quickest way to check a key. `scopes` says what the key may do, so read it before calling a route that needs mcp:read or mcp:write.',
+          description: 'The quickest way to check a key. `scopes` says what the key may do, so read it before calling a route that needs mcp:read or mcp:write. `repo_urls` and `stats` come only with a private agent key; the key inside an app gets the other three fields.',
           operationId: 'syncWhoami',
           tags: ['sync'],
           security: [{ mushiApiKey: [] }],
@@ -1256,6 +2348,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
                 project_id: UUID,
                 project_name: orNull(STR),
                 scopes: list(STR),
+              }, {
                 repo_urls: about(list(STR), 'Linked repos, main one first; empty when none is linked.'),
                 stats: obj({ total_reports: INT, open_reports: INT }),
               }),
@@ -1432,6 +2525,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             '400': fail('BAD_REQUEST: the body is not JSON.'),
             ...KEYED,
             '404': R('NotFound'),
+            '413': fail('PAYLOAD_TOO_LARGE: the body is over 8 MB.'),
             '422': fail('VALIDATION_ERROR: message is missing or too long.'),
           },
         },
@@ -1544,7 +2638,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
               'The job',
               obj(
                 { id: UUID, project_id: UUID, report_id: orNull(UUID), status: STR, created_at: TIME },
-                { fix_attempt_id: orNull(UUID), pr_url: orNull(STR), error: orNull(STR), started_at: orNull(TIME), finished_at: orNull(TIME), project: about({}, 'The project’s { id, name }.') },
+                { fix_attempt_id: orNull(UUID), pr_url: orNull(STR), error: orNull(STR), started_at: orNull(TIME), finished_at: orNull(TIME), project: orNull(obj({ id: UUID, name: STR })) },
                 { additionalProperties: true },
               ),
               {
@@ -2191,6 +3285,26 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           },
         },
       },
+      '/v1/admin/pdca/improve-qa-stories': {
+        post: {
+          summary: 'Rewrite the tests that failed',
+          description:
+            'Rewrites up to five generated tests that failed in the last day and were not improved before, and answers when it is done. Each rewrite is a new test that needs the same approval as the one it replaces. It uses the app’s own AI key. A project can run it 6 times a day, and new tests count toward its daily limit for generated tests. Not for viewers.',
+          operationId: 'improveFailedTests',
+          tags: ['tests'],
+          security: MCP_WRITE,
+          requestBody: body(obj({}, { project_id: about(UUID, 'Which project. A project key may leave it out; an account key and a signed-in person must name one.') }), { project_id: PROJECT }, false),
+          responses: {
+            '200': ok('Done', obj({ improved: about(INT, 'How many new tests it wrote. 0 when nothing needed it.'), message: orNull(STR) }), { improved: 2, message: 'improved 2 stories' }),
+            '400': fail('PROJECT_REQUIRED: no project was named.'),
+            ...KEYED,
+            '403': fail('FORBIDDEN (not your project, or a viewer), INSUFFICIENT_SCOPE or KEY_EXPOSED_IN_BROWSER.'),
+            '429': failLater('RATE_LIMITED (6 runs a day) or QUOTA_EXCEEDED (the daily limit for generated tests).'),
+            '502': fail('IMPROVE_FAILED (error.message says why) or IMPROVE_UNREACHABLE.'),
+            '503': failLater('LIMIT_UNAVAILABLE or AUTH_UNAVAILABLE: a check could not run, so nothing started. Try again.'),
+          },
+        },
+      },
       '/v1/admin/projects/{id}/ai-probes/run': {
         post: {
           summary: 'Run the endpoint probes',
@@ -2384,6 +3498,56 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
         },
       },
       // ── The deploy timeline: what is live, what each deploy carried, did it work.
+      '/v1/admin/releases': {
+        get: {
+          summary: 'List releases',
+          description: 'Newest first, across the projects the key can read. The release notes themselves are not in the list.',
+          operationId: 'listReleases',
+          tags: ['releases'],
+          security: MCP_READ,
+          parameters: [
+            { name: 'status', in: 'query', schema: oneOfText('draft', 'published') },
+            { name: 'credits', in: 'query', description: 'Send 1 to get credit_summary with each release.', schema: { type: 'string', enum: ['1'] } },
+            { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } },
+            { name: 'offset', in: 'query', schema: { type: 'integer', minimum: 0, default: 0 } },
+          ],
+          responses: {
+            '200': answer(
+              'The releases',
+              obj({
+                ok: { type: 'boolean', const: true },
+                data: list(
+                  obj(
+                    {
+                      id: UUID,
+                      project_id: UUID,
+                      version: STR,
+                      title: STR,
+                      status: oneOfText('draft', 'published'),
+                      published_at: orNull(TIME),
+                      credited_reporter_ids: about(list(UUID), 'The people the release thanks.'),
+                      fixed_report_ids: list(UUID),
+                      fulfilled_ticket_ids: about(list(UUID), 'The feature requests it delivers.'),
+                      created_at: TIME,
+                      updated_at: TIME,
+                    },
+                    { credit_summary: about(obj({ credited: INT, told: INT }), 'How many people are thanked, and how many have been told. Missing when it could not be read.') },
+                  ),
+                ),
+                meta: obj({ total: INT, limit: INT, offset: INT }),
+              }),
+              {
+                ok: true,
+                data: [
+                  { id: OTHER, project_id: PROJECT, version: '1.4.1', title: 'Saving works again', status: 'published', published_at: AT, credited_reporter_ids: [], fixed_report_ids: [REPORT], fulfilled_ticket_ids: [], created_at: AT, updated_at: AT },
+                ],
+                meta: { total: 1, limit: 20, offset: 0 },
+              },
+            ),
+            ...READS,
+          },
+        },
+      },
       '/v1/admin/releases/deploys': {
         get: {
           summary: 'What is live, and what each deploy carried',
@@ -2497,7 +3661,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             ...READS,
             '403': fail('VOICE_INTAKE_DISABLED, INSUFFICIENT_SCOPE, or FORBIDDEN (reporter credentials, or another project’s audio).'),
             '409': fail('IDEMPOTENCY_KEY_REUSED: the key was used with another body.'),
-            '413': fail('VALIDATION_ERROR: the audio is over 8 MB.'),
+            '413': fail('VALIDATION_ERROR: the audio is over 8 MB. PAYLOAD_TOO_LARGE: the body is over 12 MB.'),
             '429': failLater('RATE_LIMITED. Per project: 60 calls and 30 intakes a minute, 120 minutes of audio a day.'),
             '502': fail('UPSTREAM_ERROR: speech-to-text failed. Try again, or send a transcript.'),
           },
@@ -2523,6 +3687,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             }),
             '400': fail('VALIDATION_ERROR, or UNSUPPORTED_STORAGE_PROVIDER: this project keeps files in its own storage, so send audio_base64 instead.'),
             ...READS,
+            '413': fail('PAYLOAD_TOO_LARGE: the body is over 256 KB.'),
             '502': fail('UPSTREAM_ERROR: storage did not answer.'),
           },
         },
@@ -2576,6 +3741,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             '404': R('NotFound'),
             '409': fail('CONFLICT: already confirmed or cancelled, or a fix is already running.'),
             '410': fail('EXPIRED: the 10 minutes are over. Send the request again.'),
+            '413': fail('PAYLOAD_TOO_LARGE: the body is over 256 KB.'),
             '502': fail('UPSTREAM_ERROR: the fix could not be started.'),
           },
         },
@@ -2597,6 +3763,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             '404': R('NotFound'),
             '409': fail('CONFLICT: already confirmed or cancelled.'),
             '410': fail('EXPIRED: the 10 minutes are over.'),
+            '413': fail('PAYLOAD_TOO_LARGE: the body is over 256 KB.'),
           },
         },
       },
@@ -2631,6 +3798,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             '400': fail('INVALID_JSON, VALIDATION_ERROR, SAMPLE_OUT_OF_RANGE (`at` is too old or in the future) or PROJECT_KEY_REQUIRED.'),
             ...KEYED,
             '409': fail('NO_ORGANIZATION: the project is not in a team yet.'),
+            '413': { description: 'PAYLOAD_TOO_LARGE: the body is over 8 MB.', content: json(S('IngestError')) },
             '429': R('RateLimited'),
           },
         },
@@ -2692,6 +3860,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             ...KEYED,
             '409': fail('NO_ORGANIZATION (the project is not in a team yet) or MIGRATION_PENDING.'),
             '422': fail('PII_REJECTED: a field holds an email or a phone number; error.field says which.'),
+            '413': { description: 'PAYLOAD_TOO_LARGE: the body is over 256 KB.', content: json(S('IngestError')) },
             '429': R('RateLimited'),
             '503': failLater('RATE_LIMIT_UNAVAILABLE or AUTH_UNAVAILABLE: a check could not run. Try again.'),
           },
@@ -2924,6 +4093,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             ...READS,
             '404': fail('NOT_FOUND: no such report.'),
             '409': fail('TASK_ALREADY_RUNNING (error.taskId is the running one), RESTRICTED, PRECONDITION_FAILED, IDEMPOTENCY_KEY_REUSED, or a code that says why this report cannot be worked on now.'),
+            '413': fail('PAYLOAD_TOO_LARGE: the body is over 256 KB.'),
           },
         },
       },

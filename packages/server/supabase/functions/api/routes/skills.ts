@@ -26,18 +26,20 @@ import { requireAuthOrApiKey } from '../middleware/auth.ts'
 import { checkProjectAccessIfNamed } from '../middleware/project.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { accessibleProjectIds } from '../../_shared/project-access.ts'
-import { assertCallerProjectScope, assertTargetProjectAccess } from '../shared.ts'
+import { dbError, assertCallerProjectScope, assertTargetProjectAccess } from '../shared.ts'
 import { claimTenantRateLimit, logTenantContext, tenantContextFromHono } from '../../_shared/tenant-observability.ts'
 import { getRelevantCode } from '../../_shared/rag.ts'
 import { composeRunPacket, resolveChain } from '../../_shared/skill-packet.ts'
+import { packetForStep, packetsForHandout, type HandoutStep } from '../../_shared/skill-packet-handout.ts'
 import { isReadOnlySkill } from '../../_shared/skill-read-only.ts'
 import { dispatchPluginEvent } from '../../_shared/plugins.ts'
 import {
   DEFAULT_SKILL_SOURCE,
   dedupeSkillsBySlug,
   findActiveSkillBySlug,
-  projectSkillSourceIds,
   readAllPages,
+  skillScope,
+  type SkillScope,
 } from '../../_shared/skill-catalog.ts'
 import { shapeSharedSource, type SharedSourceRow } from '../../_shared/skill-source-view.ts'
 import { unwrapUpstreamError } from '../../_shared/upstream-error.ts'
@@ -130,7 +132,7 @@ async function sourceFacts(sourceId: string): Promise<{ catalog_count: number; f
 }
 
 /**
- * Sources other apps own whose skills are in the shared catalog, shaped by
+ * Sources of other apps this app may read (its team's, and the curated pack), shaped by
  * _shared/skill-source-view.ts: the repo only for the same team or a caller
  * who can open the owner app, aggregate facts for everyone else.
  */
@@ -142,6 +144,7 @@ async function sharedSourcesFor(
     .from('skill_sources')
     .select('*')
     .neq('project_id', projectId)
+    .in('id', (await skillScope(db(), [projectId])).visible)
     .order('created_at', { ascending: true })
   const rows = (others ?? []) as SharedSourceRow[]
   if (rows.length === 0) return []
@@ -169,6 +172,12 @@ async function sharedSourcesFor(
     }),
   )
   return shaped.filter((s): s is Record<string, unknown> => s !== null)
+}
+
+/** The skill sources this request may read: the named app's, or those of every app the caller can open. */
+async function requestScope(c: Context<{ Variables: Variables }>): Promise<SkillScope> {
+  const named = projectIdFromRequest(c)
+  return await skillScope(db(), named ? [named] : await callerProjectIds(c))
 }
 
 /** Apps the caller can open: the key's own app, or every app the user can. */
@@ -205,6 +214,7 @@ function skillsRoutes() {
       .eq('id', projectId)
       .maybeSingle()
 
+    const scope = await skillScope(db(), [projectId])
     const [{ rows: slugRows }, { data: runs }] = await Promise.all([
       // Distinct slugs: the same repo added by two projects stores each skill
       // once per source, and the catalog shows it once (skill-catalog.ts).
@@ -215,6 +225,7 @@ function skillsRoutes() {
             .from('agent_skills')
             .select('slug')
             .eq('is_active', true)
+            .in('source_id', scope.visible)
             .order('id', { ascending: true })
             .range(from, to),
         CATALOG_SCAN_CAP,
@@ -319,11 +330,13 @@ function skillsRoutes() {
     // (comma = OR separator, parens = grouping, * / % = wildcards, \ = escape)
     // to prevent a crafted `q` from injecting extra filter conditions.
     const safe = search ? search.replace(/[,()*%\\]/g, ' ').trim() : ''
+    const scope = await requestScope(c)
     const pageQuery = (from: number, to: number) => {
       let q = db()
         .from('agent_skills')
         .select('id, slug, source_id, category, title, description, chain_slugs, license, created_at, updated_at')
         .eq('is_active', true)
+        .in('source_id', scope.visible)
         .order('category', { ascending: true })
         .order('slug', { ascending: true })
         .order('id', { ascending: true })
@@ -335,12 +348,11 @@ function skillsRoutes() {
     // Paged: one request stops at PostgREST's 1,000-row ceiling, and the
     // catalog holds one copy of each skill per source.
     const { rows: data, error } = await readAllPages<Record<string, unknown>>(pageQuery, CATALOG_SCAN_CAP)
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error } }, 500)
+    if (error) return dbError(c, { message: error })
 
-    const preferred = await projectSkillSourceIds(db(), projectIdFromRequest(c))
     const unique = dedupeSkillsBySlug(
       (data ?? []) as Array<{ slug: string; source_id: string | null; updated_at: string | null; id: string; category: string }>,
-      preferred,
+      scope.own,
     )
     const pageRows = unique.slice((page - 1) * limit, page * limit)
 
@@ -368,7 +380,7 @@ function skillsRoutes() {
       .eq('project_id', projectId)
       .order('created_at', { ascending: true })
 
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
 
     const sources = data ?? []
     const withCounts = await Promise.all(
@@ -423,7 +435,7 @@ function skillsRoutes() {
           error: { code: 'DUPLICATE', message: `Source "${body.repo_slug}" is already added for this project` },
         }, 409)
       }
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+      return dbError(c, error)
     }
     return c.json({ ok: true, data }, 201)
   })
@@ -538,10 +550,10 @@ function skillsRoutes() {
       .update({ is_active: false })
       .eq('source_id', sourceId)
     if (retireErr) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: retireErr.message } }, 500)
+      return dbError(c, retireErr)
     }
     const { error } = await db().from('skill_sources').delete().eq('id', sourceId)
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     return c.json({ ok: true, data: { id: sourceId, repo_slug: source.repo_slug } })
   })
 
@@ -569,11 +581,13 @@ function skillsRoutes() {
     if (reportId) q = q.eq('report_id', reportId)
 
     const { data, error, count } = await q
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
-    const rows = (data ?? []) as Array<{ report_id?: string | null }>
+    if (error) return dbError(c, error)
+    const rows = (data ?? []) as Array<{ report_id?: string | null; context_packet?: string | null; skill_pipeline_step_runs?: HandoutStep[] }>
     const titles = await loadReportDisplayTitles(db(), rows.map((r) => r.report_id))
-    const withTitles = rows.map((r) => ({
+    const packets = await packetsForHandout(db(), projectId, rows.map((r) => ({ packet: r.context_packet ?? null, steps: r.skill_pipeline_step_runs ?? [] })))
+    const withTitles = rows.map((r, i) => ({
       ...r,
+      context_packet: packets[i],
       report_title: r.report_id ? titles.get(r.report_id) ?? null : null,
     }))
     return c.json({ ok: true, data: withTitles, total: count, page, limit })
@@ -629,6 +643,7 @@ function skillsRoutes() {
 
     const rate = await claimTenantRateLimit(db(), `project:${projectId}:skill_pipeline_start`, 10, 3600)
     if (!rate.allowed) {
+      c.header('Retry-After', String(rate.retryAfterSec ?? 3600))
       return c.json({
         ok: false,
         error: {
@@ -684,12 +699,12 @@ function skillsRoutes() {
     }
 
     // Validate the skill exists (one row per slug, even when several sources carry it)
-    const ownSourceIds = await projectSkillSourceIds(db(), projectId)
+    const scope = await skillScope(db(), [projectId])
     const { skill } = await findActiveSkillBySlug(
       db(),
       String(root_skill_slug),
       'slug, title, description, body_md, chain_slugs',
-      ownSourceIds,
+      scope,
     )
 
     if (!skill) {
@@ -700,7 +715,7 @@ function skillsRoutes() {
     }
 
     // Resolve the full chain
-    const chainSlugs = await resolveChain(root_skill_slug)
+    const chainSlugs = await resolveChain(root_skill_slug, scope)
 
     // Build report context if report_id provided
     let reportContext: Parameters<typeof composeRunPacket>[0]['reportContext'] = {
@@ -752,7 +767,7 @@ function skillsRoutes() {
       rootSkillSlug: root_skill_slug,
       chainSlugs,
       reportContext,
-      preferredSourceIds: ownSourceIds,
+      scope,
     })
 
     // Insert the pipeline run
@@ -771,7 +786,7 @@ function skillsRoutes() {
       .select()
       .single()
 
-    if (runErr) return c.json({ ok: false, error: { code: 'DB_ERROR', message: runErr.message } }, 500)
+    if (runErr) return dbError(c, runErr)
 
     // Create step rows for each slug in the chain
     const allSlugs = [root_skill_slug, ...chainSlugs]
@@ -824,10 +839,12 @@ function skillsRoutes() {
 
     const reportId = typeof run.report_id === 'string' ? run.report_id : null
     const titles = await loadReportDisplayTitles(db(), [reportId])
+    const [packet] = await packetsForHandout(db(), access.projectId, [{ packet: run.context_packet ?? null, steps: (steps ?? []) as HandoutStep[] }])
     return c.json({
       ok: true,
       data: {
         ...run,
+        context_packet: packet,
         steps: steps ?? [],
         report_title: reportId ? titles.get(reportId) ?? null : null,
       },
@@ -851,7 +868,7 @@ function skillsRoutes() {
       .in('status', OPEN_RUN_STATUSES)
       .select('id, mode')
     if (abortErr) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: abortErr.message } }, 500)
+      return dbError(c, abortErr)
     }
     const run = (aborted ?? [])[0] as { id: string; mode: string } | undefined
     if (!run) {
@@ -946,7 +963,7 @@ function skillsRoutes() {
       .eq('step_index', stepIndex)
 
     if (stepErr) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: stepErr.message } }, 500)
+      return dbError(c, stepErr)
     }
 
     // If this step passed, activate the next one (and auto-dispatch in cloud mode)
@@ -1028,7 +1045,7 @@ function skillsRoutes() {
       db(),
       slug,
       '*',
-      await projectSkillSourceIds(db(), projectIdFromRequest(c)),
+      await requestScope(c),
     )
 
     if (error || !data) {
@@ -1056,6 +1073,10 @@ async function dispatchCloudStep(
   const client = getServiceClient()
   const now = new Date().toISOString()
 
+  // The skill can have been paused since the run started.
+  const given = await packetForStep(client, { id: runId, project_id: projectId, packet: contextPacket }, stepIndex)
+  if (!given.ok) return markCloudStepFailed(client, runId, stepIndex, given.why)
+
   await client
     .from('skill_pipeline_step_runs')
     .update({ status: 'running', started_at: now, updated_at: now })
@@ -1067,7 +1088,7 @@ async function dispatchCloudStep(
       runId,
       stepIndex,
       skillSlug,
-      contextPacket,
+      contextPacket: given.packet,
       projectId,
     })
   } catch (err) {

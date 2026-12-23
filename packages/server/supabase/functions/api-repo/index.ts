@@ -43,8 +43,11 @@
 
 import { Hono } from 'npm:hono@4'
 import type { Variables } from '../api/types.ts'
+import { decodeBody } from '../_shared/encoded-body.ts'
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts'
 import { requestLoggingMiddleware } from '../_shared/request-logging.ts'
+import { wholeNumberPaging } from '../_shared/paging-params.ts'
+import { retryAfterOnLimits } from '../_shared/retry-after.ts'
 import { routeGuard } from '../_shared/route-guard.ts'
 import { ROUTE_KEYS } from './route-keys.generated.ts'
 import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts'
@@ -90,7 +93,10 @@ app.onError(sentryHonoErrorHandler)
 app.use('*', requestLoggingMiddleware())
 // Deny by default: a route missing from the route manifest answers 404 (_shared/route-guard.ts).
 app.use('*', routeGuard('/api-repo', ROUTE_KEYS))
+app.use('*', retryAfterOnLimits())
+app.use('*', wholeNumberPaging())
 app.use('/v1/*', stdioMcpUsage())
+app.use('/v1/*', decodeBody())
 
 // Codebase Atlas (ask, tour, domains, knowledge, impact, wiki sources).
 registerCodebaseUnderstandRoutes(app)

@@ -46,8 +46,10 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { bodyTooLarge, withinBodyLimit } from '../_shared/body-limit.ts'
 import { withSentry, reportMessage } from '../_shared/sentry.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { escapeMrkdwn } from '../_shared/chat-text.ts'
 import { getServiceClient } from '../_shared/db.ts'
 import { dispatchFixForReport } from '../_shared/dispatch.ts'
 import { sendBotMessage, updateReportMessage, buildReportDeepLink } from '../_shared/slack.ts'
@@ -68,6 +70,7 @@ import {
   submitSlackReporterReply,
 } from '../_shared/slack-reporter-reply.ts'
 import { NO_LINK_PREVIEWS } from '../_shared/ops-slack.ts'
+import { improveStoryFromSlack } from '../_shared/slack-improve-story.ts'
 
 const log = rootLog.child('slack-interactions')
 
@@ -93,7 +96,9 @@ Deno.serve(
     }
 
     const t0 = Date.now()
-    const rawBody = await req.text()
+    const sized = await withinBodyLimit(req, 'slack')
+    if (!sized) return bodyTooLarge('slack')
+    const rawBody = await sized.text()
 
     // An Ops hub click (Acknowledge, its ⋯ menu) belongs to api-ext's Ops
     // route, which verifies it with the organization's own signing secret and
@@ -133,8 +138,8 @@ Deno.serve(
         return new Response('Rate limited', { status: 429 })
       }
       if (err instanceof ReplayAttackError) {
-        await auditRow.resolve('rejected_replay', 409, Date.now() - t0, err.message)
-        return new Response('Duplicate delivery', { status: 409 })
+        await auditRow.resolve('rejected_replay', 200, Date.now() - t0, err.message)
+        return new Response(null, { status: 200 })
       }
       throw err
     }
@@ -263,7 +268,7 @@ Deno.serve(
       )
       waitUntil(bgWork)
       await auditRow.resolve('accepted', 200, Date.now() - t0)
-      return ephemeral(':hourglass_flowing_sand: Queuing AI improvement…')
+      return ephemeral(':hourglass_flowing_sand: Improving this test. This can take a few minutes…')
     }
 
     // ── Report: reply_reporter ───────────────────────────────────────────────
@@ -468,7 +473,7 @@ async function finishPauseStory(input: {
     .eq('id', input.storyId)
 
   const text = error
-    ? `:x: Could not pause story — ${error.message}`
+    ? `:x: Could not pause story — ${escapeMrkdwn(error.message)}`
     : `:pause_button: Story paused by Slack user <@${input.slackUser}>. Re-enable it in the Mushi Mushi console under QA Coverage.`
 
   if (input.responseUrl) {
@@ -486,25 +491,10 @@ async function finishImproveStory(input: {
   slackUser: string
   responseUrl?: string
 }): Promise<void> {
-  // Invoke the pdca-runner function with mode=qa_story_improve targeting this story
-  const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? ''
-  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-  let text: string
-  try {
-    const res = await fetch(`${supabaseUrl}/functions/v1/pdca-runner`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${serviceKey}`,
-      },
-      body: JSON.stringify({ mode: 'qa_story_improve', story_id: input.storyId }),
-    })
-    text = res.ok
-      ? `:robot_face: AI improvement queued for this story. Check back in a few minutes — an improved version will appear in QA Coverage under "Pending review".`
-      : `:x: Could not start improvement — HTTP ${res.status}`
-  } catch (err) {
-    text = `:x: Could not start improvement — ${String(err)}`
-  }
+  const text = await improveStoryFromSlack(input.db, input.storyId, {
+    supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
+    serviceKey: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
+  })
 
   if (input.responseUrl) {
     await fetch(input.responseUrl, {
@@ -569,7 +559,7 @@ async function finishDispatch(input: {
   if (input.slackThreadTs) {
     const threadText = result.ok
       ? `:white_check_mark: Fix started by <@${input.slackUser}>. A draft PR will appear in \`/fixes\` shortly.`
-      : `:x: Fix dispatch failed — ${result.message ?? result.code ?? 'unknown error'}`
+      : `:x: Fix dispatch failed — ${escapeMrkdwn(result.message ?? result.code ?? 'unknown error')}`
     await sendBotMessage({
       text: threadText,
       threadTs: input.slackThreadTs,
@@ -593,7 +583,7 @@ async function finishDispatch(input: {
     : {
         response_type: 'ephemeral',
         replace_original: false,
-        text: `:x: Could not dispatch — ${result.message ?? result.code ?? 'unknown error'}.`,
+        text: `:x: Could not dispatch — ${escapeMrkdwn(result.message ?? result.code ?? 'unknown error')}.`,
       }
 
   await fetch(input.responseUrl, {
@@ -732,7 +722,7 @@ async function finishStatusTransition(input: {
     : {
         response_type: 'ephemeral',
         replace_original: false,
-        text: `:x: Could not update — ${result.message}.`,
+        text: `:x: Could not update — ${escapeMrkdwn(result.message)}.`,
       }
   await fetch(input.responseUrl, {
     method: 'POST',
@@ -814,14 +804,14 @@ async function finishVoiceDecision(input: {
   if (input.decision === 'confirm') {
     const result = await confirmVoice(input.db, { sessionId: input.sessionId, token: input.token, actor })
     outcomeText = result.ok
-      ? `:white_check_mark: *Confirmed* by <@${input.slackUser}> — ${result.message}` +
+      ? `:white_check_mark: *Confirmed* by <@${input.slackUser}> — ${escapeMrkdwn(result.message)}` +
         (result.reportId ? voiceReportLinkSuffix(result.reportId) : '')
-      : `:x: Could not confirm — ${result.message}`
+      : `:x: Could not confirm — ${escapeMrkdwn(result.message)}`
   } else {
     const result = await cancelVoice(input.db, { sessionId: input.sessionId, token: input.token, actor })
     outcomeText = result.ok
-      ? `:wastebasket: *Cancelled* by <@${input.slackUser}> — ${result.message}`
-      : `:x: Could not cancel — ${result.message}`
+      ? `:wastebasket: *Cancelled* by <@${input.slackUser}> — ${escapeMrkdwn(result.message)}`
+      : `:x: Could not cancel — ${escapeMrkdwn(result.message)}`
   }
 
   if (!input.responseUrl) return

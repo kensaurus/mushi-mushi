@@ -34,7 +34,7 @@ const LINEAR_TOKEN_ENDPOINT = 'https://api.linear.app/oauth/token'
  *
  * Returns null if no credential is configured for the project.
  */
-export async function getLinearToken(
+async function getLinearToken(
   db: SupabaseClient,
   projectId: string,
 ): Promise<string | null> {

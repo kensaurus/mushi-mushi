@@ -13,6 +13,7 @@ import {
   writeLocalPins,
   type ListedServer,
 } from '../ai-scan/scan.js'
+import { printErrText, printLine } from '../print.js'
 
 const ORDER: AiScanSeverity[] = ['high', 'medium', 'low', 'info']
 const FAIL_ON = ['high', 'medium', 'none'] as const
@@ -24,9 +25,9 @@ function isFact(f: AiFinding): boolean {
 function printFindings(title: string, findings: AiFinding[]): void {
   const facts = findings.filter(isFact)
   const worth = findings.filter((f) => !isFact(f))
-  console.log(`${title}: ${facts.length} to fix${worth.length ? `, ${worth.length} worth a look` : ''}.`)
-  for (const f of facts) console.log(`  ${f.severity.toUpperCase().padEnd(6)} ${AI_RULES[f.ruleId].title}\n         ${f.message}\n         Fix: ${AI_RULES[f.ruleId].fix}`)
-  for (const f of worth) console.log(`  ${(AI_RULES[f.ruleId].guess ? 'CHECK' : f.severity.toUpperCase()).padEnd(6)} ${f.message}`)
+  printLine(`${title}: ${facts.length} to fix${worth.length ? `, ${worth.length} worth a look` : ''}.`)
+  for (const f of facts) printLine(`  ${f.severity.toUpperCase().padEnd(6)} ${AI_RULES[f.ruleId].title}\n         ${f.message}\n         Fix: ${AI_RULES[f.ruleId].fix}`)
+  for (const f of worth) printLine(`  ${(AI_RULES[f.ruleId].guess ? 'CHECK' : f.severity.toUpperCase()).padEnd(6)} ${f.message}`)
 }
 
 export function registerSecurityCommands(program: Command): void {
@@ -68,7 +69,7 @@ Add one step to your existing CI job (no new job needed):
       MUSHI_API_KEY: \${{ secrets.MUSHI_AGENT_KEY }}   # a project key with mcp:write`)
     .action(async (opts: { dir: string; user?: boolean; listTools?: boolean; trustRepoServers?: boolean; approveTools?: boolean; push?: boolean; failOn: string; json?: boolean }) => {
       if (!(FAIL_ON as readonly string[]).includes(opts.failOn)) {
-        process.stderr.write('error: --fail-on must be high, medium or none\n')
+        printErrText('error: --fail-on must be high, medium or none\n')
         process.exitCode = 2
         return
       }
@@ -76,7 +77,7 @@ Add one step to your existing CI job (no new job needed):
       try {
         scan = scanRepo(opts.dir)
       } catch (err) {
-        process.stderr.write(`error: could not scan ${opts.dir}: ${(err as Error).message}\n`)
+        printErrText(`error: could not scan ${opts.dir}: ${(err as Error).message}\n`)
         process.exitCode = 1
         return
       }
@@ -84,7 +85,7 @@ Add one step to your existing CI job (no new job needed):
       let listed: ListedServer[] = []
       let repoListed: ListedServer[] = []
       if (opts.listTools) {
-        if (!opts.json) process.stderr.write('Starting your MCP servers to list their tools...\n')
+        if (!opts.json) printErrText('Starting your MCP servers to list their tools...\n')
         listed = await listConfiguredTools(user?.mcpFiles ?? [])
         if (opts.trustRepoServers) repoListed = await listConfiguredTools(scan.repoMcpFiles)
       }
@@ -109,7 +110,7 @@ Add one step to your existing CI job (no new job needed):
           { method: 'POST', body: JSON.stringify(toPushBody(scan, headSha(scan.root), repoToolFindings, hashes)) },
         )
         if (!result.ok) die(result)
-        if (!opts.json) console.log(`Sent to Mushi: ${result.data.sentence} Filed ${result.data.filed}, closed ${result.data.closed}.${result.data.toolsToApprove ? ` ${result.data.toolsToApprove} MCP tools wait for approval on the Security page.` : ''}`)
+        if (!opts.json) printLine(`Sent to Mushi: ${result.data.sentence} Filed ${result.data.filed}, closed ${result.data.closed}.${result.data.toolsToApprove ? ` ${result.data.toolsToApprove} MCP tools wait for approval on the Security page.` : ''}`)
       }
 
       if (opts.json) {
@@ -125,19 +126,19 @@ Add one step to your existing CI job (no new job needed):
           failing: failing.length,
         }, null, 2))
       } else {
-        console.log(`Read ${scan.scanned.agent_rules} agent files, ${scan.scanned.mcp_config} MCP configs and ${scan.scanned.llm_calls} source files (${scan.modelCallFiles} call a model).`)
-        for (const n of scan.notChecked) console.log(`  Note: ${n}`)
+        printLine(`Read ${scan.scanned.agent_rules} agent files, ${scan.scanned.mcp_config} MCP configs and ${scan.scanned.llm_calls} source files (${scan.modelCallFiles} call a model).`)
+        for (const n of scan.notChecked) printLine(`  Note: ${n}`)
         printFindings('This repo', [...repoFindings, ...repoToolFindings])
         if (user) {
-          console.log(`\nYour own configs (not sent anywhere): read ${user.read.join(', ') || 'none found'}.`)
+          printLine(`\nYour own configs (not sent anywhere): read ${user.read.join(', ') || 'none found'}.`)
           printFindings('Your own configs', userFindings)
         }
         if (opts.listTools) {
-          for (const s of allListed) console.log(`  MCP ${s.server}: ${s.error ? `not listed (${s.error})` : `${s.tools.length} tools`}`)
-          if (opts.approveTools) console.log('Saved the listed tools as approved in ~/.mushi/mcp-pins.json.')
-          else if (Object.keys(localPins).length === 0) console.log('No tools approved yet: run again with --approve-tools to pin them.')
+          for (const s of allListed) printLine(`  MCP ${s.server}: ${s.error ? `not listed (${s.error})` : `${s.tools.length} tools`}`)
+          if (opts.approveTools) printLine('Saved the listed tools as approved in ~/.mushi/mcp-pins.json.')
+          else if (Object.keys(localPins).length === 0) printLine('No tools approved yet: run again with --approve-tools to pin them.')
         }
-        if (all.length === 0) console.log('Nothing found in the checks that ran.')
+        if (all.length === 0) printLine('Nothing found in the checks that ran.')
       }
       if (failing.length > 0) process.exitCode = 1
     })
@@ -157,11 +158,11 @@ Add one step to your existing CI job (no new job needed):
         return
       }
       if (!result.data.available) {
-        console.log('The AI and agents scan is not set up on this server yet.')
+        printLine('The AI and agents scan is not set up on this server yet.')
         return
       }
-      console.log(result.data.lastRun?.summary?.sentence ?? 'No scan yet. Run `mushi security scan --push`.')
-      for (const f of result.data.findings) console.log(`  ${f.severity.toUpperCase().padEnd(6)} ${f.state.padEnd(18)} ${f.title}${f.file ? ` (${f.file}${f.line ? `:${f.line}` : ''})` : ''}`)
+      printLine(result.data.lastRun?.summary?.sentence ?? 'No scan yet. Run `mushi security scan --push`.')
+      for (const f of result.data.findings) printLine(`  ${f.severity.toUpperCase().padEnd(6)} ${f.state.padEnd(18)} ${f.title}${f.file ? ` (${f.file}${f.line ? `:${f.line}` : ''})` : ''}`)
     })
 
   security
@@ -181,11 +182,11 @@ Add one step to your existing CI job (no new job needed):
         return
       }
       const d = result.data
-      console.log(`${d.calls} model calls in ${d.days} days, $${d.costUsd.toFixed(2)}${d.sampled ? ' (newest 10,000 calls)' : ''}.`)
+      printLine(`${d.calls} model calls in ${d.days} days, $${d.costUsd.toFixed(2)}${d.sampled ? ' (newest 10,000 calls)' : ''}.`)
       for (const s of d.stages.slice(0, 10)) {
-        console.log(`  ${s.stage.padEnd(28)} ${String(s.calls).padStart(6)} calls  $${s.costUsd.toFixed(2).padStart(8)}  input ${s.inputMedian}/${s.inputP95} (median/p95)  cache ${s.cacheReadRate === null ? 'n/a' : `${Math.round(s.cacheReadRate * 100)}%`}  ${s.models.join(', ')}`)
+        printLine(`  ${s.stage.padEnd(28)} ${String(s.calls).padStart(6)} calls  $${s.costUsd.toFixed(2).padStart(8)}  input ${s.inputMedian}/${s.inputP95} (median/p95)  cache ${s.cacheReadRate === null ? 'n/a' : `${Math.round(s.cacheReadRate * 100)}%`}  ${s.models.join(', ')}`)
       }
-      if (d.suggestions.length === 0) console.log('No suggestions from these calls.')
-      for (const s of d.suggestions) console.log(`  - ${s.text}`)
+      if (d.suggestions.length === 0) printLine('No suggestions from these calls.')
+      for (const s of d.suggestions) printLine(`  - ${s.text}`)
     })
 }

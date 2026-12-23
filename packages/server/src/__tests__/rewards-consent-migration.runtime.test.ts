@@ -1,5 +1,5 @@
 /**
- * The rewards consent columns (20261223120400) on a real Postgres: added
+ * The rewards consent columns (20261224020400) on a real Postgres: added
  * twice without harm, nothing filled in for people who are already there, and
  * only the two known ways of asking are taken.
  */
@@ -9,7 +9,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { rewardsAnswer } from '../../supabase/functions/_shared/rewards-consent.ts'
 
-const SQL = readFileSync(resolve(__dirname, '../../supabase/migrations/20261223120400_rewards_consent_proof.sql'), 'utf8')
+const SQL = readFileSync(resolve(__dirname, '../../supabase/migrations/20261224020400_rewards_consent_proof.sql'), 'utf8')
 let db: PGlite
 beforeAll(async () => {
   db = new PGlite()

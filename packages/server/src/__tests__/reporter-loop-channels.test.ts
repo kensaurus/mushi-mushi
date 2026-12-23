@@ -105,7 +105,7 @@ function db(seed: Record<string, Row[]> = {}): FakeDb {
     {
       project_settings: [settings()],
       projects: [{ id: PROJECT, name: 'Acme Notes' }],
-      reports: ['r1', 'r2', 'r3', 'r4', 'r5'].map((id) => ({ id, project_id: PROJECT, title: `Report ${id}` })),
+      reports: ['r1', 'r2', 'r3', 'r4', 'r5'].map((id) => ({ id, project_id: PROJECT, reporter_token_hash: ['r1', 'r3'].includes(id) ? 'rk1_someone' : OWNER, title: `Report ${id}` })),
       reporter_push_subscriptions: [
         { id: 's1', project_id: PROJECT, reporter_token_hash: OWNER, endpoint: 'https://fcm.googleapis.com/fcm/send/abc', p256dh: 'k', auth: 'a' },
       ],
@@ -217,6 +217,26 @@ describe('frequency caps — 5 events in one day', () => {
       ['sent', null],
       ['deferred', 'capped_report'],
     ])
+  })
+
+  it('a follower\'s email and digest name their own report, never the one they follow', async () => {
+    const fake = db({
+      reporter_notification_prefs: [verifiedPrefs()],
+      reporter_report_follows: [
+        { project_id: PROJECT, report_id: 'r1', source_report_id: 'r2', reporter_token_hash: OWNER },
+        { project_id: PROJECT, report_id: 'r3', source_report_id: null, reporter_token_hash: OWNER },
+      ],
+    })
+    const fixed = (id: string, key: string) => n.notifyFollowers(fake as never, PROJECT, id, 'fixed', { message: 'Fixed', reportId: id }, { dedupeKey: key })
+    await fixed('r1', 'k1')
+    await fixed('r3', 'k2') // their own report was deleted: no title at all
+    await fixed('r1', 'k3') // the second about one report on a day waits for the digest
+    await digest.sendReporterDigests(fake as never)
+    expect(email.send).toHaveBeenCalledTimes(3)
+    const [first, second, last] = email.send.mock.calls.map(([mail]) => `${mail.subject} ${mail.text}`)
+    expect(first).toContain('Report r2')
+    expect(last).toContain('Report r2')
+    expect(`${first}${second}${last}`).not.toMatch(/Report r[13]/)
   })
 
   it('a re-run of a deferred delivery does not send it early', async () => {

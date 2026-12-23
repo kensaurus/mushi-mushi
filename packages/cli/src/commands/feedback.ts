@@ -1,5 +1,6 @@
 import type { Command } from 'commander';
 import { apiCall, die, requireConfig, fmtDate, pad } from '../cli-shared.js';
+import { printErrText, printLine } from '../print.js';
 
 export function registerFeedbackCommands(program: Command): void {
 // ─── feedback ────────────────────────────────────────────────────────────────
@@ -17,7 +18,7 @@ Examples:
   .action(async (opts: { limit: string; json?: boolean }) => {
     const config = requireConfig()
     if (!config.projectId) {
-      process.stderr.write('error: no projectId — run `mushi config projectId <uuid>`\n')
+      printErrText('error: no projectId — run `mushi config projectId <uuid>`\n')
       process.exit(2)
     }
     const limit = Math.min(Math.max(1, parseInt(opts.limit) || 20), 50)
@@ -41,13 +42,13 @@ Examples:
       return
     }
     if (rows.length === 0) {
-      console.log('No feature requests on the board yet.')
+      printLine('No feature requests on the board yet.')
       return
     }
-    console.log(`${pad('ID', 38)} ${pad('VOTES', 6)} ${pad('STATUS', 12)} ${pad('CREATED', 17)} SUBJECT`)
-    console.log('─'.repeat(110))
+    printLine(`${pad('ID', 38)} ${pad('VOTES', 6)} ${pad('STATUS', 12)} ${pad('CREATED', 17)} SUBJECT`)
+    printLine('─'.repeat(110))
     for (const t of rows) {
-      console.log(`${pad(t.id, 38)} ${pad(String(t.vote_count ?? 0), 6)} ${pad(t.status, 12)} ${pad(fmtDate(t.created_at), 17)} ${(t.subject ?? '').slice(0, 40)}`)
+      printLine(`${pad(t.id, 38)} ${pad(String(t.vote_count ?? 0), 6)} ${pad(t.status, 12)} ${pad(fmtDate(t.created_at), 17)} ${(t.subject ?? '').slice(0, 40)}`)
     }
   })
 

@@ -15,16 +15,9 @@ import { ANTHROPIC_SONNET_LATEST } from '../../supabase/functions/_shared/models
 
 const FUNCTIONS = resolve(__dirname, '../../supabase/functions')
 
-/** The console's PDCA picker (apps/admin/src/components/iterate/types.ts),
- *  read as text: its default and the ids listed after it in MODEL_OPTIONS. */
-const CONSOLE = (() => {
-  const src = readFileSync(resolve(__dirname, '../../../../apps/admin/src/components/iterate/types.ts'), 'utf-8')
-  const defaultModel = src.match(/export const PDCA_DEFAULT_MODEL = '([^']+)'/)?.[1]
-  const start = src.indexOf('export const MODEL_OPTIONS')
-  const list = src.slice(start, src.indexOf('\n]', start))
-  const choices = [...list.matchAll(/pdcaChoice\('([^']+)'/g)].map((m) => m[1])
-  return { defaultModel, choices }
-})()
+/** The console's PDCA default (apps/admin/src/components/iterate/types.ts), read as text. Its other choices come from the server. */
+const CONSOLE_DEFAULT = readFileSync(resolve(__dirname, '../../../../apps/admin/src/components/iterate/types.ts'), 'utf-8')
+  .match(/export const PDCA_DEFAULT_MODEL = '([^']+)'/)?.[1]
 
 describe('PDCA model rules', () => {
   it('defaults to the canonical current Sonnet', () => {
@@ -43,20 +36,16 @@ describe('PDCA model rules', () => {
     expect(pdcaModelError('judge_model', 'claude-; drop table')).not.toBeNull()
   })
 
-  it('refuses a Claude-shaped id the runner cannot call or price, and accepts every console choice', () => {
+  it('refuses a Claude-shaped id the runner cannot call or price', () => {
     expect(pdcaModelError('primary_model', 'claude-foo')).toContain('is not a Claude model Mushi Mushi knows')
     expect(pdcaModelError('judge_model', 'claude-sonnet-9-9')).toContain('is not a Claude model Mushi Mushi knows')
     // Retired or dated ids still resolve to a priced model, so they pass.
     expect(pdcaModelError('primary_model', 'claude-sonnet-4-5')).toBeNull()
     expect(pdcaModelError('primary_model', 'claude-haiku-4-5-20251001')).toBeNull()
-    for (const id of [PDCA_DEFAULT_MODEL, ...CONSOLE.choices]) expect(pdcaModelError('primary_model', id)).toBeNull()
   })
 
-  it('agrees with the console picker: the same default, and the refusal names exactly its choices', () => {
-    expect(CONSOLE.defaultModel).toBe(PDCA_DEFAULT_MODEL)
-    const hint = pdcaModelError('primary_model', 'claude-foo') ?? ''
-    const named = [...hint.slice(hint.indexOf('Use ')).matchAll(/claude-[a-z0-9-]+[a-z0-9]/g)].map((m) => m[0])
-    expect(named).toEqual([PDCA_DEFAULT_MODEL, ...CONSOLE.choices])
+  it('has the same default as the console picker', () => {
+    expect(CONSOLE_DEFAULT).toBe(PDCA_DEFAULT_MODEL)
   })
 
   it('maps stored retired or non-Claude models to the default at run time', () => {

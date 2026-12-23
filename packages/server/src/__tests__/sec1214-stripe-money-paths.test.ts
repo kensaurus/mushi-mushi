@@ -153,6 +153,47 @@ describe('stripe-webhooks handler', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
+  const send = (signature: (body: string, t: number) => string | null, id = 'evt_1') => {
+    const body = JSON.stringify({ id, type: 'product.updated', created: 1, data: { object: { id: 'prod_1' } } })
+    const t = Math.floor(Date.now() / 1000)
+    const v1 = signature(body, t)
+    return state.handler!(new Request('https://x.test/stripe-webhooks', { method: 'POST', body, headers: v1 === null ? {} : { 'stripe-signature': `t=${t},v1=${v1}` } }))
+  }
+  const good = (body: string, t: number) => sign(SECRET, body, t)
+
+  it.each([
+    ['no signature', () => null],
+    ['a wrong signature', (b: string, t: number) => sign('another-secret', b, t)],
+  ])('refuses a delivery with %s before it records the event', async (_case, signature) => {
+    const db = new FakeDb({})
+    state.db = db
+    expect((await send(signature)).status).toBe(400)
+    expect(db.table('stripe_processed_events')).toHaveLength(0)
+  })
+
+  it('without a signing secret it accepts nothing', async () => {
+    const db = new FakeDb({})
+    state.db = db
+    delete env.STRIPE_WEBHOOK_SECRET
+    try {
+      for (const signature of [good, (b: string, t: number) => sign('', b, t)]) expect((await send(signature)).status).toBeGreaterThanOrEqual(400)
+    } finally {
+      env.STRIPE_WEBHOOK_SECRET = SECRET
+    }
+    expect(db.table('stripe_processed_events')).toHaveLength(0)
+  })
+
+  it('the same event twice runs once', async () => {
+    const db = new FakeDb({}, { uniques: { stripe_processed_events: ['event_id'] } })
+    state.db = db
+    expect(await (await send(good)).json()).toEqual({ ok: true, event_id: 'evt_1' })
+    const first = JSON.stringify(db.table('stripe_processed_events'))
+    const again = await send(good)
+    expect(again.status).toBe(200)
+    expect(await again.json()).not.toEqual({ ok: true, event_id: 'evt_1' })
+    expect(JSON.stringify(db.table('stripe_processed_events'))).toBe(first)
+  })
+
   it('does not write the subscription from the event payload when the re-fetch fails', async () => {
     const db = new FakeDb({ projects: [{ id: PROJECT, organization_id: ORG, created_at: '2026-01-01' }] })
     state.db = db

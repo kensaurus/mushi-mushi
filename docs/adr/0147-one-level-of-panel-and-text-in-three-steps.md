@@ -12,6 +12,7 @@ rule … no fill … no radius") and the white page of decision 8, on pages that
 decisions stand, and decision 2 ("no container inside a container") is now enforced by the stylesheet.
 Amends also: ADR [0071](0071-chips-have-an-edge-and-actions-take-an-intent-colour.md) decision 4 and
 [0130](0130-a-button-shows-what-kind-of-action-it-is.md) decision 1, for one button: decision 7 below.
+Amended by [0153](0153-bugs-fill-the-window.md) (2026-12-23) §1: Bugs fills the window with panes. Every other page keeps this.
 
 ## Context
 

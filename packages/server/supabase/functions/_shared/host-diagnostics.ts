@@ -26,7 +26,7 @@ interface HostDiagnosticsSummary {
 /** "plan call budgets: 3114 ms" → 3114; "took 3.2 s" → 3200; none → null. */
 function lineMs(line: string): number | null {
   let best: number | null = null
-  for (const m of line.matchAll(/(\d+(?:\.\d+)?)\s*(ms|s|sec|seconds)\b/gi)) {
+  for (const m of line.matchAll(/(?<!\d)(\d+(?:\.\d+)?)\s*(ms|s|sec|seconds)\b/gi)) {
     const n = Number(m[1])
     if (!Number.isFinite(n)) continue
     const ms = m[2]!.toLowerCase() === 'ms' ? n : n * 1000

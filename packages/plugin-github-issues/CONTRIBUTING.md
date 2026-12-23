@@ -164,7 +164,7 @@ for the full production runbook (edge functions, admin SPA, docs site, migration
    `check:sdk-version-matrix` fails, run `pnpm gen:sdk-version-matrix` on that
    branch and commit `apps/docs/content/sdks/index.mdx`.
 4. Merge the version PR. The publish step uses **OIDC Trusted Publishers** +
-   Sigstore provenance (with `NPM_TOKEN` only for brand-new package bootstrap).
+   Sigstore provenance. A brand-new package needs a person first (see below).
 5. **Manually dispatch Release** unless a run starts within ~2 minutes:
    **Actions → Release → Run workflow → `master`**. Squash-merges attributed to
    `github-actions[bot]` usually suppress the auto `push` trigger — manual
@@ -176,18 +176,10 @@ gh workflow run release.yml --ref master
 
 ### Adding a brand-new publishable package
 
-Trusted Publisher bindings are configured **per package** on `npmjs.com` and require the package to already exist on the registry. New packages therefore need a one-time bootstrap before OIDC can take over.
+`release.yml` can publish a package only after it exists on npm. So a maintainer [stages](https://docs.npmjs.com/staged-publishing) the first version from their own npm login and approves it with 2FA. No token is needed.
 
-1. Add the package under `packages/<name>/` with a real `version`, `files`, `publishConfig.access: "public"`, `LICENSE`, and the standard fields enforced by `pnpm check:publish-readiness`.
-2. Build it locally: `pnpm install && pnpm -r build`.
-3. Mint a short-lived granular access token at `https://www.npmjs.com/settings/<your-user>/tokens/granular-access-tokens/new` — **Bypass 2FA: ON**, **Read and write: All packages**, **Expiration: 7 days**.
-4. Bootstrap-publish:
-   ```bash
-   NPM_TOKEN=npm_xxx pnpm bootstrap:new-package
-   ```
-   The script auto-detects which workspace packages are missing on npm and publishes them via `pnpm publish --no-provenance` (so `workspace:^` specifiers get rewritten to real semver in the tarball).
-5. The script prints one URL per freshly-published package. Open each, click **GitHub Actions** under "Trusted Publisher", confirm the auto-filled fields (`<owner>` / `<repo>` / `release.yml`), and tap your security key.
-6. Revoke the bootstrap token at `https://www.npmjs.com/settings/<your-user>/tokens`.
+1. Add the package under `packages/<name>/` with a real `version`, `files`, `publishConfig.access: "public"`, `LICENSE`, and the standard fields enforced by `pnpm check:publish-readiness`. Add a changeset for it.
+2. Say in the pull request that the package is new. Before merging, a maintainer runs `pnpm stage:new-packages` and follows [`docs/DEPLOYMENT.md` §1.3](https://github.com/kensaurus/mushi-mushi/blob/master/docs/DEPLOYMENT.md#13-adding-a-brand-new-publishable-package).
 
 From the next changeset bump onward, that package publishes through the normal `release.yml` flow with full OIDC provenance — same as the rest.
 

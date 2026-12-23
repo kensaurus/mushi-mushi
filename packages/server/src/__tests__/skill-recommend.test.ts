@@ -33,7 +33,7 @@ interface Update {
 }
 
 /**
- * A fake service client. `match_agent_skills` filters by the threshold it is
+ * A fake service client. `match_skills_in_sources` filters by the threshold it is
  * given, like the SQL does, and the catalog answers findActiveSkillBySlug's
  * query chain, so a keyword fallback would find its `debug-error` row.
  */
@@ -90,7 +90,7 @@ const CLASSIFICATION = {
   rootCause: 'onClick handler not bound',
 }
 
-async function run(opts: Parameters<typeof fakeDb>[0] & { embedFails?: boolean } = {}) {
+async function run(opts: Parameters<typeof fakeDb>[0] & { embedFails?: boolean; scopeFails?: boolean } = {}) {
   const fake = fakeDb(opts)
   const embed = async () => {
     if (opts.embedFails) throw new Error('No OpenAI key configured')
@@ -102,6 +102,10 @@ async function run(opts: Parameters<typeof fakeDb>[0] & { embedFails?: boolean }
       db: fake.db,
       embed,
       reportId: 'report-1',
+      sourceIds: async () => {
+        if (opts.scopeFails) throw new Error('skill scope: down')
+        return ['src-own']
+      },
       classification: CLASSIFICATION,
       now: () => new Date('2026-12-06T00:00:00Z'),
     })
@@ -141,8 +145,9 @@ describe('below the bar there is no recommendation', () => {
   it('the RPC is asked for the nearest 5 unfiltered, so the bar lives in one place', async () => {
     const r = await run({ matches: [cand('audit-ux', 0.4)] })
     expect(r.rpcCalls).toHaveLength(1)
-    expect(r.rpcCalls[0].fn).toBe('match_agent_skills')
+    expect(r.rpcCalls[0].fn).toBe('match_skills_in_sources')
     expect(r.rpcCalls[0].args.match_count).toBe(5)
+    expect(r.rpcCalls[0].args.source_ids).toEqual(['src-own'])
     expect(Number(r.rpcCalls[0].args.match_threshold)).toBeLessThanOrEqual(0)
   })
 })
@@ -223,7 +228,7 @@ describe('failures recommend nothing and say why', () => {
   })
 
   it('a match RPC error records match_failed, not a below-bar "none"', async () => {
-    const r = await run({ rpcError: 'function match_agent_skills does not exist' })
+    const r = await run({ rpcError: 'function match_skills_in_sources does not exist' })
     expect(r.skills).toEqual([])
     expect(r.meta).toMatchObject({ path: 'match_failed', reason: 'match_failed' })
   })

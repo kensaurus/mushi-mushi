@@ -424,7 +424,7 @@ export function registerGraphQueryRoutes(app: Hono<{ Variables: Variables }>): v
       .or(`id.eq.${seed.replace(/[^a-f0-9-]/gi, '')},label.ilike.${seed.replace(/[%,]/g, '')}`)
       .limit(1)
       .maybeSingle();
-    if (!seedNode) return c.json({ ok: false, error: { code: 'SEED_NOT_FOUND' } }, 404);
+    if (!seedNode) return c.json({ ok: false, error: { code: 'SEED_NOT_FOUND', message: 'The node to start from was not found.' } }, 404);
 
     const visitedNodes = new Map<string, { id: string; node_type: string; label: string }>();
     visitedNodes.set(seedNode.id, {
@@ -478,7 +478,7 @@ export function registerGraphQueryRoutes(app: Hono<{ Variables: Variables }>): v
       .in('project_id', projectIds)
       .maybeSingle();
     if (error)
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500);
+      return dbError(c, error);
     if (!node)
       return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Node not found' } }, 404);
     return c.json({ ok: true, data: { node } });
@@ -574,6 +574,7 @@ export function registerGraphQueryRoutes(app: Hono<{ Variables: Variables }>): v
     if (rateErr) {
       const msg = rateErr.message ?? '';
       if (msg.includes('rate_limit_exceeded')) {
+        c.header('Retry-After', '3600');
         return c.json(
           {
             ok: false,
@@ -668,6 +669,7 @@ export function registerGraphQueryRoutes(app: Hono<{ Variables: Variables }>): v
     if (rateErr) {
       const msg = rateErr.message ?? '';
       if (msg.includes('rate_limit_exceeded')) {
+        c.header('Retry-After', '3600');
         return c.json(
           {
             ok: false,

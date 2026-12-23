@@ -11,6 +11,7 @@ import { getAbortSignal } from './signals.js'
 import { CLOUD_API_ENDPOINT, insecureEndpointReason, normalizeEndpoint } from './endpoint.js'
 import { resolveConsoleUrlSync, consoleUrl } from './console-url.js'
 import { MushiCliError, printAndExit } from './errors.js'
+import { printErrText } from './print.js'
 
 const UUID_RX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
@@ -307,9 +308,9 @@ export function printResult<T>(
 export function die(result: ApiError, exitCode = 1): never {
   const { code, message } = result.error
   const status = result.httpStatus ? ` [${result.httpStatus}]` : ''
-  process.stderr.write(`error${status}: ${code} — ${message}\n`)
+  printErrText(`error${status}: ${code} — ${message}\n`)
   if (code === 'INSUFFICIENT_SCOPE') {
-    process.stderr.write(
+    printErrText(
       '\n  Your current API key does not have the required scope for this command.\n' +
       '  New keys minted by the wizard already include both scopes. Existing keys\n' +
       '  can be upgraded with:\n\n' +

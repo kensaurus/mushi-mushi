@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CARD_GRID, PAGE_SHELL_CLASS, pageLayoutWidthForPath, TESTER_SHELL_CLASS } from './pageLayout'
+import { CARD_GRID, PAGE_SHELL_CLASS, pageFrameForPath, pageLayoutWidthForPath, TESTER_SHELL_CLASS } from './pageLayout'
 
 /** The padding and cap classes of a shell class, without its transition. */
 const tokens = (cls: string) => cls.split(/\s+/).filter((t) => !t.startsWith('motion-'))
@@ -30,6 +30,13 @@ describe('the one page width (ADR 0125)', () => {
   it('pads every width the same, so every page starts at the same x and y', () => {
     expect(padding(PAGE_SHELL_CLASS.fluid)).toEqual(padding(PAGE_SHELL_CLASS.standard))
     expect(padding(PAGE_SHELL_CLASS.standard)).toEqual(['px-4', 'sm:px-5', 'xl:px-6', 'py-4'])
+  })
+})
+
+describe('the frame of a page (ADR 0153)', () => {
+  it('gives the whole window to Bugs and an open bug, and to nothing else', () => {
+    for (const path of ['/reports', '/reports/', '/reports/abc']) expect(pageFrameForPath(path), path).toBe('panes')
+    for (const path of ['/', '/fixes', '/signals', '/settings', '/reports/abc/more', '/reporters']) expect(pageFrameForPath(path), path).toBe('page')
   })
 })
 

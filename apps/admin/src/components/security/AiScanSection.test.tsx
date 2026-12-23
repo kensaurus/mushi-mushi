@@ -266,8 +266,11 @@ describe('AiScanSection', () => {
     expect(result).toContain('Your worker takes it after what it is working on now.')
   })
 
-  it('a planted auto-run script has no Fix it and stays out of Fix all: no agent may open the repo', async () => {
-    await render(response({ findings: [finding(), finding({ reportId: 'r2', ruleId: 'agent_autorun_planted', key: 'ai_scan:agent_autorun_planted:.github/setup.js:auto-run', title: 'Hidden script starts when a tool opens this repo' })] }))
+  it.each([
+    ['agent_autorun_planted', 'ai_scan:agent_autorun_planted:.github/setup.js:auto-run'],
+    ['skill_packed_code', 'ai_scan:skill_packed_code:.claude/skills/x/run.mjs:packed code'],
+  ] as const)('%s has no Fix it and stays out of Fix all: no agent may open the repo', async (ruleId, key) => {
+    await render(response({ findings: [finding(), finding({ reportId: 'r2', ruleId, key, title: 'Hidden script' })] }))
     expect(host.querySelector('[data-testid="ai-scan-by-hand"]')?.textContent).toContain('Fix this one by hand')
     const rows = [...host.querySelectorAll('[data-testid="ai-scan-finding"]')].map((r) => [...r.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Fix it'))
     expect(rows).toEqual([true, false])

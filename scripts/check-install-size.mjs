@@ -204,7 +204,11 @@ export const BUDGETS = [
   // 2026-12-20: packed 370 → 380 kB, unpacked 1,310 → 1,340 kB (measured 373.4 / 1,322.7 kB): the setup
   // wizard ends with a checklist of what it saw happen, starts npm/pnpm/yarn/bun on Windows without a
   // shell, and sets up plain Node projects. Runtime code; no new dependencies.
-  { name: '@mushi-mushi/cli', dir: 'packages/cli', packed: 380_000, unpacked: 1_340_000 },
+  // 2026-12-23: packed 380 → 390 kB, unpacked 1,340 → 1,360 kB (measured 382.4 / 1,345.0 kB):
+  // the scan's new rules for AI agents in CI, keys saved in agent settings and the scripts a skill
+  // ships (ai-scan/core.ts), and one printer that shows other people's text without terminal control
+  // characters (print.ts), used by every command. Runtime code; no new dependencies.
+  { name: '@mushi-mushi/cli', dir: 'packages/cli', packed: 390_000, unpacked: 1_360_000 },
   // 2026-11-13 (ADR 0060): `mushi-mushi` is the one package users install and
   // the `npx mushi-mushi` launcher. Its own tarball is the bin plus thin
   // re-exports and the four small framework adapters bundled in; measured

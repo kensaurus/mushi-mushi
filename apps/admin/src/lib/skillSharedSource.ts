@@ -1,7 +1,7 @@
 /**
  * FILE: apps/admin/src/lib/skillSharedSource.ts
  * PURPOSE: The Sources tab's "Shared catalog" section: the skill sources
- *          another app owns whose skills every app's catalog shows
+ *          another app owns whose skills this app can read (its team's, and the curated pack)
  *          (GET /v1/admin/skills/sources?include=shared, issue #1399).
  *
  * The server decides what the caller may see
@@ -17,6 +17,7 @@ export interface SkillSyncStats {
   unchanged?: number
   skipped?: number
   failed?: number
+  kept_out?: number
 }
 
 interface SharedSourceCommon {
@@ -89,14 +90,15 @@ export function syncStatsLine(stats: SkillSyncStats | null | undefined): string 
   if (stats.synced) parts.push(`${stats.synced.toLocaleString('en-US')} updated`)
   if (stats.unchanged) parts.push(`${stats.unchanged.toLocaleString('en-US')} unchanged`)
   if (stats.skipped) parts.push(`${stats.skipped.toLocaleString('en-US')} skipped`)
+  if (stats.kept_out) parts.push(`${stats.kept_out.toLocaleString('en-US')} kept out`)
   if (stats.failed) parts.push(`${stats.failed.toLocaleString('en-US')} failed`)
   if (parts.length === 0) return stats.total === 0 ? 'Last sync: no skill files found' : null
   return `Last sync: ${parts.join(', ')}`
 }
 
-/** The section's lead line: every app reads it, and whether this one adds its own. */
+/** The section's lead line: this app reads it, and whether it adds its own. */
 export function sharedCatalogLead(ownSourceCount: number): string {
   return ownSourceCount > 0
-    ? 'Every app reads these skills too. Your own repos above add to them.'
-    : 'Every app reads these skills. This app has no repos of its own; add one above to bring in yours.'
+    ? 'This app reads these skills too. Your own repos above add to them.'
+    : 'This app reads these skills. This app has no repos of its own; add one above to bring in yours.'
 }

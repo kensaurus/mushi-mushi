@@ -13,6 +13,7 @@ import { dirname, resolve } from 'node:path'
 import { apiCall, die, outputIsJson, requireConfig } from '../cli-shared.js'
 import { resolveProjectId } from '../command-helpers.js'
 import { MushiCliError } from '../errors.js'
+import { printFile, printLine } from '../print.js'
 
 /** The workflow is a few KB; anything larger is not it. */
 const WORKFLOW_MAX_BYTES = 64 * 1024
@@ -67,10 +68,10 @@ Verified merge. Docs: https://kensaur.us/mushi-mushi/docs/admin/verified-merge`)
         return
       }
       if (!out) {
-        process.stdout.write(text)
+        printFile(text)
         return
       }
-      console.log(`Wrote ${out}.`)
-      console.log('Commit it to your default branch. Agent PRs then get a "Mushi verify" check.')
+      printLine(`Wrote ${out}.`)
+      printLine('Commit it to your default branch. Agent PRs then get a "Mushi verify" check.')
     })
 }

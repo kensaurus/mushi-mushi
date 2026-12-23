@@ -11,7 +11,7 @@ import type { Variables } from '../types.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { loadFixQueues } from '../../_shared/fix-queue-load.ts'
-import { enumerateAccessibleProjectIds } from '../shared.ts'
+import { dbError, enumerateAccessibleProjectIds } from '../shared.ts'
 
 /** Apps counted per request; the switcher lists at most this many at once. */
 export const NEEDS_YOU_COUNTS_MAX_APPS = 50
@@ -28,7 +28,7 @@ export function registerNeedsYouCountsRoutes(app: Hono<{ Variables: Variables }>
       for (const id of ids) counts[id] = queues.get(id)?.counts.needs_you ?? 0
       return c.json({ ok: true, data: { counts } })
     } catch (err) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: err instanceof Error ? err.message : String(err) } }, 500)
+      return dbError(c, { message: err instanceof Error ? err.message : String(err) })
     }
   })
 }

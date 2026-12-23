@@ -16,6 +16,7 @@ import { KNOWN_ISSUES_SEARCH_HREF } from '../../lib/settingsTabs'
 import { Section, Badge, Btn } from '../ui'
 import { IconExternalLink, IconLink } from '../icons'
 import { apiFetch } from '../../lib/supabase'
+import { useMayChangeReport } from '../../lib/reportWrite'
 import { useToast } from '../../lib/toast'
 import type { ReportDetail } from './types'
 import { HelpNote } from '../ui/HelpNote'
@@ -71,8 +72,9 @@ export function KnownIssuesSection({
 }) {
   const toast = useToast()
   const [searching, setSearching] = useState(false)
+  const mayChange = useMayChangeReport()
   const issues: KnownIssue[] = report.known_issues ?? []
-  if (issues.length === 0 && !reportHasSearchableError(report)) return null
+  if (issues.length === 0 && (!mayChange || !reportHasSearchableError(report))) return null
 
   async function searchAgain() {
     setSearching(true)
@@ -103,7 +105,7 @@ export function KnownIssuesSection({
   }
 
   // Only an explicit "off" swaps the button for the setting link; unknown keeps it.
-  const action = searchEnabled === false ? (
+  const action = !mayChange ? null : searchEnabled === false ? (
     <Link to={KNOWN_ISSUES_SEARCH_HREF} className="text-2xs underline text-fg-muted hover:text-fg-secondary shrink-0">
       Turn on web search in Settings
     </Link>

@@ -120,13 +120,8 @@ describe('reporter chip spacing', () => {
         ),
       ),
     )
-    const label = Array.from(container.querySelectorAll('span')).find((s) => s.textContent === 'Reporter:')
-    const value = label?.nextElementSibling
+    const value = container.querySelector('[data-testid="bug-reporter"]')
     expect(Array.from(value?.children ?? []).map((c) => c.textContent)).toEqual(['A signed-in user', '· view all'])
-    // jsdom applies no Tailwind, so the gap is checked on the value row's
-    // classes: a flex row with a gap is what puts space between the spans.
-    expect(value?.className).toContain('inline-flex')
-    expect(value?.className).toMatch(/\bgap-1\b/)
     // Copied text and screen readers get real spaces.
     expect(value?.textContent).toBe('A signed-in user · view all')
     expect(value?.textContent).not.toContain('b850e61a')
@@ -149,8 +144,7 @@ describe('reporter chip outside operator accounts', () => {
         ),
       ),
     )
-    const label = Array.from(container.querySelectorAll('span')).find((s) => s.textContent === 'Reporter:')
-    expect(label?.nextElementSibling?.textContent).toBe('A signed-in user · view all')
+    expect(container.querySelector('[data-testid="bug-reporter"]')?.textContent).toBe('A signed-in user · view all')
   })
 })
 
@@ -171,8 +165,7 @@ describe('reporter chip for a report your team wrote', () => {
         ),
       ),
     )
-    const label = Array.from(container.querySelectorAll('span')).find((s) => s.textContent === 'Reporter:')
-    expect(label?.nextElementSibling?.textContent).toBe('Someone on your team · view all')
+    expect(container.querySelector('[data-testid="bug-reporter"]')?.textContent).toBe('Someone on your team · view all')
     expect(feltHeading('operator')).toBe('Felt — by your team')
     expect(container.textContent).not.toContain('signed-in user')
   })
@@ -198,12 +191,12 @@ describe('header title and chips (round-3 sweep 2026-11-19)', () => {
 
 // Walk r8 #39: "Session: ms_mxcwc · view all" showed a raw id to everyone.
 describe('session chip', () => {
-  const sessionChip = () => Array.from(container.querySelectorAll('span')).find((s) => s.textContent === 'Session:')?.nextElementSibling
+  const sessionChip = () => container.querySelector('a[href*="session="]')
   it('says what the link does, without the id, for a person and an operator alike', () => {
     for (const showInternals of [false, true]) {
       act(() => root.render(createElement(MemoryRouter, null, createElement(ReportDetailHeader, { report: report({ session_id: 'ms_mxcwc_123456', status: 'classified' }), reporterShort: 'abc123', showInternals }))))
-      expect(sessionChip()?.textContent).toBe('all reports from this visit')
-      expect(sessionChip()?.closest('a')?.getAttribute('title')).toContain('ms_mxcwc_123456')
+      expect(sessionChip()?.textContent).toBe('All reports from this visit')
+      expect(sessionChip()?.getAttribute('title')).toContain('ms_mxcwc_123456')
     }
   })
 })

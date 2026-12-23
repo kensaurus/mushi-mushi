@@ -9,6 +9,7 @@ import { Btn } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { useToast } from '../../lib/toast'
+import { useMayChangeReport } from '../../lib/reportWrite'
 import { guardLine, type GuardRow } from '../../lib/bugGuards'
 
 interface GuardsRead {
@@ -23,6 +24,7 @@ export function BugGuardLine({ projectId, reportId, read }: { projectId: string 
   const toast = useToast()
   const [retiring, setRetiring] = useState<string | null>(null)
   const [reason, setReason] = useState('')
+  const mayChange = useMayChangeReport()
   if (!projectId || !Array.isArray(data?.guards) || data.guards.length === 0) return null
   const retire = async (guardId: string) => {
     const res = await apiFetchMutate(`/v1/admin/projects/${projectId}/guards/${guardId}/retire`, { method: 'POST', body: JSON.stringify({ reason, featureRemoved: true }) })
@@ -40,7 +42,7 @@ export function BugGuardLine({ projectId, reportId, read }: { projectId: string 
       {data.guards.map((g) => (
         <div key={g.id} className="flex flex-wrap items-center gap-2">
           <span>{guardLine(g)}</span>
-          {g.state !== 'retired' && retiring !== g.id && (
+          {mayChange && g.state !== 'retired' && retiring !== g.id && (
             <Btn kind="destructive" size="sm" variant="ghost" onClick={() => setRetiring(g.id)}>
               Feature removed
             </Btn>

@@ -1095,7 +1095,10 @@ export function registerProjectHomeRoutes(app: Hono<{ Variables: Variables }>, d
     } catch (err) {
       return dbError(c, { message: err instanceof Error ? err.message : String(err) })
     }
-    if (!claimed) return c.json({ ok: false, error: { code: 'RATE_LIMITED', message: 'A screenshot was taken in the last 10 minutes. Try again shortly.' } }, 429)
+    if (!claimed) {
+      c.header('Retry-After', String(THUMBNAIL_MANUAL_GAP_MS / 1000))
+      return c.json({ ok: false, error: { code: 'RATE_LIMITED', message: 'A screenshot was taken in the last 10 minutes. Try again shortly.' } }, 429)
+    }
     try {
       const path = await deps.captureThumbnail(db, id, pageUrl, fc.key, { provider: fc.provider })
       await logAudit(db, id, c.get('userId') as string, 'settings.updated', 'home_thumbnail', id, { pageUrl }).catch(() => {})

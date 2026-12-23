@@ -47,10 +47,11 @@ export type UntrustedFenceTag = (typeof UNTRUSTED_FENCE_TAGS)[number]
 
 const INVISIBLE_CLASS = '\\p{Cf}\\u200B-\\u200F\\u2060-\\u206F\\uFE00-\\uFE0F\\uFEFF\\u{E0000}-\\u{E007F}'
 const INVISIBLE_RE = new RegExp(`[${INVISIBLE_CLASS}]`, 'gu')
-/** Spaces and invisible characters a model skips inside a tag. */
-const FILL = `(?:\\s|[${INVISIBLE_CLASS}])*`
+/** Spaces and invisible characters a model skips inside a tag. One class, so a character is read in one way only. */
+const FILL = `[\\s${INVISIBLE_CLASS}]*`
 /** `<` and the characters a model reads as `<`. */
 const OPEN = `(?:<|\\uFF1C|\\uFE64|\\u2039|\\u3008|\\u27E8|\\u2329|\\u276E|\\u02C2|&lt;?|&#0*60;?|&#x0*3c;?|\\\\u003c|\\\\x3c)`
+const ANY_OPEN = new RegExp(OPEN, 'iu')
 /** `/` and the characters a model reads as `/`. */
 const SLASH = '(?:/|\\uFF0F|\\u2215|\\u2044|\\u29F8|&#0*47;?|&#x0*2f;?|\\\\u002f)'
 
@@ -92,7 +93,7 @@ function namePattern(name: string): string {
 
 const TAG_RES: ReadonlyArray<{ name: string; re: RegExp }> = UNTRUSTED_FENCE_TAGS.map((name) => ({
   name,
-  re: new RegExp(`${OPEN}${FILL}(${SLASH})?${FILL}${namePattern(name)}(?![\\p{L}\\p{N}_\\uFF3F])`, 'giu'),
+  re: new RegExp(`${OPEN}${FILL}(?:(${SLASH})${FILL})?${namePattern(name)}(?![\\p{L}\\p{N}_\\uFF3F])`, 'giu'),
 }))
 
 /**
@@ -101,6 +102,8 @@ const TAG_RES: ReadonlyArray<{ name: string; re: RegExp }> = UNTRUSTED_FENCE_TAG
  * Idempotent.
  */
 export function neutralizeFenceTags(text: string): string {
+  // Most texts hold nothing that opens a tag, in any spelling of OPEN.
+  if (!ANY_OPEN.test(text)) return text
   let out = text
   for (const { name, re } of TAG_RES) {
     out = out.replace(re, (_m: string, slash: string | undefined) => `<${slash ? '/' : ''}${name}_text`)
@@ -127,28 +130,65 @@ export function revealInvisible(text: string): string {
   return text.replace(INVISIBLE_RE, (ch) => `[U+${ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}]`)
 }
 
-/** Credential shapes no prompt needs. Prefix-anchored to keep false positives low. */
-const SECRET_RES: readonly RegExp[] = [
+/**
+ * Where a credential may start: at the start of a word, also in JSON text. The
+ * patterns after it begin with a letter, a digit or `_`.
+ */
+const START = String.raw`(?<![A-Za-z0-9_](?<!\\[bfnrtv]|\\u[0-9a-fA-F]{4}))`
+
+const JWT_START = new RegExp(`${START}eyJ`, 'g')
+const JWT_RUN = /[A-Za-z0-9_-]*/y
+const JWT = /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/y
+
+/** Signed tokens: three parts with a dot between them. Each part is read once, however long it is. */
+function redactJwts(text: string): string {
+  let out = ''
+  let kept = 0
+  JWT_START.lastIndex = 0
+  for (let m = JWT_START.exec(text); m; m = JWT_START.exec(text)) {
+    JWT_RUN.lastIndex = m.index
+    JWT_RUN.test(text)
+    let next = JWT_RUN.lastIndex
+    JWT.lastIndex = m.index
+    if (text[next] === '.' && JWT.test(text)) {
+      out += `${text.slice(kept, m.index)}[secret removed]`
+      next = kept = JWT.lastIndex
+    }
+    JWT_START.lastIndex = next
+  }
+  return out + text.slice(kept)
+}
+
+/** Credential shapes no prompt needs. Prefix-anchored to keep false positives low; STARTED_SECRET_RES puts START before each but the first. */
+const SECRET_RES: ReadonlyArray<RegExp | typeof redactJwts> = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
-  /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g,
-  /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b/g,
-  /\bxox[abposr]-[A-Za-z0-9-]{10,}\b/g,
-  /\bgh[pousr]_[A-Za-z0-9]{30,}\b/g,
-  /\bgithub_pat_[A-Za-z0-9_]{40,}\b/g,
-  /\bsk-(?:ant-|proj-|or-|live-)?[A-Za-z0-9_-]{20,}\b/g,
-  /\bAIza[0-9A-Za-z_-]{35}\b/g,
-  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g,
-  /\b(?:mushi|msk)_[A-Za-z0-9]{24,}\b/g,
+  /(?:AKIA|ASIA)[0-9A-Z]{16}\b/g,
+  /(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b/g,
+  /xox[abposr]-[A-Za-z0-9-]{10,}\b/g,
+  /gh[pousr]_[A-Za-z0-9]{30,}\b/g,
+  /github_pat_[A-Za-z0-9_]{40,}\b/g,
+  /sk-(?:ant-|proj-|or-|live-)?[A-Za-z0-9_-]{20,}\b/g,
+  /AIza[0-9A-Za-z_-]{35}\b/g,
+  redactJwts,
+  /(?:mushi|msk)_[A-Za-z0-9]{24,}\b/g,
   // An env-style assignment of a secret-named variable: keep the name, drop
   // the value. A value read from the environment (`process.env.X`) stays.
-  /\b([A-Z0-9_]*(?:SECRET|TOKEN|PASSWORD|PASSWD|API_KEY|PRIVATE_KEY|SERVICE_ROLE_KEY|ACCESS_KEY)[A-Z0-9_]*)(\s*[=:]\s*)(["']?)(?!process\.|Deno\.|import\.meta|os\.environ|env\.|getenv|\$|\[secret)[^\s"'`,;)]{8,}\3/g,
+  /(?=[A-Z0-9_]*(?:SECRET|TOKEN|PASSWORD|PASSWD|API_KEY|PRIVATE_KEY|SERVICE_ROLE_KEY|ACCESS_KEY))([A-Z0-9_]+)(\s*[=:]\s*)(["']?)(?!process\.|Deno\.|import\.meta|os\.environ|env\.|getenv|\$|\[secret)[^\s"'`,;)]{8,}\3/g,
 ]
+
+const STARTED_SECRET_RES = SECRET_RES.map((re) =>
+  typeof re === 'function' || re.source.startsWith('-----') ? re : new RegExp(`${START}${re.source}`, re.flags),
+)
 
 /** Replace credential-shaped strings with `[secret removed]`. */
 export function redactSecrets(text: string): string {
   let out = text
-  for (const re of SECRET_RES) {
-    out = out.replace(new RegExp(re.source, re.flags), (...m: unknown[]) =>
+  for (const re of STARTED_SECRET_RES) {
+    if (typeof re === 'function') {
+      out = re(out)
+      continue
+    }
+    out = out.replace(re, (...m: unknown[]) =>
       typeof m[2] === 'string' && typeof m[1] === 'string' && m.length > 5 ? `${m[1]}${m[2]}[secret removed]` : '[secret removed]',
     )
   }

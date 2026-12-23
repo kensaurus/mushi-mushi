@@ -36,6 +36,7 @@ let schema: typeof import('../../supabase/functions/_shared/recipe-schema.ts')
 let dtcg: typeof import('../../supabase/functions/_shared/dtcg.ts')
 let sets: typeof import('../../supabase/functions/_shared/design-sets.ts')
 let ingest: typeof import('../../supabase/functions/api/routes/recipe-ingest.ts')
+let keys: typeof import('../../supabase/functions/_shared/key-exposure.ts')
 let cli: typeof import('../../../cli/src/recipe/local.ts')
 let compose: typeof import('../../supabase/functions/api/routes/recipe-compose.ts')
 let actions: typeof import('../../supabase/functions/_shared/design-actions.ts')
@@ -47,6 +48,7 @@ beforeAll(async () => {
   dtcg = await import('../../supabase/functions/_shared/dtcg.ts')
   sets = await import('../../supabase/functions/_shared/design-sets.ts')
   ingest = await import('../../supabase/functions/api/routes/recipe-ingest.ts')
+  keys = await import('../../supabase/functions/_shared/key-exposure.ts')
   cli = await import('../../../cli/src/recipe/local.ts')
   compose = await import('../../supabase/functions/api/routes/recipe-compose.ts')
   actions = await import('../../supabase/functions/_shared/design-actions.ts')
@@ -193,7 +195,7 @@ describe('the CLI check and the server scan agree', () => {
 
 type Handler = (c: Ctx, next?: () => Promise<void>) => Promise<unknown> | unknown
 interface Ctx {
-  req: { json: () => Promise<unknown>; param: (k: string) => string | undefined; query: () => undefined; header: () => undefined }
+  req: { raw: Request; json: () => Promise<unknown>; param: (k: string) => string | undefined; query: () => undefined; header: () => undefined }
   get: (k: string) => unknown
   set: (k: string, v: unknown) => void
   header: () => void
@@ -216,7 +218,7 @@ function ingestApp(db: ReturnType<typeof makeFakeDb>, act = vi.fn(async () => ({
   const pass = (async (_c: unknown, next: () => Promise<void>) => next()) as never
   const now = () => new Date('2026-10-03T12:00:00Z')
   ingest.registerRecipeIngestRoutes(app as never, {
-    getServiceClient: () => db as never, apiKeyAuth: pass, jwtAuth: pass, adminOrApiKeyRead: pass, now, keyExposure: ingest.ingestKeyExposure,
+    getServiceClient: () => db as never, apiKeyAuth: pass, jwtAuth: pass, adminOrApiKeyRead: pass, now, keyExposure: keys.ingestKeyExposure,
     recordCiDeviance: async (d, projectId, input) => (await import('../../supabase/functions/_shared/design-ci-push.ts')).recordCiDeviance(d, projectId, input, { now, act }),
   })
   return {
@@ -229,7 +231,7 @@ function ingestApp(db: ReturnType<typeof makeFakeDb>, act = vi.fn(async () => ({
         apiKeyBrowserSignals: { last_seen_origin: null, browser_seen_at: key.browserSeenAt ?? null },
       }
       const c: Ctx = {
-        req: { json: async () => body, param: () => undefined, query: () => undefined, header: () => undefined },
+        req: { raw: new Request('https://api.test/', { method: 'POST' }), json: async () => body, param: () => undefined, query: () => undefined, header: () => undefined },
         get: (k) => vars[k], set: (k, v) => { vars[k] = v }, header: () => {},
         json: (b, status = 200) => ({ body: b, status }),
       }

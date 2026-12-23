@@ -37,6 +37,7 @@ import { runInBackground } from '../../_shared/background.ts'
 import { parseCursorKeyChoice } from '../../_shared/cursor-payer.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { skillScope } from '../../_shared/skill-catalog.ts'
 import { modelFamily } from '../../_shared/model-router.ts'
 import { AUDIT_MAX_STEPS, isReadOnlySkill } from '../../_shared/skill-audit-steps.ts'
 import { auditRepo, resolveAuditPayer } from '../../_shared/skill-audit-steps-db.ts'
@@ -133,7 +134,7 @@ export function registerAuditPipelineRoutes(app: Hono<{ Variables: Variables }>,
 
     // The skills: each must be in the catalog, active, and read-only.
     const wanted = verify ? [verify.skill] : asked ?? [...AUDIT_DEFAULT_SKILLS]
-    const { data: rows, error: skillErr } = await db.from('agent_skills').select('slug, category').in('slug', wanted).eq('is_active', true)
+    const { data: rows, error: skillErr } = await db.from('agent_skills').select('slug, category').in('slug', wanted).in('source_id', (await skillScope(db, [projectId])).visible).eq('is_active', true)
     if (skillErr) return dbError(c, skillErr)
     const found = new Map(((rows ?? []) as Array<{ slug: string; category: string | null }>).map((r) => [r.slug, r.category]))
     const skills = wanted.filter((s) => found.has(s))
@@ -155,6 +156,7 @@ export function registerAuditPipelineRoutes(app: Hono<{ Variables: Variables }>,
 
     const rate = await deps.rateLimit(db, `project:${projectId}:audit_pipeline_start`, AUDIT_PIPELINES_PER_HOUR, 3600)
     if (!rate.allowed) {
+      c.header('Retry-After', String(rate.retryAfterSec ?? 3600))
       return c.json({ ok: false, error: { code: 'RATE_LIMITED', message: `At most ${AUDIT_PIPELINES_PER_HOUR} audit pipelines per app an hour.`, retry_after_sec: rate.retryAfterSec } }, 429)
     }
 

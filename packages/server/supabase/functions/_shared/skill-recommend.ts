@@ -40,10 +40,10 @@ export const SKILL_REC_FLOOR = 0.42
 export const SKILL_REC_MARGIN = 0.02
 /** At most this many skills are recommended for one report. */
 export const SKILL_REC_MAX = 3
-/** Candidates read from `match_agent_skills` and recorded in the meta. */
+/** Candidates read from `match_skills_in_sources` and recorded in the meta. */
 export const SKILL_REC_CANDIDATES = 5
 /**
- * Threshold passed to `match_agent_skills`. Cosine similarity is never below -1,
+ * Threshold passed to `match_skills_in_sources`. Cosine similarity is never below -1,
  * so the RPC returns the nearest candidates unfiltered and the bar lives here only.
  */
 const RPC_NO_THRESHOLD = -1
@@ -188,6 +188,8 @@ export interface RecommendSkillsInput {
   /** Embeds the query with SKILL_REC_EMBEDDING_MODEL; throws when no embedder is configured. */
   embed: (text: string) => Promise<number[]>
   reportId: string
+  /** The skill sources the report's app may read (skillScope). */
+  sourceIds: () => Promise<string[]>
   classification: SkillRecClassification
   now?: () => Date
 }
@@ -220,10 +222,18 @@ async function decideForReport(
     return { skills: [], recorded: meta('embedding_failed', 'embedding_failed', {}, now, String(err)) }
   }
 
+  let sources: string[]
+  try {
+    sources = await input.sourceIds()
+  } catch (err) {
+    return { skills: [], recorded: meta('match_failed', 'match_failed', {}, now, String(err)) }
+  }
+
   // Pass the number[] directly; JSON.stringify relies on an implicit
   // string -> vector cast that can fail depending on client serialization.
-  const { data, error } = await input.db.rpc('match_agent_skills', {
+  const { data, error } = await input.db.rpc('match_skills_in_sources', {
     query_embedding: embedding,
+    source_ids: sources,
     match_threshold: RPC_NO_THRESHOLD,
     match_count: SKILL_REC_CANDIDATES,
   })

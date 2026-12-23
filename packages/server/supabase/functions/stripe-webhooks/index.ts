@@ -37,6 +37,7 @@
 //   * Period start/end pulled from `items.data[0]` (Stripe API
 //     2025-03-31.basil moved them off the subscription object).
 // ============================================================
+import { bodyTooLarge, withinBodyLimit } from '../_shared/body-limit.ts'
 import { getServiceClient } from '../_shared/db.ts'
 import { log } from '../_shared/logger.ts'
 import {
@@ -698,7 +699,9 @@ const handler = async (req: Request): Promise<Response> => {
     return new Response('misconfigured', { status: 500 })
   }
 
-  const rawBody = await req.text()
+  const sized = await withinBodyLimit(req, 'stripe')
+  if (!sized) return bodyTooLarge('stripe')
+  const rawBody = await sized.text()
   const ok = await verifyStripeSignature({
     rawBody,
     signatureHeader: req.headers.get('stripe-signature'),

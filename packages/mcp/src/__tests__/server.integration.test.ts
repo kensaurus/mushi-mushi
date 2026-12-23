@@ -14,6 +14,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { DATA_NOTICE_FIELD, dataNotice } from '../tool-result-data.js'
 import { createMushiServer } from '../server.js'
 import { TOOL_CATALOG, TDD_TOOL_CATALOG, CODEBASE_TOOL_CATALOG, RESOURCE_CATALOG } from '../catalog.js'
 import { DEPRECATED_TOOL_ALIASES, DEFAULT_FEATURE_GROUPS, ENABLEABLE_TOOLSETS, TOOL_FEATURE_MAP, parseFeaturesParam } from '../feature-groups.js'
@@ -270,7 +271,7 @@ describe('tool → REST contract', () => {
     expect(call.headers['x-mushi-project-id']).toBe(PROJECT_ID)
 
     expect(res.isError).toBeFalsy()
-    expect(res.structuredContent).toEqual({ reports: [{ id: 'r1' }], total: 1, hidden: { sample: null }, samplesShown: false })
+    expect(res.structuredContent).toEqual({ [DATA_NOTICE_FIELD]: dataNotice('get_recent_reports'), reports: [{ id: 'r1' }], total: 1, hidden: { sample: null }, samplesShown: false })
     // Report rows carry reporter-authored text, so the text block is wrapped.
     const content = res.content as Array<{ type: string; text: string }>
     expect(content[0].text).toMatch(/^<mushi-data role="get_recent_reports">/)

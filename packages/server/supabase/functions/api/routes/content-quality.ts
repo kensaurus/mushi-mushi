@@ -19,8 +19,9 @@ import { z } from 'npm:zod@3';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
 import { apiKeyAuth, jwtAuth, timingSafeEqual } from '../../_shared/auth.ts';
+import { limitBody } from '../../_shared/body-limit.ts';
 import { checkIngestQuota } from '../../_shared/quota.ts';
-import { dereferenceMaybeVault } from '../../_shared/settings-secrets.ts';
+import { dereferenceMaybeVault, readProjectSecret, SECRET_READ_FAILED } from '../../_shared/settings-secrets.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import {
   BULK_DISMISS_MAX_IDS,
@@ -209,12 +210,13 @@ async function dispatchRegenWebhook(
 export function registerContentQualityRoutes(app: Hono<{ Variables: Variables }>): void {
 
   // ── POST /v1/content-quality — ingest from source project (API key auth) ──
-  app.post('/v1/content-quality', apiKeyAuth, async (c) => {
+  app.post('/v1/content-quality', apiKeyAuth, limitBody('sdk'), async (c) => {
     const db = getServiceClient();
     const projectId = c.get('projectId') as string;
 
     const quota = await checkIngestQuota(db, projectId);
     if (!quota.allowed) {
+      if (quota.retryAfterSeconds) c.header('Retry-After', String(quota.retryAfterSeconds));
       return c.json({ error: 'Quota exceeded' }, 429);
     }
 
@@ -307,7 +309,7 @@ export function registerContentQualityRoutes(app: Hono<{ Variables: Variables }>
       // path below updates that row instead.
       if (reopenError.code !== '23505') {
         cqlog.warn('reopen_failed', { issueId: prior.id, projectId, error: reopenError.message });
-        return c.json({ error: 'Failed to reopen issue', detail: reopenError.message }, 500);
+        return c.json({ error: 'Failed to reopen issue' }, 500);
       }
     }
 
@@ -354,7 +356,7 @@ export function registerContentQualityRoutes(app: Hono<{ Variables: Variables }>
         }
       }
       cqlog.warn('insert_failed', { projectId, error: error?.message });
-      return c.json({ error: 'Failed to create issue', detail: error?.message }, 500);
+      return c.json({ error: 'Failed to create issue' }, 500);
     }
 
     cqlog.info('issue_created', { issueId: newIssue.id, projectId, reason: issue.reason });
@@ -367,9 +369,20 @@ export function registerContentQualityRoutes(app: Hono<{ Variables: Variables }>
   // project's regen_webhook_secret). X-Glotit-Signature is the legacy name,
   // still accepted for webhooks deployed before 2026-11-27 and deprecated
   // (ADR 0072): new receivers send X-Mushi-Signature.
-  app.post('/v1/content-quality/callback', async (c) => {
+  app.post('/v1/content-quality/callback', limitBody('sdk'), async (c) => {
     const rawBody = await c.req.text();
+    // One answer for an issue this server does not know, a project without a
+    // secret and a wrong signature: only a signed caller learns which it was.
+    const refused = (why: string) => {
+      cqlog.warn('callback_refused', { why });
+      return c.json({ error: 'Invalid signature' }, 401);
+    };
+    const later = (why: string) => {
+      cqlog.warn('callback_not_handled', { why });
+      return c.json({ error: 'The callback could not be handled right now. Send it again later.' }, 503);
+    };
     const sigHeader = callbackSignature((name) => c.req.header(name));
+    if (!sigHeader) return refused('no signature');
 
     let body: { issue_id: string; status: 'completed' | 'failed'; result: unknown };
     try {
@@ -378,43 +391,29 @@ export function registerContentQualityRoutes(app: Hono<{ Variables: Variables }>
       return c.json({ error: 'Invalid JSON' }, 400);
     }
 
-    const { issue_id, status, result } = body;
+    const { issue_id, status, result } = body ?? {};
     if (!issue_id || !status) return c.json({ error: 'issue_id and status are required' }, 400);
 
     const db = getServiceClient();
 
-    // Look up the issue to get the project's webhook secret for HMAC verify
-    const { data: issue } = await db
+    // Before the signature is checked: only the issue's project and its secret.
+    const { data: issue, error: issueError } = await db
       .from('content_quality_issues')
-      .select('id, project_id')
+      .select('project_id')
       .eq('id', issue_id)
       .maybeSingle();
-
-    if (!issue) return c.json({ error: 'Issue not found' }, 404);
-
-    const { data: settings } = await db
-      .from('project_settings')
-      .select('regen_webhook_secret')
-      .eq('project_id', issue.project_id)
-      .maybeSingle();
+    // 22P02: the id is not a UUID, so there is no such issue.
+    if (issueError && issueError.code !== '22P02') return later(issueError.message);
+    if (!issue) return refused('unknown issue');
 
     // Fail closed: a project with no configured secret cannot have dispatched
-    // a regen (dispatchRegenWebhook also requires the secret), so an inbound
-    // callback for it is necessarily forged. Reject rather than accepting an
-    // unsigned status update that could mark issues resolved/failed and inject
-    // arbitrary regen_result JSON.
-    const secret = await dereferenceMaybeVault(db, settings?.regen_webhook_secret ?? null);
-    if (!secret) {
-      cqlog.warn('callback_no_secret', { issueId: issue_id });
-      return c.json({ error: 'Webhook signing not configured for this project' }, 401);
-    }
-    const expected = await computeHmac(secret, rawBody);
-    if (!timingSafeEqual(expected, sigHeader)) {
-      cqlog.warn('callback_sig_rejected', { issueId: issue_id });
-      return c.json({ error: 'Invalid signature' }, 401);
-    }
+    // a regen (dispatchRegenWebhook also requires the secret).
+    const { secret, failed } = await readProjectSecret(db, issue.project_id, 'regen_webhook_secret');
+    if (failed) return later(SECRET_READ_FAILED.code);
+    if (!secret) return refused('no secret');
+    if (!timingSafeEqual(await computeHmac(secret, rawBody), sigHeader)) return refused('signature mismatch');
 
-    await db
+    const { error: saveError } = await db
       .from('content_quality_issues')
       .update({
         ...regenCallbackOutcome(status, result),
@@ -423,6 +422,7 @@ export function registerContentQualityRoutes(app: Hono<{ Variables: Variables }>
         updated_at: new Date().toISOString(),
       })
       .eq('id', issue_id);
+    if (saveError) return later(saveError.message);
 
     cqlog.info('callback_processed', { issueId: issue_id, status });
     return c.json({ ok: true });
@@ -556,7 +556,7 @@ export function registerContentQualityRoutes(app: Hono<{ Variables: Variables }>
     query = applyFilterOps(query, filterOps);
 
     const { data: items, error, count } = await query;
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500);
+    if (error) return dbError(c, error);
 
     return c.json({ ok: true, data: { items: items ?? [], total: count ?? 0, page, limit } });
   });
@@ -656,7 +656,7 @@ export function registerContentQualityRoutes(app: Hono<{ Variables: Variables }>
       .update({ status: newStatus, updated_at: new Date().toISOString() })
       .eq('id', issueId);
 
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500);
+    if (error) return dbError(c, error);
     return c.json({ ok: true, status: newStatus });
   });
 

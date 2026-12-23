@@ -43,6 +43,7 @@ import {
 } from '../../_shared/ux-timeline.ts'
 import { runBuild } from '../../_shared/ux-scorecard-stats.ts'
 import { FIX_REPAIR_PATHS } from '../../_shared/report-repair.ts'
+import { retryAfter } from '../../_shared/retry-after.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
 
 const tlog = log.child('ux-timeline')
@@ -302,7 +303,7 @@ export function registerUxTimelineRoutes(app: Hono<{ Variables: Variables }>): v
       return jsonError(c, 'VALIDATION_ERROR', 'Name the version (letters, digits, . _ + -, up to 80) or pick a release.')
     }
     const rate = await claimTenantRateLimit(db, `project:${a.projectId}:ux_baseline_pin`, PINS_PER_HOUR, 3600)
-    if (!rate.allowed) return jsonError(c, 'RATE_LIMITED', `At most ${PINS_PER_HOUR} pins an hour per app. Try again later.`, 429)
+    if (!rate.allowed) return retryAfter(rate.retryAfterSec ?? 3600, jsonError(c, 'RATE_LIMITED', `At most ${PINS_PER_HOUR} pins an hour per app. Try again later.`, 429))
 
     const out = await pinBaselines(db, {
       projectId: a.projectId,

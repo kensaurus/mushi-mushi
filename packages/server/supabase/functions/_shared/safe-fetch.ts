@@ -14,8 +14,9 @@
  *   - never any credentials: the only headers are a fixed User-Agent and an
  *     optional Accept.
  *
- * DNS: each hop's hostname is resolved first (A + AAAA) and refused when any
- * answer is a private, loopback, link-local or metadata address. fetch() then
+ * DNS: each hop's hostname is resolved first (A + AAAA, `assertResolvesPublic`
+ * in inventory-guards.ts, which safeFetch uses too) and refused when any answer
+ * is a private, loopback, link-local or metadata address. fetch() then
  * resolves the name again on its own and cannot be pinned to the address we
  * checked, so a rebinding DNS server can still answer differently the second
  * time. This check is defence in depth, not a guarantee. When the runtime has
@@ -25,7 +26,7 @@
  * No module-level Deno.env reads: Deno tests run with no permission flags.
  */
 
-import { assertSafeOutboundUrl, isPrivateOrSpecialHost } from './inventory-guards.ts'
+import { assertResolvesPublic, assertSafeOutboundUrl, runtimeLookup, type HostLookup } from './inventory-guards.ts'
 
 export const PUBLIC_FETCH_USER_AGENT = 'MushiRadar/1 (+https://kensaur.us/mushi-mushi)'
 export const PUBLIC_FETCH_MAX_BYTES = 1024 * 1024
@@ -39,7 +40,7 @@ export interface PublicFetchOptions {
   maxBytes?: number
   maxRedirects?: number
   /** Resolve a hostname to its addresses. Defaults to Deno.resolveDns when present. */
-  resolve?: (host: string) => Promise<string[]>
+  resolve?: HostLookup
   /** For tests. Defaults to the global fetch. */
   fetchImpl?: typeof fetch
   /**
@@ -67,47 +68,6 @@ export interface PublicFetchResult {
   text: string
   /** True when the body was cut at `maxBytes`. */
   truncated: boolean
-}
-
-type DenoDns = { resolveDns?: (host: string, type: 'A' | 'AAAA') => Promise<string[]> }
-
-/** Deno.resolveDns when the runtime has it, else null (Node / vitest, some edge runtimes). */
-function defaultResolver(): ((host: string) => Promise<string[]>) | null {
-  const deno = (globalThis as { Deno?: DenoDns }).Deno
-  if (!deno || typeof deno.resolveDns !== 'function') return null
-  const resolveDns = deno.resolveDns.bind(deno)
-  return async (host: string) => {
-    const out: string[] = []
-    for (const type of ['A', 'AAAA'] as const) {
-      try {
-        out.push(...(await resolveDns(host, type)))
-      } catch {
-        // No record of this type (or the lookup is not supported) — try the other.
-      }
-    }
-    return out
-  }
-}
-
-function isIpLiteral(host: string): boolean {
-  return /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(':') || host.startsWith('[')
-}
-
-async function assertResolvesPublic(host: string, resolve: ((host: string) => Promise<string[]>) | null): Promise<void> {
-  if (!resolve || isIpLiteral(host)) return
-  let addrs: string[]
-  try {
-    addrs = await resolve(host)
-  } catch (err) {
-    // A resolver that cannot run here is not a refusal: the hostname check
-    // already passed. See the file header.
-    const name = (err as Error)?.name ?? ''
-    if (name === 'NotSupported' || /not supported/i.test((err as Error)?.message ?? '')) return
-    throw new Error(`outbound-blocked: DNS_FAILED ${host}`)
-  }
-  if (addrs.some((a) => isPrivateOrSpecialHost(a))) {
-    throw new Error(`outbound-blocked: PRIVATE_HOST ${host}`)
-  }
 }
 
 async function readCapped(res: Response, maxBytes: number): Promise<{ text: string; truncated: boolean }> {
@@ -148,7 +108,7 @@ export async function publicFetch(rawUrl: string, opts: PublicFetchOptions = {})
   const maxBytes = opts.maxBytes ?? PUBLIC_FETCH_MAX_BYTES
   const maxRedirects = opts.maxRedirects ?? PUBLIC_FETCH_MAX_REDIRECTS
   const fetchImpl = opts.fetchImpl ?? fetch
-  const resolve = opts.resolve ?? defaultResolver()
+  const resolve = opts.resolve ?? runtimeLookup()
   const headers: Record<string, string> = { 'User-Agent': PUBLIC_FETCH_USER_AGENT }
   if (opts.accept) headers.Accept = opts.accept
   if (opts.signedPost) {
@@ -171,11 +131,10 @@ export async function publicFetch(rawUrl: string, opts: PublicFetchOptions = {})
   for (let hop = 0; hop <= maxRedirects; hop++) {
     const check = assertSafeOutboundUrl(current)
     if (!check.ok) throw new Error(`outbound-blocked: ${check.reason}`)
-    await assertResolvesPublic(check.url.hostname, resolve)
-
     const ac = new AbortController()
     const timer = setTimeout(() => ac.abort(), timeoutMs)
     try {
+      await assertResolvesPublic(check.url.hostname, resolve, ac.signal)
       const res = await fetchImpl(check.url.toString(), {
         method: postBody !== undefined ? 'POST' : 'GET',
         ...(postBody !== undefined ? { body: postBody } : {}),

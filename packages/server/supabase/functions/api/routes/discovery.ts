@@ -1,4 +1,5 @@
 import { PUBLIC_CORS_HEADERS } from '../../_shared/cors.ts'
+import { limitBody } from '../../_shared/body-limit.ts';
 import type { Hono, Context } from 'npm:hono@4';
 import type { Variables } from '../types.ts'
 import { streamSSE } from 'npm:hono@4/streaming';
@@ -81,6 +82,8 @@ export function registerPreRegionDiscoveryRoutes(app: Hono<{ Variables: Variable
     mode: instanceMode(),
     region: currentRegion(),
     hosting_region: Deno.env.get('SB_REGION') ?? null,
+    // The console sends its writes encoded only to a server that says it reads them (ADR 0155).
+    encoded_body: true,
   });
   // loadFreeze + dbMemory (_shared/health-signals.ts): the operator's load freeze and the
   // database memory level, each cached 60 s per isolate and time-boxed to 2 s, so this stays a
@@ -147,7 +150,7 @@ export function registerPreRegionDiscoveryRoutes(app: Hono<{ Variables: Variable
   app.get('/v1/region/resolve', async (c) => {
     const projectId = c.req.query('project_id');
     if (!projectId) {
-      return c.json({ ok: false, error: { code: 'MISSING_PROJECT_ID' } }, 400);
+      return c.json({ ok: false, error: { code: 'MISSING_PROJECT_ID', message: 'Say which project this is about.' } }, 400);
     }
     const region = (await lookupProjectRegion(projectId)) ?? currentRegion();
     const endpoint = region === 'self' ? '' : regionEndpoint(region);
@@ -408,7 +411,7 @@ export function registerPostRegionDiscoveryRoutes(app: Hono<{ Variables: Variabl
   //      minus exp, which auth.getUser() does not expose (decode the JWT).
   //
   // Anything else returns 400 with a typed error so the agent can react.
-  app.post('/v1/admin/auth/token', async (c) => {
+  app.post('/v1/admin/auth/token', limitBody('sdk'), async (c) => {
     const db = getServiceClient();
     let body: Record<string, unknown> = {};
     // The introspection mode has no body, so an empty/invalid JSON parse is
@@ -456,7 +459,7 @@ export function registerPostRegionDiscoveryRoutes(app: Hono<{ Variables: Variabl
         return c.json(
           {
             ok: false,
-            error: { code: 'INVALID_REFRESH_TOKEN', message: error?.message ?? 'Refresh failed' },
+            error: { code: 'INVALID_REFRESH_TOKEN', message: 'This refresh token is not valid any more. Sign in again.' },
           },
           401,
         );

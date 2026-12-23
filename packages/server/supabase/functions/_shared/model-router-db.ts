@@ -21,11 +21,12 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { resolveLlmKeys } from './byok.ts'
 import { listCursorModelsV1, type CursorModelInfo } from './cursor-cloud.ts'
 import { capsOf, storedUsage, type CursorPool, type CursorUsage } from './cursor-usage.ts'
-import { priceLlmCall } from './llm-cost.ts'
+import { noDearerModel, priceLlmCall } from './llm-cost.ts'
 import { log } from './logger.ts'
 import {
   chooseModel,
   decidePlan,
+  inheritPriors,
   isFixRole,
   modelFamily,
   modelIdOf,
@@ -115,6 +116,10 @@ export async function loadRouterPriors(db: SupabaseClient): Promise<RouterPriorR
   })).filter((r) => Number.isFinite(r.value))
 }
 
+/** The evidence with new releases on their line's evidence (inheritPriors), checked against the price list. */
+export const withInheritedPriors = (priors: readonly RouterPriorRow[], catalog: readonly CursorModelInfo[]): Promise<RouterPriorRow[]> =>
+  inheritPriors(priors, catalog, (next, prev) => noDearerModel(next, prev))
+
 export async function loadRouterOutcomes(db: SupabaseClient, now = new Date()): Promise<RoleOutcome[]> {
   const { data, error } = await db.rpc('model_router_outcomes', { p_since: new Date(now.getTime() - OUTCOME_WINDOW_MS).toISOString() })
   if (error) return []
@@ -172,6 +177,11 @@ export async function loadMeasuredCosts(db: SupabaseClient, now = new Date()): P
 const priceCache = new Map<string, { at: number; usd: number | null }>()
 const PRICE_TTL_MS = 3_600_000
 
+/** The newest published per-run cost of (role, model): its own row, or one copied from the release before it. */
+function runCostRow(role: FixRole, id: string, priors: readonly RouterPriorRow[]): RouterPriorRow | undefined {
+  return priors.filter((p) => p.metric === 'usd_per_run' && p.model_id?.toLowerCase() === id && p.roles.includes(role)).sort((a, b) => b.observed_on.localeCompare(a.observed_on))[0]
+}
+
 /**
  * List-price dollars per run for (role, model): a published per-run cost row for the role if one
  * exists, else the role's typical tokens priced by the catalog (priceLlmCall). Null = unpriced:
@@ -179,7 +189,7 @@ const PRICE_TTL_MS = 3_600_000
  */
 export async function listPriceUsd(role: FixRole, modelId: string, priors: readonly RouterPriorRow[], now = Date.now()): Promise<number | null> {
   const id = modelId.toLowerCase()
-  const row = priors.filter((p) => p.metric === 'usd_per_run' && p.model_id?.toLowerCase() === id && p.roles.includes(role)).sort((a, b) => b.observed_on.localeCompare(a.observed_on))[0]
+  const row = runCostRow(role, id, priors)
   if (row) return row.value
   const tokens = (metric: string) => priors.filter((p) => p.metric === metric && p.model_id === null && p.roles.includes(role)).sort((a, b) => b.observed_on.localeCompare(a.observed_on))[0]?.value ?? null
   const tin = tokens('tokens_in')
@@ -301,7 +311,8 @@ async function roleCosts(role: FixRole, priors: readonly RouterPriorRow[], measu
   for (const id of ids) {
     const m = measured.filter((x) => x.role === role && x.model_id === id)
     const runs = m.reduce((s, x) => s + x.runs, 0)
-    costs.set(id, { usd: await listPriceUsd(role, id, priors), measured: runs ? { runs, pct: m.reduce((s, x) => s + x.pct_per_run * x.runs, 0) / runs } : null })
+    const usdFrom = runCostRow(role, id, priors)?.inherited_from
+    costs.set(id, { usd: await listPriceUsd(role, id, priors), ...(usdFrom ? { usdFrom } : {}), measured: runs ? { runs, pct: m.reduce((s, x) => s + x.pct_per_run * x.runs, 0) / runs } : null })
   }
   return costs
 }
@@ -357,9 +368,10 @@ export async function pickRoleModel(db: SupabaseClient, input: PickInput): Promi
   }
   if (!accounts.length) return { ok: false, role: input.role, why: 'no Cursor account may pay for this run' }
   if (!catalog.length) return { ok: false, role: input.role, why: "Cursor's model list could not be read" }
-  const [priors, roleOutcomes, measured, pacing, skillRows] = await Promise.all([loadRouterPriors(db), loadRouterOutcomes(db, now), loadMeasuredCosts(db, now), loadPacing(db, accounts.map((a) => a.keyId)), input.skillSlug ? loadSkillArm(db, input.role, input.skillSlug, now) : Promise.resolve([])])
+  const [storedPriors, roleOutcomes, measured, pacing, skillRows] = await Promise.all([loadRouterPriors(db), loadRouterOutcomes(db, now), loadMeasuredCosts(db, now), loadPacing(db, accounts.map((a) => a.keyId)), input.skillSlug ? loadSkillArm(db, input.role, input.skillSlug, now) : Promise.resolve([])])
   const outcomes = skillRows.length ? addSkillOutcomes(roleOutcomes, input.role, skillRows) : roleOutcomes
-  if (!priors.length) return { ok: false, role: input.role, why: 'no stored evidence (migration not applied)' }
+  if (!storedPriors.length) return { ok: false, role: input.role, why: 'no stored evidence (migration not applied)' }
+  const priors = await withInheritedPriors(storedPriors, catalog)
   const costs = await roleCosts(input.role, priors, measured.measured)
   const writeCosts = input.role === 'write' ? costs : await roleCosts('write', priors, measured.measured)
   const failedModels = input.role === 'write' && input.reportId ? await failedModelsForReport(db, input.reportId, input.attemptId).catch(() => []) : []
@@ -398,12 +410,16 @@ export async function pickRoleModel(db: SupabaseClient, input: PickInput): Promi
   })
   if (!pick.ok) return { ok: false, role: input.role, why: pick.why, candidates: pick.candidates }
   const tv = input.role === 'review' ? input.tierValue : null
+  const why = [
+    ...(pick.inheritedFrom ? [`evidence${pick.cost.inheritedFrom ? ' and cost per run' : ''} inherited from ${pick.inheritedFrom}`] : []),
+    ...(tv ? [`V_tier ${tv.v.toFixed(2)} (tier ${input.tier ?? 3}, n ${tv.n}, ${tv.source.replace(/_/g, ' ')})`] : []),
+  ].join('; ')
   return {
     ...pick,
     source: 'optimiser',
     usdPrior: costs.get(pick.modelId.toLowerCase())?.usd ?? null,
     apiKey: accounts.find((a) => a.keyId === pick.keyId)!.key,
-    ...(tv ? { why: `V_tier ${tv.v.toFixed(2)} (tier ${input.tier ?? 3}, n ${tv.n}, ${tv.source.replace(/_/g, ' ')})` } : {}),
+    ...(why ? { why } : {}),
   }
 }
 
@@ -532,7 +548,7 @@ export async function recordRouterDecision(
     cost_unit: opt ? opt.cost.unit : null,
     cost_usd_prior: opt?.usdPrior ?? null,
     candidates: opt
-      ? opt.candidates.map((c) => ({ model: c.modelId, pool: c.pool, mean: round(c.mean), ci: [round(c.ci[0]), round(c.ci[1])], sample: round(c.sample), cost: round(c.cost.value), unit: c.cost.unit, cost_source: c.cost.source, lambda: round(c.lambda), score: round(c.score), ...(c.excluded ? { excluded: c.excluded } : {}) }))
+      ? opt.candidates.map((c) => ({ model: c.modelId, pool: c.pool, mean: round(c.mean), ci: [round(c.ci[0]), round(c.ci[1])], sample: round(c.sample), cost: round(c.cost.value), unit: c.cost.unit, cost_source: c.cost.source, ...(c.cost.inheritedFrom ? { cost_inherited_from: c.cost.inheritedFrom } : {}), lambda: round(c.lambda), score: round(c.score), ...(c.inheritedFrom ? { inherited_from: c.inheritedFrom } : {}), ...(c.excluded ? { excluded: c.excluded } : {}) }))
       : [],
     why: (opt ? opt.why ?? null : (p as { why: string }).why)?.slice(0, 300) ?? null,
     run_agent_id: row.runAgentId ?? null,

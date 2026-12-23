@@ -36,6 +36,7 @@
 
 import { parseCursorModelSpec, type CursorModelInfo } from './cursor-cloud.ts'
 import { poolForModel, type CursorPool, type CursorUsage } from './cursor-usage.ts'
+import { compareVersions, isLaterOnLine, parseModelLine } from './model-line.ts'
 import { poolPressure } from './model-router-pacing.ts'
 
 export { cycleStart, paceStep, poolPressure, targetSpendPerRun, type PoolPressure } from './model-router-pacing.ts'
@@ -61,6 +62,8 @@ export interface RouterPriorRow {
   source: string
   source_url: string | null
   observed_on: string
+  /** Set on a copied row: the earlier release of the same line the evidence is about (inheritPriors). */
+  inherited_from?: string
 }
 
 /** Our own outcomes for one (role, model id): wins and losses in the window. */
@@ -185,6 +188,59 @@ export function benchmarkSkill(
     }
   }
   return out
+}
+
+/** The largest context a model offers in Cursor's list (`1m`, `300k`), or null when it lists none. */
+function largestContext(info: CursorModelInfo): number | null {
+  const sizes = ((info.parameters ?? []).find((p) => p.id === 'context')?.values ?? []).map((v) => {
+    const m = /^(\d+(?:\.\d+)?)([km])$/i.exec(v.value)
+    return m ? Number(m[1]) * (m[2]!.toLowerCase() === 'm' ? 1_000_000 : 1_000) : 0
+  })
+  return sizes.length ? Math.max(...sizes) || null : null
+}
+
+/**
+ * The stored evidence, plus a copy for each listed model that has none of its own for a role and is a
+ * later release of a line that does (model-line.ts), so a new release is tried without anyone typing
+ * a row. A copy carries the least weight, so our own outcomes replace it within a few runs, and no
+ * params: the new model runs its own default variant. `noDearerThan` asks the price list; a dearer or
+ * unpriced model, or one with a smaller context, inherits nothing.
+ */
+export async function inheritPriors(
+  priors: readonly RouterPriorRow[],
+  catalog: readonly CursorModelInfo[],
+  noDearerThan: (next: string, prev: string) => Promise<boolean>,
+): Promise<RouterPriorRow[]> {
+  const wanted: Array<{ role: FixRole; id: string; prev: string }> = []
+  for (const role of FIX_ROLES) {
+    const known = [...benchmarkSkill(role, priors).keys()]
+    for (const info of catalog) {
+      const id = info.id.toLowerCase()
+      if (known.includes(id)) continue
+      const prev = known
+        .filter((k) => isLaterOnLine(id, k))
+        .sort((a, b) => compareVersions(parseModelLine(b)!.version, parseModelLine(a)!.version))[0]
+      if (!prev) continue
+      const before = findModel(catalog, prev)
+      const [had, has] = [before ? largestContext(before) : null, largestContext(info)]
+      if (had === null || has === null || has >= had) wanted.push({ role, id, prev })
+    }
+  }
+  // Each pair is asked once, all together: a price list that hangs costs one wait, not one per role and model.
+  const asked = new Map<string, Promise<boolean>>()
+  for (const { id, prev } of wanted) {
+    const pair = `${id} ${prev}`
+    if (!asked.has(pair)) asked.set(pair, noDearerThan(id, prev))
+  }
+  const copies: RouterPriorRow[] = []
+  for (const { role, id, prev } of wanted) {
+    if (!(await asked.get(`${id} ${prev}`))) continue
+    for (const p of priors) {
+      if (p.model_id?.toLowerCase() !== prev || !p.roles.includes(role)) continue
+      copies.push({ ...p, roles: [role], model_id: id, weight: PRIOR_WEIGHT_MIN, params: null, inherited_from: prev })
+    }
+  }
+  return [...priors, ...copies]
 }
 
 /**
@@ -332,6 +388,8 @@ export function interval90(alpha: number, beta: number): [number, number] {
 export interface CostInput {
   /** List-price dollars per run from the catalog or a source row; null when unpriced. */
   usd: number | null
+  /** The earlier release `usd` is copied from, when it is not this model's own figure (inheritPriors). */
+  usdFrom?: string
   /** Measured percent of the pool per run, and over how many runs. */
   measured: { pct: number; runs: number } | null
 }
@@ -343,6 +401,8 @@ export interface CostEstimate {
   value: number
   unit: CostUnit
   source: 'measured' | 'blend' | 'list_price' | 'estimated'
+  /** The earlier release whose per-run figure is in `value`. */
+  inheritedFrom?: string
 }
 
 /**
@@ -354,16 +414,17 @@ export interface CostEstimate {
 export function costIn(c: CostInput, unit: CostUnit, k: number | null): CostEstimate | null {
   const hasK = k !== null && k > 0
   const meas = c.measured && c.measured.runs > 0 ? c.measured : null
+  const from = c.usdFrom ? { inheritedFrom: c.usdFrom } : {}
   const blend = (prior: number, m: number) => (COST_PRIOR_RUNS * prior + meas!.runs * m) / (COST_PRIOR_RUNS + meas!.runs)
   if (unit === 'pct') {
-    if (meas && c.usd !== null && hasK) return { value: blend(c.usd * k!, meas.pct), unit, source: 'blend' }
+    if (meas && c.usd !== null && hasK) return { value: blend(c.usd * k!, meas.pct), unit, source: 'blend', ...from }
     if (meas) return { value: meas.pct, unit, source: 'measured' }
-    if (c.usd !== null && c.usd > 0 && hasK) return { value: c.usd * k!, unit, source: 'list_price' }
+    if (c.usd !== null && c.usd > 0 && hasK) return { value: c.usd * k!, unit, source: 'list_price', ...from }
     return null
   }
-  if (meas && hasK && c.usd !== null) return { value: blend(c.usd, meas.pct / k!), unit, source: 'blend' }
+  if (meas && hasK && c.usd !== null) return { value: blend(c.usd, meas.pct / k!), unit, source: 'blend', ...from }
   if (meas && hasK) return { value: meas.pct / k!, unit, source: 'measured' }
-  if (c.usd !== null && c.usd > 0) return { value: c.usd, unit, source: 'list_price' }
+  if (c.usd !== null && c.usd > 0) return { value: c.usd, unit, source: 'list_price', ...from }
   return null
 }
 
@@ -391,11 +452,23 @@ export function pessimisticCosts(cands: ReadonlyArray<{ id: string; pool: Cursor
   return out
 }
 
-/** Pareto pruning: the ids no other candidate beats on both quality and cost (ties are kept). */
-export function paretoFront<T extends { id: string; mean: number; cost: number }>(cands: readonly T[]): Set<string> {
+/**
+ * Outcomes of its own, in one role, after which a model on inherited evidence is judged like any
+ * other. Until then neither the quality floor nor its line's earlier releases can shut it out: with
+ * one, a good model that fails first is out for good. Its own results already lower its draws.
+ */
+export const INHERITED_TRIAL_OUTCOMES = 5
+
+/**
+ * Pareto pruning: the ids no other candidate beats on both quality and cost (ties are kept). A model
+ * on inherited evidence with fewer than INHERITED_TRIAL_OUTCOMES results (`onTrial`) beats nobody, and
+ * no earlier release of its line beats it: they share one benchmark, and a new model that could never
+ * run would never get a result of its own.
+ */
+export function paretoFront<T extends { id: string; mean: number; cost: number; onTrial?: boolean }>(cands: readonly T[]): Set<string> {
   const keep = new Set<string>()
   for (const a of cands) {
-    const dominated = cands.some((b) => b.id !== a.id && b.mean >= a.mean && b.cost <= a.cost && (b.mean > a.mean || b.cost < a.cost))
+    const dominated = cands.some((b) => b.id !== a.id && !b.onTrial && !(a.onTrial && isLaterOnLine(a.id, b.id)) && b.mean >= a.mean && b.cost <= a.cost && (b.mean > a.mean || b.cost < a.cost))
     if (!dominated) keep.add(a.id)
   }
   return keep
@@ -474,6 +547,8 @@ export interface RouterCandidate {
   lambdaOpp: number
   lambdaPace: number
   score: number
+  /** The earlier release its benchmark evidence is copied from (inheritPriors). */
+  inheritedFrom?: string
   excluded?: string
 }
 
@@ -493,6 +568,9 @@ interface Posterior {
   beta: number
   mean: number
   spec: string
+  inheritedFrom?: string
+  /** On inherited evidence, with fewer than INHERITED_TRIAL_OUTCOMES of its own. */
+  onTrial?: boolean
 }
 
 function posteriors(role: FixRole, input: Pick<RouterInput, 'catalog' | 'priors' | 'outcomes' | 'tier'>): { list: Posterior[]; scale: number } {
@@ -509,10 +587,11 @@ function posteriors(role: FixRole, input: Pick<RouterInput, 'catalog' | 'priors'
     const o = byId.get(id)
     const alpha = s.weight * mu + (o?.successes ?? 0)
     const beta = s.weight * (1 - mu) + (o?.failures ?? 0)
+    const from = s.rows.find((r) => r.inherited_from)?.inherited_from
     // The row's params when they validate against the live entry, else Cursor's default variant.
     const paramRow = s.rows.find((r) => r.params)
     const fromRow = paramRow ? validateModelSpec(`${info.id}?${paramRow.params}`, input.catalog) : null
-    list.push({ id, info, alpha, beta, mean: alpha / (alpha + beta), spec: fromRow?.ok ? fromRow.spec : defaultVariantSpec(info) })
+    list.push({ id, info, alpha, beta, mean: alpha / (alpha + beta), spec: fromRow?.ok ? fromRow.spec : defaultVariantSpec(info), ...(from ? { inheritedFrom: from, onTrial: (o?.successes ?? 0) + (o?.failures ?? 0) < INHERITED_TRIAL_OUTCOMES } : {}) })
   }
   return { list, scale }
 }
@@ -598,7 +677,7 @@ export function chooseModel(input: RouterInput): RouterPick {
       let excluded: string | undefined
       if (avoid && family === avoid) excluded = `same family as the answer it checks (${family})`
       else if (role === 'review' && writerFamily && family === writerFamily) excluded = `same family as the writer (${family})`
-      else if (p.mean < floor) excluded = 'below the quality floor'
+      else if (p.mean < floor && !p.onTrial) excluded = 'below the quality floor'
       else if (pr.state === 'at_cap') excluded = `its pool (${pool}) is at its cap`
       else if (input.poolHint && pool !== input.poolHint) excluded = `not on the ${input.poolHint} pool spend-down chose`
       else if (failed.size && (failed.has(p.id) || p.mean <= failedBest)) excluded = CASCADE
@@ -610,7 +689,7 @@ export function chooseModel(input: RouterInput): RouterPick {
     // better and no cheaper than another is out.
     for (const pool of ['first', 'other'] as const) {
       const allowed = rows.filter((r) => !r.excluded && r.pool === pool)
-      const front = paretoFront(allowed.map((r) => ({ id: r.p.id, mean: r.p.mean, cost: costs.get(r.p.id)!.value })))
+      const front = paretoFront(allowed.map((r) => ({ id: r.p.id, mean: r.p.mean, cost: costs.get(r.p.id)!.value, onTrial: r.p.onTrial })))
       for (const r of allowed) if (!front.has(r.p.id)) r.excluded = 'dominated: another model is at least as good for less'
     }
     for (const r of rows) {
@@ -619,7 +698,7 @@ export function chooseModel(input: RouterInput): RouterPick {
       const lambdaPace = lambdaOpp * Math.max(0, acct.pacing?.[r.pool] ?? 0)
       const lambda = Math.max(lambdaOpp, lambdaPace)
       const sample = draws.get(r.p.id)!
-      all.push({ modelId: r.p.info.id, spec: r.p.spec, family: r.family, pool: r.pool, keyId: acct.keyId, alpha: r.p.alpha, beta: r.p.beta, mean: r.p.mean, ci: cis.get(r.p.id)!, sample, cost, lambda, lambdaOpp, lambdaPace, score: value * sample - lambda * cost.value, ...(r.excluded ? { excluded: r.excluded } : {}) })
+      all.push({ modelId: r.p.info.id, spec: r.p.spec, family: r.family, pool: r.pool, keyId: acct.keyId, alpha: r.p.alpha, beta: r.p.beta, mean: r.p.mean, ci: cis.get(r.p.id)!, sample, cost, lambda, lambdaOpp, lambdaPace, score: value * sample - lambda * cost.value, ...(r.p.inheritedFrom ? { inheritedFrom: r.p.inheritedFrom } : {}), ...(r.excluded ? { excluded: r.excluded } : {}) })
     }
   }
 

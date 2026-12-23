@@ -10,6 +10,7 @@ import type { Command } from 'commander'
 import { apiCall, die, fmtDate, outputIsJson, requireConfig, requireUuid } from '../cli-shared.js'
 import { oneLine, requireYes } from '../command-helpers.js'
 import { MushiCliError } from '../errors.js'
+import { printLine } from '../print.js'
 
 /** Same cap as the server's BODY_OVERRIDE_MAX. */
 const OUTBOX_TEXT_MAX = 1000
@@ -73,7 +74,7 @@ export function registerOutboxCommands(program: Command): void {
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      for (const line of renderOutbox(result.data.messages)) console.log(line)
+      for (const line of renderOutbox(result.data.messages)) printLine(line)
     })
 
   outbox
@@ -89,7 +90,7 @@ export function registerOutboxCommands(program: Command): void {
         { method: 'PATCH', body: JSON.stringify({ body_override: body }) },
       )
       if (!result.ok) die(result)
-      console.log(`Saved. Still held; send it with: mushi outbox release ${id} --yes`)
+      printLine(`Saved. Still held; send it with: mushi outbox release ${id} --yes`)
     })
 
   outbox
@@ -113,7 +114,7 @@ export function registerOutboxCommands(program: Command): void {
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      console.log(renderHeld('Released', result.data))
+      printLine(renderHeld('Released', result.data))
       if (result.data.failed > 0) process.exitCode = 1
     })
 
@@ -132,6 +133,6 @@ export function registerOutboxCommands(program: Command): void {
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      console.log(`Discarded ${id}.`)
+      printLine(`Discarded ${id}.`)
     })
 }

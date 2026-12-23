@@ -398,7 +398,7 @@ describe('wiring', () => {
     const src = readFileSync(resolve(FUNCTIONS, 'webhooks-github-indexer/index.ts'), 'utf-8')
     const block = src.slice(src.indexOf("if (event === 'release' || event === 'deployment_status')"), src.indexOf("if (event !== 'push'"))
     expect(block).toContain('routeGithubShipEvent(getDb(), event,')
-    expect(block).toContain('return c.json(routed.body, routed.status)')
+    expect(block).toContain('return json(routed.body, routed.status)')
   })
 
   it('manual publish and auto-release share one publish path', () => {

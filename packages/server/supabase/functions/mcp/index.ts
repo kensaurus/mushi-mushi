@@ -109,6 +109,7 @@
  * checks fire one more time at the REST layer too.
  */
 
+import { bodyTooLargeError, withinBodyLimit } from '../_shared/body-limit.ts'
 import { PUBLIC_CORS_HEADERS } from '../_shared/cors.ts'
 import { withSentry, Sentry } from '../_shared/sentry.ts'
 import { propagateRequestId } from '../_shared/internal-headers.ts'
@@ -166,7 +167,7 @@ import {
   type FeatureFilter,
 } from './feature-groups.ts'
 import { chatDescription, chatStep } from './chat-descriptions.ts'
-import { storageOriginOverride, wrapUntrustedJson } from './wrap-untrusted.ts'
+import { cleanerForAnswer, storageOriginOverride, structuredUntrusted, wrapUntrustedJson } from './wrap-untrusted.ts'
 import { pinnedProjectRefusal } from './pinned-project.ts'
 import { fenceUntrustedText } from '../_shared/untrusted-fence.ts'
 import { findMushiDoc, mushiDocMarkdownUrl, searchMushiDocs } from './docs-index.ts'
@@ -1941,12 +1942,12 @@ const BASE_TOOLS: Record<string, HostedTool> = {
         },
         status: {
           label: 'Check project status',
-          tools: ['triage_next_steps', 'get_account_overview', 'get_usage', 'get_backend_health', 'activation_status'],
+          tools: ['triage_next_steps', 'get_account_overview', 'get_usage', 'activation_status'],
           hint: 'Call triage_next_steps for a prioritised list of what to work on today.',
         },
         setup: {
           label: 'Set up Mushi Mushi',
-          tools: ['diagnose_setup', 'check_sdk_version', 'activation_status', 'get_backend_health', 'list_byok_keys', 'add_byok_key', 'test_byok_key', 'remove_byok_key', 'get_widget_settings', 'set_widget_settings'],
+          tools: ['diagnose_setup', 'check_sdk_version', 'activation_status', 'list_byok_keys', 'add_byok_key', 'test_byok_key', 'remove_byok_key', 'get_widget_settings', 'set_widget_settings'],
           hint: 'Call diagnose_setup first — it diagnoses setup gaps and returns the next action to take.',
         },
         qa: {
@@ -1961,7 +1962,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
         },
         audit: {
           label: 'Audit / health check',
-          tools: ['run_fullstack_audit', 'get_backend_health', 'get_account_overview', 'get_usage'],
+          tools: ['run_fullstack_audit', 'get_account_overview', 'get_usage'],
           hint: 'Call run_fullstack_audit for a full-stack health scorecard.',
         },
         design: {
@@ -2406,14 +2407,16 @@ async function applyPersonGate(
   switch (outcome.kind) {
     case 'ask':
       return { respond: outcome.result, ctx: tagged }
-    case 'declined':
+    case 'declined': {
+      const data = structuredUntrusted(tool, outcome.result, { storageOrigin: ownStorageOrigins(), notice: false })
       return {
         respond: {
-          content: [{ type: 'text', text: JSON.stringify(outcome.result, null, 2) }],
-          ...(TOOLS[tool]?.outputSchema ? { structuredContent: outcome.result } : {}),
+          content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
+          ...(TOOLS[tool]?.outputSchema ? { structuredContent: data } : {}),
         },
         ctx: tagged,
       }
+    }
     case 'confirmed':
       return { respond: null, ctx: { ...tagged, authHeaders: { ...tagged.authHeaders, [PERSON_CONFIRMED_HEADER]: outcome.confirmation } } }
     case 'unavailable':
@@ -2673,9 +2676,10 @@ async function invokeToolAsResult(
     // LLM-generated text are wrapped in data delimiters so adversarial
     // instructions inside them cannot override the agent's behaviour.
     // A deprecated alias inherits its successor's treatment.
+    const clean = cleanerForAnswer()
     const rendered = UNWRAPPED_TOOLS.has(DEPRECATED_TOOL_ALIASES[name] ?? name)
       ? JSON.stringify(data, null, 2)
-      : wrapUntrustedJson(data, name as string, { storageOrigin: ownStorageOrigins() })
+      : wrapUntrustedJson(data, name as string, { storageOrigin: ownStorageOrigins(), clean })
     // use_mushi answers in prose, which goes out as it is, not as a JSON string.
     // Only for the tools that are not wrapped above.
     const text = typeof data === 'string' && UNWRAPPED_TOOLS.has(DEPRECATED_TOOL_ALIASES[name] ?? name) ? data : rendered
@@ -2692,7 +2696,17 @@ async function invokeToolAsResult(
       content: [{ type: 'text', text }, ...extra],
     }
     if (includeStructured) {
-      result.structuredContent = data as Record<string, unknown>
+      // Some clients show the model only this copy and the images: it gets the
+      // same cleaning as the text copy (_shared/tool-result-data.ts).
+      result.structuredContent = UNWRAPPED_TOOLS.has(DEPRECATED_TOOL_ALIASES[name] ?? name)
+        ? (data as Record<string, unknown>)
+        : structuredUntrusted(DEPRECATED_TOOL_ALIASES[name] ?? name, data as Record<string, unknown>, {
+            clean,
+            storageOrigin: ownStorageOrigins(),
+            // Declared, not sent yet: a client that listed the tools before
+            // the field was declared would refuse the whole answer.
+            notice: false,
+          })
     }
     return result
   } catch (err) {
@@ -2703,7 +2717,8 @@ async function invokeToolAsResult(
       : null
     if (pending) {
       recordOutcome('ok')
-      const data = approvalRequiredData(DEPRECATED_TOOL_ALIASES[name] ?? name, pending)
+      const tool = DEPRECATED_TOOL_ALIASES[name] ?? name
+      const data = structuredUntrusted(tool, approvalRequiredData(tool, pending), { storageOrigin: ownStorageOrigins(), notice: false })
       return {
         content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
         ...(def.outputSchema ? { structuredContent: data } : {}),
@@ -2950,6 +2965,7 @@ TOOLS = {
     requireString,
     McpError,
     ERR_INVALID_PARAMS,
+    ERR_INVALID_REQUEST,
   }),
 }
 
@@ -3451,7 +3467,8 @@ function unauthorizedJsonRpc(req: Request, message: string, code = ERR_INVALID_R
 // nothing it does not already hold. Browser-based MCP clients (inspectors, web playgrounds) send
 // their own Origin, and a strict list would break them. Revisit if any route starts reading a
 // cookie or ambient credential.
-async function handler(req: Request): Promise<Response> {
+async function handler(incoming: Request): Promise<Response> {
+  let req = incoming
   if (req.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: CORS_HEADERS })
   }
@@ -3658,6 +3675,15 @@ async function handler(req: Request): Promise<Response> {
       { status: 405, headers: { 'Content-Type': 'application/json', Allow: ALLOWED_METHODS, ...CORS_HEADERS } },
     )
   }
+
+  const sized = await withinBodyLimit(req, 'mcp')
+  if (!sized) {
+    return new Response(
+      JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: ERR_INVALID_REQUEST, message: bodyTooLargeError('mcp').message } }),
+      { status: 413, headers: { 'Content-Type': 'application/json', ...CORS_HEADERS } },
+    )
+  }
+  req = sized
 
   const url = new URL(req.url)
   if (url.pathname.includes('/oauth/token')) {

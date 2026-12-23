@@ -9,6 +9,7 @@
 import type { ApiError } from './cli-shared.js'
 import { die, requireUuid } from './cli-shared.js'
 import { MushiCliError } from './errors.js'
+import { printErrText, safeText } from './print.js'
 
 /**
  * The `:orgId` path segment. `current` lets the server pick the caller's only
@@ -31,14 +32,14 @@ export function dieOrgError(result: ApiError): never {
       ? (result.error['organizations'] as Array<{ id?: unknown; name?: unknown }>)
       : []
     if (orgs.length > 0) {
-      process.stderr.write('\n  Pick one and pass it with --org:\n')
+      printErrText('\n  Pick one and pass it with --org:\n')
       for (const o of orgs) {
-        process.stderr.write(`    --org ${String(o.id)}   ${typeof o.name === 'string' ? o.name : ''}\n`)
+        printErrText(`    --org ${String(o.id)}   ${typeof o.name === 'string' ? o.name : ''}\n`)
       }
-      process.stderr.write('\n')
+      printErrText('\n')
     }
   } else if (code.endsWith('_NEEDS_ACCOUNT_KEY')) {
-    process.stderr.write(
+    printErrText(
       '\n  Team-wide views need an account-level key, not a key bound to one project.\n' +
       '  Mint one in the console (Connect → MCP → account key), then:\n\n' +
       '    MUSHI_API_KEY=<account key> mushi <command>\n\n',
@@ -75,6 +76,6 @@ export function resolveProjectId(flag: string | undefined, configured: string | 
 
 /** Short, single-line form of untrusted text (report titles, repo strings) for a table cell. */
 export function oneLine(text: string | null | undefined, max = 80): string {
-  const flat = String(text ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
+  const flat = safeText(String(text ?? '')).replace(/\s+/g, ' ').trim()
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat
 }

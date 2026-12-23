@@ -67,6 +67,11 @@ describe('the chat preset', () => {
     }
   })
 
+  // Its routes take a console session, never a key, and a chat signs in with a key.
+  it('leaves out get_backend_health, which could only answer with an error', () => {
+    expect(chat).not.toContain('get_backend_health')
+  })
+
   it('covers the investigation: what is broken, one report with evidence, trend, releases, setup', () => {
     for (const name of ['investigate_app', 'get_report_detail', 'get_report_evidence', 'get_timeline', 'diagnose_setup']) {
       expect(chat).toContain(name)

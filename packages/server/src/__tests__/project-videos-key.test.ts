@@ -62,7 +62,7 @@ function seed(scopes: string[]) {
     from: () => ({
       createSignedUploadUrl: async (path: string) => ({ data: { signedUrl: `https://files.test/up/${path}` }, error: null }),
       createSignedUrls: async (paths: string[]) => ({ data: paths.map((path) => ({ path, signedUrl: `https://files.test/${path}` })), error: null }),
-      download: async (path: string) => (files.has(path) ? { data: new Blob([files.get(path)! as BlobPart]), error: null } : { data: null, error: { message: 'missing' } }),
+      download: (path: string) => ({ asStream: async () => (files.has(path) ? { data: new Blob([files.get(path)! as BlobPart]).stream(), error: null } : { data: null, error: { message: 'missing' } }) }),
       remove: async (paths: string[]) => (paths.forEach((p) => files.delete(p)), { data: [], error: null }),
     }),
   }

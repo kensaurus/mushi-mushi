@@ -535,7 +535,7 @@ function fakeDb() {
         return {
           data: {
             github_repo_url: 'https://github.com/acme/app',
-            github_access_token_ref: 'vault-1',
+            github_installation_token_ref: 'vault://token-1',
           },
           error: null,
         };

@@ -17,7 +17,11 @@
  *   - trace name and trace metadata (`langfuse.trace.*`) are copied onto every
  *     span, so each observation can be filtered by them and a span still
  *     carries its trace's name when `end()` never runs;
- *   - structured values (usage) are JSON strings.
+ *   - structured values (usage, cost) are JSON strings.
+ *
+ * A model call's tokens and cost come from one place: `exportGeneration`,
+ * called by telemetry.ts for each `llm_invocations` row with the cost that row
+ * holds. A span here never carries them, so a call is never counted twice.
  * The trace id is 32 lowercase hex characters, the OTel form; Langfuse uses
  * it verbatim as its trace id, so stored `langfuse_trace_id` values (text
  * columns) and later scores still find the trace.
@@ -25,7 +29,7 @@
 import { log } from './logger.ts'
 import { reportError } from './sentry.ts'
 import { scrubPii } from './pii-scrubber.ts'
-import { platformLangfuseHost } from './langfuse-host.ts'
+import { langfuseConfigured, platformLangfuseHost, randomHex } from './langfuse-host.ts'
 
 const traceLog = log.child('trace')
 
@@ -48,11 +52,12 @@ function sanitizeTraceMetadata(metadata?: TraceMetadata): TraceMetadata | undefi
  * objects as JSON, error text), the span status message and score comments.
  * PII and secrets become [REDACTED_*] (pii-scrubber.ts), and text is cut to
  * a cap. Values Mushi writes itself and that the scrubber would mangle (ISO
- * times read as IPv6, UUIDs read as card numbers) pass as they are.
+ * times read as IPv6, UUIDs and long decimals read as card numbers) pass as
+ * they are.
  */
 const LANGFUSE_TEXT_CAP = 1000
 const LANGFUSE_MESSAGE_CAP = 500
-const UNSCRUBBED_ATTR = /(?:^|\.)completedAt$/
+const UNSCRUBBED_ATTR = /(?:^|\.)completedAt$|^langfuse\.observation\.(?:usage|cost)_details$/
 
 /** @internal Exported for tests only. */
 export function langfuseSafeText(text: string, cap = LANGFUSE_TEXT_CAP): string {
@@ -105,10 +110,7 @@ function getLangfuseConfig() {
   }
 }
 
-function isConfigured(): boolean {
-  const { secretKey, publicKey } = getLangfuseConfig()
-  return !!(secretKey && publicKey)
-}
+const isConfigured = (): boolean => langfuseConfigured()
 
 /**
  * POST to the Langfuse public API. HTTP failures (401 bad keys, 410, 429, 5xx)
@@ -219,12 +221,6 @@ function toNanos(ms: number): string {
   return (BigInt(Math.trunc(ms)) * 1_000_000n).toString()
 }
 
-/** `bytes` random bytes as lowercase hex (16 → an OTel trace id, 8 → a span id). */
-function randomHex(bytes: number): string {
-  const buf = crypto.getRandomValues(new Uint8Array(bytes))
-  return Array.from(buf, (b) => b.toString(16).padStart(2, '0')).join('')
-}
-
 /** OTLP/HTTP answers 200 with `partialSuccess.rejectedSpans` when it drops some spans. */
 function checkOtlpPartialSuccess(parsed: unknown): void {
   const partial = (parsed as {
@@ -260,6 +256,58 @@ const SPAN_KIND_INTERNAL = 1
 const STATUS_UNSET = 0
 const STATUS_ERROR = 2
 
+/** Name and metadata of the traces this isolate opened, for the generations telemetry.ts adds to them. */
+const openTraces = new Map<string, Record<string, unknown>>()
+const OPEN_TRACES_CAP = 200
+
+export interface Generation {
+  traceId: string
+  /** The span's name, and the trace's when no function opened that trace here. */
+  name: string
+  functionName: string
+  type: 'generation' | 'embedding'
+  model: string
+  startMs: number
+  endMs: number
+  failed: boolean
+  /** Token buckets that do not overlap. Left out with the cost: Langfuse prices usage it gets without one. */
+  usage: Record<string, number> | null
+  costUsd: number | null
+  metadata: Record<string, unknown>
+}
+
+/**
+ * One model call, with the cost of its `llm_invocations` row. Names, counts and
+ * ids only: no prompt, answer or error text. Never throws.
+ */
+export async function exportGeneration(g: Generation): Promise<void> {
+  if (!isConfigured()) return
+  await exportSpans([{
+    traceId: g.traceId,
+    spanId: randomHex(8),
+    name: g.name,
+    kind: SPAN_KIND_INTERNAL,
+    startTimeUnixNano: toNanos(g.startMs),
+    endTimeUnixNano: toNanos(g.endMs),
+    attributes: attrs({
+      ...(openTraces.get(g.traceId) ?? { 'langfuse.trace.name': g.functionName }),
+      'langfuse.observation.type': g.type,
+      'langfuse.observation.model.name': g.model,
+      'langfuse.observation.level': g.failed ? 'ERROR' : 'DEFAULT',
+      ...(g.costUsd === null ? {} : {
+        'langfuse.observation.cost_details': { total: g.costUsd },
+        'langfuse.observation.usage_details': g.usage,
+      }),
+      ...prefixed('langfuse.observation.metadata', g.metadata),
+    }),
+    status: { code: g.failed ? STATUS_ERROR : STATUS_UNSET },
+  }]).catch((err) => {
+    // A full plan or a burst refuses many calls at once; that is one fact, not an error each.
+    if (String(err).includes('Langfuse HTTP 429')) traceLog.warn('Langfuse refused a generation (429)', { name: g.name })
+    else onLangfuseIngestFailure('generation', err)
+  })
+}
+
 export function createTrace(name: string, metadata?: TraceMetadata): Trace {
   const traceId = randomHex(16)
   const rootSpanId = randomHex(8)
@@ -270,6 +318,8 @@ export function createTrace(name: string, metadata?: TraceMetadata): Trace {
     'langfuse.trace.name': name,
     ...prefixed('langfuse.trace.metadata', safeMetadata),
   }
+  if (openTraces.size >= OPEN_TRACES_CAP) openTraces.delete(openTraces.keys().next().value!)
+  openTraces.set(traceId, traceAttrs)
 
   function span(spanName: string): Span {
     const spanId = randomHex(8)
@@ -286,8 +336,7 @@ export function createTrace(name: string, metadata?: TraceMetadata): Trace {
             : { code: STATUS_UNSET }
           const level = data?.error ? 'ERROR' : 'DEFAULT'
           // Spans sit directly under the trace, as they did with the ingestion
-          // API (so they still show when `end()` never sends the root); the
-          // model call is a generation under its span.
+          // API (so they still show when `end()` never sends the root).
           const spans: OtlpSpan[] = [{
             traceId,
             spanId,
@@ -304,34 +353,6 @@ export function createTrace(name: string, metadata?: TraceMetadata): Trace {
             }),
             status,
           }]
-
-          if (data?.model) {
-            spans.push({
-              traceId,
-              spanId: randomHex(8),
-              parentSpanId: spanId,
-              name: spanName,
-              kind: SPAN_KIND_INTERNAL,
-              startTimeUnixNano: toNanos(spanStart),
-              endTimeUnixNano: toNanos(spanEnd),
-              attributes: attrs({
-                ...traceAttrs,
-                'langfuse.observation.type': 'generation',
-                'langfuse.observation.model.name': data.model,
-                'gen_ai.request.model': data.model,
-                'gen_ai.usage.input_tokens': data.inputTokens,
-                'gen_ai.usage.output_tokens': data.outputTokens,
-                'langfuse.observation.usage_details': {
-                  input: data.inputTokens,
-                  output: data.outputTokens,
-                },
-                'langfuse.observation.level': level,
-                'langfuse.observation.status_message': data.error,
-                'langfuse.observation.metadata.latencyMs': data.latencyMs ?? duration,
-              }),
-              status,
-            })
-          }
 
           exportSpans(spans).catch((err) => onLangfuseIngestFailure(`span:${spanName}`, err))
         }

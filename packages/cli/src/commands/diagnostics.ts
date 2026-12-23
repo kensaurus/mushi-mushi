@@ -3,6 +3,7 @@ import { MUSHI_CLI_VERSION } from '../version.js';
 import { runSourcemapsUpload } from '../sourcemaps.js';
 import { apiCall, die, outputIsJson, printResult, requireConfig } from '../cli-shared.js';
 import { reportsUrl, resolveConsoleUrlSync } from '../console-url.js';
+import { printErrText, printLine, printText } from '../print.js';
 
 export function registerDiagnosticsCommands(program: Command): void {
 // ─── test ─────────────────────────────────────────────────────────────────────
@@ -36,10 +37,10 @@ program
     printResult(result.data, {
       json: opts.json,
       render(d) {
-        console.log(`✓ Test report submitted`)
-        console.log(`  ID:     ${d.reportId}`)
-        console.log(`  Status: ${d.status}`)
-        console.log(`  View:   ${reportsUrl(resolveConsoleUrlSync(), d.reportId)}`)
+        printLine(`✓ Test report submitted`)
+        printLine(`  ID:     ${d.reportId}`)
+        printLine(`  Status: ${d.status}`)
+        printLine(`  View:   ${reportsUrl(resolveConsoleUrlSync(), d.reportId)}`)
       },
     })
   })
@@ -87,14 +88,14 @@ Examples:
       if (opts.language && opts.language !== lang) continue
       const stats = await stat(file)
       if (stats.size > MAX_FILE_BYTES) {
-        if (!opts.json) process.stdout.write(`  skip  ${nodePath.relative(root, file)} (>${MAX_FILE_BYTES / 1000}KB)\n`)
+        if (!opts.json) printText(`  skip  ${nodePath.relative(root, file)} (>${MAX_FILE_BYTES / 1000}KB)\n`)
         continue
       }
       const source = await readFile(file, 'utf8')
       const relative = nodePath.relative(root, file).replaceAll('\\', '/')
       count++; bytes += source.length
       if (opts.dryRun) {
-        if (!opts.json) process.stdout.write(`  ${relative} (${source.length} bytes)\n`)
+        if (!opts.json) printText(`  ${relative} (${source.length} bytes)\n`)
         continue
       }
       const result = await apiCall<{ chunks: number }>('/v1/sync/codebase/upload', config, {
@@ -103,9 +104,9 @@ Examples:
       })
       if (!result.ok) {
         errors++
-        process.stderr.write(`  FAIL  ${relative}: ${result.error.message}\n`)
+        printErrText(`  FAIL  ${relative}: ${result.error.message}\n`)
       } else if (!opts.json) {
-        process.stdout.write(`  ok    ${relative} → ${result.data.chunks} chunks\n`)
+        printText(`  ok    ${relative} → ${result.data.chunks} chunks\n`)
       }
     }
 
@@ -114,21 +115,21 @@ Examples:
       console.log(JSON.stringify(summary, null, 2))
     } else {
       const kb = (bytes / 1024).toFixed(1)
-      console.log(`\nIndexed ${count} files (${kb} KB) into project ${config.projectId}${errors ? ` — ${errors} failed` : ''}`)
+      printLine(`\nIndexed ${count} files (${kb} KB) into project ${config.projectId}${errors ? ` — ${errors} failed` : ''}`)
     }
     if (errors > 0) process.exit(1)
   })
 
 // ─── sourcemaps ───────────────────────────────────────────────────────────────
-const sourcemaps = program.command('sourcemaps').description('Source map management')
+const sourcemaps = program.command('sourcemaps').description('Record which source maps a release has')
 
 sourcemaps
   .command('upload')
-  .description('Upload source maps to Mushi (idempotent, SHA256-keyed) for stack trace symbolication')
+  .description('Record the source maps of a release: file name, SHA-256 and size. Mushi Mushi does not turn stack traces into readable code')
   .requiredOption('--release <version>', 'Release identifier, e.g. 1.0.0 or a git SHA')
   .option('--dir <path>', 'Directory containing .map files', './dist')
-  .option('--inject', 'Inject a Debug ID (UUID) into each .js and .map before uploading for exact stack-trace resolution')
-  .option('--dry-run', 'List files that would be uploaded without uploading')
+  .option('--inject', 'Write a Debug ID (UUID) into each .js and .map file and record it')
+  .option('--dry-run', 'List the files without sending anything')
   .option('-e, --endpoint <url>', 'API endpoint (overrides MUSHI_API_ENDPOINT)')
   .option('--api-key <key>', 'API key (overrides MUSHI_API_KEY)')
   .option('--silent', 'Suppress progress output')
@@ -136,7 +137,9 @@ sourcemaps
 Examples:
   mushi sourcemaps upload --release 1.0.0
   mushi sourcemaps upload --release $(git rev-parse --short HEAD) --dir ./dist
-  mushi sourcemaps upload --release 1.0.0 --inject   # recommended: adds Debug IDs`)
+
+Each file is sent, but only its name, hash and size are kept, not its content.
+For readable stack traces, upload the maps to Sentry as well.`)
   .action(async (opts: {
     release: string; dir: string; inject?: boolean; dryRun?: boolean
     endpoint?: string; apiKey?: string; silent?: boolean

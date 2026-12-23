@@ -85,11 +85,12 @@ const env: Record<string, string> = {
 let app: Hono
 beforeAll(async () => {
   ;(globalThis as { Deno?: unknown }).Deno = { env: { get: (k: string) => env[k], toObject: () => ({ ...env }) } }
-  const routes = await Promise.all([
-    import('../../supabase/functions/api/routes/settings-research.ts').then((m) => m.registerSettingsResearchRoutes),
-    import('../../supabase/functions/api/routes/codebase.ts').then((m) => m.registerCodebaseRoutes),
-    import('../../supabase/functions/api/routes/sync.ts').then((m) => m.registerSyncRoutes),
-  ])
+  // One after another: loads that overlap can hand a mock a half-loaded original (vitest), seen on a busy machine.
+  const routes = [
+    await import('../../supabase/functions/api/routes/settings-research.ts').then((m) => m.registerSettingsResearchRoutes),
+    await import('../../supabase/functions/api/routes/codebase.ts').then((m) => m.registerCodebaseRoutes),
+    await import('../../supabase/functions/api/routes/sync.ts').then((m) => m.registerSyncRoutes),
+  ]
   app = new Hono()
   for (const register of routes) register(app as never)
 }, 120_000)

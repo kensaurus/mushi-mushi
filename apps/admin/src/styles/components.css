@@ -260,20 +260,23 @@
    The rail owns its geometry here instead, which also leaves `.nav-link`
    untouched for the expanded sidebar and the mobile drawer.
 
-   Geometry: 44x44 hit area (WCAG 2.5.5 Target Size) centred in a 64px rail,
-   leaving 10px gutters so a row never crowds the rail border.
+   Geometry: 64 px wide and at least 44 px high (WCAG 2.5.5 Target Size), centred in a
+   72px rail, the word under the icon.
 --------------------------------------------------------------------------- */
 
 .nav-rail-item {
   position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  /* Explicit so the tile stays a uniform 44px square even when a consumer
-     composes it onto <Btn>, which brings its own `px-2 py-1` utilities. */
-  padding: 0;
+  gap: 0.1875rem;
+  width: 4rem;
+  height: auto;
+  min-height: 2.75rem;
+  /* Explicit so the tile keeps its size even when a consumer composes it
+     onto <Btn>, which brings its own `px-2 py-1` utilities. */
+  padding: 0.25rem 0;
   margin-inline: auto;
   border-radius: var(--radius-md);
   color: var(--color-fg-muted);
@@ -281,6 +284,28 @@
   transition: opacity var(--duration-fast) var(--ease-stamp),
     transform var(--duration-fast) var(--ease-stamp);
   user-select: none;
+}
+
+/* The word under the icon: what the row is, without pointing at it. */
+.nav-rail-word {
+  max-width: 100%;
+  overflow: hidden;
+  padding-inline: 0.125rem;
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere;
+  color: var(--color-fg-secondary);
+}
+
+.nav-rail-item--danger .nav-rail-word {
+  color: inherit;
+}
+
+.nav-rail-item[aria-current='page'] .nav-rail-word {
+  font-weight: 600;
+  color: var(--color-fg);
 }
 
 .nav-rail-item:hover {
@@ -317,7 +342,7 @@
   background-color: var(--color-danger-muted);
 }
 
-/* Icons carry the entire meaning in a rail, so they sit at full strength
+/* Icons lead in a rail, so they sit at full strength
    rather than the 0.5 opacity `.nav-link-icon` uses next to a text label. */
 .nav-rail-icon {
   width: 1.25rem;
@@ -332,7 +357,7 @@
 }
 
 /* Active route — filled well plus a left accent stub.
-   The stub is INSET inside the 44px tile rather than hung off its left edge:
+   The stub is INSET inside the tile rather than hung off its left edge:
    AnimatedDisclosure wraps the item list in `overflow: hidden`, so anything
    drawn outside the tile's own box gets clipped. The 13px of clearance either
    side of the 18px icon leaves plenty of room for it. */
@@ -377,8 +402,8 @@
    of clipping; the ring cuts the pill away from the glyph it overlaps. */
 .nav-rail-badge {
   position: absolute;
-  top: 0.25rem;
-  right: 0.25rem;
+  top: 0.125rem;
+  right: 0.75rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -399,8 +424,8 @@
    flex row the expanded sidebar uses. */
 .nav-rail-badge-slot {
   position: absolute;
-  top: 0.4375rem;
-  right: 0.4375rem;
+  top: 0.25rem;
+  right: 1rem;
   display: block;
   line-height: 0;
   pointer-events: none;
@@ -412,8 +437,8 @@
   width: 0.4375rem;
   height: 0.4375rem;
   padding-inline: 0;
-  top: 0.4375rem;
-  right: 0.4375rem;
+  top: 0.25rem;
+  right: 1rem;
 }
 
 /* Section glyph (P / D / C / A / S / W) in the rail's accordion picker. */
@@ -2365,6 +2390,17 @@ html[data-theme="light"] .report-path-code {
     background: #fff !important;
     color: #000 !important;
   }
+  /* The shell and the panes are as tall as the window and scroll inside; on paper they run full length,
+     or the print stops after the first screen. */
+  #root :has(main),
+  main,
+  main :has(.print-flow):not(.no-print),
+  .print-flow {
+    display: block !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
   /* Hide app shell — sidebar, top bar, modal portals, toasts. */
   aside,
   nav,
@@ -2373,14 +2409,15 @@ html[data-theme="light"] .report-path-code {
   [data-print="hide"] {
     display: none !important;
   }
-  /* Avoid splitting cards across page breaks where possible. */
+  /* Avoid splitting cards and rows across page breaks where possible. */
   .card,
-  table {
+  tr {
     break-inside: avoid;
     page-break-inside: avoid;
   }
-  /* Make links printable as URLs. */
-  a[href]::after {
+  /* Make links to other sites printable as URLs. An address inside the console says nothing on paper,
+     and in a cut-off title it printed over the words. */
+  main a[href^="http"]:not([aria-label])::after {
     content: " (" attr(href) ")";
     font-size: 0.85em;
     color: #555;

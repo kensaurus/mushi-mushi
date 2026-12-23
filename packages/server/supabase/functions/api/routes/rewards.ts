@@ -30,10 +30,11 @@ import type { Hono } from 'npm:hono@4'
 import type { Context } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { z } from 'npm:zod@3'
+import { limitBody } from '../../_shared/body-limit.ts';
 import { boundedArray } from '../../_shared/bounded-array.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { apiKeyAuth, jwtAuth, adminOrApiKey } from '../../_shared/auth.ts'
-import { jsonError, resolveAccessibleOrg } from '../shared.ts'
+import { dbError, dbErrorAs, jsonError, resolveAccessibleOrg } from '../shared.ts'
 import { canManageProjectSdkConfig } from '../helpers.ts'
 import { organizationHasPlanFeature } from '../../_shared/entitlements.ts'
 import { resolveOrgPlan } from '../../_shared/org-billing.ts'
@@ -42,8 +43,10 @@ import { readAllPages } from '../../_shared/paged-read.ts'
 import { resolveEndUser } from '../../_shared/end-user-resolver.ts'
 import { awardPointsForEndUser, basePointsFor, invalidateRuleCache } from '../../_shared/reputation.ts'
 import { dispatchRewardWebhook } from '../../_shared/reward-webhooks.ts'
-import { verifyHostJwt } from '../../_shared/verify-host-jwt.ts'
-import { MUSHI_USER_TOKEN_HEADER, verifyEndUserToken } from '../../_shared/end-user-identity.ts'
+import { markJwtVerified, verifyHostJwt } from '../../_shared/verify-host-jwt.ts'
+import { projectHasSeenEndUser } from '../../_shared/end-user-footprint.ts'
+import { checkEndUserToken, MUSHI_USER_TOKEN_HEADER, verifyEndUserToken } from '../../_shared/end-user-identity.ts'
+import { type EndUserAccess, overSdkReadBudget, resolveEndUserForSdkRead } from './sdk-me-read.ts'
 import { reporterKeyOrNull } from '../../_shared/reporter-token.ts'
 import { assertSafeOutboundUrl } from '../../_shared/inventory-guards.ts'
 import { exportSubjectData } from '../../_shared/report-objects.ts'
@@ -72,7 +75,7 @@ const rlog = log.child('rewards-routes')
 const activityEventSchema = z.object({
   action: z.string().min(1).max(64),
   metadata: z.record(z.unknown()).optional().default({}),
-  /** ISO timestamp; defaults to server now() if omitted */
+  /** Accepted and not used: the server's clock dates every event. */
   occurred_at: z.string().optional(),
 })
 
@@ -191,17 +194,6 @@ async function getOrgIdForProject(db: ReturnType<typeof getServiceClient>, proje
 //     one app's key cannot reach users only another app has seen. Callers
 //     outside that scope get the same answer as for an unknown user.
 const PRIVACY_ROUTE_MAX_PER_MINUTE = 30
-const END_USER_FOOTPRINT_TABLES = [
-  'reports',
-  'end_user_activity',
-  'end_user_sessions',
-  'product_events',
-  'sdk_assistant_messages',
-] as const
-
-type EndUserAccess =
-  | { ok: true; endUserId: string | null }
-  | { ok: false; status: 401 | 403 | 429; code: string; message: string }
 
 type EndUserProof =
   | { ok: true; hostProvider: boolean }
@@ -216,12 +208,14 @@ type EndUserProof =
  * The public SDK key is never proof (it is in every visitor's browser), and
  * neither is a verification recorded earlier (end_users.jwt_verified_at).
  * `need` starts the message a caller without proof gets ("Payout setup needs").
+ * Ask for the proof before looking the person up, so that a caller without it
+ * cannot tell a known person from an unknown one. It stores nothing: a repeated
+ * erasure must not add the person again.
  */
 async function proveEndUser(
   c: Context,
   db: ReturnType<typeof getServiceClient>,
   projectId: string,
-  endUserId: string,
   externalUserId: string,
   need: string,
 ): Promise<EndUserProof> {
@@ -242,7 +236,7 @@ async function proveEndUser(
       }
     }
     try {
-      const verified = await verifyHostJwt({ token, projectId, endUserId, expectedSub: externalUserId })
+      const verified = await verifyHostJwt({ token, projectId, expectedSub: externalUserId })
       if (verified.sub !== externalUserId) {
         return { ok: false, status: 403, code: 'HOST_JWT_SUBJECT_MISMATCH', message: 'Host JWT subject does not match userId.' }
       }
@@ -255,7 +249,7 @@ async function proveEndUser(
   // No host provider: the host backend's signature for this user (HS256 with
   // the project's identity secret). Until 2026-09-22 the privacy routes took
   // the public SDK key alone (audit #31).
-  const verified = await verifyEndUserToken(db, projectId, c.req.header(MUSHI_USER_TOKEN_HEADER))
+  const verified = await checkEndUserToken(db, projectId, c.req.header(MUSHI_USER_TOKEN_HEADER))
   if (!verified) {
     return {
       ok: false,
@@ -279,6 +273,7 @@ export async function authorizeEndUserPrivacyAccess(
   projectId: string,
   organizationId: string,
   externalUserId: string,
+  need = 'Export and erasure need',
 ): Promise<EndUserAccess> {
   const { error: rateErr } = await db.rpc('scoped_rate_limit_claim', {
     p_user_id: projectId,
@@ -290,34 +285,25 @@ export async function authorizeEndUserPrivacyAccess(
     return { ok: false, status: 429, code: 'RATE_LIMITED', message: 'Too many privacy requests. Retry in 60 seconds.' }
   }
 
-  const { data: eu } = await db
+  const proof = await proveEndUser(c, db, projectId, externalUserId, need)
+  if (!proof.ok) return proof
+
+  const { data: eu, error } = await db
     .from('end_users')
     .select('id')
     .eq('organization_id', organizationId)
     .eq('external_user_id', externalUserId)
     .maybeSingle()
+  if (error) return { ok: false, status: 500, code: 'DB_ERROR', message: 'Could not look up this user. Retry shortly.' }
   if (!eu) return { ok: true, endUserId: null }
-
-  const proof = await proveEndUser(c, db, projectId, eu.id, externalUserId, 'Export and erasure need')
-  if (!proof.ok) return proof
+  await markJwtVerified(db, eu.id)
   if (proof.hostProvider) return { ok: true, endUserId: eu.id }
 
-  for (const table of END_USER_FOOTPRINT_TABLES) {
-    const { count } = await db
-      .from(table)
-      .select('end_user_id', { count: 'exact', head: true })
-      .eq('project_id', projectId)
-      .eq('end_user_id', eu.id)
-      .limit(1)
-    if ((count ?? 0) > 0) return { ok: true, endUserId: eu.id }
-  }
   // Seen only by other projects in the org: indistinguishable from unknown.
-  return { ok: true, endUserId: null }
+  return { ok: true, endUserId: (await projectHasSeenEndUser(db, projectId, eu.id)) ? eu.id : null }
 }
 
-const SDK_ME_READ_MAX_PER_MINUTE = 300
-/** An end_users id that exists nowhere. */
-const NO_PERSON = '00000000-0000-0000-0000-000000000000'
+const HALL_OF_FAME_MAX = 50
 
 /**
  * POST /v1/sdk/activity budgets. The SDK flushes a person's queue at most
@@ -351,6 +337,30 @@ async function claimStrictLimit(
   return 'unavailable'
 }
 
+/** Claims each [actor, scope, max] a minute; the 429/503 of the first one that is spent or cannot be read, or null. */
+async function claimLimits(
+  c: Context,
+  db: ReturnType<typeof getServiceClient>,
+  claims: Array<[string, string, number]>,
+  say: { limited: string; unavailable: string },
+): Promise<Response | null> {
+  for (const [actor, scope, max] of claims) {
+    const outcome = await claimStrictLimit(db, actor, scope, max)
+    if (outcome === 'limited') {
+      c.header('Retry-After', '60')
+      return c.json({ ok: false, error: { code: 'RATE_LIMITED', message: say.limited } }, 429)
+    }
+    if (outcome === 'unavailable') {
+      c.header('Retry-After', '30')
+      return c.json({ ok: false, error: { code: 'RATE_LIMIT_UNAVAILABLE', message: say.unavailable } }, 503)
+    }
+  }
+  return null
+}
+
+const callerIp = async (c: Context): Promise<string> =>
+  (await forwardedClientIp((n) => c.req.header(n), Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined)) ?? 'unknown'
+
 /** The 429/503 for an activity batch over its budget, or null. */
 async function claimActivityLimits(
   c: Context,
@@ -358,24 +368,11 @@ async function claimActivityLimits(
   projectId: string,
   externalUserId: string,
 ): Promise<Response | null> {
-  const ip = (await forwardedClientIp((n) => c.req.header(n), Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined)) ?? 'unknown'
-  const claims: Array<[string, string, number]> = [
+  return claimLimits(c, db, [
     [`${projectId}:${externalUserId}`, 'sdk_activity_user', ACTIVITY_LIMITS.perUserPerMinute],
-    [`sdk_activity_ip:${ip}`, 'sdk_activity_ip', ACTIVITY_LIMITS.perIpPerMinute],
+    [`sdk_activity_ip:${await callerIp(c)}`, 'sdk_activity_ip', ACTIVITY_LIMITS.perIpPerMinute],
     [projectId, 'sdk_activity_project', ACTIVITY_LIMITS.perProjectPerMinute],
-  ]
-  for (const [actor, scope, max] of claims) {
-    const outcome = await claimStrictLimit(db, actor, scope, max)
-    if (outcome === 'limited') {
-      c.header('Retry-After', '60')
-      return c.json({ ok: false, error: { code: 'RATE_LIMITED', message: 'Too many activity batches. Retry in 60 seconds.' } }, 429)
-    }
-    if (outcome === 'unavailable') {
-      c.header('Retry-After', '30')
-      return c.json({ ok: false, error: { code: 'RATE_LIMIT_UNAVAILABLE', message: 'Activity is not accepted right now. Retry shortly.' } }, 503)
-    }
-  }
-  return null
+  ], { limited: 'Too many activity batches. Retry in 60 seconds.', unavailable: 'Activity is not accepted right now. Retry shortly.' })
 }
 
 /**
@@ -459,58 +456,6 @@ async function activityIdentityProof(
  * same limit.
  */
 export const BONUS_POINTS_MAX_PER_CALL = 50_000
-
-/**
- * End user for the /v1/sdk/me/{points,tier,history} reads. These run on the
- * public SDK key, which is in every visitor's browser, and end_users are
- * org-wide — so the lookup only resolves users this project has seen, a
- * presented X-Mushi-User-Token must name the requested user, and the routes
- * share a per-project rate limit (security pass 2026-09-23).
- */
-async function resolveEndUserForSdkRead(
-  c: Context,
-  db: ReturnType<typeof getServiceClient>,
-  projectId: string,
-  organizationId: string,
-  externalUserId: string,
-): Promise<EndUserAccess> {
-  const { error: rateErr } = await db.rpc('scoped_rate_limit_claim', {
-    p_user_id: projectId,
-    p_scope: 'sdk_me_read',
-    p_max_per_window: SDK_ME_READ_MAX_PER_MINUTE,
-    p_window: '1 minute',
-  })
-  if (rateErr) {
-    return { ok: false, status: 429, code: 'RATE_LIMITED', message: 'Too many requests. Retry in 60 seconds.' }
-  }
-
-  const presented = c.req.header(MUSHI_USER_TOKEN_HEADER)
-  if (presented) {
-    const verified = await verifyEndUserToken(db, projectId, presented)
-    if (!verified || verified.externalUserId !== externalUserId) {
-      return { ok: false, status: 403, code: 'IDENTITY_SUBJECT_MISMATCH', message: 'X-Mushi-User-Token does not match userId.' }
-    }
-  }
-
-  const { data: eu } = await db
-    .from('end_users')
-    .select('id')
-    .eq('organization_id', organizationId)
-    .eq('external_user_id', externalUserId)
-    .maybeSingle()
-  if (!eu) return { ok: true, endUserId: null }
-
-  for (const table of END_USER_FOOTPRINT_TABLES) {
-    const { count } = await db
-      .from(table)
-      .select('end_user_id', { count: 'exact', head: true })
-      .eq('project_id', projectId)
-      .eq('end_user_id', eu.id)
-      .limit(1)
-    if ((count ?? 0) > 0) return { ok: true, endUserId: eu.id }
-  }
-  return { ok: true, endUserId: null }
-}
 
 // ─── Helper: resolve validated org for admin reward routes ───
 async function requireRewardsOrg(
@@ -604,7 +549,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
   // SDK: POST /v1/sdk/activity
   // Batch activity ingest from the host app SDK.
   // ===========================================================
-  app.post('/v1/sdk/activity', apiKeyAuth, async (c) => {
+  app.post('/v1/sdk/activity', apiKeyAuth, limitBody('sdk'), async (c) => {
     const projectId = c.get('projectId') as string
     let raw: unknown
     try { raw = await c.req.json() } catch {
@@ -783,20 +728,17 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
   app.get('/v1/sdk/me/consent', apiKeyAuth, async (c) => {
     const projectId = c.get('projectId') as string
     const userId = c.req.query('userId')
-    if (!userId || userId.length > 512) return c.json({ ok: false, error: { code: 'MISSING_USER_ID' } }, 400)
+    if (!userId || userId.length > 512) return c.json({ ok: false, error: { code: 'MISSING_USER_ID', message: 'Say which person this is about: pass userId, at most 512 characters.' } }, 400)
 
     const db = getServiceClient()
-    const { error: rateErr } = await db.rpc('scoped_rate_limit_claim', {
-      p_user_id: projectId,
-      p_scope: 'sdk_me_read',
-      p_max_per_window: SDK_ME_READ_MAX_PER_MINUTE,
-      p_window: '1 minute',
-    })
-    if (rateErr) {
-      return c.json({ ok: false, error: { code: 'RATE_LIMITED', message: 'Too many requests. Retry in 60 seconds.' } }, 429)
-    }
+    const over = await overSdkReadBudget(c, db, projectId)
+    if (over) return c.json({ ok: false, error: { code: over.code, message: over.message } }, over.status)
     const organizationId = await getOrgIdForProject(db, projectId)
-    if (!organizationId) return c.json({ ok: false, error: { code: 'NO_ORG' } }, 422)
+    if (!organizationId) return c.json({ ok: false, error: { code: 'NO_ORG', message: 'This project does not belong to a team.' } }, 422)
+
+    // Asked for before the lookup, so the answer does not say who is known.
+    const proof = await proveEndUser(c, db, projectId, userId, 'Reading rewards consent needs')
+    if (!proof.ok) return c.json({ ok: false, error: { code: proof.code, message: proof.message } }, proof.status)
 
     const { data, error } = await db
       .from('end_users')
@@ -807,24 +749,20 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     if (error) return c.json({ ok: false, error: { code: 'CONSENT_UNAVAILABLE', message: 'Could not read consent' } }, 503)
     const person = data as (RewardsConsentRow & { id: string }) | null
 
-    // Checked for somebody unknown too, so the answer does not say who is known.
-    const proof = await proveEndUser(c, db, projectId, person?.id ?? NO_PERSON, userId, 'Reading rewards consent needs')
-    if (!proof.ok) return c.json({ ok: false, error: { code: proof.code, message: proof.message } }, proof.status)
-
     return c.json({ ok: true, data: { answer: rewardsAnswer(person), text_version: person?.rewards_consent_text ?? null } })
   })
 
   // ===========================================================
   // SDK: POST /v1/sdk/me/consent
   // ===========================================================
-  app.post('/v1/sdk/me/consent', apiKeyAuth, async (c) => {
+  app.post('/v1/sdk/me/consent', apiKeyAuth, limitBody('sdk'), async (c) => {
     const projectId = c.get('projectId') as string
     let raw: unknown
     try { raw = await c.req.json() } catch {
       return c.json({ ok: false, error: { code: 'INVALID_JSON', message: 'The request body was not valid JSON.' } }, 400)
     }
     const s = z.object({ user_id: z.string().min(1).max(512), opted_in: z.boolean(), consent: rewardsConsentProof.optional() }).safeParse(raw)
-    if (!s.success) return c.json({ ok: false, error: { code: 'INVALID_BODY' } }, 422)
+    if (!s.success) return c.json({ ok: false, error: { code: 'INVALID_BODY', message: 'The request body is missing something or has a value that is not allowed.' } }, 422)
     if (s.data.opted_in && !s.data.consent) {
       return c.json({
         ok: false,
@@ -848,19 +786,20 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     }
 
     const organizationId = await getOrgIdForProject(db, projectId)
-    if (!organizationId) return c.json({ ok: false, error: { code: 'NO_ORG' } }, 422)
+    if (!organizationId) return c.json({ ok: false, error: { code: 'NO_ORG', message: 'This project does not belong to a team.' } }, 422)
+
+    // Consent belongs to the person: the public SDK key is not proof of who
+    // that is (it ships in every visitor's browser).
+    const proof = await proveEndUser(c, db, projectId, s.data.user_id, 'Changing rewards consent needs')
+    if (!proof.ok) {
+      return c.json({ ok: false, error: { code: proof.code, message: proof.message } }, proof.status)
+    }
 
     const endUser = await resolveEndUser(db, { organizationId, externalUserId: s.data.user_id })
     if (!endUser) {
       return c.json({ ok: false, error: { code: 'END_USER_RESOLVE_FAILED', message: 'Could not resolve end user' } }, 500)
     }
-
-    // Consent belongs to the person: the public SDK key is not proof of who
-    // that is (it ships in every visitor's browser).
-    const proof = await proveEndUser(c, db, projectId, endUser.id, s.data.user_id, 'Changing rewards consent needs')
-    if (!proof.ok) {
-      return c.json({ ok: false, error: { code: proof.code, message: proof.message } }, proof.status)
-    }
+    await markJwtVerified(db, endUser.id)
 
     const saved = await saveRewardsAnswer(db, endUser.id, {
       granted: s.data.opted_in,
@@ -882,11 +821,11 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
   app.get('/v1/sdk/me/points', apiKeyAuth, async (c) => {
     const projectId = c.get('projectId') as string
     const userId = c.req.query('userId') ?? c.req.header('x-mushi-user-id')
-    if (!userId) return c.json({ ok: false, error: { code: 'MISSING_USER_ID' } }, 400)
+    if (!userId) return c.json({ ok: false, error: { code: 'MISSING_USER_ID', message: 'Say which person this is about: pass userId, or the X-Mushi-User-Id header.' } }, 400)
 
     const db = getServiceClient()
     const organizationId = await getOrgIdForProject(db, projectId)
-    if (!organizationId) return c.json({ ok: false, error: { code: 'NO_ORG' } }, 422)
+    if (!organizationId) return c.json({ ok: false, error: { code: 'NO_ORG', message: 'This project does not belong to a team.' } }, 422)
 
     const access = await resolveEndUserForSdkRead(c, db, projectId, organizationId, userId)
     if (!access.ok) return c.json({ ok: false, error: { code: access.code, message: access.message } }, access.status)
@@ -939,11 +878,11 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
   app.get('/v1/sdk/me/tier', apiKeyAuth, async (c) => {
     const projectId = c.get('projectId') as string
     const userId = c.req.query('userId') ?? c.req.header('x-mushi-user-id')
-    if (!userId) return c.json({ ok: false, error: { code: 'MISSING_USER_ID' } }, 400)
+    if (!userId) return c.json({ ok: false, error: { code: 'MISSING_USER_ID', message: 'Say which person this is about: pass userId, or the X-Mushi-User-Id header.' } }, 400)
 
     const db = getServiceClient()
     const organizationId = await getOrgIdForProject(db, projectId)
-    if (!organizationId) return c.json({ ok: false, error: { code: 'NO_ORG' } }, 422)
+    if (!organizationId) return c.json({ ok: false, error: { code: 'NO_ORG', message: 'This project does not belong to a team.' } }, 422)
 
     const access = await resolveEndUserForSdkRead(c, db, projectId, organizationId, userId)
     if (!access.ok) return c.json({ ok: false, error: { code: access.code, message: access.message } }, access.status)
@@ -967,11 +906,11 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     const projectId = c.get('projectId') as string
     const userId = c.req.query('userId') ?? c.req.header('x-mushi-user-id')
     const limit = Math.min(parseInt(c.req.query('limit') ?? '50', 10), 200)
-    if (!userId) return c.json({ ok: false, error: { code: 'MISSING_USER_ID' } }, 400)
+    if (!userId) return c.json({ ok: false, error: { code: 'MISSING_USER_ID', message: 'Say which person this is about: pass userId, or the X-Mushi-User-Id header.' } }, 400)
 
     const db = getServiceClient()
     const organizationId = await getOrgIdForProject(db, projectId)
-    if (!organizationId) return c.json({ ok: false, error: { code: 'NO_ORG' } }, 422)
+    if (!organizationId) return c.json({ ok: false, error: { code: 'NO_ORG', message: 'This project does not belong to a team.' } }, 422)
 
     const access = await resolveEndUserForSdkRead(c, db, projectId, organizationId, userId)
     if (!access.ok) return c.json({ ok: false, error: { code: access.code, message: access.message } }, access.status)
@@ -995,11 +934,11 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
   app.get('/v1/sdk/me/export', apiKeyAuth, async (c) => {
     const projectId = c.get('projectId') as string
     const userId = c.req.query('userId') ?? c.req.header('x-mushi-user-id')
-    if (!userId) return c.json({ ok: false, error: { code: 'MISSING_USER_ID' } }, 400)
+    if (!userId) return c.json({ ok: false, error: { code: 'MISSING_USER_ID', message: 'Say which person this is about: pass userId, or the X-Mushi-User-Id header.' } }, 400)
 
     const db = getServiceClient()
     const organizationId = await getOrgIdForProject(db, projectId)
-    if (!organizationId) return c.json({ ok: false, error: { code: 'NO_ORG' } }, 422)
+    if (!organizationId) return c.json({ ok: false, error: { code: 'NO_ORG', message: 'This project does not belong to a team.' } }, 422)
 
     const access = await authorizeEndUserPrivacyAccess(c, db, projectId, organizationId, userId)
     if (!access.ok) return c.json({ ok: false, error: { code: access.code, message: access.message } }, access.status)
@@ -1023,11 +962,11 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
   app.delete('/v1/sdk/me', apiKeyAuth, async (c) => {
     const projectId = c.get('projectId') as string
     const userId = c.req.query('userId') ?? c.req.header('x-mushi-user-id')
-    if (!userId) return c.json({ ok: false, error: { code: 'MISSING_USER_ID' } }, 400)
+    if (!userId) return c.json({ ok: false, error: { code: 'MISSING_USER_ID', message: 'Say which person this is about: pass userId, or the X-Mushi-User-Id header.' } }, 400)
 
     const db = getServiceClient()
     const organizationId = await getOrgIdForProject(db, projectId)
-    if (!organizationId) return c.json({ ok: false, error: { code: 'NO_ORG' } }, 422)
+    if (!organizationId) return c.json({ ok: false, error: { code: 'NO_ORG', message: 'This project does not belong to a team.' } }, 422)
 
     const access = await authorizeEndUserPrivacyAccess(c, db, projectId, organizationId, userId)
     if (!access.ok) return c.json({ ok: false, error: { code: access.code, message: access.message } }, access.status)
@@ -1052,7 +991,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     const { data: erased, error } = await db.rpc('erase_end_user', { p_end_user_id: access.endUserId })
 
     if (isLegalHoldError(error)) return holdAnswer([projectId])
-    if (error) return c.json({ ok: false, error: { code: 'DELETE_FAILED', message: error.message } }, 500)
+    if (error) return dbErrorAs(c, error, 'DELETE_FAILED', 'Could not delete the data. Nothing was deleted; try again.')
     return c.json({ ok: true, data: { deleted: true, erased } })
   })
 
@@ -1062,14 +1001,21 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
   // Requires proof on this request that the caller acts for the end user
   // (proveEndUser): a host JWT, or X-Mushi-User-Token.
   // ===========================================================
-  app.post('/v1/sdk/me/payout/onboard', apiKeyAuth, async (c) => {
+  app.post('/v1/sdk/me/payout/onboard', apiKeyAuth, limitBody('sdk'), async (c) => {
     const projectId = c.get('projectId') as string
     const userId = c.req.query('userId') ?? c.req.header('x-mushi-user-id')
-    if (!userId) return c.json({ ok: false, error: { code: 'MISSING_USER_ID' } }, 400)
+    if (!userId) return c.json({ ok: false, error: { code: 'MISSING_USER_ID', message: 'Say which person this is about: pass userId, or the X-Mushi-User-Id header.' } }, 400)
 
     const db = getServiceClient()
+    // The address first, so one caller cannot spend the whole project's budget.
+    const limited = await claimLimits(c, db, [
+      [`sdk_payout_ip:${await callerIp(c)}`, 'sdk_payout_ip', 10],
+      [projectId, 'sdk_payout_project', 60],
+    ], { limited: 'Too many payout setup requests. Retry in 60 seconds.', unavailable: 'Payout setup is not available right now. Retry shortly.' })
+    if (limited) return limited
+
     const organizationId = await getOrgIdForProject(db, projectId)
-    if (!organizationId) return c.json({ ok: false, error: { code: 'NO_ORG' } }, 422)
+    if (!organizationId) return c.json({ ok: false, error: { code: 'NO_ORG', message: 'This project does not belong to a team.' } }, 422)
 
     // Verify the org's plan allows monetary rewards (enterprise only). The
     // team's plan from the shared resolver: the old embedded read took any
@@ -1085,6 +1031,13 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       }, 403)
     }
 
+    // Proof on this request that the caller acts for this user, before
+    // anything about the person is read or said. Until 2026-12-14 the only gate was
+    // end_users.jwt_verified_at, a flag set by any earlier verification, so
+    // the public SDK key plus a user id got that user's onboarding link.
+    const proof = await proveEndUser(c, db, projectId, userId, 'Payout setup needs')
+    if (!proof.ok) return c.json({ ok: false, error: { code: proof.code, message: proof.message } }, proof.status)
+
     const { data: eu, error: euErr } = await db
       .from('end_users')
       .select('id')
@@ -1092,14 +1045,8 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .eq('external_user_id', userId)
       .maybeSingle()
     if (euErr) return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Could not look up this user. Retry shortly.' } }, 500)
-    if (!eu) return c.json({ ok: false, error: { code: 'USER_NOT_FOUND' } }, 404)
-
-    // Proof on this request that the caller acts for this user, before any
-    // payout account is read or created. Until 2026-12-14 the only gate was
-    // end_users.jwt_verified_at, a flag set by any earlier verification, so
-    // the public SDK key plus a user id got that user's onboarding link.
-    const proof = await proveEndUser(c, db, projectId, eu.id, userId, 'Payout setup needs')
-    if (!proof.ok) return c.json({ ok: false, error: { code: proof.code, message: proof.message } }, proof.status)
+    if (!eu) return c.json({ ok: false, error: { code: 'USER_NOT_FOUND', message: 'This person is not known here.' } }, 404)
+    await markJwtVerified(db, eu.id)
 
     // Stripe sends the person back to this server's console. No built-in
     // fallback: a wrong origin would hand them to someone else's site.
@@ -1184,29 +1131,24 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
   app.get('/v1/sdk/me/payout/status', apiKeyAuth, async (c) => {
     const projectId = c.get('projectId') as string
     const userId = c.req.query('userId') ?? c.req.header('x-mushi-user-id')
-    if (!userId) return c.json({ ok: false, error: { code: 'MISSING_USER_ID' } }, 400)
+    if (!userId) return c.json({ ok: false, error: { code: 'MISSING_USER_ID', message: 'Say which person this is about: pass userId, or the X-Mushi-User-Id header.' } }, 400)
 
     const db = getServiceClient()
     const organizationId = await getOrgIdForProject(db, projectId)
-    if (!organizationId) return c.json({ ok: false, error: { code: 'NO_ORG' } }, 422)
+    if (!organizationId) return c.json({ ok: false, error: { code: 'NO_ORG', message: 'This project does not belong to a team.' } }, 422)
 
-    const { data: eu } = await db
-      .from('end_users')
-      .select('id')
-      .eq('organization_id', organizationId)
-      .eq('external_user_id', userId)
-      .single()
-
-    if (!eu) return c.json({ ok: true, data: { kyc_status: 'not_started', payouts: [] } })
+    const access = await authorizeEndUserPrivacyAccess(c, db, projectId, organizationId, userId, 'Payout status needs')
+    if (!access.ok) return c.json({ ok: false, error: { code: access.code, message: access.message } }, access.status)
+    if (!access.endUserId) return c.json({ ok: true, data: { kyc_status: 'not_started', payouts: [] } })
 
     const [accountRes, payoutsRes] = await Promise.all([
       db.from('reward_payout_accounts')
         .select('kyc_status, kyc_completed_at')
-        .eq('end_user_id', eu.id)
+        .eq('end_user_id', access.endUserId)
         .single(),
       db.from('reward_payouts')
         .select('id, amount_usd, currency, status, tier_slug, requested_at, paid_at')
-        .eq('end_user_id', eu.id)
+        .eq('end_user_id', access.endUserId)
         .order('requested_at', { ascending: false })
         .limit(10),
     ])
@@ -1485,7 +1427,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     const { error } = await db
       .from('project_settings')
       .upsert({ project_id: projectId, rewards_enabled: enabled }, { onConflict: 'project_id' })
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
 
     rlog.info('rewards_project_status_changed', { orgId, projectId, enabled })
     return c.json({ ok: true, data: { project_id: projectId, project_name: project.name, enabled } })
@@ -1567,7 +1509,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
         .eq('project_id', projectId)
         .order('action', { ascending: true })
 
-      if (e1) return c.json({ ok: false, error: { code: 'DB_ERROR', message: e1.message } }, 500)
+      if (e1) return dbError(c, e1)
       if ((projRules?.length ?? 0) > 0) return c.json({ ok: true, data: projRules ?? [] })
     }
 
@@ -1579,7 +1521,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .is('project_id', null)
       .order('action', { ascending: true })
 
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     return c.json({ ok: true, data: data ?? [] })
   })
 
@@ -1607,7 +1549,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .upsert(rows, { onConflict: 'organization_id,project_id,action', ignoreDuplicates: false })
       .select('*')
 
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
 
     // Invalidate rule cache for all affected projects
     for (const r of rows) {
@@ -1633,7 +1575,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .eq('organization_id', orgId)
       .order('display_order', { ascending: true })
 
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     return c.json({ ok: true, data: data ?? [] })
   })
 
@@ -1650,7 +1592,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
 
     const parsed = rewardTiersBatchSchema.safeParse(raw)
     if (!parsed.success) {
-      return c.json({ ok: false, error: { code: 'INVALID_TIERS', issues: parsed.error.issues } }, 422)
+      return c.json({ ok: false, error: { code: 'INVALID_TIERS', message: 'A tier has a value that is not allowed. See issues.', issues: parsed.error.issues } }, 422)
     }
 
     const db = getServiceClient()
@@ -1661,7 +1603,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .upsert(rows, { onConflict: 'organization_id,slug', ignoreDuplicates: false })
       .select('*')
 
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     return c.json({ ok: true, data: data ?? [] })
   })
 
@@ -1711,12 +1653,12 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     let insertedTiers = 0
     if (rulesToInsert.length > 0) {
       const { data, error } = await db.from('reward_rules').insert(rulesToInsert).select('id')
-      if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+      if (error) return dbError(c, error)
       insertedRules = data?.length ?? 0
     }
     if (tiersToInsert.length > 0) {
       const { data, error } = await db.from('reward_tiers').insert(tiersToInsert).select('id')
-      if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+      if (error) return dbError(c, error)
       insertedTiers = data?.length ?? 0
     }
 
@@ -1733,45 +1675,52 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
 
   // ===========================================================
   // SDK: GET /v1/sdk/hall-of-fame
-  // Public (apiKeyAuth) leaderboard for the project — safe subset of data
-  // with no PII. Powers the Hall of Fame OG image on the host app.
+  // The app's board of contributors, on the public SDK key: only people who
+  // said yes to rewards and whom this project has seen. `email_hash` stays in
+  // the answer for older SDKs and is always null.
   // ===========================================================
   app.get('/v1/sdk/hall-of-fame', apiKeyAuth, async (c) => {
     const projectId = c.get('projectId') as string | undefined
-    if (!projectId) return c.json({ ok: false, error: { code: 'MISSING_PROJECT_ID' } }, 400)
+    if (!projectId) return c.json({ ok: false, error: { code: 'MISSING_PROJECT_ID', message: 'Say which project this is about.' } }, 400)
 
-    const limit = Math.min(parseInt(c.req.query('limit') ?? '10', 10), 50)
+    const asked = parseInt(c.req.query('limit') ?? '10', 10)
+    const limit = Number.isFinite(asked) ? Math.min(Math.max(asked, 1), HALL_OF_FAME_MAX) : 10
     const db = getServiceClient()
+    const over = await overSdkReadBudget(c, db, projectId)
+    if (over) return c.json({ ok: false, error: { code: over.code, message: over.message } }, over.status)
 
     // Resolve org from project
     const { data: project } = await db.from('projects').select('organization_id, name').eq('id', projectId).single()
-    if (!project) return c.json({ ok: false, error: { code: 'PROJECT_NOT_FOUND' } }, 404)
+    if (!project) return c.json({ ok: false, error: { code: 'PROJECT_NOT_FOUND', message: 'Project not found.' } }, 404)
 
     const { data, error } = await db
       .from('end_user_points')
       .select(`
-        end_user_id, points_30d, total_points, points_lifetime,
-        end_users!inner(display_name, email_hash, last_seen_at, anti_fraud_flags),
+        end_user_id, points_30d, total_points,
+        end_users!inner(display_name, opted_in_to_rewards, anti_fraud_flags),
         reward_tiers(slug, display_name)
       `)
       .eq('organization_id', project.organization_id)
+      .eq('end_users.opted_in_to_rewards', true)
       .order('total_points', { ascending: false })
-      .limit(limit)
+      .limit(HALL_OF_FAME_MAX)
 
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
 
-    // Strip any flagged users from the public hall of fame
-    const clean = (data ?? [])
-      .filter((r) => {
-        const eu = r.end_users as unknown as { anti_fraud_flags: string[] }
-        return !(eu?.anti_fraud_flags?.length > 0)
-      })
+    type Person = { display_name: string | null; opted_in_to_rewards: boolean; anti_fraud_flags: string[] | null }
+    const shown = (data ?? []).filter((r) => {
+      const eu = r.end_users as unknown as Person
+      return eu?.opted_in_to_rewards === true && !((eu.anti_fraud_flags?.length ?? 0) > 0)
+    })
+    const seen = await Promise.all(shown.map((r) => projectHasSeenEndUser(db, projectId, r.end_user_id as string)))
+    const clean = shown
+      .filter((_, i) => seen[i])
+      .slice(0, limit)
       .map((r) => {
-        const eu = r.end_users as unknown as { display_name: string | null; email_hash: string | null; last_seen_at: string | null }
         const tier = r.reward_tiers as unknown as { slug: string; display_name: string } | null
         return {
-          display_name: eu?.display_name ?? 'Anonymous',
-          email_hash: eu?.email_hash ?? null,
+          display_name: (r.end_users as unknown as Person).display_name ?? 'Anonymous',
+          email_hash: null,
           tier_slug: tier?.slug ?? null,
           tier_name: tier?.display_name ?? null,
           points_30d: r.points_30d,
@@ -1885,7 +1834,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
           .select(LEADERBOARD_COLUMNS)
           .eq('organization_id', orgId)
           .in('end_user_id', ids)
-        if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+        if (error) return dbError(c, error)
         const byId = new Map(
           ((data ?? []) as Array<{ end_user_id: string }>).map((row) => [row.end_user_id, row]),
         )
@@ -1933,7 +1882,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     const { data, error, count } = await query
       .range(offset, offset + limit - 1)
 
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     const rows = ((data ?? []) as Array<{ end_user_id: string; points_30d: number }>).map((row) =>
       window30 ? { ...row, points_30d: window30.byUser.get(row.end_user_id) ?? 0 } : row,
     )
@@ -1966,7 +1915,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
         .limit(100),
     ])
 
-    if (!euRes.data) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404)
+    if (!euRes.data) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404)
 
     return c.json({
       ok: true,
@@ -1993,7 +1942,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .select('id, url, events, enabled, last_delivered_at, last_status, created_at')
       .eq('organization_id', orgId)
 
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     return c.json({ ok: true, data: data ?? [] })
   })
 
@@ -2058,7 +2007,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .select('id, url, events, enabled, created_at')
       .single()
 
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     return c.json({
       ok: true,
       data,
@@ -2093,7 +2042,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .eq('id', id)
       .eq('organization_id', orgId)
 
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     return c.json({ ok: true, data: { deleted: true } })
   })
 
@@ -2149,7 +2098,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .eq('organization_id', orgId)
       .order('created_at', { ascending: false })
 
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     return c.json({ ok: true, data: data ?? [] })
   })
 
@@ -2198,14 +2147,14 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     if (parsed.data.id) {
       // Update — verify ownership
       const { data: existing } = await db.from('reward_quests').select('id').eq('id', parsed.data.id).eq('organization_id', orgId).single()
-      if (!existing) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404)
+      if (!existing) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404)
 
       const { data, error } = await db.from('reward_quests').update({ ...questData, updated_at: new Date().toISOString() }).eq('id', parsed.data.id).select('*').single()
-      if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+      if (error) return dbError(c, error)
       result = data
     } else {
       const { data, error } = await db.from('reward_quests').insert(questData).select('*').single()
-      if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+      if (error) return dbError(c, error)
       result = data
     }
 
@@ -2225,7 +2174,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     const db = getServiceClient()
 
     const { error } = await db.from('reward_quests').delete().eq('id', id).eq('organization_id', orgId)
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     return c.json({ ok: true, data: { deleted: true } })
   })
 
@@ -2247,7 +2196,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .order('requested_at', { ascending: false })
       .limit(100)
 
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     return c.json({ ok: true, data: data ?? [] })
   })
 
@@ -2277,7 +2226,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .in('project_id', projectIds)
       .order('created_at', { ascending: true })
 
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     return c.json({ ok: true, data: data ?? [] })
   })
 
@@ -2306,7 +2255,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     }
     const parsed = identityProviderCreateSchema.safeParse(raw)
     if (!parsed.success) {
-      return c.json({ ok: false, error: { code: 'INVALID_PROVIDER', issues: parsed.error.issues } }, 422)
+      return c.json({ ok: false, error: { code: 'INVALID_PROVIDER', message: 'The provider has a value that is not allowed. See issues.', issues: parsed.error.issues } }, 422)
     }
 
     const db = getServiceClient()
@@ -2319,7 +2268,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .eq('organization_id', orgId)
       .single()
 
-    if (!proj) return c.json({ ok: false, error: { code: 'PROJECT_NOT_FOUND' } }, 404)
+    if (!proj) return c.json({ ok: false, error: { code: 'PROJECT_NOT_FOUND', message: 'Project not found.' } }, 404)
 
     const { data, error } = await db
       .from('host_auth_providers')
@@ -2334,7 +2283,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .select('id, project_id, provider, jwks_url, audience, issuer, enabled, created_at, updated_at')
       .single()
 
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     return c.json({ ok: true, data }, 201)
   })
 
@@ -2361,7 +2310,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       enabled: z.boolean().optional(),
     })
     const parsed = patchSchema.safeParse(raw)
-    if (!parsed.success) return c.json({ ok: false, error: { code: 'INVALID_PATCH' } }, 422)
+    if (!parsed.success) return c.json({ ok: false, error: { code: 'INVALID_PATCH', message: 'A field is not known or has a value that is not allowed.' } }, 422)
 
     const db = getServiceClient()
 
@@ -2372,7 +2321,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .eq('id', id)
       .single()
 
-    if (!existing) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404)
+    if (!existing) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404)
 
     const { data: proj } = await db
       .from('projects')
@@ -2381,7 +2330,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .eq('organization_id', orgId)
       .single()
 
-    if (!proj) return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403)
+    if (!proj) return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403)
 
     const { data, error } = await db
       .from('host_auth_providers')
@@ -2390,7 +2339,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .select('id, project_id, provider, jwks_url, audience, issuer, enabled, created_at, updated_at')
       .single()
 
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     return c.json({ ok: true, data })
   })
 
@@ -2417,7 +2366,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       message: 'Provide either end_user_id or external_user_id',
     })
     const parsed = schema.safeParse(raw)
-    if (!parsed.success) return c.json({ ok: false, error: { code: 'INVALID_BODY' } }, 422)
+    if (!parsed.success) return c.json({ ok: false, error: { code: 'INVALID_BODY', message: 'The request body is missing something or has a value that is not allowed.' } }, 422)
 
     const db = getServiceClient()
     // end_users are scoped to the organization and have no project_id column.
@@ -2426,7 +2375,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       ? people.eq('id', parsed.data.end_user_id)
       : people.eq('external_user_id', parsed.data.external_user_id!)).single()
     const endUser = data as (RewardsConsentRow & { id: string }) | null
-    if (!endUser) return c.json({ ok: false, error: { code: 'USER_NOT_FOUND' } }, 404)
+    if (!endUser) return c.json({ ok: false, error: { code: 'USER_NOT_FOUND', message: 'This person is not known here.' } }, 404)
     if (rewardsAnswer(endUser) === 'no') {
       return c.json({ ok: false, error: { code: 'REWARDS_DECLINED', message: 'This person said no to rewards, so they get no points.' } }, 409)
     }
@@ -2440,7 +2389,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       metadata: { reason: parsed.data.reason, awarded_via: 'admin_console' },
       points_awarded: parsed.data.points,
     })
-    if (activityInsert.error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: activityInsert.error.message } }, 500)
+    if (activityInsert.error) return dbError(c, activityInsert.error)
 
     // The insert's trigger (private.apply_activity_points) adds the points to
     // end_user_points in the same statement, atomically. Until 2026-12-14 this
@@ -2475,7 +2424,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       message: 'Provide either end_user_id or external_user_id',
     })
     const parsed = schema.safeParse(raw)
-    if (!parsed.success) return c.json({ ok: false, error: { code: 'INVALID_BODY' } }, 422)
+    if (!parsed.success) return c.json({ ok: false, error: { code: 'INVALID_BODY', message: 'The request body is missing something or has a value that is not allowed.' } }, 422)
 
     const db = getServiceClient()
     let endUserId: string | null = null
@@ -2487,7 +2436,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       const { data } = await db.from('end_users').select('id').eq('organization_id', orgId).eq('external_user_id', parsed.data.external_user_id!).single()
       endUserId = data?.id ?? null
     }
-    if (!endUserId) return c.json({ ok: false, error: { code: 'USER_NOT_FOUND' } }, 404)
+    if (!endUserId) return c.json({ ok: false, error: { code: 'USER_NOT_FOUND', message: 'This person is not known here.' } }, 404)
 
     const { data: tier } = await db
       .from('reward_tiers')
@@ -2495,13 +2444,13 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .eq('organization_id', orgId)
       .eq('slug', parsed.data.tier_slug)
       .single()
-    if (!tier) return c.json({ ok: false, error: { code: 'TIER_NOT_FOUND' } }, 404)
+    if (!tier) return c.json({ ok: false, error: { code: 'TIER_NOT_FOUND', message: 'Tier not found.' } }, 404)
 
     const { error } = await db
       .from('end_user_points')
       .update({ current_tier_id: tier.id, last_evaluated_at: new Date().toISOString() })
       .eq('end_user_id', endUserId)
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
 
     // Audit log the manual override in end_user_activity
     await db.from('end_user_activity').insert({
@@ -2613,7 +2562,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       }), 200, { min: 1 }),
     })
     const parsed = schema.safeParse(raw)
-    if (!parsed.success) return c.json({ ok: false, error: { code: 'INVALID_BODY' } }, 422)
+    if (!parsed.success) return c.json({ ok: false, error: { code: 'INVALID_BODY', message: 'The request body is missing something or has a value that is not allowed.' } }, 422)
 
     const db = getServiceClient()
     const { data: rules } = await db
@@ -2678,7 +2627,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .order('opened_at', { ascending: false })
       .limit(100)
 
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     return c.json({ ok: true, data: data ?? [] })
   })
 
@@ -2703,15 +2652,15 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       notes: z.string().max(1000).optional(),
     })
     const parsed = resolveSchema.safeParse(raw)
-    if (!parsed.success) return c.json({ ok: false, error: { code: 'INVALID_BODY' } }, 422)
+    if (!parsed.success) return c.json({ ok: false, error: { code: 'INVALID_BODY', message: 'The request body is missing something or has a value that is not allowed.' } }, 422)
 
     const db = getServiceClient()
 
     // Verify ownership
     const { data: existing } = await db.from('reward_disputes').select('id, status, payout_id').eq('id', id).eq('organization_id', orgId).single()
-    if (!existing) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404)
+    if (!existing) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404)
     if (existing.status !== 'open' && existing.status !== 'under_review') {
-      return c.json({ ok: false, error: { code: 'ALREADY_RESOLVED' } }, 409)
+      return c.json({ ok: false, error: { code: 'ALREADY_RESOLVED', message: 'This dispute is already resolved.' } }, 409)
     }
 
     const { data, error } = await db
@@ -2725,7 +2674,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .select('id, status, resolution_notes')
       .single()
 
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
 
     // If denied and a payout was linked, cancel it
     if (parsed.data.decision === 'denied' && existing.payout_id) {
@@ -2757,7 +2706,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .eq('id', id)
       .single()
 
-    if (!existing) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404)
+    if (!existing) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404)
 
     const { data: proj } = await db
       .from('projects')
@@ -2766,14 +2715,14 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .eq('organization_id', orgId)
       .single()
 
-    if (!proj) return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403)
+    if (!proj) return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403)
 
     const { error } = await db
       .from('host_auth_providers')
       .delete()
       .eq('id', id)
 
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     return c.json({ ok: true, data: { deleted: true } })
   })
 }

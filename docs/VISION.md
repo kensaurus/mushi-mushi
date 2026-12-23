@@ -174,7 +174,7 @@ and never appears on the public path.
 |---|---|---|
 | **A. The Wedge** (lead with this) | The three pillars (ADR 0058): a bug, a journey where people get stuck, or a code problem → plain-English diagnosis → ready-to-apply fix → editor-native (MCP) → optional draft PR. Standalone, no Sentry. | README hero, landing hero, npm first paragraph, the GIF, the 60-second quickstart |
 | **B. The Depth** (earns trust, shown second) | Multi-framework SDKs, dedup via knowledge graph, the app recipe (schema, tokens, routes, gates, CI, deploy, env presence) and its drift, "where it stops" honesty table, self-host, BYOK, Sentry enrichment. | README mid-body, landing second screen, `docs/` |
-| **C. The Mediator Fabric** (the on-ramps and off-ramps — shown as "works with everything you already run") | Sentry error ingest + 11 adapters, 13 plugins, Slack act-from-channel, Linear agent sessions, A2A/AG-UI, coding-agent dispatch. Enterprise plumbing (SSO/audit/retention/region, Helm) stays operator-only. | Docs pages linked from the landing's "More" line (`/plugins`, `/compare/sentry-vs-mushi`) + README integrations strip; not a landing section (ADR 0052); enterprise plumbing in `docs/operators/`. |
+| **C. The Mediator Fabric** (the on-ramps and off-ramps — shown as "works with everything you already run") | Sentry error ingest + 11 adapters, 13 plugins, Slack act-from-channel, A2A/AG-UI, coding-agent dispatch. Enterprise plumbing (SSO/audit/retention/region, Helm) stays operator-only. | Docs pages linked from the landing's "More" line (`/plugins`, `/compare/sentry-vs-mushi`) + README integrations strip; not a landing section (ADR 0052); enterprise plumbing in `docs/operators/`. |
 
 ### The naming of the wedge feature
 

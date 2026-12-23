@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import type { Command } from 'commander'
 import { requireConfig } from '../cli-shared.js'
 import { loadConfig } from '../config.js'
+import { printErrText } from '../print.js'
 
 /** `mushi ux …` runs the `mushi-ux` bin of @mushi-mushi/ux (kept out of this CLI: it ships Playwright). MUSHI_UX_BIN = local build. */
 // The ux minor this CLI is released with. On 0.x a caret range stays in one minor, so ^0.5.0
@@ -90,7 +91,7 @@ Examples:
       }
       const child = spawn(cmd, argv, { stdio: 'inherit', shell, env })
       child.on('error', (err) => {
-        process.stderr.write(`error: could not start mushi-ux (${err.message}). Install it with: npm i -g @mushi-mushi/ux\n`)
+        printErrText(`error: could not start mushi-ux (${err.message}). Install it with: npm i -g @mushi-mushi/ux\n`)
         process.exit(1)
       })
       child.on('exit', (code) => process.exit(code ?? 1))

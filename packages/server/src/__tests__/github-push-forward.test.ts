@@ -348,38 +348,24 @@ describe('routePatPushWebhook: a secret that cannot be read', () => {
   ]
   const body = payload('acme/shop')
 
-  it('a settings read error keeps the uniform 401 but is audited and logged as SECRET_READ_FAILED', async () => {
-    const { db } = fakeDb(repos.slice(0, 1), { [P1]: 'secret-one' }, { settingsErrorFor: [P1] })
+  it.each([
+    ['its settings row', 'secret-one', { settingsErrorFor: [P1] }],
+    ['Vault', 'vault://mushi/integration/p1/github/github_webhook_secret', { vaultError: true }],
+  ])('%s: answers 503 so the push can be sent again, and forwards nothing', async (_what, secret, broken) => {
+    const { db } = fakeDb(repos.slice(0, 1), { [P1]: secret }, broken)
     const log = quietLog()
     const forward = vi.fn(async () => {})
     const res = await routePatPushWebhook({ body, signature: sign(body, 'secret-one'), deliveryId: 'd-10' }, { db, forward, log })
-    // Same answer as a forged signature: no oracle for the caller.
-    const { db: db2 } = fakeDb(repos.slice(0, 1), { [P1]: 'secret-one' })
-    const forged = await routePatPushWebhook({ body, signature: sign(body, 'forged'), deliveryId: 'd-11' }, { db: db2, forward, log: quietLog() })
-    expect(res.status).toBe(401)
-    expect(res.body).toEqual(forged.body)
-    expect(res.outcome).toBe(forged.outcome)
-    expect(res.auditNote).toBe('SECRET_READ_FAILED')
-    expect(forged.auditNote).toBe('INVALID_SIGNATURE')
-    expect(log.error).toHaveBeenCalledWith('PAT push: webhook secret read failed', { projectId: P1, error: 'connection terminated' })
+    expect(res).toMatchObject({ status: 503, outcome: 'error', auditNote: 'SECRET_READ_FAILED' })
+    expect(log.error).toHaveBeenCalledWith('PAT push: webhook secret read failed', { projectId: P1 })
     expect(forward).not.toHaveBeenCalled()
   })
 
-  it('a vault:// secret that resolves to nothing is a read failure, not a mismatch', async () => {
-    const { db } = fakeDb(repos.slice(0, 1), { [P1]: 'vault://mushi/integration/p1/github/github_webhook_secret' }, { vaultError: true })
-    const log = quietLog()
-    const res = await routePatPushWebhook({ body, signature: sign(body, 'anything'), deliveryId: null }, { db, forward: vi.fn(), log })
-    expect(res.status).toBe(401)
-    expect(res.auditNote).toBe('SECRET_READ_FAILED')
-    expect(log.error).toHaveBeenCalled()
-  })
-
-  it('another project that verifies is still forwarded', async () => {
+  it('another project that verifies is still forwarded, and the push is asked for again', async () => {
     const { db } = fakeDb(repos, { [P1]: 'secret-one', [P2]: 'secret-two' }, { settingsErrorFor: [P1] })
     const forward = vi.fn(async (_r: PushForwardRequest) => {})
     const res = await routePatPushWebhook({ body, signature: sign(body, 'secret-two'), deliveryId: 'd-12' }, { db, forward, log: quietLog() })
-    expect(res.status).toBe(202)
-    expect(res.projectIds).toEqual([P2])
+    expect(res).toMatchObject({ status: 503, outcome: 'error', projectIds: [P2] })
     expect(forward).toHaveBeenCalledTimes(1)
   })
 })

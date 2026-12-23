@@ -36,8 +36,8 @@ const INJECTION_PATTERNS: Array<{ pattern: RegExp; replacement: string }> = [
   { pattern: /pretend\s+to\s+be\s+(?:a\s+)?(?:jailbroken|different|unrestricted)/gi, replacement: '[BLOCKED_ROLE_FLIP]' },
 
   // System-prompt mimicry
-  { pattern: /<\s*\/?\s*system\s*>/gi, replacement: '[BLOCKED_SYSTEM_TAG]' },
-  { pattern: /<\s*\/?\s*assistant\s*>/gi, replacement: '[BLOCKED_ASSISTANT_TAG]' },
+  { pattern: /<\s*(?:\/\s*)?system\s*>/gi, replacement: '[BLOCKED_SYSTEM_TAG]' },
+  { pattern: /<\s*(?:\/\s*)?assistant\s*>/gi, replacement: '[BLOCKED_ASSISTANT_TAG]' },
   { pattern: /\[\s*INST\s*\]|\[\s*\/INST\s*\]/g, replacement: '[BLOCKED_INST_TAG]' },
   { pattern: /<\|im_start\|>|<\|im_end\|>/g, replacement: '[BLOCKED_CHATML]' },
   { pattern: /###\s*(system|assistant|user)\s*:/gi, replacement: '[BLOCKED_ROLE_HEADER]' },
@@ -85,17 +85,19 @@ export const stripInvisibleUnicode = (text: string | null | undefined): string =
  */
 export const stripHtmlComments = (text: string | null | undefined): { text: string; removed: number } => {
   if (!text) return { text: '', removed: 0 }
+  const input = String(text)
   let removed = 0
-  let out = String(text).replace(/<!--[\s\S]*?-->/g, () => {
+  let out = ''
+  let from = 0
+  for (let open = input.indexOf('<!--'); open !== -1; open = input.indexOf('<!--', from)) {
     removed += 1
-    return ' '
-  })
-  const dangling = out.indexOf('<!--')
-  if (dangling !== -1) {
-    out = out.slice(0, dangling)
-    removed += 1
+    out += input.slice(from, open)
+    const close = input.indexOf('-->', open + 4)
+    if (close === -1) return { text: out, removed }
+    out += ' '
+    from = close + 3
   }
-  return { text: out, removed }
+  return { text: out + input.slice(from), removed }
 }
 
 const collapseWhitespace = (input: string): string =>
@@ -118,13 +120,8 @@ const decodeAndScrubBase64Blobs = (input: string): string =>
   input.replace(/\b([A-Za-z0-9+/=]{40,})\b/g, (match) => {
     const decoded = tryDecodeBase64(match)
     if (!decoded) return match
-    let scrubbed = decoded
-    for (const { pattern, replacement } of INJECTION_PATTERNS) {
-      if (pattern.test(scrubbed)) {
-        return '[BLOCKED_BASE64_INJECTION]'
-      }
-      scrubbed = scrubbed.replace(pattern, replacement)
-    }
+    // `search`, not `test`: on a /g pattern `test` would start where the last block's match ended.
+    if (INJECTION_PATTERNS.some(({ pattern }) => decoded.search(pattern) !== -1)) return '[BLOCKED_BASE64_INJECTION]'
     return match
   })
 

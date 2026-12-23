@@ -43,6 +43,7 @@ import { dropRun, forgetCommit, openRun, runSource, sealRun, takeCommit } from '
 import { emptyDir, openSandbox, parseSandboxSetting, stripUserinfo, type BoxTarget, type RunFn, type Sandbox, type SandboxSetting } from '../worker/sandbox.js'
 import { ensureMirror, githubRepo, hostGitEnvNoCreds, mirrorNumstat, prePushLines, pushFromMirror, runPrePushHook, verifyCommit } from './work-push.js'
 import { agentCommitArgs, type AgentRunIdentity } from './agent-identity.js'
+import { printErrText, printText } from '../print.js'
 
 /** Each run of the red-green check (with the fix, then without) stops after this long. */
 const RED_GREEN_TIMEOUT_MS = 5 * 60_000
@@ -1853,9 +1854,9 @@ export function registerWorkCommands(program: Command): void {
       const reportId = opts.report ? requireUuid(opts.report, '--report') : undefined
       const api = apiFor(cfg)
       const log = (l: string) => {
-        if (!opts.json) process.stdout.write(`${l}\n`)
+        if (!opts.json) printText(`${l}\n`)
       }
-      const warn = (l: string) => process.stderr.write(`${l}\n`)
+      const warn = (l: string) => printErrText(`${l}\n`)
       // Before any listing, plan or claim (the dry run too): the key decides whose reports come back.
       const whoami = await readWhoami(cfg)
       if (!opts.anyRepo) await requireRightRepo(whoami, repoDir)

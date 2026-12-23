@@ -58,18 +58,19 @@ let app: Hono
 
 beforeAll(async () => {
   ;(globalThis as { Deno?: unknown }).Deno = { env: { get: () => undefined } }
-  const routes = await Promise.all([
-    import('../../supabase/functions/api/routes/integrations.ts').then((m) => m.registerIntegrationsRoutes),
-    import('../../supabase/functions/api/routes/plugins-marketplace.ts').then((m) => m.registerPluginsMarketplaceRoutes),
-    import('../../supabase/functions/api/routes/health.ts').then((m) => m.registerHealthRoutes),
-    import('../../supabase/functions/api/routes/admin-ops.ts').then((m) => m.registerAdminOpsRoutes),
-    import('../../supabase/functions/api/routes/billing.ts').then((m) => m.registerBillingRoutes),
-    import('../../supabase/functions/api/routes/query-fixes-repo.ts').then((m) => m.registerQueryFixesRepoRoutes),
-    import('../../supabase/functions/api/routes/feature-board.ts').then((m) => m.registerFeatureBoardRoutes),
-    import('../../supabase/functions/api/routes/organizations.ts').then((m) => m.registerOrganizationRoutes),
-    import('../../supabase/functions/api/routes/rewards.ts').then((m) => m.registerRewardsRoutes),
-    import('../../supabase/functions/api/routes/console-knowledge.ts').then((m) => m.registerConsoleKnowledgeRoutes),
-  ])
+  // One after another: loads that overlap can hand a mock a half-loaded original (vitest), seen on a busy machine.
+  const routes = [
+    await import('../../supabase/functions/api/routes/integrations.ts').then((m) => m.registerIntegrationsRoutes),
+    await import('../../supabase/functions/api/routes/plugins-marketplace.ts').then((m) => m.registerPluginsMarketplaceRoutes),
+    await import('../../supabase/functions/api/routes/health.ts').then((m) => m.registerHealthRoutes),
+    await import('../../supabase/functions/api/routes/admin-ops.ts').then((m) => m.registerAdminOpsRoutes),
+    await import('../../supabase/functions/api/routes/billing.ts').then((m) => m.registerBillingRoutes),
+    await import('../../supabase/functions/api/routes/query-fixes-repo.ts').then((m) => m.registerQueryFixesRepoRoutes),
+    await import('../../supabase/functions/api/routes/feature-board.ts').then((m) => m.registerFeatureBoardRoutes),
+    await import('../../supabase/functions/api/routes/organizations.ts').then((m) => m.registerOrganizationRoutes),
+    await import('../../supabase/functions/api/routes/rewards.ts').then((m) => m.registerRewardsRoutes),
+    await import('../../supabase/functions/api/routes/console-knowledge.ts').then((m) => m.registerConsoleKnowledgeRoutes),
+  ]
   app = new Hono()
   for (const register of routes) register(app as never)
 })
@@ -165,6 +166,15 @@ describe('integrations and Linear', () => {
   it('an admin can disconnect Linear', async () => {
     expect((await call(ADMIN, 'DELETE', '/v1/admin/linear-oauth/disconnect')).status).toBe(200)
     expect(t('project_settings')[0].linear_access_token_ref).toBeNull()
+    expect(db.rpcCalls.filter((r) => r.fn === 'vault_delete_secret').map((r) => r.args.secret_name)).toContain(`project:${P}:linear_access_token`)
+  })
+
+  it('says so when a stored Linear key could not be deleted', async () => {
+    vi.spyOn(db, 'rpc').mockResolvedValue({ data: null, error: { code: 'XX000', message: 'permission denied for schema vault' } })
+    const res = await call(ADMIN, 'DELETE', '/v1/admin/linear-oauth/disconnect')
+    expect(res).toMatchObject({ status: 500, json: { ok: false, error: { code: 'SECRETS_NOT_DELETED' } } })
+    expect(res.json.error.message).toMatch(/^Linear is disconnected, but \d+ stored keys could not be deleted/)
+    expect(res.json.error.message).not.toContain('vault')
   })
 })
 

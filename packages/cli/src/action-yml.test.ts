@@ -1,6 +1,6 @@
 /**
  * packages/cli/action.yml — the packaged CI step (gap #19). Pins the inputs,
- * the opt-in portfolio checks, back-compat for the source-map upload, the
+ * that every part is opt-in, the
  * no-`${{ inputs.* }}`-in-`run:` rule, and that every CLI command and flag
  * the action calls exists in this CLI.
  */
@@ -39,8 +39,9 @@ function longFlags(program: Command, path: string[]): string[] {
 }
 
 describe('action.yml inputs', () => {
-  it('keeps the source-map upload on by default for existing users', () => {
-    expect(inputBlock('upload-sourcemaps')).toMatch(/default: 'true'/)
+  it('records source maps only when asked, and promises no readable stacks', () => {
+    expect(inputBlock('upload-sourcemaps')).toMatch(/default: 'false'/)
+    expect(inputBlock('upload-sourcemaps')).toContain('stack traces do not become readable')
     expect(stepBlock('upload')).toContain("if: inputs.upload-sourcemaps == 'true'")
     expect(inputBlock('api-key')).toMatch(/required: true/)
   })

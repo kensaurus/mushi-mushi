@@ -136,6 +136,20 @@ export interface ModelPrice {
   effective_from: string
 }
 
+/**
+ * A newer release of a model a route uses, tested by the follow job on kenji, that waits for a
+ * person. The moves belong together: the row that answers first, and its copy on another provider.
+ */
+export interface FollowProposal {
+  app: string
+  feature: string
+  priority: number
+  /** Why the job did not switch by itself, in words. */
+  reason: string
+  created_at: string
+  moves: Array<{ priority: number; provider: string; from: string; from_params: RouteParams; to: string; to_params: RouteParams; line: string }>
+}
+
 export interface OpsSnapshot {
   generated_at: string
   providers: ProviderAccount[]
@@ -146,6 +160,8 @@ export interface OpsSnapshot {
   route_changes: RouteChange[]
   provider_changes: ProviderChange[]
   prices: ModelPrice[]
+  /** Only those whose rows are still what was tested. Newer upstreams only: absent means none. */
+  follow_proposals?: FollowProposal[]
 }
 
 export interface OpsMeta {

@@ -313,7 +313,12 @@ describe('FeltBrokeSawStrip', () => {
     for (const id of ['fbs-felt', 'fbs-broke', 'fbs-saw']) {
       const cls = byTestId(id)!.className
       expect(cls, id).toContain('grid-cols-[5.5rem_minmax(0,1fr)]')
-      expect(cls, id).toContain('sm:block')
+      expect(cls, id).toContain('@min-[44.25rem]:block')
     }
+    // The strip's own width decides, and an element never matches its own container.
+    const list = container.querySelector('dl')!
+    expect(list.className).toContain('@min-[44.25rem]:grid-cols-3')
+    expect(list.className).not.toContain('@container')
+    expect(byTestId('felt-broke-saw')!.className).toContain('@container')
   })
 })

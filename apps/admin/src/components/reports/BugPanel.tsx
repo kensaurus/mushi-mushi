@@ -8,7 +8,7 @@
  *          report has (the screenshot, the fix prompt, Sentry) once somebody opened the bug.
  */
 
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge, Btn, btnClassName, CopyButton, Loading, ProseBlock, Tooltip } from '../ui'
 import { SentryContextPanel } from '../report-detail/SentryContextPanel'
@@ -16,13 +16,14 @@ import { EvidenceLadder } from '../evidence/EvidenceLadder'
 import { StatusPill } from '../signal/StatusMark'
 import { VitalText } from '../signal/VitalText'
 import { gradedHappenedEvidence, reportEvidence } from '../../lib/assessment'
-import { bugStateLabel, reportIsClosed } from '../../lib/bugState'
+import { bugStateLabel, bugStepStatus, reportIsClosed } from '../../lib/bugState'
 import { reportHeadline } from '../../lib/format'
 import { isLocalDevUrl, LOCAL_DEV_TOOLTIP } from '../../lib/reportOrigin'
 import { howSure, knownByWords } from '../../lib/reportProvenance'
 import { reportDetailPath } from '../../lib/reportUrl'
 import { CATEGORY_LABELS } from '../../lib/tokens'
 import type { PreflightState } from '../../lib/useDispatchPreflight'
+import { BugFactsBeside, Fact } from './BugFacts'
 import { bugStory } from './bugStory'
 import { BlastRadiusMeter, LookFirstChip, RowSeverity } from './ReportMetricCells'
 import { BreakdownLink, FiledBy, reportWhere } from './ReportRowSummaryMeta'
@@ -38,6 +39,8 @@ export interface BugActionsProps {
   onDismiss: (row: ReportRow) => void
   onDispatchFix: (row: ReportRow) => void
   onOpen: (row: ReportRow) => void
+  /** The full report's address, with the list's filters in it. */
+  hrefOf?: (row: ReportRow) => string
   dispatchBusy?: boolean
   preflight?: PreflightState
   /** All apps: this bug is in another app than the one the checklist was read for. */
@@ -66,8 +69,8 @@ export function rowTitle(row: Pick<ReportRow, 'title' | 'summary' | 'description
 /** States the steps already say; any other (Ready to review, Your decision, Fix failed) is shown. */
 const SAID_BY_STEPS: ReadonlySet<string> = new Set(['new', 'diagnosed', 'drafting', 'live', 'closed'])
 
-export function BugPanelBody({ bug, activeProjectId, preview, showApp = false, group, ...actions }: Props) {
-  const detailPath = reportDetailPath(bug.id, activeProjectId)
+export function BugPanelBody({ bug, activeProjectId, preview, showApp = false, group, hrefOf, ...actions }: Props) {
+  const detailPath = hrefOf?.(bug) ?? reportDetailPath(bug.id, activeProjectId)
   const story = bugStory(bug, rowTitle(bug))
   const state = bug.bug_state
   const people = (bug.unique_users ?? 0) > 0 ? bug.unique_users! : (bug.dedup_count ?? 1)
@@ -87,14 +90,14 @@ export function BugPanelBody({ bug, activeProjectId, preview, showApp = false, g
         </h3>
       </div>
 
-      <StatusStepper status={bug.status} />
+      <StatusStepper status={bugStepStatus(state, bug.status) ?? bug.status} />
 
       <BugActions key={bug.id} bug={bug} detailPath={detailPath} people={people} {...actions} />
       {/* The button already says it; its hover says why. */}
       {state?.action.label === 'Check the evidence' ? null : <LookFirstChip bugState={state} row={bug} />}
 
-      {/* mushi-mushi-allowlist: fact labels share one 5.5rem column so values line up */}
-      <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm text-fg" data-testid="bug-facts">
+      <BugFactsBeside
+        facts={<>
         <Fact label="How it broke">{bug.eb_primary && bug.eb_primary !== 'none' ? <BreakdownLink row={bug} /> : null}</Fact>
         <Fact label="Known by">{knownByWords(bug)}</Fact>
         <Fact label="How sure"><HowSure bug={bug} preview={preview} /></Fact>
@@ -125,12 +128,12 @@ export function BugPanelBody({ bug, activeProjectId, preview, showApp = false, g
             <Fact label="Report ID"><code className="text-2xs">{bug.id.slice(0, 8)}</code> <CopyButton value={bug.id} size="sm" label="Copy the report ID" /></Fact>
           </>
         ) : null}
-      </dl>
-
+        </>}
+      >
       {story ? (
-        <section className="border-t border-rule-subtle pt-3">
+        <section className="border-t border-rule-subtle pt-3 @xl:border-t-0 @xl:pt-0">
           <h4 className="text-sm font-semibold text-fg">What is going on</h4>
-          <p className="mt-1 line-clamp-6 text-sm text-fg-secondary text-pretty wrap-break-word" title={story} data-testid="bug-story">
+          <p className="mt-1 line-clamp-6 text-sm text-fg-secondary text-pretty wrap-break-word @xl:line-clamp-none @xl:text-base @xl:text-fg" title={story} data-testid="bug-story">
             {story}
           </p>
         </section>
@@ -141,18 +144,8 @@ export function BugPanelBody({ bug, activeProjectId, preview, showApp = false, g
       </Link>
 
       {preview ? <PreviewEvidence preview={preview} story={story} /> : null}
+      </BugFactsBeside>
     </div>
-  )
-}
-
-/** One fact; a bug that has none of it shows no row. */
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  if (children == null || children === false || children === '') return null
-  return (
-    <>
-      <dt className="text-fg-muted">{label}</dt>
-      <dd className="min-w-0 wrap-break-word">{children}</dd>
-    </>
   )
 }
 

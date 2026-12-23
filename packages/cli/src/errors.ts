@@ -16,6 +16,8 @@
  * act — keep the list small and reuse codes when possible. New codes
  * MUST be documented in the CLI README's troubleshooting section.
  */
+import { printErrText } from './print.js'
+
 export type CliErrorCode =
   | 'E_AUTH_MISSING'         // No API key configured (env, file, flag)
   | 'E_AUTH_INVALID'         // 401/403 from the API
@@ -122,8 +124,8 @@ export function printAndExit(err: unknown, asJson = false): never {
   if (asJson) {
     process.stderr.write(JSON.stringify(cliErr.toJSON()) + '\n')
   } else {
-    process.stderr.write(`error [${cliErr.code}]: ${cliErr.message}\n`)
-    if (cliErr.hint) process.stderr.write(`  → fix: ${cliErr.hint}\n`)
+    printErrText(`error [${cliErr.code}]: ${cliErr.message}\n`)
+    if (cliErr.hint) printErrText(`  → fix: ${cliErr.hint}\n`)
   }
   if (process.env.MUSHI_CLI_JSON_LOG === '1' || process.env.CI === 'true') {
     process.stderr.write(

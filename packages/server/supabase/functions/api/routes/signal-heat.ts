@@ -9,7 +9,7 @@
  *          open. Console session only (jwtAuth). A read that failed answers 200 with `heat: null`,
  *          so the tab says it could not read the strip instead of drawing an empty one.
  *
- *          Served by api-more (api is near its upload budget); `api` forwards the path.
+ *          Served by api-ext since 2026-12-24 (api-more before, for its upload budget); `api` forwards the path.
  */
 
 import type { Hono } from 'npm:hono@4'

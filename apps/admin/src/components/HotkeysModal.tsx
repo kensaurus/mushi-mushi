@@ -56,7 +56,7 @@ const GROUPS: ShortcutGroup[] = [
     hint: 'Reshape the chrome around the page so you can focus on the task.',
     items: [
       { keys: [MOD, '.'], desc: 'Toggle focus mode', hint: 'Hides the sidebar, top bar chrome, and pipeline pulse. Esc also exits.', tags: ['view', 'focus'] },
-      { keys: ['['], desc: 'Toggle sidebar collapse', hint: 'Mirrors Linear: collapses the left sidebar to a 48px icon rail. On /reports the queue claims this key while engaged (j/k/x/Enter or a click inside the table) — pagination wins until you click out.', tags: ['view', 'sidebar'] },
+      { keys: ['['], desc: 'Toggle sidebar collapse', hint: 'Mirrors Linear: collapses the left sidebar to icons with their names. On /reports the queue claims this key while engaged (j/k/x/Enter or a click inside the table) — pagination wins until you click out.', tags: ['view', 'sidebar'] },
       { keys: ['Esc'], desc: 'Close modal, drawer, or exit focus mode', tags: ['close', 'view'] },
     ],
   },
@@ -66,10 +66,11 @@ const GROUPS: ShortcutGroup[] = [
     hint: 'Keyboard-driven review so you never need to touch the mouse on /reports.',
     routes: ['/reports'],
     items: [
-      { keys: ['J'], desc: 'Move cursor to next report', tags: ['reports', 'navigation'] },
-      { keys: ['K'], desc: 'Move cursor to previous report', tags: ['reports', 'navigation'] },
+      { keys: ['J'], desc: 'Next report', hint: 'In the list the down arrow does the same. In an open bug it opens the next one.', tags: ['reports', 'navigation'] },
+      { keys: ['K'], desc: 'Previous report', hint: 'In the list the up arrow does the same.', tags: ['reports', 'navigation'] },
       { keys: ['Space'], desc: 'Preview the focused report', hint: 'Opens a side drawer without leaving the list.', tags: ['reports', 'preview'] },
-      { keys: ['Enter'], desc: 'Open focused report (full page)', tags: ['reports'] },
+      { keys: ['Enter'], desc: 'Open the focused report', tags: ['reports'] },
+      { keys: ['Esc'], desc: 'Close the open report and go back to its row', tags: ['reports'] },
       { keys: ['X'], desc: 'Toggle selection on focused row', tags: ['reports', 'selection'] },
       { keys: ['A'], desc: 'Select all reports on this page', tags: ['reports', 'selection'] },
       { keys: ['/'], desc: 'Focus the search box', tags: ['reports', 'search'] },

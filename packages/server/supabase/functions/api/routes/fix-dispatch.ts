@@ -40,7 +40,7 @@ import { executeNaturalLanguageQuery } from '../../_shared/nl-query.ts';
 import { withIdempotency } from '../../_shared/idempotency.ts';
 import { getPlan, listPlans } from '../../_shared/plans.ts';
 import { ANTHROPIC_SONNET } from '../../_shared/models.ts';
-import { dbError, ownedProjectIds, callerProjectIds, callerCanAccessProject, stillHasAccess, STREAM_ACCESS_RECHECK_MS } from '../shared.ts';
+import { parseUuidParam, dbErrorAs, dbError, ownedProjectIds, callerProjectIds, callerCanAccessProject, stillHasAccess, STREAM_ACCESS_RECHECK_MS } from '../shared.ts';
 import { fixActorAccess, VIEWER_CANNOT_FIX } from '../fix-actor.ts';
 import { featureRequestDispatchBlock } from '../../_shared/report-category.ts';
 import { signalDispatchBlock } from '../../_shared/report-signal.ts';
@@ -529,13 +529,7 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
   if (insertErr || !job) {
     const stopped = safetyStopFromDbError(insertErr);
     if (stopped) return c.json({ ok: false, error: { code: stopped.code, message: stopped.reason } }, 423);
-    return c.json(
-      {
-        ok: false,
-        error: { code: 'DISPATCH_FAILED', message: insertErr?.message ?? 'Could not enqueue' },
-      },
-      500,
-    );
+    return dbErrorAs(c, insertErr, 'DISPATCH_FAILED', 'Could not start the fix. Try again in a moment.');
   }
 
   // Fire-and-forget invoke of the fix-worker Edge Function. We deliberately
@@ -681,17 +675,19 @@ export function registerFixDispatchRoutes(app: Hono<{ Variables: Variables }>): 
 
   app.get('/v1/admin/fixes/dispatch/:id', adminOrApiKey({ scope: 'mcp:read' }), async (c) => {
     const userId = c.get('userId') as string;
-    const dispatchId = c.req.param('id')!;
+    const idParam = parseUuidParam(c);
+    if (!idParam.ok) return idParam.error;
+    const dispatchId = idParam.value;
     const db = getServiceClient();
     const { data: job } = await db
       .from('fix_dispatch_jobs')
       .select('*, project:project_id(id, name)')
       .eq('id', dispatchId)
       .single();
-    if (!job) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+    if (!job) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
     // Teams v1: owner / org-member / project-member can all read & cancel.
     const access = await callerCanAccessProject(c, db, userId, job.project_id);
-    if (!access.allowed) return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+    if (!access.allowed) return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
     return c.json({ ok: true, data: job });
   });
 
@@ -709,7 +705,9 @@ export function registerFixDispatchRoutes(app: Hono<{ Variables: Variables }>): 
   app.post('/v1/admin/fixes/dispatches/:id/cancel', jwtAuth, async (c) => {
     const userId = c.get('userId') as string;
     const userEmail = (c.get('userEmail') as string | undefined) ?? null;
-    const dispatchId = c.req.param('id')!;
+    const idParam = parseUuidParam(c);
+    if (!idParam.ok) return idParam.error;
+    const dispatchId = idParam.value;
     const db = getServiceClient();
 
     const { data: job } = await db
@@ -717,12 +715,12 @@ export function registerFixDispatchRoutes(app: Hono<{ Variables: Variables }>): 
       .select('id, project_id, status, fix_attempt_id, dispatch_metadata')
       .eq('id', dispatchId)
       .single();
-    if (!job) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+    if (!job) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
 
     // Owner and members cancel; a viewer reads only (lead, 2026-12-18).
     const actor = await fixActorAccess(c, db, userId, job.project_id);
     if (actor === 'viewer') return c.json({ ok: false, error: { code: 'FORBIDDEN', message: VIEWER_CANNOT_FIX } }, 403);
-    if (actor !== 'ok') return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+    if (actor !== 'ok') return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
 
     // Terminal states can't be cancelled — return 409 so the UI can show a
     // precise message instead of hiding the button state-dependently.
@@ -847,7 +845,9 @@ export function registerFixDispatchRoutes(app: Hono<{ Variables: Variables }>): 
   // ------------------------------------------------------------
   app.get('/v1/admin/fixes/dispatch/:id/stream', adminOrApiKey({ scope: 'mcp:read' }), async (c) => {
     const userId = c.get('userId') as string;
-    const dispatchId = c.req.param('id')!;
+    const idParam = parseUuidParam(c);
+    if (!idParam.ok) return idParam.error;
+    const dispatchId = idParam.value;
     const db = getServiceClient();
 
     const { data: job } = await db
@@ -855,11 +855,11 @@ export function registerFixDispatchRoutes(app: Hono<{ Variables: Variables }>): 
       .select('id, project_id, status, fix_attempt_id, pr_url, error')
       .eq('id', dispatchId)
       .single();
-    if (!job) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+    if (!job) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
 
     // Teams v1: owner / org-member / project-member can all read & cancel.
     const access = await callerCanAccessProject(c, db, userId, job.project_id);
-    if (!access.allowed) return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+    if (!access.allowed) return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
 
     // RFC 7231 / WHATWG EventSource: the browser sends `Last-Event-ID` (note
     // capital-D) but Hono normalises header names to lower-case on Edge.

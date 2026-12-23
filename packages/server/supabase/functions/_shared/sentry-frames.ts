@@ -175,7 +175,7 @@ export function stackForPrompt(stack: string | null | undefined, maxFrames = 8, 
     const rawFn = m[1].trim() || '<anonymous>';
     const fn = PROMPT_FN_RE.test(rawFn) ? rawFn : '<fn>';
     const loc = m[2];
-    const lineNo = LINE_COL_RE.exec(loc.replace(/\)+$/, ''))?.[0] ?? '';
+    const lineNo = LINE_COL_RE.exec(loc.replace(/(?<!\))\)+$/, ''))?.[0] ?? '';
     const path = normalizeFramePath(loc);
     if (path && PROMPT_PATH_RE.test(path)) app.push(`  at ${fn} (${path}${lineNo})`);
     else other.push(`  at ${fn} (${PROMPT_LOC_RE.test(loc) ? loc : 'location not shown'})`);

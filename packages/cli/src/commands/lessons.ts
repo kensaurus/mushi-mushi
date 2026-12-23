@@ -1,7 +1,9 @@
 import type { Command } from 'commander';
 import { apiCall, die, requireConfig, fmtDate, pad } from '../cli-shared.js';
+import { oneLine } from '../command-helpers.js';
 import type { LessonRow, LessonListData, LessonsJson } from '../cli-types.js';
 import { untrustedBlock } from './untrusted-fence.js';
+import { printErrText, printLine } from '../print.js';
 
 /** First thing an agent reads in .mushi/lessons.json. @internal Exported for tests. */
 export const LESSONS_FILE_NOTICE =
@@ -62,18 +64,18 @@ pipeline. They are injected into AI code-review context via the MCP server.`)
     }
     const rows = result.data
     if (!Array.isArray(rows) || rows.length === 0) {
-      console.log('No active lessons yet. Reports are clustered nightly.')
+      printLine('No active lessons yet. Reports are clustered nightly.')
       return
     }
-    console.log(`${pad('SEV', 9)} ${pad('FREQ', 6)} RULE`)
-    console.log('─'.repeat(90))
+    printLine(`${pad('SEV', 9)} ${pad('FREQ', 6)} RULE`)
+    printLine('─'.repeat(90))
     for (const l of rows as LessonRow[]) {
       const sev = l.severity ?? 'info'
       const freq = String(l.frequency ?? 0)
-      const rule = (l.rule_text ?? '').slice(0, 70)
-      console.log(`${pad(sev, 9)} ${pad(freq, 6)} ${rule}`)
+      const rule = oneLine(l.rule_text, 70)
+      printLine(`${pad(sev, 9)} ${pad(freq, 6)} ${rule}`)
     }
-    console.log(`\n  ${rows.length} active lesson${rows.length === 1 ? '' : 's'}`)
+    printLine(`\n  ${rows.length} active lesson${rows.length === 1 ? '' : 's'}`)
   })
 
 lessons
@@ -85,7 +87,7 @@ lessons
     const result = await apiCall<LessonRow>(`/v1/sync/lessons/${id}`, config)
     if (!result.ok) {
       if (result.httpStatus === 404 || result.error.code === 'NOT_FOUND') {
-        process.stderr.write(`error: lesson "${id}" not found\n`)
+        printErrText(`error: lesson "${id}" not found\n`)
         process.exit(3)
       }
       die(result)
@@ -95,22 +97,22 @@ lessons
       return
     }
     const l = result.data
-    console.log(`Lesson: ${l.id}`)
-    console.log(`  Severity:  ${l.severity}`)
-    console.log(`  Frequency: ${l.frequency} reports`)
-    if (l.last_reinforced_at) console.log(`  Updated:   ${fmtDate(l.last_reinforced_at)}`)
-    console.log('')
-    console.log(`Rule:`)
-    console.log(`  ${l.rule_text}`)
+    printLine(`Lesson: ${l.id}`)
+    printLine(`  Severity:  ${l.severity}`)
+    printLine(`  Frequency: ${l.frequency} reports`)
+    if (l.last_reinforced_at) printLine(`  Updated:   ${fmtDate(l.last_reinforced_at)}`)
+    printLine('')
+    printLine(`Rule:`)
+    printLine(`  ${l.rule_text}`)
     if (l.anti_pattern) {
-      console.log('')
-      console.log(`Anti-pattern:`)
-      console.log(`  ${l.anti_pattern}`)
+      printLine('')
+      printLine(`Anti-pattern:`)
+      printLine(`  ${l.anti_pattern}`)
     }
     if (l.summary_paragraph) {
-      console.log('')
-      console.log(`Summary:`)
-      console.log(`  ${l.summary_paragraph}`)
+      printLine('')
+      printLine(`Summary:`)
+      printLine(`  ${l.summary_paragraph}`)
     }
   })
 
@@ -156,7 +158,7 @@ Typical CI usage:
     if (opts.json) {
       console.log(JSON.stringify({ ok: true, path: target, count: lessons.length }))
     } else {
-      console.log(`✓ Wrote ${lessons.length} lesson${lessons.length === 1 ? '' : 's'} to ${target}`)
+      printLine(`✓ Wrote ${lessons.length} lesson${lessons.length === 1 ? '' : 's'} to ${target}`)
     }
   })
 

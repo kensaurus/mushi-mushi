@@ -36,7 +36,7 @@ import { ProvidersAlerts } from '../components/providers/ProvidersAlerts'
 import { ProvidersTable, providerPendingKey } from '../components/providers/ProvidersTable'
 import { ThresholdsDrawer } from '../components/providers/ThresholdsDrawer'
 import { SpendPanel } from '../components/providers/SpendPanel'
-import { RoutesPanel } from '../components/providers/RoutesPanel'
+import { RoutesPanel, proposalKey } from '../components/providers/RoutesPanel'
 import { RoutesOverview, switchPendingKey } from '../components/providers/RoutesOverview'
 import { ChainDrawer } from '../components/providers/ChainDrawer'
 import { HistoryPanel } from '../components/providers/HistoryPanel'
@@ -49,7 +49,7 @@ import { useSetupStatus } from '../lib/useSetupStatus'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useReadTimedOut } from '../lib/ciReadTimeout'
 import { CiNotChecked } from '../components/ci/CiNotChecked'
-import type { OpsAction, ProviderAccount } from '../lib/kensaurusOpsTypes'
+import type { FollowProposal, OpsAction, ProviderAccount } from '../lib/kensaurusOpsTypes'
 import {
   batchFits,
   buildOverview,
@@ -59,6 +59,7 @@ import {
   findChain,
   groupChains,
   planChainSave,
+  proposalBatch,
   providerHealth,
   providerName,
   routedProviders,
@@ -146,7 +147,7 @@ export function ProvidersPage() {
       } else {
         toast.error(writeErrorText(res.error))
         // The page was out of date: show what is there now.
-        if (res.error?.code === 'last_default_route' || res.error?.code === 'not_found') await ops.load(true)
+        if (res.error?.code === 'last_default_route' || res.error?.code === 'not_found' || res.error?.code === 'stale') await ops.load(true)
       }
       setBusy(key, false)
     })
@@ -186,6 +187,10 @@ export function ProvidersPage() {
       setBusy(key, false)
     })
   }
+
+  /** A tested newer model, switched as proposed; refused whole when its rows changed since this read. */
+  const onApplyProposal = (p: FollowProposal) =>
+    run(proposalKey(p), proposalBatch(p, snapshot?.routes ?? []), `${appName(p.app)} now uses ${p.moves.map((m) => m.to).join(' and ')} for ${p.feature === '*' ? 'its default' : p.feature}`)
 
   // ── chains ──
   const [openChainId, setOpenChainId] = useState<string | null>(null)
@@ -393,6 +398,9 @@ export function ProvidersPage() {
               apps={chainApps}
               health={health}
               appName={appName}
+              proposals={snapshot.follow_proposals ?? []}
+              busy={pending}
+              onApplyProposal={onApplyProposal}
               report={report}
               onDismissReport={() => setReport(null)}
               onOpen={setOpenChainId}

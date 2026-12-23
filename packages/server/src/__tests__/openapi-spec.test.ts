@@ -17,6 +17,7 @@ import { proxyToFunction } from '../../supabase/functions/_shared/edge-proxy.ts'
 import { buildSpec, registerOpenApiRoute, REPORT_REQUEST_EXAMPLE } from '../../supabase/functions/api/routes/openapi.ts'
 import { reportSubmissionSchema } from '../../supabase/functions/_shared/schemas.ts'
 import { ApiReportBodySchema } from '../../supabase/functions/_shared/validate.ts'
+import { schemaProblems, undeclaredKeys } from './json-schema-check.ts'
 import { normalizeReportCategory, REPORT_CATEGORY_UNION } from '../../supabase/functions/_shared/report-category.ts'
 
 type Json = Record<string, any>
@@ -256,6 +257,24 @@ describe('OpenAPI spec: every operation is documented', () => {
     const shown = (m: Json) => m.example !== undefined
     expect(without((op) => statuses(op, '2').every((res) => media(res).some(shown)))).toEqual(EMPTY_BODY)
     expect(without((op) => !op.requestBody?.content?.['application/json'] || shown(op.requestBody.content['application/json']))).toEqual([])
+  })
+
+  /** Every JSON example with its schema: `<operationId> body` and `<operationId> <status>`. */
+  const examples = operations.flatMap((op) => {
+    const holders = [['body', op.requestBody], ...Object.entries(op.responses as Json)] as Array<[string, Json | undefined]>
+    return holders.flatMap(([where, holder]) => {
+      const m = (deref(holder as Json)?.content as Json | undefined)?.['application/json'] as Json | undefined
+      return m?.example === undefined ? [] : [{ at: `${op.operationId} ${where}`, schema: m.schema as Json, example: m.example as unknown }]
+    })
+  })
+
+  it('shows only examples that fit their own schema', () => {
+    expect(examples.length).toBeGreaterThan(operations.length)
+    expect(examples.flatMap((e) => schemaProblems(spec, e.schema, e.example, e.at))).toEqual([])
+  })
+
+  it('declares every key its examples show', () => {
+    expect(examples.flatMap((e) => undeclaredKeys(spec, e.schema, e.example, e.at))).toEqual([])
   })
 
   it('declares every tag it uses, and uses every tag it declares', () => {

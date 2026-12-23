@@ -650,6 +650,59 @@ describe('ProvidersPage routes: batch, Sol and the off pill (2026-11-21)', () =>
     expect(state.toasts).toEqual([{ tone: 'success', title: 'Saved to all 3 features of glot.it.' }])
   })
 
+  const withProposal = () => {
+    const read = withBatch()
+    read.snapshot.follow_proposals = [
+      {
+        app: 'glot-it',
+        feature: 'story',
+        priority: 1,
+        reason: 'it answers first, and no fresh golden check says the new model is no worse',
+        created_at: '2026-12-23T01:00:00Z',
+        moves: [
+          { priority: 1, provider: 'openai', from: 'gpt-6-luna', from_params: {}, to: 'gpt-6.9-luna', to_params: { reasoning_effort: 'low' }, line: 'gpt-luna' },
+          { priority: 2, provider: 'openrouter', from: 'openai/gpt-6-luna', from_params: {}, to: 'openai/gpt-6.9-luna', to_params: {}, line: 'gpt-luna' },
+        ],
+      },
+    ]
+    return read
+  }
+
+  it('one press switches to a tested newer model: every move of it, unchanged, in one batch', async () => {
+    await render('/providers', withProposal())
+    const item = q('[data-testid="routes-newer-item"]')!
+    expect(item.textContent).toContain('OpenAI gpt-6-luna → gpt-6.9-luna (reasoning low), and OpenRouter gpt-6-luna → gpt-6.9-luna')
+    expect(item.textContent).toContain('Waits for you because it answers first, and no fresh golden check')
+    await click(item.querySelector('button'))
+    expect(state.writes).toEqual([
+      {
+        action: 'batch',
+        app: 'glot-it',
+        ops: [
+          { action: 'upsert_route', app: 'glot-it', feature: 'story', priority: 1, provider: 'openai', model: 'gpt-6.9-luna', params: { reasoning_effort: 'low' } },
+          { action: 'upsert_route', app: 'glot-it', feature: 'story', priority: 2, provider: 'openrouter', model: 'openai/gpt-6.9-luna', params: {} },
+        ],
+        expect: [{ feature: 'story', count: 2, updated_at: '2026-11-18T10:00:00Z' }],
+        note: 'Newer model: gpt-6-luna → gpt-6.9-luna; openai/gpt-6-luna → openai/gpt-6.9-luna',
+      },
+    ])
+    expect(state.toasts[0]).toMatchObject({ tone: 'success' })
+  })
+
+  it('a refused switch says nothing was saved and reads the page again', async () => {
+    await render('/providers', withProposal())
+    state.writeQueue = [{ ok: false, error: { code: 'stale', message: 'glot-it / story changed since it was read; nothing was saved' } }]
+    const reads = state.reads.length
+    await click(q('[data-testid="routes-newer-item"] button'))
+    expect(state.toasts).toEqual([{ tone: 'error', title: 'glot-it / story changed since it was read; nothing was saved' }])
+    expect(state.reads.length).toBeGreaterThan(reads)
+  })
+
+  it('shows nothing where the server sends no proposals', async () => {
+    await render('/providers', withBatch())
+    expect(q('[data-testid="routes-newer"]')).toBeNull()
+  })
+
   it('picking Sol moves reasoning effort none to low, says so, and saves the new effort', async () => {
     const read = opsRead()
     read.snapshot.routes = read.snapshot.routes.map((r) => (r.app === 'glot-it' && r.provider === 'openai' ? { ...r, params: { reasoning_effort: 'none' } } : r))
