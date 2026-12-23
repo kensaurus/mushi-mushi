@@ -41,8 +41,10 @@ import { isPlainDirInside, readBytesInside } from './worktree-files.js'
 export const BRANCH_SERVE_PORT = 43117
 const GIT_TIMEOUT_MS = 5 * 60_000
 const INSTALL_TIMEOUT_MS = 20 * 60_000
-/** Serve, wait for the app, take up to 8 pages. */
+/** Serve, wait for the app, open up to 8 pages three times. */
 const SIDE_TIMEOUT_MS = 20 * 60_000
+/** The capture's own share of it, after which it starts no new load: what is left out is "could not be compared", never a failed run. */
+const CAPTURE_MINUTES = 14
 const UPLOAD_TIMEOUT_MS = 20 * 60_000
 const OUT = '.mushi-branch-capture'
 
@@ -95,13 +97,17 @@ export function sideScript(o: { serveCommand: string; port: number; captureArgv:
 }
 
 /** @internal Exported for tests. What `mushi-ux capture` reads on stdin for one side: the side's keys, the real paths. */
-export function sideRequest(t: BranchCaptureTarget, side: BranchSide, port: number, linkKey: string): string {
+export function sideRequest(t: BranchCaptureTarget, side: BranchSide, port: number, linkKey: string, commit: string): string {
   return JSON.stringify({
     url: `http://127.0.0.1:${port}/`,
     viewport: t.viewport,
     pages: t.pages.map((p) => ({ key: sidePageKey(side, p.path), path: p.path, label: `${side === 'base' ? 'Before' : 'After'}: ${p.label}` })),
     account: t.account ? { email: t.account.email, password: t.account.password, name: t.account.name } : null,
     linkKey,
+    // An older mushi-ux ignores these and takes each page once.
+    loads: 2,
+    minutes: CAPTURE_MINUTES,
+    commit,
   })
 }
 
@@ -227,7 +233,7 @@ export async function runBranchCaptureClaim(t: BranchCaptureTarget, opts: Opts):
       const cap = uxCommandLine(['capture', '--request-stdin', '--out', join(wt, OUT, 'out')], base)
       if (cap.shell) return { result: 'failed', failureKind: 'infra', detail: "npm's npx was not found next to Node on this computer. Install @mushi-mushi/ux and set MUSHI_UX_BIN to its cli.js." }
       const script = sideScript({ serveCommand: t.serveCommand, port: BRANCH_SERVE_PORT, captureArgv: [cap.cmd, ...cap.argv] })
-      const r = await box('sh', ['-c', script], { cwd: wt, timeoutMs: SIDE_TIMEOUT_MS, signal: opts.signal, input: sideRequest(t, side, BRANCH_SERVE_PORT, linkKey) })
+      const r = await box('sh', ['-c', script], { cwd: wt, timeoutMs: SIDE_TIMEOUT_MS, signal: opts.signal, input: sideRequest(t, side, BRANCH_SERVE_PORT, linkKey, sha) })
       if (opts.signal.aborted) return branchOutcome('capture', null, { aborted: true })
       if (r.timedOut || r.code !== 0) return branchOutcome(r.code === 3 ? 'serve' : 'capture', r, { side })
       try {

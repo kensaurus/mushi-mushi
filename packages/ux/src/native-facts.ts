@@ -19,6 +19,7 @@
  */
 
 import type { UxPageFacts } from './scorecard-rubric.js'
+import type { ComparedFacts } from './second-load.js'
 
 const MAX_TEXT = 12_000
 const MAX_CONTROLS = 120
@@ -153,13 +154,16 @@ const clampDim = (n: number) => Math.max(200, Math.min(4000, Math.round(n)))
  * the device's pixel ratio (pixels per point; 1 keeps pixels).
  */
 /**
- * What only the comparison of two captures reads (the errors' words, the links' fingerprints). This list names every fact the upload keeps, so until 2026-12-23 it dropped them:
+ * What only the comparison of two captures reads (the errors' words, the links' fingerprints, the second
+ * load, the commit). This list names every fact the upload keeps, so until 2026-12-23 it dropped them:
  * errors were compared by their count, and a renamed link read as gone.
  */
-function comparedFacts(g: Partial<UxPageFacts>): Partial<UxPageFacts> {
+function comparedFacts(g: Partial<ComparedFacts>): Partial<ComparedFacts> {
   return {
     ...(Array.isArray(g.errorTexts) ? { errorTexts: g.errorTexts.slice(0, 20).map((t) => String(t).slice(0, 200)) } : {}),
     ...(Array.isArray(g.links) ? { links: g.links.slice(0, 200) } : {}),
+    ...(g.second && typeof g.second === 'object' ? { second: g.second } : {}),
+    ...(typeof g.commit === 'string' && /^[0-9a-f]{40}$/.test(g.commit) ? { commit: g.commit } : {}),
   }
 }
 

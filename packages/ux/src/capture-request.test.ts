@@ -25,6 +25,13 @@ const errorOf = (raw: unknown): string => {
 }
 
 describe('parseCaptureRequest', () => {
+  it('takes each page once unless a comparison asks for two loads', () => {
+    expect(parseCaptureRequest(base())).toMatchObject({ loads: 1, minutes: null, commit: null })
+    expect(parseCaptureRequest({ ...base(), loads: 2, minutes: 14, commit: 'b'.repeat(40) })).toMatchObject({ loads: 2, minutes: 14, commit: 'b'.repeat(40) })
+    expect(parseCaptureRequest({ ...base(), commit: '--upload-pack=x' }).commit).toBeNull()
+    expect(errorOf({ ...base(), loads: 3 })).toContain('loads must be 1 or 2')
+  })
+
   it('accepts a full request and keeps the account', () => {
     const r = parseCaptureRequest(base())
     expect(r.url).toBe('https://app.example.com/admin/')

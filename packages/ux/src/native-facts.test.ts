@@ -54,13 +54,16 @@ describe('pngSize', () => {
 })
 
 describe('nativeFacts', () => {
-  it('keeps what the comparison of two captures reads: error words and link fingerprints', () => {
+  it('keeps what the comparison of two captures reads: error words, link fingerprints, the second load, the commit', () => {
     const given = {
       key: '/__head__/x', path: '/x', label: 'x', text: 'Words on the page', controls: ['Save'], consoleErrors: 1,
       errorTexts: ['Failed to load the list'],
       links: [{ label: 'New year', to: 'ab12' }],
+      second: { title: 'x', headings: [], text: 'Words', controls: ['Save'], settleMs: 900, axe: null, overflowX: false, consoleErrors: 0, errorTexts: [] },
+      commit: 'a'.repeat(40),
     }
-    expect(nativeFacts({ folder: 'x', given: given as never })).toMatchObject({ errorTexts: given.errorTexts, links: given.links })
+    expect(nativeFacts({ folder: 'x', given: given as never })).toMatchObject({ errorTexts: given.errorTexts, links: given.links, second: given.second, commit: given.commit })
+    expect(nativeFacts({ folder: 'x', given: { commit: 'main' } as never })).not.toHaveProperty('commit')
     expect(nativeFacts({ folder: 'x' })).not.toHaveProperty('errorTexts')
   })
 
