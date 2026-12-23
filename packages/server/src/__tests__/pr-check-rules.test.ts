@@ -360,6 +360,21 @@ describe('content facts (ADR 0116)', () => {
     expect(factsIn('Save your changes')).toEqual([])
   })
 
+  it('reads a Thai date, short or in full', () => {
+    expect(factsIn('อัปเดตล่าสุด 22 ต.ค. 2026')).toEqual(['22ต.ค.2026'])
+    expect(factsIn('เริ่ม 1 มกราคม พ.ศ. 2569')).toEqual(['1มกราคมพ.ศ.2569'])
+    expect(factsIn('เปิดตัว พ.ย. 2026')).toEqual(['พ.ย.2026'])
+    // A month with no day and no year says no date.
+    expect(factsIn('พบกันเดือนตุลาคม')).toEqual([])
+    const [c] = factChanges([edit('src/i18n/locales/th.json', ['  "updated": "อัปเดตล่าสุด 22 ต.ค. 2026",'], ['  "updated": "อัปเดตล่าสุด 23 ธ.ค. 2026",'])])
+    expect(c).toMatchObject({ why: 'copy', facts: { removed: ['22ต.ค.2026'], added: ['23ธ.ค.2026'] } })
+  })
+
+  it('a year that alone changes after "8 December" is a changed date', () => {
+    expect(factsIn('Checked on 8 December 2026')).toEqual(['8december2026'])
+    expect(factChanges([edit('locales/en/common.json', ['  "until": "Free until 8 December 2026"'], ['  "until": "Free until 8 December 2027"'])])).toHaveLength(1)
+  })
+
   it('holds a changed price in copy, with the line before and after', () => {
     const [c] = factChanges([edit('locales/en/common.json', ['  "pro": "Pro, $9 a month"'], ['  "pro": "Pro, $12 a month"'])])
     expect(c).toMatchObject({ file: 'locales/en/common.json', line: 1, before: '"pro": "Pro, $9 a month"', after: '"pro": "Pro, $12 a month"', facts: { removed: ['$9'], added: ['$12'] }, why: 'copy' })

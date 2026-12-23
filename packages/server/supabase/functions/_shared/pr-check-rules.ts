@@ -733,6 +733,9 @@ const PLAN_PATH = /(^|\/)(plans?|pricing|prices?|entitlements?|tiers?|billing|su
 const COPY_PATH = /(^|\/)(locales?|i18n|translations|messages|lang|content|copy)\/(?:[^/]+\/)*[^/]+\.(json|ya?ml|po|[cm]?[jt]s|md|mdx)$|(^|\/)(copy|strings)[^/]*\.(json|[cm]?[jt]s|xml)$/i
 
 const MONTHS = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?'
+/** Thai months, short (`ต.ค.`) and in full; `\b` knows no Thai letters, so the digits around them bound the match. */
+const THAI_MONTHS =
+  '(?:ม\\.\\s?ค|ก\\.\\s?พ|มี\\.\\s?ค|เม\\.\\s?ย|พ\\.\\s?ค|มิ\\.\\s?ย|ก\\.\\s?ค|ส\\.\\s?ค|ก\\.\\s?ย|ต\\.\\s?ค|พ\\.\\s?ย|ธ\\.\\s?ค)\\.?|มกราคม|กุมภาพันธ์|มีนาคม|เมษายน|พฤษภาคม|มิถุนายน|กรกฎาคม|สิงหาคม|กันยายน|ตุลาคม|พฤศจิกายน|ธันวาคม'
 /**
  * Facts written in text: money, percentages, dates, times of day, durations and amounts with a unit.
  * A number is read from its first digit only, so a data line of thousands of digits takes one pass.
@@ -741,7 +744,9 @@ const FACT_RES: ReadonlyArray<RegExp> = [
   /(?:[$€£¥₹฿₩]\s?\d[\d,.]*|(?<!\d[,.]?)\d[\d,.]*\s?(?:usd|eur|gbp|jpy|thb|cny|krw|円|元|บาท|dollars?|euros?|yen|baht))(?:\s?\/\s?(?:mo(?:nth)?|yr|year|月|年))?/gi,
   /(?<!\d)\d+(?:[.,]\d+)?\s?%/g,
   /\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b|\d{4}年\d{1,2}月(?:\d{1,2}日)?/g,
-  new RegExp(`\\b(?:${MONTHS})\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s*\\d{4})?\\b|\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:${MONTHS})\\b`, 'gi'),
+  new RegExp(`\\b(?:${MONTHS})\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s*\\d{4})?\\b|\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:${MONTHS})\\b(?:,?\\s+\\d{4}\\b)?`, 'gi'),
+  // `22 ต.ค. 2026`, `22 ตุลาคม พ.ศ. 2569`, `ต.ค. 2026`: a day before the month or a year after it, never a month alone.
+  new RegExp(`(?<!\\d)\\d{1,2}\\s?(?:${THAI_MONTHS})(?:\\s?(?:พ\\.\\s?ศ\\.\\s?)?\\d{4})?|(?:${THAI_MONTHS})\\s?(?:พ\\.\\s?ศ\\.\\s?)?\\d{4}`, 'g'),
   /\b\d{1,2}(?::\d{2})?\s?(?:am|pm)\b|\b\d{1,2}:\d{2}\b|\d{1,2}時(?:\d{1,2}分)?/gi,
   // A digit inside a name ("FSRS-6 word bank", "GPT-4 users") is not an amount (glot.it #1710).
   /(?<![A-Za-z][-.]|(?<![A-Za-z][-.])\b\d{1,9}[,.])\b\d[\d,.]*\s?(?:days?|hours?|hrs?|minutes?|mins?|weeks?|months?|years?|seats?|users?|members?|projects?|apps?|credits?|reports?|requests?|messages?|lessons?|words?|gb|mb|tb)\b(?![-[])|(?<!\d)\d+\s?(?:日間|時間|分間|か月|ヶ月|年間|件|人|回)/gi,
