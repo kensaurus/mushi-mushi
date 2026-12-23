@@ -95,6 +95,7 @@ import { priceLlmCall } from '../_shared/llm-cost.ts'
 import { recordLlmUsage, extractLlmUsage, servedModel } from '../_shared/llm-usage.ts'
 import { loadKnownModelIds } from '../_shared/known-models.ts'
 import { sanitizeForLLM } from '../_shared/sanitize.ts'
+import { agentNoticeForReports } from '../_shared/ai-addressed-text.ts'
 import { mapWithConcurrency } from '../_shared/concurrency.ts'
 import { startCronRun } from '../_shared/telemetry.ts'
 import { fetchWithTimeout } from '../_shared/http.ts'
@@ -207,7 +208,7 @@ export const HEAD_LAG_RETRY_MS = 2 * 60_000
 
 const ATTEMPT_COLUMNS =
   'id, project_id, report_id, agent, status, pr_url, pr_number, pr_state, merged_at, branch, branch_name, repo_id, commit_sha, check_run_status, check_run_conclusion, ci_infra, review_passed'
-const REPORT_COLUMNS = 'id, summary, description, category, severity, component, reproduction_steps, stage2_analysis, network_logs'
+const REPORT_COLUMNS = 'id, summary, description, category, severity, component, reproduction_steps, stage2_analysis, network_logs, environment, breadcrumbs, console_logs'
 const QUEUE_COLUMNS = 'id, fix_attempt_id, project_id, report_id, attempts, comment_id'
 
 interface QueueRow {
@@ -1011,14 +1012,14 @@ function reportContext(report: Record<string, unknown> | null, experience: Revie
  * The other reports of a combined fix whose lead is `leadAttemptId` (ADR 0111), oldest first.
  * Empty for a single fix, or when the read fails (the review then judges the lead alone).
  */
-export async function memberReports(db: SupabaseClient, leadAttemptId: string): Promise<Array<{ id: string; report: Record<string, unknown> | null }>> {
+export async function memberReports(db: SupabaseClient, leadAttemptId: string): Promise<Array<{ id: string; report: Record<string, unknown> | null; row: Record<string, unknown> | null }>> {
   const { data: kids, error } = await db.from('fix_attempts').select('report_id, created_at').eq('combined_into', leadAttemptId).order('created_at', { ascending: true })
   if (error) return []
   const ids = [...new Set((Array.isArray(kids) ? (kids as Array<{ report_id: string | null }>) : []).map((k) => k.report_id).filter((x): x is string => !!x))].slice(0, 20)
   if (!ids.length) return []
   const { data: rows } = await db.from('reports').select(REPORT_COLUMNS).in('id', ids).is('restricted_at', null)
   const byId = new Map((Array.isArray(rows) ? (rows as Array<Record<string, unknown>>) : []).map((r) => [String(r.id), r]))
-  return ids.map((id) => ({ id, report: reportForModel(byId.get(id) ?? null) }))
+  return ids.map((id) => ({ id, report: reportForModel(byId.get(id) ?? null), row: byId.get(id) ?? null }))
 }
 
 /**
@@ -1217,12 +1218,16 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   }
 
   let report: Record<string, unknown> | null = null
+  let leadRow: Record<string, unknown> | null = null
   if (attempt.report_id) {
     const { data } = await db.from('reports').select(REPORT_COLUMNS).eq('id', attempt.report_id).is('restricted_at', null).maybeSingle()
-    report = reportForModel((data as Record<string, unknown> | null) ?? null)
+    leadRow = (data as Record<string, unknown> | null) ?? null
+    report = reportForModel(leadRow)
   }
   const experienceById = await readReportExperience(db, [...(attempt.report_id ? [attempt.report_id] : []), ...members.map((m) => m.id)])
   const scrub = (t: string) => sanitizeForLLM(textForModel(t)).text
+  // From the stored rows, before any scrub: the fixing agent was warned about the same text.
+  const agentNotice = agentNoticeForReports([leadRow, ...members.map((m) => m.row)].map((r) => r ?? {}))
   // What a person asked this fix to do (their dispatch note, their asks for changes): judged against too.
   const leadContext = { ...reportContext(report, (attempt.report_id && experienceById.get(attempt.report_id)) || null), personRequests: await readPersonRequests(db, attempt.id) }
   const incremental = plan.mode === 'incremental' && memory?.verdict && memory.head_sha ? { plan, memory, base: memory.head_sha, verdict: memory.verdict } : null
@@ -1232,6 +1237,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   const promptWith = (repoFiles: string | null): string => {
     if (incremental) return buildIncrementalReviewPrompt({
       report: leadContext,
+      agentNotice,
       pr: { title: details.title ?? null, agent: attempt.agent, headSha },
       earlier: {
         headSha: incremental.base,
@@ -1250,6 +1256,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
     })
     return buildReviewPrompt({
       report: leadContext,
+      agentNotice,
       otherReports: members.map((m) => reportContext(m.report, experienceById.get(m.id) ?? null)),
       pr: {
         title: details.title ?? null,
