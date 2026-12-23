@@ -315,7 +315,7 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
           const where =
             baseUrl === DEFAULT_API_ENDPOINT
               ? 'Get the correct values at: https://mushi.kensaur.us/projects'
-              : "Get the correct values from your Mushi console's Projects page.";
+              : "Get the correct values from your Mushi console's Manage apps page.";
           console.error(
             `[Mushi] Credentials rejected (HTTP ${response.status}). ` +
             `Check your Project ID and API key scope (must be "report:write"). ` +
