@@ -57,12 +57,12 @@ class OfflineQueue(
             .toList()
     }
 
-    /** Drop the first [count] queued reports. */
-    fun clearDelivered(count: Int) = lock.withLock {
+    /** Drop the first [count] queued reports and put [keep] at the back, in one write. */
+    fun clearDelivered(count: Int, keep: List<Map<String, Any?>> = emptyList()) = lock.withLock {
         if (count <= 0 || !file.exists()) return@withLock
         val remaining = file.readLines(Charsets.UTF_8)
             .filter { it.isNotBlank() }
-            .drop(count)
+            .drop(count) + keep.map { gson.toJson(it) }
         if (remaining.isEmpty()) {
             file.delete()
         } else {

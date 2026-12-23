@@ -1,5 +1,6 @@
 package dev.mushimushi.sdk.network
 
+import android.util.Base64
 import com.google.gson.Gson
 import dev.mushimushi.sdk.MushiInfo
 import dev.mushimushi.sdk.config.MushiConfig
@@ -31,6 +32,7 @@ class ApiClient(
         .build()
     private val gson = Gson()
     private val mediaJson = "application/json; charset=utf-8".toMediaType()
+    private val mediaEncoded = "application/json; encoded=base64".toMediaType()
 
     fun submitReport(report: Map<String, Any?>) {
         val payload = report.toMutableMap().apply {
@@ -81,8 +83,10 @@ class ApiClient(
     }
 
     /**
-     * Best-effort flush of the offline queue with retry+jitter. Stops on
-     * first unrecoverable failure.
+     * Best-effort flush of the offline queue with retry+jitter. A report that
+     * was refused itself goes to the back of the queue and the next one is
+     * tried; it waits 10 minutes, and ends 24 hours after the first refusal.
+     * Any other failure ends the pass.
      *
      * Called from the dedicated `mushi-flush` executor (see [Mushi.startFlushTimer]),
      * so blocking (Thread.sleep) is safe here.
@@ -91,22 +95,50 @@ class ApiClient(
         val batch = queue.peek(maxBatch)
         if (batch.isEmpty()) return
 
-        var delivered = 0
-        for (payload in batch) {
-            val body = gson.toJson(payload)
-            val ok = sendWithRetry(body)
-            if (!ok) break
-            delivered++
+        var done = 0
+        var tried = false
+        val keep = mutableListOf<Map<String, Any?>>()
+        for (queued in batch) {
+            val now = System.currentTimeMillis()
+            if (((queued[WAIT_UNTIL] as? Number)?.toLong() ?: 0L) > now) {
+                keep += queued
+                done++
+                continue
+            }
+            val payload = queued - REFUSED_AT - WAIT_UNTIL
+            val outcome = sendWithRetry(gson.toJson(payload))
+            if (outcome == Outcome.FAILED) break
+            if (outcome == Outcome.REFUSED) {
+                val since = (queued[REFUSED_AT] as? Number)?.toLong() ?: now
+                if (now - since < REFUSED_MAX_AGE_MS) {
+                    keep += payload + mapOf(REFUSED_AT to since, WAIT_UNTIL to now + REFUSED_WAIT_MS)
+                }
+            }
+            tried = true
+            done++
         }
-        if (delivered > 0) queue.clearDelivered(delivered)
+        // When the whole queue only waits, there is nothing to write.
+        if (tried || done == maxBatch) queue.clearDelivered(done, keep)
     }
 
+    /** REFUSED is about this one report, FAILED about the connection, the key or the server. */
+    private enum class Outcome { SENT, REFUSED, FAILED }
+
     // Added: retry+jitter (Phase 2.4)
-    private fun sendWithRetry(body: String, attempt: Int = 0): Boolean {
+    // `encoded` sends the same JSON as base64 in one field. The server decodes it before every
+    // check it makes (ADR 0155).
+    private fun sendWithRetry(body: String, attempt: Int = 0, encoded: Boolean = false): Outcome {
+        // OkHttp takes Content-Type from the body. As bytes: for a String it adds a charset, and
+        // the server takes the encoded type only as it is.
+        val requestBody = if (encoded) {
+            val base64 = Base64.encodeToString(body.toByteArray(), Base64.NO_WRAP)
+            "{\"mushiBase64\":\"$base64\"}".toByteArray().toRequestBody(mediaEncoded)
+        } else {
+            body.toRequestBody(mediaJson)
+        }
         val req = Request.Builder()
             .url("${config.endpoint}/v1/reports")
-            .post(body.toRequestBody(mediaJson))
-            .header("Content-Type", "application/json")
+            .post(requestBody)
             .header("X-Mushi-Api-Key", config.apiKey)
             .header("X-Mushi-Project", config.projectId)
             .header("X-Mushi-SDK-Package", MushiInfo.SDK_NAME)
@@ -117,13 +149,24 @@ class ApiClient(
         } catch (_: IOException) {
             null
         }
-        val code = response?.use { it.code } ?: -1
+        val code = response?.code ?: -1
+        val json = response?.header("Content-Type")?.contains("json", ignoreCase = true) == true
+        response?.close()
         if ((code == 429 || code >= 500) && attempt < 3) {
             val delayMs = minOf(1000L * (1L shl attempt) + (Math.random() * 500).toLong(), 10000L)
             Thread.sleep(delayMs)
-            return sendWithRetry(body, attempt + 1)
+            return sendWithRetry(body, attempt + 1, encoded)
         }
-        return code in 200..299
+        // The API's own answers are JSON. A 403 that is not JSON says nothing about the key: the
+        // report goes out once more, encoded.
+        val notOurs = code == 403 && !json
+        if (notOurs && !encoded) return sendWithRetry(body, encoded = true)
+        return when {
+            code in 200..299 -> Outcome.SENT
+            notOurs || code == 400 || code == 413 || code == 422 -> Outcome.REFUSED
+            encoded && code == 415 -> Outcome.REFUSED
+            else -> Outcome.FAILED
+        }
     }
 
     // PII scrubbing — Wave S2 / D-16
@@ -142,6 +185,12 @@ class ApiClient(
     }
 
     companion object {
+        // Kept in a queued report that was refused, never sent.
+        private const val REFUSED_AT = "_mushiRefusedAt"
+        private const val WAIT_UNTIL = "_mushiWaitUntil"
+        private const val REFUSED_WAIT_MS = 10 * 60 * 1000L
+        private const val REFUSED_MAX_AGE_MS = 24 * 60 * 60 * 1000L
+
         private val SCRUB_PATTERNS: List<Pair<Regex, String>> = listOf(
             Regex("\\b\\d{3}-\\d{2}-\\d{4}\\b") to "[REDACTED_SSN]",
             Regex("\\b(?:\\d[ -]*){12,18}\\d\\b") to "[REDACTED_CC]",
