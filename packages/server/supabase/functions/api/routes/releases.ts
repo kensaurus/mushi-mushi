@@ -24,6 +24,7 @@ import { z } from 'npm:zod@3'
 import { boundedArray } from '../../_shared/bounded-array.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey, apiKeyAuth } from '../../_shared/auth.ts'
+import { projectHasSeenEndUser } from '../../_shared/end-user-footprint.ts'
 import { resolveEndUser } from '../../_shared/end-user-resolver.ts'
 import {
   assertTargetProjectAccess,
@@ -728,7 +729,8 @@ export function registerReleasesRoutes(app: Hono<{ Variables: Variables }>) {
         .eq('organization_id', organizationId)
         .eq('external_user_id', externalUserId)
         .maybeSingle()
-      endUserId = (data?.id as string | undefined) ?? null
+      // The SDK key is public: a user id only this org's other apps have seen is unknown here.
+      if (data?.id && (await projectHasSeenEndUser(db, projectId, data.id as string))) endUserId = data.id as string
     }
 
     // An anonymous reporter reaches its end user through the reports it filed.

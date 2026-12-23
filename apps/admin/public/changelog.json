@@ -12,6 +12,17 @@
       }
     },
     {
+      "id": "2026-12-23-contributor-board-needs-a-yes",
+      "date": "2026-12-23",
+      "title": "The contributor board shows only people who said yes",
+      "summary": "The board your app can show with getHallOfFame() now lists only people who said yes to rewards and whom this app has seen. It sends a name, a tier and points, and nothing made from an email address. Release credits follow the same rule: an app gets them only for people it has seen.",
+      "upgrade": {
+        "change": "The board can be shorter, or empty until people say yes to rewards. email_hash stays in the answer and is always null.",
+        "default": "safer",
+        "turnOff": "There is no switch."
+      }
+    },
+    {
       "id": "2026-12-23-count-visits-switch",
       "date": "2026-12-23",
       "title": "A switch per app: Count visits",
