@@ -116,10 +116,9 @@ Typical first-time flow:
     // ── Step 2: pick or create a project ─────────────────────────────────────
     const projectsList = await listProjects(endpoint, cliToken)
 
-    const { createInterface } = await import('node:readline')
-    const rl = createInterface({ input: process.stdin, output: process.stdout })
-    const ask = (q: string): Promise<string> =>
-      new Promise((resolve) => rl.question(q, (a) => resolve(a.trim())))
+    const { lineReader } = await import('../prompts.js')
+    const rl = lineReader()
+    const ask = rl.ask
 
     let target: WizardMintTarget | undefined
 

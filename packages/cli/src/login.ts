@@ -316,11 +316,9 @@ export async function runLogin(opts: RunLoginOptions = {}): Promise<void> {
   if (!chosenProjectId) {
     let choice: ProjectChoice
     if (process.stdin.isTTY) {
-      const { createInterface } = await import('node:readline')
-      const rl = createInterface({ input: process.stdin, output: process.stdout })
-      const ask = (q: string): Promise<string> =>
-        new Promise((resolve) => rl.question(q, (a) => resolve(a.trim())))
-      choice = await resolveProjectChoice(projectsList, ask)
+      const { lineReader } = await import('./prompts.js')
+      const rl = lineReader()
+      choice = await resolveProjectChoice(projectsList, rl.ask)
       rl.close()
     } else {
       // No TTY (agent shell, CI): readline would wait on a stdin that never

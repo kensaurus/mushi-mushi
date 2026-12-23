@@ -519,11 +519,9 @@ If you are not signed in yet, setup runs browser sign-in first, then writes the 
               const canPrompt = process.stdin.isTTY && process.stdout.isTTY
               let upgraded = false
               if (canPrompt) {
-                const { createInterface } = await import('node:readline')
-                const rl = createInterface({ input: process.stdin, output: process.stdout })
-                const answer = await new Promise<string>((resolve) =>
-                  rl.question('   Upgrade this key now via browser sign-in? [Y/n] ', (a) => resolve(a.trim().toLowerCase())),
-                )
+                const { lineReader } = await import('../prompts.js')
+                const rl = lineReader()
+                const answer = (await rl.ask('   Upgrade this key now via browser sign-in? [Y/n] ')).toLowerCase()
                 rl.close()
                 if (answer === '' || answer === 'y' || answer === 'yes') {
                   // Pass the project so login does not ask which one again.

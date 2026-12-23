@@ -475,7 +475,7 @@ async function resolveLlmKeys(
   const openaiKey = opts.openaiKey || fromEnv('OPENAI_API_KEY')
   if (anthropicKey || openaiKey || printOnly || !isInteractive()) return { anthropicKey, openaiKey }
 
-  const p = await import('@clack/prompts')
+  const p = await import('../prompts.js')
   const pasted = await p.password({
     message: 'Paste an Anthropic (sk-ant-…) or OpenAI (sk-…) API key, or press Enter to skip',
   })
@@ -612,7 +612,7 @@ async function runSelfhostUp(opts: UpOptions): Promise<void> {
         )
         process.exit(1)
       }
-      const p = await import('@clack/prompts')
+      const p = await import('../prompts.js')
       const ok = await p.confirm({
         message: `Push migrations, set secrets${opts.skipDeploy ? '' : ' and deploy every edge function'} on ${resolvedUrl}?`,
       })

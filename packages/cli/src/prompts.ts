@@ -4,6 +4,7 @@
  *          (project names and error messages come from the server). What the
  *          person picks or types is returned unchanged.
  */
+import { createInterface } from 'node:readline'
 import * as p from '@clack/prompts'
 import { safeText } from './print.js'
 
@@ -36,6 +37,15 @@ export const log = {
   step: (m: string): void => p.log.step(safeText(m)),
   warn: (m: string): void => p.log.warn(safeText(m)),
   error: (m: string): void => p.log.error(safeText(m)),
+}
+
+/** Plain questions, one line each, for the flows that do not use the boxes above. */
+export function lineReader(): { ask: (question: string) => Promise<string>; close: () => void } {
+  const rl = createInterface({ input: process.stdin, output: process.stdout })
+  return {
+    ask: (question) => new Promise((resolve) => rl.question(safeText(question), (answer) => resolve(answer.trim()))),
+    close: () => rl.close(),
+  }
 }
 
 export function spinner(): { start: (m?: string) => void; stop: (m?: string) => void; message: (m?: string) => void } {

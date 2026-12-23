@@ -76,7 +76,8 @@ function directPrints(source: string): string[] {
       const clears = name === 'console.clear' && call?.arguments.length === 0
       if (!clears && !(call && call.arguments.length === 1 && isJson(call.arguments[0]))) found.push(`${file.getLineAndCharacterOfPosition(node.getStart()).line + 1}: ${node.parent.getText().slice(0, 100)}`)
     }
-    if (ts.isImportDeclaration(node) && /^(@clack\/|(node:)?console$)/.test((node.moduleSpecifier as ts.StringLiteral).text)) found.push(node.getText())
+    const loaded = ts.isImportDeclaration(node) ? node.moduleSpecifier : ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || node.expression.getText() === 'require') ? node.arguments[0] : undefined
+    if (loaded && ts.isStringLiteralLike(loaded) && /^(@clack\/|(node:)?(console|readline)(\/|$))/.test(loaded.text)) found.push(node.getText())
     ts.forEachChild(node, visit)
   }
   visit(file)
@@ -90,6 +91,8 @@ describe('every file prints through print.ts', () => {
     expect(directPrints('process.stdout.write(r.title)')).toHaveLength(1)
     expect(directPrints('rows.forEach(console.log)')).toHaveLength(1)
     expect(directPrints("import * as p from '@clack/prompts'")).toHaveLength(1)
+    expect(directPrints("const p = await import('@clack/prompts')")).toHaveLength(1)
+    expect(directPrints("const { createInterface } = await import('node:readline')")).toHaveLength(1)
     expect(directPrints('console.clear()')).toEqual([])
     expect(directPrints('console.log(JSON.stringify(a, null, 2)); process.stdout.write(JSON.stringify(a) + "\\n"); process.stdout.write(`${JSON.stringify(a)}\\n`)')).toEqual([])
   })
