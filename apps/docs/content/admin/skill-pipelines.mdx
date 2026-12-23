@@ -117,7 +117,7 @@ An app reads skills only from its own repos in the Sources tab, from the repos o
 
 - Another team's skills never reach your catalog, your run packets or the skills suggested on a report
 - A private repo syncs only when this app's own GitHub connection can read it
-- The [AI and agents scan](/admin/security#ai-and-agents) reads each SKILL.md first. If it finds hidden characters, a download piped into a shell or packed code, the new version is not stored, the last good one stays, and the source says which line
+- The [AI and agents scan](/admin/security#ai-and-agents) reads each SKILL.md first. If it finds hidden characters or a download piped into a shell, the new version is not stored, the last good one stays, and the source says which line. The sync does not read the scripts beside a SKILL.md; the scan of the skill's own repo does
 - Secret-pattern scan before embedding or storing any SKILL.md body
 - Skill content flows *into* LLM prompts only — never executed against raw user strings (air-gap preserved)
 - Description length enforced at ≤ 1024 chars per the Agent Skills spec
