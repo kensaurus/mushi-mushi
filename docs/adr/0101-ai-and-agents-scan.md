@@ -190,6 +190,13 @@ download piped into a shell.
 False positives: 39 agent and editor files in the default branches of 23 of our own repos gave no
 finding from either rule.
 
+## Amendment 2026-12-23: skills, saved keys and workflows
+
+ADR [0154](0154-files-that-steer-agents-and-keys-wait-for-a-person.md) adds five rules: `agent_saved_secret`,
+`skill_packed_code`, `skill_autorun`, `workflow_agent_open` and `workflow_agent_unchecked`. The scan now reads
+`.github/workflows/*.yml` and the scripts inside skills, so the first sentence of point 4 above holds only for
+the worm's own pipeline step. No agent opens a repo with `skill_packed_code`, as in point 2.
+
 ## Consequences
 
 - New report source `ai_scan`, tables `ai_scan_runs` and `ai_scan_settings` (service

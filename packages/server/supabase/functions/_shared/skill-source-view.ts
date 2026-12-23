@@ -1,7 +1,7 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/skill-source-view.ts
  * PURPOSE: What one app's Sources tab may see of a skill source another app
- *          owns. The skill catalog is shared by every app, but the repo that
+ *          owns. An app reads its team's sources and the curated pack (skillScope); the repo that
  *          feeds it may be private.
  *
  *   - Same team (the two apps share an organization), or the caller can open

@@ -3,6 +3,7 @@
 import type { Command } from 'commander'
 import { apiCall, die, outputIsJson, requireConfig } from '../cli-shared.js'
 import { MushiCliError } from '../errors.js'
+import { printLine } from '../print.js'
 
 interface RunRow {
   local_run_id: string
@@ -67,12 +68,12 @@ export function registerUxRunsCommands(program: Command): void {
         return
       }
       if (result.data.runs.length === 0) {
-        console.log('No UX runs yet. Start one with: mushi ux run --dev "pnpm dev --port {port}" --sync')
+        printLine('No UX runs yet. Start one with: mushi ux run --dev "pnpm dev --port {port}" --sync')
         return
       }
       for (const r of result.data.runs) {
         const c = r.counts
-        console.log(
+        printLine(
           `${r.local_run_id}  ${r.status.padEnd(7)}  ${r.agent}${r.model ? ` · ${r.model}` : ''}  ` +
             `improved ${c.accepted ?? 0} · rolled back ${c.reverted ?? 0} · moved ${c.regressed ?? 0} · blocked ${c.blocked ?? 0}`,
         )
@@ -95,12 +96,12 @@ export function registerUxRunsCommands(program: Command): void {
         return
       }
       const { run, surfaces } = result.data
-      if (run.branch) console.log(`Kept changes: ${run.branch}\n`)
+      if (run.branch) printLine(`Kept changes: ${run.branch}\n`)
       const order = ['regressed', 'reverted', 'blocked', 'iterating', 'baseline', 'accepted', 'skipped', 'pending']
       for (const s of [...surfaces].sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status))) {
         const score = s.penalty_before !== null ? `  score ${s.penalty_before}${s.penalty_after !== null ? `→${s.penalty_after}` : ''}` : ''
-        console.log(`${(STATUS_LABEL[s.status] ?? s.status).padEnd(22)} ${s.label}  ${s.path}${score}${s.report_id ? '  (filed)' : ''}`)
-        if (s.note) console.log(`${' '.repeat(23)}${s.note}`)
+        printLine(`${(STATUS_LABEL[s.status] ?? s.status).padEnd(22)} ${s.label}  ${s.path}${score}${s.report_id ? '  (filed)' : ''}`)
+        if (s.note) printLine(`${' '.repeat(23)}${s.note}`)
       }
     })
 
@@ -121,6 +122,6 @@ export function registerUxRunsCommands(program: Command): void {
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      console.log(result.data.reused ? `Already filed: report ${result.data.report_id}` : `Filed report ${result.data.report_id}`)
+      printLine(result.data.reused ? `Already filed: report ${result.data.report_id}` : `Filed report ${result.data.report_id}`)
     })
 }

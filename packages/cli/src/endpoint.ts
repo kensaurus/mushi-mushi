@@ -7,6 +7,8 @@
  *          explicit endpoint or handle the absence themselves.
  */
 
+import { printErrText } from './print.js'
+
 const TEST_REPORT_TIMEOUT_MS = 10_000
 
 export const TEST_REPORT_FETCH_TIMEOUT_MS = TEST_REPORT_TIMEOUT_MS
@@ -146,7 +148,7 @@ export function insecureEndpointReason(url: string, env: Readonly<Record<string,
   if (lan && env[ALLOW_INSECURE_HTTP_ENV] === '1') {
     if (!warnedHosts.has(parsed.host)) {
       warnedHosts.add(parsed.host)
-      process.stderr.write(`Warning: sending the key to ${parsed.host} over plain http:// (${ALLOW_INSECURE_HTTP_ENV}=1); anyone on that network can read it.\n`)
+      printErrText(`Warning: sending the key to ${parsed.host} over plain http:// (${ALLOW_INSECURE_HTTP_ENV}=1); anyone on that network can read it.\n`)
     }
     return null
   }

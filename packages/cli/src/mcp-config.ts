@@ -11,6 +11,7 @@ import { dirname } from 'node:path'
 
 import { CONFIG_PATH } from './config.js'
 import { MUSHI_MCP_PIN_SPEC } from './version.js'
+import { printLine } from './print.js'
 
 /** The core preset (ADR 0075 §8) — mirrors DEFAULT_FEATURE_GROUPS in @mushi-mushi/mcp/feature-groups */
 const DEFAULT_MUSHI_FEATURES = 'core'
@@ -198,13 +199,13 @@ export function buildMcpServerBlock(opts: {
  * config, so exporting it is an optional override, not a required step.
  */
 export function printKeyExportHint(client: McpClient, configPath: string = CONFIG_PATH): void {
-  console.log('')
-  console.log('  No API key was written into the MCP config (safe to commit).')
-  console.log(`  The MCP server uses the key \`mushi login\` saved in ${configPath}.`)
+  printLine('')
+  printLine('  No API key was written into the MCP config (safe to commit).')
+  printLine(`  The MCP server uses the key \`mushi login\` saved in ${configPath}.`)
   if (apiKeyPlaceholderFor(client) !== null) {
-    console.log(`  To use a different key, export MUSHI_API_KEY in the environment ${MCP_CLIENT_LABEL[client]} is launched from.`)
+    printLine(`  To use a different key, export MUSHI_API_KEY in the environment ${MCP_CLIENT_LABEL[client]} is launched from.`)
   }
-  console.log('  To write the key into the file instead (keep it out of git), re-run with --inline-key.')
+  printLine('  To write the key into the file instead (keep it out of git), re-run with --inline-key.')
 }
 
 /**

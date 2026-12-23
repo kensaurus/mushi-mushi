@@ -36,8 +36,9 @@ import {
   DEFAULT_SKILL_SOURCE,
   dedupeSkillsBySlug,
   findActiveSkillBySlug,
-  projectSkillSourceIds,
   readAllPages,
+  skillScope,
+  type SkillScope,
 } from '../../_shared/skill-catalog.ts'
 import { shapeSharedSource, type SharedSourceRow } from '../../_shared/skill-source-view.ts'
 import { unwrapUpstreamError } from '../../_shared/upstream-error.ts'
@@ -130,7 +131,7 @@ async function sourceFacts(sourceId: string): Promise<{ catalog_count: number; f
 }
 
 /**
- * Sources other apps own whose skills are in the shared catalog, shaped by
+ * Sources of other apps this app may read (its team's, and the curated pack), shaped by
  * _shared/skill-source-view.ts: the repo only for the same team or a caller
  * who can open the owner app, aggregate facts for everyone else.
  */
@@ -142,6 +143,7 @@ async function sharedSourcesFor(
     .from('skill_sources')
     .select('*')
     .neq('project_id', projectId)
+    .in('id', (await skillScope(db(), [projectId])).visible)
     .order('created_at', { ascending: true })
   const rows = (others ?? []) as SharedSourceRow[]
   if (rows.length === 0) return []
@@ -169,6 +171,12 @@ async function sharedSourcesFor(
     }),
   )
   return shaped.filter((s): s is Record<string, unknown> => s !== null)
+}
+
+/** The skill sources this request may read: the named app's, or those of every app the caller can open. */
+async function requestScope(c: Context<{ Variables: Variables }>): Promise<SkillScope> {
+  const named = projectIdFromRequest(c)
+  return await skillScope(db(), named ? [named] : await callerProjectIds(c))
 }
 
 /** Apps the caller can open: the key's own app, or every app the user can. */
@@ -205,6 +213,7 @@ function skillsRoutes() {
       .eq('id', projectId)
       .maybeSingle()
 
+    const scope = await skillScope(db(), [projectId])
     const [{ rows: slugRows }, { data: runs }] = await Promise.all([
       // Distinct slugs: the same repo added by two projects stores each skill
       // once per source, and the catalog shows it once (skill-catalog.ts).
@@ -215,6 +224,7 @@ function skillsRoutes() {
             .from('agent_skills')
             .select('slug')
             .eq('is_active', true)
+            .in('source_id', scope.visible)
             .order('id', { ascending: true })
             .range(from, to),
         CATALOG_SCAN_CAP,
@@ -319,11 +329,13 @@ function skillsRoutes() {
     // (comma = OR separator, parens = grouping, * / % = wildcards, \ = escape)
     // to prevent a crafted `q` from injecting extra filter conditions.
     const safe = search ? search.replace(/[,()*%\\]/g, ' ').trim() : ''
+    const scope = await requestScope(c)
     const pageQuery = (from: number, to: number) => {
       let q = db()
         .from('agent_skills')
         .select('id, slug, source_id, category, title, description, chain_slugs, license, created_at, updated_at')
         .eq('is_active', true)
+        .in('source_id', scope.visible)
         .order('category', { ascending: true })
         .order('slug', { ascending: true })
         .order('id', { ascending: true })
@@ -337,10 +349,9 @@ function skillsRoutes() {
     const { rows: data, error } = await readAllPages<Record<string, unknown>>(pageQuery, CATALOG_SCAN_CAP)
     if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error } }, 500)
 
-    const preferred = await projectSkillSourceIds(db(), projectIdFromRequest(c))
     const unique = dedupeSkillsBySlug(
       (data ?? []) as Array<{ slug: string; source_id: string | null; updated_at: string | null; id: string; category: string }>,
-      preferred,
+      scope.own,
     )
     const pageRows = unique.slice((page - 1) * limit, page * limit)
 
@@ -684,12 +695,12 @@ function skillsRoutes() {
     }
 
     // Validate the skill exists (one row per slug, even when several sources carry it)
-    const ownSourceIds = await projectSkillSourceIds(db(), projectId)
+    const scope = await skillScope(db(), [projectId])
     const { skill } = await findActiveSkillBySlug(
       db(),
       String(root_skill_slug),
       'slug, title, description, body_md, chain_slugs',
-      ownSourceIds,
+      scope,
     )
 
     if (!skill) {
@@ -700,7 +711,7 @@ function skillsRoutes() {
     }
 
     // Resolve the full chain
-    const chainSlugs = await resolveChain(root_skill_slug)
+    const chainSlugs = await resolveChain(root_skill_slug, scope)
 
     // Build report context if report_id provided
     let reportContext: Parameters<typeof composeRunPacket>[0]['reportContext'] = {
@@ -752,7 +763,7 @@ function skillsRoutes() {
       rootSkillSlug: root_skill_slug,
       chainSlugs,
       reportContext,
-      preferredSourceIds: ownSourceIds,
+      scope,
     })
 
     // Insert the pipeline run
@@ -1028,7 +1039,7 @@ function skillsRoutes() {
       db(),
       slug,
       '*',
-      await projectSkillSourceIds(db(), projectIdFromRequest(c)),
+      await requestScope(c),
     )
 
     if (error || !data) {

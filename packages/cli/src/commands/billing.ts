@@ -14,6 +14,7 @@
  */
 import type { Command } from 'commander'
 import { apiCall, die, requireConfig } from '../cli-shared.js'
+import { printErrLine, printLine } from '../print.js'
 
 /** Plan ids keep their 2025 names; people see Free / Builder / Studio (2026-10-28). */
 const PLAN_NAMES: Readonly<Record<string, string>> = {
@@ -80,14 +81,14 @@ Examples:
       const capStr = s.monthlySpendCapUsd != null ? `$${s.monthlySpendCapUsd}/mo` : 'none'
       const badge = s.overDiagnosisQuota ? ' ⚠ OVER LIMIT' : s.approachingDiagnosisQuota ? ' ⚠ approaching limit' : ''
 
-      console.log(`\nDiagnoses this period: ${s.diagnosesUsed} / ${limitStr} (${pctStr})${badge}`)
-      console.log(`Plan: ${planLabel(s.planId)}`)
-      console.log(`Spend cap: ${capStr}`)
-      console.log(`Period ends: ${s.periodEnd ? s.periodEnd.slice(0, 10) : '?'}`)
+      printLine(`\nDiagnoses this period: ${s.diagnosesUsed} / ${limitStr} (${pctStr})${badge}`)
+      printLine(`Plan: ${planLabel(s.planId)}`)
+      printLine(`Spend cap: ${capStr}`)
+      printLine(`Period ends: ${s.periodEnd ? s.periodEnd.slice(0, 10) : '?'}`)
       if (s.overDiagnosisQuota) {
-        console.log('\n  Diagnoses paused — upgrade at https://mushi.kensaur.us/billing')
+        printLine('\n  Diagnoses paused — upgrade at https://mushi.kensaur.us/billing')
       } else if (s.approachingDiagnosisQuota) {
-        console.log('\n  You\'re at 80%+ of your included diagnoses. Consider upgrading.')
+        printLine('\n  You\'re at 80%+ of your included diagnoses. Consider upgrading.')
       }
     })
 
@@ -118,12 +119,12 @@ Examples:
       const capStr = s.monthlySpendCapUsd != null ? `$${s.monthlySpendCapUsd}/mo` : 'none'
       const overageStr = s.overageRateDiagnoses != null ? `$${s.overageRateDiagnoses}/diagnosis` : 'N/A'
 
-      console.log(`\nPlan:        ${planLabel(s.planId)}`)
-      console.log(`Status:      ${s.subscriptionStatus ?? 'free'}${s.cancelAtPeriodEnd ? ' (cancels at period end)' : ''}`)
-      console.log(`Diagnoses:   ${s.diagnosesUsed} / ${limitStr} (${pctStr})`)
-      console.log(`Overage:     ${overageStr}`)
-      console.log(`Spend cap:   ${capStr}`)
-      console.log(`Renews:      ${s.periodEnd ? s.periodEnd.slice(0, 10) : '?'}`)
+      printLine(`\nPlan:        ${planLabel(s.planId)}`)
+      printLine(`Status:      ${s.subscriptionStatus ?? 'free'}${s.cancelAtPeriodEnd ? ' (cancels at period end)' : ''}`)
+      printLine(`Diagnoses:   ${s.diagnosesUsed} / ${limitStr} (${pctStr})`)
+      printLine(`Overage:     ${overageStr}`)
+      printLine(`Spend cap:   ${capStr}`)
+      printLine(`Renews:      ${s.periodEnd ? s.periodEnd.slice(0, 10) : '?'}`)
     })
 
   billing
@@ -142,15 +143,15 @@ Examples:
         if (!result.ok) die(result)
         const cap = result.data.monthlySpendCapUsd
         if (cap == null) {
-          console.log('No spend cap set. Pass a dollar amount to set one, e.g.: mushi billing cap 100')
+          printLine('No spend cap set. Pass a dollar amount to set one, e.g.: mushi billing cap 100')
         } else {
-          console.log(`Current spend cap: $${cap}/mo`)
+          printLine(`Current spend cap: $${cap}/mo`)
         }
         return
       }
       const capUsd = parseFloat(usdArg)
       if (isNaN(capUsd) || capUsd < 0) {
-        console.error('Error: spend cap must be a non-negative number (or 0 to clear).')
+        printErrLine('Error: spend cap must be a non-negative number (or 0 to clear).')
         process.exit(2)
       }
       const result = await apiCall<{ ok: boolean; spend_cap_usd: number | null }>('/v1/admin/billing/spend-cap', config, {
@@ -161,9 +162,9 @@ Examples:
       if (!result.ok) die(result)
       const cap = result.data.spend_cap_usd
       if (cap == null) {
-        console.log('✓ Spend cap cleared — no hard monthly limit.')
+        printLine('✓ Spend cap cleared — no hard monthly limit.')
       } else {
-        console.log(`✓ Spend cap set to $${cap}/mo. Diagnoses will pause gracefully once reached.`)
+        printLine(`✓ Spend cap set to $${cap}/mo. Diagnoses will pause gracefully once reached.`)
       }
     })
 }

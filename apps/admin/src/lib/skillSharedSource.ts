@@ -1,7 +1,7 @@
 /**
  * FILE: apps/admin/src/lib/skillSharedSource.ts
  * PURPOSE: The Sources tab's "Shared catalog" section: the skill sources
- *          another app owns whose skills every app's catalog shows
+ *          another app owns whose skills this app can read (its team's, and the curated pack)
  *          (GET /v1/admin/skills/sources?include=shared, issue #1399).
  *
  * The server decides what the caller may see
@@ -94,9 +94,9 @@ export function syncStatsLine(stats: SkillSyncStats | null | undefined): string 
   return `Last sync: ${parts.join(', ')}`
 }
 
-/** The section's lead line: every app reads it, and whether this one adds its own. */
+/** The section's lead line: this app reads it, and whether it adds its own. */
 export function sharedCatalogLead(ownSourceCount: number): string {
   return ownSourceCount > 0
-    ? 'Every app reads these skills too. Your own repos above add to them.'
-    : 'Every app reads these skills. This app has no repos of its own; add one above to bring in yours.'
+    ? 'This app reads these skills too. Your own repos above add to them.'
+    : 'This app reads these skills. This app has no repos of its own; add one above to bring in yours.'
 }

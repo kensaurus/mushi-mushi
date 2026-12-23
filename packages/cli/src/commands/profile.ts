@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import { listProfiles, setActiveProfile, loadConfig } from '../config.js';
 import { outputIsJson } from '../cli-shared.js';
+import { printErrText, printLine } from '../print.js';
 
 /**
  * `mushi profile` — manage multiple credential profiles on one machine.
@@ -33,7 +34,7 @@ export function registerProfileCommands(program: Command): void {
         // Show whether the profile has credentials without printing them.
         const cfg = loadConfig(undefined, { profile: name })
         const state = cfg.apiKey ? 'configured' : 'empty'
-        console.log(`${marker} ${name.padEnd(20)} [${state}]`)
+        printLine(`${marker} ${name.padEnd(20)} [${state}]`)
       }
     })
 
@@ -41,7 +42,7 @@ export function registerProfileCommands(program: Command): void {
     .command('current')
     .description('Print the active profile name')
     .action(() => {
-      console.log(listProfiles().active)
+      printLine(listProfiles().active)
     })
 
   profile
@@ -50,12 +51,12 @@ export function registerProfileCommands(program: Command): void {
     .action((name: string) => {
       const safe = name.trim()
       if (!/^[A-Za-z0-9._-]{1,64}$/.test(safe)) {
-        process.stderr.write('error: profile name must be 1–64 chars of [A-Za-z0-9._-]\n')
+        printErrText('error: profile name must be 1–64 chars of [A-Za-z0-9._-]\n')
         process.exit(2)
       }
       const before = listProfiles()
       setActiveProfile(safe)
       const isNew = !before.profiles.includes(safe)
-      console.log(`✓ Active profile: ${safe}${isNew ? ' (new — run `mushi login` to add credentials)' : ''}`)
+      printLine(`✓ Active profile: ${safe}${isNew ? ' (new — run `mushi login` to add credentials)' : ''}`)
     })
 }

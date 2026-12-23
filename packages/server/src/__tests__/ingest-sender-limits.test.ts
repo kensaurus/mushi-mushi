@@ -44,14 +44,15 @@ vi.mock('../../supabase/functions/_shared/quota.ts', () => ({ checkIngestQuota: 
 
 const { claimSenderLimits, SENDER_LIMITS } = await import('../../supabase/functions/api/routes/ingest-sender-limit.ts')
 
-/** scoped_rate_limit_claim on Postgres, by actor and scope: P0001 past the cap. */
+/** Both claim functions on Postgres, by actor and scope: P0001 past the cap. */
 function counter() {
   const counts = new Map<string, number>()
   return async (fn: string, args: Record<string, unknown>) => {
-    if (fn !== 'scoped_rate_limit_claim') return { data: null, error: null }
-    const key = `${args.p_user_id} ${args.p_scope}`
+    const app = fn === 'report_ingest_rate_limit_claim'
+    if (!app && fn !== 'scoped_rate_limit_claim') return { data: null, error: null }
+    const key = app ? `app ${args.p_project_id}` : `${args.p_user_id} ${args.p_scope}`
     const n = counts.get(key) ?? 0
-    if (n >= (args.p_max_per_window as number)) return { data: null, error: { code: 'P0001', message: 'rate_limit_exceeded: scope=x' } }
+    if (n >= ((app ? args.p_max_per_minute : args.p_max_per_window) as number)) return { data: null, error: { code: 'P0001', message: 'rate_limit_exceeded: scope=x' } }
     counts.set(key, n + 1)
     return { data: n + 1, error: null }
   }
@@ -107,8 +108,8 @@ describe('the ingest routes', () => {
     scopes = undefined
     quota = { allowed: true }
   })
-  const send = (path: string, body: unknown) =>
-    app.request(path, { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '192.0.2.10' }, body: JSON.stringify(body) })
+  const send = (path: string, body: unknown, ip = '192.0.2.10') =>
+    app.request(path, { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip }, body: JSON.stringify(body) })
 
   it('POST /v1/reports: one device past its cap gets 429 with Retry-After', async () => {
     const report = { projectId: P, description: 'The checkout button does nothing', reporterToken: 'mushi_one-device' }
@@ -123,6 +124,17 @@ describe('the ingest routes', () => {
     const reports = Array.from({ length: 10 }, () => ({ projectId: P, description: 'The checkout button does nothing', reporterToken: 'mushi_batch-device' }))
     expect((await send('/v1/reports/batch', { reports })).status).not.toBe(429)
     expect((await send('/v1/reports/batch', { reports: reports.slice(0, 1) })).status).toBe(429)
+  })
+
+  it.each(['/v1/reports', '/v1/reports/batch'])('%s: one IP far over its cap leaves room for everybody else', async (path) => {
+    const body = (token: string) => {
+      const report = { projectId: P, description: 'The checkout button does nothing', reporterToken: token }
+      return path.endsWith('batch') ? { reports: [report] } : report
+    }
+    const flood = []
+    for (let i = 0; i < 200; i++) flood.push((await send(path, body(`mushi_flood-${i}`), '192.0.2.66')).status)
+    expect(flood.filter((s) => s !== 429)).toHaveLength(IP_MINUTE)
+    expect((await send(path, body('mushi_someone-else'), '192.0.2.77')).status).not.toBe(429)
   })
 
   const over = {

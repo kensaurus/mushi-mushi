@@ -12,9 +12,9 @@
  * and names apps in lowercase, as the team writes them.
  */
 
+import { escapeMrkdwn } from './chat-text.ts'
 import { AUTOMATED_REPORT_SOURCES } from './report-sources.ts'
 import {
-  escapeMrkdwn,
   formatMoney,
   isRefundKind,
   isSupersededRelease,

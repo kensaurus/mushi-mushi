@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import { renderNudgeSnippet, renderNudgeExplainer } from '../nudge.js';
 import type { NudgePhase } from '../nudge.js';
+import { printErrLine, printLine } from '../print.js';
 
 export function registerNudgeCommand(program: Command): void {
   program
@@ -26,7 +27,7 @@ export function registerNudgeCommand(program: Command): void {
     }) => {
       const validPhases: NudgePhase[] = ['alpha', 'beta', 'ga']
       if (!validPhases.includes(opts.phase as NudgePhase)) {
-        console.error(`Unknown phase "${opts.phase}". Use one of: ${validPhases.join(', ')}`)
+        printErrLine(`Unknown phase "${opts.phase}". Use one of: ${validPhases.join(', ')}`)
         process.exit(1)
       }
       const phase = opts.phase as NudgePhase
@@ -36,7 +37,7 @@ export function registerNudgeCommand(program: Command): void {
       const parseNumericFlag = (flag: string, raw: string, min: number, integer = false): number => {
         const n = Number(raw)
         if (!Number.isFinite(n) || n < min || (integer && !Number.isInteger(n))) {
-          console.error(
+          printErrLine(
             `error: --${flag} must be a finite ${integer ? 'integer' : 'number'} >= ${min} (got "${raw}")`,
           )
           process.exit(1)
@@ -48,8 +49,8 @@ export function registerNudgeCommand(program: Command): void {
       if (opts.dwell !== undefined) overrides.pageDwellMinutes = parseNumericFlag('dwell', opts.dwell, 0)
       if (opts.welcome !== undefined) overrides.firstSessionSeconds = parseNumericFlag('welcome', opts.welcome, 0)
       if (opts.explain) {
-        console.log(renderNudgeExplainer(phase))
+        printLine(renderNudgeExplainer(phase))
       }
-      console.log(renderNudgeSnippet({ phase, overrides }))
+      printLine(renderNudgeSnippet({ phase, overrides }))
     })
 }

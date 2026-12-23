@@ -25,6 +25,11 @@ export const AI_RULE_ID_LIST = [
   'instructions_oversized',
   'agent_autorun_planted',
   'agent_autorun',
+  'agent_saved_secret',
+  'skill_packed_code',
+  'skill_autorun',
+  'workflow_agent_open',
+  'workflow_agent_unchecked',
   'mcp_literal_secret',
   'mcp_unpinned',
   'mcp_cleartext',
@@ -43,6 +48,9 @@ export const AI_RULE_ID_LIST = [
 ] as const
 
 export type AiRuleIdLight = (typeof AI_RULE_ID_LIST)[number]
+
+/** Findings no agent may fix: opening the repo, or loading its skills, is what runs the hidden script. */
+export const NO_AGENT_RULES = ['agent_autorun_planted', 'skill_packed_code'] as const satisfies readonly AiRuleIdLight[]
 
 /** Where an instruction a model followed was: typed by the person using the app, or hidden in text the model reads. */
 export const INJECTION_KINDS = ['typed', 'hidden'] as const

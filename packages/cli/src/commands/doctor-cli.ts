@@ -3,6 +3,7 @@ import { loadConfig } from '../config.js';
 import { runDoctor, formatDoctorResult, checkOnboardingStatus, fixHintForCheck } from '../doctor.js';
 import { runConnect } from '../connect.js';
 import { resolveConsoleUrl } from '../console-url.js';
+import { printLine } from '../print.js';
 
 export function registerDoctorCommand(program: Command): void {
   program
@@ -68,11 +69,11 @@ export function registerDoctorCommand(program: Command): void {
           const status = await checkOnboardingStatus(config, consoleBase, cwd);
           const base = consoleBase.replace(/\/$/, '');
           if (status.done) {
-            console.log(`OK  Setup complete. ${status.nextAction}`);
-            console.log(`    ${base}${status.ctaPath}`);
+            printLine(`OK  Setup complete. ${status.nextAction}`);
+            printLine(`    ${base}${status.ctaPath}`);
           } else {
-            console.log(`→ Next: ${status.nextAction}`);
-            console.log(`    Open: ${base}${status.ctaPath}`);
+            printLine(`→ Next: ${status.nextAction}`);
+            printLine(`    Open: ${base}${status.ctaPath}`);
           }
           if (!status.done) process.exit(1);
           return;
@@ -102,7 +103,7 @@ export function registerDoctorCommand(program: Command): void {
             },
             config,
           );
-          for (const msg of connectResult.messages) console.log(msg);
+          for (const msg of connectResult.messages) printLine(msg);
           result = await runDoctor(config, { ...doctorOpts, mcp: opts.mcp });
         }
 
@@ -125,7 +126,7 @@ export function registerDoctorCommand(program: Command): void {
           return;
         }
 
-        console.log(formatDoctorResult(result));
+        printLine(formatDoctorResult(result));
         if (!result.ready) process.exit(1);
         if (hasWarn) process.exit(2);
       },

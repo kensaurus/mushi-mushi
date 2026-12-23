@@ -17,11 +17,12 @@
  * line (ops-rules.ts), ONE primary button (Open in Mushi Mushi), and the
  * day's release message (buildReleaseRollup).
  *
- * Dependency-free on purpose (ops-rules.ts is pure too): `api` (Sentry webhook), webhooks-github-indexer
+ * Dependency-free on purpose (chat-text.ts and ops-rules.ts are pure too): `api` (Sentry webhook), webhooks-github-indexer
  * and site-watch-poll import the Ops emitter, which imports this, and `api`
  * sits at Supabase's deploy size limit. The vitest suite imports it directly.
  */
 
+import { escapeMrkdwn } from './chat-text.ts'
 import { humanSpan, opsStatusLine, opsWhyLine } from './ops-rules.ts'
 
 export const OPS_CATEGORIES = ['payments', 'releases', 'alerts'] as const
@@ -201,11 +202,6 @@ export function isRefundKind(kind: string): boolean {
 }
 
 // ── Slack message ───────────────────────────────────────────────────────────
-
-/** Escape the three characters Slack mrkdwn treats as control characters. */
-export function escapeMrkdwn(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
 
 /** True for a scheduled summary (`sales.daily`, `ops.digest`), not one payment or one alert. */
 function isReportKind(kind: string): boolean {

@@ -50,6 +50,7 @@ import { createWebhookMiddleware, ReplayAttackError, RateLimitError } from '../_
 import { clientIpOf } from '../_shared/edge-proxy.ts'
 import { dispatchFixForReport, type DispatchResult } from '../_shared/dispatch.ts'
 import { textOnly } from '../_shared/outbound-text.ts'
+import { readAllPages } from '../_shared/paged-read.ts'
 
 const log = rootLog.child('webhooks-linear-agent')
 
@@ -89,6 +90,37 @@ async function verifyHmac(body: string, header: string | null, secret: string): 
   let diff = 0
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
   return diff === 0
+}
+
+type LinearProjectRow = { project_id: string; linear_webhook_secret_ref: string | null }
+
+/** Far above the number of Linear installs; reaching it is logged. */
+const MAX_LINEAR_PROJECTS = 5_000
+
+/**
+ * The projects a delivery can be for: those of the Linear organization it
+ * names, then older rows with no organization recorded. The name is not proven
+ * until the signature matches, so it only narrows the list. A delivery that
+ * names none is checked against every connected project.
+ */
+async function linearProjectCandidates(db: SupabaseClient, organizationId: string | null): Promise<LinearProjectRow[]> {
+  const read = async (organization: string | null | undefined): Promise<LinearProjectRow[]> => {
+    const { rows, truncated } = await readAllPages<LinearProjectRow>((from, to, count) => {
+      const query = db
+        .from('project_settings')
+        .select('project_id, linear_webhook_secret_ref', { count })
+        .or('linear_actor_token_ref.not.is.null,linear_access_token_ref.not.is.null')
+      const scoped = organization === undefined
+        ? query
+        : organization === null ? query.is('linear_organization_id', null) : query.eq('linear_organization_id', organization)
+      return scoped.order('project_id').range(from, to)
+    }, { what: 'project_settings', maxRows: MAX_LINEAR_PROJECTS })
+    if (truncated) log.error('More Linear-connected projects than one delivery checks', { read: rows.length })
+    return rows
+  }
+  if (!organizationId) return read(undefined)
+  const [named, unrecorded] = await Promise.all([read(organizationId), read(null)])
+  return [...named, ...unrecorded]
 }
 
 /**
@@ -401,13 +433,16 @@ export async function handler(req: Request): Promise<Response> {
 
   // ── Find project by Linear workspace ─────────────────────────────────────
 
-  const { data: projectRows } = await db
-    .from('project_settings')
-    .select('project_id, linear_webhook_secret_ref, linear_actor_token_ref, linear_access_token_ref')
-    .or('linear_actor_token_ref.not.is.null,linear_access_token_ref.not.is.null')
-    .limit(20)
+  let projectRows: LinearProjectRow[]
+  try {
+    projectRows = await linearProjectCandidates(db, typeof payload.organizationId === 'string' ? payload.organizationId : null)
+  } catch (err) {
+    log.error('Could not read the Linear-connected projects', { deliveryId, err: String(err) })
+    await auditRow.resolve('error', 503, Date.now() - t0, 'Could not read the Linear-connected projects')
+    return new Response('Unavailable', { status: 503 })
+  }
 
-  if (!projectRows?.length) {
+  if (projectRows.length === 0) {
     log.warn('No Linear-connected projects found for agent webhook', { deliveryId })
     await auditRow.resolve('accepted', 200, Date.now() - t0, 'No Linear-connected projects')
     return new Response('OK', { status: 200 })
@@ -416,7 +451,7 @@ export async function handler(req: Request): Promise<Response> {
   // Verify signature and find matching project
   let projectId: string | null = null
 
-  for (const row of projectRows as Array<{ project_id: string; linear_webhook_secret_ref: string | null }>) {
+  for (const row of projectRows) {
     if (row.linear_webhook_secret_ref) {
       const secret = await dereferenceMaybeVault(db, row.linear_webhook_secret_ref)
       if (secret) {

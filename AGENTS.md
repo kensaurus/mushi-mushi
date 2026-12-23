@@ -532,13 +532,13 @@ Pipeline tools (`mcp:write` scope): `start_skill_pipeline`, `get_pipeline_run`, 
 | Table | Purpose |
 |-------|---------|
 | `skill_sources` | Allowlisted git repos whose SKILL.md files are synced |
-| `agent_skills` | Global catalog; one row per SKILL.md; carries pgvector embedding for Stage 2 semantic recommendation |
+| `agent_skills` | Skill catalog, server-read only; an app reads its own team's sources and the curated `kensaurus/skills` pack (`skillScope`, ADR 0154); one row per SKILL.md; carries pgvector embedding for Stage 2 semantic recommendation |
 | `skill_pipeline_runs` | One run per "attach skill to report" action; stores `context_packet`, `mode`, `status` |
 | `skill_pipeline_step_runs` | One step per skill in the chain; Realtime-enabled for live console updates |
 
 ### Guardrails
 
-- **Allowlist only**: `skill-sync` only fetches from `skill_sources.repo_slug` rows (no arbitrary URL ingestion)
+- **Allowlist only**: `skill-sync` only fetches from `skill_sources.repo_slug` rows (no arbitrary URL ingestion), a private repo only when the app's own GitHub connection can read it
 - **Secret-pattern scan**: every SKILL.md body is scanned for leaked keys/tokens before upsert
 - **Description length**: enforced at ≤ 1024 chars per Agent Skills spec
 - **Packet budget**: `context_packet` is capped at 40,000 chars (configurable in `_shared/skill-packet.ts`)

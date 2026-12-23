@@ -11,6 +11,7 @@ import type { Command } from 'commander'
 import { apiCall, die, outputIsJson, requireConfig } from '../cli-shared.js'
 import { dieOrgError, oneLine, orgSegment } from '../command-helpers.js'
 import { MushiCliError } from '../errors.js'
+import { printLine } from '../print.js'
 
 interface FunnelStep { name: string; entered: number; converted: number; pct: number }
 
@@ -118,7 +119,7 @@ export function registerFunnelCommands(program: Command): void {
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      for (const line of renderOrgFunnel(result.data)) console.log(line)
+      for (const line of renderOrgFunnel(result.data)) printLine(line)
     })
 
   funnel
@@ -149,7 +150,7 @@ export function registerFunnelCommands(program: Command): void {
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      console.log(`Saved: ${result.data.steps.join(' → ')} (window ${result.data.window}, last ${result.data.lookbackDays} days)`)
+      printLine(`Saved: ${result.data.steps.join(' → ')} (window ${result.data.window}, last ${result.data.lookbackDays} days)`)
     })
 
   funnel
@@ -170,7 +171,7 @@ export function registerFunnelCommands(program: Command): void {
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      for (const line of renderGrowthFunnel(result.data)) console.log(line)
+      for (const line of renderGrowthFunnel(result.data)) printLine(line)
     })
 
   funnel
@@ -190,6 +191,6 @@ export function registerFunnelCommands(program: Command): void {
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      for (const line of renderDailyScorecard(result.data)) console.log(line)
+      for (const line of renderDailyScorecard(result.data)) printLine(line)
     })
 }

@@ -13097,7 +13097,7 @@ function MyReportsScreen() {
 | `listMyComments(reportId)` | Thread between reporter and admin |
 | `replyToReport(reportId, body)` | Post a follow-up from the app |
 | `getReputation()` / `getTier()` | Points balance and tier for contribution UI |
-| `getHallOfFame(limit?)` | Leaderboard entries for community context |
+| `getHallOfFame(limit?)` | Contributors of this app who said yes to rewards, with tier and points |
 
 **yen-yen reference:** `apps/mobile/app/feedback.tsx` renders contribution +
 My reports sections below the native Supabase feedback inbox.
@@ -14308,7 +14308,7 @@ const comments = await mushi.listMyComments(reportId)
 const comment = await mushi.replyToReport(reportId, 'Still happening on iOS 18')
 // → MushiReporterComment | null
 
-// The project's public contributor leaderboard
+// Contributors of this app who said yes to rewards
 const leaders = await mushi.getHallOfFame(10)
 // → MushiHallOfFameEntry[]  (display_name, tier_name, points_30d, total_points)
 ```
@@ -18694,6 +18694,15 @@ the MCP server reads `MUSHI_API_ENDPOINT`. The CLI needs https except on
   `127.0.0.1:8000`, behind `DASHBOARD_USERNAME` / `DASHBOARD_PASSWORD`.
 - The database's scheduled jobs call your own functions through the internal
   gateway with a generated secret, never Mushi Mushi Cloud.
+- The crawler and the synthetic checks call public addresses only. To check an
+  app inside your own network, set `MUSHI_ALLOW_PRIVATE_APP_HOSTS=1` in `.env`
+  and run `docker compose up -d`. Give the app's address as an `https://` host
+  name, not an IP address or a `.local` name. Everyone who can edit an app's
+  inventory or crawler settings then chooses which internal host the server
+  calls. `mushi.sh update` does not change your compose files: if
+  `docker-compose.mushi.yml` does not name the setting yet, add
+  `MUSHI_ALLOW_PRIVATE_APP_HOSTS: ${MUSHI_ALLOW_PRIVATE_APP_HOSTS:-0}` under
+  `functions`, `environment`.
 
 ### What's running
 
@@ -19207,6 +19216,7 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | `MUSHI_ALLOW_INTERNAL_PUSH` | Optional | — | — |
 | `MUSHI_ALLOW_LOCAL_SANDBOX` | Optional | — | — |
 | `MUSHI_ALLOW_PRIVATE_STORAGE_ENDPOINT` | Optional | — | — |
+| `MUSHI_ALLOW_PRIVATE_APP_HOSTS` | Optional | — | Self-host: 1 lets the crawler and the synthetic checks call an app in your own network, by its https host name. Everyone who can edit an app's inventory or crawler settings then chooses which internal host this server calls, so set it only where you trust them all. Default: off. |
 | `JIRA_DONE_TRANSITION_ID` | Optional | — | — |
 | `CURSOR_USE_V0_WEBHOOK` | Optional | — | — |
 | `MUSHI_CI_SYNC_BATCH` | Optional | — | — |
@@ -19297,6 +19307,7 @@ The `deploy/.env` file Compose reads. Generate it with `npx mushi-mushi selfhost
 | `MUSHI_INIT_ORG_NAME` | Optional | — | — |
 | `MUSHI_INIT_PROJECT_NAME` | Optional | — | — |
 | `MUSHI_INIT_REPORTER_KEY` | Optional | — | — |
+| `MUSHI_ALLOW_PRIVATE_APP_HOSTS` | Optional | — | 1 lets the crawler and the synthetic checks call an app at a private address in your network. |
 
 ## Console build (`VITE_*`)
 
@@ -19860,7 +19871,7 @@ nothing unless you add `--push`. This rule needs the CLI release after 0.52.1.
 
 ## What it does not do
 
-- It does not read workflow files, so step 3 is yours to do.
+- In workflow files it only looks for AI agents that strangers can start, so step 3 is yours to do.
 - It reads the default branch, or the folder you run the command in. It does
   not read every branch.
 - We tested it on copies of the four published settings files with a harmless
@@ -35282,7 +35293,7 @@ an AI-built app that no database check sees, with fixed rules and no AI model:
 
 | Scanner | What it looks for |
 | --- | --- |
-| Agent skills and rules | Hidden characters in `.claude/skills`, `.cursor/rules`, `AGENTS.md` or `CLAUDE.md`; a download piped into a shell; reading SSH keys, cloud or token files and sending data out; prompt-injection wording; permission prompts turned off (`Bash(*)`, `bypassPermissions`, every repo MCP server on); a script that Claude Code, Gemini CLI, Cursor or VS Code starts by itself ([more](/security/agent-config-worms)); skills an agent cannot load or that share a name |
+| Agent skills and rules | Hidden characters in `.claude/skills`, `.cursor/rules`, `AGENTS.md` or `CLAUDE.md`; a download piped into a shell; reading SSH keys, cloud or token files and sending data out; prompt-injection wording; permission prompts turned off (`Bash(*)`, `bypassPermissions`, every repo MCP server on); a script that Claude Code, Gemini CLI, Cursor or VS Code starts by itself ([more](/security/agent-config-worms)); a key saved with an approved command in `.claude/settings*.json`; a skill whose script unpacks hidden code and runs it, or that starts its own script as soon as it loads; an AI agent in `.github/workflows` that anyone who opens an issue or comments can start; skills an agent cannot load or that share a name |
 | MCP servers | A token written into `.mcp.json`, `.cursor/mcp.json` or `.vscode/mcp.json`; `npx -y pkg@latest` and other unpinned packages; a remote server over plain http; a file server that reaches the whole disk, or a shell server; auto-approved tools that write or send; servers that together read untrusted text, reach private data and can send data out |
 | Model calls in your code | A model key in a `NEXT_PUBLIC_`/`VITE_` variable, in browser code or written in source; request text in the system prompt; model output used as HTML, code or a query; a model tool that runs commands; a secret inside a prompt; a call with no output limit |
 
@@ -36082,9 +36093,11 @@ Use these from your Cursor agent to close the loop without leaving the IDE:
 
 ## Security
 
-Skill catalog content comes exclusively from **allowlisted GitHub repos** configured in the Sources tab. Arbitrary URLs are never fetched. Every SKILL.md body is scanned for leaked API keys before storage.
+An app reads skills only from its own repos in the Sources tab, from the repos of apps in the same team, and from the pack Mushi Mushi curates (`kensaurus/skills`). Arbitrary URLs are never fetched.
 
-- Allowlisted sources only — no arbitrary URL ingestion
+- Another team's skills never reach your catalog, your run packets or the skills suggested on a report
+- A private repo syncs only when this app's own GitHub connection can read it
+- The [AI and agents scan](/admin/security#ai-and-agents) reads each SKILL.md first. If it finds hidden characters or a download piped into a shell, the new version is not stored, the last good one stays, and the source says which line. The sync does not read the scripts beside a SKILL.md; the scan of the skill's own repo does
 - Secret-pattern scan before embedding or storing any SKILL.md body
 - Skill content flows *into* LLM prompts only — never executed against raw user strings (air-gap preserved)
 - Description length enforced at ≤ 1024 chars per the Agent Skills spec

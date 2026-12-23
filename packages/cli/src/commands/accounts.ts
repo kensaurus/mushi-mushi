@@ -15,6 +15,7 @@ import { apiCall, outputIsJson, requireConfig, requireUuid } from '../cli-shared
 import { dieOrgError, oneLine, orgSegment, requireYes } from '../command-helpers.js'
 import { MushiCliError } from '../errors.js'
 import { writeUserOutputFile } from '../file-io.js'
+import { printFile, printLine } from '../print.js'
 
 /** The register is names and metadata only; a few MB is already far past any real one. */
 const MAX_EXPORT_FILE_BYTES = 8 * 1024 * 1024
@@ -125,7 +126,7 @@ export function registerAccountsCommands(program: Command): void {
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      for (const line of renderRegister(result.data)) console.log(line)
+      for (const line of renderRegister(result.data)) printLine(line)
     })
 
   accounts
@@ -142,10 +143,10 @@ export function registerAccountsCommands(program: Command): void {
         // Only that path is written, only bounded text, and only the owner can
         // read a newly created file (it lists who can recover each account).
         writeUserOutputFile(opts.out, result.data, { maxBytes: MAX_EXPORT_FILE_BYTES, mode: 0o600 })
-        console.log(`Wrote ${opts.out}.`)
+        printLine(`Wrote ${opts.out}.`)
         return
       }
-      process.stdout.write(result.data.endsWith('\n') ? result.data : `${result.data}\n`)
+      printFile(result.data.endsWith('\n') ? result.data : `${result.data}\n`)
     })
 
   const withAccountFlags = (cmd: Command): Command => cmd
@@ -170,7 +171,7 @@ export function registerAccountsCommands(program: Command): void {
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      console.log(`Recorded ${opts.provider} account "${oneLine(opts.name, 60)}" (${result.data.id}).`)
+      printLine(`Recorded ${opts.provider} account "${oneLine(opts.name, 60)}" (${result.data.id}).`)
     })
 
   withAccountFlags(accounts.command('edit <accountId>').description('Change a recorded account (team owners and admins)'))
@@ -185,7 +186,7 @@ export function registerAccountsCommands(program: Command): void {
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      console.log(`Saved ${id}.`)
+      printLine(`Saved ${id}.`)
     })
 
   accounts
@@ -199,7 +200,7 @@ export function registerAccountsCommands(program: Command): void {
       const config = requireConfig()
       const result = await apiCall<{ deleted: boolean }>(`/v1/admin/orgs/${orgSegment(opts.org)}/accounts/${id}`, config, { method: 'DELETE' })
       if (!result.ok) dieOrgError(result)
-      console.log(`Removed ${id} from the register.`)
+      printLine(`Removed ${id} from the register.`)
     })
 
   accounts
@@ -213,6 +214,6 @@ export function registerAccountsCommands(program: Command): void {
       const config = requireConfig()
       const result = await apiCall<{ id: string }>(`/v1/admin/orgs/${orgSegment(opts.org)}/domains/${id}`, config, { method: 'PATCH', body: JSON.stringify({ autoRenew }) })
       if (!result.ok) dieOrgError(result)
-      console.log(`Auto-renew for ${id}: ${tri(autoRenew)}.`)
+      printLine(`Auto-renew for ${id}: ${tri(autoRenew)}.`)
     })
 }

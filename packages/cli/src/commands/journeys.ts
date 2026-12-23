@@ -14,6 +14,7 @@ import type { Command } from 'commander'
 import { apiCall, die, fmtDate, outputIsJson, requireConfig } from '../cli-shared.js'
 import { oneLine, resolveProjectId } from '../command-helpers.js'
 import { MushiCliError } from '../errors.js'
+import { printLine } from '../print.js'
 
 /** The kinds the route returns (_shared/journey-map.ts). */
 const JOURNEY_KINDS = [
@@ -148,7 +149,7 @@ Examples:
         console.log(JSON.stringify({ ...data, map: { ...data.map, findings } }, null, 2))
         return
       }
-      for (const line of renderJourneys(data, findings, opts)) console.log(line)
+      for (const line of renderJourneys(data, findings, opts)) printLine(line)
     })
 
   journeys
@@ -170,8 +171,8 @@ Examples:
         return
       }
       const s = result.data.scan
-      console.log(`Scan started for ${oneLine(s.baseUrl, 100)} [${s.id}].`)
-      console.log('It usually takes a few minutes. Then run: mushi journeys')
+      printLine(`Scan started for ${oneLine(s.baseUrl, 100)} [${s.id}].`)
+      printLine('It usually takes a few minutes. Then run: mushi journeys')
     })
 
   journeys
@@ -202,11 +203,11 @@ Examples:
       }
       const r = result.data.recording
       if (!r.until) {
-        console.log("Recording is off. Apps with trackSessions: 'on-demand' send no visits until you open a new window.")
+        printLine("Recording is off. Apps with trackSessions: 'on-demand' send no visits until you open a new window.")
         return
       }
-      console.log(`Recording ${Math.round(r.sampleRate * 100)}% of visitors until ${fmtDate(r.until)}.`)
-      console.log("Only apps whose SDK uses trackSessions: 'on-demand' wait for this window. Read the results with: mushi journeys")
+      printLine(`Recording ${Math.round(r.sampleRate * 100)}% of visitors until ${fmtDate(r.until)}.`)
+      printLine("Only apps whose SDK uses trackSessions: 'on-demand' wait for this window. Read the results with: mushi journeys")
     })
 }
 

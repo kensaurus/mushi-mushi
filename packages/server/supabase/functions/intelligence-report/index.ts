@@ -16,6 +16,7 @@ import {
 } from '../_shared/intelligence.ts';
 import { withSentry } from '../_shared/sentry.ts';
 import { requireServiceRoleAuth } from '../_shared/auth.ts';
+import { escapeMrkdwn } from '../_shared/chat-text.ts';
 import { mapWithConcurrency } from '../_shared/concurrency.ts';
 import { INTELLIGENCE_EFFORT, INTELLIGENCE_FALLBACK, INTELLIGENCE_MODEL } from '../_shared/models.ts';
 import { claudeGenerateText } from '../_shared/claude-messages.ts';
@@ -292,7 +293,7 @@ Cross-customer benchmarks available: ${benchmarks.optedIn ? 'yes' : 'no (project
           .single();
         if (settings?.slack_webhook_url) {
           await sendSlackNotification(settings.slack_webhook_url, {
-            text: `Weekly Bug Intelligence — ${project.name}\n\n${digest.slice(0, 2000)}`,
+            text: `Weekly Bug Intelligence — ${escapeMrkdwn(project.name)}\n\n${escapeMrkdwn(digest.slice(0, 2000))}`,
             // A model wrote the digest (EU AI Act Art. 50(2)).
             ai: AI_PART.digest,
           }).catch((e) =>

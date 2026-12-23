@@ -422,4 +422,13 @@ describe('the scan', () => {
     const cli = readFileSync(resolve(__dirname, '../../../cli/src/ai-scan/core.ts'), 'utf8')
     expect(cli).toBe(server)
   })
+
+  it('paths.ts holds exactly the paths section of core.ts, and the merge rules load only that', async () => {
+    const { readFileSync } = await import('node:fs')
+    const at = (p: string) => readFileSync(resolve(__dirname, '../../supabase/functions/_shared', p), 'utf8')
+    const section = (text: string) => text.slice(text.indexOf('export type AiPathKind')).split('// ── shared text helpers')[0]!.trim()
+    expect(section(at('ai-scan/paths.ts'))).toBe(section(at('ai-scan/core.ts')))
+    expect(section(at('ai-scan/paths.ts'))).toContain('export function aiPathKind')
+    expect(at('quality-gate.ts')).not.toContain('ai-scan/core.ts')
+  })
 })

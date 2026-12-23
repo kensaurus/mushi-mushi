@@ -86,9 +86,9 @@ export interface AiScanResponse {
   settings?: { rulesOff: Array<{ ruleId: string; reason: string | null }>; accepted: AcceptedEntry[]; pinnedTools: number; updatedAt: string | null }
 }
 
-/** A finding no agent may fix: opening the repo is what starts the script, so its steps are for a person. */
+/** A finding no agent may fix: opening the repo, or loading its skills, is what runs the script, so its steps are for a person (the server's NO_AGENT_RULES). */
 export function fixedByHand(f: { ruleId: string | null }): boolean {
-  return f.ruleId === 'agent_autorun_planted'
+  return f.ruleId === 'agent_autorun_planted' || f.ruleId === 'skill_packed_code'
 }
 
 export const AI_SEVERITY_LABEL: Record<AiSeverity, { label: string; tone: BadgeTone }> = {

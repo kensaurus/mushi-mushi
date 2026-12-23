@@ -41,7 +41,9 @@ import { log as rootLog } from '../_shared/logger.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { createEmbedding } from '../_shared/embeddings.ts'
+import { installationIdForRepo, resolveProjectGithubToken } from '../_shared/github.ts'
 import { scanForSecrets } from '../_shared/secret-scan.ts'
+import { skillHoldReason, skillRepoToken } from '../_shared/skill-intake.ts'
 import { capSkillDescription, parseChainSlugs, parseFrontmatter } from '../_shared/skill-frontmatter.ts'
 import {
   canSkipUnchangedCommit,
@@ -109,8 +111,7 @@ export function decodeBase64Utf8(content: string): string {
   return new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0)))
 }
 
-function githubHeaders(): Record<string, string> {
-  const token = Deno.env.get('GITHUB_TOKEN')
+function githubHeaders(token: string | null): Record<string, string> {
   const h: Record<string, string> = {
     Accept: 'application/vnd.github+json',
     'X-GitHub-Api-Version': '2022-11-28',
@@ -135,9 +136,9 @@ function rateLimitHint(res: Response): string {
 }
 
 /** The commit a branch or tag points at, so the tree and the record agree. */
-async function fetchCommitSha(repoSlug: string, ref: string): Promise<string> {
+async function fetchCommitSha(repoSlug: string, ref: string, token: string | null): Promise<string> {
   const url = `https://api.github.com/repos/${repoSlug}/commits/${encodeURIComponent(ref)}`
-  const res = await fetch(url, { headers: githubHeaders() })
+  const res = await fetch(url, { headers: githubHeaders(token) })
   if (!res.ok) {
     const msg = await res.text().catch(() => String(res.status))
     throw new Error(`GitHub commit lookup failed for ${repoSlug}@${ref}: ${res.status}${rateLimitHint(res)} — ${msg.slice(0, 200)}`)
@@ -147,9 +148,9 @@ async function fetchCommitSha(repoSlug: string, ref: string): Promise<string> {
   return sha
 }
 
-async function fetchRepoTree(repoSlug: string, ref: string): Promise<GitHubTreeItem[]> {
+async function fetchRepoTree(repoSlug: string, ref: string, token: string | null): Promise<GitHubTreeItem[]> {
   const url = `https://api.github.com/repos/${repoSlug}/git/trees/${ref}?recursive=1`
-  const res = await fetch(url, { headers: githubHeaders() })
+  const res = await fetch(url, { headers: githubHeaders(token) })
   if (!res.ok) {
     const msg = await res.text().catch(() => String(res.status))
     throw new Error(`GitHub tree fetch failed for ${repoSlug}@${ref}: ${res.status}${rateLimitHint(res)} — ${msg.slice(0, 200)}`)
@@ -161,9 +162,9 @@ async function fetchRepoTree(repoSlug: string, ref: string): Promise<GitHubTreeI
   return data.tree ?? []
 }
 
-async function fetchBlobContent(repoSlug: string, sha: string): Promise<string> {
+async function fetchBlobContent(repoSlug: string, sha: string, token: string | null): Promise<string> {
   const url = `https://api.github.com/repos/${repoSlug}/git/blobs/${sha}`
-  const res = await fetch(url, { headers: githubHeaders() })
+  const res = await fetch(url, { headers: githubHeaders(token) })
   if (!res.ok) {
     const msg = await res.text().catch(() => String(res.status))
     throw new Error(`GitHub blob fetch failed ${repoSlug}@${sha.slice(0, 8)}: ${res.status}${rateLimitHint(res)} — ${msg.slice(0, 120)}`)
@@ -175,10 +176,10 @@ async function fetchBlobContent(repoSlug: string, sha: string): Promise<string> 
   return decodeBase64Utf8(data.content)
 }
 
-async function fetchFileContent(repoSlug: string, ref: string, path: string, blobSha?: string): Promise<string> {
-  if (blobSha) return fetchBlobContent(repoSlug, blobSha)
+async function fetchFileContent(repoSlug: string, ref: string, path: string, blobSha: string | undefined, token: string | null): Promise<string> {
+  if (blobSha) return fetchBlobContent(repoSlug, blobSha, token)
   const url = `https://api.github.com/repos/${repoSlug}/contents/${path}?ref=${ref}`
-  const res = await fetch(url, { headers: githubHeaders() })
+  const res = await fetch(url, { headers: githubHeaders(token) })
   if (!res.ok) {
     const msg = await res.text().catch(() => String(res.status))
     throw new Error(`GitHub file fetch failed ${repoSlug}/${path}@${ref}: ${res.status}${rateLimitHint(res)} — ${msg.slice(0, 120)}`)
@@ -200,7 +201,8 @@ async function parseSkillFile(
   repoSlug: string,
   ref: string,
   path: string,
-  blobSha?: string,
+  blobSha: string | undefined,
+  token: string | null,
   knownSlugs?: ReadonlySet<string>,
   categories: ReadonlyMap<string, string> | null = null,
 ): Promise<ParsedSkill | null> {
@@ -210,7 +212,7 @@ async function parseSkillFile(
   const slug = pathParts[pathParts.length - 2]
   if (!slug || slug.length > 64) return null
 
-  const rawContent = await fetchFileContent(repoSlug, ref, path, blobSha)
+  const rawContent = await fetchFileContent(repoSlug, ref, path, blobSha, token)
 
   // Security: skip files containing secret patterns. One shared scan
   // (_shared/secret-scan.ts) for every text Mushi stores or feeds to an LLM.
@@ -219,6 +221,10 @@ async function parseSkillFile(
     log.warn('SKILL.md contains potential secret — skipping', { path, kind: secretKind })
     return null
   }
+
+  // The AI scan reads what an agent would read. Throwing counts the file as failed, and the source says why.
+  const held = skillHoldReason(slug, rawContent)
+  if (held) throw new Error(held)
 
   const parsed = parseFrontmatter(rawContent)
   if (!parsed) {
@@ -267,18 +273,20 @@ const SYNC_CONCURRENCY = 6
  * The pack version (root package.json) and slug → category from the pack's
  * own index. Neither is required: a repo without them still syncs, with
  * categories from the slug prefix. A read that fails adds to `reasons`.
+ * @internal Exported for tests only.
  */
-async function readPackDetails(
+export async function readPackDetails(
   repoSlug: string,
   tree: GitHubTreeItem[],
   reasons: string[],
+  token: string | null,
 ): Promise<{ version: string | null; categories: Map<string, string> | null }> {
   const byPath = new Map(tree.filter((i) => i.type === 'blob').map((i) => [i.path, i]))
   let version: string | null = null
   const pkg = byPath.get('package.json')
   if (pkg) {
     try {
-      version = parsePackVersion(await fetchBlobContent(repoSlug, pkg.sha))
+      version = parsePackVersion(await fetchBlobContent(repoSlug, pkg.sha, token))
     } catch (err) {
       reasons.push(`package.json: ${String(err)}`)
     }
@@ -286,7 +294,7 @@ async function readPackDetails(
   let categories: Map<string, string> | null = null
   for (const path of packIndexCandidates([...byPath.keys()])) {
     try {
-      const families = parseSkillIndex(await fetchBlobContent(repoSlug, byPath.get(path)!.sha))
+      const families = parseSkillIndex(await fetchBlobContent(repoSlug, byPath.get(path)!.sha, token))
       if (families.length > 0) {
         categories = categoryMap(families)
         break
@@ -310,13 +318,25 @@ async function syncSource(
   // Resolve the ref first: the tree, the version and the record all describe
   // that one commit, even if the branch moves while the sync runs.
   let commitSha: string
+  let token: string | null
   let tree: GitHubTreeItem[]
   try {
-    commitSha = await fetchCommitSha(source.repo_slug, source.ref)
+    token = await skillRepoToken({
+      platformToken: Deno.env.get('GITHUB_TOKEN') ?? null,
+      read: async (t) => {
+        const res = await fetch(`https://api.github.com/repos/${source.repo_slug}`, { headers: githubHeaders(t) })
+        return { status: res.status, private: ((await res.json().catch(() => ({}))) as { private?: boolean }).private }
+      },
+      appToken: async () =>
+        resolveProjectGithubToken(db, source.project_id, await installationIdForRepo(db, source.project_id, source.repo_slug), {
+          allowEnvFallback: false,
+        }),
+    })
+    commitSha = await fetchCommitSha(source.repo_slug, source.ref, token)
     if (canSkipUnchangedCommit(source, commitSha, force)) {
       return await recordUnchangedCommit(db, source, slog)
     }
-    tree = await fetchRepoTree(source.repo_slug, commitSha)
+    tree = await fetchRepoTree(source.repo_slug, commitSha, token)
   } catch (err) {
     slog.error('Failed to fetch repo tree', { err: String(err) })
     throw err
@@ -344,7 +364,7 @@ async function syncSource(
   slog.info('Found SKILL.md files', { count: skillItems.length, hasGithubToken: Boolean(Deno.env.get('GITHUB_TOKEN')) })
 
   const packReasons: string[] = []
-  const pack = await readPackDetails(source.repo_slug, tree, packReasons)
+  const pack = await readPackDetails(source.repo_slug, tree, packReasons, token)
   slog.info('Pack details', { version: pack.version, indexed: pack.categories?.size ?? 0 })
 
   // Fetch existing content hashes for change detection
@@ -383,7 +403,7 @@ async function syncSource(
     const path = item.path
     let skill: ParsedSkill | null
     try {
-      skill = await parseSkillFile(source.repo_slug, commitSha, path, item.sha, knownSlugs, pack.categories)
+      skill = await parseSkillFile(source.repo_slug, commitSha, path, item.sha, token, knownSlugs, pack.categories)
     } catch (err) {
       slog.warn('Failed to fetch SKILL.md', { path, err: String(err) })
       noteFailure(path, err)

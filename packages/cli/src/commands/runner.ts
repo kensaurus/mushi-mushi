@@ -36,7 +36,7 @@ import { spawnSync } from 'node:child_process'
 import { accessSync, chmodSync, closeSync, constants as fsConstants, existsSync, fchownSync, fstatSync, ftruncateSync, mkdirSync, openSync, readFileSync, realpathSync, writeFileSync, writeSync } from 'node:fs'
 import { arch as nodeArch, userInfo } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import * as p from '@clack/prompts'
+import * as p from '../prompts.js'
 import { apiCall, die, outputIsJson, requireConfig, requireUuid } from '../cli-shared.js'
 import { loadConfig, type CliConfig } from '../config.js'
 import { CLOUD_API_ENDPOINT } from '../endpoint.js'
@@ -76,6 +76,7 @@ import {
   type RolloutPreview,
 } from '../runner/cost-fix-rollout.js'
 import { assertNotCliKey, defaultRunnerKeyLabel, resolveRunnerKey, RUNNER_KEY_CREDENTIAL, RUNNER_KEY_PATH } from '../runner/key.js'
+import { printErrText, printLine } from '../print.js'
 
 const HEARTBEAT_INTERVAL_MS = 120_000
 
@@ -204,23 +205,23 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 function printPlan(plan: AddPlan, dryRun: boolean): void {
-  for (const w of plan.warnings) console.log(`WARN  ${w}`)
-  if (plan.warnings.length) console.log('')
+  for (const w of plan.warnings) printLine(`WARN  ${w}`)
+  if (plan.warnings.length) printLine('')
   plan.steps.forEach((step, i) => {
-    console.log(`[${i + 1}/${plan.steps.length}] ${step.title}`)
-    console.log(`  $ ${step.sudo ? 'sudo ' : ''}sh -c ${JSON.stringify(step.run)}`)
-    if (step.stdinSecret) console.log(`    (stdin: the ${step.stdinSecret === 'runner-key' ? 'runner key (runner:write)' : 'registration token'}, not shown)`)
+    printLine(`[${i + 1}/${plan.steps.length}] ${step.title}`)
+    printLine(`  $ ${step.sudo ? 'sudo ' : ''}sh -c ${JSON.stringify(step.run)}`)
+    if (step.stdinSecret) printLine(`    (stdin: the ${step.stdinSecret === 'runner-key' ? 'runner key (runner:write)' : 'registration token'}, not shown)`)
     if (step.file && dryRun) {
-      console.log(`    ${step.file.path}:`)
-      for (const line of step.file.content.replace(/\n$/, '').split('\n')) console.log(`      ${line}`)
+      printLine(`    ${step.file.path}:`)
+      for (const line of step.file.content.replace(/\n$/, '').split('\n')) printLine(`      ${line}`)
     }
   })
 }
 
 function printNotes(notes: string[]): void {
   if (!notes.length) return
-  console.log('')
-  for (const n of notes) console.log(n)
+  printLine('')
+  for (const n of notes) printLine(n)
 }
 
 /** argv for the heartbeat timer: this CLI if installed for good, else a pinned npx. */
@@ -281,7 +282,7 @@ export function registerRunnerCommands(program: Command): void {
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      for (const line of renderOverview(result.data)) console.log(line)
+      for (const line of renderOverview(result.data)) printLine(line)
     })
 
   runner
@@ -313,7 +314,7 @@ prices (dated), your plan's included minutes, and your electricity figures
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      for (const line of renderCompare(result.data)) console.log(line)
+      for (const line of renderCompare(result.data)) printLine(line)
     })
 
   runner
@@ -371,13 +372,13 @@ owner must own one of the project's repositories.`)
         console.log(JSON.stringify({ ...summary, incomplete: usage.incomplete, ...(pushed ? { pushed } : {}) }, null, 2))
         return
       }
-      for (const line of renderBill(summary)) console.log(line)
-      if (usage.incomplete) console.log('  ! GitHub returned more than one page of usage; part of the month may be missing.')
+      for (const line of renderBill(summary)) printLine(line)
+      if (usage.incomplete) printLine('  ! GitHub returned more than one page of usage; part of the month may be missing.')
       if (pushed) {
         const p = pushed as { rows: number; month: string }
-        console.log(`\nUploaded ${p.rows} day × repo × SKU rows for ${p.month}. The console's CI page shows them now.`)
+        printLine(`\nUploaded ${p.rows} day × repo × SKU rows for ${p.month}. The console's CI page shows them now.`)
       } else if (!opts.json) {
-        console.log('\nRun again with --push to show this bill in the Mushi console.')
+        printLine('\nRun again with --push to show this bill in the Mushi console.')
       }
     })
 
@@ -421,7 +422,7 @@ owner must own one of the project's repositories.`)
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      for (const line of renderPlacement(result.data)) console.log(line)
+      for (const line of renderPlacement(result.data)) printLine(line)
     })
 
   const placementAction = (verb: 'preview' | 'request') =>
@@ -436,12 +437,12 @@ owner must own one of the project's repositories.`)
         return
       }
       if (verb === 'preview') {
-        for (const line of renderPreview(result.data as PlacementPreviewView)) console.log(line)
+        for (const line of renderPreview(result.data as PlacementPreviewView)) printLine(line)
         return
       }
       const r = result.data as { id: string; status: string; preview: PlacementPreviewView; next?: string }
-      for (const line of renderPreview(r.preview)) console.log(line)
-      console.log(`\nRequested ${r.id} (${r.status}). ${r.next ?? 'An owner or admin approves and runs it in the console.'}`)
+      for (const line of renderPreview(r.preview)) printLine(line)
+      printLine(`\nRequested ${r.id} (${r.status}). ${r.next ?? 'An owner or admin approves and runs it in the console.'}`)
     }
 
   const changeOptions = (cmd: Command): Command =>
@@ -482,7 +483,7 @@ owner must own one of the project's repositories.`)
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      console.log(`Requested revert ${result.data.id} of ${result.data.revertOf} (${result.data.status}). An owner or admin approves and runs it in the console.`)
+      printLine(`Requested revert ${result.data.id} of ${result.data.revertOf} (${result.data.status}). An owner or admin approves and runs it in the console.`)
     })
 
   runner
@@ -533,7 +534,7 @@ Every app at once (one PR per repo, so each repo runs CI once for all its fixes)
         console.log(JSON.stringify(job, null, 2))
         return
       }
-      for (const line of renderCostFix(job)) console.log(line)
+      for (const line of renderCostFix(job)) printLine(line)
     })
 
   runner
@@ -552,7 +553,7 @@ Every app at once (one PR per repo, so each repo runs CI once for all its fixes)
           console.log(JSON.stringify(result.data.bundle, null, 2))
           return
         }
-        for (const line of renderBundle(result.data.bundle)) console.log(line)
+        for (const line of renderBundle(result.data.bundle)) printLine(line)
         return
       }
       if (jobId) {
@@ -562,7 +563,7 @@ Every app at once (one PR per repo, so each repo runs CI once for all its fixes)
           console.log(JSON.stringify(result.data.job, null, 2))
           return
         }
-        for (const line of renderCostFix(result.data.job)) console.log(line)
+        for (const line of renderCostFix(result.data.job)) printLine(line)
         return
       }
       const raw = opts.projectId ?? opts.project ?? config.projectId
@@ -574,12 +575,12 @@ Every app at once (one PR per repo, so each repo runs CI once for all its fixes)
         return
       }
       if (result.data.jobs.length === 0) {
-        console.log('No CI cost fixes yet. Open one with: mushi runner fix --repo <owner/repo> --workflow <path> --kind <kind>')
+        printLine('No CI cost fixes yet. Open one with: mushi runner fix --repo <owner/repo> --workflow <path> --kind <kind>')
         return
       }
       for (const job of result.data.jobs) {
-        for (const line of renderCostFix(job)) console.log(line)
-        console.log(`  job ${job.id}\n`)
+        for (const line of renderCostFix(job)) printLine(line)
+        printLine(`  job ${job.id}\n`)
       }
     })
 
@@ -624,13 +625,13 @@ Create one with \`mushi runner key\`.`)
         const result = await apiCall<unknown>('/v1/ingest/runner', config, { method: 'POST', body: JSON.stringify(body) })
         if (opts.once) {
           if (!result.ok) die(result)
-          console.log(`Sent a heartbeat for ${body.host.hostname} with ${body.runners.length} runner(s).`)
+          printLine(`Sent a heartbeat for ${body.host.hostname} with ${body.runners.length} runner(s).`)
           return
         }
         if (result.ok) {
-          console.log(`${new Date().toISOString()} heartbeat sent (${body.runners.length} runner(s)).`)
+          printLine(`${new Date().toISOString()} heartbeat sent (${body.runners.length} runner(s)).`)
         } else {
-          process.stderr.write(`${new Date().toISOString()} heartbeat failed: ${result.error.code} — ${result.error.message}\n`)
+          printErrText(`${new Date().toISOString()} heartbeat failed: ${result.error.code} — ${result.error.message}\n`)
         }
         await sleep(HEARTBEAT_INTERVAL_MS, signal)
         if (signal.aborted) return
@@ -673,13 +674,13 @@ GitHub docs: https://docs.github.com/en/actions/how-tos/manage-runners/self-host
       const envBefore = readIfPresent(envPath)
       const merged = mergeRunnerEnv(envBefore, files, opts.force)
       if (merged.conflicts.length) {
-        for (const c of merged.conflicts) process.stderr.write(`${c.key} already runs ${c.current}\n`)
+        for (const c of merged.conflicts) printErrText(`${c.key} already runs ${c.current}\n`)
         throw new MushiCliError('E_INVALID_INPUT', "The runner's .env already sets a job hook.", 'chain it from the Mushi hook yourself, or pass --force to replace it')
       }
       if (opts.dryRun) {
-        console.log(`Would write ${files.started} and ${files.completed} (mode 0755), and ${join(hooksDir, 'key')} (mode 0600, a runner:write key, not shown).`)
+        printLine(`Would write ${files.started} and ${files.completed} (mode 0755), and ${join(hooksDir, 'key')} (mode 0600, a runner:write key, not shown).`)
         const added = (merged.text ?? '').split('\n').filter((l) => l && !envBefore.split(/\r?\n/).includes(l))
-        console.log(added.length ? `Would add to ${envPath}:\n${added.map((l) => `  ${l}`).join('\n')}` : `${envPath} already has the hooks.`)
+        printLine(added.length ? `Would add to ${envPath}:\n${added.map((l) => `  ${l}`).join('\n')}` : `${envPath} already has the hooks.`)
         return
       }
       const { key: runnerKey, source } = await resolveRunnerKey(config, {
@@ -692,7 +693,7 @@ GitHub docs: https://docs.github.com/en/actions/how-tos/manage-runners/self-host
       }
       const keyPath = join(hooksDir, 'key')
       writeFileSync(keyPath, `${runnerKey}\n`, { mode: 0o600 })
-      console.log(source === 'env' ? 'Using the runner key from MUSHI_RUNNER_KEY.' : 'Created a runner key (runner:write: it can only report runner health).')
+      printLine(source === 'env' ? 'Using the runner key from MUSHI_RUNNER_KEY.' : 'Created a runner key (runner:write: it can only report runner health).')
       if (merged.text) {
         // Read and rewrite .env through one descriptor (no symlinks), merging
         // against what is there now, not what was read before the key was minted.
@@ -718,11 +719,11 @@ GitHub docs: https://docs.github.com/en/actions/how-tos/manage-runners/self-host
           withFd(path, (fd) => fchownSync(fd, owner.uid, owner.gid))
         }
       } else if (me !== undefined && owner.uid !== me) {
-        console.log(`The runner folder belongs to uid ${owner.uid}. Give it the hook files: sudo chown -R ${owner.uid}:${owner.gid} ${hooksDir}`)
+        printLine(`The runner folder belongs to uid ${owner.uid}. Give it the hook files: sudo chown -R ${owner.uid}:${owner.gid} ${hooksDir}`)
       }
-      console.log(`Installed the job hooks in ${hooksDir}.`)
-      console.log('Restart the runner service so it reads its .env again, for example:')
-      console.log(`  cd ${dir} && sudo ./svc.sh stop && sudo ./svc.sh start`)
+      printLine(`Installed the job hooks in ${hooksDir}.`)
+      printLine('Restart the runner service so it reads its .env again, for example:')
+      printLine(`  cd ${dir} && sudo ./svc.sh stop && sudo ./svc.sh start`)
     })
 
   runner
@@ -762,11 +763,11 @@ ${RUNNER_KEY_PATH} is root-only; the heartbeat timer gets it from systemd.`)
           stdinSecret: 'runner-key',
           run: `install -d -m 0700 '${dir.replace(/'/g, `'"'"'`)}' && umask 077 && IFS= read -r k && printf '%s\\n' "$k" > '${out.replace(/'/g, `'"'"'`)}'`,
         }
-        console.log(`$ sudo sh -c ${JSON.stringify(step.run)}   (stdin: the runner key, not shown)`)
+        printLine(`$ sudo sh -c ${JSON.stringify(step.run)}   (stdin: the runner key, not shown)`)
         const code = deps.runStep(step, `${key}\n`)
         if (code !== 0) throw new MushiCliError('E_INVALID_INPUT', `Could not save the runner key to ${out} (exit ${code}).`, 'the new key was not shown; revoke it in the console and run this again')
       }
-      console.log(`Saved a runner key to ${out}. It can only report runner health.`)
+      printLine(`Saved a runner key to ${out}. It can only report runner health.`)
     })
 
   runner
@@ -853,21 +854,21 @@ Docs: https://kensaur.us/mushi-mushi/docs/operating/ci-runners`)
         return
       }
       if (plan.refused) {
-        for (const w of plan.warnings) console.log(`WARN  ${w}`)
+        for (const w of plan.warnings) printLine(`WARN  ${w}`)
         printNotes(plan.notes)
         throw new MushiCliError('E_INVALID_INPUT', plan.refused, 'nothing was changed')
       }
       printPlan(plan, opts.dryRun === true)
       if (opts.dryRun || plan.steps.length === 0) {
         printNotes(plan.notes)
-        if (opts.dryRun) console.log('\nDry run: nothing was changed.')
+        if (opts.dryRun) printLine('\nDry run: nothing was changed.')
         return
       }
       if (!opts.yes) {
         if (!process.stdin.isTTY) throw new MushiCliError('E_INVALID_INPUT', 'Not a terminal, so nothing was run.', 're-run with --yes, or with --dry-run to review the plan')
         const go = await p.confirm({ message: `Run these ${plan.steps.length} steps? sudo will ask for your password.` })
         if (go !== true) {
-          console.log('Nothing was changed.')
+          printLine('Nothing was changed.')
           return
         }
       }
@@ -879,10 +880,10 @@ Docs: https://kensaur.us/mushi-mushi/docs/operating/ci-runners`)
           label: defaultRunnerKeyLabel(host.hostname),
         })
         runnerKey = resolved.key
-        console.log(resolved.source === 'env' ? 'Using the runner key from MUSHI_RUNNER_KEY.' : 'Created a runner key (runner:write: it can only report runner health).')
+        printLine(resolved.source === 'env' ? 'Using the runner key from MUSHI_RUNNER_KEY.' : 'Created a runner key (runner:write: it can only report runner health).')
       }
       for (const [i, step] of plan.steps.entries()) {
-        console.log(`\n[${i + 1}/${plan.steps.length}] ${step.title}`)
+        printLine(`\n[${i + 1}/${plan.steps.length}] ${step.title}`)
         let stdin: string | undefined
         if (step.file) stdin = step.file.content
         if (step.stdinSecret === 'runner-key') stdin = `${runnerKey}\n`
@@ -896,7 +897,7 @@ Docs: https://kensaur.us/mushi-mushi/docs/operating/ci-runners`)
           throw new MushiCliError('E_INVALID_INPUT', `Step ${i + 1} (${step.id}) failed with exit code ${code}. Later steps did not run.`, 'fix the cause and run the same command again: the steps are safe to repeat')
         }
       }
-      console.log('\nDone.')
+      printLine('\nDone.')
       printNotes(plan.notes)
     })
 
@@ -949,8 +950,8 @@ Docs: https://kensaur.us/mushi-mushi/docs/operating/ci-runners`)
       if (outputIsJson(opts.json)) {
         console.log(JSON.stringify({ repos: audits }, null, 2))
       } else {
-        if (audits.length === 0) console.log(`No self-hosted runners on ${repos.length} repo(s).`)
-        for (const a of audits) for (const line of auditLines(a)) console.log(line)
+        if (audits.length === 0) printLine(`No self-hosted runners on ${repos.length} repo(s).`)
+        for (const a of audits) for (const line of auditLines(a)) printLine(line)
       }
       if (audits.some((a) => a.findings.some((f) => f.severity === 'critical'))) process.exitCode = 1
     })
@@ -987,7 +988,7 @@ async function fixAll(config: ReturnType<typeof requireConfig>, opts: FixOpts): 
       console.log(JSON.stringify(shown, null, 2))
       return
     }
-    for (const line of renderRolloutPreview(shown)) console.log(line)
+    for (const line of renderRolloutPreview(shown)) printLine(line)
     return
   }
   const pick = pickRolloutRequest(preview.data, { repos, includeBlocked: opts.includeBlocked })
@@ -996,8 +997,8 @@ async function fixAll(config: ReturnType<typeof requireConfig>, opts: FixOpts): 
       console.log(JSON.stringify({ results: [], queued: 0, leftOut: pick.leftOut }, null, 2))
       return
     }
-    console.log('Nothing to open: no repo has a fix ready.')
-    for (const l of pick.leftOut) console.log(`  ${l}`)
+    printLine('Nothing to open: no repo has a fix ready.')
+    for (const l of pick.leftOut) printLine(`  ${l}`)
     return
   }
   const result = await apiCall<{ results: BundleResult[]; queued: number }>('/v1/admin/ci/cost-fix-rollout', config, {
@@ -1012,17 +1013,17 @@ async function fixAll(config: ReturnType<typeof requireConfig>, opts: FixOpts): 
     return
   }
   if (bundles) {
-    for (const b of bundles) for (const line of renderBundle(b)) console.log(line)
+    for (const b of bundles) for (const line of renderBundle(b)) printLine(line)
     for (const r of result.data.results) {
       // A queued repo's skipped items (already open, in flight, no longer advised) still print.
-      if (!r.bundleId) for (const line of renderBundleResults([r])) console.log(line)
-      else for (const s of r.skipped) console.log(`  ${s.workflowPath} ${s.kind}: ${s.message}${s.prUrl ? ` ${s.prUrl}` : ''}`)
+      if (!r.bundleId) for (const line of renderBundleResults([r])) printLine(line)
+      else for (const s of r.skipped) printLine(`  ${s.workflowPath} ${s.kind}: ${s.message}${s.prUrl ? ` ${s.prUrl}` : ''}`)
     }
   } else {
-    for (const line of renderBundleResults(result.data.results)) console.log(line)
+    for (const line of renderBundleResults(result.data.results)) printLine(line)
   }
   if (pick.leftOut.length > 0) {
-    console.log('Not sent this time:')
-    for (const l of pick.leftOut) console.log(`  ${l}`)
+    printLine('Not sent this time:')
+    for (const l of pick.leftOut) printLine(`  ${l}`)
   }
 }

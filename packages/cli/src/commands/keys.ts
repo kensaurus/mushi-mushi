@@ -9,6 +9,7 @@ import {
   mintProjectKey,
   revokeProjectKey,
 } from '../device-auth.js';
+import { printErrLine, printLine } from '../print.js';
 
 export function registerKeysCommands(program: Command): void {
   // ─── BYOK key management CLI ──────────────────────────────────────────────────
@@ -22,7 +23,7 @@ export function registerKeysCommands(program: Command): void {
     .action(async (opts: { json?: boolean }) => {
       const config = loadConfig();
       if (!config.apiKey || !config.projectId) {
-        console.error('Run `mushi login` first');
+        printErrLine('Run `mushi login` first');
         process.exit(1);
       }
 
@@ -56,7 +57,7 @@ export function registerKeysCommands(program: Command): void {
         }>;
       }>(`/v1/admin/byok/keys?project_id=${encodeURIComponent(config.projectId)}`, config);
       if (!res.ok) {
-        console.error(`Error: ${res.error.message}`);
+        printErrLine(`Error: ${res.error.message}`);
         process.exit(1);
       }
       printResult(res.data, {
@@ -64,7 +65,7 @@ export function registerKeysCommands(program: Command): void {
         render(d) {
           const legacyKeys = d.legacyKeys ?? [];
           if (d.keys.length === 0 && legacyKeys.length === 0) {
-            console.log('No keys configured.');
+            printLine('No keys configured.');
             return;
           }
           for (const k of d.keys) {
@@ -82,7 +83,7 @@ export function registerKeysCommands(program: Command): void {
             const baseUrl = k.base_url ? ` base=${k.base_url}` : '';
             const hint = k.key_hint ? ` hint=${k.key_hint}` : '';
             const scope = ` scope=${k.scope ?? 'project'}`;
-            console.log(
+            printLine(
               `${k.provider_slug.padEnd(14)} [${k.status}]${validation} p=${k.priority}${scope} ${k.label ?? '(no label)'}${hint}${baseUrl}${cooldown}${lastTested}${lastUsed} created=${new Date(k.created_at).toISOString()} — ${k.id}`,
             );
           }
@@ -96,7 +97,7 @@ export function registerKeysCommands(program: Command): void {
               : '';
             const created = k.created_at ? ` created=${new Date(k.created_at).toISOString()}` : '';
             const hint = k.key_hint ? ` hint=${k.key_hint}` : '';
-            console.log(
+            printLine(
               `${k.provider_slug.padEnd(14)} [${k.status}]${validation} legacy${hint}${lastTested}${lastUsed}${created} — manage in the console`,
             );
           }
@@ -111,11 +112,11 @@ export function registerKeysCommands(program: Command): void {
     .action(async (opts: { json?: boolean }) => {
       const config = loadConfig();
       if (!config.projectId) {
-        console.error('Run `mushi login` first');
+        printErrLine('Run `mushi login` first');
         process.exit(1);
       }
       if (!config.endpoint) {
-        console.error('No endpoint configured — run `mushi login` first');
+        printErrLine('No endpoint configured — run `mushi login` first');
         process.exit(1);
       }
 
@@ -123,16 +124,16 @@ export function registerKeysCommands(program: Command): void {
       // key only has report:write / mcp:read scopes — not enough to revoke and
       // re-mint on the server.  We re-run the device auth flow to get a short-
       // lived CLI token, then use it to mint a fresh key for the same project.
-      console.log('Authenticating to rotate key…');
+      printLine('Authenticating to rotate key…');
       const session = await startDeviceAuth(config.endpoint).catch((err: Error) => {
-        console.error(`Error starting auth: ${err.message}`);
+        printErrLine(`Error starting auth: ${err.message}`);
         process.exit(1);
       });
-      console.log(`\n  Open this URL to confirm rotation:\n  ${session.verification_uri}`);
-      console.log(`  Enter code: ${session.user_code}\n`);
+      printLine(`\n  Open this URL to confirm rotation:\n  ${session.verification_uri}`);
+      printLine(`  Enter code: ${session.user_code}\n`);
 
       const cliToken = await waitForCliToken(config.endpoint, session).catch((err: Error) => {
-        console.error(`Auth failed: ${err.message}`);
+        printErrLine(`Auth failed: ${err.message}`);
         process.exit(1);
       });
 
@@ -145,7 +146,7 @@ export function registerKeysCommands(program: Command): void {
         label: 'rotated',
         scopes: existingScopes,
       }).catch((err: Error) => {
-        console.error(`Could not mint new key: ${err.message}`);
+        printErrLine(`Could not mint new key: ${err.message}`);
         process.exit(1);
       });
 
@@ -177,13 +178,13 @@ export function registerKeysCommands(program: Command): void {
         {
           json: opts.json,
           render(d) {
-            console.log(`✓ Key rotated.`);
-            console.log(`  Old prefix: ${d.oldPrefix}…  →  New prefix: ${d.newPrefix}…`);
-            console.log(`  New key saved to local config.`);
+            printLine(`✓ Key rotated.`);
+            printLine(`  Old prefix: ${d.oldPrefix}…  →  New prefix: ${d.newPrefix}…`);
+            printLine(`  New key saved to local config.`);
             if (d.serverRevoked) {
-              console.log(`  ✓ Old key revoked on the server.`);
+              printLine(`  ✓ Old key revoked on the server.`);
             } else {
-              console.log(
+              printLine(
                 `  ℹ  Old key may still be active — revoke it at: ${config.consoleUrl ?? 'your Mushi console'} → Settings → API Keys`,
               );
             }
@@ -215,7 +216,7 @@ export function registerKeysCommands(program: Command): void {
       }) => {
         const config = loadConfig();
         if (!config.apiKey || !config.projectId) {
-          console.error('Run `mushi login` first');
+          printErrLine('Run `mushi login` first');
           process.exit(1);
         }
 
@@ -223,7 +224,7 @@ export function registerKeysCommands(program: Command): void {
         // visible in the process list (`ps`). Fall back to the explicit flag.
         const key = process.env.MUSHI_BYOK_KEY ?? opts.key;
         if (!key) {
-          console.error(
+          printErrLine(
             'Provide the key via the MUSHI_BYOK_KEY env var (recommended) or --key <value>.',
           );
           process.exit(1);
@@ -231,7 +232,7 @@ export function registerKeysCommands(program: Command): void {
 
         const priority = Number(opts.priority);
         if (!Number.isInteger(priority) || priority < 0 || priority > 10_000) {
-          console.error('Priority must be an integer between 0 and 10000.');
+          printErrLine('Priority must be an integer between 0 and 10000.');
           process.exit(1);
         }
 
@@ -258,17 +259,17 @@ export function registerKeysCommands(program: Command): void {
           }),
         });
         if (!res.ok) {
-          console.error(`Error: ${res.error.message}`);
+          printErrLine(`Error: ${res.error.message}`);
           process.exit(1);
         }
         if (res.data.validation.status === 'ok') {
-          console.log(`✓ Key validated and active — id: ${res.data.id}`);
+          printLine(`✓ Key validated and active — id: ${res.data.id}`);
           return;
         }
-        console.log(
+        printLine(
           `! Key saved but quarantined (${res.data.validation.status}) — id: ${res.data.id}`,
         );
-        console.log(`  ${res.data.validation.detail}`);
+        printLine(`  ${res.data.validation.detail}`);
       },
     );
 
@@ -278,7 +279,7 @@ export function registerKeysCommands(program: Command): void {
     .action(async (keyId: string) => {
       const config = loadConfig();
       if (!config.apiKey || !config.projectId) {
-        console.error('Run `mushi login` first');
+        printErrLine('Run `mushi login` first');
         process.exit(1);
       }
 
@@ -287,17 +288,17 @@ export function registerKeysCommands(program: Command): void {
         validation: { status: string; detail: string };
       }>(`/v1/admin/byok/keys/${encodeURIComponent(keyId)}/test`, config, { method: 'POST' });
       if (!res.ok) {
-        console.error(`Error: ${res.error.message}`);
+        printErrLine(`Error: ${res.error.message}`);
         process.exit(1);
       }
       if (res.data.validation.status === 'ok') {
-        console.log(`✓ Key validated and active — id: ${res.data.key.id}`);
+        printLine(`✓ Key validated and active — id: ${res.data.key.id}`);
         return;
       }
-      console.log(
+      printLine(
         `! Key remains quarantined (${res.data.validation.status}) — id: ${res.data.key.id}`,
       );
-      console.log(`  ${res.data.validation.detail}`);
+      printLine(`  ${res.data.validation.detail}`);
     });
 
   keys
@@ -315,14 +316,14 @@ export function registerKeysCommands(program: Command): void {
     .action(async (keyId: string | undefined, opts: SpendDownFlags & { json?: boolean }) => {
       const config = loadConfig();
       if (!config.apiKey || !config.projectId) {
-        console.error('Run `mushi login` first');
+        printErrLine('Run `mushi login` first');
         process.exit(1);
       }
       let body: ReturnType<typeof spendDownBody>;
       try {
         body = spendDownBody(opts);
       } catch (err) {
-        console.error(`Error: ${(err as Error).message}`);
+        printErrLine(`Error: ${(err as Error).message}`);
         process.exit(1);
       }
       if (keyId && body) {
@@ -332,16 +333,16 @@ export function registerKeysCommands(program: Command): void {
           { method: 'PATCH', body: JSON.stringify(body) },
         );
         if (!res.ok) {
-          console.error(`Error: ${res.error.message}`);
+          printErrLine(`Error: ${res.error.message}`);
           process.exit(1);
         }
-        console.log(
+        printLine(
           `✓ Spend-down ${res.data.enabled ? 'on' : 'off'}${res.data.creditsExpireAt ? `, credits expire ${res.data.creditsExpireAt.slice(0, 10)}` : ''} — id: ${res.data.id}`,
         );
         return;
       }
       if (keyId && !body) {
-        console.error('Nothing to change: pass --on, --off, --expires, --model, --per-day or --window-days');
+        printErrLine('Nothing to change: pass --on, --off, --expires, --model, --per-day or --window-days');
         process.exit(1);
       }
       const res = await apiCall<{ keys: SpendDownStatusKey[] }>(
@@ -349,17 +350,17 @@ export function registerKeysCommands(program: Command): void {
         config,
       );
       if (!res.ok) {
-        console.error(`Error: ${res.error.message}`);
+        printErrLine(`Error: ${res.error.message}`);
         process.exit(1);
       }
       printResult(res.data, {
         json: opts.json,
         render(d) {
           if (d.keys.length === 0) {
-            console.log('No Cursor key for this project. Add one with `mushi keys add --provider cursor`.');
+            printLine('No Cursor key for this project. Add one with `mushi keys add --provider cursor`.');
             return;
           }
-          for (const k of d.keys) console.log(spendDownStatusLine(k));
+          for (const k of d.keys) printLine(spendDownStatusLine(k));
         },
       });
     });
@@ -370,7 +371,7 @@ export function registerKeysCommands(program: Command): void {
     .action(async (keyId: string) => {
       const config = loadConfig();
       if (!config.apiKey || !config.projectId) {
-        console.error('Run `mushi login` first');
+        printErrLine('Run `mushi login` first');
         process.exit(1);
       }
 
@@ -380,9 +381,9 @@ export function registerKeysCommands(program: Command): void {
         { method: 'DELETE' },
       );
       if (!res.ok) {
-        console.error(`Error: ${res.error.message}`);
+        printErrLine(`Error: ${res.error.message}`);
         process.exit(1);
       }
-      console.log(`✓ Key removed — id: ${res.data.keyId}`);
+      printLine(`✓ Key removed — id: ${res.data.keyId}`);
     });
 }

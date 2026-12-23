@@ -37,7 +37,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
 import { getActiveProjectIdSnapshot } from '../lib/activeProject'
-import { Btn, ErrorAlert } from '../components/ui'
+import { Btn, Callout, ErrorAlert } from '../components/ui'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { PageStatus, type PageStatusTone } from '../components/ui/page-status'
 import { CHIP_TONE } from '../lib/chipTone'
@@ -51,6 +51,7 @@ import {
   type McpAuthAccessPlan,
   type McpAuthProjectRow,
 } from '../lib/mcpAuthProjects'
+import { mcpAuthClientName, mcpAuthReturnKind } from '../lib/mcpAuthReturn'
 import { HelpNote } from '../components/ui/HelpNote'
 
 type TxnInfo = {
@@ -65,6 +66,7 @@ type TxnInfo = {
   write_requested?: boolean
   /** The sign-in came from a read-only URL (?features=chat). Absent on older servers. */
   read_only_url?: boolean
+  /** Where the sign-in goes back to: a host, or scheme://host for an app link. */
   redirect_host: string
 }
 
@@ -349,13 +351,23 @@ export function McpAuthPage() {
           <PlugIcon />
           <h1 className="text-xl font-semibold text-fg">Connect an MCP client</h1>
           <p className="text-sm text-fg-muted">
-            <strong className="text-fg">{txnInfo?.client_name ?? 'An MCP client'}</strong>
+            This app calls itself <strong className="text-fg">{mcpAuthClientName(txnInfo?.client_name)}</strong>
             {txnInfo?.client_id_host ? (
               <> (from <code className="font-mono" data-testid="mcp-auth-client-host">{txnInfo.client_id_host}</code>)</>
             ) : null}{' '}
+            and returns to <code className="break-all font-mono text-fg" data-testid="mcp-auth-return-host">{txnInfo?.redirect_host}</code>. It
             wants to access your Mushi Mushi projects.
           </p>
         </div>
+
+        {mcpAuthReturnKind(txnInfo?.redirect_host) === 'unknown' ? (
+          <Callout tone="warn" className="mb-4">
+            <p className="text-sm text-fg-muted" data-testid="mcp-auth-unknown-return">
+              <strong className="text-fg">Mushi Mushi does not know <span className="break-all">{txnInfo?.redirect_host}</span>.</strong>{' '}
+              Approve only if you started this sign-in yourself, in an app you trust.
+            </p>
+          </Callout>
+        ) : null}
 
         {/* Access summary */}
         <div className="mb-4 rounded-xl border border-edge-subtle bg-surface-raised px-5 py-4">
@@ -391,8 +403,7 @@ export function McpAuthPage() {
             </label>
           ) : null}
           <p className="mt-3 text-xs text-fg-muted">
-            {keyNote} After approval you'll be sent back to{' '}
-            <code className="font-mono">{txnInfo?.redirect_host}</code>.
+            {keyNote}
           </p>
         </div>
 

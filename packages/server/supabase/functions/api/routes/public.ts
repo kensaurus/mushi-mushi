@@ -538,9 +538,10 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       // Per-project burst rate limit — see claimReportIngestBurst above for the
       // cap, the fail-open/fail-closed classification, and the weighting rule.
       const rateMiss =
-        (await claimReportIngestBurst(db, projectId, 1)) ??
         // One IP or one device can't use up the app's burst or its month (ingest-sender-limit.ts).
-        (await claimSenderLimits(db, projectId, ipAddress, [typeof body?.reporterToken === 'string' ? body.reporterToken : undefined]));
+        // Claimed first: a refused sender must not take a slot of the app's burst.
+        (await claimSenderLimits(db, projectId, ipAddress, [typeof body?.reporterToken === 'string' ? body.reporterToken : undefined])) ??
+        (await claimReportIngestBurst(db, projectId, 1));
       if (rateMiss) {
         c.header('Retry-After', String(rateMiss.retryAfterSeconds));
         return c.json(
@@ -613,9 +614,9 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     // Claimed for the truncated `batch`, not `reports` — anything past the
     // first 10 is dropped, so it must not be charged.
     const rateMiss =
-      (await claimReportIngestBurst(db, projectId, batch.length)) ??
-      // The same per-sender caps as a single report, one slot per report in the batch.
-      (await claimSenderLimits(db, projectId, ipAddress, batch.map((r) => (typeof r?.reporterToken === 'string' ? r.reporterToken : undefined))));
+      // The same per-sender caps as a single report, one slot per report in the batch, and claimed first.
+      (await claimSenderLimits(db, projectId, ipAddress, batch.map((r) => (typeof r?.reporterToken === 'string' ? r.reporterToken : undefined)))) ??
+      (await claimReportIngestBurst(db, projectId, batch.length));
     if (rateMiss) {
       c.header('Retry-After', String(rateMiss.retryAfterSeconds));
       return c.json(

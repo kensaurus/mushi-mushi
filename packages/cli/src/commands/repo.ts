@@ -15,6 +15,7 @@ import { apiCall, die, fmtDate, outputIsJson, requireConfig, requireUuid } from 
 import { oneLine, requireYes, resolveProjectId } from '../command-helpers.js'
 import { MushiCliError } from '../errors.js'
 import { writeUserOutputFile } from '../file-io.js'
+import { printErrText, printFile, printLine } from '../print.js'
 
 /** A cache miss reads the GitHub tree and file contents. */
 const DIGEST_TIMEOUT_MS = 90_000
@@ -196,13 +197,13 @@ export function registerRepoCommands(program: Command): void {
         // Intended flow: the user asked for the digest in the file they named.
         // Only that path is written, and only bounded text.
         writeUserOutputFile(opts.out, result.data.text, { maxBytes: MAX_DIGEST_FILE_BYTES })
-        for (const line of digestSummary(result.data)) console.log(line)
-        console.log(`Wrote ${opts.out}.`)
+        for (const line of digestSummary(result.data)) printLine(line)
+        printLine(`Wrote ${opts.out}.`)
         return
       }
       // Summary on stderr, so `mushi repo digest > digest.txt` captures only the text.
-      for (const line of digestSummary(result.data)) process.stderr.write(`${line}\n`)
-      process.stdout.write(result.data.text.endsWith('\n') ? result.data.text : `${result.data.text}\n`)
+      for (const line of digestSummary(result.data)) printErrText(`${line}\n`)
+      printFile(result.data.text.endsWith('\n') ? result.data.text : `${result.data.text}\n`)
     })
 
   registerRepoCleanupCommands(repo)
@@ -225,7 +226,7 @@ export function registerRepoCommands(program: Command): void {
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      for (const line of renderDiagram(result.data)) console.log(line)
+      for (const line of renderDiagram(result.data)) printLine(line)
     })
 
   diagram
@@ -248,8 +249,8 @@ export function registerRepoCommands(program: Command): void {
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      if (result.data.reused) console.log('This commit already has a diagram (pass --force to draw it again).')
-      for (const line of renderDiagram(result.data)) console.log(line)
+      if (result.data.reused) printLine('This commit already has a diagram (pass --force to draw it again).')
+      for (const line of renderDiagram(result.data)) printLine(line)
     })
 
   diagram
@@ -267,7 +268,7 @@ export function registerRepoCommands(program: Command): void {
       if (!p.can_publish) {
         throw new MushiCliError('E_INVALID_INPUT', p.publish_blocked_reason ?? 'This diagram cannot be published.', 'publish it from the console instead')
       }
-      console.log(`Will publish to ${p.url}${p.repo_private ? ' (the repo is private on GitHub)' : ''}.`)
+      printLine(`Will publish to ${p.url}${p.repo_private ? ' (the repo is private on GitHub)' : ''}.`)
       requireYes(opts.yes, 'Publishing makes the diagram public.')
       // The hash pins exactly what the preview showed; the server refuses a stale one.
       const result = await apiCall<{ url: string; commit_sha: string; badge_markdown: string }>(
@@ -281,8 +282,8 @@ export function registerRepoCommands(program: Command): void {
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      console.log(`Published: ${result.data.url}`)
-      console.log(`README badge: ${result.data.badge_markdown}`)
+      printLine(`Published: ${result.data.url}`)
+      printLine(`README badge: ${result.data.badge_markdown}`)
     })
 
   diagram
@@ -296,7 +297,7 @@ export function registerRepoCommands(program: Command): void {
       const projectId = resolveProjectId(opts.projectId, config.projectId)
       const result = await apiCall<{ published: false }>(`/v1/admin/projects/${projectId}/codebase/diagram/publish`, config, { method: 'DELETE' })
       if (!result.ok) die(result)
-      console.log('The public diagram page is down.')
+      printLine('The public diagram page is down.')
     })
 }
 
@@ -322,7 +323,7 @@ function registerRepoCleanupCommands(repo: Command): void {
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      for (const line of renderCleanup(result.data)) console.log(line)
+      for (const line of renderCleanup(result.data)) printLine(line)
     })
 
   cleanup
@@ -351,8 +352,8 @@ function registerRepoCleanupCommands(repo: Command): void {
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      console.log(`Asked: ${result.data.id} (${result.data.payload.items?.length ?? 1} item(s)).`)
-      console.log(result.data.next)
+      printLine(`Asked: ${result.data.id} (${result.data.payload.items?.length ?? 1} item(s)).`)
+      printLine(result.data.next)
     })
 
   cleanup
@@ -370,7 +371,7 @@ function registerRepoCleanupCommands(repo: Command): void {
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      console.log(`Asked to restore: ${result.data.id}.`)
-      console.log(result.data.next)
+      printLine(`Asked to restore: ${result.data.id}.`)
+      printLine(result.data.next)
     })
 }

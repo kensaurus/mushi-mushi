@@ -1,5 +1,6 @@
 import type { Command } from 'commander';
 import { requireConfig, probeEndpointHealth } from '../cli-shared.js';
+import { printErrText, printLine } from '../print.js';
 
 export function registerDeployCommands(program: Command): void {
 // ─── deploy ───────────────────────────────────────────────────────────────────
@@ -16,9 +17,9 @@ deploy
       if (opts.json) {
         console.log(JSON.stringify({ ok: probe.ok, status: probe.status, latency_ms: probe.latencyMs, ...probe.body }))
       } else {
-        console.log(`Health: ${probe.status === 200 ? 'OK' : 'FAIL'} (${probe.status}) — ${probe.latencyMs}ms`)
-        if (probe.body['version']) console.log(`  Version: ${probe.body['version']}`)
-        if (probe.body['region']) console.log(`  Region:  ${probe.body['region']}`)
+        printLine(`Health: ${probe.status === 200 ? 'OK' : 'FAIL'} (${probe.status}) — ${probe.latencyMs}ms`)
+        if (probe.body['version']) printLine(`  Version: ${probe.body['version']}`)
+        if (probe.body['region']) printLine(`  Region:  ${probe.body['region']}`)
       }
       if (!probe.ok) process.exit(1)
     } catch (err) {
@@ -26,7 +27,7 @@ deploy
       if (opts.json) {
         console.log(JSON.stringify({ ok: false, error: msg }))
       } else {
-        process.stderr.write(`error: ${msg}\n`)
+        printErrText(`error: ${msg}\n`)
       }
       process.exit(1)
     }

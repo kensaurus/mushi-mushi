@@ -10,6 +10,7 @@ import type { Command } from 'commander'
 import { apiCall, fmtDate, outputIsJson, requireConfig } from '../cli-shared.js'
 import { dieOrgError, oneLine, orgSegment } from '../command-helpers.js'
 import { MushiCliError } from '../errors.js'
+import { printLine } from '../print.js'
 
 interface ConnectorInstance {
   id: string
@@ -119,7 +120,7 @@ export function registerConnectorsCommands(program: Command): void {
         console.log(JSON.stringify(data, null, 2))
         return
       }
-      for (const line of renderConnectorList(data)) console.log(line)
+      for (const line of renderConnectorList(data)) printLine(line)
     })
 
   connectors
@@ -143,7 +144,7 @@ export function registerConnectorsCommands(program: Command): void {
         console.log(JSON.stringify(instance, null, 2))
         return
       }
-      for (const line of renderConnectorStatus(instance)) console.log(line)
+      for (const line of renderConnectorStatus(instance)) printLine(line)
     })
 
   connectors
@@ -159,6 +160,6 @@ export function registerConnectorsCommands(program: Command): void {
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      for (const line of renderConnectorActions(result.data.actions)) console.log(line)
+      for (const line of renderConnectorActions(result.data.actions)) printLine(line)
     })
 }

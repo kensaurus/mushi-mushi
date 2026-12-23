@@ -89,6 +89,12 @@ describe('publicFetch reads', () => {
     }))
     await expect(publicFetch('https://slow.example.com/', { fetchImpl: fetchImpl as never, resolve: publicDns, timeoutMs: 20 })).rejects.toThrow('aborted')
   })
+
+  it('the deadline covers the lookup too', async () => {
+    const fetchImpl = vi.fn()
+    await expect(publicFetch('https://slow.example.com/', { fetchImpl: fetchImpl as never, resolve: () => new Promise(() => {}), timeoutMs: 20 })).rejects.toThrow('outbound-blocked: DNS_FAILED slow.example.com')
+    expect(fetchImpl).not.toHaveBeenCalled()
+  }, 2_000)
 })
 
 describe('publicFetch JSON POST (endpoint probes, ADR 0107)', () => {

@@ -34,6 +34,7 @@ import { dispatchPluginEvent } from './plugins.ts'
 import { projectOrgRow } from './project-org.ts'
 import { parseGithubRepoUrl, resolveProjectGithubToken } from './github.ts'
 import { fetchWithTimeout } from './http.ts'
+import { findActiveSkillBySlug, skillScope } from './skill-catalog.ts'
 import { auditPoolHint, auditStepOutcome, buildAuditStepPrompt, buildVerifyStepPrompt, classifyAuditAnswer, sameRepo, withAuditCoverage, type AuditArmOutcome } from './skill-audit-steps.ts'
 
 const alog = log.child('skill-audit-steps')
@@ -288,7 +289,7 @@ export async function startAuditStep(
     const uncovered = repo.uncovered
     const { error: covErr } = await db.from('skill_pipeline_runs').update({ audit_repo_url: repoUrl, audit_repo_sha: sha, audit_uncovered_repos: uncovered }).eq('id', run.id)
     if (covErr) return await fail('the repo and commit it reads could not be saved.')
-    const { data: skill } = await db.from('agent_skills').select('body_md').eq('slug', step.skill_slug).eq('is_active', true).maybeSingle()
+    const { skill } = await findActiveSkillBySlug<{ slug: string; body_md?: string | null }>(db, step.skill_slug, 'body_md', await skillScope(db, [run.project_id]))
     const { count } = await db.from('skill_pipeline_step_runs').select('id', { count: 'exact', head: true }).eq('run_id', run.id)
     const started = await deps.start({
       apiKey: payer.apiKey,
@@ -297,7 +298,7 @@ export async function startAuditStep(
       ...(sha ? { startingRef: sha } : {}),
       prompt: source
         ? buildVerifyStepPrompt({ skillSlug: step.skill_slug, sourceModel: source.model, sourceAnswer: source.output })
-        : buildAuditStepPrompt({ skillSlug: step.skill_slug, skillBody: (skill as { body_md?: string | null } | null)?.body_md ?? null, contextPacket: run.context_packet, stepIndex: step.step_index, stepCount: count ?? step.step_index + 1, repoUrl, uncovered }),
+        : buildAuditStepPrompt({ skillSlug: step.skill_slug, skillBody: skill?.body_md ?? null, contextPacket: run.context_packet, stepIndex: step.step_index, stepCount: count ?? step.step_index + 1, repoUrl, uncovered }),
       model: pick.spec,
       name: `Mushi Mushi ${source ? 'verify' : 'audit'} ${step.skill_slug.slice(0, 40)}`,
     })

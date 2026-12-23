@@ -13,7 +13,7 @@ import { createReadStream } from 'node:fs'
 import { readFile, readdir, writeFile } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
 import { join, relative, basename } from 'node:path'
-import * as p from '@clack/prompts'
+import * as p from './prompts.js'
 import { insecureEndpointReason } from './endpoint.js'
 
 export interface SourcemapsUploadOptions {

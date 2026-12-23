@@ -13,6 +13,7 @@ import { detectFramework, envFileFor, envVarsToWrite, isServerFramework, readPac
 import { checkInSource, waitForIngestReady } from './heartbeat-wait.js'
 import { describeUnsafeSdkKey, probeKeyScope, type ProbeKeyScope } from './key-scopes.js'
 import { buildMcpServerBlock, buildMcpServerName, writeMcpServerEntry } from './mcp-config.js'
+import { printText } from './print.js'
 
 export interface ConnectOptions {
   /** Private CLI key: saved to the CLI config and used for the heartbeat poll. */
@@ -192,7 +193,7 @@ export async function runConnect(
         if (!opts.json && attempt % 3 === 0) {
           const sdk = payload.steps.find((s) => s.id === 'sdk_installed')
           const seen = payload.diagnostic?.last_sdk_seen_at ?? 'never'
-          process.stdout.write(`  poll ${attempt}: sdk_installed=${sdk?.complete ? 'yes' : 'no'} last_seen=${seen}\n`)
+          printText(`  poll ${attempt}: sdk_installed=${sdk?.complete ? 'yes' : 'no'} last_seen=${seen}\n`)
         }
       },
     })

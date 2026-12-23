@@ -325,6 +325,130 @@ describe('safeFetch', () => {
     ).rejects.toThrow(/outbound-blocked: PRIVATE_HOST/)
   })
 
+  describe('looks each name up first, like publicFetch', () => {
+    const answers = (table: Record<string, string[]>) => vi.fn(async (host: string) => table[host] ?? ['93.184.216.34'])
+
+    it.each([
+      ['no allowlist', {}],
+      ['a host the inventory names', { allowHosts: ['app.example.com'] }],
+    ])('a name with a private address is not called: %s', async (_label, url) => {
+      const fetchMock = vi.fn()
+      vi.stubGlobal('fetch', fetchMock)
+      for (const address of ['10.0.0.5', 'fd00:ec2::254']) {
+        await expect(safeFetch('https://app.example.com/', {}, { url, resolve: answers({ 'app.example.com': ['93.184.216.34', address] }) })).rejects.toThrow('outbound-blocked: PRIVATE_HOST app.example.com')
+      }
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it('a redirect is looked up too', async () => {
+      const fetchMock = vi.fn(async () => new Response(null, { status: 302, headers: { Location: 'https://next.example.com/' } }))
+      vi.stubGlobal('fetch', fetchMock)
+      const resolve = answers({ 'next.example.com': ['10.0.0.5'] })
+      await expect(safeFetch('https://app.example.com/', {}, { url: {}, resolve })).rejects.toThrow('outbound-blocked: PRIVATE_HOST next.example.com')
+      expect(resolve.mock.calls.map((c) => c[0])).toEqual(['app.example.com', 'next.example.com'])
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('an address in the allowlist still has to be public', async () => {
+      const fetchMock = vi.fn()
+      vi.stubGlobal('fetch', fetchMock)
+      await expect(safeFetch('https://10.0.0.5/', {}, { url: { allowHosts: ['10.0.0.5'] } })).rejects.toThrow('outbound-blocked: PRIVATE_HOST')
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it('uses the lookup of the runtime, and a public name goes through', async () => {
+      const fetchMock = vi.fn(async () => new Response('ok'))
+      vi.stubGlobal('fetch', fetchMock)
+      vi.stubGlobal('Deno', { resolveDns: async (host: string, type: string) => (type === 'A' ? [host === 'inside.example.com' ? '10.0.0.5' : '93.184.216.34'] : []) })
+      expect((await safeFetch('https://app.example.com/', {}, { url: {} })).status).toBe(200)
+      await expect(safeFetch('https://inside.example.com/', {}, { url: {} })).rejects.toThrow('PRIVATE_HOST')
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('a local test server needs allowPrivateHosts', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response('ok')))
+      const resolve = answers({ 'app.example.com': ['127.0.0.1'] })
+      expect((await safeFetch('https://app.example.com/', {}, { url: { allowPrivateHosts: true }, resolve })).status).toBe(200)
+    })
+
+    describe('MUSHI_ALLOW_PRIVATE_APP_HOSTS, for a server that checks apps in its own network', () => {
+      const setting = (value?: string) => vi.stubGlobal('Deno', { env: { get: (name: string) => (name === 'MUSHI_ALLOW_PRIVATE_APP_HOSTS' ? value : undefined) } })
+      const inside = answers({ 'app.example.com': ['10.0.0.5'] })
+      const listed = { allowHosts: ['app.example.com', '10.0.0.5'] }
+
+      it.each([[undefined], ['0'], ['true'], ['']])('off (%s): a listed host has to be public', async (value) => {
+        setting(value)
+        const fetchMock = vi.fn()
+        vi.stubGlobal('fetch', fetchMock)
+        for (const url of ['https://app.example.com/', 'https://10.0.0.5/']) {
+          await expect(safeFetch(url, {}, { url: listed, resolve: inside })).rejects.toThrow('outbound-blocked: PRIVATE_HOST')
+        }
+        expect(fetchMock).not.toHaveBeenCalled()
+      })
+
+      it('on: a listed host may have a private address, read at each call', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => new Response('ok')))
+        setting('1')
+        for (const url of ['https://app.example.com/', 'https://10.0.0.5/']) {
+          expect((await safeFetch(url, {}, { url: listed, resolve: inside })).status).toBe(200)
+        }
+        setting(undefined)
+        await expect(safeFetch('https://app.example.com/', {}, { url: listed, resolve: inside })).rejects.toThrow('PRIVATE_HOST')
+      })
+
+      it.each([['no allowlist', {}], ['an empty allowlist', { allowHosts: [] }]])('on: with %s the address still has to be public', async (_label, url) => {
+        setting('1')
+        const fetchMock = vi.fn()
+        vi.stubGlobal('fetch', fetchMock)
+        for (const target of ['https://app.example.com/', 'https://10.0.0.5/']) {
+          await expect(safeFetch(target, {}, { url, resolve: inside })).rejects.toThrow('outbound-blocked: PRIVATE_HOST')
+        }
+        expect(fetchMock).not.toHaveBeenCalled()
+      })
+
+      it('on: a redirect to a host that is not listed is not followed', async () => {
+        setting('1')
+        const fetchMock = vi.fn(async () => new Response(null, { status: 302, headers: { Location: 'https://10.0.0.6/' } }))
+        vi.stubGlobal('fetch', fetchMock)
+        await expect(safeFetch('https://app.example.com/', {}, { url: listed, resolve: inside })).rejects.toThrow('outbound-blocked: HOST_NOT_ALLOWED')
+        expect(fetchMock).toHaveBeenCalledTimes(1)
+      })
+    })
+
+    describe('the time limit covers the lookup', () => {
+      const never = () => new Promise<string[]>(() => {})
+
+      it('a lookup that never answers fails as DNS_FAILED, and nothing is called', async () => {
+        const fetchMock = vi.fn()
+        vi.stubGlobal('fetch', fetchMock)
+        await expect(safeFetch('https://app.example.com/', {}, { url: {}, resolve: never, timeoutMs: 20 })).rejects.toThrow('outbound-blocked: DNS_FAILED app.example.com')
+        vi.stubGlobal('Deno', { resolveDns: never })
+        await expect(safeFetch('https://app.example.com/', {}, { url: {}, timeoutMs: 20 })).rejects.toThrow('outbound-blocked: DNS_FAILED app.example.com')
+        expect(fetchMock).not.toHaveBeenCalled()
+      }, 2_000)
+
+      it('the lookup and the request share one limit', async () => {
+        vi.useFakeTimers()
+        try {
+          let aborted = false
+          vi.stubGlobal('fetch', vi.fn((_u: URL, init: RequestInit) => new Promise<Response>((_res, rej) => {
+            init.signal?.addEventListener('abort', () => { aborted = true; rej(new Error('aborted')) })
+          })))
+          const resolve = () => new Promise<string[]>((res) => setTimeout(() => res(['93.184.216.34']), 60))
+          const call = expect(safeFetch('https://app.example.com/', {}, { url: {}, resolve, timeoutMs: 100 })).rejects.toThrow('aborted')
+          await vi.advanceTimersByTimeAsync(99)
+          expect(aborted).toBe(false)
+          await vi.advanceTimersByTimeAsync(1)
+          expect(aborted).toBe(true)
+          await call
+          expect(vi.getTimerCount()).toBe(0)
+        } finally {
+          vi.useRealTimers()
+        }
+      })
+    })
+  })
+
   it('strips Authorization on cross-host redirect (CVE-2025-21620 mitigation)', async () => {
     const fetchMock = vi
       .fn()

@@ -42,6 +42,7 @@ import { resolveEndUser } from '../../_shared/end-user-resolver.ts'
 import { awardPointsForEndUser, basePointsFor, invalidateRuleCache } from '../../_shared/reputation.ts'
 import { dispatchRewardWebhook } from '../../_shared/reward-webhooks.ts'
 import { verifyHostJwt } from '../../_shared/verify-host-jwt.ts'
+import { projectHasSeenEndUser } from '../../_shared/end-user-footprint.ts'
 import { MUSHI_USER_TOKEN_HEADER, verifyEndUserToken } from '../../_shared/end-user-identity.ts'
 import { reporterKeyOrNull } from '../../_shared/reporter-token.ts'
 import { assertSafeOutboundUrl } from '../../_shared/inventory-guards.ts'
@@ -176,13 +177,6 @@ async function getOrgIdForProject(db: ReturnType<typeof getServiceClient>, proje
 //     one app's key cannot reach users only another app has seen. Callers
 //     outside that scope get the same answer as for an unknown user.
 const PRIVACY_ROUTE_MAX_PER_MINUTE = 30
-const END_USER_FOOTPRINT_TABLES = [
-  'reports',
-  'end_user_activity',
-  'end_user_sessions',
-  'product_events',
-  'sdk_assistant_messages',
-] as const
 
 type EndUserAccess =
   | { ok: true; endUserId: string | null }
@@ -287,20 +281,12 @@ export async function authorizeEndUserPrivacyAccess(
   if (!proof.ok) return proof
   if (proof.hostProvider) return { ok: true, endUserId: eu.id }
 
-  for (const table of END_USER_FOOTPRINT_TABLES) {
-    const { count } = await db
-      .from(table)
-      .select('end_user_id', { count: 'exact', head: true })
-      .eq('project_id', projectId)
-      .eq('end_user_id', eu.id)
-      .limit(1)
-    if ((count ?? 0) > 0) return { ok: true, endUserId: eu.id }
-  }
   // Seen only by other projects in the org: indistinguishable from unknown.
-  return { ok: true, endUserId: null }
+  return { ok: true, endUserId: (await projectHasSeenEndUser(db, projectId, eu.id)) ? eu.id : null }
 }
 
 const SDK_ME_READ_MAX_PER_MINUTE = 300
+const HALL_OF_FAME_MAX = 50
 
 /**
  * POST /v1/sdk/activity budgets. The SDK flushes a person's queue at most
@@ -443,6 +429,17 @@ async function activityIdentityProof(
  */
 export const BONUS_POINTS_MAX_PER_CALL = 50_000
 
+/** The project's shared budget for reads on the public SDK key. Fails closed. */
+async function overSdkReadBudget(db: ReturnType<typeof getServiceClient>, projectId: string): Promise<boolean> {
+  const { error } = await db.rpc('scoped_rate_limit_claim', {
+    p_user_id: projectId,
+    p_scope: 'sdk_me_read',
+    p_max_per_window: SDK_ME_READ_MAX_PER_MINUTE,
+    p_window: '1 minute',
+  })
+  return Boolean(error)
+}
+
 /**
  * End user for the /v1/sdk/me/{points,tier,history} reads. These run on the
  * public SDK key, which is in every visitor's browser, and end_users are
@@ -457,13 +454,7 @@ async function resolveEndUserForSdkRead(
   organizationId: string,
   externalUserId: string,
 ): Promise<EndUserAccess> {
-  const { error: rateErr } = await db.rpc('scoped_rate_limit_claim', {
-    p_user_id: projectId,
-    p_scope: 'sdk_me_read',
-    p_max_per_window: SDK_ME_READ_MAX_PER_MINUTE,
-    p_window: '1 minute',
-  })
-  if (rateErr) {
+  if (await overSdkReadBudget(db, projectId)) {
     return { ok: false, status: 429, code: 'RATE_LIMITED', message: 'Too many requests. Retry in 60 seconds.' }
   }
 
@@ -483,16 +474,7 @@ async function resolveEndUserForSdkRead(
     .maybeSingle()
   if (!eu) return { ok: true, endUserId: null }
 
-  for (const table of END_USER_FOOTPRINT_TABLES) {
-    const { count } = await db
-      .from(table)
-      .select('end_user_id', { count: 'exact', head: true })
-      .eq('project_id', projectId)
-      .eq('end_user_id', eu.id)
-      .limit(1)
-    if ((count ?? 0) > 0) return { ok: true, endUserId: eu.id }
-  }
-  return { ok: true, endUserId: null }
+  return { ok: true, endUserId: (await projectHasSeenEndUser(db, projectId, eu.id)) ? eu.id : null }
 }
 
 // ─── Helper: resolve validated org for admin reward routes ───
@@ -1660,15 +1642,20 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
 
   // ===========================================================
   // SDK: GET /v1/sdk/hall-of-fame
-  // Public (apiKeyAuth) leaderboard for the project — safe subset of data
-  // with no PII. Powers the Hall of Fame OG image on the host app.
+  // The app's board of contributors, on the public SDK key: only people who
+  // said yes to rewards and whom this project has seen. `email_hash` stays in
+  // the answer for older SDKs and is always null.
   // ===========================================================
   app.get('/v1/sdk/hall-of-fame', apiKeyAuth, async (c) => {
     const projectId = c.get('projectId') as string | undefined
     if (!projectId) return c.json({ ok: false, error: { code: 'MISSING_PROJECT_ID' } }, 400)
 
-    const limit = Math.min(parseInt(c.req.query('limit') ?? '10', 10), 50)
+    const asked = parseInt(c.req.query('limit') ?? '10', 10)
+    const limit = Number.isFinite(asked) ? Math.min(Math.max(asked, 1), HALL_OF_FAME_MAX) : 10
     const db = getServiceClient()
+    if (await overSdkReadBudget(db, projectId)) {
+      return c.json({ ok: false, error: { code: 'RATE_LIMITED', message: 'Too many requests. Retry in 60 seconds.' } }, 429)
+    }
 
     // Resolve org from project
     const { data: project } = await db.from('projects').select('organization_id, name').eq('id', projectId).single()
@@ -1677,28 +1664,31 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     const { data, error } = await db
       .from('end_user_points')
       .select(`
-        end_user_id, points_30d, total_points, points_lifetime,
-        end_users!inner(display_name, email_hash, last_seen_at, anti_fraud_flags),
+        end_user_id, points_30d, total_points,
+        end_users!inner(display_name, opted_in_to_rewards, anti_fraud_flags),
         reward_tiers(slug, display_name)
       `)
       .eq('organization_id', project.organization_id)
+      .eq('end_users.opted_in_to_rewards', true)
       .order('total_points', { ascending: false })
-      .limit(limit)
+      .limit(HALL_OF_FAME_MAX)
 
     if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
 
-    // Strip any flagged users from the public hall of fame
-    const clean = (data ?? [])
-      .filter((r) => {
-        const eu = r.end_users as unknown as { anti_fraud_flags: string[] }
-        return !(eu?.anti_fraud_flags?.length > 0)
-      })
+    type Person = { display_name: string | null; opted_in_to_rewards: boolean; anti_fraud_flags: string[] | null }
+    const shown = (data ?? []).filter((r) => {
+      const eu = r.end_users as unknown as Person
+      return eu?.opted_in_to_rewards === true && !((eu.anti_fraud_flags?.length ?? 0) > 0)
+    })
+    const seen = await Promise.all(shown.map((r) => projectHasSeenEndUser(db, projectId, r.end_user_id as string)))
+    const clean = shown
+      .filter((_, i) => seen[i])
+      .slice(0, limit)
       .map((r) => {
-        const eu = r.end_users as unknown as { display_name: string | null; email_hash: string | null; last_seen_at: string | null }
         const tier = r.reward_tiers as unknown as { slug: string; display_name: string } | null
         return {
-          display_name: eu?.display_name ?? 'Anonymous',
-          email_hash: eu?.email_hash ?? null,
+          display_name: (r.end_users as unknown as Person).display_name ?? 'Anonymous',
+          email_hash: null,
           tier_slug: tier?.slug ?? null,
           tier_name: tier?.display_name ?? null,
           points_30d: r.points_30d,

@@ -317,7 +317,7 @@ function MyReportsScreen() {
 | `listMyComments(reportId)` | Thread between reporter and admin |
 | `replyToReport(reportId, body)` | Post a follow-up from the app |
 | `getReputation()` / `getTier()` | Points balance and tier for contribution UI |
-| `getHallOfFame(limit?)` | Leaderboard entries for community context |
+| `getHallOfFame(limit?)` | Contributors of this app who said yes to rewards, with tier and points |
 
 **yen-yen reference:** `apps/mobile/app/feedback.tsx` renders contribution +
 My reports sections below the native Supabase feedback inbox.

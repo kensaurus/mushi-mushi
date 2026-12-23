@@ -40,7 +40,8 @@ data, the owner wants a person's eyes on the diff before it merges, on every pat
    - has high risk (`changeRisk`, ADR 0102). That already covers the 0124 §7 list (sign-in,
      permissions, payments, secrets, a migration) and the other high areas: CI, dependencies,
      agent instructions, check config, security headers, access rules, server functions, deploy
-     config. A file list Mushi could not read in full counts as high; or
+     config. A file list Mushi could not read in full counts as high. Since 2026-12-23 also settings that
+     start programs and a key in any file (ADR [0154](0154-files-that-steer-agents-and-keys-wait-for-a-person.md)); or
    - deletes data: an added line with `DELETE FROM`, `TRUNCATE`, `DROP TABLE/SCHEMA/DATABASE/
      COLUMN`, an ORM delete (`.delete()`, `.delete({…})`, `deleteMany`, `deleteOne`,
      `destroy`) or `rm -rf`.

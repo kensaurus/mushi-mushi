@@ -19,6 +19,7 @@ import { printAuthBanner, printAuthApproved, printAuthFailed } from '../auth-ui.
 import { writeProjectBootstrapFiles, type ProjectBootstrapFilesResult } from '../project-bootstrap.js';
 import { mintWizardKeys, planCliConfigUpdate, type WizardMintResult, type WizardMintTarget } from '../init.js';
 import { trySaveKeyToKeychain } from '../keychain.js';
+import { printErrText, printLine } from '../print.js';
 
 /**
  * Write the CLI config, `.env.local`, and Cursor MCP entry after a project is
@@ -80,18 +81,18 @@ Typical first-time flow:
     )
     const consoleBase = await resolveConsoleUrl()
 
-    console.log('')
-    console.log('  Mushi project create')
-    console.log('  ─────────────────────')
-    console.log('')
+    printLine('')
+    printLine('  Mushi project create')
+    printLine('  ─────────────────────')
+    printLine('')
 
     // ── Step 1: browser device-auth ──────────────────────────────────────────
     let session: Awaited<ReturnType<typeof startDeviceAuth>>
     try {
       session = await startDeviceAuth(endpoint, ensureClientId())
     } catch (err) {
-      process.stderr.write(`\nerror: Could not start browser sign-in: ${err instanceof Error ? err.message : String(err)}\n`)
-      process.stderr.write('  Fallback: mushi login --api-key <key> --project-id <uuid>\n')
+      printErrText(`\nerror: Could not start browser sign-in: ${err instanceof Error ? err.message : String(err)}\n`)
+      printErrText('  Fallback: mushi login --api-key <key> --project-id <uuid>\n')
       process.exit(1)
     }
 
@@ -115,21 +116,20 @@ Typical first-time flow:
     // ── Step 2: pick or create a project ─────────────────────────────────────
     const projectsList = await listProjects(endpoint, cliToken)
 
-    const { createInterface } = await import('node:readline')
-    const rl = createInterface({ input: process.stdin, output: process.stdout })
-    const ask = (q: string): Promise<string> =>
-      new Promise((resolve) => rl.question(q, (a) => resolve(a.trim())))
+    const { lineReader } = await import('../prompts.js')
+    const rl = lineReader()
+    const ask = rl.ask
 
     let target: WizardMintTarget | undefined
 
     if (!opts.name && projectsList.length > 0) {
-      console.log('')
-      console.log('  Your projects:')
+      printLine('')
+      printLine('  Your projects:')
       projectsList.forEach((pr, i) => {
-        console.log(`    ${i + 1}. ${pr.name} (${pr.id})`)
+        printLine(`    ${i + 1}. ${pr.name} (${pr.id})`)
       })
-      console.log(`    ${projectsList.length + 1}. Create a new project`)
-      console.log('')
+      printLine(`    ${projectsList.length + 1}. Create a new project`)
+      printLine('')
       const choice = await ask(`  Pick a project [1-${projectsList.length + 1}]: `)
       const num = parseInt(choice, 10)
       if (num >= 1 && num <= projectsList.length) {
@@ -141,7 +141,7 @@ Typical first-time flow:
       const newName = opts.name?.trim() || (await ask('  Project name: '))
       if (!newName) {
         rl.close()
-        process.stderr.write('\nerror: Project name is required.\n')
+        printErrText('\nerror: Project name is required.\n')
         process.exit(2)
       }
       target = { kind: 'new', name: newName }
@@ -154,12 +154,12 @@ Typical first-time flow:
       minted = await mintWizardKeys({ createProject, mintProjectKey }, { endpoint, cliToken, target, withCliKey: true })
     } catch (err) {
       const what = target.kind === 'new' ? 'Could not create project' : 'Could not make an SDK key for the project'
-      process.stderr.write(`\nerror: ${what}: ${err instanceof Error ? err.message : String(err)}\n`)
+      printErrText(`\nerror: ${what}: ${err instanceof Error ? err.message : String(err)}\n`)
       process.exit(1)
     }
-    if (minted.createdName) console.log(`  ✓ Created project "${minted.createdName}"`)
+    if (minted.createdName) printLine(`  ✓ Created project "${minted.createdName}"`)
     if (minted.cliKeyError) {
-      console.log(`  WARN  The key for your editor and this CLI could not be made (${minted.cliKeyError}). Run: mushi login --project-id ${minted.projectId}`)
+      printLine(`  WARN  The key for your editor and this CLI could not be made (${minted.cliKeyError}). Run: mushi login --project-id ${minted.projectId}`)
     }
 
     // ── Step 4: persist config + write project files ─────────────────────────
@@ -170,14 +170,14 @@ Typical first-time flow:
       cliKey: minted.cliKey,
       consoleUrl: consoleBase,
     })
-    console.log(`\n  OK  ${envUpdated ? 'Updated' : 'Created'} .env.local`)
-    console.log(`  OK  ${mcpUpdated ? 'Updated' : 'Created'} .cursor/mcp.json`)
-    if (!envIgnored) console.log('  WARN  git does not ignore .env.local here. Add .env.local to .gitignore before you commit.')
+    printLine(`\n  OK  ${envUpdated ? 'Updated' : 'Created'} .env.local`)
+    printLine(`  OK  ${mcpUpdated ? 'Updated' : 'Created'} .cursor/mcp.json`)
+    if (!envIgnored) printLine('  WARN  git does not ignore .env.local here. Add .env.local to .gitignore before you commit.')
 
-    console.log('')
-    console.log('  Done! Restart Cursor and ask: "list mushi tools"')
-    console.log('  Run `mushi whoami` to verify the connection.')
-    console.log('')
+    printLine('')
+    printLine('  Done! Restart Cursor and ask: "list mushi tools"')
+    printLine('  Run `mushi whoami` to verify the connection.')
+    printLine('')
   })
 
 }

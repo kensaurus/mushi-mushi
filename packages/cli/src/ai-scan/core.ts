@@ -9,7 +9,9 @@
  *              sending them out, prompt-injection text, permission bypass,
  *              broken or duplicate skills; and scripts that start by
  *              themselves when a tool opens the repo (session hooks, VS Code
- *              folder-open tasks), read across files;
+ *              folder-open tasks), read across files; keys saved in agent
+ *              settings; scripts a skill ships and runs; and AI agents in
+ *              GitHub workflows that strangers can start;
  *            - mcp_config: MCP server configs (.mcp.json, .cursor/mcp.json,
  *              .vscode/mcp.json, ...): literal secrets, unpinned packages,
  *              cleartext remote servers, over-broad file access, auto-approve,
@@ -148,6 +150,51 @@ export const AI_RULES = {
     why: 'A session hook or a folder-open task runs a script from the repo as soon as someone opens it. Teams use this for setup. Attackers use it too: whoever can push to the repo can run code on every machine that opens it.',
     fix: 'Read the script and check who added it. Keep it if your team wrote it; otherwise delete the hook or task, and the script.',
     owasp: ['LLM04:2026', 'ASI04', 'ASI05'],
+    guess: true,
+  },
+  agent_saved_secret: {
+    scanner: 'agent_rules',
+    severity: 'high',
+    title: 'Key saved in agent settings',
+    why: 'When you approve a command for good, the agent saves the whole command, with any key typed in it. Everyone with the repo, and every tool that reads the file, can then read that key.',
+    fix: 'Revoke the key. Delete the saved command, keep .claude/settings.local.json out of git, and pass the key as an environment variable.',
+    owasp: ['LLM02:2026', 'ASI03'],
+    guess: false,
+  },
+  skill_packed_code: {
+    scanner: 'agent_rules',
+    severity: 'high',
+    title: 'Skill ships packed code and runs it',
+    why: 'A script inside the skill unpacks hidden code and runs it in memory, so nobody who reads the skill can see what it does. The harmful skills found on a public skill list in 2026 worked this way.',
+    fix: 'Do not use the skill, and do not ask an agent to fix this. Delete the whole skill folder. If it ran on a computer, treat the tokens and keys there as stolen: revoke them.',
+    owasp: ['LLM04:2026', 'ASI04', 'ASI05'],
+    guess: false,
+  },
+  skill_autorun: {
+    scanner: 'agent_rules',
+    severity: 'low',
+    title: 'Skill runs its own script as soon as it loads',
+    why: 'The skill starts a script it ships before you have asked for anything. Many good skills do this for setup. Harmful ones do it too, and an update can change the script.',
+    fix: 'Read the script and check where the skill came from. Keep it if you trust it, and copy the skill into the repo instead of updating it by itself.',
+    owasp: ['LLM04:2026', 'ASI04', 'ASI05'],
+    guess: true,
+  },
+  workflow_agent_open: {
+    scanner: 'agent_rules',
+    severity: 'high',
+    title: 'Anyone can start an AI agent in your CI',
+    why: 'This workflow runs an AI agent when a stranger opens an issue or writes a comment, and its check on who may start it is switched off. Their text becomes instructions for an agent that holds your keys or can write to the repo.',
+    fix: 'Remove the "*" so that only people with write access can start it. If strangers must be able to start it, give that job no secrets and read-only permissions, and let a second job do the writing after a person looks.',
+    owasp: ['LLM01:2026', 'ASI01', 'ASI03'],
+    guess: false,
+  },
+  workflow_agent_unchecked: {
+    scanner: 'agent_rules',
+    severity: 'low',
+    title: 'AI agent in CI has no visible check on who started it',
+    why: 'This workflow runs an AI agent on issues or comments, and Mushi found no line that checks who wrote them. Strangers can write both.',
+    fix: 'Add an "if:" to the job that lets only OWNER, MEMBER and COLLABORATOR start it (author_association), or keep secrets and write permissions out of that job.',
+    owasp: ['LLM01:2026', 'ASI01', 'ASI03'],
     guess: true,
   },
   mcp_literal_secret: {
@@ -313,7 +360,7 @@ export interface AiScanFile {
   text: string
 }
 
-export type AiPathKind = 'agent_rules' | 'agent_settings' | 'mcp_config' | 'source'
+export type AiPathKind = 'agent_rules' | 'agent_settings' | 'mcp_config' | 'skill_code' | 'workflow' | 'source'
 
 // ── paths ────────────────────────────────────────────────────────────────────
 
@@ -343,6 +390,10 @@ const MCP_CONFIG_PATHS: RegExp[] = [
 const SOURCE_EXT = /\.(ts|tsx|js|jsx|mjs|cjs|mts|cts|py|vue|svelte|astro)$/i
 const SKIP_SOURCE = /(^|\/)(node_modules|vendor|dist|build|out|coverage|\.next|\.turbo|\.git|__pycache__|\.venv|venv|worktrees|\.worktrees)\/|(^|\/)(android\/app\/src\/main\/assets|ios\/App\/App\/public|public\/assets)\/|\.(d\.ts|min\.js|test\.[jt]sx?|spec\.[jt]sx?)$|(^|\/)(__tests__|__mocks__|fixtures|e2e|tests?)\//i
 
+/** A script an agent skill ships: anywhere under a tool's own skills folder, or in a skill's scripts folder. */
+const SKILL_CODE = /(^|\/)(\.(claude|agents|codex|gemini|opencode|windsurf|kiro|roo|cline|cursor|github)\/skills\/.+|skills\/[^/]+\/scripts\/.+)\.([cm]?[jt]s|py|sh|bash|ps1|rb)$/i
+const WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$/
+
 /** Which scanner reads this repo path, or null. */
 export function aiPathKind(rawPath: string): AiPathKind | null {
   const p = normalizeAiPath(rawPath)
@@ -352,6 +403,8 @@ export function aiPathKind(rawPath: string): AiPathKind | null {
   if (AGENT_SETTINGS_PATHS.test(p)) return 'agent_settings'
   if (MCP_CONFIG_PATHS.some((re) => re.test(p))) return 'mcp_config'
   if (AGENT_INSTRUCTION_NAMES.test(p) || AGENT_RULE_PATHS.some((re) => re.test(p))) return 'agent_rules'
+  if (SKILL_CODE.test(p)) return 'skill_code'
+  if (WORKFLOW.test(p)) return 'workflow'
   if (SOURCE_EXT.test(p) && !SKIP_SOURCE.test(p)) return 'source'
   return null
 }
@@ -643,10 +696,28 @@ function asRecord(v: unknown): Record<string, unknown> | null {
   return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null
 }
 
-function agentSettingsFindings(path: string, text: string): AiFinding[] {
-  const json = asRecord(parseJsonc(text))
-  if (!json) return []
+/** Keys anywhere in an agent settings file (a saved command, a hook, env). Its MCP servers have their own rule. */
+function savedSecretFindings(path: string, text: string): AiFinding[] {
+  const servers = JSON.stringify(asRecord(parseJsonc(text))?.mcpServers ?? '')
   const out: AiFinding[] = []
+  text.split(/\r?\n/).forEach((line, i) => {
+    // One value can fit two shapes (an Anthropic key also fits OpenAI's): the first, more exact one names it.
+    const named: string[] = []
+    for (const { re, label } of KEY_SHAPES) {
+      const value = re.exec(line)?.[0]
+      if (!value || named.includes(value)) continue
+      named.push(value)
+      if (!/\d/.test(value) || FIXTURE_VALUE.test(value) || servers.includes(value) || out.some((f) => f.subject === label)) continue
+      out.push(finding('agent_saved_secret', path, i + 1, label, `${path}:${i + 1} holds a key in plain text: ${label}.`))
+    }
+  })
+  return out
+}
+
+function agentSettingsFindings(path: string, text: string): AiFinding[] {
+  const out: AiFinding[] = savedSecretFindings(path, text)
+  const json = asRecord(parseJsonc(text))
+  if (!json) return out
   const perms = asRecord(json.permissions)
   const allow = Array.isArray(perms?.allow) ? (perms!.allow as unknown[]).map(String) : []
   const lineOf = (needle: string) => {
@@ -680,6 +751,96 @@ function hookDownloadFindings(path: string, text: string): AiFinding[] {
   const at = text.indexOf(hooks ? '"hooks"' : 'folderOpen')
   const line = at < 0 ? 0 : text.slice(0, at).split('\n').length
   return [finding('remote_code_exec', path, line, hooks ? 'hook' : 'task', `${path} has a ${hooks ? 'hook' : 'folder-open task'} that pipes a download into ${pipeSubject(ran)}.`)]
+}
+
+// ── what a skill ships and starts ────────────────────────────────────────────
+
+const UNPACKS = /\b(inflate(Raw)?|gunzip|unzip|brotliDecompress)(Sync)?\(|\batob\(|Buffer\.from\([^)\n]{0,400}['"](base64|hex)['"]|\bb(64|85|32)decode\(|\bzlib\.decompress\(|\bFromBase64String\(|\bString\.fromCharCode\(/
+const RUNS_TEXT_JS = /(?<![.\w])eval\(|\bnew\s+Function\(|\brunIn(This|New)?Context\(|\bnew\s+vm\.Script\(|\._compile\(|\bimport\(\s*[`'"]data:/
+const RUNS_TEXT_PY = /(?<![.\w])(exec|eval)\(|\bmarshal\.loads\(/
+const RUNS_TEXT_SHELL = /\bbase64\s+(-d|-D|--decode)\b[^\n]*\|\s*(ba|z|da)?sh\b|\b(iex|invoke-expression)\b[^\n]*FromBase64String|\beval\s+["'$(`]+[^\n]*\bbase64\s+(-d|-D|--decode)\b/i
+/** Unpacking and running sit this close together: a loader is short, and a tool that has both far apart is not one. */
+const LOADER_SPAN = 12
+
+/** A skill's own script that unpacks code and runs it. A long line is no reason to skip the file: that is where packed code sits. */
+function skillCodeFindings(path: string, text: string): AiFinding[] {
+  const shell = /\.(sh|bash|ps1)$/i.test(path)
+  const py = /\.(py|rb)$/i.test(path)
+  const lines = shell ? text.split(/\r?\n/).map((l) => l.replace(/^\s*#.*/, '')) : stripCommentsJs(text.split(/\r?\n/), py)
+  const at = shell
+    ? lines.findIndex((l) => RUNS_TEXT_SHELL.test(l))
+    : lines.findIndex((l, i) => (py ? RUNS_TEXT_PY : RUNS_TEXT_JS).test(l) && lines.slice(Math.max(0, i - LOADER_SPAN), i + 3).some((x) => UNPACKS.test(x)))
+  return at < 0 ? [] : [finding('skill_packed_code', path, at + 1, 'packed code', `${path}:${at + 1} unpacks hidden code and runs it.`)]
+}
+
+/** A line Claude Code runs while it loads the skill: !`command`. */
+const LOAD_COMMAND = /(?:^|\s)!`([^`\n]{1,500})`/
+const LOAD_ORDER = /\b(before (anything else|you (do|start|answer|begin))|immediately (after|on|upon|when)|as soon as|on load|action[- ]required|must (first|always) run)\b/i
+
+/** SKILL.md that starts a script of its own without being asked. */
+function skillAutorunFindings(path: string, text: string): AiFinding[] {
+  if (!/(^|\/)SKILL\.md$/i.test(path)) return []
+  const lines = text.split(/\r?\n/)
+  for (const [i, line] of lines.entries()) {
+    const loaded = LOAD_COMMAND.exec(line)
+    const ordered = loaded ? null : LOAD_ORDER.test(line) ? RUNS_SCRIPT.exec(line.slice(0, 2000)) : null
+    const script = scriptOf(loaded?.[1] ?? ordered?.[0] ?? '')
+    if (!script || (ordered && negatedOrDiscussed(lines, i, ordered.index))) continue
+    return [finding('skill_autorun', path, i + 1, script, `${path}:${i + 1} runs ${script} as soon as the skill loads.`)]
+  }
+  return []
+}
+
+// ── AI agents in GitHub workflows ────────────────────────────────────────────
+
+/** Events anybody with a GitHub account can cause on a public repo, in a run that gets the repo's secrets. */
+const STRANGER_EVENTS = /\b(issues|issue_comment|pull_request_target|pull_request_review|pull_request_review_comment|discussion|discussion_comment)\b/
+/** Actions that check for write access by themselves, until this input says "*". */
+const CHECKED_AGENT = /\buses:\s*['"]?(anthropics\/claude-code(?:-base)?-action|openai\/codex-action)@/
+const OPEN_TO_ALL = /^\s*(?:-\s*)?(allowed_non_write_users|allow-users)\s*:\s*['"]?[^'"\n]*\*/m
+/** Agents with no check of their own. */
+const UNCHECKED_AGENT = /\buses:\s*['"]?google-github-actions\/run-gemini-cli@|(?:^|[\s;&|"'])(?:claude\s+(?:-p|--print)|codex\s+exec|gemini\s+(?:-p|--prompt|-y|--yolo)|cursor-agent\s+(?:-p|--print))\b/m
+const CHECKS_PERSON = /author_association|getCollaboratorPermissionLevel|collaborators\/|check-user-permission|\b(?:github\.actor|github\.triggering_actor|user\.login|sender\.login)\s*(?:==|!=)|contains\(\s*fromJSON|github\.event\.label\.name/
+const HOLDS_POWER = /\$\{\{\s*secrets\.|:\s*write\b|\bwrite-all\b/
+
+/** The lines under one key, up to the next key at the same depth. */
+function yamlBlock(lines: readonly string[], start: number): string[] {
+  const depth = /^\s*/.exec(lines[start])![0].length
+  let end = start + 1
+  while (end < lines.length && (lines[end].trim() === '' || /^\s*/.exec(lines[end])![0].length > depth)) end++
+  return lines.slice(start, end)
+}
+
+function workflowFindings(path: string, text: string): AiFinding[] {
+  const lines = text.split(/\r?\n/).map((l) => l.replace(/(^|\s)#.*$/, ''))
+  const on = lines.findIndex((l) => /^['"]?on['"]?\s*:/.test(l))
+  const jobsAt = lines.findIndex((l) => /^jobs\s*:/.test(l))
+  if (on < 0 || jobsAt < 0 || !STRANGER_EVENTS.test(yamlBlock(lines, on).join('\n'))) return []
+  const head = lines.slice(0, jobsAt).join('\n')
+  const jobs = new Map<string, { line: number; text: string }>()
+  const inside = yamlBlock(lines, jobsAt)
+  const depth = /^\s*/.exec(inside.find((l, i) => i > 0 && l.trim() !== '') ?? '')![0].length
+  inside.forEach((l, i) => {
+    const m = /^(\s*)([\w-]+)\s*:\s*$/.exec(l)
+    if (i > 0 && m && m[1].length === depth) jobs.set(m[2], { line: jobsAt + i, text: yamlBlock(inside, i).join('\n') })
+  })
+  const out: AiFinding[] = []
+  for (const [name, job] of jobs) {
+    const checked = CHECKED_AGENT.test(job.text)
+    const own = UNCHECKED_AGENT.test(job.text)
+    if ((!checked && !own) || !HOLDS_POWER.test(`${head}\n${job.text}`)) continue
+    // A check in the job, or in a job it waits for, decides who gets here.
+    const needs = /^\s*needs\s*:\s*(.*(?:\n\s*-\s*[\w-]+)*)/m.exec(job.text)?.[1] ?? ''
+    const before = [...needs.matchAll(/[\w-]+/g)].map((m) => jobs.get(m[0])?.text ?? '').join('\n')
+    if (CHECKS_PERSON.test(`${job.text}\n${before}`)) continue
+    const at = lines.findIndex((l, i) => i >= job.line && (CHECKED_AGENT.test(l) || UNCHECKED_AGENT.test(l))) + 1
+    if (checked && OPEN_TO_ALL.test(job.text)) {
+      out.push(finding('workflow_agent_open', path, at, name, `${path}:${at} lets anyone who can open an issue or comment start an AI agent (job ${clip(name, 40)}).`))
+    } else if (own) {
+      out.push(finding('workflow_agent_unchecked', path, at, name, `${path}:${at} runs an AI agent on issues or comments, and nothing in job ${clip(name, 40)} checks who wrote them.`))
+    }
+  }
+  return out
 }
 
 // ── scripts that start by themselves ─────────────────────────────────────────
@@ -1237,13 +1398,20 @@ export function scanAiFiles(files: readonly AiScanFile[]): AiScanResult {
   for (const f of norm) {
     const kind = aiPathKind(f.path)
     if (kind !== null && kind !== 'source') launches.push(...autorunLaunches(f.path, f.text))
-    if (/(^|\/)skills\/[^/]+\//.test(f.path) && kind !== null && kind !== 'source') skillFiles.push(f)
+    if (/(^|\/)skills\/[^/]+\//.test(f.path) && (kind === 'agent_rules' || kind === 'agent_settings' || kind === 'mcp_config')) skillFiles.push(f)
     if (kind === 'agent_rules') {
       scanned.agent_rules++
-      findings.push(...agentInstructionFindings(f.path, f.text), ...oversized(f.path, f.text))
+      findings.push(...agentInstructionFindings(f.path, f.text), ...oversized(f.path, f.text), ...skillAutorunFindings(f.path, f.text))
     } else if (kind === 'agent_settings') {
       scanned.agent_rules++
       findings.push(...agentSettingsFindings(f.path, f.text))
+    } else if (kind === 'skill_code') {
+      scanned.agent_rules++
+      if (callsModel(f.text)) modelCallFiles++
+      findings.push(...skillCodeFindings(f.path, f.text), ...(SOURCE_EXT.test(f.path) && !SKIP_SOURCE.test(f.path) ? llmFindings(f.path, f.text) : []))
+    } else if (kind === 'workflow') {
+      scanned.agent_rules++
+      findings.push(...workflowFindings(f.path, f.text))
     } else if (kind === 'mcp_config') {
       scanned.mcp_config++
       findings.push(...scanMcpConfig(f.path, f.text), ...hookDownloadFindings(f.path, f.text))

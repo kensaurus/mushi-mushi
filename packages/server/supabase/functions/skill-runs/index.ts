@@ -26,6 +26,7 @@ import { log as rootLog } from '../_shared/logger.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { parsePrRepoRef } from '../_shared/fix-merge.ts'
+import { findActiveSkillBySlug, skillScope } from '../_shared/skill-catalog.ts'
 import { nextSkillRunStep, skillRunReport, skillRunSkill, type RoundHistory } from '../_shared/skill-runs.ts'
 import { enqueueReports, reportHasActiveWorkClaim } from '../_shared/work-claims.ts'
 
@@ -62,11 +63,11 @@ interface RoundAttempt {
 async function fileRound(db: SupabaseClient, run: RunRow, history: RoundHistory[]): Promise<string> {
   const skill = skillRunSkill(run.skill_slug)
   if (!skill) throw new Error(`${run.skill_slug} is not a skill-run skill`)
-  const [{ data: catalog }, { data: project }] = await Promise.all([
-    db.from('agent_skills').select('title, body_md, source_id').eq('slug', run.skill_slug).eq('is_active', true).limit(1).maybeSingle(),
+  const scope = await skillScope(db, [run.project_id])
+  const [{ skill: c }, { data: project }] = await Promise.all([
+    findActiveSkillBySlug<{ slug: string; title?: string | null; body_md?: string | null; source_id?: string | null }>(db, run.skill_slug, 'title, body_md', scope),
     db.from('projects').select('name').eq('id', run.project_id).maybeSingle(),
   ])
-  const c = catalog as { title?: string | null; body_md?: string | null; source_id?: string | null } | null
   let skillUrl: string | null = null
   if (c?.source_id) {
     const { data: src } = await db.from('skill_sources').select('repo_slug, ref').eq('id', c.source_id).maybeSingle()

@@ -20,6 +20,7 @@ import {
 import { printAuthApproved, printAuthBanner, printAuthFailed } from './auth-ui.js'
 import { CLI_KEY_SCOPES, FULL_CLI_KEY_SCOPES } from './key-scopes.js'
 import { envKeyOverrideLines } from './env-key-override.js'
+import { printErrLine, printErrText, printLine } from './print.js'
 
 export type RunLoginOptions = {
   apiKey?: string
@@ -42,7 +43,7 @@ export function getPostLoginBannerMessage(opts: RunLoginOptions): string | null 
 
 function printPostLoginBanner(opts: RunLoginOptions): void {
   const message = getPostLoginBannerMessage(opts)
-  if (message) console.log(message)
+  if (message) printLine(message)
 }
 
 /** @internal Exported for tests only. */
@@ -131,13 +132,13 @@ export async function resolveProjectChoice(
   ask: (q: string) => Promise<string>,
 ): Promise<ProjectChoice> {
   if (projectsList.length > 0) {
-    console.log('')
-    console.log('  Your projects:')
+    printLine('')
+    printLine('  Your projects:')
     projectsList.forEach((p, i) => {
-      console.log(`    ${i + 1}. ${p.name} (${p.id})`)
+      printLine(`    ${i + 1}. ${p.name} (${p.id})`)
     })
-    console.log(`    ${projectsList.length + 1}. Create a new project`)
-    console.log('')
+    printLine(`    ${projectsList.length + 1}. Create a new project`)
+    printLine('')
 
     const choice = await ask(`  Pick a project [1-${projectsList.length + 1}]: `)
     const num = parseInt(choice, 10)
@@ -148,7 +149,7 @@ export async function resolveProjectChoice(
     }
   }
 
-  console.log('')
+  printLine('')
   const newName = (await ask('  Project name: ')).trim()
   if (!newName) return { kind: 'empty_name' }
   return { kind: 'create', name: newName }
@@ -219,8 +220,8 @@ export async function runLogin(opts: RunLoginOptions = {}): Promise<void> {
     config.consoleUrl = consoleBase
     saveConfig(config)
 
-    console.log('')
-    console.log('  ✓ Credentials saved.')
+    printLine('')
+    printLine('  ✓ Credentials saved.')
 
     const verifyResult = await apiCall<{
       project_name: string
@@ -229,8 +230,8 @@ export async function runLogin(opts: RunLoginOptions = {}): Promise<void> {
     }>('/v1/sync/whoami', { apiKey, endpoint, projectId })
 
     if (!verifyResult.ok) {
-      console.warn(`  ⚠  Key saved, but verification failed: ${verifyResult.error?.message ?? 'unknown error'}`)
-      console.warn(`     Check your key at: ${cliSetupDeepLink(consoleBase)}`)
+      printErrLine(`  ⚠  Key saved, but verification failed: ${verifyResult.error?.message ?? 'unknown error'}`)
+      printErrLine(`     Check your key at: ${cliSetupDeepLink(consoleBase)}`)
       return
     }
     const d = verifyResult.data
@@ -239,37 +240,37 @@ export async function runLogin(opts: RunLoginOptions = {}): Promise<void> {
         config.projectId = d.project_id
         saveConfig(config)
       }
-      console.log(`  ✓ Project: ${d.project_name} (${d.project_id})`)
+      printLine(`  ✓ Project: ${d.project_name} (${d.project_id})`)
     }
-    console.log(`  ✓ Endpoint: ${endpoint}`)
-    console.log('')
+    printLine(`  ✓ Endpoint: ${endpoint}`)
+    printLine('')
     if (!opts.suppressPostLoginBanner) {
-      console.log("  Run 'mushi whoami' to verify · 'mushi init' to set up the SDK")
+      printLine("  Run 'mushi whoami' to verify · 'mushi init' to set up the SDK")
     }
     return
   }
 
   // ── Browser device-auth path (RFC 8628) ────────────────────────────────
   if (!opts.suppressPostLoginBanner) {
-    console.log('')
+    printLine('')
   }
   if (opts.upgradeScope) {
-    console.log('  Mushi login — scope upgrade')
-    console.log('  ───────────────────────────')
-    console.log('  Re-authenticating to mint a new key with report:write + mcp:read + mcp:write scopes.')
-    console.log('  This lets the CLI admin commands (including writes) and MCP server both work with a single key.')
-    console.log('')
+    printLine('  Mushi login — scope upgrade')
+    printLine('  ───────────────────────────')
+    printLine('  Re-authenticating to mint a new key with report:write + mcp:read + mcp:write scopes.')
+    printLine('  This lets the CLI admin commands (including writes) and MCP server both work with a single key.')
+    printLine('')
   } else if (!opts.suppressPostLoginBanner) {
-    console.log('  Mushi login')
-    console.log('  ───────────')
+    printLine('  Mushi login')
+    printLine('  ───────────')
   }
 
   let deviceData: Awaited<ReturnType<typeof startDeviceAuth>>
   try {
     deviceData = await startDeviceAuth(endpoint, ensureClientId())
   } catch (err) {
-    process.stderr.write(`\nerror: Could not start login session: ${err instanceof Error ? err.message : String(err)}\n`)
-    process.stderr.write(`  Fallback: mushi login --api-key <key> --project-id <uuid>\n`)
+    printErrText(`\nerror: Could not start login session: ${err instanceof Error ? err.message : String(err)}\n`)
+    printErrText(`  Fallback: mushi login --api-key <key> --project-id <uuid>\n`)
     process.exit(1)
   }
 
@@ -315,11 +316,9 @@ export async function runLogin(opts: RunLoginOptions = {}): Promise<void> {
   if (!chosenProjectId) {
     let choice: ProjectChoice
     if (process.stdin.isTTY) {
-      const { createInterface } = await import('node:readline')
-      const rl = createInterface({ input: process.stdin, output: process.stdout })
-      const ask = (q: string): Promise<string> =>
-        new Promise((resolve) => rl.question(q, (a) => resolve(a.trim())))
-      choice = await resolveProjectChoice(projectsList, ask)
+      const { lineReader } = await import('./prompts.js')
+      const rl = lineReader()
+      choice = await resolveProjectChoice(projectsList, rl.ask)
       rl.close()
     } else {
       // No TTY (agent shell, CI): readline would wait on a stdin that never
@@ -336,7 +335,7 @@ export async function runLogin(opts: RunLoginOptions = {}): Promise<void> {
         Boolean(pkg) || existsSync(join(cwd, '.git')),
       )
       if (nonInteractive.kind === 'ask') {
-        process.stderr.write(
+        printErrText(
           `\nerror: This folder is not an app (no package.json or .git), so no project was picked or created.\n` +
             `  Run it again from your app's folder, or name the project:\n` +
             projectsList.map((p) => `    mushi login --project-id ${p.id}   # ${p.name}\n`).join(''),
@@ -346,7 +345,7 @@ export async function runLogin(opts: RunLoginOptions = {}): Promise<void> {
       choice = nonInteractive.kind === 'existing'
         ? { kind: 'picked', id: nonInteractive.id, name: nonInteractive.name }
         : { kind: 'create', name: nonInteractive.name }
-      console.log(
+      printLine(
         choice.kind === 'picked'
           ? `  Using project "${choice.name}" (matches this folder — pass --project-id to pick another).`
           : `  Creating project "${choice.name}" (no project matches this folder — pass --project-id to use an existing one).`,
@@ -354,7 +353,7 @@ export async function runLogin(opts: RunLoginOptions = {}): Promise<void> {
     }
 
     if (choice.kind === 'empty_name') {
-      process.stderr.write('\nerror: Project name is required.\n')
+      printErrText('\nerror: Project name is required.\n')
       process.exit(2)
     }
 
@@ -367,9 +366,9 @@ export async function runLogin(opts: RunLoginOptions = {}): Promise<void> {
         chosenProjectId = created.id
         chosenProjectName = created.name
         apiKey = created.apiKey ?? undefined
-        console.log(`  ✓ Created project "${chosenProjectName}"`)
+        printLine(`  ✓ Created project "${chosenProjectName}"`)
       } catch (err) {
-        process.stderr.write(`\nerror: Could not create project: ${err instanceof Error ? err.message : String(err)}\n`)
+        printErrText(`\nerror: Could not create project: ${err instanceof Error ? err.message : String(err)}\n`)
         process.exit(1)
       }
     }
@@ -389,13 +388,13 @@ export async function runLogin(opts: RunLoginOptions = {}): Promise<void> {
   if (mintError) {
     // Leave the saved login as it was: pairing the old key with the newly
     // chosen project would make every later command act on the wrong app.
-    process.stderr.write(`\n  ✗ No key was created for ${chosenProjectName ?? chosenProjectId}.\n    ${mintError}\n`)
+    printErrText(`\n  ✗ No key was created for ${chosenProjectName ?? chosenProjectId}.\n    ${mintError}\n`)
     // Older servers answer only "Owner or admin access required": say what it means.
     if (/owner or admin|forbidden|403/i.test(mintError) && !/approved as/i.test(mintError)) {
-      process.stderr.write('    The account that approved in the browser is not an owner or admin of this app. Ask an owner to make it an admin on Team, or approve with an owner or admin account.\n')
+      printErrText('    The account that approved in the browser is not an owner or admin of this app. Ask an owner to make it an admin on Team, or approve with an owner or admin account.\n')
     }
-    process.stderr.write(`    Then run again: mushi login${opts.upgradeScope ? ' --upgrade-scope' : ''}${chosenProjectId ? ` --project-id ${chosenProjectId}` : ''}\n`)
-    process.stderr.write('    Your saved login was not changed.\n\n')
+    printErrText(`    Then run again: mushi login${opts.upgradeScope ? ' --upgrade-scope' : ''}${chosenProjectId ? ` --project-id ${chosenProjectId}` : ''}\n`)
+    printErrText('    Your saved login was not changed.\n\n')
     process.exit(1)
   }
 
@@ -416,22 +415,22 @@ export async function runLogin(opts: RunLoginOptions = {}): Promise<void> {
     trySaveKeyToKeychain(apiKey, activeProfileName(), endpoint)
   }
 
-  console.log('')
-  if (chosenProjectName) console.log(`  ✓ Project: ${chosenProjectName}`)
+  printLine('')
+  if (chosenProjectName) printLine(`  ✓ Project: ${chosenProjectName}`)
   if (apiKey) {
     if (opts.upgradeScope) {
-      console.log(`  ✓ Full-scope CLI key saved (${apiKey.slice(0, 12)}…)`)
-      console.log(`    Scopes: report:write · mcp:read · mcp:write — SDK + MCP + admin CLI (incl. writes) all work with this key`)
-      for (const line of envKeyOverrideLines(process.env, apiKey)) console.log(`  ${line}`)
+      printLine(`  ✓ Full-scope CLI key saved (${apiKey.slice(0, 12)}…)`)
+      printLine(`    Scopes: report:write · mcp:read · mcp:write — SDK + MCP + admin CLI (incl. writes) all work with this key`)
+      for (const line of envKeyOverrideLines(process.env, apiKey)) printLine(`  ${line}`)
     } else {
-      console.log(`  ✓ CLI key saved (${apiKey.slice(0, 12)}…)`)
-      for (const line of envKeyOverrideLines(process.env, apiKey)) console.log(`  ${line}`)
-      console.log(`    Scopes: report:write · mcp:read — SDK ingest + MCP read tools.`)
-      console.log(`    Admin writes (mushi work, fix merge, billing cap, pipeline start) need: mushi login --upgrade-scope${chosenProjectId ? ` --project-id ${chosenProjectId}` : ''}`)
+      printLine(`  ✓ CLI key saved (${apiKey.slice(0, 12)}…)`)
+      for (const line of envKeyOverrideLines(process.env, apiKey)) printLine(`  ${line}`)
+      printLine(`    Scopes: report:write · mcp:read — SDK ingest + MCP read tools.`)
+      printLine(`    Admin writes (mushi work, fix merge, billing cap, pipeline start) need: mushi login --upgrade-scope${chosenProjectId ? ` --project-id ${chosenProjectId}` : ''}`)
     }
   } else {
-    console.log(`  ℹ  Get an SDK key at: ${apiKeyHint(consoleBase)}`)
+    printLine(`  ℹ  Get an SDK key at: ${apiKeyHint(consoleBase)}`)
   }
-  console.log('')
+  printLine('')
   printPostLoginBanner(opts)
 }

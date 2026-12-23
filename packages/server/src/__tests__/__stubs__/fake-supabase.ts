@@ -91,10 +91,10 @@ function likePattern(pattern: string): RegExp {
 }
 
 function readPath(row: Row, key: string): unknown {
-  // `col->>key`, and deeper paths such as `col->a->>b`.
-  if (!/^\w+(?:->>?\w+)+$/.test(key)) return row[key]
+  // `col->>key`, deeper paths such as `col->a->>b`, and a column of an embedded row (`table.col`).
+  if (key in row || !/^\w+(?:(?:->>?|\.)\w+)+$/.test(key)) return row[key]
   let v: unknown = row
-  for (const part of key.split(/->>?/)) {
+  for (const part of key.split(/->>?|\./)) {
     if (!v || typeof v !== 'object') return undefined
     v = (v as Record<string, unknown>)[part]
   }

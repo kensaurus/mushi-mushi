@@ -100,3 +100,26 @@ describe('mushi reports file', () => {
     expect(run.stderr).toContain('RATE_LIMITED')
   })
 })
+
+describe('report text on a terminal', () => {
+  const summary = 'Save\u001b[2K fails\nfixed \u009b1A\u202eon checkout'
+  const list = () => okReply({ reports: [{ id: RID, summary, status: 'new', severity: 'high', created_at: '2026-12-01T00:00:00Z' }], total: 1 })
+  const line = 'Save fails fixed on checkout'
+
+  it('shows the words of a report on one line, without control characters', async () => {
+    const run = await runCli(registerReportsCommands, ['reports', 'list'], list)
+    expect(run.stdout.split('\n').filter((l) => l.includes(line))).toHaveLength(1)
+    expect(run.stdout).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e]/)
+  })
+
+  it('--json gives the text as it is stored', async () => {
+    const run = await runCli(registerReportsCommands, ['reports', 'list', '--json'], list)
+    expect(JSON.parse(run.stdout).reports[0].summary).toBe(summary)
+  })
+
+  it('an error message from the server is cleaned too', async () => {
+    const run = await runCli(registerReportsCommands, ['reports', 'list'], () => errorReply(500, 'E', 'no\u001b[2J answer'))
+    expect(run.stderr).toContain('no answer')
+    expect(run.stderr).not.toContain('\u001b')
+  })
+})
