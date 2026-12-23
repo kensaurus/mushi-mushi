@@ -8,7 +8,8 @@
 // The POINT_TABLE is now DB-driven: each project (or org)
 // can configure reward_rules rows. When no DB rule exists for
 // an action the legacy hardcoded fallback is used so existing
-// projects keep working without migration overhead.
+// projects keep working without migration overhead. A rule that
+// is off gives nothing: it does not bring the fallback back.
 // ============================================================
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
@@ -58,6 +59,7 @@ const ruleCache = new Map<string, { rules: Map<string, RuleRow>; expiresAt: numb
 
 interface RuleRow {
   id: string
+  enabled: boolean
   base_points: number
   max_per_day: number | null
   max_per_user_lifetime: number | null
@@ -75,9 +77,8 @@ async function loadProjectRules(
 
   const { data, error } = await db
     .from('reward_rules')
-    .select('id, action, base_points, max_per_day, max_per_user_lifetime, multiplier_eligible, requires_jwt_verification')
+    .select('id, action, enabled, base_points, max_per_day, max_per_user_lifetime, multiplier_eligible, requires_jwt_verification')
     .eq('project_id', projectId)
-    .eq('enabled', true)
 
   if (error) {
     rlog.warn('load_rules_failed', { projectId, error: error.message })
@@ -87,7 +88,7 @@ async function loadProjectRules(
 
   const m = new Map<string, RuleRow>()
   for (const row of (data ?? []) as Array<RuleRow & { action: string }>) {
-    m.set(row.action, row)
+    m.set(row.action, row.enabled ? row : { ...row, base_points: 0 })
   }
   ruleCache.set(projectId, { rules: m, expiresAt: now + 60_000 })
   return m
@@ -95,8 +96,8 @@ async function loadProjectRules(
 
 /**
  * Base points an action awards in this project, read the same way the award
- * path reads it (the project's enabled rule, else the built-in table), so a
- * "you earn N points" line matches what is actually credited.
+ * path reads it (the project's rule, 0 when it is off, else the built-in
+ * table), so a "you earn N points" line matches what is actually credited.
  */
 export async function basePointsFor(db: SupabaseClient, projectId: string, action: string): Promise<number | null> {
   const rule = (await loadProjectRules(db, projectId)).get(action)
@@ -364,6 +365,8 @@ export async function awardPointsForEndUser(
     })
     return { pointsAwarded: 0, totalPoints: 0, rejectedReason: reason, tierChanged: false }
   }
+
+  if (dbRule && !dbRule.enabled) return reject('rule_off', 'rule_off')
 
   // 1b. A rule that needs a verified end user awards nothing without one.
   // Until 2026-12-16 the flag was stored and shown but never checked. Left

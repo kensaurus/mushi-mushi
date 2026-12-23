@@ -97,7 +97,7 @@ table has these columns; edit them in place and click **Save rules**.
 | **Base pts** | Points awarded per occurrence. An activity award never goes below 0. |
 | **Daily cap** | Cap per user per day. Empty = unlimited. |
 | **Lifetime cap** | Lifetime cap per user. Empty = unlimited. |
-| **Enabled** | Toggle without deleting. When a rule is off, the built-in default below applies, if there is one. |
+| **Enabled** | Toggle without deleting. A rule that is off gives no points, also where a built-in default exists. |
 
 Each rule also carries `multiplier_eligible` and `requires_jwt_verification` flags,
 set through the API (`PUT /v1/admin/rewards/rules`), not in the table.

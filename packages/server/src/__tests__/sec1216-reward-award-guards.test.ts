@@ -98,6 +98,16 @@ describe('default daily caps for client actions', () => {
   })
 })
 
+describe('a rule that is off', () => {
+  it('gives nothing and records why, also where the built-in table has points', async () => {
+    const projectId = `p-${seq}`
+    seed([{ id: 'r3', action: 'report.submitted', base_points: 10, enabled: false }], null, projectId)
+    const res = await reputation.awardPointsForEndUser(db as never, { ...BASE, projectId, action: 'report.submitted' })
+    expect(res).toMatchObject({ pointsAwarded: 0, rejectedReason: 'rule_off' })
+    expect(db.table('end_user_activity')).toMatchObject([{ action: 'report.submitted', points_awarded: 0, rule_id: 'r3', rejected_reason: 'rule_off' }])
+  })
+})
+
 describe('server-awarded actions', () => {
   it('lists every action the server itself awards', () => {
     const fnRoot = join(__dirname, '../../supabase/functions')
