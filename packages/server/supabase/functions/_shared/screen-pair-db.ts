@@ -118,7 +118,7 @@ export interface RunRow {
   id: string
   status: string
   started_at: string
-  current_progress: { kind?: string; head_sha?: string; pages?: Array<{ path?: string | null }> } | null
+  current_progress: { kind?: string; head_sha?: string; pages?: Array<{ path?: string | null }>; left_out?: { app?: string; paths?: string[]; changed?: boolean } | null } | null
 }
 
 interface SurfaceRow {
@@ -176,6 +176,8 @@ async function screenPairOf(db: SupabaseClient, projectId: string, subject: { ke
 export async function screenPairOfRun(db: SupabaseClient, projectId: string, run: RunRow): Promise<PairPage[] | null> {
   const planned = (run.current_progress?.pages ?? []).map((p) => (p.path ?? '/') || '/')
   // A failed capture compared nothing: every planned page is Not checked.
+  const left = run.current_progress?.left_out
+  const leftOut = (left?.paths ?? []).map((path): PairPage => ({ path, base: null, head: null, leftOut: { app: left?.app ?? '', changed: left?.changed === true } }))
   if (run.status === 'failed') return planned.map((path) => ({ path, base: null, head: null }))
   const read = async (columns: string) =>
     (await db.from('ux_surfaces').select(columns).eq('run_id', run.id).limit(400)) as unknown as { data: unknown[] | null; error: { code?: string } | null }
@@ -203,11 +205,12 @@ export async function screenPairOfRun(db: SupabaseClient, projectId: string, run
     return { judgments, shotHash: s.capture_hash, broken: health.broken || notFound, ...(notFound ? { notFound } : {}), signInNeeded: health.signInNeeded, ...(unfinished[side].has(path) ? { unfinished: true } : {}), signals: pageSignals(s.facts), ...pageLoads(s.facts, path) }
   }
   const spreads = await pageSpreads(db, projectId, paths, run.started_at)
-  return paths.map((path) => {
+  const opened = paths.map((path): PairPage => {
     // Only a page that has a side-by-side look carries one (absent = none asked; ADR 0122).
     const pairwise = parsePairwiseRecord(bySide.get(`head ${path}`)?.pairwise)
     return { path, base: sideOf('base', path), head: sideOf('head', path), spread: spreads.get(path) ?? null, ...(pairwise ? { pairwise } : {}) }
   })
+  return [...opened, ...leftOut]
 }
 
 /**

@@ -287,6 +287,28 @@ describe('an address the web app does not have', () => {
   })
 })
 
+describe('addresses left out because they are screens of a phone app', () => {
+  const same = page('/', side([8], { shotHash: 'x' }), side([8], { shotHash: 'x' }))
+  const left = (path: string, changed: boolean): PairPage => ({ path, base: null, head: null, leftOut: { app: 'apps/mobile', changed } })
+  const NOTE = 'Left out: 2 addresses of the phone app in apps/mobile, because the web app does not have them.'
+  it('are named with their number and the reason, on a pass too, and count as no page', () => {
+    const r = pairVerdict([same, left('/a', false), left('/b', false)])
+    expect(r).toMatchObject({ verdict: 'ship', compared: 1, notChecked: [], line: 'Screens: 1 page, none worse' })
+    expect(r.detail).toContain(NOTE)
+    expect(r.renamed).toBe(NOTE)
+  })
+  it('are no pass when the change touches the phone app: its screens were not looked at', () => {
+    const r = pairVerdict([same, left('/a', true), left('/b', true)])
+    expect(r).toMatchObject({ verdict: 'needs_you', compared: 1, line: 'Screens: the phone app was not checked' })
+    expect(r.detail).toBe(`1 of 1 web page compared, none worse. This change touches the phone app, and its screens were not opened. ${NOTE}`)
+  })
+  it('do not hide a loss', () => {
+    const r = pairVerdict([page('/x', side([8]), side([], { broken: true })), left('/a', true)])
+    expect(r.verdict).toBe('hold')
+    expect(r.detail).toContain('Left out: 1 address of the phone app in apps/mobile, because the web app does not have it.')
+  })
+})
+
 describe('a main version that had not finished loading', () => {
   const base = side([5], { shotHash: 'a', unfinished: true })
   it('is not checked: never worse, never a pass', () => {

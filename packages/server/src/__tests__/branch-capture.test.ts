@@ -22,7 +22,8 @@ vi.mock('../../supabase/functions/_shared/screens-capture-plan.ts', () => ({
   pageVisits: async () => [{ route: '/pricing', visits: 40 }, { route: '/settings', visits: 30 }, { route: '/team', visits: 10 }],
 }))
 
-import { pagesForDiff, readBranchCaptureProgress, routeOfFile, newBranchCaptureProgress, branchCaptureClaimTarget } from '../../supabase/functions/_shared/branch-capture.ts'
+import { phoneAppAddresses, phoneAppFolders } from '../../supabase/functions/_shared/code-routes.ts'
+import { pagesForDiff, planPages, readBranchCaptureProgress, routeOfFile, newBranchCaptureProgress, branchCaptureClaimTarget } from '../../supabase/functions/_shared/branch-capture.ts'
 import { queueBranchCapture, queuePrBranchCapture, repoOfPrUrl, standingSignInGrant } from '../../supabase/functions/_shared/branch-capture-queue.ts'
 import { claimCapture } from '../../supabase/functions/api/routes/work-capture.ts'
 
@@ -46,6 +47,38 @@ describe('pages a diff touches', () => {
   it('starts with /, then the routes and named pages the diff touches, then the most visited, at most the cap', () => {
     expect(pagesForDiff(['src/components/SettingsPage.tsx', 'app/billing/page.tsx'], ['/pricing', '/settings', '/team'])).toEqual(['/', '/billing', '/settings', '/pricing', '/team'])
     expect(pagesForDiff([], ['/a', '/b', '/c'], 3)).toEqual(['/', '/a', '/b'])
+  })
+})
+
+const REPO = [
+  'apps/web/app/layout.tsx', 'apps/web/app/page.tsx', 'apps/web/app/(site)/pricing/page.tsx', 'apps/web/app/auth/page.tsx', 'apps/web/app/posts/[id]/page.tsx',
+  'apps/mobile/app/_layout.tsx', 'apps/mobile/app/(tabs)/_layout.tsx', 'apps/mobile/app/(tabs)/index.tsx', 'apps/mobile/app/(tabs)/budgets.tsx', 'apps/mobile/app/auth/index.tsx',
+  'apps/mobile/app/settings/data.tsx', 'apps/mobile/app/bill/[id].tsx', 'apps/mobile/app/+not-found.tsx',
+]
+
+// 2026-12-24: the visits of a repository's web app and phone app are counted together.
+describe('addresses of a phone app in the same repository', () => {
+  it('are told by where the route file lives; an address both apps have stays', () => {
+    expect(phoneAppFolders(REPO)).toEqual(['apps/mobile'])
+    const found = phoneAppAddresses(['/', '/index', '/budgets', '/settings/data', '/bill/7', '/auth', '/pricing', '/posts/3', '/unknown'], REPO)
+    expect([...found]).toEqual([['/index', 'apps/mobile'], ['/budgets', 'apps/mobile'], ['/settings/data', 'apps/mobile'], ['/bill/7', 'apps/mobile']])
+  })
+  it('are not guessed: none without a known web page, and none without a phone app', () => {
+    expect(phoneAppAddresses(['/budgets'], REPO.filter((f) => f.startsWith('apps/mobile')))).toEqual(new Map())
+    expect(phoneAppAddresses(['/budgets'], REPO.filter((f) => f.startsWith('apps/web')))).toEqual(new Map())
+  })
+  it('leave their places to pages of the web app, and are counted only when they would have been opened', () => {
+    const phone = new Map([['/budgets', 'apps/mobile'], ['/index', 'apps/mobile'], ['/late', 'apps/mobile']])
+    expect(planPages(['apps/web/lib/a.ts'], ['/budgets', '/index', '/pricing', '/auth', '/late'], phone, 4)).toEqual({
+      paths: ['/', '/pricing', '/auth'],
+      leftOut: { app: 'apps/mobile', paths: ['/budgets', '/index'], changed: false },
+    })
+    expect(planPages(['apps/mobile/app/(tabs)/budgets.tsx'], ['/budgets'], phone).leftOut).toMatchObject({ changed: true })
+    expect(planPages([], ['/pricing'], phone)).toEqual({ paths: ['/', '/pricing'], leftOut: null })
+  })
+  it('a page that the change adds to the web app is taken, although only the phone app had that address', () => {
+    const plan = planPages(['apps/web/app/budgets/page.tsx'], ['/budgets', '/pricing'], new Map([['/budgets', 'apps/mobile']]))
+    expect(plan).toEqual({ paths: ['/', '/budgets', '/pricing'], leftOut: null })
   })
 })
 
@@ -96,6 +129,23 @@ describe('queueBranchCapture', () => {
     expect((row.current_progress as { pages: Array<{ path: string }> }).pages.map((p) => p.path)).toEqual(['/', '/settings', '/pricing', '/team'])
     expect(await queue()).toMatchObject({ ok: true, created: false })
     expect(db.table('ux_runs')).toHaveLength(1)
+  })
+
+  it("leaves out the phone app's screens, and keeps which ones for the check", async () => {
+    db = makeFakeDb({
+      project_settings: db.table('project_settings'),
+      ux_runs: [],
+      project_codebase_files: ['web/app/page.tsx', 'web/app/pricing/page.tsx', 'web/app/settings/page.tsx', 'phone/app/_layout.tsx', 'phone/app/team.tsx', 'phone/app/settings.tsx'].map((file_path) => ({ project_id: P, file_path, tombstoned_at: null })),
+    }, { autoId: true })
+    await queue({ files: ['web/lib/a.ts'] })
+    const plan = () => db.table('ux_runs').at(-1)!.current_progress as { pages: Array<{ path: string }>; left_out?: unknown }
+    expect(plan().pages.map((p) => p.path)).toEqual(['/', '/pricing', '/settings'])
+    expect(plan().left_out).toEqual({ app: 'phone', paths: ['/team'], changed: false })
+    // The phone app itself is what is served.
+    db.table('project_settings')[0]!.screens_serve_command = 'npx expo start --web --port {port}'
+    await queue({ files: ['web/lib/a.ts'], again: true })
+    expect(plan().pages.map((p) => p.path)).toContain('/team')
+    expect(plan().left_out).toBeUndefined()
   })
 
   it('no serve command: no run, and the reason names the setting', async () => {

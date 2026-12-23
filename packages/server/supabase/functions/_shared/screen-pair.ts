@@ -84,6 +84,8 @@ export interface PairPage {
   head: PairSide | null
   /** The page's own judge spread measured before (max gap between two judgments of one picture); null when never measured. */
   spread?: number | null
+  /** A phone app's screen, never opened: the app's folder, and whether the change touches it. No side is captured. */
+  leftOut?: { app: string; changed: boolean }
   /** The side-by-side judgments of this head (ADR 0122); null or absent when none were asked. */
   pairwise?: PairwiseRecord | null
 }
@@ -109,7 +111,7 @@ export interface PairResult {
   line: string
   /** The panel's sentence: the drop against the noise, and what was not checked and why. */
   detail: string
-  /** The links that only got new words, as `detail` says it (ADR 0152): shown on a pass too. Absent when none did. */
+  /** What a reader should know and nothing holds on, as `detail` says it, shown on a pass too: links with new words (ADR 0152), addresses left out. */
   renamed?: string
 }
 
@@ -133,6 +135,14 @@ function renamedNote(pages: ReadonlyArray<{ path: string; from: string; to: stri
   const named = pages.slice(0, MAX_NAMED_RENAMED).map((p) => `${quote(p.from)} is now ${p.to.slice(0, 2).map(quote).join(' and ')}`)
   const rest = pages.length - named.length
   return `Renamed ${pages.length === 1 ? 'link' : 'links'} ${where}, same address: ${named.join(', ')}${rest > 0 ? `, and ${rest} more` : ''}.`
+}
+
+/** Pure: "Left out: 6 addresses of the phone app in apps/mobile, the web app does not have them." Empty when none was. */
+function leftOutNote(pages: readonly PairPage[]): string {
+  if (pages.length === 0) return ''
+  const one = pages.length === 1
+  const app = pages[0]!.leftOut!.app
+  return `Left out: ${pages.length} ${one ? 'address' : 'addresses'} of the phone app${app ? ` in ${app}` : ''}, because the web app does not have ${one ? 'it' : 'them'}.`
 }
 
 /** 7, 6.5: one decimal only when needed. */
@@ -200,10 +210,12 @@ export function notCheckedSummary(items: ReadonlyArray<{ why: NotCheckedWhy }>):
 const MAX_NAMED_WORSE = 5
 
 export function pairVerdict(
-  pages: readonly PairPage[],
+  all: readonly PairPage[],
   /** pairwiseTimedOut: a look still missing is no longer awaited (side_by_side_timed_out, a person decides). */
   opts: { scoreDrop?: number; floor?: number; pairwise?: boolean; pairwiseTimedOut?: boolean } = {},
 ): PairResult {
+  const leftOut = all.filter((p) => p.leftOut)
+  const pages = all.filter((p) => !p.leftOut)
   const threshold = opts.scoreDrop ?? DEFAULT_SCREEN_DROP
   // 0 or unset: no floor (a fix's gate before ADR 0116 passed none).
   const floor = opts.floor ?? 0
@@ -301,7 +313,7 @@ export function pairVerdict(
   drops.sort((a, b) => b.drop - a.drop)
   const total = pages.length
   // A note, never a hold: last, so a cut-off detail keeps what holds.
-  const renamedText = renamedNote(renamed)
+  const renamedText = [renamedNote(renamed), leftOutNote(leftOut)].filter(Boolean).join(' ')
   const renamedPart = renamedText ? { renamed: renamedText } : {}
   const unclear = notChecked.filter((n) => UNCOMPARABLE.has(n.why))
   const others = notChecked.filter((n) => !UNCOMPARABLE.has(n.why))
@@ -385,6 +397,22 @@ export function pairVerdict(
       detail: total === 0
         ? 'No page of this fix was captured, so a person looks before it ships.'
         : `${compared === 0 ? `None of ${total} compared.` : `${compared} of ${total} compared, none worse.`} ${notCheckedText} A page Mushi Mushi could not compare is never a pass.${renamedText ? ` ${renamedText}` : ''}`,
+      ...renamedPart,
+    }
+  }
+
+  // The change touches the phone app, and none of its screens was opened: what was compared says nothing about them.
+  if (leftOut.some((p) => p.leftOut!.changed)) {
+    return {
+      verdict: 'needs_you',
+      compared,
+      changed,
+      worst: null,
+      notChecked,
+      needsConfirm,
+      needsPairwise,
+      line: 'Screens: the phone app was not checked',
+      detail: `${compared} of ${total} web ${total === 1 ? 'page' : 'pages'} compared, none worse. This change touches the phone app, and its screens were not opened. ${renamedText}`,
       ...renamedPart,
     }
   }
