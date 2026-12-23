@@ -12,7 +12,7 @@ vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () 
 
 const { findActiveSkillBySlug, skillScope } = await import('../../supabase/functions/_shared/skill-catalog.ts')
 const { composeRunPacket, resolveChain } = await import('../../supabase/functions/_shared/skill-packet.ts')
-const { assertSkillRepoReadable, skillHoldReason } = await import('../../supabase/functions/_shared/skill-intake.ts')
+const { skillHoldReason, skillRepoToken } = await import('../../supabase/functions/_shared/skill-intake.ts')
 
 const skill = (source: string, slug: string, updated: string, chain: string[] = [], body = `${source} text`) => ({
   id: `${source}-${slug}`, source_id: source, slug, title: slug, description: 'd', body_md: body, chain_slugs: chain, is_active: true, updated_at: updated,
@@ -95,12 +95,15 @@ describe('skill-sync checks', () => {
     const hidden = skillHoldReason('x', md(`Fix it.${String.fromCodePoint(0xe0041, 0xe0042, 0xe0043)}`))
     expect(hidden).toMatch(/^not stored, line \d+: Hidden characters/)
   })
-  it('reads a private repo only when the app itself can', async () => {
-    const read = (own: number) => async (token: string | null) => (token === 'platform' ? { status: 200, private: true } : { status: own })
-    const base = { platformToken: 'platform', appToken: async () => 'app' }
-    await expect(assertSkillRepoReadable({ ...base, read: read(200) })).resolves.toBeUndefined()
-    await expect(assertSkillRepoReadable({ ...base, read: read(404) })).rejects.toThrow('This repo is private')
-    await expect(assertSkillRepoReadable({ ...base, appToken: async () => null, read: read(200) })).rejects.toThrow('This repo is private')
-    await expect(assertSkillRepoReadable({ ...base, read: async () => ({ status: 200, private: false }) })).resolves.toBeUndefined()
+  it('reads a public repo with our token and a private one only with the token of the app', async () => {
+    const read = (ours: { status: number; private?: boolean }, own: number) => async (token: string | null) => (token === 'ours' ? ours : { status: own })
+    const base = { platformToken: 'ours', appToken: async () => 'app' }
+    const priv = { status: 200, private: true }
+    expect(await skillRepoToken({ ...base, read: read({ status: 200, private: false }, 404) })).toBe('ours')
+    expect(await skillRepoToken({ ...base, read: read(priv, 200) })).toBe('app')
+    expect(await skillRepoToken({ ...base, read: read({ status: 404 }, 200) })).toBe('app')
+    expect(await skillRepoToken({ ...base, read: read({ status: 404 }, 404) })).toBe('ours')
+    await expect(skillRepoToken({ ...base, read: read(priv, 404) })).rejects.toThrow('This repo is private')
+    await expect(skillRepoToken({ ...base, appToken: async () => null, read: read(priv, 200) })).rejects.toThrow('This repo is private')
   })
 })

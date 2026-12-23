@@ -708,7 +708,7 @@ function savedSecretFindings(path: string, text: string): AiFinding[] {
       if (!value || named.includes(value)) continue
       named.push(value)
       if (!/\d/.test(value) || FIXTURE_VALUE.test(value) || servers.includes(value) || out.some((f) => f.subject === label)) continue
-      out.push(finding('agent_saved_secret', path, i + 1, label, `${path}:${i + 1} has a ${label} written in it.`))
+      out.push(finding('agent_saved_secret', path, i + 1, label, `${path}:${i + 1} holds a key in plain text: ${label}.`))
     }
   })
   return out

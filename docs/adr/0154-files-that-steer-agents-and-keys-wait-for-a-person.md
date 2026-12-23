@@ -1,8 +1,9 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # 0154. Files that steer an agent, an editor or git, and keys in a diff, wait for a person
 
-Status: Accepted 2026-12-23 (Kenji: "go ahead - this is really good", on the plan to fix what the
-incident tests of 2026-12-23 found and to release it)
+Status: Accepted 2026-12-23. Points 1 to 7 follow Kenji's "go ahead - this is really good" on the plan to
+fix what the incident tests of that day found and to release it. Points 8 and 9 were found afterwards and
+decided by the lead agent; Kenji has not reviewed them.
 Date: 2026-12-23
 Serves promise: N6 (ADR [0131](0131-the-experience-promise-and-seven-promises.md))
 Amends: ADR [0132](0132-high-risk-fixes-need-a-person-to-read-the-diff.md) §1 (what is high risk) and
@@ -49,6 +50,9 @@ An AI fix is written from text that strangers can send, so its diff is where suc
 
 - The last 100 commits of nine of our apps: one more would wait for a person (a `lefthook.yml` change),
   and none for a key.
+- Of the 11 cases the tests of that day found missing, 9 are caught now. The other two are in the
+  consequences below.
+- The check of point 9 on all 176 skills of the curated pack: none kept out.
 - The new scan rules on the default branches of 23 repos (443 agent, MCP, skill and workflow files): no
   finding. On 1,150 scripts of skills installed on one computer: no packed-code finding, and one listed
   guess.

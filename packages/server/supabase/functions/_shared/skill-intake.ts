@@ -20,20 +20,24 @@ export function skillHoldReason(slug: string, text: string): string | null {
 
 type RepoRead = (token: string | null) => Promise<{ status: number; private?: boolean }>
 
-/** Throws when a repo is private and the app's own connection cannot read it. */
-export async function assertSkillRepoReadable(input: {
+/**
+ * The GitHub token this sync reads the repo with: Mushi Mushi's for a public
+ * repo, the app's own for any other. Throws when the repo is private and the
+ * app's own connection cannot read it.
+ */
+export async function skillRepoToken(input: {
   platformToken: string | null
   read: RepoRead
   /** The app's own GitHub token, never Mushi Mushi's. */
   appToken: () => Promise<string | null>
-}): Promise<void> {
-  // Without the platform token GitHub itself hides private repos.
-  if (!input.platformToken) return
+}): Promise<string | null> {
   const seen = await input.read(input.platformToken)
-  // A failed read is reported by the commit lookup that follows, with GitHub's own words.
-  if (seen.status !== 200) return
-  if (seen.private === false) return
-  const token = await input.appToken()
-  if (token && (await input.read(token)).status === 200) return
-  throw new Error('This repo is private. Connect GitHub for this app with access to it, then sync again.')
+  if (seen.status === 200 && seen.private === false) return input.platformToken
+  const own = await input.appToken()
+  if (own && (await input.read(own)).status === 200) return own
+  if (seen.status === 200) {
+    throw new Error('This repo is private. Connect GitHub for this app with access to it, then sync again.')
+  }
+  // Not found or refused: the commit lookup that follows reports it in GitHub's own words.
+  return input.platformToken
 }

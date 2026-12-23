@@ -22,7 +22,8 @@
  *       drift                     body project_id (scan) and findings by id;
  *       experiments               experiments read by id;
  *       pdca                      body project_id and runs read by id;
- *       skills                    the global skill catalog has no project,
+ *       skills                    the catalog reads the named app's sources, or those of
+ *                                 every app the caller can open (skillScope);
  *                                 pipelines carry body project_id / run id.
  *
  * Until 2026-10 there was only the lenient variant, and three anomaly and
