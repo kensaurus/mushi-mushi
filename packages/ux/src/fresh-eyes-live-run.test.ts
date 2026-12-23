@@ -15,7 +15,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { contentReady, type LoadingMarks } from './capture.js'
+import { contentReady, LOADING_MARKS_SCRIPT, type LoadingMarks } from './capture.js'
 import { agreedOpinions, appWaitCapped, composeSnapshot, contradictedOpinion, dropSnapshotNodes, redact, summarize, ttfvOf, type FreshEyesSession } from './fresh-eyes.js'
 import { runSnapshot, timelineMarkdown } from './fresh-eyes-report.js'
 import { stepsFor } from './fresh-eyes-request.js'
@@ -88,6 +88,36 @@ describe('waiting for the content', () => {
     expect(contentReady(marks({ pulses: [{ width: 600, height: 120 }] }))).toBe(false)
     expect(contentReady(marks({ busy: [{ width: 48, height: 48 }] }))).toBe(false)
     expect(contentReady(marks({ textLength: 10 }))).toBe(false)
+  })
+
+  it('the script reads the marks in the page itself', () => {
+    const el = (width: number, height: number, control: unknown = null) => ({ getBoundingClientRect: () => ({ width, height }), closest: () => control })
+    const run = (found: Record<string, unknown[]>, animations: Array<[string, unknown]> = [], text = 'x'.repeat(30) + ' \n  ' + 'y'.repeat(30)) => {
+      const g = globalThis as Record<string, unknown>
+      const saved = { document: g.document, getComputedStyle: g.getComputedStyle, innerWidth: g.innerWidth, innerHeight: g.innerHeight }
+      Object.assign(g, {
+        innerWidth: 1280,
+        innerHeight: 800,
+        getComputedStyle: () => ({ visibility: 'visible', display: 'block' }),
+        document: { body: { innerText: text }, querySelectorAll: (q: string) => Object.entries(found).flatMap(([k, v]) => (q.includes(k) ? v : [])), getAnimations: () => animations.map(([animationName, target]) => ({ animationName, effect: { target } })) },
+      })
+      try {
+        return (0, eval)(LOADING_MARKS_SCRIPT) as LoadingMarks
+      } finally {
+        Object.assign(g, saved)
+      }
+    }
+    const calm = run({})
+    expect(calm).toEqual({ viewport: { width: 1280, height: 800 }, busy: [], skeletons: [], pulses: [], textLength: 61 })
+    expect(contentReady(calm)).toBe(true)
+    expect(run({ 'data-skeleton': [el(600, 24)] }).skeletons).toEqual([{ width: 600, height: 24 }])
+    expect(run({}, [['shimmer', el(600, 24)]]).skeletons).toEqual([{ width: 600, height: 24 }])
+    expect(contentReady(run({}, [['shimmer', el(140, 40, { innerText: 'Start' })]]))).toBe(true)
+    expect(contentReady(run({ '.animate-pulse': [el(8, 8)] }))).toBe(true)
+    expect(contentReady(run({ '.animate-pulse': [el(600, 120)] }))).toBe(false)
+    expect(run({}, [['pulse', el(600, 120)]]).pulses).toEqual([{ width: 600, height: 120 }])
+    expect(contentReady(run({ spinner: [el(48, 48)] }))).toBe(false)
+    expect(contentReady(run({}, [], 'Short'))).toBe(false)
   })
 })
 

@@ -219,21 +219,24 @@ export function contentWaitsCapped(page: Page): number {
 /**
  * In-page source: `placeholders()` gives the visible loading placeholders, marked by a class or an
  * attribute or only by their running animation (a page of grey boxes was taken for a finished page without
- * buttons, 2026-12-23). A shine on a button or link that has words is decoration, and never ends. One
- * finder for both waits: this file's before a picture, and the scorecard's FACTS_SCRIPT.
+ * buttons, 2026-12-23). A shine on a button or link that has words is decoration, and never ends; so is a
+ * dot. `bigPulse(el)` tells a pulsing block from decoration. One place for both waits: this file's before a
+ * picture, and the scorecard's FACTS_SCRIPT.
  */
-export const PLACEHOLDERS_SOURCE = `const placeholders = () => {
+export const PLACEHOLDERS_SOURCE = `const isDot = (el) => { const r = el.getBoundingClientRect(); return r.width < ${DOT_PX} && r.height < ${DOT_PX} }
+  const bigPulse = (el) => { const r = el.getBoundingClientRect(); return !isDot(el) && r.width * r.height >= Math.max(1, innerWidth * innerHeight) * ${PULSE_MIN_VIEWPORT_SHARE} }
+  const placeholders = () => {
     const shown = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' }
     const named = (document.getAnimations ? document.getAnimations() : []).map((a) => (/skeleton|shimmer/i.test(a.animationName || '') && a.effect ? a.effect.target : null))
     return [...new Set([...document.querySelectorAll('[class*="skeleton" i], [class*="shimmer" i], [data-skeleton]'), ...named])].filter((el) => {
-      if (!el || !shown(el)) return false
+      if (!el || !shown(el) || isDot(el)) return false
       const control = el.closest('button, a, [role="button"]')
       return !control || !(control.innerText || '').trim()
     })
   }`
 
-/** In-page: LoadingMarks. */
-const LOADING_MARKS_SCRIPT = `(() => {
+/** @internal Exported for tests only. In-page: LoadingMarks. */
+export const LOADING_MARKS_SCRIPT = `(() => {
   ${PLACEHOLDERS_SOURCE}
   const box = (el) => {
     const r = el.getBoundingClientRect()
@@ -259,8 +262,7 @@ export async function waitForContent(page: Page, maxMs = 20_000): Promise<boolea
   const deadline = Date.now() + maxMs
   for (;;) {
     if (page.isClosed()) return false
-    const marks = await (page.evaluate(LOADING_MARKS_SCRIPT) as Promise<LoadingMarks>)
-      .catch(() => null)
+    const marks = await (page.evaluate(LOADING_MARKS_SCRIPT) as Promise<LoadingMarks>).catch(() => null)
     if (marks && contentReady(marks)) return true
     if (Date.now() >= deadline) {
       cappedWaits.set(page, contentWaitsCapped(page) + 1)

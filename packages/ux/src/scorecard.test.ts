@@ -159,22 +159,26 @@ describe('a server-scored run keeps its screenshots', () => {
 // 2026-12-23: a hidden button that stayed aria-busy kept a whole app from ever settling.
 describe('FACTS_SCRIPT busy', () => {
   const box = (width: number, inside: unknown[] = [], control: unknown = null) => ({ getBoundingClientRect: () => ({ width, height: width }), querySelectorAll: () => inside, closest: () => control })
-  const busyWith = (ariaBusy: unknown[], text = 'Words', animations: Array<[string, unknown]> = []) => {
+  type Read = { busy: boolean; loadingMark: boolean }
+  const busyWith = (ariaBusy: unknown[], text = 'Words', animations: Array<[string, unknown]> = [], pulses: unknown[] = []) => read(ariaBusy, text, animations, pulses).busy
+  const read = (ariaBusy: unknown[], text: string, animations: Array<[string, unknown]>, pulses: unknown[]): Read => {
     const g = globalThis as Record<string, unknown>
-    const saved = { document: g.document, getComputedStyle: g.getComputedStyle, NodeFilter: g.NodeFilter }
+    const saved = { document: g.document, getComputedStyle: g.getComputedStyle, NodeFilter: g.NodeFilter, innerWidth: g.innerWidth, innerHeight: g.innerHeight }
+    g.innerWidth = 1280
+    g.innerHeight = 800
     g.NodeFilter = { SHOW_TEXT: 4 }
     g.getComputedStyle = () => ({ visibility: 'visible', display: 'block' })
     const main = { innerText: text, querySelectorAll: () => [], contains: () => true }
     g.document = {
       title: 't',
       querySelector: (q: string) => (q.startsWith('main') ? main : q.includes('aria-busy') ? (ariaBusy[0] ?? null) : null),
-      querySelectorAll: (q: string) => (q.includes('aria-busy') ? ariaBusy : []),
+      querySelectorAll: (q: string) => (q.includes('aria-busy') ? ariaBusy : q === '.animate-pulse' ? pulses : []),
       documentElement: { scrollWidth: 100, clientWidth: 100 },
       createTreeWalker: () => ({ currentNode: null, nextNode: () => false }),
       getAnimations: () => animations.map(([animationName, target]) => ({ animationName, effect: { target } })),
     }
     try {
-      return ((0, eval)(FACTS_SCRIPT) as { busy: boolean }).busy
+      return (0, eval)(FACTS_SCRIPT) as Read
     } finally {
       Object.assign(g, saved)
     }
@@ -195,6 +199,17 @@ describe('FACTS_SCRIPT busy', () => {
     // A shine on a button with words is decoration; one on an empty button-sized box is a placeholder.
     expect(busyWith([], 'Words', [['shimmer', box(120, [], { innerText: 'Get started' })]])).toBe(false)
     expect(busyWith([], '', [['shimmer', box(120, [], { innerText: ' ' })]])).toBe(true)
+  })
+  it('a dot is no placeholder, and only a real mark says that the page still loads', () => {
+    // A small "live" dot pulses for ever on a finished page.
+    expect(read([], 'Words', [], [box(8)])).toEqual(expect.objectContaining({ busy: false, loadingMark: false }))
+    expect(read([], 'Words', [['skeleton-wave', box(10)]], [])).toEqual(expect.objectContaining({ busy: false, loadingMark: false }))
+    // A pulse that is small on the screen, or words alone: worth a wait, no proof.
+    expect(read([], 'Words', [], [box(40)])).toEqual(expect.objectContaining({ busy: true, loadingMark: false }))
+    expect(read([], 'Reading lists…', [], [])).toEqual(expect.objectContaining({ busy: true, loadingMark: false }))
+    expect(read([], 'Words', [], [box(300)])).toEqual(expect.objectContaining({ busy: true, loadingMark: true }))
+    expect(read([], '', [['skeleton-wave', box(300)]], [])).toEqual(expect.objectContaining({ busy: true, loadingMark: true }))
+    expect(read([box(40)], 'Words', [], [])).toEqual(expect.objectContaining({ busy: true, loadingMark: true }))
   })
 })
 
@@ -236,7 +251,7 @@ describe('FACTS_SCRIPT look', () => {
 // 2026-12-23: a page without a backend said "You're offline" for up to 4.3 s before its sign-in form.
 describe('how long a page must hold still before its picture', () => {
   /** A page whose words change at the given moments; the clock moves only while the capture waits. */
-  const pictured = async (stages: Array<[from: number, text: string]>, wait?: { quietMs: number; maxMs: number }, busy = false) => {
+  const pictured = async (stages: Array<[from: number, text: string]>, wait?: { quietMs: number; maxMs: number }, busy: false | 'words' | 'mark' = false) => {
     vi.useFakeTimers({ toFake: ['Date'] })
     try {
       let t = 0
@@ -250,7 +265,7 @@ describe('how long a page must hold still before its picture', () => {
         screenshot: async () => Buffer.from([1]),
         evaluate: async () => {
           const text = stages.filter(([from]) => from <= t).at(-1)![1]
-          return { title: 'Me', breadcrumb: '', headings: [], text, controls: [], overflowX: false, busy, sig: text }
+          return { title: 'Me', breadcrumb: '', headings: [], text, controls: [], overflowX: false, busy: !!busy, loadingMark: busy === 'mark', sig: text }
         },
         url: () => 'https://app.test/account',
         locator: () => ({ count: async () => 0 }),
@@ -281,7 +296,9 @@ describe('how long a page must hold still before its picture', () => {
   })
 
   it('a page that stays in its placeholder says so', async () => {
-    expect(await pictured([[0, '']], COMPARED_WAIT, true)).toMatchObject({ stillLoading: true })
+    expect(await pictured([[0, '']], COMPARED_WAIT, 'mark')).toMatchObject({ stillLoading: true })
+    // Only words that read as loading: a wait without an end, but no proof of a hang.
+    expect((await pictured([[0, 'Reading lists…']], COMPARED_WAIT, 'words')).stillLoading).toBeUndefined()
     expect((await pictured([[0, 'Sign in']], COMPARED_WAIT)).stillLoading).toBeUndefined()
   })
 })

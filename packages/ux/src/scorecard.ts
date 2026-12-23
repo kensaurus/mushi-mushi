@@ -122,7 +122,11 @@ export const FACTS_SCRIPT = `(() => {
   ${PLACEHOLDERS_SOURCE}
   // A hidden element shows nobody a wait: a sign-in button in the menu of the other screen size stayed
   // aria-busy without a backend, and 6 of 8 pages of one app never counted as settled (2026-12-23).
-  const busy = [...document.querySelectorAll('[aria-busy="true"]')].some((el) => visible(el) || [...el.querySelectorAll('*')].some(visible)) || [...document.querySelectorAll('.animate-pulse')].some(visible) || placeholders().length > 0 || /\\b(loading|checking|reading|fetching|composing)\\b[^.\\n]{0,40}(…|\\.\\.\\.)/i.test(text)
+  const pulsing = [...document.querySelectorAll('.animate-pulse')].filter((el) => visible(el) && !isDot(el))
+  const marked = [...document.querySelectorAll('[aria-busy="true"]')].some((el) => visible(el) || [...el.querySelectorAll('*')].some(visible)) || placeholders().length > 0
+  // Words alone ("Reading …") or a small pulse may stay for ever on a finished page: they make the wait longer, and prove no hang.
+  const loadingMark = marked || pulsing.some(bigPulse)
+  const busy = marked || pulsing.length > 0 || /\\b(loading|checking|reading|fetching|composing)\\b[^.\\n]{0,40}(…|\\.\\.\\.)/i.test(text)
   return {
     title: document.title,
     breadcrumb: crumb ? clean(crumb.innerText) : '',
@@ -132,6 +136,7 @@ export const FACTS_SCRIPT = `(() => {
     linkAddresses,
     overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
     busy,
+    loadingMark,
     sig: text.length + ':' + text.slice(0, 400),
     look: { textNodes, smallText: share(small), red: share(red) },
   }
@@ -147,6 +152,7 @@ interface RawFacts {
   linkAddresses?: Array<[string, string]>
   overflowX: boolean
   busy: boolean
+  loadingMark?: boolean
   sig: string
   look?: { textNodes: number; smallText: number; red: number }
 }
@@ -260,7 +266,7 @@ export async function capturePage(
       ...(f.linkAddresses && input.linkKey ? { links: linkTargets(f.linkAddresses, input.linkKey) } : {}),
       ...(earlyFacts && earlyFacts.text !== f.text ? { earlyText: earlyFacts.text.slice(0, 3000) } : {}),
       settleMs,
-      ...(settleMs >= wait.maxMs && f.busy ? { stillLoading: true } : {}),
+      ...(settleMs >= wait.maxMs && f.loadingMark ? { stillLoading: true } : {}),
       // targets: the elements each rule flagged (up to 5 selectors a rule). With ids alone, a rule
       // that fired on every page for the check's test account could not be traced to its element
       // (label-content-name-mismatch, Screens runs of 2026-12-11).

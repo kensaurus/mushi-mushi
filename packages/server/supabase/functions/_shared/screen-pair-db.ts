@@ -16,7 +16,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import type { PageSignals } from './screen-loads.ts'
 import type { PairPage, PairSide } from './screen-pair.ts'
 import { parsePairwiseRecord } from './screen-pairwise.ts'
-import { siteNotFound } from './ux-site-check.ts'
+import { siteNotFound } from './site-not-found.ts'
 
 export const BRANCH_CAPTURE_KIND = 'branch_capture'
 export type PairSideName = 'base' | 'head'
