@@ -28,6 +28,8 @@ export interface CaptureRequest {
   viewport: { width: number; height: number }
   pages: CaptureRequestPage[]
   account: { email: string; password: string; name?: string } | null
+  /** The key of the links' fingerprints (ADR 0152), one per compared pair. Null: no links are kept. */
+  linkKey: string | null
   /**
    * 'pages' (default): photograph the named pages. 'explore' (ADR 0137):
    * start from them and explore the app as the persona: every page it can
@@ -112,6 +114,9 @@ export function parseCaptureRequest(raw: unknown): CaptureRequest {
     account = { email, password, ...(name ? { name } : {}) }
   }
 
+  const linkKey = r.linkKey === undefined || r.linkKey === null ? null : plain(r.linkKey, 128)
+  if (linkKey === null ? r.linkKey !== undefined && r.linkKey !== null : linkKey.length < 32) throw new Error('linkKey must be 32 to 128 characters.')
+
   // An unknown mode is refused, never read as pages: a newer server's request must not run as something else.
   const mode = r.mode === undefined || r.mode === null ? 'pages' : r.mode
   if (typeof mode !== 'string' || !MODES.has(mode)) throw new Error('mode must be pages or explore. Update @mushi-mushi/ux if the server asked for something newer.')
@@ -171,6 +176,7 @@ export function parseCaptureRequest(raw: unknown): CaptureRequest {
     viewport: { width, height },
     pages,
     account,
+    linkKey,
     mode: explore ? 'explore' : 'pages',
     budget,
     sourceDir: explore ? sourceDir : null,

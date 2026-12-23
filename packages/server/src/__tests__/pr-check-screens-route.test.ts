@@ -32,11 +32,12 @@ const CHECK = '20000000-0000-4000-8000-000000000001'
 const RUN = '30000000-0000-4000-8000-000000000001'
 
 let handler: Handler
+let listHandler: Handler
 beforeAll(async () => {
   ;(globalThis as { Deno?: unknown }).Deno = { env: { get: () => undefined } }
   const routes = await import('../../supabase/functions/api/routes/pr-checks.ts')
   const noop = () => {}
-  routes.registerPrCheckRoutes({ post: noop, put: noop, get: (path: string, ...h: Handler[]) => { if (path === PATH) handler = h.at(-1)! } } as never)
+  routes.registerPrCheckRoutes({ post: noop, put: noop, get: (path: string, ...h: Handler[]) => { if (path === PATH) handler = h.at(-1)!; else if (path.endsWith('/pr-checks')) listHandler = h.at(-1)! } } as never)
 })
 
 const surface = (path: string, name: string | null, run_id = RUN) => ({ run_id, project_id: P, path, thumbs: name ? { scorecard: [`${name}/settled.png`, `${name}/early.png`] } : {} })
@@ -99,6 +100,16 @@ describe('who may see the pictures', () => {
   })
 })
 
+describe('the list of checks', () => {
+  it('says which of the newest checks still have pictures', async () => {
+    setup({ surfaces: [surface('/__base__/', 'base')] })
+    const read = async () => ((await listHandler({ req: { param: () => P, query: () => undefined }, get: () => 'u1', json: (body: unknown, status = 200) => ({ body, status }) })).body.data as unknown as { checks: Array<{ hasScreens?: boolean }> }).checks
+    expect((await read()).map((c) => c.hasScreens)).toEqual([true])
+    setup({ surfaces: [surface('/__base__/', null)] })
+    expect((await read()).map((c) => c.hasScreens)).toEqual([false])
+  })
+})
+
 describe('the pages of a check', () => {
   it('a check without a screens run gives an empty list', async () => {
     setup({ check: { screens_run_id: null } })
@@ -122,6 +133,16 @@ describe('the pages of a check', () => {
       surfaces: ['/a', '/auth', '/privacy', '/terms'].flatMap(both),
     })
     expect((await pages()).map((p) => [p.path, p.worse, p.notCompared])).toEqual([['/privacy', true, null], ['/terms', true, null], ['/auth', false, 'side_by_side_disagrees'], ['/a', false, null]])
+  })
+
+  it('says why each page got worse: every page of a new check, the first one of an older check', async () => {
+    const both = (p: string) => [surface(`/__base__${p}`, `b${p.slice(1)}`), surface(`/__head__${p}`, `h${p.slice(1)}`)]
+    const surfaces = ['/', '/faq', '/ok'].flatMap(both)
+    const whys = async () => Object.fromEntries((await pages()).map((p) => [p.path as string, [p.worse, p.worseWhy]]))
+    setup({ surfaces, check: { checks: [screens({ compared: 3, worst: { path: '/' }, worse: [{ path: '/', why: '2 more console errors' }, { path: '/faq', why: 'The score fell from 8 to 5 of 10' }] }, { status: 'fail' })] } })
+    expect(await whys()).toEqual({ '/': [true, '2 more console errors'], '/faq': [true, 'The score fell from 8 to 5 of 10'], '/ok': [false, undefined] })
+    setup({ surfaces, check: { checks: [screens({ compared: 3, worst: { path: '/', signals: ['2 more console errors', 'it scrolls sideways now'] } }, { status: 'fail', detail: 'On /, x. Also worse: /faq (8 → 5).' })] } })
+    expect(await whys()).toEqual({ '/': [true, '2 more console errors; it scrolls sideways now'], '/faq': [true, undefined], '/ok': [false, undefined] })
   })
 
   it('says when one side was never captured, and when its picture is no longer stored', async () => {

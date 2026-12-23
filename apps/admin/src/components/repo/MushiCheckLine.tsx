@@ -115,6 +115,8 @@ export function MushiCheckLine({ projectId, repo, number, check, mode, onChanged
   const hits = check.checks.filter((c) => !isMushiCheckNote(c)).flatMap((c) => c.hits ?? [])
   const noteHits = check.checks.filter(isMushiCheckNote).flatMap((c) => c.hits ?? [])
   const facts = check.checks.flatMap((c) => c.facts ?? [])
+  // What a pass would hide: the links that only got new words (ADR 0152). An older commit's are not this one's.
+  const renamed = check.status === 'done' && !check.stale ? check.checks.find((c) => c.id === 'screens')?.evidence?.renamed : null
   const shown = hits.length + facts.length + noteHits.length
   const canOverride = !check.override && !check.stale && check.outcome !== 'pass' && s.word !== 'OK'
   return (
@@ -150,6 +152,7 @@ export function MushiCheckLine({ projectId, repo, number, check, mode, onChanged
           </button>
         )}
       </div>
+      {renamed && <p className="text-fg-muted wrap-anywhere" data-testid="mushi-check-renamed">{renamed}</p>}
       {showHits && facts.length > 0 && (
         <table className="w-full text-left text-fg-secondary" data-testid="mushi-check-facts">
           <caption className="text-left font-medium text-fg">Facts this change rewrites: check each before it ships</caption>

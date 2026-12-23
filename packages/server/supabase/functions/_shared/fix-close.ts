@@ -10,7 +10,7 @@
 
 import type { getServiceClient } from './db.ts'
 import { fetchWithTimeout } from './http.ts'
-import { finalizeFixClosedUnmerged } from './fix-merge.ts'
+import { finalizeFixClosedUnmerged } from './fix-closed-unmerged.ts'
 import { postTeamNote } from './reporter-comms.ts'
 import { log } from './logger.ts'
 import type { GithubRepoRef } from './github.ts'

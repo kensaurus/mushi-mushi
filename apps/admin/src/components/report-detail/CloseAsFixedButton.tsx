@@ -12,19 +12,20 @@
 
 import { useState } from 'react'
 import { Btn } from '../ui'
-import { ReportCloseDialog } from './ReportCloseDialog'
+import { REPORT_CLOSE_LABEL, ReportCloseDialog } from './ReportCloseDialog'
 
-export function CloseAsFixedButton({ reportId, onDone }: { reportId: string; onDone: () => void }) {
+/** `fixed`: a merge, or a merged batch, that could not be read as this bug's fix; its dialog asks how it was fixed. */
+export function CloseAsFixedButton({ reportId, kind = 'not_reproducible', onDone }: { reportId: string; kind?: 'fixed' | 'not_reproducible'; onDone: () => void }) {
   const [asking, setAsking] = useState(false)
   return (
     <>
-      <Btn kind="quiet" size="sm" variant="ghost" className="shrink-0" onClick={() => setAsking(true)} data-testid="bug-state-close-without-proof">
-        Close without proof
+      <Btn kind="quiet" size="sm" variant="ghost" className="shrink-0" onClick={() => setAsking(true)} data-testid={kind === 'fixed' ? 'bug-state-close-as-fixed' : 'bug-state-close-without-proof'}>
+        {kind === 'fixed' ? REPORT_CLOSE_LABEL.fixed : 'Close without proof'}
       </Btn>
       {asking ? (
         <ReportCloseDialog
           reportId={reportId}
-          kind="not_reproducible"
+          kind={kind}
           onCancel={() => setAsking(false)}
           onClosed={() => {
             setAsking(false)

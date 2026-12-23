@@ -8,6 +8,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { toPublicSupabaseUrl } from './public-url.ts'
 import type { PrCheckRow } from './pr-check-read.ts'
+import { fmtScore } from './screen-pair.ts'
 import { splitSidePageKey, type PairSideName } from './screen-pair-db.ts'
 import { scorecardShotPath, uploadShotNames } from './ux-scorecard-io.ts'
 import { UX_CAPTURES_BUCKET } from './ux-runs.ts'
@@ -25,6 +26,8 @@ export interface CheckScreen {
   after: CheckScreenSide
   /** The page the check says got worse. */
   worse: boolean
+  /** What was measured or judged worse. Absent when it did not get worse, or an older check kept no reason for it. */
+  worseWhy?: string
   /** Why the page was not compared (screen-pair.ts NotCheckedWhy); null when it was. */
   notCompared: string | null
 }
@@ -33,15 +36,28 @@ interface ScreensItem {
   id: string
   advisory?: boolean
   detail?: string
-  evidence?: { worst?: { path?: unknown } | null; notChecked?: unknown; compared?: unknown }
+  evidence?: { worst?: { path?: unknown; signals?: unknown; before?: unknown; after?: unknown; stoppedLoading?: unknown } | null; worse?: unknown; notChecked?: unknown; compared?: unknown }
 }
 
-/** The pages the item says got worse: the lead one, and those its sentence names after it (screen-pair.ts). */
-function worsePages(item: ScreensItem | undefined, captured: Iterable<string>): string[] {
-  const worst = typeof item?.evidence?.worst?.path === 'string' ? item.evidence.worst.path : null
-  if (!worst) return []
+/**
+ * The pages the item says got worse, each with its reason (screen-pair.ts `worse`). A check from before
+ * 2026-12-23 has the reason of its lead page only; the others are the ones its sentence names.
+ */
+function worsePages(item: ScreensItem | undefined, captured: Iterable<string>): Map<string, string | null> {
+  const stored = Array.isArray(item?.evidence?.worse) ? (item.evidence.worse as Array<{ path?: unknown; why?: unknown }>) : []
+  const out = new Map<string, string | null>()
+  for (const w of stored) if (typeof w?.path === 'string') out.set(w.path, typeof w.why === 'string' && w.why ? w.why : null)
+  const worst = item?.evidence?.worst
+  if (out.size > 0 || typeof worst?.path !== 'string') return out
+  const signals = Array.isArray(worst.signals) ? worst.signals.filter((s): s is string => typeof s === 'string') : []
+  out.set(worst.path, worst.stoppedLoading === true
+    ? 'It loaded before the change and does not load with it'
+    : signals.length > 0
+      ? signals.join('; ')
+      : typeof worst.before === 'number' && typeof worst.after === 'number' ? `The score fell from ${fmtScore(worst.before)} to ${fmtScore(worst.after)} of 10` : null)
   const also = /Also worse: (.*)$/s.exec(item?.detail ?? '')?.[1] ?? ''
-  return [worst, ...[...captured].filter((p) => p !== worst && (also.startsWith(`${p} (`) || also.includes(`, ${p} (`)))]
+  for (const p of captured) if (!out.has(p) && (also.startsWith(`${p} (`) || also.includes(`, ${p} (`))) out.set(p, null)
+  return out
 }
 
 /** The check's pages, the ones that need a look first. Null when they could not be read. */
@@ -78,12 +94,12 @@ export async function screensOfCheck(db: SupabaseClient, projectId: string, chec
   }
   // The check named no reason for these: a side that was never captured, or a run nothing was read from yet.
   for (const p of pages) {
-    if (why.has(p) || worse.includes(p)) continue
+    if (why.has(p) || worse.has(p)) continue
     if (!names.has(keyOf('base', p))) why.set(p, 'no_base')
     else if (!names.has(keyOf('head', p))) why.set(p, 'no_head')
     else if (typeof evidence?.compared !== 'number') why.set(p, 'unscored')
   }
-  const paths = [...new Set([...worse, ...why.keys(), ...pages])].slice(0, MAX_PAGES)
+  const paths = [...new Set([...worse.keys(), ...why.keys(), ...pages])].slice(0, MAX_PAGES)
 
   const wanted = paths.flatMap((p) => [names.get(keyOf('base', p)), names.get(keyOf('head', p))]).filter((n): n is string => Boolean(n))
   const urls = new Map<string, string>()
@@ -98,5 +114,8 @@ export async function screensOfCheck(db: SupabaseClient, projectId: string, chec
     const url = name ? urls.get(name) : undefined
     return url ? { url } : { missing: name === undefined ? 'not_captured' : 'not_stored' }
   }
-  return paths.map((path) => ({ path, before: sideOf('base', path), after: sideOf('head', path), worse: worse.includes(path), notCompared: why.get(path) ?? null }))
+  return paths.map((path) => {
+    const worseWhy = worse.get(path)
+    return { path, before: sideOf('base', path), after: sideOf('head', path), worse: worse.has(path), ...(worseWhy ? { worseWhy } : {}), notCompared: why.get(path) ?? null }
+  })
 }

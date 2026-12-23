@@ -82,7 +82,9 @@ override in their own UI with the reason recorded.
      - Measured signals hold whatever the judge says: the page stopped
        loading, it scrolls sideways now, more console errors, more serious
        accessibility problems (contrast included), a button or link of the
-       base is gone.
+       base is gone. A link with new words on the same address is renamed: a
+       note, not a hold (2026-12-23, ADR
+       [0152](0152-a-renamed-link-is-a-note-not-a-hold.md)).
        2026-12-22: a console error counts when its words are new, not when
        the same error is printed once more, and the dev server's live reload
        never counts. A base picture taken before the page loaded (the shared

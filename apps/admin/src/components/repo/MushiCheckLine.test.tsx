@@ -56,6 +56,21 @@ function render(check: MushiCheckView | undefined, mode: 'off' | 'warn' | 'block
   act(() => root.render(createElement(MushiCheckLine, { projectId: P, repo: 'kensaurus/mushi-mushi', number: 1390, check, mode, onChanged })))
   return { onChanged }
 }
+const RENAMED = 'Renamed link on /guide, same address: "New year" is now "Year-end money".'
+describe('a renamed link', () => {
+  const screens = { id: 'screens' as const, status: 'pass' as const, label: 'Screens: 1 page, none worse', detail: `No page got worse. ${RENAMED}`, evidence: { renamed: RENAMED } }
+  it('is named on an OK row, and nothing is said when no link was renamed', () => {
+    render(view({ outcome: 'pass', reasons: [], checks: [screens] }))
+    expect(host.textContent).toContain('Mushi check: OK')
+    expect(host.querySelector('[data-testid="mushi-check-renamed"]')!.textContent).toBe(RENAMED)
+    render(view({ outcome: 'pass', reasons: [], checks: [{ ...screens, evidence: {} }] }))
+    expect(host.querySelector('[data-testid="mushi-check-renamed"]')).toBeNull()
+  })
+  it('is left out for an older commit', () => {
+    render(view({ stale: true, outcome: 'pass', reasons: [], checks: [screens] }))
+    expect(host.querySelector('[data-testid="mushi-check-renamed"]')).toBeNull()
+  })
+})
 const button = (label: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === label)
 // Check again and Override sit behind "⋯" (owner, 2026-12-15: one primary action per row).
 const more = async () => {

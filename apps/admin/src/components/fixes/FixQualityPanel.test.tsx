@@ -282,6 +282,14 @@ describe('FixQualityPanel screens of the fix', () => {
     expect(q('fix-quality-notice')!.textContent).toContain('a worker of this app serves this fix')
   })
 
+  it('a pass names a renamed link', async () => {
+    const note = 'Renamed link on /guide, same address: "New year" is now "Year-end money".'
+    const checks = HELD_PAIR.checks.map((c) => (c.id === 'screens' ? { ...c, status: 'pass' as const, evidence: { ...c.evidence, renamed: note } } : c))
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: view({ quality: { ...HELD_PAIR, checks } }) })
+    await render()
+    expect(q('fix-quality-screens-renamed')!.textContent).toBe(note)
+  })
+
   it('a held pair shows its line, the coverage and the noise, and offers Score again', async () => {
     mocks.apiFetch.mockResolvedValue({ ok: true, data: view({ quality: HELD_PAIR }) })
     await render()

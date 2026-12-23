@@ -54,7 +54,8 @@ const WRITER = /\bdeps\.finalize\(|\brecordFixDecision\(|rpc\('record_fix_decisi
  */
 const WRITERS: Record<string, { how: 'proof' | 'never_person'; why: string }> = {
   '_shared/fix-decisions.ts': { how: 'proof', why: 'the one writer: person_verified only with the decider\'s proof id (SQL refuses one without)' },
-  '_shared/fix-merge.ts': { how: 'proof', why: 'records the caller\'s decider; with none, mergeDecision/closeDecision mint no person (tested below)' },
+  '_shared/fix-merge.ts': { how: 'proof', why: 'records the caller\'s decider; with none, mergeDecision mints no person (tested below)' },
+  '_shared/fix-closed-unmerged.ts': { how: 'proof', why: 'records the caller\'s decider; with none, closeDecision mints no person (tested below)' },
   '_shared/fix-close.ts': { how: 'proof', why: 'passes the caller\'s decider through; none = unverified console' },
   '_shared/hold-decisions-db.ts': { how: 'proof', why: '"fine" refused without a proof id; evidence person_verified only with one' },
   '_shared/held-fix-samples-db.ts': { how: 'proof', why: 'the rest of a clean sample: accepted_sample, stored only with the proof the route claimed' },

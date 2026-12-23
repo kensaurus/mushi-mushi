@@ -6,6 +6,8 @@
  * read "Failed at Fix", "Not started" and "CI NOT STARTED" at once.
  */
 
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
@@ -385,6 +387,41 @@ describe('BugStateBar', () => {
     const call = vi.mocked(apiFetch).mock.calls.find((c) => c[0] === '/v1/admin/reports/r1')
     expect(call).toBeDefined()
     expect(JSON.parse(String((call![1] as RequestInit).body))).toMatchObject({ status: 'dismissed' })
+  })
+
+  it('a merge without this fix says why, and offers to close it as fixed with the evidence', async () => {
+    const why = '#71 merged, but its text says this fix is not in it. The report stays open.'
+    const onDone = vi.fn()
+    render(FAILED, { notInMerge: why, decide: { reportId: 'r1', projectId: 'p1', onDone } })
+    expect(q('bug-state-not-in-merge')?.textContent).toContain(why)
+    expect(q('bug-state-close-as-fixed')?.textContent).toBe('It is fixed: close')
+    act(() => (q('bug-state-close-as-fixed') as HTMLButtonElement).click())
+    expect(document.body.querySelector('[data-testid="fixed-how"]')).not.toBeNull()
+    const confirm = Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent === 'Close as fixed')!
+    await act(async () => confirm.click())
+    const call = vi.mocked(apiFetch).mock.calls.find((c) => c[0] === '/v1/admin/reports/r1' && String((c[1] as RequestInit).body).includes('"fixed"'))
+    expect(call).toBeDefined()
+    expect(onDone).toHaveBeenCalled()
+  })
+
+  it('a batch that merged without the lines of this fix offers the same close, from the state the server sends', async () => {
+    const shared = (f: string) => import(/* @vite-ignore */ pathToFileURL(resolve(__dirname, '../../../../../packages/server/supabase/functions/_shared', f)).href)
+    const [{ deriveBugState }, { deriveReportFixTruth }] = await Promise.all([shared('bug-state.ts'), shared('fix-report-truth.ts')])
+    const report = { id: 'r1', status: 'fixing', source: 'widget', confidence: 0.9, diagnosed: true, folded_into_pr: 1698, folded_into_merged: true }
+    const attempts = [{ id: 'a1', report_id: 'r1', status: 'completed', created_at: '2026-12-03T00:00:00Z', pr_url: 'https://github.com/o/r/pull/1692', pr_number: 1692, pr_state: 'closed' }]
+    const state = deriveBugState({ report, truth: deriveReportFixTruth({ reportId: 'r1', report, attempts }), attempts }) as BugState
+    render(state, { decide: { reportId: 'r1', projectId: 'p1', onDone: vi.fn() } })
+    expect(q('bug-state-line')?.textContent).toContain("can't find the lines of PR #1692 in it")
+    expect(q('bug-state-action')?.textContent).toBe('Say if #1698 shipped it')
+    act(() => (q('bug-state-close-as-fixed') as HTMLButtonElement).click())
+    expect(document.body.querySelector('[data-testid="fixed-how"]')).not.toBeNull()
+  })
+
+  it('says nothing about a merge when there was none, or while a new fix is being written', () => {
+    render(FAILED, { decide: { reportId: 'r1', projectId: 'p1', onDone: vi.fn() } })
+    expect(q('bug-state-not-in-merge')).toBeNull()
+    render(FAILED, { notInMerge: '#71 merged, but it was taken back out.', dispatchBusy: true, decide: { reportId: 'r1', projectId: 'p1', onDone: vi.fn() } })
+    expect(q('bug-state-not-in-merge')).toBeNull()
   })
 
   it('no Close without proof when the server does not offer it', () => {

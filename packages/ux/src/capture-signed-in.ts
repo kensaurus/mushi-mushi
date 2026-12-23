@@ -195,7 +195,7 @@ export async function runCaptureRequest(req: CaptureRequest, out: string, progre
       const ctx = await session.freshContext()
       const page = await ctx.newPage()
       try {
-        const cap = await capturePage(page, { baseUrl: req.url, path: p.path, label: p.label, viewport: req.viewport, ignore: session.ignore })
+        const cap = await capturePage(page, { baseUrl: req.url, path: p.path, label: p.label, viewport: req.viewport, ignore: session.ignore, linkKey: req.linkKey })
         writeCapture(out, { ...cap, facts: redact({ ...cap.facts, key: p.key }, identity) })
         result.taken++
         progress(`captured ${p.path}`)

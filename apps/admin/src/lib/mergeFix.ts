@@ -110,6 +110,15 @@ export function getMergeBlockerReason(fix: MergeEligibleFix): string | null {
   return null
 }
 
+/**
+ * "#71 merged, but …": why a merged pull request did not close this open bug (server
+ * _shared/outside-fix-proof.ts). Null when the bug is closed or its fix ended another way.
+ */
+export function notInMergeReason(fix: { status?: string; error?: string | null } | null | undefined, reportStatus: string): string | null {
+  if (fix?.status !== 'cancelled' || ['fixed', 'verified', 'resolved', 'dismissed'].includes(reportStatus)) return null
+  return /^#\d+ merged, but /.test(fix.error ?? '') ? (fix.error ?? null) : null
+}
+
 /** Pick the fix attempt the UI should treat as "current" — not always [0]
  *  when a later failed retry exists after a successful PR open. */
 export function pickPrimaryFixAttempt<

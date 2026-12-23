@@ -95,6 +95,7 @@ const Facts = z.object({
   headings: boundedArray(z.string().max(200), 40),
   text: z.string().max(12_000),
   controls: boundedArray(z.string().max(120), 120),
+  links: boundedArray(z.object({ label: z.string().max(120), to: z.string().regex(/^[0-9a-f]{16}$/) }), 200).optional(),
   earlyText: z.string().max(4000).optional(),
   settleMs: z.number().int().min(0).max(600_000).nullable(),
   axe: z.object({ critical: z.number().int().min(0), serious: z.number().int().min(0), rules: boundedArray(z.string().max(80), 30), targets: boundedArray(z.object({ rule: z.string().max(80), nodes: boundedArray(z.string().max(300), 5) }), 30).optional() }).nullable(),

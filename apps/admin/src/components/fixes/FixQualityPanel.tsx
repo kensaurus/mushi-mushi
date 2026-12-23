@@ -20,6 +20,7 @@ import {
   recheckFixQuality,
   scoreFixScreens,
   screensCoverageLine,
+  screensRenamedNote,
   revertFix,
   VERDICT_META,
   type FixQualityView,
@@ -231,6 +232,11 @@ export function FixQualityPanel({ fixId }: Props) {
                     <span className="text-fg-secondary">{c.label}</span>
                   </div>
                   {c.status !== 'pass' && c.status !== 'not_needed' && <p className="mt-0.5 text-fg-muted wrap-anywhere">{c.detail}</p>}
+                  {screensRenamedNote(c) && (
+                    <p className="mt-0.5 text-fg-muted wrap-anywhere" data-testid="fix-quality-screens-renamed">
+                      {screensRenamedNote(c)}
+                    </p>
+                  )}
                   {c.id === 'screens' && screensCoverageLine(c.evidence) ? (
                     <p className="mt-0.5 text-fg-faint" data-testid="fix-quality-screens-coverage">
                       {screensCoverageLine(c.evidence)}

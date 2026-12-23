@@ -27,7 +27,7 @@ import { dbError, jsonError, userCanAccessProject } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import { loadQualityPolicy } from '../../_shared/quality-gate-db.ts'
 import { branchWorkerOnline, checkPullNow, overridePrCheck, recheckPrCheck } from '../../_shared/pr-check-db.ts'
-import { mushiCheckView, PR_CHECK_COLUMNS, type PrCheckRow } from '../../_shared/pr-check-read.ts'
+import { checksWithPictures, mushiCheckView, PR_CHECK_COLUMNS, type PrCheckRow } from '../../_shared/pr-check-read.ts'
 import { screensOfCheck } from '../../_shared/pr-check-screens.ts'
 import { PR_CHECK_NAME, policiesCoverage, screensCoverage } from '../../_shared/pr-check.ts'
 import { liveDetailsUrl, liveGithub } from '../../_shared/pr-check-github.ts'
@@ -40,6 +40,8 @@ type Db = ReturnType<typeof getServiceClient>
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const RECENT = 30
+/** The newest of them say whether their pictures are stored; the console lists 8. */
+const WITH_PICTURES = 10
 
 const deps = () => ({ gh: liveGithub(), detailsUrl: liveDetailsUrl, now: new Date() })
 
@@ -122,7 +124,11 @@ export function registerPrCheckRoutes(app: Hono<{ Variables: Variables }>): void
     const { data, error } = await db.from('pr_checks').select(PR_CHECK_COLUMNS).eq('project_id', projectId).order('created_at', { ascending: false }).limit(RECENT)
     // Before the migration the table is missing: Mushi check is simply not set up yet.
     const rows = error ? [] : ((data ?? []) as PrCheckRow[])
-    const who = await names(db, rows.map((r) => r.override_by).filter((v): v is string => typeof v === 'string'))
+    const newest = rows.slice(0, WITH_PICTURES)
+    const [who, pictures] = await Promise.all([
+      names(db, rows.map((r) => r.override_by).filter((v): v is string => typeof v === 'string')),
+      checksWithPictures(db, projectId, newest),
+    ])
     const now = new Date()
     const setup = c.req.query('setup') === '1' ? await setupFor(db, projectId, now).catch(() => null) : null
     return c.json({
@@ -135,6 +141,7 @@ export function registerPrCheckRoutes(app: Hono<{ Variables: Variables }>): void
         checkName: PR_CHECK_NAME,
         checks: rows.map((r) => ({
           ...mushiCheckView(r, null),
+          ...(newest.includes(r) ? { hasScreens: pictures.has(r.id) } : {}),
           repo: r.repo,
           prNumber: r.pr_number,
           title: r.title,

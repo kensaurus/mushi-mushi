@@ -461,7 +461,7 @@ async function scanMergedPrForShippedFixes(db: ReturnType<typeof getDb>, payload
   if (projectIds.length === 0) return;
   const token = await resolveCiGithubToken(db, projectIds[0], payload.installation?.id ?? null).catch(() => null);
   if (!token) return;
-  const promoted = await shipScanMergedPr(db as never, new ShipGithub((u, i) => fetch(u, i), token, 40), {
+  const promoted = await shipScanMergedPr(db as never, new ShipGithub((u, i) => fetch(u, i), token, 60), {
     repo,
     release,
     projectIds,

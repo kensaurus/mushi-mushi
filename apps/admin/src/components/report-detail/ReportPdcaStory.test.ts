@@ -192,3 +192,28 @@ describe('ReportPdcaStory: a fix attempt that stopped before a pull request', ()
     expect(withPr.check.at).toBe('2026-11-21T00:00:00.000Z')
   })
 })
+
+// 2026-12-22: a batch took one fix back out before it merged. The report now stays open and says so.
+describe('ReportPdcaStory fix step after a pull request merged without the fix', () => {
+  const why = '#71 merged, but its text says this fix is not in it. The report stays open.'
+  const withdrawn = { id: 'f1', status: 'cancelled', error: why, pr_url: null, agent: 'outside' } as unknown as ReportFixAttempt
+
+  it('says why the merge did not close the report, and claims no fix in progress', () => {
+    const { do: fix } = buildStoryNodes(report({ status: 'classified', fix_attempts: [withdrawn] }), idle)
+    expect(fix.headline).toBe(why)
+    expect(fix.state).toBe('idle')
+  })
+
+  it('steps aside once a new fix starts, or the report is closed', () => {
+    const starting = { status: 'queued', prUrl: null, error: null } as unknown as DispatchState
+    expect(buildStoryNodes(report({ status: 'classified', fix_attempts: [withdrawn] }), starting).do.headline).not.toBe(why)
+    for (const status of ['fixed', 'verified', 'resolved', 'dismissed']) {
+      expect(buildStoryNodes(report({ status, fix_attempts: [withdrawn] }), idle).do.headline, status).not.toBe(why)
+    }
+  })
+
+  it('an attempt someone stopped keeps its own words', () => {
+    const stopped = { ...withdrawn, error: 'Cancelled by operator.' } as ReportFixAttempt
+    expect(buildStoryNodes(report({ status: 'classified', fix_attempts: [stopped] }), idle).do.headline).toBe('Fix attempt recorded')
+  })
+})

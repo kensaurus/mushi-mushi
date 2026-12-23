@@ -70,6 +70,10 @@ const RELEASE = rawPull(1217, {
 })
 const SUPERSEDER = rawPull(1220, { merged_at: '2026-11-23T10:00:00Z', title: 'fix(repo): smaller copy (#1220)', body: 'Supersedes #1214.' })
 
+/** The lines of fix #1214, and of a release that carries them. */
+const FIX_PATCH = ['@@ -1,1 +1,4 @@', '+export function cleanupLabel(n: number) {', "+  return n === 0 ? 'Nothing to clean' : `Delete ${n}`", '+// plain words for the owner'].join('\n')
+const LANDED = { 1214: FIX_PATCH, 1217: FIX_PATCH }
+
 function github(opts: { releaseCommits?: string[]; patches?: Record<number, string> } = {}) {
   const calls: string[] = []
   const fetchImpl = async (url: string) => {
@@ -91,14 +95,19 @@ function github(opts: { releaseCommits?: string[]; patches?: Record<number, stri
 }
 
 describe('findReleaseForClosedFix', () => {
-  it('#1214 shipped in #1217: the release lists it and carries its head commit', async () => {
-    const { gh, calls } = github()
+  it('#1214 shipped in #1217: the release carries its head commit, and its lines are in the final diff', async () => {
+    const { gh, calls } = github({ patches: LANDED })
     const fix = toPullFacts(rawPull(1214))!
     const m = await findReleaseForClosedFix(gh, REPO, fix, NOW)
     expect(m).toMatchObject({ evidence: 'commit', release: { number: 1217, url: `https://github.com/${REPO}/pull/1217` } })
     // The superseding PR and the unrelated docs PR are never read closely.
     expect(calls.some((c) => c.includes('/pulls/1220/'))).toBe(false)
     expect(calls.some((c) => c.includes('/pulls/1199/'))).toBe(false)
+  })
+
+  it('the release carries its head commit, but a later commit there undid it: not shipped', async () => {
+    const { gh } = github({ patches: { 1214: FIX_PATCH, 1217: '@@ -1,1 +1,2 @@\n+export const somethingElse = true' } })
+    expect(await findReleaseForClosedFix(gh, REPO, toPullFacts(rawPull(1214))!, NOW)).toBeNull()
   })
 
   it('reads the merged list and the release commits once per run, for every fix it checks', async () => {
@@ -288,7 +297,7 @@ describe('promoteShippedFix', () => {
 describe('reconcileReleaseShips', () => {
   it('the backfill dry run lists the match with its evidence and writes nothing', async () => {
     const { db, queries } = scripted()
-    const { fetchImpl } = github()
+    const { fetchImpl } = github({ patches: LANDED })
     const out = await reconcileReleaseShips(db as never, { now: NOW, token: async () => 'ghs_token', fetch: fetchImpl, dryRun: true, days: 60, revisitMs: 0 })
     expect(out).toMatchObject({ scanned: 1, dryRun: true, shipped: [{ fixAttemptId: 'fa-1214', prNumber: 1214, releaseNumber: 1217, evidence: 'commit', promoted: false }] })
     expect(queries.filter((q) => q.op !== 'select')).toHaveLength(0)
@@ -296,7 +305,7 @@ describe('reconcileReleaseShips', () => {
 
   it('the sweep promotes, and stamps a visit that found nothing', async () => {
     const { db, queries } = scripted({ closed: [ATTEMPT, { ...ATTEMPT, id: 'fa-1215', pr_number: 1215, pr_url: `https://github.com/${REPO}/pull/1215`, commit_sha: null }] })
-    const { fetchImpl } = github()
+    const { fetchImpl } = github({ patches: LANDED })
     const out = await reconcileReleaseShips(db as never, { now: NOW, token: async () => 'ghs_token', fetch: fetchImpl })
     expect(out.shipped.map((s) => [s.fixAttemptId, s.promoted])).toEqual([['fa-1214', true]])
     const stamps = findQueries(queries, 'fix_attempts', 'update').filter((u) => Object.keys(u.payload as object).join() === 'updated_at')
@@ -401,9 +410,14 @@ describe('reconcileReleaseShips visit order', () => {
 })
 
 describe('shipScanMergedPr', () => {
+  it('a merged release PR that undid the fix it carries promotes nothing', async () => {
+    const { gh } = github({ patches: { 1214: FIX_PATCH } })
+    expect(await shipScanMergedPr(scripted().db as never, gh, { repo: REPO, release: toPullFacts(RELEASE)!, projectIds: ['proj-1'], now: NOW, defaultBranch: 'master' })).toBe(0)
+  })
+
   it('a merged release PR promotes the closed fixes it lists and carries', async () => {
     const { db, queries } = scripted()
-    const { gh } = github()
+    const { gh } = github({ patches: LANDED })
     const n = await shipScanMergedPr(db as never, gh, { repo: REPO, release: toPullFacts(RELEASE)!, projectIds: ['proj-1'], now: NOW, defaultBranch: 'master' })
     expect(n).toBe(1)
     expect(findQueries(queries, 'fix_events', 'insert')[0].payload).toMatchObject({ label: 'Shipped in #1217' })
@@ -570,6 +584,14 @@ describe('shipScanMergedPr', () => {
       expect(await check(db, batch({ body: `Batch.\n\nMushi report: ${RID}` }))).toMatchObject({ promoted: true, match: { release: { number: 1354 } } })
     })
 
+    it('lines that could not be read say nothing: nobody is asked, the sweep reads them again', async () => {
+      const { db, queries } = fakeDb(fold(1354))
+      const unread = gh(batch())
+      unread.addedLines = async () => null
+      expect((await shipCheckClosedFix(db as never, unread, closedFix as never, { now: new Date('2026-12-04T07:05:00Z') })).match).toBeNull()
+      expect(findQueries(queries, 'reports', 'update')).toEqual([])
+    })
+
     it('a reworked fix waits for a person, even in its recorded fold', async () => {
       batchLines = ['something else entirely', 'and more', 'export const FOLDED = true']
       const { db, queries } = fakeDb(fold(1354))
@@ -606,7 +628,7 @@ describe('shipScanMergedPr', () => {
         if (u.pathname === `${base}/pulls`) return json(pulls)
         if (u.pathname === `${base}/pulls/1214`) return json(rawPull(1214))
         if (u.pathname === `${base}/pulls/1217/commits`) return json([{ sha: FIX_SHA }])
-        if (/\/pulls\/\d+\/files$/.test(u.pathname)) return json([])
+        if (/\/pulls\/\d+\/files$/.test(u.pathname)) return json([{ filename: 'src/a.ts', patch: FIX_PATCH }])
         if (/\/issues\/\d+\/comments$/.test(u.pathname)) return json([])
         return json({}, 404)
       }) as never, 'ghs_token', 40)
@@ -637,7 +659,7 @@ describe('shipScanMergedPr', () => {
 
   it('a revert or a PR into another branch promotes nothing', async () => {
     const { db } = scripted()
-    const { gh } = github()
+    const { gh } = github({ patches: LANDED })
     expect(await shipScanMergedPr(db as never, gh, { repo: REPO, release: toPullFacts({ ...RELEASE, title: 'Revert "release (#1214)"' })!, projectIds: ['proj-1'], now: NOW, defaultBranch: 'master' })).toBe(0)
     expect(await shipScanMergedPr(db as never, gh, { repo: REPO, release: toPullFacts({ ...RELEASE, base: { ref: 'develop' } })!, projectIds: ['proj-1'], now: NOW, defaultBranch: 'master' })).toBe(0)
   })

@@ -25,6 +25,7 @@ interface HealthFacts {
   headings?: readonly string[]
   text?: string
   controls?: readonly string[]
+  links?: ReadonlyArray<{ label: string; to: string }>
   overflowX?: boolean
   consoleErrors?: number
   errorTexts?: readonly string[]
@@ -43,6 +44,7 @@ export function pageSignals(facts: HealthFacts | null | undefined): PageSignals 
     axeSerious: axe ? (axe.critical ?? 0) + (axe.serious ?? 0) : 0,
     axeRules: axe?.rules ? [...axe.rules] : [],
     controls: [...(facts.controls ?? [])],
+    ...(Array.isArray(facts.links) ? { links: facts.links } : {}),
   }
 }
 

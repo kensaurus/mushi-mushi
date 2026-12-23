@@ -176,7 +176,12 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
     return this
   }
   /** `contains(col, '[{"id":"x"}]')` on a jsonb array of objects (Postgres `@>`): some element has every key given. */
-  contains(key: string, value: string): this {
+  contains(key: string, value: string | Row): this {
+    if (typeof value === 'object') {
+      // `contains(col, { a: 1 })` on a jsonb object: it has every key given.
+      this.filters.push((r) => Object.entries(value).every(([k, v]) => (r[key] as Row | null)?.[k] === v))
+      return this
+    }
     const wanted = JSON.parse(value) as Row[]
     this.filters.push((r) => {
       const v = readPath(r, key)

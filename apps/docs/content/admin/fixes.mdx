@@ -436,6 +436,23 @@ it**, and the bug's page shows the same form, whatever the bug's status
 PR is merged and names the fix. The row and the bug's page then say
 **Shipped in PR #N**, linked to that PR.
 
+#### When a merge does not close the report
+
+A merge closes a report only when the fix is in the code that merged. The
+report stays open when:
+
+- the description names it under a heading such as **Taken out**, **Left out**
+  or **Not in this pull request**, or no longer names it;
+- its commits name other reports and none names this one;
+- a later commit in the same pull request took the fix back out;
+- less than 60% of the fix's lines are in the final diff, or its files are not.
+
+The bug's page then says why, for example **#71 merged, but a later commit in
+it took this fix back out. The report stays open.** The next pull request
+with its `Mushi report: <id>` line becomes the fix. If the fix did ship in
+another form, press **It is fixed: close** beside that line and say how. The
+same button is there when a batch merged without the lines of a fix folded into it.
+
 #### Quality gate and rollback
 
 Every fix names who made it: **Made by Cursor · composer-2.5 · lane
@@ -551,12 +568,17 @@ It checks:
 - **Screens:** a worker of the app serves the pull request's base and its
   head, captures the same pages and scores both. A page holds when it stopped
   loading, scrolls sideways, shows new console errors or more accessibility
-  problems, or lost a button, whatever its score. On scores, a page holds only
+  problems, or lost a button or link, whatever its score. A link with new
+  words on the same address counts as renamed: the check names it and does not
+  hold. A renamed button still holds. On scores, a page holds only
   when it fell 2 points or more **and** more than its score usually varies
   (each side's score is the middle of its judgments); a fall inside that
   variation reads **Not conclusive**, never OK. A page that fell below the
   app's floor holds too: 6 of 10 for apps added from 5 December 2026, none for apps that existed before
   (set it next to the switch).
+  **See the screens** opens each page before and after, and says why a page got
+  worse. It is on the row when a person should look, and beside each of the last
+  pull requests checked, merged ones included.
 - **Design rules:** the same rules as the quality gate.
 - **Easy to understand:** the same sentence twice in one screen, a raw id
   (a key, a hash, an API path) outside a developer-details disclosure, two

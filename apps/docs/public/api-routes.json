@@ -2112,7 +2112,6 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
         "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"
@@ -2124,7 +2123,6 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
         "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"
@@ -2136,7 +2134,6 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
         "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"
@@ -2148,7 +2145,6 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
         "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"
@@ -2160,7 +2156,6 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
         "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"
@@ -2172,7 +2167,6 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
         "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"
@@ -2184,7 +2178,6 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
         "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"
@@ -2196,7 +2189,6 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
         "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"
@@ -2208,7 +2200,6 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
         "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"
@@ -2220,7 +2211,6 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
         "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"
@@ -2375,7 +2365,6 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
         "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"
@@ -2431,7 +2420,6 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
         "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"
@@ -2443,7 +2431,6 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
         "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"
@@ -2455,7 +2442,6 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api",
         "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"
@@ -4022,7 +4008,6 @@
       "status": "no-api-key",
       "operationId": null,
       "servedBy": [
-        "api",
         "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/recipe.ts"

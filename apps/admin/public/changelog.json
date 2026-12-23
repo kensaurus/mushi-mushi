@@ -1,6 +1,34 @@
 {
   "entries": [
     {
+      "id": "2026-12-23-see-the-screens-of-any-checked-pull-request",
+      "date": "2026-12-23",
+      "title": "The screens of a check are easier to find, and say what got worse",
+      "summary": "\"See the screens\" now also shows on the row when a screen got worse, and beside the last pull requests checked, merged ones included. Each page that got worse says why under its name."
+    },
+    {
+      "id": "2026-12-23-a-renamed-link-is-a-note",
+      "date": "2026-12-23",
+      "title": "A renamed link no longer holds a pull request",
+      "summary": "Mushi check compared links by their words, so a link you renamed read as \"a button or link is gone\" and held the pull request. It now looks at the link's address too. The same address with new words is a note that names both, such as \"New year\" is now \"Year-end money\". A link whose address left the page still holds.",
+      "upgrade": {
+        "change": "A pull request that only renames a link passes this part of the screen check. Buttons have no address, so a renamed button still holds. The check stores a fingerprint of each link's address, not the address.",
+        "default": "unchanged",
+        "turnOff": "There is no separate switch. It starts when your worker runs the next CLI release; until then links are compared by words, as before. The Mushi check can be Off, Report only or Block, as you set it."
+      }
+    },
+    {
+      "id": "2026-12-23-a-merge-closes-only-what-it-carries",
+      "date": "2026-12-23",
+      "title": "A merge closes a report only when its fix is in it",
+      "summary": "A pull request can take one fix back out before it merges. Its report was still set to Fixed. Now Mushi Mushi reads the pull request again at the merge: if the fix was undone, is listed under \"Taken out\", or is not in the final code, the report stays open and the bug's page says why. If it is fixed another way, close it right there and say how.",
+      "upgrade": {
+        "change": "A merge no longer closes a report on its name or its commit alone. The fix must be in the final code: at least 60% of its lines. A fix you rewrote in the same pull request can stay open.",
+        "default": "safer",
+        "turnOff": "There is no switch. If the fix did ship, close the report yourself. For a fix you folded into a batch, you can also link the batch with \"Shipped in PR #\" on the bug's page."
+      }
+    },
+    {
       "id": "2026-12-23-see-the-screens-and-clearer-findings",
       "date": "2026-12-23",
       "title": "See the screens behind a pull request's check",

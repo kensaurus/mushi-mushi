@@ -24,8 +24,9 @@
  *   (c) content: the fix's added lines (blank and brace-only lines dropped,
  *       whitespace collapsed) appear among the release's added lines for the
  *       same file. This finds cherry-picks.
- * A match needs (b); or (c) at 90% or more of at least MIN_CONTENT_LINES
- * lines; or (a) with (c) at 60% or more. (a) alone never counts, nor does a
+ * A match needs (b) with (c) at 60% or more; or (c) at 90% or more of at least MIN_CONTENT_LINES
+ * lines; or (a) with (c) at 60% or more. (a) or (b) alone never counts: a commit can be undone later
+ * in the same PR and stay in its commit list (2026-12-06: five reports closed that way). Nor does a
  * small (c) alone: 90% of a two-line fix is noise. A PR titled "Revert …"
  * never counts.
  *
@@ -154,6 +155,34 @@ export function foldedIntoFromComments(comments: ReadonlyArray<{ body?: unknown;
   return null
 }
 
+/**
+ * What a commit or a PR changed, per file: '+' for its added lines, '-' for its removed ones, and
+ * the files GitHub sent no patch for (binary, or too large), which cannot be compared. `files` = all.
+ */
+export interface ChangedLines {
+  added: AddedLines
+  removed: AddedLines
+  unread: string[]
+  files: string[]
+}
+
+/** The changed lines of GitHub `files` rows, normalized as addedLinesFromPatch does. */
+export function changedLinesByFile(files: ReadonlyArray<{ filename: string; patch?: string | null; changes?: number }>): ChangedLines {
+  const out: ChangedLines = { added: addedLinesByFile(files), removed: {}, unread: [], files: files.map((f) => f.filename) }
+  for (const f of files) {
+    if (!f.patch) {
+      if (f.changes !== 0) out.unread.push(f.filename)
+      continue
+    }
+    const gone = f.patch
+      .split('\n')
+      .filter((l) => l.startsWith('-') && !l.startsWith('---') && isSignificantLine(l.slice(1)))
+      .map((l) => collapse(l.slice(1)))
+    if (gone.length > 0) out.removed[f.filename] = gone
+  }
+  return out
+}
+
 /** How many of the fix's significant added lines the release adds too, file by file. */
 export function contentOverlap(fix: AddedLines, release: AddedLines): { total: number; matched: number; ratio: number } {
   let total = 0
@@ -177,6 +206,52 @@ const escapeNum = (n: number) => String(Math.trunc(n))
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
+ * Words that say a change is NOT in the pull request: "Taken out", "Not in this batch", "Left out",
+ * "Still open". As a heading or a line that ends in a colon they cover what stands under them.
+ */
+const NOT_IN_PR = /\b(?:taken?\s+(?:back\s+)?out|took\s+out|left\s+out|held\s+back|not\s+(?:included|shipped|done|part\s+of|listed|in\s+(?:this|here))|dropped\s+from|removed\s+from\s+this|(?:still|stays?|remains?)\s+open|excluded)\b|^\W*(?:reverted|dropped)\W*$/i
+
+/**
+ * A PR body's lines, each with whether it stands in a part that says "not in this pull request".
+ * A heading covers everything down to the next heading of its level or higher; a bold label, down to
+ * the next heading or label; a line that ends in a colon, the block right after it.
+ */
+function bodyLines(body: string | null | undefined): Array<{ line: string; out: boolean }> {
+  const rows: Array<{ line: string; out: boolean }> = []
+  /** Level of the heading that opened the "not in it" part (7 = a bold label); 0 = none open. */
+  let open = 0
+  let block: 'none' | 'waiting' | 'inside' = 'none'
+  for (const line of (body ?? '').split('\n')) {
+    const heading = /^\s{0,3}(#{1,6})\s+(.*)$/.exec(line)
+    const label = heading ? null : /^\s*(?:\*\*|__)([^*_]+)(?:\*\*|__):?\s*$/.exec(line)
+    if (heading || label) {
+      const level = heading ? heading[1].length : 7
+      if (open === 0 || level <= open) open = NOT_IN_PR.test((heading?.[2] ?? label?.[1] ?? '').trim()) ? level : 0
+      block = 'none'
+    } else if (line.trim() === '') {
+      if (block === 'inside') block = 'none'
+    } else if (block === 'waiting') {
+      block = 'inside'
+    }
+    rows.push({ line, out: open > 0 || block === 'inside' })
+    if (!heading && !label && /:\s*$/.test(line) && NOT_IN_PR.test(line)) block = 'waiting'
+  }
+  return rows
+}
+
+/** Does the text name this report by its id, whole or by its first 8 characters? */
+export function namesReportId(text: string, reportId: string): boolean {
+  if (!UUID_RE.test(reportId)) return false
+  return new RegExp(`(?<![0-9a-f])${reportId.slice(0, 8)}(?![0-9a-z])`, 'i').test(text)
+}
+
+/** The PR body names this report in a part that says "not in this pull request". */
+export function saysTakenOut(body: string | null | undefined, reportId: string | null | undefined): boolean {
+  if (!reportId) return false
+  return bodyLines(body).some((r) => r.out && namesReportId(r.line, reportId))
+}
+
+/**
  * Does a PR body carry `Mushi report: <reportId>` on a line of its own (a
  * bullet or a code span around it is fine)? The batch convention: a person
  * who folds fix PRs into one batch PR lists each folded report this way, and
@@ -188,22 +263,24 @@ export function listsMushiReport(body: string | null | undefined, reportId: stri
 }
 
 /**
- * The PR body lists its reports explicitly and this one is not among them. Only a full-uuid
+ * The PR body leaves this report out: it names it in a part that says "not in this pull request",
+ * or it lists its reports explicitly and this one is not among them. Only a full-uuid
  * `Mushi report:` line counts as listing: an 8-character id in a sentence ("stay open: ed7a85ba")
  * neither lists nor ships a report.
  */
 export function leftOutOfList(body: string | null | undefined, reportId: string | null | undefined): boolean {
   if (!reportId || !UUID_RE.test(reportId)) return false
+  if (saysTakenOut(body, reportId)) return true
   const listed = mushiReportIds(body)
   return listed.length > 0 && !listed.includes(reportId.toLowerCase())
 }
 
-/** Every report id a PR body lists (see listsMushiReport), lowercase, each once. */
+/** Every report id a PR body lists (see listsMushiReport), lowercase, each once. One under "Taken out" is not listed. */
 export function mushiReportIds(body: string | null | undefined): string[] {
   const ids = new Set<string>()
-  for (const raw of (body ?? '').split('\n')) {
-    const m = /^\s*(?:[-*+]\s+)?`?\s*Mushi report:\s*(\S+?)`?\s*$/i.exec(raw)
-    if (!m) continue
+  for (const { line, out } of bodyLines(body)) {
+    const m = /^\s*(?:[-*+]\s+)?`?\s*Mushi report:\s*(\S+?)`?\s*$/i.exec(line)
+    if (!m || out) continue
     const id = m[1].replace(/[`.,;)]+$/, '').toLowerCase().split('/').pop() ?? ''
     if (UUID_RE.test(id)) ids.add(id)
   }
@@ -246,10 +323,14 @@ export function looksLikeRelease(pr: Pick<MergedPrFacts, 'title' | 'headRef'>): 
   return /\b(release|batch|train|bundle)\b/i.test(pr.title) || /^(release|batch|mushi\/train)\b/i.test(pr.headRef ?? '')
 }
 
+/** The release's commit list holds the fix PR's head commit. Its lines still have to be in the final diff. */
+export function carriesFixCommit(fix: Pick<FixPrFacts, 'headSha'>, release: Pick<MergedPrFacts, 'commitShas'>): boolean {
+  return !!fix.headSha && !!release.commitShas?.includes(fix.headSha)
+}
+
 /**
  * The first merged PR (by merge time) that shipped the fix, or null. Each
- * release is judged on the facts the caller read for it: no commit list means
- * no (b), no added lines means no (c).
+ * release is judged on the facts the caller read for it: no added lines means no match.
  */
 export function findShippingRelease(
   fix: FixPrFacts,
@@ -269,7 +350,10 @@ export function findShippingRelease(
     // carrying a combined fix PR's commits, or naming its number, does not ship a member it leaves
     // out (glot #1710, 2026-12-06: 3 members it said "stay open" were closed as fixed).
     if (leftOutOfList(release.body, fix.reportId)) continue
-    if (fix.headSha && release.commitShas?.includes(fix.headSha)) return { release, evidence: 'commit', overlap: null }
+    if (carriesFixCommit(fix, release) && fix.addedLines && release.addedLines) {
+      const ov = contentOverlap(fix.addedLines, release.addedLines)
+      if (ov.total > 0 && ov.ratio >= LISTED_CONTENT_RATIO) return { release, evidence: 'commit', overlap: ov.ratio }
+    }
     const ref = prReference(release.title, release.body, fix.number, fix.reportId)
     if (ref === 'replaced') continue
     if (!fix.addedLines || !release.addedLines) continue

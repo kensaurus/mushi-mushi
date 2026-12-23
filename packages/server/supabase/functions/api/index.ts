@@ -36,7 +36,6 @@ import { registerSyncRoutes } from './routes/sync.ts';
 import { registerPdcaRoutes } from './routes/pdca.ts';
 import { registerDriftRoutes } from './routes/drift.ts';
 import { registerAnomaliesRoutes } from './routes/anomalies.ts';
-import { registerRecipeRoutes } from './routes/recipe.ts';
 import { registerFindingExplainRoutes } from './routes/finding-explain.ts';
 import { registerGateFindingDismissRoutes } from './routes/gate-finding-dismiss.ts';
 import { registerWorkspaceNavMetaRoutes } from './routes/workspace-nav-meta.ts';
@@ -966,7 +965,24 @@ forwardToApiRepo(['/v1/admin/skill-runs', '/v1/admin/projects/:id/skill-runs', '
 forwardToApiExt(['/v1/admin/projects/:id/search-ranks', '/v1/admin/projects/:id/search-ranks/run']);
 // code-health.ts: served by api-repo (api upload budget, 2026-12-12: the MCP breakdown words took api past it).
 forwardToApiRepo(['/v1/admin/code-health', '/v1/admin/code-health/stats']);
-registerRecipeRoutes(app);
+// recipe.ts (App Recipe and the design plane): api-repo since 2026-12-23 (api's upload budget). Exact paths:
+// /recipe/drift, /recipe/changes and /recipe/sources are served by api-more and api-ext.
+forwardToApiRepo([
+  '/v1/admin/projects/:id/recipe',
+  '/v1/admin/projects/:id/recipe/elements/:element',
+  '/v1/admin/projects/:id/recipe/refresh',
+  '/v1/admin/projects/:id/recipe/history',
+  '/v1/admin/projects/:id/design',
+  '/v1/admin/projects/:id/design/tokens',
+  '/v1/admin/projects/:id/design/deviance',
+  '/v1/admin/projects/:id/design/deviance/run',
+  '/v1/admin/projects/:id/design/settings',
+  '/v1/admin/projects/:id/design/dispatch-findings',
+  '/v1/admin/projects/:id/design/excerpt',
+  '/v1/admin/projects/:id/design/directions',
+  '/v1/admin/projects/:id/design/changes',
+  '/v1/design-assets/:projectId',
+]);
 // The portfolio page's two reads (portfolio.ts): api-repo since 2026-12-18 (api's upload budget in batch 7,
 // with the route guard).
 forwardToApiRepo(['/v1/admin/orgs/:orgId/portfolio', '/v1/admin/orgs/:orgId/portfolio/findings'], ['GET']);
