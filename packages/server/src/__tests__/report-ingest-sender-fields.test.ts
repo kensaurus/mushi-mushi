@@ -78,6 +78,20 @@ describe('the report.created event', () => {
     expectNoPerson(payload.report.title)
     expect(payload.report.title).toMatch(/^Mail to \[REDACTED_EMAIL\], \[REDACTED_PHONE\] never arrives/)
   })
+
+  it.each([['left out', undefined], ['null', null], ['a number', 7], ['empty', ''], ['only spaces', '   ']])('a report whose description is %s is refused before it, nothing is stored', async (_how, description) => {
+    const res = await ingestReport(db as never, P, { category: 'bug', description, reporterToken: 'mushi_example', createdAt: '2026-12-23T00:00:00.000Z', environment: { userAgent: 'unit', platform: 'web', language: 'en', viewport: { width: 1, height: 1 }, url: 'https://a.test/', referrer: '', timestamp: 'x', timezone: 'UTC' } })
+    await Promise.allSettled(background)
+    expect(res).toMatchObject({ ok: false, error: expect.stringMatching(/^description: /) })
+    expect(db.table('reports')).toEqual([])
+    expect(events).toEqual([])
+  })
+
+  it('a description of control characters only is stored, with a title that is still text', async () => {
+    const row = await ingest({ description: '\u0007'.repeat(24) })
+    expect(typeof row.description).toBe('string')
+    expect(events[0]!.payload.report.title).toBe(row.description.slice(0, 80))
+  })
 })
 
 describe('labels the app or the SDK sets', () => {
