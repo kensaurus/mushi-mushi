@@ -343,6 +343,25 @@ export interface PickInput {
   now?: Date
 }
 
+/** An app's role model as it will run: checked against Cursor's list when there is one. */
+const settingSpec = (setting: string, catalog: readonly CursorModelInfo[]) => (catalog.length ? validateModelSpec(setting, catalog) : { ok: true as const, spec: setting })
+
+/**
+ * What a dialog can say about the writer's model before the fix starts, by pickRoleModel's own order.
+ * `setting`: the app fixed it. `mushi`: the optimiser draws it when the fix starts (the draw needs the
+ * attempt), so `model` is only what the last fix ran. `app`: no router, the app's saved Cursor model.
+ */
+export async function writerModelAhead(db: SupabaseClient, projectId: string, saved: string | null, now = new Date()): Promise<{ modelBy: 'setting' | 'mushi' | 'app'; model: string | null }> {
+  if (!(await routerFlagOn(db, projectId))) return { modelBy: 'app', model: saved }
+  const setting = (await readRoleSettings(db, projectId)).write
+  if (setting) {
+    const checked = settingSpec(setting, await loadRouterCatalog(db, null, now))
+    if (checked.ok) return { modelBy: 'setting', model: checked.spec }
+  }
+  const { data } = await db.from('fix_attempts').select('llm_model').eq('project_id', projectId).eq('agent', 'cursor_cloud').not('llm_model', 'is', null).order('created_at', { ascending: false }).limit(1).maybeSingle()
+  return { modelBy: 'mushi', model: (data as { llm_model?: string | null } | null)?.llm_model ?? null }
+}
+
 /**
  * One role's model for one fix: the dispatch's own model, else the app's per-role setting
  * (validated against the live list), else the optimiser (model-router.ts). The seed is the attempt
@@ -360,9 +379,9 @@ export async function pickRoleModel(db: SupabaseClient, input: PickInput): Promi
   // A saved model of the avoided family is passed over for the optimiser, never used.
   const setting = saved && avoid && modelFamily(saved) === avoid ? null : saved
   if (setting) {
-    const checked = catalog.length ? validateModelSpec(setting, catalog) : null
-    if (!checked || checked.ok) {
-      return { ok: true, source: 'setting', role: input.role, spec: checked?.ok ? checked.spec : setting, modelId: modelIdOf(setting), keyId: accounts[0]?.keyId ?? null, apiKey: accounts[0]?.key ?? null, why: "the app's setting for this role" }
+    const checked = settingSpec(setting, catalog)
+    if (checked.ok) {
+      return { ok: true, source: 'setting', role: input.role, spec: checked.spec, modelId: modelIdOf(setting), keyId: accounts[0]?.keyId ?? null, apiKey: accounts[0]?.key ?? null, why: "the app's setting for this role" }
     }
     rlog.warn("app's role model is not valid for Cursor now; the optimiser picks", { projectId: input.projectId, role: input.role, why: checked.why })
   }

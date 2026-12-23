@@ -24,8 +24,10 @@ interface CursorPayers {
   note: string | null
   /** The account "Mushi picks" would bill now; null when not known (an older server). */
   pick?: { id: string; label: string; remaining: number | null } | null
-  /** The app's Cursor model spec. */
+  /** The model the fix runs; with `modelBy: 'mushi'` only what the last fix ran. */
   model?: string | null
+  /** Who decides it: the app's setting, Mushi Mushi when the fix starts, or the app's saved model. */
+  modelBy?: 'setting' | 'mushi' | 'app'
 }
 
 const MUSHI_PICKS = 'auto'
@@ -43,8 +45,9 @@ export interface WhoPays {
   retry: () => void
   ready: boolean
   cursorKeyId: string | undefined
-  /** On Cursor: the app's model spec, for the dialog's line. */
+  /** On Cursor: the model spec and who decides it, for the dialog's line. */
   model?: string | null
+  modelBy?: CursorPayers['modelBy']
 }
 
 /** Same-named accounts are numbered, so two options never read alike. */
@@ -130,5 +133,5 @@ export function useWhoPays(input: {
           ? `Mushi Mushi picks ${data.pick.label} now${data.pick.remaining == null ? '' : ` (${data.pick.remaining}% left)`}. If it is out of usage when the fix starts, the next account takes over.`
           : 'Mushi Mushi picks a saved account that can pay.'
         : 'Only this account is billed. If it runs out, the fix stops and asks you.'
-  return { ...base, state: 'choose', model: data.model ?? null, options, value, note, noAccount: !data.accounts.length && !data.auto, ready: value !== '', cursorKeyId: value && value !== MUSHI_PICKS ? value : undefined }
+  return { ...base, state: 'choose', model: data.model ?? null, modelBy: data.modelBy, options, value, note, noAccount: !data.accounts.length && !data.auto, ready: value !== '', cursorKeyId: value && value !== MUSHI_PICKS ? value : undefined }
 }

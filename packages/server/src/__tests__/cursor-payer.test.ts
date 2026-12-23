@@ -114,8 +114,8 @@ describe('a chosen account', () => {
 
   it("a universal key's label never reaches the fix's error text, which the whole team reads", async () => {
     const mine = { organization_id: null, owner_user_id: ME, label: 'private-handle' }
-    expect(await resolveChosenCursorKey(world([key(1, mine)]) as never, PROJECT, K(1), { repoUrl: REPO, model: null })).toMatchObject({ ok: true, key: { label: 'The chosen account' } })
-    expect(await resolveChosenCursorKey(world([key(1, { ...mine, status: 'auth_failed' })]) as never, PROJECT, K(1), { repoUrl: REPO, model: null })).toEqual({ ok: false, message: "The chosen account can't pay: its key does not work right now." })
+    expect(await resolveChosenCursorKey(world([key(1, mine)]) as never, PROJECT, K(1), { repoUrl: REPO, model: null, modelBy: 'app' })).toMatchObject({ ok: true, key: { label: 'The chosen account' } })
+    expect(await resolveChosenCursorKey(world([key(1, { ...mine, status: 'auth_failed' })]) as never, PROJECT, K(1), { repoUrl: REPO, model: null, modelBy: 'app' })).toEqual({ ok: false, message: "The chosen account can't pay: its key does not work right now." })
   })
 
   it("can be the app's Integrations key, which pays itself or refuses", async () => {
@@ -192,7 +192,7 @@ describe('GET /v1/admin/projects/:id/cursor-payers', () => {
   it('sends id, label and percent left, and nothing else about an account', async () => {
     auto.pick = { key: 'crsr_never', keyId: K(1), source: 'pool' }
     const { body } = await get(world([key(1, { usage_reading: reading(30), last_error: 'raw provider text' }), key(2, { status: 'auth_failed', test_status: 'error_auth' }), key(3, { organization_id: null, owner_user_id: OTHER, label: 'private-handle' })]))
-    expect(body.data).toEqual({ cursor: true, accounts: [{ id: K(1), label: 'Account 1', remaining: 70 }, { id: K(3), label: "A teammate's account", remaining: null }], auto: true, note: null, pick: { id: K(1), label: 'Account 1', remaining: 70 }, model: null })
+    expect(body.data).toEqual({ cursor: true, accounts: [{ id: K(1), label: 'Account 1', remaining: 70 }, { id: K(3), label: "A teammate's account", remaining: null }], auto: true, note: null, pick: { id: K(1), label: 'Account 1', remaining: 70 }, model: null, modelBy: 'app' })
   })
 
   it('says why there is no account to choose, and whether Mushi can still start the fix', async () => {
@@ -200,7 +200,7 @@ describe('GET /v1/admin/projects/:id/cursor-payers', () => {
     expect((await get(world([]))).body.data).toMatchObject({ accounts: [], auto: false, note: expect.stringMatching(/No Cursor account is saved/) })
     expect((await get(world([key(1, { status: 'auth_failed', test_status: 'error_auth' })]))).body.data).toMatchObject({ auto: false, note: 'No Cursor account can pay for this fix. Account 1: its key does not work right now.' })
     auto.pick = { key: 'x', keyId: null, source: 'legacy' }
-    expect((await get(world([], { cursor_api_key_ref: 'vault://old' }))).body.data).toEqual({ cursor: true, auto: true, note: null, accounts: [{ id: 'integrations', label: "This app's Cursor connection", remaining: null }], pick: { id: 'integrations', label: "This app's Cursor connection", remaining: null }, model: null })
+    expect((await get(world([], { cursor_api_key_ref: 'vault://old' }))).body.data).toEqual({ cursor: true, auto: true, note: null, accounts: [{ id: 'integrations', label: "This app's Cursor connection", remaining: null }], pick: { id: 'integrations', label: "This app's Cursor connection", remaining: null }, model: null, modelBy: 'app' })
   })
 
   it("has nothing to choose when the app's fixes do not run on Cursor, unless this run does", async () => {

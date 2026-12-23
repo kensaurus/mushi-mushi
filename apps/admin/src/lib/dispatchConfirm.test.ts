@@ -44,6 +44,12 @@ describe('dispatchConfirmBody', () => {
     expect(body).not.toContain('LLM budget')
     expect(dispatchConfirmBody({ repoUrl: null, baseBranch: null, cursor: { model: null } })).not.toContain('It runs')
   })
+  it('names no model as the one that will run while Mushi Mushi still has to pick it', () => {
+    const body = (model: string | null) => dispatchConfirmBody({ repoUrl: null, baseBranch: null, cursor: { model, modelBy: 'mushi' } })
+    expect(body('grok-4.7?context=500k&reasoning_effort=high')).toContain('Mushi Mushi picks the model when the fix starts, by what has worked and what it costs. The last fix ran Grok 4.7 (High, 500K).')
+    expect(body('grok-4.7')).not.toContain('It runs')
+    expect(body(null)).not.toContain('The last fix ran')
+  })
   it('names the target repo, the base branch and the draft PR', () => {
     const body = dispatchConfirmBody({
       repoUrl: 'https://github.com/kensaurus/mushi-mushi',

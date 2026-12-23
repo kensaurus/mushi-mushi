@@ -12,6 +12,7 @@ import { createFakeDb, findQueries } from './__stubs__/fake-query-recorder.ts'
 const mocks = vi.hoisted(() => ({
   resolveLlmKeys: vi.fn(),
   priceLlmCall: vi.fn(),
+  releaseFlagOn: vi.fn(async () => true),
 }))
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
   const l: Record<string, unknown> = {}
@@ -21,9 +22,9 @@ vi.mock('../../supabase/functions/_shared/logger.ts', () => {
 })
 vi.mock('../../supabase/functions/_shared/byok.ts', () => ({ resolveLlmKeys: mocks.resolveLlmKeys }))
 vi.mock('../../supabase/functions/_shared/llm-cost.ts', () => ({ priceLlmCall: mocks.priceLlmCall }))
-vi.mock('../../supabase/functions/_shared/rollout.ts', () => ({ releaseFlagOn: vi.fn(async () => true) }))
+vi.mock('../../supabase/functions/_shared/rollout.ts', () => ({ releaseFlagOn: mocks.releaseFlagOn }))
 
-const { routerAccounts, loadRouterCatalog, listPriceUsd, pickRoleModel, decidePlanStep, CATALOG_TTL_MS } = await import('../../supabase/functions/_shared/model-router-db.ts')
+const { routerAccounts, loadRouterCatalog, listPriceUsd, pickRoleModel, writerModelAhead, decidePlanStep, CATALOG_TTL_MS } = await import('../../supabase/functions/_shared/model-router-db.ts')
 const { apportionMeterDelta } = await import('../../supabase/functions/_shared/model-router-meter.ts')
 const { countTierHarm, mergedFixTier } = await import('../../supabase/functions/_shared/model-router-harm.ts')
 
@@ -147,6 +148,27 @@ describe('pickRoleModel', () => {
   it('says why when no account may pay', async () => {
     mocks.resolveLlmKeys.mockResolvedValue([])
     expect(await pickRoleModel(routerDb().db, { projectId: 'p1', role: 'plan', attemptId: 'a1', now: NOW })).toEqual({ ok: false, role: 'plan', why: 'no Cursor account may pay for this run' })
+  })
+})
+
+describe('writerModelAhead', () => {
+  const ahead = (settings: Record<string, unknown> | null, on = true) => {
+    mocks.releaseFlagOn.mockResolvedValue(on)
+    const base = routerDb({ settings })
+    const from = base.db.from.bind(base.db)
+    const last = { select: () => last, eq: () => last, not: () => last, order: () => last, limit: () => last, maybeSingle: async () => ({ data: { llm_model: 'grok-4.7?reasoning_effort=high' }, error: null }) } as never
+    base.db.from = ((t: string) => (t === 'fix_attempts' ? last : from(t))) as never
+    return writerModelAhead(base.db, 'p1', 'grok-4.7?reasoning_effort=xhigh', NOW)
+  }
+
+  it("says what pickRoleModel will do: the app's own setting, else a pick at the start, never the saved model", async () => {
+    expect(await ahead({ fix_write_model: 'claude-opus-5-5?effort=high' })).toEqual({ modelBy: 'setting', model: 'claude-opus-5-5?effort=high' })
+    expect(await ahead(null)).toEqual({ modelBy: 'mushi', model: 'grok-4.7?reasoning_effort=high' })
+    expect(await ahead({ fix_write_model: 'gone-model' })).toMatchObject({ modelBy: 'mushi' })
+  })
+
+  it("names the app's saved model while the router is off", async () => {
+    expect(await ahead(null, false)).toEqual({ modelBy: 'app', model: 'grok-4.7?reasoning_effort=xhigh' })
   })
 })
 
