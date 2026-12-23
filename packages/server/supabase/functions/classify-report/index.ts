@@ -50,6 +50,7 @@ import { openIssuesForNewReport } from '../_shared/integrations.ts';
 import { buildReportGraph } from '../_shared/knowledge-graph.ts';
 import { requireServiceRoleAuth } from '../_shared/auth.ts';
 import { parseBody, ClassifyReportBodySchema } from '../_shared/validate.ts';
+import { unpackOnRead } from '../_shared/encoded-body.ts';
 import { nativePlaybookForReport } from '../_shared/native-config-db.ts';
 import { STAGE2_EFFORT, STAGE2_MODEL, STAGE2_FALLBACK, VISION_EFFORT } from '../_shared/models.ts';
 import { claudeGenerateObject, claudeStreamObject } from '../_shared/claude-messages.ts';
@@ -123,7 +124,7 @@ Deno.serve(
       const unauthorized = requireServiceRoleAuth(req);
       if (unauthorized) return unauthorized;
       // Validate request body — returns 400 with structured error on failure.
-      const parsedBody = await parseBody(ClassifyReportBodySchema, req);
+      const parsedBody = await parseBody(ClassifyReportBodySchema, unpackOnRead(req));
       if (parsedBody instanceof Response) return parsedBody;
       const {
         reportId,

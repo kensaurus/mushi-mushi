@@ -39,6 +39,7 @@ import { retryAfterOnLimits } from '../_shared/retry-after.ts'
 import { routeGuard } from '../_shared/route-guard.ts'
 import { ROUTE_KEYS } from './route-keys.generated.ts'
 import { proxyToFunction } from '../_shared/edge-proxy.ts'
+import { decodeBody } from '../_shared/encoded-body.ts'
 import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts'
 import { registerSecurityCheckRoutes } from '../api/routes/security-check.ts'
 import { registerAiScanRoutes } from '../api/routes/ai-scan.ts'
@@ -84,6 +85,7 @@ app.use('*', routeGuard('/api-more', ROUTE_KEYS))
 app.use('*', retryAfterOnLimits())
 app.use('*', wholeNumberPaging())
 app.use('/v1/*', stdioMcpUsage())
+app.use('/v1/*', decodeBody())
 
 // The security check for Supabase apps (ADR 0095).
 registerSecurityCheckRoutes(app)

@@ -43,6 +43,7 @@
 
 import { Hono } from 'npm:hono@4'
 import type { Variables } from '../api/types.ts'
+import { decodeBody } from '../_shared/encoded-body.ts'
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts'
 import { requestLoggingMiddleware } from '../_shared/request-logging.ts'
 import { wholeNumberPaging } from '../_shared/paging-params.ts'
@@ -95,6 +96,7 @@ app.use('*', routeGuard('/api-repo', ROUTE_KEYS))
 app.use('*', retryAfterOnLimits())
 app.use('*', wholeNumberPaging())
 app.use('/v1/*', stdioMcpUsage())
+app.use('/v1/*', decodeBody())
 
 // Codebase Atlas (ask, tour, domains, knowledge, impact, wiki sources).
 registerCodebaseUnderstandRoutes(app)

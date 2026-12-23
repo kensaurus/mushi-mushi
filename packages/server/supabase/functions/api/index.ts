@@ -12,6 +12,7 @@ import { routeGuard } from '../_shared/route-guard.ts';
 import { ROUTE_KEYS } from './route-keys.generated.ts';
 import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts';
 import { proxyToFunction } from '../_shared/edge-proxy.ts';
+import { decodeBody } from '../_shared/encoded-body.ts';
 import { registerConsoleKnowledgeRoutes } from './routes/console-knowledge.ts';
 import { registerAdminOpsRoutes } from './routes/admin-ops.ts';
 import { registerBillingProjectsQueueGraphRoutes } from './routes/billing-projects-queue-graph.ts';
@@ -552,6 +553,7 @@ app.use(
 // After every cors() above, so its answers keep their CORS headers.
 app.use('*', retryAfterOnLimits());
 app.use('*', wholeNumberPaging());
+app.use('/v1/*', decodeBody());
 
 registerPreRegionDiscoveryRoutes(app);
 
