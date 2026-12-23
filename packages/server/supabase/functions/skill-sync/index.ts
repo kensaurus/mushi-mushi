@@ -273,11 +273,13 @@ const SYNC_CONCURRENCY = 6
  * The pack version (root package.json) and slug → category from the pack's
  * own index. Neither is required: a repo without them still syncs, with
  * categories from the slug prefix. A read that fails adds to `reasons`.
+ * @internal Exported for tests only.
  */
-async function readPackDetails(
+export async function readPackDetails(
   repoSlug: string,
   tree: GitHubTreeItem[],
   reasons: string[],
+  token: string | null,
 ): Promise<{ version: string | null; categories: Map<string, string> | null }> {
   const byPath = new Map(tree.filter((i) => i.type === 'blob').map((i) => [i.path, i]))
   let version: string | null = null
