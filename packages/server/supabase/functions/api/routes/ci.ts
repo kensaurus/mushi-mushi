@@ -252,7 +252,7 @@ async function ciOverview(c: Context, deps: CiRouteDeps): Promise<Response> {
   const from = new Date(now.getTime() - days * 24 * 60 * 60_000)
   try {
     const rows = await loadCiOverviewRows(db as never, scope, from)
-    const data = buildCiOverview(rows, { now, days, from, refreshedAt: rows.lastLiveSyncAt })
+    const data = buildCiOverview(rows, { now, days, from, refreshedAt: rows.lastReadAt })
     cache.delete(cacheKey)
     cache.set(cacheKey, { at: now.getTime(), data })
     if (cache.size > OVERVIEW_CACHE_MAX) cache.delete(cache.keys().next().value as string)

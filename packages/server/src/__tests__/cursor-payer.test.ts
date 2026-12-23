@@ -20,7 +20,11 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => {
   return { jwtAuth: pass, apiKeyAuth: pass, adminOrApiKey: () => pass }
 })
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
-const auto = vi.hoisted(() => ({ pick: null as unknown }))
+const auto = vi.hoisted(() => ({ pick: null as unknown, modelFails: false }))
+vi.mock('../../supabase/functions/_shared/model-router-db.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../supabase/functions/_shared/model-router-db.ts')>()
+  return { ...real, writerModelAhead: async (...a: Parameters<typeof real.writerModelAhead>) => (auto.modelFails ? Promise.reject(new Error('down')) : real.writerModelAhead(...a)) }
+})
 vi.mock('../../supabase/functions/_shared/cursor-keys.ts', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   cursorKeyForNewWork: async () => auto.pick,
@@ -193,6 +197,15 @@ describe('GET /v1/admin/projects/:id/cursor-payers', () => {
     auto.pick = { key: 'crsr_never', keyId: K(1), source: 'pool' }
     const { body } = await get(world([key(1, { usage_reading: reading(30), last_error: 'raw provider text' }), key(2, { status: 'auth_failed', test_status: 'error_auth' }), key(3, { organization_id: null, owner_user_id: OTHER, label: 'private-handle' })]))
     expect(body.data).toEqual({ cursor: true, accounts: [{ id: K(1), label: 'Account 1', remaining: 70 }, { id: K(3), label: "A teammate's account", remaining: null }], auto: true, note: null, pick: { id: K(1), label: 'Account 1', remaining: 70 }, model: null, modelBy: 'app' })
+  })
+
+  it('a model that cannot be read costs a sentence, never the choice of an account', async () => {
+    auto.pick = { key: 'crsr_never', keyId: K(1), source: 'pool' }
+    auto.modelFails = true
+    const { status, body } = await get(world([key(1)])).finally(() => { auto.modelFails = false })
+    expect(status).toBe(200)
+    expect(body.data).toMatchObject({ cursor: true, auto: true, accounts: [{ id: K(1) }], model: null })
+    expect(body.data).not.toHaveProperty('modelBy')
   })
 
   it('says why there is no account to choose, and whether Mushi can still start the fix', async () => {

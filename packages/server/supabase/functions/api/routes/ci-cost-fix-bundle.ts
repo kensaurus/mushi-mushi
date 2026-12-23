@@ -89,7 +89,7 @@ async function loadAutofixAdvice(db: Db, projectIds: string[], now: Date): Promi
   const from7 = new Date(now.getTime() - 7 * DAY_MS)
   const from30 = new Date(now.getTime() - 30 * DAY_MS)
   const [overview, compare] = await Promise.allSettled([
-    loadCiOverviewRows(db as never, projectIds, from7).then((rows) => buildCiOverview(rows, { now, days: 7, from: from7, refreshedAt: rows.lastLiveSyncAt }).advice),
+    loadCiOverviewRows(db as never, projectIds, from7).then((rows) => buildCiOverview(rows, { now, days: 7, from: from7, refreshedAt: rows.lastReadAt }).advice),
     loadCiCompareInput(db as never, projectIds, from30, now).then((loaded) => buildCiCompare({ ...loaded, now, days: 30, from: from30, to: now }).advice),
   ])
   if (overview.status === 'rejected' && compare.status === 'rejected') throw overview.reason

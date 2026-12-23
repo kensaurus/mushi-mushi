@@ -238,7 +238,7 @@ describe('buildCiOverview', () => {
     hosts: [],
     samples: [],
     permissions: { [REPO]: { jobs: 'ok', runners: 'missing' } },
-    lastLiveSyncAt: null,
+    lastReadAt: null,
     workflows: [],
     ...over,
   })

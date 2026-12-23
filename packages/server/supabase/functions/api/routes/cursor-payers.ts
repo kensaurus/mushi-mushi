@@ -56,15 +56,15 @@ export function registerCursorPayerRoutes(app: Hono<{ Variables: Variables }>, d
     let all
     let pick
     let integrations
-    let ahead
     try {
       integrations = await hasIntegrationsKey(db, projectId)
       all = await listCursorPayers(db, projectId, { repoUrl, model, viewerId: userId })
       pick = await cursorKeyForNewWork(db, projectId, { repoUrl, model, purpose: 'probe' })
-      ahead = await writerModelAhead(db, projectId, model)
     } catch {
       return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Mushi Mushi could not read the Cursor accounts. Try again.' } }, 503)
     }
+    // Only a sentence of the dialog: without it the person can still start the fix, and no model is named.
+    const ahead = await writerModelAhead(db, projectId, model).catch(() => ({ model: null, modelBy: undefined }))
     const accounts = [
       ...(integrations ? [{ id: INTEGRATIONS, label: INTEGRATIONS_LABEL, remaining: null }] : []),
       ...all.filter((a) => !a.problem).map((a) => ({ id: a.id, label: a.label, remaining: a.remaining })),
