@@ -33,7 +33,7 @@
 import { DEFAULT_SCREEN_DROP, JUDGE_NOISE, pairVerdict, type PairPage } from './screen-pair.ts'
 import { isCheckConfigPath } from './check-config-paths.ts'
 import { changedAreas } from './risk-words.ts'
-import { aiPathKind } from './ai-scan/core.ts'
+import { aiPathKind } from './ai-scan/paths.ts'
 import { addedSecretKind, IN_CODE_KEY } from './diff-secrets.ts'
 
 export type QualityVerdict = 'ship' | 'hold' | 'needs_you'
