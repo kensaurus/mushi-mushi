@@ -157,8 +157,8 @@ describe('a server-scored run keeps its screenshots', () => {
 
 // 2026-12-23: a hidden button that stayed aria-busy kept a whole app from ever settling.
 describe('FACTS_SCRIPT busy', () => {
-  const box = (width: number, inside: unknown[] = []) => ({ getBoundingClientRect: () => ({ width, height: width }), querySelectorAll: () => inside })
-  const busyWith = (ariaBusy: unknown[], text = 'Words') => {
+  const box = (width: number, inside: unknown[] = [], control: unknown = null) => ({ getBoundingClientRect: () => ({ width, height: width }), querySelectorAll: () => inside, closest: () => control })
+  const busyWith = (ariaBusy: unknown[], text = 'Words', animations: Array<[string, unknown]> = []) => {
     const g = globalThis as Record<string, unknown>
     const saved = { document: g.document, getComputedStyle: g.getComputedStyle, NodeFilter: g.NodeFilter }
     g.NodeFilter = { SHOW_TEXT: 4 }
@@ -170,6 +170,7 @@ describe('FACTS_SCRIPT busy', () => {
       querySelectorAll: (q: string) => (q.includes('aria-busy') ? ariaBusy : []),
       documentElement: { scrollWidth: 100, clientWidth: 100 },
       createTreeWalker: () => ({ currentNode: null, nextNode: () => false }),
+      getAnimations: () => animations.map(([animationName, target]) => ({ animationName, effect: { target } })),
     }
     try {
       return ((0, eval)(FACTS_SCRIPT) as { busy: boolean }).busy
@@ -185,6 +186,14 @@ describe('FACTS_SCRIPT busy', () => {
   it('does not wait for a hidden one', () => {
     expect(busyWith([box(0, [box(0)])])).toBe(false)
     expect(busyWith([box(0), box(40)])).toBe(true)
+  })
+  it('waits for a visible placeholder that only its animation names, and for no other animation', () => {
+    expect(busyWith([], '', [['skeleton-wave', box(300)]])).toBe(true)
+    expect(busyWith([], '', [['skeleton-wave', box(0)]])).toBe(false)
+    expect(busyWith([], 'Words', [['cloud-drift', box(300)]])).toBe(false)
+    // A shine on a button with words is decoration; one on an empty button-sized box is a placeholder.
+    expect(busyWith([], 'Words', [['shimmer', box(120, [], { innerText: 'Get started' })]])).toBe(false)
+    expect(busyWith([], '', [['shimmer', box(120, [], { innerText: ' ' })]])).toBe(true)
   })
 })
 
