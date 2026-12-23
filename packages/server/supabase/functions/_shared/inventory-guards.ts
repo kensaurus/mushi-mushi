@@ -293,10 +293,9 @@ export function hostMatchesAllowlist(host: string, allow: string[]): boolean {
  *   - ::ffff:0:0/96 (IPv4-mapped — re-classify on the embedded v4)
  *   - ff00::/8 (multicast)
  *
- * Hostnames that are NOT IP literals are treated as "not private" — a
- * plain DNS name like `localhost` or `metadata.google.internal` would
- * pass this check, so callers concerned about DNS rebinding MUST use
- * the host allowlist path. We add `localhost` and the GCE metadata DNS
+ * Hostnames that are NOT IP literals are treated as "not private" here:
+ * this check has no DNS. `safeFetch` and `publicFetch` look the name up
+ * as well (`assertResolvesPublic`). We add `localhost` and the GCE metadata DNS
  * name explicitly because they're well-known SSRF traps.
  */
 export function isPrivateOrSpecialHost(host: string): boolean {
@@ -369,6 +368,55 @@ function isPrivateIPv6(addr: string): boolean {
   return false
 }
 
+/** The addresses (A and AAAA) of a hostname. */
+export type HostLookup = (host: string) => Promise<string[]>
+
+type DenoDns = { resolveDns?: (host: string, type: 'A' | 'AAAA') => Promise<string[]> }
+
+/** Deno.resolveDns when the runtime has it, else null (Node / vitest, some edge runtimes). */
+export function runtimeLookup(): HostLookup | null {
+  const deno = (globalThis as { Deno?: DenoDns }).Deno
+  if (!deno || typeof deno.resolveDns !== 'function') return null
+  const resolveDns = deno.resolveDns.bind(deno)
+  return async (host: string) => {
+    const out: string[] = []
+    for (const type of ['A', 'AAAA'] as const) {
+      try {
+        out.push(...(await resolveDns(host, type)))
+      } catch {
+        // No record of this type (or the lookup is not supported) — try the other.
+      }
+    }
+    return out
+  }
+}
+
+function isIpLiteral(host: string): boolean {
+  return /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(':') || host.startsWith('[')
+}
+
+/**
+ * Throws `outbound-blocked: PRIVATE_HOST` when any address of the name is
+ * private. fetch() looks the name up again itself, so a name whose answer
+ * changes in between is not covered: defence in depth, not a guarantee.
+ */
+export async function assertResolvesPublic(host: string, resolve: HostLookup | null): Promise<void> {
+  if (!resolve || isIpLiteral(host)) return
+  let addrs: string[]
+  try {
+    addrs = await resolve(host)
+  } catch (err) {
+    // A resolver that cannot run here is not a refusal: the hostname check
+    // already passed.
+    const name = (err as Error)?.name ?? ''
+    if (name === 'NotSupported' || /not supported/i.test((err as Error)?.message ?? '')) return
+    throw new Error(`outbound-blocked: DNS_FAILED ${host}`)
+  }
+  if (addrs.some((a) => isPrivateOrSpecialHost(a))) {
+    throw new Error(`outbound-blocked: PRIVATE_HOST ${host}`)
+  }
+}
+
 // ────────────────────────────────────────────────────────────────────────
 // 3. safeFetch — SSRF-aware wrapper around fetch()
 // ────────────────────────────────────────────────────────────────────────
@@ -380,6 +428,8 @@ export interface SafeFetchOptions {
   maxRedirects?: number
   /** Same shape as assertSafeOutboundUrl — applied to EVERY hop. */
   url: SafeUrlOptions
+  /** Resolve a hostname to its addresses. Defaults to Deno.resolveDns when present. */
+  resolve?: HostLookup
 }
 
 /**
@@ -413,6 +463,7 @@ export async function safeFetch(
 ): Promise<Response> {
   const timeoutMs = options.timeoutMs ?? 15_000
   const maxRedirects = options.maxRedirects ?? 3
+  const resolve = options.resolve ?? runtimeLookup()
 
   let currentUrl = rawUrl
   let currentInit: RequestInit = { ...init, redirect: 'manual' }
@@ -427,6 +478,14 @@ export async function safeFetch(
       throw new Error(`outbound-blocked: ${validation.reason} ${maskUrl(currentUrl)}`)
     }
     const validated = validation.url
+    // `allowHosts` often comes from the customer's own inventory, so a listed
+    // host must be a public address too.
+    if (!options.url.allowPrivateHosts) {
+      if (isPrivateOrSpecialHost(validated.hostname)) {
+        throw new Error(`outbound-blocked: PRIVATE_HOST ${maskUrl(currentUrl)}`)
+      }
+      await assertResolvesPublic(validated.hostname, resolve)
+    }
 
     const ac = new AbortController()
     const timer = setTimeout(() => ac.abort(), timeoutMs)
