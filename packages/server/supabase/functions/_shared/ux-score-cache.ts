@@ -154,7 +154,21 @@ export interface RunCostRow {
   score: number | null
 }
 
-/** Pure: a scorecard run's cost from its pages: total USD, model calls, reuses, unpriced calls. */
+/**
+ * Pure: a page's cost once one more call was made for it (a second look). Null
+ * when either is unpriced: the run then counts the page as unpriced, where a
+ * sum of the known half would read as the whole.
+ */
+export function addPageCost(before: number | string | null | undefined, more: number | null): number | null {
+  const n = before == null ? NaN : Number(before)
+  return Number.isFinite(n) && more != null ? Math.round((n + more) * 1e6) / 1e6 : null
+}
+
+/**
+ * Pure: a scorecard run's cost from its pages: total USD, pages scored by a
+ * model call, pages reused, pages with an unpriced call. A reused page costs
+ * 0 until a second look is paid for it.
+ */
 export function runCostFromSurfaces(rows: readonly RunCostRow[]): { cost_usd: number; cost: { judged: number; cached: number; unpriced: number } } {
   let usd = 0
   let judged = 0
@@ -162,11 +176,8 @@ export function runCostFromSurfaces(rows: readonly RunCostRow[]): { cost_usd: nu
   let unpriced = 0
   for (const r of rows) {
     if (r.score == null) continue
-    if (r.judge_cached) {
-      cached++
-      continue
-    }
-    judged++
+    if (r.judge_cached) cached++
+    else judged++
     const n = r.cost_usd == null ? NaN : Number(r.cost_usd)
     if (Number.isFinite(n)) usd += n
     else unpriced++

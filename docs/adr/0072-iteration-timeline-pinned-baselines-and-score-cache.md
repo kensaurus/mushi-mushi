@@ -71,7 +71,8 @@ no run recorded what it cost.
    and reuses a verdict for the exact same pair of images, model, rubric and
    design files from `.mushi/ux/judge-cache/`. It is advisory, so ADR 0021's
    checker is untouched.
-8. **Cost per run.** Scorecard pages store `cost_usd` (0 when reused), and the
+8. **Cost per run.** Scorecard pages store `cost_usd` (0 when reused; a second
+   look is added to its page, and cached tokens are priced as cached), and the
    run stores the total and `{ judged, cached, unpriced }`. The loop's CLI
    sends its review tokens (`judge_usage`, optional) and the server prices
    them with the price catalog (`priceLlmCall`). The Timeline shows cost per

@@ -22,7 +22,7 @@ import {
   type CaptureSourceRow,
   type TimelineRunRow,
 } from '../../supabase/functions/_shared/ux-timeline.ts'
-import { reuseScore, runCostFromSurfaces, scoreCacheKey, withoutBuildTime } from '../../supabase/functions/_shared/ux-score-cache.ts'
+import { addPageCost, reuseScore, runCostFromSurfaces, scoreCacheKey, withoutBuildTime } from '../../supabase/functions/_shared/ux-score-cache.ts'
 import { UX_DIMENSIONS, UX_SCORECARD_PROMPT_VERSION, type UxPageFacts, type UxPageScore } from '../../supabase/functions/_shared/ux-scorecard.ts'
 
 const P = '11111111-1111-1111-1111-111111111111'
@@ -355,5 +355,19 @@ describe('scorecard verdict cache (P8)', () => {
         { cost_usd: null, judge_cached: false, score: null },
       ]),
     ).toEqual({ cost_usd: 0.0123, cost: { judged: 2, cached: 1, unpriced: 1 } })
+  })
+
+  it('a second look adds to its page’s cost, also on a reused page; an unpriced half leaves the page unpriced', () => {
+    expect(addPageCost('0.0123', 0.01)).toBe(0.0223)
+    expect(addPageCost(0, 0.01)).toBe(0.01)
+    expect(addPageCost(null, 0.01)).toBeNull()
+    expect(addPageCost(0.01, null)).toBeNull()
+    expect(
+      runCostFromSurfaces([
+        { cost_usd: 0.01, judge_cached: true, score: 8 },
+        { cost_usd: null, judge_cached: true, score: 7 },
+        { cost_usd: 0.02, judge_cached: false, score: 6 },
+      ]),
+    ).toEqual({ cost_usd: 0.03, cost: { judged: 1, cached: 2, unpriced: 1 } })
   })
 })

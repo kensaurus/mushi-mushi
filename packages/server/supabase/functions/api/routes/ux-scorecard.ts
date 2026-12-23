@@ -44,8 +44,9 @@ import { UX_CAPTURES_BUCKET } from '../../_shared/ux-runs.ts'
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
 import { withAnthropicOrOpenAi } from '../../_shared/llm-failover.ts'
 import { extractLlmUsage, withLlmUsage, type LlmTokenUsage } from '../../_shared/llm-usage.ts'
+import { extractCacheUsage } from '../../_shared/telemetry.ts'
 import { priceLlmCall } from '../../_shared/llm-cost.ts'
-import { reuseScore, runCostFromSurfaces, scoreCacheCutoff, scoreCacheKey, type RunCostRow } from '../../_shared/ux-score-cache.ts'
+import { addPageCost, reuseScore, runCostFromSurfaces, scoreCacheCutoff, scoreCacheKey, type RunCostRow } from '../../_shared/ux-score-cache.ts'
 import { captureMatch, classifyMisses, comparesPictures, deepLinkOf, isHomeScreen, type MissedScreen, missNote, normalizeShot, notReachedNote, shotHashOf, type ShotPage, shotPageFromRow, thumbsWithShot } from '../../_shared/missed-screen.ts'
 import { dHashPng, PHONE_BAR_SHARE } from '../../_shared/png-dhash.ts'
 import { claudeGenerateText } from '../../_shared/claude-messages.ts'
@@ -229,6 +230,15 @@ async function scoredPages(db: Db, runRowId: string): Promise<{ pages: ScoredPag
  */
 function withoutMushiUi<T extends ScoredPage>(pages: readonly T[]): T[] {
   return pages.map((p) => (p.score.issues.some(isMushiOwnUiIssue) ? { ...p, score: { ...p.score, issues: p.score.issues.filter((i) => !isMushiOwnUiIssue(i)) } } : p))
+}
+
+/** What `priceLlmCall` needs to know about a finished call. */
+type CallTokens = LlmTokenUsage & { cacheReadTokens: number | null; cacheWriteTokens: number | null }
+
+/** Pure: a finished call's tokens and the prompt cache's share of them, as its `llm_invocations` row reads them. */
+function callTokens(result: { experimental_providerMetadata?: unknown; providerMetadata?: unknown }): CallTokens {
+  const cache = extractCacheUsage(result.experimental_providerMetadata ?? result.providerMetadata, result)
+  return { ...extractLlmUsage(result), cacheReadTokens: cache.cacheReadInputTokens, cacheWriteTokens: cache.cacheCreationInputTokens }
 }
 
 /**
@@ -558,7 +568,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     const usage = (model: string, keySource: 'byok' | 'env') => ({ functionName: 'api', stage: FEATURE, projectId: a.projectId, model, keySource, promptVersion: UX_SCORECARD_PROMPT_VERSION })
     let text: string
     let usedModel: string
-    let tokens: LlmTokenUsage = { inputTokens: null, outputTokens: null }
+    let tokens: CallTokens
     try {
       const routed = await withAnthropicOrOpenAi(
         db,
@@ -566,13 +576,13 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
         (key) =>
           withLlmUsage(db, usage(key.model ?? SCORECARD_MODEL, key.source), () =>
             claudeGenerateText({ apiKey: key.key, model: key.model ?? SCORECARD_MODEL, system, messages: [{ role: 'user', content } as never], maxTokens: MAX_OUTPUT_TOKENS, timeoutMs: LLM_TIMEOUT_MS }),
-          ).then((r) => ({ text: r.text, usage: extractLlmUsage(r) })),
+          ).then((r) => ({ text: r.text, usage: callTokens(r) })),
         async (key) => {
           const [{ openAiProvider }, { generateText }] = await Promise.all([import('../../_shared/openai-compat.ts'), import('../../_shared/ai-sdk.ts')])
           const openai = openAiProvider({ apiKey: key.key, ...(key.baseUrl ? { baseURL: key.baseUrl } : {}) })
           return withLlmUsage(db, usage(key.model ?? SCORECARD_FALLBACK, key.source), () =>
             generateText({ model: openai(key.model ?? SCORECARD_FALLBACK), system, messages: [{ role: 'user', content }] as never, maxTokens: MAX_OUTPUT_TOKENS }),
-          ).then((r) => ({ text: r.text, usage: extractLlmUsage(r) }))
+          ).then((r) => ({ text: r.text, usage: callTokens(r) }))
         },
         { feature: FEATURE, tier: 'standard' },
       )
@@ -592,11 +602,20 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     }
     // The model is kept with the page, so two checks are compared only when one model scored both.
     parsed.value.model = usedModel.slice(0, 120)
-    const priced = await priceLlmCall({ model: usedModel, inputTokens: tokens.inputTokens, outputTokens: tokens.outputTokens })
+    const priced = await priceLlmCall({ model: usedModel, ...tokens })
     if (confirm) {
+      // The second look is paid too: it is added to what the page cost so far.
+      const { data: first, error: fErr } = await db
+        .from('ux_surfaces')
+        .select('cost_usd')
+        .eq('run_id', run.id)
+        .eq('surface_key', scorecardSurfaceKey(pageKey))
+        .not('score', 'is', null)
+        .maybeSingle()
+      if (fErr) return dbError(c, fErr)
       const { data: kept, error: cErr } = await db
         .from('ux_surfaces')
-        .update({ score_confirm: parsed.value.overall, updated_at: new Date().toISOString() })
+        .update({ score_confirm: parsed.value.overall, cost_usd: addPageCost((first as { cost_usd: number | string | null } | null)?.cost_usd, priced.costUsd), updated_at: new Date().toISOString() })
         .eq('run_id', run.id)
         .eq('surface_key', scorecardSurfaceKey(pageKey))
         .not('score', 'is', null)
