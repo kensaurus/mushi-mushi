@@ -54,6 +54,16 @@ describe('pngSize', () => {
 })
 
 describe('nativeFacts', () => {
+  it('keeps what the comparison of two captures reads: error words and link fingerprints', () => {
+    const given = {
+      key: '/__head__/x', path: '/x', label: 'x', text: 'Words on the page', controls: ['Save'], consoleErrors: 1,
+      errorTexts: ['Failed to load the list'],
+      links: [{ label: 'New year', to: 'ab12' }],
+    }
+    expect(nativeFacts({ folder: 'x', given: given as never })).toMatchObject({ errorTexts: given.errorTexts, links: given.links })
+    expect(nativeFacts({ folder: 'x' })).not.toHaveProperty('errorTexts')
+  })
+
   it('builds complete facts from a folder name, a dump and the screenshot size, in points', () => {
     const f = nativeFacts({ folder: 'Get_Started', nodes: parseUiautomator(DUMP), png: { width: 1080, height: 2400 }, scale: 2.625 })
     expect(f).toMatchObject({ key: '/get-started', path: '/get-started', label: 'Welcome to Shop & Go', settleMs: null, axe: null, consoleErrors: 0, viewport: { width: 411, height: 914 } })
