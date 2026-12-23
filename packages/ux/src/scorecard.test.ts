@@ -155,6 +155,39 @@ describe('a server-scored run keeps its screenshots', () => {
 })
 
 
+// 2026-12-23: a hidden button that stayed aria-busy kept a whole app from ever settling.
+describe('FACTS_SCRIPT busy', () => {
+  const box = (width: number, inside: unknown[] = []) => ({ getBoundingClientRect: () => ({ width, height: width }), querySelectorAll: () => inside })
+  const busyWith = (ariaBusy: unknown[], text = 'Words') => {
+    const g = globalThis as Record<string, unknown>
+    const saved = { document: g.document, getComputedStyle: g.getComputedStyle, NodeFilter: g.NodeFilter }
+    g.NodeFilter = { SHOW_TEXT: 4 }
+    g.getComputedStyle = () => ({ visibility: 'visible', display: 'block' })
+    const main = { innerText: text, querySelectorAll: () => [], contains: () => true }
+    g.document = {
+      title: 't',
+      querySelector: (q: string) => (q.startsWith('main') ? main : q.includes('aria-busy') ? (ariaBusy[0] ?? null) : null),
+      querySelectorAll: (q: string) => (q.includes('aria-busy') ? ariaBusy : []),
+      documentElement: { scrollWidth: 100, clientWidth: 100 },
+      createTreeWalker: () => ({ currentNode: null, nextNode: () => false }),
+    }
+    try {
+      return ((0, eval)(FACTS_SCRIPT) as { busy: boolean }).busy
+    } finally {
+      Object.assign(g, saved)
+    }
+  }
+  it('waits for a visible busy element, and for one whose content alone has a size', () => {
+    expect(busyWith([box(40)])).toBe(true)
+    expect(busyWith([box(0, [box(40)])])).toBe(true)
+    expect(busyWith([], 'Loading lists...')).toBe(true)
+  })
+  it('does not wait for a hidden one', () => {
+    expect(busyWith([box(0, [box(0)])])).toBe(false)
+    expect(busyWith([box(0), box(40)])).toBe(true)
+  })
+})
+
 // Console review 2026-12-18: how the words look, measured on every captured page.
 describe('FACTS_SCRIPT look', () => {
   it('counts each visible text element once: under 14 px, and in a red ink (oklch or rgb)', () => {
