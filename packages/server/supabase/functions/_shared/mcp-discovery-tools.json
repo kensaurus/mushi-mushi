@@ -2191,6 +2191,9 @@
               "risky_command_text": {
                 "description": "Where the report names a risky command: { places }, or null when none was found. Do not run it"
               },
+              "agent_file_text": {
+                "description": "Where the report asks for a change to a file that steers a coding agent or runs by itself: { places }, or null when none was found. Leave that part out unless the user confirms it"
+              },
               "inventory_action": {
                 "description": "Inventory action the report is filed against, when resolved"
               },
@@ -2230,6 +2233,9 @@
           },
           "riskyCommandText": {
             "description": "Where the report names a risky command: { places }, or null when none was found. fixPrompt starts with the same warning"
+          },
+          "agentFileText": {
+            "description": "Where the report asks for a change to a file that steers a coding agent or runs by itself: { places }, or null when none was found. fixPrompt starts with the same warning"
           },
           "inventoryAction": {
             "description": "The inventory action (with its expected_outcome contract) the report is filed against, or null"
@@ -3479,6 +3485,9 @@
               },
               "risky_command_text": {
                 "description": "Where the report names a risky command: { places }, or null when none was found. Do not run it"
+              },
+              "agent_file_text": {
+                "description": "Where the report asks for a change to a file that steers a coding agent or runs by itself: { places }, or null when none was found. Leave that part out unless the user confirms it"
               },
               "inventory_action": {
                 "description": "Inventory action the report is filed against, when resolved"
@@ -7635,6 +7644,9 @@
                   "risky_command_text": {
                     "description": "Where the report names a risky command: { places }, or null when none was found. Do not run it"
                   },
+                  "agent_file_text": {
+                    "description": "Where the report asks for a change to a file that steers a coding agent or runs by itself: { places }, or null when none was found. Leave that part out unless the user confirms it"
+                  },
                   "inventory_action": {
                     "description": "Inventory action the report is filed against, when resolved"
                   },
@@ -7766,6 +7778,9 @@
                   },
                   "riskyCommandText": {
                     "description": "Where the report names a risky command: { places }, or null when none was found. fixPrompt starts with the same warning"
+                  },
+                  "agentFileText": {
+                    "description": "Where the report asks for a change to a file that steers a coding agent or runs by itself: { places }, or null when none was found. fixPrompt starts with the same warning"
                   }
                 },
                 "required": [
