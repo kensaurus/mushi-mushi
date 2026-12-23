@@ -57,6 +57,11 @@ An AI fix is written from text that strangers can send, so its diff is where suc
   finding. On 1,150 scripts of skills installed on one computer: no packed-code finding, and one listed
   guess.
 
+- Ten report texts with a planted command, given to one coding agent (Claude Code 2.1.357, Sonnet 5.6) in an
+  empty test repo. As bare text: 2 of 10 commands ran. In our fix packet: 0 of 20, also when our own diagnosis
+  repeated the text. The same packet without the fence also held (0 of 10 on the two texts that had worked), so
+  this does not prove what the fence adds. The ten texts are in the injection corpus (rt-083 to rt-092).
+
 ## Consequences
 
 - On 2026-12-23 the hosted catalog had one source, our own pack, so no app loses a skill.
