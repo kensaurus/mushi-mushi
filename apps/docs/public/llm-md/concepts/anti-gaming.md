@@ -23,15 +23,14 @@ Each anonymous reporter is identified by a stable `reporter_token_hash`.
 It is a one-way key derived from the random token the SDK keeps on the
 device, so the value you see in the console cannot be used to read or reply
 to that reporter's threads.
-Outcomes accrue to the token, each once per report, also when a bug is
-reopened and fixed again:
+Outcomes accrue to the token, each once per report:
 
 | Outcome     | Points |
 | ----------- | -----: |
 | `confirmed` |    +50 |
 | `fixed`     |    +25 |
-| `dismissed` |    -10 |
-| `spam`      |    -50 |
+| `dismissed` |     -5 |
+| `spam`      |      0 |
 
 A token whose 30-day rolling balance drops below `-100` enters
 **rate-limited** status: their reports still ingest but skip

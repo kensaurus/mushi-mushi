@@ -3,8 +3,8 @@
     {
       "id": "2026-12-24-points-once-per-report",
       "date": "2026-12-24",
-      "title": "A report gives its points once",
-      "summary": "A reporter gets the points for a confirmed report, a fix and a dismissal once per report, also when the bug is reopened and fixed again. The message about a confirmed report names points only when it gave some, with the real number. Before, it always said 50.",
+      "title": "The message about a confirmed report names the real points",
+      "summary": "It names points only when the confirmation gave some, with the real number. Before, it always said 50.",
       "upgrade": {
         "change": "Points a reporter already has stay as they are.",
         "default": "applies",
