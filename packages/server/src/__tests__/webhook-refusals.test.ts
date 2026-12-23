@@ -2,7 +2,8 @@
  * Every signed webhook, sent to its real handler with the real audit and
  * replay code: a delivery without a signature, with a wrong one, for a project
  * without a secret, or sent twice changes nothing after the first good one.
- * Sentry, Stripe, Slack, Telegram, CloudWatch and Cursor have their own suites.
+ * Repeats are checked both ways the audit code can learn of them: from the
+ * webhook_audit_open function, and from the table when it is not there yet.
  */
 import { createHmac } from 'node:crypto'
 import { Hono } from 'hono'
@@ -14,10 +15,20 @@ const SECRET = 'fake-signing-secret'
 const SHA = 'b'.repeat(40)
 
 const h = vi.hoisted(() => {
-  const state = { db: null as unknown, env: {} as Record<string, string>, served: [] as Array<(req: Request) => Response | Promise<Response>> }
+  const state = { auditFunction: true, db: null as unknown, env: {} as Record<string, string>, served: [] as Array<(req: Request) => Response | Promise<Response>> }
   ;(globalThis as { Deno?: unknown }).Deno = { env: { get: (k: string) => state.env[k] }, serve: (fn: (req: Request) => Response) => { state.served.push(fn) } }
-  // No webhook_audit_open function here, so the audit code reads and writes the table itself.
-  const rpc = () => ({ single: async () => ({ data: null, error: { code: 'PGRST202', message: 'not found' }, status: 404 }) })
+  // webhook_audit_open (migration 20261129050017): add the pending row, and say
+  // whether this delivery id was accepted before.
+  const rpc = (fn: string, args: Record<string, string | null>) => ({
+    single: async () => {
+      if (fn !== 'webhook_audit_open' || !state.auditFunction) return { data: null, error: { code: 'PGRST202', message: 'not found' }, status: 404 }
+      const rows = (state.db as { tables: Record<string, Array<Record<string, unknown>>> }).tables.webhook_audit_log!
+      const replayed = args.p_delivery_id !== null && rows.some((r) => r.webhook_source === args.p_source && r.delivery_id === args.p_delivery_id && r.outcome === 'accepted')
+      const id = `audit-${rows.length + 1}`
+      rows.push({ id, webhook_source: args.p_source, delivery_id: args.p_delivery_id, body_hash: args.p_body_hash, outcome: 'pending' })
+      return { data: { id, delivery_replayed: replayed }, error: null, status: 200 }
+    },
+  })
   const client = new Proxy({}, { get: (_t, key) => { if (key === 'rpc') return rpc; const v = (state.db as Record<PropertyKey, unknown>)[key]; return typeof v === 'function' ? v.bind(state.db) : v } })
   return { state, client, resolveIssue: vi.fn(async () => {}), postActivity: vi.fn(async () => undefined) }
 })
@@ -108,6 +119,7 @@ function deliver(hook: Hook, signature: string | null, delivery = 'delivery-1') 
 const signed = (hook: Hook, secret = SECRET) => hex(JSON.stringify(hook.body), secret)
 
 beforeEach(() => {
+  h.state.auditFunction = true
   vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('no network in this test') }))
   h.state.env = { GITHUB_APP_WEBHOOK_SECRET: SECRET, SUPABASE_URL: 'https://db.test', SUPABASE_SERVICE_ROLE_KEY: 'fake-service-key' }
   h.resolveIssue.mockClear()
@@ -121,7 +133,8 @@ beforeEach(() => {
 })
 
 describe.each(Object.entries(HOOKS))('%s', (_name, hook) => {
-  it('a signed delivery is handled once; the same delivery again is a duplicate', async () => {
+  it.each([['from the audit function', true], ['from the audit table', false]])('a signed delivery is handled once; the same delivery again is a duplicate, %s', async (_from, auditFunction) => {
+    h.state.auditFunction = auditFunction
     expect((await deliver(hook, signed(hook))).status).toBeLessThan(300)
     expect(hook.acted()).toBe(true)
     const rows = JSON.stringify(db.tables.fix_attempts)
