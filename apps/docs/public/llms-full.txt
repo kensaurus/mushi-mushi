@@ -29533,7 +29533,7 @@ The page has four views, picked at the top: **Mushi Mushi’s AI & jobs** (descr
 |---|---|
 | "1 scheduled job failed on its last run: Triage grading." | **Run now** (or **Open jobs** for several jobs, or one the console can't run) |
 | "9% of AI calls failed in the last 24h, usually a provider outage or an expired key." | **See failed calls** |
-| "1 scheduled job is overdue: Weekly summary." | **Run now** / **Open jobs** |
+| "1 scheduled job is overdue: Weekly summary." It is late, or it is not in the scheduler although a migration schedules it; the job's row says which. | **Run now** / **Open jobs** |
 | "2% of AI calls failed …" or "… switched to the backup model …" | **See failed calls** / **See AI calls** |
 
 When nothing is wrong the line points at **Home** for your app's own health. **Run now**

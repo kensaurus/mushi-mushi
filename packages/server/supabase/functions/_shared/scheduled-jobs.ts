@@ -12,7 +12,11 @@
  *     one calls (cron_http_post / edge_function_post), and pg_cron's own last run.
  *   - cron_runs_latest: the newest cron_runs row per job_name. A function writes its
  *     own `<fn>` rows; the cron watchdog writes `http:<fn>` (did the call answer).
+ *   - MIGRATION_JOBS: what the migrations schedule. A job that is not in the scheduler has
+ *     no row in either source, so without this list it was missing in silence.
  */
+
+import { MIGRATION_JOBS } from './scheduled-jobs.generated.ts'
 
 export type JobWord = 'OK' | 'Needs you' | 'Running' | 'Not checked'
 export type JobTone = 'ok' | 'warn' | 'danger' | 'info' | 'off'
@@ -49,8 +53,20 @@ export interface ScheduledJobView {
   lastRunAt: string | null
   /** Needs you because the last run failed or stopped. */
   failed: boolean
-  /** Needs you because it has not run for 3 times its interval. */
+  /** Needs you because it has not run for 3 times its interval, or is not scheduled at all. */
   late: boolean
+  /** The migrations schedule it and the scheduler does not have it (or has it paused). */
+  notScheduled?: true
+}
+
+/**
+ * Jobs that are off on purpose, each with its reason. They get no row while they are off (a job
+ * that never runs would read as a problem). Without an entry here a missing job is "Needs you",
+ * and a job a migration pauses fails scheduled-jobs.test.ts.
+ */
+export const OFF_ON_PURPOSE: Readonly<Record<string, string>> = {
+  'mushi-reward-payout-aggregator': 'Payouts have not launched. An operator turns it on (migration 20260922000010).',
+  'tremendous-redemption-worker': 'It sends real gift-card orders, and payouts have not launched. An operator turns it on (migration 20261010181000).',
 }
 
 /** A run with no result after this long was stopped (no job has taken 5 minutes). */
@@ -200,18 +216,33 @@ function view(job: CatalogJob, key: string, latest: ReadonlyMap<string, LatestRu
   return { ...base, word: 'OK', tone: 'ok', reason: current ? `Finished${took}` : 'Ran on schedule', lastRunAt, failed: false, late: false }
 }
 
-/** Every active pg_cron job, sorted: Needs you first, then Running, Not checked, OK; then by name. */
+function notScheduledView(jobname: string, schedule: string): ScheduledJobView {
+  return {
+    key: jobKey(jobname), jobname, schedule, word: 'Needs you', tone: 'warn', lastRunAt: null, failed: false, late: true, notScheduled: true,
+    reason: 'Not in the scheduler, or paused there, although a migration schedules it',
+  }
+}
+
+/**
+ * Every active pg_cron job and every job of `expected` that is not among them and not off on purpose, sorted:
+ * Needs you first, then Running, Not checked, OK; then by name.
+ */
 export function scheduledJobViews(
   catalog: ReadonlyArray<CatalogJob>,
   latestRows: ReadonlyArray<LatestRun>,
   now: Date,
+  expected: ReadonlyArray<readonly [jobname: string, schedule: string]> = [],
+  offOnPurpose: Readonly<Record<string, string>> = OFF_ON_PURPOSE,
 ): ScheduledJobView[] {
+  const active = new Set(catalog.map((j) => j.jobname))
+  const missing = expected.filter(([name]) => !active.has(name) && !offOnPurpose[name]).map(([name, schedule]) => notScheduledView(name, schedule))
   const latest = new Map(latestRows.map((r) => [r.job_name, r]))
   const seen = new Map<string, number>()
   for (const j of catalog) seen.set(jobKey(j.jobname), (seen.get(jobKey(j.jobname)) ?? 0) + 1)
   const order: Record<JobWord, number> = { 'Needs you': 0, Running: 1, 'Not checked': 2, OK: 3 }
   return catalog
     .map((j) => view(j, (seen.get(jobKey(j.jobname)) ?? 0) > 1 ? j.jobname : jobKey(j.jobname), latest, now.getTime()))
+    .concat(missing.map((m) => (seen.has(m.key) ? { ...m, key: m.jobname } : m)))
     .sort((a, b) => order[a.word] - order[b.word] || (a.tone === 'danger' ? -1 : 0) - (b.tone === 'danger' ? -1 : 0) || a.key.localeCompare(b.key))
 }
 
@@ -238,7 +269,7 @@ export async function loadScheduledJobs(db: Db, now = new Date()): Promise<Sched
       db.from('cron_runs_latest').select('job_name, status, started_at, duration_ms, error_message'),
     ])
     if (catalog.error || latest.error) return null
-    return scheduledJobViews((catalog.data ?? []) as CatalogJob[], (latest.data ?? []) as LatestRun[], now)
+    return scheduledJobViews((catalog.data ?? []) as CatalogJob[], (latest.data ?? []) as LatestRun[], now, MIGRATION_JOBS)
   } catch {
     return null
   }

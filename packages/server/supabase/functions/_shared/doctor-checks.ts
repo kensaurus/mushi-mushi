@@ -177,6 +177,7 @@ export interface ScheduledJobLine {
   word: string
   tone: string
   reason: string
+  notScheduled?: boolean
 }
 
 /**
@@ -200,7 +201,8 @@ export function scheduledJobsCheck(rows: ReadonlyArray<ScheduledJobLine> | null)
     ...base,
     status: needs.some((r) => r.tone === 'danger') ? 'fail' : 'warn',
     summary: `${needs.length === 1 ? '1 scheduled job needs' : `${needs.length} scheduled jobs need`} you: ${shown.join(', ')}${more}.`,
-    hint: 'Health → Scheduled jobs lists every job with its last run. Each runs again on its own schedule; if the same job fails twice in a row, open that function’s logs.',
+    hint: 'Health → Scheduled jobs lists every job with its last run. Each runs again on its own schedule; if the same job fails twice in a row, open that function’s logs.' +
+      (needs.some((r) => r.notScheduled) ? ' A job that is not in the scheduler does not come back by itself: run the cron.schedule call of its migration again.' : ''),
     fixHref: '/health?tab=cron',
   }
 }
