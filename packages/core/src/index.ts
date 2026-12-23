@@ -141,6 +141,7 @@ export {
   personReporterToken,
   onReporterTokenDropped,
   personKey,
+  consentTextVersion,
   personMark,
   reporterConfirmed,
   reporterSettled,

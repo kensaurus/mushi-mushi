@@ -51,7 +51,9 @@ end_users
   display_name         text?
   email                text?
   provider             text?  — 'google' | 'apple' | 'supabase' | …
-  opted_in             boolean
+  opted_in_to_rewards  boolean — counts only with the two fields below
+  rewards_consent_at   timestamptz? — when they answered; empty = never asked
+  rewards_consent_text text?  — version of the text they answered
   jwt_verified_at      timestamptz? — set when P2 host JWT is verified
   reporter_token_hash  text?  — bridges anonymous activity
   last_seen_at         timestamptz

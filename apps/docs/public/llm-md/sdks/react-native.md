@@ -405,8 +405,20 @@ activity (every `flushIntervalMs`, default 5 minutes, minimum 30 seconds). It
 does not record anything by itself; activity comes from `recordActivity()`
 calls (below).
 
-The React Native SDK does not ask people for consent, and `consentMode` does nothing
-here. Ask in your app, and turn `rewards` on only for people who said yes.
+#### Asking about rewards
+
+The React Native SDK does not ask, and `consentMode` does nothing here. Ask in your app,
+then pass the answer once. Before `identify()` it counts for whoever signs in next.
+`recordActivity()` records nothing before a
+yes. Points for a report a person sends need no yes.
+
+```tsx
+sdk?.setRewardsConsent('granted', { textVersion: 'terms-2026-12' })  // the version of the text you showed
+sdk?.setRewardsConsent('denied')                                     // stop, and drop what is waiting
+```
+
+A yes without `textVersion` does not count. The device keeps the answer; a yes is
+forgotten when the person signs out, a no is not.
 
 ### Wiring screen tracking
 

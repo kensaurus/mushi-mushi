@@ -708,6 +708,9 @@
     "GET /v1/sdk/latest-version": {
       "reason": "no-api-key"
     },
+    "GET /v1/sdk/me/consent": {
+      "reason": "contract-debt"
+    },
     "GET /v1/sdk/me/credits": {
       "reason": "contract-debt"
     },

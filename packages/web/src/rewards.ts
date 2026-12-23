@@ -14,7 +14,7 @@
 // ============================================================
 
 import type { MushiApiClient, MushiRewardsConfig, MushiRewardsConsentProof, MushiTierResult, MushiActivityEvent } from '@mushi-mushi/core';
-import { sha256Hex } from '@mushi-mushi/core';
+import { consentTextVersion, sha256Hex } from '@mushi-mushi/core';
 import { subscribeHistory } from './history-patch';
 import { answerOf, forgetYes, keepAnswer, type RewardsAnswer } from './rewards-answer';
 
@@ -240,11 +240,8 @@ export function setRewardsConsent(
     if (running) showConsentQuestion(true);
     return;
   }
-  const textVersion = proof?.textVersion?.trim().slice(0, 64);
-  if (state === 'granted' && !textVersion) {
-    console.warn("[Mushi] setRewardsConsent('granted') needs { textVersion }, the version of the text your app showed. Nothing changed.");
-    return;
-  }
+  const textVersion = consentTextVersion(state === 'granted', proof?.textVersion);
+  if (state === 'granted' && !textVersion) return;
   const answer: RewardsAnswer = {
     yes: state === 'granted',
     ...(textVersion ? { proof: { textVersion, how: proof?.how ?? 'app' } } : {}),

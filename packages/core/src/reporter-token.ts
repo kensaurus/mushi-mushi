@@ -24,6 +24,7 @@
  */
 
 import { sha256Hex } from './digest';
+import { createLogger } from './logger';
 
 const LEGACY_STORAGE_KEY = 'mushi_reporter_token';
 
@@ -192,6 +193,15 @@ export function personMark(id: string): string {
 }
 
 let salt: string | undefined;
+
+/** The version of the text an app showed, tidied. A yes needs one: without it this warns. */
+export function consentTextVersion(yes: boolean, textVersion?: string): string | undefined {
+  const version = textVersion?.trim().slice(0, 64) || undefined;
+  if (yes && !version) {
+    createLogger({ scope: 'mushi', level: 'warn', format: 'pretty' }).warn("setRewardsConsent('granted') needs { textVersion }, the version of the text your app showed. Nothing changed.");
+  }
+  return version;
+}
 
 /**
  * A person's id as a key for what stays on this device after they sign out

@@ -1,6 +1,23 @@
 {
   "entries": [
     {
+      "id": "2026-12-23-rewards-ask-first",
+      "date": "2026-12-23",
+      "title": "Rewards record what people do only after a yes",
+      "summary": "A yes to the rewards question is now stored with its time and the version of the text the person answered. A no is stored too, and nobody is asked again after it. Points for a report a person sends still need no yes, but after a no nothing earns points. Points people already have stay.",
+      "upgrade": {
+        "change": "Apps on an older SDK send no proof with a yes, so the server stops recording activity from them: screens opened, minutes, and your own actions. consentMode 'auto' no longer counts as a yes. If your app asks by itself, update the SDK and call setRewardsConsent('granted', { textVersion }) with the version of your text. On React Native your app always asks. Nothing changes for bug reports.",
+        "default": "safer",
+        "turnOff": "This cannot be turned off. To record nothing at all, set rewards.enabled to false in the SDK."
+      }
+    },
+    {
+      "id": "2026-12-23-scheduled-jobs-list",
+      "date": "2026-12-23",
+      "title": "Health names every scheduled job that is missing",
+      "summary": "The list of jobs that should run now comes from the database migrations themselves. A job that is missing or switched off shows as \"Needs you\" in Health and in mushi doctor, unless a reason for it is on record."
+    },
+    {
       "id": "2026-12-23-count-visits-switch",
       "date": "2026-12-23",
       "title": "A switch per app: Count visits",

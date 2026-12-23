@@ -219,7 +219,7 @@ const mushi = Mushi.init({
   rewards: {
     enabled: true,
     trackActivity: true,        // auto-capture first route visits and [data-testid] clicks
-    consentMode: 'explicit',    // 'explicit' asks first | 'auto' does not
+    consentMode: 'explicit',    // 'explicit': the SDK asks | 'auto': your app asks
     showInWidget: true,         // show tier + points in the bug-report widget
     flushIntervalMs: 300_000,   // how often to POST activity (min 30s)
   },
@@ -235,8 +235,8 @@ const mushi = Mushi.init({
 
 With rewards enabled, the SDK also records `session_minute` once a minute
 while the page is open (up to 60 minutes a day), whether or not
-`trackActivity` is on. Nothing is sent until the user has opted in and
-`identify()` has been called.
+`trackActivity` is on. None of this is recorded before the person's yes and
+`identify()`. Points for a report they send need no yes.
 
 #### Asking for consent and taking it back
 
@@ -245,15 +245,19 @@ widget's language and next to the launcher. If it would cover one of your page's
 buttons or links it moves to the other edge, or waits until there is room. It asks
 once and remembers a no as well as a yes. Closing it with Escape is not an answer.
 
+To ask in your own words, set `consentMode: 'auto'`. The SDK then asks nothing and
+records nothing until you pass a yes with the version of the text you showed, up to 64
+characters. Change the version when you change the text.
+
 ```typescript
 mushi.setRewardsConsent('denied')   // stop: drops what is waiting, records nothing more
-mushi.setRewardsConsent('granted')  // start
+mushi.setRewardsConsent('granted', { textVersion: 'terms-2026-12' })  // start: a yes needs the version of your text
 mushi.setRewardsConsent('ask')      // show the question again to a signed-in person
 ```
 
 `'denied'` does not delete what was recorded before. For that, see the
-[erasure endpoint](/admin/rewards). `consentMode: 'auto'` starts without asking, but
-keeps a no.
+[erasure endpoint](/admin/rewards). A yes is forgotten in that browser when the person
+signs out; a no is kept, without their id.
 
 For custom actions:
 

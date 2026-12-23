@@ -6,7 +6,7 @@
  *          under a one-way mark of the person's id, so it also counts after a
  *          restart. Without AsyncStorage it counts for this run.
  */
-import { personMark, type MushiApiClient } from '@mushi-mushi/core'
+import { consentTextVersion, personMark, type MushiApiClient } from '@mushi-mushi/core'
 import { readReporterFlag, writeReporterFlag } from './storage/reporter-flags'
 
 interface Person {
@@ -16,7 +16,10 @@ interface Person {
   provider?: string
 }
 
-/** `v`: the version of the text they said yes to, absent after a no. `u`: the server has not got it. */
+/**
+ * `who`: '' when they answered before anybody signed in. `v`: the version of the
+ * text they said yes to, absent after a no. `u`: the server has not got it.
+ */
 interface Answer {
   who: string
   v?: string
@@ -58,7 +61,10 @@ export function createRNRewards({ projectId, person, client, hostToken }: RNRewa
   /** What the signed-in person answered; null when nothing, or when somebody else did. */
   const mine = async (id: string) => {
     const answer = await load()
-    return person()?.id === id && answer?.who === personMark(id) ? answer : null
+    if (person()?.id !== id || !answer) return null
+    // Answered before the sign-in: it is theirs now.
+    if (!answer.who) save({ ...answer, who: personMark(id) })
+    return stored?.who === personMark(id) ? stored : null
   }
 
   /** Brings the answer to the server. It takes one only with proof of the person. */
@@ -82,14 +88,11 @@ export function createRNRewards({ projectId, person, client, hostToken }: RNRewa
     },
     answer(yes: boolean, textVersion?: string) {
       const id = person()?.id
-      const v = textVersion?.trim().slice(0, 64)
-      if (!id || (yes && !v)) {
-        console.warn('[Mushi] setRewardsConsent: identify() first, and pass { textVersion } with a yes. Nothing changed.')
-        return
-      }
+      const v = consentTextVersion(yes, textVersion)
+      if (yes && !v) return
       if (!yes) queue = []
-      save({ who: personMark(id), v: yes ? v : undefined, u: 1 })
-      void send(id).catch(() => {})
+      save({ who: id ? personMark(id) : '', v: yes ? v : undefined, u: 1 })
+      if (id) void send(id).catch(() => {})
     },
     /** The timer: an answer the server missed, then the activity. */
     async flush(activity: boolean) {

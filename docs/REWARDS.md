@@ -34,7 +34,9 @@ User opens your app
   → User sees their progress via the rewards widget
 ```
 
-The entire pipeline is **opt-in per user** (`opted_in_to_rewards = true`) and **scoped per organisation** — different projects under the same org share the same tier ladder and point economy.
+Points for a report a person sends need no yes. Recording anything else they do in the app does: their yes, stored with its time and the version of the text they answered. After a no, nothing is recorded and nothing earns points, reports included; points they already have stay.
+
+The pipeline is **scoped per organisation**: different projects under the same org share the same tier ladder and point economy, and a person's answer counts in all of them.
 
 ### Automatic report awards (zero config)
 
@@ -82,7 +84,7 @@ double-award.
 │  POST /v1/activity        → validate JWT, apply rules, insert         │
 │                              end_user_activity, upsert end_user_points │
 │  GET  /v1/rewards/me      → return current user's tier + points        │
-│  POST /v1/rewards/me/opt-in                                            │
+│  POST /v1/sdk/me/consent                                               │
 │                                                                        │
 │  Admin routes                                                          │
 │  GET  /v1/admin/rewards/overview                                       │
@@ -154,7 +156,11 @@ Identified users collected via `identify()`. One row per `(organization_id, exte
 | `jwt_provider` | text | `apple` / `google` / `supabase` / `custom` |
 | `jwt_subject` | text | JWT `sub` claim, verified at identify time |
 | `jwt_verified_at` | timestamptz | Last successful JWT validation |
-| `opted_in_to_rewards` | bool | User must explicitly opt in before points accrue |
+| `opted_in_to_rewards` | bool | What they answered. On its own it counts as no answer |
+| `rewards_consent_at` | timestamptz | When they answered; empty means never asked |
+| `rewards_consent_text` | text | Version of the text they answered. A yes without it does not count |
+| `rewards_consent_sdk` | text | SDK package and version that sent the answer |
+| `rewards_consent_how` | text | `question` (the SDK asked) or `app` (your app asked) |
 | `anti_fraud_flags` | text[] | Set by the server on suspicious patterns |
 | `first_seen_at` | timestamptz | When `identify()` was first called |
 | `last_seen_at` | timestamptz | Most recent `identify()` or activity call |
@@ -336,14 +342,16 @@ import { RewardsWidget } from 'mushi-mushi/react'
 <RewardsWidget variant="drawer" />
 ```
 
-### 5. Opt the user in
+### 5. Ask the user
 
-Users must explicitly opt in before points start accruing. This is enforced server-side — the SDK widget handles it with a consent screen.
+Reports earn points without a question. Activity in your app is recorded only after a yes; the server checks this. The web SDK asks each person once. To ask in your own words, set `consentMode: 'auto'` (the SDK then asks nothing) and pass the answer with the version of your text:
 
 ```typescript
-// Programmatic opt-in (after user accepts your rewards T&C)
-await mushi.optInToRewards()
+mushi.setRewardsConsent('granted', { textVersion: 'terms-2026-12' })
+mushi.setRewardsConsent('denied')
 ```
+
+A yes without `textVersion` does not count. The React Native SDK never asks, so there you always do.
 
 ---
 
@@ -740,7 +748,7 @@ export async function POST(req: Request) {
 
 Every incoming activity event goes through a fraud pipeline before points are awarded:
 
-1. **Opt-in gate** — `opted_in_to_rewards` must be `true`
+1. **Answer** — activity needs the person's yes; `report.submitted` and `report.triaged` need only that they did not say no
 2. **JWT verification** — if the rule requires it, the JWT is verified against the org's JWKS endpoint
 3. **Daily cap** — per-user, per-action daily limit from `reward_rules.max_per_day`
 4. **Lifetime cap** — per-user, per-action lifetime limit from `reward_rules.max_per_user_lifetime`
@@ -751,13 +759,14 @@ Every incoming activity event goes through a fraud pipeline before points are aw
 
 | Code | Meaning |
 |---|---|
-| `not_opted_in` | User hasn't opted in to rewards |
 | `no_rule` | No matching `reward_rules.action` |
 | `rule_disabled` | Rule exists but `enabled = false` |
 | `daily_cap_exceeded` | User hit the daily cap for this action |
 | `lifetime_cap_exceeded` | User hit the lifetime cap |
 | `jwt_not_verified` | Rule requires JWT verification; JWT missing or invalid |
 | `fraud_flag` | User has one or more anti-fraud flags set |
+
+An activity batch without a yes leaves no row at all. The response to the SDK says why nothing was accepted: `not_opted_in` (never asked), `declined` (they said no), `consent_text_missing` (a yes without its text version) or `consent_needs_identity` (an answer for a known person, sent without proof of who is asking).
 
 **Viewing fraud flags in the console:** open the Contributor drawer for any user. Anti-fraud flags are shown prominently in the profile section. You can resolve them via the Disputes tab.
 

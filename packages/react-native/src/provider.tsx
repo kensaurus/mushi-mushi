@@ -346,8 +346,8 @@ export interface MushiRNInstance {
   recordActivity(action: string, metadata?: Record<string, unknown>): void
   /**
    * The signed-in person's answer about the rewards program. This SDK does not
-   * ask: ask in your app, then call this once with their answer, after
-   * `identify()`. A yes needs `textVersion`, the version of the text you showed;
+   * ask: ask in your app, then call this once with their answer. Before
+   * `identify()` it counts for whoever signs in next. A yes needs `textVersion`, the version of the text you showed;
    * without it the yes does not count. The answer is kept on the device; a yes
    * is forgotten when they sign out, a no is not.
    */

@@ -58,6 +58,16 @@ describe('the answer about rewards', () => {
     expect(await recorded(start())).toEqual(YES)
   })
 
+  it('an answer before the sign-in is that of whoever signs in next, once', async () => {
+    who = null
+    const r = start()
+    r.answer(true, 'v1')
+    who = { id: 'ann' }
+    expect(await recorded(r)).toEqual(YES)
+    who = { id: 'bob' }
+    expect(await recorded(r)).toEqual([])
+  })
+
   it('a no drops what waits', async () => {
     const r = start()
     r.answer(true, 'v1')

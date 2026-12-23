@@ -136,7 +136,7 @@ export const SEVERITY_LABELS: Record<string, string> = {
 const PIPELINE_STATUS_LABELS: Record<string, string> = {
   pending:     'Pending',
   queued:      'Queued',
-  dispatched:  'Dispatched',
+  dispatched:  'Sent to an agent',
   running:     'Running',
   exporting:   'Exporting',
   exported:    'Exported',
