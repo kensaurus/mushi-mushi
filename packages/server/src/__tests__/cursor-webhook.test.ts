@@ -3,8 +3,8 @@
  * PURPOSE: The Cursor v0 `statusChange` receiver: HMAC verification over the
  *          raw body (401 on mismatch, nothing read before it), X-Webhook-ID
  *          dedupe stored on fix_attempts.external_agent_ref, and the
- *          FINISHED / ERROR → applyCloudAgentOutcome mapping. Always 200
- *          after a valid signature.
+ *          FINISHED / ERROR → applyCloudAgentOutcome mapping. 200 after a
+ *          valid signature, 500 when a second delivery can still help.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -103,6 +103,56 @@ describe('cursor-webhook — security gate', () => {
   it('405s non-POST', async () => {
     const res = await handleCursorWebhook(new Request(`https://x.supabase.co/functions/v1/cursor-webhook?project=${PROJECT}`), { secretFor })
     expect(res.status).toBe(405)
+  })
+})
+
+describe('cursor-webhook — a delivery that could not be handled comes again', () => {
+  const finished = () =>
+    signedRequest({ id: AGENT_ID, status: 'FINISHED', target: { prUrl: 'https://github.com/o/r/pull/12' } }, { webhookId: 'wh-1' })
+
+  it('the attempt could not be read → 500, nothing applied', async () => {
+    const { db } = createFakeDb(() => ({ data: null, error: { message: 'connection reset' } }))
+    const res = await handleCursorWebhook(finished(), { db, secretFor })
+    expect(res.status).toBe(500)
+    expect(mocks.apply).not.toHaveBeenCalled()
+  })
+
+  it.each(['update_failed', 'pr_unread'])('%s → 500, and its id is not remembered', async (reason) => {
+    mocks.apply.mockResolvedValue({ applied: false, reason })
+    const { db, queries } = attemptDb()
+    const res = await handleCursorWebhook(finished(), { db, secretFor })
+    expect(res.status).toBe(500)
+    expect(findQueries(queries, 'fix_attempts', 'update')).toHaveLength(0)
+  })
+
+  it('an error while applying leaves the id unremembered', async () => {
+    mocks.apply.mockRejectedValue(new Error('boom'))
+    const { db, queries } = attemptDb()
+    await expect(handleCursorWebhook(finished(), { db, secretFor })).rejects.toThrow('boom')
+    expect(findQueries(queries, 'fix_attempts', 'update')).toHaveLength(0)
+  })
+
+  it.each(['pr_url_conflict', 'already_has_pr', 'not_open', 'invalid_pr_url'])('%s is final → 200, remembered', async (reason) => {
+    mocks.apply.mockResolvedValue({ applied: false, reason })
+    const { db, queries } = attemptDb()
+    const res = await handleCursorWebhook(finished(), { db, secretFor })
+    expect(res.status).toBe(200)
+    expect(findQueries(queries, 'fix_attempts', 'update')).toHaveLength(1)
+  })
+
+  it('remembering the id keeps what applying the outcome wrote', async () => {
+    let ref: Record<string, unknown> = { key_id: 'k-1' }
+    mocks.apply.mockImplementation(async () => {
+      ref = { ...ref, verdict: 'written while applying' }
+      return { applied: true }
+    })
+    const { db, queries } = createFakeDb((q: FakeQuery) =>
+      q.op === 'select' ? { data: { id: 'fa-1', project_id: PROJECT, report_id: REPORT, agent: 'cursor_cloud', status: 'running', pr_url: null, external_agent_ref: ref } } : { data: null },
+    )
+    await handleCursorWebhook(finished(), { db, secretFor })
+    expect(findQueries(queries, 'fix_attempts', 'update')[0].payload).toMatchObject({
+      external_agent_ref: { key_id: 'k-1', verdict: 'written while applying', webhook_ids: ['wh-1'] },
+    })
   })
 })
 

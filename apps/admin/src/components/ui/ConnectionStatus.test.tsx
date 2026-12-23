@@ -5,6 +5,7 @@ import { act, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
+import { ButtonGlyphIcon } from './button-glyph'
 import { ConnectionStatus, EXPIRY_WARNING_DAYS, connectionStateFrom, type ConnectionState } from './ConnectionStatus'
 
 const NOW = Date.parse('2026-10-04T01:00:00Z')
@@ -95,7 +96,7 @@ describe('ConnectionStatus', () => {
       <ConnectionStatus
         state="attention"
         detail="Connected — waiting for the first Sentry event."
-        action={{ label: 'Open Sentry alerts', onClick: () => { clicked += 1 } }}
+        action={{ label: 'Open Sentry alerts', kind: 'open', onClick: () => { clicked += 1 } }}
       />,
     )
     expect(el.textContent).toContain('Needs attention')
@@ -109,13 +110,21 @@ describe('ConnectionStatus', () => {
   it('renders a link action for not connected', () => {
     const el = render(
       <MemoryRouter>
-        <ConnectionStatus state="not_connected" action={{ label: 'Connect', to: '/integrations/config' }} />
+        <ConnectionStatus state="not_connected" action={{ label: 'Connect', kind: 'open', to: '/integrations/config' }} />
       </MemoryRouter>,
     )
     expect(el.textContent).toContain('Not connected')
     const link = el.querySelector('a')!
     expect(link.textContent).toBe('Connect')
     expect(link.getAttribute('href')).toBe('/integrations/config')
+  })
+
+  it('a paused connection says so, and Resume carries the play sign', () => {
+    const el = render(<ConnectionStatus state="paused" detail="Nothing is sent." action={{ label: 'Resume', kind: 'save', glyph: 'play', onClick: () => {} }} />)
+    expect(el.querySelector('[data-testid="status-pill"]')?.textContent).toBe('Paused')
+    const button = el.querySelector('button')!
+    expect(button.dataset.buttonKind).toBe('save')
+    expect(button.querySelector('svg')!.innerHTML).toBe(render(<ButtonGlyphIcon name="play" size={12} />).querySelector('svg')!.innerHTML)
   })
 
   it('shows days left for an expiring credential', () => {
@@ -137,6 +146,7 @@ describe('ConnectionStatus', () => {
     // Saved but never tested: hollow ○, never a passed ✓ (DESIGN-SYSTEM "Not checked yet").
     expect(status('checking')).toBe('idle')
     expect(status('not_connected')).toBe('idle')
+    expect(status('paused')).toBe('paused')
     // A check in flight (the card passes its own words) runs.
     const testing = render(<ConnectionStatus state="checking" label="Testing…" />).querySelector('[data-testid="status-pill"]')
     expect(testing?.getAttribute('data-status')).toBe('running')

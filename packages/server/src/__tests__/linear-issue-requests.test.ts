@@ -229,11 +229,155 @@ describe('two reports linked to one Linear issue', () => {
     expect(linkOf(third.id).external_id).toBe('ENG-5')
   })
 
+  const dismiss = async (report: Row) => {
+    report.status = 'dismissed'
+    await resolveExternalIssue(report.id as string, PROJECT, db as never, { dismissed: true })
+  }
+
+  it.each(['fixed', 'verified', 'resolved'])('the last open one dismissed completes the issue when the other is %s', async (status) => {
+    first.status = status
+    await dismiss(second)
+    expect(moves()).toEqual([{ id: 'uuid-5', input: { stateId: 's-3' } }])
+    expect(comments()).toEqual([])
+    expect(sent.flatMap(refused)).toEqual([])
+    expect(linkOf(OTHER).resolved_at).toEqual(expect.any(String))
+  })
+
+  it.each([['all of them were dismissed', 'dismissed'], ['another one is open', 'classified']])('a dismissal leaves the issue alone when %s', async (_case, status) => {
+    first.status = status
+    await dismiss(second)
+    expect(moves()).toEqual([])
+    expect(comments()).toEqual([])
+    expect(linkOf(OTHER).resolved_at).toBeNull()
+  })
+
+  it('a dismissal leaves the issue alone when the other reports cannot be read', async () => {
+    first.status = 'fixed'
+    let reads = 0
+    db.options.failRead = (table) => (table === 'report_external_issues' && ++reads > 1 ? 'connection lost' : null)
+    await dismiss(second)
+    expect(moves()).toEqual([])
+    expect(linkOf(OTHER).resolved_at).toBeNull()
+  })
+
+  it('a dismissal never closes an issue in another tracker', async () => {
+    first.status = 'fixed'
+    linkOf(OTHER).system = 'github'
+    db.tables.project_integrations = [{ id: 'i-1', project_id: PROJECT, integration_type: 'github', config: { owner: 'acme', repo: 'shop' }, is_active: true }]
+    await dismiss(second)
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled()
+  })
+
   it('a report that Linear itself closed is not sent back there', async () => {
     linkOf(REPORT).resolved_at = '2026-12-20T10:00:00Z'
     first.status = 'fixed'
     await resolveExternalIssue(REPORT, PROJECT, db as never, { endedInLinear: true })
     expect(sent).toEqual([])
+  })
+})
+
+describe('the last open report of a fixed bug completes the Linear issue when it is dismissed', () => {
+  const FIXED = '4000000d-0000-4000-8000-000000000000'
+  let last: Row
+  beforeEach(() => {
+    const fixed: Row = { id: FIXED, project_id: PROJECT, status: 'fixed' }
+    last = { id: REPORT, project_id: PROJECT, status: 'classified', created_at: '2026-01-01T00:00:00Z', reopened_at: null, closed_reason: null, reporter_token_hash: null, reporter_kind: null, source: 'widget', custom_metadata: null }
+    db.tables.reports = [fixed, last]
+    link().reports = last
+    db.tables.report_external_issues!.push({ id: 'link-2', report_id: FIXED, project_id: PROJECT, system: 'linear', external_id: 'ENG-5', resolved_at: '2026-12-20T10:00:00Z', reports: fixed })
+  })
+
+  const dismissedByPerson = async (closedReason: string | null) => {
+    const { runStatusTransitionSideEffects } = await import('../../supabase/functions/_shared/report-transition.ts')
+    last.status = 'dismissed'
+    runStatusTransitionSideEffects(db as never, { reportId: REPORT, projectId: PROJECT, previousStatus: 'classified', newStatus: 'dismissed', closedReason, actor: { kind: 'admin', id: 'u-1' }, reporterTokenHash: null } as never)
+  }
+
+  it.each(['wont_fix', 'working_as_intended', 'not_reproducible', 'false_alarm', 'accepted_risk', null])('by a person, as %s', async (reason) => {
+    await dismissedByPerson(reason)
+    await vi.waitFor(() => expect(moves()).toHaveLength(1))
+  })
+
+  // An issue is completed by a dismissal only when somebody decided about the bug itself.
+  it.each(['expired_no_progress', 'deferred_over_cap', 'moved_to_other_app', 'spam', 'sample_data'])('not by a person, as %s', async (reason) => {
+    await dismissedByPerson(reason)
+    await new Promise((r) => setTimeout(r, 30))
+    expect(sent).toEqual([])
+  })
+
+  /** Groups the last report under PARENT, which is not linked to the issue. */
+  const PARENT = '6000000f-0000-4000-8000-000000000000'
+  const duplicateOf = (status: string, project = PROJECT) => {
+    last.report_group_id = 'group-1'
+    db.tables.reports!.push({ id: PARENT, project_id: project, status, report_group_id: 'group-1' })
+    db.tables.report_groups = [{ id: 'group-1', project_id: PROJECT, canonical_report_id: PARENT }]
+  }
+
+  it.each(['fixed', 'resolved', 'verified'])('by a person, as a duplicate of a report that is %s', async (status) => {
+    duplicateOf(status)
+    db.tables.report_external_issues!.pop()
+    await dismissedByPerson('duplicate')
+    await vi.waitFor(() => expect(moves()).toHaveLength(1))
+  })
+
+  it.each(['classified', 'fixing', 'reopened', 'dismissed'])('not as a duplicate of a report that is %s', async (status) => {
+    duplicateOf(status)
+    await dismissedByPerson('duplicate')
+    await new Promise((r) => setTimeout(r, 30))
+    expect(sent).toEqual([])
+  })
+
+  it('not as a duplicate when nothing says of which report, or the report is in another app', async () => {
+    await dismissedByPerson('duplicate')
+    duplicateOf('fixed', 'another-app')
+    await dismissedByPerson('duplicate')
+    await new Promise((r) => setTimeout(r, 30))
+    expect(sent).toEqual([])
+  })
+
+  it('not as a duplicate of a fixed report while another linked report is open', async () => {
+    duplicateOf('fixed')
+    const open: Row = { id: '7000000f-0000-4000-8000-000000000000', project_id: PROJECT, status: 'classified' }
+    db.tables.reports!.push(open)
+    db.tables.report_external_issues!.push({ id: 'link-3', report_id: open.id, project_id: PROJECT, system: 'linear', external_id: 'ENG-5', resolved_at: null, reports: open })
+    await dismissedByPerson('duplicate')
+    await vi.waitFor(() => expect(sent).toHaveLength(1))
+    await new Promise((r) => setTimeout(r, 30))
+    expect(moves()).toEqual([])
+    expect(comments()).toEqual([])
+    expect(link().resolved_at).toBeNull()
+  })
+
+  it('not by being set aside because it is old', async () => {
+    const { expireReports } = await import('../../supabase/functions/_shared/report-expiry.ts')
+    const [result] = await expireReports(db as never, [REPORT], { now: new Date('2026-12-23T00:00:00Z'), by: 'u-1' })
+    expect(result).toMatchObject({ ok: true })
+    expect(last.status).toBe('dismissed')
+    expect(sent).toEqual([])
+  })
+
+  it.each(['duplicate', 'over the cap'])('not by the clean-up of code audit reports: %s', async (why) => {
+    const { applyCollapse } = await import('../../supabase/functions/api/routes/work-collapse.ts')
+    const audit = { source: 'code_audit', parent_report_id: null, pattern_key: null, affected_screens: null, title: 'Unused file', status: 'classified', project_id: PROJECT, custom_metadata: null, created_at: '2026-01-02T00:00:00Z' }
+    const finding = { title: 'Unused file', severity: 'low', file: 'src/a.ts', line: 1, rule: 'dead-code', evidenceLine: 'export const a = 1', userImpact: 'None.', fix: 'Remove the file.', doneWhen: 'The file is gone.', check: { kind: 'pattern', summary: 'Nothing imports it.' }, screen: 'src/a.ts' }
+    Object.assign(last, audit)
+    const parent = { ...audit, id: '5000000e-0000-4000-8000-000000000000', created_at: '2026-01-01T00:00:00Z' }
+    db.tables.reports!.push(parent)
+    db.tables.fix_attempts = []
+    db.tables.code_audit_deferred = []
+    db.tables.project_settings![0]!.code_audit_open_cap = 1
+    const body = why === 'duplicate'
+      ? { groups: [{ parentId: parent.id, childIds: [REPORT], patternKey: 'code:dead', title: null, screens: [] }], cap: null }
+      : { groups: [], cap: { candidates: [{ reportId: REPORT, finding }] } }
+    const out = await applyCollapse(db as never, { projectId: PROJECT, tag: 'collapse_2026_12_23', apply: true, ...body } as never, new Date('2026-12-23T00:00:00Z'))
+    expect(out).toMatchObject(why === 'duplicate' ? { children: 1 } : { cap: { deferred: 1 } })
+    expect(last.status).toBe('dismissed')
+    expect(sent).toEqual([])
+  })
+
+  it('by the verdict of a coding agent', () => {
+    const verdict = readFileSync(new URL('../../supabase/functions/_shared/no-pr-verdict.ts', import.meta.url), 'utf8')
+    expect(verdict).toContain('resolveExternalIssue(target.reportId, target.projectId, db as never, { dismissed: true })')
   })
 })
 

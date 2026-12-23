@@ -6,8 +6,10 @@
  *          it. `slack-events.ts` binds the real `_shared/voice-intake.ts`.
  *
  *   POST /v1/webhooks/slack/events
- *     Slack Events API. `url_verification` echoes the challenge; every
- *     `event_callback` is acked with 200 immediately and the work continues
+ *     Slack Events API. `url_verification` echoes the challenge. For an
+ *     `event_callback` with a clip, the app and its bot token are read first;
+ *     when that read fails the answer is 500, so Slack sends the event again.
+ *     Everything else is acked with 200 and "no retry", and the work continues
  *     under `EdgeRuntime.waitUntil`. Handled events:
  *       - `message` whose `files[]` carries an audio file (Slack clips arrive
  *         this way — the old `file_share` subtype is no longer served)
@@ -358,6 +360,14 @@ export function buildVoiceResultMessage(
 
 // ── Project + token resolution ───────────────────────────────────────────────
 
+/** A read that decides what to do with a Slack request failed. Nothing was done; the same request can be sent again. */
+class SlackLookupError extends Error {
+  constructor(what: string, reason: string) {
+    super(`${what} could not be read: ${reason}`)
+    this.name = 'SlackLookupError'
+  }
+}
+
 type SlackProjectMatch = { kind: 'project'; projectId: string } | { kind: 'ambiguous' } | { kind: 'none' }
 
 /**
@@ -382,17 +392,19 @@ async function matchSlackProject(
   type Row = { project_id: string; slack_channel_id: string | null; slack_team_id: string | null }
   let rows: Row[] = []
   if (input.teamId) {
-    const { data } = await db
+    const { data, error } = await db
       .from('project_settings')
       .select('project_id, slack_channel_id, slack_team_id')
       .eq('slack_team_id', input.teamId)
+    if (error) throw new SlackLookupError('the app of a workspace', error.message)
     rows = (data as Row[] | null) ?? []
   }
   if (rows.length === 0 && input.channelId) {
-    const { data } = await db
+    const { data, error } = await db
       .from('project_settings')
       .select('project_id, slack_channel_id, slack_team_id')
       .eq('slack_channel_id', input.channelId)
+    if (error) throw new SlackLookupError('the app of a channel', error.message)
     rows = (data as Row[] | null) ?? []
   }
   if (rows.length === 0) return { kind: 'none' }
@@ -405,19 +417,17 @@ async function matchSlackProject(
 
 /** Same order as `_shared/slack.ts sendBotMessage`: project vault → env. */
 export async function resolveSlackBotToken(db: SupabaseClient, projectId: string): Promise<string | null> {
-  try {
-    const { data: ps } = await db
-      .from('project_settings')
-      .select('slack_bot_token_ref')
-      .eq('project_id', projectId)
-      .maybeSingle()
-    const ref = (ps as { slack_bot_token_ref?: string | null } | null)?.slack_bot_token_ref ?? null
-    if (ref) {
-      const { data: secret } = await db.rpc('vault_get_secret', { secret_id: ref })
-      if (typeof secret === 'string' && secret) return secret
-    }
-  } catch (err) {
-    log.warn('slack bot token vault lookup failed', { projectId, err: String(err) })
+  const { data: ps, error } = await db
+    .from('project_settings')
+    .select('slack_bot_token_ref')
+    .eq('project_id', projectId)
+    .maybeSingle()
+  if (error) throw new SlackLookupError('the Slack connection', error.message)
+  const ref = (ps as { slack_bot_token_ref?: string | null } | null)?.slack_bot_token_ref ?? null
+  if (ref) {
+    const { data: secret, error: vaultError } = await db.rpc('vault_get_secret', { secret_id: ref })
+    if (vaultError) throw new SlackLookupError('the Slack bot token', vaultError.message)
+    if (typeof secret === 'string' && secret) return secret
   }
   return Deno.env.get('SLACK_BOT_TOKEN') ?? null
 }
@@ -538,8 +548,7 @@ export interface SlackAudioIntakeInput {
   /** Message ts to thread the reply under (undefined → top-level post). */
   threadTs?: string
   slackUserId?: string
-  /** Pre-resolved bot token (file_shared path already fetched files.info). */
-  botToken?: string | null
+  botToken: string
 }
 
 async function postThreaded(
@@ -574,18 +583,21 @@ export async function ingestSlackAudioFile(
     return null
   }
 
-  const token = input.botToken ?? (await resolveSlackBotToken(db, input.projectId))
-  if (!token) {
-    log.warn('no Slack bot token for project — cannot download clip', { projectId: input.projectId })
-    return null
-  }
-
+  const token = input.botToken
   // Message events sometimes carry a trimmed file object; refetch when the
   // download URL is missing so we always work from the canonical shape.
   let file = input.file
   if (!file.url_private_download && !file.aac) {
-    const full = await slackFilesInfo(token, fileId)
-    if (!full) return null
+    const full = await slackFilesInfo(token, fileId).catch((err) => {
+      log.error('files.info failed', { projectId: input.projectId, fileId, err: String(err) })
+      return null
+    })
+    if (!full) {
+      await postThreaded(db, input.projectId, input.channelId, input.threadTs, {
+        text: ":x: I couldn't fetch that clip from Slack. Please send it again.",
+      })
+      return null
+    }
     file = full
   }
 
@@ -623,84 +635,103 @@ function threadTsFromShares(file: SlackFile, channelId: string): string | undefi
   return first?.thread_ts ?? first?.ts
 }
 
+/** What an event asks for, with the reads that decide it already done. */
+interface SlackEventPlan {
+  projectId: string
+  botToken: string
+  channelId: string
+  slackUserId?: string
+  /** `clips`: a message with audio. `shared`: a file that still has to be looked up at Slack. */
+  work: { kind: 'clips'; files: SlackFile[]; threadTs?: string } | { kind: 'shared'; fileId: string }
+}
+
 /**
- * Handle one `event_callback` envelope (runs after the 200 has been sent).
- * Exported for tests; `sleep` is injectable so the file_shared stagger does
- * not slow the suite.
+ * Decide what one `event_callback` envelope asks for: null when there is nothing to do.
+ * Throws SlackLookupError when the app or its bot token could not be read.
  */
+async function planSlackEvent(db: SupabaseClient, envelope: SlackEventEnvelope): Promise<SlackEventPlan | null> {
+  const event = envelope.event
+  if (!event || typeof event.type !== 'string') return null
+  const botUserIds = new Set(
+    (envelope.authorizations ?? []).filter((a) => a.is_bot && a.user_id).map((a) => a.user_id as string),
+  )
+
+  let teamId: string | null | undefined
+  let found: Pick<SlackEventPlan, 'channelId' | 'slackUserId' | 'work'>
+  if (event.type === 'message') {
+    const msg = event as SlackMessageEvent
+    if (msg.subtype && !MESSAGE_SUBTYPES_WITH_FILES.has(msg.subtype)) return null
+    if (msg.bot_id) return null
+    if (msg.user && botUserIds.has(msg.user)) return null
+    if (!msg.channel) return null
+    const files = (msg.files ?? []).filter(isSlackAudioFile)
+    if (files.length === 0) return null
+    teamId = envelope.team_id ?? msg.team
+    found = { channelId: msg.channel, slackUserId: msg.user, work: { kind: 'clips', files, threadTs: msg.thread_ts ?? msg.ts } }
+  } else if (event.type === 'file_shared') {
+    const shared = event as SlackFileSharedEvent
+    const fileId = shared.file_id ?? shared.file?.id
+    if (!fileId || !shared.channel_id) return null
+    if (shared.user_id && botUserIds.has(shared.user_id)) return null
+    teamId = envelope.team_id
+    found = { channelId: shared.channel_id, slackUserId: shared.user_id, work: { kind: 'shared', fileId } }
+  } else {
+    return null
+  }
+
+  const project = await resolveSlackProject(db, { teamId, channelId: found.channelId })
+  if (!project) {
+    log.info('slack event from unconnected workspace', { teamId, channel: found.channelId })
+    return null
+  }
+  const botToken = await resolveSlackBotToken(db, project.projectId)
+  if (!botToken) {
+    log.warn('no Slack bot token for project — cannot download clip', { projectId: project.projectId })
+    return null
+  }
+  return { projectId: project.projectId, botToken, ...found }
+}
+
+/**
+ * Do what the plan says (runs after the 200 has been sent). `sleep` is
+ * injectable so the file_shared stagger does not slow the suite.
+ */
+async function runSlackEventPlan(
+  db: SupabaseClient,
+  plan: SlackEventPlan,
+  deps: SlackVoiceDeps,
+  opts: { sleep?: (ms: number) => Promise<void> } = {},
+): Promise<void> {
+  const { projectId, botToken, channelId, slackUserId, work } = plan
+  if (work.kind === 'clips') {
+    for (const file of work.files) {
+      await ingestSlackAudioFile(db, { projectId, file, channelId, threadTs: work.threadTs, slackUserId, botToken }, deps)
+    }
+    return
+  }
+
+  // Both events fire for one upload; let the message path claim it first.
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+  await sleep(FILE_SHARED_STAGGER_MS)
+  if (await voiceSessionExists(db, projectId, `slack:file:${work.fileId}`)) return
+  const file = await slackFilesInfo(botToken, work.fileId)
+  if (!file || !isSlackAudioFile(file)) return
+  await ingestSlackAudioFile(
+    db,
+    { projectId, file, channelId, threadTs: threadTsFromShares(file, channelId), slackUserId, botToken },
+    deps,
+  )
+}
+
+/** Plan and work in one step. Exported for tests. */
 export async function processSlackEventEnvelope(
   db: SupabaseClient,
   envelope: SlackEventEnvelope,
   deps: SlackVoiceDeps,
   opts: { sleep?: (ms: number) => Promise<void> } = {},
 ): Promise<void> {
-  const event = envelope.event
-  if (!event || typeof event.type !== 'string') return
-  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
-  const botUserIds = new Set(
-    (envelope.authorizations ?? []).filter((a) => a.is_bot && a.user_id).map((a) => a.user_id as string),
-  )
-
-  if (event.type === 'message') {
-    const msg = event as SlackMessageEvent
-    if (msg.subtype && !MESSAGE_SUBTYPES_WITH_FILES.has(msg.subtype)) return
-    if (msg.bot_id) return
-    if (msg.user && botUserIds.has(msg.user)) return
-    if (!msg.channel) return
-    const audioFiles = (msg.files ?? []).filter(isSlackAudioFile)
-    if (audioFiles.length === 0) return
-
-    const project = await resolveSlackProject(db, { teamId: envelope.team_id ?? msg.team, channelId: msg.channel })
-    if (!project) {
-      log.info('slack message from unconnected workspace', { teamId: envelope.team_id, channel: msg.channel })
-      return
-    }
-    for (const file of audioFiles) {
-      await ingestSlackAudioFile(
-        db,
-        {
-          projectId: project.projectId,
-          file,
-          channelId: msg.channel,
-          threadTs: msg.thread_ts ?? msg.ts,
-          slackUserId: msg.user,
-        },
-        deps,
-      )
-    }
-    return
-  }
-
-  if (event.type === 'file_shared') {
-    const shared = event as SlackFileSharedEvent
-    const fileId = shared.file_id ?? shared.file?.id
-    if (!fileId || !shared.channel_id) return
-    if (shared.user_id && botUserIds.has(shared.user_id)) return
-    const project = await resolveSlackProject(db, { teamId: envelope.team_id, channelId: shared.channel_id })
-    if (!project) return
-
-    // Both events fire for one upload; let the message path claim it first.
-    await sleep(FILE_SHARED_STAGGER_MS)
-    if (await voiceSessionExists(db, project.projectId, `slack:file:${fileId}`)) return
-
-    const token = await resolveSlackBotToken(db, project.projectId)
-    if (!token) return
-    const file = await slackFilesInfo(token, fileId)
-    if (!file || !isSlackAudioFile(file)) return
-
-    await ingestSlackAudioFile(
-      db,
-      {
-        projectId: project.projectId,
-        file,
-        channelId: shared.channel_id,
-        threadTs: threadTsFromShares(file, shared.channel_id),
-        slackUserId: shared.user_id,
-        botToken: token,
-      },
-      deps,
-    )
-  }
+  const plan = await planSlackEvent(db, envelope)
+  if (plan) await runSlackEventPlan(db, plan, deps, opts)
 }
 
 // ── Slash commands ───────────────────────────────────────────────────────────
@@ -938,16 +969,23 @@ export function registerSlackEventsRoutesWith(app: Hono<{ Variables: Variables }
     if (retryNum) {
       log.info('slack event retry', { eventId: envelope.event_id, retryNum, reason: c.req.header('x-slack-retry-reason') })
     }
-    // Slack retries on any non-2xx or slow response; we always ack here and
-    // rely on the session dedupe, so tell Slack not to bother retrying.
-    c.header('X-Slack-No-Retry', '1')
-
     const db = getServiceClient()
-    const work = processSlackEventEnvelope(db, envelope, deps).catch((err) => {
+    const failed = (err: unknown) => {
       log.error('slack event processing failed', { eventId: envelope.event_id, err: String(err) })
       reportError(err, { tags: { source: 'slack-events', eventType: envelope.event?.type ?? 'unknown' } })
-    })
-    waitUntil(work)
+    }
+    let plan: SlackEventPlan | null
+    try {
+      plan = await planSlackEvent(db, envelope)
+    } catch (err) {
+      // Nothing was done yet, so Slack may send the event again: 500, without "no retry".
+      failed(err)
+      return c.json({ ok: false, error: { code: 'LOOKUP_FAILED', message: 'The event could not be handled. Send it again.' } }, 500)
+    }
+    // From here the clip is ours: a failure is told in the thread, and a second
+    // delivery would only meet the session that the first one made.
+    c.header('X-Slack-No-Retry', '1')
+    if (plan) waitUntil(runSlackEventPlan(db, plan, deps).catch(failed))
     return c.json({ ok: true })
   })
 
@@ -982,7 +1020,15 @@ export function registerSlackEventsRoutesWith(app: Hono<{ Variables: Variables }
     }
 
     const db = getServiceClient()
-    const match = await matchSlackProject(db, { teamId: form.team_id, channelId: form.channel_id })
+    let match: SlackProjectMatch
+    try {
+      match = await matchSlackProject(db, { teamId: form.team_id, channelId: form.channel_id })
+    } catch (err) {
+      log.error('slack command lookup failed', { err: String(err) })
+      reportError(err, { tags: { source: 'slack-events', command: 'lookup' } })
+      await auditRow.resolve('error', 200, Date.now() - t0, 'The app of this workspace could not be read')
+      return c.json(eph(':warning: Mushi Mushi could not look up your app just now. Nothing was done. Run the command again in a minute.'))
+    }
     if (match.kind === 'ambiguous') {
       await auditRow.resolve('accepted', 200, Date.now() - t0, 'Workspace has several apps; channel not bound')
       return c.json(

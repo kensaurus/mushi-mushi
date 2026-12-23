@@ -45,7 +45,7 @@ import { dbError } from '../shared.ts'
 import { GATE_IDS } from '../../_shared/gate-ids.ts'
 import { cappedSeverity, evidenceTier, storedTier } from '../../_shared/finding-evidence.ts'
 import { gateEvidenceFromBody } from '../../_shared/gate-evidence.ts'
-import { loadLatestGateRuns } from './recipe-compose.ts'
+import { loadLatestGateRuns } from '../../_shared/latest-gate-runs.ts'
 import {
   assertProjectScope,
   assertSafeOutboundUrl,
@@ -57,6 +57,7 @@ import {
 } from '../../_shared/inventory-guards.ts'
 import { ownedProjectIds, callerProjectIds, resolveOwnedProject, userCanAccessProject } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
+import { limitBody } from '../../_shared/body-limit.ts'
 import { acceptanceApprovalGate, stampsAcceptanceApproval, type AcceptanceApprovalRow } from '../../_shared/acceptance-approval.ts'
 import { secondsToUtcMidnight } from '../../_shared/retry-after.ts'
 
@@ -1430,83 +1431,78 @@ export function registerInventoryRoutes(app: Hono<{ Variables: Variables }>): vo
   // can invoke Sentinel sub-agents (LLM-backed); the cap prevents a
   // tight CI loop from burning a project's LLM budget.
   // ============================================================
-  app.post(
-    '/v1/admin/inventory/:projectId/gates/run',
-    adminOrApiKey({ scope: 'mcp:write' }),
-    inventoryV2,
-    async (c) => {
-      const projectId = c.req.param('projectId')!
-      const db = getServiceClient()
-      const scope = await assertProjectWriteScope(c, projectId, db, 'run inventory gates')
-      if (!scope.ok) return scope.response
+  app.post('/v1/admin/inventory/:projectId/gates/run', adminOrApiKey({ scope: 'mcp:write' }), limitBody('ci'), inventoryV2, async (c) => {
+    const projectId = c.req.param('projectId')!
+    const db = getServiceClient()
+    const scope = await assertProjectWriteScope(c, projectId, db, 'run inventory gates')
+    if (!scope.ok) return scope.response
 
-      const verdict = applyRateLimit(gatesRunRateLimiter, projectId, 'gates.run')
-      if (!verdict.allowed) return rateLimitResponse(c, verdict, 'gates.run')
+    const verdict = applyRateLimit(gatesRunRateLimiter, projectId, 'gates.run')
+    if (!verdict.allowed) return rateLimitResponse(c, verdict, 'gates.run')
 
-      let body: {
-        commit_sha?: string
-        pr_number?: number
-        gates?: string[]
-        story_node_id?: string | null
-        findings?: unknown
-        discovered_apis?: unknown
-        spec_diff_findings?: unknown
-      }
-      try {
-        body = await c.req.json()
-      } catch {
-        body = {}
-      }
-      if (!body || typeof body !== 'object' || Array.isArray(body)) body = {}
-      // CI-supplied evidence (mcp-ci): lint findings for dead_handler /
-      // mock_leak, the discover-api route list, the oasdiff output. These used
-      // to be dropped here, so those gates always saw nothing and passed.
-      const evidence = gateEvidenceFromBody(body)
-      if (!evidence.ok) {
-        return c.json({ ok: false, error: { code: 'INVALID_BODY', message: evidence.message } }, 400)
-      }
+    let body: {
+      commit_sha?: string
+      pr_number?: number
+      gates?: string[]
+      story_node_id?: string | null
+      findings?: unknown
+      discovered_apis?: unknown
+      spec_diff_findings?: unknown
+    }
+    try {
+      body = await c.req.json()
+    } catch {
+      body = {}
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) body = {}
+    // CI-supplied evidence (mcp-ci): lint findings for dead_handler /
+    // mock_leak, the discover-api route list, the oasdiff output. These used
+    // to be dropped here, so those gates always saw nothing and passed.
+    const evidence = gateEvidenceFromBody(body)
+    if (!evidence.ok) {
+      return c.json({ ok: false, error: { code: 'INVALID_BODY', message: evidence.message } }, 400)
+    }
 
-      const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? ''
-      const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-      if (!supabaseUrl || !serviceKey) {
-        return c.json(
-          {
-            ok: false,
-            error: { code: 'CONFIG_MISSING', message: 'SUPABASE_URL / SERVICE_ROLE_KEY not set' },
-          },
-          500,
-        )
-      }
-
-      // Hand off to the inventory-gates edge function which orchestrates
-      // Gate 5 (status-claim) + the Sentinel sub-agent. Gates 1, 2, 4 run
-      // in CI via the eslint-plugin + the GitHub Action.
-      const resp = await fetch(`${supabaseUrl}/functions/v1/inventory-gates`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${serviceKey}`,
+    const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? ''
+    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+    if (!supabaseUrl || !serviceKey) {
+      return c.json(
+        {
+          ok: false,
+          error: { code: 'CONFIG_MISSING', message: 'SUPABASE_URL / SERVICE_ROLE_KEY not set' },
         },
-        body: JSON.stringify({
-          project_id: projectId,
-          commit_sha: body.commit_sha ?? null,
-          pr_number: body.pr_number ?? null,
-          gates: body.gates ?? ['status_claim', 'api_contract'],
-          triggered_by: scope.userId,
-          ...(body.story_node_id ? { story_node_id: body.story_node_id } : {}),
-          ...evidence.fields,
-        }),
-      })
-      // inventory-gates answers { ok, data: { runs, overall } }; pass its
-      // payload through instead of nesting it a second time, which left
-      // callers reading `data.runs` with nothing.
-      const json = (await resp.json().catch(() => ({}))) as { ok?: boolean; data?: unknown; error?: unknown }
-      if (!resp.ok || json.ok === false) {
-        return c.json({ ok: false, error: json.error ?? { code: 'GATES_FAILED', message: `inventory-gates answered ${resp.status}` } }, 502)
-      }
-      return c.json({ ok: true, data: json.data ?? json })
-    },
-  )
+        500,
+      )
+    }
+
+    // Hand off to the inventory-gates edge function which orchestrates
+    // Gate 5 (status-claim) + the Sentinel sub-agent. Gates 1, 2, 4 run
+    // in CI via the eslint-plugin + the GitHub Action.
+    const resp = await fetch(`${supabaseUrl}/functions/v1/inventory-gates`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${serviceKey}`,
+      },
+      body: JSON.stringify({
+        project_id: projectId,
+        commit_sha: body.commit_sha ?? null,
+        pr_number: body.pr_number ?? null,
+        gates: body.gates ?? ['status_claim', 'api_contract'],
+        triggered_by: scope.userId,
+        ...(body.story_node_id ? { story_node_id: body.story_node_id } : {}),
+        ...evidence.fields,
+      }),
+    })
+    // inventory-gates answers { ok, data: { runs, overall } }; pass its
+    // payload through instead of nesting it a second time, which left
+    // callers reading `data.runs` with nothing.
+    const json = (await resp.json().catch(() => ({}))) as { ok?: boolean; data?: unknown; error?: unknown }
+    if (!resp.ok || json.ok === false) {
+      return c.json({ ok: false, error: json.error ?? { code: 'GATES_FAILED', message: `inventory-gates answered ${resp.status}` } }, 502)
+    }
+    return c.json({ ok: true, data: json.data ?? json })
+  })
 
   // ============================================================
   // POST /v1/admin/inventory/:projectId/test-gen/from-report/:reportId (mutation)

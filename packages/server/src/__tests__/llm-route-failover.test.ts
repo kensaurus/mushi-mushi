@@ -227,6 +227,40 @@ describe('platform calls follow the KENSAURUS AI route', () => {
     expect((await failover.withAnthropicOrOpenAi(fakeDb(), P, real, async () => 'openai', FAST)).result).toBe('claude')
   })
 
+  describe('a provider that is down without saying so', () => {
+    const vendorError = (status: number, message: string) => Object.assign(new Error(message), { name: 'AI_APICallError', statusCode: status, responseBody: '{}' })
+    /** What the AI SDK throws after its own 3 tries: no status on it, only on the last error. */
+    const gaveUp = (last: Error) => Object.assign(new Error(`Failed after 3 attempts. Last error: ${last.message}`), { name: 'AI_RetryError', lastError: last })
+    const run = async (err: Error) => {
+      const tried: string[] = []
+      const call = async (k: { model?: string }) => {
+        tried.push(String(k.model))
+        if (k.model === 'gpt-6-luna') throw err
+        return 'ok'
+      }
+      const out = await failover.withAnthropicOrOpenAi(fakeDb(), P, async () => 'claude', call, FAST).catch((e: unknown) => e)
+      return { out, first: tried.filter((m) => m === 'gpt-6-luna').length }
+    }
+
+    it.each([
+      // The SDK has tried 3 times by then: we don't try 3 times 3.
+      ['a 5xx with no readable reason, after the retries of the SDK', gaveUp(vendorError(500, 'The server had an error while processing your request. Sorry about that!')), 1],
+      ['a 503 that says it is overloaded, after the retries of the SDK', gaveUp(vendorError(503, 'The engine is overloaded')), 1],
+      ['no connection, in the words of Deno', new TypeError('error sending request for url (https://api.openai.com/v1/chat/completions): client error (Connect)'), 3],
+      ['no connection, in the words of the Claude SDK', new Error('Connection error.'), 3],
+    ])('%s: the next candidate answers', async (_name, err, tries) => {
+      const { out, first } = await run(err)
+      expect(out).toMatchObject({ result: 'ok', vendor: 'openrouter', fallbackUsed: true })
+      expect(first).toBe(tries)
+    })
+
+    it.each([400, 422])('a %i about our own request is thrown as before, also when a retry got it', async (status) => {
+      const err = vendorError(status, 'messages: at least one message is required')
+      expect(await run(err)).toEqual({ out: err, first: 1 })
+      expect(await run(gaveUp(err))).toEqual({ out: err, first: 1 })
+    })
+  })
+
   describe('a model that refuses the request itself', () => {
     const NEXT = 'claude-opus-5-7'
     const refusal = (status: number, error: Record<string, unknown>) =>

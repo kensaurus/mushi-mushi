@@ -356,6 +356,53 @@ describe('POST /v1/webhooks/slack/events', () => {
   })
 })
 
+describe('POST /v1/webhooks/slack/events — when the app cannot be read', () => {
+  const post = async (envelope: unknown) => {
+    const { app, routes } = fakeApp()
+    const { deps, ingestVoice } = makeDeps()
+    core.registerSlackEventsRoutesWith(app, deps)
+    const { fetchMock } = stubSlackFetch()
+    const { ctx, resHeaders } = await signedCtx(JSON.stringify(envelope))
+    const res = await routes['POST /v1/webhooks/slack/events'](ctx)
+    await new Promise((r) => setTimeout(r, 0))
+    return { res, resHeaders, ingestVoice, fetchMock }
+  }
+  const shared = { type: 'event_callback', team_id: TEAM, event_id: 'Ev0009', event: { type: 'file_shared', file_id: 'F0AUDIO1', channel_id: CHANNEL, user_id: 'U0USER' } }
+
+  it.each([['a clip in a message', messageEnvelope()], ['a shared file', shared]])('%s: 500, and Slack may send it again', async (_name, envelope) => {
+    seededDb().options.failRead = (t) => (t === 'project_settings' ? 'connection reset' : null)
+    const { res, resHeaders, ingestVoice, fetchMock } = await post(envelope)
+    expect(res.status).toBe(500)
+    expect(resHeaders['X-Slack-No-Retry']).toBeUndefined()
+    expect(ingestVoice).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('the bot token could not be read: the same, and no other token is used', async () => {
+    const db = seededDb({ project_settings: [{ project_id: PROJECT, slack_team_id: TEAM, slack_channel_id: CHANNEL, slack_bot_token_ref: 'ref-1' }] })
+    db.options.rpcError = () => ({ code: '57014', message: 'canceling statement' })
+    const { res, resHeaders, fetchMock } = await post(messageEnvelope())
+    expect(res.status).toBe(500)
+    expect(resHeaders['X-Slack-No-Retry']).toBeUndefined()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('an event with nothing to do is acked without a read', async () => {
+    seededDb().options.failRead = () => 'connection reset'
+    const { res, resHeaders } = await post(messageEnvelope({}, []))
+    expect(res.status).toBe(200)
+    expect(resHeaders['X-Slack-No-Retry']).toBe('1')
+  })
+
+  it('a clip that is taken on is acked with "no retry" and handled once', async () => {
+    seededDb()
+    const { res, resHeaders, ingestVoice } = await post(messageEnvelope())
+    expect(res.status).toBe(200)
+    expect(resHeaders['X-Slack-No-Retry']).toBe('1')
+    await vi.waitFor(() => expect(ingestVoice).toHaveBeenCalledTimes(1))
+  })
+})
+
 describe('processSlackEventEnvelope — message with audio', () => {
   it('downloads the clip with the bot token, ingests it and posts a threaded confirm card', async () => {
     const db = seededDb()
@@ -437,6 +484,17 @@ describe('processSlackEventEnvelope — message with audio', () => {
     expect(ingestVoice).not.toHaveBeenCalled()
     const posted = (slack.sendBotMessage as ReturnType<typeof vi.fn>).mock.calls[0][0] as { text: string }
     expect(posted.text).toContain('files:read')
+  })
+
+  it('says so in the thread when Slack does not give the clip', async () => {
+    const db = seededDb()
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ ok: false, error: 'file_not_found' })))
+    const { deps, ingestVoice } = makeDeps()
+    await core.processSlackEventEnvelope(db as never, messageEnvelope({}, [{ ...AUDIO_FILE, url_private_download: undefined }]) as never, deps)
+    expect(ingestVoice).not.toHaveBeenCalled()
+    const posted = (slack.sendBotMessage as ReturnType<typeof vi.fn>).mock.calls[0][0] as { text: string; threadTs: string }
+    expect(posted.text).toContain('send it again')
+    expect(posted.threadTs).toBe('1700000000.000001')
   })
 
   it('refuses clips over 25 MB before downloading', async () => {
@@ -787,6 +845,16 @@ describe('POST /v1/webhooks/slack/commands', () => {
     expect(reply.text).not.toContain('Checkout button dead')
     expect(await core.resolveSlackProject(state.db as never, { teamId: TEAM, channelId: CHANNEL })).toBeNull()
     expect(await core.resolveSlackProject(state.db as never, { teamId: TEAM, channelId: 'C0ONE' })).toEqual({ projectId: PROJECT })
+  })
+
+  it('says it could not look up the app, not that none is connected', async () => {
+    seededDb().options.failRead = (t) => (t === 'project_settings' ? 'connection reset' : null)
+    const { app, routes } = fakeApp()
+    core.registerSlackEventsRoutesWith(app, makeDeps().deps)
+    const { ctx } = await signedCtx(commandForm('list'), { path: '/v1/webhooks/slack/commands' })
+    const reply = (await (await routes['POST /v1/webhooks/slack/commands'](ctx)).json()) as { text: string }
+    expect(reply.text).toContain('Run the command again')
+    expect(reply.text).not.toContain('not connected')
   })
 
   it('rejects an unsigned slash command', async () => {

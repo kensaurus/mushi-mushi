@@ -73,6 +73,30 @@ const confirm = () =>
     body: JSON.stringify({ feedback_signal: 'confirms' }),
   })
 
+describe('a reporter says the fix does not work', () => {
+  it.each([
+    ['reply', { feedback_signal: 'not_fixed' }],
+    ['reopen', {}],
+  ])('by %s: a "fixed" that has not reached them yet is withdrawn', async (path, body) => {
+    const about = { report_id: REPORT, project_id: P, reporter_token_hash: TOKEN, notification_type: 'fixed' }
+    db = makeFakeDb(
+      {
+        reports: [{ id: REPORT, project_id: P, reporter_token_hash: TOKEN, status: 'fixed' }],
+        report_comments: [],
+        reporter_notifications: [{ id: 'n1', ...about, status: 'held' }],
+        notification_deliveries: [{ id: 'd1', ...about, channel: 'email', status: 'deferred' }],
+      },
+      { autoId: true, rpc: (fn) => (fn === 'mushi_apply_reporter_feedback' ? { ok: true, code: 'REOPENED', report_id: REPORT, child_report_id: '1f000000-0000-4000-8000-000000000002', status: 'reopened' } : null) },
+    )
+    const res = await app.request(`/v1/reporter/reports/${REPORT}/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    expect(res.status).toBeLessThan(300)
+    expect(db.table('reporter_notifications')[0].status).toBe('discarded')
+    expect(db.table('notification_deliveries')[0].status).toBe('skipped')
+    // "Reopened" is about the new report that carries their words on.
+    expect(createNotification.mock.calls.map((c) => (c as unknown[]).slice(2, 5))).toEqual([['1f000000-0000-4000-8000-000000000002', TOKEN, 'reopened']])
+  })
+})
+
 const verifiedNotices = () => createNotification.mock.calls.filter((c) => (c as unknown[])[4] === 'verified')
 
 beforeEach(() => createNotification.mockClear())

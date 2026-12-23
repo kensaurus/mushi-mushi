@@ -8,6 +8,7 @@ import {
   awaitsReporterConfirmation,
   fixNoticeReason,
   fixRollout,
+  fromEarlierRound,
   githubRepoKeys,
   planFixNotices,
   reporterFacingStatus,
@@ -24,6 +25,22 @@ const NOW = new Date('2026-12-08T12:00:00Z')
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
 const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString()
+
+describe('fromEarlierRound', () => {
+  it('is true only for a notice written before the last reopening', () => {
+    expect(fromEarlierRound(ago(2 * HOUR), ago(HOUR))).toBe(true)
+    expect(fromEarlierRound(ago(HOUR), ago(2 * HOUR))).toBe(false)
+    expect(fromEarlierRound(ago(HOUR), ago(HOUR))).toBe(false)
+  })
+
+  it('is false when a date is missing or unreadable', () => {
+    for (const bad of [null, undefined, '', 'soon']) {
+      expect(fromEarlierRound(bad, ago(HOUR))).toBe(false)
+      expect(fromEarlierRound(ago(HOUR), bad)).toBe(false)
+      expect(fromEarlierRound(bad, bad)).toBe(false)
+    }
+  })
+})
 
 const attempt = (over: Partial<FixNoticeAttempt> = {}): FixNoticeAttempt => ({
   id: 'a1',
@@ -83,13 +100,34 @@ describe('fixNoticeReason', () => {
 })
 
 describe('planFixNotices', () => {
-  const plan = (over: { attempts?: FixNoticeAttempt[]; reports?: FixNoticeReport[]; prior?: PriorNoticeRow[] } = {}) =>
+  const plan = (over: { attempts?: FixNoticeAttempt[]; reports?: FixNoticeReport[]; prior?: PriorNoticeRow[]; newer?: Array<Pick<FixNoticeAttempt, 'report_id' | 'shipped_at'>> } = {}) =>
     planFixNotices({
       attempts: over.attempts ?? [attempt({ live_at: ago(HOUR) })],
       reports: over.reports ?? [report()],
       prior: over.prior ?? toldMerged,
+      newer: over.newer,
       now: NOW,
     })
+
+  it('after a reopening, only what shipped and was said since then counts', () => {
+    const reopened = [report({ reopened_at: ago(2 * HOUR) })]
+    const said = (type: string, at: string) => ({ report_id: 'r1', notification_type: type, reporter_token_hash: 'rk1_owner', status: 'sent', created_at: at })
+    const first = [said('merged', ago(9 * HOUR)), said('fixed', ago(8 * HOUR))]
+    const second = [attempt({ shipped_at: ago(1.5 * HOUR), live_at: ago(HOUR) })]
+    // The second fix was announced as merged: its "fixed" goes out too, once.
+    expect(plan({ reports: reopened, attempts: second, prior: [...first, said('merged', ago(1.5 * HOUR))] })).toEqual([
+      { projectId: 'p1', reportId: 'r1', reporterTokenHash: 'rk1_owner', reason: 'live', reopenedAt: ago(2 * HOUR) },
+    ])
+    expect(plan({ reports: reopened, attempts: second, prior: [...first, said('merged', ago(1.5 * HOUR)), said('fixed', ago(HOUR))] })).toEqual([])
+    // A "merged" from before the reopening promises nothing now.
+    expect(plan({ reports: reopened, attempts: second, prior: first })).toEqual([])
+    // The first fix, closed by hand again before it was live: "we'll tell you once it's in the app" is kept.
+    const old = [attempt({ shipped_at: ago(9 * HOUR), live_at: ago(HOUR) })]
+    const prior = [...first, said('merged', ago(1.5 * HOUR))]
+    expect(plan({ reports: reopened, attempts: old, prior })).toHaveLength(1)
+    // A second fix shipped since: the first one going live says nothing about it.
+    expect(plan({ reports: reopened, attempts: old, prior, newer: [{ report_id: 'r1', shipped_at: ago(1.5 * HOUR) }, ...old] })).toEqual([])
+  })
 
   it('first live sighting: one `fixed` for the reporter told `merged`', () => {
     expect(plan()).toEqual([{ projectId: 'p1', reportId: 'r1', reporterTokenHash: 'rk1_owner', reason: 'live' }])
@@ -168,6 +206,7 @@ describe('sweepReporterFixNotices', () => {
     readShippedAttempts: vi.fn(async () => []),
     readReports: vi.fn(async () => [report()]),
     readPriorNotices: vi.fn(async () => toldMerged),
+    readShippedOf: vi.fn(async () => []),
     send: vi.fn(async () => {}),
     ...over,
   })
@@ -179,6 +218,15 @@ describe('sweepReporterFixNotices', () => {
     expect(d.readLiveAttempts).toHaveBeenCalledWith(ago(DAY))
     expect(d.readShippedAttempts).toHaveBeenCalledWith(ago(8 * DAY), ago(7 * DAY))
     expect(d.send).toHaveBeenCalledWith({ projectId: 'p1', reportId: 'r1', reporterTokenHash: 'rk1_owner', reason: 'live' })
+  })
+
+  it('asks for newer fixes of a reopened report only', async () => {
+    const d = deps()
+    await sweepReporterFixNotices(d)
+    expect(d.readShippedOf).not.toHaveBeenCalled()
+    const back = deps({ readReports: vi.fn(async () => [report({ reopened_at: ago(3 * HOUR) })]), readShippedOf: vi.fn(async () => [{ report_id: 'r1', shipped_at: ago(1) }]) })
+    expect(await sweepReporterFixNotices(back)).toMatchObject({ sent: 0 })
+    expect(back.readShippedOf).toHaveBeenCalledWith(['r1'])
   })
 
   it('an app with no deploy signal: the 7-day notice, once the `fixed` row exists it stops', async () => {

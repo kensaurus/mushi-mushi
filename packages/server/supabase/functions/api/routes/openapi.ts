@@ -2361,7 +2361,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
       '/v1/sync/ingest-setup': {
         get: {
           summary: 'Is ingest wired up: key, first report, SDK heartbeat (any project key; what `mushi doctor` and diagnose_setup read)',
-          description: 'The four required setup steps, whether each is done, and what to do next for the ones that are not. `ready` is true when all are done.',
+          description: 'The four required setup steps, whether each is done, and what to do next for the ones that are not. `ready` is true when all are done. Where the last check-in came from is for a private agent key: the key inside an app reads `app` or `node` as its user agent, and an address only when it is on localhost.',
           operationId: 'syncIngestSetup',
           tags: ['sync'],
           security: [{ mushiApiKey: [] }],
@@ -2378,7 +2378,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
                 steps: list(
                   obj({ id: about(STR, 'project_created, api_key_generated, sdk_installed or first_report_received'), label: STR, complete: BOOL, required: BOOL, hint: STR }),
                 ),
-                recent_report_count: about(INT, 'Stops counting at 20.'),
+                recent_report_count: about(INT, 'Stops counting at 20, and at 1 for the key inside an app.'),
                 diagnostic: obj({
                   last_sdk_seen_at: orNull(TIME),
                   last_sdk_origin: orNull(STR),

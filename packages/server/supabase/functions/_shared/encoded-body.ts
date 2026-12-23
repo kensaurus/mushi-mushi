@@ -13,6 +13,7 @@
  */
 import type { MiddlewareHandler } from 'npm:hono@4'
 import { BODY_LIMITS, bodyTooLarge } from './body-limit.ts'
+import { discardRest, markOverBody } from './read-body-capped.ts'
 
 export const ENCODED_BODY_FIELD = 'mushiBase64'
 export const ENCODED_BODY_TYPE = 'application/json; encoded=base64'
@@ -68,9 +69,10 @@ const bad = () => refuse('BAD_ENCODED_BODY', `An encoded body is ${PREFIX}<base6
 
 /**
  * `req` with its plain body, decoded while it is read; `req` itself when it is not encoded.
- * With `onRefusal`, a read of a body that cannot be decoded calls it and never ends.
+ * With `onRefusal`, a read of a body that cannot be decoded calls it and never ends; `rest` ends
+ * when the body is read away.
  */
-export function unpackOnRead(req: Request, onRefusal?: (err: UnreadableBody) => void): Request {
+export function unpackOnRead(req: Request, onRefusal?: (err: UnreadableBody, rest: Promise<void>) => void): Request {
   if (!req.body || !/^application\/json\s*;\s*encoded=base64\s*$/i.test(req.headers.get('content-type') ?? '')) return req
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
   let rest = new Uint8Array(0)
@@ -125,16 +127,17 @@ export function unpackOnRead(req: Request, onRefusal?: (err: UnreadableBody) => 
           if (last) ctl.close()
         } catch (err) {
           if (err instanceof UnreadableBody) {
-            await reader.cancel().catch(() => {})
+            const readAway = discardRest(req.body, reader)
             if (onRefusal) {
-              onRefusal(err)
+              onRefusal(err, readAway)
               return new Promise<void>(() => {})
             }
+            await readAway
           }
           ctl.error(err)
         }
       },
-      cancel: (reason) => (reader ? reader.cancel(reason) : req.body!.cancel(reason)),
+      cancel: () => discardRest(req.body, reader),
     },
     { highWaterMark: 0 },
   )
@@ -144,7 +147,7 @@ export function unpackOnRead(req: Request, onRefusal?: (err: UnreadableBody) => 
   headers.delete('content-length')
   const plain = new Request(req.url, { method: req.method, headers, body, signal: req.signal, duplex: 'half' } as RequestInit)
   originals.set(plain, req)
-  return plain
+  return markOverBody(plain)
 }
 
 /**
@@ -153,13 +156,15 @@ export function unpackOnRead(req: Request, onRefusal?: (err: UnreadableBody) => 
  */
 export function decodeBody(): MiddlewareHandler {
   return async (c, next) => {
-    let refuse!: (err: UnreadableBody) => void
-    const refused = new Promise<UnreadableBody>((resolve) => (refuse = resolve))
+    let refuse!: (err: UnreadableBody, rest: Promise<void>) => void
+    const refused = new Promise<{ err: UnreadableBody; rest: Promise<void> }>((resolve) => (refuse = (err, rest) => resolve({ err, rest })))
     const plain = unpackOnRead(c.req.raw, refuse)
     if (plain === c.req.raw) return next()
     c.req.raw = plain
     const refusal = await Promise.race([next().then(() => undefined), refused])
-    if (refusal) c.res = refusal.answer()
+    if (!refusal) return
+    await refusal.rest
+    c.res = refusal.err.answer()
   }
 }
 

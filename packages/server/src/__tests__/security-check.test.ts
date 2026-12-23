@@ -45,6 +45,8 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => ({
   jwtAuth: async (_c: unknown, next: () => Promise<void>) => next(),
 }))
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
+const linear = vi.hoisted(() => ({ finish: vi.fn(async (..._args: unknown[]) => undefined) }))
+vi.mock('../../supabase/functions/_shared/integrations.ts', () => ({ resolveExternalIssue: linear.finish }))
 
 let run: typeof import('../../supabase/functions/_shared/security-check/run.ts')
 let routes: typeof import('../../supabase/functions/api/routes/security-check.ts')
@@ -708,7 +710,19 @@ const k = "${leaked}"
     expect(db.table('reports')[0]).toMatchObject({ status: 'dismissed' })
   })
 
+  it('closes the open report of an accepted target, and lets its Linear issue finish', async () => {
+    linear.finish.mockClear()
+    const db = seed({
+      security_check_settings: [{ project_id: P, live_tests: true, overrides: { accepted: [{ target: 'table:notes', reason: 'public notes' }] } }],
+      reports: [prevReport({ status: 'classified' })],
+    })
+    await run.runSecurityCheck(db as never, P, deps({ relations: [OPEN_TABLE()], policies: [], anonRows: { notes: 3 } }).d, 'manual')
+    expect(db.table('reports')[0]).toMatchObject({ status: 'dismissed', closed_reason: 'working_as_intended' })
+    expect(linear.finish.mock.calls).toEqual([['rep-1', P, db, { dismissed: true }]])
+  })
+
   it('never closes a report under a running fix, even when its target is accepted', async () => {
+    linear.finish.mockClear()
     const db = seed({
       security_check_settings: [{ project_id: P, live_tests: true, overrides: { accepted: [{ target: 'table:notes', reason: 'public notes' }] } }],
       reports: [prevReport({ status: 'fixing' })],
@@ -716,6 +730,7 @@ const k = "${leaked}"
     const { d } = deps({ relations: [OPEN_TABLE()], policies: [], anonRows: { notes: 3 } })
     await run.runSecurityCheck(db as never, P, d, 'manual')
     expect(db.table('reports')[0]).toMatchObject({ status: 'fixing' })
+    expect(linear.finish).not.toHaveBeenCalled()
   })
 
   it('keeps a "fix later" choice on an open report, and drops it when a closed finding comes back', async () => {

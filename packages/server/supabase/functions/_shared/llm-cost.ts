@@ -17,7 +17,9 @@
  * book (`budgetEstimateUsd`); the stored cost stays null.
  *
  * Zero usage (a failed call, the heuristic Stage 1 path) is $0 with source
- * `no_usage`: no rate is involved, so nothing is invented.
+ * `no_usage`: no rate is involved, so nothing is invented. No counts at all
+ * (null, or the AI SDK's NaN) is not zero usage: the call is unpriced with
+ * USAGE_UNKNOWN, so an uncounted call never reads as a free one.
  *
  * Provider: a bare `claude-*` id is Anthropic, a bare `gpt-*` / `o1*` /
  * `text-embedding-*` id is OpenAI, and an id with a vendor prefix
@@ -129,6 +131,14 @@ export function priceUsageFor(provider: string, input: LlmCostInput): PriceUsage
   return usage
 }
 
+/** `unpriced_reason` of a call that answered without saying what it used. */
+export const USAGE_UNKNOWN = 'usage unknown: the provider sent no token counts'
+
+/** True when the call reported no count of any kind. A reported 0 is a count. */
+function usageUnknown(i: LlmCostInput): boolean {
+  return ![i.inputTokens, i.outputTokens, i.cacheReadTokens, i.cacheWriteTokens, i.units].some((n) => Number.isFinite(n))
+}
+
 function hasUsage(u: PriceUsage): boolean {
   return Boolean(u.input || u.output || u.cachedRead || u.cacheWrite5m || u.cacheWrite1h || u.units)
 }
@@ -187,6 +197,9 @@ export async function priceLlmCall(input: LlmCostInput): Promise<LlmCost> {
   const raw = (input.model ?? '').trim()
   const provider = input.provider ?? providerForModel(raw)
   const model = raw.includes('/') ? raw : raw.toLowerCase()
+  if (usageUnknown(input)) {
+    return { costUsd: null, source: null, version: null, tier: null, unpricedReason: USAGE_UNKNOWN, provider, model }
+  }
   const usage = priceUsageFor(provider, input)
   if (!hasUsage(usage)) {
     return { costUsd: 0, source: 'no_usage', version: null, tier: null, unpricedReason: null, provider, model }

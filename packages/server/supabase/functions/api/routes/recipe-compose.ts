@@ -14,8 +14,8 @@ import { cadenceDays, deriveElementState, ELEMENT_META, guardNeverChecked, isSta
 import { judgingSet, toSetSummary, type StoredTokens } from '../../_shared/design-sets.ts'
 import { effectiveDesignRules, isWritablePath, RECIPE_MANIFEST_PATH, type RecipeManifest } from '../../_shared/recipe-schema.ts'
 import { evaluateContrast } from '../../_shared/design-deviance.ts'
-import { DESIGN_GATE, STUCK_SCAN_MS, type SnapshotRow } from '../../_shared/design-plane.ts'
-import { DESIGN_PHASE_PATH, DESIGN_SCAN_PHASE } from '../../_shared/design-actions.ts'
+import { STUCK_SCAN_MS, type SnapshotRow } from '../../_shared/design-plane.ts'
+import { DESIGN_GATE, DESIGN_PHASE_PATH, DESIGN_SCAN_PHASE, loadLatestGateRuns, type GateRunRow } from '../../_shared/latest-gate-runs.ts'
 import type { RecipeRepoResolution, RecipeRepo } from '../../_shared/recipe-github.ts'
 import type { WorkflowRunSnapshot } from '../../_shared/github.ts'
 import type { SdkStack } from '../../_shared/sdk-diagnostics.ts'
@@ -43,7 +43,8 @@ import type {
 import { RECIPE_ELEMENT_KEYS } from '../../_shared/recipe-types.ts'
 import { readAllPages } from '../../_shared/paged-read.ts'
 import { GATE_IDS } from '../../_shared/gate-ids.ts'
-import { mapWithConcurrency } from '../../_shared/concurrency.ts'
+
+export { GATE_RUN_READ_CONCURRENCY, loadLatestGateRuns } from '../../_shared/latest-gate-runs.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -64,17 +65,6 @@ export const RADAR_GATES = ['portfolio_radar', 'portfolio_radar_ci', 'portfolio_
 const ELEMENT_DRIFT_GATES = ['ci_drift', 'env_drift', 'deploy_drift']
 
 const INVENTORY_GATES = ['dead_handler', 'mock_leak', 'api_contract', 'crawl', 'status_claim', 'spec_drift', 'orphan_endpoint', 'unknown_call']
-
-interface GateRunRow {
-  id: string
-  gate: string
-  status: string
-  started_at: string
-  completed_at: string | null
-  summary: Record<string, unknown> | null
-  findings_count: number | null
-  commit_sha: string | null
-}
 
 // Five-minute per-isolate cache for the live GitHub reads (CI + env).
 const ghCache = new Map<string, { at: number; value: unknown }>()
@@ -241,41 +231,6 @@ export function isScanRun(r: Pick<GateRunRow, 'summary'>): boolean {
 
 /** The gates the recipe reads: every live gate except the radar hole checks (Plan 020), which have their own column. */
 export const RECIPE_GATES: readonly string[] = GATE_IDS.filter((g) => !RADAR_GATES.includes(g))
-
-/**
- * In-flight `gate_runs` lookups. Each gate is its own query (a shared page
- * hid older gates), and callers pass every live gate. An unbounded
- * Promise.all checked out one pool connection per gate — inventory stats
- * did that inside another Promise.all — and Supavisor answered
- * "Timed out acquiring connection from connection pool". Sentry grouped
- * the failure on the gate that lost the race, `store_review`.
- */
-export const GATE_RUN_READ_CONCURRENCY = 4
-
-/**
- * The newest finished run of each of `gates`, one query per gate.
- * A shared "newest N runs" page would let busy gates (daily radar runs,
- * per-push CI runs) push an older failing gate out, and that gate would read
- * as never run. Same filters as latestPerGate + isScanRun, in the query:
- * running / queued runs are skipped, and only a deviance scan counts for
- * design_drift (the same read as loadLatestDesignScans). A failed read
- * throws (P-1). At most GATE_RUN_READ_CONCURRENCY queries are in flight.
- */
-export async function loadLatestGateRuns(db: Db, projectId: string, gates: readonly string[]): Promise<GateRunRow[]> {
-  const reads = await mapWithConcurrency(gates, GATE_RUN_READ_CONCURRENCY, async (gate) => {
-    let q = db
-      .from('gate_runs')
-      .select('id, gate, status, started_at, completed_at, summary, findings_count, commit_sha')
-      .eq('project_id', projectId)
-      .eq('gate', gate)
-      .not('status', 'in', '(running,queued)')
-    if (gate === DESIGN_GATE) q = q.eq(DESIGN_PHASE_PATH, DESIGN_SCAN_PHASE)
-    const { data, error } = await q.order('started_at', { ascending: false }).limit(1).maybeSingle()
-    if (error) throw new Error(`gate_runs (${gate}): ${error.message}`)
-    return (data as GateRunRow | null) ?? null
-  })
-  return reads.filter((r): r is GateRunRow => r !== null)
-}
 
 /** A `running` row older than STUCK_SCAN_MS never finished; it reads as `error`, never as running forever. */
 export function toDevianceRun(r: GateRunRow, now: Date = new Date()): DevianceRun {

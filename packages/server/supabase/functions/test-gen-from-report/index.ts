@@ -30,6 +30,7 @@ import { projectOrgRow } from '../_shared/project-org.ts'
 import { withAiGeneratedLabel, withAiGeneratedTrailer } from '../_shared/ai-disclosure.ts'
 import { reportTestPrBody } from '../_shared/test-pr-body.ts'
 import { timelineSteps } from '../_shared/repro-timeline.ts'
+import { reportFacts, testGenPrompt } from './prompt.ts'
 import { acceptanceCheckHandler } from './acceptance.ts'
 
 declare const Deno: {
@@ -181,44 +182,6 @@ async function resolveGithubToken(
   }
 
   return platformGithubTokenFor(db, projectId)
-}
-
-function buildUserPrompt(report: Record<string, unknown>, repo: ResolvedRepo): string {
-  // ADR 0129: the recorded path as steps (paths only, no query values; bug-guards.ts timelineSteps).
-  const recorded = timelineSteps(report.repro_timeline)
-  report = reportForModel(report)
-  const env = (report.environment ?? {}) as Record<string, unknown>
-  const repro = (report.reproduction_steps ?? []) as string[]
-  const classification = report.classification ?? null
-
-  return `## Bug report
-id: ${report.id}
-summary: ${report.summary ?? '(none)'}
-description: ${report.description ?? '(none)'}
-category: ${report.category} | severity: ${report.severity ?? 'n/a'}
-component: ${report.component ?? 'n/a'}
-
-## Stage 2
-${JSON.stringify(report.stage2_analysis ?? {}, null, 2)}
-
-## Reproduction steps
-${repro.length > 0 ? repro.map((s, i) => `${i + 1}. ${s}`).join('\n') : '(none)'}
-
-## Recorded path before the report
-${recorded.length > 0 ? recorded.map((s) => `- ${s}`).join('\n') : '(none)'}
-
-## Capture environment (JSON)
-${JSON.stringify(env, null, 2)}
-
-## Classification (graph / triage hints)
-${JSON.stringify(classification, null, 2)}
-
-## Target repository
-${repo.owner}/${repo.repo} (default: ${repo.defaultBranch})
-${repo.scopeDirectory ? `Scope directory prefix for app code: ${repo.scopeDirectory} — place tests under tests/ or e2e/ at repo root unless the repo clearly uses another convention.` : ''}
-
-## Task
-Write one Playwright spec that reproduces this bug. Prefer stable selectors from nearest_testid or role-based queries.`
 }
 
 async function ghFetch(url: string, init: RequestInit): Promise<unknown> {
@@ -415,6 +378,10 @@ async function handler(req: Request): Promise<Response> {
   const trace = createTrace('test-gen-from-report', { projectId, reportId })
   tagLangfuseTrace(trace.id)
   const llmSpan = trace.span('generate-test')
+  // ADR 0129: the recorded path as steps (paths only, no query values; bug-guards.ts timelineSteps).
+  const recordedPath = timelineSteps((report as { repro_timeline?: unknown }).repro_timeline)
+  const facts = reportForModel(report as unknown as Record<string, unknown>)
+  const prompt = testGenPrompt(facts, recordedPath, repo)
   const usageCtx = {
     functionName: 'test-gen-from-report',
     stage: 'generate-test',
@@ -436,7 +403,7 @@ async function handler(req: Request): Promise<Response> {
           schema: testGenSchema,
           effort: TEST_GEN_EFFORT,
           system: SYSTEM_PROMPT,
-          prompt: buildUserPrompt(report as unknown as Record<string, unknown>, repo),
+          prompt,
         }))
         return object
       },
@@ -449,7 +416,7 @@ async function handler(req: Request): Promise<Response> {
           model: openai(openaiResolved.model ?? STAGE2_FALLBACK),
           schema: testGenSchema,
           system: SYSTEM_PROMPT,
-          prompt: buildUserPrompt(report as unknown as Record<string, unknown>, repo),
+          prompt,
           maxRetries: 1,
         }))
         return object
@@ -519,7 +486,7 @@ async function handler(req: Request): Promise<Response> {
         projectId,
         reportId,
         summary: (report as { summary?: string | null }).summary,
-        prompt: buildUserPrompt(report as unknown as Record<string, unknown>, repo),
+        prompt: `Report ${reportId}\n${reportFacts(facts, recordedPath)}`,
         script: generated.contents,
         prUrl: pr.url,
       }))

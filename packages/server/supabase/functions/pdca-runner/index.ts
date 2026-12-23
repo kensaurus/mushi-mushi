@@ -31,6 +31,7 @@ import { withLlmUsage } from '../_shared/llm-usage.ts'
 import { OPENAI_PRIMARY } from '../_shared/models.ts'
 import { PDCA_DEFAULT_MODEL, resolvePdcaModel } from '../_shared/pdca-models.ts'
 import { improveScope, type ImproveScope } from '../_shared/story-improve.ts'
+import { critiquePagePrompt, improvePagePrompt, improveScriptPrompt } from './prompts.ts'
 import { criticPersonaBrief, personaFromRow, type PersonaRow } from '../_shared/personas.ts'
 
 declare const Deno: {
@@ -155,14 +156,7 @@ async function runQaStoryImprover(
       continue
     }
 
-    const failureSummary = failedRuns
-      .map((r, i) => {
-        const failures = (r.assertion_failures as Array<{ step?: string; expected?: string; actual?: string }> | null)?.map(f =>
-          `  - ${f.step ?? 'unknown step'}: expected ${f.expected ?? '?'}, got ${f.actual ?? '?'}`
-        ).join('\n') ?? ''
-        return `Run ${i + 1} (${r.status}):\n  Error: ${r.error_message ?? r.summary ?? 'unknown'}\n${failures}`
-      })
-      .join('\n\n')
+    const improvePrompt = improveScriptPrompt(story.script as string, failedRuns)
 
     try {
       const trace = createTrace('pdca-runner', {
@@ -192,7 +186,7 @@ async function runQaStoryImprover(
             model: anthropicKey.model ?? IMPROVE_MODEL,
             system: IMPROVE_SYSTEM,
             schema: improveSchema,
-            prompt: `ORIGINAL TEST:\n\`\`\`typescript\n${(story.script as string).slice(0, 4000)}\n\`\`\`\n\nRECENT FAILURES:\n${failureSummary}`,
+            prompt: improvePrompt,
           }))
           return object
         },
@@ -201,7 +195,7 @@ async function runQaStoryImprover(
             model: openAiProvider({ apiKey: openaiKey.key, baseURL: openaiKey.baseUrl })(openaiKey.model ?? OPENAI_PRIMARY, { structuredOutputs: false }),
             system: IMPROVE_SYSTEM,
             schema: improveSchema,
-            prompt: `ORIGINAL TEST:\n\`\`\`typescript\n${(story.script as string).slice(0, 4000)}\n\`\`\`\n\nRECENT FAILURES:\n${failureSummary}`,
+            prompt: improvePrompt,
             maxTokens: 6000,
           }))
           return object
@@ -373,9 +367,7 @@ Deno.serve(
       const iterStart = Date.now()
       try {
         // Producer — use multi-key failover
-        const historyCtx = iterations.length > 0
-          ? `\n\nPrevious critique:\n${iterations.at(-1)!.critique}`
-          : ''
+        const producerPrompt = improvePagePrompt({ goal, page: currentInput, critique: iterations.at(-1)?.critique })
 
         let draft = ''
         const producerUsage = {
@@ -397,7 +389,7 @@ Deno.serve(
             const { text } = await withLlmUsage(db, { ...producerUsage, model: k.model ?? primaryModel, keySource: k.source }, () => claudeGenerateText({
               apiKey: k.key,
               model: k.model ?? primaryModel,
-              prompt: `You are a senior UI engineer.\nGoal: ${goal}${historyCtx}\n\nCurrent page:\n${currentInput.slice(0, 6000)}\n\nReturn only improved markup.`,
+              prompt: producerPrompt,
             }))
             return text.trim()
           },
@@ -405,7 +397,7 @@ Deno.serve(
             const openai = openAiProvider({ apiKey: k.key, ...(k.baseUrl ? { baseURL: k.baseUrl } : {}) })
             const { text } = await withLlmUsage(db, { ...producerUsage, model: k.model ?? OPENAI_PRIMARY, keySource: k.source }, () => generateText({
               model: openai(k.model ?? OPENAI_PRIMARY),
-              prompt: `You are a senior UI engineer.\nGoal: ${goal}${historyCtx}\n\nCurrent page:\n${currentInput.slice(0, 6000)}\n\nReturn only improved markup.`,
+              prompt: producerPrompt,
               maxTokens: 3000,
             }))
             return text.trim()
@@ -413,6 +405,7 @@ Deno.serve(
           { feature: 'pdca-producer', tier: 'standard' },
         )
         draft = producerResult
+        const criticPrompt = critiquePagePrompt({ persona: personaPrompt, goal, page: draft })
 
         // Critic — use multi-key failover
         let critiqueResult: z.infer<typeof rubricSchema>
@@ -425,7 +418,7 @@ Deno.serve(
               apiKey: k.key,
               model: k.model ?? judgeModel,
               schema: rubricSchema,
-              prompt: `${personaPrompt}\n\nGoal: ${goal}\n\nPage:\n${draft.slice(0, 5000)}\n\nEvaluate critically.`,
+              prompt: criticPrompt,
             }))
             costUsd = (await priceLlmCall({ model: k.model ?? judgeModel, inputTokens: usage.promptTokens, outputTokens: usage.completionTokens })).costUsd
             return object
@@ -435,7 +428,7 @@ Deno.serve(
             const { object, usage } = await withLlmUsage(db, { ...criticUsage, model: k.model ?? OPENAI_PRIMARY, keySource: k.source }, () => generateObject({
               model: openai(k.model ?? OPENAI_PRIMARY, { structuredOutputs: false }),
               schema: rubricSchema,
-              prompt: `${personaPrompt}\n\nGoal: ${goal}\n\nPage:\n${draft.slice(0, 5000)}\n\nEvaluate critically.`,
+              prompt: criticPrompt,
             }))
             costUsd = (await priceLlmCall({ model: k.model ?? OPENAI_PRIMARY, inputTokens: usage.promptTokens, outputTokens: usage.completionTokens })).costUsd
             return object

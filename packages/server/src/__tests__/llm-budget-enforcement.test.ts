@@ -149,6 +149,18 @@ describe('readLlmBudgetState', () => {
     expect(s).toMatchObject({ spendUsd: 0.5, unpricedCalls: 2, unpricedEstimateUsd: 0, unestimatedCalls: 2, over: false })
   })
 
+  it('a call without token counts has no figure, whatever the book says of its model', async () => {
+    const reason = 'usage unknown: the provider sent no token counts'
+    const { db } = project(5, 1, (op) => op.table === 'llm_invocations'
+      ? { data: [
+          { used_model: 'gpt-6-luna', input_tokens: null, output_tokens: null, cost_usd: null, unpriced_reason: reason },
+          { used_model: 'gpt-6-luna', input_tokens: 100, output_tokens: 10, cost_usd: null, unpriced_reason: 'price lookup failed: x' },
+        ] }
+      : null)
+    const s = await budget.readLlmBudgetState(db as never, 'p1', NOW, async (c) => (c.inputTokens ? 1 : 0))
+    expect(s).toMatchObject({ spendUsd: 1, unpricedCalls: 2, unpricedEstimateUsd: 1, unestimatedCalls: 1, unestimatedWhy: [`gpt-6-luna: ${reason}`] })
+  })
+
   // Sentry MUSHI-MUSHI-SERVER-4B: one failed price lookup left a call at $0 for every later check.
   describe('the price book cannot be reached', () => {
     const unreachable = async () => null

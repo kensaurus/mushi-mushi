@@ -133,7 +133,7 @@ function ops(): FakeOps {
 
 const png = { key: 'p/a.png', body: new Uint8Array([1]), contentType: 'image/png' }
 
-Deno.test('Supabase adapter — present bucket is probed once, then upload signs', async () => {
+Deno.test('Supabase adapter — present bucket is probed once, and an upload signs no link', async () => {
   const seen = ops()
   let calls = 0
   const db = fakeDb((id) => {
@@ -149,7 +149,7 @@ Deno.test('Supabase adapter — present bucket is probed once, then upload signs
   assertEquals(second.url, null)
   assertEquals(calls, 1)
   assertEquals(seen.upload, 2)
-  assertEquals(seen.sign, 2)
+  assertEquals(seen.sign, 0)
   assertEquals(seen.from.every((b) => b === 'bucket-present'), true)
 })
 

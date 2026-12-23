@@ -36,6 +36,34 @@
       "summary": "The Firecrawl table on Credits asks one question for all your apps, where it asked three per app. When a part cannot be read, its app says so instead of looking switched off."
     },
     {
+      "id": "2026-12-24-streamed-answers-are-counted",
+      "date": "2026-12-24",
+      "title": "Chat answers come as text, and their tokens are counted",
+      "summary": "Ask Mushi Mushi answers in plain text again: some answers showed the code around the text while they came in. Streamed answers from an OpenAI model now record how many tokens they used, in Ask Mushi Mushi and in the codebase chat. When an AI provider sends no token counts, the call is listed as unpriced, not as $0. When a provider is down or cannot be reached, the next one is asked.",
+      "upgrade": {
+        "change": "The codebase chat can now cost something where it was free by mistake: if it runs on Mushi Mushi's AI key and AI billing is on for that key, an answer from an OpenAI model is charged by its tokens, like answers from other models. The part of a prompt that comes from the provider's cache is now counted at its own price, in the codebase chat and in Code map's file summaries, tour and domains. With an OpenAI model that lowers the cost of an answer; with a Claude model it raises it, because that part was left out before. What you pay for Ask Mushi Mushi does not change. An app can have a spend limit for automatic fixes, and new apps start with one. If a fix's AI call comes back without token counts, that limit can't be checked, so the app's automatic fixes wait for your approval until that call is 30 days old. The message on the bug gives the date.",
+        "default": "applies",
+        "turnOff": "Add your own AI key in Settings, under AI keys: the codebase chat then runs on it, and your provider bills you. Automatic fixes wait for this reason only while the auto-fix spend limit is set; you can remove it in Settings."
+      }
+    },
+    {
+      "id": "2026-12-24-a-paused-tracker-says-paused",
+      "date": "2026-12-24",
+      "title": "A paused tracker says Paused, not broken",
+      "summary": "On the Integrations page, a Linear, Jira, GitHub Issues or PagerDuty connection that somebody paused now shows a pause sign and a Resume button. It no longer counts as a problem, there or in the sidebar, and it stays in the list of connected tools. Red is kept for a connection that needs fixing. Buttons beside a connection's status show an icon for what they do. On a phone, the buttons on the Jira, GitHub Issues and PagerDuty cards say what they do, and the Connect buttons no longer overlap. The Linear card no longer says that the Mushi Mushi MCP server has Linear tools: it has none."
+    },
+    {
+      "id": "2026-12-24-cli-and-mcp-close-like-the-console",
+      "date": "2026-12-24",
+      "title": "A bug you close from the CLI or MCP also closes in Sentry",
+      "summary": "Marking a bug fixed with mushi reports resolve, or reopening one with mushi reports reopen or the MCP tool reopen_report, now does the same as a click in the console. Before, it changed only the status in Mushi Mushi and told the reporter that the bug was fixed or closed. A \"we reopened your report\" message now waits in the Outbox if you review messages first, and is sent only for a bug that was closed. When a bug comes back, its reporter also hears the next \"fixed\", \"closed\" or \"reopened\": before, each was sent only the first time. A \"fixed\" that still waits in the Outbox when the bug is reopened is no longer sent.",
+      "upgrade": {
+        "change": "mushi reports resolve resolves the linked Sentry issue with a comment, and mushi reports reopen opens it again. Resolve also completes the linked Linear issue, unless another bug linked to it is still open. Every status change reaches your plugins and the audit log. Closing a bug marks its Slack card closed and stops a fix still running on it, except the run of the worker that closes it. Reopening a closed bug tells its reporter. The event names an API key as the actor. A script that closes many bugs now does all this for each one.",
+        "default": "applies",
+        "turnOff": "There is no switch for the CLI and MCP alone. Disconnect Sentry or Linear on the Integrations page to stop changes there."
+      }
+    },
+    {
       "id": "2026-12-23-rewards-ask-first",
       "date": "2026-12-23",
       "title": "Rewards record what people do only after a yes",

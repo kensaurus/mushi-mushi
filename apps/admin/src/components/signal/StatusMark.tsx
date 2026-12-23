@@ -9,7 +9,7 @@
  *   running   ● + a breathing ring (blue)        passed    ✓ (green)
  *   failed    ✕ (red)                             waiting   clock (amber)
  *   slow      hourglass (orange)                  idle      hollow ○ (grey)
- *   cancelled ⊘ with a struck label (muted grey)
+ *   cancelled ⊘ with a struck label (muted grey)  paused    two bars (slate): a person's choice, not a fault
  * Under prefers-reduced-motion the ring stops; the glyph stays.
  *
  *   <StatusMark status="running" />                  the mark alone (decorative unless `label`)
@@ -18,7 +18,7 @@
 
 import type { ReactNode } from 'react'
 
-export type RunStatus = 'running' | 'passed' | 'failed' | 'waiting' | 'slow' | 'idle' | 'cancelled'
+export type RunStatus = 'running' | 'passed' | 'failed' | 'waiting' | 'slow' | 'idle' | 'paused' | 'cancelled'
 
 /** Default words for each state (short; pages pass their own label when they have a better one). */
 export const STATUS_WORD: Record<RunStatus, string> = {
@@ -28,6 +28,7 @@ export const STATUS_WORD: Record<RunStatus, string> = {
   waiting: 'Waiting',
   slow: 'Slow',
   idle: 'Idle',
+  paused: 'Paused',
   cancelled: 'Cancelled',
 }
 
@@ -39,6 +40,8 @@ const STATUS_MARK: Record<RunStatus, string> = {
   waiting: 'text-st-waiting',
   slow: 'text-st-slow',
   idle: 'text-st-idle',
+  // The ink, not the pale grey: a sign a person has to find again (6:1, console-tone-contrast.test.ts).
+  paused: 'text-st-idle-ink',
   cancelled: 'text-st-cancelled',
 }
 
@@ -50,6 +53,7 @@ export const STATUS_INK: Record<RunStatus, string> = {
   waiting: 'text-st-waiting-ink',
   slow: 'text-st-slow-ink',
   idle: 'text-st-idle-ink',
+  paused: 'text-st-idle-ink',
   cancelled: 'text-st-cancelled-ink',
 }
 
@@ -61,6 +65,7 @@ export const STATUS_SOFT: Record<RunStatus, string> = {
   waiting: 'bg-st-waiting-soft border-st-waiting/55',
   slow: 'bg-st-slow-soft border-st-slow/55',
   idle: 'bg-st-idle-soft border-st-idle/45',
+  paused: 'bg-st-idle-soft border-st-idle/45',
   cancelled: 'bg-st-cancelled-soft border-st-cancelled/45',
 }
 
@@ -72,6 +77,7 @@ export const STATUS_FILL: Record<RunStatus, string> = {
   waiting: 'bg-st-waiting',
   slow: 'bg-st-slow',
   idle: 'bg-st-idle',
+  paused: 'bg-st-idle',
   cancelled: 'bg-st-cancelled',
 }
 
@@ -83,6 +89,7 @@ export const STATUS_CHAR: Record<RunStatus, string> = {
   waiting: '◷',
   slow: '⧗',
   idle: '○',
+  paused: '‖',
   cancelled: '⊘',
 }
 
@@ -106,6 +113,8 @@ function Glyph({ status }: { status: RunStatus }): ReactNode {
       return <path d="M3 1.5h6M3 10.5h6M3.6 1.8c0 2.6 4.8 2.6 4.8 4.2S3.6 7.6 3.6 10.2M8.4 1.8c0 2.6-4.8 2.6-4.8 4.2s4.8 1.6 4.8 4.2" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
     case 'idle':
       return <circle cx="6" cy="6" r="4.2" fill="none" stroke="currentColor" strokeWidth="1.6" />
+    case 'paused':
+      return <path d="M4 2.6v6.8M8 2.6v6.8" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
     case 'cancelled':
       return (
         <>

@@ -971,13 +971,6 @@ export function integrationsNavBadge(
   // Nothing connected is not a problem: every integration is optional
   // (standalone-first). Setup and its GitHub step say what is worth adding,
   // so a new account does not open on a warning count here.
-  if (stats.routingPaused > 0) {
-    return attentionBadge(
-      stats.routingPaused,
-      'warn',
-      `${stats.routingPaused} routing integration${stats.routingPaused === 1 ? '' : 's'} paused`,
-    )
-  }
   if (stats.platformConnected > 0) {
     return inventoryBadge(
       stats.platformConnected,

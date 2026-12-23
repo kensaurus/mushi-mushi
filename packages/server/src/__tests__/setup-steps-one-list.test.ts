@@ -33,7 +33,7 @@ vi.mock('../../supabase/functions/_shared/logger.ts', () => {
   return { log: noop }
 })
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => db }))
-vi.mock('../../supabase/functions/_shared/auth.ts', () => {
+vi.mock('../../supabase/functions/_shared/auth.ts', async () => {
   const pass = async (c: { set: (k: string, v: string) => void }, next: () => Promise<void>) => {
     c.set('userId', USER)
     c.set('authMethod', 'jwt')
@@ -42,6 +42,7 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => {
     await next()
   }
   return {
+    ...(await vi.importActual<Record<string, unknown>>('../../supabase/functions/_shared/auth.ts')),
     jwtAuth: pass,
     apiKeyAuth: pass,
     adminOrApiKey: () => pass,

@@ -124,7 +124,7 @@ mushi nudge --phase ga --max 2 --cooldown 24 --dwell 5 --welcome 10
 ```bash
 mushi reports list [--status new] [--severity critical]
 mushi reports show <id>
-mushi reports triage <id> --status acknowledged --severity high
+mushi reports triage <id> --status triaged --severity high
 mushi reports resolve <id>
 mushi reports reopen <id>
 mushi reports dismiss <id>
@@ -136,6 +136,23 @@ mushi lessons list
 mushi lessons show <id>
 mushi sync-lessons              # pull approved rules → .mushi/lessons.json (fenced as data)
 ```
+
+A status you change here does the same as one changed in the console:
+
+- `resolve` marks the bug fixed. Its linked Sentry issue is resolved with a
+  comment, and its linked Linear issue is completed unless another bug linked to
+  it is still open.
+- `dismiss` leaves the Sentry issue open, because the command gives no reason. To
+  archive it, dismiss the bug in the console as "won't fix" or "works as
+  intended". When it was the last open bug of a Linear issue and another one was
+  fixed, the Linear issue is completed.
+- `reopen` opens the Sentry issue again, if the bug was closed.
+
+The person who reported the bug is told, or the message waits in your Outbox if
+you review messages first. `resolve` and `dismiss` mark the bug's Slack card as
+closed and stop a fix that is still running on the bug. The command does not
+close a pull request that is already open. If **Decide for me** is on for the app,
+it closes an open fix pull request of a closed bug on its next check.
 
 ### Sentry issues already open
 

@@ -41,6 +41,8 @@ const type = (label: string, value: string) => act(() => {
 })
 const sent = () => mocks.apiFetch.mock.calls.map(([url, init]) => [url, JSON.parse(init.body)])
 
+const CHECK = { id: 'c', kind: 'linear', status: 'ok' as const, latency_ms: 20, message: null, source: 'cron', checked_at: new Date().toISOString() }
+
 it('says what works, and what is missing', () => {
   render({ teamId: 'team-uuid', hearsFromLinear: true })
   expect(host.textContent).toContain('✓ Opens an issue for a new critical or high report')
@@ -74,11 +76,22 @@ it('a team that arrives after the first render is shown, not cleared by a save',
 
 it('paused: it says that nothing is sent, and a person can resume it', () => {
   const onResume = vi.fn()
-  render({ teamId: 'team-1', paused: true, onResume })
-  expect(host.textContent).toContain('Paused: nothing is sent to Linear.')
+  render({ teamId: 'team-1', paused: true, onResume, sparkline: [CHECK], latestProbe: CHECK })
+  expect(host.querySelector('[data-testid="status-pill"]')?.getAttribute('data-status')).toBe('paused')
+  // One state, one sign: no bar of old checks, and Resume is the way on, not Reconnect.
+  expect(host.querySelector('[aria-label="Recent health history"]')).toBeNull()
+  expect(host.textContent).not.toContain('Reconnect')
+  expect(host.textContent).toContain('Nothing is sent to Linear.')
   expect(host.textContent).not.toContain('✓ Opens an issue')
   act(() => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Resume')!.click())
   expect(onResume).toHaveBeenCalledOnce()
   render({ teamId: 'team-1', paused: true, onResume, canManage: false })
   expect(host.textContent).not.toContain('Resume')
+})
+
+it('running: shows its recent checks and Reconnect, and claims no MCP tools', () => {
+  render({ teamId: 'team-1', sparkline: [CHECK], latestProbe: CHECK })
+  expect(host.querySelector('[aria-label="Recent health history"]')).not.toBeNull()
+  expect(host.textContent).toContain('Reconnect')
+  expect(host.textContent).not.toContain('MCP')
 })

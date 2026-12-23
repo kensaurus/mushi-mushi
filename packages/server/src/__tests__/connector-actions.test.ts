@@ -52,7 +52,7 @@ class FakeApp {
       const params = Object.fromEntries(r.keys.map((k, i) => [k, m[i + 1]]))
       const vars: Record<string, unknown> = { userId: 'owner', authMethod: 'jwt', ...opts.vars }
       const c = {
-        req: { json: async () => opts.body, param: (k: string) => params[k], query: () => undefined, header: () => undefined },
+        req: { raw: new Request('https://api.test', { method: 'POST' }), json: async () => opts.body, param: (k: string) => params[k], query: () => undefined, header: () => undefined },
         get: (k: string) => vars[k], set: (k: string, v: unknown) => { vars[k] = v }, header: () => {},
         json: (body: unknown, status = 200) => ({ body, status }),
       }

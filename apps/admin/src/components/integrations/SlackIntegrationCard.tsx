@@ -289,11 +289,11 @@ export function SlackIntegrationCard({
   })
   const connectionAction =
     installUnavailable && !slackConfigured
-      ? { label: 'Use a webhook URL', onClick: () => setWebhookOpen(true) }
+      ? { label: 'Use a webhook URL', kind: 'open' as const, glyph: 'down' as const, onClick: () => setWebhookOpen(true) }
       : connection.state === 'not_connected' || (connection.state === 'attention' && channelId && !canPost)
-      ? { label: 'Add to Slack', onClick: () => void handleAddToSlack() }
+      ? { label: 'Add to Slack', kind: 'send' as const, glyph: 'link' as const, external: true, onClick: () => void handleAddToSlack() }
       : connection.state === 'checking' || (connection.state === 'attention' && canPost)
-        ? { label: 'Send test', onClick: () => void handleTest() }
+        ? { label: 'Send test', kind: 'send' as const, onClick: () => void handleTest() }
         : undefined
 
   return (

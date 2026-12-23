@@ -33,6 +33,14 @@ export const CLOSED_REASONS: ReadonlySet<string> = new Set([
   'accepted_risk',
 ])
 
+/** Reasons that move or shelve a report, or say it is no real report: none says anything about its bug. */
+const NOT_ABOUT_THE_BUG: ReadonlySet<string> = new Set(['duplicate', 'deferred_over_cap', 'expired_no_progress', 'moved_to_other_app', 'spam', 'sample_data'])
+
+/** An issue shared with other reports is completed by a dismissal only when somebody decided about the bug itself. */
+export function dismissalDecidesBug(closedReason: string | null | undefined): boolean {
+  return !NOT_ABOUT_THE_BUG.has(closedReason ?? '')
+}
+
 /**
  * Reports whose risk a person may accept: dependency advisories (vuln-watch), the host CI's
  * dependency scan and the Security check's findings. An advisory with no patched version has

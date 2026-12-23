@@ -100,6 +100,11 @@ describe('integrationsNavBadge', () => {
     })
     expect(badge).toBeNull()
   })
+
+  it('a tracker somebody paused is a choice, not a warning', () => {
+    const badge = integrationsNavBadge({ platformDown: 0, platformConnected: 2, platformTotal: 3, routingPaused: 1, platformAttention: 0 })
+    expect(badge?.mode).toBe('inventory')
+  })
 })
 
 describe('qaCoverageNavBadge', () => {

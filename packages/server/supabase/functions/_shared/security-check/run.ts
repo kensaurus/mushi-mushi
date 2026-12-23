@@ -597,6 +597,16 @@ async function markStillFound(db: Db, prev: ExistingRow, f: SecFinding, runId: s
   return merged ? 'merged_still_open' : 'open'
 }
 
+/** Somebody accepted the finding: a decision about it, so its shared Linear issue may be complete (resolveExternalIssue). Never undoes the close. */
+async function completeLinearIssue(db: Db, reportId: string, projectId: string): Promise<void> {
+  try {
+    const { resolveExternalIssue } = await import('../integrations.ts')
+    await resolveExternalIssue(reportId, projectId, db, { dismissed: true })
+  } catch (err) {
+    slog.warn('the Linear issue of an accepted finding was not completed', { reportId, err: String(err) })
+  }
+}
+
 /** What a run knows when it closes reports whose finding is gone. */
 interface GoneCtx {
   readOk: Record<SecCheckId, boolean>
@@ -1051,12 +1061,13 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
       // A rule turned off is not an acceptance of this finding: its report stays as it is.
       // Never while a fix is running: that report closes when the fix ends, on a later scan.
       if (prev && overrides.rules?.[f.ruleId]?.enabled !== false && (SEC_OPEN_STATUSES as readonly string[]).includes(prev.status) && !FIX_RUNNING.includes(prev.status)) {
-        await db.from('reports').update({
+        const { data: closed } = await db.from('reports').update({
           status: 'dismissed',
           closed_reason: 'working_as_intended',
           updated_at: nowIso,
           custom_metadata: { ...(prev.custom_metadata ?? {}), security_check: { ...keptChoices(prev.custom_metadata), accepted: { reason: f.accepted.reason, at: f.accepted.at ?? null, runId } } },
-        }).eq('id', prev.id).eq('status', prev.status)
+        }).eq('id', prev.id).eq('status', prev.status).select('id')
+        if (closed && (closed as unknown[]).length) await completeLinearIssue(db, prev.id, projectId)
       }
       summaryFindings.push({ ...base, reportId: prev?.id ?? null, state: 'accepted' })
       continue

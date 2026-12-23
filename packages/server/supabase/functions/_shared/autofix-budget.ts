@@ -1,3 +1,4 @@
+import { USAGE_UNKNOWN } from './llm-cost.ts'
 import { askRetriesToday } from './person-changes-db.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 
@@ -75,6 +76,29 @@ export class AutofixBudgetUnavailableError extends Error {
 /** PostgREST codes for a table that does not exist yet (before its migration). */
 const FOLLOWUP_TABLE_MISSING = new Set(['42P01', 'PGRST205'])
 
+/** How long a fix-worker call counts against the spend cap. */
+const SPEND_WINDOW_MS = 30 * 86_400_000
+
+/**
+ * Why an automatic fix waits while the spend cap cannot be checked. A missing
+ * price can be added. Missing token counts cannot: those calls hold the cap up
+ * until they leave the 30 days, so the text gives that date instead. Pure.
+ */
+export function uncheckableCapReason(unpricedCalls: number, uncountedAt: string[]): string {
+  const calls = (n: number) => `${n} fix-worker call${n === 1 ? '' : 's'}`
+  const unpriced = unpricedCalls - uncountedAt.length
+  const noPrice = `${calls(unpriced)} in 30 days ${unpriced === 1 ? 'has' : 'have'} no price yet`
+  if (uncountedAt.length === 0) {
+    return `The auto-fix spend cap cannot be checked: ${noPrice}. Approve in console, or add the price on AI spend.`
+  }
+  const last = Math.max(...uncountedAt.map((at) => Date.parse(at)))
+  const until = new Date(last + SPEND_WINDOW_MS).toISOString().slice(0, 10)
+  const noCounts = `${calls(uncountedAt.length)} came back without token counts, so the cost is unknown`
+  return `The auto-fix spend cap cannot be checked: ${noCounts}. ` +
+    `This lasts until ${until} (UTC)${unpriced > 0 ? `, and ${noPrice}` : ''}. ` +
+    'Approve the fixes one by one, or remove the auto-fix spend limit in Settings.'
+}
+
 export async function checkAutofixBudget(
   db: SupabaseClient,
   projectId: string,
@@ -94,14 +118,14 @@ export async function checkAutofixBudget(
   const maxDaily = settings.autofix_max_dispatches_per_day
   const approvalThreshold = settings.autofix_approval_cost_threshold_usd
 
-  const since = new Date(Date.now() - 30 * 86_400_000).toISOString()
+  const since = new Date(Date.now() - SPEND_WINDOW_MS).toISOString()
   const dayStart = new Date()
   dayStart.setUTCHours(0, 0, 0, 0)
 
   const [spendRes, countRes, followupRes] = await Promise.all([
     db
       .from('llm_invocations')
-      .select('cost_usd')
+      .select('cost_usd, unpriced_reason, created_at')
       .eq('project_id', projectId)
       .gte('created_at', since)
       .eq('function_name', 'fix-worker'),
@@ -140,10 +164,15 @@ export async function checkAutofixBudget(
   // dollars and is counted in unpricedCalls30d instead of reading as $0.
   let spendUsd30d = 0
   let unpricedCalls30d = 0
-  for (const r of (spendRes.data ?? []) as Array<{ cost_usd: unknown }>) {
+  const uncountedAt: string[] = []
+  for (const r of (spendRes.data ?? []) as Array<{ cost_usd: unknown; unpriced_reason?: string | null; created_at: string }>) {
     const n = r.cost_usd == null ? Number.NaN : Number(r.cost_usd)
-    if (Number.isFinite(n)) spendUsd30d += n
-    else unpricedCalls30d += 1
+    if (Number.isFinite(n)) {
+      spendUsd30d += n
+      continue
+    }
+    unpricedCalls30d += 1
+    if (r.unpriced_reason === USAGE_UNKNOWN) uncountedAt.push(r.created_at)
   }
   // Prior AUTOMATIC dispatches today (UTC). Skipped ones never ran, a
   // person's manual dispatches are not what the cap bounds, and the dispatch
@@ -177,14 +206,14 @@ export async function checkAutofixBudget(
     est >= approvalThreshold &&
     (sev === 'high' || sev === 'critical')
   // The spend cap cannot be checked while fix-worker calls are unpriced (no
-  // catalog price): an automatic dispatch then waits for a person instead of
+  // catalog price, or no token counts): an automatic dispatch then waits for a person instead of
   // reading the unpriced spend as $0.
   const unpricedUnderCap = opts.trigger === 'automatic' && maxSpend != null && unpricedCalls30d > 0
   const requiresApproval = overThreshold || unpricedUnderCap
   const approvalReason = overThreshold
     ? 'Estimated dispatch cost exceeds approval threshold — approve in console before PR creation.'
     : unpricedUnderCap
-      ? `The auto-fix spend cap cannot be checked: ${unpricedCalls30d} fix-worker call${unpricedCalls30d === 1 ? '' : 's'} in 30 days ${unpricedCalls30d === 1 ? 'has' : 'have'} no price yet. Approve in console, or add the price on AI spend.`
+      ? uncheckableCapReason(unpricedCalls30d, uncountedAt)
       : undefined
 
   // A human asked for this fix: the spend and daily caps bound only the

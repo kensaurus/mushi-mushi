@@ -20,6 +20,7 @@
 
 import { withPlainWriting } from '../_shared/plain-writing.ts'
 import { reportsForModel } from '../_shared/report-for-model.ts'
+import { lessonContext } from './prompt.ts'
 import { guardProse } from '../_shared/prose-guard.ts'
 import { createAnthropic } from 'npm:@ai-sdk/anthropic@1'
 import { openAiProvider } from '../_shared/openai-compat.ts'
@@ -72,15 +73,10 @@ Deno.serve(
       .in('id', sampleIds.slice(0, 5))
       .is('restricted_at', null)
 
-    const reportContext = reportsForModel(sampleReports)
-      .map((r) => `- [${r.severity}/${r.category}] ${r.title}: ${(r.description ?? '').slice(0, 300)}`)
-      .join('\n')
-
-    const baseContext = `Cluster name: ${lesson.mistake_clusters?.name ?? lesson.id}
-Cluster summary: ${lesson.mistake_clusters?.summary ?? 'No summary available'}
-Severity: ${lesson.severity}
-Sample reports:
-${reportContext || '(none available)'}`
+    const baseContext = lessonContext(
+      { name: lesson.mistake_clusters?.name ?? lesson.id, summary: lesson.mistake_clusters?.summary, severity: lesson.severity },
+      reportsForModel(sampleReports),
+    )
 
     const updates: Record<string, string> = {}
     // Per-model totals for the response; the spend itself is one

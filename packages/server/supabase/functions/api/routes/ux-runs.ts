@@ -18,6 +18,7 @@
 import type { Context, Hono } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
 import { boundedArray, boundedRecord } from '../../_shared/bounded-array.ts'
+import { limitBody } from '../../_shared/body-limit.ts'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
@@ -166,7 +167,7 @@ const Snapshot = z.object({
 
 export function registerUxRunsRoutes(app: Hono<{ Variables: Variables }>): void {
   // ── PUT snapshot (CLI) ────────────────────────────────────────────────────
-  app.put('/v1/admin/projects/:pid/ux-runs/:runId', adminOrApiKey({ scope: 'mcp:write' }), async (c) => {
+  app.put('/v1/admin/projects/:pid/ux-runs/:runId', adminOrApiKey({ scope: 'mcp:write' }), limitBody('ci'), async (c) => {
     const userId = c.get('userId') as string
     const projectId = c.req.param('pid')!
     const localRunId = c.req.param('runId')!

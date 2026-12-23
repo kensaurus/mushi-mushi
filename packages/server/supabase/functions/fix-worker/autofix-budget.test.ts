@@ -10,6 +10,7 @@ import {
   isSiblingDispatch,
   validateSpendLimit,
 } from '../_shared/autofix-budget.ts'
+import { USAGE_UNKNOWN } from '../_shared/llm-cost.ts'
 import { siblingDispatchRow } from '../_shared/sibling-dispatch.ts'
 
 type Row = Record<string, unknown>
@@ -243,6 +244,33 @@ Deno.test('the fix reserve stays at its floor until 20 priced attempts, then is 
   assertEquals(fixReserveFromRows(split).samples, 20)
   // r0 is now $0.51, the top of 20; the 19th of 20 (p95) is $0.20.
   assertEquals(fixReserveFromRows(split).usd, 0.2)
+})
+
+Deno.test('the wait names what is missing: a price can be added, token counts only leave after 30 days', async () => {
+  const at = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString()
+  const until = (days: number) => new Date(Date.now() + (30 - days) * 86_400_000).toISOString().slice(0, 10)
+  const noPrice = { ...spend(0), cost_usd: null, unpriced_reason: 'no price for this model' }
+  const noCounts = (days: number) => ({ ...spend(0), cost_usd: null, unpriced_reason: USAGE_UNKNOWN, created_at: at(days) })
+  const reason = async (rows: Row[]) =>
+    (await checkAutofixBudget(fakeDb({ llm_invocations: rows }), P, CAPS, { trigger: 'automatic' })).approvalReason
+
+  assertEquals(
+    await reason([noPrice]),
+    'The auto-fix spend cap cannot be checked: 1 fix-worker call in 30 days has no price yet. Approve in console, or add the price on AI spend.',
+  )
+  // The newest call decides the date, in whatever order the rows come.
+  assertEquals(
+    await reason([noCounts(4), noCounts(20)]),
+    'The auto-fix spend cap cannot be checked: 2 fix-worker calls came back without token counts, so the cost is unknown. ' +
+      `This lasts until ${until(4)} (UTC). Approve the fixes one by one, or remove the auto-fix spend limit in Settings.`,
+  )
+  assertEquals(
+    await reason([noPrice, noCounts(4)]),
+    'The auto-fix spend cap cannot be checked: 1 fix-worker call came back without token counts, so the cost is unknown. ' +
+      `This lasts until ${until(4)} (UTC), and 1 fix-worker call in 30 days has no price yet. ` +
+      'Approve the fixes one by one, or remove the auto-fix spend limit in Settings.',
+  )
+  assertEquals(await reason([noCounts(31)]), undefined)
 })
 
 Deno.test('an automatic dispatch under a spend cap waits for a person while fix-worker spend is unpriced', async () => {

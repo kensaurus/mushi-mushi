@@ -384,11 +384,16 @@ export async function ingestVoice(db: SupabaseClient, input: VoiceIngestInput): 
   const trace = createTrace('voice.intake', { projectId, source })
 
   // 1. Project gate — voice is personal data, off by default.
-  const { data: settingsRow } = await db
+  const { data: settingsRow, error: settingsErr } = await db
     .from('project_settings')
     .select('voice_intake_enabled, voice_audio_retention_days, voice_languages')
     .eq('project_id', projectId)
     .maybeSingle()
+  if (settingsErr) {
+    log.error('voice settings could not be read', { projectId, source, error: settingsErr.message })
+    void trace.end()
+    return failed('', VOICE_FAILURE.internal, 'The voice settings of this project could not be read, so nothing was saved. Send it again in a minute.')
+  }
   const settings = (settingsRow as VoiceSettings | null) ?? null
   if (!settings?.voice_intake_enabled) {
     void trace.end()

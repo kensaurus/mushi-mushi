@@ -32,6 +32,7 @@ import { RELEASE_NOTES_EFFORT, RELEASE_NOTES_FALLBACK, RELEASE_NOTES_MODEL, THIN
 import { claudeGenerateText } from '../_shared/claude-messages.ts'
 import { recordLlmUsage } from '../_shared/llm-usage.ts'
 import { reportsForModel } from '../_shared/report-for-model.ts'
+import { releaseNotesFallbackPrompt, releaseNotesPrompt, releaseReportLine } from './prompt.ts'
 
 /**
  * The model never sees a reporter's name: each name becomes a token such as
@@ -157,7 +158,7 @@ export async function handleReleaseBuilder(req: Request, deps: ReleaseBuilderDep
       .map((r) => {
         const user = r.end_user_id ? userById.get(r.end_user_id) : null
         const by = user?.display_name ? names.token(user.display_name) : (user ? `User-${user.id.slice(-4)}` : 'anonymous')
-        return `- [${r.severity}] ${r.summary ?? r.description?.slice(0, 80) ?? 'Untitled report'} (reported by ${by})`
+        return releaseReportLine({ severity: r.severity, text: r.summary ?? r.description?.slice(0, 80) ?? 'Untitled report', by })
       })
       .join('\n')
     const drafted = await deps.writeBody({ version, reportSummaries, reports, db, projectId: project_id })
@@ -268,18 +269,7 @@ async function llmReleaseBody(input: {
         apiKey: key.key,
         model: key.model ?? RELEASE_NOTES_MODEL,
         effort: RELEASE_NOTES_EFFORT,
-        prompt: `You are writing a user-facing changelog for software version ${version}.
-
-Fixed reports in this version:
-${reportSummaries || '(no reports in this window)'}
-
-Write a markdown changelog body that:
-1. Starts with a short summary paragraph (2-3 sentences about the overall release theme)
-2. Has a "## Bug fixes" section listing each fixed report in plain language with the reporter credited by name
-   Format each line as: "- Fixed [brief description]. Thanks [name]." Write a REPORTER_<n> name exactly as given.
-3. If there are no reports, write a brief "No changes tracked for this release." note
-
-Keep it warm, human, and specific. Avoid developer jargon. Max 400 words.`,
+        prompt: releaseNotesPrompt(version, reportSummaries),
         // Adaptive thinking counts toward max_tokens; the reply itself stays ~600.
         maxTokens: 600 + THINKING_HEADROOM_TOKENS,
       })),
@@ -290,7 +280,7 @@ Keep it warm, human, and specific. Avoid developer jargon. Max 400 words.`,
         })
         return record(key.model ?? RELEASE_NOTES_FALLBACK, key.source, () => generateText({
           model: openai(key.model ?? RELEASE_NOTES_FALLBACK),
-          prompt: `Write a markdown changelog for version ${version} with these fixed reports:\n${reportSummaries || '(none)'}`,
+          prompt: releaseNotesFallbackPrompt(version, reportSummaries),
           // Reasoning counts toward the limit here too: 39 fixes on gpt-6-luna used all 600 and wrote nothing (2026-12-22).
           maxTokens: 600 + THINKING_HEADROOM_TOKENS,
         }))

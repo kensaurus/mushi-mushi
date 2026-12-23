@@ -172,6 +172,17 @@ describe('ingestVoice', () => {
     expect(db.table('voice_intake_sessions')).toHaveLength(0)
   })
 
+  it('says the settings could not be read when they could not, not that voice is off', async () => {
+    const db = seededDb()
+    db.options.failRead = (table) => (table === 'project_settings' ? 'connection reset' : null)
+    const result = await intake.ingestVoice(asDb(db), { projectId: PROJECT, source: 'api', externalId: 'x1', transcript: 'hello' })
+    expect(result.status).toBe('failed')
+    expect(intake.voiceFailureCode(result.message)).toBe('internal_error')
+    expect(result.message).toContain('could not be read')
+    expect(result.message).not.toContain('turned off')
+    expect(db.table('voice_intake_sessions')).toHaveLength(0)
+  })
+
   it('files a report for a create_report intent and marks the session confirmed', async () => {
     const db = seededDb()
     const result = await intake.ingestVoice(asDb(db), {

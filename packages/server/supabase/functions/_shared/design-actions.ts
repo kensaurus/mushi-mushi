@@ -29,22 +29,14 @@ import type { getServiceClient } from './db.ts'
 import { dispatchFixForReport, type DispatchResult } from './dispatch.ts'
 import { checkAutofixBudget } from './autofix-budget.ts'
 import { log } from './logger.ts'
+import { DESIGN_PHASE_PATH, DESIGN_SCAN_PHASE } from './latest-gate-runs.ts'
 import type { DesignRuleId, DevianceFinding, FindingSeverity } from './design-engine-types.ts'
 import { isTokenDefinitionFile, SCAN_LIMITS, type DesignScanManifest } from './design-scan.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 const alog = log.child('design-actions')
 
-/**
- * The phase of a design_drift run that is the app's design state (a server
- * scan or a default-branch CI push from a trusted key): the shown score, the
- * metric and the auto-fix baseline come only from these. Every reader filters
- * on it in SQL (DESIGN_PHASE_PATH), so refresh errors and PR pushes can never
- * push the latest scan out of a fixed read window.
- */
-export const DESIGN_SCAN_PHASE = 'scan'
-/** PostgREST path of a design_drift run's phase, for `.eq(DESIGN_PHASE_PATH, DESIGN_SCAN_PHASE)`. */
-export const DESIGN_PHASE_PATH = 'summary->>phase'
+export { DESIGN_SCAN_PHASE }
 
 export const DEFAULT_DEVIANCE_THRESHOLD = 40
 /** Marks the one open report the design-drift auto-fix keeps reusing. */

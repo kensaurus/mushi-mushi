@@ -228,6 +228,23 @@ describe('a call with no price', () => {
     expect(g.attrs['langfuse.observation.metadata.totalInputTokens']).toBe('3100');
   });
 
+  it('an answer whose tokens were never counted is unknown on the row and in Langfuse, not free', async () => {
+    await log({ inputTokens: NaN, outputTokens: NaN, cacheReadInputTokens: null, cacheCreationInputTokens: null });
+    expect(rows).toEqual([
+      expect.objectContaining({
+        input_tokens: null,
+        output_tokens: null,
+        cost_usd: null,
+        price_source: null,
+        unpriced_reason: 'usage unknown: the provider sent no token counts',
+      }),
+    ]);
+    const [g] = generations();
+    for (const key of Object.keys(g.attrs))
+      expect(key).not.toMatch(/cost_details|usage_details|gen_ai\.usage|TotalInputTokens|totalInputTokens/);
+    expect(g.attrs['langfuse.observation.metadata.unpricedReason']).toBe(rows[0].unpriced_reason);
+  });
+
   it('a failed call that used nothing has no cost either', async () => {
     await log({
       status: 'error',
@@ -237,6 +254,7 @@ describe('a call with no price', () => {
       cacheReadInputTokens: null,
       cacheCreationInputTokens: null,
     });
+    expect(rows[0]).toMatchObject({ cost_usd: 0, price_source: 'no_usage' });
     const [g] = generations();
     expect(g.attrs).not.toHaveProperty('langfuse.observation.cost_details');
     expect(g.attrs['langfuse.observation.level']).toBe('ERROR');

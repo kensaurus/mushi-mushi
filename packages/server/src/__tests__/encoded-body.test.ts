@@ -149,12 +149,13 @@ describe('a body that cannot be read', () => {
 describe('the size', () => {
   const json = (bytes: number) => JSON.stringify({ t: 'a'.repeat(bytes - 8) })
 
-  it('is the route\'s own limit, counted on the plain body, and reading stops there', async () => {
+  it('is the route\'s own limit, counted on the plain body, and the rest is read away', async () => {
     expect((await at('/limited', wrap(json(BODY_LIMITS.sdk)))).status).toBe(200)
     const sent = { bytes: 0 }
-    const res = await at('/limited', pieces(wrap(json(BODY_LIMITS.sdk * 20)), 65_520, sent))
+    const long = wrap(json(BODY_LIMITS.sdk * 20))
+    const res = await at('/limited', pieces(long, 65_520, sent))
     expect(await error(res)).toEqual({ status: 413, ...bodyTooLargeError('sdk') })
-    expect(sent.bytes).toBeLessThan((BODY_LIMITS.sdk * 4) / 3 + 3 * 65_520)
+    expect(sent.bytes).toBe(long.length)
     expect(await error(await at('/limited', wrap(json(BODY_LIMITS.sdk + 1))))).toMatchObject({ status: 413 })
   })
 

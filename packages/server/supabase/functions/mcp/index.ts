@@ -110,6 +110,7 @@
  */
 
 import { bodyTooLargeError, withinBodyLimit } from '../_shared/body-limit.ts'
+import { answerAfterBody } from '../_shared/read-body-capped.ts'
 import { PUBLIC_CORS_HEADERS } from '../_shared/cors.ts'
 import { withSentry, Sentry } from '../_shared/sentry.ts'
 import { propagateRequestId } from '../_shared/internal-headers.ts'
@@ -3896,5 +3897,5 @@ function continueSentryTrace<T>(
 }
 
 if (typeof Deno !== 'undefined') {
-  Deno.serve(withSentry('mcp', handler))
+  Deno.serve(answerAfterBody(withSentry('mcp', handler)))
 }

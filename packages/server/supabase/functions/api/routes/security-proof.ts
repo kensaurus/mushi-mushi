@@ -20,6 +20,7 @@ import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
 import type { Variables } from '../types.ts'
 import { adminOrApiKey, apiKeyAuth, jwtAuth, requireApiKeyScope } from '../../_shared/auth.ts'
+import { readBodyCapped } from '../../_shared/read-body-capped.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
 import { logAudit } from '../../_shared/audit.ts'
@@ -123,8 +124,8 @@ async function postResult(c: Context, deps: SecurityRouteDeps): Promise<Response
   if (!projectId) return jsonError(c, 'PROJECT_KEY_REQUIRED', 'Use a key bound to one project (Projects → API keys); an account key cannot post scan results.', 403)
   const declared = Number(c.req.header('content-length') ?? '0')
   if (declared > MAX_RESULT_BYTES) return jsonError(c, 'PAYLOAD_TOO_LARGE', `A scan result may be at most ${MAX_RESULT_BYTES / 1024 / 1024} MB.`, 413)
-  const text = await c.req.text().catch(() => '')
-  if (text.length > MAX_RESULT_BYTES) return jsonError(c, 'PAYLOAD_TOO_LARGE', `A scan result may be at most ${MAX_RESULT_BYTES / 1024 / 1024} MB.`, 413)
+  const text = await readBodyCapped(c.req.raw, MAX_RESULT_BYTES)
+  if (text === null) return jsonError(c, 'PAYLOAD_TOO_LARGE', `A scan result may be at most ${MAX_RESULT_BYTES / 1024 / 1024} MB.`, 413)
   let raw: unknown
   try {
     raw = JSON.parse(text)
