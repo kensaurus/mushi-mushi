@@ -50,10 +50,18 @@ select public.safety_set_widget_switch(null, '<operator user id>', true, null, '
    ```bash
    gh variable set EDGE_DEPLOY_HOLD --body true -R kensaurus/mushi-mushi
    ```
-3. Deploy every function from that commit:
+3. Deploy `api` alone from that commit, wait until the run is green, then
+   deploy every function:
    ```bash
+   gh workflow run deploy-edge-functions.yml -R kensaurus/mushi-mushi --ref master -f ref=<good sha> -f function_name=api
    gh workflow run deploy-edge-functions.yml -R kensaurus/mushi-mushi --ref master -f ref=<good sha>
    ```
+   Why `api` first: it forwards some routes to `api-ext`, `api-loop`,
+   `api-more` and `api-repo`, and a full deploy puts it up last. That is right
+   for a release. In a rollback over a release that moved routes out of `api`,
+   the older `api-repo` does not have them yet while the newer `api` still
+   sends them there, so they answer 404 until `api` is deployed (73 seconds in
+   the full deploy of 2026-12-23). The older `api` serves them itself.
 4. Check: the run is green (its `/health` smoke fails the job on a non-200),
    and `/health` reports the good commit:
    ```bash
