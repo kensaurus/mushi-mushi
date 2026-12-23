@@ -159,7 +159,7 @@ The OFAC list must be reviewed quarterly. Document the review date in `docs/runb
 - 20 global submissions per tester
 - 5 submissions per tester per app
 
-Submissions over the cap are marked `status='spam'` which withholds auto-awarding. A reviewer can override to `accepted` via the admin console's anti-gaming page.
+Submissions over the cap stay `status='pending'` with 0 points, like any other until it is graded. The reviewer's Accept on the report awards the bounty.
 
 ### Reputation scoring
 `recompute-tester-reputation` runs daily (02:00 UTC) and computes:
@@ -167,7 +167,7 @@ Submissions over the cap are marked `status='spam'` which withholds auto-awardin
 - `signalPct` — accepted / total non-spam submissions
 - `impactPct` — high-impact events / total events
 
-The score gates app joins (`published_app_targeting.reputation_min`) and applies a multiplier to point awards for high-reputation testers.
+The score gates app joins (`published_app_targeting.reputation_min`). It does not change point awards.
 
 ### Anti-gaming events
 Every velocity cap hit is written to `anti_gaming_events` with `kind='tester_velocity_global'` or `'tester_velocity_per_app'`. The admin console's anti-gaming page surfaces these for manual review.

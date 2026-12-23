@@ -68,9 +68,7 @@ On the report detail page, a tester-submission card appears. Grade the report:
 | **Duplicate** | No points | +2 (of the pre-existing resolution) |
 | **Spam** | No points | −10 |
 
-Reputation scores gate join-access on future apps with a minimum threshold you
-configure. Testers with −50 or below are flagged for manual review before any
-further payouts.
+An app can set a minimum reputation score. A tester below it cannot join that app.
 
 ### Testers redeem
 
@@ -124,15 +122,16 @@ cash-equivalent or as the primary pitch.
 
 ## Anti-gaming and reputation
 
-Bounties reuse the existing anti-gaming engine (`reporter_devices`, `anti_gaming_events`,
-`private.detect_reward_anomalies()`). Additional tester-specific layers:
+Bounties reuse the existing anti-gaming tables (`reporter_devices`,
+`anti_gaming_events`). Additional tester-specific layers:
 
 - **Velocity caps**: maximum 20 submissions per tester per 24h across all apps,
   maximum 5 submissions per tester per app per 24h. Excess is queued pending
   reviewer approval before points credit fires.
-- **Reputation scores** follow the HackerOne formula (+7 accepted / −10 spam
-  / +50 for a bounty ≥ μ+1σ). Score is recomputed daily by the
-  `recompute-tester-reputation` cron and gated against `published_app_targeting.reputation_min`.
+- **Reputation scores** add up the grades: +7 accepted, +2 duplicate, 0
+  informative, −10 spam. The `recompute-tester-reputation` cron recomputes the
+  score daily. An app checks it against `published_app_targeting.reputation_min`
+  when a tester joins. The score does not change how many points a report earns.
 - **KYC gate at $400 YTD**: before a tester's gift-card redemptions cross $400
   in a calendar year, they must file a W-9 or W-8BEN. Until cleared, gift-card
   redemptions are queued; closed-loop Pro redemptions are always available.

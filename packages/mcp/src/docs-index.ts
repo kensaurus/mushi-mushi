@@ -1110,7 +1110,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/concepts/rewards",
     markdown: "concepts/rewards.md",
     keywords: ["concepts", "rewards", "contributor", "identity"],
-    headings: ["Design principles", "Data model", "Server-side award flow", "SDK-side flow", "Identity verification (P2 — monetary awards)", "Tier multipliers", "Anti-gaming integration", "Webhooks reference"],
+    headings: ["Design principles", "Data model", "Server-side award flow", "SDK-side flow", "Identity verification", "Reputation and points", "Checks on rewards", "Webhooks reference"],
     excerpt: "How the Mushi Mushi rewards program works. Reporters earn points for reports and triage, climb project-defined tiers, and get perks from your app via webhooks.",
   },
   {

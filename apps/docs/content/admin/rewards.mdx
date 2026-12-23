@@ -42,18 +42,17 @@ sequenceDiagram
   App->>SDK: mushi.submitActivity([{ action: 'page_view' }])
   SDK->>API: batch flush (≤100 events)
   API->>DB: resolve / upsert end_users row
+  API->>API: points per rule (or built-in default), caps applied
   API->>DB: insert end_user_activity rows
-  API->>DB: points per rule (or built-in default), caps applied
   DB->>DB: trigger: apply_activity_points keeps end_user_points totals
   Admin->>DB: GET /v1/admin/rewards/overview
   Admin-->>Admin: live dashboard refreshes
 ```
 
-The `identify()` call is the gate. Until a user ID is known, activity events
-are buffered and tagged with the anonymous `reporter_token_hash`. As soon as
-`identify()` fires (typically on auth state change), the SDK flushes the buffer
-with the resolved user traits attached, and the server upserts an `end_users`
-record that links all future activity and reports to that identity.
+The `identify()` call is the gate. Until a user ID is known, the web SDK records
+no rewards activity. Once `identify()` fires (typically on auth state change) and
+the person has opted in, the SDK sends batches with their traits, and the server
+upserts an `end_users` record that links their activity and reports from then on.
 
 ---
 
@@ -95,10 +94,10 @@ table has these columns; edit them in place and click **Save rules**.
 | Column | Description |
 |--------|-------------|
 | **Action** | The `action` string the SDK sends (e.g. `report_submit`) |
-| **Base pts** | Points awarded per occurrence. Negative values deduct points. |
+| **Base pts** | Points awarded per occurrence. An activity award never goes below 0. |
 | **Daily cap** | Cap per user per day. Empty = unlimited. |
 | **Lifetime cap** | Lifetime cap per user. Empty = unlimited. |
-| **Enabled** | Toggle without deleting. Disabled rules skip evaluation silently. |
+| **Enabled** | Toggle without deleting. When a rule is off, the built-in default below applies, if there is one. |
 
 Each rule also carries `multiplier_eligible` and `requires_jwt_verification` flags,
 set through the API (`PUT /v1/admin/rewards/rules`), not in the table.
@@ -108,7 +107,8 @@ table, for example `report.submitted` 10, `report.triaged` 50, `report_submit` 1
 `report_confirmed` 50, `report_fixed` 25, `comment_posted` 8 and `report_dismissed` -5.
 An action with neither a rule nor a fallback earns nothing.
 
-The server computes each award (rule, caps, tier multiplier), then a PostgreSQL trigger
+The server computes each award (rule, caps, and the reporter's reputation score when the rule
+is `multiplier_eligible`), then a PostgreSQL trigger
 (`private.apply_activity_points`) keeps the `end_user_points` totals in step.
 
 ### Custom rules
@@ -173,8 +173,8 @@ Export and erasure are SDK routes the end user calls (see [GDPR & consent](#gdpr
 not console buttons.
 
 <Callout type="warning">
-  The Contributors tab shows email addresses and display names collected via
-  `identify()` traits. Make sure your privacy policy discloses that you collect
+  The Contributors tab shows the display names and user IDs collected via
+  `identify()`. Make sure your privacy policy discloses that you collect
   this data through the Mushi Mushi SDK before enabling rewards. See the
   [Privacy & GDPR](#gdpr--consent) section below.
 </Callout>
@@ -246,16 +246,16 @@ SDK's rewards config.
 
 ### Webhooks
 
-Webhook payloads are sent for these events. Every payload carries `event`,
+Webhook payloads are sent for these two events. Every payload carries `event`,
 `end_user_id` and `occurred_at`:
 
 | Event |
 |-------|
-| `reward.points_awarded` |
 | `reward.tier_changed` |
 | `reward.quest_completed` |
-| `reward.payout_requested` |
-| `reward.payout_paid` |
+
+`reward.points_awarded`, `reward.payout_requested` and `reward.payout_paid` are reserved
+names you can subscribe to, but nothing sends them yet.
 
 Add endpoints under **Host webhooks** (an HTTPS URL and an optional signing secret of at
 least 16 characters; leave it empty and Mushi Mushi creates one and shows it once), and
@@ -301,8 +301,8 @@ The rewards pipeline stores:
 
 | Table | Data |
 |-------|------|
-| `end_users` | `external_user_id`, optional `email` + `display_name`, `last_seen_at` |
-| `end_user_activity` | `action`, `points_awarded`, `occurred_at`, metadata |
+| `end_users` | `external_user_id`, optional `email_hash` (SHA-256) + `display_name`, `last_seen_at` |
+| `end_user_activity` | `action`, `points_awarded`, `created_at`, metadata |
 | `end_user_points` | `total_points`, `points_30d`, `points_lifetime` |
 
 **User rights** are handled by SDK endpoints:
