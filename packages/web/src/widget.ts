@@ -1761,10 +1761,10 @@ export class MushiWidget {
     el.lang = this.lang;
     this.applyInsetVars(el);
     const t = this.triggerEl;
-    if (!t?.isConnected || t.classList.contains('edge-tab')) return;
+    if (!t?.isConnected) return;
     const r = t.getBoundingClientRect();
     const H = window.innerHeight;
-    // Dragged to the other half of the screen: its corner is free.
+    // In the other half of the screen (dragged there): the corner is free.
     if (!r.height || (r.top + r.height / 2 < H / 2) !== top) return;
     el.style.setProperty(`--mushi-${top ? 'top' : 'bottom'}`, `${Math.round(top ? r.bottom : H - r.top) + 8}px`);
   }

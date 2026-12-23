@@ -259,10 +259,10 @@ describe('the place', () => {
     expect((await asked()).style.visibility).toBe('');
   });
 
-  it("takes the launcher's corner, offsets and language, past the launcher", () => {
+  it.each(['auto', 'edge-tab'] as const)("takes the launcher's corner, offsets and language, past the launcher: %s", (trigger) => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => new DOMRect(300, 640, 52, 52));
     const widget = new MushiWidget(
-      { position: 'bottom-left', locale: 'ja', inset: { left: 40 } },
+      { trigger, position: 'bottom-left', locale: 'ja', inset: { left: 40 } },
       { onSubmit: vi.fn(), onOpen: vi.fn(), onClose: vi.fn(), onScreenshotRequest: vi.fn(), onElementSelectorRequest: vi.fn() } as never,
     );
     const el = document.createElement('div');
