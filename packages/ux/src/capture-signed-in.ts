@@ -157,8 +157,9 @@ const OPEN_AHEAD_CONTENT_MS = 3000
  * The named pages. A compared capture (`loads: 2`) opens each page once first, in a browser of its own so
  * the pictures start from the same storage as before, then takes all pages, then all pages again: two loads
  * of one page are then minutes apart, and a run that ends early has every page once before any page twice.
+ * @internal Exported for tests.
  */
-async function capturePages(req: CaptureRequest, out: string, session: BrowserSession, identity: { email: string; password: string } | null, progress: (m: string) => void, result: CaptureRunResult): Promise<void> {
+export async function capturePages(req: CaptureRequest, out: string, session: BrowserSession, identity: { email: string; password: string } | null, progress: (m: string) => void, result: CaptureRunResult): Promise<void> {
   const started = Date.now()
   const total = req.minutes === null ? Infinity : req.minutes * 60_000
   const late = (share = 1) => Date.now() - started >= total * share

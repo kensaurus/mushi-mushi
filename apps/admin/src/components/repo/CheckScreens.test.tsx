@@ -140,6 +140,11 @@ describe('the pages', () => {
     expect(dialog.textContent).not.toContain('Got worse')
   })
 
+  it('a page that never held still says so in one sentence', async () => {
+    const dialog = await open([page('/clock', { notCompared: 'still_loading' })])
+    expect(dialog.textContent).toContain('This page was still loading after 15 s, so Mushi Mushi cannot say whether the change made it worse. Look at the two pictures, or press Check again.')
+  })
+
   it('says once that a page was never captured', async () => {
     const dialog = await open([page('/new', { before: { missing: 'not_captured' }, notCompared: 'no_base' }), page('/gone', { after: { missing: 'not_captured' }, notCompared: 'no_head' })])
     expect(dialog.textContent!.match(/not captured before the change/g)).toHaveLength(1)
