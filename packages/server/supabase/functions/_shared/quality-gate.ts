@@ -917,6 +917,17 @@ export function designRuleHits(files: readonly ChangedFile[], policy: Pick<Quali
   return hits
 }
 
+/**
+ * One sentence for the screen, style and copy files GitHub sent no diff for. The design rules and the
+ * easy-to-understand rules both use it, so a pull request shows one number, not two.
+ */
+export function noDiffLine(unread: readonly string[]): string {
+  const code = unread.every((f) => /\.(?:[jt]sx|vue|svelte|astro|html)$/i.test(f))
+  const what = unread.length === 1 ? (code ? 'screen file' : 'screen, style or copy file') : code ? 'screen files' : 'screen, style and copy files'
+  const more = unread.length > 3 ? ` and ${unread.length - 3} more` : ''
+  return `GitHub sent no diff for ${unread.length} ${what} (${unread.slice(0, 3).join(', ')}${more}), so ${unread.length === 1 ? 'it was' : 'they were'} not checked.`
+}
+
 export function designRulesCheck(files: readonly ChangedFile[], ui: boolean, policy: QualityPolicy): QualityCheck {
   if (!ui) return { id: 'design_rules', status: 'not_needed', label: 'Design rules: no screen change', detail: 'No screen or copy file changed.' }
   const unread = files.filter((f) => isUiPath(f.filename) && f.patch === null).map((f) => f.filename)
@@ -935,7 +946,7 @@ export function designRulesCheck(files: readonly ChangedFile[], ui: boolean, pol
     }
   }
   if (unread.length > 0) {
-    return { id: 'design_rules', status: 'not_checked', label: 'Design rules: not all read', detail: `GitHub did not send the diff of ${unread.length} screen ${unread.length === 1 ? 'file' : 'files'}, so those were not checked.`, evidence }
+    return { id: 'design_rules', status: 'not_checked', label: 'Design rules: not all read', detail: noDiffLine(unread), evidence }
   }
   return {
     id: 'design_rules',

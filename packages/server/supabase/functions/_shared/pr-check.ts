@@ -18,7 +18,7 @@
  * head, with a reason) reads success with who and why.
  */
 
-import { designRulesCheck, isUiPath, screensCheck, type QualityMode, type QualityPolicy } from './quality-gate.ts'
+import { designRulesCheck, isUiPath, noDiffLine, screensCheck, type QualityMode, type QualityPolicy } from './quality-gate.ts'
 import { factChanges, prRuleHits, RULE_GROUP, type PrCheckFile, type PrRuleGroup, type PrRuleHit } from './pr-check-rules.ts'
 import { isCiConfigPath } from './pr-check-read.ts'
 import { onlyAdvisoryGaps, type PrCheckItem, type PrCheckItemStatus, type PrCheckOutcome } from './pr-check-types.ts'
@@ -172,7 +172,7 @@ const GROUP_WORDS: Record<PrRuleGroup, { name: string; pass: string; none: strin
   },
 }
 
-function ruleItem(group: PrRuleGroup, hits: readonly PrRuleHit[], touched: boolean, unread: readonly string[]): PrCheckItem {
+function ruleItem(group: PrRuleGroup, hits: readonly PrRuleHit[], touched: boolean, unread: readonly string[], allUnread: readonly string[] = unread): PrCheckItem {
   const w = GROUP_WORDS[group]
   const mine = hits.filter((h) => RULE_GROUP[h.rule] === group)
   if (mine.length > 0) {
@@ -187,7 +187,7 @@ function ruleItem(group: PrRuleGroup, hits: readonly PrRuleHit[], touched: boole
   }
   if (!touched) return { id: group, status: 'not_needed', label: `${w.name}: nothing to check`, detail: w.none }
   if (group === 'comprehension' && unread.length > 0) {
-    return { id: group, status: 'not_checked', label: `${w.name}: not all read`, detail: `GitHub sent no diff for ${unread.length} screen ${unread.length === 1 ? 'file' : 'files'} (${unread.slice(0, 3).join(', ')}), so ${unread.length === 1 ? 'it was' : 'they were'} not checked.` }
+    return { id: group, status: 'not_checked', label: `${w.name}: not all read`, detail: noDiffLine(allUnread) }
   }
   return { id: group, status: 'pass', label: `${w.name}: kept`, detail: w.pass }
 }
@@ -403,6 +403,9 @@ function policiesItem(files: readonly PrCheckFile[], p: NonNullable<PrCheckInput
   }
 }
 
+/** Said when nobody gave a reason: a change Mushi Mushi could not read whole never reaches a capture. */
+const SCREENS_NOT_READ = 'The screens were not compared, because Mushi Mushi could not read the whole change.'
+
 export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
   const { files, policy } = input
   // A list Mushi could not read in full is treated as a screen change it could not check (ADR 0102).
@@ -443,7 +446,7 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
   } else if (input.screens.state === 'waiting') {
     screens = { id: 'screens', status: 'not_checked', label: 'Screens: being captured', detail: input.screens.note }
   } else {
-    screens = { id: 'screens', status: 'not_checked', label: 'Screens: not compared', detail: input.screens.why }
+    screens = { id: 'screens', status: 'not_checked', label: 'Screens: not compared', detail: input.screens.why.trim() || SCREENS_NOT_READ }
   }
 
   const design = designRulesCheck(files.map((f) => ({ filename: f.filename, patch: f.patch })), files.some((f) => isUiPath(f.filename)), policy)
@@ -455,10 +458,12 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
     evidence: design.evidence,
   }
 
+  // The same files as the design rules name: the two items never show two numbers for one gap.
+  const unreadUi = files.filter((f) => f.patch === null && isUiPath(f.filename)).map((f) => f.filename)
   const checks: PrCheckItem[] = [
     screens,
     designItem,
-    ruleItem('comprehension', rules.hits, screenCode, rules.unread),
+    ruleItem('comprehension', rules.hits, screenCode, rules.unread, unreadUi.length >= rules.unread.length ? unreadUi : rules.unread),
     ruleItem('destructive', rules.hits, anyCode, rules.unread),
     ciConfigItem(files, input.rulesAdvisory === true),
     factsItem(files, input.headDate, input.deletedCopyNote === true),
@@ -494,7 +499,7 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
     : !input.filesComplete || checks.some((c) => c.status === 'not_checked')
       ? 'not_checked'
       : 'pass'
-  return { outcome, checks, reasons: reasons.slice(0, 30), uiTouched }
+  return { outcome, checks, reasons: [...new Set(reasons)].slice(0, 30), uiTouched }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

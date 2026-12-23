@@ -100,7 +100,8 @@ export function mushiCheckView(row: PrCheckRow, currentHead: string | null): Mus
     outcome: row.outcome,
     // Every stored item: the write (pr-check-db.ts) and the table bound the lists. A second, lower
     // limit here once cut the last two, so a hold could reach the console without the item it is from.
-    reasons: row.reasons ?? [],
+    // A check stored before 2026-12-24 can hold an empty reason: never shown as a line of its own.
+    reasons: (row.reasons ?? []).filter((r) => r.trim() !== ''),
     checks: row.checks ?? [],
     postError: row.post_error,
     override: row.override_reason && row.overridden_at ? { reason: row.override_reason, at: row.overridden_at } : null,
