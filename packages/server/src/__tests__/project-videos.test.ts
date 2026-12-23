@@ -162,6 +162,18 @@ describe('app videos: send, check, show', () => {
     expect((await finalize()).status).toBe(200)
   })
 
+  it('takes the new name Lazycow has for a video that is here, and nothing else', async () => {
+    const mine = row(1, { sha256: sha(BYTES), title: 'Cheezu' })
+    const byHand = row(2, { sha256: 'd'.repeat(64), title: 'My cut', source: 'upload' })
+    setup([mine, byHand])
+    const again = await call('POST', at(), body({ title: 'One roll, start to finish', format: 'wide' }))
+    expect(again.json.data).toMatchObject({ upload: null, video: { id: uuid(1), title: 'One roll, start to finish', format: 'tall', createdAt: mine.created_at } })
+    // A file added by hand keeps its name, and adding Lazycow's file by hand does not rename it.
+    await call('POST', at(), body({ title: 'Lazycow says' }, { sha256: 'd'.repeat(64) }))
+    await call('POST', at(), body({ title: 'video-final-2', source: 'upload' }))
+    expect((await call('GET', at())).json.data.videos.map((x: { title: string }) => x.title)).toEqual(['One roll, start to finish', 'My cut'])
+  })
+
   it('stops reading a file that is longer than declared', async () => {
     const { video } = (await call('POST', at(), body())).json.data
     const path = `${P}/videos/${video.id}.mp4`
