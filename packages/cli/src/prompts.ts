@@ -1,0 +1,44 @@
+/**
+ * FILE: packages/cli/src/prompts.ts
+ * PURPOSE: The prompts the CLI uses, with the text cleaned as in print.ts
+ *          (project names and error messages come from the server). What the
+ *          person picks or types is returned unchanged.
+ */
+import * as p from '@clack/prompts'
+import { safeText } from './print.js'
+
+const clean = (text: string | undefined): string | undefined => (text === undefined ? undefined : safeText(text))
+
+/** The options of a prompt with every shown text cleaned; `value` and functions stay. */
+function shown<T extends object>(opts: T): T {
+  const out = { ...opts } as Record<string, unknown>
+  for (const key of ['message', 'placeholder', 'label', 'hint', 'active', 'inactive']) {
+    if (typeof out[key] === 'string') out[key] = safeText(out[key])
+  }
+  if (Array.isArray(out.options)) out.options = out.options.map((o: object) => shown(o))
+  return out as T
+}
+
+export const isCancel = p.isCancel
+export const intro = (title?: string): void => p.intro(clean(title))
+export const outro = (message?: string): void => p.outro(clean(message))
+export const cancel = (message?: string): void => p.cancel(clean(message))
+export const note = (message?: string, title?: string): void => p.note(clean(message), clean(title))
+export const select: typeof p.select = (opts) => p.select(shown(opts))
+export const text: typeof p.text = (opts) => p.text(shown(opts))
+export const confirm: typeof p.confirm = (opts) => p.confirm(shown(opts))
+export const password: typeof p.password = (opts) => p.password(shown(opts))
+
+export const log = {
+  message: (m: string): void => p.log.message(safeText(m)),
+  info: (m: string): void => p.log.info(safeText(m)),
+  success: (m: string): void => p.log.success(safeText(m)),
+  step: (m: string): void => p.log.step(safeText(m)),
+  warn: (m: string): void => p.log.warn(safeText(m)),
+  error: (m: string): void => p.log.error(safeText(m)),
+}
+
+export function spinner(): { start: (m?: string) => void; stop: (m?: string) => void; message: (m?: string) => void } {
+  const s = p.spinner()
+  return { start: (m) => s.start(clean(m)), stop: (m) => s.stop(clean(m)), message: (m) => s.message(clean(m)) }
+}

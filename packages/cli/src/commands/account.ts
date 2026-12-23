@@ -15,6 +15,7 @@ import { apiCall, die, requireConfig, pad, probeEndpointHealth } from '../cli-sh
 import type { WhoamiData, StatsData, ActivationData } from '../cli-types.js';
 import { envKeyOverrideLines } from '../env-key-override.js';
 import { tryLoadKeyFromKeychain } from '../keychain.js';
+import { printErrText, printLine } from '../print.js';
 
 export function registerAccountCommands(program: Command): void {
 // ─── init ────────────────────────────────────────────────────────────────────
@@ -108,18 +109,18 @@ Useful after 'mushi login' to confirm credentials are correct.`)
       console.log(JSON.stringify(result.data, null, 2))
     } else {
       const d = result.data
-      console.log(`✓ Authenticated`)
-      console.log(`  Project:  ${d.project_name} (${d.project_id})`)
-      console.log(`  Endpoint: ${config.endpoint}`)
-      console.log(`  Reports:  ${d.stats.total_reports} total · ${d.stats.open_reports} open`)
+      printLine(`✓ Authenticated`)
+      printLine(`  Project:  ${d.project_name} (${d.project_id})`)
+      printLine(`  Endpoint: ${config.endpoint}`)
+      printLine(`  Reports:  ${d.stats.total_reports} total · ${d.stats.open_reports} open`)
       if (d.scopes) {
-        console.log(`  Scopes:   ${d.scopes.length > 0 ? d.scopes.join(', ') : 'none'}`)
+        printLine(`  Scopes:   ${d.scopes.length > 0 ? d.scopes.join(', ') : 'none'}`)
         if (!d.scopes.includes('mcp:read') && !d.scopes.includes('mcp:write')) {
-          console.log('  ⚠ This is an SDK key: it can send reports but not read them. The CLI and MCP need mcp:read.')
-          console.log('    Mint one on the console MCP page, or run `mushi login`.')
+          printLine('  ⚠ This is an SDK key: it can send reports but not read them. The CLI and MCP need mcp:read.')
+          printLine('    Mint one on the console MCP page, or run `mushi login`.')
         }
       }
-      for (const line of envKeyOverrideLines(process.env, tryLoadKeyFromKeychain(activeProfileName(), config.endpoint) ?? undefined)) console.log(`  ${line}`)
+      for (const line of envKeyOverrideLines(process.env, tryLoadKeyFromKeychain(activeProfileName(), config.endpoint) ?? undefined)) printLine(`  ${line}`)
     }
   })
 
@@ -136,7 +137,7 @@ program
       if (opts.json) {
         console.log(JSON.stringify({ ok: probe.ok, status: probe.status, latency_ms: probe.latencyMs }))
       } else {
-        console.log(`${probe.ok ? 'OK' : 'FAIL'} — ${probe.status} (${probe.latencyMs}ms)`)
+        printLine(`${probe.ok ? 'OK' : 'FAIL'} — ${probe.status} (${probe.latencyMs}ms)`)
         if (!probe.ok) process.exit(1)
       }
     } catch (err) {
@@ -144,7 +145,7 @@ program
       if (opts.json) {
         console.log(JSON.stringify({ ok: false, error: msg, latency_ms: Date.now() - t0 }))
       } else {
-        process.stderr.write(`FAIL Unreachable: ${msg}\n`)
+        printErrText(`FAIL Unreachable: ${msg}\n`)
       }
       process.exit(1)
     }
@@ -164,21 +165,21 @@ program
       return
     }
     const d = result.data
-    console.log(`Project: ${d.project_name}`)
-    console.log('')
-    console.log('Reports by status:')
+    printLine(`Project: ${d.project_name}`)
+    printLine('')
+    printLine('Reports by status:')
     for (const [status, count] of Object.entries(d.by_status)) {
-      console.log(`  ${pad(status, 14)} ${count}`)
+      printLine(`  ${pad(status, 14)} ${count}`)
     }
-    console.log('')
-    console.log('Reports by severity:')
+    printLine('')
+    printLine('Reports by severity:')
     for (const [severity, count] of Object.entries(d.by_severity)) {
-      console.log(`  ${pad(severity, 14)} ${count}`)
+      printLine(`  ${pad(severity, 14)} ${count}`)
     }
-    console.log('')
-    console.log(`Fixes:   ${d.fixes_count} total · ${d.fixes_merged} merged`)
-    console.log(`Lessons: ${d.lessons_count} active rules`)
-    console.log(await formatActivationLine(config))
+    printLine('')
+    printLine(`Fixes:   ${d.fixes_count} total · ${d.fixes_merged} merged`)
+    printLine(`Lessons: ${d.lessons_count} active rules`)
+    printLine(await formatActivationLine(config))
   })
 
 // ─── config ──────────────────────────────────────────────────────────────────
@@ -203,7 +204,7 @@ Examples:
     const ALLOWED_KEYS = new Set(['apiKey', 'endpoint', 'projectId', 'consoleUrl'])
     if (key && value) {
       if (!ALLOWED_KEYS.has(key)) {
-        process.stderr.write(`error: unknown config key "${key}". Allowed: ${[...ALLOWED_KEYS].join(', ')}\n`)
+        printErrText(`error: unknown config key "${key}". Allowed: ${[...ALLOWED_KEYS].join(', ')}\n`)
         process.exit(2)
       }
       const safeValue = key === 'endpoint' ? assertEndpoint(value) : value
@@ -211,10 +212,10 @@ Examples:
       updateSavedConfig(key === 'apiKey' ? { apiKey: safeValue, apiKeyEndpoint: config.endpoint ?? CLOUD_API_ENDPOINT } : { [key]: safeValue })
       // A key set here must reach the keychain too, or the stored one wins.
       if (key === 'apiKey') syncKeychainAfterKeyChange(safeValue, activeProfileName(), config.endpoint ?? CLOUD_API_ENDPOINT)
-      console.log(`✓ Set ${key}`)
+      printLine(`✓ Set ${key}`)
       if (key === 'endpoint' && config.apiKey && !sameOrigin(safeValue, keyServer(config))) {
-        console.log(`  Your saved key is for ${keyServer(config)} and is not sent to this server.`)
-        console.log(`  Sign in there: mushi login --endpoint ${safeValue}   or save its key: mushi config apiKey <key>`)
+        printLine(`  Your saved key is for ${keyServer(config)} and is not sent to this server.`)
+        printLine(`  Sign in there: mushi login --endpoint ${safeValue}   or save its key: mushi config apiKey <key>`)
       }
     } else {
       // Never print the full API key value to the terminal

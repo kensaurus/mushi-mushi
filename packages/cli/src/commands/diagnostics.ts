@@ -3,6 +3,7 @@ import { MUSHI_CLI_VERSION } from '../version.js';
 import { runSourcemapsUpload } from '../sourcemaps.js';
 import { apiCall, die, outputIsJson, printResult, requireConfig } from '../cli-shared.js';
 import { reportsUrl, resolveConsoleUrlSync } from '../console-url.js';
+import { printErrText, printLine, printText } from '../print.js';
 
 export function registerDiagnosticsCommands(program: Command): void {
 // ─── test ─────────────────────────────────────────────────────────────────────
@@ -36,10 +37,10 @@ program
     printResult(result.data, {
       json: opts.json,
       render(d) {
-        console.log(`✓ Test report submitted`)
-        console.log(`  ID:     ${d.reportId}`)
-        console.log(`  Status: ${d.status}`)
-        console.log(`  View:   ${reportsUrl(resolveConsoleUrlSync(), d.reportId)}`)
+        printLine(`✓ Test report submitted`)
+        printLine(`  ID:     ${d.reportId}`)
+        printLine(`  Status: ${d.status}`)
+        printLine(`  View:   ${reportsUrl(resolveConsoleUrlSync(), d.reportId)}`)
       },
     })
   })
@@ -87,14 +88,14 @@ Examples:
       if (opts.language && opts.language !== lang) continue
       const stats = await stat(file)
       if (stats.size > MAX_FILE_BYTES) {
-        if (!opts.json) process.stdout.write(`  skip  ${nodePath.relative(root, file)} (>${MAX_FILE_BYTES / 1000}KB)\n`)
+        if (!opts.json) printText(`  skip  ${nodePath.relative(root, file)} (>${MAX_FILE_BYTES / 1000}KB)\n`)
         continue
       }
       const source = await readFile(file, 'utf8')
       const relative = nodePath.relative(root, file).replaceAll('\\', '/')
       count++; bytes += source.length
       if (opts.dryRun) {
-        if (!opts.json) process.stdout.write(`  ${relative} (${source.length} bytes)\n`)
+        if (!opts.json) printText(`  ${relative} (${source.length} bytes)\n`)
         continue
       }
       const result = await apiCall<{ chunks: number }>('/v1/sync/codebase/upload', config, {
@@ -103,9 +104,9 @@ Examples:
       })
       if (!result.ok) {
         errors++
-        process.stderr.write(`  FAIL  ${relative}: ${result.error.message}\n`)
+        printErrText(`  FAIL  ${relative}: ${result.error.message}\n`)
       } else if (!opts.json) {
-        process.stdout.write(`  ok    ${relative} → ${result.data.chunks} chunks\n`)
+        printText(`  ok    ${relative} → ${result.data.chunks} chunks\n`)
       }
     }
 
@@ -114,7 +115,7 @@ Examples:
       console.log(JSON.stringify(summary, null, 2))
     } else {
       const kb = (bytes / 1024).toFixed(1)
-      console.log(`\nIndexed ${count} files (${kb} KB) into project ${config.projectId}${errors ? ` — ${errors} failed` : ''}`)
+      printLine(`\nIndexed ${count} files (${kb} KB) into project ${config.projectId}${errors ? ` — ${errors} failed` : ''}`)
     }
     if (errors > 0) process.exit(1)
   })

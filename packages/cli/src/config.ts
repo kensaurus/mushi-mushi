@@ -25,6 +25,7 @@ import { homedir } from 'os'
 import { dirname, join } from 'path'
 import { CLOUD_API_ENDPOINT, normalizeEndpoint, sameOrigin } from './endpoint.js'
 import { hasKeyWithNoServer, tryLoadKeyFromKeychain } from './keychain.js'
+import { printErrText, printLine } from './print.js'
 
 /**
  * An ingest-only (report:write) key minted for the SDK env vars, bound to the
@@ -226,7 +227,7 @@ export function loadConfig(path = CONFIG_PATH, opts: { profile?: string; endpoin
   } else if (!file.apiKey && !process.env['MUSHI_API_KEY'] && !saidKeyUnused && hasKeyWithNoServer(profile)) {
     // An entry from before servers were named, and nothing in the file to say whose it is: not guessed.
     saidKeyUnused = true
-    process.stderr.write('note: the key in your keychain does not say which server it is for, so it is not used. Sign in again: mushi login\n')
+    printErrText('note: the key in your keychain does not say which server it is for, so it is not used. Sign in again: mushi login\n')
   }
 
   return overlay(file, opts.endpoint)
@@ -263,7 +264,7 @@ function overlay(file: CliConfig, endpointFlag?: string, quiet = false): CliConf
   delete merged.sdkKey
   if (!quiet && !saidKeyKept) {
     saidKeyKept = true
-    process.stderr.write(
+    printErrText(
       `note: your saved key is for ${savedFor}, so it is not sent to ${server}.\n` +
         `      For that server, run: mushi login --endpoint ${server}   or set MUSHI_API_KEY.\n`,
     )
@@ -362,11 +363,11 @@ export function maybeShowTelemetryNotice(config: CliConfig, path = CONFIG_PATH):
     return
   }
 
-  console.log('')
-  console.log('  📊 Mushi collects minimal anonymous usage data to improve the CLI')
-  console.log('  (funnel step + error category — never your code or bug content).')
-  console.log('  To opt out: export MUSHI_NO_TELEMETRY=1')
-  console.log('')
+  printLine('')
+  printLine('  📊 Mushi collects minimal anonymous usage data to improve the CLI')
+  printLine('  (funnel step + error category — never your code or bug content).')
+  printLine('  To opt out: export MUSHI_NO_TELEMETRY=1')
+  printLine('')
 
   updateSavedConfig({ telemetryNoticeShown: true }, path)
 }

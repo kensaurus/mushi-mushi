@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import { loadConfig } from '../config.js';
 import { apiCall } from '../cli-shared.js';
+import { printErrLine, printLine, printText } from '../print.js';
 
 export function registerTddCommands(program: Command): void {
 // ─── Phase 4: TDD / Story CLI commands ───────────────────────────────────────
@@ -17,7 +18,7 @@ stories
   .option('--wait', 'Wait for the crawl to complete and print results')
   .action(async (opts: { url: string; maxPages: string; provider: string; cursorRefine?: boolean; wait?: boolean }) => {
     const config = loadConfig()
-    if (!config.apiKey || !config.projectId) { console.error('Run `mushi login` and `mushi init` first'); process.exit(1) }
+    if (!config.apiKey || !config.projectId) { printErrLine('Run `mushi login` and `mushi init` first'); process.exit(1) }
 
     const res = await apiCall<{ runId: string; status: string }>(
       `/v1/admin/inventory/${config.projectId}/map-from-live`,
@@ -32,13 +33,13 @@ stories
         }),
       },
     )
-    if (!res.ok) { console.error(`Error: ${res.error.message}`); process.exit(1) }
+    if (!res.ok) { printErrLine(`Error: ${res.error.message}`); process.exit(1) }
 
-    console.log(`✓ Crawl started — run id: ${res.data.runId}`)
-    console.log(`  Crawling ${opts.url} with ${opts.provider}…`)
+    printLine(`✓ Crawl started — run id: ${res.data.runId}`)
+    printLine(`  Crawling ${opts.url} with ${opts.provider}…`)
 
     if (opts.wait) {
-      console.log('  Polling for results…')
+      printLine('  Polling for results…')
       for (let i = 0; i < 40; i++) {
         await new Promise(r => setTimeout(r, 5000))
         const runsRes = await apiCall<{ runs: Array<{ id: string; status: string; pages_crawled: number | null; proposal_id: string | null; error_message: string | null }> }>(
@@ -49,16 +50,16 @@ stories
         const run = runsRes.data.runs.find(r => r.id === res.data.runId)
         if (!run) break
         if (run.status === 'completed') {
-          console.log(`\n✓ Done! ${run.pages_crawled ?? 0} pages crawled.`)
-          if (run.proposal_id) console.log(`  Proposal id: ${run.proposal_id}`)
-          console.log(`  Review in the console: Inventory → Discovery → Past proposals`)
+          printLine(`\n✓ Done! ${run.pages_crawled ?? 0} pages crawled.`)
+          if (run.proposal_id) printLine(`  Proposal id: ${run.proposal_id}`)
+          printLine(`  Review in the console: Inventory → Discovery → Past proposals`)
           break
         }
         if (run.status === 'failed') {
-          console.error(`\n✗ Crawl failed: ${run.error_message ?? 'unknown'}`)
+          printErrLine(`\n✗ Crawl failed: ${run.error_message ?? 'unknown'}`)
           process.exit(1)
         }
-        process.stdout.write('.')
+        printText('.')
       }
     }
   })
@@ -72,20 +73,20 @@ tdd
   .option('--no-pr', 'Skip opening a GitHub PR')
   .action(async (storyId: string, opts: { mode: string; pr: boolean }) => {
     const config = loadConfig()
-    if (!config.apiKey || !config.projectId) { console.error('Run `mushi login` first'); process.exit(1) }
+    if (!config.apiKey || !config.projectId) { printErrLine('Run `mushi login` first'); process.exit(1) }
 
-    console.log(`Generating TDD test for story: ${storyId}…`)
+    printLine(`Generating TDD test for story: ${storyId}…`)
     const res = await apiCall<{ qaStoryId: string; prUrl: string | null; approvalStatus: string; needsHumanReview: boolean }>(
       `/v1/admin/inventory/${config.projectId}/stories/${storyId}/generate-test`,
       config,
       { method: 'POST', body: JSON.stringify({ automation_mode: opts.mode, open_pr: opts.pr }) },
     )
-    if (!res.ok) { console.error(`Error: ${res.error.message}`); process.exit(1) }
+    if (!res.ok) { printErrLine(`Error: ${res.error.message}`); process.exit(1) }
 
-    console.log(`✓ Test generated — qa_story id: ${res.data.qaStoryId}`)
-    console.log(`  Approval status: ${res.data.approvalStatus}`)
-    if (res.data.prUrl) console.log(`  PR: ${res.data.prUrl}`)
-    if (res.data.needsHumanReview) console.log(`  ⚠ Human review recommended — some selectors or flows are uncertain.`)
+    printLine(`✓ Test generated — qa_story id: ${res.data.qaStoryId}`)
+    printLine(`  Approval status: ${res.data.approvalStatus}`)
+    if (res.data.prUrl) printLine(`  PR: ${res.data.prUrl}`)
+    if (res.data.needsHumanReview) printLine(`  ⚠ Human review recommended — some selectors or flows are uncertain.`)
   })
 
 tdd
@@ -93,16 +94,16 @@ tdd
   .description('Run PDCA auto-improve on recently failed QA tests')
   .action(async () => {
     const config = loadConfig()
-    if (!config.apiKey || !config.projectId) { console.error('Run `mushi login` first'); process.exit(1) }
+    if (!config.apiKey || !config.projectId) { printErrLine('Run `mushi login` first'); process.exit(1) }
 
-    console.log('Running PDCA QA story improver…')
+    printLine('Running PDCA QA story improver…')
     const res = await apiCall<{ improved: number }>(
       '/v1/admin/pdca/improve-qa-stories',
       config,
       { method: 'POST', body: JSON.stringify({ project_id: config.projectId }) },
     )
-    if (!res.ok) { console.error(`Error: ${res.error.message}`); process.exit(1) }
-    console.log(`✓ Improved ${res.data.improved} QA stories.`)
+    if (!res.ok) { printErrLine(`Error: ${res.error.message}`); process.exit(1) }
+    printLine(`✓ Improved ${res.data.improved} QA stories.`)
   })
 
 tdd
@@ -110,15 +111,15 @@ tdd
   .description('Trigger a manual run for a QA story')
   .action(async (qaStoryId: string) => {
     const config = loadConfig()
-    if (!config.apiKey || !config.projectId) { console.error('Run `mushi login` first'); process.exit(1) }
+    if (!config.apiKey || !config.projectId) { printErrLine('Run `mushi login` first'); process.exit(1) }
 
     const res = await apiCall<{ runId: string }>(
       `/v1/admin/projects/${config.projectId}/qa-stories/${qaStoryId}/run`,
       config,
       { method: 'POST' },
     )
-    if (!res.ok) { console.error(`Error: ${res.error.message}`); process.exit(1) }
-    console.log(`✓ Run queued — id: ${res.data.runId}`)
+    if (!res.ok) { printErrLine(`Error: ${res.error.message}`); process.exit(1) }
+    printLine(`✓ Run queued — id: ${res.data.runId}`)
   })
 
 tdd
@@ -126,20 +127,20 @@ tdd
   .description('List QA tests pending review')
   .action(async () => {
     const config = loadConfig()
-    if (!config.apiKey || !config.projectId) { console.error('Run `mushi login` first'); process.exit(1) }
+    if (!config.apiKey || !config.projectId) { printErrLine('Run `mushi login` first'); process.exit(1) }
 
     const res = await apiCall<{ stories: Array<{ id: string; name: string; origin_story_node_id: string | null; generated_pr_url: string | null }> }>(
       `/v1/admin/inventory/${config.projectId}/stories/pending-review`,
       config,
     )
-    if (!res.ok) { console.error(`Error: ${res.error.message}`); process.exit(1) }
-    if (res.data.stories.length === 0) { console.log('No stories pending review.'); return }
-    console.log(`${res.data.stories.length} stories pending review:\n`)
+    if (!res.ok) { printErrLine(`Error: ${res.error.message}`); process.exit(1) }
+    if (res.data.stories.length === 0) { printLine('No stories pending review.'); return }
+    printLine(`${res.data.stories.length} stories pending review:\n`)
     for (const s of res.data.stories) {
-      console.log(`  ${s.id}  ${s.name}${s.origin_story_node_id ? ` (story: ${s.origin_story_node_id})` : ''}`)
-      if (s.generated_pr_url) console.log(`     PR: ${s.generated_pr_url}`)
+      printLine(`  ${s.id}  ${s.name}${s.origin_story_node_id ? ` (story: ${s.origin_story_node_id})` : ''}`)
+      if (s.generated_pr_url) printLine(`     PR: ${s.generated_pr_url}`)
     }
-    console.log(`\nApprove: mushi tdd approve <id>`)
+    printLine(`\nApprove: mushi tdd approve <id>`)
   })
 
 tdd
@@ -148,7 +149,7 @@ tdd
   .option('--reject', 'Reject instead of approve')
   .action(async (qaStoryId: string, opts: { reject?: boolean }) => {
     const config = loadConfig()
-    if (!config.apiKey || !config.projectId) { console.error('Run `mushi login` first'); process.exit(1) }
+    if (!config.apiKey || !config.projectId) { printErrLine('Run `mushi login` first'); process.exit(1) }
 
     const status = opts.reject ? 'rejected' : 'approved'
     const res = await apiCall<{ status: string }>(
@@ -156,8 +157,8 @@ tdd
       config,
       { method: 'PATCH', body: JSON.stringify({ status }) },
     )
-    if (!res.ok) { console.error(`Error: ${res.error.message}`); process.exit(1) }
-    console.log(`✓ Story ${status}.`)
+    if (!res.ok) { printErrLine(`Error: ${res.error.message}`); process.exit(1) }
+    printLine(`✓ Story ${status}.`)
   })
 
 }

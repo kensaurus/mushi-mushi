@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import { loadConfig } from '../config.js';
 import { runConnect } from '../connect.js';
+import { printErrLine, printLine } from '../print.js';
 
 export function registerConnectCommand(program: Command): void {
   program
@@ -49,7 +50,7 @@ A key that can read reports is refused for .env.local; it still works for the CL
       // command the wizard prints works as it is.
       const apiKey = process.env.MUSHI_API_KEY ?? opts.apiKey ?? saved.apiKey
       if (!apiKey) {
-        console.error('No API key found. Run `npx mushi-mushi` or `mushi login` first, or set MUSHI_API_KEY (recommended) or pass --api-key <key>.')
+        printErrLine('No API key found. Run `npx mushi-mushi` or `mushi login` first, or set MUSHI_API_KEY (recommended) or pass --api-key <key>.')
         process.exit(1)
       }
       const result = await runConnect({
@@ -67,7 +68,7 @@ A key that can read reports is refused for .env.local; it still works for the CL
       if (opts.json) {
         console.log(JSON.stringify(result, null, 2))
       } else {
-        for (const line of result.messages) console.log(line)
+        for (const line of result.messages) printLine(line)
       }
       if (!result.ok) process.exit(1)
     })

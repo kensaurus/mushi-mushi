@@ -18,6 +18,7 @@ import {
   type McpServerEntry,
 } from '../mcp-config.js';
 import { MUSHI_MCP_PIN_SPEC } from '../version.js';
+import { printErrLine, printErrText, printLine } from '../print.js';
 
 // Exported for unit testing — resolving the login endpoint has three sources
 // of truth and a wrong precedence here silently redirects a self-hosted
@@ -210,7 +211,7 @@ If you are not signed in yet, setup runs browser sign-in first, then writes the 
 
     const ide = opts.ide
     if (!isMcpClient(ide)) {
-      process.stderr.write(`error: unsupported IDE "${opts.ide}". Supported: ${MCP_CLIENTS.join(', ')}\n`)
+      printErrText(`error: unsupported IDE "${opts.ide}". Supported: ${MCP_CLIENTS.join(', ')}\n`)
       process.exit(2)
     }
     const ideLabel = MCP_CLIENT_LABEL[ide]
@@ -246,14 +247,14 @@ If you are not signed in yet, setup runs browser sign-in first, then writes the 
         const preview = target.format === 'zed'
           ? { context_servers: { [name]: buildZedServerBlock({ endpoint: resolveCloudEndpoint(endpoint), projectId: '<project-id>', apiKey: 'mushi_…', inlineKey }) } }
           : { mcpServers: { [name]: block } }
-        console.log('[dry-run] Not signed in — a real run starts browser sign-in first. Nothing was sent or saved.')
-        console.log(`[dry-run] Would merge into ${configPath}:`)
+        printLine('[dry-run] Not signed in — a real run starts browser sign-in first. Nothing was sent or saved.')
+        printLine(`[dry-run] Would merge into ${configPath}:`)
         console.log(JSON.stringify(preview, null, 2))
         return
       }
       await runLogin({ endpoint, suppressPostLoginBanner: true })
-      console.log('  Continuing MCP setup…')
-      console.log('')
+      printLine('  Continuing MCP setup…')
+      printLine('')
     }
 
     const config = requireConfig({ needsProject: true })
@@ -325,7 +326,7 @@ If you are not signed in yet, setup runs browser sign-in first, then writes the 
       try {
         await writeMcpServerEntry({ configPath, serverName: name, serverBlock })
       } catch (err) {
-        process.stderr.write(`error: ${err instanceof Error ? err.message : String(err)}\n`)
+        printErrText(`error: ${err instanceof Error ? err.message : String(err)}\n`)
         process.exit(1)
       }
     }
@@ -339,7 +340,7 @@ If you are not signed in yet, setup runs browser sign-in first, then writes the 
       allProjects: Boolean(opts.allProjects),
       inlineKey,
     })
-    if (note) console.log(note)
+    if (note) printLine(note)
 
     if (target.format === 'mcp-json') {
       if (allProjectsList && allProjectsList.length > 0) {
@@ -358,26 +359,26 @@ If you are not signed in yet, setup runs browser sign-in first, then writes the 
           }
         }
         if (opts.dryRun) {
-          console.log(`[dry-run] Would add ${allProjectsList.length} mushi-* entries to ${configPath}`)
+          printLine(`[dry-run] Would add ${allProjectsList.length} mushi-* entries to ${configPath}`)
         } else {
-          console.log(`✓ Added ${allProjectsList.length} mushi-* server entries (${allProjectsList.map((p) => p.name ?? p.id.slice(0, 8)).join(', ')})`)
+          printLine(`✓ Added ${allProjectsList.length} mushi-* server entries (${allProjectsList.map((p) => p.name ?? p.id.slice(0, 8)).join(', ')})`)
           if (!inlineKey) printKeyExportHint(ide)
         }
       } else {
         if (opts.dryRun) {
           const preview = JSON.stringify({ mcpServers: { [serverName]: chosenBlock } }, null, 2) + '\n'
-          console.log(`[dry-run] Would merge into ${configPath}:`)
-          console.log(redactKeyForDisplay(preview))
+          printLine(`[dry-run] Would merge into ${configPath}:`)
+          printLine(redactKeyForDisplay(preview))
         } else {
           await writeEntry(serverName, chosenBlock)
-          console.log(`✓ Written ${configPath}`)
+          printLine(`✓ Written ${configPath}`)
           if (useHostedOauth) {
-            console.log('  Hosted MCP with OAuth login — no API key was written to this file.')
-            console.log(`  Restart ${ideLabel}, open the MCP panel (/mcp in Claude Code), pick "${serverName}" and sign in via the browser.`)
+            printLine('  Hosted MCP with OAuth login — no API key was written to this file.')
+            printLine(`  Restart ${ideLabel}, open the MCP panel (/mcp in Claude Code), pick "${serverName}" and sign in via the browser.`)
             if (ide === 'claude') {
-              console.log('  Claude Code asks you to approve servers from .mcp.json the first time — approve this one.')
+              printLine('  Claude Code asks you to approve servers from .mcp.json the first time — approve this one.')
             }
-            console.log('  Prefer a local key-based entry (headless/CI)? Re-run with --stdio.')
+            printLine('  Prefer a local key-based entry (headless/CI)? Re-run with --stdio.')
           } else if (!inlineKey) {
             printKeyExportHint(ide)
           }
@@ -395,7 +396,7 @@ If you are not signed in yet, setup runs browser sign-in first, then writes the 
         } catch {
           // Zed's settings.json holds the user's whole editor config; never
           // replace a file we could not parse (it may use comments).
-          process.stderr.write(`error: ${configPath} is not plain JSON — add the "${serverName}" entry by hand (run with --dry-run to print it).\n`)
+          printErrText(`error: ${configPath} is not plain JSON — add the "${serverName}" entry by hand (run with --dry-run to print it).\n`)
           process.exit(1)
         }
       }
@@ -409,12 +410,12 @@ If you are not signed in yet, setup runs browser sign-in first, then writes the 
       settings.context_servers = servers
       const output = JSON.stringify(settings, null, 2) + '\n'
       if (opts.dryRun) {
-        console.log(`[dry-run] Would write ${configPath}:`)
-        console.log(redactKeyForDisplay(output))
+        printLine(`[dry-run] Would write ${configPath}:`)
+        printLine(redactKeyForDisplay(output))
       } else {
         await mkdir(target.dir, { recursive: true })
         await writeFile(configPath, output, 'utf8')
-        console.log(`✓ Written ${configPath}`)
+        printLine(`✓ Written ${configPath}`)
         if (!inlineKey) printKeyExportHint(ide)
       }
     }
@@ -448,20 +449,20 @@ If you are not signed in yet, setup runs browser sign-in first, then writes the 
       if (ide === 'cursor') {
         const rulesPath = nodePath.join(cwd, '.cursorrules')
         if (opts.dryRun) {
-          console.log(`[dry-run] Would write ${rulesPath}`)
+          printLine(`[dry-run] Would write ${rulesPath}`)
         } else {
           await writeFile(rulesPath, rulesContent, 'utf8')
-          console.log(`✓ Written .cursorrules`)
+          printLine(`✓ Written .cursorrules`)
         }
       } else if (ide === 'claude') {
         const rulesDir = nodePath.join(cwd, '.claude', 'rules')
         const rulesPath = nodePath.join(rulesDir, 'mushi.md')
         if (opts.dryRun) {
-          console.log(`[dry-run] Would write ${rulesPath}`)
+          printLine(`[dry-run] Would write ${rulesPath}`)
         } else {
           await mkdir(rulesDir, { recursive: true })
           await writeFile(rulesPath, rulesContent, 'utf8')
-          console.log(`✓ Written .claude/rules/mushi.md`)
+          printLine(`✓ Written .claude/rules/mushi.md`)
         }
       }
     }
@@ -488,7 +489,7 @@ If you are not signed in yet, setup runs browser sign-in first, then writes the 
             },
           )
           if (probeRes.ok) {
-            console.log(`✓ MCP key valid — restart ${ideLabel} to activate`)
+            printLine(`✓ MCP key valid — restart ${ideLabel} to activate`)
             // Fire-and-forget: signal mcp_setup_done to the backend for funnel tracking.
             // Opt out with MUSHI_NO_TELEMETRY=1.
             if (!process.env.MUSHI_NO_TELEMETRY) void fetch(
@@ -511,7 +512,7 @@ If you are not signed in yet, setup runs browser sign-in first, then writes the 
               errCode = b?.error?.code
             } catch { /* ignore */ }
             if (errCode === 'INSUFFICIENT_SCOPE') {
-              console.log('\n⚠  Your key has report:write scope only — MCP admin tools will not work.')
+              printLine('\n⚠  Your key has report:write scope only — MCP admin tools will not work.')
               // Fix it inline instead of sending the user to a second command:
               // upgrade the key via browser sign-in, rewrite the IDE config
               // with the new key, and re-probe. (Interactive terminals only.)
@@ -544,7 +545,7 @@ If you are not signed in yet, setup runs browser sign-in first, then writes the 
                         inlineKey,
                       }),
                     )
-                    console.log(`✓ Rewrote ${configPath} with the upgraded key`)
+                    printLine(`✓ Rewrote ${configPath} with the upgraded key`)
                     const reprobe = await fetch(
                       `${(fresh.endpoint ?? config.endpoint)?.replace(/\/$/, '')}/v1/admin/mcp/account-overview`,
                       {
@@ -557,12 +558,12 @@ If you are not signed in yet, setup runs browser sign-in first, then writes the 
                     ).catch(() => null)
                     if (reprobe?.ok) {
                       upgraded = true
-                      console.log(`✓ MCP key valid — restart ${ideLabel} to activate`)
+                      printLine(`✓ MCP key valid — restart ${ideLabel} to activate`)
                     } else {
-                      console.log(`⚠  Re-probe after upgrade returned HTTP ${reprobe?.status ?? 'error'} — run \`mushi doctor --mcp\`.`)
+                      printLine(`⚠  Re-probe after upgrade returned HTTP ${reprobe?.status ?? 'error'} — run \`mushi doctor --mcp\`.`)
                     }
                   } else if (fresh.apiKey) {
-                    console.log('✓ Key upgraded — re-run `mushi setup` to rewrite the IDE config with it.')
+                    printLine('✓ Key upgraded — re-run `mushi setup` to rewrite the IDE config with it.')
                   }
                 }
               }
@@ -570,30 +571,30 @@ If you are not signed in yet, setup runs browser sign-in first, then writes the 
                 // One copy-paste command. login mints report:write + mcp:read
                 // into the CLI config, which a stdio entry without an inline
                 // key reads, so a restart is enough.
-                console.log('   To get a key that can read reports, run (approve in the browser):\n')
-                console.log(`     ${editorKeyCommand(config.projectId)}\n`)
-                console.log(
+                printLine('   To get a key that can read reports, run (approve in the browser):\n')
+                printLine(`     ${editorKeyCommand(config.projectId)}\n`)
+                printLine(
                   inlineKey
                     ? '   Then re-run this setup command to write the new key, and restart ' + ideLabel + '.\n'
                     : '   Then restart ' + ideLabel + '.\n',
                 )
               }
             } else {
-              console.log(`⚠  Key probe returned HTTP ${probeRes.status} — check your credentials.`)
+              printLine(`⚠  Key probe returned HTTP ${probeRes.status} — check your credentials.`)
             }
           }
         } catch (probeErr) {
-          console.warn(
+          printErrLine(
             '[mushi setup] API key probe failed — verify credentials manually.',
             probeErr instanceof Error ? probeErr.message : probeErr,
           )
         }
       }
 
-      console.log('')
-      console.log(`Done! Restart ${ideLabel} and ask: "list mushi tools"`)
+      printLine('')
+      printLine(`Done! Restart ${ideLabel} and ask: "list mushi tools"`)
       if (!opts.withRules) {
-        console.log(`Tip: run with --with-rules to also write the lesson-library coding hook.`)
+        printLine(`Tip: run with --with-rules to also write the lesson-library coding hook.`)
       }
       // Only an --inline-key entry holds a secret. Hosted-OAuth entries are
       // URL-only and default stdio entries carry a placeholder (or no key at
@@ -604,7 +605,7 @@ If you are not signed in yet, setup runs browser sign-in first, then writes the 
         ? nodePath.relative(cwd, configPath)
         : configPath
       if (!inlineKey) {
-        console.log(`\nNote: ${configRelPath} holds no secrets — safe to commit and share with your team.`)
+        printLine(`\nNote: ${configRelPath} holds no secrets — safe to commit and share with your team.`)
       } else if (target.repoLocal) {
         const gitignorePath = nodePath.join(cwd, '.gitignore')
         const ignoreLine = configRelPath.replaceAll('\\', '/')
@@ -618,15 +619,15 @@ If you are not signed in yet, setup runs browser sign-in first, then writes the 
               `${existing}${sep}# Mushi MCP config holds a plaintext API key\n${ignoreLine}\n`,
               'utf8',
             )
-            console.log(`\n✓ Added ${ignoreLine} to .gitignore (it contains your Mushi API key)`)
+            printLine(`\n✓ Added ${ignoreLine} to .gitignore (it contains your Mushi API key)`)
           } else {
-            console.log(`\nNote: ${ignoreLine} is gitignored (it contains your Mushi API key).`)
+            printLine(`\nNote: ${ignoreLine} is gitignored (it contains your Mushi API key).`)
           }
         } catch {
-          console.log(`\nNote: ${configRelPath} contains your Mushi API key — add it to .gitignore if this is a shared repo.`)
+          printLine(`\nNote: ${configRelPath} contains your Mushi API key — add it to .gitignore if this is a shared repo.`)
         }
       } else {
-        console.log(`\nNote: ${configRelPath} contains your Mushi API key.`)
+        printLine(`\nNote: ${configRelPath} contains your Mushi API key.`)
       }
     }
   })

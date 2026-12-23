@@ -3,6 +3,7 @@ import { sanitizeApiKey, sanitizeEndpoint, sanitizeProjectId } from '../sanitize
 import { apiCall, die, fmtDate, outputIsJson, requireConfig, requireUuid } from '../cli-shared.js';
 import { oneLine, resolveProjectId } from '../command-helpers.js';
 import { MushiCliError } from '../errors.js';
+import { printErrText, printLine, printText } from '../print.js';
 
 /**
  * gate_runs.gate values known when this CLI was built (the same list as the
@@ -142,7 +143,7 @@ Examples:
     }
     const json = outputIsJson(opts.json);
 
-    if (!json) process.stdout.write('Running full-stack audit… ');
+    if (!json) printText('Running full-stack audit… ');
     const result = await apiCall<FullStackAuditData>(
       `/v1/admin/projects/${projectId}/audit`,
       { ...config, endpoint, apiKey },
@@ -154,7 +155,7 @@ Examples:
         console.log(JSON.stringify({ ok: false, error: result.error }));
         process.exit(1);
       }
-      process.stdout.write('FAIL\n');
+      printText('FAIL\n');
       die(result);
     }
     if (json) {
@@ -164,38 +165,38 @@ Examples:
 
     const data = result.data;
     const overallLabel = data.summary.overall === 'fail' ? 'FAIL' : data.summary.overall === 'warn' ? 'WARN' : 'OK';
-    process.stdout.write(`${overallLabel}\n\n`);
+    printText(`${overallLabel}\n\n`);
 
-    console.log(`Full-Stack Audit — ${new Date(data.audit_at).toLocaleString()}`);
-    console.log(`Backend linked: ${data.backend_linked ? 'yes' : 'no (configure Supabase PAT + project ref)'}`);
-    console.log(`Summary: ${data.summary.error_count} error(s) · ${data.summary.warn_count} warning(s)\n`);
+    printLine(`Full-Stack Audit — ${new Date(data.audit_at).toLocaleString()}`);
+    printLine(`Backend linked: ${data.backend_linked ? 'yes' : 'no (configure Supabase PAT + project ref)'}`);
+    printLine(`Summary: ${data.summary.error_count} error(s) · ${data.summary.warn_count} warning(s)\n`);
 
     if (data.findings.length === 0) {
-      console.log('  OK  No findings. Your project looks healthy.');
+      printLine('  OK  No findings. Your project looks healthy.');
     } else {
       for (const f of data.findings) {
         const icon = f.severity === 'error' ? 'FAIL' : f.severity === 'warn' ? 'WARN' : 'INFO';
-        console.log(`  ${icon}  ${f.title}`);
-        console.log(`     ${f.detail.slice(0, 120)}${f.detail.length > 120 ? '…' : ''}`);
+        printLine(`  ${icon}  ${oneLine(f.title, 200)}`);
+        printLine(`     ${f.detail.slice(0, 120)}${f.detail.length > 120 ? '…' : ''}`);
       }
     }
 
     if (data.gate_runs.length > 0) {
-      console.log('\nGate Results:');
+      printLine('\nGate Results:');
       for (const run of data.gate_runs) {
         const g = run.status === 'pass' ? 'OK' : run.status === 'fail' ? 'FAIL' : 'SKIP';
-        console.log(`  ${g} ${run.gate.padEnd(22)} ${run.status}  (${run.findings_count} finding${run.findings_count !== 1 ? 's' : ''})`);
+        printLine(`  ${g} ${run.gate.padEnd(22)} ${run.status}  (${run.findings_count} finding${run.findings_count !== 1 ? 's' : ''})`);
       }
     }
     const refresh = data.gate_refresh;
     if (refresh && (refresh.triggered.length > 0 || refresh.skipped.length > 0)) {
-      console.log('\nGate re-runs:');
+      printLine('\nGate re-runs:');
       if (refresh.triggered.length > 0) {
-        console.log(`  Started: ${refresh.triggered.join(', ')} (results show in the next audit)`);
+        printLine(`  Started: ${refresh.triggered.join(', ')} (results show in the next audit)`);
       }
-      for (const s of refresh.skipped) console.log(`  Not re-run: ${s.gate.padEnd(16)} ${oneLine(s.reason, 110)}`);
+      for (const s of refresh.skipped) printLine(`  Not re-run: ${s.gate.padEnd(16)} ${oneLine(s.reason, 110)}`);
     }
-    console.log('\nEach gate finding with its file and line: mushi audit findings');
+    printLine('\nEach gate finding with its file and line: mushi audit findings');
 
     if (data.summary.overall === 'fail') process.exit(1);
   });
@@ -222,7 +223,7 @@ audit
     const opts = cmd.optsWithGlobals<{ gate?: string; severity?: string; all?: boolean; projectId?: string; json?: boolean }>();
     if (opts.gate && !(KNOWN_GATES as readonly string[]).includes(opts.gate)) {
       // The server filters by any gate name; a newer server may have gates this CLI does not list.
-      process.stderr.write(`warning: this CLI does not know the gate "${opts.gate}" (known: ${KNOWN_GATES.join(', ')}). Asking the server anyway.\n`);
+      printErrText(`warning: this CLI does not know the gate "${opts.gate}" (known: ${KNOWN_GATES.join(', ')}). Asking the server anyway.\n`);
     }
     if (opts.severity && !(SEVERITIES as readonly string[]).includes(opts.severity)) {
       throw new MushiCliError('E_INVALID_INPUT', '--severity must be info, warn or error');
@@ -236,7 +237,7 @@ audit
     const result = await apiCall<GateFindingsData>(`/v1/admin/inventory/${projectId}/findings${suffix}`, config);
     if (!result.ok) {
       if (result.error.code === 'feature_not_in_plan') {
-        process.stderr.write('The per-finding list is not on your plan. `mushi audit` (no subcommand) still runs the summary audit.\n');
+        printErrText('The per-finding list is not on your plan. `mushi audit` (no subcommand) still runs the summary audit.\n');
       }
       die(result);
     }
@@ -244,7 +245,7 @@ audit
       console.log(JSON.stringify(result.data, null, 2));
       return;
     }
-    for (const line of renderGateFindings(result.data, opts.all === true)) console.log(line);
+    for (const line of renderGateFindings(result.data, opts.all === true)) printLine(line);
   });
 
 audit
@@ -261,7 +262,7 @@ audit
       console.log(JSON.stringify(result.data, null, 2));
       return;
     }
-    for (const line of renderExplanation(result.data)) console.log(line);
+    for (const line of renderExplanation(result.data)) printLine(line);
   });
 
 }

@@ -14,6 +14,7 @@ import type { Command } from 'commander'
 import { apiCall, die, outputIsJson, requireConfig } from '../cli-shared.js'
 import { resolveProjectId } from '../command-helpers.js'
 import { MushiCliError } from '../errors.js'
+import { printLine } from '../print.js'
 
 const SPEND_LIMIT_FIELDS = [
   'monthly_llm_budget_usd',
@@ -97,7 +98,7 @@ export function registerBudgetsCommands(program: Command): void {
         console.log(JSON.stringify(view, null, 2))
         return
       }
-      for (const line of renderBudgets(view)) console.log(line)
+      for (const line of renderBudgets(view)) printLine(line)
     })
 
   budgets
@@ -116,6 +117,6 @@ export function registerBudgetsCommands(program: Command): void {
         { method: 'POST', body: JSON.stringify({ enabled: state === 'on' }) },
       )
       if (!result.ok) die(result)
-      console.log(`Auto-fix is ${result.data.autofix_enabled ? 'on' : 'off'} for project ${projectId}.`)
+      printLine(`Auto-fix is ${result.data.autofix_enabled ? 'on' : 'off'} for project ${projectId}.`)
     })
 }

@@ -10,6 +10,7 @@ import type { Command } from 'commander'
 import { apiCall, die, outputIsJson, requireConfig } from '../cli-shared.js'
 import { resolveProjectId } from '../command-helpers.js'
 import { MushiCliError } from '../errors.js'
+import { printLine } from '../print.js'
 
 /** The import reads up to ten issues and their latest events from Sentry. */
 const IMPORT_TIMEOUT_MS = 90_000
@@ -121,7 +122,7 @@ Examples:
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      for (const line of renderSentryImport(result.data, opts)) console.log(line)
+      for (const line of renderSentryImport(result.data, opts)) printLine(line)
       if (result.data.failed > 0) process.exitCode = 1
     })
 }

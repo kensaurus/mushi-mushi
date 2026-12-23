@@ -14,6 +14,7 @@ import { apiCall, die, fmtDate, outputIsJson, requireConfig } from '../cli-share
 import { oneLine, resolveProjectId } from '../command-helpers.js'
 import { MushiCliError } from '../errors.js'
 import { pullAppStore, pullPlay, writeListing } from '../store/pull.js'
+import { printErrText, printLine } from '../print.js'
 
 interface StoreReviewsData {
   settings: { enabled: boolean; maxRating: number; lastPulledAt: string | null; lastStatus: string | null; lastError: string | null }
@@ -82,7 +83,7 @@ mushi.recipe.json.`)
       const root = resolve(opts.dir)
       const cfg = readManifestStore(root)
       if (!cfg) {
-        process.stderr.write('error: no readable mushi.recipe.json. Run `mushi recipe init` first.\n')
+        printErrText('error: no readable mushi.recipe.json. Run `mushi recipe init` first.\n')
         process.exitCode = 1
         return
       }
@@ -94,28 +95,28 @@ mushi.recipe.json.`)
       if (cfg.appleId && keyId && issuerId && keyPath) {
         try {
           const ios = await pullAppStore(fetch, cfg.appleId, { keyId, issuerId, privateKey: readFileSync(keyPath, 'utf8') }, now)
-          if (!Object.keys(ios).some((k) => k.endsWith('/description.txt'))) console.log('App Store: no version is live yet, so only the app name, subtitle and privacy link were pulled.')
+          if (!Object.keys(ios).some((k) => k.endsWith('/description.txt'))) printLine('App Store: no version is live yet, so only the app name, subtitle and privacy link were pulled.')
           Object.assign(files, ios)
         } catch (err) {
-          process.stderr.write(`App Store: ${(err as Error).message}\n`)
+          printErrText(`App Store: ${(err as Error).message}\n`)
           process.exitCode = 1
         }
       } else if (cfg.appleId) {
-        console.log('App Store skipped: set the key id, issuer id and .p8 path.')
+        printLine('App Store skipped: set the key id, issuer id and .p8 path.')
       }
       const playPath = opts.playKeyPath ?? process.env.GOOGLE_APPLICATION_CREDENTIALS
       if (cfg.androidPackage && playPath) {
         try {
           Object.assign(files, await pullPlay(fetch, cfg.androidPackage, JSON.parse(readFileSync(playPath, 'utf8')), now))
         } catch (err) {
-          process.stderr.write(`Google Play: ${(err as Error).message}\n`)
+          printErrText(`Google Play: ${(err as Error).message}\n`)
           process.exitCode = 1
         }
       } else if (cfg.androidPackage) {
-        console.log('Google Play skipped: set the service account path.')
+        printLine('Google Play skipped: set the service account path.')
       }
       const written = writeListing(root, cfg.listingDir, files)
-      console.log(written.length ? `Wrote ${written.length} files under ${cfg.listingDir}/. Review and commit them.` : 'Nothing was pulled.')
+      printLine(written.length ? `Wrote ${written.length} files under ${cfg.listingDir}/. Review and commit them.` : 'Nothing was pulled.')
     })
 
   store
@@ -132,7 +133,7 @@ mushi.recipe.json.`)
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      for (const line of renderStoreReviews(result.data)) console.log(line)
+      for (const line of renderStoreReviews(result.data)) printLine(line)
     })
 
   store
@@ -149,8 +150,8 @@ mushi.recipe.json.`)
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      console.log(`Pull ${result.data.status}: filed ${result.data.filed} review(s) as reports.`)
-      for (const line of result.data.stores) console.log(`  ${line.store.padEnd(10)} ${line.status.padEnd(13)} fetched ${line.fetched}, new ${line.newReviews}, filed ${line.filed}${line.detail ? ` — ${oneLine(line.detail, 100)}` : ''}`)
+      printLine(`Pull ${result.data.status}: filed ${result.data.filed} review(s) as reports.`)
+      for (const line of result.data.stores) printLine(`  ${line.store.padEnd(10)} ${line.status.padEnd(13)} fetched ${line.fetched}, new ${line.newReviews}, filed ${line.filed}${line.detail ? ` — ${oneLine(line.detail, 100)}` : ''}`)
     })
 
   store
@@ -180,6 +181,6 @@ signed-in owner or admin in the console (Recipe → Store reviews as reports).`)
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      console.log(`Store reviews as reports: ${result.data.enabled ? 'on' : 'off'} · files reviews of ${result.data.maxRating} star(s) or fewer.`)
+      printLine(`Store reviews as reports: ${result.data.enabled ? 'on' : 'off'} · files reviews of ${result.data.maxRating} star(s) or fewer.`)
     })
 }

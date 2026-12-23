@@ -13,6 +13,7 @@ import type { Command } from 'commander'
 import { apiCall, die, outputIsJson, requireConfig } from '../cli-shared.js'
 import { resolveProjectId } from '../command-helpers.js'
 import { MushiCliError } from '../errors.js'
+import { printLine } from '../print.js'
 
 interface DesignSettings {
   threshold: number
@@ -79,7 +80,7 @@ export function registerDesignCommands(program: Command): void {
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      for (const line of renderSettings(result.data)) console.log(line)
+      for (const line of renderSettings(result.data)) printLine(line)
     })
 
   design
@@ -108,8 +109,8 @@ export function registerDesignCommands(program: Command): void {
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      console.log('Saved.')
-      for (const line of renderSettings(result.data)) console.log(line)
+      printLine('Saved.')
+      for (const line of renderSettings(result.data)) printLine(line)
     })
 
   design
@@ -133,6 +134,6 @@ export function registerDesignCommands(program: Command): void {
         console.log(JSON.stringify(result.data, null, 2))
         return
       }
-      for (const line of renderFindingsDispatch(result.data)) console.log(line)
+      for (const line of renderFindingsDispatch(result.data)) printLine(line)
     })
 }

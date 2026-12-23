@@ -10,7 +10,7 @@
  * prompts, transparent about every file it touches.
  */
 
-import * as p from '@clack/prompts';
+import * as p from './prompts.js';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -93,6 +93,7 @@ import { detectWorkspaceHint, type WorkspaceHint } from './monorepo.js';
 import { MUSHI_CLI_VERSION } from './version.js';
 import { printAuthBanner } from './auth-ui.js';
 import { formatDoctorResult, runDoctor } from './doctor.js';
+import { printErrText } from './print.js';
 
 export interface InitOptions {
   cwd?: string;
@@ -346,7 +347,7 @@ function maybeSuggestAudit(pkg: ReturnType<typeof readPackageJson>): void {
 function ensureInteractiveOrBailOut(options: InitOptions): void {
   if (isInteractive() || canRunUnasked(options)) return;
 
-  process.stderr.write(
+  printErrText(
     'mushi-mushi: non-interactive terminal detected.\n' +
       'Re-run with --yes to set up without prompts: it reuses the credentials saved by\n' +
       '`npx mushi-mushi login`, or prints a sign-in URL and waits while you approve it in a browser.\n' +

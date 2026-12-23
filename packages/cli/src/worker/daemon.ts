@@ -99,6 +99,7 @@ import {
   type LocalLane,
   type WorkerConfig,
 } from './protocol.js'
+import { printText } from '../print.js'
 
 /** Heartbeat period; the server's lease (45 min) outlives many missed beats. */
 const HEARTBEAT_MS = 60_000
@@ -1255,11 +1256,11 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
     allowHosts: cfg.sandboxAllowHosts ?? [],
     passEnv: cfg.sandboxPassEnv ?? [],
     cursorApiKey,
-    log: (l) => process.stdout.write(`worker: ${l}\n`),
+    log: (l) => printText(`worker: ${l}\n`),
   })
   const sandbox = opened.ok ? opened.sandbox : undefined
   // C2: say once why a machine without the sandbox may sit idle (the server holds the rest).
-  if (sandbox?.state === 'off') process.stdout.write('worker: sandbox off: this machine takes only low-risk reports (no security report, no report that names no file, no code-read audit).\n')
+  if (sandbox?.state === 'off') printText('worker: sandbox off: this machine takes only low-risk reports (no security report, no report that names no file, no code-read audit).\n')
   // ADR 0109: more than one Cursor account, each on its own key; each new Cursor run goes to one with room.
   const accounts = cfg.cursorAccounts?.length
     ? createAccountRouter({
@@ -1267,15 +1268,15 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
         env: process.env,
         fetch: (url, init) => fetch(url, init),
         now: () => Date.now(),
-        log: (l) => process.stdout.write(`${l}\n`),
+        log: (l) => printText(`${l}\n`),
       })
     : undefined
   if (accounts) {
     const missing = cfg.cursorAccounts!.filter((a) => !accounts.keyFor(a.id))
-    process.stdout.write(`worker: ${cfg.cursorAccounts!.length} Cursor account(s); each new Cursor run goes to one with included usage left (ADR 0109).${missing.length ? ` No key set for: ${missing.map((a) => `${a.id} (${a.keyEnv})`).join(', ')}.` : ''}\n`)
+    printText(`worker: ${cfg.cursorAccounts!.length} Cursor account(s); each new Cursor run goes to one with included usage left (ADR 0109).${missing.length ? ` No key set for: ${missing.map((a) => `${a.id} (${a.keyEnv})`).join(', ')}.` : ''}\n`)
   }
   const sandboxStatus: SandboxStatus = opened.ok ? { state: opened.sandbox.state, detail: opened.sandbox.summary } : { state: 'none', detail: `${opened.why}. ${opened.fix}` }
-  process.stdout.write(`worker: sandbox: ${sandboxStatus.state === 'none' ? `none (${sandboxStatus.detail}); no lane takes work` : sandboxStatus.detail}\n`)
+  printText(`worker: sandbox: ${sandboxStatus.state === 'none' ? `none (${sandboxStatus.detail}); no lane takes work` : sandboxStatus.detail}\n`)
   // An agent's own commands (sign-in check, model list, Cursor login) run where its runs do: the sandbox keeps a sign-in of its own.
   // With Cursor accounts (ADR 0109), Cursor's own commands run on the key of the account next in line.
   const toolRun = (a: LocalAgent): RunFn => {
@@ -1324,14 +1325,14 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
   // A machine that is not ready still starts and says so: the console shows it
   // (gh signed out waits on the gate; a lane whose clone is broken stays out).
   const gh = await runProc('gh', ['auth', 'status'], { timeoutMs: 30_000 })
-  if (gh.code !== 0) process.stdout.write('worker: gh is not signed in on this machine; lanes take nothing until it is (run: gh auth login).\n')
+  if (gh.code !== 0) printText('worker: gh is not signed in on this machine; lanes take nothing until it is (run: gh auth login).\n')
   const repos = new Map<string, string>()
   const notReady = new Map<string, string>()
   const origins = new Map<string, string>()
   for (const lane of cfg.lanes) {
     const g = await hostGitRun('git', ['rev-parse', '--git-dir'], { cwd: lane.repoDir, timeoutMs: 30_000 })
     if (g.code !== 0) {
-      process.stdout.write(`worker: lane ${lane.name}: ${lane.repoDir} is not a git clone; the lane stays out until it is (git clone <repo> ${lane.repoDir}, then restart).\n`)
+      printText(`worker: lane ${lane.name}: ${lane.repoDir} is not a git clone; the lane stays out until it is (git clone <repo> ${lane.repoDir}, then restart).\n`)
       notReady.set(lane.name, 'Its folder on this machine is not a git clone (git rev-parse failed); clone the repo there and restart the worker')
       continue
     }
@@ -1361,17 +1362,17 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
           repoDir: lane.repoDir,
         })
         if (!problem) continue
-        process.stdout.write(`worker: lane ${lane.name}: ${problem.message} The lane stays out until it is fixed (or restart with --any-repo).\n`)
+        printText(`worker: lane ${lane.name}: ${problem.message} The lane stays out until it is fixed (or restart with --any-repo).\n`)
         notReady.set(lane.name, `Its clone is not a repo ${who.data.project_name || 'this project'} is linked to (${who.data.repo_urls!.join(', ')}); point the lane at a clone of one, or restart the worker with --any-repo`)
       }
     }
   }
   // Screens captures (ADR 0079): only with adb and an emulator this machine can start. Paths only, never a command line.
   const capture = findCaptureSetup(cfg.capture)
-  process.stdout.write(capture.ok ? `worker: Screens captures on this machine (adb, AVD ${capture.setup.avd ?? 'started by its task'}).\n` : `worker: no Screens captures on this machine: ${capture.why}.\n`)
+  printText(capture.ok ? `worker: Screens captures on this machine (adb, AVD ${capture.setup.avd ?? 'started by its task'}).\n` : `worker: no Screens captures on this machine: ${capture.why}.\n`)
   // Web and fix-branch captures fail at once without Playwright's Chromium: say so at start, with the fix.
   const browser = captureBrowserCheck()
-  if (browser.result === 'missing') process.stdout.write(`worker: web and fix-branch Screens captures will fail: ${browser.detail}. Install it as this user: ${BROWSER_INSTALL_COMMAND}\n`)
+  if (browser.result === 'missing') printText(`worker: web and fix-branch Screens captures will fail: ${browser.detail}. Install it as this user: ${BROWSER_INSTALL_COMMAND}\n`)
   let wake: () => void = () => undefined
   const readings = createHostReadings({
     ...(cursorAccount ? { cursorAccount } : {}),
@@ -1380,7 +1381,7 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
     checkCursor: () => checkAgentSignIn(agent, toolRun(agent), undefined, { cursorApiKey: cursorKeyCheck }),
     ...(agent === 'cursor' ? {} : { otherCursor: () => otherCursorCheck }),
     now: () => Date.now(),
-    log: (l) => process.stdout.write(`${l}\n`),
+    log: (l) => printText(`${l}\n`),
   })
   // "Switch account" from the console. It counts the daemon's runs, which exist once the daemon does.
   const live = { agents: () => 0 }
@@ -1394,7 +1395,7 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
         }
       : {}),
     now: () => Date.now(),
-    log: (l) => process.stdout.write(`${l}\n`),
+    log: (l) => printText(`${l}\n`),
     activeRuns: () => live.agents(),
     onSignedIn: (a) => {
       if (agent === 'cursor') {
@@ -1435,7 +1436,7 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
           }
         : {}),
     now: () => Date.now(),
-    log: (l) => process.stdout.write(`${l}\n`),
+    log: (l) => printText(`${l}\n`),
     host: { hostId, hostname: nodeHostIO.hostname.split('.')[0]!.slice(0, 80) || 'host', platform, version: MUSHI_CLI_VERSION },
     ...(sandbox ? { sandbox } : {}),
     sandboxStatus,
@@ -1467,10 +1468,10 @@ export async function runDaemon(opts: { configPath?: string; agent?: LocalAgent;
   })
   live.agents = daemon.agents
   onInterrupt((signal) => daemon.shutdown(signal))
-  process.stdout.write(`mushi worker: ${cfg.lanes.length} lane(s) on ${platform}, agent ${agentSpec(agent).label} (${agentSpec(agent).bin})${agent !== 'cursor' && cursorInstalled ? '; cursor-agent is installed too, for lanes the console sets to Cursor' : ''}; heartbeat every ${HEARTBEAT_MS / 1000} s. ${stopHint(process.platform)}\n`)
+  printText(`mushi worker: ${cfg.lanes.length} lane(s) on ${platform}, agent ${agentSpec(agent).label} (${agentSpec(agent).bin})${agent !== 'cursor' && cursorInstalled ? '; cursor-agent is installed too, for lanes the console sets to Cursor' : ''}; heartbeat every ${HEARTBEAT_MS / 1000} s. ${stopHint(process.platform)}\n`)
 
   while (!daemon.stopped) {
-    await daemon.tick().catch((err: unknown) => process.stdout.write(`worker: tick failed: ${err instanceof Error ? err.message : String(err)}\n`))
+    await daemon.tick().catch((err: unknown) => printText(`worker: tick failed: ${err instanceof Error ? err.message : String(err)}\n`))
     if (daemon.stopped) break
     await new Promise<void>((resolve) => {
       const timer = setTimeout(resolve, HEARTBEAT_MS)

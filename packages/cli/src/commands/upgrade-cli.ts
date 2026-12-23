@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import { evaluateUpgradeCheckExit, runUpgrade } from '../upgrade.js';
 import { runSelfUpgrade } from '../self-upgrade.js';
+import { printLine } from '../print.js';
 
 export function registerUpgradeCommand(program: Command): void {
   program
@@ -26,7 +27,7 @@ Examples:
         if (opts.json) {
           console.log(JSON.stringify(selfResult, null, 2))
         } else {
-          console.log(selfResult.message)
+          printLine(selfResult.message)
         }
         // Exit 1 when an upgrade was available but not applied (so CI/scripts
         // can detect "you're on an old CLI"), except in dry-run / --check mode.
@@ -48,10 +49,10 @@ Examples:
           ...(opts.check ? { exit: evaluateUpgradeCheckExit(result.plan) } : {}),
         }, null, 2))
       } else {
-        console.log(result.message)
+        printLine(result.message)
         for (const e of result.plan.entries) {
           const tag = e.willUpgrade && e.latest ? `→ v${e.latest}` : '(current)'
-          console.log(`  ${e.name}@${e.current} ${tag}`)
+          printLine(`  ${e.name}@${e.current} ${tag}`)
         }
       }
       if (opts.check) {

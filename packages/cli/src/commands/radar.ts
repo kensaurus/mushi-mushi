@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { apiCall, die, outputIsJson, requireConfig, requireUuid } from '../cli-shared.js'
 import { scanLocalRepo, toIngestBody } from '../radar/scan.js'
+import { printErrText, printLine } from '../print.js'
 
 interface RadarDetector {
   ruleId: string
@@ -59,7 +60,7 @@ Add one step to your existing CI job, after the build step (no new job needed):
       try {
         scan = scanLocalRepo(root, undefined, { bundleDirs: opts.bundleDir })
       } catch (err) {
-        process.stderr.write(`error: could not scan ${root}: ${(err as Error).message}\n`)
+        printErrText(`error: could not scan ${root}: ${(err as Error).message}\n`)
         process.exitCode = 1
         return
       }
@@ -69,18 +70,18 @@ Add one step to your existing CI job, after the build step (no new job needed):
         if (json) {
           console.log(JSON.stringify({ scannedFiles: scan.scannedFiles, truncated: scan.truncated, findings: scan.findings, configFiles: Object.keys(scan.configFiles), bundle: b }, null, 2))
         } else {
-          console.log(`Scanned ${scan.scannedFiles} files${scan.truncated ? ' (stopped at the file limit)' : ''}${scan.unreadable ? ` (${scan.unreadable} could not be read)` : ''}.`)
-          if (scan.findings.length === 0) console.log('No storage deletes done in SQL.')
-          for (const f of scan.findings) console.log(`  WARN  ${f.message}`)
+          printLine(`Scanned ${scan.scannedFiles} files${scan.truncated ? ' (stopped at the file limit)' : ''}${scan.unreadable ? ` (${scan.unreadable} could not be read)` : ''}.`)
+          if (scan.findings.length === 0) printLine('No storage deletes done in SQL.')
+          for (const f of scan.findings) printLine(`  WARN  ${f.message}`)
           if (b.scannedFiles === 0) {
-            console.log('No built app found (dist, build, out, .next/static, .output/public, ...), so secret keys in the bundle were not checked. Run this after your build step, or name the folder with --bundle-dir.')
+            printLine('No built app found (dist, build, out, .next/static, .output/public, ...), so secret keys in the bundle were not checked. Run this after your build step, or name the folder with --bundle-dir.')
           } else {
-            console.log(`Scanned ${b.scannedFiles} built files in ${b.roots.join(', ')}${b.truncated ? ' (stopped at the file limit)' : ''}${b.unreadable ? ` (${b.unreadable} could not be read)` : ''}.`)
-            if (b.findings.length === 0) console.log('No secret keys in the built app.')
-            for (const f of b.findings) console.log(`  ERROR ${f.filePath}:${f.line} contains a ${f.label}. Revoke it and move the call behind your server.`)
+            printLine(`Scanned ${b.scannedFiles} built files in ${b.roots.join(', ')}${b.truncated ? ' (stopped at the file limit)' : ''}${b.unreadable ? ` (${b.unreadable} could not be read)` : ''}.`)
+            if (b.findings.length === 0) printLine('No secret keys in the built app.')
+            for (const f of b.findings) printLine(`  ERROR ${f.filePath}:${f.line} contains a ${f.label}. Revoke it and move the call behind your server.`)
           }
-          console.log(`Build files for the store rules: ${Object.keys(scan.configFiles).join(', ') || 'none found'}`)
-          console.log('Run with --push to send these to Mushi.')
+          printLine(`Build files for the store rules: ${Object.keys(scan.configFiles).join(', ') || 'none found'}`)
+          printLine('Run with --push to send these to Mushi.')
         }
         if (scan.findings.length > 0 || b.findings.length > 0) process.exitCode = 1
         return
@@ -95,8 +96,8 @@ Add one step to your existing CI job, after the build step (no new job needed):
       if (json) {
         console.log(JSON.stringify(result.data, null, 2))
       } else {
-        console.log(`Sent to Mushi (${result.data.status}).`)
-        for (const r of result.data.results) console.log(`  ${r.state.toUpperCase().padEnd(8)} ${r.ruleId}: ${r.reason}`)
+        printLine(`Sent to Mushi (${result.data.status}).`)
+        for (const r of result.data.results) printLine(`  ${r.state.toUpperCase().padEnd(8)} ${r.ruleId}: ${r.reason}`)
       }
     })
 
@@ -116,8 +117,8 @@ Add one step to your existing CI job, after the build step (no new job needed):
       }
       for (const d of result.data.detectors) {
         const label = d.state === 'ok' ? 'OK' : d.state === 'finding' ? 'FOUND' : d.state === 'error' ? 'ERROR' : 'NOT CHECKED'
-        console.log(`${label.padEnd(12)} ${d.title} — ${d.reason}`)
-        for (const f of d.findings) console.log(`             ${f.severity.toUpperCase()}: ${f.message}`)
+        printLine(`${label.padEnd(12)} ${d.title} — ${d.reason}`)
+        for (const f of d.findings) printLine(`             ${f.severity.toUpperCase()}: ${f.message}`)
       }
     })
 }

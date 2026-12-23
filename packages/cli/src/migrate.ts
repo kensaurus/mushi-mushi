@@ -33,6 +33,7 @@
  */
 
 import { readPackageJson } from './detect.js'
+import { printErrLine } from './print.js'
 
 const DOCS_BASE = 'https://kensaur.us/mushi-mushi/docs'
 
@@ -209,7 +210,7 @@ export function runMigrate(opts: RunMigrateOptions = {}): {
   matches: MigrateMatch[]
 } {
   const cwd = opts.cwd ?? process.cwd()
-  const log = opts.log ?? ((s: string) => console.warn(s))
+  const log = opts.log ?? ((s: string) => printErrLine(s))
 
   const pkg = readPackageJson(cwd)
   if (!pkg) {
