@@ -148,7 +148,8 @@ async function clearUnfinished(db: Db, projectId: string, now: Date): Promise<vo
 
 /**
  * Reserve a video and a signed upload URL. The same file again is not a second video: a ready one comes
- * back with no upload, an unfinished one gets a fresh URL and what the caller says about it now.
+ * back with no upload, an unfinished one gets a fresh URL and what the caller says about it now. A ready one from
+ * Lazycow takes the name Lazycow has for it now; a file added by hand never renames it.
  */
 export async function reserveVideo(
   db: Db,
@@ -187,6 +188,11 @@ export async function reserveVideo(
       row = (data as VideoRow | null) ?? await bySha()
     }
     if (!row) throw new Error('The video could not be reserved: no row')
+  }
+  if (row.status === 'ready' && v.source === 'lazycow' && row.source === 'lazycow' && row.title !== v.title) {
+    const { data, error } = await db.from('project_videos').update({ title: v.title }).eq('id', row.id).eq('project_id', projectId).select(COLS).maybeSingle()
+    check(error, 'The video could not be renamed')
+    row = (data as VideoRow | null) ?? row
   }
   const [video] = await signed(db, [row], input.ttlSec, input.publicUrl)
   if (row.status === 'ready') return { video, uploadUrl: null }
