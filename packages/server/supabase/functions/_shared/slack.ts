@@ -45,6 +45,7 @@
  */
 
 import { AI_PART, hasSlackAiBlock, slackAiBlock, slackAiMetadata, slackTextAiBlocks, withPlainAiNotice, aiNamedField, type AiPart } from './ai-text-mark.ts'
+import { DISCORD_NO_MENTIONS, escapeMrkdwn, slackCode, slackCodeBlock, slackLink, slackText } from './chat-text.ts'
 import { fetchWithTimeout } from './http.ts'
 import { log } from './logger.ts'
 import { isOperatorProject } from './operator-gate.ts'
@@ -163,17 +164,20 @@ function inferEnvironmentLabel(pageUrl: string): string {
   }
 }
 
-/** Short, clickable label for an affected page URL. */
-function pageLinkLabel(pageUrl: string): string {
-  if (!pageUrl) return 'Unknown page'
+/** The affected page: site and path, so the reader sees where the link goes. */
+function pageLink(pageUrl: string): string {
+  let url: URL
   try {
-    const url = new URL(pageUrl)
-    const path = url.pathname.replace(/^\//, '') || url.hostname
-    const tab = url.searchParams.get('tab')
-    return tab ? `${path} › ${tab}` : path
+    url = new URL(pageUrl)
   } catch {
-    return truncate(pageUrl, 48)
+    return slackText(pageUrl, 48)
   }
+  if (!/^https?:$/.test(url.protocol)) return slackText(pageUrl, 60)
+  // A long site keeps its end, the part that says whose it is.
+  const site = url.host.length > 60 ? `…${url.host.slice(-59)}` : url.host
+  const tab = url.searchParams.get('tab')
+  const label = `${site}${url.pathname === '/' ? '' : url.pathname}${tab ? ` › ${tab}` : ''}`
+  return slackLink(pageUrl, slackText(label, 160))
 }
 
 /** Initials of a display name ("Kenji Sakuramoto" → "K. S."), or null when it has no letters. */
@@ -208,7 +212,7 @@ export function buildReportFallbackText(payload: SlackReportPayload): string {
   const sev = titleCaseSeverity(payload.severity)
   const emoji = CATEGORY_EMOJI[payload.category] ?? '🐛'
   const dedup = payload.dedupCount && payload.dedupCount > 1 ? ` (${payload.dedupCount}×)` : ''
-  return `${emoji} ${sev} ${payload.category} · ${payload.projectName}${dedup}`
+  return `${emoji} ${sev} ${slackText(payload.category, 60)} · ${slackText(payload.projectName, 100)}${dedup}`
 }
 
 /** Compact metadata chips for a single context row (no labeled field grid). */
@@ -216,27 +220,27 @@ function buildMetaContextLine(payload: SlackReportPayload): string {
   const parts: string[] = []
 
   if (payload.area) {
-    parts.push(`:round_pushpin: ${payload.area}`)
+    parts.push(`:round_pushpin: ${slackText(payload.area, 150)}`)
   }
   if (payload.component && payload.component !== payload.area) {
-    parts.push(`:file_folder: ${payload.component}`)
+    parts.push(`:file_folder: ${slackText(payload.component, 150)}`)
   }
   // ADR 0133: the model's own confidence is never shown as a number, here either.
-  parts.push(`:bust_in_silhouette: Reporter: ${reporterLabel(payload)}`)
+  parts.push(`:bust_in_silhouette: Reporter: ${slackText(reporterLabel(payload), 60)}`)
   parts.push(inferEnvironmentLabel(payload.pageUrl))
 
   if (payload.pageUrl) {
-    parts.push(`:link: <${payload.pageUrl}|${pageLinkLabel(payload.pageUrl)}>`)
+    parts.push(`:link: ${pageLink(payload.pageUrl)}`)
   }
   if (payload.dedupCount && payload.dedupCount > 1) {
     parts.push(`:repeat: ${payload.dedupCount}×`)
   }
   if (payload.sentryIssueUrl) {
-    parts.push(`:rotating_light: <${payload.sentryIssueUrl}|Sentry>`)
+    parts.push(`:rotating_light: ${slackLink(payload.sentryIssueUrl, 'Sentry')}`)
   }
   const release = payload.sentryRelease ?? payload.appVersion
   if (release) {
-    parts.push(`:package: ${truncate(release, 100)}`)
+    parts.push(`:package: ${slackText(release, 100)}`)
   }
 
   return parts.join('  ·  ')
@@ -261,7 +265,7 @@ function buildEvidenceContextLine(payload: SlackReportPayload): string | null {
   }
   if (payload.sdkPackage) {
     const sdk = payload.sdkVersion ? `${payload.sdkPackage}@${payload.sdkVersion}` : payload.sdkPackage
-    parts.push(`:electric_plug: ${truncate(sdk, 100)}`)
+    parts.push(`:electric_plug: ${slackText(sdk, 100)}`)
   }
   return parts.length > 0 ? parts.join('  ·  ') : null
 }
@@ -306,15 +310,15 @@ export function buildReportBlocks(payload: SlackReportPayload): unknown[] {
   const summary = payload.summary?.trim()
   const lines: string[] = []
   if (title) {
-    lines.push(`*${truncate(title, 150)}*`)
-    if (summary && summary !== title) lines.push(truncate(summary, 200))
+    lines.push(`*${slackText(title, 150)}*`)
+    if (summary && summary !== title) lines.push(slackText(summary, 200))
   } else if (summary) {
-    lines.push(`*${truncate(summary, 200)}*`)
+    lines.push(`*${slackText(summary, 200)}*`)
   } else {
     lines.push('_No summary provided_')
   }
   if (payload.rootCause?.trim()) {
-    lines.push(`:mag: ${truncate(payload.rootCause.trim(), 220)}`)
+    lines.push(`:mag: ${slackText(payload.rootCause, 220)}`)
   }
   const summaryBlock: Record<string, unknown> = {
     type: 'section',
@@ -414,7 +418,7 @@ export function buildReportBlocks(payload: SlackReportPayload): unknown[] {
   // Minimal footer — IDs only
   const footerParts = [`\`${payload.reportId.slice(0, 8)}…\``]
   if (payload.sessionId) {
-    footerParts.push(`session \`${payload.sessionId.slice(0, 8)}…\``)
+    footerParts.push(`session \`${slackCode(payload.sessionId.slice(0, 8), 40)}…\``)
   }
   blocks.push({
     type: 'context',
@@ -466,7 +470,7 @@ export function buildQaStoryRunBlocks(payload: QaRunPayload): unknown[] {
       type: 'header',
       text: {
         type: 'plain_text',
-        text: `${statusEmoji} QA ${isError ? 'Error' : 'Failure'} · ${payload.storyName}`,
+        text: truncate(`${statusEmoji} QA ${isError ? 'Error' : 'Failure'} · ${payload.storyName}`, 150),
         emoji: true,
       },
     },
@@ -477,8 +481,8 @@ export function buildQaStoryRunBlocks(payload: QaRunPayload): unknown[] {
         {
           type: 'mrkdwn',
           text: [
-            `:file_folder: *${payload.projectName}*`,
-            `:gear: ${payload.provider}`,
+            `:file_folder: *${slackText(payload.projectName, 100)}*`,
+            `:gear: ${slackText(payload.provider, 60)}`,
             `:stopwatch: ${(payload.latencyMs / 1000).toFixed(1)}s`,
             payload.consecutiveFailures > 1
               ? `:repeat: *${payload.consecutiveFailures}× consecutive failures*`
@@ -493,8 +497,8 @@ export function buildQaStoryRunBlocks(payload: QaRunPayload): unknown[] {
 
   // Summary / error message
   const bodyText = payload.errorMessage
-    ? `*${payload.summary ?? 'Error'}*\n\`\`\`${payload.errorMessage.slice(0, 300)}\`\`\``
-    : `*${payload.summary ?? 'QA story failed'}*`
+    ? `*${slackText(payload.summary ?? 'Error', 1000)}*\n\`\`\`${slackCodeBlock(payload.errorMessage, 300)}\`\`\``
+    : `*${slackText(payload.summary ?? 'QA story failed', 1000)}*`
 
   const summaryBlock: Record<string, unknown> = {
     type: 'section',
@@ -506,7 +510,7 @@ export function buildQaStoryRunBlocks(payload: QaRunPayload): unknown[] {
   // Assertion failures (up to 5)
   if (payload.assertionFailures.length > 0) {
     const failLines = payload.assertionFailures.slice(0, 5).map(
-      (f) => `• *${f.step}* — expected \`${f.expected ?? '?'}\`, got \`${f.actual ?? '(not found)'}\``,
+      (f) => `• *${slackText(f.step, 180)}* — expected \`${slackCode(f.expected ?? '?', 160)}\`, got \`${slackCode(f.actual ?? '(not found)', 160)}\``,
     )
     if (payload.assertionFailures.length > 5) {
       failLines.push(`…and ${payload.assertionFailures.length - 5} more`)
@@ -539,7 +543,7 @@ export function buildQaStoryRunBlocks(payload: QaRunPayload): unknown[] {
       title: { type: 'plain_text', text: 'Pause this story?' },
       text: {
         type: 'mrkdwn',
-        text: `*${payload.storyName}* will stop running on its schedule until you re-enable it in the console.`,
+        text: `*${slackText(payload.storyName, 150)}* will stop running on its schedule until you re-enable it in the console.`,
       },
       confirm: { type: 'plain_text', text: 'Pause' },
       deny: { type: 'plain_text', text: 'Cancel' },
@@ -915,10 +919,10 @@ export async function markReportCardClosed(db: unknown, input: { reportId: strin
     const link = buildReportDeepLink(input.reportId, input.projectId)
     const blocks: unknown[] = [
       { type: 'header', text: { type: 'plain_text', text: truncate(`${done.mark} ${done.word}: ${what}`, 150), emoji: true } },
-      { type: 'context', elements: [{ type: 'mrkdwn', text: `${titleCaseSeverity(r.severity ?? 'low')} ${r.category ?? 'bug'}  ·  status: *${input.status}*` }] },
+      { type: 'context', elements: [{ type: 'mrkdwn', text: `${slackText(titleCaseSeverity(r.severity ?? 'low'), 20)} ${slackText(r.category ?? 'bug', 60)}  ·  status: *${input.status}*` }] },
     ]
     if (link) blocks.push({ type: 'actions', elements: [{ type: 'button', action_id: `open_report:${input.reportId}`, text: { type: 'plain_text', text: 'Open in Mushi Mushi', emoji: true }, url: link }] })
-    return await updateReportMessage({ channel, ts: r.slack_message_ts, blocks, text: `${done.mark} ${done.word}: ${what}`, token: bot.token })
+    return await updateReportMessage({ channel, ts: r.slack_message_ts, blocks, text: `${done.mark} ${done.word}: ${escapeMrkdwn(what)}`, token: bot.token })
   } catch (err) {
     slackLog.warn('markReportCardClosed failed', { err: String(err).slice(0, 200) })
     return { ok: false, error: String(err) }
@@ -941,6 +945,7 @@ function truncate(input: string, max: number): string {
  * `*bold*` becomes `**bold**` (as in Slack, only with a non-space next to each `*`,
  * so "2 * 3 * 4" stays as typed). Callers often build one text for both chats;
  * without this Discord showed "<https://…|View run>" as raw text (owner, 2026-12-14).
+ * A value escaped for Slack (chat-text.ts) reads normally again, after the links are made.
  * Text already in Discord form (`**bold**`, `[label](url)`) passes through unchanged.
  * @internal Exported for tests.
  */
@@ -948,6 +953,9 @@ export function slackToDiscordMarkdown(text: string): string {
   return text
     .replace(/<(https?:\/\/[^|>\s]+)\|([^>]+)>/g, '[$2]($1)')
     .replace(/(^|[^*\w])\*([^*\s](?:[^*\n]*[^*\s])?)\*(?![*\w])/g, '$1**$2**')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
 }
 
 /** Discord's SUPPRESS_EMBEDS: no link preview under the message. */
@@ -970,7 +978,7 @@ export async function sendDiscordNotification(
     const res = await fetchWithTimeout(webhookUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, allowed_mentions: DISCORD_NO_MENTIONS }),
     })
     if (res.status === 204 || res.ok) return { ok: true }
     const body = await res.text().catch(() => '')

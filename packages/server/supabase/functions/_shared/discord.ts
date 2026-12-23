@@ -1,4 +1,5 @@
 import { aiNamedField, type AiPart } from './ai-text-mark.ts'
+import { DISCORD_NO_MENTIONS, discordText } from './chat-text.ts'
 import { log } from './logger.ts'
 
 const discordLog = log.child('discord')
@@ -45,15 +46,16 @@ export async function sendDiscordNotification(
   const component = payload.component?.trim()
   // Only what is known: an "unset" severity or an "unknown" component reads as noise.
   const fields: Array<Record<string, unknown>> = [
-    ...(severity ? [{ name: 'How bad', value: SEVERITY_WORDS[severity] ?? severity, inline: true }] : []),
-    ...(component ? [{ name: 'Where in the app', value: component, inline: true }] : []),
+    ...(severity ? [{ name: 'How bad', value: SEVERITY_WORDS[severity] ?? discordText(severity, 60), inline: true }] : []),
+    ...(component ? [{ name: 'Where in the app', value: discordText(component, 300), inline: true }] : []),
     { name: 'Report', value: `\`${payload.reportId}\``, inline: true },
     ...(payload.ai ? [aiNamedField(payload.ai)] : []),
   ]
+  const summary = payload.summary?.trim() && discordText(payload.summary, 4000)
   const embed: Record<string, unknown> = {
     author: { name: `Mushi Mushi · ${payload.projectName}` },
     title: (payload.title ?? `🐛 New ${payload.category} report in ${payload.projectName}`).slice(0, 256),
-    description: payload.summary?.trim() || (payload.title ? 'Open the report for the details.' : 'A user sent a report. The plain-English diagnosis appears in the console within a minute or two.'),
+    description: summary || (payload.title ? 'Open the report for the details.' : 'A user sent a report. The plain-English diagnosis appears in the console within a minute or two.'),
     fields,
     color: SEVERITY_COLORS[severity ?? 'low'] ?? 0x7C3AED,
     timestamp: new Date().toISOString(),
@@ -64,7 +66,7 @@ export async function sendDiscordNotification(
     const res = await fetch(webhookUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ embeds: [embed] }),
+      body: JSON.stringify({ embeds: [embed], allowed_mentions: DISCORD_NO_MENTIONS }),
     })
 
     if (!res.ok) {

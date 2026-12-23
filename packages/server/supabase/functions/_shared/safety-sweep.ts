@@ -17,6 +17,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { escapeMrkdwn } from './chat-text.ts'
 import type { TrippedStop } from './safety-stops.ts'
 
 export interface SafetyNotifyDeps {
@@ -90,7 +91,7 @@ export async function notifySafetyStopsWith(
     const { to, slack } = await channels(db, projectId, deps)
     const results = await Promise.allSettled([
       to ? deps.email(to, subject, `${text}\n\n${url}`) : Promise.reject(new Error('no email')),
-      slack ? deps.slack(projectId, slack, `${text} <${url}|Open safety stops>`) : Promise.reject(new Error('no slack')),
+      slack ? deps.slack(projectId, slack, `${escapeMrkdwn(text)} <${url}|Open safety stops>`) : Promise.reject(new Error('no slack')),
       deps.operator(subject, text, name, url),
     ])
     if (results.every((r) => r.status === 'rejected')) {
@@ -190,7 +191,7 @@ export async function runSafetySweep(db: SupabaseClient, deps: SafetyNotifyDeps,
         const { to, slack } = await channels(db, projectId, deps)
         const results = await Promise.allSettled([
           to ? deps.email(to, subject, `${text}\n\n${url}`) : Promise.reject(new Error('no email')),
-          slack ? deps.slack(projectId, slack, `${text} <${url}|Open>`) : Promise.reject(new Error('no slack')),
+          slack ? deps.slack(projectId, slack, `${escapeMrkdwn(text)} <${url}|Open>`) : Promise.reject(new Error('no slack')),
           deps.operator(subject, text, name, url),
         ])
         if (results.some((r) => r.status === 'fulfilled')) {

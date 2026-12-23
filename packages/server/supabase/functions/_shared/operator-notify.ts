@@ -39,6 +39,7 @@
  *   })
  */
 
+import { escapeMrkdwn, slackText } from './chat-text.ts'
 import { log } from './logger.ts'
 import { reportError } from './sentry.ts'
 import { NO_LINK_PREVIEWS } from './ops-slack.ts'
@@ -66,7 +67,7 @@ export interface NotifyField {
 export interface NotifyArgs {
   /** Short headline. Will be the Slack `text` and Discord `title`. */
   title: string
-  /** Body paragraph. Markdown-light: `*bold*`, `_italic_`, `<url|text>` for Slack. */
+  /** Body paragraph. Markdown-light: `*bold*`, `_italic_`. No links: Slack gets `<` and `>` as text; use `url`. */
   body: string
   /** Severity. Drives colour and `@here` ping for `urgent`. */
   level: NotifyLevel
@@ -218,15 +219,15 @@ function emojiFor(args: Pick<NotifyArgs, 'level' | 'category'>): string {
 
 /** @internal Exported for tests. The Slack payload: app name and headline, one plain paragraph, the facts on one line, one button. */
 export function slackPayload(args: NotifyArgs): Record<string, unknown> {
-  const body = args.slack?.body ?? args.body
+  const body = escapeMrkdwn(args.slack?.body ?? args.body)
   const fields = args.slack ? args.slack.fields ?? [] : args.fields ?? []
-  const headline = `${APP_NAME} · ${emojiFor(args)} ${markedTitle(args)}`
+  const headline = `${APP_NAME} · ${emojiFor(args)} ${slackText(markedTitle(args), 300)}`
   const blocks: unknown[] = [{ type: 'section', text: { type: 'mrkdwn', text: `*${headline}*
 ${body}` } }]
-  const facts = fields.map((f) => `*${f.label}:* ${f.value}`)
+  const facts = fields.map((f) => `*${slackText(f.label, 60)}:* ${slackText(f.value, 300)}`)
   const mode = moneyModeLabel(args.testMode)
   if (mode) facts.unshift(`*Environment:* ${mode}`)
-  if (args.footer) facts.push(args.footer)
+  if (args.footer) facts.push(slackText(args.footer, 200))
   if (facts.length) blocks.push({ type: 'context', elements: [{ type: 'mrkdwn', text: facts.join('  ·  ').slice(0, 2900) }] })
   if (args.url) {
     blocks.push({

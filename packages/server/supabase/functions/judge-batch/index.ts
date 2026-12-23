@@ -18,6 +18,7 @@ import { mapWithConcurrency } from '../_shared/concurrency.ts'
 import { isLlmBudgetExceeded } from '../_shared/llm-account-state.ts'
 import { JUDGE_EFFORT, JUDGE_MODEL, JUDGE_FALLBACK } from '../_shared/models.ts'
 import { claudeGenerateObject } from '../_shared/claude-messages.ts'
+import { escapeMrkdwn } from '../_shared/chat-text.ts'
 import { resolveClaudeModel } from '../_shared/claude-request.ts'
 import { safeErrorResponse } from '../_shared/safe-error.ts'
 import { JUDGE_ELIGIBLE_STATUSES, judgeEmptyResult, onlyJudgeable } from '../_shared/judge-eligibility.ts'
@@ -435,7 +436,7 @@ Deno.serve(withSentry('judge-batch', async (req) => {
 
             if (settings.slack_webhook_url) {
               await sendSlackNotification(settings.slack_webhook_url, {
-                text: `⚠️ ${alert}`,
+                text: `⚠️ ${escapeMrkdwn(alert)}`,
               }).catch(e => rootLog.child('judge').error('Slack drift alert failed', { err: String(e) }))
             }
           }
@@ -456,7 +457,7 @@ Deno.serve(withSentry('judge-batch', async (req) => {
           driftAlerts.push(alert)
           if (settings.slack_webhook_url) {
             await sendSlackNotification(settings.slack_webhook_url, {
-              text: `⚠️ Prompt drift. ${alert} Open the Judge page to compare versions.`,
+              text: `⚠️ Prompt drift. ${escapeMrkdwn(alert)} Open the Judge page to compare versions.`,
             }).catch(e => rootLog.child('judge').error('Slack prompt drift alert failed', { err: String(e) }))
           }
         }

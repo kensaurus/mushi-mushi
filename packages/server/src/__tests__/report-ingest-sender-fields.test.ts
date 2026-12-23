@@ -66,6 +66,28 @@ describe('metadata', () => {
   })
 })
 
+describe('labels the app or the SDK sets', () => {
+  it('a long one is cut, never a reason to refuse the report', async () => {
+    const long = 'v'.repeat(5000)
+    const row = await ingest({ appVersion: long, sdkPackage: long, sdkVersion: long, sessionId: long, proactiveTrigger: long, userCategory: long, sentryContext: { release: long, environment: long, transactionName: long } })
+    expect([row.app_version, row.sdk_package, row.sdk_version, row.session_id, row.proactive_trigger].map((v) => v.length)).toEqual([200, 120, 40, 200, 200])
+    expect(row.user_category.length).toBeLessThanOrEqual(128)
+  })
+
+  it('the version inside the metadata too', async () => {
+    expect((await ingest({ metadata: { appVersion: 'v'.repeat(5000) } })).app_version).toHaveLength(200)
+  })
+
+  it('never in the middle of an emoji', async () => {
+    expect((await ingest({ appVersion: `${'v'.repeat(199)}😀` })).app_version).toBe('v'.repeat(199))
+  })
+
+  it('a normal one is stored as sent', async () => {
+    const row = await ingest({ appVersion: 'sentry-webhook-glot-it@1.115.0+build.42', sdkPackage: '@mushi-mushi/react-native', sdkVersion: '1.37.2' })
+    expect(row).toMatchObject({ app_version: 'sentry-webhook-glot-it@1.115.0+build.42', sdk_package: '@mushi-mushi/react-native', sdk_version: '1.37.2' })
+  })
+})
+
 describe('text an older SDK sends unscrubbed', () => {
   const EMAIL = 'jake@example.com'
   const JWT = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl'

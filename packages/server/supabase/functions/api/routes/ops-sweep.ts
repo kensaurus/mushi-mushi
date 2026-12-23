@@ -39,7 +39,8 @@ import {
   threadIsOpen,
   type OpsSettingsRow,
 } from '../../_shared/ops-events.ts'
-import { buildOpsMessage, escapeMrkdwn, stripLeadingMark, type OpsEventInput, type OpsEventRow } from '../../_shared/ops-format.ts'
+import { escapeMrkdwn } from '../../_shared/chat-text.ts'
+import { buildOpsMessage, stripLeadingMark, type OpsEventInput, type OpsEventRow } from '../../_shared/ops-format.ts'
 import { humanSpan, inQuietHours, localParts, rulesFrom, type OpsRules } from '../../_shared/ops-rules.ts'
 import { slackApi, type SlackCallDeps } from '../../_shared/ops-slack.ts'
 import { checkDbMemory, readProjectMetrics, type DbMemoryLevel } from '../../_shared/db-memory-alert.ts'

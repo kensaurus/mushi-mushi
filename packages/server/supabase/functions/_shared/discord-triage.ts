@@ -42,6 +42,7 @@
  */
 
 import { AI_PART, aiNotice } from './ai-text-mark.ts'
+import { DISCORD_NO_MENTIONS, discordText } from './chat-text.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
 
@@ -215,6 +216,7 @@ export async function postTriageNotice(content: string): Promise<boolean> {
     headers = { 'Content-Type': 'application/json' }
     // SUPPRESS_EMBEDS: no link preview under the text.
     payload.flags = 1 << 2
+    payload.allowed_mentions = DISCORD_NO_MENTIONS
     transport = 'webhook'
   } else if (relayUrl && relayToken) {
     url = relayUrl
@@ -315,9 +317,9 @@ export async function notifyTriage(notice: TriageNotice): Promise<boolean> {
   try {
     const pseudonym = await triagePseudonym(notice.userIdentifier)
     const emoji = SEVERITY_EMOJI[severity] ?? SEVERITY_EMOJI.low
-    const app = notice.projectName?.trim() || 'unknown app'
-    const category = notice.category?.trim() || 'other'
-    const summary = firstLine(notice.summary ?? '') || `report ${notice.reportId.slice(0, 8)}…`
+    const app = discordText(notice.projectName ?? '', 100) || 'unknown app'
+    const category = discordText(notice.category ?? '', 60) || 'other'
+    const summary = discordText(firstLine(notice.summary ?? ''), 1000) || `report ${notice.reportId.slice(0, 8)}…`
 
     // What happened first, in words (owner 2026-12-14): "🔴 New bug report in
     // **glot.it** · high: a main flow is broken", then the user's problem.
@@ -327,7 +329,7 @@ export async function notifyTriage(notice: TriageNotice): Promise<boolean> {
     ]
 
     const meta: string[] = []
-    if (notice.component) meta.push(`component: ${notice.component}`)
+    if (notice.component) meta.push(`component: ${discordText(notice.component, 150)}`)
     if (pseudonym) meta.push(`user: \`${pseudonym}\``)
     if (notice.occurrenceCount && notice.occurrenceCount > 1) {
       meta.push(`${notice.escalation ? 'now ' : ''}×${notice.occurrenceCount}`)

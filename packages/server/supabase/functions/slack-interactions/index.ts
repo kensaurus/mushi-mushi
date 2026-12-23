@@ -48,6 +48,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { withSentry, reportMessage } from '../_shared/sentry.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { escapeMrkdwn } from '../_shared/chat-text.ts'
 import { getServiceClient } from '../_shared/db.ts'
 import { dispatchFixForReport } from '../_shared/dispatch.ts'
 import { sendBotMessage, updateReportMessage, buildReportDeepLink } from '../_shared/slack.ts'
@@ -468,7 +469,7 @@ async function finishPauseStory(input: {
     .eq('id', input.storyId)
 
   const text = error
-    ? `:x: Could not pause story — ${error.message}`
+    ? `:x: Could not pause story — ${escapeMrkdwn(error.message)}`
     : `:pause_button: Story paused by Slack user <@${input.slackUser}>. Re-enable it in the Mushi Mushi console under QA Coverage.`
 
   if (input.responseUrl) {
@@ -569,7 +570,7 @@ async function finishDispatch(input: {
   if (input.slackThreadTs) {
     const threadText = result.ok
       ? `:white_check_mark: Fix started by <@${input.slackUser}>. A draft PR will appear in \`/fixes\` shortly.`
-      : `:x: Fix dispatch failed — ${result.message ?? result.code ?? 'unknown error'}`
+      : `:x: Fix dispatch failed — ${escapeMrkdwn(result.message ?? result.code ?? 'unknown error')}`
     await sendBotMessage({
       text: threadText,
       threadTs: input.slackThreadTs,
@@ -593,7 +594,7 @@ async function finishDispatch(input: {
     : {
         response_type: 'ephemeral',
         replace_original: false,
-        text: `:x: Could not dispatch — ${result.message ?? result.code ?? 'unknown error'}.`,
+        text: `:x: Could not dispatch — ${escapeMrkdwn(result.message ?? result.code ?? 'unknown error')}.`,
       }
 
   await fetch(input.responseUrl, {
@@ -732,7 +733,7 @@ async function finishStatusTransition(input: {
     : {
         response_type: 'ephemeral',
         replace_original: false,
-        text: `:x: Could not update — ${result.message}.`,
+        text: `:x: Could not update — ${escapeMrkdwn(result.message)}.`,
       }
   await fetch(input.responseUrl, {
     method: 'POST',
@@ -814,14 +815,14 @@ async function finishVoiceDecision(input: {
   if (input.decision === 'confirm') {
     const result = await confirmVoice(input.db, { sessionId: input.sessionId, token: input.token, actor })
     outcomeText = result.ok
-      ? `:white_check_mark: *Confirmed* by <@${input.slackUser}> — ${result.message}` +
+      ? `:white_check_mark: *Confirmed* by <@${input.slackUser}> — ${escapeMrkdwn(result.message)}` +
         (result.reportId ? voiceReportLinkSuffix(result.reportId) : '')
-      : `:x: Could not confirm — ${result.message}`
+      : `:x: Could not confirm — ${escapeMrkdwn(result.message)}`
   } else {
     const result = await cancelVoice(input.db, { sessionId: input.sessionId, token: input.token, actor })
     outcomeText = result.ok
-      ? `:wastebasket: *Cancelled* by <@${input.slackUser}> — ${result.message}`
-      : `:x: Could not cancel — ${result.message}`
+      ? `:wastebasket: *Cancelled* by <@${input.slackUser}> — ${escapeMrkdwn(result.message)}`
+      : `:x: Could not cancel — ${escapeMrkdwn(result.message)}`
   }
 
   if (!input.responseUrl) return

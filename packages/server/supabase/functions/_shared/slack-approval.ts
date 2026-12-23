@@ -25,6 +25,7 @@ import {
   loadApproval,
   type ApprovalRow,
 } from './approvals.ts'
+import { escapeMrkdwn } from './chat-text.ts'
 import { slackMemberForProject, type MemberRole, type SlackActor, type SlackRefusal } from './slack-identity.ts'
 import { AI_PART, withSlackAiBlock } from './ai-text-mark.ts'
 
@@ -36,16 +37,12 @@ export const DECLINE_ACTION = 'approval_decline'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-function esc(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
-
 /** The card for one approval: what was asked, who asked, Approve / Decline. */
 export function buildApprovalBlocks(approval: ApprovalRow, adminBaseUrl: string | null | undefined): unknown[] {
   const base = (adminBaseUrl ?? '').replace(/\/+$/, '')
   const pageUrl = /^https?:\/\//.test(base) ? `${base}/${approvalPagePath(approval.id)}` : null
-  const who = approval.requested_by_key_prefix ? `key \`${esc(approval.requested_by_key_prefix)}\`` : 'an API key'
-  const via = approval.requested_via ? ` (${esc(approval.requested_via)})` : ''
+  const who = approval.requested_by_key_prefix ? `key \`${escapeMrkdwn(approval.requested_by_key_prefix)}\`` : 'an API key'
+  const via = approval.requested_via ? ` (${escapeMrkdwn(approval.requested_via)})` : ''
   const verb = approval.kind === 'fix_merge' ? 'Merge' : 'Start'
   const elements: unknown[] = [
     {
@@ -56,7 +53,7 @@ export function buildApprovalBlocks(approval: ApprovalRow, adminBaseUrl: string 
       value: approval.id,
       confirm: {
         title: { type: 'plain_text', text: 'Approve this?' },
-        text: { type: 'mrkdwn', text: `${esc(approval.summary)}\nIt runs as you, and every check runs again.` },
+        text: { type: 'mrkdwn', text: `${escapeMrkdwn(approval.summary)}\nIt runs as you, and every check runs again.` },
         confirm: { type: 'plain_text', text: verb },
         deny: { type: 'plain_text', text: 'Cancel' },
       },
@@ -72,8 +69,8 @@ export function buildApprovalBlocks(approval: ApprovalRow, adminBaseUrl: string 
     elements.push({ type: 'button', text: { type: 'plain_text', text: 'Open in Mushi Mushi', emoji: true }, url: pageUrl, action_id: `open_approval:${approval.id}` })
   }
   const blocks: unknown[] = [
-    { type: 'section', text: { type: 'mrkdwn', text: `*Waiting for your OK:* ${esc(approval.summary)}` } },
-    { type: 'context', elements: [{ type: 'mrkdwn', text: `Asked by ${who}${via}. Waits until ${esc(approval.expires_at.slice(0, 16).replace('T', ' '))} UTC. Only linked Mushi Mushi members can answer.` }] },
+    { type: 'section', text: { type: 'mrkdwn', text: `*Waiting for your OK:* ${escapeMrkdwn(approval.summary)}` } },
+    { type: 'context', elements: [{ type: 'mrkdwn', text: `Asked by ${who}${via}. Waits until ${escapeMrkdwn(approval.expires_at.slice(0, 16).replace('T', ' '))} UTC. Only linked Mushi Mushi members can answer.` }] },
     { type: 'actions', block_id: `mushi_approval_${approval.id}`, elements },
   ]
   // A merge request quotes the fix agent's own summary after "Merge PR #n in
@@ -163,14 +160,14 @@ export async function decideApprovalFromSlack(
   const ok = answer.status >= 200 && answer.status < 300 && answer.body.ok === true
   if (!ok) {
     const err = (answer.body.error ?? {}) as { message?: string }
-    return { ok: false, projectId: row.project_id, text: `:x: Not done: ${esc(String(err.message ?? 'the action was refused.'))}` }
+    return { ok: false, projectId: row.project_id, text: `:x: Not done: ${escapeMrkdwn(String(err.message ?? 'the action was refused.'))}` }
   }
   return {
     ok: true,
     decision: 'approve',
     approverUserId: member.userId,
     projectId: row.project_id,
-    text: `:white_check_mark: *Approved* by <@${input.actor.slackUserId}>: ${esc(row.summary)}`,
+    text: `:white_check_mark: *Approved* by <@${input.actor.slackUserId}>: ${escapeMrkdwn(row.summary)}`,
   }
 }
 

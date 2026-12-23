@@ -9,6 +9,7 @@
 
 import type { getServiceClient } from './db.ts'
 import { sendBotMessage, sendDiscordNotification } from './slack.ts'
+import { escapeMrkdwn } from './chat-text.ts'
 import { sendTeamsText } from './teams.ts'
 import { sendTelegramMessage } from './telegram.ts'
 import { dereferenceMaybeVault } from './settings-secrets.ts'
@@ -61,7 +62,7 @@ export const liveDeliveryDeps: DeliveryDeps = {
     if (error) return { ok: false, error: "that project's Slack channel could not be read" }
     const channel = (data as { slack_channel_id?: string | null } | null)?.slack_channel_id
     if (!channel) return { ok: false, error: 'that project has no Slack channel connected' }
-    const r = await sendBotMessage({ db, projectId, channel, text })
+    const r = await sendBotMessage({ db, projectId, channel, text: escapeMrkdwn(text) })
     return { ok: r.ok, error: r.ok ? undefined : r.error ?? 'Slack refused the message' }
   },
   async sendDiscord(db: Db, projectId: string, title: string, body: string) {

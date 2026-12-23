@@ -5,7 +5,7 @@ import { propagateRequestId } from '../_shared/internal-headers.ts';
 import { log } from '../_shared/logger.ts';
 import { checkIngestQuota } from '../_shared/quota.ts';
 import { getStorageAdapter } from '../_shared/storage.ts';
-import { reportProjectFromKey, reportSubmissionSchema } from '../_shared/schemas.ts';
+import { APP_VERSION_MAX, cutLabel, reportProjectFromKey, reportSubmissionSchema } from '../_shared/schemas.ts';
 import { rejectionIssues, rejectionReason, rejectionSdkPackage } from '../_shared/report-rejection.ts';
 import { normalizeReportCategory } from '../_shared/report-category.ts';
 import { insertReportRow } from '../_shared/report-insert.ts';
@@ -27,6 +27,7 @@ import { childTraceparent } from '../_shared/trace.ts';
 import { scrubPii } from '../_shared/pii-scrubber.ts';
 import { scrubEnvironment, scrubHostFields, scrubText, scrubTrail, scrubUrl } from '../_shared/scrub-url.ts';
 import { cleanSenderMetadata, scrubSenderMetadata, senderSentryUrl } from '../_shared/sender-metadata.ts';
+import { slackText } from '../_shared/chat-text.ts';
 import { sendBotMessage, sendSlackText } from '../_shared/slack.ts';
 import { upsertProjectSdkObservationAsync } from '../_shared/sdk-observation.ts';
 import { emitProductEvent } from '../_shared/product-events.ts';
@@ -704,7 +705,7 @@ export async function ingestReport(
     app_version: sanitizeText(
       report.appVersion ??
         (typeof (report.metadata as Record<string, unknown> | undefined)?.appVersion === 'string'
-          ? ((report.metadata as Record<string, unknown>).appVersion as string)
+          ? cutLabel((report.metadata as Record<string, unknown>).appVersion as string, APP_VERSION_MAX)
           : null),
     ),
     sdk_package: sanitizeText(report.sdkPackage),
@@ -1050,7 +1051,7 @@ export async function ingestReport(
           .select('slack_webhook_url, slack_channel_id, slack_bot_token_ref')
           .eq('project_id', projectId)
           .maybeSingle();
-        const text = `⚠️ New report queued (classification paused — circuit breaker open)\n• Report: \`${reportId}\`\n• Category: ${report?.category ?? 'unknown'}\nCheck the Mushi Mushi console to re-enable classification.`;
+        const text = `⚠️ New report queued (classification paused — circuit breaker open)\n• Report: \`${reportId}\`\n• Category: ${slackText(String(report?.category ?? 'unknown'), 60)}\nCheck the Mushi Mushi console to re-enable classification.`;
         if (ps?.slack_webhook_url) {
           await sendSlackText(ps.slack_webhook_url, text);
         } else if (ps?.slack_channel_id) {

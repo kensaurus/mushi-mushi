@@ -21,6 +21,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { AI_PART } from './ai-text-mark.ts'
+import { escapeMrkdwn, slackCodeBlock, slackLink, slackText } from './chat-text.ts'
 import { log } from './logger.ts'
 import { sendBotMessage, sendSlackText } from './slack.ts'
 import { sendDiscordNotification } from './discord.ts'
@@ -71,15 +72,7 @@ const EVENT_TITLE: Record<TeamEvent, string> = {
   reporter_replied: 'The reporter replied',
 }
 
-/**
- * Escape Slack mrkdwn control characters in interpolated values (report
- * summaries, error strings) so user content can't inject links/formatting.
- * Our own `<url|label>` markup is added after escaping.
- */
-function escapeMrkdwn(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
-
+/** Values are escaped (chat-text.ts); our own links are added after that. */
 function eventText(
   event: TeamEvent,
   reportSummary: string,
@@ -87,11 +80,11 @@ function eventText(
   reportUrl: string | null,
 ): string {
   const emoji = EVENT_EMOJI[event]
-  const summary = escapeMrkdwn(reportSummary)
+  const summary = slackText(reportSummary, 1000)
   const pr = details.prUrl
     ? details.prNumber
-      ? `<${details.prUrl}|PR #${details.prNumber}>`
-      : `<${details.prUrl}|draft PR>`
+      ? slackLink(details.prUrl, `PR #${details.prNumber}`)
+      : slackLink(details.prUrl, 'draft PR')
     : null
   switch (event) {
     case 'fix_dispatched':
@@ -99,19 +92,22 @@ function eventText(
     case 'fix_pr_opened':
       return `${emoji} Fix ${pr ?? 'PR'} opened for *${summary}*${reportUrl ? ` — <${reportUrl}|review in console>` : ''}`
     case 'fix_failed':
-      return `${emoji} Fix attempt failed for *${summary}*${details.failureCategory ? ` (${escapeMrkdwn(details.failureCategory)})` : ''}${details.error ? `\n\`\`\`${escapeMrkdwn(details.error.slice(0, 300))}\`\`\`` : ''}${reportUrl ? `\n<${reportUrl}|Open report>` : ''}`
+      return `${emoji} Fix attempt failed for *${summary}*${details.failureCategory ? ` (${escapeMrkdwn(details.failureCategory)})` : ''}${details.error ? `\n\`\`\`${slackCodeBlock(details.error, 300)}\`\`\`` : ''}${reportUrl ? `\n<${reportUrl}|Open report>` : ''}`
     case 'fix_merged':
       return `${emoji} Fix merged for *${summary}*${pr ? ` — ${pr}` : ''}`
     case 'reporter_replied':
-      return `${emoji} The reporter replied on *${summary}*${details.replyText ? `\n> ${escapeMrkdwn(details.replyText)}` : ''}${reportUrl ? `\n<${reportUrl}|Answer in console>` : ''}`
+      return `${emoji} The reporter replied on *${summary}*${details.replyText ? `\n> ${escapeMrkdwn(details.replyText).replace(/\n/g, '\n> ')}` : ''}${reportUrl ? `\n<${reportUrl}|Answer in console>` : ''}`
   }
 }
 
-/** Strip Slack mrkdwn link/bold syntax for Discord/Teams plain-ish text. */
+/** Slack links, bold and escaped characters as plain text, for Discord and Teams. */
 function toPlainText(slackText: string): string {
   return slackText
     .replace(/<([^|>]+)\|([^>]+)>/g, '$2 ($1)')
     .replace(/\*([^*]+)\*/g, '$1')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
 }
 
 /**
