@@ -1561,6 +1561,24 @@
                 },
                 "description": "Where the report names a risky command. Null when none was found, which is not proof that there is none."
               },
+              "agent_file_text": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "required": [
+                  "places"
+                ],
+                "properties": {
+                  "places": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "description": "Where the report asks for a change to a file that steers a coding agent or runs by itself. Null when none was found, which is not proof that there is none."
+              },
               "agent_notice": {
                 "type": "string",
                 "description": "The same warnings as sentences, to put before the report in a prompt; empty when nothing was found."
@@ -11354,7 +11372,8 @@
                     "last_admin_reply_at": null,
                     "fix_id": null,
                     "ai_addressed_text": null,
-                    "risky_command_text": null
+                    "risky_command_text": null,
+                    "agent_file_text": null
                   }
                 }
               }
@@ -13085,6 +13104,24 @@
                           },
                           "description": "Where the report names a risky command. Null when none was found, which is not proof that there is none."
                         },
+                        "agent_file_text": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "required": [
+                            "places"
+                          ],
+                          "properties": {
+                            "places": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "description": "Where the report asks for a change to a file that steers a coding agent or runs by itself. Null when none was found, which is not proof that there is none."
+                        },
                         "agent_notice": {
                           "type": "string",
                           "description": "The same warnings as sentences, to put before the report in a prompt; empty when nothing was found."
@@ -13413,6 +13450,24 @@
                             }
                           },
                           "description": "Where the report names a risky command. Null when none was found, which is not proof that there is none."
+                        },
+                        "agent_file_text": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "required": [
+                            "places"
+                          ],
+                          "properties": {
+                            "places": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "description": "Where the report asks for a change to a file that steers a coding agent or runs by itself. Null when none was found, which is not proof that there is none."
                         }
                       }
                     }
@@ -13431,6 +13486,7 @@
                     "fix_prompt": "# Fix this Mushi report: …",
                     "ai_addressed_text": null,
                     "risky_command_text": null,
+                    "agent_file_text": null,
                     "root_cause": "The click handler is never bound.",
                     "suggested_fix": null,
                     "reproduction_steps": [

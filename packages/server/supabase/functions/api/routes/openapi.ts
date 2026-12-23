@@ -132,10 +132,11 @@ const obj = (always: Record<string, Schema>, sometimes: Record<string, Schema> =
   ...extra,
 })
 
-/** Where a report's own text speaks to an AI or names a risky command (_shared/ai-addressed-text.ts agentNoticesOf). */
+/** Where a report's own text speaks to an AI, names a risky command or asks for a file that steers an agent (_shared/ai-addressed-text.ts agentNoticesOf). */
 const AGENT_NOTICE_FIELDS: Record<string, Schema> = {
   ai_addressed_text: about(orNull(obj({ places: list(STR), hidden: about({ type: 'boolean' }, 'Part of it cannot be seen on screen.') })), 'Where the report speaks to an AI instead of a person. Null when nothing was found, which is not proof that there is nothing.'),
   risky_command_text: about(orNull(obj({ places: list(STR) })), 'Where the report names a risky command. Null when none was found, which is not proof that there is none.'),
+  agent_file_text: about(orNull(obj({ places: list(STR) })), 'Where the report asks for a change to a file that steers a coding agent or runs by itself. Null when none was found, which is not proof that there is none.'),
 }
 /** The same as sentences (agentNoticeText). */
 const AGENT_NOTICE_TEXT = about(STR, 'The same warnings as sentences, to put before the report in a prompt; empty when nothing was found.')
@@ -2490,6 +2491,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
               fix_id: null,
               ai_addressed_text: null,
               risky_command_text: null,
+              agent_file_text: null,
             }),
             ...KEYED,
             '404': R('NotFound'),
@@ -2834,7 +2836,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
               ),
               {
                 report_id: REPORT, project_id: PROJECT, status: 'classified', severity: 'high', category: 'bug', component: 'SettingsPage', summary: 'Save on Settings fails without a message',
-                fix_prompt: '# Fix this Mushi report: …', ai_addressed_text: null, risky_command_text: null, root_cause: 'The click handler is never bound.', suggested_fix: null,
+                fix_prompt: '# Fix this Mushi report: …', ai_addressed_text: null, risky_command_text: null, agent_file_text: null, root_cause: 'The click handler is never bound.', suggested_fix: null,
                 reproduction_steps: ['Open Settings', 'Press Save'], bug_ontology_tags: [], inventory_action: null, relevant_files: [],
               },
             ),

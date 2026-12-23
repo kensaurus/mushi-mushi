@@ -117,9 +117,10 @@ const REPORT_DETAIL_FIELDS = [
   'fix_commit_sha',
   'fix_attempts',
   'fix_packet',
-  // Warnings about the report's own text: where it speaks to an AI, and where it names a risky command.
+  // Warnings about the report's own text: where it speaks to an AI, names a risky command, or asks for a file that steers an agent.
   'ai_addressed_text',
   'risky_command_text',
+  'agent_file_text',
   'inventory_action',
   'sentry_event_id',
   'sentry_trace_id',
@@ -235,6 +236,7 @@ export function reportEvidenceOf(report: Row, reportId: string): Row {
     description: report.description ?? null,
     ai_addressed_text: report.ai_addressed_text ?? null,
     risky_command_text: report.risky_command_text ?? null,
+    agent_file_text: report.agent_file_text ?? null,
     status: report.status ?? null,
     severity: report.severity ?? null,
     category: report.category ?? null,
@@ -300,9 +302,10 @@ export function fixContextOf(report: Row): Row {
     component: report.component ?? null,
     rootCause: (report.stage2_analysis as Row | null | undefined)?.rootCause ?? null,
     bugOntologyTags: report.bug_ontology_tags ?? null,
-    // The two warnings at the top of fixPrompt, as fields. Null: nothing was found, which proves nothing.
+    // The warnings at the top of fixPrompt, as fields. Null: nothing was found, which proves nothing.
     aiAddressedText: report.ai_addressed_text ?? null,
     riskyCommandText: report.risky_command_text ?? null,
+    agentFileText: report.agent_file_text ?? null,
   }
 }
 

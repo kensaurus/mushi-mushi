@@ -374,6 +374,8 @@ export interface ReportDetail {
   ai_addressed_text?: { places: string[]; hidden: boolean } | null
   /** A risky command in what the reporter sent (same file). Null: none found. */
   risky_command_text?: { places: string[] } | null
+  /** A wish for a file that steers a coding agent or runs by itself (same file). Null: none found. */
+  agent_file_text?: { places: string[] } | null
   /** Linked Mushi Bounties submission when report came from tester marketplace. */
   tester_submission_id?: string | null
   tester_submission?: {

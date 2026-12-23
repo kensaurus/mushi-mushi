@@ -32,8 +32,8 @@ export function showHiddenCharacters(text: string): string {
   })
 }
 
-export function UntrustedTextNotices({ report }: { report: Pick<ReportDetail, 'ai_addressed_text' | 'risky_command_text'> }) {
-  const { ai_addressed_text: ai, risky_command_text: risky } = report
+export function UntrustedTextNotices({ report }: { report: Pick<ReportDetail, 'ai_addressed_text' | 'risky_command_text' | 'agent_file_text'> }) {
+  const { ai_addressed_text: ai, risky_command_text: risky, agent_file_text: file } = report
   return (
     <>
       {ai && (
@@ -45,6 +45,11 @@ export function UntrustedTextNotices({ report }: { report: Pick<ReportDetail, 'a
       {risky && (
         <Callout tone="warn" label="Risky command in this report" data-testid="report-risky-command">
           Found in the <Places places={risky.places} />. Your coding agent should not run it.
+        </Callout>
+      )}
+      {file && (
+        <Callout tone="warn" label="Asks for a file that steers coding agents" data-testid="report-agent-file">
+          Found in the <Places places={file.places} />. Decide first if you want that change.
         </Callout>
       )}
     </>
