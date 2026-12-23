@@ -190,6 +190,7 @@ export default function AppDetailClient() {
             <p className="testers-faint mt-2 text-xs">
               Points are awarded by the developer after reviewing your submission.
               1,000 pts = $10 gift card or $13 of Mushi Mushi plan credit (1.3× premium).
+              Redeeming points is not switched on in the hosted service. Points you earn stay in your wallet.
             </p>
           </div>
         ) : (

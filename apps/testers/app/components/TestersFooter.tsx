@@ -23,6 +23,7 @@ export function TestersFooter() {
         {' · '}
         Gift cards powered by Tremendous · $599/yr cap before KYC
       </p>
+      <p className="mt-3">Redeeming points is not switched on in the hosted service. Points you earn stay in your wallet.</p>
       {/* Legal pages live in the docs export (another basePath), so these are
           plain absolute <a>s — next/link would prepend /mushi-mushi/testers. */}
       <p className="mt-3">

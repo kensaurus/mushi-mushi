@@ -36,7 +36,7 @@ function JoinPageInner() {
             <p className="testers-muted">
               {appSlug
                 ? 'Sign up free and start earning points for finding bugs.'
-                : 'Find bugs in real apps. Earn points. Redeem them for gift cards or credit toward a paid Mushi Mushi plan.'}
+                : 'Find bugs in real apps. Earn points for every accepted report. Redeeming points is not switched on in the hosted service. Points you earn stay in your wallet.'}
             </p>
           </div>
 
@@ -45,8 +45,7 @@ function JoinPageInner() {
               {[
                 { icon: '🐛', text: 'Find bugs in apps from real developers' },
                 { icon: '💰', text: 'Earn mushi-points for every accepted report' },
-                { icon: '🎁', text: 'Redeem for Amazon, Starbucks, App Store gift cards' },
-                { icon: '⚡', text: '1.3× bonus when you turn points into Mushi Mushi plan credit' },
+                { icon: '🎁', text: '1,000 points are worth a $10 gift card or $13 of plan credit' },
               ].map(({ icon, text }) => (
                 <li key={text} className="flex items-start gap-3">
                   <span className="mt-0.5 text-lg leading-none">{icon}</span>

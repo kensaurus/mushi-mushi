@@ -9,7 +9,7 @@ import { TestersPageShell } from '../components/TestersPageShell'
 export const metadata: Metadata = {
   title: 'How Mushi Mushi Bounties Works',
   description:
-    'Learn how to earn mushi-points by finding real bugs, and how to redeem them for gift cards or Mushi Mushi plan credit.',
+    'Learn how to earn mushi-points by finding real bugs, and what the points are worth.',
   alternates: { canonical: 'https://kensaur.us/mushi-mushi/testers/how-it-works/' },
 }
 
@@ -79,7 +79,7 @@ export default function HowItWorksPage() {
           <p className="testers-kicker mb-3">Mushi Mushi Bounties</p>
           <h1 className="mb-4 text-4xl font-bold">How it works</h1>
           <p className="testers-muted text-lg">
-            A complete guide to earning and redeeming mushi-points through the Bounties marketplace.
+            A complete guide to earning mushi-points through the Bounties marketplace. Redeeming points is not switched on in the hosted service. Points you earn stay in your wallet.
           </p>
         </div>
 

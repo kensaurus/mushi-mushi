@@ -280,6 +280,7 @@ function AppCard({ app, picked, onJoin, onLeave, acting }: {
               <p className="text-2xs text-fg-faint pt-1">
                 Points awarded after developer review. 1,000 pts = $10 gift card or $13 Mushi Mushi Pro credit.
               </p>
+              <p className="text-xs text-fg-muted">Redeeming points is not switched on in the hosted service. Points you earn stay in your wallet.</p>
             </div>
           )}
         </div>
@@ -390,7 +391,7 @@ export function TesterAppsPage() {
     <div className="space-y-5">
         <TesterPageIntro
           title="Apps to test"
-          description="Join a program, find real bugs, and earn mushi-points redeemable for Pro credit or gift cards."
+          description="Find real bugs and earn mushi-points."
         />
 
         {/* Filter rail */}

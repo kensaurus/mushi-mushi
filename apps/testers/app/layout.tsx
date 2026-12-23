@@ -19,7 +19,7 @@ export const metadata: Metadata = {
     template: '%s · Mushi Mushi Bounties',
   },
   description:
-    'Browse apps, find bugs, earn mushi-points redeemable for gift cards or Mushi Mushi plan credit.',
+    'Browse apps, find bugs, and earn mushi-points for every accepted report.',
   robots: { index: true, follow: true },
   // No `alternates.canonical` here — metadata inheritance would stamp the
   // homepage canonical onto every page that doesn't override it. Each page

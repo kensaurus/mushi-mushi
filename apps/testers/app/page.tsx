@@ -10,7 +10,7 @@ import { TestersPageShell } from './components/TestersPageShell'
 export const metadata: Metadata = {
   title: 'Mushi Mushi Bounties — crowd-testing marketplace',
   description:
-    'Get paid to find bugs — browse apps on the Mushi Mushi Bounties crowd-testing marketplace and earn mushi-points redeemable for gift cards or credit toward a paid Mushi Mushi plan.',
+    'Get paid to find bugs — browse apps on the Mushi Mushi Bounties crowd-testing marketplace and earn mushi-points for every accepted report.',
   alternates: { canonical: 'https://kensaur.us/mushi-mushi/testers/' },
 }
 
@@ -63,7 +63,7 @@ export default async function MarketplacePage() {
         </h1>
         <p className="testers-muted mx-auto mb-8 max-w-2xl text-xl">
           Developers publish their apps. You find bugs. Every accepted report
-          earns mushi-points. Spend them on 100+ gift cards or on credit toward a paid Mushi Mushi plan.
+          earns mushi-points. Redeeming points is not switched on in the hosted service. Points you earn stay in your wallet.
         </p>
         <div className="flex flex-col justify-center gap-3 sm:flex-row">
           <a href={`${adminUrl}/login?as=tester`} className="testers-cta px-8 py-3 text-base">
@@ -78,7 +78,7 @@ export default async function MarketplacePage() {
           {[
             { icon: '🐛', title: 'Find bugs', body: "Use apps as a real user — then report what's broken. Your report goes straight to the developer's Mushi Mushi inbox." },
             { icon: '💰', title: 'Earn points', body: 'Every accepted bug earns mushi-points. The more critical, the more points. No spam, no filler.' },
-            { icon: '🎁', title: 'Redeem rewards', body: "Spend points on Mushi Mushi plan credit (30% bonus) or cash out via 100+ gift cards including Amazon, Starbucks, and App Store." },
+            { icon: '🎁', title: 'What points are worth', body: '1,000 points are worth $13 of Mushi Mushi plan credit or a $10 gift card.' },
           ].map(({ icon, title, body }) => (
             <div key={title} className="testers-panel p-5">
               <p className="mb-2 text-2xl">{icon}</p>

@@ -2,7 +2,7 @@
 
 > *"The next developer and the next agent both inherit the rule. But someone has to find the bugs first."*
 
-Mushi Bounties is the public-facing layer that turns real users into a structured QA team. Developers publish their app to the Bounties marketplace. Testers find bugs. Every accepted report earns mushi-points that can be redeemed for Mushi Pro credit (at a 1.3× premium) or 100+ gift cards powered by Tremendous — subject to OFAC compliance and a $599/yr KYC threshold.
+Mushi Bounties is the public-facing layer that turns real users into a structured QA team. Developers publish their app to the Bounties marketplace. Testers find bugs. Every accepted report earns mushi-points that can be redeemed for Mushi Pro credit (at a 1.3× premium) or 100+ gift cards powered by Tremendous — subject to OFAC compliance and a $599/yr KYC threshold. Redeeming points is not switched on in the hosted service. Points you earn stay in your wallet.
 
 ---
 
@@ -68,6 +68,8 @@ The hybrid model is the same approach used by AWS, Stripe, and Mechanical Turk f
 ---
 
 ## The redemption model
+
+A redeem request is refused while `mushi_runtime_config.bounty_redemptions` is not `on`, and the points stay in the wallet.
 
 ### Closed-loop: Mushi Pro credit (1.3× premium)
 

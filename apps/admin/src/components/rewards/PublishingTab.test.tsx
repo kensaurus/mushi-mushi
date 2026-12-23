@@ -106,7 +106,7 @@ describe('PublishingTab form inputs', () => {
     await render()
     expect(inputByPlaceholder('e.g. Mushi Mushi').value).toBe('Saved name')
     expect(inputByPlaceholder('US, CA, GB — empty = all countries').value).toBe('US')
-    expect(inputByPlaceholder('0 = no cap').value).toBe('50')
+    expect(inputByPlaceholder('0 = no gift cards').value).toBe('50')
   })
 
   // ADR 0091: the console runs on its own origin, so the public listing lives on
@@ -132,7 +132,7 @@ describe('PublishingTab form inputs', () => {
     await render()
     const name = inputByPlaceholder('e.g. Mushi Mushi')
     const countries = inputByPlaceholder('US, CA, GB — empty = all countries')
-    const budget = inputByPlaceholder('0 = no cap')
+    const budget = inputByPlaceholder('0 = no gift cards')
 
     await typeInto(name, 'New name')
     await typeInto(countries, 'US, GB')

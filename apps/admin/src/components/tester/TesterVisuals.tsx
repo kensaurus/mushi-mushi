@@ -14,7 +14,7 @@ const FLOW_STEPS = [
   { icon: '🤝', label: 'Join', hint: 'One tap' },
   { icon: '🐛', label: 'Report', hint: 'Real bugs' },
   { icon: '🪙', label: 'Earn', hint: 'Get points' },
-  { icon: '🎁', label: 'Redeem', hint: 'Pro or gift cards' },
+  { icon: '🎁', label: 'Redeem', hint: 'Not switched on' },
 ] as const
 
 export function TesterHowItWorksFlow({ className = '' }: { className?: string }) {

@@ -562,11 +562,12 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
                   min={0}
                   value={monthlyBudget}
                   onChange={e => { setMonthlyBudget(e.target.value) }}
-                  placeholder="0 = no cap"
+                  placeholder="0 = no gift cards"
                 />
                 <p className="mt-1 text-xs text-fg-faint">
                   Mushi Mushi funds redemptions; this caps per-project Tremendous spend.
                 </p>
+                <p className="mt-1 text-xs text-fg-faint">Redeeming points is not switched on in the hosted service.</p>
               </div>
               <div>
                 <label className="block text-xs font-medium text-fg-muted mb-1">

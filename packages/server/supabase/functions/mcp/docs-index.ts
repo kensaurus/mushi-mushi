@@ -958,7 +958,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "concepts/bounty-marketplace.md",
     keywords: ["concepts", "bounty-marketplace", "bounty", "marketplace", "bounties", "crowd-testing"],
     headings: ["How it works", "Publish your app", "Testers find your app", "Testers submit bugs", "You review and grade", "Testers redeem", "Reward model and legal posture", "Anti-gaming and reputation"],
-    excerpt: "Mushi Mushi Bounties is a crowd-testing marketplace. Publish your app, and real testers file bug reports and earn points they can redeem for rewards.",
+    excerpt: "Mushi Mushi Bounties is a crowd-testing marketplace. Publish your app, and real testers file bug reports and earn points.",
   },
   {
     title: "How Mushi Mushi reads a bug report",

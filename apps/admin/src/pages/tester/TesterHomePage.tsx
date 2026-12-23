@@ -338,7 +338,7 @@ export function TesterHomePage() {
               to="/tester/learn#bounty-math"
               icon="💰"
               title="The bounty math"
-              description="1,000 pts = $10 gift card or $13 Mushi Mushi Pro credit. How point values are set and calculated."
+              description="1,000 pts = $10 gift card or $13 Mushi Mushi Pro credit. Redeeming points is not switched on in the hosted service."
             />
             <TesterLearnTile
               to="/tester/learn#kyc"
