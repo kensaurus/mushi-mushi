@@ -1,6 +1,9 @@
 /**
  * library-modernizer — weekly cron.
  *
+ * The cron call lists the repos and hands each one to a call of its own (steps.ts), so no worker
+ * does them all.
+ *
  * For each project_repos row that's primary + indexed, fetch the top-level
  * dependency manifest (package.json / pyproject.toml / requirements.txt /
  * Cargo.toml), ask Sonnet (BYOK) which deps look "materially behind" by
@@ -42,6 +45,7 @@ import { claudeGenerateObject } from '../_shared/claude-messages.ts'
 import { withLlmUsage } from '../_shared/llm-usage.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { dependencyAuditPrompt } from './prompt.ts'
+import { reposThisWeek, runSweep, stepCaller, type RepoResult } from './steps.ts'
 import { platformGithubTokenFor } from '../_shared/github.ts'
 import {
   bindFindingsToRegistry,
@@ -212,7 +216,7 @@ interface ProjectRow {
 async function processRepo(
   db: ReturnType<typeof getDb>,
   row: ProjectRow,
-): Promise<{ scanned: number; created: number; skipped: string | null }> {
+): Promise<RepoResult> {
   const parsed = parseRepoUrl(row.repo_url)
   if (!parsed) return { scanned: 0, created: 0, skipped: 'bad_repo_url' }
 
@@ -454,46 +458,81 @@ function guessChangelogUrls(kind: ManifestKind, name: string): string[] {
 
 app.get('/library-modernizer/health', (c) => c.json({ ok: true }))
 
+const REPO_COLUMNS = 'project_id, id, repo_url, default_branch'
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** One repo, in a call of its own (steps.ts). */
+async function runRepo(db: ReturnType<typeof getDb>, repoId: string): Promise<RepoResult> {
+  const { data: r, error } = await db
+    .from('project_repos')
+    .select(REPO_COLUMNS)
+    .eq('id', repoId)
+    .eq('is_primary', true)
+    .eq('indexing_enabled', true)
+    .maybeSingle()
+  if (error) throw new Error(`project_repos query failed: ${error.message}`)
+  // Unlinked or paused since the sweep listed it.
+  if (!r) return { scanned: 0, created: 0, skipped: 'repo_gone' }
+  return await processRepo(db, {
+    project_id: r.project_id,
+    repo_id: r.id,
+    repo_url: r.repo_url,
+    default_branch: r.default_branch ?? 'main',
+  })
+}
+
 app.post('/library-modernizer', async (c) => {
   const unauthorized = requireServiceRoleAuth(c.req.raw)
   if (unauthorized) return unauthorized
   const db = getDb()
 
+  const body = (await c.req.json().catch(() => null)) as { repoId?: unknown } | null
+  if (body?.repoId !== undefined) {
+    const repoId = body.repoId
+    if (typeof repoId !== 'string' || !UUID_RE.test(repoId)) return c.json({ ok: false, error: 'repoId is not an id' }, 400)
+    try {
+      return c.json({ ok: true, result: await runRepo(db, repoId) })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      log.error('repo processing failed', { repoId, error: msg })
+      return c.json({ ok: true, result: { scanned: 0, created: 0, skipped: `error:${msg.slice(0, 80)}` } })
+    }
+  }
+
   const { data: rows, error } = await db
     .from('project_repos')
-    .select('project_id, id, repo_url, default_branch, indexing_enabled')
+    .select('id, project_id')
     .eq('is_primary', true)
     .eq('indexing_enabled', true)
-    .limit(50)
+    .order('id')
+    .limit(1000)
 
   if (error) {
     log.error('project_repos query failed', { error: error.message })
     return c.json({ ok: false, error: error.message }, 500)
   }
-
-  const summary: Array<{ projectId: string; repoId: string; scanned: number; created: number; skipped: string | null }> = []
-  for (const r of rows ?? []) {
-    try {
-      const result = await processRepo(db, {
-        project_id: r.project_id,
-        repo_id: r.id,
-        repo_url: r.repo_url,
-        default_branch: r.default_branch ?? 'main',
-      })
-      summary.push({ projectId: r.project_id, repoId: r.id, ...result })
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      log.error('repo processing failed', { repoId: r.id, error: msg })
-      summary.push({ projectId: r.project_id, repoId: r.id, scanned: 0, created: 0, skipped: `error:${msg.slice(0, 80)}` })
-    }
-  }
+  const repos = (rows ?? []) as Array<{ id: string; project_id: string }>
 
   // Findings whose report was fixed are done (idempotent; also runs on the
   // console's read). A failure is logged, never fatal.
-  const reconciled = await reconcileFixedFindings(db, [...new Set((rows ?? []).map((r) => r.project_id as string))])
+  const reconciled = await reconcileFixedFindings(db, [...new Set(repos.map((r) => r.project_id))])
   if (reconciled.error) log.warn('modernization reconcile failed (non-fatal)', { error: reconciled.error })
 
-  return c.json({ ok: true, processed: summary.length, results: summary, resolved: reconciled.resolved })
+  const sweep = await runSweep(
+    reposThisWeek(repos.map((r) => r.id), Date.now()),
+    stepCaller({
+      url: Deno.env.get('SUPABASE_URL') ?? '',
+      secret: Deno.env.get('MUSHI_INTERNAL_CALLER_SECRET') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
+    }),
+  )
+  // Not a 2xx when a repo did not come back or was not started: the job's page shows the run as failed.
+  const ok = sweep.failed.length === 0 && sweep.left.length === 0
+  if (ok) log.info('modernizer sweep complete', { repos: repos.length, done: sweep.done.length })
+  else log.error('modernizer sweep incomplete', { repos: repos.length, done: sweep.done.length, failed: sweep.failed, left: sweep.left })
+  return c.json(
+    { ok, processed: sweep.done.length, results: sweep.done, failed: sweep.failed, left: sweep.left, resolved: reconciled.resolved },
+    ok ? 200 : 502,
+  )
 })
 
 Deno.serve(app.fetch)
