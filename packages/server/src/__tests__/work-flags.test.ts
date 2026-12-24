@@ -450,6 +450,9 @@ describe('a worker key with an end date', () => {
   it('gives the command only where the key is a file, never the install, which would rewrite the lanes', () => {
     const commands = (platform: string) => keyFlags([ending(DAY, { platform })])[0]!.actions.flatMap((a) => (a.kind === 'copy_command' ? [a.command] : []))
     expect(commands('wsl2')).toHaveLength(2)
+    // Restarts the unit the key was just written for, never another machine-wide one left from before.
+    expect(commands('wsl2')[1]).toBe('systemctl --user restart mushi-worker.service')
+    expect(commands('linux')[1]).toBe('systemctl --user restart mushi-worker.service')
     expect(commands('linux')[0]).toContain('"${XDG_CONFIG_HOME:-$HOME/.config}/mushi/worker.key"')
     expect(commands('linux')[0]).toContain(`printf '%s\\n' "$K"`)
     expect(commands('macos')).toEqual([])

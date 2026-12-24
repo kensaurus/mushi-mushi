@@ -263,7 +263,6 @@ function keyEndFlag(host: FlagHost, laneCount: number, stage: 'soon' | 'ended', 
   const date = keyEndDate(host.key!.expiresAt)
   const lanes = laneCount === 1 ? 'its lane takes' : `its ${laneCount} lanes take`
   const file = host.platform === 'linux' || host.platform === 'wsl2'
-  const restart = restartCommand(host.platform)
   return {
     id: `key_ending:${host.id}`,
     kind: 'key_ending' as const,
@@ -278,7 +277,8 @@ function keyEndFlag(host: FlagHost, laneCount: number, stage: 'soon' | 'ended', 
     actions: [
       { kind: 'open_page' as const, label: 'Make a new key', to: '/pipeline?tab=workers' },
       ...(file ? [{ kind: 'copy_command' as const, label: 'Put the new key in place (asks for it)', command: REPLACE_KEY_COMMAND }] : []),
-      ...(file && restart ? [{ kind: 'copy_command' as const, label: 'Then restart the worker', command: restart }] : []),
+      // The same user's unit, which `mushi worker install` writes: on WSL2 restartCommand goes to a machine-wide unit, which can be an old one with another key.
+      ...(file ? [{ kind: 'copy_command' as const, label: 'Then restart the worker, as the same user', command: `systemctl --user restart ${SYSTEMD}` }] : []),
       { kind: 'open_page' as const, label: 'How to replace the key', to: WORKER_KEY_DOCS_URL },
     ],
   }
