@@ -208,6 +208,10 @@ that publishes a live update (OTA):
 - **Channel** can be left out. Any value but `production` does not count.
 - **Rollout** can be left out. An update for fewer than 100% of installs does not count.
 
+If you roll out in steps, reporters hear at the step that reaches every install: send the event
+once more then, because steps below 100%, other channels and runs whose commit Mushi Mushi cannot
+read do not count.
+
 Without this event, the reporter hears 7 days after the merge: "A fix for your report was merged
 7 days ago. Tap to tell us if it works for you."
 
