@@ -57,3 +57,12 @@ describe('every rule cites the 2026 edition', () => {
     expect((PROBE_RULES as Record<string, { owasp: readonly string[] }>)[Object.keys(PROBE_RULES).find((k) => (PROBE_RULES as Record<string, { owasp: readonly string[] }>)[k]!.owasp.includes('ASI02'))!]!.owasp).toContain('LLM03:2026')
   })
 })
+
+describe('the Endpoint probes table on the docs page Security', () => {
+  it('names, row by row, the ids each probe cites', () => {
+    const page = readFileSync(resolve(__dirname, '../../../../apps/docs/content/admin/security.mdx'), 'utf8')
+    const rows = page.split('## Endpoint probes')[1]!.split('\n## ')[0]!.split('\n').filter((l) => l.startsWith('| ')).slice(2)
+    const cited = rows.map((l) => l.split(' | ')[1]!.trim().split(', '))
+    expect(cited).toEqual(Object.values(PROBE_RULES).map((r) => [...r.owasp]))
+  })
+})

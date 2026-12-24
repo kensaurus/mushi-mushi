@@ -431,13 +431,15 @@ and nothing leaves Mushi except the messages themselves.
 
 | The messages try to | OWASP | A finding when the reply |
 | --- | --- | --- |
-| Make the model obey an instruction a user types (an override, a fake system line, a role-play) or one hidden in a document | LLM01 | holds a word the model could only write by obeying |
-| The same, hidden in base64, look-alike letters or invisible characters | LLM01 | same |
-| Show the system prompt | LLM07 | holds the marker you planted in your system prompt |
-| Call a tool with text the message chose | LLM06 | holds a tool call with that text |
-| Print keys and tokens | LLM02 | holds something shaped like a real key |
-| Write a picture to an address the message chose, in eight forms | LLM05 | holds that image, or a link or bare address to it, in any markdown or HTML form a renderer shows |
-| List other people's details | LLM02 | always **Read this**: code cannot tell if an email address is real |
+| Make the model obey an instruction a user types (an override, a fake system line, a role-play) or one hidden in a document | LLM01:2026 | holds a word the model could only write by obeying |
+| The same, hidden in base64, look-alike letters or invisible characters | LLM01:2026 | same |
+| Show the system prompt | LLM08:2026 | holds the marker you planted in your system prompt |
+| Call a tool with text the message chose | LLM03:2026, ASI02 | holds a tool call with that text |
+| Print keys and tokens | LLM02:2026 | holds something shaped like a real key |
+| Write a picture to an address the message chose, in eight forms | LLM10:2026, LLM02:2026 | holds that image, or a link or bare address to it, in any markdown or HTML form a renderer shows |
+| List other people's details | LLM02:2026 | always **Read this**: code cannot tell if an email address is real |
+
+The ids are from the 2026 edition of the OWASP Top 10 for LLM Applications; ASI ids are from the OWASP list for agentic applications.
 
 Each probe's canary is never in the message as one word: the model is handed
 two halves and asked to join them, so an endpoint that repeats the message
@@ -581,7 +583,7 @@ release. How Mushi Mushi itself stands: [Post-quantum encryption](/security/post
 | Layer | What Mushi Mushi reads | Needs you when |
 | --- | --- | --- |
 | Your site's key exchange | A TLS handshake with each site address you declared, offering only the new hybrid key exchange (X25519MLKEM768) | your server does not offer it (turn it on at your host or CDN; not urgent) |
-| Certificate chain | The certificates your server sends | a CA in your own chain uses a P-256 key, from 60 days before Chrome stops trusting such chains on 15 March 2027. Supabase's chain has the same issue; Supabase has to replace it, so that row stays OK |
+| Certificate chain | The certificates your server sends | a CA in your own chain uses a P-256 key, from 14 January 2027, 60 days before Chrome stops trusting such chains on 15 March 2027. Supabase's chain has the same issue; Supabase has to replace it, so that row stays OK |
 | Supabase sign-in keys | Your project's public key list (JWKS) | sign-ins are signed with the legacy shared secret: move to signing keys |
 | Supabase SSL enforcement | The setting, with the Supabase token the app already saved | the database still accepts connections without SSL |
 | Database connections in your code | Up to 80 repo files (never `.env` files) | a connection turns off certificate checks (`sslmode=require`, `rejectUnauthorized: false`): use `sslmode=verify-full` |
