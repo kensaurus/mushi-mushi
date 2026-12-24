@@ -173,8 +173,8 @@ the MCP server reads `MUSHI_API_ENDPOINT`. The CLI needs https except on
 - Every secret is generated at install; none is a default. `.env` is mode 600.
 - The console binds to `127.0.0.1` (`MUSHI_BIND` changes it). Postgres, the
   pooler, the gateway and Studio bind to loopback only.
-- Sign-up is closed, so strangers cannot spend your AI key. For password-reset
-  and invite emails, set `SMTP_*` in `.env`.
+- Sign-up is closed, so strangers cannot spend your AI key. Without `SMTP_*`
+  in `.env`, password reset, sign-in by link and invitations send no mail.
 - Studio (Supabase's dashboard) is reached through an SSH tunnel to
   `127.0.0.1:8000`, behind `DASHBOARD_USERNAME` / `DASHBOARD_PASSWORD`.
 - The database's scheduled jobs call your own functions through the internal
@@ -263,7 +263,10 @@ as exited (0) and the other services as running.
 
 Open `http://localhost` (or your domain) and create an account. The first
 account owns the instance. Sign-up is confirmed at once, because the stack has
-no SMTP.
+no SMTP. For the same reason password reset, sign-in by link and invitations
+send no mail: copy the link of an invitation from the team's settings and send it
+yourself, or set the `GOTRUE_SMTP_*` variables of the `auth` service in
+`deploy/docker-compose.yml`.
 
 ```bash
 npx mushi-mushi@latest config consoleUrl http://localhost
