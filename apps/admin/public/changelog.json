@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-24-point-rules-off-and-team-wide",
+      "date": "2026-12-24",
+      "title": "Rewards · A point rule that is off gives no points, and a team's rule counts for every app",
+      "summary": "A point rule that is switched off gives no points for its action, also where Mushi Mushi has a built-in number. A rule of the whole team counts in every app that has no rule of its own for that action. An app's own rule comes first.",
+      "upgrade": {
+        "change": "An action whose rule is off gives 0 points instead of the built-in number. A team-wide rule gives its points in every app without a rule of its own for that action.",
+        "default": "applies",
+        "turnOff": "Switch the rule on or delete it to get points for the action again. Give an app its own rule to make it differ from the team's."
+      }
+    },
+    {
       "id": "2026-12-24-deploys-under-another-name",
       "date": "2026-12-24",
       "title": "A production deploy counts whatever its environment is called",
