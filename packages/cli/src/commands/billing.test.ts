@@ -110,6 +110,33 @@ describe('which team the figures belong to', () => {
   })
 })
 
+describe('mushi usage: when the period ends', () => {
+  const annual = { ...STATS, billingInterval: 'annual', cancelAtPeriodEnd: false, quotaResetsAt: '2027-01-01T00:00:00.000Z', renewsAt: '2027-11-14T00:00:00.000Z', periodEnd: '2027-11-14T00:00:00.000Z' }
+
+  it('an annual plan shows both dates: the diagnoses reset monthly, the plan renews once a year', async () => {
+    const { stdout } = await run(['usage'], annual)
+    expect(stdout).toContain('Included diagnoses reset: 2027-01-01')
+    expect(stdout).toContain('Subscription renews: 2027-11-14')
+    expect(stdout).not.toContain('Period ends')
+  })
+
+  it('a cancelled plan does not renew, it ends', async () => {
+    const { stdout } = await run(['usage'], { ...annual, cancelAtPeriodEnd: true })
+    expect(stdout).toContain('Subscription ends: 2027-11-14')
+    expect(stdout).not.toContain('renews')
+  })
+
+  it.each([
+    ['the dates are the same', STATS, '2027-01-14'],
+    ['there is no subscription', { ...STATS, renewsAt: null, quotaResetsAt: '2027-01-01T00:00:00.000Z' }, '2027-01-01'],
+    ['an older server sends no reset date', { ...STATS, quotaResetsAt: undefined }, '2027-01-14'],
+  ])('one line when %s', async (_when, stats, day) => {
+    const { stdout } = await run(['usage'], stats)
+    expect(stdout).toContain(`Period ends: ${day}`)
+    expect(stdout).not.toMatch(/reset:|renews:/)
+  })
+})
+
 describe('mushi usage when diagnoses are paused', () => {
   const paused = { ...STATS, diagnosesUsed: 2700, diagnosesUsagePct: 270, overDiagnosisQuota: true }
 

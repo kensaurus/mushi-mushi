@@ -40,7 +40,9 @@ interface BillingStats {
   isComplimentary: boolean
   cancelAtPeriodEnd: boolean
   periodEnd: string | null
+  /** When the included diagnoses start again. An annual plan resets monthly and renews once a year. */
   quotaResetsAt: string | null
+  renewsAt: string | null
   diagnosesUsed: number
   diagnosesLimit: number | null
   diagnosesUsagePct: number | null
@@ -107,7 +109,14 @@ Examples:
       printLine(`\nDiagnoses this period: ${s.diagnosesUsed} / ${limitStr} (${pctStr})${badge}`)
       printLine(`Plan: ${planLabel(s.planId)}`)
       printLine(`Spend cap: ${capStr}`)
-      printLine(`Period ends: ${s.periodEnd ? s.periodEnd.slice(0, 10) : '?'}`)
+      const resets = s.quotaResetsAt?.slice(0, 10)
+      const renews = s.renewsAt?.slice(0, 10)
+      if (resets && renews && resets !== renews) {
+        printLine(`Included diagnoses reset: ${resets}`)
+        printLine(`Subscription ${s.cancelAtPeriodEnd ? 'ends' : 'renews'}: ${renews}`)
+      } else {
+        printLine(`Period ends: ${resets ?? s.periodEnd?.slice(0, 10) ?? '?'}`)
+      }
       if (s.overDiagnosisQuota) {
         printLine(`\n  ${pausedLine(s)}`)
       } else if (s.approachingDiagnosisQuota) {
