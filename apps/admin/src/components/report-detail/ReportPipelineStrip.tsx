@@ -118,6 +118,7 @@ export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, 
   }
 
   const verdict = trailVerdict(data)
+  const liveNote = data.stages.find((s) => s.id === 'deploy' && s.state === 'idle')?.note ?? null
   const callout = calloutStage(data)
   const anyButton = callout ? retryButtonFor(callout, { dispatchBlocked: dispatchBlock.blocked, dispatchReason: dispatchBlock.reason, hasFixActions }) : null
   const button = stateInHeader && anyButton && anyButton.kind !== 'triage' ? null : anyButton
@@ -251,6 +252,7 @@ export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, 
             )
           })}
         </ol>
+        {liveNote ? <p className="mt-2 text-xs text-fg-muted" data-testid="report-pipeline-live-note">{liveNote}</p> : null}
         {children ? <div className="mt-3">{children}</div> : null}
       </StepsFold>
     </Card>

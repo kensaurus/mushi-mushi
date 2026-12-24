@@ -27,7 +27,7 @@
  *          diagnosed can be retried here.
  */
 
-import { deploysSinceMerge, LIVE_LOOKBACK_DAYS } from './live-observation.ts'
+import { deploysSinceMerge, LIVE_LOOKBACK_DAYS, unconfirmedDeployIsSettled } from './live-observation.ts'
 import { plainTriageError, screenDetail, type TrailQueueRow } from './triage-queue-text.ts'
 import { humanizeFixError } from './humanize-error.ts'
 import { STUCK_AFTER_MS } from './queue-retry-policy.ts'
@@ -80,7 +80,7 @@ export interface TrailStage {
    * diagnosis; a report a person sorted needs no triage run). Never the "current" stage.
    */
   skipped: boolean
-  /** One short line for a skipped or passed stage ("Not needed: the quick check was confident."), or null. */
+  /** One short line for a skipped, passed or idle stage ("Not needed: the quick check was confident."), or null. */
   note: string | null
 }
 
@@ -510,6 +510,8 @@ export function buildReportTrail(input: TrailInput): ReportTrail {
     const seenAt = fix?.live_at ?? (neverLookedFor ? first : uncheckable)?.observed_at ?? null
     if (seenAt) {
       stages.push({ ...base('deploy'), ...empty, state: 'passed', startedAt: shippedAt, endedAt: seenAt, durationMs: span(shippedAt, seenAt, nowMs) })
+    } else if (since && unconfirmedDeployIsSettled(report.status, shippedAt, input.now)) {
+      stages.push({ ...base('deploy'), ...empty, state: 'idle', startedAt: shippedAt, note: 'Merged and deployed since, but no deploy is confirmed to contain this fix.' })
     } else if (last && nowMs - (ms(shippedAt) ?? nowMs) > DEPLOY_SLOW_MS) {
       stages.push({
         ...base('deploy'),
@@ -521,7 +523,9 @@ export function buildReportTrail(input: TrailInput): ReportTrail {
       })
     } else {
       // An app that records no deploys can't say when the fix went live: idle, not waiting.
-      stages.push({ ...base('deploy'), ...empty, state: last ? 'waiting' : 'idle', startedAt: shippedAt })
+      // One with only previews or failed deploys does record them, and says that none counts.
+      const noneCounts = !last && input.deploys.some((d) => Date.parse(d.observed_at) >= Date.parse(shippedAt))
+      stages.push({ ...base('deploy'), ...empty, state: last ? 'waiting' : 'idle', startedAt: shippedAt, note: noneCounts ? 'Merged, and no production deploy that worked has been seen since.' : null })
     }
   } else {
     stages.push({ ...base('deploy'), ...empty, state: 'idle' })

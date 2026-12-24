@@ -354,9 +354,22 @@ describe('buildPipeline', () => {
       expect(group(two, 'not_confirmed_live')?.group.settings).toEqual({ label: 'Open Releases', to: '/releases' })
     })
 
-    it('a preview or a failed deploy is no deploy', () => {
+    it('an app with only preview or failed deploys records deploys: it says that none of them counts', () => {
       const stages = run({ attempts: [merged()], deploys: [deploy('2026-10-24T05:00:00Z', { environment: 'preview', observed_commit: null }), deploy('2026-10-24T06:00:00Z', { ok: false, observed_commit: null })] })
-      expect(ids(stages)).toEqual(['merged_no_deploys'])
+      expect(ids(stages)).toEqual(['merged_no_production_deploy'])
+      const g = group(stages, 'merged_no_production_deploy')!.group
+      expect(g).toMatchObject({ tone: 'done', label: '1 fix: merged, and no production deploy that worked has been seen' })
+      expect(g.settings).toMatchObject({ label: 'Set up deploys in App blueprint', to: `/recipe?project=${P}` })
+    })
+
+    it('a report that is confirmed or closed by hand says it plainly; Fixed, which the merge itself sets, still warns', () => {
+      const report = (status: string) => ({ id: 'r9', project_id: P, status, title: 'A bug', summary: null, description: null, created_at: old, processing_error: null })
+      const at = (status: string) => run({ attempts: [merged({ report_id: 'r9' })], titleReports: [report(status)], deploys: [deploy('2026-10-24T05:00:00Z')] })
+      for (const status of ['verified', 'resolved', 'dismissed']) {
+        expect(ids(at(status)), status).toEqual(['closed_not_confirmed_live'])
+        expect(group(at(status), 'closed_not_confirmed_live')?.group).toMatchObject({ tone: 'done', label: '1 fix: merged, and no later deploy is confirmed to contain it', settings: { label: 'Open the fix' } })
+      }
+      for (const status of ['fixed', 'reopened']) expect(ids(at(status)), status).toEqual(['not_confirmed_live'])
     })
 
     it('each app gets its own reason, never the first one read', () => {

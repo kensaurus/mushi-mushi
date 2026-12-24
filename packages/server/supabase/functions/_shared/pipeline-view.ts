@@ -30,7 +30,7 @@ import { ROOT_CAUSE_OF_GROUP } from './health-checks.ts'
 import { hookCheckNames, waitingCause, type ReportHistory, type WaitingCause } from './stuck-causes.ts'
 import { MAX_PR_ATTEMPTS_PER_REPORT } from './auto-decide.ts'
 import { isFeatureRequest } from './report-category.ts'
-import { deploysSinceMerge } from './live-observation.ts'
+import { deploysSinceMerge, unconfirmedDeployIsSettled } from './live-observation.ts'
 
 export const PIPELINE_STAGES = [
   { id: 'reported', label: 'Reported' },
@@ -891,17 +891,23 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
       const fixes: [string, string] = ['fix', 'fixes']
       // Proven live (fix-live.ts: a deploy containing the merge commit) wins. Else a later deploy
       // counts only for an app whose deploys name no commit (live-observation.ts).
-      const { last, since, uncheckable } = deploysSinceMerge(input.deploys.filter((d) => d.project_id === a.project_id), at)
+      const appDeploys = input.deploys.filter((d) => d.project_id === a.project_id)
+      const { last, since, uncheckable } = deploysSinceMerge(appDeploys, at)
       const seen = a.live_at ? { observed_at: a.live_at, observed_version: null } : uncheckable
       if (seen) {
         groups.add('deployed', { stage: 'deployed', tone: 'done', noun: fixes, text: 'deployed', actions: [] }, itemOf(a, seen.observed_at, { lastEventAt: seen.observed_at, queueDetail: seen.observed_version ? `Seen live in ${seen.observed_version}.` : null }))
       } else if (input.noLiveSite?.has(a.project_id)) {
         groups.add('merged_no_site', { stage: 'merged', tone: 'done', noun: fixes, text: 'merged (this app has no live site)', actions: [] }, itemOf(a, at))
+      } else if (!last && appDeploys.length > 0) {
+        // Only previews or failed deploys: the app does record deploys, none of them counts.
+        groups.add('merged_no_production_deploy', { stage: 'merged', tone: 'done', noun: fixes, text: 'merged, and no production deploy that worked has been seen', actions: [], settings: deploySetting }, itemOf(a, at))
       } else if (!last && !input.deploysUnread?.has(a.project_id)) {
         groups.add('merged_no_deploys', { stage: 'merged', tone: 'done', noun: fixes, text: 'merged, but this app records no deploys', actions: [], settings: deploySetting }, itemOf(a, at))
       } else if (last && age(now, at) > DEPLOY_STUCK_MS) {
         const detail = { queueDetail: `Last deploy seen: ${shortDay(last.observed_at)}${last.observed_commit ? ` (${last.observed_commit.slice(0, 7)})` : ''}. Merged: ${shortDay(at)}.` }
-        if (since) {
+        if (since && unconfirmedDeployIsSettled(a.report_id ? reportsById.get(a.report_id)?.status : null, at, now)) {
+          groups.add('closed_not_confirmed_live', { stage: 'merged', tone: 'done', noun: fixes, text: 'merged, and no later deploy is confirmed to contain it', actions: [], settings: unconfirmedSetting }, itemOf(a, at, detail))
+        } else if (since) {
           groups.add('not_confirmed_live', { stage: 'merged', tone: 'stuck', noun: fixes, text: 'merged over a day ago, and no later deploy is confirmed to contain it', actions: [], settings: unconfirmedSetting }, itemOf(a, at, detail))
         } else {
           groups.add('not_deployed', { stage: 'merged', tone: 'stuck', noun: fixes, text: 'merged over a day ago, no deploy seen since', actions: [], settings: deploySetting }, itemOf(a, at, detail))
