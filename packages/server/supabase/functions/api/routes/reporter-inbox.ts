@@ -55,7 +55,7 @@ import {
 import { parseUuidParam, dbError, jsonError } from '../shared.ts';
 import type { ReporterAuth } from './reporter-auth.ts';
 import { keepOwn, ownNotifications, ownReportsOrFilter, reporterCaller, TOKEN_HASH_RE, type OwnedRow, type OwnNotification, type ReporterCaller } from './reporter-own.ts';
-import { fixRollout, githubRepoKeys, reporterFacingStatus, reporterFixUrl, type FixLinkAttempt, type FixRollout } from '../../_shared/reporter-fix-notice.ts';
+import { fixRollout, githubRepoKeys, phoneRollout, reporterFacingStatus, reporterFixUrl, type FixLinkAttempt, type FixRollout } from '../../_shared/reporter-fix-notice.ts';
 
 type Db = ReturnType<typeof getServiceClient>;
 
@@ -242,7 +242,7 @@ async function fixLinkRepoKeys(db: Db, projectId: string): Promise<Set<string>> 
  * error leaves every row null: the widget then shows its old "Fixed" wording,
  * never a wrong "live", and no link.
  */
-async function fixRollouts(db: Db, projectId: string, entries: InboxEntry[]): Promise<Map<string, FixState>> {
+async function fixRollouts(db: Db, projectId: string, entries: InboxEntry[], notifications: ReporterNotificationRow[]): Promise<Map<string, FixState>> {
   const out = new Map<string, FixState>();
   const ids = [...new Set(entries.map((e) => e.canonical ?? e.own).filter((r) => FIXED_STATUSES.has(reporterFacingStatus(r))).map((r) => r.id))];
   if (ids.length === 0) return out;
@@ -267,7 +267,11 @@ async function fixRollouts(db: Db, projectId: string, entries: InboxEntry[]): Pr
   const now = new Date();
   for (const id of ids) {
     const attempts = byReport.get(id) ?? [];
-    out.set(id, { rollout: fixRollout(attempts, now), fixUrl: reporterFixUrl(attempts, repos) });
+    const entry = entries.find((e) => (e.canonical ?? e.own).id === id)!;
+    const told = new Set(notificationReportIds(entry));
+    // Whether it is in the app is a question for the reporter's own phone, not the followed report's.
+    const phone = phoneRollout(entry.own.environment, notifications.filter((n) => n.report_id && told.has(n.report_id)));
+    out.set(id, { rollout: fixRollout(attempts, now, phone), fixUrl: reporterFixUrl(attempts, repos) });
   }
   return out;
 }
@@ -348,7 +352,7 @@ export function registerReporterInboxRoutes(
     if (notifErr) return dbError(c, notifErr);
 
     const groupIds = [...new Set(entries.map((e) => (e.canonical ?? e.own).report_group_id).filter((g): g is string => Boolean(g)))];
-    const [sizes, rollouts] = await Promise.all([groupSizes(db, groupIds), fixRollouts(db, projectId, entries)]);
+    const [sizes, rollouts] = await Promise.all([groupSizes(db, groupIds), fixRollouts(db, projectId, entries, notifications)]);
 
     let reports = await Promise.all(entries.map((e) => shapeRow(e, notifications, sizes, projectId, rollouts, db)));
     if (onlyOpen) reports = reports.filter((r) => !CLOSED_STATUSES.has(r.status as string));
@@ -398,7 +402,7 @@ export function registerReporterInboxRoutes(
       db,
       [(entry.canonical ?? entry.own).report_group_id].filter((g): g is string => Boolean(g)),
     );
-    const report = await shapeRow(entry, notifications, sizes, projectId, await fixRollouts(db, projectId, [entry]), db);
+    const report = await shapeRow(entry, notifications, sizes, projectId, await fixRollouts(db, projectId, [entry], notifications), db);
     const timeline = buildReporterTimeline({
       reportCreatedAt: entry.own.created_at,
       notifications: [...notifications].reverse(),

@@ -260,6 +260,17 @@ export async function firstLiveDeploy(
   return exact === -1 ? null : after[exact]
 }
 
+/** When the first of these phone updates (phone-update.ts) that contains the merge went out; null while none is proven. */
+export async function firstUpdateWith(
+  mergeSha: string,
+  shippedAt: string,
+  updates: ReadonlyArray<{ at: string; commit: string | null }>,
+  contains: ContainsCheck | null,
+): Promise<string | null> {
+  const evidence = updates.flatMap((u) => (u.commit ? [{ at: u.at, commit: u.commit, source: 'workflow_run' as const }] : []))
+  return (await firstLiveDeploy(mergeSha, shippedAt, evidence, contains))?.at ?? null
+}
+
 // ── The sweep ───────────────────────────────────────────────────────────────
 
 export interface MergedAttemptRow {

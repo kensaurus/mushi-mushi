@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-24-phone-reporters-wait-for-the-update",
+      "date": "2026-12-24",
+      "title": "Someone who reported from a phone app hears about the fix when the app has it",
+      "summary": "A phone app keeps its old code until an update reaches it. Before, its reporters were told that a fix is in the app as soon as your website was deployed. Now they are told when your release workflow says that an update with the fix went out for their phone. Without that signal they hear 7 days after the merge that a fix was merged, and are asked whether it works. Their list of reports says the same.",
+      "upgrade": {
+        "change": "This applies to reports from the React Native, iOS, Android and Flutter SDKs and from Capacitor apps. Reports from websites work as before. Messages already sent stay as they are. To have phone reporters told on time, send one event from your release workflow: see Tell reporters when a phone update is out, on the docs page about the Ops hub.",
+        "default": "applies",
+        "turnOff": "There is no switch. The event is optional; without it the message comes 7 days after the merge."
+      }
+    },
+    {
       "id": "2026-12-24-a-mail-link-says-when-it-expired",
       "date": "2026-12-24",
       "title": "A link from a mail says when it no longer works",

@@ -22,6 +22,9 @@
  *      7 days ago and still not seen live sends `fixed` worded for that
  *      ("A fix for your report was merged 7 days ago ...").
  *
+ * A report from a phone app (phone-update.ts) goes by phone updates, not by the web deploy in
+ * `live_at`: 2 needs an update for its platform that contains the merge, else 3 applies.
+ *
  * Exactly one `fixed` per reporter: both paths use the dedupe key
  * `FIX_NOTICE_DEDUPE_KEY`. The unique indexes over (report, type, dedupe_key)
  * on reporter_notifications and (report, type, channel, dedupe_key) on
@@ -55,6 +58,8 @@
  * Pure except `sweepReporterFixNotices`, which takes its reads and the send
  * as arguments: vitest imports this file directly.
  */
+
+import { reportPhonePlatform, updatesAfter, type PhoneUpdate } from './phone-update.ts'
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
@@ -114,6 +119,8 @@ export interface FixNoticeReport {
   verified_at?: string | null
   /** The last reopening: only what was said after it counts for this round. */
   reopened_at?: string | null
+  /** Says whether it came from a phone app. */
+  environment?: unknown
 }
 
 /**
@@ -253,8 +260,12 @@ export interface FixNoticeDeps {
   now: Date
   /** Shipped attempts whose live_at is at or after `sinceIso` (combined children included: they carry the lead's live_at). */
   readLiveAttempts: (sinceIso: string) => Promise<FixNoticeAttempt[]>
-  /** Attempts shipped between `fromIso` and `toIso`, live or not (the 7-day notice). */
-  readShippedAttempts: (fromIso: string, toIso: string) => Promise<FixNoticeAttempt[]>
+  /** Attempts shipped between `fromIso` and `toIso`, live or not (the 7-day notice), of these projects when given. */
+  readShippedAttempts: (fromIso: string, toIso: string, projectIds?: string[]) => Promise<FixNoticeAttempt[]>
+  /** Phone updates since `sinceIso`, oldest first. */
+  readPhoneUpdates: (sinceIso: string) => Promise<PhoneUpdate[]>
+  /** When the first of these updates that contains the fix went out; null while none is proven. */
+  firstUpdateWithFix: (attempt: FixNoticeAttempt, updates: PhoneUpdate[]) => Promise<string | null>
   readReports: (reportIds: string[]) => Promise<FixNoticeReport[]>
   readShippedOf: (reportIds: string[]) => Promise<Array<Pick<FixNoticeAttempt, 'report_id' | 'shipped_at'>>>
   /** `merged` / `fixed` rows for these reports from reporter_notifications and notification_deliveries, any status. */
@@ -279,21 +290,32 @@ export interface FixNoticeSummary {
 export async function sweepReporterFixNotices(deps: FixNoticeDeps): Promise<FixNoticeSummary> {
   const summary: FixNoticeSummary = { candidates: 0, sent: 0, live: 0, unproven: 0, failed: 0 }
   const nowMs = deps.now.getTime()
-  const [live, weekOld] = await Promise.all([
+  const windowStart = new Date(nowMs - UNPROVEN_NOTICE_AFTER_MS - UNPROVEN_NOTICE_WINDOW_MS).toISOString()
+  const [live, weekOld, updates] = await Promise.all([
     deps.readLiveAttempts(new Date(nowMs - LIVE_NOTICE_MAX_AGE_MS).toISOString()),
-    deps.readShippedAttempts(
-      new Date(nowMs - UNPROVEN_NOTICE_AFTER_MS - UNPROVEN_NOTICE_WINDOW_MS).toISOString(),
-      new Date(nowMs - UNPROVEN_NOTICE_AFTER_MS).toISOString(),
-    ),
+    deps.readShippedAttempts(windowStart, new Date(nowMs - UNPROVEN_NOTICE_AFTER_MS).toISOString()),
+    deps.readPhoneUpdates(windowStart),
   ])
-  const attempts = [...live, ...weekOld]
+  // A phone update can follow the web deploy by days: the fixes of an app that has a new one are read again.
+  const updated = [...new Set(updates.filter((u) => ms(u.at) >= nowMs - LIVE_NOTICE_MAX_AGE_MS).map((u) => u.projectId))]
+  const inUpdate = updated.length ? await deps.readShippedAttempts(windowStart, deps.now.toISOString(), updated) : []
+  const attempts = [...new Map([...live, ...weekOld, ...inUpdate].map((a) => [a.id, a])).values()]
   summary.candidates = attempts.length
   if (attempts.length === 0) return summary
   const reportIds = [...new Set(attempts.map((a) => a.report_id))]
   const [reports, prior] = await Promise.all([deps.readReports(reportIds), deps.readPriorNotices(reportIds)])
   const reopened = reports.filter((r) => r.reopened_at).map((r) => r.id)
   const newer = reopened.length ? await deps.readShippedOf(reopened) : []
-  for (const notice of planFixNotices({ attempts, reports, prior, newer, now: deps.now })) {
+  // For a phone report "live" is its phone update. Taken from the newest one first, so GitHub is
+  // asked only about fixes that would be announced.
+  const phones = new Map(reports.map((r) => [r.id, reportPhonePlatform(r.environment)]))
+  const updatesFor = (a: FixNoticeAttempt) => updatesAfter(updates, a.project_id, phones.get(a.report_id)!, a.shipped_at)
+  const guess = attempts.map((a) => (phones.get(a.report_id) ? { ...a, live_at: updatesFor(a).at(-1)?.at ?? null } : a))
+  const due = new Set(planFixNotices({ attempts: guess, reports, prior, newer, now: deps.now }).map((n) => n.reportId))
+  const known = await Promise.all(
+    guess.map(async (a) => (a.live_at && phones.get(a.report_id) && due.has(a.report_id) ? { ...a, live_at: await deps.firstUpdateWithFix(a, updatesFor(a)).catch(() => null) } : a)),
+  )
+  for (const notice of planFixNotices({ attempts: known, reports, prior, newer, now: deps.now })) {
     try {
       await deps.send(notice)
       summary.sent++
@@ -324,11 +346,23 @@ export type FixRollout = 'live' | 'checking' | 'unproven'
 export function fixRollout(
   attempts: ReadonlyArray<Pick<FixNoticeAttempt, 'shipped_at' | 'live_at'>>,
   now: Date,
+  /** A report from a phone app: `live_at` is the web deploy, so only a "now in the app" notice sent since the fix shipped says it is there. */
+  phone?: { toldInAppAt: string | null } | null,
 ): FixRollout | null {
   const newest = newestShipped(attempts)
   if (!newest) return null
-  if (Number.isFinite(ms(newest.live_at))) return 'live'
+  if (phone ? ms(phone.toldInAppAt) >= ms(newest.shipped_at) : Number.isFinite(ms(newest.live_at))) return 'live'
   return now.getTime() - ms(newest.shipped_at) < UNPROVEN_NOTICE_AFTER_MS ? 'checking' : 'unproven'
+}
+
+/**
+ * `fixRollout`'s `phone` for a report: null for a website, else when its reporter was last told the
+ * fix is in the app. The rows are that reporter's sent notices.
+ */
+export function phoneRollout(environment: unknown, sent: ReadonlyArray<{ notification_type: string; payload?: unknown; created_at: string }>): { toldInAppAt: string | null } | null {
+  if (!reportPhonePlatform(environment)) return null
+  const told = sent.filter((n) => n.notification_type === 'fixed' && (n.payload as { fixReason?: unknown } | null)?.fixReason === 'live').map((n) => n.created_at)
+  return { toldInAppAt: told.sort().at(-1) ?? null }
 }
 
 /** The attempt with the latest `shipped_at`, or null when none shipped. */

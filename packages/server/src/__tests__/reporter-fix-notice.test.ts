@@ -10,6 +10,7 @@ import {
   fixRollout,
   fromEarlierRound,
   githubRepoKeys,
+  phoneRollout,
   planFixNotices,
   reporterFacingStatus,
   reporterFixUrl,
@@ -20,6 +21,7 @@ import {
   type FixNoticeReport,
   type PriorNoticeRow,
 } from '../../supabase/functions/_shared/reporter-fix-notice.ts'
+import type { PhoneUpdate } from '../../supabase/functions/_shared/phone-update.ts'
 
 const NOW = new Date('2026-12-08T12:00:00Z')
 const HOUR = 3_600_000
@@ -207,6 +209,8 @@ describe('sweepReporterFixNotices', () => {
     readReports: vi.fn(async () => [report()]),
     readPriorNotices: vi.fn(async () => toldMerged),
     readShippedOf: vi.fn(async () => []),
+    readPhoneUpdates: vi.fn(async () => []),
+    firstUpdateWithFix: vi.fn(async (_a, updates) => updates[0]?.at ?? null),
     send: vi.fn(async () => {}),
     ...over,
   })
@@ -251,6 +255,55 @@ describe('sweepReporterFixNotices', () => {
     expect(await sweepReporterFixNotices(d)).toMatchObject({ sent: 0, failed: 1 })
   })
 
+  describe('a report from a phone app goes by phone updates, not by the web deploy', () => {
+    const phone = { platform: 'android', url: '' }
+    const update = (at: string, over: Partial<PhoneUpdate> = {}): PhoneUpdate => ({ projectId: 'p1', at, runId: '1', platforms: ['ios', 'android'], commit: 'abc1234', ...over })
+    const from = (environment: unknown, over: Partial<FixNoticeDeps> = {}) => deps({ readReports: vi.fn(async () => [report({ environment })]), ...over })
+
+    it('a web deploy alone sends nothing yet, and the 7-day sentence on time', async () => {
+      const d = from(phone)
+      expect(await sweepReporterFixNotices(d)).toMatchObject({ sent: 0 })
+      const weekOld = attempt({ shipped_at: ago(7.2 * DAY), live_at: ago(7 * DAY) })
+      const late = from(phone, { readLiveAttempts: vi.fn(async () => []), readShippedAttempts: vi.fn(async () => [weekOld]) })
+      expect(await sweepReporterFixNotices(late)).toMatchObject({ sent: 1, unproven: 1, live: 0 })
+    })
+
+    it('an update for its platform that contains the fix sends "in the app", also days after the web deploy', async () => {
+      const shipped = attempt({ shipped_at: ago(3 * DAY), live_at: ago(3 * DAY - HOUR) })
+      const d = from(phone, { readLiveAttempts: vi.fn(async () => []), readShippedAttempts: vi.fn(async (_f, _t, ids) => (ids ? [shipped] : [])), readPhoneUpdates: vi.fn(async () => [update(ago(HOUR))]) })
+      expect(await sweepReporterFixNotices(d)).toMatchObject({ sent: 1, live: 1 })
+      expect(d.readShippedAttempts).toHaveBeenCalledWith(ago(8 * DAY), ago(0), ['p1'])
+    })
+
+    it('an app without a website: the update is enough', async () => {
+      const shipped = attempt({ shipped_at: ago(5 * HOUR), live_at: null })
+      const over = { readLiveAttempts: vi.fn(async () => []), readShippedAttempts: vi.fn(async (_f: string, _t: string, ids?: string[]) => (ids ? [shipped] : [])) }
+      expect(await sweepReporterFixNotices(from(phone, { ...over, readPhoneUpdates: vi.fn(async () => [update(ago(HOUR))]) }))).toMatchObject({ sent: 1, live: 1 })
+      expect(await sweepReporterFixNotices(from(phone, over))).toMatchObject({ sent: 0 })
+    })
+
+    it('not for the other platform, an update from before the fix, or one that does not contain it', async () => {
+      const readPhoneUpdates = (u: PhoneUpdate) => ({ readPhoneUpdates: vi.fn(async () => [u]) })
+      expect(await sweepReporterFixNotices(from(phone, readPhoneUpdates(update(ago(HOUR), { platforms: ['ios'] }))))).toMatchObject({ sent: 0 })
+      const older = from(phone, { ...readPhoneUpdates(update(ago(3 * HOUR))), readLiveAttempts: vi.fn(async () => [attempt({ shipped_at: ago(2 * HOUR), live_at: ago(HOUR) })]) })
+      expect(await sweepReporterFixNotices(older)).toMatchObject({ sent: 0 })
+      expect(older.firstUpdateWithFix).not.toHaveBeenCalled()
+      expect(await sweepReporterFixNotices(from(phone, { ...readPhoneUpdates(update(ago(HOUR))), firstUpdateWithFix: vi.fn(async () => null) }))).toMatchObject({ sent: 0 })
+    })
+
+    it('a website, and a report that does not say, are told by the web deploy as before', async () => {
+      for (const env of [{ platform: 'Win32', url: 'https://app.example.com/x', native: { capacitor: true } }, { platform: 'manual' }, null, undefined]) {
+        expect(await sweepReporterFixNotices(from(env)), JSON.stringify(env)).toMatchObject({ sent: 1, live: 1 })
+      }
+    })
+
+    it('asks GitHub only about a fix that would be announced', async () => {
+      const told = from(phone, { readPhoneUpdates: vi.fn(async () => [update(ago(HOUR))]), readPriorNotices: vi.fn(async () => [...toldMerged, { report_id: 'r1', notification_type: 'fixed', reporter_token_hash: 'rk1_owner', status: 'sent' }]) })
+      expect(await sweepReporterFixNotices(told)).toMatchObject({ sent: 0 })
+      expect(told.firstUpdateWithFix).not.toHaveBeenCalled()
+    })
+  })
+
   it('nothing to read: no report or notice reads', async () => {
     const d = deps({ readLiveAttempts: vi.fn(async () => []) })
     expect(await sweepReporterFixNotices(d)).toMatchObject({ candidates: 0, sent: 0 })
@@ -273,6 +326,19 @@ describe('fixRollout (the widget state)', () => {
 
   it('unproven after 7 days, matching the 7-day notice', () => {
     expect(fixRollout([{ shipped_at: ago(7 * DAY), live_at: null }], NOW)).toBe('unproven')
+  })
+
+  it('a phone report reads live only once its reporter was told so for this fix', () => {
+    const live = [attempt({ shipped_at: ago(2 * DAY), live_at: ago(DAY) })]
+    const sent = (fixReason: string, at: string) => [{ notification_type: 'fixed', payload: { fixReason }, created_at: at }]
+    const phone = { platform: 'ios' }
+    expect(fixRollout(live, NOW, phoneRollout(phone, []))).toBe('checking')
+    expect(fixRollout(live, NOW, phoneRollout(phone, sent('live', ago(HOUR))))).toBe('live')
+    expect(fixRollout(live, NOW, phoneRollout(phone, sent('unproven', ago(HOUR))))).toBe('checking')
+    // Told about an earlier fix of the same bug.
+    expect(fixRollout(live, NOW, phoneRollout(phone, sent('live', ago(3 * DAY))))).toBe('checking')
+    expect(fixRollout([attempt({ shipped_at: ago(9 * DAY), live_at: ago(8 * DAY) })], NOW, phoneRollout(phone, []))).toBe('unproven')
+    expect(fixRollout(live, NOW, phoneRollout({ platform: 'Win32' }, []))).toBe('live')
   })
 
   it('null without a shipped attempt (fixed by hand or by a release)', () => {
