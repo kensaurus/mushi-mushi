@@ -7,7 +7,7 @@ import { notifySignOut, subscribeAuthBroadcast } from './authBroadcast'
 import { signInWithPasskey as signInWithPasskeyApi } from './passkeys'
 import { getMushiSelf } from './mushi-self'
 import { clearRecentEntities } from './recentEntities'
-import { endSessionOnThisDevice } from './endSession'
+import { endSessionOnThisDevice, SIGN_OUT_FAILED_EVENT } from './endSession'
 import { upsertAccount } from './accountSessions'
 import { syncSignedInHint } from './signedInHint'
 import { syncSidebarPagesFromAccount } from './sidebarPages'
@@ -62,7 +62,8 @@ interface AuthContextValue {
     signupMeta?: SignupMeta,
     opts?: OAuthOptions & { intent?: SignupIntent },
   ) => Promise<{ error?: string; needsConfirmation?: boolean }>
-  signOut: () => Promise<void>
+  /** False when the browser kept the session: the person is still signed in and has been told. */
+  signOut: () => Promise<boolean>
   resetPassword: (email: string) => Promise<{ error?: string }>
   updatePassword: (newPassword: string) => Promise<{ error?: string }>
 }
@@ -93,7 +94,7 @@ const AuthContext = createContext<AuthContextValue>({
   signInAsTester: async () => ({}),
   signInWithPasskey: async () => ({}),
   signUp: async () => ({}),
-  signOut: async () => {},
+  signOut: async () => true,
   resetPassword: async () => ({}),
   updatePassword: async () => ({}),
 })
@@ -259,13 +260,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const clearPasswordRecovery = () => setIsPasswordRecovery(false)
 
   const signOut = async () => {
-    await endSessionOnThisDevice()
+    try {
+      await endSessionOnThisDevice()
+    } catch (error) {
+      Sentry.captureException(error)
+      window.dispatchEvent(new Event(SIGN_OUT_FAILED_EVENT))
+      return false
+    }
     clearRecentEntities()
     // The console's own report widget too: its "Your reports" are this person's.
     getMushiSelf()?.reset()
     setSession(null)
     syncSentryUser(null)
     setIsPasswordRecovery(false)
+    return true
   }
 
   return (

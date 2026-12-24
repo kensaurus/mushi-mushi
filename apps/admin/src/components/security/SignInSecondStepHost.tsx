@@ -136,7 +136,7 @@ export function SignInSecondStepHost({ children }: { children?: ReactNode }) {
   )
 }
 
-function StepDialog({ factor, signOut }: { factor: StepFactor; signOut: () => Promise<void> }) {
+function StepDialog({ factor, signOut }: { factor: StepFactor; signOut: () => Promise<unknown> }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // The whole page again, so every read runs with the two-step session.

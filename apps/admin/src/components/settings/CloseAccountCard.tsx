@@ -91,8 +91,8 @@ export function CloseAccountCard({ id }: { id?: string }) {
       const res = await apiFetch<{ closed: boolean }>(CLOSE, { method: 'POST', scope: 'none', body: JSON.stringify({ confirm_email: typed.trim() }) })
       if (res.ok && res.data?.closed) {
         toast.success('Your account is closed', 'We sent you a confirmation email.')
-        await signOut()
-        navigate('/login', { replace: true })
+        if (await signOut()) navigate('/login', { replace: true })
+        else setBusy(null)
         return
       }
       if (!res.ok) {

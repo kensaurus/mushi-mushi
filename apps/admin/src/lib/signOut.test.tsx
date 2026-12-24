@@ -4,7 +4,7 @@
  *          Supabase library, whatever the sign-in server answers, in every tab
  *          and after a reload.
  */
-import { act, createElement } from 'react'
+import { act, createElement, Fragment } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -35,20 +35,26 @@ const roots: Root[] = []
 /** A tab: its own copy of the console's modules and of the client, the browser's one storage. */
 async function openTab() {
   vi.resetModules()
-  const [{ AuthProvider, useAuth }, { supabase }] = await Promise.all([import('./auth'), import('./supabase')])
+  const [{ AuthProvider, useAuth }, { supabase }, { ToastProvider }, { SignOutFailedHost }] = await Promise.all([
+    import('./auth'),
+    import('./supabase'),
+    import('./toast'),
+    import('../components/security/SignOutFailedHost'),
+  ])
   let auth!: ReturnType<typeof useAuth>
   const Probe = () => {
     auth = useAuth()
     return null
   }
-  const root = createRoot(document.createElement('div'))
+  const host = document.createElement('div')
+  const root = createRoot(host)
   roots.push(root)
   await act(async () => {
-    root.render(createElement(AuthProvider, null, createElement(Probe)))
+    root.render(createElement(AuthProvider, null, createElement(ToastProvider, null, createElement(Fragment, null, createElement(Probe), createElement(SignOutFailedHost)))))
     await vi.advanceTimersByTimeAsync(50)
   })
   const { storageKey } = supabase.auth as unknown as { storageKey: string }
-  return { auth: () => auth, supabase, storageKey }
+  return { auth: () => auth, supabase, storageKey, text: () => host.textContent }
 }
 
 async function signedIn(stored = session('mine')) {
@@ -59,9 +65,9 @@ async function signedIn(stored = session('mine')) {
 
 /** Sign out, and let up to `ms` pass for it. */
 async function signOutIn(tab: Awaited<ReturnType<typeof openTab>>, ms: number) {
-  let done = false
+  let done: boolean | null = null
   await act(async () => {
-    void tab.auth().signOut().then(() => (done = true))
+    void tab.auth().signOut().then((out) => (done = out))
     await vi.advanceTimersByTimeAsync(ms)
   })
   return done
@@ -169,16 +175,18 @@ describe('sign out', () => {
     expect(localStorage.getItem(key)).toBeNull()
   })
 
-  it('does not say signed out while the session is still stored', async () => {
-    await signedIn()
+  it('stays signed in and says so when the browser keeps the session', async () => {
+    const key = await signedIn()
     const tab = await openTab()
     const remove = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {})
-    let failed: unknown
-    await act(async () => {
-      void tab.auth().signOut().catch((error: unknown) => (failed = error))
-      await vi.advanceTimersByTimeAsync(100)
-    })
+    const out = await signOutIn(tab, 100)
     remove.mockRestore()
-    expect(failed).toBeInstanceOf(Error)
+    expect(out).toBe(false)
+    expect(calls).toEqual([])
+    expect(tab.auth().user?.id).toBe('user-1')
+    expect(tab.text()).toContain('You are still signed in on this device')
+
+    expect(await signOutIn(tab, 100)).toBe(true)
+    await expectSignedOut(key)
   })
 })

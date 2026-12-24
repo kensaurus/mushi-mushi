@@ -10,7 +10,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const api = vi.hoisted(() => ({ fetch: vi.fn(), signOut: vi.fn(async () => {}), error: vi.fn(), success: vi.fn() }))
+const api = vi.hoisted(() => ({ fetch: vi.fn(), signOut: vi.fn(async () => true), error: vi.fn(), success: vi.fn() }))
 vi.mock('../../lib/supabase', () => ({ apiFetch: api.fetch }))
 vi.mock('../../lib/auth', () => ({ useAuth: () => ({ user: { email: 'me@example.com' }, signOut: api.signOut }) }))
 vi.mock('../../lib/toast', () => ({ useToast: () => ({ success: api.success, error: api.error }) }))

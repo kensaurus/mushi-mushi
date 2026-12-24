@@ -109,8 +109,8 @@ export function TesterSettingsPage() {
         // Sign out before leaving: the old raw '/login' redirect skipped the
         // router base path (a 404 in production) and kept the session alive.
         toast.success('Your tester data was deleted.')
-        await signOut()
-        navigate('/login', { replace: true })
+        if (await signOut()) navigate('/login', { replace: true })
+        else setDeleting(false)
       } else {
         toast.error(plainApiError(res.error, 'Could not delete your tester data. Try again.'))
         setDeleting(false)

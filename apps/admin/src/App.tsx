@@ -21,6 +21,7 @@ import { NOT_FOUND_GUIDE } from './lib/fieldGuide'
 import { ToastProvider } from './lib/toast'
 import { UpgradePromptHost } from './components/billing/UpgradePrompt'
 import { CheckoutReturnRedirect } from './components/CheckoutReturnRedirect'
+import { SignOutFailedHost } from './components/security/SignOutFailedHost'
 import { TwoStepRequiredHost } from './components/security/TwoStepRequiredHost'
 import { SecondStepGate, SignInSecondStepHost } from './components/security/SignInSecondStepHost'
 import { loginPathForLocation } from './lib/authRedirect'
@@ -335,6 +336,7 @@ export function App() {
       <MushiSelfMount />
       <UpgradePromptHost />
       <TwoStepRequiredHost />
+      <SignOutFailedHost />
       <SignInSecondStepHost>
       <SecondStepGate><RouteViewTracker /></SecondStepGate>
       <PasswordRecoveryGate>

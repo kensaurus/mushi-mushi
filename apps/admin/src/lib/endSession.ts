@@ -9,6 +9,9 @@ import { removeAccount } from './accountSessions'
 import { debugWarn } from './debug'
 import { supabase } from './supabase'
 
+/** Sent when the browser kept the session; SignOutFailedHost tells the person. */
+export const SIGN_OUT_FAILED_EVENT = 'mushi:sign-out-failed'
+
 /** How long each of the two server calls may hold up a sign-out. */
 const SERVER_WAIT_MS = 4_000
 
@@ -44,11 +47,12 @@ export async function endSessionOnThisDevice(): Promise<void> {
   // An expired access token is renewed here: the server only accepts a valid one.
   const token = (await orNull(supabase.auth.getSession()))?.data.session?.access_token
 
-  // Without a stored session the library asks no server: it clears the rest and tells every tab.
+  // Checked before the library hears of it: its "signed out" event empties the page in every tab.
   window.localStorage.removeItem(key)
+  if (window.localStorage.getItem(key) !== null) throw new Error('The session is still stored on this device.')
+  // Without a stored session the library asks no server: it clears the rest and tells every tab.
   await orNull(supabase.auth.signOut({ scope: 'local' }))
   if (userId) removeAccount(userId)
-  if (window.localStorage.getItem(key) !== null) throw new Error('The session is still stored on this device.')
 
   if (!token) return
   const answer = await orNull(supabase.auth.admin.signOut(token, 'global'))

@@ -109,7 +109,7 @@ export function AcceptInvitePage() {
 
   // Signed in as someone else: sign out and come straight back here from sign-in.
   async function switchAccount() {
-    await signOut()
+    if (!(await signOut())) return
     navigate(loginTo, { state: { from: location } })
   }
 
