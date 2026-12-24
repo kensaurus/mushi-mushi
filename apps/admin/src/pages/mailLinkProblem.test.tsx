@@ -130,7 +130,14 @@ const ANSWERS: [string, () => Response][] = [
 ]
 const refusedLink = () => json(403, { code: 403, error_code: 'otp_expired', msg: 'Token has expired or is invalid' })
 
-describe('asking for a link by mail always answers the same way', () => {
+const NEEDS_SMTP = 'This server sends mail only when SMTP is set up. If nothing comes, ask the person who runs it.'
+type RuntimeWindow = { __MUSHI_RUNTIME_CONFIG__?: { instanceType: string } }
+
+describe.each([{ server: 'the hosted service', selfHosted: false }, { server: 'a self-hosted server', selfHosted: true }])('asking for a link by mail always answers the same way: $server', ({ selfHosted }) => {
+  // What the self-hosted console's container writes at its start (lib/env.ts).
+  beforeEach(() => { if (selfHosted) (window as RuntimeWindow).__MUSHI_RUNTIME_CONFIG__ = { instanceType: 'self-hosted' } })
+  afterEach(() => { delete (window as RuntimeWindow).__MUSHI_RUNTIME_CONFIG__ })
+
   it.each([
     { place: 'Forgot your password?', address: '/login', first: 'Forgot your password?', id: 'email', send: 'Send reset link', says: 'a reset link is on its way' },
     { place: 'Email link', address: '/login', first: 'Email link', id: 'email', send: 'Send sign-in link', says: 'a sign-in link is on its way' },
@@ -154,6 +161,7 @@ describe('asking for a link by mail always answers the same way', () => {
     const screens: string[] = []
     for (const [, answer] of ANSWERS) screens.push(await ask(answer, `If an account uses me@example.com, ${says}.`))
     expect(new Set(screens).size).toBe(1)
+    expect(screens[0]!.includes(NEEDS_SMTP)).toBe(selfHosted)
 
     const offline = await ask(() => Promise.reject(new TypeError('Failed to fetch')), 'Cannot reach the server')
     expect(offline).not.toContain('If an account uses')
