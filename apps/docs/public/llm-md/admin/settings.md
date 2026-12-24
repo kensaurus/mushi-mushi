@@ -99,6 +99,11 @@ do with the key: test it, read its details, change where it is used, set an expi
 turn it off or remove it. On a Cursor key it also holds **Spend plan…**, for credits that
 expire (see [Spend credits](/admin/credits)).
 
+From 7 days before a key's expiry date, and after it, the app's Home has a row for it under
+**Needs you**, with the date in your time zone. Owners and admins see it. A key saved in
+several apps is one row that names those of them you can open. There is no row while another key
+of the same provider works.
+
 Each Cursor key has a usage meter, off until you turn it on. Turning it on asks for a
 reason, which goes in the audit log. Mushi Mushi then reads the account's usage every 10
 minutes with Cursor's own usage call, which Cursor does not document. The key's row shows

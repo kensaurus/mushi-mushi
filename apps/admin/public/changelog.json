@@ -57,7 +57,7 @@
       "id": "2026-12-24-visits-keep-every-page",
       "date": "2026-12-24",
       "title": "Visits keep every page, also after a full page load",
-      "summary": "When a link loaded the page anew instead of changing it in place, the new page was missing from the visit. It is now recorded for every web app, without an update of the package. Visits from before today stay as they were recorded, so Journeys can still say that page changes are missing until they leave the period you look at."
+      "summary": "When a link loaded the page anew instead of changing it in place, the new page was missing from the visit. It is now recorded for every web app, without an update of the package. Visits recorded before this update stay as they are, so Journeys can still say that page changes are missing until they leave the period you look at."
     },
     {
       "id": "2026-12-24-lists-count-the-chosen-workspace",
