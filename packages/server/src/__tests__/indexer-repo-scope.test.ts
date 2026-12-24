@@ -193,7 +193,8 @@ describe('projectIdsForRepo', () => {
     expect(findQueries(stalled.queries, 'project_repos')).toHaveLength(2)
   })
 
-  it('retries a gateway HTML page once and keeps the page out of the message (MUSHI-9d390abc)', async () => {
+  it('retries a gateway HTML page twice and keeps the page out of the message (MUSHI-9d390abc)', async () => {
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void) => { queueMicrotask(run); return 0 }) as never)
     const gatewayHtml = {
       message: '<!DOCTYPE html><html><head><title>supabase.co | 502: Bad gateway</title></head><body>cloudflare</body></html>',
       code: '502',
@@ -211,7 +212,8 @@ describe('projectIdsForRepo', () => {
 
     const stalled = legacyDb((q) => (q.table === 'project_repos' ? { data: null, error: gatewayHtml } : { data: [] }))
     const err = await projectIdsForRepo(stalled.db, 'acme/app').catch((e: unknown) => e)
-    expect(findQueries(stalled.queries, 'project_repos')).toHaveLength(2)
+    vi.restoreAllMocks()
+    expect(findQueries(stalled.queries, 'project_repos')).toHaveLength(3)
     expect((err as Error).message).toBe(
       'project_repos.repo_url lookup failed: [upstream gateway error] supabase.co | 502: Bad gateway',
     )
@@ -256,7 +258,8 @@ describe('webhooks-github-indexer wiring', () => {
 
   it('a transient repo-binding lookup answers 503 with a warn; other errors still reach Sentry', () => {
     const onError = src.split('app.onError(')[1]?.split('\n});')[0] ?? ''
-    expect(onError).toMatch(/err instanceof RepoLookupError && isTransientDbConnectionError\(err\.dbError\)/)
+    expect(src).toMatch(/isOutage = .*err instanceof RepoLookupError && isTransientDbConnectionError\(err\.dbError\)/)
+    expect(onError).toMatch(/if \(isOutage\(err\)\)/)
     expect(onError).toMatch(/log\.warn\(/)
     expect(onError).toMatch(/, 503\)/)
     expect(onError).toMatch(/return sentryHonoErrorHandler\(err, c\)/)

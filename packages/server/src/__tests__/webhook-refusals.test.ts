@@ -8,7 +8,7 @@
  */
 import { createHmac } from 'node:crypto'
 import { Hono } from 'hono'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb, type Row } from './__stubs__/fake-supabase.ts'
 
 const PROJECT = '1000000a-0000-4000-8000-000000000000'
@@ -29,6 +29,8 @@ const h = vi.hoisted(() => {
       rows.push({ id, webhook_source: args.p_source, delivery_id: args.p_delivery_id, body_hash: args.p_body_hash, outcome: 'pending' })
       return { data: { id, delivery_replayed: replayed }, error: null, status: 200 }
     },
+    // Not there yet: the lookup reads the tables, as this test needs.
+    ...(fn === 'repo_binding_candidates' ? { then: (done: (r: unknown) => void) => done({ data: null, error: { code: 'PGRST202', message: 'not found' } }) } : {}),
     ...(fn === 'vault_get_secret' && state.vaultDown ? { then: (done: (r: unknown) => void) => done({ data: null, error: { message: 'vault unavailable' } }) } : {}),
   })
   const client = new Proxy({}, { get: (_t, key) => { if (key === 'rpc') return rpc; const v = (state.db as Record<PropertyKey, unknown>)[key]; return typeof v === 'function' ? v.bind(state.db) : v } })
@@ -250,6 +252,67 @@ describe('a fix whose merge could not be saved', () => {
     expect((await deliver(pushed, signed(pushed))).status).toBe(500)
     expect((await deliver(pushed, signed(pushed))).status).toBe(200)
     expect(attempt().commit_sha).toBe('d'.repeat(40))
+  })
+})
+
+// GitHub sends a delivery once: what is not handled now is lost.
+describe('the database cannot be reached for a moment', () => {
+  const PAGE = { code: '', message: '<!DOCTYPE html>\n<!--[if lt IE 7]> <html class="no-js ie6"> <![endif]--><head><title>db.test | 522: Connection timed out</title></head>', status: 522 }
+  const EMPTY = { code: '', message: '', status: 523 }
+  const waits: number[] = []
+  beforeEach(() => {
+    waits.length = 0
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms?: number) => { waits.push(ms ?? 0); queueMicrotask(run); return 0 }) as never)
+  })
+  afterEach(() => { vi.restoreAllMocks() })
+  const app = HOOKS['GitHub App (indexer)']!
+  const check: Hook = { ...app, body: HOOKS['GitHub check run (api)']!.body, headers: { 'X-GitHub-Event': 'check_run' } }
+  const edited: Hook = { ...app, body: app.needs.body }
+  /** The first `n` reads of the table meet the outage. */
+  const down = (table: string, n: number, how = PAGE) => { let left = n; db.options.failRead = (t) => (t === table && left-- > 0 ? how : null) }
+
+  it.each<[string, Hook, string, typeof PAGE]>([
+    ['the check for a repeat, a page', check, 'webhook_audit_log', PAGE],
+    ['the check for a repeat, no text', check, 'webhook_audit_log', EMPTY],
+    ['the apps of a repository', check, 'project_repos', PAGE],
+    ['the fix of a check', check, 'fix_attempts', EMPTY],
+    ['the fix of a pull request', edited, 'fix_attempts', PAGE],
+    ['the app of a push', { ...app, headers: { 'X-GitHub-Event': 'push' }, body: { after: SHA, installation: { id: 7 }, repository: { name: 'shop', full_name: 'acme/shop', owner: { login: 'acme' } } } }, 'project_repos', PAGE],
+  ])('%s: the third try works, and the delivery is handled', async (_what, hook, table, how) => {
+    db.tables.project_repos = [{ project_id: PROJECT, repo_url: 'https://github.com/acme/shop', github_app_installation_id: 8, indexing_enabled: true }]
+    down(table, 2, how)
+    expect((await deliver(hook, signed(hook))).status).toBeLessThan(300)
+    expect(audits()).toEqual(['accepted'])
+    expect(waits.reduce((a, b) => a + b, 0)).toBeGreaterThan(0)
+    expect(waits.reduce((a, b) => a + b, 0)).toBeLessThan(5_000)
+  })
+
+  it.each<[string, Hook, string, typeof PAGE, string]>([
+    ['the check for a repeat', check, 'webhook_audit_log', EMPTY, 'Could not check for a repeated delivery: replay lookup failed: [upstream gateway error] Error code 523 from the API gateway, no response body'],
+    ['the fix of a pull request', edited, 'fix_attempts', PAGE, 'fix_attempts lookup failed: [upstream gateway error] db.test | 522: Connection timed out'],
+  ])('%s, still down at the third try: the stored error names the status, not the page', async (_what, hook, table, how, message) => {
+    let reads = 0
+    db.options.failRead = (t) => (t === table ? (reads++, how) : null)
+    expect((await deliver(hook, signed(hook))).status).toBeGreaterThanOrEqual(500)
+    expect(reads).toBe(3)
+    expect(db.tables.webhook_audit_log![0]).toMatchObject({ outcome: 'error', response_status: 503, error_message: message })
+  })
+
+  it('a pull request of a cloud agent is not taken for one of nobody when its fix cannot be read', async () => {
+    const opened: Hook = { ...app, body: { action: 'opened', repository: { full_name: 'acme/shop' }, pull_request: { html_url: 'https://github.com/acme/shop/pull/8', number: 8, state: 'open', head: { ref: 'cursor/fix-1' } } } }
+    db.tables.project_repos = [{ project_id: PROJECT, repo_url: 'https://github.com/acme/shop' }]
+    let reads = 0
+    // The first read looks for the pull request itself.
+    db.options.failRead = (t) => (t === 'fix_attempts' && ++reads > 1 ? 'read refused' : null)
+    expect((await deliver(opened, signed(opened))).status).toBe(500)
+    expect(audits()).toEqual(['error'])
+  })
+
+  it('a handled delivery is stored as handled at the second try', async () => {
+    let writes = 0
+    db.options.failWrite = (t, op) => (t === 'webhook_audit_log' && op === 'update' && ++writes === 1 ? PAGE : null)
+    expect((await deliver(edited, signed(edited))).status).toBeLessThan(300)
+    expect(audits()).toEqual(['accepted'])
   })
 })
 

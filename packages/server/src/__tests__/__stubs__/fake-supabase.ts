@@ -36,16 +36,16 @@ interface FakeDbOptions {
    * fail `from(table).select(...)`, or null to let it run. Used by the
    * fail-open suites to prove a failed read never renders as "nothing found".
    * A message fails with code XX000; `{ code, message }` sets the code (e.g.
-   * 42P01 for a table that does not exist yet).
+   * 42P01 for a table that does not exist yet), `status` the HTTP status.
    */
-  failRead?: (table: string) => string | { code: string; message: string } | null
+  failRead?: (table: string) => string | { code: string; message: string; status?: number } | null
   /**
    * Make a write fail the same way: return a message (code XX000) or
    * `{ code, message }` to fail `insert` / `upsert` / `update` / `delete` on a
    * table, or null to let it run. The fail-closed audit suites use it to prove
    * an action refuses when its audit row cannot be written (ADR 0090).
    */
-  failWrite?: (table: string, op: 'insert' | 'upsert' | 'update' | 'delete') => string | { code: string; message: string } | null
+  failWrite?: (table: string, op: 'insert' | 'upsert' | 'update' | 'delete') => string | { code: string; message: string; status?: number } | null
   /**
    * PostgREST `max_rows`: no select returns more rows than this, whatever
    * `limit` / `range` ask for (1,000 on Supabase). Unset = no cap.
@@ -390,21 +390,21 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
     return { data: out, error: null, ...count }
   }
 
-  private exec(): { data: unknown; error: { code?: string; message: string } | null; count?: number | null } {
+  private exec(): { data: unknown; error: { code?: string; message: string } | null; count?: number | null; status?: number } {
     const rows = this.db.table(this.table)
     if (this.op !== 'select') {
       const failure = this.db.options.failWrite?.(this.table, this.op) ?? null
       if (failure) {
-        const error = typeof failure === 'string' ? { code: 'XX000', message: failure } : failure
-        return { data: null, error, count: null }
+        const { status, ...error } = typeof failure === 'string' ? { code: 'XX000', message: failure, status: 500 } : { status: 400, ...failure }
+        return { data: null, error, count: null, status }
       }
     }
     switch (this.op) {
       case 'select': {
         const failure = this.db.options.failRead?.(this.table) ?? null
         if (failure) {
-          const error = typeof failure === 'string' ? { code: 'XX000', message: failure } : failure
-          return { data: null, error, count: null }
+          const { status, ...error } = typeof failure === 'string' ? { code: 'XX000', message: failure, status: 500 } : { status: 400, ...failure }
+          return { data: null, error, count: null, status }
         }
         return this.finish(this.matches())
       }

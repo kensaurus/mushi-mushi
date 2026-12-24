@@ -63,7 +63,7 @@
 import type { Context } from 'jsr:@hono/hono'
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 import { log } from './logger.ts'
-import { isTransientGatewayStatus, logDbFailure } from './error-codes.ts'
+import { TWO_MORE_TRIES_MS, dbReadFailure, isTransientDbFailure, isTransientGatewayStatus, logDbFailure, retryTransientRead } from './error-codes.ts'
 import { clientIpOf } from './edge-proxy.ts'
 
 type WebhookSource =
@@ -344,7 +344,7 @@ export function createWebhookMiddleware(source: WebhookSource, deps: { db?: Supa
         errorMessage?: string,
       ) {
         const elapsed = durationMs ?? Date.now() - startMs
-        const { error } = await db
+        const { error } = await retryTransientRead(() => db
           .from('webhook_audit_log')
           .update({
             outcome,
@@ -352,7 +352,7 @@ export function createWebhookMiddleware(source: WebhookSource, deps: { db?: Supa
             duration_ms: elapsed,
             error_message: errorMessage ?? null,
           })
-          .eq('id', rowId)
+          .eq('id', rowId), TWO_MORE_TRIES_MS)
         // The row stays 'pending': a repeat of this delivery is not recognised.
         if (error) log.warn('audit resolve failed', { scope: 'webhook-middleware', rowId, outcome, err: error.message })
       },
@@ -420,9 +420,9 @@ export function createWebhookMiddleware(source: WebhookSource, deps: { db?: Supa
    * the body hash is the key a caller cannot rotate.
    *
    * Two equality queries rather than one `.or()` filter, so a header value is
-   * never spliced into PostgREST filter syntax. A failed lookup throws: the
-   * caller answers 500 and the sender retries, instead of the check silently
-   * passing.
+   * never spliced into PostgREST filter syntax. A lookup that fails on an
+   * outage is tried twice more: GitHub never sends a delivery again by itself.
+   * Then it throws, instead of the check silently passing.
    */
   async function hasAcceptedDuplicate(
     currentRowId: string,
@@ -432,16 +432,18 @@ export function createWebhookMiddleware(source: WebhookSource, deps: { db?: Supa
     const lookups: Array<['delivery_id' | 'body_hash', string]> = [['body_hash', key.bodyHash]]
     if (key.deliveryId) lookups.unshift(['delivery_id', key.deliveryId])
     for (const [column, value] of lookups) {
-      const { count, error } = await db
+      // A normal read, not a HEAD request: the error of a HEAD request has no text.
+      const { data, error } = await retryTransientRead(() => db
         .from('webhook_audit_log')
-        .select('id', { count: 'exact', head: true })
+        .select('id')
         .eq('webhook_source', source)
         .eq(column, value)
         .eq('outcome', 'accepted')
         .gte('created_at', since)
         .neq('id', currentRowId)
-      if (error) throw new Error(`replay lookup failed: ${error.message}`)
-      if ((count ?? 0) > 0) return true
+        .limit(1), TWO_MORE_TRIES_MS)
+      if (error) throw dbReadFailure('replay lookup failed', error)
+      if ((data ?? []).length > 0) return true
     }
     return false
   }
@@ -472,6 +474,12 @@ export function createWebhookMiddleware(source: WebhookSource, deps: { db?: Supa
   }
 
   return { audit, checkReplay, hasAcceptedDuplicate, checkRateLimit }
+}
+
+/** What the audit row says when the check for a repeat failed: the status the throw is answered with, and why. */
+export function replayCheckFailure(err: unknown): { status: 500 | 503; message: string } {
+  const why = err instanceof Error ? err.message : String(err)
+  return { status: isTransientDbFailure(err) ? 503 : 500, message: `Could not check for a repeated delivery: ${why}`.slice(0, 300) }
 }
 
 /** Thrown when a webhook delivery was already processed within the last 24h */

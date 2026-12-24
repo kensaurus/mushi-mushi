@@ -14,6 +14,8 @@ import {
   dbReadFailure,
   isTransientDbFailure,
   retryTransientRead,
+  isWorthAnotherTry,
+  TWO_MORE_TRIES_MS,
   TransientDbError,
 } from '../../supabase/functions/_shared/error-codes.ts'
 
@@ -397,5 +399,31 @@ describe('dbReadFailure / isTransientDbFailure / retryTransientRead', () => {
     const down = await retryTransientRead(async () => { calls++; return { data: null, error: { message: CF_521 } } }, 0)
     expect(calls).toBe(2)
     expect(down.error?.message).toBe(CF_521)
+  })
+
+  it('tries once more for each wait given, under 5 s together, and not after a success', async () => {
+    expect(TWO_MORE_TRIES_MS.reduce((a, b) => a + b, 0)).toBeLessThan(5_000)
+    let calls = 0
+    const down = async () => { calls++; return { data: null, error: { message: CF_521 } } }
+    await retryTransientRead(down, [0, 0])
+    expect(calls).toBe(3)
+    calls = 0
+    await retryTransientRead(async () => (calls === 1 ? { data: [++calls], error: null } : down()), [0, 0])
+    expect(calls).toBe(2)
+  })
+
+  it.each([522, 523, 502, 503])('an answer %i without a text is an outage too, and its error names the status', async (status) => {
+    let calls = 0
+    const out = await retryTransientRead(async () => { calls++; return { data: null, error: { message: '' }, status } }, 0)
+    expect(calls).toBe(2)
+    expect(out.error?.message).toBe(`Error code ${status} from the API gateway, no response body`)
+    expect(isTransientDbFailure(dbReadFailure('x', out.error!))).toBe(true)
+  })
+
+  it('a dropped connection is worth another try; a coded error and an empty 500 are not', () => {
+    expect(isWorthAnotherTry({ message: 'TypeError: error sending request for url (https://db.test/): connection error: connection reset', code: '' })).toBe(true)
+    expect(isWorthAnotherTry({ message: 'connection refused', code: 'P0001' })).toBe(false)
+    expect(isWorthAnotherTry({ message: '' })).toBe(false)
+    expect(isWorthAnotherTry(null)).toBe(false)
   })
 })

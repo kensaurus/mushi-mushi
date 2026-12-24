@@ -407,19 +407,53 @@ export function isTransientDbFailure(err: unknown): boolean {
 }
 
 /**
- * Run an idempotent read, and run it once more after `delayMs` when the
- * first attempt failed on an outage. The gateway pages seen so far lasted
- * from seconds (520) to an hour (521 during a restart), so one retry clears
- * the short blips and a second would only hold the worker. Never use it for
- * a write that is not idempotent.
+ * True when the database was not reached, so the same call can work a moment
+ * later: a gateway page or status (502, 503, 504, 520 to 527), a pooler reset,
+ * or a dropped socket. Deno's own words for the last name no peer: "error
+ * sending request … connection error: connection reset" (2026-12-22, got one
+ * try and no retry). A coded SQL error is not this.
+ */
+export function isWorthAnotherTry(err: { message?: string; code?: string | null } | null | undefined): boolean {
+  if (!err) return false
+  if (isTransientDbConnectionError(err)) return true
+  if ((err.code ?? '').trim()) return false
+  return /fetch failed|econnreset|socket hang up|^timed out$|error sending request|connection (?:reset|refused|closed)/i.test(err.message ?? '')
+}
+
+/**
+ * The waits before the second and the third try of a read that nobody repeats
+ * for us: GitHub sends a delivery once (8d78693b: two lost in an outage of
+ * under a minute). A 522 itself takes about 20 s, so three tries reach past
+ * such an outage.
+ */
+export const TWO_MORE_TRIES_MS: readonly number[] = [1_000, 3_000]
+
+/**
+ * Run an idempotent call, and run it again after each wait while it fails on
+ * an outage. The gateway pages seen so far lasted from seconds (520) to an
+ * hour (521 during a restart), so by default one retry clears the short blips
+ * and a second would only hold the worker. Never use it for a write that is
+ * not idempotent. An error without a text (a HEAD request, an empty gateway
+ * body) comes back naming the HTTP status.
  */
 export async function retryTransientRead<
-  T extends { error: { message?: string; code?: string | null } | null },
->(run: () => PromiseLike<T>, delayMs = 750): Promise<T> {
-  const first = await run()
-  if (!first.error || !isTransientDbConnectionError(first.error)) return first
-  await new Promise((resolve) => setTimeout(resolve, delayMs))
-  return await run()
+  T extends { error: { message?: string; code?: string | null } | null; status?: number },
+>(
+  run: () => PromiseLike<T>,
+  waitsMs: number | readonly number[] = 750,
+  worth: (err: NonNullable<T['error']>, tries: number) => boolean = isWorthAnotherTry,
+): Promise<T> {
+  const once = async (): Promise<T> => {
+    const res = await run()
+    return res.error ? { ...res, error: annotateEmptyGatewayError(res.error, res) } : res
+  }
+  let res = await once()
+  for (const [i, waitMs] of (typeof waitsMs === 'number' ? [waitsMs] : waitsMs).entries()) {
+    if (!res.error || !worth(res.error, i + 1)) break
+    await new Promise((resolve) => setTimeout(resolve, waitMs))
+    res = await once()
+  }
+  return res
 }
 
 /**
