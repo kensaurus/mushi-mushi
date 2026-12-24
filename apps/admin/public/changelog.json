@@ -15,7 +15,12 @@
       "id": "2026-12-24-deploys-under-another-name",
       "date": "2026-12-24",
       "title": "A production deploy counts whatever its environment is called",
-      "summary": "When GitHub marks a deployment as production, the Pipeline page and the bug's Live step now see it also when its environment has another name, such as web or prod-eu. Vercel's name for a repo with several projects, Production – and the project, counts too."
+      "summary": "When GitHub marks a deployment as production, the Pipeline page and the bug's Live step now see it also when its environment has another name, such as web or prod-eu. Vercel's name for a repo with several projects, Production – and the project, counts too.",
+      "upgrade": {
+        "change": "In an app with automatic releases on, a deployment that Vercel names Production – and the project now also publishes a release, and the reporters of its fixed bugs hear about it. For a deployment that GitHub marks as production, such as web or prod-eu, releases started before too.",
+        "default": "applies",
+        "turnOff": "Turn off \"Release automatically when you ship\" on the Releases page for that app."
+      }
     },
     {
       "id": "2026-12-24-quests-of-the-app-and-the-team",
