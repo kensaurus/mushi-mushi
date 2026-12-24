@@ -829,18 +829,46 @@ function expectOnePass(unit: string, characters: number, filenames: readonly str
   const times = `${quarter} ms for a quarter, ${whole} ms for the whole line, ${sentence} ms for plain words of that length`
   // Below 50 ms the steps of the clock count for more than the work.
   expect(whole / Math.max(quarter, 50), times).toBeLessThan(8)
-  // A search with a far limit grows in step too, but each step is dear. At most about 5 times plain words when this was written.
+  // A search with a far limit grows in step too, but each step is dear. Today's code: at most about 4 times plain words.
   expect(whole / Math.max(sentence, 50), times).toBeLessThan(timesPlainWords)
+}
+
+/**
+ * Characters read by the searches that go through a text (`g`), each from where it starts to what it finds, per
+ * character of the line. Counted, not timed: the same number on every machine. replace and matchAll come through exec too.
+ */
+function timesRead(unit: string, characters: number, filenames: readonly string[]): number {
+  const exec = RegExp.prototype.exec
+  let read = 0
+  RegExp.prototype.exec = function (this: RegExp, text: string) {
+    const from = this.lastIndex
+    const found = exec.call(this, text)
+    if (this.global && !this.sticky) read += (found ? found.index + found[0].length : String(text).length) - from
+    return found
+  }
+  try {
+    computing(unit, characters, filenames)
+  } finally {
+    RegExp.prototype.exec = exec
+  }
+  return read / characters
 }
 
 describe('one very long line of percentages or styles', () => {
   const shapes = { list: '10%, ', closed: '{ 10%, 20% ', steps: '10% { a: b } ', brackets: 'a-[1', gradients: 'linear-gradient(', functions: 'calc(', settings: 'left: 1 ', styles: 'style="', attributes: 'x1="', braces: '{ ', links: '[a](', comments: '<!-- 10% ' }
-  // These cost about what plain words cost (0.8 to 1.5 times). A search of up to 1,500 characters from each opening costs 5 to 18 times that.
-  const timesPlainWords: Record<string, number> = { brackets: 4, links: 2 }
+  // A search with a far limit (up to 1,500 characters from each opening) grows in step with the length, so only plain words show it.
+  // Measured 2026-12-24 on the CI machine at load 24 to 44, best of three: that search costs at least 12.7 times plain words.
+  // Today's code: brackets 1.46 and links 0.93 at worst in the two runs that printed it, under 2 in five more and under 3 in six.
+  const timesPlainWords: Record<string, number> = { brackets: 3, links: 3 }
   // About 0.05 to 0.25 s. An edge function has 2 s for the whole check, and it reads up to 2,000,000 characters.
   it.each(Object.entries(shapes))('200,000 characters are read in one pass: %s', (name, unit) => {
     expectOnePass(unit, 200_000, ['src/A.tsx', 'docs/privacy.md', 'public/index.html'], timesPlainWords[name])
   }, 60_000)
+  it.each(Object.entries(shapes))('no search starts again from each opening: %s', (_name, unit) => {
+    // Three files, two sides, many patterns: 136 to 337 times today. A finder that forgets its last find: 15,212 at least,
+    // while the clock saw only 3.12 times plain words for links.
+    expect(timesRead(unit, 20_000, ['src/A.tsx', 'docs/privacy.md', 'public/index.html'])).toBeLessThan(1000)
+  })
 })
 
 describe('one very long line (a data table or a minified file)', () => {
