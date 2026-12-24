@@ -3,7 +3,10 @@
  * PURPOSE: Tells a slow pattern from a slow machine. A clock limit fails when the machine is busy;
  *          here the same work is done on a text and on one four times as long, and only their relation counts.
  */
-import { expect } from 'vitest'
+import { expect, vi } from 'vitest'
+
+// For the files that import this: loading the routes, or measuring eight rounds, can pass 30 s on a full CI machine.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 120_000 })
 
 /**
  * Three times as long for twice the text, over two doublings. A healthy check takes about four times as long,
