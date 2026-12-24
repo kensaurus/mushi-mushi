@@ -285,7 +285,7 @@ export interface WidgetRewardsState {
   tier: { slug: string; displayName: string; pointsThreshold: number } | null;
   nextTier: { displayName: string; pointsThreshold: number } | null;
   totalPoints: number;
-  /** Expected base points for a `report_submit` action (default 50). */
+  /** What the server says the next report earns; 0 when it earns nothing or the server does not say. */
   pointsForReport: number;
 }
 

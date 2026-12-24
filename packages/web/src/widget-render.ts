@@ -608,7 +608,7 @@ function successView(ctx: WidgetRenderCtx): ViewRegions {
   };
 }
 
-/** Points earned + tier progress on the receipt. */
+/** Points earned + tier progress on the receipt. A report that earns nothing has no points line. */
 function renderSuccessRewards(ctx: WidgetRenderCtx): string {
   const { tier, nextTier, totalPoints, pointsForReport } = ctx.rewardsState!;
   const projected = totalPoints + pointsForReport;
@@ -621,7 +621,8 @@ function renderSuccessRewards(ctx: WidgetRenderCtx): string {
     const remaining = Math.max(0, ceiling - projected);
     next = remaining > 0 ? `${remaining.toLocaleString()} pts to ${esc(nextTier.displayName)}` : `🎉 ${esc(nextTier.displayName)}`;
   }
-  return `<div class="mushi-success-rewards"><div class="mushi-success-pts-award">+${pointsForReport} pts</div>${nextTier ? `<div class="mushi-tier-bar-track" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="${esc(nextTier.displayName)}"><div class="mushi-tier-bar-fill" style="--mushi-tier-pct:${pct / 100}"></div></div><p class="mushi-note">${next}</p>` : ''}</div>`;
+  if (!nextTier && pointsForReport <= 0) return '';
+  return `<div class="mushi-success-rewards">${pointsForReport > 0 ? `<div class="mushi-success-pts-award">+${pointsForReport} pts</div>` : ''}${nextTier ? `<div class="mushi-tier-bar-track" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="${esc(nextTier.displayName)}"><div class="mushi-tier-bar-fill" style="--mushi-tier-pct:${pct / 100}"></div></div><p class="mushi-note">${next}</p>` : ''}</div>`;
 }
 
 /** Reporter copy for a locale code; exported so the class resolves it once per locale change. */
