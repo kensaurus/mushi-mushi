@@ -124,6 +124,17 @@ describe('buildReportTrail', () => {
     expect(stage(t, 'diagnosis').retry?.allowed).toBe(true)
   })
 
+  it('Live needs a deploy that contains the fix when deploys name their commit (9f64a77b)', () => {
+    const DAY_MIN = 24 * 60
+    const deploy = (observed_at: string) => ({ observed_at, observed_version: null, ok: true, observed_commit: 'abcdef1234567', environment: 'production' })
+    const at = (over: Partial<TrailFixRow>, deploys: Array<ReturnType<typeof deploy>>) =>
+      stage(buildReportTrail({ report: report({ status: 'fixed' }), queue: [], fix: fix({ pr_state: 'merged', merged_at: minsAgo(3 * DAY_MIN), ...over }), deploys, now: NOW }), 'deploy')
+    expect(at({}, [deploy(minsAgo(DAY_MIN))])).toMatchObject({ state: 'slow', problem: 'Merged over a day ago and deployed since, but no deploy is confirmed to contain this fix.' })
+    expect(at({}, [deploy(minsAgo(5 * DAY_MIN))])).toMatchObject({ state: 'slow', problem: 'Merged over a day ago and no deploy has been seen since.' })
+    expect(at({ merged_at: minsAgo(60) }, [deploy(minsAgo(30))]).state).toBe('waiting')
+    expect(at({ live_at: minsAgo(2 * DAY_MIN) }, [])).toMatchObject({ state: 'passed', endedAt: minsAgo(2 * DAY_MIN) })
+  })
+
   it('walks a merged fix to Live when a healthy deploy is seen after the merge', () => {
     const t = buildReportTrail({
       report: report({ status: 'fixed', stage1_classification: {}, stage2_analysis: {}, stage1_latency_ms: 900, stage2_latency_ms: 4000 }),

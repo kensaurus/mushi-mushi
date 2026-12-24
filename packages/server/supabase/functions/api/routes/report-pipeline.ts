@@ -160,10 +160,11 @@ export function registerReportPipelineRoutes(app: Hono<{ Variables: Variables }>
       const since = new Date(Math.min(Date.parse(shippedAt), deps.now().getTime() - 14 * 86_400_000)).toISOString()
       const { data: d, error: dErr } = await db
         .from('deploy_observations')
-        .select('observed_at, observed_version, ok')
+        .select('observed_at, observed_version, ok, observed_commit, environment')
         .eq('project_id', report.project_id)
         .gte('observed_at', since)
-        .order('observed_at', { ascending: true })
+        // Newest first: an app that deploys often must not lose its latest deploys to the limit.
+        .order('observed_at', { ascending: false })
         .limit(200)
       if (!dErr) deploys = (d ?? []) as TrailDeployRow[]
     }
