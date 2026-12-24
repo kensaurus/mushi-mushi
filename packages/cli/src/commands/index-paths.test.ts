@@ -75,6 +75,16 @@ describe('in a git repo', () => {
     expect(await index(join(dir, 'src', 'lib'), '../..')).toEqual(['src/app.ts', 'src/lib/a.ts', 'tool.ts'])
   })
 
+  it('skips build folders by their whole name only', async () => {
+    for (const f of ['src/buildPlan.ts', 'src/distance/km.ts', 'src/qa-coverage/list.ts', 'packages/x/dist/a.js', 'build/b.js', 'node_modules/m/i.js', 'src/coverage/c.js']) {
+      mkdirSync(join(dir, f, '..'), { recursive: true })
+      writeFileSync(join(dir, f), 'export const a = 1\n')
+    }
+    expect(await index(dir, '.')).toEqual(['src/app.ts', 'src/buildPlan.ts', 'src/distance/km.ts', 'src/lib/a.ts', 'src/qa-coverage/list.ts', 'tool.ts'])
+    sent.length = 0
+    expect(await index(dir, './packages/x/dist')).toEqual([])
+  })
+
   it('a link to the folder gives the paths of the repo', async () => {
     symlinkSync(join(dir, 'src'), join(dir, 'link'), 'junction')
     expect(await index(dir, './link')).toEqual(['src/app.ts', 'src/lib/a.ts'])
@@ -95,6 +105,14 @@ it('outside a git repo the paths start at the folder, and a note says so', async
   vi.stubEnv('GIT_CEILING_DIRECTORIES', join(dir, '..'))
   expect(await index(dir, './src')).toEqual(['app.ts', 'lib/a.ts'])
   expect(notes).toContain('no git repo found')
+})
+
+it('the folders above the checkout do not count', async () => {
+  const checkout = join(dir, 'builds', 'build', 'dist', 'app')
+  mkdirSync(join(checkout, 'src'), { recursive: true })
+  writeFileSync(join(checkout, 'src', 'a.ts'), 'export const a = 1\n')
+  execFileSync('git', ['init', '-q'], { cwd: checkout })
+  expect(await index(checkout, './src')).toEqual(['src/a.ts'])
 })
 
 it('Windows separators become slashes', () => {

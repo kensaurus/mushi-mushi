@@ -70,27 +70,29 @@ Examples:
     const { readdir, readFile, stat } = await import('node:fs/promises')
     const nodePath = await import('node:path')
 
-    const SKIP = /node_modules|\.git|dist|build|\.next|\.turbo|coverage/
+    // Whole folder names only, in the path that is stored: the folders above the checkout do not count.
+    const SKIP_DIR = /(?:^|\/)(?:node_modules|\.git|dist|build|\.next|\.turbo|coverage)\//
     const EXTS = new Set(['.ts', '.tsx', '.js', '.jsx', '.py', '.go', '.rs'])
     const MAX_FILE_BYTES = 500_000
 
-    async function* walk(dir: string): AsyncGenerator<string> {
-      const entries = await readdir(dir, { withFileTypes: true })
-      for (const e of entries) {
-        const full = nodePath.join(dir, e.name)
-        if (SKIP.test(full)) continue
-        if (e.isDirectory()) yield* walk(full)
-        else if (EXTS.has(nodePath.extname(e.name))) yield full
-      }
-    }
-
-    let count = 0; let bytes = 0; let errors = 0
     const root = nodePath.resolve(path)
     const prefix = repoPrefix(root)
     if (prefix === null) {
       printErrText(`Note: no git repo found for ${root}. Paths are stored from that folder; run this inside the repo so that they match it.\n`)
     }
 
+    async function* walk(dir: string): AsyncGenerator<string> {
+      const entries = await readdir(dir, { withFileTypes: true })
+      for (const e of entries) {
+        const full = nodePath.join(dir, e.name)
+        const stored = indexedPath(prefix, nodePath.relative(root, full))
+        if (SKIP_DIR.test(e.isDirectory() ? `${stored}/` : stored)) continue
+        if (e.isDirectory()) yield* walk(full)
+        else if (EXTS.has(nodePath.extname(e.name))) yield full
+      }
+    }
+
+    let count = 0; let bytes = 0; let errors = 0
     for await (const file of walk(root)) {
       const lang = nodePath.extname(file).slice(1)
       if (opts.language && opts.language !== lang) continue
