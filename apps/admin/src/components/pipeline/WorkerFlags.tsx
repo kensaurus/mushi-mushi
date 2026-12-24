@@ -21,7 +21,7 @@ import { IconExternalLink } from '../icons'
 import { SwitchCursorAccountDialog } from './SwitchCursorAccount'
 import { StatusGlyph } from '../signal/StatusGlyph'
 import { useToast } from '../../lib/toast'
-import { durationLabel, patchLane, recheckAccount, STAGE_LABEL, stopRun, type WorkerFlag, type WorkerFlagAction, type WriteResult } from '../../lib/workers'
+import { durationLabel, flagTitle, patchLane, recheckAccount, STAGE_LABEL, stopRun, type WorkerFlag, type WorkerFlagAction, type WriteResult } from '../../lib/workers'
 
 const KIND_LABEL: Record<string, string> = {
   key_ending: 'Worker key',
@@ -162,7 +162,7 @@ function FlagItem({ flag, onChanged }: { flag: WorkerFlag; onChanged: () => void
         action={head.since ? <span className="text-2xs tabular-nums text-fg-muted">for {head.since}</span> : undefined}
       >
         <div className="space-y-1.5">
-          <p className="text-sm font-semibold text-fg">{flag.title}</p>
+          <p className="text-sm font-semibold text-fg">{flagTitle(flag)}</p>
           <p className="text-xs text-fg-secondary">{flag.cause}</p>
           {flag.stage && (
             <p className="text-xs text-fg-muted" data-testid={`worker-flag-${flag.kind}-stage`}>
@@ -244,7 +244,7 @@ export function WorkerFlagsStrip({ flags, workersHref }: { flags: WorkerFlag[]; 
   const list = (items: WorkerFlag[], testId: string, more: number) => (
     <ul className="space-y-0.5 text-sm text-fg" data-testid={testId}>
       {items.map((f) => (
-        <li key={f.id}>{f.title}.</li>
+        <li key={f.id}>{flagTitle(f)}.</li>
       ))}
       {more > 0 && <li className="text-fg-muted">and {more} more on the Workers tab.</li>}
     </ul>
@@ -267,7 +267,7 @@ export function WorkerFlagsStrip({ flags, workersHref }: { flags: WorkerFlag[]; 
             {warnings.slice(0, 3).map((f) => (
               <li key={f.id} className="flex items-baseline gap-1.5">
                 <StatusGlyph tone="warn" label="Warning" />
-                <span>{f.title}.</span>
+                <span>{flagTitle(f)}.</span>
               </li>
             ))}
             {warnings.length > 3 && <li className="pl-4 text-fg-muted">and {warnings.length - 3} more on the Workers tab.</li>}

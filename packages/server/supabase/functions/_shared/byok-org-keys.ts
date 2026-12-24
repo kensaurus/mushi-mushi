@@ -25,6 +25,7 @@ import { sendTransactionalEmail } from './email.ts'
 import { buildBudgetAlertEmail } from './usage-alert-email.ts'
 import { consolePageUrl } from './console-page-url.ts'
 import { log } from './logger.ts'
+import { providerName } from './provider-name.ts'
 
 const olog = log.child('byok-org-keys')
 
@@ -137,20 +138,6 @@ export async function checkKeyDeadNow(db: SupabaseClient, row: OrgKeyRow, deps: 
   if (probe.status === 'error_auth') return { dead: true, detail: probe.detail }
   if (probe.status === 'ok') return { dead: false, code: 'KEY_STILL_WORKS', detail: probe.detail, testStatus: probe.status }
   return { dead: false, code: 'KEY_NOT_CONFIRMED', detail: probe.detail, testStatus: probe.status }
-}
-
-const PROVIDER_NAME: Record<string, string> = {
-  anthropic: 'Anthropic (Claude)',
-  openai: 'OpenAI',
-  openrouter: 'OpenRouter',
-  firecrawl: 'Firecrawl',
-  browserbase: 'Browserbase',
-  cursor: 'Cursor',
-  supabase: 'Supabase',
-}
-
-export function providerName(slug: string): string {
-  return PROVIDER_NAME[slug] ?? slug
 }
 
 /**

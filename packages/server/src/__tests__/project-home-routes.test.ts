@@ -806,6 +806,32 @@ describe('GET /home: one read where two said the same (MB-089)', () => {
   }
 })
 
+describe('GET /home: a saved provider key near its end', () => {
+  const B = '1000000b-0000-4000-8000-000000000000'
+  const C = '1000000c-0000-4000-8000-000000000000'
+  const key = (project_id: string) => ({ id: `k-${project_id}`, project_id, organization_id: null, owner_user_id: null, provider_slug: 'supabase', key_hint: 'abcd', status: 'active', test_status: 'ok', created_at: ago(900), expires_at: ago(-6 * 24) })
+  const home = async (role: string, opts: Parameters<typeof setup>[0] = {}) => {
+    const { app, db } = setup(opts)
+    state.roles[P] = role
+    ;(db.tables.projects as Array<Record<string, unknown>>).push({ id: B, name: 'yen-yen', owner_id: 'u1' }, { id: C, name: 'Not yours', owner_id: 'u9' })
+    db.tables.byok_keys = [key(P), key(B), key(C)]
+    const data = (await app.call('GET', '/v1/admin/projects/:id/home')).body.data!
+    return { partial: data.partial as string[], rows: (data.needsYou.data as Array<{ id: string; text: string; endsAt?: string }>).filter((i) => i.id.startsWith('provider_key_ending:')) }
+  }
+
+  it('one row names every app of the reader that holds the key, never someone else\'s app', async () => {
+    const { rows } = await home('owner')
+    expect(rows).toEqual([expect.objectContaining({ text: 'The Supabase key of glot.it and yen-yen ends soon.', endsAt: ago(-6 * 24) })])
+  })
+
+  it('a member who cannot replace the key gets no row; a failed read is named in `partial`', async () => {
+    expect(await home('member')).toMatchObject({ rows: [] })
+    const failed = await home('owner', { failRead: (t) => (t === 'byok_keys' ? 'down' : null) })
+    expect(failed.rows).toEqual([])
+    expect(failed.partial).toContain('provider_keys')
+  })
+})
+
 describe('GET /home: reads per load (budget)', () => {
   it('one load costs HOME_READS (44) reads on the seed, its access lookup included; a repeat inside 10 s costs 1', async () => {
     const { HOME_READS } = await import('./__fixtures__/console-read-budget.ts')

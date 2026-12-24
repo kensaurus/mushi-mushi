@@ -7,6 +7,12 @@
       "summary": "mushi sourcemaps upload now sends each file's path and release, its hash and size, and its Debug ID with --inject. The content is no longer sent. Mushi Mushi never kept it. Update the command line tool to get this: npm install -g @mushi-mushi/cli@latest."
     },
     {
+      "id": "2026-12-24-provider-key-end-notice",
+      "date": "2026-12-24",
+      "title": "Home says when a saved AI key is about to end",
+      "summary": "From 7 days before the expiry date you set for a key in Settings, AI keys, Needs you on Home has a row for it, with the date in your time zone. A key saved in several apps is one row that names them. Owners and admins see it. Mushi Mushi does not renew a key: make a new one and replace it there."
+    },
+    {
       "id": "2026-12-24-worker-key-end-date",
       "date": "2026-12-24",
       "title": "A local worker says when its key ends",

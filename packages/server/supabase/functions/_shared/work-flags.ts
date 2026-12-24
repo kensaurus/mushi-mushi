@@ -107,6 +107,8 @@ export interface WorkerFlag {
   cause: string
   /** How long it has been so, in seconds. */
   sinceSec: number | null
+  /** key_ending: the moment itself, for a reader's own time zone; `title` says it in UTC. */
+  endsAt?: string
   /** The run's stage and last log lines, for a run that holds an agent space. */
   stage?: RunStage | null
   log?: string[]
@@ -272,6 +274,7 @@ function keyEndFlag(host: FlagHost, laneCount: number, stage: 'soon' | 'ended', 
       `Make a new key for the same apps and put it on the machine${file ? ', as the user the worker runs as' : ''}, then restart the worker. ` +
       'The machine keeps its row, lanes and limits. Then revoke the old key under Worker keys no machine uses.',
     sinceSec: stage === 'ended' ? ageSince(host.key!.expiresAt, now) : null,
+    endsAt: host.key!.expiresAt,
     actions: [
       { kind: 'open_page' as const, label: 'Make a new key', to: '/pipeline?tab=workers' },
       ...(file ? [{ kind: 'copy_command' as const, label: 'Put the new key in place (asks for it)', command: REPLACE_KEY_COMMAND }] : []),

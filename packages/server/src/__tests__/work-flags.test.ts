@@ -413,7 +413,7 @@ describe('a worker key with an end date', () => {
   it('says nothing 8 days before, warns 6 days before and on the last day', () => {
     expect(keyFlags([ending(8 * DAY)])).toEqual([])
     const [six] = keyFlags([ending(6 * DAY)])
-    expect(six).toMatchObject({ id: `key_ending:${H}`, severity: 'warn', title: 'The worker key of alienware ends on 3 November 2026, 12:00 UTC', sinceSec: null })
+    expect(six).toMatchObject({ id: `key_ending:${H}`, severity: 'warn', title: 'The worker key of alienware ends on 3 November 2026, 12:00 UTC', endsAt: '2026-11-03T12:00:00.000Z', sinceSec: null })
     expect(six!.cause).toContain('its lane takes nothing')
     expect(keyFlags([ending(HOUR)])[0]).toMatchObject({ severity: 'warn', title: 'The worker key of alienware ends on 28 October 2026, 13:00 UTC' })
   })

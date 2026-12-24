@@ -203,6 +203,22 @@ describe('NeedsYouCard', () => {
     window.localStorage.removeItem('mushi:active_project_id')
   })
 
+  it("writes when a key ends in the reader's time zone, before and after the moment", async () => {
+    vi.stubEnv('TZ', 'Asia/Tokyo')
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-29T00:00:00Z') })
+    try {
+      const row = { ...need('provider_key_ending:k1', 66), text: 'The Supabase key of glot.it ends soon.' }
+      await render(createElement(NeedsYouCard, { section: ok([{ ...row, endsAt: '2027-01-03T18:38:00Z' }]) }))
+      expect(text()).toContain('The Supabase key of glot.it ends soon.')
+      expect(text()).toContain('Ends 4 Jan 2027 03:38, your time.')
+      await render(createElement(NeedsYouCard, { section: ok([{ ...row, endsAt: '2026-12-28T18:00:00Z' }]) }))
+      expect(text()).toContain('Ended 29 Dec 03:00, your time.')
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('opens its items for the app Home shows, leaving a stored All apps (journey walk 2026-11-28)', async () => {
     window.localStorage.setItem('mushi:active_project_id', P)
     window.localStorage.setItem('mushi:project_scope', 'all')

@@ -24,6 +24,7 @@ import { StatusGlyph, type SignalTone } from '../signal/StatusGlyph'
 import { Mascot } from '../mascot/Mascot'
 import { HOME_ALL_CLEAR } from '../../lib/fieldGuide'
 import { useActiveProjectId } from '../ProjectSwitcher'
+import { consoleDate } from '../../lib/format'
 import { getStoredProjectScopeMode, openAppOnly } from '../../lib/projectScope'
 import { needsYouChangeLine, readNeedsYouSeen, writeNeedsYouSeen } from '../../lib/needsYouSeen'
 
@@ -69,6 +70,11 @@ function fixesCountOf(section: HomeSection<NeedsYouItem[]>, partial: readonly st
   const row = (section.data ?? []).find((i) => i.id === 'fixes_need_you')
   if (!row) return 0
   return typeof row.count === 'number' ? row.count : null
+}
+
+/** "Ends 3 Jan 2027 18:38, your time." */
+function keyEndLine(iso: string): string {
+  return `${Date.parse(iso) <= Date.now() ? 'Ended' : 'Ends'} ${consoleDate(iso, { time: true })}, your time.`
 }
 
 function SinceLine({ line }: { line: string | null }) {
@@ -197,6 +203,7 @@ function NeedsYouRows({ items, primaryFirst, testId }: { items: readonly NeedsYo
           <div className="min-w-0 flex-1">
             <p className="text-sm font-medium text-fg">{item.text}</p>
             {item.detail ? <p className="text-sm text-fg-faint">{item.detail}</p> : null}
+            {item.endsAt ? <p className="text-sm text-fg-faint">{keyEndLine(item.endsAt)}</p> : null}
             {item.steps && item.steps.length > 0 ? (
               <ol className="mt-1 list-decimal pl-4 text-sm text-fg-secondary" data-testid={`home-needs-you-${item.id}-repairs`}>
                 {item.steps.map((step) => (

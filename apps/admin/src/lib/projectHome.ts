@@ -78,6 +78,8 @@ export interface NeedsYouItem {
   count?: number
   /** What `count` counts ("fixes"), for a row the console words itself: the number is then not in `text`. */
   unit?: string
+  /** When a key ends or ended (ISO); the row writes it in the reader's time zone. */
+  endsAt?: string
   /** One short line under `text`: why it waits for a person. */
   detail?: string
   /** What to do about each Cursor key, when automatic fixes are already stopped. */
