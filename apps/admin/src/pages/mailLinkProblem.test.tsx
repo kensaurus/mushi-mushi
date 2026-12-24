@@ -135,7 +135,9 @@ type RuntimeWindow = { __MUSHI_RUNTIME_CONFIG__?: { instanceType: string } }
 
 describe.each([{ server: 'the hosted service', selfHosted: false }, { server: 'a self-hosted server', selfHosted: true }])('asking for a link by mail always answers the same way: $server', ({ selfHosted }) => {
   // What the self-hosted console's container writes at its start (lib/env.ts).
-  beforeEach(() => { if (selfHosted) (window as RuntimeWindow).__MUSHI_RUNTIME_CONFIG__ = { instanceType: 'self-hosted' } })
+  // Without its own address and key the console opens the set-up page, not sign-in.
+  const OWN_SERVER = { instanceType: 'self-hosted', supabaseUrl: 'http://localhost:8000', supabaseAnonKey: 'anon-key' }
+  beforeEach(() => { if (selfHosted) (window as RuntimeWindow).__MUSHI_RUNTIME_CONFIG__ = OWN_SERVER })
   afterEach(() => { delete (window as RuntimeWindow).__MUSHI_RUNTIME_CONFIG__ })
 
   it.each([
