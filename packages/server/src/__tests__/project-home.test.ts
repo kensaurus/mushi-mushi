@@ -390,7 +390,7 @@ describe('buildNeedsYou', () => {
     expect(none).not.toContain('pipeline_not_deployed')
     expect(none).toContain('pipeline_agent_failed_person')
     // Deployed since, but no deploy is confirmed to contain the fix: the same ask, the same exception, and it stays beside the Fixes count.
-    const unconfirmed = { ...base, pipeline: [stage('merged', 1, 1, [group('not_confirmed_live', '1 fix: merged over a day ago, deployed since, but not confirmed in any deploy', 1)])], fixQueue: { needs_you: 0 } }
+    const unconfirmed = { ...base, pipeline: [stage('merged', 1, 1, [group('not_confirmed_live', '1 fix: merged over a day ago, and no later deploy is confirmed to contain it', 1)])], fixQueue: { needs_you: 0 } }
     expect(buildNeedsYou(unconfirmed).find((i) => i.id === 'pipeline_not_confirmed_live')?.action.label).toBe('Check deploys')
     expect(buildNeedsYou({ ...unconfirmed, noLiveSite: true }).map((i) => i.id)).not.toContain('pipeline_not_confirmed_live')
   })

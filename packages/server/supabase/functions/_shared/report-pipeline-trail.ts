@@ -27,7 +27,7 @@
  *          diagnosed can be retried here.
  */
 
-import { deploysSinceMerge } from './live-observation.ts'
+import { deploysSinceMerge, LIVE_LOOKBACK_DAYS } from './live-observation.ts'
 import { plainTriageError, screenDetail, type TrailQueueRow } from './triage-queue-text.ts'
 import { humanizeFixError } from './humanize-error.ts'
 import { STUCK_AFTER_MS } from './queue-retry-policy.ts'
@@ -144,10 +144,12 @@ export interface TrailFixRow {
   shipped_at?: string | null
   /** When a production deploy containing the merge was first seen (fix-live.ts). */
   live_at?: string | null
+  /** When fix-live.ts last looked. Null on a fix it never looked at. */
+  live_checked_at?: string | null
 }
 
 export const TRAIL_FIX_COLUMNS =
-  'id, status, agent, error, failure_category, pr_url, pr_number, pr_state, check_run_status, check_run_conclusion, check_run_updated_at, created_at, started_at, completed_at, merged_at, shipped_at, live_at'
+  'id, status, agent, error, failure_category, pr_url, pr_number, pr_state, check_run_status, check_run_conclusion, check_run_updated_at, created_at, started_at, completed_at, merged_at, shipped_at, live_at, live_checked_at'
 
 export interface TrailDeployRow {
   observed_at: string
@@ -499,10 +501,13 @@ export function buildReportTrail(input: TrailInput): ReportTrail {
   }
 
   // Live: a deploy that contains the merge (live_at), or the first one after it when the app's
-  // deploys name no commit. The rule of the Pipeline page (live-observation.ts).
+  // deploys name no commit. The rule of the Pipeline page (live-observation.ts). A fix that shipped
+  // before anyone looked (live_at is new since 2 Dec 2026, and looks back 30 days) keeps the old
+  // reading, the first deploy after it: never looked for is not "not confirmed".
   if (merged && shippedAt) {
-    const { last, since, uncheckable } = deploysSinceMerge(input.deploys, shippedAt)
-    const seenAt = fix?.live_at ?? uncheckable?.observed_at ?? null
+    const { last, since, first, uncheckable } = deploysSinceMerge(input.deploys, shippedAt)
+    const neverLookedFor = !fix?.live_checked_at && nowMs - (ms(shippedAt) ?? nowMs) > LIVE_LOOKBACK_DAYS * 86_400_000
+    const seenAt = fix?.live_at ?? (neverLookedFor ? first : uncheckable)?.observed_at ?? null
     if (seenAt) {
       stages.push({ ...base('deploy'), ...empty, state: 'passed', startedAt: shippedAt, endedAt: seenAt, durationMs: span(shippedAt, seenAt, nowMs) })
     } else if (last && nowMs - (ms(shippedAt) ?? nowMs) > DEPLOY_SLOW_MS) {

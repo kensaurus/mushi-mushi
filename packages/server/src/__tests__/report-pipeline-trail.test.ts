@@ -132,6 +132,10 @@ describe('buildReportTrail', () => {
     expect(at({}, [deploy(minsAgo(DAY_MIN))])).toMatchObject({ state: 'slow', problem: 'Merged over a day ago and deployed since, but no deploy is confirmed to contain this fix.' })
     expect(at({}, [deploy(minsAgo(5 * DAY_MIN))])).toMatchObject({ state: 'slow', problem: 'Merged over a day ago and no deploy has been seen since.' })
     expect(at({ merged_at: minsAgo(60) }, [deploy(minsAgo(30))]).state).toBe('waiting')
+    // Shipped before anyone looked: the old reading stays. Looked for and never found: said as it is.
+    const long = [deploy(minsAgo(59 * DAY_MIN)), deploy(minsAgo(DAY_MIN))]
+    expect(at({ merged_at: minsAgo(60 * DAY_MIN) }, long)).toMatchObject({ state: 'passed', endedAt: minsAgo(59 * DAY_MIN) })
+    expect(at({ merged_at: minsAgo(60 * DAY_MIN), live_checked_at: minsAgo(31 * DAY_MIN) }, long).state).toBe('slow')
     expect(at({ live_at: minsAgo(2 * DAY_MIN) }, [])).toMatchObject({ state: 'passed', endedAt: minsAgo(2 * DAY_MIN) })
   })
 

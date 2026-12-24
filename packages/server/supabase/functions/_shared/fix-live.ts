@@ -41,13 +41,11 @@
  * arguments: vitest imports this file directly.
  */
 
-import { isLiveObservation } from './live-observation.ts'
+import { isLiveObservation, LIVE_LOOKBACK_DAYS } from './live-observation.ts'
 
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
 
-/** Merged fixes older than this are not checked again. */
-const LIVE_LOOKBACK_DAYS = 30
 /**
  * A fix found not live yet is checked again after this. Shorter than fix-verifier's 10-minute tick:
  * at 15 minutes every second tick skipped the fix, so its deploy stood on Releases for up to

@@ -310,7 +310,7 @@ describe('buildPipeline', () => {
   it('merged fixes count as deployed only when a deploy was seen after the merge', () => {
     const merged = attempt({ pr_state: 'merged', merged_at: '2026-10-25T00:00:00Z' })
     const none = run({ attempts: [merged] })
-    expect(group(none, 'merged_no_deploys')?.group.label).toBe('1 fix: merged, live or not unknown: this app records no deploys')
+    expect(group(none, 'merged_no_deploys')?.group.label).toBe('1 fix: merged, but this app records no deploys')
     const seen = run({ attempts: [merged], deploys: [{ project_id: P, observed_version: '1.2.0', ok: true, observed_at: '2026-10-25T02:00:00Z' }] })
     expect(group(seen, 'deployed')?.stage.id).toBe('deployed')
     const before = run({ attempts: [merged], deploys: [{ project_id: P, observed_version: '1.1.0', ok: true, observed_at: '2026-10-20T00:00:00Z' }] })
@@ -348,7 +348,7 @@ describe('buildPipeline', () => {
       const g = group(stages, 'not_confirmed_live')!
       expect(g.stage.id).toBe('merged')
       expect(g.group.tone).toBe('stuck')
-      expect(g.group.label).toBe('1 fix: merged over a day ago, deployed since, but not confirmed in any deploy')
+      expect(g.group.label).toBe('1 fix: merged over a day ago, and no later deploy is confirmed to contain it')
       expect(g.group.settings).toEqual({ label: 'Open the fix', to: `/reports/r9?project=${P}` })
       const two = run({ attempts: [merged({ report_id: 'r9' }), merged({ id: 'a2', report_id: 'r8', project_id: P2, pr_url: 'https://github.com/kensaurus/yen-yen/pull/9' })], deploys: [deploy('2026-10-24T05:00:00Z'), deploy('2026-10-24T05:00:00Z', { project_id: P2 })] })
       expect(group(two, 'not_confirmed_live')?.group.settings).toEqual({ label: 'Open Releases', to: '/releases' })

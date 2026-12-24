@@ -898,11 +898,11 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
       } else if (input.noLiveSite?.has(a.project_id)) {
         groups.add('merged_no_site', { stage: 'merged', tone: 'done', noun: fixes, text: 'merged (this app has no live site)', actions: [] }, itemOf(a, at))
       } else if (!last && !input.deploysUnread?.has(a.project_id)) {
-        groups.add('merged_no_deploys', { stage: 'merged', tone: 'done', noun: fixes, text: 'merged, live or not unknown: this app records no deploys', actions: [], settings: deploySetting }, itemOf(a, at))
+        groups.add('merged_no_deploys', { stage: 'merged', tone: 'done', noun: fixes, text: 'merged, but this app records no deploys', actions: [], settings: deploySetting }, itemOf(a, at))
       } else if (last && age(now, at) > DEPLOY_STUCK_MS) {
         const detail = { queueDetail: `Last deploy seen: ${shortDay(last.observed_at)}${last.observed_commit ? ` (${last.observed_commit.slice(0, 7)})` : ''}. Merged: ${shortDay(at)}.` }
         if (since) {
-          groups.add('not_confirmed_live', { stage: 'merged', tone: 'stuck', noun: fixes, text: 'merged over a day ago, deployed since, but not confirmed in any deploy', actions: [], settings: unconfirmedSetting }, itemOf(a, at, detail))
+          groups.add('not_confirmed_live', { stage: 'merged', tone: 'stuck', noun: fixes, text: 'merged over a day ago, and no later deploy is confirmed to contain it', actions: [], settings: unconfirmedSetting }, itemOf(a, at, detail))
         } else {
           groups.add('not_deployed', { stage: 'merged', tone: 'stuck', noun: fixes, text: 'merged over a day ago, no deploy seen since', actions: [], settings: deploySetting }, itemOf(a, at, detail))
         }
