@@ -1838,7 +1838,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
         post: {
           summary: 'Start, continue or end a visit',
           description:
-            'Send session_start first; the other kinds change the visit with the same session_id. The query and fragment of `route` are dropped. Limits: 3,000 a minute per project and 600 per address.',
+            'Send session_start first; the other kinds change the visit with the same session_id. A session_start for a visit that is stored already counts as its next page. The query and fragment of `route` are dropped. Limits: 3,000 a minute per project and 600 per address.',
           operationId: 'sendSessionEvent',
           tags: ['ingest'],
           security: SDK_KEY,
@@ -1850,7 +1850,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
                 ts: about(TIME, 'Now, when left out or more than 5 minutes ahead.'),
                 route: orNull({ type: 'string', maxLength: 1024 }),
                 referrer: orNull({ type: 'string', maxLength: 1024 }),
-                page_view_count: { type: 'integer', minimum: 0, maximum: 100000 },
+                page_view_count: { type: 'integer', minimum: 0, maximum: 100000, description: 'Not used any more: the pages of a visit are counted from the ones it sends.' },
                 reporter_token_hash: orNull({ type: 'string', maxLength: 128, description: 'The reporter token the SDK keeps on this device. Only a digest of it is stored.' }),
                 user_agent: orNull({ type: 'string', maxLength: 512 }),
                 sdk_version: { type: 'string', maxLength: 32 },
