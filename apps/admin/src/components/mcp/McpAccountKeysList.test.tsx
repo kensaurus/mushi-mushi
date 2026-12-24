@@ -4,7 +4,7 @@
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 const toast = { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() }
 vi.mock('../../lib/toast', () => ({ useToast: () => toast }))
@@ -16,7 +16,7 @@ vi.mock('../../lib/usePageData', () => ({
   usePageData: () => ({ data: page.data, loading: false, error: null, reload }),
 }))
 
-import { McpAccountKeysList, accountKeyExpiryNote, accountKeyReach, reauthNotice } from './McpAccountKeysList'
+import { McpAccountKeysList, accountKeyExpiry, accountKeyReach, reauthNotice } from './McpAccountKeysList'
 
 const KEYS = [
   { id: 'k1', prefix: 'mushi_aaaaaa', label: 'mcp-oauth-account', scopes: ['mcp:read', 'mcp:write'], created_at: '2026-10-12T00:00:00Z', last_seen_at: null, all_projects: true, projects: [] },
@@ -87,21 +87,31 @@ describe('sign-in again after the token change (ADR 0097)', () => {
     expect(reauthNotice('not a date')).toBeNull()
   })
 
-  it('tells a one-time expiry from an hourly one that renews itself', () => {
-    expect(accountKeyExpiryNote({ expires_at: '2027-01-01T08:00:00Z' }, NOW)).toMatch(/^Sign in again from your editor by /)
-    expect(accountKeyExpiryNote({ expires_at: new Date(NOW + 3_000_000).toISOString() }, NOW)).toBe('Renews automatically while the client is connected')
-    expect(accountKeyExpiryNote({ expires_at: null }, NOW)).toBeNull()
+  it('a connection renews itself, ends on a date, or has ended', () => {
+    const at = (iso: string, renews?: boolean | null) => accountKeyExpiry({ expires_at: iso, renews }, NOW)
+    expect(at('2027-01-01T08:00:00Z', false)?.note).toMatch(/^Sign in again from your editor by /)
+    expect(at('2026-12-02T08:50:00Z', true)?.chip).toBe('Renews itself')
+    // Idle for a week: the hourly key is over, the connection is not.
+    expect(at('2026-11-25T08:00:00Z', true)?.chip).toBe('Renews itself')
+    expect(at('2026-11-25T08:00:00Z', false)).toEqual({ chip: expect.stringMatching(/^Ended 25 Nov/), note: expect.stringMatching(/^Ended 25 Nov.*\. Sign in again from your editor$/) })
+    // The server could not say: never "ended", never "renews itself".
+    expect(at('2026-11-25T08:00:00Z', null)).toBeNull()
+    expect(at('2026-12-02T08:50:00Z')).toBeNull()
+    expect(accountKeyExpiry({ expires_at: null }, NOW)).toBeNull()
   })
 
   // P4 walk (2026-12-04): a local worker's key read "Sign in again from your editor".
   it('a worker key says when it stops and where to make a new one, never "sign in from your editor"', () => {
-    const note = accountKeyExpiryNote({ expires_at: '2027-03-04T09:38:59Z', scopes: ['worker:run'] }, NOW)
+    const note = accountKeyExpiry({ expires_at: '2027-03-04T09:38:59Z', scopes: ['worker:run'] }, NOW)!.note
     expect(note).toMatch(/^Stops working .+; make a new one in Fix progress › Workers$/)
     expect(note).not.toMatch(/editor/)
+    expect(accountKeyExpiry({ expires_at: '2026-12-01T09:38:59Z', scopes: ['worker:run'], renews: false }, NOW)!.chip).toMatch(/^Ended 1 Dec/)
   })
 
   it('shows the notice on the page when the API returns reauth_by', () => {
-    page.data = { keys: [{ ...KEYS[0], expires_at: '2027-01-01T08:00:00Z' }], reauth_by: '2027-01-01T08:00:00Z' }
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+    onTestFinished(() => void vi.useRealTimers())
+    page.data = { keys: [{ ...KEYS[0], expires_at: '2027-01-01T08:00:00Z', renews: false }], reauth_by: '2027-01-01T08:00:00Z' }
     act(() => root.render(createElement(McpAccountKeysList)))
     expect(host.querySelector('[data-testid="mcp-reauth-notice"]')?.textContent).toMatch(/need one sign-in again by/)
     expect(host.querySelector('[data-testid="mcp-account-key-expiry"]')?.textContent).toMatch(/Sign in again from your editor/)

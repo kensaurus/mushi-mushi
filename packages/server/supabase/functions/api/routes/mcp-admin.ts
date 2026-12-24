@@ -756,6 +756,22 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
       reauthBy = ((legacy ?? []) as Array<{ expires_at: string | null }>)[0]?.expires_at ?? null
     }
 
+    // Which of these connections can still renew: an unused refresh token that has not run out. The
+    // key's own date cannot say it, since an idle connection's hour is long over and it still renews.
+    const renewable = new Set<string>()
+    let renewsKnown = true
+    const dated = rows.filter((k) => k.expires_at).map((k) => k.id)
+    if (dated.length > 0) {
+      const { data: tokens, error: tokensErr } = await db
+        .from('mcp_oauth_refresh_tokens')
+        .select('api_key_id')
+        .in('api_key_id', dated)
+        .is('used_at', null)
+        .gt('expires_at', new Date().toISOString())
+      renewsKnown = !tokensErr
+      for (const t of (tokens ?? []) as Array<{ api_key_id: string }>) renewable.add(t.api_key_id)
+    }
+
     return c.json({
       ok: true,
       data: {
@@ -768,6 +784,8 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
           created_at: k.created_at,
           last_seen_at: k.last_seen_at,
           expires_at: k.expires_at ?? null,
+          // Null = could not be read; a key without an end date has nothing to renew.
+          renews: k.expires_at ? (renewsKnown ? renewable.has(k.id) : null) : false,
           all_projects: k.allowed_project_ids === null,
           projects: (k.allowed_project_ids ?? [])
             .filter((id) => names.has(id))

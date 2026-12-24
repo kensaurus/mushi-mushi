@@ -7,6 +7,12 @@
       "summary": "A worker key can have an end date. The machine only looked offline after it. Now its row on the Workers tab shows the date. From 7 days before, the tab and Needs you on Home say so, with the steps for a new key, and Ops alerts posts one message for the key. After the date the row says that the access ended. No key is renewed by itself."
     },
     {
+      "id": "2026-12-24-editor-connection-renews-or-ended",
+      "date": "2026-12-24",
+      "title": "An editor connection says whether it still renews",
+      "summary": "In the list of account keys, an editor connection that had ended still said \"Renews itself\". It now says that it renews itself, the date to sign in again by, or the date it ended. A connection you have not used for a while still says that it renews itself, as long as it can."
+    },
+    {
       "id": "2026-12-24-phone-reporters-wait-for-the-update",
       "date": "2026-12-24",
       "title": "Someone who reported from a phone app hears about the fix when the app has it",

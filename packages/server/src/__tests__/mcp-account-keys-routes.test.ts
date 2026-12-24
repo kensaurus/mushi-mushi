@@ -96,6 +96,30 @@ describe('GET /v1/admin/mcp/account-keys', () => {
   })
 })
 
+describe('GET /v1/admin/mcp/account-keys: whether a connection can renew', () => {
+  const HOUR = 3_600_000
+  const at = (ms: number) => new Date(Date.now() + ms).toISOString()
+  const token = (over: Record<string, unknown>) => ({ api_key_id: K_ALL, used_at: null, expires_at: at(24 * HOUR), ...over })
+  async function renews(tokens: Array<Record<string, unknown>>, keyExpiresAt: string | null) {
+    state.db = seed()
+    const db = state.db as FakeDb
+    db.table('project_api_keys').find((k) => k.id === K_ALL)!.expires_at = keyExpiresAt
+    db.table('mcp_oauth_refresh_tokens').push(...tokens)
+    const res = await app().call('GET', '/v1/admin/mcp/account-keys')
+    return res.body.data!.keys.find((k) => k.id === K_ALL)!.renews
+  }
+
+  it('says yes for an idle connection whose hourly key is over, while its refresh token lasts', async () => {
+    expect(await renews([token({ used_at: at(-HOUR) }), token({})], at(-48 * HOUR))).toBe(true)
+  })
+
+  it('says no once every token is used or over, for another key, and without a token', async () => {
+    expect(await renews([token({ used_at: at(-HOUR) }), token({ expires_at: at(-HOUR) }), token({ api_key_id: K_LIMITED })], at(-HOUR))).toBe(false)
+    expect(await renews([], at(48 * HOUR))).toBe(false)
+    expect(await renews([token({})], null)).toBe(false)
+  })
+})
+
 describe('GET /v1/admin/mcp/account-keys across teams', () => {
   it('names a limited key\'s projects in every team, whichever team the console has selected', async () => {
     state.db = seed()
