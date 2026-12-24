@@ -239,16 +239,17 @@ function serviceCommand(platform: string): string {
   if (platform === 'macos') return 'mushi worker status'
   // `mushi worker install` writes a user unit; a machine-wide unit is common
   // too (the owner's WSL worker), and `--user` alone said nothing about it.
-  const log = `journalctl --user -u ${SYSTEMD} -n 50 --no-pager 2>/dev/null; sudo journalctl -u ${SYSTEMD} -n 50 --no-pager`
-  return platform === 'wsl2' ? `wsl -u root -- journalctl -u ${SYSTEMD} -n 50 --no-pager` : log
+  return `journalctl --user -u ${SYSTEMD} -n 50 --no-pager 2>/dev/null; sudo journalctl -u ${SYSTEMD} -n 50 --no-pager`
 }
 
-/** Starts a stopped worker again; on WSL it runs from Windows. */
+/** Restarts the service `mushi worker install` writes. */
+const USER_RESTART = `systemctl --user restart ${SYSTEMD}`
+
+/** Starts a stopped worker again. On WSL2 only the user's own service: a machine-wide one there can be an old worker with another key. */
 function restartCommand(platform: string): string | null {
   if (platform === 'windows') return `schtasks /Run /TN "${WINDOWS_TASK}"`
   if (platform === 'macos') return null
-  const both = `systemctl --user restart ${SYSTEMD} 2>/dev/null || sudo systemctl restart ${SYSTEMD}`
-  return platform === 'wsl2' ? `wsl -u root -- systemctl restart ${SYSTEMD}` : both
+  return platform === 'wsl2' ? USER_RESTART : `${USER_RESTART} 2>/dev/null || sudo systemctl restart ${SYSTEMD}`
 }
 
 /**
@@ -277,8 +278,8 @@ function keyEndFlag(host: FlagHost, laneCount: number, stage: 'soon' | 'ended', 
     actions: [
       { kind: 'open_page' as const, label: 'Make a new key', to: '/pipeline?tab=workers' },
       ...(file ? [{ kind: 'copy_command' as const, label: 'Put the new key in place (asks for it)', command: REPLACE_KEY_COMMAND }] : []),
-      // The same user's unit, which `mushi worker install` writes: on WSL2 restartCommand goes to a machine-wide unit, which can be an old one with another key.
-      ...(file ? [{ kind: 'copy_command' as const, label: 'Then restart the worker, as the same user', command: `systemctl --user restart ${SYSTEMD}` }] : []),
+      // Only the service of the user the key was just written for.
+      ...(file ? [{ kind: 'copy_command' as const, label: 'Then restart the worker, as the same user', command: USER_RESTART }] : []),
       { kind: 'open_page' as const, label: 'How to replace the key', to: WORKER_KEY_DOCS_URL },
     ],
   }
@@ -353,7 +354,7 @@ export function deriveWorkerFlags(input: FlagInput): WorkerFlag[] {
         cause: `No heartbeat for ${durationText(heartbeatAge ?? 0)}. ${lanes.length === 1 ? 'Its lane takes' : `Its ${lanes.length} lanes take`} nothing${queued ? `, and ${queued} queued report${queued === 1 ? ' waits' : 's wait'}` : ''}. The worker process stopped, or the machine is off or asleep.`,
         sinceSec: heartbeatAge,
         actions: [
-          ...(restartCommand(host.platform) ? [{ kind: 'copy_command' as const, label: 'Restart the worker', command: restartCommand(host.platform)! }] : []),
+          ...(restartCommand(host.platform) ? [{ kind: 'copy_command' as const, label: host.platform === 'wsl2' ? 'Restart the worker, in WSL as the user it runs as' : 'Restart the worker', command: restartCommand(host.platform)! }] : []),
           { kind: 'copy_command', label: 'See why it stopped', command: serviceCommand(host.platform) },
         ],
       })
@@ -377,7 +378,7 @@ export function deriveWorkerFlags(input: FlagInput): WorkerFlag[] {
         title,
         cause: `${nr.problem}. The other lanes run; this one takes nothing until it is fixed and the worker restarts.`,
         sinceSec: stateSec,
-        actions: [{ kind: 'copy_command', label: 'Restart the worker after fixing it', command: host.platform === 'windows' ? `schtasks /Run /TN "${WINDOWS_TASK}"` : `systemctl --user restart ${SYSTEMD}` }],
+        actions: [{ kind: 'copy_command', label: 'Restart the worker after fixing it', command: host.platform === 'windows' ? `schtasks /Run /TN "${WINDOWS_TASK}"` : USER_RESTART }],
       })
     }
 

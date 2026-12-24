@@ -238,10 +238,10 @@ describe('deriveWorkerFlags: each other failure', () => {
     expect(flags[0]!.actions[1]).toMatchObject({ command: expect.stringContaining('sudo journalctl -u mushi-worker.service') })
   })
 
-  it('an offline WSL worker gets commands to paste in Windows', () => {
+  it("an offline WSL worker gets its own user's commands, never the start of a machine-wide service left from before", () => {
     const flags = deriveWorkerFlags(input({ hosts: [host({}, { lastHeartbeatAt: ago(2 * HOUR), platform: 'wsl2' })], lanes: [lane(1, {}, {})] }))
-    expect(flags[0]!.actions[0]).toMatchObject({ command: 'wsl -u root -- systemctl restart mushi-worker.service' })
-    expect(flags[0]!.actions[1]).toMatchObject({ command: expect.stringContaining('wsl -u root -- journalctl') })
+    expect(flags[0]!.actions[0]).toEqual({ kind: 'copy_command', label: 'Restart the worker, in WSL as the user it runs as', command: 'systemctl --user restart mushi-worker.service' })
+    expect(flags[0]!.actions[1]).toMatchObject({ command: expect.stringMatching(/^journalctl --user -u mushi-worker\.service /) })
   })
 
   it('gh signed out, another Cursor account, a lane that could not start, a memory wait', () => {
