@@ -991,7 +991,8 @@ mushi deploy check                   # edge-function health + latency
 mushi test                           # synthetic report end-to-end
 ```
 
-`sourcemaps upload` keeps each file's name, hash and size, not its content.
+`sourcemaps upload` sends each file's path and release, its hash and size (and its
+Debug ID with `--inject`), never its content.
 Mushi Mushi does not turn stack traces into readable code yet. If you connected
 Sentry, upload your source maps to Sentry: it makes the stacks readable there.
 

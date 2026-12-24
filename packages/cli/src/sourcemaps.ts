@@ -1,8 +1,8 @@
 /**
  * FILE: packages/cli/src/sourcemaps.ts
  * PURPOSE: mushi sourcemaps upload — records which source maps a release has.
- *          The server keeps file name, sha256, size and Debug ID, not the
- *          content, and resolves no stack with them (docs/BACKLOG.md BL-296).
+ *          Sends file path, release, sha256, size and Debug ID, never the content.
+ *          The server resolves no stack with them (docs/BACKLOG.md BL-296).
  *          Idempotent: a file already recorded for the release is not sent.
  *
  * USAGE:
@@ -11,9 +11,9 @@
  */
 
 import { createReadStream } from 'node:fs'
-import { readFile, readdir, writeFile } from 'node:fs/promises'
+import { readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
-import { join, relative, basename } from 'node:path'
+import { join, relative } from 'node:path'
 import * as p from './prompts.js'
 import { insecureEndpointReason } from './endpoint.js'
 
@@ -107,7 +107,7 @@ async function injectDebugId(mapPath: string): Promise<string | null> {
   return debugId
 }
 
-/** Upload a single source map; returns whether it was uploaded or skipped. */
+/** Record a single source map; returns whether it was sent or skipped. */
 async function uploadFile(
   filePath: string,
   release: string,
@@ -131,12 +131,11 @@ async function uploadFile(
     // Connectivity issue on existence check — proceed with upload anyway.
   }
 
-  const contents = await readFile(filePath)
   const form = new FormData()
-  form.append('file', new Blob([contents]), basename(filePath))
   form.append('filename', relative(process.cwd(), filePath).replaceAll('\\', '/'))
   form.append('release', release)
   form.append('sha256', sha256)
+  form.append('size_bytes', String((await stat(filePath)).size))
   if (debugId) form.append('debug_id', debugId)
 
   const res = await fetch(`${endpoint}/v1/sourcemaps`, {

@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-24-source-maps-stay-on-your-machine",
+      "date": "2026-12-24",
+      "title": "Source maps stay on your machine",
+      "summary": "mushi sourcemaps upload now sends each file's path and release, its hash and size, and its Debug ID with --inject. The content is no longer sent. Mushi Mushi never kept it. Update the command line tool to get this: npm install -g @mushi-mushi/cli@latest."
+    },
+    {
       "id": "2026-12-24-worker-key-end-date",
       "date": "2026-12-24",
       "title": "A local worker says when its key ends",
@@ -226,7 +232,7 @@
       "id": "2026-12-23-source-maps-are-only-recorded",
       "date": "2026-12-23",
       "title": "What a source-map upload does, said plainly",
-      "summary": "The command line help, the CI action and the docs said that uploaded source maps make stack traces readable. They do not: Mushi Mushi records each file's name, hash and size, nothing more. The texts now say so. If you connected Sentry, upload your source maps there: Sentry makes the stacks readable.",
+      "summary": "The command line help, the CI action and the docs said that uploaded source maps make stack traces readable. They do not: Mushi Mushi records each file's path, release, hash and size, and its Debug ID if there is one, nothing more. The texts now say so. If you connected Sentry, upload your source maps there: Sentry makes the stacks readable.",
       "upgrade": {
         "change": "The packaged GitHub Action no longer uploads source maps unless you ask for it. If your workflow relied on the default, that step no longer runs. Nothing already recorded is deleted, and mushi sourcemaps upload still works.",
         "default": "applies",

@@ -138,7 +138,8 @@ Examples:
   mushi sourcemaps upload --release 1.0.0
   mushi sourcemaps upload --release $(git rev-parse --short HEAD) --dir ./dist
 
-Each file is sent, but only its name, hash and size are kept, not its content.
+Sends each file's path and release, its hash and size (and its Debug ID with
+--inject), never its content.
 For readable stack traces, upload the maps to Sentry as well.`)
   .action(async (opts: {
     release: string; dir: string; inject?: boolean; dryRun?: boolean
