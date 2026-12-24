@@ -802,42 +802,53 @@ describe('the shared comprehension rules (one module for this check and the cons
   })
 })
 
-/** Computing time in ms, the best of three: a busy machine makes the clock slow, not this. */
+/** Computing time in ms: other programs on a busy machine do not count, but they still make it slower. */
 function computing(unit: string, characters: number, filenames: readonly string[]): number {
   const text = unit.repeat(Math.ceil(characters / unit.length))
-  const once = () => {
-    const before = process.cpuUsage()
-    // One file at a time, as the check reads them; a legal text has its own way through.
-    for (const filename of filenames) factChanges([{ filename, status: 'modified', patch: `@@ -1 +1 @@\n-${text}\n+${text}z`, head: null }])
-    const used = process.cpuUsage(before)
-    return (used.user + used.system) / 1000
-  }
-  return Math.min(once(), once(), once())
+  const before = process.cpuUsage()
+  // One file at a time, as the check reads them; a legal text has its own way through.
+  for (const filename of filenames) factChanges([{ filename, status: 'modified', patch: `@@ -1 +1 @@\n-${text}\n+${text}z`, head: null }])
+  const used = process.cpuUsage(before)
+  return (used.user + used.system) / 1000
 }
 
-/** Four times the length costs four times as much when each character is read once, 16 times when each starts a new search. */
-function expectOnePass(unit: string, characters: number, filenames: readonly string[], atMostMs: number) {
-  const quarter = computing(unit, characters / 4, filenames)
-  const whole = computing(unit, characters, filenames)
+/**
+ * Compares times of the same moment, never one with a clock limit, so a slow or busy machine cannot turn it red.
+ * Four times the length costs four times as much when each character is read once, 16 times when each starts a new search.
+ */
+function expectOnePass(unit: string, characters: number, filenames: readonly string[], timesPlainWords = 20) {
+  const quarters: number[] = []
+  const wholes: number[] = []
+  const sentences: number[] = []
+  for (let round = 0; round < 3; round++) {
+    quarters.push(computing(unit, characters / 4, filenames))
+    wholes.push(computing(unit, characters, filenames))
+    sentences.push(computing('Plain words here. ', characters, filenames))
+  }
+  const [quarter, whole, sentence] = [Math.min(...quarters), Math.min(...wholes), Math.min(...sentences)]
+  const times = `${quarter} ms for a quarter, ${whole} ms for the whole line, ${sentence} ms for plain words of that length`
   // Below 50 ms the steps of the clock count for more than the work.
-  expect(whole / Math.max(quarter, 50), `${quarter} ms for a quarter, ${whole} ms for the whole line`).toBeLessThan(8)
-  expect(whole).toBeLessThan(atMostMs)
+  expect(whole / Math.max(quarter, 50), times).toBeLessThan(8)
+  // A search with a far limit grows in step too, but each step is dear. At most about 5 times plain words when this was written.
+  expect(whole / Math.max(sentence, 50), times).toBeLessThan(timesPlainWords)
 }
 
 describe('one very long line of percentages or styles', () => {
   const shapes = { list: '10%, ', closed: '{ 10%, 20% ', steps: '10% { a: b } ', brackets: 'a-[1', gradients: 'linear-gradient(', functions: 'calc(', settings: 'left: 1 ', styles: 'style="', attributes: 'x1="', braces: '{ ', links: '[a](', comments: '<!-- 10% ' }
+  // These cost about what plain words cost (0.8 to 1.5 times). A search of up to 1,500 characters from each opening costs 5 to 18 times that.
+  const timesPlainWords: Record<string, number> = { brackets: 4, links: 2 }
   // About 0.05 to 0.25 s. An edge function has 2 s for the whole check, and it reads up to 2,000,000 characters.
-  it.each(Object.entries(shapes))('200,000 characters are read in one pass: %s', (_name, unit) => {
-    expectOnePass(unit, 200_000, ['src/A.tsx', 'docs/privacy.md', 'public/index.html'], 1_000)
-  })
+  it.each(Object.entries(shapes))('200,000 characters are read in one pass: %s', (name, unit) => {
+    expectOnePass(unit, 200_000, ['src/A.tsx', 'docs/privacy.md', 'public/index.html'], timesPlainWords[name])
+  }, 60_000)
 })
 
 describe('one very long line (a data table or a minified file)', () => {
   const shapes = { word: 'x', digits: '1', numbers: '1,', attributes: 'a="b" ', settings: 'a=1,' }
   // About 0.1 s; each shape took 2 to 20 s when every character started a new search.
   it.each(Object.entries(shapes))('is read in one pass: %s', (_name, unit) => {
-    expectOnePass(unit, 40_000, ['src/A.tsx', 'src/pricing.ts', 'src/locales/en.json', 'docs/privacy.md'], 1_000)
-  })
+    expectOnePass(unit, 40_000, ['src/A.tsx', 'src/pricing.ts', 'src/locales/en.json', 'docs/privacy.md'])
+  }, 60_000)
 })
 
 describe('a comment in markup that is not closed on its line', () => {
