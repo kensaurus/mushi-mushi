@@ -207,7 +207,7 @@ export function QuestsTab({ canEdit, paused = false, projectId = null }: { canEd
                   </div>
                   {(q.server_only_steps ?? []).length > 0 && (
                     <p className="text-xs text-warn-foreground mt-1.5" data-testid="rewards-quest-impossible">
-                      Nobody can complete this: only Mushi Mushi records “{q.server_only_steps!.join('”, “')}”. Use steps your app sends.
+                      Nobody can complete this: only Mushi Mushi records “{q.server_only_steps!.join('”, “')}”. Make a new quest with steps your app sends.
                     </p>
                   )}
                   {q.expires_after_days && (
