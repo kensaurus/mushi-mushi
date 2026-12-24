@@ -948,7 +948,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/concepts/architecture",
     markdown: "concepts/architecture.md",
     keywords: ["concepts", "architecture"],
-    headings: ["Wire-level flow", "Component summary", "MCP surface (2026)", "Connect & Update (console)", "Knowledge graph", "A2A Agent Card", "Data residency", "Storage"],
+    headings: ["Wire-level flow", "Component summary", "MCP surface (2026)", "Connect (console)", "Knowledge graph", "A2A Agent Card", "Data residency", "Storage"],
     excerpt: "How Mushi Mushi is built. A Hono gateway in front of Supabase, the edge functions behind it, and the relational, vector and graph stores that hold each report.",
   },
   {

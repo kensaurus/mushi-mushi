@@ -252,7 +252,7 @@ export function lanesSandboxLine(status: unknown, unsandboxed?: WorkerHost['unsa
 function KeyEnd({ iso, now, testId }: { iso: string; now: number; testId: string }) {
   const ended = Date.parse(iso) <= now
   return (
-    <span className={`text-2xs ${ended ? 'font-semibold text-danger-foreground' : 'text-fg-muted'}`} data-testid={testId}>
+    <span className={`text-xs ${ended ? 'font-semibold text-danger-foreground' : 'text-fg-muted'}`} data-testid={testId}>
       {ended ? 'Access ended on' : 'worker key ends on'} {consoleDate(iso, { time: true })}
     </span>
   )

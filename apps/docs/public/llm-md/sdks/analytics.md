@@ -206,7 +206,7 @@ Events are retained for **90 days** per project by default
 (`project_settings.events_retention_days`); a cron deletes older rows.
 
 **Count visits** turns ingest off for one app: in the console, open
-**Projects**, then the app. The server then stores no visits,
+**Manage apps**, then the app. The server then stores no visits,
 page views, product events, sign-ins or pages found while people browse,
 whatever version of the SDK the app runs. Bug reports and rewards stay as they
 are. What was stored before stays. A change takes up to a minute. Console pages that

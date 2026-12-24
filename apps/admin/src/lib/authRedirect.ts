@@ -27,7 +27,7 @@ function linkProblemCode(search: string, hash: string): string | null {
   )
 }
 
-/** `expired`: too old or already used. `failed`: any other reason. */
+/** `expired`: too old or already used. `failed`: every other reason. */
 export type LinkProblem = 'expired' | 'failed'
 
 /**

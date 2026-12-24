@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-23T19:39:01.227Z",
+  "generatedAt": "2026-12-24T04:19:07.793Z",
   "docs": [
     {
       "doc_path": "recipes/clear-whats-stuck.md",
@@ -24,10 +24,10 @@
       "doc_path": "recipes/connect-github-and-sdk.md",
       "section": "main",
       "title": "Connect GitHub and install SDK",
-      "body": "# Connect GitHub and install SDK\n\nWire your repository and capture widget so Mushi can index code and receive reports.\n\n## Steps\n\n1. Open **Connect & Update** (`/connect`).\n2. Click **Connect GitHub** and authorize the Mushi GitHub App for your org/repo.\n3. Copy the **SDK install** snippet (`@mushi-mushi/web`) and add it to your app bootstrap.\n4. Click **Add to Cursor** (MCP) to install the Mushi MCP server for agent tooling.\n5. Optional: run **Create Upgrade PR** to bump `@mushi-mushi/*` packages in your repo.\n6. Verify indexing on **Explore** (`/explore`) → Index tab → **Re-analyze graph**.\n\n## Tips\n\n- MCP setup details also live on `/mcp`.\n- If embeddings fail, add an OpenAI BYOK key under Settings → API Keys.",
+      "body": "# Connect GitHub and install SDK\n\nWire your repository and capture widget so Mushi can index code and receive reports.\n\n## Steps\n\n1. Open **Connect** (`/connect`).\n2. Click **Connect GitHub** and authorize the Mushi GitHub App for your org/repo.\n3. Copy the **SDK install** snippet (`@mushi-mushi/web`) and add it to your app bootstrap.\n4. Click **Add to Cursor** (MCP) to install the Mushi MCP server for agent tooling.\n5. Optional: run **Create Upgrade PR** to bump `@mushi-mushi/*` packages in your repo.\n6. Verify indexing on **Explore** (`/explore`) → Index tab → **Re-analyze graph**.\n\n## Tips\n\n- MCP setup details also live on `/mcp`.\n- If embeddings fail, add an OpenAI BYOK key under Settings → AI keys.",
       "route_path": null,
       "kind": "recipe",
-      "content_hash": "9729114feb6fdf8248d7fa1efedf8b3ef76694fa50342de8f2b38afa07fdaae5"
+      "content_hash": "7a6741fc0c30f76f9a5683910ff23fac8f21457d4b7591b20fbd8e4e503282b0"
     },
     {
       "doc_path": "recipes/review-and-merge-a-fix.md",
@@ -51,10 +51,10 @@
       "doc_path": "recipes/set-up-a-project.md",
       "section": "main",
       "title": "Set up a project",
-      "body": "# Set up a project\n\nGet from zero to capturing your first bug report.\n\n## Steps\n\n1. Open **Get started** (`/onboarding`) for the guided three-step wizard.\n2. Create a **project** on `/projects` if you skipped onboarding — name it after your app.\n3. Go to **Connect & Update** (`/connect`) to connect GitHub, install the SDK snippet, and add MCP to Cursor.\n4. Copy the SDK install command and paste it into your app's entry point.\n5. Send a **test report** from the Connect page or your running app.\n6. Confirm the report appears on **Dashboard** (`/dashboard`) and **Reports** (`/reports`).\n\n## Tips\n\n- API keys and BYOK LLM keys live under **Settings** (`/settings`).\n- Switch projects with the project switcher in the top bar — Ask Mushi scopes answers to the active project.",
+      "body": "# Set up a project\n\nGet from zero to capturing your first bug report.\n\n## Steps\n\n1. Open **Get started** (`/onboarding`) for the guided three-step wizard.\n2. Create a **project** on `/projects` if you skipped onboarding — name it after your app.\n3. Go to **Connect** (`/connect`) to connect GitHub, install the SDK snippet, and add MCP to Cursor.\n4. Copy the SDK install command and paste it into your app's entry point.\n5. Send a **test report** from the Connect page or your running app.\n6. Confirm the report appears on **Dashboard** (`/dashboard`) and **Reports** (`/reports`).\n\n## Tips\n\n- API keys and BYOK LLM keys live under **Settings** (`/settings`).\n- Switch projects with the project switcher in the top bar — Ask Mushi scopes answers to the active project.",
       "route_path": null,
       "kind": "recipe",
-      "content_hash": "99a496967cda374dacf3dd829d84cac6f8a42d1949f0f17989e17f2be2fdf98b"
+      "content_hash": "6f2ede4bd9c726c587f200f01ddc48e8d2cefb19e561d6e5e04188ce8883c2cb"
     },
     {
       "doc_path": "recipes/triage-and-dispatch-a-fix.md",

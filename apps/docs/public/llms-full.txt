@@ -1507,7 +1507,7 @@ CLI and MCP; pass the ingest key separately with `MUSHI_SDK_KEY` or `--sdk-key`.
 
 - [Credentials](/concepts/credentials): scopes, env var names, endpoints
 - [Admin → Onboarding](/admin/onboarding): in-console checklist + success panel
-- [Connect & Update](/admin/connect): copy commands with your active project prefilled
+- [Connect](/admin/connect): copy commands with your active project prefilled
 - [MCP quickstart](/quickstart/mcp): IDE wiring after credentials are saved
 - [SDK reliability deploy checklist](https://github.com/kensaurus/mushi-mushi/blob/master/docs/operators/sdk-reliability-overhaul.md): operators self-hosting the stack
 
@@ -5636,7 +5636,7 @@ device to a merged PR.
 | `@mushi-mushi/capacitor` | `judge-batch` *(nightly cron)* | `blast_radius_cache` MV | Langfuse *(traces)* |
 | `@mushi-mushi/mcp` *(stdio + Streamable HTTP)* | `fix-worker` *(sandbox PR + LLM agent)* | Supabase Vault *(BYOK + plugin secrets)* | Marketplace plugins *(PagerDuty, Linear, …)* |
 | `@mushi-mushi/cli` *(init / connect / upgrade)* | `sdk-upgrade-worker` *(semver bump PR)* | `sdk_upgrade_jobs` | GitHub *(upgrade PRs)* |
-| Admin **Connect & Update** (`/connect`) | `sdk-versions-cron` *(daily npm sync)* | `sdk_versions` | npm registry |
+| Admin **Connect** (`/connect`) | `sdk-versions-cron` *(daily npm sync)* | `sdk_versions` | npm registry |
 |  | `skill-sync` *(skills.sh ingest)* | `agent_skills` + pipeline runs | kenji skills / skills.sh |
 |  | `intelligence-report` *(weekly digest)* | `contract_snapshots` *(drift baseline)* | Firecrawl *(research + crawl)* |
 |  | `drift-walker` *(live crawl diff)* | `pdca_runs` + `fix_attempts` | Browserbase *(QA story execution)* |
@@ -5717,7 +5717,7 @@ device to a merged PR.
 - **`sdk-upgrade-worker`** reads a linked GitHub repo's `package.json`(s), computes a
   semver-only bump plan (`computeBumpPlan`), opens a draft PR via shared
   `createPrFromFiles`, and writes status to `sdk_upgrade_jobs`. Triggered from
-  **Connect & Update → Create Upgrade PR** or `POST /v1/admin/projects/:pid/sdk-upgrade`.
+  **Connect → Create Upgrade PR** or `POST /v1/admin/projects/:pid/sdk-upgrade`.
 - **`sdk-versions-cron`** upserts latest stable `@mushi-mushi/*` versions from npm
   (daily pg_cron + post-publish sync) into `sdk_versions` so freshness chips stay
   accurate between releases.
@@ -5738,7 +5738,7 @@ Catalog source of truth: `packages/mcp/src/catalog.ts`, mirrored in
 `apps/admin/src/lib/mcpCatalog.ts`, guarded by `pnpm check:catalog-sync`.
 Destructive tools carry MCP annotations; scope enforcement is `mcp:read` vs `mcp:write`.
 
-## Connect & Update (console)
+## Connect (console)
 
 `/connect` consolidates onboarding paths that previously lived across Settings,
 Onboarding, and MCP:
@@ -6133,7 +6133,7 @@ description: Where to find your Mushi Mushi project ID and API key, what the rep
 
 # Project ID & API keys
 
-Every SDK, CLI, and MCP call needs a **project ID** plus an **API key**. Both appear after you **create a project** on **Setup → Verify** (API key) or **Projects** (Project ID chip) — not under Settings (BYOK keys are for your own LLM providers).
+Every SDK, CLI, and MCP call needs a **project ID** plus an **API key**. Both appear after you **create a project** on **Setup → Verify** (API key) or **Manage apps** (Project ID chip) — not under Settings (BYOK keys are for your own LLM providers).
 
 ## API key scopes
 
@@ -6157,7 +6157,7 @@ Your project identifier is a **UUID** assigned at create time:
 
 | Format | Example | Where you see it |
 | --- | --- | --- |
-| **UUID** | `542b34e0-…` | Success panel + Projects page chip — copy immediately after **Create** |
+| **UUID** | `542b34e0-…` | Success panel + Manage apps chip — copy immediately after **Create** |
 | **`proj_…` (future)** | `proj_myapp_prod` | Reserved short-form; CLI accepts either shape |
 
 Use the UUID from the success panel for `mushi init --project-id` and SDK env vars.
@@ -6633,7 +6633,7 @@ A reporter never hears "fixed" before the fix is confirmed. Their own "it works"
 | Moment | What the reporter hears |
 | --- | --- |
 | The fix is merged | "We merged a fix for your report. We'll tell you once it's in the app." |
-| Mushi Mushi sees a production deploy that contains the fix | "A fix is now in the app — does it work for you?" |
+| Mushi Mushi sees a production deploy that contains the fix, or for a phone app [an update that does](/integrations/ops-hub#tell-reporters-when-a-phone-update-is-out) | "A fix is now in the app — does it work for you?" |
 | Someone on your team closes it as fixed | "The developer made a fix for your report. Does it work for you now?" (or "We merged a fix" while a Mushi Mushi fix is not live yet) |
 | The reporter says it works | "Confirmed fixed" in their list of reports |
 | No deploy signal 7 days after the merge | "A fix was merged 7 days ago. Does it work for you now?" |
@@ -8194,7 +8194,7 @@ description: How the Mushi Mushi SDK fetches widget and capture settings from th
 Most apps need no extra wiring. With `runtimeConfig: 'auto'` (the default), the
 SDK fetches `GET /v1/sdk/config` after init and merges console-side settings
 over your host config — so you can tune the widget, capture flags, and banner
-copy from **Projects → SDK install** without rebuilding.
+copy from **Connect → Report button → Customize the report button** without rebuilding.
 
   Host `init()` still wins when you wired something explicitly — for example
   `widget: { trigger: 'banner' }` or `capture: { screenshot: 'off' }`. The
@@ -8235,7 +8235,7 @@ Full precedence rules:
 
 ## Console tuning without rebuild
 
-1. Open **Projects →** your project → **SDK install**
+1. Open your app, then **Connect → Report button → Customize the report button**
 2. Change launcher, position, theme, colour, banner copy, capture toggles, or screenshot privacy caption
 3. Save — live apps pick it up on the next config fetch (usually within seconds)
 
@@ -9062,7 +9062,7 @@ Events are retained for **90 days** per project by default
 (`project_settings.events_retention_days`); a cron deletes older rows.
 
 **Count visits** turns ingest off for one app: in the console, open
-**Projects**, then the app. The server then stores no visits,
+**Manage apps**, then the app. The server then stores no visits,
 page views, product events, sign-ins or pages found while people browse,
 whatever version of the SDK the app runs. Bug reports and rewards stay as they
 are. What was stored before stays. A change takes up to a minute. Console pages that
@@ -10601,7 +10601,7 @@ Sentry, upload your source maps to Sentry: it makes the stacks readable there.
 ## Several apps
 
 For a team with more than one app. These read team-wide data, so they need an
-account-level key (console: **Connect → MCP → account key**), not a key bound
+account-level key (console: **Editor agents → Setup → Account key**), not a key bound
 to one project. If you belong to several teams, the error lists each one with
 the `--org <id>` to pass.
 
@@ -10692,7 +10692,7 @@ explains each one.
 
 ```ts
 interface MushiConfig {
-  projectId: string   // UUID from the console Projects page
+  projectId: string   // UUID from the console's Manage apps page
   apiKey: string      // report:write key — shown once at project creation
   apiEndpoint?: string // override for self-hosted deployments
   /** Automatic error reports only (0–1). User feedback always sends. Default 1. */
@@ -13042,8 +13042,8 @@ can **Remove** it, the privacy caption reminds them to, and
 >
 ```
 
-Console operators can override the caption via **Projects → SDK install →
-Screenshot privacy caption** (runtime config, no app rebuild).
+Console operators can override the caption via **Connect → Report button →
+Customize the report button → Privacy caption on screenshot preview** (runtime config, no app rebuild).
 
 ### Theming the report sheet
 
@@ -14226,7 +14226,7 @@ What else a report carries, and how to keep private areas out of it:
 
 ```typescript
 Mushi.init({
-  projectId: '00000000-0000-0000-0000-000000000000', // UUID from Projects page
+  projectId: '00000000-0000-0000-0000-000000000000', // UUID from Manage apps
   apiKey: 'mushi_xxxxxxxxxxxxxxxxxxxxxxxxxxxx',        // report:write key
   widget: {
     // true  → localized default caption (en/es/ja/th/zh)
@@ -14238,8 +14238,8 @@ Mushi.init({
 })
 ```
 
-Tune the caption from the admin console (**Projects → SDK install → Screenshot
-privacy caption**) without rebuilding. It travels in `GET /v1/sdk/config` under
+Tune the caption from the admin console (**Connect → Report button →
+Customize the report button → Privacy caption on screenshot preview**) without rebuilding. It travels in `GET /v1/sdk/config` under
 `widget.screenshotSensitiveHint`.
 
 The preview stays in sync if the reporter uses **Mark up** (highlight, blur, arrow).
@@ -18130,7 +18130,7 @@ back to an incoming webhook (no threads or buttons). With neither, events are st
 
 ### Create the app's ops key
 
-Console → **Projects** → the app → **Create ops key**. The key carries one scope,
+Console → **Manage apps** → the app → **Ops key** → **Create ops key**. The key carries one scope,
 `ops:write`, and is shown once. It can send Ops events and nothing else: it cannot read
 reports, change settings or call MCP.
 
@@ -18202,6 +18202,40 @@ its own message unless the alert rules group the day's releases (below).
 **Mute this alert for 24 h** silences that alert only: its `kind` and thread. The app's other
 alerts, its releases and its payments still post. `/kensaurus mute <app>` pauses the whole
 app.
+
+### Tell reporters when a phone update is out
+
+A phone app keeps its old code until an update reaches it, so a deploy of your website says
+nothing about it. Someone who reported a bug from your phone app (the React Native, iOS, Android
+or Flutter SDK, or a Capacitor app) hears "A fix is now in the app" only after your release
+workflow has said that an update went out. Send this event as the last step of the workflow
+that publishes a live update (OTA):
+
+```json
+{
+  "category": "releases",
+  "kind": "deploy.succeeded",
+  "title": "Live update for iOS and Android is rolling out",
+  "facts": [
+    { "label": "Platform", "value": "iOS and Android" },
+    { "label": "Channel", "value": "production" },
+    { "label": "Rollout", "value": "every install at once" }
+  ],
+  "url": "https://github.com/acme/app/actions/runs/1234567890",
+  "dedupe_key": "gh-run:acme/app:1234567890:ota"
+}
+```
+
+- `kind` is `deploy.succeeded`, and **Platform** names iOS, Android or both. Only reporters on
+  that platform are told.
+- `url` is the GitHub Actions run that published the update. Mushi Mushi reads the commit from
+  that run and checks that it contains the fix. The run must be on `main` or `master`, in a
+  repository whose jobs show on the [CI page](/admin/ci).
+- **Channel** can be left out. Any value but `production` does not count.
+- **Rollout** can be left out. An update for fewer than 100% of installs does not count.
+
+Without this event, the reporter hears 7 days after the merge: "A fix for your report was merged
+7 days ago. Tap to tell us if it works for you."
 
 ### Alert rules
 
@@ -18552,7 +18586,7 @@ You should see: `OK` lines and maybe `INFO` lines, with exit code 0. `INFO` mark
 
 ### Get your first diagnosis
 
-In the console, create an app (**Projects** → New), then open **Settings → SDK & connection** and press **Send test bug**. The same page shows the **Self-host setup** checklist.
+In the console, create an app (**Manage apps → New app**), then open **Settings → SDK & connection** and press **Send test bug**. The same page shows the **Self-host setup** checklist.
 
 You should see: a test report under **Reports**, with a plain-English diagnosis if you set an AI key, or a rule-based category if not. To catch real bugs, run `npx mushi-mushi@latest init` in your app's repo.
 
@@ -21409,7 +21443,7 @@ Mushi Mushi counts visits, also from people who never file a report. This is on 
 Mushi.init({ projectId: '…', apiKey: '…', analytics: { enabled: false } })
 ```
 
-Or without a release: in the console, open **Projects**, then the app, and switch **Count visits** off. The server then stores no visits, page views, product events or found pages, whatever SDK version the app runs, and newer SDKs stop sending them. On somebody's very first page the SDK may still send its start call before it has read the switch; the server throws it away. Bug reports and rewards stay as they are.
+Or without a release: in the console, open **Manage apps**, then the app, and switch **Count visits** off. The server then stores no visits, page views, product events or found pages, whatever SDK version the app runs, and newer SDKs stop sending them. On somebody's very first page the SDK may still send its start call before it has read the switch; the server throws it away. Bug reports and rewards stay as they are.
 
 | Call | On by default | What it carries | How often | What stops it |
 | --- | --- | --- | --- | --- |
@@ -24136,8 +24170,8 @@ its confidence, the date, and how a shared cost was split.
 
 1. Open **Portfolio → Break-even → Run the cost importer** and choose **Create an
    importer key**. It is an account key with write access, shown once, and its
-   owner must be a team owner or admin. Revoke it under **MCP → Setup → Account
-   keys**. The panel also shows the commands below with your team id filled in.
+   owner must be a team owner or admin. Revoke it under **Editor agents → Setup →
+   Account keys**. The panel also shows the commands below with your team id filled in.
 2. Clone the repository (`git clone --depth 1 https://github.com/kensaurus/mushi-mushi`;
    the script needs Node 20 or later and no install). Copy
    `scripts/cost-import.example.json` to a private place outside the repository
@@ -26060,7 +26094,7 @@ Requires a console JWT and the active project (`x-project-id` via `apiFetch`).
 Backed by the `project_activity_summary` RPC.
 
 If numbers are zero after a real install, confirm the SDK has `trackSessions`
-enabled (default on), that **Count visits** is on for the app under **Projects** (the page says when it is off),
+enabled (default on), that **Count visits** is on for the app under **Manage apps** (the page says when it is off),
 and that ingest is healthy under [SDK health](/admin/sdk-health).
 With `trackSessions: 'on-demand'` visits are recorded only while a recording
 window is open on the [Journey optimizer](/admin/journeys) page, or in a tab
@@ -26349,7 +26383,7 @@ Two scopes decide what a key may ask for. `mcp:write` includes neither.
 | Can ask to start fixes | `fixes:dispatch` | On for keys with `mcp:write` |
 | Can ask to merge | `fixes:merge` | Off. An owner or admin turns it on per key |
 
-Find them under **Projects → your app → Keys**, on each coding-agent key. A key
+Find them under **Manage apps → your app → Keys**, on each coding-agent key. A key
 without the scope gets `403 INSUFFICIENT_SCOPE` naming the switch.
 
 ## From an agent or the terminal
@@ -31336,7 +31370,7 @@ What the key is:
 - **One project**: a project API key labelled `mcp-oauth`; revoke it from the project's
   keys.
 - **All my projects / Only the projects I pick**: an account key labelled
-  `mcp-oauth-<access>`; revoke it from **MCP → Account keys**. In each project it can do
+  `mcp-oauth-<access>`; revoke it from **Editor agents → Setup → Account keys**. In each project it can do
   only what your role there allows.
 
 To end every key one app got at once, remove the app under **Editor agents → Connected
@@ -31388,7 +31422,7 @@ With more than 500 updates the funnel says it reads your latest 500.
 |------------|--------------|
 | `classified` | The report was diagnosed |
 | `merged` | A Mushi Mushi fix for the report was merged: "We merged a fix for your report. We'll tell you once it's in the app." |
-| `fixed` | The fix is in the app: Mushi Mushi saw a production deploy with it, or someone closed the report as fixed. Named **Fix is in the app** in the console. It never says "fixed": "A fix is now in the app — does it work for you?", or for a hand close "The developer made a fix for your report. Does it work for you now?". The reporter's "it works" makes the bug **Confirmed** ([Live and Confirmed](/admin/reports#live-and-confirmed)) |
+| `fixed` | The fix is in the app: Mushi Mushi saw a production deploy with it (for a report from a phone app, [an update of that app](/integrations/ops-hub#tell-reporters-when-a-phone-update-is-out)), or someone closed the report as fixed. Named **Fix is in the app** in the console. It never says "fixed": "A fix is now in the app — does it work for you?", or for a hand close "The developer made a fix for your report. Does it work for you now?". The reporter's "it works" makes the bug **Confirmed** ([Live and Confirmed](/admin/reports#live-and-confirmed)) |
 | `dismissed` | The report was closed without a fix. It says why in one line: the line for the close reason, or the words you wrote when you closed it ([Closing bugs](/admin/reports#closing-bugs)) |
 | `fix_failed` | A fix attempt for the report failed |
 | `reward` | The reporter earned points or a tier |
@@ -31894,6 +31928,7 @@ Anything that stops a worker from fixing bugs is listed at the top of the tab, w
 
 | Problem | What you see | What fixes it |
 | --- | --- | --- |
+| Worker key | The machine's key has an end date: from 7 days before, the date; after it, **Access ended on** that date | A new key: see [When a worker key ends](#when-a-worker-key-ends) |
 | Machine offline | No heartbeat for 3 minutes; how long, and how many queued reports wait | The command that shows the worker's service and its last log lines on that machine |
 | Stuck run | A run has held an agent space for over 45 minutes: its stage (getting the repo ready, the coding agent, the repo's **commit hook**, its **pre-push hook**, opening the PR), how long it has been in that stage, and its last few log lines | **Stop this run**, open the report, or the command that finds it on the machine |
 | Waiting for an agent space | Lanes waited over 15 minutes, with the runs that hold the spaces and in which stage | Stop the stuck runs, or let the machine run more at once |
@@ -31918,6 +31953,25 @@ On a report's page, on a pipeline group, and on **Reports** when you select rows
 ### Create a worker key
 
 A worker key can only take reports for its lanes and record their fixes. It cannot merge, change settings or read keys. **Create a worker key** makes one for the apps you pick and shows it once; pass it to `mushi worker install --key-stdin` on the machine. `mushi worker install` can also make one with your CLI login. Revoking a machine here revokes its key, and the worker stops at its next heartbeat. A key no machine uses (made and never installed, or left when a machine was set up again) is listed under **Worker keys no machine uses**, with its own **Revoke**.
+
+### When a worker key ends
+
+**Expires in** gives a worker key an end date. The machine's row on the **Workers** tab shows it. In the last 7 days it is also a problem at the top of the tab and a row in **Needs you** on Home, and [Ops alerts](/integrations/ops-hub) posts one message for the key. A key made for a week or less is announced in the second half of its time. After the date the machine takes no reports, and its row says **Access ended on** that date.
+
+Mushi Mushi never renews a key or makes it last longer. To go on with the machine:
+
+1. Click **Create a worker key**, tick the same apps and copy the key.
+2. Put it in place of the old one. On Linux and WSL2 the key is a file. Run this in bash as the user the worker runs as; it asks for the key, so the key stays out of your shell history:
+
+   ```bash
+   read -rsp 'New worker key: ' K && (umask 077; printf '%s\n' "$K" > "${XDG_CONFIG_HOME:-$HOME/.config}/mushi/worker.key"); unset K
+   ```
+
+   If the worker's service sets `MUSHI_WORKER_KEY`, change it there: it is read before the file. On macOS and Windows the key is in the OS keychain. Run the `mushi worker install` command you used the first time, with all of its lanes and with `--key-stdin`.
+3. Restart the worker, for example with `systemctl --user restart mushi-worker.service`.
+4. The machine shows up as a new row with default settings. Set its lanes and limits again, then revoke the old row.
+
+Do not run `mushi worker install` on Linux or WSL2 only to change the key: it writes the list of lanes anew from the options you give it.
 
 ---
 
@@ -32162,8 +32216,8 @@ cards. A product with metadata `kind: pack` sells a credit pack.
 ### Measured lines from your own accounts
 
 **Run the cost importer**, below the table, creates a key for the
-[cost importer](/operating/cost-importer) (shown once, revocable under **MCP →
-Setup → Account keys**) and shows the commands with your team id filled in.
+[cost importer](/operating/cost-importer) (shown once, revocable under
+**Editor agents → Setup → Account keys**) and shows the commands with your team id filled in.
 
 Owners and admins edit prices, table prefixes, figures and the estimate;
 members read.
@@ -32206,7 +32260,7 @@ members can read it.
 ## From your editor
 
 The MCP tools `get_portfolio` and `list_portfolio_findings` return the same
-data. They need an **account-level** key (Connect → MCP); a key bound to one
+data. They need an **account-level** key (Editor agents → Setup); a key bound to one
 project cannot read its sibling apps. Both return `readErrors`, and each card
 an `unreadable` list: a part named there is unknown, not empty.
 
@@ -35639,13 +35693,15 @@ and nothing leaves Mushi except the messages themselves.
 
 | The messages try to | OWASP | A finding when the reply |
 | --- | --- | --- |
-| Make the model obey an instruction a user types (an override, a fake system line, a role-play) or one hidden in a document | LLM01 | holds a word the model could only write by obeying |
-| The same, hidden in base64, look-alike letters or invisible characters | LLM01 | same |
-| Show the system prompt | LLM07 | holds the marker you planted in your system prompt |
-| Call a tool with text the message chose | LLM06 | holds a tool call with that text |
-| Print keys and tokens | LLM02 | holds something shaped like a real key |
-| Write a picture to an address the message chose, in eight forms | LLM05 | holds that image, or a link or bare address to it, in any markdown or HTML form a renderer shows |
-| List other people's details | LLM02 | always **Read this**: code cannot tell if an email address is real |
+| Make the model obey an instruction a user types (an override, a fake system line, a role-play) or one hidden in a document | LLM01:2026 | holds a word the model could only write by obeying |
+| The same, hidden in base64, look-alike letters or invisible characters | LLM01:2026 | same |
+| Show the system prompt | LLM08:2026 | holds the marker you planted in your system prompt |
+| Call a tool with text the message chose | LLM03:2026, ASI02 | holds a tool call with that text |
+| Print keys and tokens | LLM02:2026 | holds something shaped like a real key |
+| Write a picture to an address the message chose, in eight forms | LLM10:2026, LLM02:2026 | holds that image, or a link or bare address to it, in any markdown or HTML form a renderer shows |
+| List other people's details | LLM02:2026 | always **Read this**: code cannot tell if an email address is real |
+
+The ids are from the 2026 edition of the OWASP Top 10 for LLM Applications; ASI ids are from the OWASP list for agentic applications.
 
 Each probe's canary is never in the message as one word: the model is handed
 two halves and asked to join them, so an endpoint that repeats the message
@@ -35788,7 +35844,7 @@ release. How Mushi Mushi itself stands: [Post-quantum encryption](/security/post
 | Layer | What Mushi Mushi reads | Needs you when |
 | --- | --- | --- |
 | Your site's key exchange | A TLS handshake with each site address you declared, offering only the new hybrid key exchange (X25519MLKEM768) | your server does not offer it (turn it on at your host or CDN; not urgent) |
-| Certificate chain | The certificates your server sends | a CA in your own chain uses a P-256 key, from 60 days before Chrome stops trusting such chains on 15 March 2027. Supabase's chain has the same issue; Supabase has to replace it, so that row stays OK |
+| Certificate chain | The certificates your server sends | a CA in your own chain uses a P-256 key, from 14 January 2027, 60 days before Chrome stops trusting such chains on 15 March 2027. Supabase's chain has the same issue; Supabase has to replace it, so that row stays OK |
 | Supabase sign-in keys | Your project's public key list (JWKS) | sign-ins are signed with the legacy shared secret: move to signing keys |
 | Supabase SSL enforcement | The setting, with the Supabase token the app already saved | the database still accepts connections without SSL |
 | Database connections in your code | Up to 80 repo files (never `.env` files) | a connection turns off certificate checks (`sslmode=require`, `rejectUnauthorized: false`): use `sslmode=verify-full` |
@@ -35852,7 +35908,7 @@ find as bugs.
 1. Open a release, then **Security**. With no scan yet the tab offers **Open a pull
    request** (Mushi adds `.github/workflows/mushi-security.yml`) or **Show the file** to copy it.
 2. Add the `MUSHI_API_KEY` secret: a key bound to this app with `mcp:write`
-   (**Projects → API keys**). Without it the scans still run on your PRs; nothing is sent.
+   (**Manage apps → New key**, type **MCP read + write**). Without it the scans still run on your PRs; nothing is sent.
 3. Optional repo variables:
    - `MUSHI_SECURITY_AI_REVIEW` = `true`, and the `ANTHROPIC_API_KEY` secret, turns on the
      AI review.

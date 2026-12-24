@@ -75,8 +75,8 @@ export function WorkerKeyForm({ projects: pageProjects, onCreated }: Props) {
         <HelpNote lead={<>On the machine, paste it into the install:</>} className="text-xs text-fg-secondary">The install reads the key from stdin, so it stays out of your shell history.</HelpNote>
         <CodeValue value="mushi worker install --key-stdin --lane my-app --project <app id> --repo-dir ~/src/my-app" className="w-full" />
         <p className="text-xs text-fg-secondary" data-testid="worker-key-replace">
-          For a machine that already works, do not run the install again: it writes the list of lanes anew.{' '}
-          <a href={docsUrl('/admin/pipeline#when-a-worker-key-ends')} target="_blank" rel="noreferrer" className="font-medium underline">How to replace its key</a>
+          A machine that already works needs only the new key, not the install:{' '}
+          <a href={docsUrl('/admin/pipeline#when-a-worker-key-ends')} target="_blank" rel="noreferrer" className="font-medium underline">how to replace a key</a>
         </p>
       </div>
     )

@@ -9,12 +9,13 @@
  *          Nothing here renews a key or makes it last longer: a person makes a new one.
  */
 
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+
 const DAY_MS = 86_400_000
 export const KEY_END_WARN_MS = 7 * DAY_MS
 const IN_CHUNK = 100
 
-// deno-lint-ignore no-explicit-any
-type Db = { from: (table: string) => any }
+type Db = Pick<SupabaseClient, 'from'>
 
 export interface KeyEnd {
   expiresAt: string

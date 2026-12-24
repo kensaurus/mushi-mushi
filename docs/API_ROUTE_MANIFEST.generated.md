@@ -4,7 +4,7 @@
 > `packages/server/supabase/functions/api/routes/*.ts` and each function's `index.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`. What the code cannot say is declared in
 > `scripts/route-declarations.mjs`. Machine-readable: `docs/api-route-manifest.generated.json`.
-> Generated: 2026-12-23 · **1147** routes, 30 middleware, 524 forwarders.
+> Generated: 2026-12-24 · **1147** routes, 30 middleware, 524 forwarders.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -471,9 +471,9 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | POST | `/v1/admin/pdca/:id/trigger` | `requireAuth` | jwt | checked | accessibleProjectIds, allowed, assertCallerProjectScope, assertRunAccess, checkProjectAccessIfNamed | internal | api | `packages/server/supabase/functions/api/routes/pdca.ts` |
 | POST | `/v1/admin/pdca/improve-qa-stories` | `adminOrApiKey` | adminOrApiKey | checked | allowed, assertTargetProjectAccess, checkProjectAccessIfNamed, claimTenantRateLimitStrict, improveQaStories, userCanAccessProject | public | api | `packages/server/supabase/functions/api/routes/pdca.ts` |
 | GET | `/v1/admin/pdca/stats` | `requireAuth` | jwt | checked | callerProjectIds, checkProjectAccessIfNamed, resolveOwnedProject | internal | api | `packages/server/supabase/functions/api/routes/pdca.ts` |
-| GET | `/v1/admin/pipeline` | `jwtAuth` | jwt | checked | allowed, ciJobsForHeads, enumerateAccessibleProjectIds, projectIds, readActionFacts, readDispatchers, readExpired, readHeldReverts, readIntake, readLocalInfra, readOpenReverts, readPipeline, readRegisteredLanes, scopedProjectIds, summarizeIntake, userCanAccessProject | internal | api-ext | `packages/server/supabase/functions/api/routes/pipeline.ts` |
+| GET | `/v1/admin/pipeline` | `jwtAuth` | jwt | checked | allowed, ciJobsForHeads, enumerateAccessibleProjectIds, projectIds, readActionFacts, readDispatchers, readExpired, readHeldReverts, readIntake, readLocalInfra, readNewestDeploys, readNoLiveSite, readOpenReverts, readPipeline, readRegisteredLanes, scopedProjectIds, summarizeIntake, userCanAccessProject | internal | api-ext | `packages/server/supabase/functions/api/routes/pipeline.ts` |
 | POST | `/v1/admin/pipeline/actions` | `jwtAuth` | jwt | checked | allowed, ciJobsForHeads, expireAction, member, requeueClaims, revertAction, userCanAccessProject | internal | api-ext | `packages/server/supabase/functions/api/routes/pipeline.ts` |
-| GET | `/v1/admin/pipeline/fix/:id` | `jwtAuth` | jwt | checked | ciJobsForHeads, projectIds, readActionFacts, readDispatchers, readExpired, readHeldReverts, readIntake, readLocalInfra, readOpenReverts, readPipeline, readRegisteredLanes, summarizeIntake, userCanAccessProject | internal | api-ext | `packages/server/supabase/functions/api/routes/pipeline.ts` |
+| GET | `/v1/admin/pipeline/fix/:id` | `jwtAuth` | jwt | checked | ciJobsForHeads, projectIds, readActionFacts, readDispatchers, readExpired, readHeldReverts, readIntake, readLocalInfra, readNewestDeploys, readNoLiveSite, readOpenReverts, readPipeline, readRegisteredLanes, summarizeIntake, userCanAccessProject | internal | api-ext | `packages/server/supabase/functions/api/routes/pipeline.ts` |
 | GET | `/v1/admin/plugins` | `jwtAuth` | jwt | checked | resolveOwnedProject | internal | api-repo | `packages/server/supabase/functions/api/routes/plugins-marketplace.ts` |
 | POST | `/v1/admin/plugins` | `jwtAuth` | jwt | checked | requireProjectAdmin, resolveOwnedProject | internal | api-repo | `packages/server/supabase/functions/api/routes/plugins-marketplace.ts` |
 | DELETE | `/v1/admin/plugins/:slug` | `jwtAuth` | jwt | checked | requireProjectAdmin, resolveOwnedProject | internal | api-repo | `packages/server/supabase/functions/api/routes/plugins-marketplace.ts` |

@@ -60,7 +60,7 @@ describe('the alert before a worker key ends', () => {
 
   it('a failed read of the end dates reads as "not known", never as ended', async () => {
     const chain = { select: () => chain, in: () => chain, eq: async () => ({ data: null, error: { message: 'down' } }) }
-    expect((await readKeyEnds({ from: () => chain }, ['k1'])).size).toBe(0)
+    expect((await readKeyEnds({ from: () => chain } as never, ['k1'])).size).toBe(0)
     expect(keyEndDate('2027-01-03T09:38:00Z')).toBe('3 January 2027, 09:38 UTC')
   })
 })
