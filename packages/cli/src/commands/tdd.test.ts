@@ -33,3 +33,12 @@ describe('mushi tdd improve', () => {
     expect(run.exitCode).toBe(1)
   })
 })
+
+describe('mushi tdd run', () => {
+  it('prints the id the server sends (run_id)', async () => {
+    const run = await runCli(registerTddCommands, ['tdd', 'run', 'story-1'], () => ({ status: 202, body: { ok: true, data: { run_id: 'run-42', queued: true } } }))
+    expect(run.calls[0]!.path).toBe(`/v1/admin/projects/${TEST_PROJECT_ID}/qa-stories/story-1/run`)
+    expect(run.stdout).toContain('run-42')
+    expect(run.stdout).not.toContain('undefined')
+  })
+})

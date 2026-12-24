@@ -118,13 +118,13 @@ tdd
     const config = loadConfig()
     if (!config.apiKey || !config.projectId) { printErrLine('Run `mushi login` first'); process.exit(1) }
 
-    const res = await apiCall<{ runId: string }>(
+    const res = await apiCall<{ run_id: string }>(
       `/v1/admin/projects/${config.projectId}/qa-stories/${qaStoryId}/run`,
       config,
       { method: 'POST' },
     )
     if (!res.ok) { printErrLine(`Error: ${res.error.message}`); process.exit(1) }
-    printLine(`✓ Run queued — id: ${res.data.runId}`)
+    printLine(`✓ Run queued — id: ${res.data.run_id}`)
   })
 
 tdd
