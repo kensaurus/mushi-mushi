@@ -66,12 +66,12 @@ import { logAudit } from '../../_shared/audit.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
 import { hashApiKey } from '../../_shared/api-key-mint.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
-import { agentNoticeForReports } from '../../_shared/ai-addressed-text.ts'
+import { agentNoticesOf, agentNoticeText, numberedNotices } from '../../_shared/ai-addressed-text.ts'
 import { composeFixPacket, fixPacketContextFromReport } from '../../_shared/fix-packet.ts'
 import { reportForModel, textForModel } from '../../_shared/report-for-model.ts'
 import { composeTogetherPacket, FIX_TOGETHER_TAKE, TOGETHER_MAX_PER_PR, togetherSkip } from '../../_shared/fix-together.ts'
 import { CONTINUE_PR_TAKE, PERSON_ANSWER_TAKE, personAnswerForDaemon, personAnswerOf } from '../../_shared/person-answer.ts'
-import { nativePlaybookForReport } from '../../_shared/native-playbook.ts'
+import { nativePlaybookForReport, playbookSource } from '../../_shared/native-playbook.ts'
 import { activeWorkClaims, enqueueReports, queuedForLocalLanes, QUEUE_MODES, queuePosition, WORK_LEASE_MS, type QueueLane } from '../../_shared/work-claims.ts'
 import { AUDIT_FINDINGS_PER_HOUR, auditRecheckDue, outcomeKindRefusal, parseAuditFinding } from '../../_shared/work-modes.ts'
 import { registerCodeAuditCollapseRoutes } from './work-collapse.ts'
@@ -761,7 +761,7 @@ async function claimPayload(db: Db, reportId: string, combined: readonly string[
     }
   }
   // A known native SDK error (ADR 0086): its checks, an open native_config finding first.
-  const nativePlaybook = await nativePlaybookForReport(db, reportForModel(row), { quoteEvidence: true })
+  const nativePlaybook = await nativePlaybookForReport(db, playbookSource(row), { quoteEvidence: true })
   let fixPacket: string | null = null
   // A combined fix (ADR 0111): one packet, one section per report, the lead first.
   let others: Array<Record<string, unknown>> = []
@@ -770,11 +770,14 @@ async function claimPayload(db: Db, reportId: string, combined: readonly string[
     const byId = new Map(((rows ?? []) as Array<Record<string, unknown>>).map((r) => [String(r.id), r]))
     others = combined.map((id) => byId.get(id)).filter((r): r is Record<string, unknown> => !!r)
   }
+  // Looked for once per report: the packet has them, and so does the claim.
+  const [notice, ...otherNotices] = [row, ...others].map((r) => agentNoticeText(agentNoticesOf(r)))
   try {
     // The worker's own prompt carries the task (buildLocalPrompt): no second one here.
+    const lead = fixPacketContextFromReport(row, { nativePlaybook, agentNotice: notice })
     fixPacket = others.length
-      ? composeTogetherPacket([fixPacketContextFromReport(row, { nativePlaybook }), ...others.map((r) => fixPacketContextFromReport(r))], { task: 'none' })
-      : composeFixPacket(fixPacketContextFromReport(row, { nativePlaybook }), { task: 'none' })
+      ? composeTogetherPacket([lead, ...others.map((r, i) => fixPacketContextFromReport(r, { agentNotice: otherNotices[i] }))], { task: 'none' })
+      : composeFixPacket(lead, { task: 'none' })
   } catch {
     fixPacket = null
   }
@@ -796,7 +799,7 @@ async function claimPayload(db: Db, reportId: string, combined: readonly string[
       component: typeof row.component === 'string' ? textForModel(row.component) : null,
       fix_packet: fixPacket,
       // The packet's warnings once more: the worker puts the packet in a data block, and these before it.
-      agent_notice: agentNoticeForReports([row, ...others]),
+      agent_notice: numberedNotices([notice ?? '', ...otherNotices]),
       // The other reports this run fixes in the same pull request (ADR 0111); absent for one report.
       ...(others.length ? { combined: others.map((r) => ({ id: String(r.id), summary: typeof r.summary === 'string' ? textForModel(r.summary) : null })) } : {}),
       // Ask for changes: the person's text, for the daemon's prompt (only a host that takes person_answer gets such a claim).

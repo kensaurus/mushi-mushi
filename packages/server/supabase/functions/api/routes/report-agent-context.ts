@@ -21,10 +21,9 @@ import type { Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { adminOrApiKey } from '../../_shared/auth.ts';
-import { agentNoticesOf } from '../../_shared/ai-addressed-text.ts';
+import { agentNoticesOf, agentNoticeText, type AgentNotices } from '../../_shared/ai-addressed-text.ts';
 import { composeFixPacket, fixPacketContextFromReport, type FixPacketFile } from '../../_shared/fix-packet.ts';
-import { nativePlaybookForReport } from '../../_shared/native-playbook.ts';
-import { reportForModel } from '../../_shared/report-for-model.ts';
+import { nativePlaybookForReport, playbookSource } from '../../_shared/native-playbook.ts';
 import { getRelevantCode } from '../../_shared/rag.ts';
 import { getBlastRadius } from '../../_shared/knowledge-graph.ts';
 import { canAccessReportProject, dbError, parseUuidParam } from '../shared.ts';
@@ -60,7 +59,7 @@ export async function buildReportFixPacket(
   db: Db,
   row: Record<string, unknown>,
   anchor: InventoryAnchor | null,
-): Promise<{ fixPacket: string | null; ragFiles: FixPacketFile[] }> {
+): Promise<{ fixPacket: string | null; ragFiles: FixPacketFile[]; agentNotices: AgentNotices }> {
   let ragFiles: FixPacketFile[] = [];
   if (typeof row.summary === 'string' && row.summary && typeof row.project_id === 'string') {
     try {
@@ -74,14 +73,16 @@ export async function buildReportFixPacket(
     }
   }
   // A known native SDK error (ADR 0086): its checks, an open native_config finding first.
-  const nativePlaybook = await nativePlaybookForReport(db, reportForModel(row), { quoteEvidence: true });
+  const nativePlaybook = await nativePlaybookForReport(db, playbookSource(row), { quoteEvidence: true });
+  // The packet's warnings. The callers answer with them as fields too, so they are looked for once.
+  const agentNotices = agentNoticesOf(row);
   try {
     const fixPacket = composeFixPacket(
-      fixPacketContextFromReport(row, { ragFiles, blastRadius: inventoryBlastRadiusNote(anchor), nativePlaybook }),
+      fixPacketContextFromReport(row, { ragFiles, blastRadius: inventoryBlastRadiusNote(anchor), nativePlaybook, agentNotice: agentNoticeText(agentNotices) }),
     );
-    return { fixPacket, ragFiles };
+    return { fixPacket, ragFiles, agentNotices };
   } catch {
-    return { fixPacket: null, ragFiles };
+    return { fixPacket: null, ragFiles, agentNotices };
   }
 }
 
@@ -136,7 +137,7 @@ export function registerReportAgentContextRoutes(app: Hono<{ Variables: Variable
     }
 
     const anchor = await loadInventoryAnchor(db, reportId);
-    const { fixPacket, ragFiles } = await buildReportFixPacket(db, row, anchor);
+    const { fixPacket, ragFiles, agentNotices } = await buildReportFixPacket(db, row, anchor);
     const s2 = (row.stage2_analysis as Record<string, unknown> | null) ?? {};
 
     return c.json({
@@ -151,7 +152,7 @@ export function registerReportAgentContextRoutes(app: Hono<{ Variables: Variable
         summary: row.summary ?? null,
         fix_prompt: fixPacket,
         // The packet's own warnings, as fields.
-        ...agentNoticesOf(row),
+        ...agentNotices,
         root_cause: s2.rootCause ?? null,
         suggested_fix: s2.suggestedFix ?? null,
         reproduction_steps: s2.reproductionSteps ?? row.reproduction_steps ?? [],

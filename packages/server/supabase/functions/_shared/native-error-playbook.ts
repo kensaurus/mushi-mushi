@@ -315,6 +315,9 @@ export function matchNativeErrorPlaybook(text: string): NativePlaybookMatch[] {
   return out.sort((a, b) => Number(b.strength === 'strong') - Number(a.strength === 'strong'))
 }
 
+/** The console lines a match reads, from the first. */
+export const PLAYBOOK_LOG_LINES = 20
+
 /**
  * The words a report carries that a signature can be in: its description
  * (Sentry's "Event extra:" lines included), summary, and console messages
@@ -325,7 +328,7 @@ export function nativePlaybookText(report: { description?: unknown; summary?: un
   if (typeof report.description === 'string') parts.push(report.description)
   if (typeof report.summary === 'string') parts.push(report.summary)
   if (Array.isArray(report.console_logs)) {
-    for (const l of report.console_logs.slice(0, 20)) {
+    for (const l of report.console_logs.slice(0, PLAYBOOK_LOG_LINES)) {
       if (!l || typeof l !== 'object') continue
       const { message, stack } = l as { message?: unknown; stack?: unknown }
       if (typeof message === 'string') parts.push(message)

@@ -2,7 +2,7 @@ import type { Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
-import { agentNoticesOf, agentNoticeText } from '../../_shared/ai-addressed-text.ts';
+import { agentNoticeText } from '../../_shared/ai-addressed-text.ts';
 import { jwtAuth, adminOrApiKey } from '../../_shared/auth.ts';
 import { normalizeAdminStatus, toStoredStatus } from '../../_shared/report-status.ts';
 import { logAudit } from '../../_shared/audit.ts';
@@ -1318,7 +1318,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // merged and a declared production deploy target reported a commit;
     // `unknown` (never `live`) on a failed read or when a merged attempt's PR
     // is in a repo other than the one the deploy heads come from.
-    const [{ fixPacket: fix_packet }, deploy_live, knownIssuesRes, knownIssuesOptInRes, sentryLinksRes, fixTruths, repairRes] = await Promise.all([
+    const [{ fixPacket: fix_packet, agentNotices }, deploy_live, knownIssuesRes, knownIssuesOptInRes, sentryLinksRes, fixTruths, repairRes] = await Promise.all([
       buildReportFixPacket(
         db,
         data as Record<string, unknown>,
@@ -1450,7 +1450,6 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
 
     // What an agent reads for the breakdown, beside the stored codes (_shared/breakdown-words.ts).
     const breakdown = breakdownWordsOf(data as Record<string, unknown>);
-    const agentNotices = agentNoticesOf(data);
 
     return c.json({
       ok: true,

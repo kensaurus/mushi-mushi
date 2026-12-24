@@ -14,7 +14,8 @@
 
 import type { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
-import { matchNativeErrorPlaybook, nativeErrorPlaybookSection, nativePlaybookText, type NativeConfigFindingRef } from './native-error-playbook.ts'
+import { matchNativeErrorPlaybook, nativeErrorPlaybookSection, nativePlaybookText, PLAYBOOK_LOG_LINES, type NativeConfigFindingRef } from './native-error-playbook.ts'
+import { reportForModel } from './report-for-model.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -42,6 +43,18 @@ export async function openNativeConfigFindings(db: Db, projectId: string): Promi
 }
 
 const PLAYBOOK_REPORT_COLUMNS = 'id, project_id, source, summary, description, console_logs'
+
+/**
+ * A stored row for nativePlaybookForReport, cleaned for a prompt: only the texts a match reads.
+ * Cleaning whole logs, up to 5 MB, took up to 0.8 s of computing time.
+ */
+export function playbookSource(row: Record<string, unknown>): Record<string, unknown> {
+  const read: Record<string, unknown> = {}
+  // Only what the row has: a missing column is read again.
+  for (const col of PLAYBOOK_REPORT_COLUMNS.split(', ')) if (col in row) read[col] = row[col]
+  if ('console_logs' in read) read.console_logs = Array.isArray(read.console_logs) ? read.console_logs.slice(0, PLAYBOOK_LOG_LINES) : null
+  return reportForModel(read)
+}
 
 /**
  * The known native error section for a report's diagnosis or fix prompt (ADR

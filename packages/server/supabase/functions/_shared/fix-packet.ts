@@ -247,7 +247,8 @@ export function composeFixPacket(ctx: FixPacketContext, options: FixPacketOption
  */
 export function fixPacketContextFromReport(
   row: Record<string, unknown>,
-  extras: { ragFiles?: FixPacketFile[]; blastRadius?: string | null; nativePlaybook?: string | null } = {},
+  /** `agentNotice`: agentNoticeText for this row, when the caller has it already. */
+  extras: { ragFiles?: FixPacketFile[]; blastRadius?: string | null; nativePlaybook?: string | null; agentNotice?: string } = {},
 ): FixPacketContext {
   const stored = (row.stage2_analysis as Record<string, unknown> | null) ?? {}
   // Only the texts the packet uses: the row also carries whole logs, for the warnings.
@@ -280,6 +281,6 @@ export function fixPacketContextFromReport(
     blastRadius: extras.blastRadius ?? null,
     bugOntologyTags: (row.bug_ontology_tags as string[] | null) ?? null,
     nativePlaybook: extras.nativePlaybook ?? null,
-    agentNotice: agentNoticeText(agentNoticesOf(row)),
+    agentNotice: extras.agentNotice ?? agentNoticeText(agentNoticesOf(row)),
   }
 }

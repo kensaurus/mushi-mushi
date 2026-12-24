@@ -126,7 +126,7 @@ describe('text written for an AI', () => {
   })
 
   // Both lengths are short enough to be read whole.
-  it.each(['a', 'A', '< ', 'ai ', 'ai, ', '.claude/', 'a/.claude/', 'add .mcp.json ', '1 ', '\n', 'a\u200B', '<!--', 'git push ', 'note for '])('takes longer only in step with the length of the text (%j)', async (unit) => {
+  it.each(['a', 'A', 'a.', 'a.b/', '< ', 'ai ', 'ai, ', '.claude/', 'a/.claude/', 'add .mcp.json ', '1 ', '\n', 'a\u200B', '<!--', 'git push ', 'note for '])('takes longer only in step with the length of the text (%j)', async (unit) => {
     await expectSteadyGrowth((times) => {
       const description = unit.repeat(Math.ceil((15_000 * times) / unit.length)).slice(0, 15_000 * times)
       return () => agentNoticesOf({ description })

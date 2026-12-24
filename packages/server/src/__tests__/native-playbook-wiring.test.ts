@@ -21,6 +21,9 @@ import { resolve } from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 import { expectNoPerson } from './__stubs__/person-in-text.ts'
+import { nativePlaybookText } from '../../supabase/functions/_shared/native-error-playbook.ts'
+import { playbookSource } from '../../supabase/functions/_shared/native-playbook.ts'
+import { reportForModel } from '../../supabase/functions/_shared/report-for-model.ts'
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => null }))
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
@@ -104,6 +107,17 @@ describe('nativePlaybookForReport on a GLOT-IT-EC-shaped Sentry report', () => {
     expect(await nc.nativePlaybookForReport(db as never, OPEN_NATIVE_CONFIG, { quoteEvidence: true })).toBe('')
   })
 
+  it('gets only the cleaned texts a match reads, not the whole log', () => {
+    const line = (i: number) => ({ message: `line ${i} for jo@shop.example`, stack: 'at a.js:1:2' })
+    const row = { id: 'r', project_id: 'p', source: 'web', summary: 'S', description: 'Mail jo@shop.example', environment: { url: 'x' }, network_logs: [{ url: 'x' }], console_logs: Array.from({ length: 500 }, (_, i) => line(i)) }
+    const read = playbookSource(row)
+    expect(Object.keys(read).sort()).toEqual(['console_logs', 'description', 'id', 'project_id', 'source', 'summary'])
+    expectNoPerson(JSON.stringify(read))
+    expect(nativePlaybookText(read)).toBe(nativePlaybookText(reportForModel(row)))
+    expect(read.console_logs).toHaveLength(20)
+    expect(playbookSource({ id: 'r' })).toEqual({ id: 'r' })
+  })
+
   it('reads the text again for a row that selected fewer columns', async () => {
     const section = await nc.nativePlaybookForReport(seed() as never, { id: EC, project_id: P, summary: SENTRY_EC.summary }, { quoteEvidence: true })
     expect(section).toContain(STEP_1)
@@ -184,7 +198,7 @@ describe('api and api-ext read the playbook without the config checker', () => {
   it('the fix packet and the local worker claim import the thin reader', () => {
     for (const route of ['api/routes/report-agent-context.ts', 'api/routes/work.ts']) {
       const s = readFileSync(resolve(FN, route), 'utf8')
-      expect(s).toMatch(/import \{ nativePlaybookForReport \} from '\.\.\/\.\.\/_shared\/native-playbook\.ts'/)
+      expect(s).toMatch(/import \{ nativePlaybookForReport, playbookSource \} from '\.\.\/\.\.\/_shared\/native-playbook\.ts'/)
       expect(s).not.toContain('native-config-db.ts')
     }
   })
@@ -221,7 +235,7 @@ describe('api and api-ext read the playbook without the config checker', () => {
   it('the fix packet and the local worker claim import the thin reader', () => {
     for (const route of ['api/routes/report-agent-context.ts', 'api/routes/work.ts']) {
       const s = readFileSync(resolve(FN, route), 'utf8')
-      expect(s).toMatch(/import \{ nativePlaybookForReport \} from '\.\.\/\.\.\/_shared\/native-playbook\.ts'/)
+      expect(s).toMatch(/import \{ nativePlaybookForReport, playbookSource \} from '\.\.\/\.\.\/_shared\/native-playbook\.ts'/)
       expect(s).not.toContain('native-config-db.ts')
     }
   })
