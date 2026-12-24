@@ -13,9 +13,10 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../lib/auth'
 import { Link, Navigate } from 'react-router-dom'
 import { Input, Btn, Card, PageHelpBanner, Loading } from '../components/ui'
+import { MailOnItsWay } from '../components/MailOnItsWay'
 import { ContainedBlock, InlineProof, SignalChip } from '../components/report-detail/ReportSurface'
 import { detectRecoveryFromUrl, readLinkProblem, type LinkProblem } from '../lib/authRedirect'
-import { emailFormatProblem } from '../lib/loginSubmit'
+import { emailFormatProblem, mailRequestError } from '../lib/loginSubmit'
 import { readRememberedLoginEmail } from '../lib/rememberedLogin'
 import { hardNavigate } from '../lib/appPath'
 import { CHIP_TONE } from '../lib/chipTone'
@@ -52,9 +53,6 @@ const LINK_PROBLEM_TEXT: Record<LinkProblem, string> = {
   failed: 'This reset link did not work.',
 }
 
-/** The request never got an answer. Every other refusal can depend on the account, so it is not told. */
-const NO_ANSWER = /fetch|network|load failed/i
-
 /** A reset link that no longer works: why, and a new one. Whether an account exists stays unsaid. */
 function ResetLinkProblem({ problem }: { problem: LinkProblem }) {
   const { resetPassword } = useAuth()
@@ -72,11 +70,9 @@ function ResetLinkProblem({ problem }: { problem: LinkProblem }) {
     setSending(true)
     const result = await resetPassword(address)
     setSending(false)
-    if (result.error && NO_ANSWER.test(result.error)) {
-      setError('Cannot reach the server. Check your connection and try again.')
-    } else {
-      setAskedFor(address)
-    }
+    const failed = mailRequestError(result.error)
+    if (failed) setError(failed)
+    else setAskedFor(address)
   }
 
   return (
@@ -86,16 +82,13 @@ function ResetLinkProblem({ problem }: { problem: LinkProblem }) {
         <Card className="p-5 space-y-4">
           {askedFor ? (
             <div role="status" className="space-y-2">
-              <p className="text-sm text-fg">
-                If an account uses <strong>{askedFor}</strong>, look in its inbox for a new reset link.
-              </p>
-              <p className="text-xs text-fg-muted">Nothing there after a few minutes? Look in spam, then ask again.</p>
+              <MailOnItsWay email={askedFor} link="a new reset link" />
             </div>
           ) : (
             <>
               <div role="alert" className="space-y-1">
                 <h1 className="text-sm font-semibold text-fg">{LINK_PROBLEM_TEXT[problem]}</h1>
-                <p className="text-xs text-fg-muted">Your password has not changed. Send yourself a new link to set it.</p>
+                <p className="text-xs text-fg-muted">Send yourself a new link to set your password.</p>
               </div>
               <form onSubmit={send} className="space-y-3">
                 <Input

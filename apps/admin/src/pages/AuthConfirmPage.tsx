@@ -8,11 +8,12 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { MailOnItsWay } from '../components/MailOnItsWay'
 import { Btn, Card, Input, Loading } from '../components/ui'
 import { supabase } from '../lib/supabase'
 import { authRedirectUrl } from '../lib/authRedirect'
 import { confirmErrorMessage, confirmLandingPath, readConfirmParams } from '../lib/authConfirm'
-import { emailFormatProblem } from '../lib/loginSubmit'
+import { emailFormatProblem, mailRequestError } from '../lib/loginSubmit'
 
 type State =
   | { kind: 'verifying' }
@@ -62,14 +63,8 @@ export function AuthConfirmPage() {
       options: { emailRedirectTo: authRedirectUrl(landing) },
     })
     setSending(false)
-    if (error) {
-      const lower = error.message.toLowerCase()
-      return setResendError(
-        lower.includes('rate') || lower.includes('seconds')
-          ? 'A link was sent a moment ago. Wait a minute, then try again.'
-          : 'Could not send a new link. Check the address, or sign in if you already confirmed.',
-      )
-    }
+    const failed = mailRequestError(error?.message)
+    if (failed) return setResendError(failed)
     setState({ kind: 'resent', email: email.trim() })
   }
 
@@ -102,9 +97,8 @@ export function AuthConfirmPage() {
         {state.kind === 'resent' && (
           <Card className="p-5 space-y-2">
             <div role="status" className="space-y-2">
-            <p className="text-sm text-fg">A new link is on its way to <strong>{state.email}</strong>.</p>
-            <p className="text-xs text-fg-muted">It can take a minute. Check spam if it does not arrive.</p>
-            <Link to={loginTo} className="text-xs underline underline-offset-2">Back to sign in</Link>
+            <MailOnItsWay email={state.email} link="a new link" />
+            <Link to={loginTo} className="text-xs underline underline-offset-2">Already confirmed? Sign in</Link>
             </div>
           </Card>
         )}

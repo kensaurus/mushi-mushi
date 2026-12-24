@@ -17,7 +17,7 @@ import {
   classifyAuthError as classifyAuthErrorText,
   emailFormatProblem,
   loginActionFor,
-  NO_ACCOUNT_FOR_EMAIL_LINK,
+  mailRequestError,
   type LoginFormMode,
   type LoginTrack,
 } from '../lib/loginSubmit'
@@ -39,6 +39,7 @@ import {
   type SignupSource,
 } from '../lib/signupAttribution'
 import { Mascot } from '../components/mascot/Mascot'
+import { MailOnItsWay } from '../components/MailOnItsWay'
 import { TermsNotice } from '../components/TermsNotice'
 import { HelpNote } from '../components/ui/HelpNote'
 import { loginGuide } from '../lib/fieldGuide'
@@ -201,8 +202,9 @@ export function LoginPage() {
       const action = loginActionFor(mode, track)
       if (action === 'reset') {
         const result = await resetPassword(email)
-        if (result.error) {
-          setError(classifyAuthError(result.error))
+        const failed = mailRequestError(result.error)
+        if (failed) {
+          setError(failed)
         } else {
           persistEmailChoice()
           setSuccess('reset-sent')
@@ -214,8 +216,10 @@ export function LoginPage() {
           action === 'tester-email-link'
             ? await signInAsTester(email, { next: nextPath })
             : await signInWithMagicLink(email, { next: nextPath })
-        if (result.error) {
-          setError(classifyAuthError(result.error))
+        // The tester link goes to every address; the console link only to an account's.
+        const failed = action === 'email-link' ? mailRequestError(result.error) : result.error && classifyAuthError(result.error)
+        if (failed) {
+          setError(failed)
         } else {
           persistEmailChoice()
           setSuccess('magic-sent')
@@ -367,11 +371,10 @@ export function LoginPage() {
                 </svg>
               </span>
             </div>
-            <h2 className="text-sm font-semibold text-center">Reset link sent</h2>
-            <p className="text-xs text-fg-muted text-center">
-              If an account exists for <strong className="text-fg">{email}</strong>,
-              you'll receive a password reset link shortly.
-            </p>
+            <h2 className="text-sm font-semibold text-center">Check your inbox</h2>
+            <div className="space-y-2 text-center">
+              <MailOnItsWay email={email} link="a reset link" />
+            </div>
             <div className="pt-1">
               <Btn kind="open"
                 type="button"
@@ -394,10 +397,14 @@ export function LoginPage() {
             </div>
             <div className="space-y-1 text-center">
               <h2 className="text-sm font-semibold">Check your inbox</h2>
-              <HelpNote>
-                We sent a sign-in link to <strong className="text-fg">{email}</strong>. Open the link in
-                it: you are signed in then, on the page you came for.
-              </HelpNote>
+              {track === 'tester' ? (
+                <HelpNote>
+                  We sent a sign-in link to <strong className="text-fg">{email}</strong>. Open the link in
+                  it: you are signed in then, on the page you came for.
+                </HelpNote>
+              ) : (
+                <MailOnItsWay email={email} link="a sign-in link" hint="No mail after a minute? Check the address, or create an account." />
+              )}
             </div>
             <div className="rounded-sm border border-edge-subtle bg-surface-raised/50 px-3 py-2">
               <HelpNote>
@@ -405,7 +412,7 @@ export function LoginPage() {
                 active.
               </HelpNote>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Btn kind="open"
                 type="button"
                 variant="ghost"
@@ -417,6 +424,11 @@ export function LoginPage() {
               >
                 Send again
               </Btn>
+              {track !== 'tester' && (
+                <Btn kind="open" type="button" variant="ghost" onClick={() => switchMode('signup')} className="flex-1 justify-center">
+                  Create an account
+                </Btn>
+              )}
               <Btn kind="open" type="button" onClick={() => switchMode('login')} className="flex-1 justify-center">
                 Use password
               </Btn>
@@ -670,17 +682,6 @@ export function LoginPage() {
             {error && (
               <div className="rounded-sm border border-danger/30 bg-danger-muted/10 px-3 py-2">
                 <p className="text-xs text-danger">{error}</p>
-                {error === NO_ACCOUNT_FOR_EMAIL_LINK && (
-                  <Btn kind="open"
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => switchMode('signup')}
-                    className="mt-2"
-                  >
-                    Create an account
-                  </Btn>
-                )}
               </div>
             )}
 

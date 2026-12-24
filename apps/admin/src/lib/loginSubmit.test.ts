@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { CONFIRMATION_EMAIL_FAILED, NO_ACCOUNT_FOR_EMAIL_LINK, classifyAuthError, emailFormatProblem, loginActionFor } from './loginSubmit'
+import { CONFIRMATION_EMAIL_FAILED, classifyAuthError, emailFormatProblem, loginActionFor, mailRequestError } from './loginSubmit'
 
 describe('emailFormatProblem', () => {
   it('accepts a full address', () => {
@@ -67,13 +67,21 @@ describe('loginActionFor', () => {
 })
 
 describe('classifyAuthError', () => {
-  it('explains the email-link refusal for an unknown email, with the fix', () => {
-    // LoginPage shows a "Create an account" button beside this exact text.
-    expect(classifyAuthError('Signups not allowed for otp', { cloud: true })).toBe(NO_ACCOUNT_FOR_EMAIL_LINK)
-  })
-
   it('keeps the existing mappings', () => {
     expect(classifyAuthError('Invalid login credentials', { cloud: true })).toMatch(/Invalid email or password/)
     expect(classifyAuthError('User already registered', { cloud: true })).toMatch(/already exists/)
   })
+})
+
+describe('mailRequestError', () => {
+  it('names a missing connection and too many requests', () => {
+    expect(mailRequestError('Failed to fetch')).toContain('Cannot reach the server')
+    expect(mailRequestError('Load failed')).toContain('Cannot reach the server')
+    expect(mailRequestError('Request rate limit reached')).toContain('Too many attempts')
+  })
+
+  it.each([undefined, '', '{}', 'Signups not allowed for otp', 'email rate limit exceeded', 'For security purposes, you can only request this after 51 seconds.', 'Error sending recovery email'])(
+    'has nothing to say about %s',
+    (raw) => expect(mailRequestError(raw)).toBeNull(),
+  )
 })

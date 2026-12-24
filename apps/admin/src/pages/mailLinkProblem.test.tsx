@@ -21,6 +21,7 @@ let host: HTMLDivElement
 let root: Root
 let recover: () => Response | Promise<Response>
 let recovered: string[]
+let verify: () => Response
 
 const text = () => host.textContent ?? ''
 const path = () => window.location.pathname
@@ -54,12 +55,14 @@ beforeEach(() => {
   localStorage.clear()
   recovered = []
   recover = () => json(200, {})
+  verify = () => json(200, {})
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input)
-    if (url.includes('/auth/v1/recover')) {
+    if (/\/auth\/v1\/(recover|resend|otp)\b/.test(url)) {
       recovered.push(String(init?.body))
       return recover()
     }
+    if (url.includes('/auth/v1/verify')) return verify()
     return json(200, {})
   })
   host = document.body.appendChild(document.createElement('div'))
@@ -100,7 +103,7 @@ describe('a password reset link that no longer works', () => {
     await fill('reset-email', 'me@example.com')
     await act(async () => button('Send a new link').click())
     await settle(() => text().includes('If an account uses'))
-    expect(text()).toContain('If an account uses me@example.com, look in its inbox for a new reset link.')
+    expect(text()).toContain('If an account uses me@example.com, a new reset link is on its way.')
     expect(recovered).toHaveLength(1)
     expect(JSON.parse(recovered[0]!)).toMatchObject({ email: 'me@example.com' })
     expect(button('Send a new link')).toBeUndefined()
@@ -114,6 +117,48 @@ describe('a password reset link that no longer works', () => {
     await settle(() => text().includes('Cannot reach the server'))
     expect(text()).not.toContain('If an account uses')
     expect(button('Send a new link').disabled).toBe(false)
+  })
+})
+
+/** Everything the server answers with that can depend on the account. */
+const ANSWERS: [string, () => Response][] = [
+  ['sent', () => json(200, {})],
+  ['wait 51 seconds', () => json(429, { code: 429, error_code: 'over_email_send_rate_limit', msg: 'For security purposes, you can only request this after 51 seconds.' })],
+  ['too many mails', () => json(429, { code: 429, error_code: 'over_email_send_rate_limit', msg: 'email rate limit exceeded' })],
+  ['unknown address', () => json(422, { code: 422, error_code: 'otp_disabled', msg: 'Signups not allowed for otp' })],
+  ['the mail could not be sent', () => json(500, { code: 500, error_code: 'unexpected_failure', msg: 'Error sending recovery email' })],
+]
+const refusedLink = () => json(403, { code: 403, error_code: 'otp_expired', msg: 'Token has expired or is invalid' })
+
+describe('asking for a link by mail always answers the same way', () => {
+  it.each([
+    { place: 'Forgot your password?', address: '/login', first: 'Forgot your password?', id: 'email', send: 'Send reset link', says: 'a reset link is on its way' },
+    { place: 'Email link', address: '/login', first: 'Email link', id: 'email', send: 'Send sign-in link', says: 'a sign-in link is on its way' },
+    { place: 'the confirm page', address: '/auth/confirm?token_hash=t&type=signup', first: null, id: 'resend-email', send: 'Send a new link', says: 'a new link is on its way' },
+    { place: 'the reset page', address: `/reset-password#${EXPIRED}`, first: null, id: 'reset-email', send: 'Send a new link', says: 'a new reset link is on its way' },
+  ])('$place', async ({ address, first, id, send, says }) => {
+    verify = refusedLink
+    const ask = async (answer: typeof recover, until: string) => {
+      recover = answer
+      recovered = []
+      await act(async () => root.unmount())
+      root = createRoot(host)
+      await open(address)
+      if (first) await act(async () => button(first).click())
+      await fill(id, 'me@example.com')
+      await act(async () => button(send).click())
+      await settle(() => text().includes(until))
+      expect(recovered).toHaveLength(1)
+      return host.innerHTML
+    }
+    const screens: string[] = []
+    for (const [, answer] of ANSWERS) screens.push(await ask(answer, `If an account uses me@example.com, ${says}.`))
+    expect(new Set(screens).size).toBe(1)
+
+    const offline = await ask(() => Promise.reject(new TypeError('Failed to fetch')), 'Cannot reach the server')
+    expect(offline).not.toContain('If an account uses')
+    const limited = await ask(() => json(429, { code: 429, error_code: 'over_request_rate_limit', msg: 'Request rate limit reached' }), 'Too many attempts')
+    expect(limited).not.toContain('If an account uses')
   })
 })
 
