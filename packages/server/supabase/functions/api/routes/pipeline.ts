@@ -229,9 +229,9 @@ const DEPLOYS_PER_APP = 200;
  * Each app's newest deploys, of any age. One read per app: a single unordered read for every app
  * stopped at 500 rows (the nine apps recorded 676 in 14 days on 2026-12-24), so which rows were
  * missing was chance, and an app could read "no deploy seen" an hour after one. An app whose own
- * read failed has no rows, as before.
+ * read failed is named, so it never reads "records no deploys".
  */
-async function readNewestDeploys(db: Db, projectIds: string[]): Promise<DeployRow[]> {
+async function readNewestDeploys(db: Db, projectIds: string[]): Promise<{ deploys: DeployRow[]; deploysUnread: Set<string> }> {
   const perApp = await Promise.all(
     projectIds.map((id) =>
       db
@@ -242,7 +242,21 @@ async function readNewestDeploys(db: Db, projectIds: string[]): Promise<DeployRo
         .limit(DEPLOYS_PER_APP),
     ),
   );
-  return perApp.flatMap((r) => (r.error ? [] : ((r.data ?? []) as DeployRow[])));
+  return {
+    deploys: perApp.flatMap((r) => (r.error ? [] : ((r.data ?? []) as DeployRow[]))),
+    deploysUnread: new Set(projectIds.filter((_, i) => perApp[i]!.error)),
+  };
+}
+
+/** Apps marked "No live site" (J7). Its own read: the page still answers where the column is missing (code before migration 20261207200000). */
+async function readNoLiveSite(db: Db, projectIds: string[]): Promise<Set<string>> {
+  try {
+    const { data, error } = await db.from('projects').select('id, no_live_site').in('id', projectIds);
+    if (error) return new Set();
+    return new Set(((data ?? []) as Array<{ id: string; no_live_site?: boolean | null }>).filter((p) => p.no_live_site === true).map((p) => p.id));
+  } catch {
+    return new Set();
+  }
 }
 
 export async function readPipeline(db: Db, projectIds: string[], now: Date) {
@@ -260,7 +274,7 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
   const dispatchersP = started(projectsQ.then((r) => readDispatchers(db, projectIds, (r.data ?? []) as DispatcherProject[], now)));
   const intakeP = started(readIntake(db, projectIds, now));
   const localInfraP = started(readLocalInfra(db, projectIds, now));
-  const [projectsRes, reportsRes, attemptsRes, failedRes, queueRes, trainsRes, deploys, verdictsRes] = await Promise.all([
+  const [projectsRes, reportsRes, attemptsRes, failedRes, queueRes, trainsRes, { deploys, deploysUnread }, verdictsRes, noLiveSite] = await Promise.all([
     projectsQ,
     db
       .from('reports')
@@ -314,6 +328,7 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
       .lt('created_at', since7)
       .gte('created_at', since60)
       .limit(500),
+    readNoLiveSite(db, projectIds),
   ]);
   for (const r of [projectsRes, reportsRes, attemptsRes, failedRes, queueRes, trainsRes]) if (r.error) throw new Error(r.error.message);
   // Optional: a failed read only drops the older verdicts, never the page.
@@ -410,6 +425,8 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
     followups: followups.filter((f) => ACTIVE_FOLLOWUP_STATUSES.has(f.status)),
     ciJobs,
     deploys,
+    deploysUnread,
+    noLiveSite,
     events,
     followupsOn,
     ciReadable,
@@ -441,6 +458,8 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
     // null: nothing counted yet (or the table is not there): "not recorded yet", never 0.
     intake,
     ciReadable,
+    // Every app asked for says "no live site": the release stations then end at the merge.
+    noLiveSite: projectIds.length > 0 && projectIds.every((id) => noLiveSite.has(id)),
   };
 }
 
@@ -972,18 +991,9 @@ export function registerPipelineRoutes(app: Hono<{ Variables: Variables }>, deps
     if (scope.ids.length === 0) return c.json({ ok: true, data: { generatedAt: deps.now().toISOString(), projects: [], stages: [], dispatchers: [], trains: [], intake: null, ciReadable: true } });
     try {
       // F4: the release stations come from Home's rule (buildStations), so Fixes and Home agree: an
-      // app with no live site (projects.no_live_site, J7) never waits for a deploy. All apps count as
-      // "no live site" only when every app in scope says so. Its own read, so the route still answers
-      // while the column is not there yet (code before migration 20261207200000).
-      const noLiveSiteP = Promise.resolve(db.from('projects').select('id, no_live_site').in('id', scope.ids)).then(
-        (r) => {
-          const rows = (r.data ?? []) as Array<{ no_live_site?: boolean | null }>;
-          return !r.error && rows.length === scope.ids.length && rows.every((p) => p.no_live_site === true);
-        },
-        () => false,
-      );
-      const [data, noLiveSite] = await Promise.all([readPipeline(db, scope.ids, deps.now()), noLiveSiteP]);
-      return c.json({ ok: true, data: { ...data, noLiveSite, stations: buildStations(data.stages, { noLiveSite }) } });
+      // app with no live site (projects.no_live_site, J7) never waits for a deploy.
+      const data = await readPipeline(db, scope.ids, deps.now());
+      return c.json({ ok: true, data: { ...data, stations: buildStations(data.stages, { noLiveSite: data.noLiveSite }) } });
     } catch (err) {
       return dbError(c, { message: err instanceof Error ? err.message : String(err) });
     }

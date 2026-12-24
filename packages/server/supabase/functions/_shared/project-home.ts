@@ -548,6 +548,7 @@ const GROUP_IMPACT: Record<string, { impact: number; action: string }> = {
   after_red_train: { impact: 56, action: 'Review' },
   not_queued: { impact: 55, action: 'Queue to merge' },
   not_deployed: { impact: 50, action: 'Check deploys' },
+  not_confirmed_live: { impact: 50, action: 'Check deploys' },
 }
 const DEFAULT_GROUP = { impact: 40, action: 'Open' }
 
@@ -616,7 +617,7 @@ export function lessonsWaitingSentence(n: number): string {
  * With the Fixes queue's count they still show on Home: the queue counts
  * bugs, and these block every bug at once.
  */
-const SYSTEM_GROUPS: ReadonlySet<string> = new Set(['review_no_key', 'autofix_no_agent', 'intake_rejected', 'local_infra', 'base_red', 'not_deployed'])
+const SYSTEM_GROUPS: ReadonlySet<string> = new Set(['review_no_key', 'autofix_no_agent', 'intake_rejected', 'local_infra', 'base_red', 'not_deployed', 'not_confirmed_live'])
 
 /**
  * Worker problems take one Needs you row, the worst, and it counts the rest: two rows of one
@@ -690,7 +691,7 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
     for (const g of stage.groups) {
       // A failed fix run needs a person too (J8b: its own tone, not stuck work).
       if ((g.tone !== 'stuck' && g.tone !== 'failed') || g.count === 0) continue
-      if (g.id === 'not_deployed' && input.noLiveSite) continue
+      if ((g.id === 'not_deployed' || g.id === 'not_confirmed_live') && input.noLiveSite) continue
       if (input.fixQueue && !SYSTEM_GROUPS.has(g.id)) continue
       const meta = GROUP_IMPACT[g.id] ?? DEFAULT_GROUP
       // A live outage names each key and its repair. The pipeline group link

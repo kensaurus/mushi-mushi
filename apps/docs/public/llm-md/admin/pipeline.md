@@ -23,8 +23,8 @@ In Mushi Mushi, every bug moves from a report to a fix PR, an Opus review, CI, a
 | **In review** | PRs waiting for the Opus review, and PRs Opus held or sent back ("fix first"). |
 | **Tests** | PRs whose own CI is red, never ran, is still running, or stopped on the test machine. |
 | **Waiting to merge** | Approved, green PRs in the merge queue, merging in a batch, held, or waiting on a conflict agent. |
-| **Merged** | Fixes merged in the last 7 days. |
-| **Deployed** | Merged fixes that a deploy recorded after the merge. |
+| **Merged** | Fixes merged in the last 7 days and not seen live yet. Stuck after a day: the group says whether no deploy ran since the merge, or one ran but none is confirmed to contain the fix, and links to the next step. |
+| **Deployed** | Merged fixes that a production deploy contains. When an app's deploys never name their commit, the first deploy after the merge counts. |
 
 Each stage shows its count, how many are stuck, and how long the oldest item has been in it. The time is counted from when the item entered the stage, not from the last time a worker touched it. Click a stage to see only its groups.
 

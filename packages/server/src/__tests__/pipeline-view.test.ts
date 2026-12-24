@@ -310,7 +310,7 @@ describe('buildPipeline', () => {
   it('merged fixes count as deployed only when a deploy was seen after the merge', () => {
     const merged = attempt({ pr_state: 'merged', merged_at: '2026-10-25T00:00:00Z' })
     const none = run({ attempts: [merged] })
-    expect(group(none, 'merged')?.group.label).toBe('1 fix: merged (this app records no deploys)')
+    expect(group(none, 'merged_no_deploys')?.group.label).toBe('1 fix: merged, live or not unknown: this app records no deploys')
     const seen = run({ attempts: [merged], deploys: [{ project_id: P, observed_version: '1.2.0', ok: true, observed_at: '2026-10-25T02:00:00Z' }] })
     expect(group(seen, 'deployed')?.stage.id).toBe('deployed')
     const before = run({ attempts: [merged], deploys: [{ project_id: P, observed_version: '1.1.0', ok: true, observed_at: '2026-10-20T00:00:00Z' }] })
@@ -318,6 +318,59 @@ describe('buildPipeline', () => {
     // Proven live (fix-live.ts: a deploy containing the merge commit) is Deployed with no deploy row read.
     const proven = run({ attempts: [{ ...merged, live_at: '2026-10-25T00:02:00Z' }] })
     expect(group(proven, 'deployed')?.stage.id).toBe('deployed')
+  })
+
+  describe('a merged fix not seen live says why, and where to go next (9f64a77b)', () => {
+    const P2 = 'p-other'
+    const old = '2026-10-24T00:00:00Z'
+    const merged = (over: Partial<ReturnType<typeof attempt>> = {}) => attempt({ pr_state: 'merged', merged_at: old, ...over })
+    const deploy = (observed_at: string, over: Record<string, unknown> = {}) => ({ project_id: P, observed_version: null, observed_commit: 'abcdef1234567', source: 'workflow_run', environment: 'production', ok: true, observed_at, ...over })
+    const ids = (stages: ReturnType<typeof run>) => stages.flatMap((s) => s.groups.map((g) => g.id))
+
+    it('no deploy recorded: a done group with the setup link, and no "stuck"', () => {
+      const g = group(run({ attempts: [merged()] }), 'merged_no_deploys')!
+      expect(g.stage.id).toBe('merged')
+      expect(g.group.tone).toBe('done')
+      expect(g.group.settings).toMatchObject({ label: 'Set up deploys in App blueprint', to: `/recipe?project=${P}` })
+      expect(g.group.settings?.hint).toContain('"deploy" in its name')
+    })
+
+    it('no deploy since the merge: says when the last one ran', () => {
+      const g = group(run({ attempts: [merged()], deploys: [deploy('2026-10-20T00:00:00Z')] }), 'not_deployed')!.group
+      expect(g.label).toBe('1 fix: merged over a day ago, no deploy seen since')
+      expect(g.items[0].queueDetail).toBe('Last deploy seen: 20 Oct (abcdef1). Merged: 24 Oct.')
+      expect(g.settings?.to).toBe(`/recipe?project=${P}`)
+    })
+
+    it('a later deploy that names its commit is no proof: it is not Deployed, and the link opens the fix', () => {
+      const stages = run({ attempts: [merged({ report_id: 'r9' })], deploys: [deploy('2026-10-24T05:00:00Z')] })
+      expect(ids(stages)).not.toContain('deployed')
+      const g = group(stages, 'not_confirmed_live')!
+      expect(g.stage.id).toBe('merged')
+      expect(g.group.tone).toBe('stuck')
+      expect(g.group.label).toBe('1 fix: merged over a day ago, deployed since, but not confirmed in any deploy')
+      expect(g.group.settings).toEqual({ label: 'Open the fix', to: `/reports/r9?project=${P}` })
+      const two = run({ attempts: [merged({ report_id: 'r9' }), merged({ id: 'a2', report_id: 'r8', project_id: P2, pr_url: 'https://github.com/kensaurus/yen-yen/pull/9' })], deploys: [deploy('2026-10-24T05:00:00Z'), deploy('2026-10-24T05:00:00Z', { project_id: P2 })] })
+      expect(group(two, 'not_confirmed_live')?.group.settings).toEqual({ label: 'Open Releases', to: '/releases' })
+    })
+
+    it('a preview or a failed deploy is no deploy', () => {
+      const stages = run({ attempts: [merged()], deploys: [deploy('2026-10-24T05:00:00Z', { environment: 'preview', observed_commit: null }), deploy('2026-10-24T06:00:00Z', { ok: false, observed_commit: null })] })
+      expect(ids(stages)).toEqual(['merged_no_deploys'])
+    })
+
+    it('each app gets its own reason, never the first one read', () => {
+      const stages = run({ attempts: [merged(), merged({ id: 'a2', project_id: P2, pr_url: 'https://github.com/kensaurus/yen-yen/pull/9' })], deploys: [deploy('2026-10-20T00:00:00Z')] })
+      expect(group(stages, 'not_deployed')?.group.items.map((i) => i.projectId)).toEqual([P])
+      expect(group(stages, 'merged_no_deploys')?.group.items.map((i) => i.projectId)).toEqual([P2])
+    })
+
+    it('in the first day it only waits; an app with no live site is done; an unread app claims nothing', () => {
+      const today = merged({ merged_at: new Date(NOW.getTime() - 3_600_000).toISOString() })
+      expect(group(run({ attempts: [today], deploys: [deploy('2026-10-20T00:00:00Z')] }), 'merged')?.group).toMatchObject({ tone: 'done', label: '1 fix: merged, not seen live yet', settings: null })
+      expect(group(run({ attempts: [merged()], noLiveSite: new Set([P]) }), 'merged_no_site')?.group).toMatchObject({ tone: 'done', settings: null })
+      expect(ids(run({ attempts: [merged()], deploysUnread: new Set([P]) }))).toEqual(['merged'])
+    })
   })
 
   // Report f5575c9e: "43 agent failed" counted attempts, and dismissed and
