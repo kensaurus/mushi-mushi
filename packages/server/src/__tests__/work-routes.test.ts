@@ -1513,6 +1513,14 @@ describe('a combined fix on a local worker', () => {
     expectNoPerson(claim.report.stage2_analysis.rootCause, 'The click is lost.')
   })
 
+  it('carries no contact details from any console line, read for a known native error or not', async () => {
+    const line = (i: number) => ({ level: 'error', message: withPerson(i % 2 ? `Line ${i}.` : 'google-services.json is missing.'), stack: withPerson('at a.js:1.'), timestamp: 1 })
+    const s = await withTakes([], { reports: [report(1, { console_logs: Array.from({ length: 60 }, (_, i) => line(i)) })] })
+    const { data } = (await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })).body
+    expect(data.claim.report.fix_packet).toContain('google-services.json is missing')
+    expectNoPerson(JSON.stringify(data))
+  })
+
   it('quotes a known native error without the contact details beside it', async () => {
     const s = await withTakes([], { reports: [report(1, { description: 'Build stopped: google-services.json of jo@shop.example, +1 415-555-0134 is missing' })] })
     const claim = (await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })).body.data.claim
