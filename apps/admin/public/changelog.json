@@ -10,7 +10,7 @@
       "id": "2026-12-24-worker-key-end-date",
       "date": "2026-12-24",
       "title": "A local worker says when its key ends",
-      "summary": "A worker key can have an end date. The machine only looked offline after it. Now its row on the Workers tab shows the date. From 7 days before, the tab and Needs you on Home say so, with the steps for a new key, and Ops alerts posts one message for the key. After the date the row says that the access ended. No key is renewed by itself. A machine that comes back with a new key you made keeps its lanes, limits and models."
+      "summary": "A worker key can have an end date. The machine only looked offline after it. Now its row on the Workers tab shows the date. From 7 days before, the tab and Needs you on Home say so, with the steps for a new key. After the date the row says that the access ended. No key is renewed by itself. A machine that comes back with a new key you made keeps its lanes, limits and models."
     },
     {
       "id": "2026-12-24-editor-connection-renews-or-ended",
