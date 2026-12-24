@@ -100,10 +100,14 @@ async function loadProjectRules(
   const cached = ruleCache.get(projectId)
   if (cached && cached.expiresAt > now) return cached.rules
 
-  const { organizationId, error: teamError } = await readProjectOrganizationId(db, projectId)
-  const { data, error } = organizationId
-    ? await readRewardRules<RuleRow & { action: string }>(db, organizationId, projectId, 'id, action, enabled, base_points, max_per_day, max_per_user_lifetime, multiplier_eligible, requires_jwt_verification')
-    : { data: [], error: teamError ?? { message: 'the project has no team' } }
+  const read = async () => {
+    const { organizationId, error } = await readProjectOrganizationId(db, projectId)
+    return organizationId
+      ? await readRewardRules<RuleRow & { action: string }>(db, organizationId, projectId, 'id, action, enabled, base_points, max_per_day, max_per_user_lifetime, multiplier_eligible, requires_jwt_verification')
+      : { data: [], error: error ?? { message: 'the project has no team' } }
+  }
+  let { data, error } = await read()
+  if (error) ({ data, error } = await read())
 
   if (error) {
     rlog.warn('load_rules_failed', { projectId, error: error.message })

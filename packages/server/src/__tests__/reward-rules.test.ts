@@ -74,6 +74,21 @@ describe('which rule counts', () => {
     expect(await points('report.triaged')).toBe(50)
   })
 
+  it.each(['projects', 'reward_rules'])('is read once more when reading %s fails', async (table) => {
+    withRules(row('comment_posted', 3))
+    let failures = 1
+    db.options.failRead = (t: string) => (t === table && failures-- > 0 ? 'connection reset' : null)
+    expect(await points('comment_posted')).toBe(3)
+  })
+
+  it('is not remembered when the second try fails too', async () => {
+    withRules(row('comment_posted', 3))
+    db.options.failRead = () => 'connection reset'
+    expect(await points('comment_posted')).toBe(8)
+    db.options.failRead = undefined
+    expect(await points('comment_posted')).toBe(3)
+  })
+
   it('a saved team-wide rule counts at once, not a minute later', async () => {
     expect(await points('comment_posted')).toBe(8)
     expect((await send('PUT', '/v1/admin/rewards/rules', [{ action: 'comment_posted', base_points: 5, project_id: null }])).status).toBe(200)
