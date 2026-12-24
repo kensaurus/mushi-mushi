@@ -115,6 +115,12 @@ export function triggerFromGithubRelease(payload: {
 const VERSION_REF_RE = /^v?\d+(\.\d+){1,3}([-+][0-9A-Za-z.-]+)?$/
 
 /**
+ * The names that mean production without GitHub's flag. Vercel calls it "Production – <project>" in a
+ * repo with several projects, and leaves the flag false.
+ */
+const PRODUCTION_NAME_RE = /^(?:prod(?:uction)?|production [\u2013-] \S.*)$/i
+
+/**
  * `deployment_status` webhook → trigger, for a `success` in a production
  * environment only (preview and staging deploys are not a release). The
  * version is the deployed ref when it is a version tag, else the short sha.
@@ -127,7 +133,7 @@ export function triggerFromGithubDeploymentStatus(payload: {
   const dep = payload.deployment
   if (!dep) return null
   const environment = (payload.deployment_status?.environment ?? dep.environment ?? '').trim()
-  const production = dep.production_environment === true || /^prod(uction)?$/i.test(environment)
+  const production = dep.production_environment === true || PRODUCTION_NAME_RE.test(environment)
   if (!production) return null
   const sha = (dep.sha ?? '').trim()
   const ref = (dep.ref ?? '').trim()
@@ -434,12 +440,14 @@ export async function routeGithubShipEvent(
     // auto-release: record it, so merged fixes reach Deployed and the
     // report's deploy_live can place the commit (BL-179). Before scheduling,
     // so a failed write is redelivered without a second release.
-    const environment = (payload.deployment_status?.environment ?? payload.deployment?.environment ?? '').trim()
+    // Only a production deploy gets here, so it is stored as one: the pages know it by that word. Its
+    // own name ("web", "prod-eu") stays as the target.
+    const name = (payload.deployment_status?.environment ?? payload.deployment?.environment ?? '').trim()
     const targets = await soleProductionTargets(db, projectIds)
     const { error: obsErr } = await db.from('deploy_observations').insert(projectIds.map((pid) => ({
       project_id: pid,
-      target_id: (targets.get(pid) ?? (environment || 'production')).slice(0, 80),
-      environment: environment ? environment.slice(0, 60) : null,
+      target_id: (targets.get(pid) ?? (name || 'production')).slice(0, 80),
+      environment: 'production',
       observed_version: trigger.version,
       observed_commit: trigger.commit ?? null,
       source: 'github_deployment',

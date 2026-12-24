@@ -30,6 +30,7 @@ import {
   triggerFromGithubRelease,
   type AutoReleaseDeps,
 } from '../../supabase/functions/_shared/auto-release.ts'
+import { isLiveObservation } from '../../supabase/functions/_shared/live-observation.ts'
 
 const FUNCTIONS = resolve(__dirname, '../../supabase/functions')
 const P = 'p1'
@@ -97,6 +98,23 @@ describe('trigger parsing', () => {
     expect(
       triggerFromGithubDeploymentStatus({ deployment_status: { state: 'failure', environment: 'production' }, deployment: { sha } }),
     ).toBeNull()
+  })
+
+  it.each([
+    ['web', true, true],
+    ['prod-eu', true, true],
+    ['prod-eu', false, false],
+    // Vercel's name in a repo with several projects; its flag is false.
+    ['Production \u2013 web', false, true],
+    ['Production - web', false, true],
+    ['Preview \u2013 web', false, false],
+    ['production-preview', false, false],
+    ['Production-web', false, false],
+    ['Production \u2013 ', false, false],
+    ['Not Production \u2013 web', false, false],
+  ])('environment "%s" with production_environment %s: a production deploy is %s', (environment, production_environment, ship) => {
+    const out = triggerFromGithubDeploymentStatus({ deployment_status: { state: 'success', environment }, deployment: { sha: 'a1b2c3d4e5f6a7b8', production_environment } })
+    expect(out !== null).toBe(ship)
   })
 })
 
@@ -372,6 +390,29 @@ describe('routeGithubShipEvent (GitHub App release / deployment_status)', () => 
       'p-two': ['production', 'production'],
       'p-none': ['production', 'production'],
     })
+  })
+
+  it.each([
+    ['web', true],
+    ['prod-eu', true],
+    ['Production \u2013 web', false],
+    ['Production \u2013 api', false],
+  ])('a production deploy named "%s" is stored as production, so the pages see it', async (environment, production_environment) => {
+    const repo = (project_id: string) => ({ project_id, repo_url: 'https://github.com/acme/web', github_app_installation_id: 42 })
+    const db = makeFakeDb({
+      project_repos: [repo('p-none'), repo('p-one')],
+      app_recipe_snapshots: [{ project_id: 'p-one', is_current: true, manifest: { deploy: { targets: [{ id: 'site', environment: 'production' }] } } }],
+      deploy_observations: [],
+    })
+    await routeGithubShipEvent(
+      db as never,
+      'deployment_status',
+      { deployment_status: { state: 'success', environment }, deployment: { sha: 'a1b2c3d4e5f6a7b8', production_environment }, repository: { full_name: 'acme/web' }, installation: { id: 42 } },
+      vi.fn(),
+    )
+    const rows = db.table('deploy_observations') as Array<Parameters<typeof isLiveObservation>[0] & { target_id: string }>
+    // The name stays as the target, unless the app declares its one production target.
+    expect(rows.map((r) => [r.target_id, r.environment, isLiveObservation(r)])).toEqual([[environment, 'production', true], ['site', 'production', true]])
   })
 
   it('a release event records no deploy observation', async () => {
