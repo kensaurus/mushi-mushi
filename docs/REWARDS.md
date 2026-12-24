@@ -808,7 +808,7 @@ POST /v1/admin/rewards/quests
   "repeatable": false,
   "steps": [
     { "action": "screen_view_unique_per_day", "label": "Visit the dashboard" },
-    { "action": "report_submit",              "label": "Submit your first report" },
+    { "action": "session_minute",             "label": "Use the app for a minute" },
     { "action": "comment_posted",             "label": "Leave a comment on a report" }
   ]
 }
