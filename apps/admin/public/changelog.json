@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-24-a-mail-link-says-when-it-expired",
+      "date": "2026-12-24",
+      "title": "A link from a mail says when it no longer works",
+      "summary": "A password reset or sign-in link that has expired or was already used now says so and offers a new one, instead of showing the plain sign-in page. An invitation that could not be checked is no longer called \"not found\": the page says it had no answer and lets you try again."
+    },
+    {
       "id": "2026-12-24-sign-out-on-this-device",
       "date": "2026-12-24",
       "title": "Sign out always ends the session on this device",

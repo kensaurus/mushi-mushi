@@ -10,7 +10,7 @@ import { useAuth } from '../lib/auth'
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Input, SelectField, Btn, Tooltip, HelpBanner } from '../components/ui'
 import { isCloudMode, RESOLVED_SUPABASE_URL } from '../lib/env'
-import { nextPathFromLoginState } from '../lib/authRedirect'
+import { nextPathFromLoginState, type LinkProblem } from '../lib/authRedirect'
 import { signupLandingPath } from '../lib/firstRun'
 import { adoptLinkedAppScope } from '../lib/projectScope'
 import {
@@ -49,6 +49,12 @@ type SuccessState = null | 'signup-confirm' | 'reset-sent' | 'magic-sent'
 
 const cloud = isCloudMode()
 
+/** A link from a mail, or a provider's page, brought the person here without signing them in. */
+const LINK_PROBLEM_TEXT: Record<LinkProblem, string> = {
+  expired: 'The link in that mail has expired or was already used. Sign in here, or send yourself a new link.',
+  failed: 'That sign-in did not go through. Try again, or sign in another way.',
+}
+
 function getSupabaseHost(): string {
   const url = import.meta.env.VITE_SUPABASE_URL ?? ''
   try { return new URL(url).host } catch { return url || 'not configured' }
@@ -70,7 +76,7 @@ const startsWithFocus = (): boolean => typeof window !== 'undefined' && window.m
 
 export function LoginPage() {
   const [focusFirstField] = useState(startsWithFocus)
-  const { session, signIn, signInWithMagicLink, signInAsTester, signInWithGitHub, signInWithGoogle, signInWithPasskey, signUp, resetPassword } = useAuth()
+  const { session, linkProblem, signIn, signInWithMagicLink, signInAsTester, signInWithGitHub, signInWithGoogle, signInWithPasskey, signUp, resetPassword } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -325,7 +331,7 @@ export function LoginPage() {
             <h2 className="text-sm font-semibold text-center">Check your email</h2>
             <HelpNote>
               We sent a confirmation link to <strong className="text-fg">{email}</strong>.
-              Click the link to activate your account, then come back here to sign in.
+              Open the link in it to confirm your address. You are signed in then, and go straight on.
             </HelpNote>
             <p className="text-xs text-fg-faint text-center">
               Didn't receive it? Check your spam folder or{' '}
@@ -389,8 +395,8 @@ export function LoginPage() {
             <div className="space-y-1 text-center">
               <h2 className="text-sm font-semibold">Check your inbox</h2>
               <HelpNote>
-                We sent a sign-in link to <strong className="text-fg">{email}</strong>. Keep this tab open, then follow
-                the email link to land in your dashboard.
+                We sent a sign-in link to <strong className="text-fg">{email}</strong>. Open the link in
+                it: you are signed in then, on the page you came for.
               </HelpNote>
             </div>
             <div className="rounded-sm border border-edge-subtle bg-surface-raised/50 px-3 py-2">
@@ -415,6 +421,17 @@ export function LoginPage() {
                 Use password
               </Btn>
             </div>
+          </div>
+        )}
+
+        {!success && linkProblem && (
+          <div role="alert" className="mb-3 space-y-2 rounded-md border border-warn/30 bg-warn-muted/10 px-3 py-2">
+            <p className="text-xs text-fg">{LINK_PROBLEM_TEXT[linkProblem]}</p>
+            {linkProblem === 'expired' && mode === 'login' && (
+              <Btn kind="open" type="button" variant="ghost" size="sm" onClick={() => switchMode('magic')}>
+                Get a new link
+              </Btn>
+            )}
           </div>
         )}
 

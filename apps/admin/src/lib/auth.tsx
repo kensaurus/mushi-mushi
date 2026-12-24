@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import * as Sentry from '@sentry/react'
 import { supabase } from './supabase'
 import type { Session, User } from '@supabase/supabase-js'
-import { authRedirectUrl, detectRecoveryFromUrl } from './authRedirect'
+import { authRedirectUrl, detectRecoveryFromUrl, readLinkProblem, type LinkProblem } from './authRedirect'
 import { notifySignOut, subscribeAuthBroadcast } from './authBroadcast'
 import { signInWithPasskey as signInWithPasskeyApi } from './passkeys'
 import { getMushiSelf } from './mushi-self'
@@ -36,6 +36,8 @@ interface AuthContextValue {
   loading: boolean
   isPasswordRecovery: boolean
   clearPasswordRecovery: () => void
+  /** The link that opened this page did not work; gone once someone is signed in. */
+  linkProblem: LinkProblem | null
   signIn: (email: string, password: string) => Promise<{ error?: string }>
   /** Console email link. Never creates an account. `opts.next` is the in-app
    *  path the link returns to (default `/dashboard`). */
@@ -87,6 +89,7 @@ const AuthContext = createContext<AuthContextValue>({
   loading: true,
   isPasswordRecovery: false,
   clearPasswordRecovery: () => {},
+  linkProblem: null,
   signIn: async () => ({}),
   signInWithMagicLink: async () => ({}),
   signInWithGitHub: async () => ({}),
@@ -110,6 +113,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // window.location.hash *here* (synchronously, in the useState initializer)
   // captures the signal before either side-effect can race us.
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(detectRecoveryFromUrl)
+  const [linkProblem, setLinkProblem] = useState(readLinkProblem)
 
   useEffect(() => {
     // Subscribe BEFORE getSession() so we never miss a PASSWORD_RECOVERY event
@@ -126,6 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // token refresh only updates the stored tokens so a background account's
       // rotating refresh token never goes stale.
       if (session) {
+        setLinkProblem(null)
         if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') {
           upsertAccount(session, true)
           syncSidebarPagesFromAccount(session.user.user_metadata)
@@ -279,7 +284,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return (
     <AuthContext.Provider value={{
       session, user: session?.user ?? null, loading,
-      isPasswordRecovery, clearPasswordRecovery,
+      isPasswordRecovery, clearPasswordRecovery, linkProblem,
       signIn, signInWithMagicLink, signInWithGitHub, signInWithGoogle, signInAsTester, signInWithPasskey, signUp, signOut, resetPassword, updatePassword,
     }}>
       {children}

@@ -18,10 +18,44 @@ function normalizeRelativePath(path: string): string {
   return path
 }
 
+/** What the sign-in server puts in the address when it refuses a link. Only `error_code` is read. */
+const LINK_PROBLEM_PARAMS = ['error', 'error_code', 'error_description', 'sb']
+
+function linkProblemCode(search: string, hash: string): string | null {
+  return (
+    new URLSearchParams(hash.replace(/^#/, '')).get('error_code') ?? new URLSearchParams(search).get('error_code')
+  )
+}
+
+/** `expired`: too old or already used. `failed`: any other reason. */
+export type LinkProblem = 'expired' | 'failed'
+
+/**
+ * Why the link that opened this page did not work, or null. The words in the address are not ours
+ * and are never shown: every page has its own sentence for the two cases. Read it on the first
+ * render, as `detectRecoveryFromUrl` below: a redirect to the sign-in page drops the address.
+ */
+export function readLinkProblem(): LinkProblem | null {
+  if (typeof window === 'undefined') return null
+  const code = linkProblemCode(window.location.search, window.location.hash)
+  if (!code) return null
+  return code === 'otp_expired' ? 'expired' : 'failed'
+}
+
+/** The page the link was for, without the error: it is not part of where the person goes next. */
+function withoutLinkProblem(path: string): string {
+  if (!path.includes('error_code=')) return path
+  const url = new URL(path, 'https://console.invalid')
+  if (!linkProblemCode(url.search, url.hash)) return path
+  if (linkProblemCode('', url.hash)) url.hash = ''
+  if (linkProblemCode(url.search, '')) for (const name of LINK_PROBLEM_PARAMS) url.searchParams.delete(name)
+  return `${url.pathname}${url.search}${url.hash}`
+}
+
 /** A same-origin console path from an untrusted `next`, or the fallback. */
 export function sanitizeNextPath(next: string | null | undefined): string {
   if (!next) return FALLBACK_PATH
-  const normalized = normalizeRelativePath(next)
+  const normalized = withoutLinkProblem(normalizeRelativePath(next))
   const pathname = normalized.split(/[?#]/, 1)[0] || FALLBACK_PATH
   if (AUTH_PATHS.has(pathname)) return FALLBACK_PATH
   return normalized
