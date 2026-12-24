@@ -26,7 +26,7 @@
 // Import the single source-of-truth for the default ingest endpoint.
 // Do NOT duplicate this URL — changing the endpoint in two places is how
 // self-hoster configs silently drift apart.
-import { DEFAULT_API_ENDPOINT, scrubUrl } from '@mushi-mushi/core'
+import { DEFAULT_API_ENDPOINT, scrubUrl, sendJson } from '@mushi-mushi/core'
 const DEFAULT_ENDPOINT = DEFAULT_API_ENDPOINT
 
 export interface TraceMiddlewareOptions {
@@ -107,7 +107,7 @@ async function postSpan(
   sessionId: string | undefined,
 ): Promise<void> {
   const endpoint = (opts.apiEndpoint ?? DEFAULT_ENDPOINT).replace(/\/$/, '')
-  await fetch(`${endpoint}/v1/ingest/spans`, {
+  await sendJson(`${endpoint}/v1/ingest/spans`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

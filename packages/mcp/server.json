@@ -28,7 +28,7 @@
       "environmentVariables": [
         {
           "name": "MUSHI_API_KEY",
-          "description": "Project ingest/admin API key minted in the Mushi console (Settings → API Keys). Scope mcp:read for triage, mcp:write to dispatch fixes.",
+          "description": "Project ingest/admin API key minted in the Mushi console (Manage apps → New key). Scope mcp:read for triage, mcp:write to dispatch fixes.",
           "isRequired": true,
           "isSecret": true
         },

@@ -10,13 +10,14 @@ final class ApiClient {
     private let flushLock = NSLock()
     private var flushing = false
 
-    init(config: MushiConfig, queue: OfflineQueue) {
+    /// `session` is for tests.
+    init(config: MushiConfig, queue: OfflineQueue, session: URLSession? = nil) {
         self.config = config
         self.queue = queue
         let cfg = URLSessionConfiguration.default
         cfg.timeoutIntervalForRequest = 15
         cfg.timeoutIntervalForResource = 30
-        self.session = URLSession(configuration: cfg)
+        self.session = session ?? URLSession(configuration: cfg)
     }
 
     /// Submits the report. Scrubs PII from description, then attempts delivery
@@ -52,7 +53,7 @@ final class ApiClient {
         // Added: retry+jitter (Phase 2.4)
         Task { [weak self] in
             guard let self else { return }
-            if await self.deliver(payload) {
+            if await self.deliver(payload) == .sent {
                 completion?(.success(()))
             } else {
                 self.queue.enqueue(payload)
@@ -61,10 +62,17 @@ final class ApiClient {
         }
     }
 
-    /// Flushes the offline queue in order, one report at a time, and stops on
-    /// the first failure to avoid hammering a degraded server. Only the
-    /// delivered head of the queue is cleared, so a failed report keeps its
-    /// place and is never re-enqueued as a duplicate. Mirrors Android.
+    // Kept in a queued report that was refused, never sent.
+    static let refusedAt = "_mushiRefusedAt"
+    static let waitUntil = "_mushiWaitUntil"
+    private static let refusedWait: TimeInterval = 10 * 60
+    private static let refusedMaxAge: TimeInterval = 24 * 60 * 60
+
+    /// Flushes the offline queue in order, one report at a time. A report that
+    /// was refused itself goes to the back of the queue and the next one is
+    /// tried; it waits 10 minutes, and ends 24 hours after the first refusal.
+    /// Any other failure ends the pass, to avoid hammering a degraded server,
+    /// and that report keeps its place. Mirrors Android.
     func flushQueue(maxBatch: Int = 25, completion: ((Int) -> Void)? = nil) {
         flushLock.lock()
         if flushing {
@@ -83,11 +91,36 @@ final class ApiClient {
         }
         Task {
             var delivered = 0
-            for payload in batch {
-                guard await self.deliver(payload) else { break }
-                delivered += 1
+            var done = 0
+            var tried = false
+            var keep: [[String: Any]] = []
+            for queued in batch {
+                let now = Date().timeIntervalSince1970
+                if let until = queued[Self.waitUntil] as? Double, until > now {
+                    keep.append(queued)
+                    done += 1
+                    continue
+                }
+                var payload = queued
+                payload[Self.refusedAt] = nil
+                payload[Self.waitUntil] = nil
+                let outcome = await self.deliver(payload)
+                if outcome == .failed { break }
+                if outcome == .sent {
+                    delivered += 1
+                } else {
+                    let since = queued[Self.refusedAt] as? Double ?? now
+                    if now - since < Self.refusedMaxAge {
+                        payload[Self.refusedAt] = since
+                        payload[Self.waitUntil] = now + Self.refusedWait
+                        keep.append(payload)
+                    }
+                }
+                tried = true
+                done += 1
             }
-            self.queue.clearDelivered(count: delivered)
+            // When the whole queue only waits, there is nothing to write.
+            if tried || done == maxBatch { self.queue.clearDelivered(count: done, keep: keep) }
             self.endFlush()
             completion?(delivered)
         }
@@ -99,11 +132,14 @@ final class ApiClient {
         flushLock.unlock()
     }
 
+    /// `refused` is about this one report, `failed` about the connection, the key or the server.
+    private enum Outcome { case sent, refused, failed }
+
     /// One POST /v1/reports with retry+jitter. Never touches the queue.
-    private func deliver(_ payload: [String: Any]) async -> Bool {
+    private func deliver(_ payload: [String: Any]) async -> Outcome {
         guard let url = URL(string: "\(config.endpoint)/v1/reports"),
               let data = try? JSONSerialization.data(withJSONObject: payload) else {
-            return false
+            return .failed
         }
 
         var request = URLRequest(url: url)
@@ -114,33 +150,48 @@ final class ApiClient {
         request.setValue("@mushi-mushi/ios", forHTTPHeaderField: "X-Mushi-SDK-Package")
         request.setValue(MushiInfo.sdkVersion, forHTTPHeaderField: "X-Mushi-SDK-Version")
 
-        let success = await sendWithRetry(request: request, data: data)
-        if success {
+        let outcome = await sendWithRetry(request: request, data: data)
+        if outcome == .sent {
             NotificationCenter.default.post(
                 name: Notification.Name("dev.mushimushi.report.submitted"),
                 object: nil,
                 userInfo: payload
             )
         }
-        return success
+        return outcome
+    }
+
+    /// The same JSON as base64 in one field. The server decodes it before every check it makes (ADR 0155).
+    static func encoded(_ json: Data) -> Data {
+        Data("{\"mushiBase64\":\"\(json.base64EncodedString())\"}".utf8)
     }
 
     // Added: retry+jitter (Phase 2.4)
-    private func sendWithRetry(request: URLRequest, data: Data, attempt: Int = 0) async -> Bool {
+    private func sendWithRetry(request: URLRequest, data: Data, encoded: Bool = false, attempt: Int = 0) async -> Outcome {
         do {
             let (_, response) = try await session.upload(for: request, from: data)
             if let http = response as? HTTPURLResponse {
                 if http.statusCode == 429 || http.statusCode >= 500 {
                     let delay = min(1.0 * pow(2.0, Double(attempt)) + Double.random(in: 0...0.5), 10.0)
                     try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-                    if attempt < 3 { return await sendWithRetry(request: request, data: data, attempt: attempt + 1) }
-                    return false
+                    if attempt < 3 { return await sendWithRetry(request: request, data: data, encoded: encoded, attempt: attempt + 1) }
+                    return .failed
                 }
-                return (200...299).contains(http.statusCode)
+                if (200...299).contains(http.statusCode) { return .sent }
+                if [400, 413, 422].contains(http.statusCode) { return .refused }
+                if encoded && http.statusCode == 415 { return .refused }
+                // The API's own answers are JSON. A 403 that is not JSON says nothing about the
+                // key: the report goes out once more, encoded.
+                let type = http.value(forHTTPHeaderField: "Content-Type") ?? ""
+                guard http.statusCode == 403 && !type.lowercased().contains("json") else { return .failed }
+                if encoded { return .refused }
+                var second = request
+                second.setValue("application/json; encoded=base64", forHTTPHeaderField: "Content-Type")
+                return await sendWithRetry(request: second, data: Self.encoded(data), encoded: true)
             }
-            return false
+            return .failed
         } catch {
-            return false
+            return .failed
         }
     }
 

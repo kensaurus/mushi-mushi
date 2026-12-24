@@ -146,6 +146,55 @@ describe('hosted tools with an output schema', () => {
   })
 })
 
+describe('when the hourly limit of the similar-reports search is reached', () => {
+  let asked: string[] = []
+  const message = 'You can search for similar reports 120 times an hour. Try again next hour.'
+  const open = (path: string) => (path.endsWith('/timeline') ? ok({ report_id: REPORT, timeline: [] }) : ok({ ...ROW, inventory_action: { actionNodeId: 'node-1' } }))
+  beforeEach(() => {
+    asked = []
+    api = (path) => {
+      asked.push(path)
+      return path.includes('/reports/similarity') ? Response.json({ ok: false, error: { code: 'RATE_LIMITED', message } }, { status: 429 }) : open(path)
+    }
+  })
+
+  it('search answers with the docs pages and says that the reports are missing', async () => {
+    const res = await call('search', { query: 'mcp quickstart' })
+    expect(res.isError).toBeFalsy()
+    const data = res.structuredContent as { note?: string; results: Array<{ id: string }> }
+    expect(JSON.parse(res.content[0]!.text!)).toEqual(data)
+    expect(data.note).toBe('The search for similar reports failed, so this list may be incomplete.')
+    expect(TOOLS.search!.outputSchema!.properties).toHaveProperty('note')
+    expect(data.results.length).toBeGreaterThan(0)
+    expect(data.results.every((r) => r.id.startsWith('doc:'))).toBe(true)
+    api = () => ok({ results: [] })
+    expect(Object.keys((await call('search', { query: 'mcp quickstart' })).structuredContent!)).toEqual(['results'])
+  })
+
+  it('get_fix_context answers as always: it never searches', async () => {
+    const res = await call('get_fix_context', { reportId: REPORT })
+    expect(res.isError).toBeFalsy()
+    expect(asked.filter((p) => p.includes('similarity'))).toEqual([])
+    api = open
+    expect(res.structuredContent).toEqual((await call('get_fix_context', { reportId: REPORT })).structuredContent)
+  })
+
+  it('triage_issue answers with everything else and names the missing part', async () => {
+    const { similar_bugs, partial_errors, ...rest } = (await call('triage_issue', { reportId: REPORT })).structuredContent!
+    expect([similar_bugs, partial_errors]).toEqual([null, [`similarity: ${message}`]])
+    api = (path) => (path.includes('/reports/similarity') ? ok({ results: [] }) : open(path))
+    const { similar_bugs: _s, partial_errors: none, ...all } = (await call('triage_issue', { reportId: REPORT })).structuredContent!
+    expect(none).toEqual([])
+    expect(rest).toEqual(all)
+  })
+
+  it.each(['search_reports', 'get_similar_bugs'])('%s, which only searches, says why it has no answer', async (name) => {
+    const res = await call(name, { query: 'pay' })
+    expect(res.isError).toBe(true)
+    expect(JSON.stringify(res.content)).toContain('120 times an hour')
+  })
+})
+
 describe("answers Mushi Mushi writes itself", () => {
   const read = (res: ToolResult) => {
     expect(res.isError).toBeFalsy()

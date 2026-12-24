@@ -22,7 +22,7 @@
  * merge, hold, close or dispatch.
  */
 
-import { changeRisk, isCopyPath, isTestPath, isUiPath, pathRisk, STARTS_PROGRAMS, type RiskTier } from './quality-gate.ts'
+import { changeRisk, isCopyPath, isTestPath, isUiPath, pathRisk, STARTS_PROGRAMS, type RiskTier } from './quality-gate-risk.ts'
 import type { PrCheckItem, PrCheckOutcome } from './pr-check-types.ts'
 import { textOnly } from './outbound-text.ts'
 

@@ -75,7 +75,7 @@ const URL_HOST = /\b(?:https?|wss?):\/\/([\w.-]+|\[[\d:a-f]+\])/gi
  */
 const OUTSIDE_CODE = /<script\b|<iframe\b|<frame\b|<embed\b|<object\b|\bnew\s+(?:WebSocket|EventSource|Worker|SharedWorker)\s*\(|\b(?:connect|script|frame|child|img|default|worker)-src\b|\bfrom\s+['"](?:npm|jsr|https?):|\bimport\s*\(\s*['"](?:npm|jsr|https?):|\bimportScripts\s*\(|\bsrcdoc\s*=/i
 
-/** A test, fixture or mock by its name, also where the repo's own test rule (quality-gate.ts isTestPath) does not see one: `x.unit.ts`, `fixtures/`. */
+/** A test, fixture or mock by its name, also where the repo's own test rule (quality-gate-risk.ts isTestPath) does not see one: `x.unit.ts`, `fixtures/`. */
 const TEST_NAME = /(?:^|[/._-])(?:tests?|specs?|unit|e2e|fixtures?|mocks?|__mocks__|stories)(?:[/._-]|$)/i
 
 /**

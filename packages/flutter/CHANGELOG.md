@@ -6,6 +6,10 @@
   Only a screenshot still shown is sent; one that can't be shown is dropped.
   Thanks to [PeepSo](https://peepso.com) for flagging this.
 - Personal details are removed from long texts faster, with the same result.
+- A queued report that was refused no longer holds up the reports behind it.
+  It is tried again after 10 minutes, for up to 24 hours.
+- Reports arrive more reliably: one that does not get through is sent once more
+  in another form.
 
 ## 0.3.0
 

@@ -38,6 +38,7 @@
 //     2025-03-31.basil moved them off the subscription object).
 // ============================================================
 import { bodyTooLarge, withinBodyLimit } from '../_shared/body-limit.ts'
+import { answerAfterBody } from '../_shared/read-body-capped.ts'
 import { getServiceClient } from '../_shared/db.ts'
 import { log } from '../_shared/logger.ts'
 import {
@@ -871,7 +872,7 @@ const handler = async (req: Request): Promise<Response> => {
   return Response.json({ ok: true, event_id: event.id })
 }
 
-Deno.serve(withSentry('stripe-webhooks', handler))
+Deno.serve(answerAfterBody(withSentry('stripe-webhooks', handler)))
 
 declare const Deno: {
   serve(handler: (req: Request) => Response | Promise<Response>): void

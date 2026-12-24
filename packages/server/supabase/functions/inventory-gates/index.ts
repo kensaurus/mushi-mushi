@@ -32,6 +32,7 @@ import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { collectDescendantActionIds } from '../_shared/inventory-story-scope.ts'
 import { withFindingsNotStored } from '../_shared/finding-explain.ts'
+import { answerAfterBody } from '../_shared/read-body-capped.ts'
 
 declare const Deno: {
   serve(handler: (req: Request) => Response | Promise<Response>): void
@@ -762,7 +763,7 @@ async function handler(req: Request): Promise<Response> {
 }
 
 if (typeof Deno !== 'undefined') {
-  Deno.serve(withSentry('inventory-gates', handler))
+  Deno.serve(answerAfterBody(withSentry('inventory-gates', handler)))
 }
 
 // Exported for unit tests under Vitest.

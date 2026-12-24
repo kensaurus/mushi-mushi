@@ -112,14 +112,25 @@ describe('search and fetch (ChatGPT connector contract)', () => {
     }
   })
 
-  it('search still answers from the docs when the report search fails', async () => {
+  it('search still answers from the docs when the report search fails, and says that it failed', async () => {
     const c = await connect({ features: ['chat'], scopes: ['mcp:read'], fetch: api({}) })
+    await c.listTools() // The client checks answers against the listed schema from here on.
     const res = (await c.callTool({ name: 'search', arguments: { query: 'mcp quickstart' } })) as unknown as {
       isError?: boolean
-      structuredContent: { results: Array<{ id: string }> }
+      structuredContent: { note?: string; results: Array<{ id: string }> }
+      content: Array<{ text: string }>
     }
     expect(res.isError).toBeFalsy()
+    expect(res.structuredContent.results.length).toBeGreaterThan(0)
     expect(res.structuredContent.results.every((r) => r.id.startsWith('doc:'))).toBe(true)
+    expect(res.structuredContent.note).toBe('The search for similar reports failed, so this list may be incomplete.')
+    expect(JSON.parse(res.content[0].text)).toEqual(res.structuredContent)
+  })
+
+  it('search says nothing of the kind when there is no such report', async () => {
+    const c = await connect({ features: ['chat'], scopes: ['mcp:read'], fetch: api({ '/reports/similarity': { results: [] } }) })
+    const res = (await c.callTool({ name: 'search', arguments: { query: 'mcp quickstart' } })) as unknown as { structuredContent: object }
+    expect(Object.keys(res.structuredContent)).toEqual(['results'])
   })
 
   it('fetch opens a report with its console URL', async () => {

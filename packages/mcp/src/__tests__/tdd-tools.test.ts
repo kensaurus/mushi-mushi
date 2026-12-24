@@ -17,10 +17,10 @@
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
-import { refusalOf } from '../../../../scripts/lib/caller-routes.mjs'
+import { apiRoutes, refusalOf } from '../../../../scripts/lib/caller-routes.mjs'
 import { TDD_TOOL_CATALOG } from '../catalog.js'
 import { createMushiServer } from '../server.js'
 import { unwrapUntrustedJson } from '../wrap-untrusted.js'
@@ -93,6 +93,9 @@ async function createConnectedClient(fetchStub: typeof fetch) {
   ])
   return { client, server }
 }
+
+// Reading the route table takes seconds on a busy machine: not in the first test's time.
+beforeAll(() => void apiRoutes(), 30_000)
 
 describe('TDD MCP tools', () => {
   let fetchMock: ReturnType<typeof createStubFetch>

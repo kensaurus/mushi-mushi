@@ -32,6 +32,12 @@ const state = vi.hoisted(() => ({
   /** What the model answers for `look`, and the system text it was last given. */
   look: undefined as unknown,
   system: '',
+  /** The page's own prompt, as the model was sent it. */
+  user: '',
+  /** The provider that answers, what its result says about tokens, and what the price source was asked. */
+  provider: 'anthropic' as 'anthropic' | 'openai',
+  answer: {} as Record<string, unknown>,
+  priced: [] as unknown[],
   authMethod: 'apiKey' as string,
 }))
 
@@ -44,22 +50,34 @@ vi.mock('../../supabase/functions/_shared/audit.ts', () => ({ logAudit: async ()
 vi.mock('../../supabase/functions/_shared/quota.ts', () => ({ checkIngestQuota: async () => ({ allowed: true }) }))
 vi.mock('../../supabase/functions/_shared/report-classification.ts', () => ({ queueReportClassification: async () => null }))
 vi.mock('../../supabase/functions/_shared/tenant-observability.ts', () => ({ claimTenantRateLimit: async () => ({ allowed: true }) }))
-vi.mock('../../supabase/functions/_shared/llm-cost.ts', () => ({ priceLlmCall: async () => ({ costUsd: 0.0125 }) }))
+vi.mock('../../supabase/functions/_shared/llm-cost.ts', () => ({
+  priceLlmCall: async (call: unknown) => {
+    state.priced.push(call)
+    return { costUsd: 0.0125 }
+  },
+}))
 vi.mock('../../supabase/functions/_shared/llm-failover.ts', () => ({
-  withAnthropicOrOpenAi: async (_db: unknown, _p: string, claude: (key: unknown) => Promise<unknown>) => {
+  withAnthropicOrOpenAi: async (_db: unknown, _p: string, claude: (key: unknown) => Promise<unknown>, openai: (key: unknown) => Promise<unknown>) => {
     state.modelCalls++
-    await claude({ key: 'k', source: 'env', model: 'm' })
+    const { usage } = (await (state.provider === 'openai' ? openai : claude)({ key: 'k', source: 'env', model: 'm' })) as { usage: unknown }
     const scores = Object.fromEntries(UX_DIMENSIONS.map((d) => [d, 8]))
-    return { result: { text: JSON.stringify({ page: 'Settings', scores, issues: [], claims: [], ...(state.look ? { look: state.look } : {}) }), usage: { inputTokens: 1000, outputTokens: 200 } }, model: 'claude-sonnet-5', usedProvider: 'anthropic' }
+    return { result: { text: JSON.stringify({ page: 'Settings', scores, issues: [], claims: [], ...(state.look ? { look: state.look } : {}) }), usage }, model: 'claude-sonnet-5', usedProvider: state.provider }
   },
 }))
 vi.mock('../../supabase/functions/_shared/claude-messages.ts', () => ({
-  claudeGenerateText: async (o: { system: string }) => {
+  claudeGenerateText: async (o: { system: string; messages?: unknown }) => {
     state.system = o.system
-    return { text: '' }
+    state.user = JSON.stringify(o.messages ?? '')
+    return { text: '', ...state.answer }
   },
 }))
-vi.mock('../../supabase/functions/_shared/llm-usage.ts', () => ({ withLlmUsage: async (_db: unknown, _u: unknown, run: () => Promise<unknown>) => run(), extractLlmUsage: () => ({ inputTokens: null, outputTokens: null }) }))
+vi.mock('../../supabase/functions/_shared/openai-compat.ts', () => ({ openAiProvider: () => (model: string) => model }))
+vi.mock('../../supabase/functions/_shared/ai-sdk.ts', () => ({ generateText: async () => ({ text: '', ...state.answer }) }))
+// The real token reader, with no row written.
+vi.mock('../../supabase/functions/_shared/llm-usage.ts', async (original) => ({
+  ...(await original<typeof import('../../supabase/functions/_shared/llm-usage.ts')>()),
+  withLlmUsage: async (_db: unknown, _u: unknown, run: () => Promise<unknown>) => run(),
+}))
 vi.mock('../../supabase/functions/api/shared.ts', () => ({
   dbError: (c: { json: (b: unknown, s: number) => unknown }, err: { message?: string } | null) =>
     c.json({ ok: false, error: { code: 'DB_ERROR', message: err?.message ?? 'db' } }, 500),
@@ -152,6 +170,9 @@ beforeEach(() => {
   state.modelCalls = 0
   state.look = undefined
   state.system = ''
+  state.provider = 'anthropic'
+  state.answer = {}
+  state.priced = []
   state.authMethod = 'apiKey'
 })
 
@@ -188,6 +209,22 @@ describe('POST …/ux-scorecard/:runId/score (P8 verdict cache)', () => {
     expect(db.table('ux_runs').find((r) => r.id === 'run-new')).toMatchObject({ cost_usd: 0, cost: { judged: 0, cached: 1, unpriced: 0 } })
   })
 
+  it('reuses the verdict of the same page from another build, and keeps the words as captured', async () => {
+    await seedEarlierVerdict('Checks: 7 of 7 passed vdev (2026.12.14.1104)')
+    const now = { ...facts, text: 'Checks: 7 of 7 passed vdev (2026.12.15.0932)' }
+    const res = await app.call('POST', scorePath, { pid: P, runId: RUN }, { facts: now, shots: [], shot_hash: SHOT })
+    expect(res.body.data).toMatchObject({ cached: true })
+    expect(state.modelCalls).toBe(0)
+    expect(db.table('ux_surfaces').find((r) => r.run_id === 'run-new')!.facts).toMatchObject({ text: now.text })
+  })
+
+  it('sends the model the words as captured, build time included', async () => {
+    const now = { ...facts, text: 'Checks: 7 of 7 passed vdev (2026.12.15.0932)' }
+    await app.call('POST', scorePath, { pid: P, runId: RUN }, { facts: now, shots: [], shot_hash: SHOT })
+    expect(state.modelCalls).toBe(1)
+    expect(state.user).toContain('vdev (2026.12.15.0932)')
+  })
+
   it('scores a changed page with the model and records its price', async () => {
     await seedEarlierVerdict('Checks: Not run yet')
     const res = await app.call('POST', scorePath, { pid: P, runId: RUN }, { facts, shots: [], shot_hash: SHOT })
@@ -196,6 +233,18 @@ describe('POST …/ux-scorecard/:runId/score (P8 verdict cache)', () => {
     expect(res.body.data).toMatchObject({ cached: false, cost_usd: 0.0125 })
     expect(db.table('ux_surfaces').find((r) => r.run_id === 'run-new')).toMatchObject({ judge_cached: false, cost_usd: 0.0125, score: 8 })
     expect(db.table('ux_runs').find((r) => r.id === 'run-new')).toMatchObject({ cost_usd: 0.0125, cost: { judged: 1, cached: 0 } })
+  })
+
+  it('prices a call with the prompt cache’s share of its tokens, from either provider', async () => {
+    state.answer = { usage: { promptTokens: 100, completionTokens: 200 }, experimental_providerMetadata: { anthropic: { cacheReadInputTokens: 900, cacheCreationInputTokens: 40 } } }
+    await app.call('POST', scorePath, { pid: P, runId: RUN }, { facts, shots: [] })
+    state.provider = 'openai'
+    state.answer = { usage: { promptTokens: 1000, completionTokens: 200 }, providerMetadata: { openai: { cachedPromptTokens: 768 } } }
+    await app.call('POST', scorePath, { pid: P, runId: RUN }, { facts, shots: [] })
+    expect(state.priced).toEqual([
+      { model: 'claude-sonnet-5', inputTokens: 100, outputTokens: 200, cacheReadTokens: 900, cacheWriteTokens: 40 },
+      { model: 'claude-sonnet-5', inputTokens: 1000, outputTokens: 200, cacheReadTokens: 768, cacheWriteTokens: null },
+    ])
   })
 
   it('always calls the model when the CLI sends no shot hash, or asks to rescore', async () => {
@@ -276,7 +325,7 @@ describe('a fix branch capture on the scorecard routes', () => {
   function asBranch() {
     const run = db.table('ux_runs').find((r) => r.id === 'run-new')!
     run.current_progress = branch
-    db.table('ux_surfaces').push({ id: 's-first', run_id: 'run-new', project_id: P, surface_key: 'settings', kind: 'page', path: '/settings', label: 'Settings', score: 6, score_confirm: null, capture_hash: 'h', updated_at: new Date().toISOString() })
+    db.table('ux_surfaces').push({ id: 's-first', run_id: 'run-new', project_id: P, surface_key: 'settings', kind: 'page', path: '/settings', label: 'Settings', score: 6, score_confirm: null, cost_usd: 0.02, judge_cached: false, capture_hash: 'h', updated_at: new Date().toISOString() })
   }
 
   it('a second look never uses the cache and fills score_confirm, keeping the first score', async () => {
@@ -285,7 +334,9 @@ describe('a fix branch capture on the scorecard routes', () => {
     expect(res.status).toBe(200)
     expect(res.body.data).toMatchObject({ confirm: true })
     expect(state.modelCalls).toBe(1)
-    expect(db.table('ux_surfaces').find((r) => r.id === 's-first')).toMatchObject({ score: 6, score_confirm: 8 })
+    expect(db.table('ux_surfaces').find((r) => r.id === 's-first')).toMatchObject({ score: 6, score_confirm: 8, cost_usd: 0.0325 })
+    // Both looks are in what the run cost.
+    expect(db.table('ux_runs').find((r) => r.id === 'run-new')).toMatchObject({ cost_usd: 0.0325, cost: { judged: 1, cached: 0, unpriced: 0 } })
   })
 
   it('refuses a second look on a plain Screens check, and before the page has a first score', async () => {

@@ -1,8 +1,10 @@
 import {
   buildSdkIngestHeaders,
   MUSHI_INTERNAL_INIT_MARKER,
+  refusedByHost,
   reportAuthorId,
   scrubReport,
+  sendJson,
   type MushiInternalRequestKind,
   type MushiReport,
 } from '@mushi-mushi/core'
@@ -15,10 +17,16 @@ import {
 } from './secure-storage'
 
 const QUEUE_KEY = ENCRYPTED_QUEUE_KEY
+// As in core's queue.ts.
+const REFUSED_WAIT_MS = 10 * 60 * 1000
+const REFUSED_MAX_AGE_MS = 24 * 60 * 60 * 1000
 
 interface QueueItem {
   report: Record<string, unknown>
   enqueuedAt: number
+  /** When it was first not accepted on the way to the API (ADR 0155), and when to try it again. */
+  refusedAt?: number
+  waitUntil?: number
 }
 
 export interface AsyncStorageQueueConfig {
@@ -93,7 +101,11 @@ export class AsyncStorageQueue {
         remaining.push(item)
         continue
       }
-      const ok = await sendWithRetry(item, {
+      if (item.waitUntil && item.waitUntil > Date.now()) {
+        remaining.push(item)
+        continue
+      }
+      const outcome = await sendWithRetry(item, {
         apiEndpoint: this.apiEndpoint,
         apiKey: this.apiKey,
         projectId: this.projectId,
@@ -102,7 +114,7 @@ export class AsyncStorageQueue {
         getUserToken: this.getUserToken,
         getUserId: this.getUserId,
       })
-      if (ok) {
+      if (outcome === 'sent') {
         flushed++
         const reportId = (item.report as { id?: unknown }).id
         if (typeof reportId === 'string') {
@@ -112,6 +124,12 @@ export class AsyncStorageQueue {
             // A host callback must never break the drain loop.
           }
         }
+      } else if (outcome === 'refused') {
+        // Keep it for a day, try it now and then, and send the others.
+        const now = Date.now()
+        item.refusedAt ??= now
+        item.waitUntil = now + REFUSED_WAIT_MS
+        if (now - item.refusedAt < REFUSED_MAX_AGE_MS) remaining.push(item)
       } else {
         // Keep this one and everything after it for the next flush.
         remaining.push(...queue.slice(i))
@@ -178,12 +196,12 @@ function tokenFor(item: QueueItem, ctx: SendContext): string | null {
   return reportAuthorId(item.report) === (ctx.getUserId?.() ?? null) ? ctx.getUserToken?.() ?? null : null
 }
 
-async function sendWithRetry(item: QueueItem, ctx: SendContext, attempt = 0): Promise<boolean> {
+async function sendWithRetry(item: QueueItem, ctx: SendContext, attempt = 0): Promise<'sent' | 'refused' | 'failed'> {
   const delay = Math.min(1000 * Math.pow(2, attempt) + Math.random() * 500, 10000)
   const internalKind: MushiInternalRequestKind = 'report-submit'
   const userToken = tokenFor(item, ctx)
   try {
-    const res = await fetch(`${ctx.apiEndpoint}/v1/reports`, {
+    const res = await sendJson(`${ctx.apiEndpoint}/v1/reports`, {
       method: 'POST',
       headers: buildSdkIngestHeaders({
         apiKey: ctx.apiKey,
@@ -195,18 +213,18 @@ async function sendWithRetry(item: QueueItem, ctx: SendContext, attempt = 0): Pr
       }),
       body: JSON.stringify(item.report),
       [MUSHI_INTERNAL_INIT_MARKER]: internalKind,
-    } as RequestInit & { [MUSHI_INTERNAL_INIT_MARKER]?: MushiInternalRequestKind })
+    } as Parameters<typeof sendJson>[1] & { [MUSHI_INTERNAL_INIT_MARKER]?: MushiInternalRequestKind })
     if ((res.status === 429 || res.status >= 500) && attempt < 3) {
       await sleep(delay)
       return sendWithRetry(item, ctx, attempt + 1)
     }
-    return res.ok
+    return res.ok ? 'sent' : refusedByHost(res) ? 'refused' : 'failed'
   } catch {
     if (attempt < 3) {
       await sleep(delay)
       return sendWithRetry(item, ctx, attempt + 1)
     }
-    return false
+    return 'failed'
   }
 }
 

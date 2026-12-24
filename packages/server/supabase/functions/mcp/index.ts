@@ -1591,7 +1591,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
         }),
       ])
       const docs = searchMushiDocs(query, 3).map(({ title, url }) => ({ title, url }))
-      const reports = similar.status === 'fulfilled' ? (similar.value.results ?? []) : []
+      const reports = similar.status === 'fulfilled' ? (similar.value.results ?? []) : null
       return connectorSearchResultsOf({ reports, docs, consoleUrl: consolePageUrl(''), fence: connectorFence })
     },
   },

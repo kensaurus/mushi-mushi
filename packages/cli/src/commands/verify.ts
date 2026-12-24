@@ -38,8 +38,8 @@ Examples:
   mushi verify workflow                              # print it
   mushi verify workflow --out ${VERIFY_WORKFLOW_PATH}
 
-The runner labels and test command come from the console: Settings → Fixes →
-Verified merge. Docs: https://kensaur.us/mushi-mushi/docs/admin/verified-merge`)
+The runner labels and test command come from the console: Settings → General →
+Fixes and CI → Verified merge. Docs: https://kensaur.us/mushi-mushi/docs/admin/verified-merge`)
     .action(async (opts: { project?: string; out?: string; json?: boolean }) => {
       const config = requireConfig()
       const projectId = resolveProjectId(opts.project, config.projectId)
@@ -47,13 +47,13 @@ Verified merge. Docs: https://kensaur.us/mushi-mushi/docs/admin/verified-merge`)
       if (!result.ok) die(result)
       const yaml = result.data?.yaml
       if (typeof yaml !== 'string' || !yaml.trim()) {
-        throw new MushiCliError('E_API_ERROR', 'The server sent no workflow.', 'Update the CLI (mushi upgrade) or copy it from the console: Settings → Fixes → Verified merge.')
+        throw new MushiCliError('E_API_ERROR', 'The server sent no workflow.', 'Update the CLI (mushi upgrade) or copy it from the console: Settings → General → Fixes and CI → Verified merge.')
       }
       const text = yaml.endsWith('\n') ? yaml : `${yaml}\n`
       // Write only what is recognisably the Mushi verify workflow: a reply
       // that is not (a proxy page, a broken server) never lands in a repo.
       if (text.length > WORKFLOW_MAX_BYTES || !WORKFLOW_SHAPE.test(text) || text.includes('\0')) {
-        throw new MushiCliError('E_API_ERROR', 'The server sent something that is not the Mushi verify workflow.', 'Copy it from the console instead: Settings → Fixes → Verified merge.')
+        throw new MushiCliError('E_API_ERROR', 'The server sent something that is not the Mushi verify workflow.', 'Copy it from the console instead: Settings → General → Fixes and CI → Verified merge.')
       }
       const out = opts.out ? resolve(opts.out) : null
       if (out && !/\.ya?ml$/i.test(out)) {

@@ -43,6 +43,8 @@ export const OTHER_POSTERS = {
   'packages/react-native/src/storage/async-storage-queue.ts': { mustCall: ['scrubReport'], reason: 'flushes reports its enqueue already put through scrubReport' },
   'packages/node/src/client.ts': { mustCall: ['scrubReport'], reason: "a host backend's report, built here in its own shape and put through core's scrubReport" },
   'packages/web/src/headless.ts': { mustCall: ['scrubReport'], reason: "headless capture from host code, put through core's scrubReport" },
+  'packages/core/src/encoded-body.ts': { mustCall: [], reason: 'sendJson() sends the body its caller built and only compares the address; every caller that names an ingest route is checked itself' },
+  'packages/cli/src/encoded-body.ts': { mustCall: [], reason: "the CLI's copy of core's encoded-body.ts" },
   'packages/cli/src/init.ts': { mustCall: [], reason: "the setup wizard's test report: fixed text the CLI writes, no user data" },
   'packages/cli/src/commands/diagnostics.ts': { mustCall: [], reason: '`mushi test`: a synthetic report of fixed text, no user data' },
 }

@@ -49,7 +49,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { sameCommit } from './recipe-drift.ts'
+import { sameCommit } from './same-commit.ts'
 import { parseGithubRepoUrl } from './github.ts'
 
 export type DeployLiveState = 'live' | 'not_live' | 'unknown'

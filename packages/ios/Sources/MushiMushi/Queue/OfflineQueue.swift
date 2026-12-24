@@ -50,17 +50,13 @@ final class OfflineQueue {
         }
     }
 
-    /// Drop the first `count` queued reports.
-    func clearDelivered(count: Int) {
+    /// Drop the first `count` queued reports and put `keep` at the back, in one write.
+    func clearDelivered(count: Int, keep: [[String: Any]] = []) {
         queue.sync {
             guard count > 0,
                   let data = try? Data(contentsOf: fileURL) else { return }
-            var lines = data.split(separator: 0x0A)
-            guard count <= lines.count else {
-                try? FileManager.default.removeItem(at: fileURL)
-                return
-            }
-            lines.removeFirst(count)
+            let lines = data.split(separator: 0x0A).dropFirst(count).map { Data($0) }
+                + keep.compactMap { try? JSONSerialization.data(withJSONObject: $0) }
             let rebuilt = lines.flatMap { Array($0) + [UInt8(0x0A)] }
             try? Data(rebuilt).write(to: fileURL, options: [.atomic, .completeFileProtection])
         }

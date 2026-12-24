@@ -100,6 +100,42 @@ describe('offline queue give-up gates', () => {
     },
   );
 
+  // ADR 0155: refused on the way, not by Mushi Mushi.
+  it('keeps a report that did not get through, lets the others pass, and tries again after a wait', async () => {
+    const queue = createOfflineQueue({ encryptAtRest: false, syncOnReconnect: false });
+    await queue.enqueue(makeReport('refused'));
+    await queue.enqueue(makeReport('fine'));
+    const sent: string[] = [];
+    const client = {
+      submitReport: async (r: MushiReport) => {
+        sent.push(r.id);
+        return r.id === 'fine' ? { ok: true, data: { reportId: 'r' } } : { ok: false, error: { code: 'HOST_REFUSED', message: 'refused' } };
+      },
+    } as unknown as MushiApiClient;
+    const start = Date.now();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(start);
+    try {
+      expect(await queue.flush(client)).toEqual({ sent: 1, failed: 1 });
+      expect(sent).toEqual(['refused', 'fine']);
+      now.mockReturnValue(start + 9 * 60_000);
+      await queue.flush(client);
+      expect(sent).toHaveLength(2);
+      // More tries than a 5xx gets, and it is still there.
+      for (let i = 1; i <= 12; i++) {
+        now.mockReturnValue(start + i * 11 * 60_000);
+        await queue.flush(client);
+      }
+      expect(sent).toHaveLength(14);
+      expect(await queue.size()).toBe(1);
+      // The queue's own age limit still ends it.
+      now.mockReturnValue(start + 25 * 60 * 60_000);
+      await queue.flush(client);
+      expect(await queue.size()).toBe(0);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   // UW-KEY: a rotated key used to drop every report sent while the page still had the old key.
   it.each([
     { code: 'INVALID_API_KEY', status: 401 },

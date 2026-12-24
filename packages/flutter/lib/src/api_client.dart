@@ -69,29 +69,74 @@ class ApiClient {
     }
   }
 
-  /// Best-effort flush of the offline queue with retry+jitter. Stops on
-  /// first unrecoverable failure.
+  // Kept in a queued report that was refused, never sent.
+  static const _refusedAt = '_mushiRefusedAt';
+  static const _waitUntil = '_mushiWaitUntil';
+  static const _refusedWait = Duration(minutes: 10);
+  static const _refusedMaxAge = Duration(hours: 24);
+
+  /// Best-effort flush of the offline queue with retry+jitter. A report that
+  /// was refused itself goes to the back of the queue and the next one is
+  /// tried; it waits 10 minutes, and ends 24 hours after the first refusal.
+  /// Any other failure ends the pass.
   Future<void> flushQueue({int maxBatch = 25}) async {
     final batch = await queue.peek(limit: maxBatch);
     if (batch.isEmpty) return;
-    var delivered = 0;
-    for (final payload in batch) {
+    var done = 0;
+    var tried = false;
+    final keep = <Map<String, dynamic>>[];
+    for (final queued in batch) {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      if ((queued[_waitUntil] as num? ?? 0) > now) {
+        keep.add(queued);
+        done++;
+        continue;
+      }
+      final payload = {...queued}
+        ..remove(_refusedAt)
+        ..remove(_waitUntil);
       try {
         await _sendWithRetry(jsonEncode(payload));
-        delivered++;
+      } on _ReportRefused {
+        final since = queued[_refusedAt] as num? ?? now;
+        if (now - since < _refusedMaxAge.inMilliseconds) {
+          keep.add({
+            ...payload,
+            _refusedAt: since,
+            _waitUntil: now + _refusedWait.inMilliseconds,
+          });
+        }
       } catch (_) {
         break;
       }
+      tried = true;
+      done++;
     }
-    if (delivered > 0) await queue.clearDelivered(delivered);
+    // When the whole queue only waits, there is nothing to write.
+    if (tried || done == maxBatch) {
+      await queue.clearDelivered(done, keep: keep);
+    }
   }
 
   // Added: retry+jitter (Phase 2.4)
-  Future<void> _sendWithRetry(String data, {int attempt = 0}) async {
+  /// [encoded] sends the same JSON as base64 in one field, which the server
+  /// decodes before every check it makes (ADR 0155).
+  Future<void> _sendWithRetry(
+    String data, {
+    int attempt = 0,
+    bool encoded = false,
+  }) async {
     final response = await _client.post(
       _reportsUri,
-      headers: _headers,
-      body: data,
+      headers: {
+        ..._headers,
+        if (encoded) 'Content-Type': 'application/json; encoded=base64',
+      },
+      // As bytes: for a String the http package adds a charset to the type,
+      // and the server takes this type only as it is.
+      body: encoded
+          ? utf8.encode('{"mushiBase64":"${base64Encode(utf8.encode(data))}"}')
+          : data,
     );
     if ((response.statusCode == 429 || response.statusCode >= 500) &&
         attempt < 3) {
@@ -99,10 +144,20 @@ class ApiClient {
         milliseconds: min(1000 * (1 << attempt) + Random().nextInt(500), 10000),
       );
       await Future<void>.delayed(delay);
-      await _sendWithRetry(data, attempt: attempt + 1);
+      await _sendWithRetry(data, attempt: attempt + 1, encoded: encoded);
       return;
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
+      final type = response.headers['content-type'] ?? '';
+      // The API's own answers are JSON. A 403 that is not JSON says nothing
+      // about the key: the report goes out once more, encoded.
+      final notOurs = response.statusCode == 403 && !type.contains('json');
+      if (notOurs && !encoded) return _sendWithRetry(data, encoded: true);
+      if (notOurs ||
+          const [400, 413, 422].contains(response.statusCode) ||
+          (encoded && response.statusCode == 415)) {
+        throw const _ReportRefused();
+      }
       throw Exception('HTTP ${response.statusCode}');
     }
   }
@@ -163,4 +218,9 @@ class ApiClient {
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     return body['data'] as Map<String, dynamic>?;
   }
+}
+
+/// This report was refused, not the connection or the key.
+class _ReportRefused implements Exception {
+  const _ReportRefused();
 }

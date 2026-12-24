@@ -59,7 +59,9 @@ no run recorded what it cost.
    breadcrumb, headings, text, controls, axe counts and rules, sideways
    scroll, whether the console had errors) and that hash. Text is in the key
    because the image hash does not see copy change, and truthfulness and copy
-   are scored. Settle time and layout shift are out of the key; their caps are
+   are scored. The build time that a version label shows in brackets is read as
+   zeros in the key only (2026-12-24): it moves with every build and says
+   nothing about the page. Settle time and layout shift are out of the key; their caps are
    re-applied to the reused model numbers from today's facts. The lookup is
    per app, at most 30 days old, so a new model or rubric gets its turn (ADR
    0039); `rescore: true` forces a call. No shot hash, no cache: older CLIs
@@ -69,7 +71,8 @@ no run recorded what it cost.
    and reuses a verdict for the exact same pair of images, model, rubric and
    design files from `.mushi/ux/judge-cache/`. It is advisory, so ADR 0021's
    checker is untouched.
-8. **Cost per run.** Scorecard pages store `cost_usd` (0 when reused), and the
+8. **Cost per run.** Scorecard pages store `cost_usd` (0 when reused; a second
+   look is added to its page, and cached tokens are priced as cached), and the
    run stores the total and `{ judged, cached, unpriced }`. The loop's CLI
    sends its review tokens (`judge_usage`, optional) and the server prices
    them with the price catalog (`priceLlmCall`). The Timeline shows cost per

@@ -22,7 +22,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { createLogger } from '@mushi-mushi/core';
+import { createLogger, REFUSED_BY_HOST, refusedByHost, sendJson } from '@mushi-mushi/core';
 import {
   TOOL_CATALOG,
   TDD_TOOL_CATALOG,
@@ -569,7 +569,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       // CLI config file `mushi login` wrote (src/index.ts), and sending that
       // key to that endpoint is the point of the file. The endpoint is checked
       // to be an http(s) URL first (resolveStdioCredentials in stdio-config.ts).
-      res = await doFetch(`${apiEndpoint}${path}`, {
+      res = await sendJson(`${apiEndpoint}${path}`, {
         ...options,
         headers: {
           'Content-Type': 'application/json',
@@ -587,11 +587,11 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
             ? { 'X-Mushi-Mcp-Tool': toolCall.tool, 'X-Mushi-Mcp-Invocation': toolCall.invocationId }
             : {}),
           ...(projectId ? { 'X-Mushi-Project-Id': projectId } : {}),
-          ...(options?.headers ?? {}),
+          ...((options?.headers ?? {}) as Record<string, string>),
         },
         // After the spread so a caller-supplied `signal` is merged, not lost.
         signal: withTimeoutSignal(options?.signal, timeoutSignal),
-      });
+      }, doFetch);
     } catch (err) {
       throw classifyTransportError(err);
     }
@@ -651,6 +651,10 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
     }
 
     const durationMs = Date.now() - started;
+    if (refusedByHost(res)) {
+      apiLog.warn('api.refused_by_host', { path, requestId, status: res.status, durationMs });
+      throw new MushiApiError(res.status, 'HOST_REFUSED', `The request to ${path} was ${REFUSED_BY_HOST}`);
+    }
     let body: unknown = null;
     if (text) {
       try {
@@ -846,7 +850,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
             err.status,
             err.code,
             `The API key was rejected while resolving the project: ${bareMessage(err)} ` +
-              'Mint a fresh key in the console (Settings → API keys) and update MUSHI_API_KEY, ' +
+              'Mint a fresh key in the console (Manage apps → New key) and update MUSHI_API_KEY, ' +
               'or re-run `mushi login`. This is an authentication problem, not a missing project id.',
           );
         }
@@ -3074,7 +3078,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
             connIssues.push({
               check: 'no_accessible_projects',
               detail: 'API key has no accessible projects',
-              fix: 'Mint an API key on a project (console → Projects → API Keys) or add MUSHI_PROJECT_ID.',
+              fix: 'Mint an API key on a project (console → Manage apps → New key) or add MUSHI_PROJECT_ID.',
             });
           }
         } catch {
@@ -3132,7 +3136,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         : !ingest.ready
           ? (ingestBlock ?? 'Complete SDK ingest setup.')
           : !dispatchReady
-            ? (dispatchBlock ?? 'Complete dispatch preflight in Settings → Integrations.')
+            ? (dispatchBlock ?? 'Complete dispatch preflight on the Integrations page.')
             : rootCause
               ? fixFirstAction(rootCause)
               : 'All setup checks pass — submit a test report to confirm end-to-end.';
@@ -3336,6 +3340,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         query: z.string().min(1).max(500).describe('What to look for, in plain words.'),
       }),
       outputSchema: z.object({
+        note: z.string().optional().describe('Only when the search for reports failed: the list may be incomplete'),
         results: z.array(z.object({ id: z.string(), title: z.string(), url: z.string() })),
       }),
     },
@@ -3347,7 +3352,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         }),
       ]);
       const docs = searchMushiDocs(args.query, 3).map(({ title, url }) => ({ title, url }));
-      const reports = similar.status === 'fulfilled' ? (similar.value.results ?? []) : [];
+      const reports = similar.status === 'fulfilled' ? (similar.value.results ?? []) : null;
       // Plain JSON text: ChatGPT parses the text item as JSON, so no data
       // delimiters here; fetch marks report text as user-submitted itself.
       return jsonResult(connectorSearchResultsOf({ reports, docs, consoleUrl: MUSHI_CONSOLE_URL, fence: connectorFence }));
@@ -3408,7 +3413,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         ...data,
         _multi_project_hint:
           'Each Mushi project uses a separate API key. To connect another project, ' +
-          'open the Mushi console → MCP → Setup, pick the project from the switcher, ' +
+          'open the Mushi console → Editor agents → Setup, pick the project from the switcher, ' +
           'and click "⚡ Add to Cursor". Each deeplink adds a uniquely-named server entry ' +
           '(mushi-{project-name}-{id-prefix}) so all your projects appear in your IDE simultaneously.',
       });
@@ -3451,7 +3456,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         multi_project_hint:
           projects.length <= 1
             ? 'You are currently connected to one project. To connect additional Mushi projects, ' +
-              'open the Mushi console → switch to each project → MCP → Setup → "⚡ Add to Cursor". ' +
+              'open the Mushi console → switch to each project → Editor agents → Setup → "⚡ Add to Cursor". ' +
               'Each click adds a uniquely-named entry (mushi-{name}-{id}) to your global ~/.cursor/mcp.json ' +
               'so you can triage reports across all your apps from a single Cursor session.'
             : `You have access to ${projects.length} projects, and this one server works for all of them. ` +
@@ -7051,7 +7056,7 @@ export function createSetupModeServer(config: SetupModeServerConfig): McpServer 
                 complete: false,
                 required: true,
                 hint:
-                  `${nextAction} Or mint a key in the console (${MUSHI_CONSOLE_URL} → Settings → API keys) and add ` +
+                  `${nextAction} Or mint a key in the console (${MUSHI_CONSOLE_URL} → Manage apps → New key) and add ` +
                   'MUSHI_API_KEY (and MUSHI_PROJECT_ID) to the "env" block of this server in your MCP client config — ' +
                   'a key exported in your shell does not reach the server.',
               },

@@ -9,9 +9,12 @@ import {
   isValidEventName,
   parseRetryAfter,
   propertiesWithinByteLimit,
+  REFUSED_BY_HOST,
+  refusedByHost,
   sanitizeEventProperties,
   scrubPii,
   scrubReport,
+  sendJson,
   type MushiEventProperties,
   type MushiPropertyValue,
   type MushiReport,
@@ -200,7 +203,7 @@ export class MushiNodeClient {
     const timer = setTimeout(() => controller.abort(), this.opts.timeout ?? 10_000)
     const signal = composeSignals([controller.signal, options.signal, this.opts.signal])
     try {
-      const res = await fetch(`${this.endpoint}/v1/sdk/events`, {
+      const res = await sendJson(`${this.endpoint}/v1/sdk/events`, {
         method: 'POST',
         signal,
         headers: this.ingestHeaders(),
@@ -213,7 +216,7 @@ export class MushiNodeClient {
       }
       if (res.status >= 500 || res.status === 429) this.cbRecordUnreachable()
       else this.cbRecordReachable()
-      warnOnce(`[mushi-mushi/node] track failed: HTTP ${res.status}`)
+      warnOnce(`[mushi-mushi/node] track failed: ${refusedByHost(res) ? REFUSED_BY_HOST : `HTTP ${res.status}`}`)
       return { ok: false }
     } catch (err) {
       this.cbRecordUnreachable()
@@ -316,7 +319,7 @@ export class MushiNodeClient {
         this.opts.signal,
       ])
       try {
-        const res = await fetch(`${this.endpoint}/v1/reports`, {
+        const res = await sendJson(`${this.endpoint}/v1/reports`, {
           method: 'POST',
           signal,
           headers: this.ingestHeaders(extraHeaders),
@@ -339,7 +342,7 @@ export class MushiNodeClient {
         }
         if (unusable) this.cbRecordUnreachable()
         else this.cbRecordReachable()
-        warnOnce(`[mushi-mushi/node] submit failed: HTTP ${res.status}`)
+        warnOnce(`[mushi-mushi/node] submit failed: ${refusedByHost(res) ? REFUSED_BY_HOST : `HTTP ${res.status}`}`)
         return { ok: false }
       } catch (err) {
         const cancelled = options?.signal?.aborted || this.opts.signal?.aborted

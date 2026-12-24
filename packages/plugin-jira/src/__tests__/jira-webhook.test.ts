@@ -1,8 +1,8 @@
 import { createHmac } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { refusalOf } from '../../../../scripts/lib/caller-routes.mjs'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { apiRoutes, refusalOf } from '../../../../scripts/lib/caller-routes.mjs'
 import * as entry from '../index.js'
 
 const SECRET = 'jira-test-secret' // gitleaks:allow — made up for this test
@@ -76,6 +76,9 @@ const commented = (body: unknown, webhookEvent = 'comment_created') => ({
   comment: { id: '1', author: { displayName: 'Ana', emailAddress: 'ana@example.test' }, body },
 })
 const writes = (w: ReturnType<typeof world>) => w.sent.filter((s) => s.method !== 'GET')
+
+// Reading the route table takes seconds on a busy machine: not in the first test's time.
+beforeAll(() => void apiRoutes(), 30_000)
 
 describe('createJiraWebhookReceiver', () => {
   it('closes the report as fixed when its issue is done, with the issue named in a team note', async () => {

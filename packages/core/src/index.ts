@@ -97,6 +97,15 @@ export {
 } from './api-client';
 /** @public */
 export {
+  encodeBody,
+  refusedByHost,
+  sendJson,
+  ENCODED_BODY_FIELD,
+  ENCODED_BODY_TYPE,
+  REFUSED_BY_HOST,
+} from './encoded-body';
+/** @public */
+export {
   shouldDropCapturedError,
   matchesErrorFilter,
   type MushiErrorFilter,

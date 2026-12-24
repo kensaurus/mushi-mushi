@@ -20,7 +20,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { changeRisk, riskSeverity, type RiskSeverity } from './quality-gate.ts'
+import { changeRisk, riskSeverity, type RiskSeverity } from './quality-gate-risk.ts'
 import { isUnverifiedConsole } from './person-proof.ts'
 import { isFixUndone } from './fix-report-truth.ts'
 import { mushiReportIds } from './release-ship.ts'

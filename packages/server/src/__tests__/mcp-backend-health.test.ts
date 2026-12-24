@@ -3,8 +3,8 @@
  * API key. A key gets one plain error; a session gets the answer, or the
  * error of the part that failed, never an error text inside a result.
  */
-import { describe, expect, it, vi } from 'vitest'
-import { refusalOf } from '../../../../scripts/lib/caller-routes.mjs'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { apiRoutes, refusalOf } from '../../../../scripts/lib/caller-routes.mjs'
 import { buildManifestTools } from '../../supabase/functions/mcp/manifest-tools.ts'
 
 const PROJECT = 'a0000000-0000-4000-8000-0000000000aa'
@@ -22,6 +22,9 @@ function tool(apiCall: (path: string) => Promise<unknown>) {
     ERR_INVALID_REQUEST: -32600,
   }).get_backend_health
 }
+
+// Reading the route table takes seconds on a busy machine: not in the first test's time.
+beforeAll(() => void apiRoutes(), 30_000)
 
 describe('hosted get_backend_health', () => {
   it('tells a key holder what to use instead, without asking the api', async () => {

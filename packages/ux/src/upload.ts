@@ -92,25 +92,51 @@ export function notCheckedReason(raw: string): string | null {
   return line || null
 }
 
+/** Pure: the base/head pairs among these screens. A screen with no other side is left out. */
+function pairs<T extends { key: string }>(screens: readonly T[]): Array<{ base: T; head: T }> {
+  const byPath = new Map<string, { base?: T; head?: T }>()
+  for (const s of screens) {
+    const m = /^\/__(base|head)__(\/.*)?$/.exec(s.key)
+    if (!m) continue
+    const p = m[2] || '/'
+    byPath.set(p, { ...byPath.get(p), [m[1] as 'base' | 'head']: s })
+  }
+  return [...byPath.values()].filter((e): e is { base: T; head: T } => !!e.base && !!e.head)
+}
+
+/** A version label and, right after it, its build time: "v1.4.0 (2026.12.14.1104)". */
+const BUILD_TIME_RE = /\b(v(?:dev|\d[\w.+-]*) ?)\(\d{4}\.\d{2}\.\d{2}\.\d{4}\)/g
+
+/**
+ * @internal Exported for tests. Pure: the page facts the server's score cache
+ * compares (scoreCacheInput in ux-score-cache.ts; score-cache-copies.test.ts
+ * runs the same cases through both). It only decides an order here: whether a
+ * score is reused stays the server's decision.
+ */
+export function scoredWords(f: UxPageFacts): string {
+  const same = (t: string) => t.replace(BUILD_TIME_RE, '$1(0000.00.00.0000)')
+  const axe = f.axe ? [f.axe.critical, f.axe.serious, [...f.axe.rules].sort()] : null
+  return JSON.stringify([f.viewport.width, f.viewport.height, f.path, same(f.title), same(f.breadcrumb ?? ''), f.headings.map(same), same(f.text), f.controls.map(same), axe, f.overflowX, f.consoleErrors > 0])
+}
+
+/**
+ * Pure: the "after" screens that show exactly
+ * what their "before" shows, each with its before's key. Scored after it, they
+ * reuse its score; scored beside it, both are paid for.
+ */
+function unchangedHeads(screens: ReadonlyArray<{ facts: UxPageFacts; hash: string | null }>): Map<string, string> {
+  const same = pairs(screens.map((s) => ({ ...s, key: s.facts.key }))).filter((e) => e.base.hash && e.base.hash === e.head.hash && scoredWords(e.base.facts) === scoredWords(e.head.facts))
+  return new Map(same.map((e) => [e.head.key, e.base.key]))
+}
+
 /**
  * @internal Exported for tests. Pure (ADR 0112): the keys of both sides of every base/head pair whose
  * settled pictures differ (or either side has no picture hash), in input
  * order. Keys look like /__base__/settings and /__head__/settings.
  */
 export function changedPairKeys(screens: ReadonlyArray<{ key: string; hash: string | null }>): string[] {
-  const side = (k: string) => /^\/__(base|head)__(\/.*)?$/.exec(k)
-  const byPath = new Map<string, { base?: { key: string; hash: string | null }; head?: { key: string; hash: string | null } }>()
-  for (const s of screens) {
-    const m = side(s.key)
-    if (!m) continue
-    const p = m[2] || '/'
-    const e = byPath.get(p) ?? {}
-    e[m[1] as 'base' | 'head'] = s
-    byPath.set(p, e)
-  }
   const out = new Set<string>()
-  for (const e of byPath.values()) {
-    if (!e.base || !e.head) continue
+  for (const e of pairs(screens)) {
     if (!e.base.hash || !e.head.hash || e.base.hash !== e.head.hash) {
       out.add(e.base.key)
       out.add(e.head.key)
@@ -420,8 +446,11 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
   // with the budget's note instead of a raw 402 each (hhtp 2026-12-05: 21 refusals in a row).
   let budgetOut = false
   const budgetLeft = new Set<string>()
-  await pool(toScore, opts.concurrency ?? 3, async (s) => {
-    if (budgetOut) {
+  // An unchanged "after" waits for its "before", whose score it then reuses. If the before got none, it is scored like any other.
+  const waits = unchangedHeads(toScore.map((s) => ({ facts: s.facts, hash: settledShotHash(s.folder, phone) })))
+  const scoreScreen = async (s: CapturedScreen) => {
+    // A reused score costs nothing, so a spent budget does not stop it.
+    if (budgetOut && !scores.has(waits.get(s.facts.key) ?? '')) {
       budgetLeft.add(s.facts.key)
       return
     }
@@ -462,7 +491,9 @@ export async function uploadCaptures(cfg: SyncConfig, opts: UploadOptions): Prom
       result.errors.push(`${s.facts.key}: ${apiError(r)}`)
       progress(`could not score ${s.facts.key}: ${apiError(r)}`)
     }
-  })
+  }
+  await pool(toScore.filter((s) => !waits.has(s.facts.key)), opts.concurrency ?? 3, scoreScreen)
+  await pool(toScore.filter((s) => waits.has(s.facts.key)), opts.concurrency ?? 3, scoreScreen)
   if (budgetLeft.size) {
     const why = `${budgetLeft.size} screen(s) not scored: the AI budget held for this check covered ${scores.size}. Press Score the rest on the Screens page to review them.`
     result.errors.push(why)

@@ -39,6 +39,7 @@
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { bodyTooLarge, withinBodyLimit } from '../_shared/body-limit.ts'
+import { answerAfterBody } from '../_shared/read-body-capped.ts'
 import { log as rootLog } from '../_shared/logger.ts'
 import {
   getLinearActorToken,
@@ -575,5 +576,5 @@ export async function handler(req: Request): Promise<Response> {
 }
 
 if (typeof Deno !== 'undefined') {
-  Deno.serve(handler)
+  Deno.serve(answerAfterBody(handler))
 }

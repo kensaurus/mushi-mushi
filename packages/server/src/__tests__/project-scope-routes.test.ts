@@ -13,7 +13,7 @@
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
-import { refusalOf } from '../../../../scripts/lib/caller-routes.mjs'
+import { apiRoutes, refusalOf } from '../../../../scripts/lib/caller-routes.mjs'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 
 const ORG_A = 'a0000000-0000-4000-8000-000000000001'
@@ -128,6 +128,9 @@ async function call(method: string, path: string, body?: unknown, headers: Recor
 }
 
 const anomaly = (id: string) => db.tables.anomaly_detections.find((r) => r.id === id)!
+
+// Reading the route table takes seconds on a busy machine: not in the first test's time.
+beforeAll(() => void apiRoutes(), 30_000)
 
 describe('project middleware', () => {
   async function mini(variant: 'strict' | 'ifNamed') {

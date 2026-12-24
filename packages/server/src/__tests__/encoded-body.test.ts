@@ -15,6 +15,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { BODY_LIMITS, bodyTooLargeError, limitBody } from '../../supabase/functions/_shared/body-limit.ts'
 import { decodeBody, ENCODED_BODY_FIELD, ENCODED_BODY_TYPE, postToFunction, unpackOnRead } from '../../supabase/functions/_shared/encoded-body.ts'
 import { proxyToFunction } from '../../supabase/functions/_shared/edge-proxy.ts'
+import * as sdk from '../../../core/src/encoded-body.ts'
+import { reportSubmissionSchema } from '../../supabase/functions/_shared/schemas.ts'
 
 const FUNCTIONS = resolve(__dirname, '../../supabase/functions')
 const URL_ = 'https://ref.supabase.co/functions/v1/api/v1/reports'
@@ -64,6 +66,12 @@ const at = (path: string, body: string | ReadableStream, headers: Record<string,
   app().request(new Request(`https://x.test${path}`, { method: 'POST', headers: { 'content-type': ENCODED_BODY_TYPE, 'x-key': 'mushi_test', ...headers }, body, duplex: 'half' } as RequestInit))
 
 describe('a route behind decodeBody', () => {
+  it.each(TEXTS)('reads what the SDKs send, with the same field and type: %s', async (description) => {
+    const json = JSON.stringify({ description })
+    expect([sdk.ENCODED_BODY_FIELD, sdk.ENCODED_BODY_TYPE]).toEqual([ENCODED_BODY_FIELD, ENCODED_BODY_TYPE])
+    expect(await (await at('/json', sdk.encodeBody(json))).json()).toEqual({ got: { description } })
+  })
+
   it.each(TEXTS)('sees the plain body, its type and the same headers: %s', async (description) => {
     const json = JSON.stringify({ description })
     for (const size of [1, 3, 7, 65_521]) {
@@ -244,4 +252,10 @@ describe('every API function takes it on all its routes', () => {
     expect(at).toBeLessThan(from + first)
     expect(at).toBeGreaterThan(src.lastIndexOf('  cors({'))
   })
+})
+
+// Why the clients may send a report encoded without asking first (ADR 0155, point 7).
+it('a report route that does not decode refuses the form as a report without its fields', () => {
+  const asRead = { projectId: 'p', ...(JSON.parse(sdk.encodeBody('{"description":"x"}')) as object) }
+  expect(reportSubmissionSchema.safeParse(asRead).success).toBe(false)
 })

@@ -42,6 +42,8 @@ const AUTO_FLUSH_INTERVAL_MS = 30_000;
 //     predate the per-row attempt counter so they stop re-flushing).
 const MAX_DELIVERY_ATTEMPTS = 8;
 const MAX_QUEUE_AGE_MS = 24 * 60 * 60 * 1000;
+// A report that was not accepted on the way to the API: wait this long before the next try.
+const HOST_REFUSED_WAIT_MS = 10 * 60 * 1000;
 
 export interface OfflineQueue {
   /** False when the report was not stored: the queue is off or full, there is no storage, or it could not be encrypted. */
@@ -400,7 +402,9 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
     }
     rows = fresh;
 
-    const batch = rows.filter(isOwn).slice(0, BATCH_SIZE);
+    const batch = rows
+      .filter((row) => isOwn(row) && !((row as { waitUntil?: number }).waitUntil! > now))
+      .slice(0, BATCH_SIZE);
     let sent = 0;
     let failed = 0;
 
@@ -456,6 +460,14 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: 
         keyWait = Math.min(keyWait * 2 || 60_000, 1_800_000);
         keyRetryAt = Date.now() + keyWait;
         break;
+      }
+
+      // Not accepted on the way (ADR 0155): the report is fine and so is the key. Not
+      // charged as a try, and the other reports go on; only MAX_QUEUE_AGE_MS ends it.
+      if (result.error?.code === 'HOST_REFUSED') {
+        (row as { waitUntil?: number }).waitUntil = Date.now() + HOST_REFUSED_WAIT_MS;
+        await persistRow(backend, row);
+        continue;
       }
 
       // Permanent failures are dropped, never retried:

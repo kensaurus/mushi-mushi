@@ -229,9 +229,10 @@ describe('every way in', () => {
       expect(readFileSync(resolve(__dirname, '../../supabase/functions', fn, 'index.ts'), 'utf8'), fn).not.toMatch(/limitBody|withinBodyLimit/)
   })
 
-  it('reads a refused body away at the entrance of each API function', () => {
-    for (const fn of ['api', 'api-ext', 'api-more', 'api-loop', 'api-repo', 'mcp'])
-      expect(readFileSync(resolve(__dirname, '../../supabase/functions', fn, 'index.ts'), 'utf8'), fn).toMatch(/Deno\.serve\(answerAfterBody\(/)
+  it('reads a refused body away at the entrance of each function that can get a large one', () => {
+    const webhooks = ['webhooks-github-indexer', 'stripe-webhooks', 'telegram-webhook', 'cursor-webhook', 'slack-interactions', 'webhooks-linear', 'webhooks-linear-agent', 'webhooks-cloudwatch']
+    for (const fn of ['api', 'api-ext', 'api-more', 'api-loop', 'api-repo', 'mcp', ...webhooks, 'classify-report', 'inventory-gates'])
+      expect(readFileSync(resolve(__dirname, '../../supabase/functions', fn, 'index.ts'), 'utf8'), fn).toMatch(/Deno\.serve\(\s*answerAfterBody\(/)
   })
 
   it.each(ROUTES)('%s %s', async (method, path, way) => {

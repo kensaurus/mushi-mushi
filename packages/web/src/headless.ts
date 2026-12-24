@@ -31,7 +31,7 @@
  * ```
  */
 
-import { DEFAULT_API_ENDPOINT, scrubReport, type MushiReport } from '@mushi-mushi/core'
+import { DEFAULT_API_ENDPOINT, newUuid, REFUSED_BY_HOST, refusedByHost, scrubReport, sendJson, type MushiReport } from '@mushi-mushi/core'
 
 // ── Re-exports ────────────────────────────────────────────────────────────────
 
@@ -145,7 +145,7 @@ export function createHeadlessCapture(opts: HeadlessCaptureOptions): HeadlessCap
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), timeout)
     try {
-      const res = await fetch(`${endpoint}/v1/reports`, {
+      const res = await sendJson(`${endpoint}/v1/reports`, {
         method: 'POST',
         signal: controller.signal,
         headers: {
@@ -156,6 +156,8 @@ export function createHeadlessCapture(opts: HeadlessCaptureOptions): HeadlessCap
         },
         // The same last scrub as the widget's reports; who it is about is kept.
         body: JSON.stringify(scrubReport({
+          // sendJson may send it twice; the server keeps one report per id.
+          id: newUuid(),
           projectId: opts.projectId,
           category: event.category ?? 'bug',
           description: event.description,
@@ -179,7 +181,7 @@ export function createHeadlessCapture(opts: HeadlessCaptureOptions): HeadlessCap
         } as unknown as MushiReport)),
       })
       if (!res.ok) {
-        warnOnce(`[mushi-mushi/web:headless] submit failed: HTTP ${res.status}`)
+        warnOnce(`[mushi-mushi/web:headless] submit failed: ${refusedByHost(res) ? REFUSED_BY_HOST : `HTTP ${res.status}`}`)
         return { ok: false }
       }
       const body = await res.json().catch(() => ({})) as { data?: { reportId?: string } }

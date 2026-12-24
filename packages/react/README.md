@@ -25,7 +25,7 @@ import { MushiProvider } from 'mushi-mushi/react';
 function App() {
   return (
     <MushiProvider config={{
-      projectId: import.meta.env.VITE_MUSHI_PROJECT_ID, // from the console's Projects page
+      projectId: import.meta.env.VITE_MUSHI_PROJECT_ID, // from the console's Manage apps page
       apiKey: import.meta.env.VITE_MUSHI_API_KEY,       // report:write key from Setup → Verify
     }}>
       <YourApp />

@@ -2177,6 +2177,8 @@ export type MushiRuntimeWidgetConfig = Omit<MushiWidgetConfig, 'triggerText'> & 
 export interface MushiRuntimeSdkConfig {
   enabled?: boolean;
   version?: string | null;
+  /** True when the server reads a body sent encoded (ADR 0155). Older servers don't have the field. */
+  encodedBody?: boolean;
   /**
    * ADR 0122: the widget switch. Present only while the app's owner (or the
    * Mushi operator) has turned the widget off; `versions` null = every SDK

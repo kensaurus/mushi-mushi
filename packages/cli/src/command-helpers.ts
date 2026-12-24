@@ -41,7 +41,7 @@ export function dieOrgError(result: ApiError): never {
   } else if (code.endsWith('_NEEDS_ACCOUNT_KEY')) {
     printErrText(
       '\n  Team-wide views need an account-level key, not a key bound to one project.\n' +
-      '  Mint one in the console (Connect → MCP → account key), then:\n\n' +
+      '  Mint one in the console (Editor agents → Setup → Account key), then:\n\n' +
       '    MUSHI_API_KEY=<account key> mushi <command>\n\n',
     )
   }

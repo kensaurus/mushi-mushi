@@ -22,7 +22,7 @@ export const triggerInsetPresets: Record<
 export interface MushiCapacitorPluginConfig {
   /** Project UUID from the Mushi admin console. */
   projectId: string;
-  /** Mushi API key (`mushi_...`). Mint one in the admin console under Projects → API Keys. */
+  /** Mushi API key (`mushi_...`). Mint one in the admin console under Manage apps → New key. */
   apiKey: string;
   /**
    * Mushi API base URL. Defaults to the hosted Mushi API (the same default as

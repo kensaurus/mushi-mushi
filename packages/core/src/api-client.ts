@@ -21,6 +21,10 @@ import type {
 import { checkReportPayloadSize } from './payload-guard';
 import { sha256Hex, hmacSha256Hex } from './digest';
 import { isPageUnloading, sendOnUnload } from './unload-transport';
+import { createLogger } from './logger';
+import { canEncode, encodeBody, notUnderstood, ENCODED_BODY_TYPE, REFUSED_BY_HOST, refusedByHost } from './encoded-body';
+
+const apiLog = createLogger({ scope: 'mushi:api', level: 'warn' });
 
 type Outbound = { url: string; headers: Record<string, string>; body: string; path: string };
 
@@ -38,6 +42,11 @@ export function flushLastOutboundOnUnload(): boolean {
 // One-time credential-failure warning gate — emitted at most once per JS
 // process so it's visible without flooding the console on every queued retry.
 let _credWarningEmitted = false;
+let _hostWarningEmitted = false;
+let _personWarningEmitted = false;
+
+/** Codes that refuse the person's proof. The project ID and key were accepted before it was checked. */
+const PERSON_NOT_CONFIRMED = /^(IDENTITY|HOST_JWT)_/;
 
 /** Header carrying the signed end-user identity token (verified server-side). */
 export const MUSHI_USER_TOKEN_HEADER = 'X-Mushi-User-Token';
@@ -180,6 +189,14 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
     if (cbFailures >= cbThreshold) cbOpenUntil = Date.now() + cbCooldownMs;
   };
 
+  /** From /v1/sdk/config. */
+  let serverReadsEncoded: boolean | undefined;
+  /**
+   * Until the config answers, only a report goes out encoded: a server too old for the form refuses
+   * it as a report, but some of its other routes would act without what was sent.
+   */
+  const mayEncode = (path: string) => canEncode() && (serverReadsEncoded ?? path === '/v1/reports');
+
   async function request<T>(
     method: string,
     path: string,
@@ -189,6 +206,8 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
     extraHeaders?: Record<string, string>,
     cache?: RequestCache,
     saved?: boolean,
+    /** Send the body encoded, and why: the plain try was refused on the way, or got no answer. */
+    encoded?: 'refused' | 'lost',
   ): Promise<MushiApiResponse<T>> {
     // Reporter-inbox reads/replies sit outside the breaker in both directions:
     // a flaky inbox route must never trip it and push real report submissions
@@ -214,8 +233,10 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
         internalKind,
       }),
       ...extraHeaders,
+      ...(encoded ? { 'Content-Type': ENCODED_BODY_TYPE } : {}),
     };
-    const serialized = body ? JSON.stringify(body) : undefined;
+    const json = body ? JSON.stringify(body) : undefined;
+    const serialized = json && encoded ? encodeBody(json) : json;
     let outbound: Outbound | null = null;
     if (serialized && method !== 'GET' && internalKind !== 'reporter-poll') {
       outbound = { url, headers, body: serialized, path };
@@ -244,9 +265,30 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
           const targetBase = target.replace(/\/v1\/.*$/, '').replace(/\/$/, '');
           if (targetBase !== baseUrl) {
             baseUrl = targetBase;
-            return request<T>(method, path, body, retries - 1, internalKind, extraHeaders, cache, saved);
+            return request<T>(method, path, body, retries - 1, internalKind, extraHeaders, cache, saved, encoded);
           }
         }
+      }
+
+      // Not accepted on the way to the API (ADR 0155): the same body once more, encoded. The code has no status, so every caller keeps the data and tries
+      // again later, plain first.
+      const hostRefused = refusedByHost(response);
+      if (hostRefused && json && !encoded && mayEncode(path)) {
+        return request<T>(method, path, body, retries, internalKind, extraHeaders, undefined, saved, 'refused');
+      }
+      // Maybe a server too old to read the form, after a connection that was only lost.
+      if (encoded === 'lost' && notUnderstood(response)) {
+        if (retries > 0) return request<T>(method, path, body, retries - 1, internalKind, extraHeaders, undefined, saved);
+        if (tracked) cbRecordReachable();
+        return { ok: false, error: { code: 'NETWORK_ERROR', message: 'The connection failed; retrying later.' } };
+      }
+      if (hostRefused || (encoded && notUnderstood(response))) {
+        if (hostRefused && !_hostWarningEmitted) {
+          _hostWarningEmitted = true;
+          apiLog.warn(`${method} ${path} was ${REFUSED_BY_HOST}`);
+        }
+        if (tracked) cbRecordReachable();
+        return { ok: false, error: { code: 'HOST_REFUSED', message: `The request was ${REFUSED_BY_HOST}` } };
       }
 
       if (!response.ok) {
@@ -254,7 +296,16 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
 
         // Surface credential failures immediately — they'll never succeed on
         // retry and silently queuing them offline misleads the developer.
-        if ((response.status === 401 || response.status === 403) && !_credWarningEmitted) {
+        const refusal = (errorBody as { error?: { code?: string; message?: string } }).error;
+        if (PERSON_NOT_CONFIRMED.test(refusal?.code ?? '')) {
+          if (!_personWarningEmitted) {
+            _personWarningEmitted = true;
+            console.error(
+              `[Mushi] Could not confirm the signed-in person (${refusal!.code}). ` +
+              `${refusal!.message ?? ''} The project ID and API key are fine.`,
+            );
+          }
+        } else if ((response.status === 401 || response.status === 403) && !_credWarningEmitted) {
           _credWarningEmitted = true;
           // Only point to the hosted console when this client is actually using
           // the hosted Cloud endpoint — self-hosted deployments (custom
@@ -264,7 +315,7 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
           const where =
             baseUrl === DEFAULT_API_ENDPOINT
               ? 'Get the correct values at: https://mushi.kensaur.us/projects'
-              : "Get the correct values from your Mushi console's Projects page.";
+              : "Get the correct values from your Mushi console's Manage apps page.";
           console.error(
             `[Mushi] Credentials rejected (HTTP ${response.status}). ` +
             `Check your Project ID and API key scope (must be "report:write"). ` +
@@ -289,7 +340,7 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
         const canWaitInline = retryAfterMs === null || retryAfterMs <= MAX_INLINE_RETRY_WAIT_MS;
         if (unusable && retries > 0 && canWaitInline) {
           await sleep(retryAfterMs ?? getBackoffDelay(maxRetries - retries));
-          return request<T>(method, path, body, retries - 1, internalKind, extraHeaders, undefined, saved);
+          return request<T>(method, path, body, retries - 1, internalKind, extraHeaders, undefined, saved, encoded);
         }
         // A 5xx or 429 that survived all retries means the endpoint is
         // effectively unusable; any other 4xx means it's reachable (app-level
@@ -326,7 +377,11 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
         await sleep(getBackoffDelay(maxRetries - retries));
         // `extraHeaders` must ride along — dropping it here stripped the
         // Authorization header from every retried tester/community call.
-        return request<T>(method, path, body, retries - 1, internalKind, extraHeaders, undefined, saved);
+        // A page can't read such a refusal (it has no CORS headers): fetch rejects as if the
+        // connection failed. So there the next try sends the other form.
+        const inPage = json && typeof document !== 'undefined' && error instanceof TypeError;
+        const other = inPage ? (encoded || !mayEncode(path) ? undefined : 'lost') : encoded;
+        return request<T>(method, path, body, retries - 1, internalKind, extraHeaders, undefined, saved, other);
       }
 
       // Network error (timeout / DNS / refused) that exhausted retries —
@@ -408,6 +463,7 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
       // ~6 minutes (live test, 2026-11-13).
       const config = await request<MushiRuntimeSdkConfig>('GET', '/v1/sdk/config', undefined, maxRetries, 'sdk-config', undefined, opts?.fresh ? 'no-store' : undefined);
       if (config.ok && config.data) countVisits = config.data.countVisits !== false;
+      if (config.ok) serverReadsEncoded = config.data?.encodedBody === true;
       return config;
     },
 

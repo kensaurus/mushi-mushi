@@ -23,6 +23,7 @@ import { log as rootLog } from '../_shared/logger.ts'
 import { queueReportClassification } from '../_shared/report-classification.ts'
 import { createWebhookMiddleware, RateLimitError } from '../_shared/webhook-middleware.ts'
 import { handleCloudWatchWebhook } from '../_shared/cloudwatch-webhook.ts'
+import { answerAfterBody } from '../_shared/read-body-capped.ts'
 
 const log = rootLog.child('webhooks-cloudwatch')
 
@@ -61,7 +62,7 @@ function fetchCertPem(url: string): Promise<string> {
   return p
 }
 
-Deno.serve((req: Request) => {
+Deno.serve(answerAfterBody((req: Request) => {
   const db = getServiceClient()
   const { audit, hasAcceptedDuplicate, checkRateLimit } = createWebhookMiddleware('cloudwatch')
   return handleCloudWatchWebhook(req, {
@@ -83,4 +84,4 @@ Deno.serve((req: Request) => {
     classify: (reportId, projectId) => queueReportClassification(db, reportId, projectId),
     log,
   })
-})
+}))

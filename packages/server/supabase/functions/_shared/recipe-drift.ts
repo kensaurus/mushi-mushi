@@ -15,7 +15,11 @@
  *     editor. Mushi never runs them.
  */
 
+import { sameCommit } from './same-commit.ts'
 import { parseWorkflowYaml as parseYaml } from './workflow-yaml.ts'
+
+// Moved to its own file so the api function does not upload these rules; passed on for their readers.
+export { sameCommit }
 
 export type DriftGate = 'ci_drift' | 'deploy_drift' | 'env_drift' | 'schema_drift' | 'code_health'
 export type DriftSeverity = 'info' | 'warn' | 'error'
@@ -237,14 +241,6 @@ export interface DeployObservation {
 }
 
 const MOBILE_KIND = /android|ios|capacitor|expo|mobile|play|app-store|appstore|react-native/i
-
-/** Two commit SHAs name the same commit (a short SHA of 7+ characters matches its full form). */
-export function sameCommit(a: string, b: string): boolean {
-  const x = a.trim().toLowerCase()
-  const y = b.trim().toLowerCase()
-  if (x.length < 7 || y.length < 7) return x === y
-  return x.startsWith(y) || y.startsWith(x)
-}
 
 function majorMinor(v: string | null): [number, number] | null {
   const m = /^v?(\d+)\.(\d+)/.exec((v ?? '').trim())

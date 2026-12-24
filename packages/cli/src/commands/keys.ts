@@ -185,7 +185,7 @@ export function registerKeysCommands(program: Command): void {
               printLine(`  ✓ Old key revoked on the server.`);
             } else {
               printLine(
-                `  ℹ  Old key may still be active — revoke it at: ${config.consoleUrl ?? 'your Mushi console'} → Settings → API Keys`,
+                `  ℹ  Old key may still be active — revoke it at: ${config.consoleUrl ?? 'your Mushi console'} → Manage apps`,
               );
             }
           },

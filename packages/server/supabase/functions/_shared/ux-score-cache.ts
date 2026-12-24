@@ -18,6 +18,10 @@
  * Those vary run to run, and the two caps they feed are re-applied to the
  * reused score from today's facts (reuseScore), so a slower page still loses
  * its speed score.
+ * Left out of the words too: the build time a version line shows in brackets
+ * ("v1.4.0 (2026.12.14.1104)", withoutBuildTime). It moves with every build
+ * and says nothing about the page. Only the key leaves it out: the model is
+ * sent, and the row keeps, the words as captured.
  *
  * Text is in the key because a 9×8 dHash does not see copy change ("Not run
  * yet" → "7 of 7 passed"), and truthfulness and copy are scored dimensions.
@@ -39,6 +43,19 @@ import {
 export const UX_SCORE_CACHE_DAYS = 30
 const SHOT_HASH_RE = /^[0-9a-f]{16}$/
 
+/** A version label and, right after it, its build time: "vdev (2026.12.14.1104)", "v1.4.0 (2026.12.14.1104)". */
+const BUILD_TIME_RE = /\b(v(?:dev|\d[\w.+-]*) ?)\(\d{4}\.\d{2}\.\d{2}\.\d{4}\)/g
+
+/**
+ * Pure: the words with one fixed build time (zeros), so two builds read the same
+ * and a quote of it keeps its length. The label stays, so a new version is
+ * still a change, and so is any date, price or count that no version label
+ * stands in front of.
+ */
+export function withoutBuildTime(text: string): string {
+  return text.replace(BUILD_TIME_RE, '$1(0000.00.00.0000)')
+}
+
 /** Pure: the canonical text the key hashes. Exported for tests. */
 export function scoreCacheInput(facts: UxPageFacts, shotHash: string, promptVersion = UX_SCORECARD_PROMPT_VERSION): string {
   const axe = facts.axe ? { c: facts.axe.critical, s: facts.axe.serious, r: [...facts.axe.rules].sort() } : null
@@ -46,11 +63,11 @@ export function scoreCacheInput(facts: UxPageFacts, shotHash: string, promptVers
     promptVersion,
     `${facts.viewport.width}x${facts.viewport.height}`,
     facts.path,
-    facts.title,
-    facts.breadcrumb ?? '',
-    facts.headings,
-    facts.text,
-    facts.controls,
+    withoutBuildTime(facts.title),
+    withoutBuildTime(facts.breadcrumb ?? ''),
+    facts.headings.map(withoutBuildTime),
+    withoutBuildTime(facts.text),
+    facts.controls.map(withoutBuildTime),
     axe,
     facts.overflowX,
     facts.consoleErrors > 0,
@@ -86,7 +103,8 @@ export async function shotHashOfBytes(bytes: Uint8Array): Promise<string> {
  * Pure: an earlier verdict for the same capture, re-read against today's
  * facts. The model's own numbers (`capped[d]` where a fact had capped it)
  * are capped again by today's settle time and axe results; evidence is
- * checked against today's text. Null when the stored verdict is not a
+ * checked against today's text, build times aside, as the key left them out.
+ * Null when the stored verdict is not a
  * scorecard verdict of this prompt version.
  */
 export function reuseScore(cached: unknown, facts: UxPageFacts, promptVersion = UX_SCORECARD_PROMPT_VERSION): UxPageScore | null {
@@ -99,7 +117,15 @@ export function reuseScore(cached: unknown, facts: UxPageFacts, promptVersion = 
     if (!Number.isFinite(n)) return null
     raw[d] = Math.max(1, Math.min(10, Math.round(n)))
   }
-  const issues = (Array.isArray(c.issues) ? c.issues : []).map((i) => ({ ...i, evidenceSeen: evidenceSeenIn(String(i.evidence ?? ''), facts) }))
+  const words = {
+    title: withoutBuildTime(facts.title),
+    breadcrumb: withoutBuildTime(facts.breadcrumb ?? ''),
+    headings: facts.headings.map(withoutBuildTime),
+    controls: facts.controls.map(withoutBuildTime),
+    text: withoutBuildTime(facts.text),
+    earlyText: withoutBuildTime(facts.earlyText ?? ''),
+  }
+  const issues = (Array.isArray(c.issues) ? c.issues : []).map((i) => ({ ...i, evidenceSeen: evidenceSeenIn(withoutBuildTime(String(i.evidence ?? '')), words) }))
   // Evidence is re-checked against today's text first: a finding whose quote is gone no longer drags the page.
   const { scores, capped, overall } = applyFacts(raw, facts, issues)
   return {
@@ -128,7 +154,21 @@ export interface RunCostRow {
   score: number | null
 }
 
-/** Pure: a scorecard run's cost from its pages: total USD, model calls, reuses, unpriced calls. */
+/**
+ * Pure: a page's cost once one more call was made for it (a second look). Null
+ * when either is unpriced: the run then counts the page as unpriced, where a
+ * sum of the known half would read as the whole.
+ */
+export function addPageCost(before: number | string | null | undefined, more: number | null): number | null {
+  const n = before == null ? NaN : Number(before)
+  return Number.isFinite(n) && more != null ? Math.round((n + more) * 1e6) / 1e6 : null
+}
+
+/**
+ * Pure: a scorecard run's cost from its pages: total USD, pages scored by a
+ * model call, pages reused, pages with an unpriced call. A reused page costs
+ * 0 until a second look is paid for it.
+ */
 export function runCostFromSurfaces(rows: readonly RunCostRow[]): { cost_usd: number; cost: { judged: number; cached: number; unpriced: number } } {
   let usd = 0
   let judged = 0
@@ -136,11 +176,8 @@ export function runCostFromSurfaces(rows: readonly RunCostRow[]): { cost_usd: nu
   let unpriced = 0
   for (const r of rows) {
     if (r.score == null) continue
-    if (r.judge_cached) {
-      cached++
-      continue
-    }
-    judged++
+    if (r.judge_cached) cached++
+    else judged++
     const n = r.cost_usd == null ? NaN : Number(r.cost_usd)
     if (Number.isFinite(n)) usd += n
     else unpriced++

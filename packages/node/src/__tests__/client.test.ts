@@ -29,6 +29,24 @@ describe('MushiNodeClient.captureReport', () => {
     vi.restoreAllMocks()
   })
 
+  // ADR 0155: a report that is not accepted as plain JSON.
+  it('a report that does not get through arrives encoded; refused twice, the log line does not blame the key', async () => {
+    const hostPage = () => new Response('<html></html>', { status: 403, headers: { 'Content-Type': 'text/html' } })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const client = new MushiNodeClient(BASE_OPTIONS)
+    fetchSpy.mockResolvedValueOnce(hostPage())
+    expect(await client.captureReport({ description: 'The page stays white. 😀' })).toEqual({ ok: true, reportId: 'r-123' })
+    const [[, plain], [, encoded]] = fetchSpy.mock.calls as [[string, RequestInit], [string, RequestInit]]
+    expect(encoded.headers).toMatchObject({ 'Content-Type': 'application/json; encoded=base64', 'X-Mushi-Api-Key': 'test-key' })
+    const field = (JSON.parse(String(encoded.body)) as { mushiBase64: string }).mushiBase64
+    expect(Buffer.from(field, 'base64').toString('utf8')).toBe(plain.body)
+
+    fetchSpy.mockReset().mockImplementation(async () => hostPage())
+    expect(await client.captureReport({ description: 'x' })).toEqual({ ok: false })
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("not accepted on the way to Mushi Mushi"))
+  })
+
   it('POSTs to /v1/reports with the correct shape', async () => {
     const client = new MushiNodeClient(BASE_OPTIONS)
     const result = await client.captureReport({

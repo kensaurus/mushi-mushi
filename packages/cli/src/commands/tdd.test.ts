@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type * as ConfigModule from '../config.js'
-import { refusalOf } from '../../../../scripts/lib/caller-routes.mjs'
+import { apiRoutes, refusalOf } from '../../../../scripts/lib/caller-routes.mjs'
 import { errorReply, okReply, runCli, TEST_CONFIG, TEST_PROJECT_ID } from '../test-harness.js'
 import { registerTddCommands } from './tdd.js'
 
@@ -8,6 +8,9 @@ vi.mock('../config.js', async (importOriginal) => {
   const actual = await importOriginal<typeof ConfigModule>()
   return { ...actual, loadConfig: () => ({ ...TEST_CONFIG }) }
 })
+
+// Reading the route table takes seconds on a busy machine: not in the first test's time.
+beforeAll(() => void apiRoutes(), 30_000)
 
 describe('mushi tdd improve', () => {
   it('starts the improver on a route that takes a writing key, and says how many it improved', async () => {

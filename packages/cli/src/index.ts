@@ -95,7 +95,7 @@ const program = new Command()
   .addHelpText('after', `
 Environment variables:
   MUSHI_API_KEY        SDK ingest key (report:write scope — from Onboarding → Verify in the console)
-  MUSHI_PROJECT_ID     Project UUID   (from the Projects page in the console)
+  MUSHI_PROJECT_ID     Project UUID   (from the Manage apps page in the console)
   MUSHI_API_ENDPOINT   Supabase edge function URL
                        e.g. https://<ref>.supabase.co/functions/v1/api
   MUSHI_PROFILE        Credential profile to use (see \`mushi profile\`)

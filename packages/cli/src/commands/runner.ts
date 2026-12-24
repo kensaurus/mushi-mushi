@@ -297,7 +297,7 @@ export function registerRunnerCommands(program: Command): void {
 Read-only: nothing is changed on GitHub. Wait and run times are measured from
 GitHub's job times; billed minutes and money are estimated from GitHub's list
 prices (dated), your plan's included minutes, and your electricity figures
-(console: Settings → CI cost).`)
+(console: Settings → General → CI cost).`)
     .action(async (opts: { projectId?: string; project?: string; all?: boolean; days: string; json?: boolean }) => {
       const config = requireConfig()
       const days = Number(opts.days)

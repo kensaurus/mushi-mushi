@@ -47,6 +47,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { bodyTooLarge, withinBodyLimit } from '../_shared/body-limit.ts'
+import { answerAfterBody } from '../_shared/read-body-capped.ts'
 import { withSentry, reportMessage } from '../_shared/sentry.ts'
 import { log as rootLog } from '../_shared/logger.ts'
 import { escapeMrkdwn } from '../_shared/chat-text.ts'
@@ -90,7 +91,7 @@ function toWebhookContext(req: Request) {
 }
 
 Deno.serve(
-  withSentry('slack-interactions', async (req) => {
+  answerAfterBody(withSentry('slack-interactions', async (req) => {
     if (req.method !== 'POST') {
       return new Response('Method not allowed', { status: 405 })
     }
@@ -450,7 +451,7 @@ Deno.serve(
     waitUntil(dispatchPromise)
     await auditRow.resolve('accepted', 200, Date.now() - t0)
     return ephemeral(':hourglass_flowing_sand: Dispatching fix — PR will land in `/fixes` shortly.')
-  }),
+  })),
 )
 
 /** Keep the Deno isolate alive for background promises. */

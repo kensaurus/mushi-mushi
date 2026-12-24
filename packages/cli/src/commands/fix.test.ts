@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type * as ConfigModule from '../config.js'
-import { refusalOf } from '../../../../scripts/lib/caller-routes.mjs'
+import { apiRoutes, refusalOf } from '../../../../scripts/lib/caller-routes.mjs'
 import { errorReply, okReply, runCli, TEST_CONFIG, TEST_PROJECT_ID } from '../test-harness.js'
 import { registerFixCommands } from './fix.js'
 
@@ -18,6 +18,9 @@ const LINKED = [
 ]
 
 const dispatchReply = okReply({ dispatchId: 'd-1', status: 'queued' })
+
+// Reading the route table takes seconds on a busy machine: not in the first test's time.
+beforeAll(() => void apiRoutes(), 30_000)
 
 describe('mushi fix --repo', () => {
   it('sends a repo id as targetRepoId', async () => {

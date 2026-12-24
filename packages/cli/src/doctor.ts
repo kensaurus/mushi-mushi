@@ -1019,7 +1019,7 @@ const FIX_HINTS: Record<string, string> = {
   '[ingest]':
     'Open the console Onboarding wizard → Install SDK → submit a test report, or run `mushi connect --wait`.',
   '[server]':
-    'Open Settings → Integrations: connect GitHub, index codebase, add Anthropic BYOK key, enable autofix.',
+    'In the console: connect GitHub and index the code on Integrations, add an Anthropic key in Settings → AI keys, turn fixes on in Settings → General → Fixes.',
   '[mcp]':
     'Run `npx mushi-mushi setup --ide cursor` (or `--ide claude`) to rewrite the Mushi MCP entry.',
 };

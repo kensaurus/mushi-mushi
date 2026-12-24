@@ -859,7 +859,7 @@ async function collectCredentialsManually(
       validate: (v) =>
         PROJECT_ID_PATTERN.test(v.trim())
           ? undefined
-          : 'Expected a UUID — copy it from the Projects page or the panel right after you create a project.',
+          : 'Expected a UUID — copy it from the Manage apps page or the panel right after you create a project.',
     }));
 
   const rawApiKey =

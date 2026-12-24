@@ -57,7 +57,13 @@ class OfflineQueue {
             .toList();
       });
 
-  Future<void> clearDelivered(int count) => _lock.run(() async {
+  /// Removes the first [count] reports and puts [keep] at the back, in one
+  /// write.
+  Future<void> clearDelivered(
+    int count, {
+    List<Map<String, dynamic>> keep = const [],
+  }) =>
+      _lock.run(() async {
         if (count <= 0) return;
         final f = await _resolveFile();
         if (!f.existsSync()) return;
@@ -65,6 +71,7 @@ class OfflineQueue {
             .split('\n')
             .where((l) => l.isNotEmpty)
             .skip(count)
+            .followedBy(keep.map(jsonEncode))
             .toList();
         if (remaining.isEmpty) {
           await f.delete();

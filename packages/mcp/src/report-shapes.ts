@@ -897,6 +897,9 @@ export interface ConnectorSearchHit {
 /** @internal Exported for tests. Most text one `fetch` returns, well under the ~150k-character result cap. */
 export const CONNECTOR_FETCH_MAX_CHARS = 20_000
 
+/** What `search` says when its reports could not be looked up: an empty list alone would read as "no such reports". */
+export const REPORT_SEARCH_FAILED_NOTE = 'The search for similar reports failed, so this list may be incomplete.'
+
 function oneLine(v: string): string {
   return v.replace(/\s+/g, ' ').trim()
 }
@@ -906,7 +909,8 @@ function oneLine(v: string): string {
  * matching docs pages. Report ids are `report:<uuid>`, docs ids `doc:<url>`.
  */
 export function connectorSearchResultsOf(input: {
-  reports: readonly Row[]
+  /** Null when the search for reports failed. */
+  reports: readonly Row[] | null
   docs: ReadonlyArray<{ title: string; url: string }>
   consoleUrl: string
   /**
@@ -916,11 +920,11 @@ export function connectorSearchResultsOf(input: {
    * closing tags neutralised, credential shapes cut and hidden characters shown.
    */
   fence?: (text: string) => string
-}): { results: ConnectorSearchHit[] } {
+}): { note?: string; results: ConnectorSearchHit[] } {
   const fence = input.fence ?? ((t: string) => t)
   const base = input.consoleUrl.replace(/\/+$/, '')
   const results: ConnectorSearchHit[] = []
-  for (const r of input.reports) {
+  for (const r of input.reports ?? []) {
     const id = str(r.reportId) ?? str(r.id)
     if (!id) continue
     const text = oneLine(str(r.summary) ?? str(r.description) ?? '')
@@ -932,7 +936,7 @@ export function connectorSearchResultsOf(input: {
     })
   }
   for (const d of input.docs) results.push({ id: `doc:${d.url}`, title: d.title, url: d.url })
-  return { results }
+  return input.reports ? { results } : { note: REPORT_SEARCH_FAILED_NOTE, results }
 }
 
 /** What a `fetch` id names, or null when it is not one `search` returns. */

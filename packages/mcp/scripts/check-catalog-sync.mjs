@@ -214,7 +214,7 @@ if (adminOk > 0) info(`${adminOk} admin entries match canonical catalog`)
 // Informational: canonical entries not in admin (subset allowed unless re-exporting canonical)
 const canonicalNotInAdmin = canonicalEntries.filter((t) => !adminMap.has(t.name))
 if (canonicalNotInAdmin.length > 0 && !adminReexportsCanonical) {
-  warn(`${canonicalNotInAdmin.length} canonical entries not mirrored in admin mcpCatalog.ts (admin is intentionally a subset — update admin when the MCP page should show new tools):`)
+  warn(`${canonicalNotInAdmin.length} canonical entries not mirrored in admin mcpCatalog.ts (admin is intentionally a subset — update admin when the Editor agents page should show new tools):`)
   for (const t of canonicalNotInAdmin) {
     process.stderr.write(`   - ${t.name}\n`)
   }

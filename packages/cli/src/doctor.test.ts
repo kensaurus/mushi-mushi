@@ -4,11 +4,11 @@
  *          Covers all 4 check branches and --json exit-code semantics.
  */
 
-import { refusalOf } from '../../../scripts/lib/caller-routes.mjs';
+import { apiRoutes, refusalOf } from '../../../scripts/lib/caller-routes.mjs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, it, expect, vi } from 'vitest';
 import {
   checkCliAuthPath,
   checkCliConfig,
@@ -49,6 +49,9 @@ function failingFetch(message = 'Network error'): typeof globalThis.fetch {
 }
 
 // ── Check 1: CLI config ───────────────────────────────────────────────────────
+
+// Reading the route table takes seconds on a busy machine: not in the first test's time.
+beforeAll(() => void apiRoutes(), 30_000);
 
 describe('checkCliConfig', () => {
   it('all pass when endpoint, apiKey, projectId are set', () => {
