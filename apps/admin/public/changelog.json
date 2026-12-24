@@ -9,8 +9,8 @@
     {
       "id": "2026-12-24-source-maps-stay-on-your-machine",
       "date": "2026-12-24",
-      "title": "Source maps stay on your machine",
-      "summary": "mushi sourcemaps upload now sends each file's path and release, its hash and size, and its Debug ID with --inject. The content is no longer sent. Mushi Mushi never kept it. Update the command line tool to get this: npm install -g @mushi-mushi/cli@latest."
+      "title": "From CLI 0.54.0, source maps stay on your machine",
+      "summary": "From version 0.54.0 of the command line tool, mushi sourcemaps upload sends each file's path and release, its hash and size, and its Debug ID with --inject, but not its content. Mushi Mushi never kept the content. mushi --version shows your version."
     },
     {
       "id": "2026-12-24-provider-key-end-notice",
