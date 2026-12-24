@@ -105,6 +105,34 @@ describe('POST /v1/sdk/session full page loads in one visit', () => {
     expect(visit()).toMatchObject({ entry_route: '/dashboard', started_at: at(0), last_seen_at: at(20), page_view_count: 3 })
   })
 
+  /** Two visits as Chrome sent them on 2026-12-24 (web SDK, local pages): kind, route, the client's own count. */
+  const RECORDED: Array<[string, Array<[string, string, number]>, string[]]> = [
+    ['a plain page: five changes inside it, four loads (one a reload), one more change', [
+      ['session_start', '/plain.html', 1],
+      ['page_view', '/a', 2], ['page_view', '/b', 3], ['page_view', '/c', 4], ['page_view', '/d', 5], ['page_view', '/e', 6],
+      ['session_end', '/e', 6], ['session_end', '/e', 6], ['session_start', '/f', 1],
+      ['session_end', '/f', 1], ['session_end', '/f', 1], ['session_start', '/g', 1],
+      ['session_end', '/g', 1], ['session_end', '/g', 1], ['session_start', '/g', 1],
+      ['session_end', '/g', 1], ['session_end', '/g', 1], ['session_start', '/h', 1],
+      ['page_view', '/i', 2], ['session_end', '/i', 2],
+    ], ['/a', '/b', '/c', '/d', '/e', '/f', '/g', '/h', '/i']],
+    ['the console: four clicks in the sidebar, two loads', [
+      ['session_start', '/dashboard', 1],
+      ['page_view', '/reports', 2], ['page_view', '/fixes', 3], ['page_view', '/settings', 4], ['page_view', '/projects', 5],
+      ['session_end', '/projects', 5], ['session_start', '/reports', 1],
+      ['session_end', '/reports', 1], ['session_start', '/fixes', 1], ['session_heartbeat', '/fixes', 1],
+    ], ['/reports', '/fixes', '/settings', '/projects', '/reports', '/fixes']],
+  ]
+  for (const [name, events, expected] of RECORDED) {
+    it(`stores every page of a recorded visit: ${name}`, async () => {
+      for (const [i, [kind, route, n]] of events.entries()) {
+        await send({ session_id: 'tab', kind, route, ts: at(i), page_view_count: n })
+      }
+      expect(pages()).toEqual(expected)
+      expect(visit()).toMatchObject({ entry_route: events[0]![1], started_at: at(0), page_view_count: expected.length + 1 })
+    })
+  }
+
   it('counts loads and page changes inside a page together', async () => {
     await load('/a', 0)
     await send({ session_id: 'tab', kind: 'page_view', route: '/b', ts: at(5), page_view_count: 2 })
@@ -133,6 +161,55 @@ describe('POST /v1/sdk/session full page loads in one visit', () => {
     expect(visit()).toMatchObject({ page_view_count: 2, last_seen_at: at(5) })
   })
 
+  it('a retry that runs at the same moment as the first try stores the page once', async () => {
+    await load('/a', 0)
+    await Promise.all([load('/b', 10), load('/b', 10), load('/b', 10)])
+    await Promise.all([1, 2].map(() => send({ session_id: 'tab', kind: 'page_view', route: '/c', ts: at(20) })))
+    expect(pages()).toEqual(['/b', '/c'])
+    expect(visit().page_view_count).toBe(3)
+  })
+
+  it('a retry is known by the time the page sent, also when that clock is wrong', async () => {
+    await load('/a', 0)
+    const ahead = new Date(Date.now() + 86_400_000).toISOString()
+    for (let i = 0; i < 2; i++) await send({ session_id: 'tab', kind: 'page_view', route: '/b', ts: ahead })
+    expect(pages()).toEqual(['/b'])
+  })
+
+  it('two different pages at the same moment are both stored and counted', async () => {
+    await load('/a', 0)
+    await Promise.all([load('/b', 10), send({ session_id: 'tab', kind: 'page_view', route: '/c', ts: at(11) })])
+    expect([...pages()].sort()).toEqual(['/b', '/c'])
+    expect(visit().page_view_count).toBe(3)
+  })
+
+  it('a load that arrives after the next page is still stored, and time does not go back', async () => {
+    await load('/a', 0)
+    await send({ session_id: 'tab', kind: 'page_view', route: '/c', ts: at(11) })
+    await load('/b', 10)
+    expect([...pages()].sort()).toEqual(['/b', '/c'])
+    expect(visit()).toMatchObject({ page_view_count: 3, last_seen_at: at(11) })
+  })
+
+  it('a heartbeat and an end after a new load leave the count alone', async () => {
+    await load('/a', 0)
+    await load('/b', 10)
+    await load('/c', 20)
+    await send({ session_id: 'tab', kind: 'session_heartbeat', route: '/c', ts: at(80), page_view_count: 1 })
+    await send({ session_id: 'tab', kind: 'session_end', route: '/c', ts: at(90), page_view_count: 1 })
+    expect(visit()).toMatchObject({ page_view_count: 3, last_seen_at: at(90), ended_at: at(90) })
+  })
+
+  it("never continues another project's visit with the same id", async () => {
+    const other = { project_id: 'other', session_id: 'tab', entry_route: '/theirs', started_at: at(-60), last_seen_at: at(-50), page_view_count: 2, end_user_id: null }
+    tables().end_user_sessions.push({ ...other })
+    await load('/a', 0)
+    await load('/b', 10)
+    expect(visit()).toEqual(other)
+    expect(tables().end_user_sessions.find((s) => s.session_id === 'tab' && s.project_id === PROJECT)).toMatchObject({ entry_route: '/a', page_view_count: 2 })
+    expect(tables().session_page_views.every((v) => v.project_id === PROJECT)).toBe(true)
+  })
+
   it('keeps what the first load stored: person, device, first page and rage clicks', async () => {
     verify.mockResolvedValue({ endUserId: END_USER, externalUserId: 'u1', organizationId: 'o1' })
     await load('/a', 0, { rage_clicks: 0 }, { 'X-Mushi-User-Token': 'tok' })
@@ -141,15 +218,22 @@ describe('POST /v1/sdk/session full page loads in one visit', () => {
     expect(visit()).toMatchObject({ end_user_id: END_USER, entry_route: '/a', rage_clicks: 3 })
   })
 
-  it('links the person who signed in between two loads, and never replaces one', async () => {
+  it('links the person who signed in between two loads', async () => {
     await load('/login', 0)
     expect(visit().end_user_id ?? null).toBeNull()
     verify.mockResolvedValue({ endUserId: END_USER, externalUserId: 'u1', organizationId: 'o1' })
     await load('/home', 10, {}, { 'X-Mushi-User-Token': 'tok' })
     expect(visit().end_user_id).toBe(END_USER)
+  })
+
+  it('a start of another signed-in person changes nothing in the visit', async () => {
+    verify.mockResolvedValue({ endUserId: END_USER, externalUserId: 'u1', organizationId: 'o1' })
+    await load('/a', 0, {}, { 'X-Mushi-User-Token': 'tok' })
+    const before = { ...visit() }
     verify.mockResolvedValue({ endUserId: 'someone-else', externalUserId: 'u2', organizationId: 'o1' })
-    await load('/next', 20, {}, { 'X-Mushi-User-Token': 'tok2' })
-    expect(visit().end_user_id).toBe(END_USER)
+    await load('/theirs', 20, {}, { 'X-Mushi-User-Token': 'tok2' })
+    expect(visit()).toEqual(before)
+    expect(pages()).toEqual([])
   })
 
   it('stores no page for a test browser', async () => {

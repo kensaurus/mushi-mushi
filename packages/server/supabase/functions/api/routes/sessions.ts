@@ -39,8 +39,9 @@
  *
  * Pages (2026-12-24): a full page load in the same tab keeps the session_id and sends session_start
  * again, counting from 1. That start is a page change like any other: its page is stored unless it is
- * the page the visit is on already (a reload) or the start is a repeat. `page_view_count` is the
- * first page plus the stored ones and never falls; the number in the request is not used.
+ * the page the visit is on already (a reload). A retry carries the time of the first try, so it is
+ * stored once (pageId). `page_view_count` is the first page plus the stored ones and never falls;
+ * the number in the request is not used.
  *
  * Page vitals (2026-12-17): `lcp_ms`, `cls` and `inp_ms`, three numbers per session on heartbeat
  * and session_end, so N2 reads ordinary visits and not only people who filed a report. A value out
@@ -133,9 +134,27 @@ type SessionEvent = z.infer<typeof sessionEventSchema>;
 
 type Db = ReturnType<typeof getServiceClient>;
 
-/** Store a page the visit moved to, then count the visit's pages: the first one plus the stored ones. */
-async function storePage(db: Db, page: { project_id: string; session_id: string; route: string; ts: string }): Promise<void> {
-  const { error } = await db.from('session_page_views').insert(page);
+type VisitPage = { project_id: string; session_id: string; route: string; ts: string };
+
+/** The same page change always gets the same row id, so the primary key refuses a second copy of a retried request. */
+async function pageId(page: VisitPage, sentAt: string): Promise<string> {
+  const name = new TextEncoder().encode(JSON.stringify([page.project_id, page.session_id, page.route, sentAt]));
+  const b = new Uint8Array(await crypto.subtle.digest('SHA-256', name)).slice(0, 16);
+  // The layout of a name-based UUID (RFC 9562), as deterministicCursorAgentId does.
+  b[6] = (b[6] & 0x0f) | 0x50;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const hex = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/**
+ * Store a page the visit moved to, then count the visit's pages: the first one plus the stored ones.
+ * `sentAt` is the time in the request, before a wrong clock is corrected: a retry repeats it.
+ */
+async function storePage(db: Db, page: VisitPage, sentAt: string): Promise<void> {
+  const { error } = await db
+    .from('session_page_views')
+    .upsert({ id: await pageId(page, sentAt), ...page }, { onConflict: 'id', ignoreDuplicates: true });
   if (error) {
     log.warn('page_view insert failed', { err: error.message });
     return;
@@ -161,14 +180,16 @@ async function storePage(db: Db, page: { project_id: string; session_id: string;
 
 /**
  * session_start for a visit that is stored already: the tab loaded a document anew. Nothing the
- * first load stored is replaced; a person who signed in since is linked, as on a page view.
+ * first load stored is replaced. A person who signed in since is linked, as on a page view; a start of
+ * another signed-in person does not touch the visit. The device token cannot decide that: until the
+ * sign-in is checked, every page load sends a token of its own.
  */
 async function continueVisit(
   db: Db,
-  visit: { projectId: string; sessionId: string; route: string | null; ts: string; endUserId: string | null },
+  visit: { projectId: string; sessionId: string; route: string | null; ts: string; sentAt: string; endUserId: string | null },
 ): Promise<void> {
-  const { projectId, sessionId, route, ts, endUserId } = visit;
-  const [session, lastPage] = await Promise.all([
+  const { projectId, sessionId, route, ts, sentAt, endUserId } = visit;
+  const [session, before] = await Promise.all([
     db
       .from('end_user_sessions')
       .select('entry_route, started_at, end_user_id')
@@ -177,33 +198,36 @@ async function continueVisit(
       .maybeSingle(),
     db
       .from('session_page_views')
-      .select('route, ts')
+      .select('route')
       .eq('project_id', projectId)
       .eq('session_id', sessionId)
+      .lt('ts', ts)
       .order('ts', { ascending: false })
       .limit(1)
       .maybeSingle(),
   ]);
-  const readError = session.error ?? lastPage.error;
+  const readError = session.error ?? before.error;
   if (readError || !session.data) {
     log.warn('session_start: visit read failed', { err: readError?.message, projectId });
     return;
   }
-  const current = lastPage.data ?? { route: session.data.entry_route, ts: session.data.started_at };
-  // The same start sent twice, or one that arrives after a later page.
-  if (Date.parse(ts) <= Date.parse(current.ts)) return;
+  if (endUserId && session.data.end_user_id && session.data.end_user_id !== endUserId) return;
+  // A retry of the visit's first start: that page is the entry_route already.
+  if (Date.parse(ts) <= Date.parse(session.data.started_at)) return;
 
-  const [update] = await Promise.all([
-    db
-      .from('end_user_sessions')
-      .update({ last_seen_at: ts, ...(endUserId && !session.data.end_user_id ? { end_user_id: endUserId } : {}) })
-      .eq('project_id', projectId)
-      .eq('session_id', sessionId),
-    route && route !== current.route
-      ? storePage(db, { project_id: projectId, session_id: sessionId, route, ts })
+  const visits = () => db.from('end_user_sessions');
+  const [seen, linked] = await Promise.all([
+    visits().update({ last_seen_at: ts }).eq('project_id', projectId).eq('session_id', sessionId).lt('last_seen_at', ts),
+    endUserId
+      ? visits().update({ end_user_id: endUserId }).eq('project_id', projectId).eq('session_id', sessionId).is('end_user_id', null)
+      : Promise.resolve({ error: null }),
+    // The page the visit was on when this one loaded; the same page is a reload.
+    route && route !== (before.data?.route ?? session.data.entry_route)
+      ? storePage(db, { project_id: projectId, session_id: sessionId, route, ts }, sentAt)
       : Promise.resolve(),
   ]);
-  if (update.error) log.warn('session_start update failed', { err: update.error.message, projectId });
+  const updateError = seen.error ?? linked.error;
+  if (updateError) log.warn('session_start update failed', { err: updateError.message, projectId });
 }
 
 // ─── Route registration ───────────────────────────────────────────────────────
@@ -308,6 +332,7 @@ export function registerSessionRoutes(app: Hono<{ Variables: Variables }>): void
           sessionId: event.session_id,
           route: automated ? null : sanitisedRoute,
           ts,
+          sentAt: event.ts ?? ts,
           endUserId,
         });
       }
@@ -338,7 +363,7 @@ export function registerSessionRoutes(app: Hono<{ Variables: Variables }>): void
           .eq('session_id', event.session_id)
           .select('end_user_id'),
         sanitisedRoute && !automated
-          ? storePage(db, { project_id: projectId, session_id: event.session_id, route: sanitisedRoute, ts })
+          ? storePage(db, { project_id: projectId, session_id: event.session_id, route: sanitisedRoute, ts }, event.ts ?? ts)
           : Promise.resolve(),
       ]);
       if (updateRes.error) log.warn('page_view session update failed', { err: updateRes.error.message });
