@@ -108,6 +108,8 @@ const R = (name: string): Schema => ({ $ref: `#/components/responses/${name}` })
 const P = (name: string): Schema => ({ $ref: `#/components/parameters/${name}` })
 
 const STR: Schema = { type: 'string' }
+const YES: Schema = { type: 'boolean', const: true }
+const COUNT_OR_NULL: Schema = { type: ['integer', 'null'], minimum: 0 }
 const INT: Schema = { type: 'integer' }
 const NUM: Schema = { type: 'number' }
 const BOOL: Schema = { type: 'boolean' }
@@ -148,10 +150,10 @@ const body = (schema: Schema, example?: unknown, required = true): Schema => ({ 
 const answer = (description: string, schema: Schema, example: unknown): Schema => ({ description, content: json(schema, example) })
 /** A `{ ok: true, data }` answer. */
 const ok = (description: string, data: Schema, example: unknown): Schema =>
-  answer(description, obj({ ok: { type: 'boolean', const: true }, data }), { ok: true, data: example })
+  answer(description, obj({ ok: YES, data }), { ok: true, data: example })
 /** A `{ ok: true, session }` answer (voice intake). */
 const okSession = (description: string, session: Schema, example: unknown): Schema =>
-  answer(description, obj({ ok: { type: 'boolean', const: true }, session }), { ok: true, session: example })
+  answer(description, obj({ ok: YES, session }), { ok: true, session: example })
 const fail = (description: string): Schema => ({ description, content: json(S('ApiError')) })
 const failLater = (description: string): Schema => ({ ...fail(description), headers: { 'Retry-After': { $ref: '#/components/headers/RetryAfter' } } })
 const events = (description: string, example: string): Schema => ({
@@ -819,7 +821,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
               },
               {
                 cpu_count: { type: ['integer', 'null'], minimum: 1, maximum: 4096 },
-                mem_total_mb: { type: ['integer', 'null'], minimum: 0 },
+                mem_total_mb: COUNT_OR_NULL,
                 mushi_version: { type: ['string', 'null'], maxLength: 40 },
                 metrics: obj(
                   {},
@@ -842,10 +844,10 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
                 {
                   repo: { type: ['string', 'null'], maxLength: 200, description: 'owner/name' },
                   service: { type: ['string', 'null'], maxLength: 200 },
-                  restarts: { type: ['integer', 'null'], minimum: 0 },
-                  mem_current_mb: { type: ['integer', 'null'], minimum: 0 },
-                  mem_max_mb: { type: ['integer', 'null'], minimum: 0 },
-                  oom_kills: { type: ['integer', 'null'], minimum: 0 },
+                  restarts: COUNT_OR_NULL,
+                  mem_current_mb: COUNT_OR_NULL,
+                  mem_max_mb: COUNT_OR_NULL,
+                  oom_kills: COUNT_OR_NULL,
                 },
                 { additionalProperties: false },
               ),
@@ -868,10 +870,10 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             at: about(TIME, 'Within the last 7 days, and at most 10 minutes in the future.'),
           },
           {
-            mem_peak_mb: { type: ['integer', 'null'], minimum: 0 },
-            mem_max_mb: { type: ['integer', 'null'], minimum: 0 },
-            oom_kills: { type: ['integer', 'null'], minimum: 0 },
-            swap_used_mb: { type: ['integer', 'null'], minimum: 0 },
+            mem_peak_mb: COUNT_OR_NULL,
+            mem_max_mb: COUNT_OR_NULL,
+            oom_kills: COUNT_OR_NULL,
+            swap_used_mb: COUNT_OR_NULL,
             load1: { type: ['number', 'null'], minimum: 0 },
           },
           { additionalProperties: false },
@@ -884,7 +886,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           label: STR,
         }),
         ScanStarted: obj(
-          { queued: { type: 'boolean', const: true }, projectId: UUID, reportId: about(orNull(UUID), 'The finding being tested again; null for a full run.'), startedAt: TIME },
+          { queued: YES, projectId: UUID, reportId: about(orNull(UUID), 'The finding being tested again; null for a full run.'), startedAt: TIME },
           { runId: UUID },
         ),
         SecurityFinding: obj(
@@ -1115,7 +1117,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           type: 'object',
           required: ['ok', 'data'],
           properties: {
-            ok: { type: 'boolean', const: true },
+            ok: YES,
             data: {
               type: 'object',
               required: ['reportId', 'status'],
@@ -1262,7 +1264,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
                       closed_reason: STR,
                       fix_reason: about(STR, 'For fixed: live or unproven.'),
                       comment_id: INT,
-                      custom: about({ type: 'boolean', const: true }, 'The team wrote `text`. Show it as it is, do not translate it.'),
+                      custom: about(YES, 'The team wrote `text`. Show it as it is, do not translate it.'),
                     },
                   ),
                 ),
@@ -1402,7 +1404,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
                     notification_type: about(STR, 'For example reviewing, fix_started, fixed, released, comment_reply, info_requested, closed or points_awarded. New ones can appear.'),
                     payload: obj(
                       { reportId: orNull(UUID), message: about(STR, 'Ready to show.') },
-                      { version: STR, closedReason: STR, fixReason: oneOfText('live', 'unproven'), points: NUM, commentId: { type: ['integer', 'string'] }, custom: about({ type: 'boolean', const: true }, 'The team wrote `message`. Show it as it is.') },
+                      { version: STR, closedReason: STR, fixReason: oneOfText('live', 'unproven'), points: NUM, commentId: { type: ['integer', 'string'] }, custom: about(YES, 'The team wrote `message`. Show it as it is.') },
                     ),
                     read_at: orNull(TIME),
                     created_at: TIME,
@@ -1427,7 +1429,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           tags: ['reporter'],
           security: SDK_KEY,
           parameters: [{ name: 'id', in: 'path', required: true, description: 'The update’s id.', schema: UUID }, ...REPORTER],
-          responses: { '200': answer('Done', obj({ ok: { type: 'boolean', const: true } }), { ok: true }), ...REPORTER_ERRORS },
+          responses: { '200': answer('Done', obj({ ok: YES }), { ok: true }), ...REPORTER_ERRORS },
         },
       },
       '/v1/reporter/notification-prefs': {
@@ -1481,7 +1483,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             { endpoint: 'https://fcm.googleapis.com/fcm/send/example', keys: { p256dh: 'ZXhhbXBsZS1wdWJsaWMta2V5', auth: 'ZXhhbXBsZS1hdXRo' } },
           ),
           responses: {
-            '200': ok('Subscribed', obj({ subscribed: { type: 'boolean', const: true } }), { subscribed: true }),
+            '200': ok('Subscribed', obj({ subscribed: YES }), { subscribed: true }),
             ...REPORTER_ERRORS,
             '400': fail(`BAD_REQUEST (the body is not JSON). Also ${REPORTER_BAD}.`),
             '409': fail('PUSH_NOT_AVAILABLE; error.reason is not_configured or project_disabled.'),
@@ -1766,7 +1768,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             '200': answer(
               'The board',
               obj({
-                ok: { type: 'boolean', const: true },
+                ok: YES,
                 data: list(
                   obj({
                     display_name: about(STR, '"Anonymous" for someone without a name.'),
@@ -1865,7 +1867,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           responses: {
             '200': ok(
               'Taken',
-              obj({ accepted: { type: 'boolean', const: true } }, { recorded: NOT_COUNTED, automated: about({ type: 'boolean', const: true }, 'The browser says it is a robot or a test. The visit is left out of the counts.') }),
+              obj({ accepted: YES }, { recorded: NOT_COUNTED, automated: about(YES, 'The browser says it is a robot or a test. The visit is left out of the counts.') }),
               { accepted: true },
             ),
             '400': fail('INVALID_JSON.'),
@@ -1987,7 +1989,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
               ...ok(
                 'An answer, or a question back',
                 obj(
-                  { kind: oneOfText('answer', 'clarify'), threadId: UUID, ai_generated: { type: 'boolean', const: true }, model: about(STR, 'The model that wrote it.') },
+                  { kind: oneOfText('answer', 'clarify'), threadId: UUID, ai_generated: YES, model: about(STR, 'The model that wrote it.') },
                   {
                     text: about(STR, 'For answer.'),
                     steps: list(obj({ label: STR }, { detail: STR }), { maxItems: 6, description: 'For answer, when there are steps.' }),
@@ -2558,7 +2560,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           responses: {
             '200': answer(
               'The lessons',
-              obj({ ok: { type: 'boolean', const: true }, data: list(S('Lesson')), meta: obj({ project_id: UUID, count: INT, limit: INT }) }),
+              obj({ ok: YES, data: list(S('Lesson')), meta: obj({ project_id: UUID, count: INT, limit: INT }) }),
               { ok: true, data: [LESSON_EXAMPLE], meta: { project_id: PROJECT, count: 1, limit: 500 } },
             ),
             ...KEYED,
@@ -3379,7 +3381,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             false,
           ),
           responses: {
-            '202': ok('Started', obj({ queued: { type: 'boolean', const: true }, projectId: UUID, probes: about(INT, 'How many prompts this run sends.') }), { queued: true, projectId: PROJECT, probes: 10 }),
+            '202': ok('Started', obj({ queued: YES, projectId: UUID, probes: about(INT, 'How many prompts this run sends.') }), { queued: true, projectId: PROJECT, probes: 10 }),
             '400': fail('VALIDATION_ERROR, COMPANY_REQUIRED or AUTHORITY_REQUIRED.'),
             ...READS,
             '403': fail('FORBIDDEN (a viewer), INSUFFICIENT_SCOPE, or CONSENT_IN_CONSOLE: a person must start the first run in the console.'),
@@ -3574,7 +3576,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             '200': answer(
               'The releases',
               obj({
-                ok: { type: 'boolean', const: true },
+                ok: YES,
                 data: list(
                   obj(
                     {
@@ -4009,7 +4011,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           tags: ['push'],
           security: [],
           responses: {
-            '200': answer('The key', obj({ ok: { type: 'boolean', const: true }, publicKey: STR }), { ok: true, publicKey: 'YOUR_VAPID_PUBLIC_KEY' }),
+            '200': answer('The key', obj({ ok: YES, publicKey: STR }), { ok: true, publicKey: 'YOUR_VAPID_PUBLIC_KEY' }),
             '503': fail('SERVER_MISCONFIGURED: error.reason is push_not_configured.'),
           },
         },
@@ -4039,7 +4041,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             { endpoint: 'https://fcm.googleapis.com/fcm/send/example', keys: { p256dh: 'YOUR_P256DH_KEY', auth: 'YOUR_AUTH_SECRET' } },
           ),
           responses: {
-            '200': answer('Registered', obj({ ok: { type: 'boolean', const: true }, subscription: S('PushSubscriptionRow') }), {
+            '200': answer('Registered', obj({ ok: YES, subscription: S('PushSubscriptionRow') }), {
               ok: true,
               subscription: { id: OTHER, endpoint: 'https://fcm.googleapis.com/fcm/send/example', created_at: AT },
             }),
@@ -4055,7 +4057,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           security: [{ bearerAuth: [] }],
           requestBody: body(obj({ endpoint: URI }), { endpoint: 'https://fcm.googleapis.com/fcm/send/example' }),
           responses: {
-            '200': answer('Unregistered', obj({ ok: { type: 'boolean', const: true }, removed: INT }), { ok: true, removed: 1 }),
+            '200': answer('Unregistered', obj({ ok: YES, removed: INT }), { ok: true, removed: 1 }),
             '400': fail('INVALID_JSON or VALIDATION_ERROR.'),
             ...SESSION,
           },
@@ -4070,7 +4072,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           tags: ['push'],
           security: [{ bearerAuth: [] }],
           responses: {
-            '200': answer('Sent to at least one device', obj({ ok: { type: 'boolean', const: true }, sent: INT, failed: INT }), { ok: true, sent: 1, failed: 0 }),
+            '200': answer('Sent to at least one device', obj({ ok: YES, sent: INT, failed: INT }), { ok: true, sent: 1, failed: 0 }),
             ...SESSION,
             '404': fail('NOT_FOUND: no device is registered for this user.'),
             '429': R('RateLimited'),
