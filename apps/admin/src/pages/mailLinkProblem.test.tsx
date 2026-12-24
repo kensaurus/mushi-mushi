@@ -130,7 +130,7 @@ const ANSWERS: [string, () => Response][] = [
 ]
 const refusedLink = () => json(403, { code: 403, error_code: 'otp_expired', msg: 'Token has expired or is invalid' })
 
-const NEEDS_SMTP = 'This server sends mail only when SMTP is set up. If nothing comes, ask the person who runs it.'
+const NEEDS_SMTP = 'This server sends mail only with SMTP set up. If nothing comes, ask the person who runs it.'
 type RuntimeWindow = { __MUSHI_RUNTIME_CONFIG__?: { instanceType: string } }
 
 describe.each([{ server: 'the hosted service', selfHosted: false }, { server: 'a self-hosted server', selfHosted: true }])('asking for a link by mail always answers the same way: $server', ({ selfHosted }) => {

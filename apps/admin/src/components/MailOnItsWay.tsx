@@ -20,7 +20,7 @@ export function MailOnItsWay({ email, link, hint }: {
       <p className="text-xs text-fg-muted">{hint ?? 'Nothing there after a few minutes? Look in spam, then ask again.'}</p>
       {/* For every address and whatever the server answered, so it tells nothing about the account. */}
       {!isCloudMode() && (
-        <p className="text-xs text-fg-muted">This server sends mail only when SMTP is set up. If nothing comes, ask the person who runs it.</p>
+        <p className="text-xs text-fg-muted">This server sends mail only with SMTP set up. If nothing comes, ask the person who runs it.</p>
       )}
     </>
   )
