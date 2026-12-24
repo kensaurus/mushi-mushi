@@ -5,6 +5,7 @@
  * took any one project (`limit(1)`, no order), which on production was the Free
  * team's app. It now follows the app the console has open, when the caller can open it.
  */
+import { Hono } from 'hono'
 import { describe, it, expect, vi } from 'vitest'
 
 const FREE = { id: 'free_cloud', display_name: 'Free', feature_flags: { teams: false, intelligence_reports: false } }
@@ -88,6 +89,13 @@ vi.mock('../../supabase/functions/_shared/project-org.ts', () => ({
     data: { organization_id: PROJECTS.find((p) => p.id === id)?.organization_id ?? null },
   }),
 }))
+
+vi.mock('../../supabase/functions/_shared/account-close-flag.ts', () => ({ accountCloseOpen: async () => false }))
+vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
+vi.mock('../../supabase/functions/_shared/auth.ts', () => {
+  const pass = async (c: { set: (k: string, v: unknown) => void }, next: () => Promise<void>) => { c.set('userId', 'user-1'); await next() }
+  return { jwtAuth: pass, apiKeyAuth: pass, adminOrApiKey: () => pass }
+})
 
 const { resolveActiveEntitlement, requireFeature } = await import('../../supabase/functions/_shared/entitlements.ts')
 
@@ -185,5 +193,28 @@ describe('team routes are gated on the team in the address', () => {
     let ran = false
     await requireFeature('teams')(c as never, async () => { ran = true })
     expect(ran).toBe(true)
+  })
+})
+
+// A team without an app names no app, so the console read the plan of the caller's oldest app:
+// a Free workspace said "You are on Studio" on its locked pages.
+describe('GET /v1/admin/entitlements names the plan of the open team', () => {
+  const read = async (headers: Record<string, string>) => {
+    ;(globalThis as { Deno?: unknown }).Deno ??= { env: { get: () => undefined } }
+    const app = new Hono()
+    ;(await import('../../supabase/functions/api/routes/modernization-health-super.ts')).registerModernizationHealthSuperRoutes(app as never)
+    const res = await app.request('/v1/admin/entitlements', { headers })
+    expect(res.status).toBe(200)
+    return ((await res.json()) as { data: Record<string, unknown> }).data
+  }
+
+  it('a team with no app open: its own plan and features', async () => {
+    expect(await read({ 'x-mushi-org-id': FREE_ORG })).toMatchObject({ planId: 'free_cloud', planName: 'Free', organizationId: FREE_ORG, featureFlags: { intelligence_reports: false } })
+    expect(await read({ 'x-mushi-org-id': STUDIO_ORG })).toMatchObject({ planName: 'Studio', organizationId: STUDIO_ORG, featureFlags: { intelligence_reports: true } })
+  })
+
+  it('an open app still decides, and a team the caller is not on is never read', async () => {
+    expect(await read({ 'x-mushi-org-id': STUDIO_ORG, 'x-mushi-project-id': FREE_APP })).toMatchObject({ planName: 'Free' })
+    expect(await read({ 'x-mushi-org-id': OTHER_ORG })).toMatchObject({ planName: 'Studio', organizationId: STUDIO_ORG })
   })
 })
