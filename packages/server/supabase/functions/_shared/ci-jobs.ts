@@ -183,12 +183,28 @@ export async function listJobsForRun(gh: CiGithub, repo: string, runId: number):
 
 const CHECK_RUN_URL_RE = /^https:\/\/api\.github\.com\/repos\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+\/check-runs\/\d+$/
 
-/** The messages of a job's check-run annotations (where "lost communication" lives). */
-export async function fetchJobAnnotations(gh: CiGithub, checkRunUrl: string | null | undefined): Promise<string[] | null> {
+/** GitHub's annotation levels (docs.github.com/en/rest/checks/runs, read 2026-12-24); it may also send null. */
+const NOTE_LEVELS = ['failure', 'warning', 'notice'] as const
+export interface CiJobNote {
+  text: string
+  /** Null when GitHub gave none, or one not listed above: never a guess. */
+  level: (typeof NOTE_LEVELS)[number] | null
+}
+
+/** A job's check-run annotations, each with GitHub's level. */
+export async function fetchJobNotes(gh: CiGithub, checkRunUrl: string | null | undefined): Promise<CiJobNote[] | null> {
   if (!checkRunUrl || !CHECK_RUN_URL_RE.test(checkRunUrl)) return null
-  const res = await ghRequest<Array<{ message?: string | null; title?: string | null }>>(gh, `${checkRunUrl}/annotations?per_page=20`)
+  const res = await ghRequest<Array<{ message?: string | null; title?: string | null; annotation_level?: string | null }>>(gh, `${checkRunUrl}/annotations?per_page=20`)
   if (res.status !== 200 || !Array.isArray(res.body)) return null
-  return res.body.map((a) => [a.title, a.message].filter(Boolean).join(': ')).filter(Boolean).slice(0, 20)
+  return res.body
+    .map((a) => ({ text: [a.title, a.message].filter(Boolean).join(': '), level: NOTE_LEVELS.find((l) => l === a.annotation_level) ?? null }))
+    .filter((n) => n.text)
+    .slice(0, 20)
+}
+
+/** The messages alone (where "lost communication" lives), for the infra verdict. */
+export async function fetchJobAnnotations(gh: CiGithub, checkRunUrl: string | null | undefined): Promise<string[] | null> {
+  return (await fetchJobNotes(gh, checkRunUrl))?.map((n) => n.text) ?? null
 }
 
 /** The repo's self-hosted runners; `missing` when the token lacks Administration: read. */

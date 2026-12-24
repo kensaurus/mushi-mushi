@@ -29,7 +29,7 @@ export interface TrailStage {
   retry: { kind: TrailRetryKind; allowed: boolean; reason: string | null } | null
   /** Did not run and did not need to (a confident quick check skips the full diagnosis). */
   skipped: boolean
-  /** One short line for a skipped stage, or null. */
+  /** One short line for a skipped or idle stage, or null. */
   note: string | null
 }
 
@@ -95,6 +95,8 @@ export function trailVerdict(trail: Pick<ReportTrail, 'stages' | 'current'>): { 
   if (!cur) return { status: 'passed', label: 'Live' }
   if (cur.state === 'running') return { status: 'running', label: `${cur.label} running` }
   if (cur.state === 'cancelled') return { status: 'cancelled', label: `${cur.label} closed` }
+  // Merged, and the server says why no deploy is confirmed: nothing comes next.
+  if (cur.id === 'deploy' && cur.state === 'idle' && cur.note) return { status: 'idle', label: 'Merged' }
   // A stage that has not started yet: the work is waiting on the last one that did.
   return { status: cur.state === 'idle' ? 'idle' : 'waiting', label: cur.state === 'idle' ? `Next: ${cur.label}` : `Waiting: ${cur.label}` }
 }

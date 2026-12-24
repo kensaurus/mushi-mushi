@@ -30,7 +30,7 @@ function contextGate(input: {
       status: 'skipped_no_context',
       dispatchStatus: 'skipped',
       reason:
-        'Codebase not indexed. Enable in Settings → Integrations → GitHub, ' +
+        'Codebase not indexed. Turn it on under Integrations → Codebase indexing, ' +
         'or increase MUSHI_FIX_MIN_RAG_CHUNKS if you want to proceed with less context.',
     }
   }

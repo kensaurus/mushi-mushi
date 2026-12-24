@@ -110,7 +110,7 @@ import { resolveProjectPlan } from '../_shared/quota.ts';
 import { syncInventoryFromPush } from '../_shared/inventory-push-sync.ts';
 import { matchFramePathsToTree, normalizeFramePath } from '../_shared/sentry-frames.ts';
 import { reportFramePaths } from '../_shared/report-seeds.ts';
-import { createWebhookMiddleware, ReplayAttackError, RateLimitError } from '../_shared/webhook-middleware.ts';
+import { createWebhookMiddleware, ReplayAttackError, RateLimitError, replayCheckFailure } from '../_shared/webhook-middleware.ts';
 import {
   DISPATCHABLE_CLOUD_AGENTS,
   applyCloudAgentOutcome,
@@ -119,7 +119,7 @@ import {
 import { routeGithubShipEvent, type GithubShipPayload } from '../_shared/auto-release.ts';
 import { routeGithubDeployOps } from '../_shared/ops-sources.ts';
 import { pgSafeSlice, pgSafeText } from '../_shared/pg-text.ts';
-import { dbDiagnosticMessage, isTransientDbConnectionError, logDbFailure } from '../_shared/error-codes.ts';
+import { TWO_MORE_TRIES_MS, dbDiagnosticMessage, isTransientDbConnectionError, logDbFailure, retryTransientRead } from '../_shared/error-codes.ts';
 import { projectIdsForRepo, RepoLookupError } from './repo-projects.ts';
 import { invokeVulnWatchWithTrigger, listPrFileNames, rescanAfterDependencyMerge } from '../_shared/dep-pr-rescan.ts';
 import { cachedLoadFreeze } from '../_shared/health-signals.ts';
@@ -135,8 +135,9 @@ const app = new Hono();
 // the hosted gateway body "Project not specified." is a warn and a 503: the
 // delivery still shows failed and can be redelivered, but Sentry gets no
 // event. Anything else is reported.
+const isOutage = (err: unknown): err is RepoLookupError => err instanceof RepoLookupError && isTransientDbConnectionError(err.dbError);
 app.onError((err, c) => {
-  if (err instanceof RepoLookupError && isTransientDbConnectionError(err.dbError)) {
+  if (isOutage(err)) {
     log.warn(err.message, { db_code: err.dbError.code ?? null, transient: true });
     return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Database briefly unavailable; redeliver.' } }, 503);
   }
@@ -396,7 +397,7 @@ async function matchCloudAttemptByHeadRef(
   projectIds: string[],
 ): Promise<{ id: string; project_id: string; report_id: string; agent: string } | null> {
   const cloudKinds = [...DISPATCHABLE_CLOUD_AGENTS];
-  const { data: byBranch } = await db
+  const { data: byBranch, error: branchError } = await retryTransientRead(() => db
     .from('fix_attempts')
     .select('id, project_id, report_id, agent')
     .in('project_id', projectIds)
@@ -406,12 +407,13 @@ async function matchCloudAttemptByHeadRef(
     .is('combined_into', null)
     .in('agent', cloudKinds)
     .order('started_at', { ascending: false })
-    .limit(1);
+    .limit(1), TWO_MORE_TRIES_MS);
+  if (branchError) throw new RepoLookupError('fix_attempts lookup failed', branchError);
   if (byBranch && byBranch.length > 0) return byBranch[0];
 
   const parsed = parseCloudAgentBranchRef(headRef);
   if (!parsed) return null;
-  const { data: byReport } = await db
+  const { data: byReport, error: reportError } = await retryTransientRead(() => db
     .from('fix_attempts')
     .select('id, project_id, report_id, agent')
     .in('project_id', projectIds)
@@ -421,7 +423,8 @@ async function matchCloudAttemptByHeadRef(
     .in('agent', cloudKinds)
     .in('status', ['running', 'queued'])
     .order('started_at', { ascending: false })
-    .limit(1);
+    .limit(1), TWO_MORE_TRIES_MS);
+  if (reportError) throw new RepoLookupError('fix_attempts lookup failed', reportError);
   return byReport && byReport.length > 0 ? byReport[0] : null;
 }
 
@@ -585,15 +588,15 @@ async function handleReviewAttention(
   if (!rawPrUrl) return json({ ok: true, ignored: 'no_pr_url' });
   const prUrl = canonicalPrUrl(rawPrUrl) ?? rawPrUrl;
   const db = getDb();
-  const { data: attempt, error: attemptError } = await db
+  const { data: attempt, error: attemptError } = await retryTransientRead(() => db
     .from('fix_attempts')
     .select('id, project_id')
     .in('pr_url', [...new Set([prUrl, rawPrUrl])])
     .is('combined_into', null)
     .order('created_at', { ascending: false })
     .limit(1)
-    .maybeSingle();
-  if (attemptError) throw new RepoLookupError(`fix_attempts lookup failed: ${attemptError.message}`, attemptError);
+    .maybeSingle(), TWO_MORE_TRIES_MS);
+  if (attemptError) throw new RepoLookupError('fix_attempts lookup failed', attemptError);
   if (!attempt) return json({ ok: true, ignored: 'pr_not_a_mushi_fix' });
   const row =
     event === 'pull_request_review'
@@ -633,7 +636,7 @@ async function handlePullRequestState(
   const prUrlForms = [...new Set([prUrl, rawPrUrl])];
 
   const db = getDb();
-  const found = await db
+  const found = await retryTransientRead(() => db
     .from('fix_attempts')
     .select('id, project_id, report_id, agent, branch, commit_sha, pr_url, pr_number, merged_at, pr_state')
     .in('pr_url', prUrlForms)
@@ -643,8 +646,8 @@ async function handlePullRequestState(
     // after): newest first, so maybeSingle never errors on two rows.
     .order('created_at', { ascending: false })
     .limit(1)
-    .maybeSingle();
-  if (found.error) throw new RepoLookupError(`fix_attempts lookup failed: ${found.error.message}`, found.error);
+    .maybeSingle(), TWO_MORE_TRIES_MS);
+  if (found.error) throw new RepoLookupError('fix_attempts lookup failed', found.error);
   let attempt = found.data;
   // Any merged PR, a Mushi fix too: a lockfile change re-runs the vulnerability watch.
   // ADR 0129: a merged pull request moves the bug guards it renamed and retires the ones it deleted.
@@ -713,15 +716,15 @@ async function handlePullRequestState(
     }
     // Re-read by pr_url so the pr_state bookkeeping below runs on the row
     // that now owns this PR (ours, or the one that won the race).
-    const reread = await db
+    const reread = await retryTransientRead(() => db
       .from('fix_attempts')
       .select('id, project_id, report_id, agent, branch, commit_sha, pr_url, pr_number, merged_at, pr_state')
       .in('pr_url', prUrlForms)
       .is('combined_into', null)
       .order('created_at', { ascending: false })
       .limit(1)
-      .maybeSingle();
-    if (reread.error) throw new RepoLookupError(`fix_attempts lookup failed: ${reread.error.message}`, reread.error);
+      .maybeSingle(), TWO_MORE_TRIES_MS);
+    if (reread.error) throw new RepoLookupError('fix_attempts lookup failed', reread.error);
     attempt = reread.data;
     if (!attempt) {
       return new Response(
@@ -746,7 +749,7 @@ async function handlePullRequestState(
     const head = payload.pull_request?.head?.sha ?? null;
     if (head && head !== attempt.commit_sha) {
       const { error } = await db.from('fix_attempts').update({ commit_sha: head }).eq('id', attempt.id);
-      if (error) throw new RepoLookupError(`the new head of a fix could not be saved: ${error.message}`, error);
+      if (error) throw new RepoLookupError('the new head of a fix could not be saved', error);
     }
     const requeued = await requeueReviewForNewHead(
       db,
@@ -788,7 +791,7 @@ async function handlePullRequestState(
     });
     runInBackground(shipCheckClosedFixFromWebhook(db, attempt, payload), 'release-ship-check');
     runInBackground(recordReviewsOnDecision(db, attempt, payload), 'review-attention');
-    if (closed.unsaved) throw new RepoLookupError(`a closed fix was not saved completely: ${closed.unsaved.message}`, closed.unsaved);
+    if (closed.unsaved) throw new RepoLookupError('a closed fix was not saved completely', closed.unsaved);
     return new Response(
       JSON.stringify({ ok: true, fix_attempt_id: attempt.id, pr_state: newState, report_status: closed.reportStatus }),
       { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -800,7 +803,7 @@ async function handlePullRequestState(
     : { error: null };
   // Thrown last: the rest of the delivery is still worth having now.
   const stateSaved = (res: Response): Response => {
-    if (stateError) throw new RepoLookupError(`the state of a pull request could not be saved: ${stateError.message}`, stateError);
+    if (stateError) throw new RepoLookupError('the state of a pull request could not be saved', stateError);
     return res;
   };
 
@@ -881,12 +884,14 @@ async function handleCheckRun(
   // that only report a detached head. Newest first: a retried dispatch
   // reuses its branch name, and maybeSingle errors on two rows.
   // Lead rows only: a combined fix's children take its CI from the lead (ADR 0111).
-  const q = db.from('fix_attempts').select('id, project_id, check_run_status, check_run_conclusion, ci_infra').in('project_id', projectIds).is('combined_into', null);
-  const { data: attempt, error: attemptError } = await (headRef ? q.eq('branch', headRef) : q.eq('commit_sha', headSha))
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (attemptError) throw new RepoLookupError(`fix_attempts lookup failed: ${attemptError.message}`, attemptError);
+  const { data: attempt, error: attemptError } = await retryTransientRead(() => {
+    const q = db.from('fix_attempts').select('id, project_id, check_run_status, check_run_conclusion, ci_infra').in('project_id', projectIds).is('combined_into', null);
+    return (headRef ? q.eq('branch', headRef) : q.eq('commit_sha', headSha))
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+  }, TWO_MORE_TRIES_MS);
+  if (attemptError) throw new RepoLookupError('fix_attempts lookup failed', attemptError);
   if (!attempt) {
     return new Response(
       JSON.stringify({ ok: true, ignored: 'check_not_a_mushi_fix', headRef, headSha }),
@@ -1144,7 +1149,7 @@ async function handleFixPrMerged(payload: {
   const prUrlForms = [...new Set([prUrl, rawPrUrl])];
 
   const db = getDb();
-  const { data: attempt, error: attemptError } = await db
+  const { data: attempt, error: attemptError } = await retryTransientRead(() => db
     .from('fix_attempts')
     .select(
       'id, project_id, report_id, agent, branch, commit_sha, pr_url, pr_number, merged_at, summary, rationale, files_changed',
@@ -1156,8 +1161,8 @@ async function handleFixPrMerged(payload: {
     // after): newest first, so maybeSingle never errors on two rows.
     .order('created_at', { ascending: false })
     .limit(1)
-    .maybeSingle();
-  if (attemptError) throw new RepoLookupError(`fix_attempts lookup failed: ${attemptError.message}`, attemptError);
+    .maybeSingle(), TWO_MORE_TRIES_MS);
+  if (attemptError) throw new RepoLookupError('fix_attempts lookup failed', attemptError);
 
   if (!attempt) {
     return new Response(
@@ -1185,7 +1190,7 @@ async function handleFixPrMerged(payload: {
       });
     }
   }
-  if (unsaved) throw new RepoLookupError(`the merge of a fix could not be saved: ${unsaved.message}`, unsaved);
+  if (unsaved) throw new RepoLookupError('the merge of a fix could not be saved', unsaved);
 
   return new Response(
     JSON.stringify({
@@ -2538,7 +2543,8 @@ app.post('/webhooks-github-indexer', limitBody('github'), async (c) => {
       await auditRow.resolve('rejected_replay', 200, Date.now() - t0, err.message);
       return c.json({ ok: true, action: 'duplicate' });
     }
-    await auditRow.resolve('error', 500, Date.now() - t0, 'Could not check for a repeated delivery');
+    const failure = replayCheckFailure(err);
+    await auditRow.resolve('error', failure.status, Date.now() - t0, failure.message);
     throw err;
   }
 
@@ -2560,7 +2566,7 @@ app.post('/webhooks-github-indexer', limitBody('github'), async (c) => {
     await auditRow.resolve(res.status < 500 ? 'accepted' : 'error', res.status, Date.now() - t0);
     return res;
   } catch (err) {
-    await auditRow.resolve('error', 500, Date.now() - t0, err instanceof Error ? err.message.slice(0, 300) : String(err).slice(0, 300));
+    await auditRow.resolve('error', isOutage(err) ? 503 : 500, Date.now() - t0, err instanceof Error ? err.message.slice(0, 300) : String(err).slice(0, 300));
     throw err;
   }
 });
@@ -2692,20 +2698,20 @@ async function handleVerifiedDelivery(
   // Route to the project that bound this repository to this installation.
   // The old lookup matched project_integrations.config.repo, which any tenant
   // could set to someone else's "owner/repo" and receive its indexed source.
-  const { data: projectRow, error: projectErr } = await db
+  const { data: projectRow, error: projectErr } = await retryTransientRead(() => db
     .from('project_repos')
     .select(INTERNAL_PUSH_REPO_COLUMNS)
     .eq('repo_url', `https://github.com/${repoFullName}`)
     .eq('github_app_installation_id', installationId)
     .eq('indexing_enabled', true)
     .limit(1)
-    .maybeSingle();
+    .maybeSingle(), TWO_MORE_TRIES_MS);
   if (projectErr) {
     const transient = logDbFailure(log, 'push: project_repos lookup failed', projectErr, {
       repoFullName,
-      error: projectErr.message,
+      error: dbDiagnosticMessage(projectErr.message),
     });
-    return json({ ok: false, error: { code: 'DB_ERROR', message: projectErr.message } }, transient ? 503 : 500);
+    return json({ ok: false, error: { code: 'DB_ERROR', message: dbDiagnosticMessage(projectErr.message) } }, transient ? 503 : 500);
   }
   const project = projectRow as InternalPushRepoRow | null;
 

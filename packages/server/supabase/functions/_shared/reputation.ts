@@ -5,16 +5,19 @@
 // (reporter_token_hash → reporter_reputation) and the new
 // org-level (end_user_id → end_user_points) pipelines.
 //
-// The POINT_TABLE is now DB-driven: each project (or org)
-// can configure reward_rules rows. When no DB rule exists for
+// The POINT_TABLE is now DB-driven: a project's reward_rules row
+// comes first, then the team's row for all its projects (no
+// project_id). When no DB rule exists for
 // an action the legacy hardcoded fallback is used so existing
-// projects keep working without migration overhead.
+// projects keep working without migration overhead. A rule that
+// is off gives nothing: it does not bring the fallback back.
 // ============================================================
 
-import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import type { PostgrestError, SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
 import { dbDiagnosticMessage, logDbFailure } from './error-codes.ts'
 import { createNotification, buildNotificationMessage } from './notifications.ts'
+import { readProjectOrganizationId } from './project-org.ts'
 import { evaluateTier } from './tier-evaluator.ts'
 import { mayEarn, reportCameWithNo, reporterDeclinedRewards, REWARDS_CONSENT_COLUMNS, rewardsAnswer, type RewardsConsentRow } from './rewards-consent.ts'
 
@@ -58,11 +61,35 @@ const ruleCache = new Map<string, { rules: Map<string, RuleRow>; expiresAt: numb
 
 interface RuleRow {
   id: string
+  enabled: boolean
   base_points: number
   max_per_day: number | null
   max_per_user_lifetime: number | null
   multiplier_eligible: boolean
   requires_jwt_verification: boolean
+}
+
+/**
+ * The rules that count for an app, by action: its own row, else the team's row for all apps. An app's
+ * own rule that is off still comes before the team's. Without a project: the team's rows alone.
+ */
+export async function readRewardRules<T extends { action: string }>(
+  db: SupabaseClient,
+  organizationId: string,
+  projectId: string | null,
+  columns = '*',
+): Promise<{ data: T[]; error: PostgrestError | null }> {
+  const ofTeam = () => db.from('reward_rules').select(columns).eq('organization_id', organizationId)
+  const [own, all] = await Promise.all([
+    projectId ? ofTeam().eq('project_id', projectId) : { data: [], error: null },
+    ofTeam().is('project_id', null),
+  ])
+  const error = own.error ?? all.error
+  if (error) return { data: [], error }
+  const rules = (own.data ?? []) as unknown as T[]
+  const named = new Set(rules.map((r) => r.action))
+  const rest = ((all.data ?? []) as unknown as T[]).filter((r) => !named.has(r.action))
+  return { data: [...rules, ...rest].sort((a, b) => a.action.localeCompare(b.action)), error: null }
 }
 
 async function loadProjectRules(
@@ -73,11 +100,14 @@ async function loadProjectRules(
   const cached = ruleCache.get(projectId)
   if (cached && cached.expiresAt > now) return cached.rules
 
-  const { data, error } = await db
-    .from('reward_rules')
-    .select('id, action, base_points, max_per_day, max_per_user_lifetime, multiplier_eligible, requires_jwt_verification')
-    .eq('project_id', projectId)
-    .eq('enabled', true)
+  const read = async () => {
+    const { organizationId, error } = await readProjectOrganizationId(db, projectId)
+    return organizationId
+      ? await readRewardRules<RuleRow & { action: string }>(db, organizationId, projectId, 'id, action, enabled, base_points, max_per_day, max_per_user_lifetime, multiplier_eligible, requires_jwt_verification')
+      : { data: [], error: error ?? { message: 'the project has no team' } }
+  }
+  let { data, error } = await read()
+  if (error) ({ data, error } = await read())
 
   if (error) {
     rlog.warn('load_rules_failed', { projectId, error: error.message })
@@ -86,8 +116,8 @@ async function loadProjectRules(
   }
 
   const m = new Map<string, RuleRow>()
-  for (const row of (data ?? []) as Array<RuleRow & { action: string }>) {
-    m.set(row.action, row)
+  for (const row of data) {
+    m.set(row.action, row.enabled ? row : { ...row, base_points: 0 })
   }
   ruleCache.set(projectId, { rules: m, expiresAt: now + 60_000 })
   return m
@@ -95,8 +125,8 @@ async function loadProjectRules(
 
 /**
  * Base points an action awards in this project, read the same way the award
- * path reads it (the project's enabled rule, else the built-in table), so a
- * "you earn N points" line matches what is actually credited.
+ * path reads it (the rule that counts, 0 when it is off, else the built-in
+ * table), so a "you earn N points" line matches what is actually credited.
  */
 export async function basePointsFor(db: SupabaseClient, projectId: string, action: string): Promise<number | null> {
   const rule = (await loadProjectRules(db, projectId)).get(action)
@@ -108,8 +138,13 @@ function clamp(val: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, val))
 }
 
-function computeReputation(confirmed: number, dismissed: number): number {
-  const raw = confirmed / (confirmed + dismissed + 1)
+/**
+ * A reporter's score: 1 at the start and while nothing was dismissed. award_report_points_once works
+ * it out the same way (20261224190000).
+ * @internal Exported for tests.
+ */
+export function computeReputation(confirmed: number, dismissed: number): number {
+  const raw = (confirmed + 1) / (confirmed + dismissed + 1)
   return clamp(raw, 0.1, 2.0)
 }
 
@@ -287,6 +322,15 @@ export interface AwardActivityResult {
   tierChanged: boolean
 }
 
+/**
+ * Whether an event also moves a quest: when it was accepted. Not when a daily or lifetime cap was reached,
+ * the person was not verified or has not said yes. A rule that is off refuses nobody: the action was done,
+ * it only gives no points of its own.
+ */
+export function countsAsQuestStep(award: Pick<AwardActivityResult, 'rejectedReason'>): boolean {
+  return award.rejectedReason === null || award.rejectedReason === 'rule_off'
+}
+
 /** Where an app puts a report's or a comment's own words. */
 const OWN_TEXT_KEYS = /^(title|summary|description|body|text|message|comment|content|note|feedback|steps|url|email|name)$/i
 /** An id, a category or a severity is shorter than this; a sentence can be longer. */
@@ -364,6 +408,9 @@ export async function awardPointsForEndUser(
     })
     return { pointsAwarded: 0, totalPoints: 0, rejectedReason: reason, tierChanged: false }
   }
+
+  // Off: no row either, or the row would count against the daily cap once the rule is on again.
+  if (dbRule && !dbRule.enabled) return { pointsAwarded: 0, totalPoints: 0, rejectedReason: 'rule_off', tierChanged: false }
 
   // 1b. A rule that needs a verified end user awards nothing without one.
   // Until 2026-12-16 the flag was stored and shown but never checked. Left
@@ -467,7 +514,8 @@ export async function awardPointsForEndUser(
   return { pointsAwarded, totalPoints, rejectedReason: null, tierChanged }
 }
 
-/** Clears the per-project rule cache. Used by tests and admin-rule-save endpoint. */
-export function invalidateRuleCache(projectId: string): void {
-  ruleCache.delete(projectId)
+/** Forgets the kept rules after a save; without a project all of them, since a team-wide rule can count for every app. */
+export function invalidateRuleCache(projectId?: string): void {
+  if (projectId) ruleCache.delete(projectId)
+  else ruleCache.clear()
 }

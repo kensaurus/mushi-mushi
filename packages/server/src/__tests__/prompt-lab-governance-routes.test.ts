@@ -48,6 +48,7 @@ vi.mock('../../supabase/functions/_shared/audit.ts', () => ({
 }))
 vi.mock('../../supabase/functions/api/shared.ts', () => ({
   callerProjectIds: async () => ['1000000a-0000-4000-8000-000000000000'],
+  callerReachableProjectIds: async () => ['1000000a-0000-4000-8000-000000000000'],
 }))
 vi.mock('../../supabase/functions/api/helpers.ts', () => ({
   projectConfigDenied: async (c: { json: (b: unknown, s: number) => Response }) =>

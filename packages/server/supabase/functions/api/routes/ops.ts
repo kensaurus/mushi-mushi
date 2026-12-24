@@ -280,7 +280,7 @@ async function internalSentry(c: Ctx, deps: OpsRouteDeps): Promise<Response> {
 
 async function ingestEvent(c: Ctx, deps: OpsRouteDeps): Promise<Response> {
   const projectId = c.get('projectId') as string | null | undefined
-  if (!projectId) return jsonError(c, 'PROJECT_KEY_REQUIRED', 'Use an ops key bound to one app (Projects → Ops key).', 400)
+  if (!projectId) return jsonError(c, 'PROJECT_KEY_REQUIRED', 'Use an ops key bound to one app (Manage apps → the app → Ops key).', 400)
   const db = deps.getServiceClient()
   const rate = await deps.claimRateLimitStrict(db as never, `project:${projectId}:ops_ingest`, OPS_INGEST_PER_MINUTE, 60)
   if (!rate.allowed) {
@@ -912,7 +912,7 @@ async function slackCommand(c: Ctx, deps: OpsRouteDeps): Promise<Response> {
     if (verified.status === 401) return c.json({ ok: false, error: { code: 'BAD_SIGNATURE', message: 'Invalid Slack signature' } }, 401)
     if (verified.status === 500) return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Try again shortly' } }, 500)
     // Unknown workspace: a plain answer, no data (nothing was verified).
-    return c.json(eph('This Slack workspace is not connected to Mushi Mushi yet. A team owner can connect it in Mushi Mushi → Settings → Slack bot.'))
+    return c.json(eph('This Slack workspace is not connected to Mushi Mushi yet. A team owner can connect it in Mushi Mushi → Settings → General → Team Slack bot.'))
   }
   const settings = verified.settings
   const cmd = parseOpsCommand(form.get('text'))

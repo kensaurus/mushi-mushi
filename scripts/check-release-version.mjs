@@ -174,7 +174,9 @@ if (restoreError) {
 const output = `${run.stdout ?? ''}${run.stderr ?? ''}`
 
 if (run.status !== 0) {
-  console.error('✗  `changeset version` failed — this would break the Release workflow.\n')
+  // A Windows crash code reads as one in hex: 0xc0000005.
+  const code = run.status > 255 ? `0x${run.status.toString(16)}` : (run.status ?? 'none')
+  console.error(`✗  \`changeset version\` failed (exit code ${code}) — this would break the Release workflow.\n`)
   console.error(output.trim().split('\n').slice(-25).join('\n'))
   console.error(
     '\n   This is the step that runs AFTER a merge, inside release.yml. A failure\n' +

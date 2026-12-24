@@ -48,7 +48,7 @@ export const ADMIN_SCREENSHOTS: Record<string, AdminScreenshotEntry> = {
   },
   projects: {
     image: 'projects-dark.png',
-    alt: 'Projects page — per-project cards with key and report counts',
+    alt: 'Manage apps page — per-app cards with key and report counts',
     caption: 'Multi-project workspace with inline test-report CTAs',
     route: '/projects',
   },

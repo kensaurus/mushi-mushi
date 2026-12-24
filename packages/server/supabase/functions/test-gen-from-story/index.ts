@@ -383,7 +383,7 @@ Write a comprehensive Playwright TDD test for this user story.`
       const detail = err instanceof Error ? err.message : String(err)
       log.error('test-gen-from-story LLM failed', { project_id, error: detail })
       const message = err instanceof LlmFailoverError
-        ? 'All LLM keys exhausted. Add backup keys in Settings → API Key Pool.'
+        ? 'All LLM keys exhausted. Add backup keys in Settings → AI keys.'
         : 'Test generation failed. See server logs for details.'
       return new Response(
         JSON.stringify({ ok: false, error: { code: 'LLM_FAILED', message } }),

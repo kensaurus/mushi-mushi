@@ -98,7 +98,7 @@ export function evaluateSdkUpgradePostGate(
       action: 'reject',
       code: 'GITHUB_NOT_CONNECTED',
       status: 400,
-      message: 'Connect a GitHub repository in Settings → Integrations first.',
+      message: 'Connect a GitHub repository on the Integrations page first.',
     }
   }
   const hasAppInstallation = Number(settings.github_app_installation_id ?? 0) > 0
@@ -107,7 +107,7 @@ export function evaluateSdkUpgradePostGate(
       action: 'reject',
       code: 'GITHUB_TOKEN_MISSING',
       status: 400,
-      message: 'No GitHub token configured for this project. Add one in Settings → Integrations.',
+      message: 'No GitHub token configured for this project. Add one under Integrations → GitHub.',
     }
   }
   if (inFlight.length > 0) {

@@ -12,6 +12,7 @@ import {
   requireFeature,
   resolveActiveEntitlement,
   GATED_ROUTES,
+  openTeamPlan,
   type FeatureFlag,
 } from '../../_shared/entitlements.ts';
 import { requireSuperAdmin } from '../../_shared/super-admin.ts';
@@ -467,7 +468,7 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
     const userEmail = c.get('userEmail') as string | undefined;
     const db = getServiceClient();
 
-    const entitlement = await resolveActiveEntitlement(c);
+    const [entitlement, openTeam] = await Promise.all([resolveActiveEntitlement(c), openTeamPlan(c)]);
 
     // No project yet → return a hobby-shaped response so the UI can render
     // the "create your first project" empty state without crashing.
@@ -475,8 +476,8 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
       return c.json({
         ok: true,
         data: {
-          planId: 'hobby',
-          planName: 'Hobby',
+          planId: openTeam?.plan.id ?? 'hobby',
+          planName: openTeam?.plan.display_name ?? 'Hobby',
           featureFlags: {} as Record<FeatureFlag, boolean>,
           gatedRoutes: GATED_ROUTES.map((r) => ({ ...r, allowed: false })),
           isSuperAdmin: false,
@@ -526,7 +527,8 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
       })(),
     ]);
 
-    const flags = { ...(entitlement.plan.feature_flags ?? {}) } as Record<string, unknown>;
+    const plan = openTeam?.plan ?? entitlement.plan;
+    const flags = { ...(plan.feature_flags ?? {}) } as Record<string, unknown>;
     // Operator dogfood (entitlements.ts isInventoryDogfoodUser): the super_admin
     // role read above, never an email match.
     if (isSuperAdmin) flags.inventory_v2 = true;
@@ -534,10 +536,10 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
     return c.json({
       ok: true,
       data: {
-        planId: entitlement.plan.id,
-        planName: entitlement.plan.display_name,
+        planId: plan.id,
+        planName: plan.display_name,
         projectId: entitlement.projectId,
-        organizationId: entitlement.organizationId,
+        organizationId: openTeam?.organizationId ?? entitlement.organizationId,
         featureFlags: flags,
         gatedRoutes: GATED_ROUTES.map((r) => ({
           ...r,

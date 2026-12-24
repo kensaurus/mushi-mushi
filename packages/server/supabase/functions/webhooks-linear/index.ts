@@ -32,7 +32,7 @@ import { log as rootLog } from '../_shared/logger.ts'
 import { disconnectLinear } from '../_shared/linear-disconnect.ts'
 import { applyLinearIssueEnd, linearIssueEnd } from '../_shared/linear-issue-ended.ts'
 import { dispatchPluginEvent } from '../_shared/plugins.ts'
-import { createWebhookMiddleware, ReplayAttackError, RateLimitError } from '../_shared/webhook-middleware.ts'
+import { createWebhookMiddleware, ReplayAttackError, RateLimitError, replayCheckFailure } from '../_shared/webhook-middleware.ts'
 import { clientIpOf } from '../_shared/edge-proxy.ts'
 import { readMaybeVault } from '../_shared/settings-secrets.ts'
 
@@ -134,7 +134,8 @@ Deno.serve(answerAfterBody(async (req: Request) => {
       await auditRow.resolve('rejected_replay', 200, Date.now() - t0, err.message)
       return new Response('OK', { status: 200 })
     }
-    await auditRow.resolve('error', 500, Date.now() - t0, 'Could not check for a repeated delivery')
+    const failure = replayCheckFailure(err)
+    await auditRow.resolve('error', failure.status, Date.now() - t0, failure.message)
     throw err
   }
 

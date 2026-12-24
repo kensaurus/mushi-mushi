@@ -27,8 +27,9 @@ Outcomes accrue to the token, each once per report:
 | `dismissed` |     -5 |
 | `spam`      |      0 |
 
-Each reporter also has a score. It starts at 1. Once a report is confirmed or
-dismissed, it is `confirmed / (confirmed + dismissed + 1)`, never below 0.1.
+Each reporter also has a score. It starts at 1 and stays there while no report is
+dismissed. It is `(confirmed + 1) / (confirmed + dismissed + 1)`, never below 0.1, and
+is worked out each time a report is confirmed or dismissed.
 The score scales the points of rules that allow it, such as sending a report.
 It does not decide whether a report is stored or diagnosed.
 

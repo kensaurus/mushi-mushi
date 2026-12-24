@@ -121,7 +121,7 @@ export function registerSecurityProofRoutes(app: Hono<{ Variables: Variables }>,
 
 async function postResult(c: Context, deps: SecurityRouteDeps): Promise<Response> {
   const projectId = c.get('projectId') as string | undefined
-  if (!projectId) return jsonError(c, 'PROJECT_KEY_REQUIRED', 'Use a key bound to one project (Projects → API keys); an account key cannot post scan results.', 403)
+  if (!projectId) return jsonError(c, 'PROJECT_KEY_REQUIRED', 'Use a key bound to one project (Manage apps → New key, type MCP read + write); an account key cannot post scan results.', 403)
   const declared = Number(c.req.header('content-length') ?? '0')
   if (declared > MAX_RESULT_BYTES) return jsonError(c, 'PAYLOAD_TOO_LARGE', `A scan result may be at most ${MAX_RESULT_BYTES / 1024 / 1024} MB.`, 413)
   const text = await readBodyCapped(c.req.raw, MAX_RESULT_BYTES)

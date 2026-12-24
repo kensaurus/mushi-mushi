@@ -178,7 +178,7 @@ export async function acceptanceCheckHandler(db: Db, body: AcceptanceBody): Prom
     usedModel = model ?? modelId
   } catch (err) {
     log.error('acceptance check generation failed', { projectId, reportId, error: err instanceof Error ? err.message : String(err) })
-    const message = err instanceof LlmFailoverError ? 'All LLM keys exhausted. Add backup keys in Settings → API Key Pool.' : 'Making the check failed. Try again in a moment.'
+    const message = err instanceof LlmFailoverError ? 'All LLM keys exhausted. Add backup keys in Settings → AI keys.' : 'Making the check failed. Try again in a moment.'
     return fail('LLM_FAILED', message, 502)
   }
 

@@ -13,7 +13,8 @@
  *   - commander        — Command
  */
 import type { Command } from 'commander'
-import { apiCall, die, requireConfig } from '../cli-shared.js'
+import { apiCall, die, requireConfig, type ApiOk } from '../cli-shared.js'
+import { MushiCliError } from '../errors.js'
 import { printErrLine, printLine } from '../print.js'
 
 /** Plan ids keep their 2025 names; people see Free / Builder / Studio (2026-10-28). */
@@ -32,29 +33,56 @@ export function planLabel(planId: string | null | undefined): string {
   return PLAN_NAMES[planId] ?? planId
 }
 
-interface UsageStats {
-  planId: string
-  diagnosesUsed: number
-  diagnosesLimit: number | null
-  diagnosesUsagePct: number | null
-  overDiagnosisQuota: boolean
-  approachingDiagnosisQuota: boolean
-  monthlySpendCapUsd: number | null
-  periodEnd: string | null
-}
-
+/** GET /v1/admin/billing/stats: only the fields these commands print. */
 interface BillingStats {
   planId: string
   subscriptionStatus: string | null
+  isComplimentary: boolean
   cancelAtPeriodEnd: boolean
   periodEnd: string | null
+  /** When the included diagnoses start again. An annual plan resets monthly and renews once a year. */
+  quotaResetsAt: string | null
+  renewsAt: string | null
   diagnosesUsed: number
   diagnosesLimit: number | null
   diagnosesUsagePct: number | null
   overDiagnosisQuota: boolean
   approachingDiagnosisQuota: boolean
   monthlySpendCapUsd: number | null
+  /** USD per diagnosis; null when nothing is billed past the included ones. */
   overageRateDiagnoses: number | null
+}
+
+/**
+ * The plan of the configured project's team. An account key reaches several teams, so the
+ * project is named; without it the server answers for the first one.
+ */
+async function readStats(): Promise<BillingStats> {
+  const config = requireConfig()
+  const qs = config.projectId ? `?${new URLSearchParams({ project_id: config.projectId })}` : ''
+  const result = await apiCall<Partial<BillingStats>>(`/v1/admin/billing/stats${qs}`, config)
+  if (!result.ok) die(result)
+  // Without access to the team's plan the server leaves the diagnosis fields out.
+  if (typeof result.data.diagnosesUsed !== 'number') {
+    throw new MushiCliError(
+      'E_API_ERROR',
+      `This key can't see the plan of project ${config.projectId ?? '(none configured)'}.`,
+      'check the project with `mushi whoami`; members of its team can see the plan',
+    )
+  }
+  return result.data as BillingStats
+}
+
+/** Why diagnoses are paused, and what helps. With paid overage only the spend cap stops them. */
+function pausedLine(s: BillingStats): string {
+  if (s.isComplimentary) {
+    return `Diagnoses paused until ${s.quotaResetsAt?.slice(0, 10) ?? 'the next period'}: this plan's limit is reached.`
+  }
+  const upgrade = 'upgrade at https://mushi.kensaur.us/billing'
+  if (s.overageRateDiagnoses != null && s.monthlySpendCapUsd != null) {
+    return `Diagnoses paused: the spend cap of $${s.monthlySpendCapUsd}/mo is reached. Raise the spend cap: mushi billing cap <usd>, or ${upgrade}`
+  }
+  return `Diagnoses paused — ${upgrade}`
 }
 
 export function registerBillingCommands(program: Command): void {
@@ -68,10 +96,7 @@ Examples:
   mushi usage
   mushi usage --json`)
     .action(async (opts: { json?: boolean }) => {
-      const config = requireConfig()
-      const result = await apiCall<UsageStats>('/v1/admin/billing/stats', config)
-      if (!result.ok) die(result)
-      const s = result.data
+      const s = await readStats()
       if (opts.json) {
         console.log(JSON.stringify(s, null, 2))
         return
@@ -84,9 +109,16 @@ Examples:
       printLine(`\nDiagnoses this period: ${s.diagnosesUsed} / ${limitStr} (${pctStr})${badge}`)
       printLine(`Plan: ${planLabel(s.planId)}`)
       printLine(`Spend cap: ${capStr}`)
-      printLine(`Period ends: ${s.periodEnd ? s.periodEnd.slice(0, 10) : '?'}`)
+      const resets = s.quotaResetsAt?.slice(0, 10)
+      const renews = s.renewsAt?.slice(0, 10)
+      if (resets && renews && resets !== renews) {
+        printLine(`Included diagnoses reset: ${resets}`)
+        printLine(`Subscription ${s.cancelAtPeriodEnd ? 'ends' : 'renews'}: ${renews}`)
+      } else {
+        printLine(`Period ends: ${resets ?? s.periodEnd?.slice(0, 10) ?? '?'}`)
+      }
       if (s.overDiagnosisQuota) {
-        printLine('\n  Diagnoses paused — upgrade at https://mushi.kensaur.us/billing')
+        printLine(`\n  ${pausedLine(s)}`)
       } else if (s.approachingDiagnosisQuota) {
         printLine('\n  You\'re at 80%+ of your included diagnoses. Consider upgrading.')
       }
@@ -106,10 +138,7 @@ Examples:
   mushi billing status
   mushi billing status --json`)
     .action(async (opts: { json?: boolean }) => {
-      const config = requireConfig()
-      const result = await apiCall<BillingStats>('/v1/admin/billing', config)
-      if (!result.ok) die(result)
-      const s = result.data
+      const s = await readStats()
       if (opts.json) {
         console.log(JSON.stringify(s, null, 2))
         return
@@ -136,12 +165,9 @@ Examples:
   mushi billing cap 100       # set $100/mo hard cap
   mushi billing cap 0         # clear cap`)
     .action(async (usdArg?: string) => {
-      const config = requireConfig()
       if (usdArg === undefined) {
         // Show current cap.
-        const result = await apiCall<UsageStats>('/v1/admin/billing/stats', config)
-        if (!result.ok) die(result)
-        const cap = result.data.monthlySpendCapUsd
+        const cap = (await readStats()).monthlySpendCapUsd
         if (cap == null) {
           printLine('No spend cap set. Pass a dollar amount to set one, e.g.: mushi billing cap 100')
         } else {
@@ -154,15 +180,17 @@ Examples:
         printErrLine('Error: spend cap must be a non-negative number (or 0 to clear).')
         process.exit(2)
       }
-      const result = await apiCall<{ ok: boolean; spend_cap_usd: number | null }>('/v1/admin/billing/spend-cap', config, {
+      const config = requireConfig()
+      const result = await apiCall('/v1/admin/billing/spend-cap', config, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ project_id: config.projectId, spend_cap_usd: capUsd === 0 ? null : capUsd }),
       })
       if (!result.ok) die(result)
-      const cap = result.data.spend_cap_usd
+      // This route answers beside `ok`, without `data`.
+      const cap = (result as ApiOk<unknown> & { spend_cap_usd?: number | null }).spend_cap_usd
       if (cap == null) {
-        printLine('✓ Spend cap cleared — no hard monthly limit.')
+        printLine("✓ Your spend cap is removed. If the plan's default cap applies, `mushi billing cap` shows it.")
       } else {
         printLine(`✓ Spend cap set to $${cap}/mo. Diagnoses will pause gracefully once reached.`)
       }

@@ -106,7 +106,7 @@ What else a report carries, and how to keep private areas out of it:
 
 ```typescript
 Mushi.init({
-  projectId: '00000000-0000-0000-0000-000000000000', // UUID from Projects page
+  projectId: '00000000-0000-0000-0000-000000000000', // UUID from Manage apps
   apiKey: 'mushi_xxxxxxxxxxxxxxxxxxxxxxxxxxxx',        // report:write key
   widget: {
     // true  → localized default caption (en/es/ja/th/zh)
@@ -118,8 +118,8 @@ Mushi.init({
 })
 ```
 
-Tune the caption from the admin console (**Projects → SDK install → Screenshot
-privacy caption**) without rebuilding. It travels in `GET /v1/sdk/config` under
+Tune the caption from the admin console (**Connect → Report button →
+Customize the report button → Privacy caption on screenshot preview**) without rebuilding. It travels in `GET /v1/sdk/config` under
 `widget.screenshotSensitiveHint`.
 
 The preview stays in sync if the reporter uses **Mark up** (highlight, blur, arrow).

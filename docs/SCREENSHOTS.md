@@ -216,8 +216,8 @@ A walk through the rooms inside. Click any panel to land on it in the live demo.
 </tr>
 <tr>
   <td width="50%" valign="top">
-    <a href="https://mushi.kensaur.us/connect"><img src="./screenshots/connect-dark.png" alt="Connect & Update — GitHub status, SDK install card with framework tabs and live banner preview, MCP Add to Cursor, CLI copy, Create Upgrade PR." /></a>
-    <p align="center"><b>Connect & Update</b> · <sub>June 2026 hub — GitHub link, SDK snippet, MCP deeplinks, CLI install, and semver-only upgrade PRs via <code>sdk-upgrade-worker</code></sub></p>
+    <a href="https://mushi.kensaur.us/connect"><img src="./screenshots/connect-dark.png" alt="Connect — GitHub status, SDK install card with framework tabs and live banner preview, MCP Add to Cursor, CLI copy, Create Upgrade PR." /></a>
+    <p align="center"><b>Connect</b> · <sub>June 2026 hub — GitHub link, SDK snippet, MCP deeplinks, CLI install, and semver-only upgrade PRs via <code>sdk-upgrade-worker</code></sub></p>
   </td>
   <td width="50%" valign="top">
     <a href="https://mushi.kensaur.us/skills"><img src="./screenshots/skills-dark.png" alt="Skill Pipelines — 85-skill catalog from kenji skills, workflow bundles, pipeline runs tab." /></a>
@@ -227,7 +227,7 @@ A walk through the rooms inside. Click any panel to land on it in the live demo.
 <tr>
   <td width="50%" valign="top">
     <a href="https://mushi.kensaur.us/mcp"><img src="./screenshots/mcp-dark.png" alt="MCP — Model Context Protocol page with Add to Cursor deeplink, feature-group selector, and 158-tool catalog synced from packages/mcp/src/catalog.ts." /></a>
-    <p align="center"><b>MCP — Model Context Protocol</b> · <sub>lean default (<code>triage,fixes,inventory,setup,docs</code>), one-click Cursor deeplink, hosted Streamable HTTP at <code>/functions/v1/mcp</code>, catalog parity guarded by <code>pnpm check:catalog-sync</code>. The same install block also lives on <a href="https://mushi.kensaur.us/connect">Connect & Update</a>.</sub></p>
+    <p align="center"><b>MCP — Model Context Protocol</b> · <sub>lean default (<code>triage,fixes,inventory,setup,docs</code>), one-click Cursor deeplink, hosted Streamable HTTP at <code>/functions/v1/mcp</code>, catalog parity guarded by <code>pnpm check:catalog-sync</code>. The same install block also lives on <a href="https://mushi.kensaur.us/connect">Connect</a>.</sub></p>
   </td>
   <td width="50%" valign="top">
     <a href="https://mushi.kensaur.us/integrations"><img src="./screenshots/integrations-dark.png" alt="Integrations page — Sentry / Langfuse / GitHub health-checked probes, Codebase indexing card, ROUTING DESTINATIONS." /></a>

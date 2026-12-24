@@ -2606,7 +2606,8 @@
           "dispatch_id",
           "confirmed_at",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "reason"
         ],
         "properties": {
           "id": {
@@ -2713,6 +2714,13 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it was refused or failed, in one sentence. Null for every other status."
           },
           "confirm_token": {
             "type": "string",
@@ -8031,7 +8039,7 @@
     "/v1/sdk/session": {
       "post": {
         "summary": "Start, continue or end a visit",
-        "description": "Send session_start first; the other kinds change the visit with the same session_id. The query and fragment of `route` are dropped. Limits: 3,000 a minute per project and 600 per address.",
+        "description": "Send session_start first; the other kinds change the visit with the same session_id. A session_start for a visit that is stored already counts as its next page. The query and fragment of `route` are dropped. Limits: 3,000 a minute per project and 600 per address.",
         "operationId": "sendSessionEvent",
         "tags": [
           "ingest"
@@ -8096,7 +8104,8 @@
                   "page_view_count": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 100000
+                    "maximum": 100000,
+                    "description": "Not used any more: the pages of a visit are counted from the ones it sends."
                   },
                   "reporter_token_hash": {
                     "type": [
@@ -19316,7 +19325,8 @@
                         "dispatch_id": null,
                         "confirmed_at": null,
                         "created_at": "2026-01-15T09:30:00.000Z",
-                        "updated_at": "2026-01-15T09:30:00.000Z"
+                        "updated_at": "2026-01-15T09:30:00.000Z",
+                        "reason": null
                       }
                     ]
                   }
@@ -19409,7 +19419,8 @@
                     "dispatch_id": null,
                     "confirmed_at": null,
                     "created_at": "2026-01-15T09:30:00.000Z",
-                    "updated_at": "2026-01-15T09:30:00.000Z"
+                    "updated_at": "2026-01-15T09:30:00.000Z",
+                    "reason": null
                   }
                 }
               }

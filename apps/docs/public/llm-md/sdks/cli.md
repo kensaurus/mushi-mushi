@@ -991,7 +991,8 @@ mushi deploy check                   # edge-function health + latency
 mushi test                           # synthetic report end-to-end
 ```
 
-`sourcemaps upload` keeps each file's name, hash and size, not its content.
+From version 0.54.0, `sourcemaps upload` sends each file's path and release, its hash
+and size (and its Debug ID with `--inject`), never its content.
 Mushi Mushi does not turn stack traces into readable code yet. If you connected
 Sentry, upload your source maps to Sentry: it makes the stacks readable there.
 
@@ -1000,7 +1001,7 @@ Sentry, upload your source maps to Sentry: it makes the stacks readable there.
 ## Several apps
 
 For a team with more than one app. These read team-wide data, so they need an
-account-level key (console: **Connect → MCP → account key**), not a key bound
+account-level key (console: **Editor agents → Setup → Account key**), not a key bound
 to one project. If you belong to several teams, the error lists each one with
 the `--org <id>` to pass.
 

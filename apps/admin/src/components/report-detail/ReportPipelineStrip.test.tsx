@@ -136,6 +136,16 @@ describe('ReportPipelineStrip', () => {
     expect(q('report-pipeline-callout')).toBeNull()
   })
 
+  it('says in one muted line why no deploy is confirmed, with no callout', async () => {
+    const t = trail({ state: 'passed' })
+    const note = 'Merged and deployed since, but no deploy is confirmed to contain this fix.'
+    state.trail = { ...t, current: 'deploy', stages: t.stages.map((s) => (s.id === 'deploy' ? { ...s, note } : { ...s, state: 'passed' })) }
+    await render()
+    expect(q('report-pipeline-live-note')?.textContent).toBe(note)
+    expect(q('report-pipeline-callout')).toBeNull()
+    expect(container.textContent).not.toContain('Next: Live')
+  })
+
   it('shows one status line and folds the stages and the story away (ADR 0069)', async () => {
     state.trail = trail({ state: 'failed', problem: 'Triage failed.', retry: { kind: 'triage', allowed: true, reason: null } })
     await render(vi.fn(), createElement('p', { 'data-testid': 'story' }, 'The story so far'))

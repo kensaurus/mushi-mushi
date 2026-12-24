@@ -96,7 +96,7 @@ export function pickRotationTarget(activeRows: RotatableKeyRow[], target: Rotate
       ok: false,
       code: 'AMBIGUOUS',
       status: 409,
-      message: `More than one active key starts with ${target.keyPrefix}. Rotate it from Projects, where each key has its own row.`,
+      message: `More than one active key starts with ${target.keyPrefix}. Rotate it from Manage apps, where each key has its own row.`,
     }
   }
   return { ok: true, row: matches[0]! }

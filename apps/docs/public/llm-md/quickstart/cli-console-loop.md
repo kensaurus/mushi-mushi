@@ -271,6 +271,6 @@ CLI and MCP; pass the ingest key separately with `MUSHI_SDK_KEY` or `--sdk-key`.
 
 - [Credentials](/concepts/credentials): scopes, env var names, endpoints
 - [Admin → Onboarding](/admin/onboarding): in-console checklist + success panel
-- [Connect & Update](/admin/connect): copy commands with your active project prefilled
+- [Connect](/admin/connect): copy commands with your active project prefilled
 - [MCP quickstart](/quickstart/mcp): IDE wiring after credentials are saved
 - [SDK reliability deploy checklist](https://github.com/kensaurus/mushi-mushi/blob/master/docs/operators/sdk-reliability-overhaul.md): operators self-hosting the stack

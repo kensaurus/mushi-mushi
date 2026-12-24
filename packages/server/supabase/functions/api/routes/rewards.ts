@@ -41,7 +41,7 @@ import { resolveOrgPlan } from '../../_shared/org-billing.ts'
 import { tallyAwards, type AwardTally, leaderboardSearchTerm, plainIssues, rewardsWriteDenial } from '../../_shared/rewards-admin.ts'
 import { readAllPages } from '../../_shared/paged-read.ts'
 import { resolveEndUser } from '../../_shared/end-user-resolver.ts'
-import { awardPointsForEndUser, basePointsFor, invalidateRuleCache } from '../../_shared/reputation.ts'
+import { awardPointsForEndUser, basePointsFor, countsAsQuestStep, invalidateRuleCache, readRewardRules } from '../../_shared/reputation.ts'
 import { dispatchRewardWebhook } from '../../_shared/reward-webhooks.ts'
 import { markJwtVerified, verifyHostJwt } from '../../_shared/verify-host-jwt.ts'
 import { projectHasSeenEndUser } from '../../_shared/end-user-footprint.ts'
@@ -58,6 +58,7 @@ import {
   retrieveConnectAccount,
 } from '../../_shared/stripe.ts'
 import { evaluateQuestProgress } from '../../_shared/quest-tracker.ts'
+import { runInBackground } from '../../_shared/background.ts'
 import { log } from '../../_shared/logger.ts'
 import { projectOrgRow } from '../../_shared/project-org.ts'
 import { heldProjectsOfOrg, isLegalHoldError, LEGAL_HOLD_PERSON_MESSAGE, queueErasureForHold } from '../../_shared/legal-hold.ts'
@@ -490,10 +491,33 @@ async function requireRewardsWriter(
 
 /**
  * Every award in the window. A single `.limit(10000)` is capped at PostgREST
- * max_rows (1,000), so the all-app total stopped early while a tester's stored
- * points_30d kept growing.
+ * max_rows (1,000), so the all-app total stopped early.
  */
 const AWARD_WINDOW_MAX_ROWS = 100_000
+
+/** A point rule or a quest names an app of this team, or none (team-wide). Null when that is so, else the answer to send. */
+async function refuseOtherTeamsApp(
+  c: Context,
+  db: ReturnType<typeof getServiceClient>,
+  orgId: string,
+  projectIds: Array<string | null | undefined>,
+): Promise<Response | null> {
+  const ids = [...new Set(projectIds.filter((id): id is string => Boolean(id)))]
+  if (ids.length === 0) return null
+  const { data: own, error } = await db.from('projects').select('id').eq('organization_id', orgId).in('id', ids)
+  if (error) return dbError(c, error)
+  if ((own ?? []).length === ids.length) return null
+  return jsonError(c, 'PROJECT_NOT_FOUND', 'That project is not in this team. Pick one of this team’s projects.', 404)
+}
+
+interface QuestStep { action: string; label: string; metadata_match?: Record<string, unknown> | null }
+
+/** Steps nobody can do: only the server records their action, and quests move on what the app sends. */
+const serverOnlySteps = (steps: QuestStep[] | null) => (steps ?? []).filter((s) => isServerAwardedAction(s.action))
+
+/** The same steps read the same here, in whatever order the database keeps the keys. */
+const stepsKey = (steps: QuestStep[] | null) =>
+  JSON.stringify((steps ?? []).map((s) => [s.action, s.label, Object.entries(s.metadata_match ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))]))
 
 async function loadAwardWindow(
   db: ReturnType<typeof getServiceClient>,
@@ -687,9 +711,10 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
 
     // Award points for each event (in sequence to avoid race on velocity caps)
     let accepted = 0
+    const steps: typeof events = []
     for (const event of events) {
       try {
-        await awardPointsForEndUser(db, {
+        const award = await awardPointsForEndUser(db, {
           projectId,
           organizationId,
           endUserId: endUser.id,
@@ -699,23 +724,24 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
           identityVerified: proof.verified,
         })
         accepted++
+        if (countsAsQuestStep(award)) steps.push(event)
       } catch (err) {
         rlog.warn('award_failed', { action: event.action, error: String(err) })
-        continue
       }
-
-      // P3: advance quest progress for this action (best-effort, non-blocking)
-      evaluateQuestProgress({
-        endUserId: endUser.id,
-        organizationId,
-        projectId,
-        action: event.action,
-        metadata: event.metadata as Record<string, unknown>,
-        activityId: '',
-      }).catch((err) => {
-        rlog.warn('quest_eval_failed', { action: event.action, error: String(err) })
-      })
     }
+
+    // P3: advance quests after the answer, one event after the other: a batch can hold several steps.
+    runInBackground((async () => {
+      for (const event of steps) {
+        await evaluateQuestProgress({
+          endUserId: endUser.id,
+          organizationId,
+          projectId,
+          action: event.action,
+          metadata: event.metadata as Record<string, unknown>,
+        })
+      }
+    })(), 'quest-progress')
 
     return c.json({ ok: true, data: { accepted, total: events.length } }, 201)
   })
@@ -1499,30 +1525,10 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       ?? c.req.header('X-Mushi-Project-Id')
       ?? null
 
-    const db = getServiceClient()
-
-    if (projectId) {
-      const { data: projRules, error: e1 } = await db
-        .from('reward_rules')
-        .select('*')
-        .eq('organization_id', orgId)
-        .eq('project_id', projectId)
-        .order('action', { ascending: true })
-
-      if (e1) return dbError(c, e1)
-      if ((projRules?.length ?? 0) > 0) return c.json({ ok: true, data: projRules ?? [] })
-    }
-
-    // Fall back to org-level rules (project_id IS NULL)
-    const { data, error } = await db
-      .from('reward_rules')
-      .select('*')
-      .eq('organization_id', orgId)
-      .is('project_id', null)
-      .order('action', { ascending: true })
-
+    // The rows that count for this app; a team-wide one has no project_id.
+    const { data, error } = await readRewardRules(getServiceClient(), orgId, projectId)
     if (error) return dbError(c, error)
-    return c.json({ ok: true, data: data ?? [] })
+    return c.json({ ok: true, data })
   })
 
   app.put('/v1/admin/rewards/rules', jwtAuth, async (c) => {
@@ -1544,15 +1550,8 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     const db = getServiceClient()
     const rows = parsed.data.map((r) => ({ ...r, organization_id: orgId }))
 
-    // A rule names an app of this team, or none (team-wide).
-    const projectIds = [...new Set(rows.flatMap((r) => (r.project_id ? [r.project_id] : [])))]
-    if (projectIds.length > 0) {
-      const { data: own, error: ownErr } = await db.from('projects').select('id').eq('organization_id', orgId).in('id', projectIds)
-      if (ownErr) return dbError(c, ownErr)
-      if ((own ?? []).length !== projectIds.length) {
-        return jsonError(c, 'PROJECT_NOT_FOUND', 'That project is not in this team. Pick one of this team’s projects.', 404)
-      }
-    }
+    const notOwn = await refuseOtherTeamsApp(c, db, orgId, rows.map((r) => r.project_id))
+    if (notOwn) return notOwn
 
     const { data, error } = await db
       .from('reward_rules')
@@ -1561,10 +1560,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
 
     if (error) return dbError(c, error)
 
-    // Invalidate rule cache for all affected projects
-    for (const r of rows) {
-      if (r.project_id) invalidateRuleCache(r.project_id)
-    }
+    for (const r of rows) invalidateRuleCache(r.project_id ?? undefined)
 
     return c.json({ ok: true, data: data ?? [] })
   })
@@ -1665,6 +1661,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       const { data, error } = await db.from('reward_rules').insert(rulesToInsert).select('id')
       if (error) return dbError(c, error)
       insertedRules = data?.length ?? 0
+      invalidateRuleCache()
     }
     if (tiersToInsert.length > 0) {
       const { data, error } = await db.from('reward_tiers').insert(tiersToInsert).select('id')
@@ -2109,12 +2106,14 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .order('created_at', { ascending: false })
 
     if (error) return dbError(c, error)
-    return c.json({ ok: true, data: data ?? [] })
+    // `server_only_steps`: labels of steps that keep the quest from ever being completed.
+    return c.json({ ok: true, data: (data ?? []).map((q) => ({ ...q, server_only_steps: serverOnlySteps(q.steps).map((s) => s.label) })) })
   })
 
   // ===========================================================
   // P3 ADMIN: POST /v1/admin/rewards/quests
-  // Create or update a quest.
+  // Create or update a quest. New or changed steps have to be ones the app can send;
+  // a quest saved before that check can still be renamed or switched off.
   // ===========================================================
   const questUpsertSchema = z.object({
     id: z.string().uuid().optional(),
@@ -2148,21 +2147,34 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     }
 
     const db = getServiceClient()
+    const notOwn = await refuseOtherTeamsApp(c, db, orgId, [parsed.data.project_id])
+    if (notOwn) return notOwn
+
     const questData = {
       organization_id: orgId,
       ...parsed.data,
     }
 
+    const impossible = serverOnlySteps(parsed.data.steps)[0]
+    const refuseStep = () => jsonError(
+      c,
+      'INVALID_QUEST',
+      `The step “${impossible!.label}” uses ${impossible!.action}, which only Mushi Mushi records, so nobody could complete this quest. Use an action your app sends, such as screen_view_unique_per_day, or one of your own that it sends with recordActivity().`,
+      422,
+    )
+
     let result
     if (parsed.data.id) {
       // Update — verify ownership
-      const { data: existing } = await db.from('reward_quests').select('id').eq('id', parsed.data.id).eq('organization_id', orgId).single()
+      const { data: existing } = await db.from('reward_quests').select('id, steps').eq('id', parsed.data.id).eq('organization_id', orgId).single()
       if (!existing) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404)
+      if (impossible && stepsKey(existing.steps) !== stepsKey(parsed.data.steps)) return refuseStep()
 
       const { data, error } = await db.from('reward_quests').update({ ...questData, updated_at: new Date().toISOString() }).eq('id', parsed.data.id).select('*').single()
       if (error) return dbError(c, error)
       result = data
     } else {
+      if (impossible) return refuseStep()
       const { data, error } = await db.from('reward_quests').insert(questData).select('*').single()
       if (error) return dbError(c, error)
       result = data
@@ -2575,11 +2587,10 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     if (!parsed.success) return c.json({ ok: false, error: { code: 'INVALID_BODY', message: 'The request body is missing something or has a value that is not allowed.' } }, 422)
 
     const db = getServiceClient()
-    const { data: rules } = await db
-      .from('reward_rules')
-      .select('action, base_points, max_per_day, multiplier_eligible, enabled')
-      .eq('organization_id', orgId)
-      .eq('enabled', true)
+    // The same rules an award in this app reads.
+    const { data: rules, error: rulesErr } = await readRewardRules<{ action: string; base_points: number; max_per_day: number | null; enabled: boolean }>(
+      db, orgId, c.req.header('x-mushi-project-id') ?? null, 'action, base_points, max_per_day, enabled')
+    if (rulesErr) return dbError(c, rulesErr)
 
     const { data: tiers } = await db
       .from('reward_tiers')
@@ -2588,7 +2599,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .eq('enabled', true)
       .order('points_threshold', { ascending: true })
 
-    const ruleMap = new Map((rules ?? []).map((r) => [r.action, r]))
+    const ruleMap = new Map(rules.map((r) => [r.action, r.enabled ? r : { ...r, base_points: 0 }]))
 
     let totalPoints = 0
     const breakdown: Array<{ action: string; count: number; per_event: number; subtotal: number; capped: boolean; unknown: boolean }> = []

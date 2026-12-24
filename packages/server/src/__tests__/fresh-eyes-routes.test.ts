@@ -9,7 +9,7 @@
  *          `fresh_eyes` reports, deduped by fingerprint and capped.
  */
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 
 const P = '1a000000-0000-4000-8000-000000000000'
@@ -354,6 +354,9 @@ describe('findings', () => {
 
 describe('GET', () => {
   it('lists only fresh-eyes runs with the trend, and one run with signed screenshots and its reports', async () => {
+    // The trend covers the last 90 days; the run is from 27 October 2026.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-28T09:00:00Z') })
+    onTestFinished(() => { vi.useRealTimers() })
     const { db, app } = setup()
     db.tables.ux_runs!.push({ id: 'r-loop', project_id: P, local_run_id: '20261001-000000-aaaa', kind: 'loop', status: 'done', started_at: '2026-10-01T00:00:00.000Z' })
     await app.call('PUT', BASE, { pid: P, runId: RUN }, snapshot())

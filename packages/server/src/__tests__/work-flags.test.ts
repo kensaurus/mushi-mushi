@@ -30,7 +30,7 @@ const ago = (sec: number) => new Date(NOW.getTime() - sec * 1000).toISOString()
 const HOUR = 3600
 const CFG: LaneConfig = { paused: false, concurrency: 1, model: 'grok-4.7-xhigh-fast', mode: 'fix', stop_at: null, drain: false, prune_own: false }
 
-const host = (status: Record<string, unknown>, over: Partial<FlagHost> = {}): FlagHost => ({ id: H, hostname: 'alienware', platform: 'wsl2', lastHeartbeatAt: ago(30), revoked: false, status, ...over })
+const host = (status: Record<string, unknown>, over: Partial<FlagHost> = {}): FlagHost => ({ id: H, hostname: 'alienware', platform: 'wsl2', lastHeartbeatAt: ago(30), revoked: false, status, ownerUserId: 'u1', machineId: 'm1', key: null, ...over })
 const lane = (n: number, status: Record<string, unknown>, over: Partial<FlagLane> = {}): FlagLane => ({ id: L(n), hostId: H, projectId: P1, name: `lane-${n}`, config: CFG, status, queued: 0, ...over })
 const claim = (n: number, over: Partial<FlagClaim> = {}): FlagClaim => ({
   id: C(n),
@@ -238,10 +238,10 @@ describe('deriveWorkerFlags: each other failure', () => {
     expect(flags[0]!.actions[1]).toMatchObject({ command: expect.stringContaining('sudo journalctl -u mushi-worker.service') })
   })
 
-  it('an offline WSL worker gets commands to paste in Windows', () => {
+  it("an offline WSL worker gets its own user's commands, never the start of a machine-wide service left from before", () => {
     const flags = deriveWorkerFlags(input({ hosts: [host({}, { lastHeartbeatAt: ago(2 * HOUR), platform: 'wsl2' })], lanes: [lane(1, {}, {})] }))
-    expect(flags[0]!.actions[0]).toMatchObject({ command: 'wsl -u root -- systemctl restart mushi-worker.service' })
-    expect(flags[0]!.actions[1]).toMatchObject({ command: expect.stringContaining('wsl -u root -- journalctl') })
+    expect(flags[0]!.actions[0]).toEqual({ kind: 'copy_command', label: 'Restart the worker, in WSL as the user it runs as', command: 'systemctl --user restart mushi-worker.service' })
+    expect(flags[0]!.actions[1]).toMatchObject({ command: expect.stringMatching(/^journalctl --user -u mushi-worker\.service /) })
   })
 
   it('gh signed out, another Cursor account, a lane that could not start, a memory wait', () => {
@@ -402,5 +402,61 @@ describe('each agent sign-in under its own name (2026-12-02)', () => {
     expect(JSON.stringify(acct[0]!.actions)).toContain('claude auth login')
     expect(JSON.stringify(acct[0]!.actions)).not.toContain('switch_account')
     expect(JSON.stringify(flags)).not.toMatch(/Cursor on alienware|cursor-agent/)
+  })
+})
+
+describe('a worker key with an end date', () => {
+  const DAY = 86_400
+  const ending = (inSec: number, over: Partial<FlagHost> = {}) => host({ state: 'idle' }, { key: { expiresAt: ago(-inSec), createdAt: ago(60 * DAY) }, ...over })
+  const keyFlags = (hosts: FlagHost[], lanes = [lane(1, {})]) => deriveWorkerFlags(input({ hosts, lanes })).filter((f) => f.kind === 'key_ending')
+
+  it('says nothing 8 days before, warns 6 days before and on the last day', () => {
+    expect(keyFlags([ending(8 * DAY)])).toEqual([])
+    const [six] = keyFlags([ending(6 * DAY)])
+    expect(six).toMatchObject({ id: `key_ending:${H}`, severity: 'warn', title: 'The worker key of alienware ends on 3 November 2026, 12:00 UTC', endsAt: '2026-11-03T12:00:00.000Z', sinceSec: null })
+    expect(six!.cause).toContain('its lane takes nothing')
+    expect(keyFlags([ending(HOUR)])[0]).toMatchObject({ severity: 'warn', title: 'The worker key of alienware ends on 28 October 2026, 13:00 UTC' })
+  })
+
+  it('says that the access ended, in place of "offline", from the moment itself on', () => {
+    for (const sec of [0, -DAY, -9 * DAY]) {
+      const flags = deriveWorkerFlags(input({ hosts: [ending(sec, { lastHeartbeatAt: ago(1000) })], lanes: [lane(1, {})] }))
+      expect(flags.map((f) => [f.kind, f.severity]), String(sec)).toEqual([['key_ending', 'danger']])
+      expect(flags[0]!.title).toMatch(/^Access of alienware ended on /)
+    }
+  })
+
+  it('a machine that is offline before the end says both', () => {
+    const flags = deriveWorkerFlags(input({ hosts: [ending(2 * DAY, { lastHeartbeatAt: ago(HOUR) })], lanes: [lane(1, {})] }))
+    expect(flags.map((f) => f.kind)).toEqual(['host_offline', 'key_ending'])
+  })
+
+  it('is quiet without an end date, without lanes, and for a machine that already runs on a newer key', () => {
+    expect(keyFlags([host({}, { key: null })])).toEqual([])
+    expect(keyFlags([ending(DAY)], [])).toEqual([])
+    const old = ending(DAY, { lastHeartbeatAt: ago(HOUR) })
+    expect(keyFlags([old, host({}, { id: 'h2' })])).toEqual([])
+    // Another person's machine, or a revoked row, does not count as the newer one.
+    expect(keyFlags([old, host({}, { id: 'h2', ownerUserId: 'u2' })])).toHaveLength(1)
+    expect(keyFlags([old, host({}, { id: 'h2', revoked: true })])).toHaveLength(1)
+  })
+
+  it('a key made for one day is not announced the moment it is made', () => {
+    const day = (usedSec: number) => host({}, { key: { createdAt: ago(usedSec), expiresAt: ago(usedSec - DAY) } })
+    expect(keyFlags([day(60)])).toEqual([])
+    expect(keyFlags([day(13 * HOUR)])).toHaveLength(1)
+  })
+
+  it('gives the command only where the key is a file, never the install, which would rewrite the lanes', () => {
+    const commands = (platform: string) => keyFlags([ending(DAY, { platform })])[0]!.actions.flatMap((a) => (a.kind === 'copy_command' ? [a.command] : []))
+    expect(commands('wsl2')).toHaveLength(2)
+    // Restarts the unit the key was just written for, never another machine-wide one left from before.
+    expect(commands('wsl2')[1]).toBe('systemctl --user restart mushi-worker.service')
+    expect(commands('linux')[1]).toBe('systemctl --user restart mushi-worker.service')
+    expect(commands('linux')[0]).toContain('"${XDG_CONFIG_HOME:-$HOME/.config}/mushi/worker.key"')
+    expect(commands('linux')[0]).toContain(`printf '%s\\n' "$K"`)
+    expect(commands('macos')).toEqual([])
+    expect(commands('windows')).toEqual([])
+    expect(['linux', 'wsl2', 'macos', 'windows'].flatMap(commands).join()).not.toContain('install')
   })
 })

@@ -41,15 +41,17 @@
  * arguments: vitest imports this file directly.
  */
 
-import { isLiveObservation } from './live-observation.ts'
+import { isLiveObservation, LIVE_LOOKBACK_DAYS } from './live-observation.ts'
 
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
 
-/** Merged fixes older than this are not checked again. */
-const LIVE_LOOKBACK_DAYS = 30
-/** A fix found not live yet is checked again after this. */
-const LIVE_RECHECK_MS = 15 * MINUTE
+/**
+ * A fix found not live yet is checked again after this. Shorter than fix-verifier's 10-minute tick:
+ * at 15 minutes every second tick skipped the fix, so its deploy stood on Releases for up to
+ * 20 minutes while the fix still read "not live yet" (2026-12-24).
+ */
+const LIVE_RECHECK_MS = 8 * MINUTE
 /** Merged fixes checked per tick. */
 const LIVE_BATCH = 30
 /** GitHub compare calls per fix. */
@@ -256,6 +258,17 @@ export async function firstLiveDeploy(
     if (found !== -1) return after[found]
   }
   return exact === -1 ? null : after[exact]
+}
+
+/** When the first of these phone updates (phone-update.ts) that contains the merge went out; null while none is proven. */
+export async function firstUpdateWith(
+  mergeSha: string,
+  shippedAt: string,
+  updates: ReadonlyArray<{ at: string; commit: string | null }>,
+  contains: ContainsCheck | null,
+): Promise<string | null> {
+  const evidence = updates.flatMap((u) => (u.commit ? [{ at: u.at, commit: u.commit, source: 'workflow_run' as const }] : []))
+  return (await firstLiveDeploy(mergeSha, shippedAt, evidence, contains))?.at ?? null
 }
 
 // ── The sweep ───────────────────────────────────────────────────────────────

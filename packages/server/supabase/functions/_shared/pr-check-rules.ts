@@ -923,8 +923,8 @@ function vendoredFile(f: PrCheckFile): boolean {
   return first ? VENDORED_HEADER.test(first[1]!) : false
 }
 
-/** A comment in markup, up to its end or the end of the line. */
-const HTML_COMMENT = /<!--.*?(?:-->|$)/g
+/** A comment in markup, up to its end or the end of the text, a line break inside included. */
+const HTML_COMMENT = /<!--[\s\S]*?(?:-->|$)/g
 
 /**
  * Keyframe steps (`0%, 100% {`), only where CSS stands: at the start of a line or straight after a brace,

@@ -215,8 +215,11 @@ describe('key routes', () => {
     // setup signals and fix truths read keys only through it (2026-11-30).
     // Reviewed: ADR 0115 reads Supabase tokens only, which are never shared (isShareableProvider),
     // so each app's own row is the whole answer (2026-12-05).
+    // Reviewed: provider-key-end.ts reads this app's keys with the owner filter, then names the other
+    // apps that hold their own copy of an ending key; a shared key has no copies (2026-12-24).
     const pairedWithOrgQuery = new Set([
       '_shared/byok-scope.ts',
+      '_shared/provider-key-end.ts',
       'api/routes/supabase-token-reuse.ts',
     ])
     const offenders: string[] = []

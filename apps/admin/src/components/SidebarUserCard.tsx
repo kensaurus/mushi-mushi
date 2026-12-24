@@ -246,7 +246,7 @@ function AccountRow({ account, isActive, busy, onSwitch, onRemove }: AccountRowP
 
 interface SidebarUserCardProps {
   user: User | null
-  signOut: () => Promise<void> | void
+  signOut: () => Promise<unknown> | void
   /** Shown at the top of the menu (the admin console puts its display settings here). */
   menuTop?: ReactNode
 }
@@ -260,7 +260,7 @@ export function SignOutAllDialog({
   signOut,
   onClose,
 }: {
-  signOut: () => Promise<void> | void
+  signOut: () => Promise<unknown> | void
   onClose: () => void
 }) {
   const [signingOut, setSigningOut] = useState(false)

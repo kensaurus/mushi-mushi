@@ -86,7 +86,7 @@ function computePreflight(
       label: 'Anthropic key configured',
       hint: anthropicReady
         ? 'BYOK key present in Vault'
-        : 'Add an Anthropic key in Settings → BYOK so the agent can actually run.',
+        : 'Add an Anthropic key in Settings → AI keys so the agent can actually run.',
       fixHref: '/settings?tab=byok',
     },
     {

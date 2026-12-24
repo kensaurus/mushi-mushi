@@ -103,7 +103,7 @@ export const SETUP_STEPS: readonly SetupStepDef[] = [
     ingest: {
       label: 'API key active',
       doneHint: 'At least one active API key is configured.',
-      todoHint: 'Mint an API key in Projects → Generate key.',
+      todoHint: 'Make an API key in Manage apps → New key.',
     },
   },
   {
@@ -131,7 +131,7 @@ export const SETUP_STEPS: readonly SetupStepDef[] = [
     ingest: {
       label: 'First report ingested',
       doneHint: 'At least one report row exists for this project.',
-      todoHint: 'Send a test report from Projects or open the banner in your app.',
+      todoHint: 'Send a test report from Manage apps or open the banner in your app.',
     },
   },
   {

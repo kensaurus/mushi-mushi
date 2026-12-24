@@ -11,6 +11,7 @@ import {
   dbError,
   dbErrorAs,
   callerProjectIds,
+  callerReachableProjectIds,
   canAccessReportProject,
   reportNotFoundResponse,
   resolveOwnedProject,
@@ -22,6 +23,7 @@ import {
   callerCanAccessProject,
 } from '../shared.ts';
 import { isUuid } from '../ids.ts';
+import { questionTooLong } from '../../_shared/question-limit.ts';
 import { groupUnderReport } from '../../_shared/report-groups.ts';
 import { denyViewerWrite } from '../viewer-gate.ts';
 import { requireAudit } from '../../_shared/audit-required.ts';
@@ -89,6 +91,8 @@ import { earliestLiveAt, liveProofInput, readAcceptanceRuns, readSentryLinks } f
 
 /** "Search again" web searches per app per hour (each costs a few Firecrawl credits). */
 const KNOWN_ISSUE_SEARCHES_PER_HOUR = 30;
+/** Per person. An agent going through its reports with triage_issue makes one search each; the busiest hour up to 2026-12-24 had 43. */
+const SIMILARITY_MAX_PER_HOUR = 120;
 
 type ReportsDb = ReturnType<typeof getServiceClient>;
 
@@ -1083,13 +1087,16 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     };
     const query = body.query?.trim();
     if (!query) return c.json({ ok: false, error: { code: 'MISSING_QUERY', message: 'Say what to search for in query.' } }, 400);
+    const tooLong = questionTooLong(query, 'search text');
+    if (tooLong) return c.json({ ok: false, error: tooLong }, 400);
 
     const db = getServiceClient();
 
     // Scope: every project the caller can access (owner OR org member).
     // Optional projectId narrows further; we still require it to be inside
     // the accessible set so a member can't NL-query a project they don't see.
-    let projectIds = await callerProjectIds(c, db, userId);
+    // Without one: the chosen team's apps, and the first one's AI key pays.
+    let projectIds = body.projectId ? await callerReachableProjectIds(c, db, userId) : await callerProjectIds(c, db, userId);
     if (body.projectId) {
       if (!projectIds.includes(body.projectId)) {
         return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
@@ -1097,6 +1104,22 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       projectIds = [body.projectId];
     }
     if (projectIds.length === 0) return c.json({ ok: true, data: { results: [] } });
+
+    // Every search pays for an embedding, so it stops when the counter can't be read. Only the MCP tools call this.
+    const { error: rateErr } = await db.rpc('scoped_rate_limit_claim', {
+      p_user_id: userId,
+      p_scope: 'reports-similarity',
+      p_max_per_window: SIMILARITY_MAX_PER_HOUR,
+      p_window: '1 hour',
+    });
+    if (rateErr) {
+      const limited = (rateErr.message ?? '').includes('rate_limit_exceeded');
+      if (!limited) log.error('rate limit RPC failed; refusing the call', { scope: 'reports-similarity', err: rateErr.message });
+      c.header('Retry-After', limited ? '3600' : '30');
+      return limited
+        ? c.json({ ok: false, error: { code: 'RATE_LIMITED', message: `You can search for similar reports ${SIMILARITY_MAX_PER_HOUR} times an hour. Try again next hour.` } }, 429)
+        : c.json({ ok: false, error: { code: 'RATE_LIMIT_UNAVAILABLE', message: 'The search for similar reports is paused for a moment. Try again shortly.' } }, 503);
+    }
 
     const k = Math.min(Math.max(Number(body.k) || 20, 1), 100);
     const threshold = Math.min(Math.max(Number(body.threshold) || 0.2, 0), 1);
@@ -1612,7 +1635,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     const userId = c.get('userId') as string;
     const db = getServiceClient();
 
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
 
     const { data: report, error } = await db
       .from('reports')
@@ -1640,7 +1663,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     const userId = c.get('userId') as string;
     const db = getServiceClient();
 
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
 
     const { data: report, error } = await db
       .from('reports')
@@ -1708,7 +1731,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
 
     // Resolve the report's owning project within the caller's scope (handles
     // org-scoped keys via callerProjectIds) before posting the reply.
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
     if (projectIds.length === 0) {
       return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Report not found' } }, 404);
     }
@@ -1772,7 +1795,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     const body = await c.req.json();
     const db = getServiceClient();
 
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
 
     const allowedFields: Record<string, boolean> = {
       status: true,
@@ -2217,7 +2240,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     }
 
     const db = getServiceClient();
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
     if (projectIds.length === 0) {
       return c.json(
         { ok: false, error: { code: 'NO_PROJECTS', message: 'No accessible projects for this user' } },
@@ -2656,7 +2679,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // Scope every write to projects this admin can still access so a stolen
     // undo call can't rewrite history across account boundaries. Teams v1:
     // org members with read access can also undo their own actions.
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
     if (projectIds.length === 0) {
       return c.json(
         { ok: false, error: { code: 'NO_PROJECTS', message: 'No accessible projects for this user' } },

@@ -49,8 +49,10 @@ export function AcceptInvitePage() {
   const loginTo = useMemo(() => loginPathForLocation(location), [location])
 
   const [preview, setPreview] = useState<PreviewResponse | null>(null)
-  const [previewError, setPreviewError] = useState<string | null>(null)
+  const [previewError, setPreviewError] = useState<'missing' | 'unchecked' | null>(null)
+  const [round, setRound] = useState(0)
   const [previewLoading, setPreviewLoading] = useState(true)
+  const [checking, setChecking] = useState(false)
   const [accepting, setAccepting] = useState(false)
   const [acceptError, setAcceptError] = useState<{ code: string; message: string } | null>(null)
   const [acceptDone, setAcceptDone] = useState(false)
@@ -68,22 +70,26 @@ export function AcceptInvitePage() {
       return
     }
     let cancelled = false
+    setChecking(true)
     void apiFetch<PreviewResponse>(`/v1/invitations/preview?token=${encodeURIComponent(token)}`, {
       method: 'GET',
       cache: 'no-store',
     }).then((res) => {
       if (cancelled) return
       if (!res.ok || !res.data) {
-        setPreviewError(res.error?.message ?? 'Invitation not found.')
+        // Only the server's own answer means it is not there; anything else says nothing about it.
+        setPreviewError(res.error?.code === 'NOT_FOUND' || res.error?.code === 'BAD_REQUEST' ? 'missing' : 'unchecked')
       } else {
+        setPreviewError(null)
         setPreview(res.data)
       }
       setPreviewLoading(false)
+      setChecking(false)
     })
     return () => {
       cancelled = true
     }
-  }, [token])
+  }, [token, round])
 
   async function acceptInvite() {
     if (!token) return
@@ -95,6 +101,8 @@ export function AcceptInvitePage() {
       cache: 'no-store',
     })
     setAccepting(false)
+    // One code for expired, cancelled and already accepted: a fresh look says which of them it is.
+    if (res.error?.code === 'EXPIRED_OR_REVOKED') setRound((n) => n + 1)
     if (!res.ok || !res.data?.organizationId) {
       setAcceptError({
         code: res.error?.code ?? 'INVITE_ACCEPT_FAILED',
@@ -109,7 +117,7 @@ export function AcceptInvitePage() {
 
   // Signed in as someone else: sign out and come straight back here from sign-in.
   async function switchAccount() {
-    await signOut()
+    if (!(await signOut())) return
     navigate(loginTo, { state: { from: location } })
   }
 
@@ -120,7 +128,23 @@ export function AcceptInvitePage() {
   // forcing a login first means an invitee who clicks a stale link
   // doesn't waste their time logging in only to be told the invite
   // expired. Auth is only required to ACCEPT, not to LOOK.
-  if (previewError || !preview) {
+  if (!preview && previewError !== 'missing') {
+    return (
+      <main className="grid min-h-screen place-items-center bg-surface p-6">
+        <Card className="max-w-md p-6 text-center">
+          <p className="text-lg font-semibold text-fg">We could not check this invitation</p>
+          <p className="mt-2 text-sm text-fg-secondary">
+            Mushi Mushi did not answer. Your link may be fine: check your connection and try again.
+          </p>
+          <Btn kind="bring" glyph="refresh" variant="primary" type="button" className="mt-4" loading={checking} onClick={() => setRound((n) => n + 1)}>
+            Try again
+          </Btn>
+        </Card>
+      </main>
+    )
+  }
+
+  if (!preview) {
     return (
       <main className="grid min-h-screen place-items-center bg-surface p-6">
         <Card className="max-w-md p-6 text-center">
@@ -128,7 +152,7 @@ export function AcceptInvitePage() {
           <p className="text-lg font-semibold text-fg">Invitation not found</p>
           <ContainedBlock tone="muted" className="mt-3 text-left">
             <p className="text-sm text-fg-muted">
-              {previewError ?? 'This invite link is invalid. Ask the person who sent it to resend.'}
+              Check that you opened the whole link, or ask the person who sent it for a new one.
             </p>
           </ContainedBlock>
           <Link to="/dashboard" className="mt-4 inline-flex text-sm text-accent-foreground hover:text-accent">

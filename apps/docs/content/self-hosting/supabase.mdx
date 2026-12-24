@@ -76,7 +76,11 @@ SUPABASE_PROJECT_REF=<your-ref> SUPABASE_ACCESS_TOKEN=sbp_... node scripts/deplo
 
 Always set `SUPABASE_PROJECT_REF`: without it the script targets Mushi Mushi Cloud.
 
-## 5. Check it
+## 5. Set up mail
+
+Password reset, sign-in by link and invitations are mails that Supabase Auth sends. Without your own SMTP server a hosted Supabase project sends them only to the members of its Supabase team, and only a few an hour. Enter your SMTP server in the Supabase dashboard under **Authentication → SMTP**. In Supabase's Docker setup, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_ADMIN_EMAIL` and `SMTP_SENDER_NAME` in `.env` and restart Auth. Until then, copy the link of an invitation from the team's settings and send it yourself.
+
+## 6. Check it
 
 ```bash
 curl https://<your-ref>.supabase.co/functions/v1/api/health        # {"status":"ok","mode":"self-hosted",…}

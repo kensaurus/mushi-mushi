@@ -4,6 +4,8 @@
  *          a fix live (fix-live.ts), what the Releases timeline lists as a deploy (deploy-timeline.ts)
  *          and what Apps' release age counts as the newest ship (api/routes/portfolio.ts). One rule
  *          for all three; its own file so the api function does not upload fix-live.ts with it.
+ *          `deploysSinceMerge` is what the Pipeline page and a bug's own steps say of a merged fix
+ *          that has no such proof.
  *
  * Pure: no imports.
  */
@@ -13,4 +15,50 @@ const PRODUCTION: ReadonlySet<string> = new Set(['production', 'prod', 'live'])
 
 export function isLiveObservation(r: { observed_commit: string | null; source: string; environment: string | null; ok: boolean }): boolean {
   return r.ok && !!r.observed_commit && LIVE_SOURCES.has(r.source) && (!r.environment || PRODUCTION.has(r.environment.trim().toLowerCase()))
+}
+
+/** fix-live.ts looks for a merged fix in the deploys for this long. */
+export const LIVE_LOOKBACK_DAYS = 30
+
+/** Report statuses a person or a proof set. Not `fixed`: the merge itself sets that one (fix-merge.ts). */
+const SETTLED_AFTER_MERGE: ReadonlySet<string> = new Set(['verified', 'resolved', 'dismissed'])
+
+/**
+ * A merged fix with no deploy confirmed to contain it: nothing for a person to do, so it is said
+ * without a warning. The bug is confirmed or closed, or it is Fixed and fix-live.ts has stopped looking.
+ */
+export function unconfirmedDeployIsSettled(reportStatus: string | null | undefined, shippedAt: string, now: Date): boolean {
+  const status = (reportStatus ?? '').toLowerCase()
+  if (SETTLED_AFTER_MERGE.has(status)) return true
+  return status === 'fixed' && now.getTime() - Date.parse(shippedAt) > LIVE_LOOKBACK_DAYS * 86_400_000
+}
+
+interface DeploySeen {
+  observed_at: string
+  ok: boolean | null
+  /** Absent in reads that do not ask for it. */
+  observed_commit?: string | null
+  environment?: string | null
+}
+
+/**
+ * What an app's deploys say of a fix merged at `mergedAt` that is not proven live (no `live_at`):
+ *   last         its newest production deploy that worked, before or after the merge;
+ *   since        that deploy, when it ran after the merge;
+ *   first        the first one after the merge, whatever it contains;
+ *   uncheckable  the same, for an app whose deploys never name a commit.
+ *                Later is then the only proof there is, and the fix counts as deployed.
+ * A deploy that names its commit is never taken as proof here. fix-live.ts compares it with the merge
+ * and stores `live_at`, so without one no deploy is confirmed to contain the fix.
+ */
+export function deploysSinceMerge<T extends DeploySeen>(rows: readonly T[], mergedAt: string): { last: T | null; since: T | null; first: T | null; uncheckable: T | null } {
+  const merged = Date.parse(mergedAt)
+  const seen = rows
+    .filter((d) => d.ok !== false && (!d.environment || PRODUCTION.has(d.environment.trim().toLowerCase())))
+    .sort((a, b) => Date.parse(a.observed_at) - Date.parse(b.observed_at))
+  const last = seen[seen.length - 1] ?? null
+  const since = last && Date.parse(last.observed_at) >= merged ? last : null
+  const namesCommits = seen.some((d) => !!d.observed_commit)
+  const first = seen.find((d) => Date.parse(d.observed_at) >= merged) ?? null
+  return { last, since, first, uncheckable: namesCommits ? null : first }
 }

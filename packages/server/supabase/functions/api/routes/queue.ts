@@ -4,7 +4,7 @@ import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { requireAudit } from '../../_shared/audit-required.ts';
-import { dbError, callerProjectIds, userCanAccessProject } from '../shared.ts';
+import { dbError, callerProjectIds, callerReachableProjectIds, userCanAccessProject } from '../shared.ts';
 import { queueRetryDenial } from '../../_shared/queue-retry-policy.ts';
 import { denyViewerWrite } from '../viewer-gate.ts';
 import { ingestReport, triggerClassification } from '../helpers.ts';
@@ -300,7 +300,7 @@ export function registerQueueRoutes(app: Hono<{ Variables: Variables }>): void {
     const userId = c.get('userId') as string;
     const db = getServiceClient();
 
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
 
     const { data: item } = await db
       .from('processing_queue')

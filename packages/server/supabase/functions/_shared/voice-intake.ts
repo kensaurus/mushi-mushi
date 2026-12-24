@@ -397,7 +397,7 @@ export async function ingestVoice(db: SupabaseClient, input: VoiceIngestInput): 
   const settings = (settingsRow as VoiceSettings | null) ?? null
   if (!settings?.voice_intake_enabled) {
     void trace.end()
-    return failed('', VOICE_FAILURE.disabled, 'Voice intake is turned off for this project. Enable it in Settings → Voice intake.')
+    return failed('', VOICE_FAILURE.disabled, 'Voice intake is turned off for this project. Enable it in Settings → Voice reports.')
   }
   const retentionDays = Math.max(0, Number(settings.voice_audio_retention_days ?? 0))
   const languages = (input.languages?.length ? input.languages : settings.voice_languages) ?? ['en']
@@ -520,7 +520,7 @@ export async function ingestVoice(db: SupabaseClient, input: VoiceIngestInput): 
                 ? 'That audio format is not supported (ogg, m4a, mp3, webm, wav).'
                 : code === VOICE_FAILURE.emptyTranscript
                   ? "I couldn't hear anything in that clip."
-                  : 'Transcription failed. Check the OpenAI key in Settings → API keys and try again.'
+                  : 'Transcription failed. Check the OpenAI key in Settings → AI keys and try again.'
         log.warn('voice transcription failed', { sessionId, code, err: String(err).slice(0, 300) })
         await updateSession(db, sessionId, { status: 'failed', refusal_reason: code, audio_sha256: audioSha256 })
         if (input.audioPath && retentionDays === 0) await removeFromBucket(db, input.audioPath)
@@ -798,7 +798,7 @@ export async function confirmVoice(db: SupabaseClient, input: VoiceConfirmInput)
         ok: false,
         status: 'autofix_disabled',
         reportId: row.report_id,
-        message: 'Autofix is turned off for this project. Enable it in Settings → Fixes, then send the request again.',
+        message: 'Autofix is turned off for this project. Enable it in Settings → General → Fixes, then send the request again.',
       }
     }
     await updateSession(db, row.id, { status: 'failed', refusal_reason: `dispatch:${dispatch.code ?? 'unknown'}` })

@@ -1,6 +1,93 @@
 {
   "entries": [
     {
+      "id": "2026-12-24-point-rules-off-and-team-wide",
+      "date": "2026-12-24",
+      "title": "Rewards · A point rule that is off gives no points, and a team's rule counts for every app",
+      "summary": "A point rule that is switched off gives no points for its action, also where Mushi Mushi has a built-in number. A rule of the whole team counts in every app that has no rule of its own for that action. An app's own rule comes first.",
+      "upgrade": {
+        "change": "An action whose rule is off gives 0 points instead of the built-in number. A team-wide rule gives its points in every app without a rule of its own for that action.",
+        "default": "applies",
+        "turnOff": "Switch the rule on or delete it to get points for the action again. Give an app its own rule to make it differ from the team's."
+      }
+    },
+    {
+      "id": "2026-12-24-deploys-under-another-name",
+      "date": "2026-12-24",
+      "title": "A production deploy counts whatever its environment is called",
+      "summary": "When GitHub marks a deployment as production, the Pipeline page and the bug's Live step now see it also when its environment has another name, such as web or prod-eu. Vercel's name for a repo with several projects, Production – and the project, counts too.",
+      "upgrade": {
+        "change": "In an app with automatic releases on, a deployment that Vercel names Production – and the project now also publishes a release, and the reporters of its fixed bugs hear about it. For a deployment that GitHub marks as production, such as web or prod-eu, releases started before too.",
+        "default": "applies",
+        "turnOff": "Turn off \"Release automatically when you ship\" on the Releases page for that app."
+      }
+    },
+    {
+      "id": "2026-12-24-quests-of-the-app-and-the-team",
+      "date": "2026-12-24",
+      "title": "An app moves its own quests and the team-wide ones",
+      "summary": "What a person does in one app moves only that app's quests and the quests for all apps, not the quests of your other apps."
+    },
+    {
+      "id": "2026-12-24-source-maps-stay-on-your-machine",
+      "date": "2026-12-24",
+      "title": "From CLI 0.54.0, source maps stay on your machine",
+      "summary": "From version 0.54.0 of the command line tool, mushi sourcemaps upload sends each file's path and release, its hash and size, and its Debug ID with --inject, but not its content. Mushi Mushi never kept the content. mushi --version shows your version."
+    },
+    {
+      "id": "2026-12-24-provider-key-end-notice",
+      "date": "2026-12-24",
+      "title": "Home says when a saved AI key is about to end",
+      "summary": "From 7 days before the expiry date you set for a key in Settings, AI keys, Needs you on Home has a row for it, with the date in your time zone. A key saved in several apps is one row that names them. Owners and admins see it. Mushi Mushi does not renew a key: make a new one and replace it there."
+    },
+    {
+      "id": "2026-12-24-worker-key-end-date",
+      "date": "2026-12-24",
+      "title": "A local worker says when its key ends",
+      "summary": "A worker key can have an end date. The machine only looked offline after it. Now its row on the Workers tab shows the date. From 7 days before, the tab and Needs you on Home say so, with the steps for a new key. After the date the row says that the access ended. No key is renewed by itself. A machine that comes back with a new key you made keeps its lanes, limits and models."
+    },
+    {
+      "id": "2026-12-24-editor-connection-renews-or-ended",
+      "date": "2026-12-24",
+      "title": "An editor connection says whether it still renews",
+      "summary": "In the list of account keys, an editor connection that had ended still said \"Renews itself\". It now says that it renews itself, the date to sign in again by, or the date it ended. A connection you have not used for a while still says that it renews itself, as long as it can."
+    },
+    {
+      "id": "2026-12-24-phone-reporters-wait-for-the-update",
+      "date": "2026-12-24",
+      "title": "Someone who reported from a phone app hears about the fix when the app has it",
+      "summary": "A phone app keeps its old code until an update reaches it. Before, its reporters were told that a fix is in the app as soon as your website was deployed. Now they are told when your release workflow says that an update with the fix went out for their phone. Without that signal they hear 7 days after the merge that a fix was merged, and are asked whether it works. Their list of reports says the same.",
+      "upgrade": {
+        "change": "This applies to reports from the React Native, iOS, Android and Flutter SDKs and from Capacitor apps. Reports from websites work as before. Messages already sent stay as they are. To have phone reporters told on time, send one event from your release workflow: see Tell reporters when a phone update is out, on the docs page about the Ops hub.",
+        "default": "applies",
+        "turnOff": "There is no switch. The event is optional; without it the message comes 7 days after the merge."
+      }
+    },
+    {
+      "id": "2026-12-24-a-mail-link-says-when-it-expired",
+      "date": "2026-12-24",
+      "title": "A link from a mail says when it no longer works",
+      "summary": "A password reset or sign-in link that has expired or was already used now says so and offers a new one, instead of showing the plain sign-in page. An invitation that could not be checked is no longer called \"not found\": the page says it had no answer and lets you try again. Asking for a new link always answers the same way."
+    },
+    {
+      "id": "2026-12-24-sign-out-on-this-device",
+      "date": "2026-12-24",
+      "title": "Sign out always ends the session on this device",
+      "summary": "Sign out ends the session in this browser and in its other tabs, also when the network is down or the server does not answer. When the server can be reached, your other devices are signed out too, as before."
+    },
+    {
+      "id": "2026-12-24-visits-keep-every-page",
+      "date": "2026-12-24",
+      "title": "Visits keep every page, also after a full page load",
+      "summary": "When a link loaded the page anew instead of changing it in place, the new page was missing from the visit. It is now recorded for every web app, without an update of the package. Visits recorded before this update stay as they are, so Journeys can still say that page changes are missing until they leave the period you look at."
+    },
+    {
+      "id": "2026-12-24-lists-count-the-chosen-workspace",
+      "date": "2026-12-24",
+      "title": "Lists and Ask Mushi stay in the workspace you chose",
+      "summary": "With no app chosen, bugs, fixes, the queue, quality scores and Home list and count only the apps of the workspace you chose. Ask Mushi uses that workspace's first app. In a workspace without an app it still answers general questions. A question to Ask Mushi can have up to 20,000 characters."
+    },
+    {
       "id": "2026-12-24-report-created-title-is-the-stored-text",
       "date": "2026-12-24",
       "title": "The report.created event names a report by its stored text",
@@ -179,7 +266,7 @@
       "id": "2026-12-23-source-maps-are-only-recorded",
       "date": "2026-12-23",
       "title": "What a source-map upload does, said plainly",
-      "summary": "The command line help, the CI action and the docs said that uploaded source maps make stack traces readable. They do not: Mushi Mushi records each file's name, hash and size, nothing more. The texts now say so. If you connected Sentry, upload your source maps there: Sentry makes the stacks readable.",
+      "summary": "The command line help, the CI action and the docs said that uploaded source maps make stack traces readable. They do not: Mushi Mushi records each file's path, release, hash and size, and its Debug ID if there is one, nothing more. The texts now say so. If you connected Sentry, upload your source maps there: Sentry makes the stacks readable.",
       "upgrade": {
         "change": "The packaged GitHub Action no longer uploads source maps unless you ask for it. If your workflow relied on the default, that step no longer runs. Nothing already recorded is deleted, and mushi sourcemaps upload still works.",
         "default": "applies",

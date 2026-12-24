@@ -55,7 +55,8 @@ export function TwoStepRequiredHost() {
       footer={
         <Btn kind="destructive" glyph="stop" variant="ghost" size="sm" onClick={() => {
             setOpen(false)
-            void signOut()
+            // Still signed in: the step is still owed.
+            void signOut().then((out) => out || setOpen(true))
           }}>
           Sign out
         </Btn>

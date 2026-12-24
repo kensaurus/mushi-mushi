@@ -1,6 +1,6 @@
 /**
  * FILE: packages/server/src/__tests__/report-point-awards.runtime.test.ts
- * PURPOSE: Migration 20261224180000 on a real Postgres (PGlite): a report gives its reporter the
+ * PURPOSE: Migrations 20261224180000 and 20261224190000 (the score) on a real Postgres (PGlite): a report gives its reporter the
  *          points of confirmed, fixed and dismissed once each; a "not fixed" answer shares the memory
  *          of the first report; a failed award leaves none. Made-up rows. Two sessions at the same
  *          moment are not covered here: PGlite has one.
@@ -9,8 +9,10 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { computeReputation } from '../../supabase/functions/_shared/reputation.ts'
 
-const MIGRATION = readFileSync(resolve(__dirname, '../../supabase/migrations/20261224180000_report_point_awards.sql'), 'utf8')
+const MIGRATION = ['20261224180000_report_point_awards', '20261224190000_reporter_score_formula']
+  .map((name) => readFileSync(resolve(__dirname, `../../supabase/migrations/${name}.sql`), 'utf8')).join('\n')
 const P = '00000000-0000-4000-8000-000000000001'
 const OTHER = '00000000-0000-4000-8000-000000000002'
 const id = (n: number) => `00000000-0000-4000-8000-0000000001${String(n).padStart(2, '0')}`
@@ -63,7 +65,7 @@ describe('award_report_points_once', () => {
     expect(await award(id(1))).toEqual({ awarded: true, points: 25 })
     expect(await award(id(1))).toMatchObject({ awarded: false, points: 0, reason: 'already_awarded' })
     for (const [action, base] of [['confirmed', 50], ['confirmed', 50], ['dismissed', -5], ['dismissed', -5]] as const) await award(id(1), action, base)
-    expect(await reporter()).toEqual({ points: 70, confirmed: 1, dismissed: 1, score: expect.closeTo(1 / 3, 9) })
+    expect(await reporter()).toEqual({ points: 70, confirmed: 1, dismissed: 1, score: expect.closeTo(2 / 3, 9) })
   })
 
   it('a "not fixed" report, and one sent after that, share the memory of the first', async () => {
@@ -107,6 +109,24 @@ describe('award_report_points_once', () => {
     await report(8, { token: 't8' })
     await db.exec(`insert into reporter_reputation (project_id, reporter_token_hash, reputation_score) values ('${P}', 't8', 0.5)`)
     expect((await award(id(8), 'dismissed', -5, true)).points).toBe(Math.round(-2.5))
+  })
+
+  it('works out the score as the server code does, and leaves it alone for a fix', async () => {
+    await db.exec('reset role')
+    const scoreAfter = async (action: string, confirmed: number, dismissed: number) => {
+      await db.exec(`truncate report_point_awards; update reporter_reputation set confirmed_bugs = ${confirmed}, dismissed_reports = ${dismissed}, reputation_score = 0.77 where reporter_token_hash = 't8'`)
+      await award(id(8), action, 0)
+      return (await reporter('t8')).score
+    }
+    for (const c of [0, 1, 2, 9]) {
+      for (const d of [0, 1, 3, 30]) {
+        expect(await scoreAfter('confirmed', c, d), `${c}/${d} + confirmed`).toBeCloseTo(computeReputation(c + 1, d), 9)
+        expect(await scoreAfter('dismissed', c, d), `${c}/${d} + dismissed`).toBeCloseTo(computeReputation(c, d + 1), 9)
+      }
+    }
+    expect(await scoreAfter('fixed', 3, 1)).toBe(0.77)
+    expect([computeReputation(0, 0), computeReputation(5, 0), computeReputation(0, 1), computeReputation(1, 1), computeReputation(0, 50)]).toEqual([1, 1, 0.5, 2 / 3, 0.1])
+    await db.exec('set role service_role')
   })
 
   it('a "not fixed" answer stamps the first report with the time of this reopening', async () => {

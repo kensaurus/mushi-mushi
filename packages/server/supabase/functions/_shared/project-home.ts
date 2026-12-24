@@ -20,6 +20,7 @@ import { revokedKeyInUse } from './revoked-key.ts'
 import { canonicalRoute } from './app-sessions.ts'
 import { rootCauses, type HealthCheck, type HealthFix, type HealthPart, type HealthSeverity } from './health-checks.ts'
 import { JUDGE_AGREEMENT_BAR, JUDGE_AGREEMENT_DAYS, judgeAgreementNeedsYou } from './judge-agreement.ts'
+import type { EndingProviderKey } from './provider-key-end.ts'
 import { siteWatchRun } from './check-outcome.ts'
 
 // ── Section envelope ────────────────────────────────────────────────────────
@@ -530,6 +531,8 @@ export interface NeedsYouItem {
   count?: number
   /** What to do about each Cursor key, when automatic fixes are already stopped. */
   steps?: string[]
+  /** When a key ends or ended: the console writes it under `text`, in the reader's time zone. */
+  endsAt?: string
 }
 
 export const NEEDS_YOU_MAX = 5
@@ -548,6 +551,7 @@ const GROUP_IMPACT: Record<string, { impact: number; action: string }> = {
   after_red_train: { impact: 56, action: 'Review' },
   not_queued: { impact: 55, action: 'Queue to merge' },
   not_deployed: { impact: 50, action: 'Check deploys' },
+  not_confirmed_live: { impact: 50, action: 'Check deploys' },
 }
 const DEFAULT_GROUP = { impact: 40, action: 'Open' }
 
@@ -558,7 +562,9 @@ export interface NeedsYouInput {
   pipeline: PipelineStage[] | null
   sdk: { status: string; version: string | null; latest: string | null } | null
   /** Local worker flags for this app, worst first (work-flags.ts); null when the read failed. */
-  workers?: ReadonlyArray<{ id: string; severity: 'danger' | 'warn'; title: string }> | null
+  workers?: ReadonlyArray<{ id: string; severity: 'danger' | 'warn'; title: string; hostname?: string | null; endsAt?: string }> | null
+  /** Saved provider keys within 7 days of their end date or past it, the earliest first (provider-key-end.ts); null when the read failed. */
+  providerKeys?: ReadonlyArray<EndingProviderKey> | null
   /**
    * The root causes Home shows in "Fix these first" (buildFixFirst). A
    * pipeline group one of them explains (`rootCause`, tagRootCauses) is left
@@ -616,7 +622,7 @@ export function lessonsWaitingSentence(n: number): string {
  * With the Fixes queue's count they still show on Home: the queue counts
  * bugs, and these block every bug at once.
  */
-const SYSTEM_GROUPS: ReadonlySet<string> = new Set(['review_no_key', 'autofix_no_agent', 'intake_rejected', 'local_infra', 'base_red', 'not_deployed'])
+const SYSTEM_GROUPS: ReadonlySet<string> = new Set(['review_no_key', 'autofix_no_agent', 'intake_rejected', 'local_infra', 'base_red', 'not_deployed', 'not_confirmed_live'])
 
 /**
  * Worker problems take one Needs you row, the worst, and it counts the rest: two rows of one
@@ -636,6 +642,16 @@ const WORKER_HOLDS_WORK: ReadonlySet<string> = new Set(['run_stuck', 'lanes_wait
 function workerImpact(f: { id: string; severity: 'danger' | 'warn' }): number {
   if (f.severity !== 'danger') return 58
   return WORKER_HOLDS_WORK.has(f.id.split(':')[0]) ? 85 : 70
+}
+
+/** The row of a key near its end or past it, the same for a machine's key and an app's: one sentence, and the moment for the console to write. */
+function keyEndRow(whose: string, ended: boolean, endsAt: string | undefined): Pick<NeedsYouItem, 'impact' | 'text' | 'endsAt'> {
+  return { impact: ended ? 70 : 66, text: `${whose} ${ended ? 'has ended' : 'ends soon'}.`, ...(endsAt ? { endsAt } : {}) }
+}
+
+/** "A", "A and B", "A, B and C". */
+function listOf(names: readonly string[]): string {
+  return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 }
 
 /** At most NEEDS_YOU_MAX items, highest impact first; each one sentence and one button. */
@@ -690,7 +706,7 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
     for (const g of stage.groups) {
       // A failed fix run needs a person too (J8b: its own tone, not stuck work).
       if ((g.tone !== 'stuck' && g.tone !== 'failed') || g.count === 0) continue
-      if (g.id === 'not_deployed' && input.noLiveSite) continue
+      if ((g.id === 'not_deployed' || g.id === 'not_confirmed_live') && input.noLiveSite) continue
       if (input.fixQueue && !SYSTEM_GROUPS.has(g.id)) continue
       const meta = GROUP_IMPACT[g.id] ?? DEFAULT_GROUP
       // A live outage names each key and its repair. The pipeline group link
@@ -716,8 +732,25 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
   }
   // A local worker that stopped doing useful work (ADR 0048 amendment 2026-10-28): never hidden.
   // The row shown is the one that costs most; the list comes worst first, and sort keeps that order on a tie.
-  const workers = [...(input.workers ?? [])].sort((a, b) => workerImpact(b) - workerImpact(a))
   const workersHref = `/pipeline?tab=workers&project=${encodeURIComponent(input.projectId)}`
+  // A worker key near its end has a row of its own: only a person can make the next one, and a louder worker problem hid it.
+  const keyEnding = (input.workers ?? []).find((f) => f.id.startsWith('key_ending:'))
+  if (keyEnding) {
+    const ended = keyEnding.severity === 'danger'
+    items.push({ id: `worker_${keyEnding.id}`, ...keyEndRow(`The worker key of ${keyEnding.hostname ?? 'a machine'}`, ended, keyEnding.endsAt), action: { label: 'Open Workers', to: workersHref } })
+  }
+  const [providerKey, ...moreKeys] = input.providerKeys ?? []
+  if (providerKey) {
+    const whose = providerKey.shared ? `The ${providerKey.provider} key your apps share` : `The ${providerKey.provider} key of ${listOf(providerKey.apps)}`
+    const row = keyEndRow(whose, providerKey.ended, providerKey.endsAt)
+    items.push({
+      id: `provider_key_ending:${providerKey.id}`,
+      ...row,
+      text: moreKeys.length ? `${row.text} (${plural(moreKeys.length, 'more key')} on AI keys)` : row.text,
+      action: { label: 'Open AI keys', to: `/settings?tab=byok&project=${encodeURIComponent(input.projectId)}` },
+    })
+  }
+  const workers = (input.workers ?? []).filter((f) => !f.id.startsWith('key_ending:')).sort((a, b) => workerImpact(b) - workerImpact(a))
   for (const [i, f] of workers.slice(0, WORKER_ITEMS_MAX).entries()) {
     const more = i === WORKER_ITEMS_MAX - 1 && workers.length > WORKER_ITEMS_MAX ? ` (${plural(workers.length - WORKER_ITEMS_MAX, 'more worker problem')} on Workers)` : ''
     items.push({ id: `worker_${f.id}`, impact: workerImpact(f), text: `Local worker: ${f.title}.${more}`, action: { label: 'Open Workers', to: workersHref } })

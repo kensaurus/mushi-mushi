@@ -115,3 +115,26 @@ describe('runSourcemapsUpload', () => {
     expect(sent).toHaveLength(1)
   })
 })
+
+it('sends the name, hash and size of a map, never its content', async () => {
+  const dir = makeTmp()
+  const posted: FormData[] = []
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.method === 'POST') posted.push(init.body as FormData)
+    return Response.json({ ok: true, data: { exists: false } })
+  }))
+  try {
+    writeFileSync(join(dir, 'app.js.map'), '{"sourcesContent":["private é"]}')
+    await runSourcemapsUpload({ release: '1.4.2', dir, endpoint: 'https://api.example.test', apiKey: 'k', silent: true })
+    expect(posted).toHaveLength(1)
+    expect(Object.fromEntries(posted[0]!)).toEqual({
+      filename: expect.stringMatching(/app\.js\.map$/),
+      release: '1.4.2',
+      sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
+      size_bytes: '33',
+    })
+  } finally {
+    vi.unstubAllGlobals()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

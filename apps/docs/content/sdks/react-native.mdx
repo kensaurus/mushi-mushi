@@ -186,8 +186,8 @@ can **Remove** it, the privacy caption reminds them to, and
 >
 ```
 
-Console operators can override the caption via **Projects → SDK install →
-Screenshot privacy caption** (runtime config, no app rebuild).
+Console operators can override the caption via **Connect → Report button →
+Customize the report button → Privacy caption on screenshot preview** (runtime config, no app rebuild).
 
 ### Theming the report sheet
 

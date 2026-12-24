@@ -862,7 +862,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
           ? { displayName: d.next_tier.display_name ?? '', pointsThreshold: d.next_tier.points_threshold ?? 0 }
           : null,
         totalPoints: d.total_points ?? 0,
-        pointsForReport: d.report_submit_pts ?? 50,
+        pointsForReport: d.report_submit_pts ?? 0,
       });
     }).catch(() => { /* non-fatal */ });
   }

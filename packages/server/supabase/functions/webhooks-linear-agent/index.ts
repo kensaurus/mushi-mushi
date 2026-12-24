@@ -48,7 +48,7 @@ import {
   type AgentSessionData,
 } from '../_shared/linear-agent.ts'
 import { readMaybeVault } from '../_shared/settings-secrets.ts'
-import { createWebhookMiddleware, ReplayAttackError, RateLimitError } from '../_shared/webhook-middleware.ts'
+import { createWebhookMiddleware, ReplayAttackError, RateLimitError, replayCheckFailure } from '../_shared/webhook-middleware.ts'
 import { clientIpOf } from '../_shared/edge-proxy.ts'
 import { dispatchFixForReport, type DispatchResult } from '../_shared/dispatch.ts'
 import { textOnly } from '../_shared/outbound-text.ts'
@@ -286,11 +286,11 @@ export function describeDispatchOutcome(result: DispatchResult, issueIdentifier:
   }
   switch (result.code) {
     case 'AUTOFIX_DISABLED':
-      return 'Autofix is disabled for this Mushi Mushi project. Enable it under Settings → Auto-fix in the Mushi Mushi console, then reassign the issue.'
+      return 'Autofix is disabled for this Mushi Mushi project. Enable it under Settings → General → Fixes in the Mushi Mushi console, then reassign the issue.'
     case 'ALREADY_DISPATCHED':
       return `A fix is already in progress for **${issueIdentifier}** (Mushi Mushi dispatch \`${result.dispatchId ?? 'unknown'}\`). I'll report back on that one.`
     case 'FORBIDDEN':
-      return 'Mushi Mushi is not allowed to dispatch fixes for this project. Check the Linear integration under Settings → Integrations.'
+      return 'Mushi Mushi is not allowed to dispatch fixes for this project. Check the Linear integration on the Integrations page.'
     default:
       return `Mushi Mushi could not start a fix: ${result.message ?? 'dispatch failed'}. Please try reassigning the issue.`
   }
@@ -403,7 +403,8 @@ export async function handler(req: Request): Promise<Response> {
       await auditRow.resolve('rejected_replay', 200, Date.now() - t0, err.message)
       return new Response('OK', { status: 200 })
     }
-    await auditRow.resolve('error', 500, Date.now() - t0, 'Could not check for a repeated delivery')
+    const failure = replayCheckFailure(err)
+    await auditRow.resolve('error', failure.status, Date.now() - t0, failure.message)
     throw err
   }
 

@@ -16,7 +16,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { laneTaking, moveWholeQueue, myLanesFor, putQueue, queueStartLine, workersSummary, type WorkerFlagAction, type WorkLanesData } from '../../lib/workers'
+import { laneTaking, moveWholeQueue, myLanesFor, putQueue, queueStartLine, workersSummary, type WorkerFlag, type WorkerFlagAction, type WorkLanesData } from '../../lib/workers'
 
 const state = vi.hoisted(() => ({
   data: null as unknown,
@@ -49,7 +49,7 @@ vi.mock('../../lib/usePageData', () => ({
 
 import { lanesSandboxLine, sandboxLine, unsandboxedPrompt, WorkersPanel } from './WorkersPanel'
 import { commonLaneSettings, groupRecentRuns, queueDuplicates, recentGroupText } from './WorkerLaneCard'
-import { isWorkersTabLink } from './WorkerFlags'
+import { isWorkersTabLink, WorkerFlagsStrip } from './WorkerFlags'
 import { SendToWorkerButton } from './SendToWorkerButton'
 import { runPipelineAction } from '../../lib/pipeline'
 import { comprehensionProblems } from '../../lib/comprehension'
@@ -169,6 +169,21 @@ describe('WorkersPanel', () => {
     // The run's log lines (install step, run folder, fix id) are folded too.
     expect((q('worker-lane-l1-run-c9-log') as HTMLDetailsElement).open).toBe(false)
     expect(comprehensionProblems(host)).toEqual([])
+  })
+
+  it("shows when the machine's key ends, and that its access ended", async () => {
+    const at = async (keyExpiresAt: string | null) => {
+      const data = fixture()
+      data.hosts[0]!.keyExpiresAt = keyExpiresAt
+      state.data = data
+      act(() => root.unmount())
+      root = createRoot(host)
+      await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+      return q('worker-host-h1-key-end')?.textContent ?? null
+    }
+    expect(await at(null)).toBeNull()
+    expect(await at('2026-10-30T12:00:00Z')).toMatch(/^worker key ends on 30 Oct/)
+    expect(await at('2026-10-26T12:00:00Z')).toMatch(/^Access ended on 26 Oct/)
   })
 
   it('lists worker keys no machine uses and revokes one through the account-key route', async () => {
@@ -609,6 +624,20 @@ describe('every worker flag kind renders loud, with its label, title and fix (AD
     expect(q('workers-status')!.textContent).toContain('1 thing stops the workers on your computer from fixing bugs')
     // Idle credits are a warning, not a failure, whatever the server's severity.
     if (c.kind === 'credits_idle') expect(el.getAttribute('data-tone')).toBe('warn')
+  })
+
+  it("an ending key's problem names the date in the reader's time zone, on the tab and above the Pipeline tabs", async () => {
+    vi.stubEnv('TZ', 'Asia/Tokyo')
+    try {
+      const ending: WorkerFlag = { ...base, id: 'key_ending:h1', kind: 'key_ending', severity: 'warn', hostname: 'alienware', title: 'The worker key of alienware ends on 3 January 2027, 18:38 UTC', sinceSec: null, endsAt: '2027-01-03T18:38:00Z', actions: [] }
+      await render(createElement(WorkerFlagsStrip, { flags: [ending], workersHref: '/pipeline?tab=workers' }))
+      expect(q('worker-flags-strip')!.textContent).toBe('The worker key of alienware ends on 4 Jan 2027 03:38.')
+      state.data = { ...fixture(), flags: [{ ...ending, severity: 'danger' }] }
+      await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+      expect(q('worker-flag-key_ending')!.textContent).toContain('Access of alienware ended on 4 Jan 2027 03:38')
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('Pause this lane sends only paused, and the PR link opens the PR', async () => {

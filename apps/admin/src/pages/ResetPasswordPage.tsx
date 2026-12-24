@@ -6,14 +6,18 @@
  *          password from such a session only after the second step when the
  *          account has an authenticator app (ADR 0093). So the page asks for
  *          the code first; a code from any of the person's apps is accepted.
+ *          A link that no longer works says so here and offers a new one.
  */
 
 import { useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../lib/auth'
-import { Navigate } from 'react-router-dom'
-import { Input, Btn, PageHelpBanner, Loading } from '../components/ui'
+import { Link, Navigate } from 'react-router-dom'
+import { Input, Btn, Card, PageHelpBanner, Loading } from '../components/ui'
+import { MailOnItsWay } from '../components/MailOnItsWay'
 import { ContainedBlock, InlineProof, SignalChip } from '../components/report-detail/ReportSurface'
-import { detectRecoveryFromUrl } from '../lib/authRedirect'
+import { detectRecoveryFromUrl, readLinkProblem, type LinkProblem } from '../lib/authRedirect'
+import { emailFormatProblem, mailRequestError } from '../lib/loginSubmit'
+import { readRememberedLoginEmail } from '../lib/rememberedLogin'
 import { hardNavigate } from '../lib/appPath'
 import { CHIP_TONE } from '../lib/chipTone'
 import { readTwoStepStatus } from '../lib/mfa'
@@ -44,6 +48,72 @@ function useResetSecondStep(signedIn: boolean): { appIds: string[]; again: () =>
   return { appIds, again: () => setRound((n) => n + 1) }
 }
 
+const LINK_PROBLEM_TEXT: Record<LinkProblem, string> = {
+  expired: 'This reset link has expired or was already used.',
+  failed: 'This reset link did not work.',
+}
+
+/** A reset link that no longer works: why, and a new one. Whether an account exists stays unsaid. */
+function ResetLinkProblem({ problem }: { problem: LinkProblem }) {
+  const { resetPassword } = useAuth()
+  const [email, setEmail] = useState(() => readRememberedLoginEmail() ?? '')
+  const [error, setError] = useState('')
+  const [sending, setSending] = useState(false)
+  const [askedFor, setAskedFor] = useState<string | null>(null)
+
+  const send = async (e: FormEvent) => {
+    e.preventDefault()
+    const address = email.trim()
+    const wrong = address ? emailFormatProblem(address) : 'Enter the email address of your account.'
+    setError(wrong ?? '')
+    if (wrong) return
+    setSending(true)
+    const result = await resetPassword(address)
+    setSending(false)
+    const failed = mailRequestError(result.error)
+    if (failed) setError(failed)
+    else setAskedFor(address)
+  }
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-surface-root p-4">
+      <div className="w-full max-w-sm space-y-4">
+        <p className="text-center text-lg font-semibold text-fg">Mushi Mushi</p>
+        <Card className="p-5 space-y-4">
+          {askedFor ? (
+            <div role="status" className="space-y-2">
+              <MailOnItsWay email={askedFor} link="a new reset link" />
+            </div>
+          ) : (
+            <>
+              <div role="alert" className="space-y-1">
+                <h1 className="text-sm font-semibold text-fg">{LINK_PROBLEM_TEXT[problem]}</h1>
+                <p className="text-xs text-fg-muted">Send yourself a new link to set your password.</p>
+              </div>
+              <form onSubmit={send} className="space-y-3">
+                <Input
+                  label="Email"
+                  id="reset-email"
+                  type="email"
+                  autoComplete="email"
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  error={error || undefined}
+                />
+                <Btn kind="send" type="submit" variant="primary" loading={sending} disabled={sending} className="w-full justify-center">
+                  Send a new link
+                </Btn>
+              </form>
+            </>
+          )}
+          <Link to="/login" className="inline-block text-xs underline underline-offset-2">Back to sign in</Link>
+        </Card>
+      </div>
+    </div>
+  )
+}
+
 export function ResetPasswordPage() {
   const { isPasswordRecovery, updatePassword, session, loading: authLoading } = useAuth()
   const [password, setPassword] = useState('')
@@ -56,8 +126,11 @@ export function ResetPasswordPage() {
   // late. With this snapshot we keep the form mounted even if the auth
   // provider's PASSWORD_RECOVERY event arrives a beat after first render.
   const [recoveryFromUrl] = useState(detectRecoveryFromUrl)
+  const [linkProblem] = useState(readLinkProblem)
   const secondStep = useResetSecondStep(Boolean(session))
   const stepOwed = secondStep.appIds.length > 0
+
+  if (linkProblem && !isPasswordRecovery) return <ResetLinkProblem problem={linkProblem} />
 
   // Auth state isn't ready yet — show a spinner instead of bouncing to /login.
   // The previous code redirected during this tick, which destroyed the URL

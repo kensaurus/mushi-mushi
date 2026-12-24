@@ -8,6 +8,7 @@
  */
 
 import { apiFetch } from './supabase'
+import { consoleDate } from './format'
 import type { AccountRouting } from './whoPays'
 
 export const LANES_PATH = '/v1/admin/work/lanes'
@@ -60,6 +61,8 @@ export interface WorkerHost {
   status: Record<string, unknown>
   guards: HostGuards
   revoked: boolean
+  /** When its worker key stops working; null = no end date, or not known. */
+  keyExpiresAt?: string | null
   mine: boolean
   /** The Cursor account its lanes may spend, set in the console: in full for its owner, masked otherwise. Null until set. */
   cursorAccount?: string | null
@@ -220,9 +223,18 @@ export interface WorkerFlag {
   title: string
   cause: string
   sinceSec: number | null
+  /** key_ending: when the key ends or ended (ISO). */
+  endsAt?: string
   stage?: RunStage | null
   log?: string[]
   actions: WorkerFlagAction[]
+}
+
+/** A flag's title. An ending key's date is written in the reader's time zone: the server's title says it in UTC, for the CLI and MCP. */
+export function flagTitle(flag: Pick<WorkerFlag, 'title' | 'severity' | 'hostname' | 'endsAt'>): string {
+  if (!flag.endsAt || !flag.hostname) return flag.title
+  const date = consoleDate(flag.endsAt, { time: true })
+  return flag.severity === 'danger' ? `Access of ${flag.hostname} ended on ${date}` : `The worker key of ${flag.hostname} ends on ${date}`
 }
 
 /** The stage as a person says it. */

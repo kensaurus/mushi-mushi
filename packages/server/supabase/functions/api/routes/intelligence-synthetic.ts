@@ -4,7 +4,7 @@ import { z } from 'npm:zod@3';
 import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { requireFeature, resolveActiveEntitlement } from '../../_shared/entitlements.ts';
-import { dbError, callerProjectIds, resolveOwnedProject, scopedOwnedProjectIds } from '../shared.ts';
+import { dbError, callerProjectIds, callerReachableProjectIds, resolveOwnedProject, scopedOwnedProjectIds } from '../shared.ts';
 import { sanitizeRenderedHtml } from '../../_shared/html-sanitize.ts';
 import { log } from '../../_shared/logger.ts';
 import { isJobFailureSuperseded, jobFailureSentence } from './intelligence-priority.ts';
@@ -447,7 +447,7 @@ export function registerIntelligenceSyntheticRoutes(app: Hono<{ Variables: Varia
       const userId = c.get('userId') as string;
       const id = c.req.param('id')!;
       const db = getServiceClient();
-      const projectIds = await callerProjectIds(c, db, userId);
+      const projectIds = await callerReachableProjectIds(c, db, userId);
       if (projectIds.length === 0) return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You have no project in this team, so there is no job to cancel.' } }, 403);
       const { data: job } = await db
         .from('intelligence_generation_jobs')
@@ -500,7 +500,7 @@ export function registerIntelligenceSyntheticRoutes(app: Hono<{ Variables: Varia
     const userId = c.get('userId') as string;
     const id = c.req.param('id')!;
     const db = getServiceClient();
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
     if (projectIds.length === 0)
       return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No reports' } }, 404);
 

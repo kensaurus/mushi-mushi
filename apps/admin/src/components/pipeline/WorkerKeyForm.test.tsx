@@ -83,6 +83,8 @@ describe('WorkerKeyForm lifetime', () => {
     await create()
     expect(state.calls).toEqual([{ projectIds: ['p1'], label: 'host', days: 30 }])
     expect(q('worker-key-expiry')!.textContent).toMatch(/^Stops working /)
+    // The install writes the lanes file anew: a working machine only swaps its key.
+    expect(q('worker-key-replace')!.querySelector('a')!.getAttribute('href')).toContain('/admin/pipeline#when-a-worker-key-ends')
   })
 
   it('sends the chosen lifetime, and none for Never', async () => {

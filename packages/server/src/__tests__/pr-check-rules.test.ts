@@ -802,33 +802,72 @@ describe('the shared comprehension rules (one module for this check and the cons
   })
 })
 
-/** Computing time in ms, the best of three: a busy machine makes the clock slow, not this. */
+/** Computing time in ms: other programs on a busy machine do not count, but they still make it slower. */
 function computing(unit: string, characters: number, filenames: readonly string[]): number {
   const text = unit.repeat(Math.ceil(characters / unit.length))
-  const once = () => {
-    const before = process.cpuUsage()
-    // One file at a time, as the check reads them; a legal text has its own way through.
-    for (const filename of filenames) factChanges([{ filename, status: 'modified', patch: `@@ -1 +1 @@\n-${text}\n+${text}z`, head: null }])
-    const used = process.cpuUsage(before)
-    return (used.user + used.system) / 1000
-  }
-  return Math.min(once(), once(), once())
+  const before = process.cpuUsage()
+  // One file at a time, as the check reads them; a legal text has its own way through.
+  for (const filename of filenames) factChanges([{ filename, status: 'modified', patch: `@@ -1 +1 @@\n-${text}\n+${text}z`, head: null }])
+  const used = process.cpuUsage(before)
+  return (used.user + used.system) / 1000
 }
 
-/** Four times the length costs four times as much when each character is read once, 16 times when each starts a new search. */
-function expectOnePass(unit: string, characters: number, filenames: readonly string[], atMostMs: number) {
-  const quarter = computing(unit, characters / 4, filenames)
-  const whole = computing(unit, characters, filenames)
+/**
+ * Compares times of the same moment, never one with a clock limit, so a slow or busy machine cannot turn it red.
+ * Four times the length costs four times as much when each character is read once, 16 times when each starts a new search.
+ */
+function expectOnePass(unit: string, characters: number, filenames: readonly string[], timesPlainWords = 20) {
+  const quarters: number[] = []
+  const wholes: number[] = []
+  const sentences: number[] = []
+  for (let round = 0; round < 3; round++) {
+    quarters.push(computing(unit, characters / 4, filenames))
+    wholes.push(computing(unit, characters, filenames))
+    sentences.push(computing('Plain words here. ', characters, filenames))
+  }
+  const [quarter, whole, sentence] = [Math.min(...quarters), Math.min(...wholes), Math.min(...sentences)]
+  const times = `${quarter} ms for a quarter, ${whole} ms for the whole line, ${sentence} ms for plain words of that length`
   // Below 50 ms the steps of the clock count for more than the work.
-  expect(whole / Math.max(quarter, 50), `${quarter} ms for a quarter, ${whole} ms for the whole line`).toBeLessThan(8)
-  expect(whole).toBeLessThan(atMostMs)
+  expect(whole / Math.max(quarter, 50), times).toBeLessThan(8)
+  // A search with a far limit grows in step too, but each step is dear. Today's code: at most about 4 times plain words.
+  expect(whole / Math.max(sentence, 50), times).toBeLessThan(timesPlainWords)
+}
+
+/**
+ * Characters read by the searches that go through a text (`g`), each from where it starts to what it finds, per
+ * character of the line. Counted, not timed: the same number on every machine. replace and matchAll come through exec too.
+ */
+function timesRead(unit: string, characters: number, filenames: readonly string[]): number {
+  const exec = RegExp.prototype.exec
+  let read = 0
+  RegExp.prototype.exec = function (this: RegExp, text: string) {
+    const from = this.lastIndex
+    const found = exec.call(this, text)
+    if (this.global && !this.sticky) read += (found ? found.index + found[0].length : String(text).length) - from
+    return found
+  }
+  try {
+    computing(unit, characters, filenames)
+  } finally {
+    RegExp.prototype.exec = exec
+  }
+  return read / characters
 }
 
 describe('one very long line of percentages or styles', () => {
-  const shapes = { list: '10%, ', closed: '{ 10%, 20% ', steps: '10% { a: b } ', brackets: 'a-[1', gradients: 'linear-gradient(', functions: 'calc(', settings: 'left: 1 ', styles: 'style="', attributes: 'x1="', braces: '{ ', links: '[a](' }
+  const shapes = { list: '10%, ', closed: '{ 10%, 20% ', steps: '10% { a: b } ', brackets: 'a-[1', gradients: 'linear-gradient(', functions: 'calc(', settings: 'left: 1 ', styles: 'style="', attributes: 'x1="', braces: '{ ', links: '[a](', comments: '<!-- 10% ' }
+  // A search with a far limit (up to 1,500 characters from each opening) grows in step with the length, so only plain words show it.
+  // Measured 2026-12-24 on the CI machine at load 24 to 44, best of three: that search costs at least 12.7 times plain words.
+  // Today's code: brackets 1.46 and links 0.93 at worst in the two runs that printed it, under 2 in five more and under 3 in six.
+  const timesPlainWords: Record<string, number> = { brackets: 3, links: 3 }
   // About 0.05 to 0.25 s. An edge function has 2 s for the whole check, and it reads up to 2,000,000 characters.
-  it.each(Object.entries(shapes))('200,000 characters are read in one pass: %s', (_name, unit) => {
-    expectOnePass(unit, 200_000, ['src/A.tsx', 'docs/privacy.md'], 1_000)
+  it.each(Object.entries(shapes))('200,000 characters are read in one pass: %s', (name, unit) => {
+    expectOnePass(unit, 200_000, ['src/A.tsx', 'docs/privacy.md', 'public/index.html'], timesPlainWords[name])
+  }, 60_000)
+  it.each(Object.entries(shapes))('no search starts again from each opening: %s', (_name, unit) => {
+    // Three files, two sides, many patterns: 136 to 337 times today. A finder that forgets its last find: 15,212 at least,
+    // while the clock saw only 3.12 times plain words for links.
+    expect(timesRead(unit, 20_000, ['src/A.tsx', 'docs/privacy.md', 'public/index.html'])).toBeLessThan(1000)
   })
 })
 
@@ -836,7 +875,15 @@ describe('one very long line (a data table or a minified file)', () => {
   const shapes = { word: 'x', digits: '1', numbers: '1,', attributes: 'a="b" ', settings: 'a=1,' }
   // About 0.1 s; each shape took 2 to 20 s when every character started a new search.
   it.each(Object.entries(shapes))('is read in one pass: %s', (_name, unit) => {
-    expectOnePass(unit, 40_000, ['src/A.tsx', 'src/pricing.ts', 'src/locales/en.json', 'docs/privacy.md'], 1_000)
+    expectOnePass(unit, 40_000, ['src/A.tsx', 'src/pricing.ts', 'src/locales/en.json', 'docs/privacy.md'])
+  }, 60_000)
+})
+
+describe('a comment in markup that is not closed on its line', () => {
+  const change = (filename: string, before: string, after: string) => factChanges([{ filename, status: 'modified', patch: `@@ -1 +1 @@\n-${before}\n+${after}`, head: null }])
+  it.each([['public/index.html', ''], ['src/A.tsx', ''], ['public/index.html', '\r'], ['src/A.tsx', '\r']])('%s, line end %j: the comment is no fact, the price before it is', (filename, end) => {
+    expect(change(filename, `<p>$9</p> <!-- was $5${end}`, `<p>$9</p> <!-- was $6${end}`)).toEqual([])
+    expect(change(filename, `<p>$9</p> <!-- was $5${end}`, `<p>$12</p> <!-- was $5${end}`)[0]).toMatchObject({ facts: { removed: ['$9'], added: ['$12'] } })
   })
 })
 

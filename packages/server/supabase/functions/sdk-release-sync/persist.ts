@@ -25,7 +25,7 @@
  */
 
 import type { getServiceClient } from '../_shared/db.ts'
-import { dbDiagnosticMessage, isTransientDbConnectionError } from '../_shared/error-codes.ts'
+import { dbDiagnosticMessage, isWorthAnotherTry } from '../_shared/error-codes.ts'
 import { log as rootLog } from '../_shared/logger.ts'
 import { syncSdkReleaseJob, type SdkReleaseJob } from '../_shared/sdk-release-sync.ts'
 
@@ -77,19 +77,11 @@ function plainPersistMessage(message: string, transient: boolean): string {
   return `Could not save the CI status${http ? ` (HTTP ${http})` : ''}. Retry in a moment.`
 }
 
-/** Gateway HTML, a 502/503/504 title, or a dropped socket. A coded SQL error is not this. */
-function isRetryablePersistMessage(message: string): boolean {
-  if (isTransientDbConnectionError({ message })) return true
-  // Deno's own words for a dropped socket, with no "by peer": "error sending request …
-  // connection error: connection reset" (2026-12-22, got one try and no retry).
-  return /fetch failed|econnreset|socket hang up|^timed out$|error sending request|connection (?:reset|refused|closed)/i.test(message)
-}
-
 /** A thrown write. A coded query error is returned by the client, not thrown. */
 function thrownPersistMessage(err: unknown): string | null {
   const message = err instanceof Error ? err.message : String(err)
   if (err instanceof Error && err.name === 'TimeoutError') return 'timed out'
-  return isRetryablePersistMessage(message) ? message : null
+  return isWorthAnotherTry({ message }) ? message : null
 }
 
 /** The one row write. A thrown gateway/socket error becomes its message; anything else is rethrown. */
@@ -128,7 +120,7 @@ export async function syncSdkReleaseJobRetryingPersist(
       let failed = await writeSdkReleaseRow(db, job.id, row)
       const retries = opts.run?.gatewayDown ? [] : RETRY_AFTER_MS
       for (const [attempt, waitMs] of retries.entries()) {
-        if (failed == null || !isRetryablePersistMessage(failed)) break
+        if (failed == null || !isWorthAnotherTry({ message: failed })) break
         const cfRay = cloudflareRayId(failed)
         log.warn('retrying sdk release persist', {
           jobId: job.id,
@@ -142,7 +134,7 @@ export async function syncSdkReleaseJobRetryingPersist(
         failed = await writeSdkReleaseRow(db, job.id, row)
       }
       if (failed == null) return null
-      const transient = isRetryablePersistMessage(failed)
+      const transient = isWorthAnotherTry({ message: failed })
       const detail = dbDiagnosticMessage(failed).slice(0, 300)
       const cfRay = cloudflareRayId(failed)
       if (transient) {

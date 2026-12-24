@@ -8,6 +8,8 @@
  *            rollback is one dispatch.
  *          - /health is stamped with the checked-out commit, not GITHUB_SHA.
  *          - The nightly full deploy can be held while a rollback stands.
+ *          - A rollback deploys `api` first, in the order of the commit the
+ *            run was started on (edge-fns-affected.test.mjs runs the step).
  */
 
 import assert from 'node:assert/strict'
@@ -66,6 +68,14 @@ describe('rollback by dispatch', () => {
 
   it('lets an operator hold the nightly full deploy during a rollback', () => {
     assert.match(edge, /if: \$\{\{ github\.event_name != 'schedule' \|\| vars\.EDGE_DEPLOY_HOLD != 'true' \}\}/)
+  })
+
+  it('gives the deploy step the ref, so a rollback is one command with api first', () => {
+    const deploy = step(edge, 'Deploy each function')
+    assert.match(deploy, /REF_INPUT: \$\{\{ github\.event\.inputs\.ref \}\}/)
+    assert.match(deploy, /git worktree add --quiet --detach "\$RUNNER_TEMP\/newest" "\$GITHUB_SHA"/)
+    assert.match(step(edge, 'Checkout'), /fetch-depth: 0/, 'the newer commit is there to read the order from')
+    assert.match(runbook, /With `ref` set, the run deploys `api` first and `api-repo` last/)
   })
 
   it('the runbook names the inputs and the hold the workflows read', () => {

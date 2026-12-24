@@ -152,9 +152,10 @@ import {
 } from '../_shared/fix-verify-github.ts'
 import { requiredChecks } from '../_shared/github-pr-checks.ts'
 import { attributeCiFailure, CI_ATTRIBUTION_COMMITS, CI_CONFIRM_WAIT_MS, ciFailureOnMerge, securityFixReason, type CiAttribution } from '../_shared/revert-guard.ts'
-import { sweepFixLive, type FixLiveDeps, type FixLiveSummary, type MergedAttemptRow } from '../_shared/fix-live.ts'
+import { firstUpdateWith, sweepFixLive, type FixLiveDeps, type FixLiveSummary, type MergedAttemptRow } from '../_shared/fix-live.ts'
 import { invokeSecurityRetest } from '../_shared/security-check/invoke.ts'
 import { sweepReporterFixNotices, type FixNoticeAttempt, type FixNoticeDeps, type FixNoticeSummary } from '../_shared/reporter-fix-notice.ts'
+import { phoneUpdates, type PhoneUpdateEvent } from '../_shared/phone-update.ts'
 import { notifyReporterFixReached } from '../_shared/report-status-notify.ts'
 import { sweepLiveConfirmations, type LiveConfirmSummary } from '../_shared/live-proof.ts'
 import { runStatusTransitionSideEffects } from '../_shared/report-transition.ts'
@@ -1368,9 +1369,10 @@ async function runFixLive(db: SupabaseClient): Promise<FixLiveSummary | { error:
 
 /** Attempts read per tick for each reporter notice window. */
 const FIX_NOTICE_SCAN = 200
-const FIX_NOTICE_COLUMNS = 'id, project_id, report_id, shipped_at, live_at'
+const FIX_NOTICE_COLUMNS = 'id, project_id, report_id, shipped_at, live_at, pr_url, merged_at:shipped_at, merged_via_pr_number, merge_commit_sha'
 
 function fixNoticeDeps(db: SupabaseClient, now: Date): FixNoticeDeps {
+  const github = liveDeps(db, now)
   return {
     now,
     // No combined_into filter: a combined fix's children carry the lead's live_at (ADR 0111) and their own report.
@@ -1385,10 +1387,9 @@ function fixNoticeDeps(db: SupabaseClient, now: Date): FixNoticeDeps {
       if (error) throw new Error(error.message)
       return (data ?? []) as FixNoticeAttempt[]
     },
-    readShippedAttempts: async (from, to) => {
-      const { data, error } = await db
-        .from('fix_attempts')
-        .select(FIX_NOTICE_COLUMNS)
+    readShippedAttempts: async (from, to, projectIds) => {
+      const shipped = db.from('fix_attempts').select(FIX_NOTICE_COLUMNS)
+      const { data, error } = await (projectIds ? shipped.in('project_id', projectIds) : shipped)
         .gte('shipped_at', from)
         .lte('shipped_at', to)
         .order('shipped_at', { ascending: true })
@@ -1397,9 +1398,42 @@ function fixNoticeDeps(db: SupabaseClient, now: Date): FixNoticeDeps {
       return (data ?? []) as FixNoticeAttempt[]
     },
     readReports: async (ids) => {
-      const { data, error } = await db.from('reports').select('id, project_id, status, reporter_token_hash, fixed_release_id, custom_metadata, verified_at, reopened_at').in('id', ids)
+      const { data, error } = await db.from('reports').select('id, project_id, status, reporter_token_hash, fixed_release_id, custom_metadata, verified_at, reopened_at, environment').in('id', ids)
       if (error) throw new Error(error.message)
       return (data ?? []) as never
+    },
+    readPhoneUpdates: async (since) => {
+      const { data, error } = await db
+        .from('ops_events')
+        .select('project_id, facts, url, occurred_at')
+        .eq('kind', 'deploy.succeeded')
+        .eq('source', 'app')
+        .not('project_id', 'is', null)
+        // Only phone updates name a platform; website deploys fill the same kind.
+        .contains('facts', JSON.stringify([{ label: 'Platform' }]))
+        .gte('occurred_at', since)
+        .order('occurred_at', { ascending: false })
+        .limit(500)
+      if (error) throw new Error(error.message)
+      const updates = phoneUpdates((data ?? []) as PhoneUpdateEvent[])
+      if (updates.length === 0) return []
+      // The run says which commit went out; only a run on the default branch moves forward (fix-live.ts).
+      // One row per job, so the runs are read 100 at a time: the API cuts a longer answer without an error.
+      const runIds = [...new Set(updates.map((u) => Number(u.runId)))]
+      const reads = await Promise.all(
+        Array.from({ length: Math.ceil(runIds.length / 100) }, (_, i) =>
+          db.from('ci_jobs').select('project_id, run_id, head_sha').in('run_id', runIds.slice(i * 100, (i + 1) * 100)).in('head_branch', ['main', 'master'])),
+      )
+      const failed = reads.find((r) => r.error)
+      if (failed?.error) throw new Error(failed.error.message)
+      const jobs = reads.flatMap((r) => (r.data ?? []) as Array<{ project_id: string; run_id: number; head_sha: string | null }>)
+      const commits = new Map(jobs.map((j) => [`${j.project_id}:${j.run_id}`, j.head_sha]))
+      return updates.map((u) => ({ ...u, commit: commits.get(`${u.projectId}:${u.runId}`) ?? null }))
+    },
+    firstUpdateWithFix: async (attempt, updates) => {
+      const a = attempt as FixNoticeAttempt & MergedAttemptRow
+      const sha = a.merge_commit_sha ?? (await github.storedMergeSha(a)) ?? (await github.githubMergeSha(a))
+      return sha ? firstUpdateWith(sha, a.merged_at, updates, (head) => github.githubContains(a, sha, head)) : null
     },
     readShippedOf: async (ids) => {
       const { data, error } = await db.from('fix_attempts').select('report_id, shipped_at').in('report_id', ids).not('shipped_at', 'is', null).order('shipped_at', { ascending: false }).limit(1000)

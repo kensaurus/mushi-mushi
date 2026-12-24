@@ -4,7 +4,7 @@
 # a Cursor Cloud agent and opens one draft PR with the changes it kept.
 #
 # Secrets:   CURSOR_API_KEY (required), MUSHI_API_KEY (a key with mcp:write,
-#            from `mushi login` or Projects → API keys), ANTHROPIC_API_KEY
+#            from `mushi login` or Manage apps → New key), ANTHROPIC_API_KEY
 #            (optional: the final before/after review).
 # Variables: MUSHI_PROJECT_ID.
 # Settings → Actions → General: allow GitHub Actions to create pull requests,

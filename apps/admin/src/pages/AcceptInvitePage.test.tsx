@@ -9,7 +9,7 @@ import { createRoot } from 'react-dom/client'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { expect, it, vi } from 'vitest'
 
-const signOut = vi.hoisted(() => vi.fn(async () => {}))
+const signOut = vi.hoisted(() => vi.fn(async () => true))
 vi.mock('../lib/auth', () => ({ useAuth: () => ({ session: { user: { email: 'other@example.com' } }, loading: false, signOut }) }))
 vi.mock('../lib/supabase', () => ({
   apiFetch: vi.fn(async (path: string) =>
@@ -48,8 +48,11 @@ it('switches account and comes back to the same invite', async () => {
   )
   await press('Accept invitation')
   expect(signOut).not.toHaveBeenCalled()
+  signOut.mockResolvedValueOnce(false)
   await press('Switch account')
-  expect(signOut).toHaveBeenCalledTimes(1)
+  expect(at).toBe('/invite/accept?token=abc')
+  await press('Switch account')
+  expect(signOut).toHaveBeenCalledTimes(2)
   expect(at).toBe(`/login?next=${encodeURIComponent('/invite/accept?token=abc')}`)
   act(() => root.unmount())
   host.remove()

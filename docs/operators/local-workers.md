@@ -62,6 +62,10 @@ worker key**) and pass it on stdin:
 mushi worker install --lanes-conf lanes.conf --key-stdin --yes < worker.key && rm worker.key
 ```
 
+A key made with an end date stops working then. To give a running machine a new
+one, see [When a worker key ends](https://kensaur.us/mushi-mushi/docs/admin/pipeline#when-a-worker-key-ends):
+`install` would write the lanes file anew.
+
 The worker key can take reports for its lanes, record their fixes, run review
 follow-ups and file reports. It cannot merge, change settings or read keys.
 The daemon refuses your CLI key, and the coding agent gets neither key.

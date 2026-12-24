@@ -69,7 +69,7 @@ export function registerResearchRoutes(app: Hono<{ Variables: Variables }>): voi
             ok: false,
             error: {
               code: 'FIRECRAWL_NOT_CONFIGURED',
-              message: 'Add a Firecrawl API key in Settings → BYOK first.',
+              message: 'Add a Firecrawl API key in Settings → AI keys first.',
             },
           },
           412,
@@ -81,7 +81,7 @@ export function registerResearchRoutes(app: Hono<{ Variables: Variables }>): voi
             ok: false,
             error: {
               code: 'FIRECRAWL_AUTH_FAILED',
-              message: 'Firecrawl rejected the key. Check Settings → BYOK.',
+              message: 'Firecrawl rejected the key. Check Settings → AI keys.',
             },
           },
           401,
@@ -308,7 +308,7 @@ export function registerResearchRoutes(app: Hono<{ Variables: Variables }>): voi
     if (!firecrawlConfigured) {
       topPriority = 'firecrawl_not_configured';
       topPriorityLabel =
-        'Add a BYOK Firecrawl API key in Settings → Firecrawl before running web research.';
+        'Add a Firecrawl API key in Settings → AI keys before running web research.';
       topPriorityTo = '/settings?tab=byok#key-firecrawl';
     } else if (firecrawlTestStatus === 'error_auth') {
       topPriority = 'firecrawl_auth_failed';
@@ -320,7 +320,7 @@ export function registerResearchRoutes(app: Hono<{ Variables: Variables }>): voi
       topPriorityTo = '/settings?tab=byok#key-firecrawl';
     } else if (firecrawlConfigured && !firecrawlTestStatus) {
       topPriority = 'firecrawl_untested';
-      topPriorityLabel = 'Key saved but not tested — run Test connection in Settings → Firecrawl.';
+      topPriorityLabel = 'Key saved but not tested — run Test on it in Settings → AI keys.';
       topPriorityTo = '/settings?tab=byok#key-firecrawl';
     } else if (sessions === 0) {
       topPriority = 'ready_no_sessions';

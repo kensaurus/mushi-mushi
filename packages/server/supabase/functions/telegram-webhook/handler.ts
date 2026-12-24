@@ -163,7 +163,7 @@ function randomLookupId(): string {
 
 const NOT_BOUND_TEXT =
   'This chat is not connected to a Mushi Mushi project yet.\n\n' +
-  'Open the Mushi Mushi console → Settings → Voice intake → Telegram, generate a code, then send me:\n' +
+  'Open the Mushi Mushi console → Settings → Voice reports → Telegram, generate a code, then send me:\n' +
   '/start <code>'
 
 // EU AI Act Art. 50(1): the chat says an AI answers before anything else.

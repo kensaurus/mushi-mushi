@@ -258,7 +258,7 @@ export function defaultWikiIngestDeps(db: SupabaseClient): WikiIngestDeps {
 export function wikiIngestFailureReason(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err)
   if (/OPENAI_API_KEY|no BYOK key/i.test(msg)) {
-    return 'No OpenAI key is available to embed the docs. Add one under Settings → API keys, then retry.'
+    return 'No OpenAI key is available to embed the docs. Add one under Settings → AI keys, then retry.'
   }
   if (/tree fetch 404|not accessible/i.test(msg)) {
     return 'GitHub could not find the repo or branch with this project’s access. Check the connected repo, then retry.'

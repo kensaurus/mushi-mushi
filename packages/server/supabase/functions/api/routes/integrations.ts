@@ -6,7 +6,7 @@ import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth, adminOrApiKey } from '../../_shared/auth.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { createExternalIssue, listSyncDestinations } from '../../_shared/integrations.ts';
-import { dbWriteError, dbError, callerProjectIds, isProjectAdmin, requireProjectAdmin, resolveOwnedProject, resolveAccessibleOrg } from '../shared.ts';
+import { dbWriteError, dbError, callerProjectIds, callerReachableProjectIds, isProjectAdmin, requireProjectAdmin, resolveOwnedProject, resolveAccessibleOrg } from '../shared.ts';
 import {
   normalizeSentryProjectSlugField,
   parseSentryExtraProjectSlugs,
@@ -626,11 +626,11 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
     if (invalid) return c.json({ ok: false, error: invalid }, 400);
 
     const allowed = PLATFORM_KIND_FIELDS[kind];
-    // anthropic / openai are probe kinds (BYOK lives in Settings → API keys),
+    // anthropic / openai are probe kinds (BYOK lives in Settings → AI keys),
     // not cards with fields here; iterating `undefined` below used to 500.
     if (!allowed) {
       return c.json(
-        { ok: false, error: { code: 'BAD_KIND', message: `"${kind}" keys are managed in Settings → API keys, not here.` } },
+        { ok: false, error: { code: 'BAD_KIND', message: `"${kind}" keys are managed in Settings → AI keys, not here.` } },
         400,
       );
     }
@@ -946,11 +946,11 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
     const kindFields = PLATFORM_KIND_FIELDS[kind];
     // Per-app fields (no org column) are not org defaults: writing one failed the upsert.
     const allowed = kindFields ? orgFieldsOf(kindFields) : undefined;
-    // anthropic / openai are probe kinds (BYOK lives in Settings → API keys),
+    // anthropic / openai are probe kinds (BYOK lives in Settings → AI keys),
     // not cards with fields here; iterating `undefined` below used to 500.
     if (!allowed) {
       return c.json(
-        { ok: false, error: { code: 'BAD_KIND', message: `"${kind}" keys are managed in Settings → API keys, not here.` } },
+        { ok: false, error: { code: 'BAD_KIND', message: `"${kind}" keys are managed in Settings → AI keys, not here.` } },
         400,
       );
     }
@@ -1235,7 +1235,7 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
     const userId = c.get('userId') as string;
     const reportId = c.req.param('reportId')!;
     const db = getServiceClient();
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
     const { data: report } = await db
       .from('reports')
       .select('id, project_id, summary, description, category, severity, component, metadata:custom_metadata')

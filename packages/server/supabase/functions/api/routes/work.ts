@@ -125,9 +125,11 @@ import {
   takesCapturesOnly,
   takesQueueOnly,
 } from '../../_shared/work-lanes.ts'
-import { callerCanAccessProject, callerCanAccessProjects, callerProjectIds } from '../shared.ts'
-import { flagClaim, flagsFor, registerWorkStatusRoutes } from './work-status.ts'
+import { callerCanAccessProject, callerCanAccessProjects, callerReachableProjectIds } from '../shared.ts'
+import { readKeyEnds } from '../../_shared/worker-key-end.ts'
+import { flagClaim, flagHost, flagsFor, registerWorkStatusRoutes } from './work-status.ts'
 import { cursorLoginView, parseStoredCursorLogin } from '../../_shared/cursor-login.ts'
+import { plaintextHolder } from '../../_shared/key-holder.ts'
 import { err, HOST_COLUMNS, LANE_COLUMNS, laneAgentOf, readLanesWithAgent, registerWorkerHeartbeatRoute, workerOnly, type HostRow, type LaneRow } from './work-heartbeat.ts'
 import { maskEmail } from '../../_shared/work-telemetry.ts'
 import { signalDispatchBlock } from '../../_shared/report-signal.ts'
@@ -220,7 +222,8 @@ export const defaultWorkRouteDeps: WorkRouteDeps = {
   jwtAuth: jwtAuth as MiddlewareHandler,
   access: (c, db, userId, projectId) => callerCanAccessProject(c, db, userId, projectId),
   accessMany: (c, db, userId, projectIds) => callerCanAccessProjects(c, db, userId, projectIds),
-  projectIds: (c, db, userId) => callerProjectIds(c, db, userId),
+  // A person's machines work for apps of all their teams, and "pause all" on one reaches every lane of it.
+  projectIds: (c, db, userId) => callerReachableProjectIds(c, db, userId),
   claimRateLimit: (db, key, limit, windowSec) => claimTenantRateLimit(db, key, limit, windowSec),
   logAudit,
   fileFinding: fileAuditFinding,
@@ -1433,7 +1436,7 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   for (const h of [...((byId.data ?? []) as HostRow[]), ...((mine.data ?? []) as HostRow[])]) hosts.set(h.id, h)
   // The caller's worker keys that no live machine uses: minted and never installed, or
   // left by a machine set up again. Only the Workers page lists machines, so such a key
-  // was revocable only from the MCP page's account keys (2026-12-03: three were missed).
+  // was revocable only from the Editor agents page's account keys (2026-12-03: three were missed).
   const { data: keyRows } = await db
     .from('project_api_keys')
     .select('id, key_prefix, label, scopes, created_at, last_seen_at, expires_at')
@@ -1514,12 +1517,13 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     return title(x.report_id ?? '')
   }
   const isActive = (x: ClaimRow) => x.status === 'active' && Date.parse(x.lease_until) > now.getTime()
+  const keyEnds = await readKeyEnds(db, [...hosts.values()].filter((h) => !h.revoked_at).map((h) => h.api_key_id))
   const flags = await flagsFor(
     db,
     userId,
     projectIds,
     {
-      hosts: [...hosts.values()].map((h) => ({ id: h.id, hostname: h.hostname, platform: h.platform, lastHeartbeatAt: h.last_heartbeat_at, revoked: !!h.revoked_at, status: h.status ?? {} })),
+      hosts: [...hosts.values()].map((h) => flagHost(h, keyEnds)),
       lanes: lanes.map((l) => ({ id: l.id, hostId: l.host_id, projectId: l.project_id, name: l.name, config: laneConfigFromRow(l), status: l.status ?? {}, queued: waiting.filter((q) => q.lane_id === l.id).length })),
       claims: claims.map(flagClaim),
     },
@@ -1545,6 +1549,8 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
         status: h.status ?? {},
         guards: hostGuardsFrom(h.guards),
         revoked: !!h.revoked_at,
+        // When its worker key stops working; null = no end date, or not known.
+        keyExpiresAt: keyEnds.get(h.api_key_id)?.expiresAt ?? null,
         mine: h.owner_user_id === userId,
         // The account masked for everyone, the owner too (2026-12-05: the page printed it in full in one spot and
         // masked it in another). In full only in the owner's switch dialog (GET …/cursor-login); the link never here.
@@ -2191,6 +2197,7 @@ async function mintWorkerKey(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
       is_active: true,
       is_org_scoped: true,
       owner_user_id: userId,
+      created_by: await plaintextHolder(c, db, userId),
       allowed_project_ids: projectIds,
       // Only when chosen: a key without expiry is written as before.
       ...(expiresAt ? { expires_at: expiresAt } : {}),

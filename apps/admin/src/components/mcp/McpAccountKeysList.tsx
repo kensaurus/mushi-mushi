@@ -26,6 +26,8 @@ export interface AccountKeyRow {
   last_seen_at: string | null
   /** MCP OAuth keys only (ADR 0097): one hour, renewed by the client; older connections get a one-time date. */
   expires_at?: string | null
+  /** The connection can still renew; null or missing = the server could not say. */
+  renews?: boolean | null
   all_projects: boolean
   projects: Array<{ id: string; name: string }>
 }
@@ -54,33 +56,32 @@ export function reauthNotice(reauthBy: string | null | undefined): string | null
   return `Editor connections made before ${shortDate(madeBefore)} need one sign-in again by ${shortDate(reauthBy)}. Reconnect from your editor (in Claude Code, /mcp). Connections made since then renew themselves.`
 }
 
-/**
- * A connection made before refresh tokens (ADR 0097) has a one-time expiry
- * days away; a current one expires within the hour and renews itself.
- * @internal Exported for tests only.
- */
-export function accountKeyExpiryNote(key: Pick<AccountKeyRow, 'expires_at'> & Partial<Pick<AccountKeyRow, 'scopes'>>, nowMs = Date.now()): string | null {
-  if (!key.expires_at) return null
-  const t = Date.parse(key.expires_at)
-  if (!Number.isFinite(t)) return null
-  // A local worker's key is not an editor connection: it ends on its date (P4 walk, 2026-12-04).
-  if (isWorkerKey(key)) return `Stops working ${shortDate(key.expires_at)}; make a new one in Fix progress › Workers`
-  if (t - nowMs > 2 * 60 * 60 * 1000) return `Sign in again from your editor by ${shortDate(key.expires_at)}`
-  return 'Renews automatically while the client is connected'
-}
+type ExpiryKey = Pick<AccountKeyRow, 'expires_at'> & Partial<Pick<AccountKeyRow, 'scopes' | 'renews'>>
 
 /**
- * The expiry as a slim chip (text walls round 3): the full note is the chip's
- * title and sr-only copy, so "Sign in again from your editor by …" is not a
- * sentence repeated under every key.
+ * What a key's end date means, as the slim chip and the full sentence behind it (its title and
+ * sr-only copy). A connection renews itself, ends on a date, or has ended. Only the server knows
+ * the first: an idle connection's hourly key is long over and still renews, and an ended one read
+ * "Renews itself" too (2026-12-24). When the server could not say it, a near or passed date says nothing.
+ * @internal Exported for tests only.
  */
-function accountKeyExpiryChip(key: Pick<AccountKeyRow, 'expires_at' | 'scopes'>, nowMs = Date.now()): string | null {
+export function accountKeyExpiry(key: ExpiryKey, nowMs = Date.now()): { chip: string; note: string } | null {
   if (!key.expires_at) return null
   const t = Date.parse(key.expires_at)
   if (!Number.isFinite(t)) return null
-  if (isWorkerKey(key)) return `Stops ${shortDate(key.expires_at)}`
-  if (t - nowMs > 2 * 60 * 60 * 1000) return `Sign in by ${shortDate(key.expires_at)}`
-  return 'Renews itself'
+  const date = shortDate(key.expires_at)
+  const ended = t <= nowMs
+  // A local worker's key is not an editor connection: it ends on its date (P4 walk, 2026-12-04).
+  if (isWorkerKey(key)) {
+    return ended
+      ? { chip: `Ended ${date}`, note: `Stopped working ${date}; make a new one in Fix progress › Workers` }
+      : { chip: `Stops ${date}`, note: `Stops working ${date}; make a new one in Fix progress › Workers` }
+  }
+  if (key.renews) return { chip: 'Renews itself', note: 'Renews automatically while the client is connected' }
+  // Not known: an end within the hour may be a key that renews, and a passed one may too.
+  if (key.renews == null && t - nowMs < 2 * 60 * 60 * 1000) return null
+  if (!ended) return { chip: `Sign in by ${date}`, note: `Sign in again from your editor by ${date}` }
+  return { chip: `Ended ${date}`, note: `Ended ${date}. Sign in again from your editor` }
 }
 
 /** What a key reaches, as short chips: names past the third fold into "+N". */
@@ -169,10 +170,10 @@ export function McpAccountKeysList() {
                   <span className={KEY_CHIP}>no scopes</span>
                 )}
                 <span className="text-fg-faint">created {shortDate(key.created_at)}</span>
-                {accountKeyExpiryNote(key) ? (
-                  <span data-testid="mcp-account-key-expiry" title={accountKeyExpiryNote(key) ?? undefined}>
-                    <span className={KEY_CHIP} aria-hidden="true">{accountKeyExpiryChip(key)}</span>
-                    <span className="sr-only">{accountKeyExpiryNote(key)}</span>
+                {accountKeyExpiry(key) ? (
+                  <span data-testid="mcp-account-key-expiry" title={accountKeyExpiry(key)!.note}>
+                    <span className={KEY_CHIP} aria-hidden="true">{accountKeyExpiry(key)!.chip}</span>
+                    <span className="sr-only">{accountKeyExpiry(key)!.note}</span>
                   </span>
                 ) : null}
               </p>

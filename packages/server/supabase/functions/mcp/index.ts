@@ -1413,7 +1413,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
             connIssues.push({
               check: 'no_accessible_projects',
               detail: 'API key has no accessible projects',
-              fix: 'Mint an API key on a project (console → Projects → API Keys) or add MUSHI_PROJECT_ID.',
+              fix: 'Mint an API key on a project (console → Manage apps → New key) or add MUSHI_PROJECT_ID.',
             })
           }
         } catch {
@@ -1468,7 +1468,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
         : !ingest.ready
         ? (ingestFailed[0]?.hint ?? 'Complete SDK ingest setup.')
         : !dispatchReady
-        ? (dispatchBlock ?? 'Complete dispatch preflight in Settings → Integrations.')
+        ? (dispatchBlock ?? 'Complete dispatch preflight on the Integrations page.')
         : rootCause
         ? `Fix first: ${rootCause.title}. ${rootCause.detail}${rootCause.affects && rootCause.affects > 0 ? ` ${rootCause.affects} waiting on this.` : ''}${rootCause.fix ? ` (${rootCause.fix.label}${rootCause.fix.to ? ` in the console at ${rootCause.fix.to}` : ''})` : ''}`
         : 'All setup checks pass.'

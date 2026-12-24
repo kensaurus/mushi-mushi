@@ -16,6 +16,8 @@
  * Prints `all` or a space-separated function list (empty when none).
  *   node scripts/edge-fns-affected.mjs --order <names…>            # the order to deploy them in
  *   node scripts/edge-fns-affected.mjs --blocked-by <fn> <names…>  # which of these, not deployed, <fn> forwards to
+ *   node scripts/edge-fns-affected.mjs --rollback-order <names…>   # the order to put an earlier commit back in
+ *   node scripts/edge-fns-affected.mjs --rollback-blocked-by <fn> <names…>  # which of these, not rolled back, forward to <fn>
  */
 
 import { execFileSync } from 'node:child_process'
@@ -139,6 +141,18 @@ export function deployOrder(names) {
   return [...first, ...middle, ...FORWARDERS.filter((f) => names.includes(f))]
 }
 
+/**
+ * The order to put an earlier commit back in: the release order turned around, so every function comes
+ * back before the ones it forwards to. The earlier `api` serves the routes a later release moved out of
+ * it, while the earlier api-repo does not have them. Put back first, api-repo would answer 404 to the
+ * `api` that still forwards them, until `api` is back too.
+ * @param {string[]} names
+ * @returns {string[]}
+ */
+export function rollbackOrder(names) {
+  return deployOrder(names).reverse()
+}
+
 // Where a function sends a request on to another one: proxyToFunction(request, 'name', …) and api's forwardTo('name', …).
 const FORWARD_CALL = /\bproxyToFunction\(\s*[^,()]+,\s*'([a-z0-9-]+)'|\bforwardTo\(\s*'([a-z0-9-]+)'/g
 
@@ -166,6 +180,17 @@ export function forwardTargets({ root, fn }) {
   return [...out].sort()
 }
 
+/**
+ * Which of `notRolledBack` forward to `fn`. They still run the newer code, so they send `fn` requests its
+ * earlier version may not know. Read from the newer code: `root` is the commit being rolled back.
+ * @param {{ root: string, fn: string, notRolledBack: string[] }} args
+ * @returns {string[]}
+ */
+export function rollbackBlockedBy({ root, fn, notRolledBack }) {
+  // A function the newer commit no longer has forwards nothing there.
+  return notRolledBack.filter((f) => existsSync(join(root, FUNCTIONS, f)) && forwardTargets({ root, fn: f }).includes(fn))
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (process.argv[2] === '--blocked-by') {
     const [fn, ...notDeployed] = process.argv.slice(3)
@@ -173,8 +198,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     process.stdout.write(`${targets.filter((t) => notDeployed.includes(t)).join(' ')}\n`)
     process.exit(0)
   }
-  if (process.argv[2] === '--order') {
-    process.stdout.write(`${deployOrder(process.argv.slice(3).flatMap((a) => a.split(/\s+/)).filter(Boolean)).join(' ')}\n`)
+  if (process.argv[2] === '--rollback-blocked-by') {
+    const [fn, ...notRolledBack] = process.argv.slice(3)
+    process.stdout.write(`${rollbackBlockedBy({ root: resolve(dirname(fileURLToPath(import.meta.url)), '..'), fn, notRolledBack }).join(' ')}\n`)
+    process.exit(0)
+  }
+  if (process.argv[2] === '--order' || process.argv[2] === '--rollback-order') {
+    const inOrder = process.argv[2] === '--order' ? deployOrder : rollbackOrder
+    process.stdout.write(`${inOrder(process.argv.slice(3).flatMap((a) => a.split(/\s+/)).filter(Boolean)).join(' ')}\n`)
     process.exit(0)
   }
   const i = process.argv.indexOf('--base')

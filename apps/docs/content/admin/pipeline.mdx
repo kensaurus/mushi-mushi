@@ -21,8 +21,8 @@ In Mushi Mushi, every bug moves from a report to a fix PR, an Opus review, CI, a
 | **In review** | PRs waiting for the Opus review, and PRs Opus held or sent back ("fix first"). |
 | **Tests** | PRs whose own CI is red, never ran, is still running, or stopped on the test machine. |
 | **Waiting to merge** | Approved, green PRs in the merge queue, merging in a batch, held, or waiting on a conflict agent. |
-| **Merged** | Fixes merged in the last 7 days. |
-| **Deployed** | Merged fixes that a deploy recorded after the merge. |
+| **Merged** | Fixes merged in the last 7 days and not seen live yet. Stuck after a day: the group says whether no deploy ran since the merge, or one ran but none is confirmed to contain the fix, and links to the next step. |
+| **Deployed** | Merged fixes that a production deploy contains. When an app's deploys never name their commit, the first deploy after the merge counts. |
 
 Each stage shows its count, how many are stuck, and how long the oldest item has been in it. The time is counted from when the item entered the stage, not from the last time a worker touched it. Click a stage to see only its groups.
 
@@ -105,6 +105,7 @@ Anything that stops a worker from fixing bugs is listed at the top of the tab, w
 
 | Problem | What you see | What fixes it |
 | --- | --- | --- |
+| Worker key | The machine's key has an end date: from 7 days before, the date; after it, **Access ended on** that date | A new key: see [When a worker key ends](#when-a-worker-key-ends) |
 | Machine offline | No heartbeat for 3 minutes; how long, and how many queued reports wait | The command that shows the worker's service and its last log lines on that machine |
 | Stuck run | A run has held an agent space for over 45 minutes: its stage (getting the repo ready, the coding agent, the repo's **commit hook**, its **pre-push hook**, opening the PR), how long it has been in that stage, and its last few log lines | **Stop this run**, open the report, or the command that finds it on the machine |
 | Waiting for an agent space | Lanes waited over 15 minutes, with the runs that hold the spaces and in which stage | Stop the stuck runs, or let the machine run more at once |
@@ -129,4 +130,26 @@ On a report's page, on a pipeline group, and on **Reports** when you select rows
 ### Create a worker key
 
 A worker key can only take reports for its lanes and record their fixes. It cannot merge, change settings or read keys. **Create a worker key** makes one for the apps you pick and shows it once; pass it to `mushi worker install --key-stdin` on the machine. `mushi worker install` can also make one with your CLI login. Revoking a machine here revokes its key, and the worker stops at its next heartbeat. A key no machine uses (made and never installed, or left when a machine was set up again) is listed under **Worker keys no machine uses**, with its own **Revoke**.
+
+### When a worker key ends
+
+**Expires in** gives a worker key an end date. The machine's row on the **Workers** tab shows it. In the last 7 days it is also a problem at the top of the tab and a row in **Needs you** on Home. A key made for a week or less is announced in the second half of its time. After the date the machine takes no reports, and its row says **Access ended on** that date.
+
+Mushi Mushi never renews a key or makes it last longer. To go on with the machine:
+
+1. Click **Create a worker key**, tick the same apps and copy the key.
+2. Put it in place of the old one. On Linux and WSL2 the key is a file. Run this in bash as the user the worker runs as; it asks for the key, so the key stays out of your shell history:
+
+   ```bash
+   read -rsp 'New worker key: ' K && (umask 077; printf '%s\n' "$K" > "${XDG_CONFIG_HOME:-$HOME/.config}/mushi/worker.key"); unset K
+   ```
+
+   If the worker's service sets `MUSHI_WORKER_KEY`, change it there: it is read before the file. On macOS and Windows the key is in the OS keychain. Run the `mushi worker install` command you used the first time, with all of its lanes and with `--key-stdin`.
+3. Restart the worker, for example with `systemctl --user restart mushi-worker.service`.
+4. Within a minute or two the machine reports again on its old row, with its lanes, limits and models as they were. A lane for an app you did not tick is refused. The activity log says which key the machine changed to.
+5. The old key is now listed under **Worker keys no machine uses**. Click **Revoke** there. Until its date and until then the old key still works, but Mushi Mushi cannot show it again: to be able to go back, copy the file before step 2.
+
+The row is kept only when you made both keys yourself. With a key someone else made, or after you revoked the machine, it shows up as a new row with default settings.
+
+Do not run `mushi worker install` on Linux or WSL2 only to change the key: it writes the list of lanes anew from the options you give it.
 

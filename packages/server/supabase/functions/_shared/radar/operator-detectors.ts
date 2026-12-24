@@ -253,9 +253,9 @@ const BYOK_VENDORS: Record<string, ByokVendor> = {
 /** Where the owner replaces a key, per connector kind. */
 export function credentialHelp(kind: string, provider: string | null): CredentialHelp {
   switch (kind) {
-    case 'github': return { vendor: 'GitHub', where: 'Create a new token at https://github.com/settings/tokens (or reinstall the Mushi Mushi GitHub App), then save it in Mushi Mushi under Settings → Integrations → GitHub.' }
+    case 'github': return { vendor: 'GitHub', where: 'Create a new token at https://github.com/settings/tokens (or reinstall the Mushi Mushi GitHub App), then save it in Mushi Mushi under Integrations → GitHub.' }
     case 'supabase': return { vendor: 'Supabase', where: 'Create a new access token at https://supabase.com/dashboard/account/tokens, then save it in Mushi Mushi under Settings → AI keys → Supabase.' }
-    case 'sentry': return { vendor: 'Sentry', where: 'Create a new auth token at https://sentry.io/settings/account/api/auth-tokens/, then save it in Mushi Mushi under Settings → Integrations → Sentry.' }
+    case 'sentry': return { vendor: 'Sentry', where: 'Create a new auth token at https://sentry.io/settings/account/api/auth-tokens/, then save it in Mushi Mushi under Integrations → Sentry.' }
     case 'llm_usage': return provider === 'anthropic'
       ? { vendor: 'Anthropic', where: 'Create a new admin key at https://console.anthropic.com/settings/admin-keys, then rotate it on the connector in Mushi Mushi (Portfolio → Connected sources).' }
       : { vendor: 'OpenAI', where: 'Create a new admin key at https://platform.openai.com/settings/organization/admin-keys, then rotate it on the connector in Mushi Mushi (Portfolio → Connected sources).' }
@@ -267,14 +267,14 @@ export function credentialHelp(kind: string, provider: string | null): Credentia
       const v: ByokVendor = (provider ? BYOK_VENDORS[provider] : undefined) ?? { vendor: provider ?? 'the provider', keysAt: 'the provider dashboard' }
       return { vendor: v.vendor, where: `Create a new key at ${v.keysAt}, add it in Mushi Mushi under Settings → AI keys, then remove the old one there.`, impact: v.impact ?? `Mushi Mushi's ${v.vendor} calls for this app can no longer use it (they fail, or fall back to another key).` }
     }
-    case 'langfuse': return { vendor: 'Langfuse', where: 'Create new API keys in your Langfuse project settings, then save them in Mushi Mushi under Settings → Integrations → Langfuse.', impact: "Mushi Mushi's Langfuse traces for this app have stopped." }
-    case 'linear': return { vendor: 'Linear', where: 'Reconnect Linear in Mushi Mushi under Settings → Integrations → Linear, or paste a new key from https://linear.app/settings/api.', impact: 'Mushi Mushi can no longer create or sync Linear issues for this app.' }
-    case 'cursor_cloud': return { vendor: 'Cursor', where: 'Create a new API key at https://cursor.com/dashboard/integrations, then save it in Mushi Mushi under Settings → Integrations → Cursor Cloud.', impact: 'Fixes dispatched to Cursor Cloud for this app fail.' }
-    case 'claude_code_agent': return { vendor: 'Anthropic', where: 'Create a new key at https://console.anthropic.com/settings/keys, then save it in Mushi Mushi under Settings → Integrations → Claude Code.', impact: 'Fixes dispatched to the Claude Code agent for this app fail.' }
-    case 'jira': return { vendor: 'Jira', where: 'Create a new API token at https://id.atlassian.com/manage-profile/security/api-tokens, then update the Jira routing in Mushi Mushi under Settings → Integrations.', impact: 'Mushi Mushi can no longer file Jira issues for this app.' }
-    case 'github_issues': return { vendor: 'GitHub', where: 'Create a new token at https://github.com/settings/tokens, then update the GitHub Issues routing in Mushi Mushi under Settings → Integrations.', impact: 'Mushi Mushi can no longer file GitHub issues for this app.' }
-    case 'pagerduty': return { vendor: 'PagerDuty', where: 'Copy the integration (routing) key from the PagerDuty service, then update the PagerDuty routing in Mushi Mushi under Settings → Integrations.', impact: 'Mushi Mushi can no longer page you through PagerDuty for this app.' }
-    case 'slack': return { vendor: 'Slack', where: 'Reconnect Slack in Mushi Mushi under Settings → Integrations → Slack.', impact: "Mushi Mushi's Slack messages for this app have stopped." }
+    case 'langfuse': return { vendor: 'Langfuse', where: 'Create new API keys in your Langfuse project settings, then save them in Mushi Mushi under Integrations → Langfuse.', impact: "Mushi Mushi's Langfuse traces for this app have stopped." }
+    case 'linear': return { vendor: 'Linear', where: 'Reconnect Linear in Mushi Mushi under Integrations → Linear, or paste a new key from https://linear.app/settings/api.', impact: 'Mushi Mushi can no longer create or sync Linear issues for this app.' }
+    case 'cursor_cloud': return { vendor: 'Cursor', where: 'Create a new API key at https://cursor.com/dashboard/integrations, then save it in Mushi Mushi under Integrations → Cursor Cloud.', impact: 'Fixes dispatched to Cursor Cloud for this app fail.' }
+    case 'claude_code_agent': return { vendor: 'Anthropic', where: 'Create a new key at https://console.anthropic.com/settings/keys, then save it in Mushi Mushi under Integrations → Claude Code Agent.', impact: 'Fixes dispatched to the Claude Code agent for this app fail.' }
+    case 'jira': return { vendor: 'Jira', where: 'Create a new API token at https://id.atlassian.com/manage-profile/security/api-tokens, then update the Jira routing in Mushi Mushi on the Integrations page.', impact: 'Mushi Mushi can no longer file Jira issues for this app.' }
+    case 'github_issues': return { vendor: 'GitHub', where: 'Create a new token at https://github.com/settings/tokens, then update the GitHub Issues routing in Mushi Mushi on the Integrations page.', impact: 'Mushi Mushi can no longer file GitHub issues for this app.' }
+    case 'pagerduty': return { vendor: 'PagerDuty', where: 'Copy the integration (routing) key from the PagerDuty service, then update the PagerDuty routing in Mushi Mushi on the Integrations page.', impact: 'Mushi Mushi can no longer page you through PagerDuty for this app.' }
+    case 'slack': return { vendor: 'Slack', where: 'Reconnect Slack in Mushi Mushi under Integrations → Slack.', impact: "Mushi Mushi's Slack messages for this app have stopped." }
     default: return { vendor: kind, where: 'Create a new key with the provider, then rotate it on the connector in Mushi Mushi (Portfolio → Connected sources).' }
   }
 }
@@ -439,7 +439,7 @@ export function evaluateUnusedKeys(keys: readonly StoredKey[], untracked: number
       message: `${what} has not been used for ${idle} days${k.lastUsedAt ? ` (last used ${k.lastUsedAt.slice(0, 10)})` : ' (never used since Mushi Mushi started recording)'}. An unused key can still leak and be abused.`,
       target: k.label,
       fix: k.kind === 'mushi_sdk'
-        ? 'If no build ships this key any more, revoke it in the console (Projects → API keys → Revoke). Keys that a live app still ships stay; their next use resets this.'
+        ? 'If no build ships this key any more, revoke it in the console (Manage apps → the app → Keys → Revoke). Keys that a live app still ships stay; their next use resets this.'
         : `Remove it in Mushi Mushi (Settings → AI keys) and revoke it at ${k.provider ?? 'the provider'} too, so a copy elsewhere stops working.`,
       evidence: { kind: k.kind, idleDays: idle, lastUsedAt: k.lastUsedAt, createdAt: k.createdAt },
     })

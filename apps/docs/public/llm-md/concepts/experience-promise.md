@@ -65,7 +65,7 @@ A reporter never hears "fixed" before the fix is confirmed. Their own "it works"
 | Moment | What the reporter hears |
 | --- | --- |
 | The fix is merged | "We merged a fix for your report. We'll tell you once it's in the app." |
-| Mushi Mushi sees a production deploy that contains the fix | "A fix is now in the app — does it work for you?" |
+| Mushi Mushi sees a production deploy that contains the fix, or for a phone app [an update that does](/integrations/ops-hub#tell-reporters-when-a-phone-update-is-out) | "A fix is now in the app — does it work for you?" |
 | Someone on your team closes it as fixed | "The developer made a fix for your report. Does it work for you now?" (or "We merged a fix" while a Mushi Mushi fix is not live yet) |
 | The reporter says it works | "Confirmed fixed" in their list of reports |
 | No deploy signal 7 days after the merge | "A fix was merged 7 days ago. Does it work for you now?" |

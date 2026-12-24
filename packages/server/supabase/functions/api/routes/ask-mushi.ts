@@ -33,9 +33,11 @@ import {
   searchConsoleRoutes,
   validateNavReply,
 } from '../../_shared/console-knowledge.ts';
-import { dbError, ownedProjectIds } from '../shared.ts';
+import { dbError, enumerateAccessibleProjectIds, ownedProjectIds, requestedOrganizationId } from '../shared.ts';
 import { orFilterTerm } from '../../_shared/postgrest-filter.ts';
 import { reportRestricted } from '../../_shared/restricted-reports.ts';
+import { asRead } from '../../_shared/request-write-scope.ts';
+import { questionTooLong } from '../../_shared/question-limit.ts';
 
 // ============================================================
 // ASK MUSHI — scoped chat sidebar (Cmd/Ctrl+J)
@@ -73,6 +75,28 @@ interface AskMushiContext {
 interface AskMushiMessage {
   role: 'user' | 'assistant' | 'system';
   content: string;
+}
+
+const lastQuestion = (messages: AskMushiMessage[]) => messages.slice(-20).findLast((m) => m?.role === 'user' && typeof m.content === 'string')?.content ?? '';
+
+/** All turns of one call together, about 15,000 tokens. */
+const CONVERSATION_MAX_CHARS = 60_000;
+
+/**
+ * The turns the model reads: the question whole (its length was checked before), and of the last 20
+ * the newest that fit beside it. An answer whose own question is left out goes with it.
+ */
+function typedTurns(messages: AskMushiMessage[]): AskMushiMessage[] {
+  const turns = messages.slice(-20).filter((m) => typeof m?.content === 'string' && m.content.trim().length > 0);
+  const question = turns.findLast((m) => m.role === 'user');
+  let room = CONVERSATION_MAX_CHARS - (question?.content.length ?? 0);
+  const kept: AskMushiMessage[] = [];
+  for (const m of turns.reverse()) {
+    if (m !== question) room -= m.content.length;
+    if (m === question || room >= 0) kept.unshift(m);
+  }
+  const first = kept.findIndex((m) => m.role !== 'assistant');
+  return first > 0 ? kept.slice(first) : kept;
 }
 
 // Discriminated union for the structured assistant reply. Used by the
@@ -376,33 +400,62 @@ function buildAskMushiSystemPrompt({
     .join('\n');
 }
 
+/** Told to the model when the chosen team has no app, so that "what should I fix first?" gets an honest answer. */
+const NO_APP_YET = [
+  'Active project: none. This workspace has no app yet, so there are no reports, fixes or numbers to look at,',
+  "except what the user's message names. Say so when a question needs them, and say how to add an app. Answer",
+  'general questions about Mushi Mushi as usual.',
+].join('\n');
+
+const withNoAppNote = (prompt: string, noAppYet: boolean): string => (noAppYet ? `${prompt}\n\n${NO_APP_YET}` : prompt);
+
 async function loadAskMushiContextData(
+  c: Context,
   db: SupabaseClient,
   userId: string,
   requestedProjectId?: string | null,
 ): Promise<{
   activeProject: { id: string; name: string } | null;
+  /** There is no app to answer about, and that was read, not guessed from a failed read ({@link NO_APP_YET}). */
+  noAppYet: boolean;
   userProjectIds: string[];
   recentReportsBlock: string;
 }> {
   // New admin builds send the ProjectSwitcher id in X-Mushi-Project-Id.
-  // Older builds omit it, so we keep the first-accessible fallback. Mentions
+  // Without it, the oldest app of the chosen team: its AI key pays and its
+  // reports are read, never another team's (2026-12-24). A team without an app
+  // gets the platform keys and no reports, as a person without any app. Mentions
   // still span every project the caller can access (Teams v1: owner OR
   // org-member OR project-member), but the recent-reports RAG follows the
   // active project so the assistant answers in the same context as the UI.
-  const accessibleIds = await ownedProjectIds(db, userId);
-  const { data: projects } = accessibleIds.length
+  let readFailed = false;
+  const orNone = (ids: Promise<string[]>) =>
+    ids.catch((err: unknown) => {
+      readFailed = true;
+      log.warn('ask-mushi could not read the apps', { error: err instanceof Error ? err.message : String(err) });
+      return [] as string[];
+    });
+  const accessibleIds = await orNone(ownedProjectIds(db, userId, { strict: true }));
+  const { data: projects, error: projectsError } = accessibleIds.length
     ? await db
         .from('projects')
         .select('id,name')
         .in('id', accessibleIds)
         .order('created_at', { ascending: true })
-    : { data: [] as Array<{ id: string; name: string }> };
+    : { data: [] as Array<{ id: string; name: string }>, error: null };
   const owned = projects ?? [];
+  const firstOfChosenTeam = async () => {
+    if (requestedOrganizationId(c) === null) return owned[0];
+    const team = new Set(await orNone(enumerateAccessibleProjectIds(c, db, userId, { strict: true })));
+    return owned.find((p) => team.has(p.id));
+  };
   const activeProject =
     (requestedProjectId ? owned.find((p) => p.id === requestedProjectId) : null) ??
-    owned[0] ??
+    (await firstOfChosenTeam()) ??
     null;
+  // A question is a POST, so a viewer's apps are not in the list above: read again before saying there is none.
+  const seen = activeProject ? [] : await orNone(asRead(() => enumerateAccessibleProjectIds(c, db, userId, { strict: true })));
+  const noAppYet = !activeProject && !seen.length && !readFailed && !projectsError;
   const userProjectIds = owned.map((p) => p.id);
 
   let recentReportsBlock = '';
@@ -425,7 +478,7 @@ async function loadAskMushiContextData(
           .join('\n');
     }
   }
-  return { activeProject, userProjectIds, recentReportsBlock };
+  return { activeProject, noAppYet, userProjectIds, recentReportsBlock };
 }
 
 type AskMushiMode = 'chat' | 'navigate';
@@ -652,9 +705,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
 
     const route = typeof body.route === 'string' ? body.route : '/';
     const ctx: AskMushiContext = body.context ?? {};
-    const typed = body.messages
-      .slice(-20)
-      .filter((m) => typeof m.content === 'string' && m.content.trim().length > 0);
+    const typed = typedTurns(body.messages);
     if (typed.length === 0) {
       return c.json(
         { ok: false, error: { code: 'BAD_REQUEST', message: 'messages required' } },
@@ -676,7 +727,8 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
         : crypto.randomUUID();
 
     const db = getServiceClient();
-    const { activeProject, userProjectIds, recentReportsBlock } = await loadAskMushiContextData(
+    const { activeProject, noAppYet, userProjectIds, recentReportsBlock } = await loadAskMushiContextData(
+      c,
       db,
       userId,
       c.req.header('x-mushi-project-id') ?? c.req.query('project_id') ?? null,
@@ -705,7 +757,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
       consoleChunks = retrieved.chunks;
     }
 
-    const systemPrompt = withPlainWriting(navigateMode
+    const systemPrompt = withNoAppNote(withPlainWriting(navigateMode
       ? buildConsoleAssistSystemPrompt({
           corpusChunks: consoleChunks,
           activeProjectName: activeProject?.name ?? null,
@@ -714,7 +766,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
           activeProjectName: activeProject?.name ?? null,
           activeProjectId: activeProject?.id ?? null,
           intent,
-        }));
+        })), noAppYet);
 
     // Persist the user turn BEFORE calling the LLM. Two reasons:
     //  1. If the LLM call crashes we still have the prompt for replay.
@@ -889,6 +941,8 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
         400,
       );
     }
+    const tooLong = questionTooLong(lastQuestion(body.messages));
+    if (tooLong) return c.json({ ok: false, error: tooLong }, 400);
     const rateBlocked = await claimAskMushiRateLimit(userId);
     if (rateBlocked) return rateBlocked;
     return handleAskMushiMessageBody(c, body);
@@ -920,14 +974,14 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
       );
     }
 
+    const tooLong = questionTooLong(lastQuestion(body.messages));
+    if (tooLong) return c.json({ ok: false, error: tooLong }, 400);
     const rateBlocked = await claimAskMushiRateLimit(userId);
     if (rateBlocked) return rateBlocked;
 
     const route = typeof body.route === 'string' ? body.route : '/';
     const ctx: AskMushiContext = body.context ?? {};
-    const typed = body.messages
-      .slice(-20)
-      .filter((m) => typeof m.content === 'string' && m.content.trim().length > 0);
+    const typed = typedTurns(body.messages);
     if (typed.length === 0) {
       return c.json(
         { ok: false, error: { code: 'BAD_REQUEST', message: 'messages required' } },
@@ -946,7 +1000,8 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
         : crypto.randomUUID();
 
     const db = getServiceClient();
-    const { activeProject, userProjectIds, recentReportsBlock } = await loadAskMushiContextData(
+    const { activeProject, noAppYet, userProjectIds, recentReportsBlock } = await loadAskMushiContextData(
+      c,
       db,
       userId,
       c.req.header('x-mushi-project-id') ?? c.req.query('project_id') ?? null,
@@ -956,12 +1011,12 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
       ? await resolveMentions(db, userProjectIds, lastUser.content)
       : [];
     const messages = withContextData(typed, { route, ctx, recentReportsBlock, resolvedMentions });
-    const systemPrompt = withPlainWriting(buildAskMushiSystemPrompt({
+    const systemPrompt = withNoAppNote(withPlainWriting(buildAskMushiSystemPrompt({
       activeProjectName: activeProject?.name ?? null,
       activeProjectId: activeProject?.id ?? null,
       intent,
       streamed: true,
-    }));
+    })), noAppYet);
 
     // Persist user turn first, same reasoning as the non-stream endpoint.
     if (lastUser) {

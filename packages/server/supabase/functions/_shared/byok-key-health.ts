@@ -48,7 +48,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 export const BYOK_EXPIRY_WARN_DAYS = 7
 
 /** Same rule as the runtime resolver and the console's isRuntimeEligiblePoolKey. */
-function isRuntimeEligible(key: ByokKeyHealthInput, now: number): boolean {
+export function isRuntimeEligible(key: ByokKeyHealthInput, now: number): boolean {
   if (key.legacy) return false
   if (key.status !== 'active' && key.status !== 'quota_exhausted') return false
   if (key.test_status !== 'ok' && key.test_status !== 'error_quota') return false

@@ -29,10 +29,10 @@ import {
   orgKeyFilter,
   orgKeyProblem,
   orgKeyRemoval,
-  providerName,
   type OrgKeyRow,
   type OrgKeyScope,
 } from '../../_shared/byok-org-keys.ts'
+import { providerName } from '../../_shared/provider-name.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const KEY_COLUMNS =

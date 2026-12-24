@@ -43,9 +43,9 @@ describe('evaluatePrCheck', () => {
   })
 
   it('a screen change with no capture is Not checked, never a pass, with the reason', () => {
-    const r = run([added('src/Page.tsx', ['export const P = () => <p>Hello there</p>'])], { state: 'none', why: 'Set how your app is served locally (Settings, Quality gate).' })
+    const r = run([added('src/Page.tsx', ['export const P = () => <p>Hello there</p>'])], { state: 'none', why: 'Set how your app is served locally (Fixes → Quality gate).' })
     expect(r.outcome).toBe('not_checked')
-    expect(r.reasons).toContain('Set how your app is served locally (Settings, Quality gate).')
+    expect(r.reasons).toContain('Set how your app is served locally (Fixes → Quality gate).')
     expect(checkRunOutput(r, { mode: 'block', override: null, detailsUrl: 'u' }).conclusion).toBe('action_required')
     expect(checkRunOutput(r, { mode: 'warn', override: null, detailsUrl: 'u' }).conclusion).toBe('neutral')
   })

@@ -396,6 +396,22 @@
     "packages/server/supabase/migrations/20261222120000_upload_review_tick_gate.sql": {
       "reason": "Changed on the branch before it was ever applied (review of report 7e8b054a, 2026-12-22): the tick wakes for a folder nobody started after 15 minutes, not an hour. Not on hosted when changed (read 2026-12-22); apply it once, with this code.",
       "hash": "bec23ff801bdbb3a"
+    },
+    "deploy/helm/migrations/20261224191000_points_30d_recount.sql": {
+      "reason": "Changed on the branch before it was ever applied (lead, 2026-12-24): velocity_anomaly is cleared person by person. Not on hosted when changed (read 2026-12-24); apply it once, with this code.",
+      "hash": "b8380251843a6356"
+    },
+    "packages/server/supabase/migrations/20261224191000_points_30d_recount.sql": {
+      "reason": "Changed on the branch before it was ever applied (lead, 2026-12-24): velocity_anomaly is cleared person by person. Not on hosted when changed (read 2026-12-24); apply it once, with this code.",
+      "hash": "b8380251843a6356"
+    },
+    "deploy/helm/migrations/20261224192000_quest_completion_once.sql": {
+      "reason": "Changed on the branch before it was ever applied (lead, 2026-12-24): a repeatable quest is completed at most once per person and UTC day, and the lock timeout ends with the transaction. Not on hosted when changed (read 2026-12-24); apply it once, with this code.",
+      "hash": "510287ce0ed77cab"
+    },
+    "packages/server/supabase/migrations/20261224192000_quest_completion_once.sql": {
+      "reason": "Changed on the branch before it was ever applied (lead, 2026-12-24): a repeatable quest is completed at most once per person and UTC day, and the lock timeout ends with the transaction. Not on hosted when changed (read 2026-12-24); apply it once, with this code.",
+      "hash": "510287ce0ed77cab"
     }
   }
 }

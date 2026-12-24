@@ -176,6 +176,31 @@ describe('Quests tab while rewards are off', () => {
   })
 })
 
+describe('Quests tab', () => {
+  it('says so when a quest has a step nobody can do, and only then', async () => {
+    const quest = { description: null, completion_points: 50, expires_after_days: null, repeatable: false, enabled: true, steps: [{ action: 'a', label: 'A' }] }
+    mocks.pages['/v1/admin/rewards/quests'] = [
+      { ...quest, id: 'q1', name: 'Reports', server_only_steps: ['Submit a report', 'Get it confirmed'] },
+      { ...quest, id: 'q2', name: 'Tour', server_only_steps: [] },
+    ]
+    await render(createElement(QuestsTab, { canEdit: true }))
+    const notes = [...container.querySelectorAll('[data-testid="rewards-quest-impossible"]')].map((n) => n.textContent)
+    expect(notes).toEqual([expect.stringContaining('“Submit a report”, “Get it confirmed”')])
+  })
+
+  it('has the switch for a repeatable quest, with its limit beside it', async () => {
+    mocks.pages['/v1/admin/rewards/quests'] = []
+    await render(createElement(QuestsTab, { canEdit: true }))
+    const open = [...container.querySelectorAll('button')].find((b) => b.textContent?.includes('New quest'))!
+    await act(async () => { open.click() })
+    const box = container.querySelector('input[type="checkbox"]') as HTMLInputElement
+    expect([box.closest('label')?.textContent, box.checked]).toEqual(['Repeatable', false])
+    await act(async () => { box.click() })
+    expect(box.checked).toBe(true)
+    expect(container.textContent).toContain('at most once per person and day (UTC)')
+  })
+})
+
 describe('Tier ladder', () => {
   it('lays tiers out as rows with full-width, uniquely labelled fields', async () => {
     mocks.pages['/v1/admin/rewards/tiers'] = [
@@ -201,6 +226,15 @@ describe('Activity rules with no rule rows', () => {
     expect(text).not.toContain('No custom rules yet')
     expect(text).not.toContain('4-tier')
     expect(text).not.toContain('Save rules')
+  })
+})
+
+describe('Activity rules', () => {
+  it('names the rules that count for all apps of the team', async () => {
+    const rule = { base_points: 5, max_per_day: null, max_per_user_lifetime: null, multiplier_eligible: false, enabled: true, organization_id: 'o1' }
+    mocks.pages['/v1/admin/rewards/rules'] = [{ ...rule, id: 'r1', action: 'comment_posted', project_id: 'p1' }, { ...rule, id: 'r2', action: 'report.triaged', project_id: null }]
+    await render(createElement(ActivityRulesTab, { canEdit: true }))
+    expect([...container.querySelectorAll('tbody tr td:first-child')].map((c) => c.textContent)).toEqual(['comment_posted', 'report.triaged · all apps'])
   })
 })
 

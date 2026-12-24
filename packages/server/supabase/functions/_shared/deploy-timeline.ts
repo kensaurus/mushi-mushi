@@ -20,6 +20,9 @@
  *   - The fixes a deploy carried are the fixes whose live_commit is that deploy's commit (the first
  *     deploy that contained the fix). Each says Live, or Confirmed at E4 (reports.status
  *     'verified', ADR 0139).
+ *   - A fix whose live_commit is not written yet (fix-live writes it on its next tick) is on the deploy
+ *     of its merge commit, or of the PR it landed through. Never by time: a deploy after the merge
+ *     proves nothing.
  *   - Not live yet: fixes merged or shipped in the window with no deploy seen since. An app with no
  *     live site (projects.no_live_site, J7) never deploys: its merged fixes are done, listed as
  *     "merged" and never as waiting, the rule Home's "Fixes merged (no live site)" station follows.
@@ -149,6 +152,17 @@ function fixPr(a: TimelineAttemptRow): { prNumber: number | null; prUrl: string 
   return { prNumber: a.pr_number ?? null, prUrl: a.pr_url ?? null }
 }
 
+/** A PR with its repo ("owner/repo#12"), or null when either is unknown: numbers repeat across an app's repos. */
+function prKey(repo: string | null | undefined, number: number | null | undefined): string | null {
+  return repo && number ? `${repo}#${number}`.toLowerCase() : null
+}
+
+/** The key of the PR a fix landed through; the repo is read from the PR's own link. */
+function fixPrKey(a: TimelineAttemptRow): string | null {
+  const repo = /github\.com\/([^/\s]+\/[^/\s]+)\/pull\/\d+/i.exec(a.merged_via_pr_url ?? a.pr_url ?? '')?.[1]
+  return prKey(repo, fixPr(a).prNumber)
+}
+
 export interface DeployTimelineInput {
   now: Date
   observations: readonly DeployObservationRow[]
@@ -195,40 +209,49 @@ export function buildDeployTimeline(input: DeployTimelineInput): DeployTimeline 
 
   // 3. The PR each deploy is the merge of: a fix that merged through it, else a release batch.
   const reports = new Map(input.reports.map((r) => [r.id, r]))
+  const deployByPr = new Map<string, DeployRow>()
   for (const row of rows) {
     const viaFix = input.attempts.find((a) => a.merge_commit_sha && sameCommit(a.merge_commit_sha, row.commit))
     if (viaFix) {
       const pr = fixPr(viaFix)
       row.prNumber = pr.prNumber
       row.prUrl = pr.prUrl
-      continue
     }
     const train = input.trains.find((t) => t.merge_sha && sameCommit(t.merge_sha, row.commit))
-    if (train?.pr_number) row.prNumber = train.pr_number
+    if (!viaFix && train?.pr_number) row.prNumber = train.pr_number
+    if (!row.ok) continue
+    for (const key of [viaFix && fixPrKey(viaFix), train && prKey(train.repo, train.pr_number)]) if (key) deployByPr.set(key, row)
   }
 
   // 4. The fixes each deploy carried, and the fixes no deploy carried yet.
   const notLiveYet: TimelineFix[] = []
+  const carry = (row: DeployRow, a: TimelineAttemptRow, reportId: string, at: string) => {
+    seenReports.add(reportId)
+    const report = reports.get(reportId)
+    const fix: TimelineFix = { reportId, title: reportTitle(report, reportId), state: report?.status === 'verified' ? 'confirmed' : 'live', ...fixPr(a), at }
+    if (row.fixes.length < FIXES_PER_DEPLOY) row.fixes.push(fix)
+    else row.moreFixes++
+  }
   const seenReports = new Set<string>()
   // Newest attempt first: a report fixed twice shows once, on its newest fix.
   const attempts = [...input.attempts].sort((a, b) => (b.live_at ?? b.shipped_at ?? b.merged_at ?? '').localeCompare(a.live_at ?? a.shipped_at ?? a.merged_at ?? ''))
   for (const a of attempts) {
     if (!a.report_id || seenReports.has(a.report_id)) continue
-    const report = reports.get(a.report_id)
-    const pr = fixPr(a)
     if (a.live_at && a.live_commit && inWindow(a.live_at)) {
       const row = rows.find((r) => r.ok && sameCommit(r.commit, a.live_commit as string))
-      if (!row) continue
-      seenReports.add(a.report_id)
-      const fix: TimelineFix = { reportId: a.report_id, title: reportTitle(report, a.report_id), state: report?.status === 'verified' ? 'confirmed' : 'live', ...pr, at: a.live_at }
-      if (row.fixes.length < FIXES_PER_DEPLOY) row.fixes.push(fix)
-      else row.moreFixes++
+      if (row) carry(row, a, a.report_id, a.live_at)
       continue
     }
     const merged = a.shipped_at ?? a.merged_at
     if (!a.live_at && inWindow(merged)) {
+      const sha = a.merge_commit_sha
+      const row = (sha && rows.find((r) => r.ok && sameCommit(r.commit, sha))) || deployByPr.get(fixPrKey(a) ?? '')
+      if (row) {
+        carry(row, a, a.report_id, row.at)
+        continue
+      }
       seenReports.add(a.report_id)
-      notLiveYet.push({ reportId: a.report_id, title: reportTitle(report, a.report_id), state: 'merged', ...pr, at: merged })
+      notLiveYet.push({ reportId: a.report_id, title: reportTitle(reports.get(a.report_id), a.report_id), state: 'merged', ...fixPr(a), at: merged })
     }
   }
 

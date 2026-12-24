@@ -248,7 +248,7 @@ async function ensureApiKey(context: vscode.ExtensionContext, config: MushiConfi
     server,
     other
       ? `Your saved key is for ${other.server}. Paste a key for ${server}; it replaces the saved one. Leave empty to cancel.`
-      : 'Paste a Mushi MCP key (Console → Connect & Update → Add to VS Code). Leave empty to cancel.',
+      : 'Paste a Mushi MCP key (Console → Connect → Add to VS Code). Leave empty to cancel.',
   )
 }
 

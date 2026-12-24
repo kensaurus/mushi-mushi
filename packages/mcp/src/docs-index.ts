@@ -948,7 +948,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/concepts/architecture",
     markdown: "concepts/architecture.md",
     keywords: ["concepts", "architecture"],
-    headings: ["Wire-level flow", "Component summary", "MCP surface (2026)", "Connect & Update (console)", "Knowledge graph", "A2A Agent Card", "Data residency", "Storage"],
+    headings: ["Wire-level flow", "Component summary", "MCP surface (2026)", "Connect (console)", "Knowledge graph", "A2A Agent Card", "Data residency", "Storage"],
     excerpt: "How Mushi Mushi is built. A Hono gateway in front of Supabase, the edge functions behind it, and the relational, vector and graph stores that hold each report.",
   },
   {
@@ -2388,7 +2388,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/self-hosting/supabase",
     markdown: "self-hosting/supabase.md",
     keywords: ["self-hosting", "self", "hosting", "supabase", "hand"],
-    headings: ["1. Link and push the migrations", "2. Set the function secrets", "3. Point cron at your project", "4. Deploy the functions", "5. Check it", "Row-level security"],
+    headings: ["1. Link and push the migrations", "2. Set the function secrets", "3. Point cron at your project", "4. Deploy the functions", "5. Set up mail", "6. Check it", "Row-level security"],
     excerpt: "Set up Supabase for self-hosted Mushi Mushi by hand: link, push migrations, set secrets, point cron at your project, deploy the functions.",
   },
   {

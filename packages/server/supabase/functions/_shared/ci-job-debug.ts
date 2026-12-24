@@ -16,6 +16,7 @@
 
 import { z } from 'npm:zod@3'
 import { extractCiLogExcerpt } from './review-followup.ts'
+import type { CiJobNote } from './ci-jobs.ts'
 
 // deno-lint-ignore no-explicit-any
 type Db = { from: (table: string) => any }
@@ -88,7 +89,10 @@ export interface CiJobDebug {
   steps: Array<{ name: string; conclusion: string | null; seconds: number | null }>
   failedStep: string | null
   log: { status: CiJobLogStatus; excerpt: string | null; linesDropped: number }
+  /** The text of each of `notes`, in the same order. */
   annotations: string[]
+  /** GitHub's annotations with their level: failure, warning, notice, or null when it is not known. */
+  notes: CiJobNote[]
   explanation: CiJobExplanation | null
   actions: {
     /** Re-run the failed / cancelled jobs of this run (POST …/rerun). */
@@ -133,14 +137,14 @@ export function failingStep(steps: CiJobDebug['steps']): string | null {
  * Annotations through the same screen as the log (extractCiLogExcerpt): an annotation is text a
  * workflow wrote, so it can carry an instruction to a model or a secret just like a log line.
  */
-export function screenAnnotations(list: readonly string[] | null | undefined): { kept: string[]; dropped: number } {
-  const kept: string[] = []
+export function screenAnnotations(list: readonly CiJobNote[] | null | undefined): { kept: CiJobNote[]; dropped: number } {
+  const kept: CiJobNote[] = []
   let dropped = 0
   for (const a of list ?? []) {
-    const ex = extractCiLogExcerpt(a)
+    const ex = extractCiLogExcerpt(a.text)
     dropped += ex.linesDropped
     const text = ex.text.replace(/\s+/g, ' ').trim()
-    if (text && !kept.includes(text)) kept.push(text)
+    if (text && !kept.some((k) => k.text === text)) kept.push({ text, level: a.level })
     if (kept.length >= CI_DEBUG_MAX_ANNOTATIONS) break
   }
   return { kept, dropped }
@@ -168,7 +172,7 @@ export function debugView(input: {
   row: CiJobDebugRow
   steps?: CiJobDebug['steps']
   log: CiJobDebug['log']
-  annotations: string[]
+  notes: CiJobNote[]
   explanation: CiJobExplanation | null
   ciRepair: CiJobDebug['actions']['ciRepair']
 }): CiJobDebug {
@@ -199,7 +203,8 @@ export function debugView(input: {
     steps,
     failedStep: failingStep(steps),
     log: input.log,
-    annotations: input.annotations,
+    annotations: input.notes.map((n) => n.text),
+    notes: input.notes,
     explanation: input.explanation,
     actions: {
       rerun: canRerun(row),

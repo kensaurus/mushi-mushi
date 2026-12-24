@@ -88,7 +88,7 @@ export function registerLandingVisitRoutes(app: Hono<{ Variables: Variables }>):
           error: {
             code: 'GROWTH_NEEDS_ACCOUNT_KEY',
             message:
-              'This key is bound to one project. The company scorecard needs an account-level key (Connect → MCP → account key) or a signed-in session.',
+              'This key is bound to one project. The company scorecard needs an account-level key (Editor agents → Setup → Account key) or a signed-in session.',
           },
         },
         403,

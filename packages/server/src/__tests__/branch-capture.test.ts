@@ -178,7 +178,7 @@ describe('queueBranchCapture', () => {
     db.table('project_settings')[0]!.screens_serve_command = null
     const r = await queue()
     expect(r).toMatchObject({ ok: false, code: 'NO_SERVE_COMMAND' })
-    expect((r as { message: string }).message).toContain('Settings, Quality gate')
+    expect((r as { message: string }).message).toContain('Fixes → Quality gate')
     expect(db.table('ux_runs')).toHaveLength(0)
   })
 

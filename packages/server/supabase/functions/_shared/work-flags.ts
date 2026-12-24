@@ -16,6 +16,7 @@
  *
  *            host_offline     no heartbeat for 3 minutes, with lanes on it
  *            machine_not_ready a lane could not start (its clone is not a git clone)
+ *            key_ending       the worker key stops working within 7 days, or already did
  *            run_stuck        a run has held an agent space over 45 minutes (with its stage)
  *            lanes_waiting    lanes waited over 15 minutes for an agent space (one per host,
  *                             naming the runs that hold the spaces)
@@ -43,6 +44,8 @@
  *          not failing. The console says "update the CLI on that machine".
  */
 
+import { keyEndDate, keyEndStage, replacedByNewerKey, type KeyEnd } from './worker-key-end.ts'
+import { WORKER_KEY_DOCS_URL } from './worker-update.ts'
 import { HOST_ONLINE_MS, type LaneConfig } from './work-lanes.ts'
 import { agentCreditsSummary, agentCreditsTitle, CLAUDE_FOLLOWUPS_COMMAND, CLAUDE_WORK_COMMAND, type AgentCreditsState } from './agent-credits.ts'
 import type { HostChecks, RunStage, RunTelemetry, SlotTelemetry } from './work-telemetry.ts'
@@ -63,6 +66,7 @@ export const CAPTURE_BROWSER_INSTALL_COMMAND = 'npx --yes --package @mushi-mushi
 const CLAIM_SLACK_MS = 60_000
 
 export type WorkerFlagKind =
+  | 'key_ending'
   | 'host_offline'
   | 'machine_not_ready'
   | 'run_stuck'
@@ -103,6 +107,8 @@ export interface WorkerFlag {
   cause: string
   /** How long it has been so, in seconds. */
   sinceSec: number | null
+  /** key_ending: the moment itself, for a reader's own time zone; `title` says it in UTC. */
+  endsAt?: string
   /** The run's stage and last log lines, for a run that holds an agent space. */
   stage?: RunStage | null
   log?: string[]
@@ -116,6 +122,11 @@ export interface FlagHost {
   lastHeartbeatAt: string
   revoked: boolean
   status: Record<string, unknown>
+  ownerUserId: string
+  /** work_hosts.host_id: the same machine keeps it when it gets a new key (and with it a new row). */
+  machineId: string
+  /** The end date of the key it runs on; null = none, or not known. */
+  key: KeyEnd | null
 }
 
 export interface FlagLane {
@@ -228,16 +239,50 @@ function serviceCommand(platform: string): string {
   if (platform === 'macos') return 'mushi worker status'
   // `mushi worker install` writes a user unit; a machine-wide unit is common
   // too (the owner's WSL worker), and `--user` alone said nothing about it.
-  const log = `journalctl --user -u ${SYSTEMD} -n 50 --no-pager 2>/dev/null; sudo journalctl -u ${SYSTEMD} -n 50 --no-pager`
-  return platform === 'wsl2' ? `wsl -u root -- journalctl -u ${SYSTEMD} -n 50 --no-pager` : log
+  return `journalctl --user -u ${SYSTEMD} -n 50 --no-pager 2>/dev/null; sudo journalctl -u ${SYSTEMD} -n 50 --no-pager`
 }
 
-/** Starts a stopped worker again; on WSL it runs from Windows. */
+/** Restarts the service `mushi worker install` writes. */
+const USER_RESTART = `systemctl --user restart ${SYSTEMD}`
+
+/** Starts a stopped worker again. On WSL2 only the user's own service: a machine-wide one there can be an old worker with another key. */
 function restartCommand(platform: string): string | null {
   if (platform === 'windows') return `schtasks /Run /TN "${WINDOWS_TASK}"`
   if (platform === 'macos') return null
-  const both = `systemctl --user restart ${SYSTEMD} 2>/dev/null || sudo systemctl restart ${SYSTEMD}`
-  return platform === 'wsl2' ? `wsl -u root -- systemctl restart ${SYSTEMD}` : both
+  return platform === 'wsl2' ? USER_RESTART : `${USER_RESTART} 2>/dev/null || sudo systemctl restart ${SYSTEMD}`
+}
+
+/**
+ * Puts a new key where the worker reads it, without the key in the shell history. Linux and WSL2
+ * only: elsewhere the key is in the OS keychain, which is read before the file. Never `mushi worker
+ * install`: it writes the lanes file anew from its options.
+ */
+export const REPLACE_KEY_COMMAND = `read -rsp 'New worker key: ' K && (umask 077; printf '%s\\n' "$K" > "\${XDG_CONFIG_HOME:-$HOME/.config}/mushi/worker.key"); unset K`
+
+/** A key near its end, or past it: what to do is the same. */
+function keyEndFlag(host: FlagHost, laneCount: number, stage: 'soon' | 'ended', now: Date) {
+  const date = keyEndDate(host.key!.expiresAt)
+  const lanes = laneCount === 1 ? 'its lane takes' : `its ${laneCount} lanes take`
+  const file = host.platform === 'linux' || host.platform === 'wsl2'
+  return {
+    id: `key_ending:${host.id}`,
+    kind: 'key_ending' as const,
+    severity: stage === 'ended' ? ('danger' as const) : ('warn' as const),
+    title: stage === 'ended' ? `Access of ${host.hostname} ended on ${date}` : `The worker key of ${host.hostname} ends on ${date}`,
+    cause:
+      `${stage === 'ended' ? `Its worker key was made with that end date, so ${lanes} nothing now.` : `It was made with that end date. After it, ${lanes} nothing.`} ` +
+      `Make a new key for the same apps and put it on the machine${file ? ', as the user the worker runs as' : ''}, then restart the worker. ` +
+      'The machine keeps its row, lanes and limits. Then revoke the old key under Worker keys no machine uses.',
+    sinceSec: stage === 'ended' ? ageSince(host.key!.expiresAt, now) : null,
+    endsAt: host.key!.expiresAt,
+    actions: [
+      { kind: 'open_page' as const, label: 'Make a new key', to: '/pipeline?tab=workers' },
+      ...(file ? [{ kind: 'copy_command' as const, label: 'Put the new key in place (asks for it)', command: REPLACE_KEY_COMMAND }] : []),
+      // Only the service of the user the key was just written for.
+      ...(file ? [{ kind: 'copy_command' as const, label: 'Then restart the worker, as the same user', command: USER_RESTART }] : []),
+      { kind: 'open_page' as const, label: 'How to replace the key', to: WORKER_KEY_DOCS_URL },
+    ],
+  }
 }
 
 function stuckCommand(platform: string): string {
@@ -285,6 +330,16 @@ export function deriveWorkerFlags(input: FlagInput): WorkerFlag[] {
     const lanes = lanesByHost.get(host.id) ?? []
     const heartbeatAge = ageSince(host.lastHeartbeatAt, now)
     const online = heartbeatAge !== null && heartbeatAge * 1000 <= HOST_ONLINE_MS
+    const keyStage = lanes.length > 0 && !replacedByNewerKey(host, input.hosts) ? keyEndStage(host.key, now) : null
+    if (keyStage) {
+      const flag = { ...base(host, null), ...keyEndFlag(host, lanes.length, keyStage, now) }
+      flags.push(flag)
+      if (keyStage === 'ended') {
+        // The reason it is silent: "offline, restart it" would send a person the wrong way.
+        blockers.push(flag.title)
+        continue
+      }
+    }
     if (!online) {
       if (lanes.length === 0) continue
       const queued = lanes.reduce((n, l) => n + l.queued, 0)
@@ -299,7 +354,7 @@ export function deriveWorkerFlags(input: FlagInput): WorkerFlag[] {
         cause: `No heartbeat for ${durationText(heartbeatAge ?? 0)}. ${lanes.length === 1 ? 'Its lane takes' : `Its ${lanes.length} lanes take`} nothing${queued ? `, and ${queued} queued report${queued === 1 ? ' waits' : 's wait'}` : ''}. The worker process stopped, or the machine is off or asleep.`,
         sinceSec: heartbeatAge,
         actions: [
-          ...(restartCommand(host.platform) ? [{ kind: 'copy_command' as const, label: 'Restart the worker', command: restartCommand(host.platform)! }] : []),
+          ...(restartCommand(host.platform) ? [{ kind: 'copy_command' as const, label: host.platform === 'wsl2' ? 'Restart the worker, in WSL as the user it runs as' : 'Restart the worker', command: restartCommand(host.platform)! }] : []),
           { kind: 'copy_command', label: 'See why it stopped', command: serviceCommand(host.platform) },
         ],
       })
@@ -323,7 +378,7 @@ export function deriveWorkerFlags(input: FlagInput): WorkerFlag[] {
         title,
         cause: `${nr.problem}. The other lanes run; this one takes nothing until it is fixed and the worker restarts.`,
         sinceSec: stateSec,
-        actions: [{ kind: 'copy_command', label: 'Restart the worker after fixing it', command: host.platform === 'windows' ? `schtasks /Run /TN "${WINDOWS_TASK}"` : `systemctl --user restart ${SYSTEMD}` }],
+        actions: [{ kind: 'copy_command', label: 'Restart the worker after fixing it', command: host.platform === 'windows' ? `schtasks /Run /TN "${WINDOWS_TASK}"` : USER_RESTART }],
       })
     }
 

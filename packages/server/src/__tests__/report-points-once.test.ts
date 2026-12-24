@@ -17,7 +17,11 @@ const { awardPoints, awardReportPointsOnce } = await import('../../supabase/func
 let answer: { data: unknown; error: { message: string; code?: string } | null }
 let calls: Array<[string, unknown]>
 const dbWith = (project: string, rules: Array<Record<string, unknown>> = []) => {
-  const db = makeFakeDb({ reward_rules: rules.map((r) => ({ project_id: project, enabled: true, ...r })), reporter_reputation: [] })
+  const db = makeFakeDb({
+    projects: [{ id: project, organization_id: 'team-1' }],
+    reward_rules: rules.map((r) => ({ organization_id: 'team-1', project_id: project, enabled: true, ...r })),
+    reporter_reputation: [],
+  })
   return Object.assign(db, { rpc: async (name: string, args: unknown) => { calls.push([name, args]); return answer } })
 }
 beforeEach(() => {
@@ -36,6 +40,11 @@ describe('awardReportPointsOnce', () => {
   it('uses the rule of the project when it has one', async () => {
     await awardReportPointsOnce(dbWith('p-2', [{ id: 'x', action: 'confirmed', base_points: 80, multiplier_eligible: true }]) as never, 'p-2', 'r-1', 'confirmed')
     expect(calls[0]![1]).toMatchObject({ p_base: 80, p_use_reputation: true })
+  })
+
+  it('still counts the report when the rule is off, with 0 points', async () => {
+    await awardReportPointsOnce(dbWith('p-7', [{ id: 'x', action: 'confirmed', base_points: 80, enabled: false }]) as never, 'p-7', 'r-1', 'confirmed')
+    expect(calls[0]![1]).toMatchObject({ p_action: 'confirmed', p_base: 0 })
   })
 
   it('returns null when the report paid before', async () => {
@@ -63,4 +72,10 @@ it('the way without a report refuses these three and still pays the others', asy
   for (const action of ['confirmed', 'fixed', 'dismissed']) expect(await awardPoints(db as never, 'p-6', 'rk1_a', { action })).toMatchObject({ points: 0 })
   expect(db.tables.reporter_reputation).toEqual([])
   expect(await awardPoints(db as never, 'p-6', 'rk1_a', { action: 'submit' })).toMatchObject({ points: 10 })
+})
+
+it('the way without a report gives nothing for a rule that is off, and still counts the report', async () => {
+  const db = dbWith('p-8', [{ id: 'x', action: 'submit', base_points: 10, enabled: false }])
+  expect(await awardPoints(db as never, 'p-8', 'rk1_a', { action: 'submit' })).toMatchObject({ points: 0 })
+  expect(db.tables.reporter_reputation).toMatchObject([{ total_points: 0, total_reports: 1 }])
 })

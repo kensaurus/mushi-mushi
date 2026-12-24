@@ -167,6 +167,24 @@ export async function resolveActiveEntitlement(
 }
 
 /**
+ * The team the console has open and its plan, when no app is named: a team
+ * without an app has none to name, and resolveActiveEntitlement then answers
+ * for the caller's oldest app, which is in another team (a Free workspace
+ * read "You are on Studio"). Null for an app in the request, or for a team the
+ * caller is not on. For what the console shows; every write still goes through
+ * the app and the team it names.
+ */
+export async function openTeamPlan(c: Context): Promise<{ organizationId: string; plan: PricingPlan } | null> {
+  const userId = c.get('userId') as string | undefined
+  const organizationId = uuidOf(c.req.header('x-mushi-org-id'))
+  if (!userId || !organizationId || uuidOf(c.req.header('x-mushi-project-id'))) return null
+  const db = getServiceClient()
+  const { data } = await db.from('organization_members').select('organization_id').eq('user_id', userId)
+  if (!(data ?? []).some((m) => m.organization_id === organizationId)) return null
+  return { organizationId, plan: await resolvePlanForScope(db, { organizationId }) }
+}
+
+/**
  * Return the cheapest plan whose `feature_flags[flag] === true`. Used
  * to populate the `upgrade_to` hint in the 402 body so the UI can
  * deep-link to the right checkout. Returns `null` when no plan in the

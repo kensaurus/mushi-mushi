@@ -79,8 +79,8 @@ end_user_points
   end_user_id          uuid PK FK → end_users (1:1)
   organization_id      uuid
   total_points         int   — always ≥ 0; decides the tier
-  points_30d           int   — running sum; the console counts its 30-day
-                               figures from end_user_activity
+  points_30d           int   — earned in the last 30 days: counted again daily
+                               (04:00 UTC), plus the awards since
   points_lifetime      int   — everything ever earned
   current_tier_id      uuid? FK → reward_tiers
   last_evaluated_at    timestamptz
@@ -90,14 +90,14 @@ end_user_points
 reward_rules
   id                   uuid PK
   organization_id      uuid FK → organizations
-  project_id           uuid? FK → projects
+  project_id           uuid? FK → projects; empty = every app of the team without its own rule
   action               text   — e.g. 'page_view', 'report_submit'
   base_points          int
   max_per_day          int?
   max_per_user_lifetime int?
   multiplier_eligible  boolean
   requires_jwt_verification boolean
-  enabled              boolean
+  enabled              boolean — off = no points for this action
 
 reward_tiers
   id                   uuid PK
@@ -223,13 +223,13 @@ report on a component are scaled. An award never goes below 0.
 
 - **Caps.** A rule can cap an action per person per day (the last 24 hours) and
   over a lifetime. A refused award is still recorded, with `points_awarded = 0`
-  and the reason in `rejected_reason`.
+  and the reason in `rejected_reason`. A rule that is off records nothing.
 - **Flags.** `end_users.anti_fraud_flags` holds `suspicious` or `cross_account` when the
   person's device was flagged by the [anti-gaming checks](/concepts/anti-gaming). It holds
   `velocity_anomaly` when the daily check (`private.detect_reward_anomalies()`,
   04:00 UTC) finds `points_30d` more than 5× their organization's median, in an
-  organization with enough activity to compare. That flag clears when they fall
-  back below.
+  organization with enough activity to compare. That check clears the flag when
+  they are no longer above that line.
 - **Payouts.** A monetary payout to a flagged person is held, not sent. Disputes
   are reviewed in `reward_disputes`.
 - **Payout budget.** `rewards_monthly_payout_budget_usd` in `project_settings`

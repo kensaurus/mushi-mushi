@@ -76,6 +76,8 @@ function fix(over: Partial<TrailFixRow> = {}): TrailFixRow {
 
 const stage = (t: ReturnType<typeof buildReportTrail>, id: string) => t.stages.find((s) => s.id === id)!
 
+const DAY_MIN = 24 * 60
+
 describe('buildReportTrail', () => {
   it('names the failed quick check in plain words, keeps the raw text screened, and offers a retry', () => {
     const t = buildReportTrail({
@@ -122,6 +124,43 @@ describe('buildReportTrail', () => {
     expect(stage(t, 'triage')).toMatchObject({ state: 'passed', durationMs: 1800 })
     expect(stage(t, 'diagnosis')).toMatchObject({ state: 'failed', problem: 'The quick check worked, but handing the report to the full diagnosis failed.' })
     expect(stage(t, 'diagnosis').retry?.allowed).toBe(true)
+  })
+
+  it('Live needs a deploy that contains the fix when deploys name their commit (9f64a77b)', () => {
+    const deploy = (observed_at: string) => ({ observed_at, observed_version: null, ok: true, observed_commit: 'abcdef1234567', environment: 'production' })
+    const at = (over: Partial<TrailFixRow>, deploys: Array<ReturnType<typeof deploy>>) =>
+      stage(buildReportTrail({ report: report({ status: 'fixed' }), queue: [], fix: fix({ pr_state: 'merged', merged_at: minsAgo(3 * DAY_MIN), ...over }), deploys, now: NOW }), 'deploy')
+    expect(at({}, [deploy(minsAgo(DAY_MIN))])).toMatchObject({ state: 'slow', problem: 'Merged over a day ago and deployed since, but no deploy is confirmed to contain this fix.' })
+    expect(at({}, [deploy(minsAgo(5 * DAY_MIN))])).toMatchObject({ state: 'slow', problem: 'Merged over a day ago and no deploy has been seen since.' })
+    expect(at({ merged_at: minsAgo(60) }, [deploy(minsAgo(30))]).state).toBe('waiting')
+    // Shipped before anyone looked: the old reading stays. Looked for and never found: said as it is.
+    const long = [deploy(minsAgo(59 * DAY_MIN)), deploy(minsAgo(DAY_MIN))]
+    expect(at({ merged_at: minsAgo(60 * DAY_MIN) }, long)).toMatchObject({ state: 'passed', endedAt: minsAgo(59 * DAY_MIN) })
+    expect(at({ merged_at: minsAgo(60 * DAY_MIN), live_checked_at: minsAgo(31 * DAY_MIN) }, long)).toMatchObject({ state: 'idle', note: 'Merged and deployed since, but no deploy is confirmed to contain this fix.' })
+    expect(at({ live_at: minsAgo(2 * DAY_MIN) }, [])).toMatchObject({ state: 'passed', endedAt: minsAgo(2 * DAY_MIN) })
+  })
+
+  it('only previews or failed deploys since the merge: a plain line, not silence', () => {
+    const at = (over: { ok?: boolean; environment?: string }) =>
+      stage(buildReportTrail({ report: report({ status: 'fixed' }), queue: [], fix: fix({ pr_state: 'merged', merged_at: minsAgo(3 * DAY_MIN) }), deploys: [{ observed_at: minsAgo(DAY_MIN), observed_version: null, ok: true, observed_commit: null, environment: 'production', ...over }], now: NOW }), 'deploy')
+    for (const over of [{ environment: 'preview' }, { ok: false }]) expect(at(over)).toMatchObject({ state: 'idle', problem: null, note: 'Merged, and no production deploy that worked has been seen since.' })
+  })
+
+  it('no confirmed deploy is a plain line, not a warning, once the bug is confirmed or nobody looks for the deploy any more', () => {
+    const at = (status: string, daysAgo: number) => {
+      const t = buildReportTrail({
+        report: report({ status }), queue: [], now: NOW,
+        fix: fix({ pr_state: 'merged', merged_at: minsAgo(daysAgo * DAY_MIN), live_checked_at: minsAgo(60) }),
+        deploys: [{ observed_at: minsAgo(DAY_MIN), observed_version: null, ok: true, observed_commit: 'abcdef1234567', environment: 'production' }],
+      })
+      return stage(t, 'deploy')
+    }
+    const quiet = { state: 'idle', problem: null, note: 'Merged and deployed since, but no deploy is confirmed to contain this fix.' }
+    for (const status of ['verified', 'resolved', 'dismissed']) expect(at(status, 3), status).toMatchObject(quiet)
+    expect(at('fixed', 40)).toMatchObject(quiet)
+    // The merge itself sets Fixed, so a new one still warns.
+    expect(at('fixed', 3)).toMatchObject({ state: 'slow', note: null })
+    expect(at('reopened', 40).state).toBe('slow')
   })
 
   it('walks a merged fix to Live when a healthy deploy is seen after the merge', () => {

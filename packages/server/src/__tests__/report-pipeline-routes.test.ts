@@ -47,6 +47,7 @@ vi.mock('../../supabase/functions/api/shared.ts', async (importOriginal) => {
     canAccessReportProject: async (_c: unknown, _db: unknown, _u: string, pid: string) => pid === P,
     userCanAccessProject: async (_db: unknown, _u: string, pid: string) => (pid === P ? { allowed: true, role } : { allowed: false, role: null }),
     callerProjectIds: async () => [P],
+    callerReachableProjectIds: async () => [P],
   }
 })
 
@@ -133,6 +134,22 @@ describe('GET /v1/admin/reports/:id/pipeline', () => {
     expect(stages[1]).toMatchObject({ state: 'failed', problem: 'The triage worker crashed on this report.', retry: { allowed: true } })
     expect(res.json.data!.failing).toBe('triage')
     expect((res.json.data!.jobs as unknown[]).length).toBe(1)
+  })
+
+  it('Live: an old fix finds its first later deploy past the read limit; a new one sees a last deploy older than two weeks', async () => {
+    const DAY_MIN = 24 * 60
+    const project_id = (db.tables.reports!.find((r) => r.id === R) as { project_id: string }).project_id
+    const deployed = (observed_at: string) => ({ project_id, observed_at, observed_version: null, observed_commit: 'abcdef1234567', source: 'workflow_run', environment: 'production', ok: true })
+    const live = async (mergedAt: string, deploys: Array<ReturnType<typeof deployed>>) => {
+      db.tables.fix_attempts!.splice(0, Infinity, { id: 'f1', report_id: R, project_id, status: 'completed', pr_url: 'https://github.com/o/r/pull/7', pr_number: 7, pr_state: 'merged', created_at: mergedAt, merged_at: mergedAt, shipped_at: mergedAt })
+      db.tables.deploy_observations!.splice(0, Infinity, ...deploys)
+      const res = await call('GET', `/v1/admin/reports/${R}/pipeline`)
+      return (res.json.data!.stages as Array<{ id: string; state: string; endedAt: string | null; problem: string | null }>).find((x) => x.id === 'deploy')!
+    }
+    const first = minsAgo(59 * DAY_MIN)
+    const many = Array.from({ length: 250 }, (_, i) => deployed(minsAgo(i + 1)))
+    expect(await live(minsAgo(60 * DAY_MIN), [...many, deployed(first)])).toMatchObject({ state: 'passed', endedAt: first })
+    expect(await live(minsAgo(3 * DAY_MIN), [deployed(minsAgo(20 * DAY_MIN))])).toMatchObject({ state: 'slow', problem: 'Merged over a day ago and no deploy has been seen since.' })
   })
 
   it('answers 404 for a report outside your apps and 400 for a bad id', async () => {

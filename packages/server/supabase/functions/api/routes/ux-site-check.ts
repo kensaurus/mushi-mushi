@@ -345,7 +345,7 @@ async function startSiteCheck(
   }
   const firecrawl = await resolveFirecrawl(db, projectId).catch(() => null)
   if (!firecrawl) {
-    return { ok: false, code: 'FIRECRAWL_NOT_CONFIGURED', message: 'Checking a site needs a Firecrawl key. Add one in Settings → Keys.', status: 409 }
+    return { ok: false, code: 'FIRECRAWL_NOT_CONFIGURED', message: 'Checking a site needs a Firecrawl key. Add one in Settings → AI keys.', status: 409 }
   }
   if (!canDo(firecrawl.provider, 'screenshot')) return { ok: false, code: 'PROVIDER_CANNOT', message: providerCannotMessage('screenshot'), status: 409 }
   const rate = await claimTenantRateLimit(db, `project:${projectId}:ux_site_check`, CHECKS_PER_HOUR, 3600)

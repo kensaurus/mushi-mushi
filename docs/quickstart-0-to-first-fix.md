@@ -6,9 +6,9 @@ Two paths: **developers** wire the SDK; **PMs/founders** read the console only.
 
 ### 1. Create a project + API key (console)
 
-1. Open the Mushi admin console → **Projects** → create a project.
+1. Open the Mushi admin console → **Manage apps → New app**.
 2. **Mint API key** — copy the full `mushi_…` secret immediately (shown once).
-3. Open **Connect & Update** (`/connect`) — the unified hub for SDK, MCP, CLI, and upgrade PRs. Confirm the connection chip turns green after your first report.
+3. Open **Connect** (`/connect`) — the unified hub for SDK, MCP, CLI, and upgrade PRs. Confirm the connection chip turns green after your first report.
 
 ### 2. Install in your app (wizard)
 
@@ -20,7 +20,7 @@ npm create mushi-mushi
 
 The wizard auto-detects your framework, writes env vars, and can send a **test report** to verify ingest.
 
-**Console alternative:** **Connect & Update → Install SDK** shows a live snippet with trigger-mode preview (banner / FAB / attach / headless).
+**Console alternative:** **Connect → Install SDK** shows a live snippet with trigger-mode preview (banner / FAB / attach / headless).
 
 ### 3. Verify from the terminal
 
@@ -32,7 +32,7 @@ mushi connect --wait   # optional: block until SDK heartbeat lands
 
 ### 4. Wire Cursor / Claude (MCP)
 
-**Fastest (console):** **Connect & Update → Install MCP** → click **Add to Cursor** (deeplink mints a dedicated `mcp:read` or `mcp:write` key).
+**Fastest (console):** **Connect → Install MCP** → click **Add to Cursor** (deeplink mints a dedicated `mcp:read` or `mcp:write` key).
 
 **CLI:**
 
@@ -51,11 +51,11 @@ In your IDE agent, call **`diagnose_setup`** if reports don't appear — it retu
 mushi upgrade              # local npm bump to latest @mushi-mushi/*
 ```
 
-**With GitHub linked:** **Connect & Update → Create Upgrade PR** opens a reviewed draft PR bumping every `@mushi-mushi/*` dependency in your repo (semver-only; skips `workspace:` / `file:` specifiers).
+**With GitHub linked:** **Connect → Create Upgrade PR** opens a reviewed draft PR bumping every `@mushi-mushi/*` dependency in your repo (semver-only; skips `workspace:` / `file:` specifiers).
 
 ### 6. First auto-fix (optional)
 
-1. Console → **Settings → Integrations**: connect GitHub, index codebase, add Anthropic BYOK key, enable autofix.
+1. In the console: connect GitHub and index the codebase on **Integrations**, add an Anthropic key in **Settings → AI keys**, and turn fixes on in **Settings → General → Fixes**.
 2. Open a classified report → **Dispatch fix** → review the draft PR → merge when CI passes.
 
 **From Cursor:** MCP `dispatch_fix` or slash command `/fix-with-mushi` (see [`packages/cursor-plugin/README.md`](../packages/cursor-plugin/README.md)).
@@ -78,11 +78,11 @@ You don't need the SDK. After a developer wires ingest:
 | Symptom | Fix |
 |---------|-----|
 | Test report skipped during wizard | Re-run `npx mushi-mushi init` — cloud endpoint is auto-filled |
-| `mushi doctor` fails ingest | Paste SDK snippet, start dev server, submit one report; or use **Connect & Update** test-report CTA |
+| `mushi doctor` fails ingest | Paste SDK snippet, start dev server, submit one report; or use **Connect** test-report CTA |
 | Banner never appears | `mushi doctor` or MCP `diagnose_setup` |
 | MCP tools missing in Cursor | Use global `~/.cursor/mcp.json` only; restart Cursor; check `pnpm check:catalog-sync` if tool names drift |
 | Screenshot reports fail silently | SDK compresses screenshots; check console for payload warnings |
-| Upgrade PR fails | Connect GitHub on **Connect & Update** first; repo must contain `@mushi-mushi/*` in `package.json` |
+| Upgrade PR fails | Connect GitHub on **Connect** first; repo must contain `@mushi-mushi/*` in `package.json` |
 
 ---
 

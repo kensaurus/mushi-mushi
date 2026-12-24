@@ -30,6 +30,7 @@ import { ROOT_CAUSE_OF_GROUP } from './health-checks.ts'
 import { hookCheckNames, waitingCause, type ReportHistory, type WaitingCause } from './stuck-causes.ts'
 import { MAX_PR_ATTEMPTS_PER_REPORT } from './auto-decide.ts'
 import { isFeatureRequest } from './report-category.ts'
+import { deploysSinceMerge, unconfirmedDeployIsSettled } from './live-observation.ts'
 
 export const PIPELINE_STAGES = [
   { id: 'reported', label: 'Reported' },
@@ -357,6 +358,10 @@ export interface PipelineInput {
   followups: FollowupRow[]
   ciJobs: Map<string, CiJobForRepair[]>
   deploys: DeployRow[]
+  /** Apps whose deploys could not be read: nothing is said about them. */
+  deploysUnread?: ReadonlySet<string>
+  /** Apps their owner marked "No live site" (projects.no_live_site): the merge is the end. */
+  noLiveSite?: ReadonlySet<string>
   /** Recent fix events; the latest per attempt is shown. */
   events?: EventRow[]
   /** Apps whose organization has review follow-ups on; their CI-red and fix-first groups drop the setting link. */
@@ -432,6 +437,27 @@ export const FOLLOWUPS_SETTING = {
 export const DISPATCH_SETTING = { label: 'Cursor keys and spend-down', to: '/credits#cursor-fix-bugs' }
 /** Fix reviews read a Claude key from Settings, AI keys only; the server's own key is never used for them. */
 export const CLAUDE_KEY_SETTING = { label: 'AI keys', to: '/settings?tab=byok' }
+type GroupSetting = { label: string; to: string; hint?: string }
+
+/** `?project=` when the group holds one app, so the link opens that app and not the one last looked at. */
+function forOneApp(to: string, items: readonly Pick<PipelineItem, 'projectId'>[]): string {
+  const apps = new Set(items.map((i) => i.projectId))
+  return apps.size === 1 ? `${to}?project=${encodeURIComponent([...apps][0]!)}` : to
+}
+
+/** Where an app's deploys are set up: the page Home's "Deploy events" gap opens too (setup-gaps.ts FIX_HREFS). */
+const deploySetting = (items: readonly PipelineItem[]): GroupSetting => ({
+  label: 'Set up deploys in App blueprint',
+  to: forOneApp('/recipe', items),
+  hint: 'Mushi Mushi sees a deploy when a GitHub workflow with "deploy" in its name succeeds on main or master, or when mushi.recipe.json names your deploy targets.',
+})
+/** One fix: its bug page, with the pull request and each step. Several: the Releases page lists them beside the deploys. */
+const unconfirmedSetting = (items: readonly PipelineItem[]): GroupSetting => {
+  const only = items.length === 1 ? items[0]!.reportId : null
+  return only
+    ? { label: 'Open the fix', to: forOneApp(`/reports/${only}`, items) }
+    : { label: 'Open Releases', to: forOneApp('/releases', items) }
+}
 /** Local workers (ADR 0048): their lanes, queues and runs. */
 export const WORKERS_SETTING = { label: 'Workers on your computer', to: '/pipeline?tab=workers' }
 
@@ -698,7 +724,8 @@ interface GroupSpec {
   noun: [string, string]
   text: string
   actions: PipelineAction[]
-  settings?: { label: string; to: string } | null
+  /** A function when the link depends on which apps or fixes are in the group. */
+  settings?: GroupSetting | null | ((items: readonly PipelineItem[]) => GroupSetting)
 }
 
 /** How many of `items` each app has. */
@@ -729,7 +756,7 @@ class Groups {
         count: items.length,
         oldestAt: items[0]?.since ?? null,
         actions: spec.actions,
-        settings: spec.settings ?? null,
+        settings: typeof spec.settings === 'function' ? spec.settings(items) : (spec.settings ?? null),
         items: items.slice(0, MAX_ITEMS_PER_GROUP),
         ages: ageBuckets(items.map((i) => i.since), now),
         byProject: countByProject(items),
@@ -861,17 +888,32 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
     if (a.shipped_at || a.merged_at || a.pr_state === 'merged') {
       const at = a.shipped_at ?? a.merged_at ?? a.completed_at ?? a.created_at
       if (age(now, at) > RECENT_MS) continue
-      const deploys = input.deploys.filter((d) => d.project_id === a.project_id && d.ok !== false)
-      // Proven live (fix-live.ts: a deploy containing the merge commit) wins;
-      // else the first deploy seen after the merge, as before.
-      const proven = a.live_at ? { observed_at: a.live_at, observed_version: null as string | null } : null
-      const after = proven ?? deploys.filter((d) => Date.parse(d.observed_at) >= Date.parse(at)).sort((x, y) => x.observed_at.localeCompare(y.observed_at))[0]
-      if (after) {
-        groups.add('deployed', { stage: 'deployed', tone: 'done', noun: ['fix', 'fixes'], text: 'deployed', actions: [] }, itemOf(a, after.observed_at, { lastEventAt: after.observed_at, queueDetail: after.observed_version ? `Seen live in ${after.observed_version}.` : null }))
-      } else if (deploys.length > 0 && age(now, at) > DEPLOY_STUCK_MS) {
-        groups.add('not_deployed', { stage: 'merged', tone: 'stuck', noun: ['fix', 'fixes'], text: 'merged over a day ago, no deploy seen since', actions: [] }, itemOf(a, at))
+      const fixes: [string, string] = ['fix', 'fixes']
+      // Proven live (fix-live.ts: a deploy containing the merge commit) wins. Else a later deploy
+      // counts only for an app whose deploys name no commit (live-observation.ts).
+      const appDeploys = input.deploys.filter((d) => d.project_id === a.project_id)
+      const { last, since, uncheckable } = deploysSinceMerge(appDeploys, at)
+      const seen = a.live_at ? { observed_at: a.live_at, observed_version: null } : uncheckable
+      if (seen) {
+        groups.add('deployed', { stage: 'deployed', tone: 'done', noun: fixes, text: 'deployed', actions: [] }, itemOf(a, seen.observed_at, { lastEventAt: seen.observed_at, queueDetail: seen.observed_version ? `Seen live in ${seen.observed_version}.` : null }))
+      } else if (input.noLiveSite?.has(a.project_id)) {
+        groups.add('merged_no_site', { stage: 'merged', tone: 'done', noun: fixes, text: 'merged (this app has no live site)', actions: [] }, itemOf(a, at))
+      } else if (!last && appDeploys.length > 0) {
+        // Only previews or failed deploys: the app does record deploys, none of them counts.
+        groups.add('merged_no_production_deploy', { stage: 'merged', tone: 'done', noun: fixes, text: 'merged, and no production deploy that worked has been seen', actions: [], settings: deploySetting }, itemOf(a, at))
+      } else if (!last && !input.deploysUnread?.has(a.project_id)) {
+        groups.add('merged_no_deploys', { stage: 'merged', tone: 'done', noun: fixes, text: 'merged, but this app records no deploys', actions: [], settings: deploySetting }, itemOf(a, at))
+      } else if (last && age(now, at) > DEPLOY_STUCK_MS) {
+        const detail = { queueDetail: `Last deploy seen: ${shortDay(last.observed_at)}${last.observed_commit ? ` (${last.observed_commit.slice(0, 7)})` : ''}. Merged: ${shortDay(at)}.` }
+        if (since && unconfirmedDeployIsSettled(a.report_id ? reportsById.get(a.report_id)?.status : null, at, now)) {
+          groups.add('closed_not_confirmed_live', { stage: 'merged', tone: 'done', noun: fixes, text: 'merged, and no later deploy is confirmed to contain it', actions: [], settings: unconfirmedSetting }, itemOf(a, at, detail))
+        } else if (since) {
+          groups.add('not_confirmed_live', { stage: 'merged', tone: 'stuck', noun: fixes, text: 'merged over a day ago, and no later deploy is confirmed to contain it', actions: [], settings: unconfirmedSetting }, itemOf(a, at, detail))
+        } else {
+          groups.add('not_deployed', { stage: 'merged', tone: 'stuck', noun: fixes, text: 'merged over a day ago, no deploy seen since', actions: [], settings: deploySetting }, itemOf(a, at, detail))
+        }
       } else {
-        groups.add('merged', { stage: 'merged', tone: 'done', noun: ['fix', 'fixes'], text: deploys.length ? 'merged, waiting for the next deploy' : 'merged (this app records no deploys)', actions: [] }, itemOf(a, at))
+        groups.add('merged', { stage: 'merged', tone: 'done', noun: fixes, text: 'merged, not seen live yet', actions: [] }, itemOf(a, at))
       }
       continue
     }

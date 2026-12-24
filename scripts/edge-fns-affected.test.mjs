@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { copyFileSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { affectedFunctions, deployOrder, forwardTargets } from './edge-fns-affected.mjs'
+import { affectedFunctions, deployOrder, forwardTargets, rollbackBlockedBy, rollbackOrder } from './edge-fns-affected.mjs'
 
 const F = 'packages/server/supabase/functions'
 
@@ -61,12 +61,24 @@ test('the forwarder deploys after the functions it forwards to', () => {
   assert.deepEqual(deployOrder([]), [])
 })
 
+test('a rollback goes the other way round: api first, api-repo last', () => {
+  assert.deepEqual(rollbackOrder(['api-ext', 'api-repo', 'api-more', 'mcp', 'api']), ['api', 'mcp', 'api-more', 'api-ext', 'api-repo'])
+  assert.deepEqual(rollbackOrder(['api']), ['api'])
+  assert.deepEqual(rollbackOrder([]), [])
+})
+
+test('--rollback-order prints the rollback order', () => {
+  const script = fileURLToPath(new URL('./edge-fns-affected.mjs', import.meta.url))
+  const out = execFileSync(process.execPath, [script, '--rollback-order', 'api-ext api-repo api', 'mcp'], { encoding: 'utf8' })
+  assert.equal(out.trim(), 'api mcp api-ext api-repo')
+})
+
 test('--order prints the deploy order, and the deploy workflow uses it before its loop', () => {
   const script = new URL('./edge-fns-affected.mjs', import.meta.url)
   const out = execFileSync(process.execPath, [fileURLToPath(script), '--order', 'api api-more', 'mcp'], { encoding: 'utf8' })
   assert.equal(out.trim(), 'api-more mcp api')
   const wf = readFileSync(new URL('../.github/workflows/deploy-edge-functions.yml', import.meta.url), 'utf8')
-  const order = wf.indexOf('FUNCTIONS=$(node scripts/edge-fns-affected.mjs --order $FUNCTIONS)')
+  const order = wf.indexOf('FUNCTIONS=$(node "$AFFECTED" "$ORDER" $FUNCTIONS)')
   assert.ok(order > 0, 'the deploy step orders the functions')
   assert.ok(order < wf.indexOf('for fn in $FUNCTIONS; do'), 'it orders them before the deploy loop')
 })
@@ -88,8 +100,24 @@ test('every function deploys after the functions it forwards to', () => {
   for (const fn of names) for (const target of forwardTargets({ root: ROOT, fn })) assert.ok(order.indexOf(target) < order.indexOf(fn), `${target} before ${fn}`)
 })
 
-/** The workflow's own "Deploy each function" script, run with a fake uploader that refuses `fail`. */
-function runDeployStep(functions, fail, { oldScripts = false } = {}) {
+test('in a rollback every function comes back before the functions it forwards to', () => {
+  const names = readdirSync(join(ROOT, F), { withFileTypes: true }).filter((d) => d.isDirectory() && !/^[_.]/.test(d.name)).map((d) => d.name)
+  const order = rollbackOrder(names)
+  assert.equal(order.length, names.length)
+  for (const fn of names) for (const target of forwardTargets({ root: ROOT, fn })) assert.ok(order.indexOf(fn) < order.indexOf(target), `${fn} before ${target}`)
+})
+
+test('what did not roll back keeps the functions it forwards to on the newer code', () => {
+  assert.deepEqual(rollbackBlockedBy({ root: ROOT, fn: 'api-repo', notRolledBack: ['api-more', 'healthz', 'not-in-this-commit'] }), ['api-more'])
+  assert.deepEqual(rollbackBlockedBy({ root: ROOT, fn: 'healthz', notRolledBack: ['api-more'] }), [])
+})
+
+/**
+ * The workflow's own "Deploy each function" script, run with a fake uploader that refuses `fail`.
+ * With `rollback` it runs as a dispatch with `ref`: an earlier commit is checked out, from before the route
+ * groups moved and without the order script, and GITHUB_SHA is the commit the run was started on.
+ */
+function runDeployStep(functions, fail, { rollback = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'edge-deploy-'))
   mkdirSync(join(dir, 'scripts'))
   const put = (p, text) => {
@@ -105,18 +133,30 @@ const fn = process.argv[2]
 if (${JSON.stringify(fail)}.includes(fn)) process.exit(1)
 appendFileSync('deployed.txt', fn + '\\n')`)
   copyFileSync(join(ROOT, 'scripts/edge-fns-affected.mjs'), join(dir, 'scripts/edge-fns-affected.mjs'))
-  if (oldScripts) {
-    const p = join(dir, 'scripts/edge-fns-affected.mjs')
-    writeFileSync(p, readFileSync(p, 'utf8').replaceAll('--blocked-by', '--not-known'))
+  let sha = '0000000'
+  if (rollback) {
+    const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8' }).trim()
+    const newest = ['scripts/edge-fns-affected.mjs', `${F}/api/index.ts`, `${F}/api-more/index.ts`].map((p) => [p, readFileSync(join(dir, p), 'utf8')])
+    rmSync(join(dir, 'scripts/edge-fns-affected.mjs'))
+    for (const fn of ['api', 'api-more']) put(`${F}/${fn}/index.ts`, 'Deno.serve(() => new Response("ok"))')
+    git('init', '-q')
+    git('add', '.')
+    git('commit', '-q', '-m', 'earlier')
+    const earlier = git('rev-parse', 'HEAD')
+    for (const [p, text] of newest) put(p, text)
+    git('add', '.')
+    git('commit', '-q', '-m', 'newest')
+    sha = git('rev-parse', 'HEAD')
+    git('checkout', '-q', '--detach', earlier)
   }
   put('deployed.txt', '')
   const wf = readFileSync(join(ROOT, '.github/workflows/deploy-edge-functions.yml'), 'utf8').replaceAll('\r\n', '\n')
   const step = wf.slice(wf.indexOf('- name: Deploy each function'))
   const script = /\n {8}run: \|\n((?: {10}.*\n|\n)+)/.exec(step)[1].replace(/^ {10}/gm, '')
-  const r = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', `git() { echo 0000000; }\n${script}`], {
+  const r = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', rollback ? script : `git() { echo 0000000; }\n${script}`], {
     cwd: dir,
     encoding: 'utf8',
-    env: { ...process.env, SUPABASE_ACCESS_TOKEN: 'x', SUPABASE_PROJECT_REF: 'x', FUNCTIONS: functions },
+    env: { ...process.env, SUPABASE_ACCESS_TOKEN: 'x', SUPABASE_PROJECT_REF: 'x', FUNCTIONS: functions, REF_INPUT: rollback ? 'earlier' : '', GITHUB_SHA: sha, RUNNER_TEMP: mkdtempSync(join(tmpdir(), 'edge-runner-')) },
   })
   return { code: r.status, out: r.stdout + r.stderr, deployed: readFileSync(join(dir, 'deployed.txt'), 'utf8').trim().split('\n').filter(Boolean) }
 }
@@ -143,7 +183,24 @@ test('with no failure every function deploys and the run is green', { skip: onWi
   assert.deepEqual([r.code, r.deployed], [0, ['api-repo', 'api-more', 'healthz', 'api']])
 })
 
-test('a rollback to scripts that do not know the question still deploys the rest', { skip: onWindows }, () => {
-  const r = runDeployStep('api api-more api-repo healthz', ['healthz'], { oldScripts: true })
-  assert.deepEqual([r.code, r.deployed], [1, ['api-repo', 'api-more', 'api']])
+test('a rollback puts api back first and api-repo last, in the order of the commit the run was started on', { skip: onWindows }, () => {
+  const r = runDeployStep('api api-more api-repo healthz', [], { rollback: true })
+  assert.deepEqual([r.code, r.deployed], [0, ['api', 'healthz', 'api-more', 'api-repo']], r.out)
+})
+
+test('a rollback stops when api fails, and no other function changes', { skip: onWindows }, () => {
+  const r = runDeployStep('api api-more api-repo healthz', ['api'], { rollback: true })
+  assert.deepEqual([r.code, r.deployed], [1, []], r.out)
+  assert.match(r.out, /::error::rollback stopped: api did not deploy/)
+})
+
+test('in a rollback api-repo stays on the newer code while api-more still forwards to it', { skip: onWindows }, () => {
+  const r = runDeployStep('api api-more api-repo healthz', ['api-more'], { rollback: true })
+  assert.deepEqual([r.code, r.deployed], [1, ['api', 'healthz']], r.out)
+  assert.match(r.out, /::error::not rolled back: api-repo \(api-more did not roll back/)
+})
+
+test('in a rollback a failure that forwards nowhere stops nothing else, and the run is red', { skip: onWindows }, () => {
+  const r = runDeployStep('api api-more api-repo healthz', ['healthz'], { rollback: true })
+  assert.deepEqual([r.code, r.deployed], [1, ['api', 'api-more', 'api-repo']], r.out)
 })

@@ -33,7 +33,7 @@ import { log } from '../../_shared/logger.ts'
 import { sanitizeForLLM } from '../../_shared/sanitize.ts'
 import { OPENAI_MINI } from '../../_shared/models.ts'
 import { boundRepos } from '../../_shared/ci-collector.ts'
-import { cancelRun, ciGithub, fetchJobAnnotations, fetchJobLogTail, fetchJobResult, rerunFailedJobs, type CiGithub } from '../../_shared/ci-jobs.ts'
+import { cancelRun, ciGithub, fetchJobLogTail, fetchJobNotes, fetchJobResult, rerunFailedJobs, type CiGithub } from '../../_shared/ci-jobs.ts'
 import { extractCiLogExcerpt } from '../../_shared/review-followup.ts'
 import {
   buildCiExplainPrompt,
@@ -173,22 +173,22 @@ function tokenRefusal(c: Context, projectId: string, error: 'not_bound' | 'no_to
 }
 
 /** The screened log excerpt and annotations, read live. Nothing raw is kept or logged. */
-async function readLog(gh: CiGithub, row: CiJobDebugRow): Promise<{ log: CiJobDebug['log']; annotations: string[]; steps?: CiJobDebug['steps'] }> {
+async function readLog(gh: CiGithub, row: CiJobDebugRow): Promise<{ log: CiJobDebug['log']; notes: CiJobDebug['notes']; steps?: CiJobDebug['steps'] }> {
   if (row.status !== 'completed') {
     // Live: GitHub's current steps say where it is; the log is not final yet.
     const live = await fetchJobResult(gh, row.repo, row.job_id)
     const steps = live.status === 200 && live.body ? debugSteps({ steps: (live.body.steps ?? []).map((s) => ({ name: s.name, conclusion: s.conclusion ?? s.status ?? null, seconds: null })) }) : undefined
-    return { log: { status: 'running', excerpt: null, linesDropped: 0 }, annotations: [], steps }
+    return { log: { status: 'running', excerpt: null, linesDropped: 0 }, notes: [], steps }
   }
   const [raw, notes] = await Promise.all([
     fetchJobLogTail(gh, row.repo, row.job_id, CI_DEBUG_LOG_TAIL_BYTES),
     // An Actions job id is its check run id.
-    fetchJobAnnotations(gh, `https://api.github.com/repos/${row.repo}/check-runs/${row.job_id}`),
+    fetchJobNotes(gh, `https://api.github.com/repos/${row.repo}/check-runs/${row.job_id}`),
   ])
   const screened = screenAnnotations(notes)
-  if (raw == null) return { log: { status: 'unavailable', excerpt: null, linesDropped: 0 }, annotations: screened.kept }
+  if (raw == null) return { log: { status: 'unavailable', excerpt: null, linesDropped: 0 }, notes: screened.kept }
   const ex = extractCiLogExcerpt(raw)
-  return { log: { status: 'ok', excerpt: ex.text || null, linesDropped: ex.linesDropped + screened.dropped }, annotations: screened.kept }
+  return { log: { status: 'ok', excerpt: ex.text || null, linesDropped: ex.linesDropped + screened.dropped }, notes: screened.kept }
 }
 
 /** The newest Mushi Mushi fix whose PR this job tested, for "Send to CI repair". */
@@ -228,16 +228,16 @@ async function debugJob(c: Context, deps: AllDeps): Promise<Response> {
 
   let logPart: Awaited<ReturnType<typeof readLog>>
   if ('error' in token) {
-    logPart = { log: { status: token.error, excerpt: null, linesDropped: 0 }, annotations: [] }
+    logPart = { log: { status: token.error, excerpt: null, linesDropped: 0 }, notes: [] }
   } else {
     try {
       logPart = await readLog(ciGithub(token.token, 3, deps.fetchImpl), row)
     } catch (err) {
       dlog.warn('job log read failed', { jobId: row.job_id, err: err instanceof Error ? err.message : String(err) })
-      logPart = { log: { status: 'unavailable', excerpt: null, linesDropped: 0 }, annotations: [] }
+      logPart = { log: { status: 'unavailable', excerpt: null, linesDropped: 0 }, notes: [] }
     }
   }
-  return c.json({ ok: true, data: debugView({ row, steps: logPart.steps, log: logPart.log, annotations: logPart.annotations, explanation, ciRepair }) })
+  return c.json({ ok: true, data: debugView({ row, steps: logPart.steps, log: logPart.log, notes: logPart.notes, explanation, ciRepair }) })
 }
 
 /**
@@ -282,7 +282,7 @@ async function explainJob(c: Context, deps: AllDeps): Promise<Response> {
   if (limited) return limited
 
   const token = await deps.resolveRepoToken(db, row.project_id, row.repo)
-  let logPart: Awaited<ReturnType<typeof readLog>> = { log: { status: 'no_token', excerpt: null, linesDropped: 0 }, annotations: [] }
+  let logPart: Awaited<ReturnType<typeof readLog>> = { log: { status: 'no_token', excerpt: null, linesDropped: 0 }, notes: [] }
   if (!('error' in token)) {
     try {
       logPart = await readLog(ciGithub(token.token, 2, deps.fetchImpl), row)
@@ -296,7 +296,7 @@ async function explainJob(c: Context, deps: AllDeps): Promise<Response> {
       workflowName: row.workflow_name,
       failedStep: failingStep(debugSteps(row)),
       conclusion: row.conclusion,
-      annotations: logPart.annotations,
+      annotations: logPart.notes.map((n) => n.text),
       excerpt: logPart.log.excerpt,
     },
     (t) => sanitizeForLLM(t).text,

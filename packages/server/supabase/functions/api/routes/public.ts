@@ -45,7 +45,7 @@ import { classifyIngestRateLimitError } from './ingest-rate-limit.ts';
 import { claimSenderLimits } from './ingest-sender-limit.ts';
 import { NOT_RECORDED, readCounting } from '../../_shared/count-visits.ts';
 import { currentRegion, lookupProjectRegion, regionEndpoint } from '../../_shared/region.ts';
-import { createWebhookMiddleware, ReplayAttackError, RateLimitError } from '../../_shared/webhook-middleware.ts';
+import { createWebhookMiddleware, ReplayAttackError, RateLimitError, replayCheckFailure } from '../../_shared/webhook-middleware.ts';
 import { getStorageAdapter, invalidateStorageCache } from '../../_shared/storage.ts';
 import { reportSubmissionSchema, discoveryEventSchema } from '../../_shared/schemas.ts';
 import { cutText, REPORT_LIMITS } from '../../_shared/report-limits.ts';
@@ -1110,7 +1110,8 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
         await auditRow.resolve('rejected_replay', 200, Date.now() - t0, err.message);
         return c.json({ ok: true, data: { action: 'duplicate' } });
       }
-      await auditRow.resolve('error', 500, Date.now() - t0, 'Could not check for a repeated delivery');
+      const failure = replayCheckFailure(err);
+      await auditRow.resolve('error', failure.status, Date.now() - t0, failure.message);
       throw err;
     }
 

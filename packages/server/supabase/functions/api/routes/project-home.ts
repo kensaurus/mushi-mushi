@@ -103,6 +103,8 @@ import { tagRootCauses } from '../../_shared/pipeline-view.ts'
 import { readFixerOnRequest } from '../../_shared/fix-availability-db.ts'
 import { readWorkerFlags } from './work-status.ts'
 import { flagsForProject, type WorkerFlag } from '../../_shared/work-flags.ts'
+import { readEndingProviderKeys } from '../../_shared/provider-key-end.ts'
+import { accessibleProjectIds } from '../../_shared/project-access.ts'
 import { combineOrGroups, reportWindowStartIso } from '../../_shared/report-list-filters.ts'
 import { reportSourceKindFilter } from '../../_shared/report-source-kind.ts'
 import { NON_REAL_REPORT_SOURCES } from '../../_shared/first-report.ts'
@@ -455,6 +457,8 @@ export async function readProjectHome(
   const firecrawlP = settle(within(deps.resolveFirecrawl(db, id), 'firecrawl key', depMs))
   // Local workers that stopped doing useful work for this app (ADR 0048 amendment 2026-10-28).
   const workersP = timed('workers', settle(userId ? within((deps.workerFlags ?? workerFlags)(db, userId, id, now), 'local workers', depMs) : Promise.resolve([] as WorkerFlag[])))
+  // Saved provider keys near their end date, for the owners and admins who can replace them.
+  const providerKeysP = timed('provider_keys', settle(userId ? within(readEndingProviderKeys(db, project, { id: userId, role }, now, () => accessibleProjectIds(db, userId)), 'provider keys') : Promise.resolve([])))
   // Root causes for "Fix these first" (plan-simplicity-2026-10 Phase 1): stored answers only.
   const healthP = deps.healthChecks ? timed('checks', settle(within(deps.healthChecks(db, project), 'health checks', depMs))) : null
   // The account's three first steps (ADR 0075 §10): Home lists them until all are done.
@@ -943,6 +947,7 @@ export async function readProjectHome(
   const safetyStops = await safetyStopsP
   const fixerOnRequest = await fixerOnRequestP
   const judgeAgreement = await judgeAgreementP
+  const providerKeys = await providerKeysP
   const needsYouItems = buildNeedsYou({
     projectId: id,
     health,
@@ -950,6 +955,7 @@ export async function readProjectHome(
     pipeline: stages,
     sdk: sdkFreshness,
     workers: workers.ok ? workers.value : null,
+    providerKeys: providerKeys.ok ? providerKeys.value : null,
     fixFirst: fixFirstItems,
     fixQueue: fixQueue?.ok ? fixQueue.value : null,
     lessonsWaiting: lessonsWaiting?.ok ? lessonsWaiting.value : null,
@@ -1006,7 +1012,7 @@ export async function readProjectHome(
       return null
     })) ?? null,
     // Reads Needs you could not use, so the console can say the list may be incomplete.
-    partial: [!pipeline.ok && 'pipeline', !waiting.ok && 'waiting', !workers.ok && 'workers', healthRead && !healthRead.ok && 'health', fixQueue && !fixQueue.ok && 'fixes', factors && !factors.ok && 'factors'].filter(Boolean) as string[],
+    partial: [!pipeline.ok && 'pipeline', !waiting.ok && 'waiting', !workers.ok && 'workers', !providerKeys.ok && 'provider_keys', healthRead && !healthRead.ok && 'health', fixQueue && !fixQueue.ok && 'fixes', factors && !factors.ok && 'factors'].filter(Boolean) as string[],
   }
 }
 

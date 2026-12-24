@@ -40,7 +40,8 @@ const BASE = { organizationId: 'o1', endUserId: 'eu-1' }
 
 function seed(rules: Array<Record<string, unknown>>, verifiedAt: string | null, projectId: string) {
   db = makeFakeDb({
-    reward_rules: rules.map((r) => ({ project_id: projectId, enabled: true, max_per_day: null, max_per_user_lifetime: null, multiplier_eligible: false, requires_jwt_verification: false, ...r })),
+    projects: [{ id: projectId, organization_id: 'o1' }],
+    reward_rules: rules.map((r) => ({ organization_id: 'o1', project_id: projectId, enabled: true, max_per_day: null, max_per_user_lifetime: null, multiplier_eligible: false, requires_jwt_verification: false, ...r })),
     end_users: [{ id: 'eu-1', jwt_verified_at: verifiedAt, opted_in_to_rewards: true, rewards_consent_at: '2026-12-01T00:00:00.000Z', rewards_consent_text: 't1' }],
     end_user_points: [{ end_user_id: 'eu-1', total_points: 0 }],
   }, { autoId: true })
@@ -95,6 +96,21 @@ describe('default daily caps for client actions', () => {
       await reputation.awardPointsForEndUser(db as never, { ...BASE, projectId, action: 'session_minute' })
     }
     expect(credited()).toBe(65)
+  })
+})
+
+describe('a rule that is off', () => {
+  it('gives nothing, also where the built-in table has points, and uses up nothing of the daily cap', async () => {
+    const projectId = `p-${seq}`
+    seed([{ id: 'r3', action: 'report.submitted', base_points: 10, max_per_day: 1, enabled: false }], null, projectId)
+    const award = () => reputation.awardPointsForEndUser(db as never, { ...BASE, projectId, action: 'report.submitted' })
+    expect(await award()).toMatchObject({ pointsAwarded: 0, rejectedReason: 'rule_off' })
+    expect(db.table('end_user_activity')).toEqual([])
+
+    db.table('reward_rules')[0]!.enabled = true
+    reputation.invalidateRuleCache(projectId)
+    expect((await award()).pointsAwarded).toBe(10)
+    expect((await award()).pointsAwarded).toBe(0)
   })
 })
 

@@ -43,7 +43,7 @@ Mushi Mushi counts visits, also from people who never file a report. This is on 
 Mushi.init({ projectId: '…', apiKey: '…', analytics: { enabled: false } })
 ```
 
-Or without a release: in the console, open **Projects**, then the app, and switch **Count visits** off. The server then stores no visits, page views, product events or found pages, whatever SDK version the app runs, and newer SDKs stop sending them. On somebody's very first page the SDK may still send its start call before it has read the switch; the server throws it away. Bug reports and rewards stay as they are.
+Or without a release: in the console, open **Manage apps**, then the app, and switch **Count visits** off. The server then stores no visits, page views, product events or found pages, whatever SDK version the app runs, and newer SDKs stop sending them. On somebody's very first page the SDK may still send its start call before it has read the switch; the server throws it away. Bug reports and rewards stay as they are.
 
 | Call | On by default | What it carries | How often | What stops it |
 | --- | --- | --- | --- | --- |

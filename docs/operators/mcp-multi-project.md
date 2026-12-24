@@ -15,7 +15,7 @@ claude mcp login mushi
 
 On the consent page pick **All my projects** (or **Only the projects I pick**).
 That mints one account key for the connection — no key on disk, revocable
-under **MCP → Account keys**. Tools take `project_id`; the agent finds the ids
+under **Editor agents → Setup → Account keys**. Tools take `project_id`; the agent finds the ids
 with `list_projects`. Add `?project=<project-id>` to the URL to pin a
 connection to one project (ADR 0026).
 
@@ -44,7 +44,7 @@ Put **one** `mushi` server in `~/.cursor/mcp.json`:
 ```
 
 - **Omit `MUSHI_PROJECT_ID`** — pass `project_id` on each tool call.
-- Mint the key in Console → MCP → Account key (org-scoped, `mcp:read` or `mcp:write`); revoke it under MCP → Account keys.
+- Mint the key in Console → Editor agents → Setup → Account key (org-scoped, `mcp:read` or `mcp:write`); revoke it there under Account keys.
 - For local MCP development, point `command`/`args` at `packages/mcp/dist/index.js` instead of `npx`.
 
 ### 2. Empty workspace files

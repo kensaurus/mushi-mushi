@@ -80,16 +80,16 @@ Deno.test('semver precedence', () => {
   assertEquals(compareSemver(v('2.0.0'), v('2.0.0')), 0)
 })
 
-Deno.test('npm latest stable: dist-tags.latest, or the highest release when latest is a prerelease', async () => {
+Deno.test('npm latest stable: the latest tag, or the highest release when latest is a prerelease', async () => {
   const registry = (body: unknown, status = 200): typeof fetch =>
     (() => Promise.resolve(new Response(JSON.stringify(body), { status }))) as typeof fetch
-  assertEquals(await npmLatestStable('@sentry/react', registry({ 'dist-tags': { latest: '10.52.0' } })), '10.52.0')
+  assertEquals(await npmLatestStable('@sentry/react', registry({ version: '10.52.0' })), '10.52.0')
   assertEquals(
-    await npmLatestStable('pkg', registry({ 'dist-tags': { latest: '3.0.0-beta.2' }, versions: { '2.9.0': {}, '2.10.1': {}, '3.0.0-beta.2': {} } })),
+    await npmLatestStable('pkg', registry({ version: '3.0.0-beta.2', versions: { '2.9.0': {}, '2.10.1': {}, '3.0.0-beta.2': {} } })),
     '2.10.1',
   )
   assertEquals(await npmLatestStable('missing', registry({}, 404)), null)
-  assertEquals(await npmLatestStable('../etc/passwd', registry({ 'dist-tags': { latest: '1.0.0' } })), null)
+  assertEquals(await npmLatestStable('../etc/passwd', registry({ version: '1.0.0' })), null)
   const down: typeof fetch = (() => Promise.reject(new TypeError('fetch failed'))) as typeof fetch
   assertEquals(await npmLatestStable('pkg', down), null)
 })
@@ -98,10 +98,11 @@ Deno.test('npm latest stable: a scoped name is one registry path segment, and an
   const urls: string[] = []
   const recording: typeof fetch = ((url: string | URL | Request) => {
     urls.push(String(url))
-    return Promise.resolve(new Response(JSON.stringify({ 'dist-tags': { latest: '1.0.0' } })))
+    return Promise.resolve(new Response(JSON.stringify({ version: '1.0.0' })))
   }) as typeof fetch
   assertEquals(await npmLatestStable('@sentry/react', recording), '1.0.0')
-  assertEquals(urls, ['https://registry.npmjs.org/@sentry%2freact'])
+  // One small document: the list of every release is megabytes.
+  assertEquals(urls, ['https://registry.npmjs.org/@sentry%2freact/latest'])
   assertEquals(await npmLatestStable('@a/b/c', recording), null)
   assertEquals(urls.length, 1)
 })
@@ -129,10 +130,24 @@ Deno.test('splitPeerBlocked keeps an upgrade any || part admits, and ignores unp
 Deno.test('npmLatestStableInfo returns the latest release and its peers', async () => {
   const fake = (async () =>
     new Response(JSON.stringify({
-      'dist-tags': { latest: '4.4.0' },
-      versions: { '4.4.0': { peerDependencies: { '@sentry/react': '10.69.0' } } },
+      version: '4.4.0',
+      peerDependencies: { '@sentry/react': '10.69.0' },
     }))) as unknown as typeof fetch
   assertEquals(await npmLatestStableInfo('@sentry/capacitor', fake), { version: '4.4.0', peers: { '@sentry/react': '10.69.0' } })
+})
+
+Deno.test('npmLatestStableInfo reads every release only when latest is a prerelease, with that release\'s peers', async () => {
+  const urls: string[] = []
+  const fake = ((url: string) => {
+    urls.push(url)
+    return Promise.resolve(new Response(JSON.stringify(
+      url.endsWith('/latest')
+        ? { version: '3.0.0-rc.1', peerDependencies: { react: '^20.0.0' } }
+        : { versions: { '2.0.0': { peerDependencies: { react: '^18.0.0' } }, '2.1.0': { peerDependencies: { react: '^19.0.0' } }, '3.0.0-rc.1': {} } },
+    )))
+  }) as unknown as typeof fetch
+  assertEquals(await npmLatestStableInfo('pkg', fake), { version: '2.1.0', peers: { react: '^19.0.0' } })
+  assertEquals(urls, ['https://registry.npmjs.org/pkg/latest', 'https://registry.npmjs.org/pkg'])
 })
 
 Deno.test('HHTP 2026-10-09: an Expo SDK pin holds async-storage 3.x back', async () => {

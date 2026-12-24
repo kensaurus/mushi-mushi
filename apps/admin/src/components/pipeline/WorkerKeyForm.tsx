@@ -15,6 +15,7 @@ import { createWorkerKey, WORKER_KEY_LIFETIMES } from '../../lib/workers'
 import { usePageData } from '../../lib/usePageData'
 import { HelpNote } from '../ui/HelpNote'
 import { consoleDate } from '../../lib/format'
+import { docsUrl } from '../../lib/docsUrl'
 
 interface Props {
   projects: Array<{ id: string; name: string }>
@@ -73,6 +74,10 @@ export function WorkerKeyForm({ projects: pageProjects, onCreated }: Props) {
         {/* The setup step is a visible line; why stdin sits in the (i) (text walls round 3, regression fix). */}
         <HelpNote lead={<>On the machine, paste it into the install:</>} className="text-xs text-fg-secondary">The install reads the key from stdin, so it stays out of your shell history.</HelpNote>
         <CodeValue value="mushi worker install --key-stdin --lane my-app --project <app id> --repo-dir ~/src/my-app" className="w-full" />
+        <p className="text-xs text-fg-secondary" data-testid="worker-key-replace">
+          A machine that already works needs only the new key, not the install:{' '}
+          <a href={docsUrl('/admin/pipeline#when-a-worker-key-ends')} target="_blank" rel="noreferrer" className="font-medium underline">how to replace a key</a>
+        </p>
       </div>
     )
   }

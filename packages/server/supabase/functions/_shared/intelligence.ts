@@ -390,7 +390,7 @@ function renderKvTable(title: string, map: Record<string, number>): string {
 
 function renderBenchmarkSection(b: IntelligenceBenchmarks | null): string {
   if (!b || !b.optedIn) {
-    return `<div class="bench disabled">Cross-customer benchmarks are <strong>opt-in</strong>. Enable them in Settings → Privacy to see how this project compares to anonymised aggregates from other Mushi Mushi tenants. We require at least 5 contributing projects per bucket (k-anonymity).</div>`
+    return `<div class="bench disabled">Cross-customer benchmarks are <strong>opt-in</strong>. Turn on Cross-customer benchmarking on the Weekly insights page to see how this project compares to anonymised aggregates from other Mushi Mushi tenants. We require at least 5 contributing projects per bucket (k-anonymity).</div>`
   }
   if (b.buckets.length === 0) {
     return `<div class="bench">You are opted in, but no benchmark bucket currently meets the k-anonymity threshold (≥ 5 contributing projects). Buckets will populate as more projects opt in.</div>`

@@ -389,6 +389,10 @@ describe('buildNeedsYou', () => {
     const none = buildNeedsYou({ ...base, noLiveSite: true }).map((i) => i.id)
     expect(none).not.toContain('pipeline_not_deployed')
     expect(none).toContain('pipeline_agent_failed_person')
+    // Deployed since, but no deploy is confirmed to contain the fix: the same ask, the same exception, and it stays beside the Fixes count.
+    const unconfirmed = { ...base, pipeline: [stage('merged', 1, 1, [group('not_confirmed_live', '1 fix: merged over a day ago, and no later deploy is confirmed to contain it', 1)])], fixQueue: { needs_you: 0 } }
+    expect(buildNeedsYou(unconfirmed).find((i) => i.id === 'pipeline_not_confirmed_live')?.action.label).toBe('Check deploys')
+    expect(buildNeedsYou({ ...unconfirmed, noLiveSite: true }).map((i) => i.id)).not.toContain('pipeline_not_confirmed_live')
   })
 
   it('never lists a moving group, and asks for the SDK when it is not connected', () => {
@@ -458,6 +462,31 @@ describe('buildNeedsYou', () => {
     const both = buildNeedsYou({ ...base, workers: [offline, stuck] })
     expect(both.map((i) => i.id)).toEqual(['worker_run_stuck:c1', 'fixes_need_you', 'ci_red'])
     expect(both[0]!.text).toContain('(1 more worker problem on Workers)')
+  })
+
+  it('a worker key near its end has a row of its own beside a louder worker problem', () => {
+    const stuck = { id: 'run_stuck:c1', severity: 'danger' as const, title: 'a run has held an agent space for 4 h' }
+    const soon = { id: 'key_ending:h1', severity: 'warn' as const, title: 'The worker key of host-a ends on 3 January 2027, 09:38 UTC', hostname: 'host-a', endsAt: '2027-01-03T09:38:00Z' }
+    const items = buildNeedsYou({ projectId: 'p1', health: [], criticalWaiting: 0, pipeline: null, sdk: null, workers: [stuck, soon] })
+    expect(items.map((i) => i.text)).toEqual(['Local worker: a run has held an agent space for 4 h.', 'The worker key of host-a ends soon.'])
+    // The console writes the date, in the reader's time zone.
+    expect(items[1]!.endsAt).toBe('2027-01-03T09:38:00Z')
+    expect(items[1]!.action.to).toBe('/pipeline?tab=workers&project=p1')
+    expect(buildNeedsYou({ projectId: 'p1', health: [], criticalWaiting: 0, pipeline: null, sdk: null, workers: [{ ...soon, severity: 'danger' }] })[0]!.text).toBe('The worker key of host-a has ended.')
+  })
+
+  it('a saved provider key near its end has one row with every app that holds it, and the way to AI keys', () => {
+    const row = (over: Record<string, unknown> = {}) => ({ id: 'k1', provider: 'Supabase', apps: ['Cheezu'], shared: false, endsAt: '2027-01-29T23:59:59Z', ended: false, ...over })
+    const items = (...providerKeys: ReturnType<typeof row>[]) => buildNeedsYou({ projectId: 'p1', health: [], criticalWaiting: 0, pipeline: null, sdk: null, providerKeys })
+    expect(items(row())).toEqual([
+      { id: 'provider_key_ending:k1', impact: 66, text: 'The Supabase key of Cheezu ends soon.', endsAt: '2027-01-29T23:59:59Z', action: { label: 'Open AI keys', to: '/settings?tab=byok&project=p1' } },
+    ])
+    expect(items(row({ apps: ['Cheezu', 'glot.it', 'Kenji', 'Mushi', 'Solo Boss', 'yen-yen'] }))[0]!.text).toBe('The Supabase key of Cheezu, glot.it, Kenji, Mushi, Solo Boss and yen-yen ends soon.')
+    expect(items(row({ ended: true }))[0]).toMatchObject({ impact: 70, text: 'The Supabase key of Cheezu has ended.' })
+    expect(items(row({ apps: [], shared: true, provider: 'Cursor' }))[0]!.text).toBe('The Cursor key your apps share ends soon.')
+    const two = items(row(), row({ id: 'k2' }), row({ id: 'k3' }))
+    expect(two.map((i) => i.text)).toEqual(['The Supabase key of Cheezu ends soon. (2 more keys on AI keys)'])
+    expect(items()).toEqual([])
   })
 
   // ADR 0075 batch 2: "things that need you" read 52 / 76 / 4 / 39 on Home, Fixes and To-do.

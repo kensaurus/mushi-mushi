@@ -270,6 +270,19 @@ describe('GET /v1/admin/pipeline', () => {
     expect((await app.call('GET', '/v1/admin/pipeline')).status).toBe(404)
   })
 
+  it('a quiet app keeps its newest deploy beside a busy one (the read stopped at 500 rows, in no order)', async () => {
+    const { app, db } = setup()
+    db.table('fix_attempts').length = 0
+    const row = (project_id: string, observed_at: string) => ({ project_id, observed_at, observed_version: null, observed_commit: 'abcdef1234', source: 'workflow_run', environment: 'production', ok: true })
+    const busy = Array.from({ length: 600 }, (_, i) => row(P1, new Date(NOW.getTime() - (i + 1) * 60_000).toISOString()))
+    const quietAt = new Date(NOW.getTime() - 3_600_000).toISOString()
+    db.table('deploy_observations').push(...busy.reverse(), row(P2, quietAt))
+    const res = await app.call('GET', '/v1/admin/pipeline')
+    const projects = (res.body.data as { projects: Array<{ id: string; lastDeploy: { at: string } | null }> }).projects
+    expect(projects.find((p) => p.id === P2)?.lastDeploy?.at).toBe(quietAt)
+    expect(projects.find((p) => p.id === P1)?.lastDeploy?.at).toBe(new Date(NOW.getTime() - 60_000).toISOString())
+  })
+
   // F4 (user-walk 2026-12-06): a local app the owner marked "No live site" showed
   // "3 Merged, not deployed yet" in its release stations. Its shape: three completed fixes,
   // PRs merged, CI green, reports fixed, no deploy ever recorded.

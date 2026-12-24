@@ -411,7 +411,7 @@ export function registerRecipeRoutes(app: Hono<{ Variables: Variables }>, deps: 
       requestedBy: (c.get('userId') as string | undefined) ?? null,
       manifest,
     })
-    if (out.action === 'autofix_disabled') return jsonError(c, 'AUTOFIX_DISABLED', 'Turn on auto-fix for this app first (Settings → Auto-fix).', 409)
+    if (out.action === 'autofix_disabled') return jsonError(c, 'AUTOFIX_DISABLED', 'Turn on auto-fix for this app first (Settings → General → Fixes).', 409)
     if (out.action === 'settings_unavailable' || out.action === 'failed') {
       rlog.error('design findings dispatch failed', { projectId: access.projectId, err: out.error })
       return jsonError(c, 'DISPATCH_FAILED', 'Could not send the design findings.', 500)

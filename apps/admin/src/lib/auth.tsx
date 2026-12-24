@@ -2,11 +2,12 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import * as Sentry from '@sentry/react'
 import { supabase } from './supabase'
 import type { Session, User } from '@supabase/supabase-js'
-import { authRedirectUrl, detectRecoveryFromUrl } from './authRedirect'
+import { authRedirectUrl, detectRecoveryFromUrl, readLinkProblem, type LinkProblem } from './authRedirect'
 import { notifySignOut, subscribeAuthBroadcast } from './authBroadcast'
 import { signInWithPasskey as signInWithPasskeyApi } from './passkeys'
 import { getMushiSelf } from './mushi-self'
 import { clearRecentEntities } from './recentEntities'
+import { endSessionOnThisDevice, SIGN_OUT_FAILED_EVENT } from './endSession'
 import { upsertAccount } from './accountSessions'
 import { syncSignedInHint } from './signedInHint'
 import { syncSidebarPagesFromAccount } from './sidebarPages'
@@ -35,6 +36,8 @@ interface AuthContextValue {
   loading: boolean
   isPasswordRecovery: boolean
   clearPasswordRecovery: () => void
+  /** The link that opened this page did not work; gone once someone is signed in. */
+  linkProblem: LinkProblem | null
   signIn: (email: string, password: string) => Promise<{ error?: string }>
   /** Console email link. Never creates an account. `opts.next` is the in-app
    *  path the link returns to (default `/dashboard`). */
@@ -61,7 +64,8 @@ interface AuthContextValue {
     signupMeta?: SignupMeta,
     opts?: OAuthOptions & { intent?: SignupIntent },
   ) => Promise<{ error?: string; needsConfirmation?: boolean }>
-  signOut: () => Promise<void>
+  /** False when the browser kept the session: the person is still signed in and has been told. */
+  signOut: () => Promise<boolean>
   resetPassword: (email: string) => Promise<{ error?: string }>
   updatePassword: (newPassword: string) => Promise<{ error?: string }>
 }
@@ -85,6 +89,7 @@ const AuthContext = createContext<AuthContextValue>({
   loading: true,
   isPasswordRecovery: false,
   clearPasswordRecovery: () => {},
+  linkProblem: null,
   signIn: async () => ({}),
   signInWithMagicLink: async () => ({}),
   signInWithGitHub: async () => ({}),
@@ -92,7 +97,7 @@ const AuthContext = createContext<AuthContextValue>({
   signInAsTester: async () => ({}),
   signInWithPasskey: async () => ({}),
   signUp: async () => ({}),
-  signOut: async () => {},
+  signOut: async () => true,
   resetPassword: async () => ({}),
   updatePassword: async () => ({}),
 })
@@ -108,6 +113,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // window.location.hash *here* (synchronously, in the useState initializer)
   // captures the signal before either side-effect can race us.
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(detectRecoveryFromUrl)
+  const [linkProblem, setLinkProblem] = useState(readLinkProblem)
 
   useEffect(() => {
     // Subscribe BEFORE getSession() so we never miss a PASSWORD_RECOVERY event
@@ -124,6 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // token refresh only updates the stored tokens so a background account's
       // rotating refresh token never goes stale.
       if (session) {
+        setLinkProblem(null)
         if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') {
           upsertAccount(session, true)
           syncSidebarPagesFromAccount(session.user.user_metadata)
@@ -258,19 +265,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const clearPasswordRecovery = () => setIsPasswordRecovery(false)
 
   const signOut = async () => {
-    await supabase.auth.signOut()
+    try {
+      await endSessionOnThisDevice()
+    } catch (error) {
+      Sentry.captureException(error)
+      window.dispatchEvent(new Event(SIGN_OUT_FAILED_EVENT))
+      return false
+    }
     clearRecentEntities()
     // The console's own report widget too: its "Your reports" are this person's.
     getMushiSelf()?.reset()
     setSession(null)
     syncSentryUser(null)
     setIsPasswordRecovery(false)
+    return true
   }
 
   return (
     <AuthContext.Provider value={{
       session, user: session?.user ?? null, loading,
-      isPasswordRecovery, clearPasswordRecovery,
+      isPasswordRecovery, clearPasswordRecovery, linkProblem,
       signIn, signInWithMagicLink, signInWithGitHub, signInWithGoogle, signInAsTester, signInWithPasskey, signUp, signOut, resetPassword, updatePassword,
     }}>
       {children}

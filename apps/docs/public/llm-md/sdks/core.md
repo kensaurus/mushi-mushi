@@ -30,7 +30,7 @@ explains each one.
 
 ```ts
 interface MushiConfig {
-  projectId: string   // UUID from the console Projects page
+  projectId: string   // UUID from the console's Manage apps page
   apiKey: string      // report:write key — shown once at project creation
   apiEndpoint?: string // override for self-hosted deployments
   /** Automatic error reports only (0–1). User feedback always sends. Default 1. */

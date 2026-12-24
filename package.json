@@ -375,7 +375,8 @@
         ],
         "project": [
           "**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts,mdx,css}!",
-          "!playground/**"
+          "!playground/**",
+          "!postcss-empty-layers.cjs!"
         ]
       },
       "examples/realworld": {

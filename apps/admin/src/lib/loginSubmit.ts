@@ -41,11 +41,6 @@ export function loginActionFor(mode: LoginFormMode, track: LoginTrack): LoginAct
   }
 }
 
-/** Shown when a console email link is asked for an email with no account.
- *  The login form renders a "Create an account" button beside it. */
-export const NO_ACCOUNT_FOR_EMAIL_LINK =
-  'No account uses this email yet. Create one with a password, or check the address for typos.'
-
 /** Supabase Auth error text → a sentence that says what to do next. */
 /**
  * A browser accepts `name@gmail` as an email; the mail server does not, and
@@ -78,8 +73,6 @@ export function classifyAuthError(raw: string, opts: { cloud: boolean }): string
     return 'Invalid email or password. Check your credentials and try again.'
   if (lower.includes('email not confirmed'))
     return 'Please confirm your email address first. Check your inbox for a verification link.'
-  if (lower.includes('signups not allowed for otp') || lower.includes('otp_disabled'))
-    return NO_ACCOUNT_FOR_EMAIL_LINK
   if (lower.includes('signups not allowed') || lower.includes('signup_disabled'))
     return 'New sign-ups are turned off on this server. Ask the workspace owner to invite you.'
   if (lower.includes('rate limit') || lower.includes('too many'))
@@ -97,4 +90,20 @@ export function classifyAuthError(raw: string, opts: { cloud: boolean }): string
   if (blank || lower.includes('unexpected_failure') || lower.includes('internal server error'))
     return 'Something went wrong on our side and nothing was saved. Try again in a minute.'
   return raw
+}
+
+/** The request never got an answer. */
+const NO_ANSWER = /fetch|network|load failed/i
+/** The limit on requests from one connection. The server applies it before it looks at the address. */
+const TOO_MANY_REQUESTS = /request rate limit/i
+
+/**
+ * The refusals worth telling after a link was asked for by mail. Every other one gets the same
+ * answer as a mail that was sent (`MailOnItsWay`), so null is the safe default for a new one.
+ */
+export function mailRequestError(raw: string | undefined): string | null {
+  if (!raw) return null
+  if (NO_ANSWER.test(raw)) return 'Cannot reach the server. Check your connection and try again.'
+  if (TOO_MANY_REQUESTS.test(raw)) return 'Too many attempts. Wait a moment and try again.'
+  return null
 }

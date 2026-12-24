@@ -6,8 +6,9 @@ import { jwtAuth, adminOrApiKey } from '../../_shared/auth.ts';
 import { getBlastRadius } from '../../_shared/knowledge-graph.ts';
 import { getAvailableTags } from '../../_shared/ontology.ts';
 import { executeNaturalLanguageQuery, sanitizeSql } from '../../_shared/nl-query.ts';
-import { callerProjectIds, dbError, resolveOwnedProject } from '../shared.ts';
+import { callerProjectIds, callerReachableProjectIds, dbError, requestedProjectId, resolveOwnedProject } from '../shared.ts';
 import { asRead } from '../../_shared/request-write-scope.ts';
+import { questionTooLong } from '../../_shared/question-limit.ts';
 
 /** Canvas fetch caps. The console says "showing N of total" when a cap bites. */
 export const GRAPH_CANVAS_NODE_LIMIT = 200;
@@ -470,7 +471,7 @@ export function registerGraphQueryRoutes(app: Hono<{ Variables: Variables }>): v
     const nodeId = c.req.param('nodeId')!;
     const userId = c.get('userId') as string;
     const db = getServiceClient();
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
     const { data: node, error } = await db
       .from('graph_nodes')
       .select('id, project_id, node_type, label, metadata, last_traversed_at, created_at')
@@ -488,7 +489,7 @@ export function registerGraphQueryRoutes(app: Hono<{ Variables: Variables }>): v
     const nodeId = c.req.param('nodeId')!;
     const userId = c.get('userId') as string;
     const db = getServiceClient();
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
     const { data: node } = await db
       .from('graph_nodes')
       .select('id')
@@ -551,13 +552,16 @@ export function registerGraphQueryRoutes(app: Hono<{ Variables: Variables }>): v
   app.post('/v1/admin/query', adminOrApiKey(), async (c) => {
     const userId = c.get('userId') as string;
     const { question } = await c.req.json();
-    if (!question)
+    if (typeof question !== 'string' || !question)
       return c.json(
         { ok: false, error: { code: 'MISSING_QUESTION', message: 'question is required' } },
         400,
       );
+    const tooLong = questionTooLong(question);
+    if (tooLong) return c.json({ ok: false, error: tooLong }, 400);
 
     const db = getServiceClient();
+    // The chosen team's apps: they are asked, and the first one's AI key pays.
     const projectIds = await callerProjectIds(c, db, userId);
     const refused = await viewerAiRefusal(c, db, userId, projectIds);
     if (refused) return refused;
@@ -587,12 +591,14 @@ export function registerGraphQueryRoutes(app: Hono<{ Variables: Variables }>): v
           429,
         );
       }
-      // Unknown RPC failure — fall through rather than block the user; log.
-      log.warn('rate limit RPC failed', { scope: 'nl-query', err: msg });
+      // Every question spends AI money, so it stops when the counter can't be read (as Ask Mushi does).
+      log.error('rate limit RPC failed; refusing the call', { scope: 'nl-query', err: msg });
+      c.header('Retry-After', '30');
+      return c.json({ ok: false, error: { code: 'RATE_LIMIT_UNAVAILABLE', message: 'Questions are paused for a moment. Try again shortly.' } }, 503);
     }
 
     if (!projectIds.length)
-      return c.json({ ok: true, data: { results: [], summary: 'No projects found.' } });
+      return c.json({ ok: true, data: { results: [], summary: requestedProjectId(c) ? 'No projects found.' : 'This workspace has no app yet, so there is no data to ask about.' } });
 
     const startedAt = Date.now();
     try {
@@ -681,7 +687,9 @@ export function registerGraphQueryRoutes(app: Hono<{ Variables: Variables }>): v
           429,
         );
       }
-      log.warn('rate limit RPC failed', { scope: 'raw-query', err: msg });
+      log.error('rate limit RPC failed; refusing the call', { scope: 'raw-query', err: msg });
+      c.header('Retry-After', '30');
+      return c.json({ ok: false, error: { code: 'RATE_LIMIT_UNAVAILABLE', message: 'Queries are paused for a moment. Try again shortly.' } }, 503);
     }
 
     const projectIds = await callerProjectIds(c, db, userId);

@@ -786,9 +786,9 @@ tier_changed event
   → status transitions: pending → processing → paid / withheld / failed
 ```
 
-**Current status:** The payout queue is live and tracking is visible in the admin console Settings → Payout liability section. Automated Stripe Transfer execution requires a Stripe Connect integration — contact the team or implement the transfer in your webhook handler by reading the `host_credit_payload`.
+**Current status:** The payout queue is live and tracking is visible in the admin console under Rewards → Settings → Payout ledger. Automated Stripe Transfer execution requires a Stripe Connect integration — contact the team or implement the transfer in your webhook handler by reading the `host_credit_payload`.
 
-**Dispute flow:** Users can dispute a payout decision. Open disputes appear in Settings → Disputes and can be resolved or rejected with a note.
+**Dispute flow:** Users can dispute a payout decision. Open disputes appear in Rewards → Settings → Disputes and can be resolved or rejected with a note.
 
 ---
 
@@ -808,7 +808,7 @@ POST /v1/admin/rewards/quests
   "repeatable": false,
   "steps": [
     { "action": "screen_view_unique_per_day", "label": "Visit the dashboard" },
-    { "action": "report_submit",              "label": "Submit your first report" },
+    { "action": "session_minute",             "label": "Use the app for a minute" },
     { "action": "comment_posted",             "label": "Leave a comment on a report" }
   ]
 }

@@ -101,7 +101,7 @@ back to an incoming webhook (no threads or buttons). With neither, events are st
 <Steps>
 ### Create the app's ops key
 
-Console → **Projects** → the app → **Create ops key**. The key carries one scope,
+Console → **Manage apps** → the app → **Ops key** → **Create ops key**. The key carries one scope,
 `ops:write`, and is shown once. It can send Ops events and nothing else: it cannot read
 reports, change settings or call MCP.
 
@@ -176,6 +176,44 @@ its own message unless the alert rules group the day's releases (below).
 **Mute this alert for 24 h** silences that alert only: its `kind` and thread. The app's other
 alerts, its releases and its payments still post. `/kensaurus mute <app>` pauses the whole
 app.
+
+### Tell reporters when a phone update is out
+
+A phone app keeps its old code until an update reaches it, so a deploy of your website says
+nothing about it. Someone who reported a bug from your phone app (the React Native, iOS, Android
+or Flutter SDK, or a Capacitor app) hears "A fix is now in the app" only after your release
+workflow has said that an update went out. Send this event as the last step of the workflow
+that publishes a live update (OTA):
+
+```json
+{
+  "category": "releases",
+  "kind": "deploy.succeeded",
+  "title": "Live update for iOS and Android is rolling out",
+  "facts": [
+    { "label": "Platform", "value": "iOS and Android" },
+    { "label": "Channel", "value": "production" },
+    { "label": "Rollout", "value": "every install at once" }
+  ],
+  "url": "https://github.com/acme/app/actions/runs/1234567890",
+  "dedupe_key": "gh-run:acme/app:1234567890:ota"
+}
+```
+
+- `kind` is `deploy.succeeded`, and **Platform** names iOS, Android or both. Only reporters on
+  that platform are told.
+- `url` is the GitHub Actions run that published the update. Mushi Mushi reads the commit from
+  that run and checks that it contains the fix. The run must be on `main` or `master`, in a
+  repository whose jobs show on the [CI page](/admin/ci).
+- **Channel** can be left out. Any value but `production` does not count.
+- **Rollout** can be left out. An update for fewer than 100% of installs does not count.
+
+If you roll out in steps, reporters hear at the step that reaches every install: send the event
+once more then, because steps below 100%, other channels and runs whose commit Mushi Mushi cannot
+read do not count.
+
+Without this event, the reporter hears 7 days after the merge: "A fix for your report was merged
+7 days ago. Tap to tell us if it works for you."
 
 ### Alert rules
 

@@ -82,10 +82,10 @@ const REFUSAL_MESSAGE: Record<CiIngestKeyRefusal, string> = {
   browser_request: 'CI data cannot be sent from a web page. Send it from your CI job.',
   key_seen_in_browser:
     'This key has been used from a web page, so it is public and cannot push CI data. ' +
-    'Mint a key only your CI holds (console → Projects → SDK ingest key) and save it as MUSHI_INGEST_KEY in your CI secrets.',
+    'Mint a key only your CI holds (console → Manage apps → New key, type SDK ingest) and save it as MUSHI_INGEST_KEY in your CI secrets.',
   key_seen_in_app:
     'This key ships inside your app, so it is public and cannot push CI data. ' +
-    'Mint a key only your CI holds (console → Projects → SDK ingest key) and save it as MUSHI_INGEST_KEY in your CI secrets.',
+    'Mint a key only your CI holds (console → Manage apps → New key, type SDK ingest) and save it as MUSHI_INGEST_KEY in your CI secrets.',
 }
 
 /** After apiKeyAuth on a CI write route: refuse a public key (see the file header). */

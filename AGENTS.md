@@ -215,7 +215,7 @@ findings into `metric_series` (time-series) and `gate_runs` / `gate_findings` (t
 
 The admin console `/code-health` page reads the data back via `GET /v1/admin/code-health?project_id=`.
 
-**yen-yen integration**: `scripts/scan-god-files.mjs` scans `apps/mobile/app`, `apps/mobile/components`, `apps/mobile/lib` for files over 2,000 LOC. `.github/workflows/bundle-budget.yml` should post bundle KB + scan findings on every push to `main` (see BL-082 in [`docs/BACKLOG.md`](./docs/BACKLOG.md)). Requires `MUSHI_API_URL` + `MUSHI_INGEST_KEY` repo secrets on `kensaurus/yen-yen` (mint via Projects → SDK ingest key; `scripts/setup-yen-yen-ingest-secrets.mjs` automates Playwright + `gh secret set`).
+**yen-yen integration**: `scripts/scan-god-files.mjs` scans `apps/mobile/app`, `apps/mobile/components`, `apps/mobile/lib` for files over 2,000 LOC. `.github/workflows/bundle-budget.yml` should post bundle KB + scan findings on every push to `main` (see BL-082 in [`docs/BACKLOG.md`](./docs/BACKLOG.md)). Requires `MUSHI_API_URL` + `MUSHI_INGEST_KEY` repo secrets on `kensaurus/yen-yen` (mint via Manage apps → New key, type SDK ingest; `scripts/setup-yen-yen-ingest-secrets.mjs` automates Playwright + `gh secret set`).
 
 ---
 
@@ -1262,7 +1262,7 @@ Plan: [`docs/execplans/ops-hub-slack.md`](docs/execplans/ops-hub-slack.md). User
 | `_shared/ops-format.ts` / `ops-events.ts` / `ops-slack.ts` / `ops-commands.ts` | Pure payload + PII guard + threads; record + deliver (`chat.postMessage`, `chat.update`, `reactions.add`, webhook fallback, mutes); command answers. |
 | `_shared/ops-sources.ts` | Mushi Mushi's own sources for orgs with the bot on: GitHub production `deployment_status`, Sentry new errors / regressions / resolves, edge canary down / up. |
 | `ops_events`, `ops_slack_settings`, `ops_mutes`, `ops_coverage(uuid)` | RLS on all: members read events and mutes; settings and the function are service role only. |
-| Console `/ops` | `OpsPage` + `components/ops/*`; Settings → Slack bot (`SlackBotCard`); Projects → Ops key (`OpsKeyRow`). |
+| Console `/ops` | `OpsPage` + `components/ops/*`; Settings → General → Team Slack bot (`SlackBotCard`); Manage apps → the app → Ops key (`OpsKeyRow`). |
 
 ## Live until confirmed, promise health, encryption (Dec 9 2026)
 

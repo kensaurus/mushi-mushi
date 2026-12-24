@@ -123,7 +123,7 @@ const NPM_NAME_RE = /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/
 
 /**
  * npm's latest STABLE version of `name`, or null when it cannot be known
- * (unknown package, private registry, network). `dist-tags.latest` is used
+ * (unknown package, private registry, network). The `latest` tag is used
  * when it is a release; if it is a prerelease, the highest release wins.
  */
 export async function npmLatestStable(name: string, fetchImpl: typeof fetch = fetch): Promise<string | null> {
@@ -131,38 +131,42 @@ export async function npmLatestStable(name: string, fetchImpl: typeof fetch = fe
 }
 
 /**
- * npm's latest stable version of `name` and that release's peerDependencies,
- * read from the same abbreviated registry document.
+ * npm's latest stable version of `name` and that release's peerDependencies.
+ *
+ * Reads the one release behind the `latest` tag (a few KB). The document of
+ * every release is megabytes for a busy package (`next`: 25 MB, 25 common
+ * packages: 80 MB), and parsing those used up the worker's computing time; it
+ * is read only when `latest` is a prerelease.
  */
 export async function npmLatestStableInfo(
   name: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<{ version: string; peers: Record<string, string> } | null> {
   if (!NPM_NAME_RE.test(name)) return null
-  let res: Response
-  try {
-    res = await fetchImpl(`https://registry.npmjs.org/${name.replace(/\//g, '%2f')}`, {
-      headers: { Accept: 'application/vnd.npm.install-v1+json' },
-      signal: AbortSignal.timeout(8_000),
-    })
-  } catch {
-    return null
+  const url = `https://registry.npmjs.org/${name.replace(/\//g, '%2f')}`
+  const read = async (from: string, accept: string): Promise<unknown> => {
+    try {
+      const res = await fetchImpl(from, { headers: { Accept: accept }, signal: AbortSignal.timeout(8_000) })
+      return res.ok ? await res.json() : null
+    } catch {
+      return null
+    }
   }
-  if (!res.ok) return null
-  const body = (await res.json().catch(() => null)) as
-    | { 'dist-tags'?: { latest?: string }; versions?: Record<string, { peerDependencies?: Record<string, string> }> }
+  const latest = (await read(`${url}/latest`, 'application/json')) as { version?: string; peerDependencies?: Record<string, string> } | null
+  const tagged = latest?.version ? parseSemver(latest.version) : null
+  if (!latest || !tagged) return null
+  if (tagged.prerelease.length === 0) return { version: latest.version!, peers: latest.peerDependencies ?? {} }
+
+  const body = (await read(url, 'application/vnd.npm.install-v1+json')) as
+    | { versions?: Record<string, { peerDependencies?: Record<string, string> }> }
     | null
-  const withPeers = (version: string) => ({ version, peers: body?.versions?.[version]?.peerDependencies ?? {} })
-  const tagged = body?.['dist-tags']?.latest
-  const taggedSemver = tagged ? parseSemver(tagged) : null
-  if (taggedSemver && taggedSemver.prerelease.length === 0) return withPeers(tagged!)
   let best: { raw: string; v: SemVer } | null = null
   for (const raw of Object.keys(body?.versions ?? {})) {
     const v = parseSemver(raw)
     if (!v || v.prerelease.length > 0) continue
     if (!best || compareSemver(v, best.v) > 0) best = { raw, v }
   }
-  return best ? withPeers(best.raw) : null
+  return best ? { version: best.raw, peers: body?.versions?.[best.raw]?.peerDependencies ?? {} } : null
 }
 
 /** True when `version` satisfies any `||` part of a peer range; unparseable parts never block. */

@@ -27,6 +27,7 @@
  *          diagnosed can be retried here.
  */
 
+import { deploysSinceMerge, LIVE_LOOKBACK_DAYS, unconfirmedDeployIsSettled } from './live-observation.ts'
 import { plainTriageError, screenDetail, type TrailQueueRow } from './triage-queue-text.ts'
 import { humanizeFixError } from './humanize-error.ts'
 import { STUCK_AFTER_MS } from './queue-retry-policy.ts'
@@ -79,7 +80,7 @@ export interface TrailStage {
    * diagnosis; a report a person sorted needs no triage run). Never the "current" stage.
    */
   skipped: boolean
-  /** One short line for a skipped or passed stage ("Not needed: the quick check was confident."), or null. */
+  /** One short line for a skipped, passed or idle stage ("Not needed: the quick check was confident."), or null. */
   note: string | null
 }
 
@@ -141,15 +142,21 @@ export interface TrailFixRow {
   merged_at: string | null
   /** Its change reached the default branch: own merge or a batch (2026-12-05). */
   shipped_at?: string | null
+  /** When a production deploy containing the merge was first seen (fix-live.ts). */
+  live_at?: string | null
+  /** When fix-live.ts last looked. Null on a fix it never looked at. */
+  live_checked_at?: string | null
 }
 
 export const TRAIL_FIX_COLUMNS =
-  'id, status, agent, error, failure_category, pr_url, pr_number, pr_state, check_run_status, check_run_conclusion, check_run_updated_at, created_at, started_at, completed_at, merged_at, shipped_at'
+  'id, status, agent, error, failure_category, pr_url, pr_number, pr_state, check_run_status, check_run_conclusion, check_run_updated_at, created_at, started_at, completed_at, merged_at, shipped_at, live_at, live_checked_at'
 
 export interface TrailDeployRow {
   observed_at: string
   observed_version: string | null
   ok: boolean | null
+  observed_commit?: string | null
+  environment?: string | null
 }
 
 export interface TrailInput {
@@ -493,18 +500,32 @@ export function buildReportTrail(input: TrailInput): ReportTrail {
     stages.push({ ...base('merge'), ...empty, state: 'idle' })
   }
 
-  // Live (the first healthy deploy seen after the merge)
+  // Live: a deploy that contains the merge (live_at), or the first one after it when the app's
+  // deploys name no commit. The rule of the Pipeline page (live-observation.ts). A fix that shipped
+  // before anyone looked (live_at is new since 2 Dec 2026, and looks back 30 days) keeps the old
+  // reading, the first deploy after it: never looked for is not "not confirmed".
   if (merged && shippedAt) {
-    const after = input.deploys
-      .filter((d) => d.ok !== false && (ms(d.observed_at) ?? 0) >= (ms(shippedAt) ?? 0))
-      .sort((a, b) => a.observed_at.localeCompare(b.observed_at))[0]
-    if (after) {
-      stages.push({ ...base('deploy'), ...empty, state: 'passed', startedAt: shippedAt, endedAt: after.observed_at, durationMs: span(shippedAt, after.observed_at, nowMs) })
-    } else if (input.deploys.length > 0 && nowMs - (ms(shippedAt) ?? nowMs) > DEPLOY_SLOW_MS) {
-      stages.push({ ...base('deploy'), ...empty, state: 'slow', startedAt: shippedAt, durationMs: span(shippedAt, null, nowMs), problem: 'Merged over a day ago and no deploy has been seen since.' })
+    const { last, since, first, uncheckable } = deploysSinceMerge(input.deploys, shippedAt)
+    const neverLookedFor = !fix?.live_checked_at && nowMs - (ms(shippedAt) ?? nowMs) > LIVE_LOOKBACK_DAYS * 86_400_000
+    const seenAt = fix?.live_at ?? (neverLookedFor ? first : uncheckable)?.observed_at ?? null
+    if (seenAt) {
+      stages.push({ ...base('deploy'), ...empty, state: 'passed', startedAt: shippedAt, endedAt: seenAt, durationMs: span(shippedAt, seenAt, nowMs) })
+    } else if (since && unconfirmedDeployIsSettled(report.status, shippedAt, input.now)) {
+      stages.push({ ...base('deploy'), ...empty, state: 'idle', startedAt: shippedAt, note: 'Merged and deployed since, but no deploy is confirmed to contain this fix.' })
+    } else if (last && nowMs - (ms(shippedAt) ?? nowMs) > DEPLOY_SLOW_MS) {
+      stages.push({
+        ...base('deploy'),
+        ...empty,
+        state: 'slow',
+        startedAt: shippedAt,
+        durationMs: span(shippedAt, null, nowMs),
+        problem: since ? 'Merged over a day ago and deployed since, but no deploy is confirmed to contain this fix.' : 'Merged over a day ago and no deploy has been seen since.',
+      })
     } else {
       // An app that records no deploys can't say when the fix went live: idle, not waiting.
-      stages.push({ ...base('deploy'), ...empty, state: input.deploys.length > 0 ? 'waiting' : 'idle', startedAt: shippedAt })
+      // One with only previews or failed deploys does record them, and says that none counts.
+      const noneCounts = !last && input.deploys.some((d) => Date.parse(d.observed_at) >= Date.parse(shippedAt))
+      stages.push({ ...base('deploy'), ...empty, state: last ? 'waiting' : 'idle', startedAt: shippedAt, note: noneCounts ? 'Merged, and no production deploy that worked has been seen since.' : null })
     }
   } else {
     stages.push({ ...base('deploy'), ...empty, state: 'idle' })

@@ -16,7 +16,7 @@ import {
 import { log } from '../../_shared/logger.ts';
 import { diagnosisOverageBillable, usageWindow } from '../../_shared/billing-rules.ts';
 import { projectHasOwnLlmKey } from '../../_shared/byok.ts';
-import { assertTargetProjectAccess, callerProjectIds, dbError, memberTeams, requireProjectAdmin, requireTeamAdmin } from '../shared.ts';
+import { assertTargetProjectAccess, callerProjectIds, callerReachableProjectIds, dbError, memberTeams, requireProjectAdmin, requireTeamAdmin } from '../shared.ts';
 
 /** Stripe price IDs of the annual (flat-rate, no overage) base prices. */
 function annualBasePriceIds(): Set<string> {
@@ -709,7 +709,7 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
     }
 
     // Verify caller owns this project.
-    const projectIdsForUser = await callerProjectIds(c, db, userId);
+    const projectIdsForUser = await callerReachableProjectIds(c, db, userId);
     if (!projectIdsForUser.includes(projectId)) {
       return c.json({ ok: false, error: 'Not found' }, 404);
     }
@@ -792,7 +792,7 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
       return c.json({ ok: false, error: 'Invalid email address' }, 400);
     }
 
-    const projectIdsForUser = await callerProjectIds(c, db, userId);
+    const projectIdsForUser = await callerReachableProjectIds(c, db, userId);
     if (!projectIdsForUser.includes(projectId)) {
       return c.json({ ok: false, error: 'Not found' }, 404);
     }

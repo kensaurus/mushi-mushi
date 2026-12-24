@@ -56,6 +56,6 @@ export async function sdkUpgradeGithubToken(
 export function sdkUpgradeNotConnectedMessage(repoOrPrUrl: string | null | undefined): string {
   const fullName = upgradeRepoFullName(repoOrPrUrl)
   return fullName
-    ? `Mushi Mushi cannot reach ${fullName} on GitHub. Install the Mushi Mushi GitHub App on that repo (Settings, Integrations), then check again.`
-    : 'GitHub is not connected for this app. Connect a repo in Settings, Integrations, then check again.'
+    ? `Mushi Mushi cannot reach ${fullName} on GitHub. Install the Mushi Mushi GitHub App on that repo (Integrations → GitHub), then check again.`
+    : 'GitHub is not connected for this app. Connect a repo under Integrations → GitHub, then check again.'
 }

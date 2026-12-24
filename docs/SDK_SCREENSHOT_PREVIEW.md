@@ -142,7 +142,7 @@ is supplied; override with a string value or fetch copy from runtime config.
 
 ## Console (no-rebuild) tuning
 
-**Projects → SDK install card → Screenshot privacy caption**
+**Connect → Report button → Customize the report button → Privacy caption on screenshot preview**
 
 | UI state | DB column `sdk_screenshot_sensitive_hint` | SDK value |
 | --- | --- | --- |
