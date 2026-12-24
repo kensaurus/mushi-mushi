@@ -231,7 +231,7 @@ export function TesterWalletPage() {
     <div className="space-y-6">
         <TesterPageIntro
           title="Wallet"
-          description="Redeem mushi-points for Mushi Mushi Pro credit (1.3× bonus) or gift cards via Tremendous."
+          description="Redeeming isn't open yet. Your points stay in your wallet."
         />
 
         <TesterHelpBanner title="Redemption tips">

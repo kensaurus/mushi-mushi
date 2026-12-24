@@ -4,18 +4,17 @@ Source: https://kensaur.us/mushi-mushi/docs/concepts/anti-gaming
 
 ---
 title: Anti-gaming & reputation
-description: How Mushi Mushi keeps bug reports honest. Reporter reputation against spam and point farming, and prompt-fatigue limits so real users are not nagged.
+description: How Mushi Mushi scores reporters, which devices it flags for review, and how often the widget may ask on its own.
 ---
 
 # Anti-gaming & reputation
 
 Bug-report platforms attract two failure modes:
 
-1. **Spam** — bots / disgruntled users firing off reports to game points.
-2. **Fatigue** — legitimate users overwhelmed by a "Report a bug" prompt
-   that follows them everywhere.
+1. **Spam**: people or scripts sending reports to collect points.
+2. **Fatigue**: real users who are asked to report a bug too often.
 
-Mushi Mushi defends against both.
+Mushi Mushi flags the first for you to review and limits the second.
 
 ## Reporter reputation
 
@@ -23,39 +22,50 @@ Each anonymous reporter is identified by a stable `reporter_token_hash`.
 It is a one-way key derived from the random token the SDK keeps on the
 device, so the value you see in the console cannot be used to read or reply
 to that reporter's threads.
-Outcomes accrue to the token:
+Outcomes accrue to the token, each once per report:
 
 | Outcome     | Points |
 | ----------- | -----: |
 | `confirmed` |    +50 |
 | `fixed`     |    +25 |
-| `dismissed` |    -10 |
-| `spam`      |    -50 |
+| `dismissed` |     -5 |
+| `spam`      |      0 |
 
-A token whose 30-day rolling balance drops below `-100` enters
-**rate-limited** status: their reports still ingest but skip
-classification (and therefore never reach the dashboard) until the
-balance recovers via positive outcomes.
+Each reporter also has a score. It starts at 1. Once a report is confirmed or
+dismissed, it is `confirmed / (confirmed + dismissed + 1)`, never below 0.1.
+The score scales the points of rules that allow it, such as sending a report.
+It does not decide whether a report is stored or diagnosed.
 
-## Anti-gaming detection
+## What gets flagged
 
-Patterns that trigger automated review:
+Every report that comes in through the SDK key is checked. A device is flagged when:
 
-- > 10 reports per token per minute (rate limit)
-- > 50% reports from the same token classified as `dismissed` in 24h
-- A burst of reports immediately after a known marketing push
-  (correlated against an Operations event log)
-- Identical text + screenshot hash from > 5 different tokens
+- 5 or more reporters share one SDK device fingerprint
+- more than 3 reporters share one IP address and browser
+- one reporter sends more than 10 reports in 24 hours
 
-Flagged tokens land on the **Anti-Gaming** page in the admin console with
-the evidence trail and a "Suspend / Allow / Investigate" action set.
+A flag never blocks a report: it is stored and diagnosed like any other. The
+flagged device shows on the [Spam & abuse](/admin/anti-gaming) page with the
+reason, where you can clear the flag, mark the device as your own, or flag one
+by hand. If the reporter takes part in [rewards](/concepts/rewards), the flag
+takes them off the leaderboard and holds their payouts for review.
 
-## Report fatigue prevention
+Two more limits apply to incoming reports. A project takes 120 reports a minute
+unless you change it ([HTTP API](/quickstart/http-api)). When the same reporter
+sends the same report again within a minute, no second one is made.
 
-The widget enforces:
+## Prompt limits
 
-- Maximum **1 prompt every 24h** per user, per project.
-- Minimum description length (default 10 chars; configurable per project)
-  to discourage low-effort drive-by reports.
-- A *quiet mode* the user can flip from the widget itself — Mushi Mushi remembers
-  it for 30 days via `localStorage`.
+The web SDK can open the widget by itself, for example after a rage click. To
+avoid nagging, it stops by default:
+
+- after **2 prompts** since the page was loaded, one per kind of trigger
+- for **24 hours** after someone closes a prompt
+- after **3 closed prompts** in a row, for good
+- for **30 minutes** after a prompt when the page is loaded again
+
+These are per browser. Change them with [`proactive.cooldown`](/sdks/web). They
+do not affect people who open the widget themselves.
+
+The web widget has no minimum text length. In React Native, sending needs 8
+characters or a screenshot; `widget.minDescriptionLength` changes that.

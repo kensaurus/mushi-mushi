@@ -35,7 +35,7 @@ const GUIDE: GuideItem[] = [
     id: 'the-loop',
     icon: '🔄',
     title: 'The loop',
-    summary: 'Browse → join → report → get paid in points.',
+    summary: 'Browse → join → report → earn points.',
     defaultOpen: true,
     bullets: [
       'Developers list apps with a bounty schedule (points per severity).',
@@ -55,7 +55,7 @@ const GUIDE: GuideItem[] = [
       'Device, OS, browser, and app version.',
       'Expected vs actual behavior — be specific.',
       'Console or network errors if you have them.',
-      'Spam and duplicates hurt your reputation multiplier.',
+      'Spam lowers your reputation by 10. A duplicate earns no points and adds 2 to your reputation.',
     ],
     cta: { label: 'Submit a report', to: '/tester/submissions?new=1' },
   },
@@ -65,6 +65,7 @@ const GUIDE: GuideItem[] = [
     title: 'Points & redemption',
     summary: '1,000 pts = $10 gift card or $13 Pro credit.',
     bullets: [
+      "Redeeming isn't open yet. Your points stay in your wallet.",
       'Per-app bounties vary — critical bugs can be 2,500+ pts.',
       'Free to join; you earn by contributing, not paying.',
       'Daily caps per app may apply (shown on each app card).',
@@ -98,9 +99,9 @@ const GUIDE: GuideItem[] = [
     id: 'anti-fraud',
     icon: '🛡️',
     title: 'Reputation & velocity',
-    summary: 'Quality in → bonus out; spam caps protect everyone.',
+    summary: 'Accepted reports raise your score. It decides which apps you can join.',
     bullets: [
-      'Reputation multiplies point awards on accepted reports.',
+      'Accepted +7, duplicate +2, informative 0, spam −10. An app can ask for a minimum score to join. The score does not change your points.',
       '>20 reports/day or >5 per app/day triggers review (not auto-delete).',
     ],
   },
@@ -123,8 +124,8 @@ const GUIDE: GuideItem[] = [
     title: 'Penalties (transparent)',
     summary: 'Know the consequences before you push limits.',
     bullets: [
-      'Spam: −10 rep; 3 in 7 days → 30-day cooldown on that app.',
-      'Velocity over cap: points held up to 48h for review.',
+      'Spam: −10 reputation and no points.',
+      'Over the daily limit: the report still arrives, and earns points only when the developer accepts it.',
       'Account sharing or unauthorized probing → permanent ban.',
     ],
     cta: { label: 'Contact support', to: '/tester/settings#feedback' },
@@ -220,7 +221,7 @@ export function TesterLearnPage() {
 
       <TesterHelpBanner title="Before you submit">
         Accepted reports need numbered repro steps, device or browser info, and expected vs actual behavior.
-        Duplicates and spam lower your reputation multiplier — see the Good report section below.
+        Spam lowers your reputation, and duplicates earn no points. More under Reputation & velocity below.
       </TesterHelpBanner>
 
       {showEnroll && <LearnEnrollStrip picked={picked} />}

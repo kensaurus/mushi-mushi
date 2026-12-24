@@ -6,12 +6,13 @@ import type { ReactNode } from 'react'
 import { TestersNav } from './TestersNav'
 import { TestersFooter } from './TestersFooter'
 
-export function TestersPageShell({ children }: { children: ReactNode }) {
+/** `redeemNote={false}`: the page already says, beside the points' value, that redeeming isn't open. */
+export function TestersPageShell({ children, redeemNote = true }: { children: ReactNode; redeemNote?: boolean }) {
   return (
     <div className="testers-shell">
       <TestersNav />
       <main>{children}</main>
-      <TestersFooter />
+      <TestersFooter redeemNote={redeemNote} />
     </div>
   )
 }

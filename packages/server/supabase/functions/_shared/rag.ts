@@ -1,5 +1,6 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { createEmbedding } from './embeddings.ts'
+import { textForModel } from './report-for-model.ts'
 import { log } from './logger.ts'
 import { dbDiagnosticMessage, logDbFailure } from './error-codes.ts'
 
@@ -54,8 +55,10 @@ export async function getRelevantCodeWithReason(
     return { files: [], reason: 'disabled' }
   }
 
+  // Report text: it leaves for the embedding provider cleaned, like every prompt.
   const queryText = [extraction.symptom, extraction.action, extraction.component]
-    .filter(Boolean)
+    .filter((t): t is string => Boolean(t))
+    .map(textForModel)
     .join(' ')
 
   if (!queryText.trim()) {

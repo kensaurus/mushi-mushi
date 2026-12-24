@@ -204,6 +204,8 @@ const RE_EARLIER_MAX = 8_000
 
 export interface IncrementalPromptInput {
   report: ReviewReportContext
+  /** reviewNoticeForReports over the reports, lead first; '' or left out when nothing was found. */
+  agentNotice?: string
   pr: { title: string | null; agent: string; headSha: string }
   earlier: { headSha: string; verdict: ReviewVerdict; fixesReport: boolean | null; findings: readonly ReviewFinding[]; removesBehavior: readonly string[]; needsHumanDecision: string | null; summary: string | null }
   /** Every file the pull request changes now, by name (the agent chose the names: fenced). */
@@ -262,6 +264,7 @@ export function buildIncrementalReviewPrompt(input: IncrementalPromptInput): str
   const prFileList = input.prFiles.map((f) => `- ${f.filename} (${f.status}, +${f.additions} −${f.deletions})`).join('\n')
 
   return [
+    ...(input.agentNotice ? [input.agentNotice, ''] : []),
     '<bug_report trust="untrusted">',
     ...reportLines,
     '</bug_report>',

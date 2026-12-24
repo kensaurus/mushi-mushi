@@ -534,7 +534,7 @@ export function GeneralPanel({ slackCanPost, children }: { slackCanPost?: boolea
             </SettingsRow>
             <SettingsRow
               title="Quick check model"
-              purpose="The fast first pass that sorts easy bugs and filters noise before the diagnosis model."
+              purpose="The fast first pass that sorts the easy bugs. The rest go on to the diagnosis model."
             >
               <ClaudeModelSelect
                 role="quick_check"

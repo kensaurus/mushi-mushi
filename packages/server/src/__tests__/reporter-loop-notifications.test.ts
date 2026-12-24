@@ -30,7 +30,7 @@ vi.mock('../../supabase/functions/_shared/web-push.ts', () => ({
 }))
 
 vi.mock('../../supabase/functions/_shared/reputation.ts', () => ({
-  awardPoints: vi.fn(async () => ({})),
+  awardReportPointsOnce: vi.fn(async () => null),
 }))
 
 type Notifications = typeof import('../../supabase/functions/_shared/notifications.ts')
@@ -212,6 +212,18 @@ describe('status transitions', () => {
     expect(follower?.payload).not.toHaveProperty('points')
   })
 
+  it.each([
+    ['gave 80', 80, 'Your bug report was confirmed! +80 points', { points: 80 }],
+    ['gave none, or gave them before', null, 'Your bug report was confirmed!', {}],
+    ['is worth 0', 0, 'Your bug report was confirmed!', {}],
+  ])('the notice names points only when this confirmation gave some: it %s', async (_name, given, message, points) => {
+    const { awardReportPointsOnce } = await import('../../supabase/functions/_shared/reputation.ts')
+    vi.mocked(awardReportPointsOnce).mockResolvedValueOnce(given)
+    const fake = db()
+    await statusNotify.notifyReportStatusTransition(fake as never, { projectId: PROJECT, reportId: REPORT, reporterTokenHash: OWNER, previousStatus: 'classified', newStatus: 'fixing' })
+    expect(fake.table('reporter_notifications')[0]!.payload).toEqual({ message, reportId: REPORT, ...points })
+  })
+
   it('a spam close sends nothing at all', async () => {
     const fake = db({ reporter_report_follows: [follow] })
     await statusNotify.notifyReportStatusTransition(fake as never, {
@@ -226,8 +238,8 @@ describe('status transitions', () => {
   })
 
   it('a false alarm tells nobody and awards no points', async () => {
-    const { awardPoints } = await import('../../supabase/functions/_shared/reputation.ts')
-    vi.mocked(awardPoints).mockClear()
+    const { awardReportPointsOnce } = await import('../../supabase/functions/_shared/reputation.ts')
+    vi.mocked(awardReportPointsOnce).mockClear()
     const silent = db({ reporter_report_follows: [follow] })
     await statusNotify.notifyReportStatusTransition(silent as never, {
       projectId: PROJECT,
@@ -238,7 +250,7 @@ describe('status transitions', () => {
       closedReason: 'false_alarm',
     })
     expect(silent.table('reporter_notifications')).toHaveLength(0)
-    expect(awardPoints).not.toHaveBeenCalled()
+    expect(awardReportPointsOnce).not.toHaveBeenCalled()
   })
 
   describe('duplicate close — exactly one notice', () => {
@@ -507,23 +519,23 @@ describe('after a reopening', () => {
   })
 
   it('the notices of a second round give no points of their own', async () => {
-    const { awardPoints } = await import('../../supabase/functions/_shared/reputation.ts')
-    vi.mocked(awardPoints).mockClear()
+    const { awardReportPointsOnce } = await import('../../supabase/functions/_shared/reputation.ts')
+    vi.mocked(awardReportPointsOnce).mockClear()
     const { fake, move, rows } = start()
     fake.table('reports')[0].status = 'fixed'
     await move('reopened')
     await statusNotify.notifyReporterFixReached(fake as never, { projectId: PROJECT, reportId: REPORT, reporterTokenHash: OWNER, reason: 'live', reopenedAt: FIRST })
     expect(rows().map((r) => r[0])).toEqual(['reopened', 'fixed'])
-    expect(awardPoints).not.toHaveBeenCalled()
+    expect(awardReportPointsOnce).not.toHaveBeenCalled()
   })
 
-  // As it was before the rounds: points follow the change of status, and nothing remembers an earlier award.
-  it('the second time a report is fixed gives the points of a fix again, whether or not a notice goes out', async () => {
-    const { awardPoints } = await import('../../supabase/functions/_shared/reputation.ts')
-    vi.mocked(awardPoints).mockClear()
+  // Asked each time; the database remembers which report paid (report-point-awards.runtime.test.ts).
+  it('each time a report is fixed the award is asked for by report, so the second one can be refused', async () => {
+    const { awardReportPointsOnce } = await import('../../supabase/functions/_shared/reputation.ts')
+    vi.mocked(awardReportPointsOnce).mockClear()
     const { move } = start()
     for (const s of ['fixed', 'reopened', 'fixed']) await move(s)
-    expect(vi.mocked(awardPoints).mock.calls.map((c) => c[3])).toEqual([{ action: 'fixed' }, { action: 'fixed' }])
+    expect(vi.mocked(awardReportPointsOnce).mock.calls.map((c) => c.slice(1))).toEqual([[PROJECT, REPORT, 'fixed'], [PROJECT, REPORT, 'fixed']])
   })
 
   it('a "fixed" still in the Outbox or in the daily email is withdrawn, and does not block the next one', async () => {

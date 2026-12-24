@@ -290,6 +290,8 @@ interface PromptInput {
   baseRef: string
   /** The other reports of a combined fix (ADR 0111); the packet holds a section for each. */
   combined?: ReadonlyArray<{ id: string }>
+  /** The server's warnings about the report's own text (`agent_notice`), said before the report block. */
+  agentNotice?: string | null
   /** Ask for changes / Answer and try again: the claim's person_answer (personAnswerSection). */
   personAnswer?: ReportDetail['person_answer']
 }
@@ -311,6 +313,20 @@ export function personAnswerSection(a: ReportDetail['person_answer']): string {
   if (!block && !text) return ''
   const body = block || ['## What a person asked for', 'A member of this app wrote this in the Mushi console:', ...text.split('\n').map((l) => `> ${l}`)].join('\n')
   return capUntrusted(revealInvisible(neutralizeFenceTags(body)), PERSON_ANSWER_SECTION_MAX)
+}
+
+/** Longest warning text kept: two sentences for each report of a combined fix. */
+const AGENT_NOTICE_MAX = 6_000
+
+/**
+ * The server's warnings about what the report's own text says to an AI, before
+ * the bug_report block. They are the server's fixed sentences and quote nothing
+ * from the report; they still cannot open or close a fence. A server from
+ * before 2026-12-24 sends none.
+ */
+function agentNoticeSection(notice: string | null | undefined): string {
+  const text = typeof notice === 'string' ? notice.trim() : ''
+  return text ? `${capUntrusted(revealInvisible(neutralizeFenceTags(text)), AGENT_NOTICE_MAX)}\n\n` : ''
 }
 
 /** @internal Exported for tests only. The local agent's prompt: Mushi's own fix packet, the earlier attempts, and the local rules. */
@@ -340,6 +356,7 @@ export function buildLocalPrompt(p: PromptInput): string {
   // fields); they may use up to half the prompt, cut after a whole attempt.
   const earlier = p.earlier ? cutEarlierAttempts(p.earlier, Math.floor(room / 2)) : ''
   const person = personAnswerSection(p.personAnswer)
+  const notice = agentNoticeSection(p.agentNotice)
   const n = 1 + (p.combined?.length ?? 0)
   // A combined fix (ADR 0111) asks for every report, not the first of several.
   const scope = n > 1
@@ -349,7 +366,7 @@ export function buildLocalPrompt(p: PromptInput): string {
 
 The bug report below comes from a public bug widget and from Mushi's diagnosis of it. ${untrustedNote(['bug_report'])}
 
-${block}
+${notice}${block}
 
 ${person ? `${person}\n\n` : ''}${earlier ? `${earlier}\n\n` : ''}## Where you are
 You are in a git worktree of the repository, branched from \`${p.baseRef}\`. Read whatever you need.
@@ -901,6 +918,8 @@ export interface ReportDetail {
   created_at?: string | null
   component?: string | null
   fix_packet?: string | null
+  /** Warnings about what the report's own text says to an AI, as sentences; '' when nothing was found. */
+  agent_notice?: string | null
   reproduction_steps?: string[] | null
   stage2_analysis?: { rootCause?: string | null } | null
   fix_attempts?: AttemptSummary[]
@@ -1223,6 +1242,7 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
       reportId: detail.id,
       summary: detail.summary,
       fixPacket: detail.fix_packet ?? null,
+      agentNotice: detail.agent_notice ?? null,
       description: detail.description ?? null,
       rootCause: detail.stage2_analysis?.rootCause ?? null,
       reproductionSteps: detail.reproduction_steps ?? [],

@@ -218,6 +218,7 @@ import { validateEdgeSpec } from '../_shared/spec-validation.ts';
 import { buildUserPrompt } from '../_shared/fix-worker-prompt.ts';
 import { runFixGates, savedBranch, stampReportAutofixBlocked } from './fix-gates.ts';
 import { reportForModel } from '../_shared/report-for-model.ts';
+import { pastFixesText } from '../_shared/past-fixes.ts';
 import { withAiGeneratedLabel, withAiGeneratedLine, withAiGeneratedTrailer } from '../_shared/ai-disclosure.ts';
 import { loadFixRecipeBlock } from '../_shared/fix-recipe-block.ts';
 import { PRIOR_ATTEMPTS_MAX, priorAttemptsBlock } from '../_shared/prior-attempts.ts';
@@ -230,6 +231,7 @@ import { loadReportFixPrs, supersedeOlderFixPrs } from '../_shared/fix-supersede
 import { dispatchRepoId } from '../_shared/repo-target.ts';
 import { routeDispatchToRepo } from '../_shared/repo-target-db.ts';
 import { personAnswerBlock } from '../_shared/person-answer.ts';
+import { agentNoticeForReports } from '../_shared/ai-addressed-text.ts';
 import { interleaveTogetherFiles, mushiReportLines, togetherMaxFiles, togetherRagQuery, togetherReportIdsOf, togetherReportView } from '../_shared/fix-together.ts';
 import { moveCombinedReportsToFixing } from '../_shared/fix-together-fanout.ts';
 import { codeMapGapReason } from '../_shared/code-map-status.ts';
@@ -240,7 +242,9 @@ import { textOnly } from '../_shared/outbound-text.ts';
 const REPORT_FIX_COLUMNS =
   'id, source, description, summary, category, category_confirmed_at, severity, component, confidence, user_intent, user_category, status, reporter_token_hash, ' +
   'stage1_classification, stage2_analysis, reproduction_steps, environment, console_logs, network_logs, ' +
-  'judge_score, custom_metadata, lane, stage1_model, stage2_model';
+  'judge_score, custom_metadata, lane, stage1_model, stage2_model, ' +
+  // Only the warnings about the report's own text read it (AGENT_NOTICE_COLUMNS).
+  'breadcrumbs';
 
 const SYSTEM_PROMPT = `You are a senior staff engineer fixing one specific bug report.
 
@@ -538,14 +542,18 @@ Deno.serve(
       const leadReport = reportForModel(_reportRaw as unknown as Record<string, unknown> | null);
       // A combined fix (ADR 0111): the model reads every report, numbered, in one report.
       let others: Array<Record<string, unknown>> = [];
+      // From the stored rows: later copies are scrubbed, and hold a member's answer as if the reporter wrote it.
+      const storedRows = [(_reportRaw ?? {}) as unknown as Record<string, unknown>];
       if (togetherIds.length && leadReport) {
         const { data: otherRows } = await db.from('reports').select(REPORT_FIX_COLUMNS).in('id', togetherIds).is('restricted_at', null).eq('project_id', dispatch.project_id);
+        storedRows.push(...((otherRows ?? []) as unknown as Array<Record<string, unknown>>));
         others = ((otherRows ?? []) as unknown as Array<Record<string, unknown>>)
           .map((r) => reportForModel(r))
           .filter((r): r is Record<string, unknown> => !!r);
         for (const r of others) togetherSummaries.set(String(r.id), (r.summary as string | null) ?? null);
       }
       const report = leadReport && others.length ? togetherReportView(leadReport, others) : leadReport;
+      const agentNotice = agentNoticeForReports(storedRows);
       const settings = _settingsRaw as unknown as Record<string, unknown> | null;
 
       if (!report) throw new Error(`Report ${dispatch.report_id} not found`);
@@ -666,6 +674,7 @@ Deno.serve(
           requestedAgent,
           fixAttemptId,
           inventoryAnchor,
+          agentNotice,
           trace,
         });
         await trace.end();
@@ -919,20 +928,7 @@ Deno.serve(
           // file. Tuned against glot.it's first 30 indexed fixes.
           const relevant = matched.filter((m) => m.similarity >= 0.55);
           if (relevant.length > 0) {
-            pastFixesContext = relevant
-              .map(
-                (m, i) =>
-                  `### Past fix ${i + 1} (similarity ${m.similarity.toFixed(2)})
-- Bug: ${m.bug_summary}
-- Fix: ${m.fix_summary}
-${m.rationale ? `- Rationale: ${m.rationale.slice(0, 600)}` : ''}
-${
-  Array.isArray(m.files_changed) && m.files_changed.length > 0
-    ? `- Files touched: ${m.files_changed.slice(0, 10).join(', ')}`
-    : ''
-}`,
-              )
-              .join('\n\n');
+            pastFixesContext = pastFixesText(relevant);
           }
           pastFixesSpan.end({ matched: matched.length, used: relevant.length });
         } else {
@@ -1115,6 +1111,7 @@ ${
         await loadFixRecipeBlock(db, dispatch.project_id, report),
         base ? { branch: base.branch, sha: base.sha } : null,
         fullContext.playbook,
+        agentNotice,
       );
 
       // Resolve the fix-worker system prompt from `prompt_versions` (stage='fix').
@@ -2319,6 +2316,8 @@ interface CloudDispatchContext {
   requestedAgent: 'cursor_cloud' | 'github_cloud_agent';
   fixAttemptId: string;
   inventoryAnchor: InventoryAnchor | null;
+  /** What the agent is told before the report block; '' when nothing was found. */
+  agentNotice: string;
   trace: ReturnType<typeof createTrace>;
 }
 
@@ -2344,7 +2343,7 @@ async function dispatchToCloudAgent(
   log: Logger,
   ctx: CloudDispatchContext,
 ): Promise<Response> {
-  const { dispatch, settings, report, requestedAgent, fixAttemptId, inventoryAnchor, trace } = ctx;
+  const { dispatch, settings, report, requestedAgent, fixAttemptId, inventoryAnchor, agentNotice, trace } = ctx;
   const dispatchMeta = (dispatch.dispatch_metadata as Record<string, unknown> | null) ?? {};
   // ADR 0140: on the router's apps the optimiser picks the writer's model (and starts a plan step).
   const routed = requestedAgent === 'cursor_cloud' && (await routerFlagOn(db, dispatch.project_id));
@@ -2434,6 +2433,7 @@ async function dispatchToCloudAgent(
     '',
     null,
     await nativePlaybookForReport(db, report, { quoteEvidence: true }),
+    agentNotice,
   );
   const earlier = await loadPriorAttemptsBlock(db, log, dispatch.report_id, fixAttemptId);
   // A combined fix (ADR 0111): one pull request whose description lists every report.

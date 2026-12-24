@@ -51,6 +51,8 @@ interface ReportRow {
 }
 
 export interface ReportDetail extends ReportRow {
+  /** The server's warnings about the report's own text, as sentences. Empty: nothing found. Missing on an older server. */
+  agent_notice?: string | null
   environment?: Record<string, unknown> | null
   component?: string | null
   sentry_event_id?: string | null

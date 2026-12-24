@@ -59,7 +59,7 @@ export function TesterWelcomeEnroll() {
         </h1>
         <HelpNote>
           You&apos;re signed in — activate your free tester profile to browse apps, submit reports,
-          and earn points. Redeeming them is not open yet.
+          and earn points. Redeeming isn&apos;t open yet. Your points stay in your wallet.
         </HelpNote>
       </div>
 

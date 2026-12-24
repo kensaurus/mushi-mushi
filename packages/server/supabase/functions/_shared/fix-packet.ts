@@ -27,8 +27,10 @@
  */
 
 
+import { agentNoticesOf, agentNoticeText } from './ai-addressed-text.ts'
 import { FIX_AGENT_CONTRACT } from './fix-agent-contract.ts'
 import { withPlainWriting } from './plain-writing.ts'
+import { reportForModel, textForModel } from './report-for-model.ts'
 import { sanitizeForLLM } from './sanitize.ts'
 import { diagnosisMethodOf, modelSaidAmbiguous, type StrataReportRow } from './fix-outcome-strata.ts'
 import { codeFenceFor, fenceUntrustedText, untrustedBlock, untrustedNote } from './untrusted-fence.ts'
@@ -70,6 +72,8 @@ export interface FixPacketContext {
   bugOntologyTags?: string[] | null
   /** A known native SDK error's checks, an open native_config finding first (native-playbook.ts nativePlaybookForReport, ADR 0086). */
   nativePlaybook?: string | null
+  /** What the agent is told before the report block (agentNoticeText); '' when nothing was found. */
+  agentNotice?: string
 }
 
 export interface FixPacketOptions {
@@ -211,17 +215,18 @@ export function composeFixPacket(ctx: FixPacketContext, options: FixPacketOption
   // another prompt (`task: 'none'`) carries neither: that prompt adds them once.
   const room = handOff ? Math.max(0, maxTotal - task.length) : maxTotal
   const head = `# Fix this Mushi report: ${ctx.id}`
+  const notice = ctx.agentNotice ?? ''
   const note = untrustedNote(['mushi_report'])
   const block = (max: number) => (diagText ? untrustedBlock('mushi_report', diagText, { max, scrub: (t) => sanitizeForLLM(t).text }) : '')
-  const full = [head, diagText ? note : '', block(DIAG_MAX), ...rest].filter(Boolean).join('\n\n')
+  const full = [head, notice, diagText ? note : '', block(DIAG_MAX), ...rest].filter(Boolean).join('\n\n')
   let fitted = full
   if (full.length > room) {
-    const shell = head.length + note.length + TRUNCATED.length + 120
+    const shell = head.length + notice.length + note.length + TRUNCATED.length + 120
     const diagMax = Math.min(DIAG_MAX, room - shell)
     if (!diagText || diagMax < 200) {
-      fitted = `${head}\n\n${TRUNCATED}`
+      fitted = [head, notice, TRUNCATED].filter(Boolean).join('\n\n')
     } else {
-      let out = [head, note, block(diagMax)].join('\n\n')
+      let out = [head, notice, note, block(diagMax)].filter(Boolean).join('\n\n')
       // Whole sections only: a cut code block could leave its fence open.
       for (const section of rest) {
         if (out.length + section.length + TRUNCATED.length + 4 > room) break
@@ -235,20 +240,33 @@ export function composeFixPacket(ctx: FixPacketContext, options: FixPacketOption
 
 /**
  * Build a FixPacketContext from a raw `reports` row. Centralises the
- * stage2_analysis field mapping so every caller reads it the same way.
+ * stage2_analysis field mapping so every caller reads it the same way, and
+ * cleans the texts as a fix prompt does (report-for-model.ts). Pass the row as
+ * it is stored: the warnings look at that one, and it needs
+ * AGENT_NOTICE_COLUMNS too, or they miss a place.
  */
 export function fixPacketContextFromReport(
   row: Record<string, unknown>,
-  extras: { ragFiles?: FixPacketFile[]; blastRadius?: string | null; nativePlaybook?: string | null } = {},
+  /** `agentNotice`: agentNoticeText for this row, when the caller has it already. */
+  extras: { ragFiles?: FixPacketFile[]; blastRadius?: string | null; nativePlaybook?: string | null; agentNotice?: string } = {},
 ): FixPacketContext {
-  const s2 = (row.stage2_analysis as Record<string, unknown> | null) ?? {}
+  const stored = (row.stage2_analysis as Record<string, unknown> | null) ?? {}
+  // Only the texts the packet uses: the row also carries whole logs, for the warnings.
+  const clean = reportForModel({
+    summary: row.summary,
+    description: row.description,
+    reproduction_steps: row.reproduction_steps,
+    repro_timeline: row.repro_timeline,
+    stage2_analysis: { rootCause: stored.rootCause, reproductionSteps: stored.reproductionSteps, suggestedFix: stored.suggestedFix },
+  })
+  const s2 = clean.stage2_analysis
   return {
     id: String(row.id ?? ''),
-    summary: (row.summary as string | null) ?? null,
-    description: (row.description as string | null) ?? null,
+    summary: (clean.summary as string | null) ?? null,
+    description: (clean.description as string | null) ?? null,
     severity: (row.severity as string | null) ?? null,
     category: (row.category as string | null) ?? null,
-    component: (row.component as string | null) ?? null,
+    component: typeof row.component === 'string' ? textForModel(row.component) : null,
     confidence: (row.confidence as number | null) ?? null,
     // Only a recorded no-model fallback counts as "not diagnosed": a row read without the model
     // columns must not hedge a real diagnosis.
@@ -256,12 +274,13 @@ export function fixPacketContextFromReport(
       (row.stage1_model === 'heuristic' && diagnosisMethodOf(row as StrataReportRow) === 'none') || modelSaidAmbiguous(row as StrataReportRow),
     rootCause: (s2.rootCause as string | null) ?? null,
     reproductionSteps:
-      (s2.reproductionSteps as string[] | null) ?? (row.reproduction_steps as string[] | null) ?? null,
-    reproTimeline: timelineSteps(row.repro_timeline),
+      (s2.reproductionSteps as string[] | null) ?? (clean.reproduction_steps as string[] | null) ?? null,
+    reproTimeline: timelineSteps(clean.repro_timeline),
     suggestedFix: (s2.suggestedFix as string | null) ?? null,
     ragFiles: extras.ragFiles ?? [],
     blastRadius: extras.blastRadius ?? null,
     bugOntologyTags: (row.bug_ontology_tags as string[] | null) ?? null,
     nativePlaybook: extras.nativePlaybook ?? null,
+    agentNotice: extras.agentNotice ?? agentNoticeText(agentNoticesOf(row)),
   }
 }

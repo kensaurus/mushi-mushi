@@ -39,7 +39,7 @@ const EXACT: Record<string, OperationInfo> = {
   'fast-filter:stage1': {
     label: 'Fast filter',
     category: 'ingest',
-    description: 'Cheap first pass that drops spam and obvious non-bugs before full classification.',
+    description: 'Cheap first read of every report. The ones it is sure about stop here; the rest get the full diagnosis.',
     to: '/reports',
     healthFn: 'fast-filter',
   },

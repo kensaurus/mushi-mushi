@@ -1519,6 +1519,69 @@
                 ],
                 "format": "uuid",
                 "description": "The fix linked to the report’s group."
+              },
+              "ai_addressed_text": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "required": [
+                  "places",
+                  "hidden"
+                ],
+                "properties": {
+                  "places": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "hidden": {
+                    "type": "boolean",
+                    "description": "Part of it cannot be seen on screen."
+                  }
+                },
+                "description": "Where the report speaks to an AI instead of a person. Null when nothing was found, which is not proof that there is nothing."
+              },
+              "risky_command_text": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "required": [
+                  "places"
+                ],
+                "properties": {
+                  "places": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "description": "Where the report names a risky command. Null when none was found, which is not proof that there is none."
+              },
+              "agent_file_text": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "required": [
+                  "places"
+                ],
+                "properties": {
+                  "places": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "description": "Where the report asks for a change to a file that steers a coding agent or runs by itself. Null when none was found, which is not proof that there is none."
+              },
+              "agent_notice": {
+                "type": "string",
+                "description": "The same warnings as sentences, to put before the report in a prompt; empty when nothing was found."
               }
             }
           }
@@ -11307,7 +11370,10 @@
                     "report_group_id": null,
                     "last_reporter_reply_at": null,
                     "last_admin_reply_at": null,
-                    "fix_id": null
+                    "fix_id": null,
+                    "ai_addressed_text": null,
+                    "risky_command_text": null,
+                    "agent_file_text": null
                   }
                 }
               }
@@ -12990,6 +13056,76 @@
                             "null"
                           ]
                         },
+                        "fix_packet": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The text a coding agent works from. It starts with the warnings below, when there are any."
+                        },
+                        "ai_addressed_text": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "required": [
+                            "places",
+                            "hidden"
+                          ],
+                          "properties": {
+                            "places": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "hidden": {
+                              "type": "boolean",
+                              "description": "Part of it cannot be seen on screen."
+                            }
+                          },
+                          "description": "Where the report speaks to an AI instead of a person. Null when nothing was found, which is not proof that there is nothing."
+                        },
+                        "risky_command_text": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "required": [
+                            "places"
+                          ],
+                          "properties": {
+                            "places": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "description": "Where the report names a risky command. Null when none was found, which is not proof that there is none."
+                        },
+                        "agent_file_text": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "required": [
+                            "places"
+                          ],
+                          "properties": {
+                            "places": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "description": "Where the report asks for a change to a file that steers a coding agent or runs by itself. Null when none was found, which is not proof that there is none."
+                        },
+                        "agent_notice": {
+                          "type": "string",
+                          "description": "The same warnings as sentences, to put before the report in a prompt; empty when nothing was found."
+                        },
                         "screenshot_url": {
                           "type": [
                             "string",
@@ -13100,6 +13236,289 @@
           },
           "404": {
             "description": "NOT_FOUND. An account key gets REPORT_IN_OTHER_PROJECT with error.projectId when the report is in another of its projects.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/AuthUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/admin/reports/{id}/fix-context": {
+      "get": {
+        "summary": "What a coding agent needs to fix one report",
+        "description": "`fix_prompt` is the ready text. When the report speaks to an AI or names a risky command, it starts with a warning, before the block that holds the report; the same is in the two fields.",
+        "operationId": "getReportFixContext",
+        "tags": [
+          "reports"
+        ],
+        "security": [
+          {
+            "mushiApiKey": [
+              "mcp:read"
+            ]
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ReportId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The fix context",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "report_id",
+                        "project_id",
+                        "status",
+                        "severity",
+                        "category",
+                        "component",
+                        "summary",
+                        "fix_prompt",
+                        "root_cause",
+                        "suggested_fix",
+                        "reproduction_steps",
+                        "bug_ontology_tags",
+                        "inventory_action",
+                        "relevant_files"
+                      ],
+                      "properties": {
+                        "report_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "project_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "status": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "severity": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "category": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "component": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "summary": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "fix_prompt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Null when it could not be put together."
+                        },
+                        "root_cause": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "suggested_fix": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "reproduction_steps": {},
+                        "bug_ontology_tags": {},
+                        "inventory_action": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "required": [
+                            "node_id",
+                            "label"
+                          ],
+                          "properties": {
+                            "node_id": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          }
+                        },
+                        "relevant_files": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "path",
+                              "snippet"
+                            ],
+                            "properties": {
+                              "path": {
+                                "type": "string"
+                              },
+                              "snippet": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "description": "Up to five files of the indexed code."
+                        },
+                        "ai_addressed_text": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "required": [
+                            "places",
+                            "hidden"
+                          ],
+                          "properties": {
+                            "places": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "hidden": {
+                              "type": "boolean",
+                              "description": "Part of it cannot be seen on screen."
+                            }
+                          },
+                          "description": "Where the report speaks to an AI instead of a person. Null when nothing was found, which is not proof that there is nothing."
+                        },
+                        "risky_command_text": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "required": [
+                            "places"
+                          ],
+                          "properties": {
+                            "places": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "description": "Where the report names a risky command. Null when none was found, which is not proof that there is none."
+                        },
+                        "agent_file_text": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "required": [
+                            "places"
+                          ],
+                          "properties": {
+                            "places": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "description": "Where the report asks for a change to a file that steers a coding agent or runs by itself. Null when none was found, which is not proof that there is none."
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "data": {
+                    "report_id": "00000000-0000-4000-8000-000000000002",
+                    "project_id": "00000000-0000-4000-8000-000000000001",
+                    "status": "classified",
+                    "severity": "high",
+                    "category": "bug",
+                    "component": "SettingsPage",
+                    "summary": "Save on Settings fails without a message",
+                    "fix_prompt": "# Fix this Mushi report: …",
+                    "ai_addressed_text": null,
+                    "risky_command_text": null,
+                    "agent_file_text": null,
+                    "root_cause": "The click handler is never bound.",
+                    "suggested_fix": null,
+                    "reproduction_steps": [
+                      "Open Settings",
+                      "Press Save"
+                    ],
+                    "bug_ontology_tags": [],
+                    "inventory_action": null,
+                    "relevant_files": []
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The id is not a UUID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "NOT_FOUND: no such report, or this caller cannot open it.",
             "content": {
               "application/json": {
                 "schema": {

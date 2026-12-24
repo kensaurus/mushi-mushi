@@ -40,6 +40,8 @@ export interface ReportContext {
   /** The report has a screenshot; the packet says so and never carries a link. */
   hasScreenshot: boolean
   ragFiles: Array<{ path: string; snippet: string }>
+  /** Mushi Mushi's warnings about the report's own text (agentNoticeForReports), before its block. '' = none. */
+  agentNotice?: string
 }
 
 export interface PacketOptions {
@@ -108,6 +110,7 @@ export async function composeRunPacket(opts: {
   // ── Report Context ────────────────────────────────────────────────────────
   sections.push(`## Report Context`)
   sections.push(`- **Report ID:** \`${reportContext.id}\``)
+  if (reportContext.agentNotice) sections.push(reportContext.agentNotice)
   sections.push(untrustedNote(['mushi_report']))
   sections.push(untrustedBlock('mushi_report', reportText(reportContext), { max: Math.min(REPORT_MAX, Math.floor(maxTotal / 2)), scrub: (t) => sanitizeForLLM(t).text }))
 

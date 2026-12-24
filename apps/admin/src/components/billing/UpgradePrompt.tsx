@@ -154,7 +154,7 @@ const FEATURE_COPY: Record<FeatureFlag, { title: string; tagline: string; bullet
       'Pay top contributors directly via Stripe Connect Express — configurable per-tier USD amounts.',
     bullets: [
       'Stripe Connect Express onboarding — contributors receive funds to their bank account.',
-      'Monthly payout aggregator with configurable per-tier amounts.',
+      'You set the payout amount for each tier. The monthly run that pays it is not switched on in the hosted service.',
       'Payout liability dashboard and dispute resolution flow.',
     ],
   },

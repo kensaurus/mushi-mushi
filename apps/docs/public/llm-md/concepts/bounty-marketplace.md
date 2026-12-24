@@ -4,19 +4,19 @@ Source: https://kensaur.us/mushi-mushi/docs/concepts/bounty-marketplace
 
 ---
 title: "Mushi Mushi Bounties: crowd-testing marketplace"
-description: Mushi Mushi Bounties is a crowd-testing marketplace. Publish your app, and real testers file bug reports and earn points they can redeem for rewards.
+description: Mushi Mushi Bounties is a crowd-testing marketplace. Publish your app, and real testers file bug reports and earn points.
 ---
 
 # Mushi Mushi Bounties [#mushi-bounties]
 
-> **The loop closes faster with paid testers in it.**
+> **The loop closes faster with real testers in it.**
 
 Mushi Mushi Bounties is the crowd-testing marketplace built into the evolution loop.
 Developers publish their app or website to a public listing. Testers — real humans
 who are not on the team — sign up, use the app, and earn **mushi-points** for every
-accepted bug report, accessibility finding, or localization note. Points can be
-redeemed at a 1.3× premium for Mushi Mushi Pro credit, or at base rate for 100+ gift
-card options via Tremendous (Amazon, Visa, App Store, and more).
+accepted bug report, accessibility finding, or localization note. 1,000 points are
+worth $13 of Mushi Mushi Pro credit (a 1.3× premium) or a $10 gift card via Tremendous.
+Redeeming points is not switched on in the hosted service. Points you earn stay in your wallet.
 
 This is not a synthetic monitor, a survey, or a focus group. It is the same
 evolution loop — capture → classify → fix → verify → remember — extended with
@@ -68,13 +68,12 @@ On the report detail page, a tester-submission card appears. Grade the report:
 | **Duplicate** | No points | +2 (of the pre-existing resolution) |
 | **Spam** | No points | −10 |
 
-Reputation scores gate join-access on future apps with a minimum threshold you
-configure. Testers with −50 or below are flagged for manual review before any
-further payouts.
+An app can set a minimum reputation score. A tester below it cannot join that app.
 
 ### Testers redeem
 
-Testers see their balance update in real time. Redemption options:
+Redeeming points is not switched on in the hosted service. Points you earn stay in your wallet.
+Testers see their balance update in real time. Where redeeming is switched on, the options are:
 
 - **Mushi Mushi Pro credit** — 1,000 mushi-points → $13 of Mushi Mushi Pro (the 1.3× premium
   is a platform coupon, not cash compensation; no 1099 event).
@@ -120,18 +119,19 @@ cash-equivalent or as the primary pitch.
 
 ## Anti-gaming and reputation
 
-Bounties reuse the existing anti-gaming engine (`reporter_devices`, `anti_gaming_events`,
-`private.detect_reward_anomalies()`). Additional tester-specific layers:
+Bounties reuse the existing anti-gaming tables (`reporter_devices`,
+`anti_gaming_events`). Additional tester-specific layers:
 
 - **Velocity caps**: maximum 20 submissions per tester per 24h across all apps,
   maximum 5 submissions per tester per app per 24h. Excess is queued pending
   reviewer approval before points credit fires.
-- **Reputation scores** follow the HackerOne formula (+7 accepted / −10 spam
-  / +50 for a bounty ≥ μ+1σ). Score is recomputed daily by the
-  `recompute-tester-reputation` cron and gated against `published_app_targeting.reputation_min`.
+- **Reputation scores** add up the grades: +7 accepted, +2 duplicate, 0
+  informative, −10 spam. The `recompute-tester-reputation` cron recomputes the
+  score daily. An app checks it against `published_app_targeting.reputation_min`
+  when a tester joins. The score does not change how many points a report earns.
 - **KYC gate at $400 YTD**: before a tester's gift-card redemptions cross $400
-  in a calendar year, they must file a W-9 or W-8BEN. Until cleared, gift-card
-  redemptions are queued; closed-loop Pro redemptions are always available.
+  in a calendar year, they must file a W-9 or W-8BEN. Until it is
+  cleared, a gift card that would reach $400 is refused. Pro credit needs no tax form.
 - **OFAC sanctions screen**: tester signups and redemptions from Cuba, Iran,
   North Korea, Syria, Crimea, and occupied Ukraine are rejected before they reach
   Tremendous.

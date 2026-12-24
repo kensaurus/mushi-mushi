@@ -397,7 +397,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     sectionId: 'plan',
     pdcaStage: 'plan',
     iconKey: 'shield',
-    paletteDescription: 'Catch spam, duplicate submissions and testers gaming the rewards.',
+    paletteDescription: 'Review devices flagged for many accounts or too many reports.',
     paletteKeywords: ['anti-gaming', 'anti gaming', 'spam', 'abuse', 'collusion', 'rate limit', 'fraud', 'dupes'],
     navGroup: 'bugs-reporters',
   },

@@ -204,7 +204,7 @@ const SETTINGS_GENERAL: ConfigDoc[] = [
   {
     id: 'settings.general.stage2_model',
     label: 'Classification model',
-    summary: 'Which LLM writes the plain-English read on each report after noise is filtered out.',
+    summary: 'Which LLM writes the plain-English read on each report that the quick check passes on.',
     howItWorks:
       'Stage 2 is the deep classifier — it labels severity, category, intent, dedup hints, and reproduction steps. The choice trades cost vs depth: Sonnet 5.5 is the recommended default; Opus is slow but catches subtle cases; Haiku costs far less but is rougher. The picker shows each price. The selected model is read on every report, so changes apply immediately to new traffic.',
     default: { value: 'claude-sonnet-5-5' },
@@ -234,7 +234,7 @@ const SETTINGS_GENERAL: ConfigDoc[] = [
     label: 'Quick check model',
     summary: 'Which Claude model runs the fast first pass on every report.',
     howItWorks:
-      'Stage 1 reads each new report, filters spam and test noise, and sorts the easy bugs. Only reports it is unsure about go on to the triage model. Haiku 4.5 is the default; newer Haiku models cost less, and the picker shows each price. Only Claude models are accepted, because Stage 1 calls Claude first and OpenAI only as a fallback.',
+      'Stage 1 reads each new report and sorts the easy bugs. It drops nothing. Only reports it is unsure about go on to the triage model. Haiku 4.5 is the default; newer Haiku models cost less, and the picker shows each price. Only Claude models are accepted, because Stage 1 calls Claude first and OpenAI only as a fallback.',
     default: { value: 'claude-haiku-4-5 (stored as claude-haiku-4-5-20251001, the same model)' },
     recommended: {
       value: "Claude Haiku",
@@ -343,10 +343,10 @@ const SETTINGS_GENERAL: ConfigDoc[] = [
   },
   {
     id: 'settings.general.stage1_confidence_threshold',
-    label: 'Noise filter confidence',
-    summary: 'How confident Mushi Mushi must be that a report is spam or test noise before dropping it.',
+    label: 'Quick check confidence',
+    summary: 'How sure the quick check must be for a report to stop there, without a full diagnosis.',
     howItWorks:
-      'Every inbound report runs through Stage 1 (the quick check model, Haiku 4.5 by default). If the model says "this is spam/test/noise" with confidence ≥ this threshold, the report is dropped before Stage 2 spends tokens on it. Higher = more strict (more reports survive to Stage 2, fewer false drops); lower = more aggressive culling (cheaper, slightly more false drops).',
+      'Every inbound report runs through Stage 1 (the quick check model, Haiku 4.5 by default). When the model is more sure than this, the report keeps the short read from the quick check and stops there. Otherwise it goes on to Stage 2 for the full diagnosis. No report is dropped, whatever you set. Higher = more reports get the full diagnosis (costs more); lower = more reports stop at the short read (costs less). A few go on to Stage 2 anyway, such as the first real report of an app.',
     default: { value: '0.85', range: '0.50 – 0.99' },
     backend: {
       table: 'project_settings',
@@ -355,7 +355,7 @@ const SETTINGS_GENERAL: ConfigDoc[] = [
       readBy: ['fast-filter edge function'],
     },
     whenToChange:
-      'Raise to 0.90+ if you suspect Stage 1 is dropping real reports (check Anti-Gaming for "fast-filter rejected" with low confidence margins). Lower to ~0.70 if a public-facing form is flooding the queue with obvious noise.',
+      'Raise it to 0.90 or more when reports stop at the short read and you wanted the full diagnosis. Lower it to about 0.70 to spend less on reports that are already clear. It does not block spam.',
     learnMore: {
       label: 'Architecture overview',
       href: 'https://kensaur.us/mushi-mushi/docs/concepts/architecture',
@@ -1872,23 +1872,23 @@ const ANTI_GAMING: ConfigDoc[] = [
     id: 'anti-gaming.flagged_filter',
     label: 'Anti-gaming filter',
     summary:
-      'Show only flagged reports, only clean ones, or both — scopes the table without losing your sort state.',
+      'Show only the flagged devices, or every device that sent a report.',
     howItWorks:
-      "Drives the `?flagged=true|false` query param on the reports listing. Pure UI filter — doesn't change underlying data, doesn't mark anything reviewed.",
-    default: { value: 'all' },
+      'Sets `?filter=flagged` or `?filter=all` in the page address, so a link keeps the choice. It only changes what the list shows: no flag is set or cleared.',
+    default: { value: 'flagged' },
     whenToChange:
-      'Switch to "flagged only" when investigating a suspected attack pattern. Switch back when you\'re reviewing the regular bug queue.',
+      'Switch to "All devices" to look up a device that is not flagged, or to flag one by hand.',
   },
   {
     id: 'anti-gaming.aggregate_identical',
-    label: 'Aggregate identical reports',
+    label: 'Group identical events',
     summary:
-      'Collapses runs of byte-identical reports into a single grouped row with an occurrence count.',
+      'Shows identical flag events as one row with a count.',
     howItWorks:
-      'When on, the table group-bys on `content_hash` and shows one row per unique payload. Useful when one bot or one bug retries the same submission thousands of times — the grouping makes the actual diversity visible.',
+      'When on, events of the same type, with the same reason and IP address on the same day (UTC), share one row. Reports are not grouped or removed.',
     default: { value: 'on' },
     whenToChange:
-      "Turn off when you need to see the timing distribution of a flood (the per-row timestamps tell you about cadence, the grouped view doesn't).",
+      'Turn off to see the time of every single event.',
   },
   {
     id: 'anti-gaming.flag_reason',

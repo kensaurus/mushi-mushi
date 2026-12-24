@@ -174,6 +174,8 @@ reports
         printLine(`  Severity: ${r.severity ?? 'unset'}`)
         printLine(`  Category: ${r.category ?? '—'}`)
         printLine(`  Created:  ${fmtDate(r.created_at)}`)
+        // Before the report's own words, so whoever reads them, a person or an agent, has read this.
+        for (const warning of (r.agent_notice ?? '').split('\n\n').filter(Boolean)) printLine(`  ${oneLine(warning.replaceAll('**', ''), 600)}`)
         if (r.summary) printLine(`  Summary:  ${oneLine(r.summary, 500)}`)
         if (r.description) {
           printLine(`  Description:`)

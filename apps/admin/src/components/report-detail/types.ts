@@ -317,6 +317,11 @@ export interface ReportDetail {
     code_context?: { status: string; fileCount: number; detail?: string }
     [key: string]: unknown
   } | null
+  /**
+   * What the fix prompt quotes: these columns without contact details and keys, the logs cut to
+   * the lines the prompt can pick (server: _shared/prompt-source.ts). Absent from an older server.
+   */
+  prompt_source?: Partial<ReportDetail> | null
   /** Linked agentic fix attempts for this report. Most recent first. */
   fix_attempts?: ReportFixAttempt[]
   /** Whether the merged fix runs in production; null when no fix merged.
@@ -374,6 +379,8 @@ export interface ReportDetail {
   ai_addressed_text?: { places: string[]; hidden: boolean } | null
   /** A risky command in what the reporter sent (same file). Null: none found. */
   risky_command_text?: { places: string[] } | null
+  /** A wish for a file that steers a coding agent or runs by itself (same file). Null: none found. */
+  agent_file_text?: { places: string[] } | null
   /** Linked Mushi Bounties submission when report came from tester marketplace. */
   tester_submission_id?: string | null
   tester_submission?: {

@@ -125,7 +125,7 @@ export default function AppDetailClient() {
   const activeBounties = app.bounties.filter(b => b.enabled)
 
   return (
-    <TestersPageShell>
+    <TestersPageShell redeemNote={activeBounties.length === 0}>
       <div className="mx-auto max-w-3xl space-y-8 px-4 py-10">
         <Link href="/apps/" className="testers-faint text-sm hover:text-[var(--mushi-ink-muted)] motion-safe:transition-colors">
           ← All apps
@@ -154,7 +154,7 @@ export default function AppDetailClient() {
         <div className="testers-panel flex flex-col items-start justify-between gap-4 border-[color-mix(in_oklch,var(--mushi-vermillion)_30%,var(--mushi-rule))] p-6 sm:flex-row sm:items-center">
           <div>
             <p className="font-semibold">Ready to test {app.name}?</p>
-            <p className="testers-muted mt-0.5 text-sm">Sign up free — find bugs, earn points, redeem rewards.</p>
+            <p className="testers-muted mt-0.5 text-sm">Sign up free — find bugs, earn points.</p>
           </div>
           <Link href={joinUrl} className="testers-cta shrink-0 px-6 py-2.5 text-sm">
             Join to test →
@@ -190,6 +190,7 @@ export default function AppDetailClient() {
             <p className="testers-faint mt-2 text-xs">
               Points are awarded by the developer after reviewing your submission.
               1,000 pts = $10 gift card or $13 of Mushi Mushi plan credit (1.3× premium).
+              Redeeming isn&apos;t open yet. Your points stay in your wallet.
             </p>
           </div>
         ) : (

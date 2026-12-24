@@ -2,7 +2,7 @@
 
 > *"The next developer and the next agent both inherit the rule. But someone has to find the bugs first."*
 
-Mushi Bounties is the public-facing layer that turns real users into a structured QA team. Developers publish their app to the Bounties marketplace. Testers find bugs. Every accepted report earns mushi-points that can be redeemed for Mushi Pro credit (at a 1.3× premium) or 100+ gift cards powered by Tremendous — subject to OFAC compliance and a $599/yr KYC threshold.
+Mushi Bounties is the public-facing layer that turns real users into a structured QA team. Developers publish their app to the Bounties marketplace. Testers find bugs. Every accepted report earns mushi-points that can be redeemed for Mushi Pro credit (at a 1.3× premium) or 100+ gift cards powered by Tremendous — subject to OFAC compliance and a $599/yr KYC threshold. Redeeming points is not switched on in the hosted service. Points you earn stay in your wallet.
 
 ---
 
@@ -68,6 +68,8 @@ The hybrid model is the same approach used by AWS, Stripe, and Mechanical Turk f
 ---
 
 ## The redemption model
+
+A redeem request is refused while `mushi_runtime_config.bounty_redemptions` is not `on`, and the points stay in the wallet.
 
 ### Closed-loop: Mushi Pro credit (1.3× premium)
 
@@ -159,7 +161,7 @@ The OFAC list must be reviewed quarterly. Document the review date in `docs/runb
 - 20 global submissions per tester
 - 5 submissions per tester per app
 
-Submissions over the cap are marked `status='spam'` which withholds auto-awarding. A reviewer can override to `accepted` via the admin console's anti-gaming page.
+Submissions over the cap stay `status='pending'` with 0 points, like any other until it is graded. The reviewer's Accept on the report awards the bounty.
 
 ### Reputation scoring
 `recompute-tester-reputation` runs daily (02:00 UTC) and computes:
@@ -167,7 +169,7 @@ Submissions over the cap are marked `status='spam'` which withholds auto-awardin
 - `signalPct` — accepted / total non-spam submissions
 - `impactPct` — high-impact events / total events
 
-The score gates app joins (`published_app_targeting.reputation_min`) and applies a multiplier to point awards for high-reputation testers.
+The score gates app joins (`published_app_targeting.reputation_min`). It does not change point awards.
 
 ### Anti-gaming events
 Every velocity cap hit is written to `anti_gaming_events` with `kind='tester_velocity_global'` or `'tester_velocity_per_app'`. The admin console's anti-gaming page surfaces these for manual review.

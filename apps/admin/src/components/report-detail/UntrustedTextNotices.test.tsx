@@ -11,16 +11,17 @@ const page = readFileSync(resolve(import.meta.dirname, '../../pages/ReportDetail
 
 describe('warnings about a report text written for an AI', () => {
   it('links each place to the row that shows the original text, and that row exists', () => {
-    const html = renderToStaticMarkup(<UntrustedTextNotices report={{ ai_addressed_text: { places: ['description', 'page address', 'console', 'network'], hidden: true }, risky_command_text: null }} />)
+    const html = renderToStaticMarkup(<UntrustedTextNotices report={{ ai_addressed_text: { places: ['description', 'page address', 'console', 'network'], hidden: true }, risky_command_text: null, agent_file_text: { places: ['steps before the bug'] } }} />)
     const anchors = [...html.matchAll(/href="#([^"]+)"/g)].map((m) => m[1])
     expect(anchors).toEqual(['report-user-report', 'report-console-logs', 'report-network'])
     for (const id of anchors) expect(page).toContain(`id="${id}"`)
     expect(html).toContain('(partly hidden)')
     expect(html).not.toContain('Risky command')
+    expect(html).toContain('Asks for a file that steers coding agents')
   })
 
   it('says nothing about a report without such text', () => {
-    expect(renderToStaticMarkup(<UntrustedTextNotices report={{ ai_addressed_text: null, risky_command_text: null }} />)).toBe('')
+    expect(renderToStaticMarkup(<UntrustedTextNotices report={{ ai_addressed_text: null, risky_command_text: null, agent_file_text: null }} />)).toBe('')
   })
 
   it('stands above the bar with the button that copies the fix prompt', () => {

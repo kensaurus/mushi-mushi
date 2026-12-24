@@ -20,6 +20,10 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
+import { expectNoPerson } from './__stubs__/person-in-text.ts'
+import { nativePlaybookText } from '../../supabase/functions/_shared/native-error-playbook.ts'
+import { playbookSource } from '../../supabase/functions/_shared/native-playbook.ts'
+import { reportForModel } from '../../supabase/functions/_shared/report-for-model.ts'
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => null }))
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
@@ -103,6 +107,17 @@ describe('nativePlaybookForReport on a GLOT-IT-EC-shaped Sentry report', () => {
     expect(await nc.nativePlaybookForReport(db as never, OPEN_NATIVE_CONFIG, { quoteEvidence: true })).toBe('')
   })
 
+  it('gets only the cleaned texts a match reads, not the whole log', () => {
+    const line = (i: number) => ({ message: `line ${i} for jo@shop.example`, stack: 'at a.js:1:2' })
+    const row = { id: 'r', project_id: 'p', source: 'web', summary: 'S', description: 'Mail jo@shop.example', environment: { url: 'x' }, network_logs: [{ url: 'x' }], console_logs: Array.from({ length: 500 }, (_, i) => line(i)) }
+    const read = playbookSource(row)
+    expect(Object.keys(read).sort()).toEqual(['console_logs', 'description', 'id', 'project_id', 'source', 'summary'])
+    expectNoPerson(JSON.stringify(read))
+    expect(nativePlaybookText(read)).toBe(nativePlaybookText(reportForModel(row)))
+    expect(read.console_logs).toHaveLength(20)
+    expect(playbookSource({ id: 'r' })).toEqual({ id: 'r' })
+  })
+
   it('reads the text again for a row that selected fewer columns', async () => {
     const section = await nc.nativePlaybookForReport(seed() as never, { id: EC, project_id: P, summary: SENTRY_EC.summary }, { quoteEvidence: true })
     expect(section).toContain(STEP_1)
@@ -117,6 +132,18 @@ describe('the fix packet (report page, MCP, mushi fix)', () => {
     expect(fixPacket).toContain('Google Sign-In on Android: DEVELOPER_ERROR (ApiException 10)')
     expect(fixPacket).toContain(STEP_1)
     expect(fixPacket!.indexOf('## Known native error')).toBeLessThan(fixPacket!.indexOf('## Your task'))
+  })
+
+  it('quotes the cleaned words, and its own text stays word for word', async () => {
+    const said = (who: string) => ({ ...SENTRY_EC, description: `Build stopped: google-services.json of ${who} is missing` })
+    const section = async (who: string) => {
+      const { fixPacket } = await ctxRoutes.buildReportFixPacket(seed() as never, said(who), null)
+      return fixPacket!.slice(fixPacket!.indexOf('## Known native error'), fixPacket!.indexOf('## Your task'))
+    }
+    const quoted = await section('jo@shop.example, +1 415-555-0134')
+    expectNoPerson(quoted)
+    expect(quoted).toContain('Matched: "google-services.json of [REDACTED_EMAIL], [REDACTED_PHONE] is missing"')
+    expect(quoted.replace('[REDACTED_EMAIL], [REDACTED_PHONE]', 'the app')).toBe(await section('the app'))
   })
 })
 
@@ -171,7 +198,7 @@ describe('api and api-ext read the playbook without the config checker', () => {
   it('the fix packet and the local worker claim import the thin reader', () => {
     for (const route of ['api/routes/report-agent-context.ts', 'api/routes/work.ts']) {
       const s = readFileSync(resolve(FN, route), 'utf8')
-      expect(s).toMatch(/import \{ nativePlaybookForReport \} from '\.\.\/\.\.\/_shared\/native-playbook\.ts'/)
+      expect(s).toMatch(/import \{ nativePlaybookForReport, playbookSource \} from '\.\.\/\.\.\/_shared\/native-playbook\.ts'/)
       expect(s).not.toContain('native-config-db.ts')
     }
   })
@@ -208,7 +235,7 @@ describe('api and api-ext read the playbook without the config checker', () => {
   it('the fix packet and the local worker claim import the thin reader', () => {
     for (const route of ['api/routes/report-agent-context.ts', 'api/routes/work.ts']) {
       const s = readFileSync(resolve(FN, route), 'utf8')
-      expect(s).toMatch(/import \{ nativePlaybookForReport \} from '\.\.\/\.\.\/_shared\/native-playbook\.ts'/)
+      expect(s).toMatch(/import \{ nativePlaybookForReport, playbookSource \} from '\.\.\/\.\.\/_shared\/native-playbook\.ts'/)
       expect(s).not.toContain('native-config-db.ts')
     }
   })

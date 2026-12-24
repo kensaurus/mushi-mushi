@@ -9,7 +9,7 @@ import { TestersPageShell } from '../components/TestersPageShell'
 export const metadata: Metadata = {
   title: 'How Mushi Mushi Bounties Works',
   description:
-    'Learn how to earn mushi-points by finding real bugs, and how to redeem them for gift cards or Mushi Mushi plan credit.',
+    'Learn how to earn mushi-points by finding real bugs, and what the points are worth.',
   alternates: { canonical: 'https://kensaur.us/mushi-mushi/testers/how-it-works/' },
 }
 
@@ -29,7 +29,7 @@ const SECTIONS = [
     body: [
       'A report is accepted when the developer confirms they can reproduce the bug and that it was not previously known. Stronger reports include: clear steps to reproduce, a screen recording or annotated screenshot, the device or browser where you saw it, and the expected vs actual behavior.',
       'Enhancement requests and feature ideas are also accepted by some developers at a lower point value.',
-      'Spam, duplicate reports, and reports about intentionally broken demo features are rejected. Repeated spam lowers your reputation score, which affects the point value of future accepted reports.',
+      'Spam, duplicate reports, and reports about intentionally broken demo features earn no points. Spam also lowers your reputation score, which decides which apps you can join.',
     ],
   },
   {
@@ -55,9 +55,9 @@ const SECTIONS = [
     icon: '🛡️',
     title: 'Anti-fraud and reputation',
     body: [
-      'Every tester has a reputation score that starts neutral. Accepted reports improve your score. Rejected reports for spam or dishonest testing lower it.',
-      'Your reputation score affects a multiplier on your point awards. Testers with a strong track record of high-signal reports earn a bonus. Testers who send spam or inflate reports face a penalty.',
-      'We also enforce velocity caps: submitting more than a certain number of reports per hour or per day flags your account for manual review. This protects developers from being flooded with low-quality reports.',
+      'Every tester has a reputation score that starts neutral. An accepted report adds 7, a duplicate adds 2, and spam takes away 10.',
+      'An app can ask for a minimum score before you can join it. Your score does not change how many points a report earns.',
+      'There is a daily limit: 20 reports across all apps, and 5 for one app. A report over the limit still reaches the developer, and earns points only when they accept it.',
     ],
   },
   {
@@ -73,13 +73,13 @@ const SECTIONS = [
 
 export default function HowItWorksPage() {
   return (
-    <TestersPageShell>
+    <TestersPageShell redeemNote={false}>
       <div className="mx-auto max-w-3xl px-4 py-12">
         <div className="mb-12 text-center">
           <p className="testers-kicker mb-3">Mushi Mushi Bounties</p>
           <h1 className="mb-4 text-4xl font-bold">How it works</h1>
           <p className="testers-muted text-lg">
-            A complete guide to earning and redeeming mushi-points through the Bounties marketplace.
+            A complete guide to earning mushi-points through the Bounties marketplace. Redeeming isn&apos;t open yet. Your points stay in your wallet.
           </p>
         </div>
 

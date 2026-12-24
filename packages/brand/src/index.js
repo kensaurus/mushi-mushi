@@ -37,7 +37,7 @@ export const MUSHI_BOUNTIES_NAME = {
   /** URL slug — use in route paths, slugs, href attributes. */
   slug: 'bounties',
   /** 5-word pitch — use in hero eyebrows, email subjects, social captions. */
-  pitch: 'Earn rewards. Find real bugs.',
+  pitch: 'Find real bugs. Earn points.',
   /** Sub-tagline — parallels MUSHI_TAGLINE.spine, use as section labels. */
   spine: 'crowd-testing powered by the evolution loop',
 }

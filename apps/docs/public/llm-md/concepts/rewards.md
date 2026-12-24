@@ -18,26 +18,25 @@ second product.
 
 ## Design principles
 
-1. **Identity is optional but cumulative.** An anonymous user who later calls
-   `identify()` does not lose credit for their prior activity. The server
-   back-patches the `end_user_id` on pre-existing reports and activity events
-   using the stable `reporter_token_hash` as the bridge.
+1. **Identity is optional for reports, not for points.** Anyone can send a report.
+   Points belong to a person, so they start once your app calls `identify()`.
+   Reports and actions from before that call earn no rewards points.
 
 2. **Awards are server-authoritative.** Points are never computed in the SDK.
-   The SDK sends raw events; a PostgreSQL trigger (`private.apply_activity_points`)
-   applies the rules atomically. This means your cap and multiplier logic is
-   tamper-proof even if the SDK is patched by the user.
+   The SDK sends raw events. The server picks the rule, checks the caps and
+   writes the points. A PostgreSQL trigger (`private.apply_activity_points`)
+   then adds them to the person's totals in the same transaction.
 
-3. **Anti-gaming composability.** Rewards reuse the existing anonymous
-   reputation scorer (see [Anti-gaming & reputation](/concepts/anti-gaming)).
-   A reporter whose token-hash reputation drops below −100 has their activity
-   events accepted but scored at 0 until their reputation recovers. They cannot
-   farm points by spamming bad reports.
+3. **Points can follow reputation.** The server keeps a score from 0.1 to 1 for
+   each reporter, based on how many of their reports were confirmed and how many
+   were dismissed. A rule marked `multiplier_eligible` pays its base points times
+   that score. Every other rule pays its full base points.
 
 4. **Privacy first.** No PII is required. If `identify()` is called without
-   `email` or `name` traits, `end_users.email` and `display_name` remain null.
-   The Contributors leaderboard shows an anonymised handle in that case
-   (`User-a4f3` from the last 4 chars of `external_user_id`).
+   `email` or `name` traits, `end_users.email_hash` and `display_name` stay null.
+   An email you do pass is stored in `end_users` only as a SHA-256 hash. Without
+   a name, the console shows a short label (`Tester #23ba`) for an ID that is a
+   UUID, and otherwise the `external_user_id` you sent.
 
 ---
 
@@ -48,14 +47,17 @@ end_users
   id                   uuid PK
   organization_id      uuid FK → organizations
   external_user_id     text   — the ID from your auth provider
+  email_hash           text?  — SHA-256 of the email, never the email itself
   display_name         text?
-  email                text?
-  provider             text?  — 'google' | 'apple' | 'supabase' | …
+  jwt_provider         text?  — 'google' | 'apple' | 'supabase' | …
+  jwt_subject          text?
+  jwt_verified_at      timestamptz? — set when a host JWT is verified
   opted_in_to_rewards  boolean — counts only with the two fields below
   rewards_consent_at   timestamptz? — when they answered; empty = never asked
   rewards_consent_text text?  — version of the text they answered
-  jwt_verified_at      timestamptz? — set when P2 host JWT is verified
-  reporter_token_hash  text?  — bridges anonymous activity
+  anti_fraud_flags     text[]
+  traits               jsonb
+  first_seen_at        timestamptz
   last_seen_at         timestamptz
   created_at           timestamptz
   updated_at           timestamptz
@@ -64,24 +66,33 @@ end_user_activity
   id                   uuid PK
   end_user_id          uuid FK → end_users
   organization_id      uuid FK → organizations
+  project_id           uuid? FK → projects
   action               text   — matches a reward_rules.action
-  points_awarded       int    — 0 if capped or anti-gamed
+  points_awarded       int    — 0 when the award was refused
+  rule_id              uuid? FK → reward_rules
+  rejected_reason      text?  — why an award was refused, such as a daily cap
   metadata             jsonb
-  occurred_at          timestamptz
+  created_at           timestamptz
+  retain_until         timestamptz — 90 days after created_at, then deleted
 
 end_user_points
   end_user_id          uuid PK FK → end_users (1:1)
   organization_id      uuid
-  total_points         int   — all-time, always ≥ 0
-  points_30d           int   — rolling 30-day window
-  points_lifetime      int   — synonym for total (never reset)
+  total_points         int   — always ≥ 0; decides the tier
+  points_30d           int   — running sum; the console counts its 30-day
+                               figures from end_user_activity
+  points_lifetime      int   — everything ever earned
+  current_tier_id      uuid? FK → reward_tiers
+  last_evaluated_at    timestamptz
+  created_at           timestamptz
   updated_at           timestamptz
 
 reward_rules
   id                   uuid PK
   organization_id      uuid FK → organizations
+  project_id           uuid? FK → projects
   action               text   — e.g. 'page_view', 'report_submit'
-  base_points          int    — negative = deduction
+  base_points          int
   max_per_day          int?
   max_per_user_lifetime int?
   multiplier_eligible  boolean
@@ -93,10 +104,12 @@ reward_tiers
   organization_id      uuid FK → organizations
   slug                 text   — 'free' | 'explorer' | 'contributor' | 'champion'
   display_name         text
+  display_order        int
   points_threshold     int
   perks                jsonb
-  multiplier           numeric  — point multiplier for eligible rules
-  sort_order           int
+  monetary_reward_usd  numeric?
+  host_credit_payload  jsonb? — sent to your webhook when the tier is reached
+  enabled              boolean
 ```
 
 ---
@@ -107,30 +120,30 @@ reward_tiers
 flowchart TD
   A["POST /v1/sdk/activity"] --> B{API key valid?}
   B -- no --> X1[401]
-  B -- yes --> C[resolveEndUser]
-  C --> D{end_user exists?}
-  D -- no --> E[INSERT end_users]
-  D -- yes --> F[UPDATE last_seen_at]
-  E --> G[awardPointsForEndUser]
-  F --> G
-  G --> H{rule exists + enabled?}
-  H -- no --> I[skip event]
-  H -- yes --> J{daily cap reached?}
-  J -- yes --> K[insert 0-pt activity row]
-  J -- no --> L{user anti-gamed?}
-  L -- yes --> K
-  L -- no --> M[compute points with tier multiplier]
+  B -- yes --> C{rewards on for the project?}
+  C -- no --> X2["200, nothing accepted"]
+  C -- yes --> D["resolveEndUser: find or create"]
+  D --> E{said yes to rewards?}
+  E -- no --> X2
+  E -- yes --> F{"project can verify its users, and this batch has no proof?"}
+  F -- yes --> X2
+  F -- no --> G["awardPointsForEndUser: project rule, else built-in default"]
+  G --> H{rule needs a verified user, and this one is not?}
+  H -- yes --> K["insert 0-pt activity row with the reason"]
+  H -- no --> J{daily or lifetime cap reached?}
+  J -- yes --> K
+  J -- no --> M["base points, times the reputation score if the rule is eligible"]
   M --> N[INSERT end_user_activity]
   N --> O[trigger: apply_activity_points]
   O --> P[UPSERT end_user_points]
-  P --> Q{threshold crossed?}
-  Q -- yes --> R[fire tier_up webhook]
+  P --> Q{new tier?}
+  Q -- yes --> R[send reward.tier_changed]
   Q -- no --> S[done]
 ```
 
-Key guarantee: each `end_user_activity` insert triggers
-`private.apply_activity_points` in the same transaction, so `end_user_points`
-is always consistent — there is no separate aggregation job to fall behind.
+Each `end_user_activity` insert triggers `private.apply_activity_points` in the
+same transaction, so `end_user_points` is updated with it. There is no separate
+aggregation job to fall behind.
 
 ---
 
@@ -144,30 +157,33 @@ sequenceDiagram
   participant API as Mushi Mushi API
 
   Auth->>Mushi: identify(userId, { email, name })
-  Mushi->>Buffer: flush queued anonymous events (if any)
-  Mushi->>API: POST /v1/sdk/activity { user_id, user_traits, events }
-  Note over Mushi: starts trackActivity loop (if enabled)
+  Note over Mushi: waits for the person's yes (consentMode)
+  Note over Mushi: starts trackActivity (if enabled)
   Mushi->>Buffer: accumulate route / click / dwell events
-  Mushi->>API: flush every flushIntervalMs (default 5 min)
+  Mushi->>API: POST /v1/sdk/activity { user_id, user_traits, events }
+  Note over Mushi: every flushIntervalMs (default 5 min)
 ```
 
-`trackActivity: true` in `MushiRewardsConfig` auto-captures:
+On the web, the SDK captures these once a person is identified and has said yes. The
+last two need `trackActivity: true` in `MushiRewardsConfig`:
 
-- `session_minute`: once a minute while the user is active and opted in, up to a
-  daily cap
+- `session_minute`: once a minute while the page is open, up to 60 a day
 - `screen_view_unique_per_day`: the first view of each route per day
 - `element_selected`: clicks on elements with a `data-testid` attribute
 
 For custom actions, call `Mushi.recordActivity('lesson_completed', { … })`. The SDK
-batches these and sends them to `POST /v1/sdk/activity`. In React Native, each
-`setScreen()` change counts as a page view.
+batches these and sends them to `POST /v1/sdk/activity`. In React Native no action is
+captured on its own: call `recordActivity()`, with `trackActivity: true` so the batches
+are sent.
 
 ---
 
-## Identity verification (P2 — monetary awards)
+## Identity verification
 
-When monetary payouts are enabled, a rule marked `requires_jwt_verification:
-true` will not award points unless a host-app JWT is present and valid.
+A rule marked `requires_jwt_verification: true` awards points only when the
+request proves who the person is, with a valid JWT from your app or a signed
+`X-Mushi-User-Token`. Once your project has an identity provider or an identity
+secret, `POST /v1/sdk/activity` accepts no batch without that proof.
 
 ```mermaid
 sequenceDiagram
@@ -177,51 +193,48 @@ sequenceDiagram
   API->>JWKS: verify JWT signature + expiry
   JWKS-->>API: claims { sub, email }
   API->>DB: update end_users.jwt_verified_at
-  API->>DB: award points (bypasses jwt_verified_at gate)
+  API->>DB: award points
 ```
 
 The JWKS endpoint for your auth provider is registered once in the admin
-console under **Rewards → Settings → Identity Providers**. Supported providers:
+console under **Rewards → Settings → Identity verification**. Supported providers:
 Supabase Auth, Apple Sign In, Google Sign In, and any provider that serves a
 standard `/.well-known/jwks.json`.
 
 ---
 
-## Tier multipliers
+## Reputation and points
 
-When a user reaches a tier with `multiplier > 1`, all subsequent
-`multiplier_eligible` rule awards are scaled:
+Tiers do not change how many points an action earns. The only thing that scales
+points is the reporter's reputation score, and only for rules marked
+`multiplier_eligible`:
 
 ```
-points_awarded = floor(base_points × tier.multiplier)
+points_awarded = round(base_points × reputation score)
 ```
 
-Example: an Explorer (multiplier 1.0) earns 2 pts for a `page_view`. A
-Champion (multiplier 2.0) earns 4 pts for the same action.
-
-Non-eligible rules (e.g. anti-gaming deductions) are always applied at face
-value — multipliers cannot amplify a penalty.
+The score runs from 0.1 to 1. A new reporter starts at 1. Of the built-in
+defaults, sending a report (`report.submitted`, `report_submit`) and the first
+report on a component are scaled. An award never goes below 0.
 
 ---
 
-## Anti-gaming integration
+## Checks on rewards
 
-The rewards system inherits all guarantees from the
-[anti-gaming pipeline](/concepts/anti-gaming):
-
-- The `reporter_token_hash` reputation gate blocks known bad actors from
-  accruing points even before their `end_users` record is created.
-- Activity events from tokens flagged `spam` or `rate_limited` are stored with
-  `points_awarded = 0` so the audit trail is complete without the fraud being
-  rewarded.
-- The `detect-reward-anomalies` cron (`private.detect_reward_anomalies()`, daily
-  at 04:00 UTC) flags users whose 30-day points are more than 5× their
-  organization's median with `velocity_anomaly` in `end_users.anti_fraud_flags`.
-  Flagged users can still earn but cannot withdraw monetary rewards; the flag
-  clears when they fall back below the threshold. Disputes are reviewed in
-  `reward_disputes`.
-- Monthly org caps in `project_settings` put a hard ceiling on total points
-  issued in a calendar month — protecting you from an unexpected viral spike.
+- **Caps.** A rule can cap an action per person per day (the last 24 hours) and
+  over a lifetime. A refused award is still recorded, with `points_awarded = 0`
+  and the reason in `rejected_reason`.
+- **Flags.** `end_users.anti_fraud_flags` holds `suspicious` or `cross_account` when the
+  person's device was flagged by the [anti-gaming checks](/concepts/anti-gaming). It holds
+  `velocity_anomaly` when the daily check (`private.detect_reward_anomalies()`,
+  04:00 UTC) finds `points_30d` more than 5× their organization's median, in an
+  organization with enough activity to compare. That flag clears when they fall
+  back below.
+- **Payouts.** A monetary payout to a flagged person is held, not sent. Disputes
+  are reviewed in `reward_disputes`.
+- **Payout budget.** `rewards_monthly_payout_budget_usd` in `project_settings`
+  limits what is paid out in a month, in US dollars. A payout over it is held and
+  tried again in a later run. It does not limit points.
 
 ---
 

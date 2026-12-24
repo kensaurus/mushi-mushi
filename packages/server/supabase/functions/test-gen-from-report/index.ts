@@ -325,7 +325,7 @@ async function handler(req: Request): Promise<Response> {
       .from('reports')
       .select(
         'id, project_id, description, summary, category, severity, component, classification, ' +
-          'stage2_analysis, reproduction_steps, repro_timeline, environment',
+          'stage2_analysis, reproduction_steps, repro_timeline, environment, breadcrumbs, console_logs, network_logs',
       )
       .eq('id', reportId)
       .eq('project_id', projectId)
@@ -381,7 +381,7 @@ async function handler(req: Request): Promise<Response> {
   // ADR 0129: the recorded path as steps (paths only, no query values; bug-guards.ts timelineSteps).
   const recordedPath = timelineSteps((report as { repro_timeline?: unknown }).repro_timeline)
   const facts = reportForModel(report as unknown as Record<string, unknown>)
-  const prompt = testGenPrompt(facts, recordedPath, repo)
+  const prompt = testGenPrompt(facts, recordedPath, repo, report as unknown as Record<string, unknown>)
   const usageCtx = {
     functionName: 'test-gen-from-report',
     stage: 'generate-test',

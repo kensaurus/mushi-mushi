@@ -34,7 +34,7 @@ The loop is not aspirational. It runs today, in production, as five Supabase edg
 
 | Stage | Function | What it does |
 |-------|----------|--------------|
-| Capture + Stage-1 filter | `fast-filter` | WASM-based spam pre-filter; emits structured `stage1Extraction` |
+| Capture + Stage-1 quick check | `fast-filter` | Reads every report with a small model and emits structured `stage1Extraction`; a sure read stops here, the rest go on to Classify |
 | Classify | `classify-report` | Claude Sonnet 5.5 structured output; severity, category, component, blast radius |
 | Fix | `fix-worker` | RAG-grounded diff + draft PR via GitHub REST |
 | Verify | `qa-story-runner` | Playwright / Browserbase / Firecrawl story execution |
@@ -58,8 +58,8 @@ The lesson library (`packages/mcp/src/catalog.ts` tool `lessons.query`) gives ev
 The weakest stage in the loop is capture: your own users are reluctant to
 report bugs. Mushi Bounties solves this by adding a motivated human in the
 capture stage — a public tester who earns **mushi-points** for every accepted
-bug report. Testers browse the marketplace, join an app, submit bugs through
-the same pipeline, and redeem points for Mushi Pro credit or gift cards.
+bug report. Testers browse the marketplace, join an app and submit bugs through
+the same pipeline. Redeeming points is not switched on in the hosted service. Points you earn stay in your wallet.
 
 The rest of the loop is unchanged: the submission goes through `classify-report`,
 a draft PR lands via `fix-worker`, QA stories verify it, `judge-batch` scores

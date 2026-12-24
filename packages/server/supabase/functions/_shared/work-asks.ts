@@ -19,6 +19,8 @@ import { parsePullRequestUrl } from './pr-substance.ts'
 import { buildPersonChangesPrompt } from './person-changes.ts'
 import { askIsActive } from './person-changes-status.ts'
 import { screenFindings, type FollowupFinding } from './review-followup.ts'
+import { agentNoticeForReports } from './ai-addressed-text.ts'
+import { followupReport } from './followup-report.ts'
 import { sanitizeForLLM } from './sanitize.ts'
 import { localWorkClaims } from './work-claims.ts'
 
@@ -167,7 +169,7 @@ export async function claimAsk(
   const [{ data: fixRow }, { data: review }, { data: report }] = await Promise.all([
     db.from('fix_attempts').select('id, project_id, pr_url, repo_id, branch, branch_name').eq('id', ask.fix_attempt_id).maybeSingle(),
     db.from('fix_reviews').select('findings').eq('fix_attempt_id', ask.fix_attempt_id).order('created_at', { ascending: false }).limit(1).maybeSingle(),
-    ask.report_id ? db.from('reports').select('summary, component, stage2_analysis').eq('id', ask.report_id).maybeSingle() : Promise.resolve({ data: null }),
+    ask.report_id ? db.from('reports').select('summary, component, stage2_analysis, description, environment, breadcrumbs, console_logs, network_logs').eq('id', ask.report_id).maybeSingle() : Promise.resolve({ data: null }),
   ])
   const fix = fixRow as { project_id: string; pr_url: string | null; repo_id: string | null; branch: string | null; branch_name: string | null } | null
   const live = fix ? await readPull(db, fix) : null
@@ -191,7 +193,6 @@ export async function claimAsk(
     return null
   }
   await event(db, ask, 'pending', 'Making the changes you asked for', `Your worker lane ${lane.name} is working on the pull request's own branch.`, 'dispatched', now)
-  const r = report as { summary?: string | null; component?: string | null; stage2_analysis?: { rootCause?: unknown } | null } | null
   const raw = (review as { findings?: unknown } | null)?.findings
   const findings = (Array.isArray(raw) ? raw : [])
     .filter((f): f is Record<string, unknown> => !!f && typeof f === 'object' && typeof (f as { issue?: unknown }).issue === 'string')
@@ -208,7 +209,8 @@ export async function claimAsk(
         branch: live.headRef,
         headSha: live.headSha,
         text: ask.body,
-        report: { summary: r?.summary ?? null, component: r?.component ?? null, rootCause: typeof r?.stage2_analysis?.rootCause === 'string' ? r.stage2_analysis.rootCause : null, suggestedFix: null },
+        report: { ...followupReport(report, ask.report_id), suggestedFix: null },
+        agentNotice: agentNoticeForReports(report ? [report] : []),
         findings: live.files ? screenFindings(findings, live.files, { ciInfra: false }).kept : [],
         scrub: (t) => sanitizeForLLM(t).text,
         local: true,

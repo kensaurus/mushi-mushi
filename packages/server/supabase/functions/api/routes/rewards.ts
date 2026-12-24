@@ -1544,6 +1544,16 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     const db = getServiceClient()
     const rows = parsed.data.map((r) => ({ ...r, organization_id: orgId }))
 
+    // A rule names an app of this team, or none (team-wide).
+    const projectIds = [...new Set(rows.flatMap((r) => (r.project_id ? [r.project_id] : [])))]
+    if (projectIds.length > 0) {
+      const { data: own, error: ownErr } = await db.from('projects').select('id').eq('organization_id', orgId).in('id', projectIds)
+      if (ownErr) return dbError(c, ownErr)
+      if ((own ?? []).length !== projectIds.length) {
+        return jsonError(c, 'PROJECT_NOT_FOUND', 'That project is not in this team. Pick one of this team’s projects.', 404)
+      }
+    }
+
     const { data, error } = await db
       .from('reward_rules')
       .upsert(rows, { onConflict: 'organization_id,project_id,action', ignoreDuplicates: false })

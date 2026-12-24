@@ -745,6 +745,8 @@ export interface ReviewPromptInput {
   report: ReviewReportContext
   /** A combined fix (ADR 0111): the other reports it carries, after the lead `report`. */
   otherReports?: readonly ReviewReportContext[]
+  /** reviewNoticeForReports over the reports, lead first; '' or left out when nothing was found. */
+  agentNotice?: string
   pr: { title: string | null; body: string | null; agent: string; branch: string | null; headSha: string | null }
   /** CI on the PR head as Mushi last saw it (trusted: from GitHub). */
   ci: string
@@ -831,6 +833,7 @@ export function buildReviewPrompt(input: ReviewPromptInput): string {
     : ''
 
   return [
+    ...(input.agentNotice ? [input.agentNotice, ''] : []),
     '<bug_report trust="untrusted">',
     ...reportLines,
     '</bug_report>',

@@ -66,10 +66,12 @@ import { logAudit } from '../../_shared/audit.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
 import { hashApiKey } from '../../_shared/api-key-mint.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
+import { agentNoticesOf, agentNoticeText, numberedNotices } from '../../_shared/ai-addressed-text.ts'
 import { composeFixPacket, fixPacketContextFromReport } from '../../_shared/fix-packet.ts'
+import { reportForModel, textForModel } from '../../_shared/report-for-model.ts'
 import { composeTogetherPacket, FIX_TOGETHER_TAKE, TOGETHER_MAX_PER_PR, togetherSkip } from '../../_shared/fix-together.ts'
 import { CONTINUE_PR_TAKE, PERSON_ANSWER_TAKE, personAnswerForDaemon, personAnswerOf } from '../../_shared/person-answer.ts'
-import { nativePlaybookForReport } from '../../_shared/native-playbook.ts'
+import { nativePlaybookForReport, playbookSource } from '../../_shared/native-playbook.ts'
 import { activeWorkClaims, enqueueReports, queuedForLocalLanes, QUEUE_MODES, queuePosition, WORK_LEASE_MS, type QueueLane } from '../../_shared/work-claims.ts'
 import { AUDIT_FINDINGS_PER_HOUR, auditRecheckDue, outcomeKindRefusal, parseAuditFinding } from '../../_shared/work-modes.ts'
 import { registerCodeAuditCollapseRoutes } from './work-collapse.ts'
@@ -270,8 +272,10 @@ interface ClaimRow {
 }
 
 const CLAIM_COLUMNS = 'id, lane_id, host_id, project_id, report_id, kind, merge_queue_id, ux_run_id, head_after, status, from_queue, claimed_at, lease_until, finished_at, outcome, failure_kind, auto_requeued, fix_attempt_id, pr_url, detail, combined_into'
+// The last four are for the warnings about the report's own text (AGENT_NOTICE_COLUMNS); they are not sent to the
+// worker. One literal: a joined string loses the types of the select.
 const REPORT_DETAIL_COLUMNS =
-  'id, project_id, summary, description, source, category, severity, status, component, confidence, stage2_analysis, reproduction_steps, repro_timeline, bug_ontology_tags, created_at'
+  'id, project_id, summary, description, source, category, severity, status, component, confidence, stage2_analysis, reproduction_steps, repro_timeline, bug_ontology_tags, created_at, environment, breadcrumbs, console_logs, network_logs'
 const ATTEMPT_COLUMNS = 'id, report_id, status, agent, pr_url, pr_state, merged_at, error, created_at, failure_category'
 
 /** The worker's own lane: the lane's host sends this key and is not revoked. */
@@ -757,7 +761,7 @@ async function claimPayload(db: Db, reportId: string, combined: readonly string[
     }
   }
   // A known native SDK error (ADR 0086): its checks, an open native_config finding first.
-  const nativePlaybook = await nativePlaybookForReport(db, row, { quoteEvidence: true })
+  const nativePlaybook = await nativePlaybookForReport(db, playbookSource(row), { quoteEvidence: true })
   let fixPacket: string | null = null
   // A combined fix (ADR 0111): one packet, one section per report, the lead first.
   let others: Array<Record<string, unknown>> = []
@@ -766,35 +770,42 @@ async function claimPayload(db: Db, reportId: string, combined: readonly string[
     const byId = new Map(((rows ?? []) as Array<Record<string, unknown>>).map((r) => [String(r.id), r]))
     others = combined.map((id) => byId.get(id)).filter((r): r is Record<string, unknown> => !!r)
   }
+  // Looked for once per report: the packet has them, and so does the claim.
+  const [notice, ...otherNotices] = [row, ...others].map((r) => agentNoticeText(agentNoticesOf(r)))
   try {
     // The worker's own prompt carries the task (buildLocalPrompt): no second one here.
+    const lead = fixPacketContextFromReport(row, { nativePlaybook, agentNotice: notice })
     fixPacket = others.length
-      ? composeTogetherPacket([fixPacketContextFromReport(row, { nativePlaybook }), ...others.map((r) => fixPacketContextFromReport(r))], { task: 'none' })
-      : composeFixPacket(fixPacketContextFromReport(row, { nativePlaybook }), { task: 'none' })
+      ? composeTogetherPacket([lead, ...others.map((r, i) => fixPacketContextFromReport(r, { agentNotice: otherNotices[i] }))], { task: 'none' })
+      : composeFixPacket(lead, { task: 'none' })
   } catch {
     fixPacket = null
   }
   const s2 = (row.stage2_analysis as { rootCause?: string | null } | null) ?? null
+  // The worker puts these in its prompt when there is no packet: the same cleaned text as in the packet.
+  const clean = reportForModel({ summary: row.summary, description: row.description, reproduction_steps: row.reproduction_steps, root_cause: s2?.rootCause })
   const asked = personAnswerOf({ person_answer: answer })
   return {
     report: {
       id: row.id,
       project_id: row.project_id,
-      summary: row.summary ?? null,
-      description: row.description ?? null,
+      summary: clean.summary ?? null,
+      description: clean.description ?? null,
       category: row.category ?? null,
       severity: row.severity ?? null,
       status: row.status ?? null,
       // A commit an agent names as the fix must be newer than this (ADR 0082).
       created_at: row.created_at ?? null,
-      component: row.component ?? null,
+      component: typeof row.component === 'string' ? textForModel(row.component) : null,
       fix_packet: fixPacket,
+      // The packet's warnings once more: the worker puts the packet in a data block, and these before it.
+      agent_notice: numberedNotices([notice ?? '', ...otherNotices]),
       // The other reports this run fixes in the same pull request (ADR 0111); absent for one report.
-      ...(others.length ? { combined: others.map((r) => ({ id: String(r.id), summary: (r.summary as string | null) ?? null })) } : {}),
+      ...(others.length ? { combined: others.map((r) => ({ id: String(r.id), summary: typeof r.summary === 'string' ? textForModel(r.summary) : null })) } : {}),
       // Ask for changes: the person's text, for the daemon's prompt (only a host that takes person_answer gets such a claim).
       ...(asked ? { person_answer: personAnswerForDaemon(asked) } : {}),
-      reproduction_steps: Array.isArray(row.reproduction_steps) ? row.reproduction_steps : [],
-      stage2_analysis: s2 ? { rootCause: s2.rootCause ?? null } : null,
+      reproduction_steps: Array.isArray(clean.reproduction_steps) ? clean.reproduction_steps : [],
+      stage2_analysis: s2 ? { rootCause: clean.root_cause ?? null } : null,
       fix_attempts: attempts,
     },
     earlier: attempts.slice(0, 3).map((a) => {

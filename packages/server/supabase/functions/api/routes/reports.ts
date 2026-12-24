@@ -2,7 +2,7 @@ import type { Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
-import { aiAddressedText, riskyCommandText } from '../../_shared/ai-addressed-text.ts';
+import { agentNoticeText } from '../../_shared/ai-addressed-text.ts';
 import { jwtAuth, adminOrApiKey } from '../../_shared/auth.ts';
 import { normalizeAdminStatus, toStoredStatus } from '../../_shared/report-status.ts';
 import { logAudit } from '../../_shared/audit.ts';
@@ -32,6 +32,7 @@ import { REAL_REPORT_OR_FILTER } from '../../_shared/open-bugs.ts';
 import { listFacets, showTestFallback, type ListFacetRow, type ListFacets } from '../../_shared/report-list-facets.ts';
 import { buildUnifiedReportTimeline } from '../../_shared/unified-timeline.ts';
 import { postReporterReply, postTeamNote, computeTwoWayHealth } from '../../_shared/reporter-comms.ts';
+import { promptSourceOf } from '../../_shared/prompt-source.ts';
 import { buildReportFixPacket } from './report-agent-context.ts';
 import { inventoryAnchorOf } from './report-agent-context-helpers.ts';
 import { linkStoredObject, signStoredObject } from '../../_shared/report-objects.ts';
@@ -1317,7 +1318,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // merged and a declared production deploy target reported a commit;
     // `unknown` (never `live`) on a failed read or when a merged attempt's PR
     // is in a repo other than the one the deploy heads come from.
-    const [{ fixPacket: fix_packet }, deploy_live, knownIssuesRes, knownIssuesOptInRes, sentryLinksRes, fixTruths, repairRes] = await Promise.all([
+    const [{ fixPacket: fix_packet, agentNotices }, deploy_live, knownIssuesRes, knownIssuesOptInRes, sentryLinksRes, fixTruths, repairRes] = await Promise.all([
       buildReportFixPacket(
         db,
         data as Record<string, unknown>,
@@ -1455,8 +1456,11 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       data: {
         ...data,
         // Text written for an AI in what the reporter sent (a fixed check): said before it reaches a coding agent.
-        ai_addressed_text: aiAddressedText(data),
-        risky_command_text: riskyCommandText(data),
+        ...agentNotices,
+        // The same as sentences, for a prompt that puts the packet in its own data block (`mushi work`).
+        agent_notice: agentNoticeText(agentNotices),
+        // What the console's "Copy fix prompt" quotes. Agents get the packet; a second copy of the report would only cost them tokens.
+        ...(c.get('authMethod') === 'jwt' ? { prompt_source: promptSourceOf(data as Record<string, unknown>) } : {}),
         ...(breakdown ? { breakdown } : {}),
         diagnose_again,
         // Signed now, for at most an hour, after the access check above. A stored link is never returned.

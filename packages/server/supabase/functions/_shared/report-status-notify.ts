@@ -15,7 +15,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import { awardPoints } from './reputation.ts';
+import { awardReportPointsOnce } from './reputation.ts';
 import {
   createNotification,
   withdrawClosedNotices,
@@ -92,6 +92,9 @@ export interface ReportStatusTransitionNotifyInput {
 export function fixedNoticeType(via: 'fix_merge' | undefined, rollout: FixRollout | null): 'merged' | 'fixed' {
   return via === 'fix_merge' || rollout === 'checking' ? 'merged' : 'fixed';
 }
+
+/** A notice names points only when this move gave some. */
+const pointsField = (points: number | null): { points?: number } => (points && points > 0 ? { points } : {});
 
 /** Where the report's newest shipped fix is (null: none shipped, or the read failed). */
 async function reportFixRollout(db: SupabaseClient, reportId: string): Promise<FixRollout | null> {
@@ -228,14 +231,10 @@ export async function notifyReportStatusTransition(
 
   try {
     if (newStatus === 'fixing' && previousStatus !== 'fixing') {
-      const award = await awardPoints(db, projectId, reporterTokenHash, { action: 'confirmed' }, reportId).catch((e) =>
-        notifyLog.warn('Reputation award failed', { action: 'confirmed', err: String(e) }),
-      );
-      // Somebody who said no to rewards is told about their report, not about points.
-      const points = award?.declined ? 0 : 50;
+      const points = await awardReportPointsOnce(db, projectId, reportId, 'confirmed');
       await notifyOwnerAndFollowers(db, owner, 'confirmed', {
-        message: buildNotificationMessage('confirmed', { points }),
-        ...(points ? { points } : {}),
+        message: buildNotificationMessage('confirmed', { points: points ?? undefined }),
+        ...pointsField(points),
         reportId,
       }, true);
       return;
@@ -243,16 +242,14 @@ export async function notifyReportStatusTransition(
 
     if (isReporterFixedStatus(newStatus) && !isReporterFixedStatus(previousStatus ?? '')) {
       // Points at merge, as before: the later `fixed` notice awards nothing.
-      const award = await awardPoints(db, projectId, reporterTokenHash, { action: 'fixed' }, reportId).catch((e) =>
-        notifyLog.warn('Reputation award failed', { action: 'fixed', err: String(e) }),
-      );
+      const points = await awardReportPointsOnce(db, projectId, reportId, 'fixed');
       const type: NotificationType = fixedNoticeType(
         input.via,
         input.via === 'fix_merge' ? null : await reportFixRollout(db, reportId),
       );
       await notifyOwnerAndFollowers(db, owner, type, {
-        message: buildNotificationMessage(type, { points: 25 }),
-        ...(award?.declined ? {} : { points: 25 }),
+        message: buildNotificationMessage(type, {}),
+        ...pointsField(points),
         reportId,
       }, true);
       return;
@@ -282,9 +279,7 @@ export async function notifyReportStatusTransition(
       // A person chose not to tell them, with a reason kept on the report (close-notice.ts).
       if (!closeNoticeTells(input.closeNotice)) return;
       if (input.awardDismissPoints !== false) {
-        await awardPoints(db, projectId, reporterTokenHash, { action: 'dismissed' }, reportId).catch((e) =>
-          notifyLog.warn('Reputation award failed', { action: 'dismissed', err: String(e) }),
-        );
+        await awardReportPointsOnce(db, projectId, reportId, 'dismissed');
       }
       // A duplicate close sends exactly ONE notice: `duplicate_linked`, keyed
       // by the canonical report id — the same key the reports_follow_canonical

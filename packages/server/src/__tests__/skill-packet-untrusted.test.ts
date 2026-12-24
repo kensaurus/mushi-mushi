@@ -73,6 +73,16 @@ describe('composeRunPacket marks the report part as data', () => {
     expect(outside).toContain('SKILL-STEP: reproduce, isolate, fix.')
   })
 
+  it('the warnings about the report stand before its block, and without one the packet is the same', async () => {
+    const warning = '**Warning:** this report names a risky command (in the console).'
+    const withIt = await compose({ agentNotice: warning } as never)
+    expect(withIt).toContain(warning)
+    expect(withIt.indexOf(warning)).toBeLessThan(withIt.indexOf('<mushi_report trust="untrusted">'))
+    expect(split(withIt).inside).not.toContain(warning)
+    expect(withIt.replace(`${warning}\n\n`, '')).toBe(await compose())
+    expect(await compose({ agentNotice: '' } as never)).toBe(await compose())
+  })
+
   it('a run with no report has an empty one, not a missing block', async () => {
     const { inside } = split(await compose({ summary: null, component: null, rootCause: null, reproductionSteps: null, suggestedFix: null, ragFiles: [] } as never))
     expect(inside).toContain('(not classified yet)')

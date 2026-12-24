@@ -21,8 +21,8 @@ sequenceDiagram
   participant V as classify-report (vision call, image only)
   participant DB as Postgres
   API->>FF: scrubbed report text + metadata
-  FF-->>DB: Stage 1: keep / drop / dedupe + structured symptoms
-  FF->>CR: hand off (classify-report reads the structured symptoms, not the raw logs)
+  FF-->>DB: Stage 1: structured symptoms + how sure it is
+  FF->>CR: hand off when not sure (classify-report reads the structured symptoms, not the raw logs)
   CR->>DB: load similar reports (pgvector)
   CR-->>DB: classification + Bug Ontology Tags
   alt screenshot present

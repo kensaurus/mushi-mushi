@@ -930,8 +930,8 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/concepts/anti-gaming",
     markdown: "concepts/anti-gaming.md",
     keywords: ["concepts", "anti-gaming", "anti", "gaming", "reputation"],
-    headings: ["Reporter reputation", "Anti-gaming detection", "Report fatigue prevention"],
-    excerpt: "How Mushi Mushi keeps bug reports honest. Reporter reputation against spam and point farming, and prompt-fatigue limits so real users are not nagged.",
+    headings: ["Reporter reputation", "What gets flagged", "Prompt limits"],
+    excerpt: "How Mushi Mushi scores reporters, which devices it flags for review, and how often the widget may ask on its own.",
   },
   {
     title: "App recipe and design system",
@@ -958,7 +958,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     markdown: "concepts/bounty-marketplace.md",
     keywords: ["concepts", "bounty-marketplace", "bounty", "marketplace", "bounties", "crowd-testing"],
     headings: ["How it works", "Publish your app", "Testers find your app", "Testers submit bugs", "You review and grade", "Testers redeem", "Reward model and legal posture", "Anti-gaming and reputation"],
-    excerpt: "Mushi Mushi Bounties is a crowd-testing marketplace. Publish your app, and real testers file bug reports and earn points they can redeem for rewards.",
+    excerpt: "Mushi Mushi Bounties is a crowd-testing marketplace. Publish your app, and real testers file bug reports and earn points.",
   },
   {
     title: "How Mushi Mushi reads a bug report",
@@ -1110,7 +1110,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/concepts/rewards",
     markdown: "concepts/rewards.md",
     keywords: ["concepts", "rewards", "contributor", "identity"],
-    headings: ["Design principles", "Data model", "Server-side award flow", "SDK-side flow", "Identity verification (P2 — monetary awards)", "Tier multipliers", "Anti-gaming integration", "Webhooks reference"],
+    headings: ["Design principles", "Data model", "Server-side award flow", "SDK-side flow", "Identity verification", "Reputation and points", "Checks on rewards", "Webhooks reference"],
     excerpt: "How the Mushi Mushi rewards program works. Reporters earn points for reports and triage, climb project-defined tiers, and get perks from your app via webhooks.",
   },
   {

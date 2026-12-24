@@ -22,7 +22,7 @@ import { log } from './logger.ts'
 import { buildNotificationMessage, createNotification, notifyFollowers } from './notifications.ts'
 import { runStatusTransitionSideEffects, type TransitionActor } from './report-transition.ts'
 import { toStoredStatus } from './report-status.ts'
-import { awardPoints } from './reputation.ts'
+import { awardReportPointsOnce } from './reputation.ts'
 
 const relLog = log.child('release-reporters')
 
@@ -117,11 +117,7 @@ export async function notifyReleaseReporters(
         actor,
         notifyReporter: false,
       })
-      if (report.reporter_token_hash) {
-        await awardPoints(db, release.project_id, report.reporter_token_hash, { action: 'fixed' }, report.id).catch((e) =>
-          relLog.warn('release_points_award_failed', { reportId: report.id, err: String(e) }),
-        )
-      }
+      if (report.reporter_token_hash) await awardReportPointsOnce(db, release.project_id, report.id, 'fixed')
     }
 
     // The reporter already confirmed a verified report works; don't ask again.

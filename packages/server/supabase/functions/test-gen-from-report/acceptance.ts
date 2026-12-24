@@ -100,7 +100,7 @@ export async function acceptanceCheckHandler(db: Db, body: AcceptanceBody): Prom
   const [{ data: report }, { data: settings, error: settingsErr }, existing] = await Promise.all([
     db
       .from('reports')
-      .select('id, project_id, description, summary, stage1_classification, environment')
+      .select('id, project_id, description, summary, stage1_classification, environment, breadcrumbs, console_logs, network_logs')
       .eq('id', reportId)
       .eq('project_id', projectId)
       .is('restricted_at', null)
@@ -145,6 +145,7 @@ export async function acceptanceCheckHandler(db: Db, body: AcceptanceBody): Prom
     fromReporter: source.from === 'reporter',
     criteria: source.criteria.map((c) => textForModel(c)),
     extract: extractText(report.stage1_classification),
+    row: report,
   })
   // A person asked (console): billed like "Generate test". Triage's opt-in path is not a request.
   const usageCtx = {

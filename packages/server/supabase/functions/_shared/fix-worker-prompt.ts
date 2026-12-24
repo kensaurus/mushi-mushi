@@ -86,6 +86,8 @@ export function buildUserPrompt(
   baseRef: { branch: string; sha: string } | null = null,
   /** A known native SDK error's checks, an open native_config finding first (ADR 0086). */
   nativePlaybook = '',
+  /** What the model is told before the report block (agentNoticeForReports, from the stored rows). */
+  agentNotice = '',
 ): string {
   report = reportForModel(report);
   const env = (report.environment ?? {}) as Record<string, unknown>;
@@ -142,7 +144,7 @@ export function buildUserPrompt(
   ].join('\n');
 
   return `## Bug Report
-${untrustedNote(['bug_report', 'web-results'])}
+${agentNotice ? `${agentNotice}\n\n` : ''}${untrustedNote(['bug_report', 'web-results'])}
 
 ${untrustedBlock('bug_report', reportText, { max: REPORT_MAX, scrub })}
 ${inventoryBlock}

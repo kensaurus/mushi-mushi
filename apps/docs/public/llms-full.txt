@@ -5096,18 +5096,17 @@ Source: https://kensaur.us/mushi-mushi/docs/concepts/anti-gaming
 
 ---
 title: Anti-gaming & reputation
-description: How Mushi Mushi keeps bug reports honest. Reporter reputation against spam and point farming, and prompt-fatigue limits so real users are not nagged.
+description: How Mushi Mushi scores reporters, which devices it flags for review, and how often the widget may ask on its own.
 ---
 
 # Anti-gaming & reputation
 
 Bug-report platforms attract two failure modes:
 
-1. **Spam** — bots / disgruntled users firing off reports to game points.
-2. **Fatigue** — legitimate users overwhelmed by a "Report a bug" prompt
-   that follows them everywhere.
+1. **Spam**: people or scripts sending reports to collect points.
+2. **Fatigue**: real users who are asked to report a bug too often.
 
-Mushi Mushi defends against both.
+Mushi Mushi flags the first for you to review and limits the second.
 
 ## Reporter reputation
 
@@ -5115,42 +5114,53 @@ Each anonymous reporter is identified by a stable `reporter_token_hash`.
 It is a one-way key derived from the random token the SDK keeps on the
 device, so the value you see in the console cannot be used to read or reply
 to that reporter's threads.
-Outcomes accrue to the token:
+Outcomes accrue to the token, each once per report:
 
 | Outcome     | Points |
 | ----------- | -----: |
 | `confirmed` |    +50 |
 | `fixed`     |    +25 |
-| `dismissed` |    -10 |
-| `spam`      |    -50 |
+| `dismissed` |     -5 |
+| `spam`      |      0 |
 
-A token whose 30-day rolling balance drops below `-100` enters
-**rate-limited** status: their reports still ingest but skip
-classification (and therefore never reach the dashboard) until the
-balance recovers via positive outcomes.
+Each reporter also has a score. It starts at 1. Once a report is confirmed or
+dismissed, it is `confirmed / (confirmed + dismissed + 1)`, never below 0.1.
+The score scales the points of rules that allow it, such as sending a report.
+It does not decide whether a report is stored or diagnosed.
 
-## Anti-gaming detection
+## What gets flagged
 
-Patterns that trigger automated review:
+Every report that comes in through the SDK key is checked. A device is flagged when:
 
-- > 10 reports per token per minute (rate limit)
-- > 50% reports from the same token classified as `dismissed` in 24h
-- A burst of reports immediately after a known marketing push
-  (correlated against an Operations event log)
-- Identical text + screenshot hash from > 5 different tokens
+- 5 or more reporters share one SDK device fingerprint
+- more than 3 reporters share one IP address and browser
+- one reporter sends more than 10 reports in 24 hours
 
-Flagged tokens land on the **Anti-Gaming** page in the admin console with
-the evidence trail and a "Suspend / Allow / Investigate" action set.
+A flag never blocks a report: it is stored and diagnosed like any other. The
+flagged device shows on the [Spam & abuse](/admin/anti-gaming) page with the
+reason, where you can clear the flag, mark the device as your own, or flag one
+by hand. If the reporter takes part in [rewards](/concepts/rewards), the flag
+takes them off the leaderboard and holds their payouts for review.
 
-## Report fatigue prevention
+Two more limits apply to incoming reports. A project takes 120 reports a minute
+unless you change it ([HTTP API](/quickstart/http-api)). When the same reporter
+sends the same report again within a minute, no second one is made.
 
-The widget enforces:
+## Prompt limits
 
-- Maximum **1 prompt every 24h** per user, per project.
-- Minimum description length (default 10 chars; configurable per project)
-  to discourage low-effort drive-by reports.
-- A *quiet mode* the user can flip from the widget itself — Mushi Mushi remembers
-  it for 30 days via `localStorage`.
+The web SDK can open the widget by itself, for example after a rage click. To
+avoid nagging, it stops by default:
+
+- after **2 prompts** since the page was loaded, one per kind of trigger
+- for **24 hours** after someone closes a prompt
+- after **3 closed prompts** in a row, for good
+- for **30 minutes** after a prompt when the page is loaded again
+
+These are per browser. Change them with [`proactive.cooldown`](/sdks/web). They
+do not affect people who open the widget themselves.
+
+The web widget has no minimum text length. In React Native, sending needs 8
+characters or a screenshot; `widget.minDescriptionLength` changes that.
 
 ---
 
@@ -5621,7 +5631,7 @@ device to a merged PR.
 | ⓵ SDKs (client) | ⓶ Edge gateway | ⓷ Data | ⓸ External |
 |---|---|---|---|
 | `mushi-mushi` + framework subpaths | `api` *(Hono router)* | Postgres + RLS | Sentry *(User-Feedback webhook)* |
-| `@mushi-mushi/react-native` | `fast-filter` *(spam triage)* | `pgvector` embeddings | Slack |
+| `@mushi-mushi/react-native` | `fast-filter` *(quick check)* | `pgvector` embeddings | Slack |
 | Native iOS / Android / Flutter | `classify-report` *(2-stage LLM)* | Apache AGE graph | GitHub *(scoped App)* |
 | `@mushi-mushi/capacitor` | `judge-batch` *(nightly cron)* | `blast_radius_cache` MV | Langfuse *(traces)* |
 | `@mushi-mushi/mcp` *(stdio + Streamable HTTP)* | `fix-worker` *(sandbox PR + LLM agent)* | Supabase Vault *(BYOK + plugin secrets)* | Marketplace plugins *(PagerDuty, Linear, …)* |
@@ -5652,8 +5662,10 @@ device to a merged PR.
 - **Edge gateway (`api`, Hono on Supabase Edge Functions)** authenticates with API
   keys (public SDK reports) or JWT (admin console), enforces rate limits, and routes
   to specialised functions. All admin routes live under `/v1/admin/*`.
-- **`fast-filter`** triages high-volume garbage (form spam, duplicate one-liners)
-  with the cheapest model the project's BYOK plan permits.
+- **`fast-filter`** is the quick check, stage 1 of the classifier. It reads every
+  report with the project's quick check model and says how sure it is. A sure
+  read is stored and the report stops there; the others go to stage 2. It drops
+  no report.
 - **`classify-report`** is stage 2 of the classifier. Stage 1 (`fast-filter`)
   reads the scrubbed report and extracts structured symptoms; stage 2 sees only
   that structured output (an air gap against prompt injection) and writes the
@@ -5776,19 +5788,19 @@ Source: https://kensaur.us/mushi-mushi/docs/concepts/bounty-marketplace
 
 ---
 title: "Mushi Mushi Bounties: crowd-testing marketplace"
-description: Mushi Mushi Bounties is a crowd-testing marketplace. Publish your app, and real testers file bug reports and earn points they can redeem for rewards.
+description: Mushi Mushi Bounties is a crowd-testing marketplace. Publish your app, and real testers file bug reports and earn points.
 ---
 
 # Mushi Mushi Bounties [#mushi-bounties]
 
-> **The loop closes faster with paid testers in it.**
+> **The loop closes faster with real testers in it.**
 
 Mushi Mushi Bounties is the crowd-testing marketplace built into the evolution loop.
 Developers publish their app or website to a public listing. Testers — real humans
 who are not on the team — sign up, use the app, and earn **mushi-points** for every
-accepted bug report, accessibility finding, or localization note. Points can be
-redeemed at a 1.3× premium for Mushi Mushi Pro credit, or at base rate for 100+ gift
-card options via Tremendous (Amazon, Visa, App Store, and more).
+accepted bug report, accessibility finding, or localization note. 1,000 points are
+worth $13 of Mushi Mushi Pro credit (a 1.3× premium) or a $10 gift card via Tremendous.
+Redeeming points is not switched on in the hosted service. Points you earn stay in your wallet.
 
 This is not a synthetic monitor, a survey, or a focus group. It is the same
 evolution loop — capture → classify → fix → verify → remember — extended with
@@ -5840,13 +5852,12 @@ On the report detail page, a tester-submission card appears. Grade the report:
 | **Duplicate** | No points | +2 (of the pre-existing resolution) |
 | **Spam** | No points | −10 |
 
-Reputation scores gate join-access on future apps with a minimum threshold you
-configure. Testers with −50 or below are flagged for manual review before any
-further payouts.
+An app can set a minimum reputation score. A tester below it cannot join that app.
 
 ### Testers redeem
 
-Testers see their balance update in real time. Redemption options:
+Redeeming points is not switched on in the hosted service. Points you earn stay in your wallet.
+Testers see their balance update in real time. Where redeeming is switched on, the options are:
 
 - **Mushi Mushi Pro credit** — 1,000 mushi-points → $13 of Mushi Mushi Pro (the 1.3× premium
   is a platform coupon, not cash compensation; no 1099 event).
@@ -5892,18 +5903,19 @@ cash-equivalent or as the primary pitch.
 
 ## Anti-gaming and reputation
 
-Bounties reuse the existing anti-gaming engine (`reporter_devices`, `anti_gaming_events`,
-`private.detect_reward_anomalies()`). Additional tester-specific layers:
+Bounties reuse the existing anti-gaming tables (`reporter_devices`,
+`anti_gaming_events`). Additional tester-specific layers:
 
 - **Velocity caps**: maximum 20 submissions per tester per 24h across all apps,
   maximum 5 submissions per tester per app per 24h. Excess is queued pending
   reviewer approval before points credit fires.
-- **Reputation scores** follow the HackerOne formula (+7 accepted / −10 spam
-  / +50 for a bounty ≥ μ+1σ). Score is recomputed daily by the
-  `recompute-tester-reputation` cron and gated against `published_app_targeting.reputation_min`.
+- **Reputation scores** add up the grades: +7 accepted, +2 duplicate, 0
+  informative, −10 spam. The `recompute-tester-reputation` cron recomputes the
+  score daily. An app checks it against `published_app_targeting.reputation_min`
+  when a tester joins. The score does not change how many points a report earns.
 - **KYC gate at $400 YTD**: before a tester's gift-card redemptions cross $400
-  in a calendar year, they must file a W-9 or W-8BEN. Until cleared, gift-card
-  redemptions are queued; closed-loop Pro redemptions are always available.
+  in a calendar year, they must file a W-9 or W-8BEN. Until it is
+  cleared, a gift card that would reach $400 is refused. Pro credit needs no tax form.
 - **OFAC sanctions screen**: tester signups and redemptions from Cuba, Iran,
   North Korea, Syria, Crimea, and occupied Ukraine are rejected before they reach
   Tremendous.
@@ -5961,8 +5973,8 @@ sequenceDiagram
   participant V as classify-report (vision call, image only)
   participant DB as Postgres
   API->>FF: scrubbed report text + metadata
-  FF-->>DB: Stage 1: keep / drop / dedupe + structured symptoms
-  FF->>CR: hand off (classify-report reads the structured symptoms, not the raw logs)
+  FF-->>DB: Stage 1: structured symptoms + how sure it is
+  FF->>CR: hand off when not sure (classify-report reads the structured symptoms, not the raw logs)
   CR->>DB: load similar reports (pgvector)
   CR-->>DB: classification + Bug Ontology Tags
   alt screenshot present
@@ -6492,7 +6504,7 @@ No redirect. No support form. No data loss as the moment passes.
 
 ### ② Classify
 
-`fast-filter` runs a WASM-based pre-filter to remove noise (gibberish, test submissions, anti-gaming flags). Reports that pass move to `classify-report`, which calls Claude structured output to produce:
+`fast-filter` reads every report with a small, fast model, writes a short summary and says how sure it is. When it is sure, the report keeps that first read and stops there. The others move to `classify-report`. No report is dropped. The two steps produce:
 
 - `severity`: P0–P3
 - `category`: bug / slow / visual / confusing / feature
@@ -7903,26 +7915,25 @@ second product.
 
 ## Design principles
 
-1. **Identity is optional but cumulative.** An anonymous user who later calls
-   `identify()` does not lose credit for their prior activity. The server
-   back-patches the `end_user_id` on pre-existing reports and activity events
-   using the stable `reporter_token_hash` as the bridge.
+1. **Identity is optional for reports, not for points.** Anyone can send a report.
+   Points belong to a person, so they start once your app calls `identify()`.
+   Reports and actions from before that call earn no rewards points.
 
 2. **Awards are server-authoritative.** Points are never computed in the SDK.
-   The SDK sends raw events; a PostgreSQL trigger (`private.apply_activity_points`)
-   applies the rules atomically. This means your cap and multiplier logic is
-   tamper-proof even if the SDK is patched by the user.
+   The SDK sends raw events. The server picks the rule, checks the caps and
+   writes the points. A PostgreSQL trigger (`private.apply_activity_points`)
+   then adds them to the person's totals in the same transaction.
 
-3. **Anti-gaming composability.** Rewards reuse the existing anonymous
-   reputation scorer (see [Anti-gaming & reputation](/concepts/anti-gaming)).
-   A reporter whose token-hash reputation drops below −100 has their activity
-   events accepted but scored at 0 until their reputation recovers. They cannot
-   farm points by spamming bad reports.
+3. **Points can follow reputation.** The server keeps a score from 0.1 to 1 for
+   each reporter, based on how many of their reports were confirmed and how many
+   were dismissed. A rule marked `multiplier_eligible` pays its base points times
+   that score. Every other rule pays its full base points.
 
 4. **Privacy first.** No PII is required. If `identify()` is called without
-   `email` or `name` traits, `end_users.email` and `display_name` remain null.
-   The Contributors leaderboard shows an anonymised handle in that case
-   (`User-a4f3` from the last 4 chars of `external_user_id`).
+   `email` or `name` traits, `end_users.email_hash` and `display_name` stay null.
+   An email you do pass is stored in `end_users` only as a SHA-256 hash. Without
+   a name, the console shows a short label (`Tester #23ba`) for an ID that is a
+   UUID, and otherwise the `external_user_id` you sent.
 
 ---
 
@@ -7933,14 +7944,17 @@ end_users
   id                   uuid PK
   organization_id      uuid FK → organizations
   external_user_id     text   — the ID from your auth provider
+  email_hash           text?  — SHA-256 of the email, never the email itself
   display_name         text?
-  email                text?
-  provider             text?  — 'google' | 'apple' | 'supabase' | …
+  jwt_provider         text?  — 'google' | 'apple' | 'supabase' | …
+  jwt_subject          text?
+  jwt_verified_at      timestamptz? — set when a host JWT is verified
   opted_in_to_rewards  boolean — counts only with the two fields below
   rewards_consent_at   timestamptz? — when they answered; empty = never asked
   rewards_consent_text text?  — version of the text they answered
-  jwt_verified_at      timestamptz? — set when P2 host JWT is verified
-  reporter_token_hash  text?  — bridges anonymous activity
+  anti_fraud_flags     text[]
+  traits               jsonb
+  first_seen_at        timestamptz
   last_seen_at         timestamptz
   created_at           timestamptz
   updated_at           timestamptz
@@ -7949,24 +7963,33 @@ end_user_activity
   id                   uuid PK
   end_user_id          uuid FK → end_users
   organization_id      uuid FK → organizations
+  project_id           uuid? FK → projects
   action               text   — matches a reward_rules.action
-  points_awarded       int    — 0 if capped or anti-gamed
+  points_awarded       int    — 0 when the award was refused
+  rule_id              uuid? FK → reward_rules
+  rejected_reason      text?  — why an award was refused, such as a daily cap
   metadata             jsonb
-  occurred_at          timestamptz
+  created_at           timestamptz
+  retain_until         timestamptz — 90 days after created_at, then deleted
 
 end_user_points
   end_user_id          uuid PK FK → end_users (1:1)
   organization_id      uuid
-  total_points         int   — all-time, always ≥ 0
-  points_30d           int   — rolling 30-day window
-  points_lifetime      int   — synonym for total (never reset)
+  total_points         int   — always ≥ 0; decides the tier
+  points_30d           int   — running sum; the console counts its 30-day
+                               figures from end_user_activity
+  points_lifetime      int   — everything ever earned
+  current_tier_id      uuid? FK → reward_tiers
+  last_evaluated_at    timestamptz
+  created_at           timestamptz
   updated_at           timestamptz
 
 reward_rules
   id                   uuid PK
   organization_id      uuid FK → organizations
+  project_id           uuid? FK → projects
   action               text   — e.g. 'page_view', 'report_submit'
-  base_points          int    — negative = deduction
+  base_points          int
   max_per_day          int?
   max_per_user_lifetime int?
   multiplier_eligible  boolean
@@ -7978,10 +8001,12 @@ reward_tiers
   organization_id      uuid FK → organizations
   slug                 text   — 'free' | 'explorer' | 'contributor' | 'champion'
   display_name         text
+  display_order        int
   points_threshold     int
   perks                jsonb
-  multiplier           numeric  — point multiplier for eligible rules
-  sort_order           int
+  monetary_reward_usd  numeric?
+  host_credit_payload  jsonb? — sent to your webhook when the tier is reached
+  enabled              boolean
 ```
 
 ---
@@ -7992,30 +8017,30 @@ reward_tiers
 flowchart TD
   A["POST /v1/sdk/activity"] --> B{API key valid?}
   B -- no --> X1[401]
-  B -- yes --> C[resolveEndUser]
-  C --> D{end_user exists?}
-  D -- no --> E[INSERT end_users]
-  D -- yes --> F[UPDATE last_seen_at]
-  E --> G[awardPointsForEndUser]
-  F --> G
-  G --> H{rule exists + enabled?}
-  H -- no --> I[skip event]
-  H -- yes --> J{daily cap reached?}
-  J -- yes --> K[insert 0-pt activity row]
-  J -- no --> L{user anti-gamed?}
-  L -- yes --> K
-  L -- no --> M[compute points with tier multiplier]
+  B -- yes --> C{rewards on for the project?}
+  C -- no --> X2["200, nothing accepted"]
+  C -- yes --> D["resolveEndUser: find or create"]
+  D --> E{said yes to rewards?}
+  E -- no --> X2
+  E -- yes --> F{"project can verify its users, and this batch has no proof?"}
+  F -- yes --> X2
+  F -- no --> G["awardPointsForEndUser: project rule, else built-in default"]
+  G --> H{rule needs a verified user, and this one is not?}
+  H -- yes --> K["insert 0-pt activity row with the reason"]
+  H -- no --> J{daily or lifetime cap reached?}
+  J -- yes --> K
+  J -- no --> M["base points, times the reputation score if the rule is eligible"]
   M --> N[INSERT end_user_activity]
   N --> O[trigger: apply_activity_points]
   O --> P[UPSERT end_user_points]
-  P --> Q{threshold crossed?}
-  Q -- yes --> R[fire tier_up webhook]
+  P --> Q{new tier?}
+  Q -- yes --> R[send reward.tier_changed]
   Q -- no --> S[done]
 ```
 
-Key guarantee: each `end_user_activity` insert triggers
-`private.apply_activity_points` in the same transaction, so `end_user_points`
-is always consistent — there is no separate aggregation job to fall behind.
+Each `end_user_activity` insert triggers `private.apply_activity_points` in the
+same transaction, so `end_user_points` is updated with it. There is no separate
+aggregation job to fall behind.
 
 ---
 
@@ -8029,30 +8054,33 @@ sequenceDiagram
   participant API as Mushi Mushi API
 
   Auth->>Mushi: identify(userId, { email, name })
-  Mushi->>Buffer: flush queued anonymous events (if any)
-  Mushi->>API: POST /v1/sdk/activity { user_id, user_traits, events }
-  Note over Mushi: starts trackActivity loop (if enabled)
+  Note over Mushi: waits for the person's yes (consentMode)
+  Note over Mushi: starts trackActivity (if enabled)
   Mushi->>Buffer: accumulate route / click / dwell events
-  Mushi->>API: flush every flushIntervalMs (default 5 min)
+  Mushi->>API: POST /v1/sdk/activity { user_id, user_traits, events }
+  Note over Mushi: every flushIntervalMs (default 5 min)
 ```
 
-`trackActivity: true` in `MushiRewardsConfig` auto-captures:
+On the web, the SDK captures these once a person is identified and has said yes. The
+last two need `trackActivity: true` in `MushiRewardsConfig`:
 
-- `session_minute`: once a minute while the user is active and opted in, up to a
-  daily cap
+- `session_minute`: once a minute while the page is open, up to 60 a day
 - `screen_view_unique_per_day`: the first view of each route per day
 - `element_selected`: clicks on elements with a `data-testid` attribute
 
 For custom actions, call `Mushi.recordActivity('lesson_completed', { … })`. The SDK
-batches these and sends them to `POST /v1/sdk/activity`. In React Native, each
-`setScreen()` change counts as a page view.
+batches these and sends them to `POST /v1/sdk/activity`. In React Native no action is
+captured on its own: call `recordActivity()`, with `trackActivity: true` so the batches
+are sent.
 
 ---
 
-## Identity verification (P2 — monetary awards)
+## Identity verification
 
-When monetary payouts are enabled, a rule marked `requires_jwt_verification:
-true` will not award points unless a host-app JWT is present and valid.
+A rule marked `requires_jwt_verification: true` awards points only when the
+request proves who the person is, with a valid JWT from your app or a signed
+`X-Mushi-User-Token`. Once your project has an identity provider or an identity
+secret, `POST /v1/sdk/activity` accepts no batch without that proof.
 
 ```mermaid
 sequenceDiagram
@@ -8062,51 +8090,48 @@ sequenceDiagram
   API->>JWKS: verify JWT signature + expiry
   JWKS-->>API: claims { sub, email }
   API->>DB: update end_users.jwt_verified_at
-  API->>DB: award points (bypasses jwt_verified_at gate)
+  API->>DB: award points
 ```
 
 The JWKS endpoint for your auth provider is registered once in the admin
-console under **Rewards → Settings → Identity Providers**. Supported providers:
+console under **Rewards → Settings → Identity verification**. Supported providers:
 Supabase Auth, Apple Sign In, Google Sign In, and any provider that serves a
 standard `/.well-known/jwks.json`.
 
 ---
 
-## Tier multipliers
+## Reputation and points
 
-When a user reaches a tier with `multiplier > 1`, all subsequent
-`multiplier_eligible` rule awards are scaled:
+Tiers do not change how many points an action earns. The only thing that scales
+points is the reporter's reputation score, and only for rules marked
+`multiplier_eligible`:
 
 ```
-points_awarded = floor(base_points × tier.multiplier)
+points_awarded = round(base_points × reputation score)
 ```
 
-Example: an Explorer (multiplier 1.0) earns 2 pts for a `page_view`. A
-Champion (multiplier 2.0) earns 4 pts for the same action.
-
-Non-eligible rules (e.g. anti-gaming deductions) are always applied at face
-value — multipliers cannot amplify a penalty.
+The score runs from 0.1 to 1. A new reporter starts at 1. Of the built-in
+defaults, sending a report (`report.submitted`, `report_submit`) and the first
+report on a component are scaled. An award never goes below 0.
 
 ---
 
-## Anti-gaming integration
+## Checks on rewards
 
-The rewards system inherits all guarantees from the
-[anti-gaming pipeline](/concepts/anti-gaming):
-
-- The `reporter_token_hash` reputation gate blocks known bad actors from
-  accruing points even before their `end_users` record is created.
-- Activity events from tokens flagged `spam` or `rate_limited` are stored with
-  `points_awarded = 0` so the audit trail is complete without the fraud being
-  rewarded.
-- The `detect-reward-anomalies` cron (`private.detect_reward_anomalies()`, daily
-  at 04:00 UTC) flags users whose 30-day points are more than 5× their
-  organization's median with `velocity_anomaly` in `end_users.anti_fraud_flags`.
-  Flagged users can still earn but cannot withdraw monetary rewards; the flag
-  clears when they fall back below the threshold. Disputes are reviewed in
-  `reward_disputes`.
-- Monthly org caps in `project_settings` put a hard ceiling on total points
-  issued in a calendar month — protecting you from an unexpected viral spike.
+- **Caps.** A rule can cap an action per person per day (the last 24 hours) and
+  over a lifetime. A refused award is still recorded, with `points_awarded = 0`
+  and the reason in `rejected_reason`.
+- **Flags.** `end_users.anti_fraud_flags` holds `suspicious` or `cross_account` when the
+  person's device was flagged by the [anti-gaming checks](/concepts/anti-gaming). It holds
+  `velocity_anomaly` when the daily check (`private.detect_reward_anomalies()`,
+  04:00 UTC) finds `points_30d` more than 5× their organization's median, in an
+  organization with enough activity to compare. That flag clears when they fall
+  back below.
+- **Payouts.** A monetary payout to a flagged person is held, not sent. Disputes
+  are reviewed in `reward_disputes`.
+- **Payout budget.** `rewards_monthly_payout_budget_usd` in `project_settings`
+  limits what is paid out in a month, in US dollars. A payout over it is held and
+  tried again in a later run. It does not limit points.
 
 ---
 
@@ -23255,6 +23280,10 @@ description: How Mushi Mushi turns a one-sentence user complaint into a diagnosi
   that takes reports when nothing threw. The difference is what happens to a
   report next.
 
+  **Correction, 2026-12-24.** Step 2 below said the first pass drops spam and
+  noise. It drops nothing: every report is kept. A report the first pass is
+  sure about stops there, and the others go on to the second model.
+
 > Sentry sees what your code throws. Mushi Mushi sees what your users *feel*.
 
 This is the post I would have wanted to read a year ago, when I was staring at a Sentry dashboard that was perfectly green while three people in a row told me the login button on iPad Safari "did nothing." No exception. No 5xx. No console error. Just a user, frustrated.
@@ -23270,9 +23299,9 @@ A user opens our SDK widget on the site they're frustrated with. They type one s
 What happens next, in order:
 
 1. **Capture.** The report lands in Mushi Mushi's `reports` table with the user's text, the page URL, the viewport, the browser, and the last console and network events. If the app captures screenshots, one comes along, and the reporter sees it and can remove it before sending. If the app turned session replay on, up to the last 30 seconds of it come too.
-2. **Filter.** Claude Haiku 4.5 makes a cheap first pass and drops spam and noise. GPT-6 Luna is its fallback.
+2. **First pass.** Claude Haiku 4.5 reads the report cheaply, pulls out the facts and says how sure it is. Above 0.85 (the default; each project can change it in Settings), the report keeps that short read and stops there. GPT-6 Luna is its fallback.
 3. **Group.** Right after that first pass, the report is embedded and compared with earlier ones by cosine similarity in pgvector. Above 0.82 (the default; each project can change it in Settings), it joins the existing group instead of becoming a new row. Once the group has a diagnosis, a new report in it reuses that diagnosis, so it costs no new model call and does not count toward the monthly diagnosis allowance. The report list shows each group's blast radius: how many reports, distinct reporters and sessions it has. Until October 2026 the per-project threshold was saved but never read, so every project got 0.82.
-4. **Diagnose.** Reports that pass go to a second model: Claude Sonnet 5.5 by default, with GPT-6.1 Sol as the fallback when there is no usable Claude key, or Claude refuses or returns unusable output. It writes a category, a severity, the likely component, a plain-English summary and a confidence score. If the repo is indexed, it reads code retrieved from it while it does this, so it is more likely to name a file it actually saw than to guess one. An organization can also switch its AI to OpenAI only. Mine has run that way since 31 October 2026, when my Claude credits ran low, so my own reports are diagnosed by GPT-6.1 Sol.
+4. **Diagnose.** The reports the first pass was less sure about go to a second model: Claude Sonnet 5.5 by default, with GPT-6.1 Sol as the fallback when there is no usable Claude key, or Claude refuses or returns unusable output. It writes a category, a severity, the likely component, a plain-English summary and a confidence score. If the repo is indexed, it reads code retrieved from it while it does this, so it is more likely to name a file it actually saw than to guess one. An organization can also switch its AI to OpenAI only. Mine has run that way since 31 October 2026, when my Claude credits ran low, so my own reports are diagnosed by GPT-6.1 Sol.
 5. **Fix.** Auto-fix is off for each app until someone turns it on. Then **Dispatch fix** on the report starts the fix worker. It reads whole files from the repo at the commit the PR will branch from, and asks the model (Sonnet 5.5 by default, GPT-6.1 Sol as the fallback) for find-and-replace edits through a typed schema. The model gets no tools and no shell. If the edits don't apply, the worker retries once with the exact error, then stops. If any one file's diff would pass 200 changed lines (a per-project setting), the run aborts. Otherwise it opens a **draft** PR. The model calls are traced in Langfuse. Instead of the built-in worker, the fix can also go to a cloud coding agent (Cursor's, or GitHub's), which opens the PR itself.
 6. **Review.** If the app has an AI key of its own, a second model reviews the PR: Claude Opus 5.5 on a Claude key, otherwise GPT-6.1 Sol on an OpenAI key. It never runs on Mushi Mushi's platform key; without the app's own key the review is skipped. The verdict is merge, fix first or hold. On merge the draft is marked ready, so a repo that skips CI on drafts runs its checks then. A fix first or a hold stays a draft.
 7. **Merge.** A person merges from the console, or adds the PR to the merge queue, which updates the branch and waits for CI. By default the queue batches an app's approved PRs into a release train and merges them together; an app can switch to one PR at a time. On merge, the report is marked fixed, a linked Sentry issue is resolved when the report came from Sentry, and the person who reported the bug gets a "fixed" notice when their report can receive one.
@@ -24699,17 +24728,17 @@ description: Every REST route an API key can call, generated from the server cod
 
 The API lives at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api`. It has two layers:
 
-- **The contract** (OpenAPI 2.3.0): 112 operations that are stable. Changes to them are additive; removing or renaming one needs a new major version. Download [openapi.json](https://kensaur.us/mushi-mushi/docs/openapi.json), or read it from the API itself at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/openapi.json`.
-- **The reference**: every other route an API key or nobody can call (387 routes). They work, but they are shaped for the console, the CLI or the MCP server and may change between releases. The machine-readable list is [api-routes.json](https://kensaur.us/mushi-mushi/docs/api-routes.json).
+- **The contract** (OpenAPI 2.3.0): 113 operations that are stable. Changes to them are additive; removing or renaming one needs a new major version. Download [openapi.json](https://kensaur.us/mushi-mushi/docs/openapi.json), or read it from the API itself at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/openapi.json`.
+- **The reference**: every other route an API key or nobody can call (386 routes). They work, but they are shaped for the console, the CLI or the MCP server and may change between releases. The machine-readable list is [api-routes.json](https://kensaur.us/mushi-mushi/docs/api-routes.json).
 
 Routes that only the console's signed-in session can call are not listed here. Send an API key in the `X-Mushi-Api-Key` header; [Project ID and API keys](/concepts/credentials) explains the scopes.
 
 | Status | Routes | Meaning |
 | --- | ---: | --- |
-| `contract` | 103 | In the OpenAPI contract (listed below). Stable. The other 9 contract operations need a console session. |
+| `contract` | 104 | In the OpenAPI contract (listed below). Stable. The other 9 contract operations need a console session. |
 | `contract-debt` | 233 | Works with an API key, but is not a stable contract yet: it can change between releases. Routes move into the contract over time; the gate fails if this count grows past its recorded maximum. |
 | `console-only` | 77 | Only the Mushi Mushi console calls it. It is shaped for one screen and changes with it, so it is no promise to anyone else. |
-| `repo-script` | 3 | Only a script in this repository calls it, for our own upkeep. |
+| `repo-script` | 2 | Only a script in this repository calls it, for our own upkeep. |
 | `no-known-caller` | 11 | Nothing in this repository calls it, and none of these 11 routes was called in the 7 days of logs to 2026-12-23. That does not prove it is unused, so it stays, but it is not promised to anyone (BL-293). |
 | `no-api-key` | 44 | Called without a project API key: discovery and health, public pages, sign-in and OAuth steps, signed links, and routes that check their own credential inside the handler. |
 | `webhook-receiver` | 8 | Called by another service (GitHub, Sentry, Slack and others), which proves itself with a signature or an OAuth exchange. |
@@ -24760,6 +24789,7 @@ Routes that only the console's signed-in session can call are not listed here. S
 | GET | `/v1/admin/releases/deploys` | What is live, and what each deploy carried | mcp:read, console session |
 | GET | `/v1/admin/reports` | List recent reports | mcp:read, console session |
 | GET | `/v1/admin/reports/{id}` | Get a single report | mcp:read, console session |
+| GET | `/v1/admin/reports/{id}/fix-context` | What a coding agent needs to fix one report | mcp:read, console session |
 | POST | `/v1/admin/telegram/bind-code` | Mint a one-time /start code that binds a Telegram chat to this project (10 min) | console session |
 | DELETE | `/v1/admin/telegram/bindings/{chatId}` | Unbind a Telegram chat from this project | console session |
 | POST | `/v1/admin/telegram/setup` | Register the telegram-webhook function with the project bot (setWebhook + secret token) | console session |
@@ -25292,7 +25322,6 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | --- | --- | --- | --- | --- |
 | PATCH | `/v1/admin/reports/{id}` | API key or console session | `contract-debt` | api |
 | GET | `/v1/admin/reports/{id}/blast-radius` | API key or console session | `no-known-caller` | api |
-| GET | `/v1/admin/reports/{id}/fix-context` | API key or console session | `repo-script` | api |
 | GET | `/v1/admin/reports/{id}/replay-url` | API key or console session | `console-only` | api |
 | POST | `/v1/admin/reports/{id}/reply` | API key or console session | `contract-debt` | api |
 | POST | `/v1/admin/reports/{id}/request-info` | API key or console session | `contract-debt` | api-loop |
@@ -32606,7 +32635,7 @@ your problem:
 
 | Step | Prompt controls |
 |-------|----------------|
-| **Fast filter** (`stage1`) | Spam detection: edit if legitimate reports are being dropped |
+| **Fast filter** (`stage1`) | The first read of every report and how sure it is: edit if its facts are wrong, or if reports stop there that needed a full diagnosis |
 | **Diagnosis** (`stage2`) | Category, severity and component: edit if labels are wrong |
 | **Grading** (`judge`) | The grader: edit if its scores don't match your own judgement |
 | **Fix writer** (`fix`) | Code patch generation |
@@ -34301,18 +34330,17 @@ sequenceDiagram
   App->>SDK: mushi.submitActivity([{ action: 'page_view' }])
   SDK->>API: batch flush (≤100 events)
   API->>DB: resolve / upsert end_users row
+  API->>API: points per rule (or built-in default), caps applied
   API->>DB: insert end_user_activity rows
-  API->>DB: points per rule (or built-in default), caps applied
   DB->>DB: trigger: apply_activity_points keeps end_user_points totals
   Admin->>DB: GET /v1/admin/rewards/overview
   Admin-->>Admin: live dashboard refreshes
 ```
 
-The `identify()` call is the gate. Until a user ID is known, activity events
-are buffered and tagged with the anonymous `reporter_token_hash`. As soon as
-`identify()` fires (typically on auth state change), the SDK flushes the buffer
-with the resolved user traits attached, and the server upserts an `end_users`
-record that links all future activity and reports to that identity.
+The `identify()` call is the gate. Until a user ID is known, the web SDK records
+no rewards activity. Once `identify()` fires (typically on auth state change) and
+the person has said yes to rewards, the SDK sends batches with their traits, and the server
+upserts an `end_users` record that links their activity and reports from then on.
 
 ---
 
@@ -34354,10 +34382,10 @@ table has these columns; edit them in place and click **Save rules**.
 | Column | Description |
 |--------|-------------|
 | **Action** | The `action` string the SDK sends (e.g. `report_submit`) |
-| **Base pts** | Points awarded per occurrence. Negative values deduct points. |
+| **Base pts** | Points awarded per occurrence. An activity award never goes below 0. |
 | **Daily cap** | Cap per user per day. Empty = unlimited. |
 | **Lifetime cap** | Lifetime cap per user. Empty = unlimited. |
-| **Enabled** | Toggle without deleting. Disabled rules skip evaluation silently. |
+| **Enabled** | Toggle without deleting. When a rule is off, the built-in default below applies, if there is one. |
 
 Each rule also carries `multiplier_eligible` and `requires_jwt_verification` flags,
 set through the API (`PUT /v1/admin/rewards/rules`), not in the table.
@@ -34367,7 +34395,8 @@ table, for example `report.submitted` 10, `report.triaged` 50, `report_submit` 1
 `report_confirmed` 50, `report_fixed` 25, `comment_posted` 8 and `report_dismissed` -5.
 An action with neither a rule nor a fallback earns nothing.
 
-The server computes each award (rule, caps, tier multiplier), then a PostgreSQL trigger
+The server computes each award (rule, caps, and the reporter's reputation score when the rule
+is `multiplier_eligible`), then a PostgreSQL trigger
 (`private.apply_activity_points`) keeps the `end_user_points` totals in step.
 
 ### Custom rules
@@ -34431,8 +34460,8 @@ all time, filter by tier, and search by name.
 Export and erasure are SDK routes the end user calls (see [GDPR & consent](#gdpr--consent)),
 not console buttons.
 
-  The Contributors tab shows email addresses and display names collected via
-  `identify()` traits. Make sure your privacy policy discloses that you collect
+  The Contributors tab shows the display names and user IDs collected via
+  `identify()`. Make sure your privacy policy discloses that you collect
   this data through the Mushi Mushi SDK before enabling rewards. See the
   [Privacy & GDPR](#gdpr--consent) section below.
 
@@ -34503,16 +34532,16 @@ SDK's rewards config.
 
 ### Webhooks
 
-Webhook payloads are sent for these events. Every payload carries `event`,
+Webhook payloads are sent for these two events. Every payload carries `event`,
 `end_user_id` and `occurred_at`:
 
 | Event |
 |-------|
-| `reward.points_awarded` |
 | `reward.tier_changed` |
 | `reward.quest_completed` |
-| `reward.payout_requested` |
-| `reward.payout_paid` |
+
+`reward.points_awarded`, `reward.payout_requested` and `reward.payout_paid` are reserved
+names you can subscribe to, but nothing sends them yet.
 
 Add endpoints under **Host webhooks** (an HTTPS URL and an optional signing secret of at
 least 16 characters; leave it empty and Mushi Mushi creates one and shows it once), and
@@ -34540,7 +34569,8 @@ When monetary payouts are enabled:
 2. A payout is queued when a user reaches a tier that has a **Monetary reward (USD)**.
 3. The `reward-payout-aggregator` cron job (monthly, on the 1st at 09:00 UTC) checks
    the user's KYC and anti-fraud flags, then sends the Stripe transfer and marks the
-   `reward_payouts` row paid or failed.
+   `reward_payouts` row paid or failed. The hosted service has this run switched off:
+   payouts are queued there and not sent.
 4. **Payout ledger** in the Settings tab lists the payouts, so you can top up your
    Stripe balance before the run.
 
@@ -34556,8 +34586,8 @@ The rewards pipeline stores:
 
 | Table | Data |
 |-------|------|
-| `end_users` | `external_user_id`, optional `email` + `display_name`, `last_seen_at` |
-| `end_user_activity` | `action`, `points_awarded`, `occurred_at`, metadata |
+| `end_users` | `external_user_id`, optional `email_hash` (SHA-256) + `display_name`, `last_seen_at` |
+| `end_user_activity` | `action`, `points_awarded`, `created_at`, metadata |
 | `end_user_points` | `total_points`, `points_30d`, `points_lifetime` |
 
 **User rights** are handled by SDK endpoints:

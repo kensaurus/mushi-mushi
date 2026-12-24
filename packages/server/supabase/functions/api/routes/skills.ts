@@ -28,7 +28,9 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { accessibleProjectIds } from '../../_shared/project-access.ts'
 import { dbError, assertCallerProjectScope, assertTargetProjectAccess } from '../shared.ts'
 import { claimTenantRateLimit, logTenantContext, tenantContextFromHono } from '../../_shared/tenant-observability.ts'
+import { agentNoticeForReports } from '../../_shared/ai-addressed-text.ts'
 import { getRelevantCode } from '../../_shared/rag.ts'
+import { reportForModel, textForModel } from '../../_shared/report-for-model.ts'
 import { composeRunPacket, resolveChain } from '../../_shared/skill-packet.ts'
 import { packetForStep, packetsForHandout, type HandoutStep } from '../../_shared/skill-packet-handout.ts'
 import { isReadOnlySkill } from '../../_shared/skill-read-only.ts'
@@ -622,6 +624,11 @@ function skillsRoutes() {
       component: unknown
       stage2_analysis: unknown
       screenshot_path: unknown
+      description: unknown
+      environment: unknown
+      breadcrumbs: unknown
+      console_logs: unknown
+      network_logs: unknown
     } | null = null
     if (report_id != null && report_id !== '') {
       if (typeof report_id !== 'string' || !REPORT_ID_RE.test(report_id)) {
@@ -629,7 +636,7 @@ function skillsRoutes() {
       }
       const { data } = await db()
         .from('reports')
-        .select('id, summary, severity, category, component, stage2_analysis, screenshot_path')
+        .select('id, summary, severity, category, component, stage2_analysis, screenshot_path, description, environment, breadcrumbs, console_logs, network_logs')
         .eq('id', report_id)
         .eq('project_id', projectId)
         .maybeSingle()
@@ -732,18 +739,25 @@ function skillsRoutes() {
     }
 
     if (report) {
-      const s2 = (report.stage2_analysis as Record<string, unknown> | null) ?? {}
+      const stored = (report.stage2_analysis as Record<string, unknown> | null) ?? {}
+      // The same cleaned text as in a fix; the warnings look at the stored row.
+      const clean = reportForModel({
+        summary: report.summary,
+        stage2_analysis: { rootCause: stored.rootCause, reproductionSteps: stored.reproductionSteps, suggestedFix: stored.suggestedFix },
+      })
+      const s2 = clean.stage2_analysis
       reportContext = {
         id: report.id as string,
-        summary: report.summary as string | null,
+        summary: clean.summary as string | null,
         severity: report.severity as string | null,
         category: report.category as string | null,
-        component: report.component as string | null,
+        component: typeof report.component === 'string' ? textForModel(report.component) : null,
         rootCause: (s2.rootCause as string | null) ?? null,
         reproductionSteps: (s2.reproductionSteps as string[] | null) ?? null,
         suggestedFix: (s2.suggestedFix as string | null) ?? null,
         hasScreenshot: Boolean(report.screenshot_path),
         ragFiles: [],
+        agentNotice: agentNoticeForReports([report]),
       }
 
       // Fetch RAG code context using the summary as query

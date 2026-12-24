@@ -1029,7 +1029,7 @@ export async function ingestReport(
         id: reportId,
         status: 'new',
         category: report.category,
-        title: report.description?.slice(0, 80),
+        title: safeDescription.slice(0, 80),
       },
       source: (report.metadata as Record<string, unknown> | undefined)?.source ?? null,
     }).then(undefined, (err: unknown) =>

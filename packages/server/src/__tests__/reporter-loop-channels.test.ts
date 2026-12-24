@@ -40,7 +40,7 @@ vi.mock('../../supabase/functions/_shared/web-push.ts', () => ({
     }
   },
 }))
-vi.mock('../../supabase/functions/_shared/reputation.ts', () => ({ awardPoints: vi.fn(async () => ({})) }))
+vi.mock('../../supabase/functions/_shared/reputation.ts', () => ({ awardReportPointsOnce: vi.fn(async () => null) }))
 
 type Notifications = typeof import('../../supabase/functions/_shared/notifications.ts')
 type Digest = typeof import('../../supabase/functions/_shared/reporter-digest.ts')

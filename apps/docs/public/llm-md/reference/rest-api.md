@@ -13,17 +13,17 @@ description: Every REST route an API key can call, generated from the server cod
 
 The API lives at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api`. It has two layers:
 
-- **The contract** (OpenAPI 2.3.0): 112 operations that are stable. Changes to them are additive; removing or renaming one needs a new major version. Download [openapi.json](https://kensaur.us/mushi-mushi/docs/openapi.json), or read it from the API itself at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/openapi.json`.
-- **The reference**: every other route an API key or nobody can call (387 routes). They work, but they are shaped for the console, the CLI or the MCP server and may change between releases. The machine-readable list is [api-routes.json](https://kensaur.us/mushi-mushi/docs/api-routes.json).
+- **The contract** (OpenAPI 2.3.0): 113 operations that are stable. Changes to them are additive; removing or renaming one needs a new major version. Download [openapi.json](https://kensaur.us/mushi-mushi/docs/openapi.json), or read it from the API itself at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/openapi.json`.
+- **The reference**: every other route an API key or nobody can call (386 routes). They work, but they are shaped for the console, the CLI or the MCP server and may change between releases. The machine-readable list is [api-routes.json](https://kensaur.us/mushi-mushi/docs/api-routes.json).
 
 Routes that only the console's signed-in session can call are not listed here. Send an API key in the `X-Mushi-Api-Key` header; [Project ID and API keys](/concepts/credentials) explains the scopes.
 
 | Status | Routes | Meaning |
 | --- | ---: | --- |
-| `contract` | 103 | In the OpenAPI contract (listed below). Stable. The other 9 contract operations need a console session. |
+| `contract` | 104 | In the OpenAPI contract (listed below). Stable. The other 9 contract operations need a console session. |
 | `contract-debt` | 233 | Works with an API key, but is not a stable contract yet: it can change between releases. Routes move into the contract over time; the gate fails if this count grows past its recorded maximum. |
 | `console-only` | 77 | Only the Mushi Mushi console calls it. It is shaped for one screen and changes with it, so it is no promise to anyone else. |
-| `repo-script` | 3 | Only a script in this repository calls it, for our own upkeep. |
+| `repo-script` | 2 | Only a script in this repository calls it, for our own upkeep. |
 | `no-known-caller` | 11 | Nothing in this repository calls it, and none of these 11 routes was called in the 7 days of logs to 2026-12-23. That does not prove it is unused, so it stays, but it is not promised to anyone (BL-293). |
 | `no-api-key` | 44 | Called without a project API key: discovery and health, public pages, sign-in and OAuth steps, signed links, and routes that check their own credential inside the handler. |
 | `webhook-receiver` | 8 | Called by another service (GitHub, Sentry, Slack and others), which proves itself with a signature or an OAuth exchange. |
@@ -74,6 +74,7 @@ Routes that only the console's signed-in session can call are not listed here. S
 | GET | `/v1/admin/releases/deploys` | What is live, and what each deploy carried | mcp:read, console session |
 | GET | `/v1/admin/reports` | List recent reports | mcp:read, console session |
 | GET | `/v1/admin/reports/{id}` | Get a single report | mcp:read, console session |
+| GET | `/v1/admin/reports/{id}/fix-context` | What a coding agent needs to fix one report | mcp:read, console session |
 | POST | `/v1/admin/telegram/bind-code` | Mint a one-time /start code that binds a Telegram chat to this project (10 min) | console session |
 | DELETE | `/v1/admin/telegram/bindings/{chatId}` | Unbind a Telegram chat from this project | console session |
 | POST | `/v1/admin/telegram/setup` | Register the telegram-webhook function with the project bot (setWebhook + secret token) | console session |
@@ -606,7 +607,6 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | --- | --- | --- | --- | --- |
 | PATCH | `/v1/admin/reports/{id}` | API key or console session | `contract-debt` | api |
 | GET | `/v1/admin/reports/{id}/blast-radius` | API key or console session | `no-known-caller` | api |
-| GET | `/v1/admin/reports/{id}/fix-context` | API key or console session | `repo-script` | api |
 | GET | `/v1/admin/reports/{id}/replay-url` | API key or console session | `console-only` | api |
 | POST | `/v1/admin/reports/{id}/reply` | API key or console session | `contract-debt` | api |
 | POST | `/v1/admin/reports/{id}/request-info` | API key or console session | `contract-debt` | api-loop |
