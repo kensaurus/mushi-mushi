@@ -304,7 +304,9 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
   lt(key: string, value: unknown): this {
     this.filters.push((r) => {
       const v = readPath(r, key)
-      return v !== null && v !== undefined && String(v) < String(value)
+      if (v === null || v === undefined) return false
+      // Numbers compare as numbers: 9 is below 10.
+      return typeof v === 'number' && typeof value === 'number' ? v < value : String(v) < String(value)
     })
     return this
   }
