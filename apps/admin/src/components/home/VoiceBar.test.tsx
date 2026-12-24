@@ -11,7 +11,7 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { VoiceBarView } from './VoiceBar'
 import { voiceModel } from '../../lib/reporterVoice'
 import { comprehensionProblems } from '../../lib/comprehension'
@@ -49,6 +49,9 @@ describe('VoiceBarView', () => {
   })
 
   it('says whose reports, how many, over what window and when they were counted (G3)', async () => {
+    // The console leaves the year out only for a day in this year.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-14T09:00:00Z') })
+    onTestFinished(() => { vi.useRealTimers() })
     await render(voiceModel({ end_user: 36, operator: 13, tester: 0, agent: 5, machine: 611, all: 665 }), false, '2026-12-14T05:02:00Z')
     expect(container.textContent).toContain('36of 665 reports, 30 days')
     // How it is counted, and when, are behind the (i) and read by a screen reader (G3).

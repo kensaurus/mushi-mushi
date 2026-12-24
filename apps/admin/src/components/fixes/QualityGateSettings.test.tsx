@@ -14,7 +14,7 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ apiFetch: vi.fn() }))
 vi.mock('../../lib/supabase', () => ({ apiFetch: mocks.apiFetch }))
@@ -133,6 +133,9 @@ describe('QualityGateSettings fix screens', () => {
   })
 
   it('turns the standing grant on with a reason and days, and an active grant offers Revoke', async () => {
+    // The console adds the year to a day in another year.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-04T09:00:00Z') })
+    onTestFinished(() => { vi.useRealTimers() })
     mocks.apiFetch.mockImplementation(async (_path: string, opts?: { method?: string; body?: string }) => {
       if (opts?.method === 'PUT') return { ok: true, data: {} }
       return loaded({ screens: screens({ serveCommand: 'pnpm dev' }) })

@@ -8,7 +8,7 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { RepoCheckBlockNote } from './RepoCheckBlockNote'
 import { repoCheckGroups } from '../../lib/repoCheckGroups'
 import type { BugState } from '../../lib/bugState'
@@ -55,6 +55,9 @@ describe('repoCheckGroups', () => {
 
 describe('RepoCheckBlockNote', () => {
   it('one line per check: the check, how many fixes it stopped, since when, and where to look', () => {
+    // The console leaves the year out only for a day in this year.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-08T09:00:00Z') })
+    onTestFinished(() => { vi.useRealTimers() })
     const groups = repoCheckGroups([
       failed('r1', { checks: ['knip-all'], others: 6, since: '2026-11-30T12:00:00Z' }),
       failed('r2', { checks: ['knip-all'], others: 6, since: '2026-11-30T12:00:00Z' }),

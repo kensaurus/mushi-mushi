@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 vi.mock('../pipeline/SendToWorkerButton', () => ({
   SendToWorkerButton: ({ 'data-testid': id }: { 'data-testid'?: string }) => createElement('button', { 'data-testid': id }, 'Send to my worker'),
@@ -446,6 +446,9 @@ describe('BugStateBar: a failed fix says why and where', () => {
   })
 
   it('a repo check that blocks every fix leads with the check and keeps Try again second', () => {
+    // The console leaves the year out only for a day in this year.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-08T09:00:00Z') })
+    onTestFinished(() => { vi.useRealTimers() })
     const blocked: BugState = {
       ...FAILED,
       line: "Your repo's own push check (knip-all) stopped this fix, and the fixes of 6 other bugs. Trying again stops the same way until that check passes in your repo: fix it there first.",

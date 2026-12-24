@@ -5,7 +5,7 @@
  *          check the run applies before anything changes on GitHub.
  */
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import {
   branchCandidates,
   branchRefusal,
@@ -126,7 +126,9 @@ describe('branchCandidates', () => {
   })
 
   it('a closed PR whose change shipped in a release is done like a merged one: "shipped in #1217"', () => {
-    // Live walk 2026-12-01: #1214 closed, its change shipped in #1217.
+    // Live walk 2026-12-01: #1214 closed, its change shipped in #1217. The reason leaves out the year only in that year.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T09:00:00Z') })
+    onTestFinished(() => { vi.useRealTimers() })
     const f = facts({ branches: [{ name: 'mushi/fix-1214', sha: A, protected: false }], closedPulls: new Map([[1214, pull(1214, { merged: false, mergedAt: null, closedAt: '2026-11-21T08:00:00Z' })]]) })
     const r = branchCandidates(f, [rec('mushi/fix-1214', 1214, { shippedIn: 1217, shippedAt: '2026-11-22T10:00:00Z' })], new Set())
     expect(r.candidates[0]).toMatchObject({ prState: 'merged', shippedIn: 1217, closedAt: '2026-11-22T10:00:00Z' })

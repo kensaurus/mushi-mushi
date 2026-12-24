@@ -8,7 +8,7 @@
 
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type * as MergeQueueLib from '../../lib/mergeQueue'
 import type * as PersonProofLib from '../../lib/personProof'
 import type * as QualityGateLib from '../../lib/qualityGate'
@@ -199,6 +199,9 @@ describe('MergeQueuePanel', () => {
   })
 
   it('pausing takes an optional reason, and the panel says who paused it, when and why', async () => {
+    // The console leaves the year out only for a day in this year.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-05T09:00:00Z') })
+    onTestFinished(() => { vi.useRealTimers() })
     mocks.saved = []
     await render()
     await answer([], [{ projectId: 'p1', mode: 'train', intervalMinutes: 360, maxMembers: 15, autoDecide: true, autoDecideChange: { on: true, by: 'ke***@example.com', at: '2026-12-05T01:40:00Z', reason: 'trusted reviews' } }])
