@@ -1180,11 +1180,12 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
       return c.json({ ok: false, error: { code: 'BAD_REQUEST', message: 'token required' } }, 400);
     }
     const db = getServiceClient();
-    const { data: invite } = await db
+    const { data: invite, error: inviteError } = await db
       .from('invitations')
       .select('id, organization_id, email, role, invited_by, expires_at, accepted_at, revoked_at, last_seen_at, note, created_at')
       .eq('token', token)
       .maybeSingle();
+    if (inviteError) return dbError(c, inviteError);
     if (!invite) {
       // Don't leak whether the token ever existed — uniform 404 for
       // garbage and for revoked tokens whose row has been hard-deleted.
