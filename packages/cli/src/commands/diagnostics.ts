@@ -4,6 +4,7 @@ import { runSourcemapsUpload } from '../sourcemaps.js';
 import { apiCall, die, outputIsJson, printResult, requireConfig } from '../cli-shared.js';
 import { reportsUrl, resolveConsoleUrlSync } from '../console-url.js';
 import { printErrText, printLine, printText } from '../print.js';
+import { indexedPath, repoPrefix } from '../lib/repo-prefix.js';
 
 export function registerDiagnosticsCommands(program: Command): void {
 // ─── test ─────────────────────────────────────────────────────────────────────
@@ -57,6 +58,9 @@ Uploads source code into the Mushi vector index so the fix-worker can
 retrieve relevant context when generating patches. Only needed for private
 repos that cannot be auto-indexed via GitHub App.
 
+Paths are stored from the top folder of the git repo, whichever folder you
+name: ./src gives src/app.ts. Outside a git repo they start at that folder.
+
 Examples:
   mushi index ./src
   mushi index ./src --language ts --dry-run`)
@@ -82,17 +86,21 @@ Examples:
 
     let count = 0; let bytes = 0; let errors = 0
     const root = nodePath.resolve(path)
+    const prefix = repoPrefix(root)
+    if (prefix === null) {
+      printErrText(`Note: no git repo found for ${root}. Paths are stored from that folder; run this inside the repo so that they match it.\n`)
+    }
 
     for await (const file of walk(root)) {
       const lang = nodePath.extname(file).slice(1)
       if (opts.language && opts.language !== lang) continue
       const stats = await stat(file)
       if (stats.size > MAX_FILE_BYTES) {
-        if (!opts.json) printText(`  skip  ${nodePath.relative(root, file)} (>${MAX_FILE_BYTES / 1000}KB)\n`)
+        if (!opts.json) printText(`  skip  ${indexedPath(prefix, nodePath.relative(root, file))} (>${MAX_FILE_BYTES / 1000}KB)\n`)
         continue
       }
       const source = await readFile(file, 'utf8')
-      const relative = nodePath.relative(root, file).replaceAll('\\', '/')
+      const relative = indexedPath(prefix, nodePath.relative(root, file))
       count++; bytes += source.length
       if (opts.dryRun) {
         if (!opts.json) printText(`  ${relative} (${source.length} bytes)\n`)

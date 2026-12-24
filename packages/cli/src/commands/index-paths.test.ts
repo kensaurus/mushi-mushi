@@ -1,0 +1,104 @@
+/** `mushi index <path>`: which path each uploaded file is stored under. */
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Command } from 'commander'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as CliShared from '../cli-shared.js'
+import { indexedPath } from '../lib/repo-prefix.js'
+
+const sent = vi.hoisted(() => [] as string[])
+vi.mock('../cli-shared.js', async (original) => ({
+  ...(await original<typeof CliShared>()),
+  requireConfig: () => ({ projectId: 'p1', apiKey: 'k', endpoint: 'http://127.0.0.1:1' }),
+  apiCall: async (_path: string, _config: unknown, init: { body: string }) => {
+    sent.push((JSON.parse(init.body) as { filePath: string }).filePath)
+    return { ok: true, data: { chunks: 1 } }
+  },
+}))
+const { registerDiagnosticsCommands } = await import('./diagnostics.js')
+
+const before = process.cwd()
+let dir: string
+let notes: string
+
+/** Runs `mushi index <path>` in `cwd`; the stored paths, sorted. */
+async function index(cwd: string, path: string): Promise<string[]> {
+  process.chdir(cwd)
+  const program = new Command().exitOverride()
+  registerDiagnosticsCommands(program)
+  await program.parseAsync(['index', path], { from: 'user' })
+  return [...sent].sort()
+}
+
+beforeEach(() => {
+  sent.length = 0
+  notes = ''
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'mushi-index-')))
+  mkdirSync(join(dir, 'src', 'lib'), { recursive: true })
+  for (const f of ['tool.ts', 'src/app.ts', 'src/lib/a.ts']) writeFileSync(join(dir, f), 'export const a = 1\n')
+  vi.spyOn(process.stdout, 'write').mockReturnValue(true)
+  vi.spyOn(console, 'log').mockReturnValue(undefined)
+  vi.spyOn(process.stderr, 'write').mockImplementation((s) => {
+    notes += String(s)
+    return true
+  })
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
+  process.chdir(before)
+  rmSync(dir, { recursive: true, force: true })
+})
+
+describe('in a git repo', () => {
+  beforeEach(() => {
+    execFileSync('git', ['init', '-q'], { cwd: dir })
+  })
+
+  it('./src keeps its folder in the path', async () => {
+    expect(await index(dir, './src')).toEqual(['src/app.ts', 'src/lib/a.ts'])
+    expect(notes).toBe('')
+  })
+
+  it('. at the top stores the paths of the repo', async () => {
+    expect(await index(dir, '.')).toEqual(['src/app.ts', 'src/lib/a.ts', 'tool.ts'])
+  })
+
+  it('a subfolder as the working directory gives the same paths', async () => {
+    expect(await index(join(dir, 'src'), '.')).toEqual(['src/app.ts', 'src/lib/a.ts'])
+    sent.length = 0
+    expect(await index(join(dir, 'src'), './lib')).toEqual(['src/lib/a.ts'])
+    sent.length = 0
+    expect(await index(join(dir, 'src', 'lib'), '../..')).toEqual(['src/app.ts', 'src/lib/a.ts', 'tool.ts'])
+  })
+
+  it('a link to the folder gives the paths of the repo', async () => {
+    symlinkSync(join(dir, 'src'), join(dir, 'link'), 'junction')
+    expect(await index(dir, './link')).toEqual(['src/app.ts', 'src/lib/a.ts'])
+  })
+
+  it("a git hook's own variables do not change the paths", async () => {
+    vi.stubEnv('GIT_DIR', '.git')
+    vi.stubEnv('GIT_WORK_TREE', '.')
+    expect(await index(dir, './src')).toEqual(['src/app.ts', 'src/lib/a.ts'])
+  })
+
+  it.runIf(process.platform === 'win32')('a Windows path, in any case', async () => {
+    expect(await index(dir, '.\\SRC\\lib')).toEqual(['src/lib/a.ts'])
+  })
+})
+
+it('outside a git repo the paths start at the folder, and a note says so', async () => {
+  vi.stubEnv('GIT_CEILING_DIRECTORIES', join(dir, '..'))
+  expect(await index(dir, './src')).toEqual(['app.ts', 'lib/a.ts'])
+  expect(notes).toContain('no git repo found')
+})
+
+it('Windows separators become slashes', () => {
+  expect(indexedPath('packages/web/', 'lib\\a.ts')).toBe('packages/web/lib/a.ts')
+  expect(indexedPath('', 'a.ts')).toBe('a.ts')
+  expect(indexedPath(null, 'lib\\a.ts')).toBe('lib/a.ts')
+})
