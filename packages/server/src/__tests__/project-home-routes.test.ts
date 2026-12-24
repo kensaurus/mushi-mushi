@@ -845,6 +845,21 @@ describe('GET /home: reads per load (budget)', () => {
     await app.call('GET', '/v1/admin/projects/:id/home')
     expect(from.mock.calls.length + rpc.mock.calls.length - cold).toBe(1)
   })
+
+  it('an owner costs HOME_READS_OWNER: the rows only owners and admins get (lessons, clean-ups and runner changes to approve, keys near their end)', async () => {
+    const { HOME_READS_OWNER } = await import('./__fixtures__/console-read-budget.ts')
+    const load = async (role: string) => {
+      const { app, db } = setup()
+      state.roles[P] = role
+      const from = vi.spyOn(db, 'from')
+      const rpc = vi.spyOn(db, 'rpc')
+      await app.call('GET', '/v1/admin/projects/:id/home')
+      return { all: from.mock.calls.length + rpc.mock.calls.length + 1, keys: from.mock.calls.filter(([table]) => table === 'byok_keys').length }
+    }
+    const [member, owner] = [await load('member'), await load('owner')]
+    expect(owner.keys - member.keys).toBe(1)
+    expect(owner.all).toBe(HOME_READS_OWNER)
+  })
 })
 
 // Review r7 S5 (the lead, on the owner's delegation, 2026-12-11): Home leads with the person's own
