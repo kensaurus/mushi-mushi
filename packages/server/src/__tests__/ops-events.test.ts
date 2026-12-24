@@ -159,6 +159,37 @@ describe('threads follow the open incident, not the first one ever', () => {
   })
 })
 
+describe('charts and escalation replies in Slack', () => {
+  const chart = { type: 'bar' as const, title: 'Last 7 days', labels: ['Mon', 'Tue'], series: [{ name: 'AI cost', values: [1, 2] }] }
+  const table = { columns: ['App', 'AI cost'], rows: [['glot.it', '$0.14']] }
+  const report = () => event({ category: 'payments', severity: 'info', kind: 'sales.daily', title: 'No sales today', chart, table } as never)
+
+  it('posts the same news in plain blocks when Slack refuses a new one', async () => {
+    const { db, calls, deps, slackReplies } = setup()
+    slackReplies['chat.postMessage'] = (b) => (/data_visualization|"table"/.test(JSON.stringify(b.blocks)) ? { ok: false, error: 'invalid_blocks' } : { ok: true, ts: '9.1' })
+    const r = await recordOpsEvent(db as never, { organizationId: ORG, projectId: P1, input: report() }, deps)
+    if (r.status !== 'created') throw new Error('x')
+    expect(r.event).toMatchObject({ chart, fact_table: table })
+    expect(await deliverOpsEvent(db as never, r.event, deps)).toMatchObject({ delivered: true, ts: '9.1' })
+    expect(calls).toHaveLength(2)
+    expect(calls[1].body.text).toBe(calls[0].body.text)
+    expect(JSON.stringify(calls[1].body.blocks)).toContain('*App  ·  AI cost*\\nglot.it  ·  $0.14')
+  })
+
+  it('removes an escalation reply Slack will not edit', async () => {
+    const { db, calls, deps, slackReplies } = setup()
+    const first = await recordOpsEvent(db as never, { organizationId: ORG, projectId: P1, input: event({ threadKey: 't1' }) }, deps)
+    if (first.status !== 'created') throw new Error('x')
+    await deliverOpsEvent(db as never, first.event, deps)
+    db.table('ops_events')[0].escalation_ts = '55.5'
+    slackReplies['chat.update'] = (b) => (b.ts === '55.5' ? { ok: false, error: 'cant_update_message' } : { ok: true })
+    const fix = await recordOpsEvent(db as never, { organizationId: ORG, projectId: P1, input: event({ severity: 'resolved', title: 'Fixed', threadKey: 't1' }) }, deps)
+    if (fix.status !== 'created') throw new Error('x')
+    await deliverOpsEvent(db as never, fix.event, deps)
+    expect(calls.find((c) => c.url.endsWith('chat.delete'))?.body).toEqual({ channel: 'C0ALR', ts: '55.5' })
+  })
+})
+
 describe('deliverOpsEvent', () => {
   it('posts with the bot, keeps the ts, and threads a resolve under its parent (a thread reply + a parent edit)', async () => {
     const { db, calls, deps } = setup()
@@ -179,7 +210,7 @@ describe('deliverOpsEvent', () => {
     expect(post?.body.reply_broadcast).toBeUndefined()
     const update = calls.find((c) => c.url.endsWith('chat.update'))
     expect(update?.body).toMatchObject({ channel: 'C0ALR', ts: '100.0001' })
-    expect(JSON.stringify(update?.body.blocks)).toContain('✅ Resolved: Fixed by the next deploy')
+    expect(JSON.stringify(update?.body.blocks)).toContain('*Resolved:* Fixed by the next deploy')
     expect(JSON.stringify(update?.body.blocks)).toContain('"text":"✅ Production deploy failed"')
   })
 
@@ -271,6 +302,21 @@ describe('ackOpsEvent', () => {
     expect(calls.some((c) => c.url.endsWith('reactions.add') && c.body.name === 'white_check_mark')).toBe(true)
     expect(calls.some((c) => c.url.endsWith('chat.postMessage') && c.body.text === 'Seen by <@U1>' && c.body.thread_ts === '100.0001')).toBe(true)
     expect(await ackOpsEvent(db as never, db.table('ops_events')[0] as never, { id: 'slack:U2', mention: '<@U2>' }, deps)).toEqual({ ok: true, already: true })
+    const edits = calls.filter((c) => c.url.endsWith('chat.update'))
+    expect(edits.map((c) => c.body.ts)).toEqual(['100.0001'])
+    const card = JSON.stringify(edits[0].body.blocks)
+    expect(card).toContain('👀 *Open*  ·  acknowledged by <@U1>')
+    expect(card).not.toContain('"Acknowledge"')
+  })
+
+  it('an acknowledge after the fix leaves the resolved card and its escalation reply alone', async () => {
+    const { db, calls, deps } = setup()
+    const e = await recordOpsEvent(db as never, { organizationId: ORG, projectId: P1, input: event() }, deps)
+    if (e.status !== 'created') throw new Error('x')
+    await deliverOpsEvent(db as never, e.event, deps)
+    Object.assign(db.table('ops_events')[0], { resolved_at: NOW.toISOString(), escalation_ts: '55.5' })
+    await ackOpsEvent(db as never, db.table('ops_events')[0] as never, { id: 'console', mention: 'someone in Mushi Mushi' }, deps)
+    expect(calls.filter((c) => c.url.endsWith('chat.update'))).toEqual([])
   })
 })
 
@@ -294,6 +340,22 @@ describe('source builders', () => {
     const bad = opsEventsFromDeploymentStatus(dep('failure'))
     expect(bad).toHaveLength(1)
     expect(bad[0]).toMatchObject({ category: 'alerts', severity: 'urgent', kind: 'deploy.failed', threadKey: 'deploy:o/r:production' })
+  })
+
+  it('reads Vercel\'s name for a repo with several projects as production, one thread per site', () => {
+    const site = (name: string, state: string) =>
+      opsEventsFromDeploymentStatus(dep(state, { deployment: { sha: 'abcdef1', environment: name, production_environment: false }, deployment_status: { id: 1, state, environment: name } }))
+    const failed = site('Production \u2013 Admin', 'failure')
+    expect(failed).toHaveLength(1)
+    expect(failed[0]).toMatchObject({ kind: 'deploy.failed', threadKey: 'deploy:o/r:production \u2013 admin' })
+    const good = site('Production \u2013 Shop', 'success')
+    expect(good[0]).toMatchObject({ category: 'releases', title: 'abcdef1 is live in Production \u2013 Shop' })
+    expect(good[1]!.threadKey).not.toBe(failed[0]!.threadKey)
+    expect(site('Production \u2013 Admin', 'success')[1]!.threadKey).toBe(failed[0]!.threadKey)
+    expect(site('Preview \u2013 Shop', 'success')).toEqual([])
+    // One release message per commit and day, whichever site is live first; each site closes its own alert.
+    const other = site('Production \u2013 Admin', 'success')
+    expect(other[0]!.dedupeKey).toBe(good[0]!.dedupeKey)
   })
 
   it('ignores previews, staging and in-flight states', () => {
@@ -425,7 +487,7 @@ describe('one post per release: GitHub deployment vs the app’s own post', () =
     expect(rows[0]).toMatchObject({ title: 'd26e4ff is live in production', body: 'fix(weather): alerts read the forecast time as a Date (#2210)' })
     expect(commitSubject).toHaveBeenCalledWith('o/r', sha, 1)
     const post = calls.find((c) => c.url.endsWith('chat.postMessage'))
-    expect(post?.body.text).toBe('🚀 glot.it: d26e4ff is live in production — fix(weather): alerts read the forecast time as a Date (#2210)')
+    expect(post?.body.text).toBe('🚀 glot.it: Alerts read the forecast time as a Date — Live in production')
   })
 
   it('the app’s post arriving later deletes the GitHub post for the same commit', async () => {
@@ -458,6 +520,13 @@ describe('Sentry titles and environment', () => {
     const e = opsEventFromSentry({ outcome: 'created', issueId: '9', level: 'error', environment: 'production', culprit: 'langfuseApi(_shared/observability.ts)', title: 'Error: Langfuse HTTP 410: {"_deprecation":{"message":"Removed on 2026-11-16"}}' })
     expect(e?.title).toBe('Langfuse HTTP 410')
     expect(e?.body).toBe('in langfuseApi(_shared/observability.ts)\n```{"_deprecation":{"message":"Removed on 2026-11-16"}}```')
+  })
+
+  it('leaves out a culprit that names the runtime, and the level every alert has', () => {
+    const e = opsEventFromSentry({ outcome: 'created', issueId: '9', level: 'error', culprit: '?(at async mapped (ext:runtime/http.js:246:20))', title: 'TypeError: x' })
+    expect(e?.body).toBeNull()
+    expect(e?.facts?.some((f) => f.label === 'Level')).toBe(false)
+    expect(opsEventFromSentry({ outcome: 'created', issueId: '9', level: 'fatal', title: 'x' })?.facts).toContainEqual({ label: 'Level', value: 'fatal' })
   })
 
   it('cuts a long message to 120 characters', () => {

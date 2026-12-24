@@ -3,7 +3,7 @@
  * the page's own parts to their view, the rest to their page; the app param stays.
  */
 import { describe, expect, it } from 'vitest'
-import { effectiveSecurityView, resolveSecurityView, securityViewHref, shipRowTarget, visibleSecurityViews } from './securityViews'
+import { SECURITY_VIEWS, resolveSecurityView, securityViewHref, shipRowTarget } from './securityViews'
 
 describe('securityViews', () => {
   it('opens Findings by default, a named view by ?view=, and Probes for the old #endpoint-probes link', () => {
@@ -26,12 +26,8 @@ describe('securityViews', () => {
     expect(shipRowTarget('quality', '/fixes', s)).toEqual({ to: '/fixes', linkText: 'Open Fixes' })
   })
 
-  it('shows Encryption only for an app with the check, and sends its link elsewhere to Findings', () => {
-    expect(visibleSecurityViews(false).map((v) => v.id)).toEqual(['findings', 'ai', 'probes', 'history'])
-    expect(visibleSecurityViews(true).map((v) => v.id)).toEqual(['findings', 'ai', 'probes', 'encryption', 'history'])
+  it('has Encryption among its views, before History', () => {
+    expect(SECURITY_VIEWS.map((v) => v.id)).toEqual(['findings', 'ai', 'probes', 'encryption', 'history'])
     expect(resolveSecurityView('encryption')).toBe('encryption')
-    expect(effectiveSecurityView('encryption', { available: false, loading: false })).toBe('findings')
-    expect(effectiveSecurityView('encryption', { available: false, loading: true })).toBe('encryption')
-    expect(effectiveSecurityView('encryption', { available: true, loading: false })).toBe('encryption')
   })
 })

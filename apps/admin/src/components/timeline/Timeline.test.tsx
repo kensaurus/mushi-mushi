@@ -70,6 +70,7 @@ describe('timeline helpers', () => {
     expect(scoreDelta(4, 8)).toBe('+4')
     expect(scoreDelta(8, 6)).toBe('−2')
     expect(scoreDelta(5, 5)).toBeNull()
+    expect(scoreDelta(7, 8.3)).toBe('+1.3')
     const frames = [
       { id: 'a', viewport: 'desktop', url: 'u1' },
       { id: 'm', viewport: 'mobile', url: 'u2' },

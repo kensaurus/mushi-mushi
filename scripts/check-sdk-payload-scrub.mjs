@@ -45,6 +45,8 @@ export const OTHER_POSTERS = {
   'packages/web/src/headless.ts': { mustCall: ['scrubReport'], reason: "headless capture from host code, put through core's scrubReport" },
   'packages/core/src/encoded-body.ts': { mustCall: [], reason: 'sendJson() sends the body its caller built and only compares the address; every caller that names an ingest route is checked itself' },
   'packages/cli/src/encoded-body.ts': { mustCall: [], reason: "the CLI's copy of core's encoded-body.ts" },
+  'packages/mcp-ci/src/encoded-body.ts': { mustCall: [], reason: "the Action's copy of core's encoded-body.ts; the Action itself calls only /v1/admin/ routes, no ingest route" },
+  'packages/inventory-auth-runner/src/encoded-body.ts': { mustCall: [], reason: "the runner's copy of core's encoded-body.ts; the runner itself calls only /v1/admin/inventory/ routes, no ingest route" },
   'packages/cli/src/init.ts': { mustCall: [], reason: "the setup wizard's test report: fixed text the CLI writes, no user data" },
   'packages/cli/src/commands/diagnostics.ts': { mustCall: [], reason: '`mushi test`: a synthetic report of fixed text, no user data' },
 }

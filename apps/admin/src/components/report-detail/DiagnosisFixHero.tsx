@@ -27,6 +27,7 @@
 
 import { reportHasCodeLocation } from '../../lib/reportCodeLocation'
 import { roundLongDecimals } from '../../lib/format'
+import { inlineMarkdown } from '../../lib/inlineMarkdown'
 import { summaryPlace } from './summaryPlace'
 import { LOW_CONFIDENCE, type BugCause } from './bugCause'
 import type { ReactNode } from 'react'
@@ -41,6 +42,7 @@ import type { ReportDetail } from './types'
 import { VitalText } from '../signal/VitalText'
 import { reportEvidence } from '../../lib/assessment'
 import { EvidenceLadder, type EvidenceLadderValue } from '../evidence/EvidenceLadder'
+import { Sign } from '../signal/Sign'
 
 
 export function DiagnosisFixHero({
@@ -139,7 +141,7 @@ export function DiagnosisFixHero({
             {quickComponent ? <span className="text-fg-faint">Component: {quickComponent}</span> : null}
             <EvidenceLadder value={evidence} testId="hero-evidence" />
             <span className="inline-flex items-center gap-1 rounded-sm border border-dashed border-edge px-1.5 py-0.5 text-fg-secondary" data-testid="stage2-absent-hero" title="The deeper diagnosis (why it broke and how to fix it) did not run for this bug. The fix prompt below carries the evidence: your editor's AI works out the cause.">
-              <span aria-hidden="true">◌</span>
+              <Sign char="◌" />
               Quick summary only
               <span className="text-fg-muted">→ use the fix prompt below</span>
             </span>
@@ -218,27 +220,6 @@ function Stage2DiagnosisBody({
       </div>
     </div>
   )
-}
-
-/**
- * The model writes light Markdown (**bold**, `code`). Render just those two as
- * elements. Everything stays React text, so model output can never become HTML.
- * @internal Exported for unit tests only.
- */
-export function inlineMarkdown(text: string): ReactNode[] {
-  const out: ReactNode[] = []
-  const re = /\*\*([^*\n]+)\*\*|`([^`\n]+)`/g
-  let last = 0
-  let i = 0
-  for (const m of text.matchAll(re)) {
-    const at = m.index ?? 0
-    if (at > last) out.push(text.slice(last, at))
-    if (m[1] !== undefined) out.push(<strong key={i++} className="font-semibold text-fg">{m[1]}</strong>)
-    else out.push(<code key={i++} className="rounded-sm bg-surface-raised px-1 font-mono">{m[2]}</code>)
-    last = at + m[0].length
-  }
-  if (last < text.length) out.push(text.slice(last))
-  return out
 }
 
 function DiagnosisField({ label, children }: { label: string; children: ReactNode }) {

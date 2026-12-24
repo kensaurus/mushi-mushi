@@ -82,8 +82,9 @@ export function SpikesOverview({
   otherwise = null,
 }: {
   projectId: string
-  onConfirm: (id: string) => Promise<void>
-  onDismiss: (id: string) => Promise<void>
+  /** Left out for someone who may only look: then no buttons. */
+  onConfirm?: (id: string) => Promise<void>
+  onDismiss?: (id: string) => Promise<void>
   /** Shown when no metric has points to draw. */
   otherwise?: ReactNode
 }) {
@@ -132,14 +133,14 @@ export function SpikesOverview({
                     {' · '}
                     {s.value} on {consoleDate(s.detected_at, { time: true })}
                   </span>
-                  <span className="flex shrink-0 gap-1.5">
+                  {onConfirm && onDismiss && <span className="flex shrink-0 gap-1.5">
                     <Btn kind="save" size="sm" variant="ghost" onClick={() => void decide(onConfirm, s.id)}>
                       Confirm
                     </Btn>
                     <Btn kind="save" glyph="cross" size="sm" variant="ghost" onClick={() => void decide(onDismiss, s.id)}>
                       Dismiss
                     </Btn>
-                  </span>
+                  </span>}
                 </li>
               ))}
               {v.open.length > 3 ? (

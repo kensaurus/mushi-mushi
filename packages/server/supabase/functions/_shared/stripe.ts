@@ -19,7 +19,7 @@
 // ============================================================
 import { fetchWithTimeout } from './http.ts'
 import { log } from './logger.ts'
-import { SUPPORT_EMAIL } from './support.ts'
+import { ownSupportEmail } from './support.ts'
 import { planChangeItemFields, type PlanChangeItem } from './billing-rules.ts'
 
 const stripeLog = log.child('stripe')
@@ -173,14 +173,14 @@ export interface CreateCheckoutSessionArgs {
  * are here in both languages. Keep them the same as apps/docs/content/legal/tokushoho.mdx; the test
  * in checkout-terms.test.ts compares the prices. Stripe allows 1,200 characters; we stay under 1,000.
  */
-export const checkoutTerms = (supportEmail: string): string => {
+export const checkoutTerms = (supportEmail: string | null): string => {
   const legal = 'https://kensaur.us/mushi-mushi/docs/legal'
   return [
     '**自動更新:** 解約するまで、同じ条件で自動更新されます。料金は本日と各更新日に前払いです。月額プランで、含まれる診断数を超えた分は1件0.03ドル（上限は管理画面で設定）。決済後すぐ使えます。',
     '**解約・返金:** 管理画面の Billing → Manage でいつでも解約でき、現在の期間の終わりに終了します。途中解約の返金はありません（法令で必要な場合を除く）。' + `[特定商取引法に基づく表記](${legal}/tokushoho)`,
     `**Renewal:** renews automatically until you cancel. You pay today and on each renewal date, in advance. On monthly plans, extra diagnoses cost $0.03 each, up to the cap you set. Starts right after payment.`,
     `**Cancel any time** in Billing → Manage. It ends with the current period. No refund for a part period, unless the law requires one. [Terms](${legal}/terms)`,
-    `Questions / お問い合わせ: ${supportEmail}`,
+    `Questions / お問い合わせ: ${supportEmail ?? 'the person who runs this server (このサーバーの管理者)'}`,
   ].join('\n\n')
 }
 
@@ -201,11 +201,7 @@ export const createCheckoutSession = async (
   cfg: StripeConfig,
   args: CreateCheckoutSessionArgs,
 ): Promise<CheckoutSession> => {
-  // Read from the canonical SUPPORT_EMAIL helper rather than re-implementing
-  // the env-var fallback inline (the previous duplicate hard-coded
-  // an unowned domain and silently drifted out of sync with
-  // `_shared/support.ts` once we changed the maintainer inbox).
-  const supportEmail = SUPPORT_EMAIL
+  const supportEmail = ownSupportEmail()
   const body = form({
     mode: 'subscription',
     customer: args.customer,
@@ -236,7 +232,7 @@ export const createCheckoutSession = async (
     // renewal, cancellation and refund terms.
     'custom_text[submit][message]': checkoutTerms(supportEmail),
     'custom_text[after_submit][message]':
-      `Receipt + login link will arrive at the email you entered. Questions? ${supportEmail}`,
+      `Receipt + login link will arrive at the email you entered. Questions? ${supportEmail ?? 'Ask the person who runs this server.'}`,
     'branding_settings[display_name]': CHECKOUT_BRANDING.displayName,
     'branding_settings[icon][type]': 'url',
     'branding_settings[icon][url]': CHECKOUT_BRANDING.iconUrl,

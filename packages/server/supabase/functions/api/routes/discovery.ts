@@ -53,7 +53,7 @@ import { proxyToFunction } from '../../_shared/edge-proxy.ts';
 import { DEPLOY_INFO } from '../../_shared/deploy-info.ts';
 import { instanceMode } from '../../_shared/instance-mode.ts';
 import { healthSignals } from '../../_shared/health-signals.ts';
-import { SUPPORT_EMAIL } from '../../_shared/support.ts';
+import { COMMUNITY_URL, ownSupportEmail } from '../../_shared/support.ts';
 import { publicOrigin } from '../../_shared/public-origin.ts';
 import { requestOrigin } from '../../_shared/request-origin.ts';
 
@@ -306,7 +306,7 @@ export function registerPostRegionDiscoveryRoutes(app: Hono<{ Variables: Variabl
         inventory: 'https://kensaur.us/mushi-mushi/schemas/inventory-2.0.json',
       },
       contact: {
-        email: SUPPORT_EMAIL,
+        ...(ownSupportEmail() ? { email: ownSupportEmail() } : { discussions: COMMUNITY_URL }),
         issues: 'https://github.com/kensaurus/mushi-mushi/issues',
       },
       license: { id: 'MIT', url: 'https://opensource.org/licenses/MIT' },

@@ -116,10 +116,8 @@ describe('upsert_codebase_chunks migration', () => {
   })
 
   it('the indexer no longer upserts chunks under the 8s role timeout', () => {
-    const indexer = readFileSync(
-      resolve(__dirname, '../../supabase/functions/webhooks-github-indexer/index.ts'),
-      'utf8',
-    )
+    const read = (p: string) => readFileSync(resolve(__dirname, '../../supabase/functions', p), 'utf8')
+    const indexer = read('_shared/codebase-index-run.ts') + read('webhooks-github-indexer/index.ts')
     expect(indexer).toContain('upsertCodebaseChunks(')
     expect(indexer).toContain('CODEBASE_CHUNK_UPSERT_BATCH')
     expect(indexer).not.toMatch(/from\('project_codebase_files'\)\s*\.upsert\(/)

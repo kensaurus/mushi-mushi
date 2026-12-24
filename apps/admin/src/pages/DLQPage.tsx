@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { apiFetch } from '../lib/supabase'
 import { apiErrorText } from '../lib/apiErrorText'
 import { useEntitlements } from '../lib/useEntitlements'
@@ -18,16 +18,18 @@ import {
   Btn,
   FilterSelect,
   ErrorAlert,
-  RecommendedAction,
+  PanelGroup,
 } from '../components/ui'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { useToast } from '../lib/toast'
+import { sayOutcome } from '../lib/sayOutcome'
 import { usePageData } from '../lib/usePageData'
 import { statsWithProjectPresence } from '../lib/projectPresence'
 import { QueueKpiRow } from '../components/dlq/QueueKpiRow'
 import { QueueStatusBanner } from '../components/dlq/QueueStatusBanner'
+import { QueueWaiting } from '../components/dlq/QueueWaiting'
 import { QueueReadout } from '../components/dlq/QueueReadout'
 import { EMPTY_QUEUE_STATS, type QueueStats } from '../components/dlq/QueueStatsTypes'
 import { QueueThroughputChart } from '../components/dlq/QueueThroughputChart'
@@ -186,12 +188,12 @@ export function DLQPage() {
         tone: res.data.flushed > 0 ? 'success' : 'info',
         message:
           res.data.flushed > 0
-            ? `Flushed ${res.data.flushed} circuit-breaker queued report${res.data.flushed === 1 ? '' : 's'}`
-            : 'No reports were stuck behind the circuit breaker.',
+            ? `${res.data.flushed} parked report${res.data.flushed === 1 ? ' is' : 's are'} being read now`
+            : 'No report was parked.',
       })
       await loadAll()
     } else {
-      toast.push({ tone: 'error', message: apiErrorText(res.error, 'Nothing was flushed. Try again in a moment.') })
+      toast.push({ tone: 'error', message: apiErrorText(res.error, 'The parked reports were not sent on. Try again in a moment.') })
     }
   }
 
@@ -208,54 +210,112 @@ export function DLQPage() {
         tone: total > 0 ? 'success' : 'info',
         message:
           total > 0
-            ? `Recovered ${res.data.reports} report${res.data.reports === 1 ? '' : 's'} · retried ${res.data.queue} queue item${res.data.queue === 1 ? '' : 's'} · reconciled ${res.data.reconciled}`
-            : 'Pipeline is healthy — nothing stranded.',
+            ? `${total} started again`
+            : 'Nothing had stopped.',
       })
       await loadAll()
     } else {
-      toast.push({ tone: 'error', message: apiErrorText(res.error, 'Recovery did not run. Try again in a moment.') })
+      toast.push({ tone: 'error', message: apiErrorText(res.error, 'They were not started again. Try again in a moment.') })
     }
   }
 
-  async function retryAll() {
-    if (retryableItems.length === 0) return
+  async function retryAll(ids: string[] = retryableItems.map((item) => item.id)) {
+    if (ids.length === 0) return
     setRetryingPage(true)
-    const results = await Promise.allSettled(
-      retryableItems.map((item) =>
-        apiFetch(`/v1/admin/queue/${item.id}/retry`, { method: 'POST' }),
-      ),
-    )
+    const results = await Promise.all(ids.map((id) => apiFetch(`/v1/admin/queue/${id}/retry`, { method: 'POST' }).catch(() => null)))
     setRetryingPage(false)
     setConfirmRetryPage(false)
-    const ok = results.filter(
-      (r) => r.status === 'fulfilled' && (r.value as { ok: boolean }).ok,
-    ).length
-    const failed = results.length - ok
-    if (failed === 0) {
-      toast.push({ tone: 'success', message: `Retried ${ok} jobs` })
-    } else {
-      toast.push({ tone: 'warning', message: `Retried ${ok} · ${failed} failed` })
-    }
+    const left = ids.filter((_, i) => !results[i]?.ok)
+    const ok = ids.length - left.length
+    sayOutcome(toast, {
+      total: ids.length,
+      left: left.length,
+      done: `Started ${ok} ${ok === 1 ? 'job' : 'jobs'} again`,
+      part: `Started ${ok} of ${ids.length} jobs again`,
+      none: ids.length === 1 ? 'The job was not started again' : 'No job was started again',
+      why: `${left.length} ${left.length === 1 ? 'is' : 'are'} still stopped. ${apiErrorText(results.find((r) => r && !r.ok)?.error, 'Try again in a moment.')}`,
+      retry: () => void retryAll(left),
+    })
     await loadAll()
   }
 
+  const canRetryPage = !loading && !error && retryableItems.length > 0 && canEditProject
+  // The message on top is about the jobs listed: its button tries them again instead of leading to them.
+  const bannerRetries = canRetryPage && stats.topPriority === filter && (filter === 'dead_letter' || filter === 'failed')
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-dlq">
+      <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
+        strip={null}
         title="Processing jobs"
 
         helpTitle="About Processing jobs"
-        helpWhatIsIt="Every report goes through a quick filter, a diagnosis, and (optionally) grading and a fix. This page shows those jobs — backlog by status, throughput trend, and any job that gave up after its retries."
+        helpWhatIsIt="Every report goes through a quick filter, a diagnosis, and (optionally) grading and a fix. This page shows those jobs, what waits, and any job that gave up after its tries."
         helpUseCases={[
           'Spot a stuck stage at a glance via the Backlog by status row',
           'Recover from transient outages (LLM rate limits, network blips) with bulk retry',
           'Audit pipeline health over the last 14 days via the throughput chart',
         ]}
-        helpHowToUse="Switch status to find what's failing. Use the stage filter to scope. Retry individual items, or use Retry page after fixing the root cause."
+        helpHowToUse="Switch status to find what's failing. Use the stage filter to scope. Try one job again, or all of them once the cause is fixed."
       >
-        {/* FilterSelect prints "All {label}": plural nouns read "All statuses", "All stages". */}
+        {/* Refresh sat only in the green banner, which a healthy queue no longer shows. */}
+        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => void loadAll()} loading={loading} data-testid="dlq-refresh">
+          Refresh
+        </Btn>
+      </PageHeaderBar>
+      </div>
+
+      <PanelGroup>
+      <PagePosture
+        slots={[
+          {
+            priority: POSTURE_PRIORITY.status,
+            children: (
+              <QueueStatusBanner
+                stats={stats}
+                onRetryListed={bannerRetries ? () => setConfirmRetryPage(true) : undefined}
+                retryLabel={retryPageLabel(retryableItems.length)}
+                onRefresh={() => void loadAll()}
+                refreshing={loading}
+                onRecover={stats.recoverable > 0 && canEditProject ? recoverStranded : undefined}
+                onFlush={canEditProject ? flushCircuitBreakerQueue : undefined}
+                recovering={flushing}
+                flushing={flushingQueued}
+              />
+            ),
+          },
+        ]}
+      />
+
+      <QueueWaiting
+        stats={stats}
+        canEdit={canEditProject}
+        onSendOn={flushCircuitBreakerQueue}
+        sendingOn={flushingQueued}
+        onStartAgain={recoverStranded}
+        startingAgain={flushing}
+      />
+
+      <QueueReadout
+        stats={stats}
+        fetchedAt={statsFetchedAt}
+        isValidating={statsValidating || loading}
+      />
+
+      {summary && (
+        <div data-dav-anchor="dlq:decide">
+          <QueueKpiRow stats={stats} throughput={throughput} />
+        </div>
+      )}
+
+      {/* The filters stand with the jobs they filter. In the page's head they and two unexplained buttons
+          took four rows of a phone (review 2026-12-23). */}
+      <div className="layout-section flex flex-wrap items-center gap-2" data-testid="queue-jobs-head">
+        <h2 className="mr-auto text-sm font-semibold text-fg max-sm:basis-full">
+          Jobs <span className="font-normal tabular-nums text-fg-muted">{total}</span>
+        </h2>
         <FilterSelect
           label="statuses"
           value={filter}
@@ -272,109 +332,13 @@ export function DLQPage() {
             onChange={(e) => setStage(e.currentTarget.value)}
           />
         )}
-        {/* Refresh sat only in the green banner, which a healthy queue no longer shows. */}
-        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => void loadAll()} loading={loading} data-testid="dlq-refresh">
-          Refresh
-        </Btn>
-        {retryableItems.length > 0 && canEditProject && (
-          <Btn kind="run" glyph="refresh" size="sm" variant="success" onClick={() => setConfirmRetryPage(true)}>
-            Retry page ({retryableItems.length})
+        {/* One copy: the message on top holds this button while it is about the jobs listed here. */}
+        {canRetryPage && !bannerRetries ? (
+          <Btn kind="run" glyph="refresh" size="sm" variant="ghost" onClick={() => setConfirmRetryPage(true)} data-testid="queue-retry-page">
+            {retryPageLabel(retryableItems.length)}
           </Btn>
-        )}
-        {/* Only when reports are parked: on an empty queue the button could only say "nothing to flush". */}
-        {canEditProject && stats.reportsQueued > 0 ? (
-        <Btn kind="run"
-          size="sm"
-          variant="ghost"
-          onClick={flushCircuitBreakerQueue}
-          disabled={flushingQueued}
-          loading={flushingQueued}
-          title="Replays reports parked because the circuit breaker tripped (rate limits, LLM outages)."
-        >
-          Flush queued ({stats.reportsQueued})
-        </Btn>
         ) : null}
-        {/* A stalled queue puts this button in its banner; two copies of one CTA (audit 2026-11-21). */}
-        {stats.recoverable > 0 && canEditProject && stats.topPriority !== 'stalled' ? (
-        <Btn kind="run"
-          size="sm"
-          variant="primary"
-          onClick={recoverStranded}
-          disabled={flushing}
-          loading={flushing}
-          leadingIcon={<RefreshIcon />}
-          title="Re-fires fast-filter for any report stuck older than 5 minutes plus pending queue items past their SLA."
-          data-dav-anchor="dlq:act"
-        >
-          Recover stranded ({stats.recoverable})
-        </Btn>
-        ) : null}
-      </PageHeaderBar>
-
-      <PagePosture
-        slots={[
-          {
-            priority: POSTURE_PRIORITY.status,
-            children: (
-              <QueueStatusBanner
-                stats={stats}
-                onRefresh={() => void loadAll()}
-                refreshing={loading}
-                onRecover={stats.recoverable > 0 && canEditProject ? recoverStranded : undefined}
-                onFlush={canEditProject ? flushCircuitBreakerQueue : undefined}
-                recovering={flushing}
-                flushing={flushingQueued}
-              />
-            ),
-          },
-        ]}
-      />
-
-      <QueueReadout
-        stats={stats}
-        fetchedAt={statsFetchedAt}
-        isValidating={statsValidating || loading}
-      />
-
-      {summary && (
-        <div data-dav-anchor="dlq:decide">
-          <QueueKpiRow stats={stats} throughput={throughput} />
-        </div>
-      )}
-
-      <div data-dav-anchor="dlq:verify">
-        <QueueThroughputChart throughput={throughput} />
       </div>
-
-      {summary && (
-        <QueueStageBreakdown summary={summary} selectedStage={stage} onSelect={setStage} />
-      )}
-
-      {!loading &&
-        !error &&
-        items.length > 0 &&
-        (filter === 'dead_letter' || filter === 'failed') &&
-        (() => {
-          const isDeadLetter = filter === 'dead_letter'
-          const stages = Array.from(new Set(items.map((i) => i.stage)))
-          const stageHint = stages.length === 1 ? ` All in the ${queueStageLabel(stages[0])} stage.` : ''
-          return (
-            <RecommendedAction
-              tone={isDeadLetter ? 'urgent' : 'info'}
-              title={
-                isDeadLetter
-                  ? `${total} ${total === 1 ? 'job has' : 'jobs have'} given up after all retries`
-                  : `${total} ${total === 1 ? 'job is' : 'jobs are'} retrying — investigate before they exhaust`
-              }
-              description={`Inspect the last error to understand the root cause, fix it, then retry in bulk.${stageHint}`}
-              cta={
-                retryableItems.length > 0 && canEditProject
-                  ? { label: `Retry page (${retryableItems.length})`, onClick: () => setConfirmRetryPage(true) }
-                  : undefined
-              }
-            />
-          )
-        })()}
 
       {loading ? (
         <TableSkeleton rows={6} columns={4} showFilters label="Loading queue" />
@@ -387,7 +351,7 @@ export function DLQPage() {
         </p>
       ) : (
         <>
-          <div className="space-y-1.5">
+          <ul className="divide-y divide-rule-subtle border-t border-rule" aria-label="Jobs">
             {items.map((item) => (
               <QueueItemCard
                 key={item.id}
@@ -397,7 +361,7 @@ export function DLQPage() {
                 onRetry={() => retryItem(item.id)}
               />
             ))}
-          </div>
+          </ul>
 
           {totalPages > 1 && (
             <ContainedBlock tone="muted" className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -410,14 +374,14 @@ export function DLQPage() {
                   tone="neutral"
                   className={page <= 1 ? 'opacity-50 pointer-events-none' : ''}
                 >
-                  ← Prev
+                  Prev
                 </ActionPill>
                 <ActionPill
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                   tone="neutral"
                   className={page >= totalPages ? 'opacity-50 pointer-events-none' : ''}
                 >
-                  Next →
+                  Next
                 </ActionPill>
               </ActionPillRow>
             </ContainedBlock>
@@ -425,10 +389,19 @@ export function DLQPage() {
         </>
       )}
 
+      {/* The two pictures of the queue come after its work: the message on top points to the jobs right below it. */}
+      <div data-dav-anchor="dlq:verify">
+        <QueueThroughputChart throughput={throughput} />
+      </div>
+
+      {summary && (
+        <QueueStageBreakdown summary={summary} selectedStage={stage} onSelect={setStage} />
+      )}
+      </PanelGroup>
+
       {confirmRetryPage && (
         <RetryPageDialog
           count={retryableItems.length}
-          lane={filter}
           loading={retryingPage}
           onConfirm={() => void retryAll()}
           onCancel={() => {
@@ -440,15 +413,18 @@ export function DLQPage() {
   )
 }
 
+/** "Try all 4 again": the jobs on this page of the list. */
+function retryPageLabel(count: number): string {
+  return count === 1 ? 'Try it again' : `Try these ${count} again`
+}
+
 function RetryPageDialog({
   count,
-  lane,
   loading,
   onConfirm,
   onCancel,
 }: {
   count: number
-  lane: string
   loading: boolean
   onConfirm: () => void
   onCancel: () => void
@@ -456,33 +432,12 @@ function RetryPageDialog({
   return (
     <ConfirmDialog confirmKind="run"
       title={`Retry ${count} job${count === 1 ? '' : 's'}?`}
-      body={`Each ${lane.replace(/_/g, ' ')} job on this page runs again from the start, which diagnoses its report again. Fix the cause of the failure first, or they will fail again.`}
+      body="Each of these jobs runs again from the start, which diagnoses its report again. Fix the cause of the failure first, or they will fail again."
       confirmLabel={`Retry ${count}`}
       cancelLabel="Cancel"
       loading={loading}
       onConfirm={onConfirm}
       onCancel={onCancel}
     />
-  )
-}
-
-function RefreshIcon() {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      width="12"
-      height="12"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M2.5 8a5.5 5.5 0 0 1 9.4-3.9L13 5.2" />
-      <path d="M13 2v3h-3" />
-      <path d="M13.5 8a5.5 5.5 0 0 1-9.4 3.9L3 10.8" />
-      <path d="M3 14v-3h3" />
-    </svg>
   )
 }

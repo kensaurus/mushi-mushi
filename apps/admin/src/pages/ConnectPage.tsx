@@ -11,11 +11,12 @@
  *          report button step until there is an SDK to check.
  */
 
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { humanizeApiError } from '../lib/humanizeApiError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
-import { useActiveGoal } from '../lib/startingPoint'
+import { useActiveGoal, type GoalId } from '../lib/startingPoint'
 import { connectStepsFor, type StepKey } from '../lib/connectSteps'
 import {
   ACTIVE_PROJECT_QUERY_PARAM,
@@ -23,8 +24,10 @@ import {
 } from '../lib/activeProject'
 import { usePageData } from '../lib/usePageData'
 import { Section, Card, Btn, HelpBanner } from '../components/ui'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { PanelGroup } from '../components/ui/page-layout'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { STEP_LIST_CLASS, StepRow } from '../components/StepRow'
 import { usePageCopy } from '../lib/copy'
 import { SdkInstallCard } from '../components/SdkInstallCard'
 import { SdkNativeConnectivityCard } from '../components/SdkNativeConnectivityCard'
@@ -140,12 +143,18 @@ function isNativeProject(project: ProjectRow | null): boolean {
   return Boolean(project?.sdk_package && nativePkgs.some((p) => project.sdk_package?.includes(p)))
 }
 
+/**
+ * A Capacitor app reports as `@mushi-mushi/web`, so its SDK package cannot say it is a phone app:
+ * the person's own "mobile app" answer does (ADR 0128), and Home's "Set up phone builds" lands here.
+ */
 function NativeCiSection({
   project,
+  goal,
 }: {
   project: ProjectRow | null
+  goal: GoalId | null
 }) {
-  if (!project || !isNativeProject(project)) return null
+  if (!project || (!isNativeProject(project) && goal !== 'mobile')) return null
 
   return (
     <div id="connect-native-ci" className="scroll-mt-chrome">
@@ -170,7 +179,8 @@ export function ConnectPage() {
   const mcpStatsQuery = usePageData<McpStats>('/v1/admin/mcp/stats')
   const mcpStats = mcpStatsQuery.data ?? EMPTY_MCP_STATS
   const preflight = useDispatchPreflight(activeProjectId)
-  const steps = connectStepsFor(useActiveGoal(activeProjectId))
+  const goal = useActiveGoal(activeProjectId)
+  const steps = connectStepsFor(goal)
 
   useEffect(() => {
     if (searchParams.get('section') === 'mcp') {
@@ -334,7 +344,9 @@ export function ConnectPage() {
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-connect">
+      <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
+        strip={null}
         title={copy?.title ?? 'Connect'}
         icon={<IconLink />}
         description={
@@ -358,6 +370,7 @@ export function ConnectPage() {
           'Do the open step; the next one opens when it is done. Press Change on a done step to redo it. A step that has not called Mushi Mushi for a week shows as silent.'
         }
       />
+      </div>
 
       <PagePosture
         slots={[
@@ -373,7 +386,7 @@ export function ConnectPage() {
       {/* The field guide's next step, once the MCP state is known. With no app the no-app state
           below is the one next step, so the guide's "Pick or create an app first" stands down. */}
       {activeProjectId && mcpStatsQuery.data && !mcpStatsQuery.loading ? (
-        <Mascot {...editorConnectGuide(mcpStats.topPriority, { appCheckedIn: Boolean(sdkLastSeenAt) })} size="sm" data-testid="connect-editor-guide" />
+        <Mascot {...editorConnectGuide(mcpStats.topPriority, { appCheckedIn: Boolean(sdkLastSeenAt), appSilent: silent.sdk })} size="sm" data-testid="connect-editor-guide" />
       ) : null}
 
       {feedError && (
@@ -397,7 +410,7 @@ export function ConnectPage() {
 
       {activeProjectId ? (
       <Card>
-      <ol className="panel-bleed -my-3 divide-y divide-rule-subtle" aria-label="Connect your app" data-testid="connect-steps">
+      <ol className={`${STEP_LIST_CLASS} -my-3`} aria-label="Connect your app" data-testid="connect-steps">
         {steps.map((step, i) => {
           const open = expanded === step.key
           const isDone = done[step.key]
@@ -405,30 +418,24 @@ export function ConnectPage() {
           const mark: RunStatus = silent[step.key] ? 'slow' : isDone ? 'passed' : isNext ? 'waiting' : 'idle'
           const verb = connectStepVerb({ open, done: isDone, next: isNext, checking: checking[step.key], verbObject: step.verbObject })
           return (
-            <li key={step.key} id={step.id} className="scroll-mt-chrome" data-step={step.key} data-done={isDone || undefined}>
-              {/* SDK health links land here until there is an SDK to check. */}
-              {step.key === 'sdk' && !sdkCheckedIn ? <span id={SDK_HEALTH_ANCHOR} className="block" aria-hidden="true" /> : null}
-              <button
-                type="button"
-                aria-expanded={open}
-                aria-controls={`${step.id}-body`}
-                onClick={() => setChoice({ nav: location.key, step: open ? null : step.key })}
-                className="flex min-h-11 w-full min-w-0 items-center gap-2 px-4 py-2 text-left hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
-              >
-                <StatusMark status={mark} />
-                <span className="shrink-0 text-sm font-semibold text-fg">{`${i + 1}. ${step.label}`}</span>
-                <span className="min-w-0 flex-1 truncate text-xs text-fg-muted">
-                  {silent[step.key] ? `Silent for over a week: ${summary[step.key]}` : summary[step.key]}
-                </span>
-                {/* The verb names its step: three bare "Change" links read the same (scorecard 2026-12-02). */}
-                {verb ? <span className="shrink-0 text-xs font-medium text-link">{verb}</span> : null}
-              </button>
-              {open ? (
-                <div id={`${step.id}-body`} className="border-t border-rule-subtle px-4 py-3">
-                  {body[step.key]}
-                </div>
-              ) : null}
-            </li>
+            <StepRow
+              key={step.key}
+              id={step.id}
+              step={step.key}
+              number={i + 1}
+              label={step.label}
+              summary={silent[step.key] ? `Silent for over a week: ${summary[step.key]}` : summary[step.key]}
+              mark={mark}
+              verb={verb}
+              open={open}
+              done={isDone}
+              current={isNext}
+              onToggle={() => setChoice({ nav: location.key, step: open ? null : step.key })}
+              // SDK health links land here until there is an SDK to check.
+              before={step.key === 'sdk' && !sdkCheckedIn ? <span id={SDK_HEALTH_ANCHOR} className="block" aria-hidden="true" /> : null}
+            >
+              {body[step.key]}
+            </StepRow>
           )
         })}
       </ol>
@@ -439,7 +446,7 @@ export function ConnectPage() {
         <SdkUpkeep project={project} preflight={preflight} />
       ) : null}
 
-      <NativeCiSection project={project} />
+      <NativeCiSection project={project} goal={goal} />
     </div>
   )
 }
@@ -447,7 +454,7 @@ export function ConnectPage() {
 /**
  * The Update center and SDK health, once the app has checked in. When the SDK
  * is current and nothing is wrong this is one line, with the detail a click
- * away (ADR 0069); otherwise both sections show, side by side on a wide screen.
+ * away (ADR 0069); otherwise both sections show, in one panel.
  */
 function SdkUpkeep({
   project,
@@ -494,17 +501,14 @@ function SdkUpkeep({
   }
 
   return (
-    <div className="grid grid-cols-1 items-start gap-[var(--page-gap,1.5rem)] xl:grid-cols-2">
-      <div id="connect-update" className="scroll-mt-chrome min-w-0">
-        <Section title="Update center">
-          <UpdateCenter project={project} preflight={preflight} />
-        </Section>
-      </div>
-      <div id={SDK_HEALTH_ANCHOR} className="scroll-mt-chrome min-w-0">
-        <Section title="SDK health">
-          <SdkHealthPanel projectId={project.id} nativeApp={isNativeProject(project)} bare />
-        </Section>
-      </div>
-    </div>
+    <PanelGroup>
+      <Section title="Update center" id="connect-update" className="scroll-mt-chrome">
+        <ReadOnlyLine />
+        <UpdateCenter project={project} preflight={preflight} />
+      </Section>
+      <Section title="SDK health" id={SDK_HEALTH_ANCHOR} className="scroll-mt-chrome">
+        <SdkHealthPanel projectId={project.id} nativeApp={isNativeProject(project)} bare />
+      </Section>
+    </PanelGroup>
   )
 }

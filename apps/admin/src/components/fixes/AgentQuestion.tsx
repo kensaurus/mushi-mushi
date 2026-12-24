@@ -65,7 +65,7 @@ export function RepeatedAnswer({ text, fullLine }: { text: string; fullLine: str
 
 export function AgentQuestion({ quote, paused, fullLine, className = '' }: { quote: string; paused: boolean; fullLine: string; className?: string }) {
   return (
-    <span className={`inline-flex min-w-0 items-start gap-1.5 ${className}`} title={fullLine} data-testid="agent-question">
+    <span className={`inline-flex min-w-0 items-start gap-1.5 max-sm:max-w-full max-sm:whitespace-normal ${className}`} title={fullLine} data-testid="agent-question">
       <span className="sr-only">{fullLine}</span>
       <span aria-hidden="true" className="mt-0.5 shrink-0 text-warn">
         <IconChat size={12} />

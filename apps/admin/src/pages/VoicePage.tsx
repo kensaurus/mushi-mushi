@@ -5,13 +5,14 @@
  *          upload a clip → signed upload → POST /v1/intake/voice → verbatim
  *          transcript + proposed action → Confirm / Cancel gate → the draft
  *          PR comes back to this phone as a push. Also the landing route for
- *          the manifest share_target (`?shared=1`) and the PWA start_url.
+ *          the manifest share_target (`?shared=1`). It was the PWA start_url
+ *          until 2026-12-24, and an installed app may still open it.
  */
 
 import { NoAppState } from '../components/NoAppState'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { usePageData } from '../lib/usePageData'
 import { usePublishPageContext } from '../lib/pageContext'
 import { useRealtimeReload } from '../lib/realtime'
@@ -33,9 +34,10 @@ import {
   voiceStatusTone,
   type VoiceSession,
 } from '../lib/voiceIntake'
-import { Badge, Btn, Card, DisclosurePanel, FreshnessPill, Section } from '../components/ui'
+import { Badge, Btn, DisclosurePanel, FreshnessPill, PanelGroup, Section } from '../components/ui'
 import { ContainedBlock, SignalChip } from '../components/report-detail/ReportSurface'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { PhoneLead } from '../components/phone/PhoneBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { StatusBannerShell } from '../components/StatusBannerShell'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
@@ -55,7 +57,7 @@ const HELP = {
     'Share a voice memo from Google Recorder straight into the console (Android)',
   ],
   howToUse:
-    'Turn the feature on under Settings → Voice intake first. Tap to talk (max 2 minutes), or upload a clip. Read the transcript, then Confirm or Cancel. Open Notifications and tap "Notify this device" once so the PR link comes back as a push.',
+    'Turn the feature on under Settings → Voice reports first. Tap to talk (max 2 minutes), or upload a clip. Read the transcript, then Confirm or Cancel. Open Notifications and tap "Notify this device" once so the PR link comes back as a push.',
 }
 
 interface VoiceProjectSettings {
@@ -192,10 +194,13 @@ export function VoicePage() {
     reload()
   }
 
+  // An older icon on the Home Screen opens this page: without voice there is nothing here, so go Home.
+  if (searchParams.get('source') === 'pwa' && settingsKnown && !intakeEnabled) return <Navigate to="/dashboard" replace />
+
   if (!activeProjectId) {
     return (
       <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-voice">
-        <PageHeaderBar title="Voice reports" helpTitle={HELP.title} helpWhatIsIt={HELP.whatIsIt} helpUseCases={HELP.useCases} helpHowToUse={HELP.howToUse} />
+        <div className={TOP_LINE_CLASS.page}><PageHeaderBar strip={null} title="Voice reports" helpTitle={HELP.title} helpWhatIsIt={HELP.whatIsIt} helpUseCases={HELP.useCases} helpHowToUse={HELP.howToUse} /></div>
         <NoAppState purpose="see its voice requests" />
       </div>
     )
@@ -217,7 +222,9 @@ export function VoicePage() {
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-voice">
+      <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
+        strip={null}
         title="Voice reports"
         projectScope={projectName ?? undefined}
         description="Say a bug or a fix request, confirm the words, and get the draft PR on this phone."
@@ -226,7 +233,9 @@ export function VoicePage() {
         helpUseCases={HELP.useCases}
         helpHowToUse={HELP.howToUse}
       >
+        <PhoneLead>
         {awaitingCount > 0 && <Badge tone="warn">{awaitingCount} to confirm</Badge>}
+        </PhoneLead>
         {/* Nothing to refresh while intake is off: no "Updated now" and Refresh over an empty page. */}
         {!(settingsKnown && !intakeEnabled) && (
           <>
@@ -237,11 +246,11 @@ export function VoicePage() {
           </>
         )}
       </PageHeaderBar>
+      </div>
 
+      <PanelGroup>
       <PagePosture slots={[{ id: 'intake-off', priority: POSTURE_PRIORITY.status, show: statusBanner != null, children: statusBanner }]} />
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5 items-start">
-        <div className={`space-y-4 min-w-0 ${intakeEnabled ? 'lg:col-span-3' : 'lg:col-span-5'}`}>
           {settingsKnown && !intakeEnabled ? (
             // Off: the recorder only refuses, and the banner above says so: no dead
             // "Talk" accordion (round-2 review). A memo shared into the app while
@@ -269,16 +278,6 @@ export function VoicePage() {
             />
           )}
           {current && <VoiceSessionResult session={current} pending={pendingId === current.id} onConfirm={() => void confirm(current)} onCancel={() => void cancel(current)} />}
-        </div>
-        {/* Pushes only matter once requests can be sent. */}
-        {intakeEnabled && (
-          <div className="min-w-0 lg:col-span-2">
-            <DisclosurePanel title="Notifications">
-              <PushNotifyCard compact />
-            </DisclosurePanel>
-          </div>
-        )}
-      </div>
 
       {loading ? (
         <PanelSkeleton rows={4} label="Loading voice requests" />
@@ -289,6 +288,14 @@ export function VoicePage() {
         // saying "turn on voice intake first" again is not drawn.
         <VoiceSessionsList sessions={sessions} onConfirm={(s) => void confirm(s)} onCancel={(s) => void cancel(s)} pendingId={pendingId} intakeEnabled={!settingsKnown || intakeEnabled} />
       )}
+
+      {/* Pushes only matter once requests can be sent. */}
+      {intakeEnabled && (
+        <DisclosurePanel title="Notifications">
+          <PushNotifyCard compact />
+        </DisclosurePanel>
+      )}
+      </PanelGroup>
     </div>
   )
 }
@@ -300,10 +307,10 @@ function VoiceSessionResult({ session, pending, onConfirm, onCancel }: { session
   return (
     <Section title="What Mushi Mushi heard" action={<Badge tone={voiceStatusTone(status)}>{voiceStatusLabel(status)}</Badge>}>
       <div className="space-y-3" data-testid="voice-session-result">
-        <Card variant="flat" className="p-3">
-          <p className="mb-1 text-xs font-semibold text-fg-secondary">Transcript (verbatim)</p>
+        <div>
+          <p className="text-xs font-semibold text-fg-secondary">Transcript (verbatim)</p>
           <p className="text-sm leading-relaxed text-fg whitespace-pre-wrap">{session.transcript?.trim() || '—'}</p>
-        </Card>
+        </div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <ContainedBlock tone="neutral" label="Action">
             {voiceActionLabel(session.action)}
@@ -325,7 +332,7 @@ function VoiceSessionResult({ session, pending, onConfirm, onCancel }: { session
             <Btn kind="quiet" variant="cancel" onClick={onCancel} disabled={pending} title="Discard this request">
               Cancel
             </Btn>
-            <span className="text-2xs text-fg-muted">The token expires in 10 minutes.</span>
+            <span className="text-xs text-fg-secondary">The token expires in 10 minutes.</span>
           </div>
         )}
         {session.report_id && (

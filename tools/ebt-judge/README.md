@@ -29,7 +29,7 @@ node tools/ebt-judge/score.mjs --labels <private dir>/labels --compare <private 
 holding only the validated labels (raw replies are printed, never saved). Existing label files are skipped, so a re-run only
 fills gaps.
 
-**What raters read** (`--input`, default `summary`). Stage 2 and the System One shadow classify
+**What raters read** (`--input`, default `summary`). Stage 2 classifies
 from Stage 1's extract, never the raw report (the air gap). To measure what that costs, give each
 sample item an `extract` (`symptom`, `action`, `expected`, `actual`, optional `feeling` from the
 widget's choices) and a `raw` text, then run the same raters twice:

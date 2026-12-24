@@ -9,6 +9,8 @@ import { useOutletContext } from 'react-router-dom'
 
 /** The open bug's own line (components/reports/OpenBugPane): the bug page puts its copy-link and help there. */
 export const OPEN_BUG_LINE_ID = 'open-bug-line'
+/** On a phone, the foot of the open bug: its one main step stands there. */
+export const OPEN_BUG_FOOT_ID = 'open-bug-foot'
 
 export interface BugPane {
   /** The bug changed on the server: read the list again. */

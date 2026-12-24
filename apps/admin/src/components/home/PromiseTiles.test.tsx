@@ -148,7 +148,7 @@ describe('PromiseTilesView, bars', () => {
   it('draws a bar only against an agreed target, with the target on it', async () => {
     await render(data)
     const bar = (p: string) => tile(p).querySelector('[role="img"]')?.getAttribute('aria-label')
-    expect(bar('N3')).toBe('3 of 4, target none')
+    expect(bar('N3')).toBe('3 of 4, target 0 reports')
     expect(bar('N7')).toBe('79%, target at least 80%')
     // Measured with no target: words, never a bar that invents one.
     expect(bar('N2')).toBeUndefined()

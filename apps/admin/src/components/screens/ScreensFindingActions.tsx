@@ -20,6 +20,7 @@
 
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { IconCheck, IconLink } from '../icons'
 import { Btn } from '../ui'
 import { MoreActionsMenu } from '../signal/MoreActionsMenu'
 import { FindingWhyDrawer } from './FindingWhyDrawer'
@@ -62,6 +63,10 @@ export function findingAddress(href: string, at: { check: string; screen?: strin
   u.searchParams.set('finding', at.finding)
   return u.toString()
 }
+
+/** The address, as a small icon after the three verdicts: it changes nothing. */
+const COPY_ICON =
+  'inline-grid size-8 shrink-0 place-items-center rounded-md text-fg-secondary hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:size-11'
 
 /** One part of the compact verdict control: text weight, 32 px tall (40 on a phone), a visible focus ring. */
 const SEGMENT =
@@ -168,12 +173,12 @@ export function ScreensFindingActions({
           </span>
           {mark.note ? <span>“{mark.note}”</span> : null}
           {mark.fixed?.url && mark.fixed.pr ? (
-            <a className="font-medium text-brand hover:underline" href={mark.fixed.url} target="_blank" rel="noreferrer">
+            <a className="font-medium text-accent-foreground hover:text-accent underline underline-offset-2" href={mark.fixed.url} target="_blank" rel="noreferrer">
               PR #{mark.fixed.pr}
             </a>
           ) : null}
           {mark.verdict === 'bug' && mark.reportId ? (
-            <Link className="font-medium text-brand hover:underline" to={`/reports/${mark.reportId}`}>
+            <Link className="font-medium text-accent-foreground hover:text-accent underline underline-offset-2" to={`/reports/${mark.reportId}`}>
               Open the bug
             </Link>
           ) : null}
@@ -185,7 +190,7 @@ export function ScreensFindingActions({
         </p>
       ) : (
         // On a phone the verdicts fill one line; the menu then shares the next with the row's toggle.
-        <div className={`flex flex-wrap items-center gap-1.5 ${compact ? 'max-sm:contents sm:shrink-0' : ''}`}>
+        <div className={`flex flex-wrap items-center gap-1.5 ${compact ? 'max-sm:contents sm:shrink-0' : 'gap-x-3!'}`}>
           {compact ? (
             // In a list row the three verdicts are one quiet segmented control (ADR 0081,
             // 2026-12-02): three outlined buttons per row read louder than the problem itself.
@@ -202,13 +207,13 @@ export function ScreensFindingActions({
             </div>
           ) : (
             <>
-              <Btn kind="triage" glyph="check" size="sm" variant="ghost" onClick={() => void save('confirmed')} loading={busy === 'confirmed'} disabled={busy != null} data-testid="finding-confirm">
+              <Btn kind="triage" glyph="check" size="sm" variant="primary" onClick={() => void save('confirmed')} loading={busy === 'confirmed'} disabled={busy != null} data-testid="finding-confirm">
                 Confirm
               </Btn>
-              <Btn kind="triage" size="sm" variant="ghost" onClick={() => setAsking((v) => !v)} disabled={busy != null} aria-expanded={asking} aria-controls={`${id}-why`} data-testid="finding-not-a-problem">
+              <Btn kind="triage" glyph="cross" size="sm" variant="link" onClick={() => setAsking((v) => !v)} disabled={busy != null} aria-expanded={asking} aria-controls={`${id}-why`} data-testid="finding-not-a-problem">
                 Not a problem
               </Btn>
-              <Btn kind="triage" glyph="flag" size="sm" variant="ghost" onClick={() => void makeBug()} loading={busy === 'bug'} disabled={busy != null} data-testid="finding-make-bug">
+              <Btn kind="triage" glyph="flag" size="sm" variant="link" onClick={() => void makeBug()} loading={busy === 'bug'} disabled={busy != null} data-testid="finding-make-bug">
                 Make it a bug
               </Btn>
             </>
@@ -227,8 +232,9 @@ export function ScreensFindingActions({
             </span>
           ) : null}
           {compact ? null : (
-            <button type="button" className={link} onClick={() => void copy()} data-testid="finding-copy-link">
-              {copied ? 'Address copied' : 'Copy its address'}
+            <button type="button" className={COPY_ICON} onClick={() => void copy()} title="Copy its address" data-testid="finding-copy-link">
+              {copied ? <IconCheck size={16} aria-hidden /> : <IconLink size={16} aria-hidden />}
+              <span className="sr-only" role="status">{copied ? 'Address copied' : 'Copy its address'}</span>
             </button>
           )}
         </div>

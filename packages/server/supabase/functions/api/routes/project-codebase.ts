@@ -1,3 +1,4 @@
+import { cleanText } from '../../_shared/clean-text.ts';
 import type { Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
@@ -26,6 +27,7 @@ import {
   isIndexCoverageState,
   type IndexCoverageState,
 } from '../../_shared/index-coverage.ts';
+import { indexNote } from '../../_shared/index-work.ts';
 import { resolveProjectPlan } from '../../_shared/quota.ts';
 import { buildCodebaseHeat, type HeatReportInput } from '../../_shared/codebase-heat.ts';
 import { DONE_REPORT_STATUSES } from '../../_shared/diagram-overlay.ts';
@@ -332,7 +334,7 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
         // below still decides (and reports) whether we can proceed.
         console.warn('[project-codebase] pending GitHub App installation lookup failed', {
           projectId,
-          error: pendingReadError.message,
+          error: cleanText(pendingReadError.message),
         });
       }
       const pending = (pendingRow as { github_app_installation_id_pending?: number | null } | null)
@@ -449,7 +451,7 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
       } catch (err) {
         console.error('[project-codebase] could not store webhook secret in Vault', {
           projectId,
-          error: err instanceof Error ? err.message : String(err),
+          error: cleanText(err),
         });
         return c.json(
           { ok: false, error: { code: 'VAULT_WRITE_FAILED', message: 'Could not store the webhook secret securely. Retry in a moment.' } },
@@ -544,7 +546,7 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
     } catch (err) {
       console.error('[project-codebase] could not store rotated webhook secret in Vault', {
         projectId,
-        error: err instanceof Error ? err.message : String(err),
+        error: cleanText(err),
       });
       return c.json(
         { ok: false, error: { code: 'VAULT_WRITE_FAILED', message: 'Could not store the webhook secret securely. Retry in a moment.' } },
@@ -685,6 +687,7 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
       topLanguages: [] as string[],
       lastIndexedAt: null as string | null,
       indexCoverage: null as ReturnType<typeof codebaseCoverageView>,
+      indexNote: null as string | null,
       lastIndexAttemptAt: null as string | null,
       lastIndexError: null as string | null,
       topPriority: 'no_project' as
@@ -723,6 +726,7 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
       symbolsCountRes,
       embeddingsCountRes,
       fileSampleRes,
+      reposRes,
     ] = await Promise.all([
       db
         .from('project_settings')
@@ -762,6 +766,11 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
         .is('tombstoned_at', null)
         .is('symbol_name', null)
         .limit(5000),
+      db
+        .from('project_repos')
+        .select('index_files_behind, index_gone_held')
+        .eq('project_id', pid)
+        .eq('indexing_enabled', true),
     ])
 
     const settings = settingsRes.data
@@ -855,6 +864,7 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
         lastIndexAttemptAt,
         lastIndexError,
         indexCoverage,
+        indexNote: indexNote(reposRes.data ?? []),
         topPriority,
         topPriorityLabel,
         topPriorityTo,

@@ -7,7 +7,7 @@
  *
  *   1. Inventory: every Edge Function call site that writes a decision (fix_decisions through
  *      record_fix_decision or finalizeFixMerge / finalizeFixClosedUnmerged / closeFixPullRequest,
- *      fix_hold_decisions, a category confirmation, a blind label) is listed below with how it
+ *      fix_hold_decisions, a category confirmation) is listed below with how it
  *      knows a person. A new call site fails this test until it is listed, with its reason.
  *   2. Minting: only two places make a decider of kind 'person': a GitHub account
  *      (deciderFromGithub, weak evidence ADR 0124 states) and a console decision with a proof id
@@ -66,9 +66,8 @@ const WRITERS: Record<string, { how: 'proof' | 'never_person'; why: string }> = 
   'api/routes/pipeline.ts': { how: 'proof', why: 'pipeline Close: claimPersonProof for the listed batch, else unverified' },
   'api/routes/fix-together.ts': { how: 'never_person', why: '"ask for changes" closes the lead PR with no decider: unverified console' },
   'api/routes/held-fixes.ts': { how: 'proof', why: 'claimPersonProof; "fine" is refused without it' },
-  'api/routes/breakdown-labels.ts': { how: 'proof', why: 'claimPersonProof; without it the label is console_unverified' },
   'api/routes/reports.ts': { how: 'proof', why: 'category confirmation: claimPersonProof, else console_unverified' },
-  'ci-sync/index.ts': { how: 'never_person', why: 'a sweep: GitHub\'s merged_by / external' },
+  '_shared/ci-attempt-sync.ts': { how: 'never_person', why: 'a sweep: GitHub\'s merged_by / external' },
   'merge-queue/auto-decide.ts': { how: 'never_person', why: 'Decide for me: mushi_policy' },
   'merge-queue/worker.ts': { how: 'proof', why: 'a queued merge (deps.finalize = finalizeFixMerge): the person who queued it, verified only with the queue row\'s queued_proof_id (claimed by POST /v1/admin/merge-queue)' },
   'merge-queue/train.ts': { how: 'never_person', why: 'a release train merged (deps.finalize = finalizeFixMerge, no actor): Mushi Mushi\'s policy' },
@@ -98,7 +97,7 @@ describe('every path that writes a person decision is listed', () => {
   })
 
   it('the console routes that record a person read the proof', () => {
-    for (const rel of ['api/routes/held-fixes.ts', 'api/routes/breakdown-labels.ts', 'api/routes/reports.ts', 'api/routes/pipeline.ts', 'api/routes/query-fixes-repo.ts', 'api/routes/approvals.ts', 'api/routes/pull-requests.ts', 'api/routes/merge-queue.ts']) {
+    for (const rel of ['api/routes/held-fixes.ts', 'api/routes/reports.ts', 'api/routes/pipeline.ts', 'api/routes/query-fixes-repo.ts', 'api/routes/approvals.ts', 'api/routes/pull-requests.ts', 'api/routes/merge-queue.ts']) {
       const src = FILES.find((f) => f.rel === rel)!.lines.join('\n')
       expect(/claimPersonProof\(|useProofItem\(/.test(src), rel).toBe(true)
     }

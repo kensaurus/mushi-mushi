@@ -73,11 +73,13 @@ interface Props {
    * so the toggles are disabled until a channel exists (round-2 review).
    */
   channelConnected?: boolean
+  /** False for someone who may only look: the switches show what is on, and there is no Save. */
+  canEdit?: boolean
   /** The saved count of events on, once loaded (null while loading or failed). */
   onEventsOnChange?: (count: number | null) => void
 }
 
-export function NotificationPrefsMatrix({ projectId, channelConnected = true, onEventsOnChange }: Props) {
+export function NotificationPrefsMatrix({ projectId, channelConnected = true, canEdit = true, onEventsOnChange }: Props) {
   const toast = useToast()
   const [prefs, setPrefs] = useState<NotifPrefs>(DEFAULT_PREFS)
   const [loading, setLoading] = useState(true)
@@ -226,7 +228,7 @@ export function NotificationPrefsMatrix({ projectId, channelConnected = true, on
               checked={channelConnected ? prefs[event.key] : false}
               onChange={() => toggle(event.key)}
               ariaLabel={event.label}
-              disabled={!channelConnected}
+              disabled={!channelConnected || !canEdit}
             />
           </div>
         ))}
@@ -251,7 +253,7 @@ export function NotificationPrefsMatrix({ projectId, channelConnected = true, on
                 }))
               }
               aria-label="Minimum severity for report alerts"
-              disabled={!channelConnected}
+              disabled={!channelConnected || !canEdit}
             >
               {SEVERITY_OPTIONS.map((s) => (
                 <option key={s} value={s}>
@@ -263,11 +265,13 @@ export function NotificationPrefsMatrix({ projectId, channelConnected = true, on
         )}
       </div>
 
-      <div className="flex items-center justify-end gap-2 border-t border-edge-subtle/80 pt-3">
-        <Btn kind="save" type="button" variant="primary" size="md" loading={saving} disabled={!channelConnected} onClick={() => void handleSave()}>
-          Save preferences
-        </Btn>
-      </div>
+      {canEdit && (
+        <div className="flex items-center justify-end gap-2 border-t border-edge-subtle/80 pt-3">
+          <Btn kind="save" type="button" variant="primary" size="md" loading={saving} disabled={!channelConnected} onClick={() => void handleSave()}>
+            Save preferences
+          </Btn>
+        </div>
+      )}
     </div>
   )
 }

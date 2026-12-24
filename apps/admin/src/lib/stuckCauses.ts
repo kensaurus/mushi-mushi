@@ -133,7 +133,7 @@ const COPY: Readonly<Record<string, CauseCopy>> = {
   revert_open: {
     title: 'Mushi Mushi opened a revert and nobody acted',
     prefer: 'close_revert',
-    hint: () => 'After weeks, keeping the fix is almost always right: closing the reverts keeps it on main. Merge one yourself on GitHub if its fix really broke something.',
+    hint: () => 'After weeks, keeping the fix is almost always right: closing the reverts keeps it on your main branch. Merge one yourself on GitHub if its fix really broke something.',
   },
   revert_held: {
     title: 'Mushi Mushi held a revert: a person decides',

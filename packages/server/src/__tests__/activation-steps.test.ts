@@ -37,6 +37,12 @@ describe('isOwnReport', () => {
     expect(isOwnReport(row({ source: 'api', custom_metadata: { source: 'admin_file' } }), MEMBERS)).toBe(true)
   })
 
+  it("counts the person's own answer in the setup, and never as a report from someone else", () => {
+    const own = row({ source: 'api', custom_metadata: { source: 'cli_wizard_own' }, url: 'cli://wizard' })
+    expect(isOwnReport(own, MEMBERS)).toBe(true)
+    expect(isOutsideReport(own, MEMBERS)).toBe(false)
+  })
+
   it('never counts the canned test reports, even sent by a member (ADR 0075 section 10, 2026-12-08)', () => {
     for (const source of ['admin_test_report', 'cli_wizard']) {
       expect(isOwnReport(row({ source: 'api', custom_metadata: { source } }), MEMBERS)).toBe(false)

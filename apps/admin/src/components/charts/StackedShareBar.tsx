@@ -8,6 +8,7 @@
  */
 
 import { Link } from 'react-router-dom'
+import { Sign } from '../signal/Sign'
 
 export interface ShareSegment {
   key: string
@@ -51,10 +52,10 @@ export function StackedShareBar({ segments, ariaLabel, className = '' }: { segme
       <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-fg-secondary" aria-hidden={segments.some((s) => s.to) ? undefined : true}>
         {segments.map((s) => (
           <li key={s.key} className="inline-flex items-center gap-1">
-            <span aria-hidden="true" className={`leading-none ${s.textClass}`}>{s.glyph}</span>
+            <Sign char={s.glyph} className={s.textClass} />
             <span className="font-semibold tabular-nums text-fg">{s.value.toLocaleString('en-US')}</span>
             {s.to ? (
-              <Link to={s.to} className="inline-flex min-h-6 items-center hover:underline max-sm:min-h-10">
+              <Link to={s.to} className="inline-flex min-h-6 items-center underline decoration-edge underline-offset-2 hover:decoration-fg max-sm:min-h-10">
                 {s.label}
               </Link>
             ) : (

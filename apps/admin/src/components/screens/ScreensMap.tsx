@@ -17,7 +17,8 @@
 
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Btn, Card, ScoreBadge } from '../ui'
-import { DOT_TONE, GLYPH_TONE } from '../../lib/chipTone'
+import { GLYPH_TONE } from '../../lib/chipTone'
+import { StatusGlyph } from '../signal/StatusGlyph'
 import { causeIsSerious, lookLine, problemsLabel, screenDimensions, screenProblems, UX_DIMENSION_LABEL, UX_LOOK_SIGN_LABEL, type SitePageTag, type UxScorecardCause, type UxScorecardRow } from '../../lib/uxScorecard'
 import { markLine, ScreensFindingActions } from './ScreensFindingActions'
 import { ScreensGrid } from './ScreensGrid'
@@ -65,9 +66,10 @@ export function mapShape(ratios: readonly number[], fallback: Shape): Shape {
   return wide * 2 >= ratios.length ? 'landscape' : 'portrait'
 }
 
-const GRID: Record<Shape, { open: string; closed: string }> = {
-  landscape: { closed: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4', open: 'grid-cols-1 sm:grid-cols-2' },
-  portrait: { closed: 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5', open: 'grid-cols-2 sm:grid-cols-3' },
+/** By the room the map has, not the window's: it sits beside a pane. */
+const GRID: Record<Shape, string> = {
+  landscape: 'grid-cols-1 @md:grid-cols-2 @2xl:grid-cols-3 @5xl:grid-cols-4',
+  portrait: 'grid-cols-2 @md:grid-cols-3 @2xl:grid-cols-4 @5xl:grid-cols-5',
 }
 
 export function ScreensMap({
@@ -79,6 +81,7 @@ export function ScreensMap({
   focusFinding = null,
   scoreAnyway,
   groupAction,
+  beside = false,
 }: {
   screens: MapScreen[]
   focusKey: string | null
@@ -92,19 +95,34 @@ export function ScreensMap({
   scoreAnyway?: (key: string) => ReactNode
   /** The one action under a closed group's header (ScreensGrid). */
   groupAction?: (id: ScreenGroupId) => ReactNode
+  /** The page draws the open screen's review in its pane; else it opens here, above the map. */
+  beside?: boolean
 }) {
   const focused = screens.find((s) => s.key === focusKey) ?? null
   const [ratios, setRatios] = useState<Record<string, number>>({})
   const layout = mapShape(Object.values(ratios), shape)
   const onRatio = (key: string, r: number) => setRatios((m) => (m[key] === r ? m : { ...m, [key]: r }))
+  // Closing the review puts the person back at the picture they opened.
+  const opened = useRef<string | null>(null)
+  useEffect(() => {
+    const from = opened.current
+    opened.current = focusKey
+    if (beside || focusKey || !from) return
+    document.querySelector(`[data-screen="${CSS.escape(from)}"]`)?.scrollIntoView({ block: 'center' })
+  }, [beside, focusKey])
   return (
-    <Card className={focused ? 'flex flex-col gap-6 lg:flex-row lg:items-start' : ''}>
-      <div className="flex min-w-0 flex-1 flex-col gap-8" data-testid="screens-map">
+    <Card className="flex flex-col gap-4">
+      {focused && !beside ? (
+        <div className="border-b border-rule pb-4">
+          <ScreenReview screen={focused} sameAsLabel={labelOf(screens, focused.row?.sameAs)} onClose={() => onFocus(null)} verdicts={verdicts} focusFinding={focusFinding} scoreAnyway={scoreAnyway} scrollTo />
+        </div>
+      ) : null}
+      <div className="@container flex min-w-0 flex-col gap-8" data-testid="screens-map">
         <ScreensGrid
           screens={screens}
           focusKey={focusKey}
           focusFinding={focusFinding}
-          gridClass={focused ? GRID[layout].open : GRID[layout].closed}
+          gridClass={GRID[layout]}
           onFocus={onFocus}
           renderTile={(s) => (
             <ScreenTile
@@ -120,13 +138,12 @@ export function ScreensMap({
           groupAction={groupAction}
         />
       </div>
-      {focused ? <ScreenReview screen={focused} sameAsLabel={labelOf(screens, focused.row?.sameAs)} onClose={() => onFocus(null)} verdicts={verdicts} focusFinding={focusFinding} scoreAnyway={scoreAnyway} /> : null}
     </Card>
   )
 }
 
 /** The label of the screen a duplicate is the same as. */
-function labelOf(screens: readonly MapScreen[], key: string | null | undefined): string | null {
+export function labelOf(screens: readonly MapScreen[], key: string | null | undefined): string | null {
   if (!key) return null
   return screens.find((s) => s.key === key)?.label ?? key
 }
@@ -164,6 +181,7 @@ function ScreenTile({
       onClick={onClick}
       aria-pressed={active}
       title={screen.key}
+      data-screen={screen.key}
       // ADR 0099: a tile is the picture (with a hairline) and its caption on the page, not a card.
       className={`group flex w-full flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 ${active ? 'outline-2 outline-offset-2 outline-brand' : ''} ${sameAsLabel ? 'opacity-60' : ''}`}
     >
@@ -191,7 +209,7 @@ function ScreenTile({
       <span className="flex min-w-0 flex-col gap-0.5 pt-1.5">
         <span className="truncate text-sm font-semibold text-fg">{screen.label}</span>
         <span className={`flex min-w-0 items-center gap-1.5 text-xs ${statusClass(missed, problems.serious)}`}>
-          {missed || problems.serious > 0 ? <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${DOT_TONE.danger}`} /> : null}
+          {missed || problems.serious > 0 ? <StatusGlyph tone="danger" /> : null}
           <span className="truncate">{status}</span>
         </span>
       </span>
@@ -310,14 +328,14 @@ function PageLook({ look }: { look: UxScorecardRow['look'] }) {
   )
 }
 
-function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding, scoreAnyway }: { screen: MapScreen; sameAsLabel: string | null; onClose: () => void; verdicts: MapVerdicts | null; focusFinding: string | null; scoreAnyway?: (key: string) => ReactNode }) {
+export function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding, scoreAnyway, scrollTo = false }: { screen: MapScreen; sameAsLabel: string | null; onClose: () => void; verdicts: MapVerdicts | null; focusFinding: string | null; scoreAnyway?: (key: string) => ReactNode; /** It opens in the page, not in a pane: bring it into view. */ scrollTo?: boolean }) {
   const [full, setFull] = useState(false)
-  const ref = useRef<HTMLElement>(null)
+  const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     setFull(false)
     // Opened from "Fix these first" above the map: bring the review into view.
-    ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  }, [screen.key])
+    if (scrollTo) ref.current?.scrollIntoView({ block: 'start' })
+  }, [screen.key, scrollTo])
   // Serious first (high impact seen on the screen), then by impact; a finding marked not a problem last.
   const issues = [...(screen.row?.issues ?? [])].sort((a, b) => Number(!!a.dismissed) - Number(!!b.dismissed) || Number(isSerious(b)) - Number(isSerious(a)) || rank(a.severity) - rank(b.severity))
   const causeOf = (key: string | null | undefined) => (key && verdicts ? (verdicts.causes.find((c) => c.patternKey === key) ?? null) : null)
@@ -331,11 +349,10 @@ function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding, sc
   return (
     // ADR 0078: the review reads at 14 px; the scores are a two-column table with bars; each
     // problem is its own card, with the fix in its own paragraph.
-    <aside
+    <div
       ref={ref}
-      // [&>*]:shrink-0: in the capped, scrolling column a child with overflow-hidden (the picture) would shrink to nothing.
-      // mushi-mushi-allowlist: a sticky <aside> with a ref for scrollIntoView; Card is a div without one
-      className="flex min-w-0 flex-col gap-4 border-t border-rule pt-3 lg:sticky lg:top-4 lg:max-h-screen lg:w-panel lg:shrink-0 lg:overflow-y-auto lg:border-t-0 lg:border-l lg:pl-5 lg:pt-0 [&>*]:shrink-0"
+      role="region"
+      className="@container flex min-w-0 scroll-mt-4 flex-col gap-4"
       aria-label={`${screen.label}: review`}
       data-testid="screen-review"
     >
@@ -393,7 +410,7 @@ function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding, sc
           {dimensions.length ? (
             <div>
               <h3 className="mb-2 text-sm font-semibold text-fg">Score by part</h3>
-              <dl className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2" aria-label="Score by part" data-testid="screen-dimensions">
+              <dl className="grid grid-cols-1 gap-x-6 gap-y-2 @md:grid-cols-2" aria-label="Score by part" data-testid="screen-dimensions">
                 {dimensions.map((d) => (
                   <div key={d.dimension} className="flex items-center gap-3" title={d.why ?? undefined}>
                     <dt className="w-24 shrink-0 truncate text-sm text-fg-secondary">{d.label}</dt>
@@ -410,7 +427,7 @@ function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding, sc
           {/* Why the weakest parts lost points, in the reviewer's own words. */}
           {whys.length ? (
             <details data-testid="screen-dimension-why">
-              <summary className="inline-flex min-h-8 cursor-pointer items-center text-sm font-medium text-brand hover:underline max-sm:min-h-10">
+              <summary className="inline-flex min-h-8 cursor-pointer items-center text-sm font-medium text-accent-foreground hover:text-accent underline underline-offset-2 max-sm:min-h-10">
                 Why these parts scored low ({whys.length})
               </summary>
               <ul className="mt-2 flex flex-col gap-2 text-sm text-fg-secondary">
@@ -434,7 +451,7 @@ function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding, sc
                     data-finding={i.causeKey ?? undefined}
                   >
                     <p className="flex items-start gap-2 text-sm font-semibold text-fg">
-                      <span aria-hidden="true" className={`mt-1.5 size-2 shrink-0 rounded-full ${isSerious(i) ? DOT_TONE.danger : DOT_TONE.neutral}`} />
+                      <StatusGlyph tone={i.dismissed ? 'off' : isSerious(i) ? 'danger' : 'warn'} className="mt-1" />
                       <span className="min-w-0">
                         <span className="sr-only">{isSerious(i) ? 'Serious: ' : 'Other: '}</span>
                         {i.title}
@@ -471,11 +488,11 @@ function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding, sc
         </p>
       )}
       {screen.url ? (
-        <a href={screen.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center text-sm font-medium text-brand hover:underline">
+        <a href={screen.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center text-sm font-medium text-accent-foreground hover:text-accent underline underline-offset-2">
           Open the picture in a new tab
         </a>
       ) : null}
-    </aside>
+    </div>
   )
 }
 

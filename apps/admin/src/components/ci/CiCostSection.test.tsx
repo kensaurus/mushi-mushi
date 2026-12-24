@@ -126,10 +126,10 @@ describe('CiCostSection', () => {
     expect(w).toContain('Alienware would be busy 74% of the time')
   })
 
-  it('calls out thin data and example figures, linking to Settings → CI cost', async () => {
+  it('calls out thin data and example figures, linking to Settings → General → CI cost', async () => {
     await render()
     expect(host.textContent).toContain('Only 2.3 days of job data so far')
-    const link = Array.from(host.querySelectorAll('a')).find((a) => a.textContent?.includes('Settings → CI cost'))!
+    const link = Array.from(host.querySelectorAll('a')).find((a) => a.textContent?.includes('Settings → General → CI cost'))!
     expect(link.getAttribute('href')).toBe('/settings?tab=ci-cost')
     state.data = ciCompareFixture({ lowConfidence: false, settings: [costSettingsFixture({ source: 'yours' })], sourceNote: 'Based on the newest 10,000 of 12,000 jobs.' })
     await render()
@@ -143,7 +143,7 @@ describe('CiCostSection', () => {
     const ex = q('ci-cost-explainer')!
     expect(q('ci-cost-fact-public_free')).not.toBeNull()
     expect(q('ci-cost-fact-pinned')!.textContent).toContain('“TBT budgets failed every PR on the shared machine”')
-    expect(q('ci-cost-fact-always_hosted')!.textContent).toContain('main and Dependabot')
+    expect(q('ci-cost-fact-always_hosted')!.textContent).toContain('main branch and Dependabot')
     // Standing rules sit in a native disclosure (keyboard reachable).
     const details = ex.querySelector('details')!
     expect(details.querySelector('summary')!.textContent).toMatch(/The other \d+ rules GitHub bills by/)

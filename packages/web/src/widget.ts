@@ -512,6 +512,12 @@ export class MushiWidget {
   async sendAssistantMessage(message: string): Promise<void> {
     const text = message.trim();
     if (!text || this.assistantSending || !this.callbacks.onAssistantAsk) return;
+    // Above the server's limit: say so and leave the text in the box.
+    if (text.length > 2000) {
+      this.assistantError = this.locale.assistant.errors.tooLong.replace('{n}', `${text.length}`);
+      this.render();
+      return;
+    }
     this.assistantSending = true;
     this.assistantError = null;
     this.assistantTurns.push({ role: 'user', text });
@@ -2081,10 +2087,8 @@ export class MushiWidget {
     });
     panel.addEventListener('submit', (e) => {
       e.preventDefault();
-      const input = panel.querySelector<HTMLTextAreaElement>('.mushi-assistant-input');
-      const value = input?.value ?? '';
-      if (input) input.value = '';
-      void this.sendAssistantMessage(value);
+      // Sending draws the box anew, empty; a message that is not sent stays in it.
+      void this.sendAssistantMessage(panel.querySelector<HTMLTextAreaElement>('.mushi-assistant-input')?.value ?? '');
     });
     // A keystroke in the panel is composed, so it would leave the shadow root retargeted to the
     // host <div>: the host app's "is the user typing in a field?" check then fails and its own

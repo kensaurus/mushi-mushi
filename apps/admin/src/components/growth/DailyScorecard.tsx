@@ -51,7 +51,7 @@ export function DailyScorecard() {
     )
   }
   if (loading && !data) {
-    return <div className="py-6 text-center text-sm text-fg-faint">Loading the daily scorecard…</div>
+    return <div className="py-6 text-center text-sm text-fg-secondary">Loading the daily scorecard…</div>
   }
   if (!data) return null
 
@@ -73,22 +73,22 @@ export function DailyScorecard() {
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <div className="overflow-x-auto">
-          <table className="w-full text-xs">
+          <table className="data-table data-table-flush">
             <thead>
-              <tr className="text-left text-2xs text-fg-secondary font-semibold">
-                <th className="py-1.5 pr-3 font-medium">Day</th>
-                <th className="py-1.5 px-2 text-right font-medium">Page views</th>
-                <th className="py-1.5 px-2 text-right font-medium">Signups</th>
-                {showActivated && <th className="py-1.5 px-2 text-right font-medium">Activated</th>}
+              <tr>
+                <th>Day</th>
+                <th className="text-right">Page views</th>
+                <th className="text-right">Signups</th>
+                {showActivated && <th className="text-right">Activated</th>}
               </tr>
             </thead>
             <tbody>
               {[...days].reverse().map((d) => (
-                <tr key={d.day} className="border-t border-edge-subtle">
-                  <td className="py-1.5 pr-3 text-fg-muted whitespace-nowrap">{shortDay(d.day)}</td>
-                  <td className="py-1.5 px-2 text-right tabular-nums text-fg">{d.page_views}</td>
-                  <td className="py-1.5 px-2 text-right tabular-nums text-fg">{d.signups}</td>
-                  {showActivated && <td className="py-1.5 px-2 text-right tabular-nums text-fg">{d.activated}</td>}
+                <tr key={d.day}>
+                  <td className="text-fg-muted whitespace-nowrap">{shortDay(d.day)}</td>
+                  <td className="text-right tabular-nums text-fg">{d.page_views}</td>
+                  <td className="text-right tabular-nums text-fg">{d.signups}</td>
+                  {showActivated && <td className="text-right tabular-nums text-fg">{d.activated}</td>}
                 </tr>
               ))}
             </tbody>
@@ -97,24 +97,24 @@ export function DailyScorecard() {
 
         <div className="overflow-x-auto">
           {sources.length === 0 ? (
-            <p className="text-xs text-fg-faint">No page views or signups in this window yet.</p>
+            <p className="text-xs text-fg-secondary">No page views or signups in this window yet.</p>
           ) : (
-            <table className="w-full text-xs">
+            <table className="data-table data-table-flush">
               <thead>
-                <tr className="text-left text-2xs text-fg-secondary font-semibold">
-                  <th className="py-1.5 pr-3 font-medium">Source</th>
-                  <th className="py-1.5 px-2 text-right font-medium">Page views</th>
-                  <th className="py-1.5 px-2 text-right font-medium">Signups</th>
-                  {showActivated && <th className="py-1.5 px-2 text-right font-medium">Activated</th>}
+                <tr>
+                  <th>Source</th>
+                  <th className="text-right">Page views</th>
+                  <th className="text-right">Signups</th>
+                  {showActivated && <th className="text-right">Activated</th>}
                 </tr>
               </thead>
               <tbody>
                 {sources.map((s) => (
-                  <tr key={s.src} className="border-t border-edge-subtle">
-                    <td className="py-1.5 pr-3 text-fg">{sourceLabel(s.src)}</td>
-                    <td className="py-1.5 px-2 text-right tabular-nums text-fg">{s.page_views}</td>
-                    <td className="py-1.5 px-2 text-right tabular-nums text-fg">{s.signups}</td>
-                    {showActivated && <td className="py-1.5 px-2 text-right tabular-nums text-fg">{s.activated}</td>}
+                  <tr key={s.src}>
+                    <td className="text-fg">{sourceLabel(s.src)}</td>
+                    <td className="text-right tabular-nums text-fg">{s.page_views}</td>
+                    <td className="text-right tabular-nums text-fg">{s.signups}</td>
+                    {showActivated && <td className="text-right tabular-nums text-fg">{s.activated}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -123,7 +123,7 @@ export function DailyScorecard() {
         </div>
       </div>
       <p
-        className="mt-2 text-xs text-fg-faint"
+        className="mt-2 text-xs text-fg-secondary"
         title="Page views keep no visitor id, so one person reading three pages counts three. Activated = an organization's first real user report from a deployed app (not a dev server) that got a diagnosis. A signup's source is its “How did you hear” answer, else the ?src= it arrived with."
       >
         Page views are counts, not people. Activated = first real user report with a diagnosis.
@@ -135,7 +135,7 @@ export function DailyScorecard() {
 function Figure({ label, value, detail, trend }: { label: string; value: number; detail: string; trend: number[] }) {
   return (
     <div className="min-w-0">
-      <dt className="text-2xs font-semibold text-fg-secondary">{label}</dt>
+      <dt className="text-xs font-semibold text-fg-secondary">{label}</dt>
       <dd className="flex items-end justify-between gap-2">
         <span className="text-xl font-semibold tabular-nums text-fg">{value}</span>
         {trend.some((v) => v > 0) && (
@@ -144,7 +144,7 @@ function Figure({ label, value, detail, trend }: { label: string; value: number;
           </span>
         )}
       </dd>
-      <dd className="text-2xs text-fg-muted">{detail}</dd>
+      <dd className="text-xs text-fg-muted">{detail}</dd>
     </div>
   )
 }

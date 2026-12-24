@@ -97,7 +97,8 @@ So the first step only records, and the second only shows.
 
 6. **Code computes it, never a model** (`_shared/expectation-contract.ts`), from the diff and
    Mushi check's items:
-   - the change type, files and changed lines;
+   - the change type (since 2026-12-24: what most changed lines are, no longer the most sensitive
+     file), files and changed lines;
    - the risk tier and areas (`changeRisk`, ADR 0102);
    - what Mushi checked, held and did **not** check;
    - a review-time bucket: about 2, 10 or 30 minutes, or more than 30.
@@ -113,11 +114,10 @@ So the first step only records, and the second only shows.
 8. **Where it shows.** Only on PRs a Mushi fix attempt owns:
    - stored on `pr_checks.expectation` and `fix_attempts.expectation`, for every app;
    - in the fix's detail in the console, for every app (show only, inside Mushi);
-   - on GitHub, behind release flag `fix_pr_expectation_contract` (ADR
-     [0122](0122-hosted-changes-ship-in-rings-with-a-widget-switch-and-one-step-rollback.md),
-     ring 0 first, removed by 2027-01-05): first in the Mushi check summary (its conclusion is
-     unchanged), and appended to the PR body between `<!-- mushi:expectation -->` markers.
-     That text lands in public users' repos, so they get it only after the ring-0 soak.
+   - on GitHub, for every app since 2026-12-24 (ring 0 first, ADR
+     [0122](0122-hosted-changes-ship-in-rings-with-a-widget-switch-and-one-step-rollback.md)):
+     first in the Mushi check summary (its conclusion is unchanged), and appended to the PR body
+     between `<!-- mushi:expectation -->` markers.
 
    The body writer is single and idempotent. It uses its own token scope (`fix_pr_body`:
    pull_requests write). It never touches a person's PR or a closed PR, keeps the
@@ -145,9 +145,9 @@ So the first step only records, and the second only shows.
 
 - From deploy on, every fix PR's final decision has a kind and its evidence. The baseline view
   gives the before-numbers for the later phases. Older decisions stay unknown.
-- Mushi fix PRs of ring-0 apps gain one section in the Mushi check and one block at the end of
-  their body; every other app gets them when the flag moves to everyone after the soak. Upgrade
-  note: What's new, 2026-12-07 entry. A person's PR is never changed.
+- Mushi fix PRs gain one section in the Mushi check and one block at the end of their body, on
+  every app since 2026-12-24. Upgrade notes: What's new, 2026-12-07 and 2026-12-24 entries. A
+  person's PR is never changed.
 - The GitHub App needs two more webhook events (`pull_request_review`,
   `pull_request_review_comment`; no new permission). Until they are added, attention comes from
   the decision-time read. Release 7 operator step: after the merge, an agent subscribes the App

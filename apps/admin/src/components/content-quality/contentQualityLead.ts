@@ -7,7 +7,7 @@
  *          sends, copyable in one click. Pure: no React.
  */
 
-import type { PageStatusMetric, PageStatusTone } from '../ui/page-status'
+import { pluralize } from '../../lib/format'
 import type { ContentQualityStats } from './ContentQualityStatsTypes'
 
 /** The request an app sends for one piece of content (POST /v1/content-quality, project API key). */
@@ -31,16 +31,12 @@ export function contentIngestRequest(apiBase: string): string {
   ].join('\n')
 }
 
+const counted = (n: number, one: string) => `${n.toLocaleString()} ${pluralize(n, one)}`
+
 interface ContentLead {
-  tone: PageStatusTone
   sentence: string
-  metrics: PageStatusMetric[]
   /** `flags` → the list narrowed to what users flagged. */
   next: 'flags' | null
-}
-
-function plural(n: number, one: string, many = `${one}s`): string {
-  return `${n.toLocaleString()} ${n === 1 ? one : many}`
 }
 
 /** Null when nothing is open: the page then shows its all-clear line or its first step. */
@@ -48,18 +44,9 @@ export function contentLead(stats: ContentQualityStats): ContentLead | null {
   const { openCount: open, userFlagOpenCount: flags, failedRegenCount: failed } = stats
   if (open + failed === 0) return null
   const parts = [
-    open > 0 ? `${plural(open, 'piece')} of content ${open === 1 ? 'needs' : 'need'} a look` : null,
+    open > 0 ? `${counted(open, 'piece')} of content ${open === 1 ? 'needs' : 'need'} a look` : null,
     flags > 0 ? `${flags.toLocaleString()} flagged by your users` : null,
-    failed > 0 ? `${plural(failed, 'regeneration')} failed` : null,
+    failed > 0 ? `${counted(failed, 'regeneration')} failed` : null,
   ].filter(Boolean)
-  const metrics: PageStatusMetric[] = []
-  if (open > 0) metrics.push({ label: 'Open', value: open, tone: 'warn' })
-  if (flags > 0) metrics.push({ label: 'Flagged by users', value: flags, tone: 'warn', to: '/content?reason=user_flag' })
-  if (failed > 0) metrics.push({ label: 'Regeneration failed', value: failed, tone: 'danger' })
-  return {
-    tone: failed > 0 ? 'danger' : 'warn',
-    sentence: `${parts.join(', ')}. Open one to regenerate it, or dismiss the noise in bulk.`,
-    metrics,
-    next: flags > 0 ? 'flags' : null,
-  }
+  return { sentence: `${parts.join(', ')}.`, next: flags > 0 ? 'flags' : null }
 }

@@ -37,14 +37,15 @@ beforeAll(async () => {
   ;(await import('../../supabase/functions/api/routes/push.ts')).registerPushRoutes(ext as never)
   const loop = (siblings['api-loop'] = new Hono())
   ;(await import('../../supabase/functions/api/routes/ux-cloud.ts')).registerUxCloudRoutes(loop as never)
-  // Release 16: who writes an app's fixes, and Who pays.
+  // Release 16: who writes an app's fixes.
   ;(await import('../../supabase/functions/api/routes/fix-agent.ts')).registerFixAgentRoutes(loop as never)
-  ;(await import('../../supabase/functions/api/routes/cursor-payers.ts')).registerCursorPayerRoutes(loop as never)
   // The deploy timeline (2026-12-10): new in api-loop, reached through api's forward.
   ;(await import('../../supabase/functions/api/routes/release-deploys.ts')).registerReleaseDeploysRoutes(loop as never)
   // The codebase digest: api-more in release 15, api-repo since 2026-12-09 (api-more's upload budget).
   const repo = (siblings['api-repo'] = new Hono())
   ;(await import('../../supabase/functions/api/routes/repo-digest.ts')).registerRepoDigestRoutes(repo as never)
+  // Who pays: api-loop from release 16, api-repo since 2026-12-24 (api-loop's upload budget).
+  ;(await import('../../supabase/functions/api/routes/cursor-payers.ts')).registerCursorPayerRoutes(repo as never)
 })
 
 beforeEach(() => {
@@ -148,7 +149,7 @@ describe('the groups moved in release 15 keep their auth behind the forward', ()
 
 const agentGet = ['api-loop', 'GET', `/v1/admin/projects/${P}/fix-agent`] as const
 const agentPut = ['api-loop', 'PUT', `/v1/admin/projects/${P}/fix-agent`] as const
-const payers = ['api-loop', 'GET', `/v1/admin/projects/${P}/cursor-payers`] as const
+const payers = ['api-repo', 'GET', `/v1/admin/projects/${P}/cursor-payers`] as const
 
 describe('the groups moved in release 16 keep their auth behind the forward', () => {
   it('who writes the fixes: members and an mcp:read key read; only an owner or admin, or an mcp:write key, chooses', async () => {
@@ -193,19 +194,21 @@ describe('the deploy timeline behind the forward (2026-12-10)', () => {
   })
 })
 
-describe('rolling back only api to release 15', () => {
-  it('api-more passes who writes the fixes and Who pays on to api-loop, where they are served', () => {
-    const more = readFileSync(resolve(FN, 'api-more/index.ts'), 'utf8')
-    expect(more).toContain("for (const path of ['/v1/admin/projects/:id/fix-agent', '/v1/admin/projects/:id/cursor-payers'])")
-    expect(more).toContain("proxyToFunction(c.req.raw, 'api-loop', c.req.path.replace(/^\\/api-more(?=\\/)/, '')")
-    expect(more).not.toContain('registerFixAgentRoutes(app)')
-    expect(more).not.toContain('registerCursorPayerRoutes(app)')
+describe('an older api while a deploy runs, or after a rollback of api alone', () => {
+  it('api-loop passes Who pays on to api-repo, where it is served, and still serves who writes the fixes', () => {
     const loop = readFileSync(resolve(FN, 'api-loop/index.ts'), 'utf8')
     expect(loop).toContain('registerFixAgentRoutes(app)')
-    expect(loop).toContain('registerCursorPayerRoutes(app)')
-    // Release 15's api sends Fix together and Start over to api-loop itself, so their pass-through is gone.
+    expect(loop).not.toContain('registerCursorPayerRoutes(app)')
+    expect(loop).toContain("'/v1/admin/projects/:id/cursor-payers',")
+    expect(loop).toContain("proxyToFunction(c.req.raw, 'api-repo', c.req.path.replace(/^\\/api-loop(?=\\/)/, '')")
     expect(loop).toContain('registerFixTogetherRoutes(app)')
-    const api = readFileSync(resolve(FN, 'api/index.ts'), 'utf8')
-    expect(api).toContain("forwardToApiLoop(['/v1/admin/projects/:id/fix-agent', '/v1/admin/projects/:id/cursor-payers']);")
+    expect(readFileSync(resolve(FN, 'api-repo/index.ts'), 'utf8')).toContain('registerCursorPayerRoutes(app)')
+  })
+
+  it("api-more passes the app switcher's counts on to api-ext, where they are served", () => {
+    const more = readFileSync(resolve(FN, 'api-more/index.ts'), 'utf8')
+    expect(more).not.toContain('registerNeedsYouCountsRoutes(app)')
+    expect(more).toContain("proxyToFunction(c.req.raw, 'api-ext', c.req.path.replace(/^\\/api-more(?=\\/)/, '')")
+    expect(readFileSync(resolve(FN, 'api-ext/index.ts'), 'utf8')).toContain('registerNeedsYouCountsRoutes(app)')
   })
 })

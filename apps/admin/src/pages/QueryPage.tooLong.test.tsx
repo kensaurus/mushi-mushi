@@ -47,7 +47,7 @@ it('says so, keeps the text, and sends it once it fits', async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field(), text)
       field().dispatchEvent(new Event('input', { bubbles: true }))
     })
-    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Ask →'))!.click())
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Ask')!.click())
   }
   await ask('q'.repeat(20_001))
   expect(h.errors).toEqual(['Your question is longer than 20,000 characters. Shorten it and try again.'])

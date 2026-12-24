@@ -13,10 +13,15 @@
  * Text parts keep email-layout.ts's shapes ("[Fix first] …", "- …"), so the
  * plain-text twin reads the same as before.
  *
- * Pure: no Deno globals, so vitest and Deno tests import it directly.
+ * The kit's footers name the company behind Mushi Mushi Cloud. A self-hosted
+ * server's mail comes from whoever runs it, so there the same EmailDoc is drawn
+ * by email-layout.ts, whose footer is the doc's own.
+ *
+ * No Deno globals of its own, so vitest and Deno tests import it directly.
  */
 import { renderMail, type MailBlock, type RenderedMail } from './kensaurus-spine/mail.ts'
-import type { EmailDoc, EmailSeverity } from './email-layout.ts'
+import { renderEmailHtml, renderEmailText, type EmailDoc, type EmailSeverity } from './email-layout.ts'
+import { mailServer } from './instance-mode.ts'
 
 const SEVERITY_LABEL: Record<EmailSeverity, string> = {
   high: 'Fix first',
@@ -66,8 +71,14 @@ export function docToMailBlocks(doc: EmailDoc): MailBlock[] {
   return out
 }
 
-/** A mushi-mushi transactional email from an EmailDoc. Throws on a non-https link (the kit's rule). */
+/** One account mail of a self-hosted server: no company, no other apps, http links as they are. */
+export function renderOwnServerMail(doc: EmailDoc, subject: string): RenderedMail {
+  return { subject: subject.replace(/\s+/g, ' ').trim(), preheader: doc.preheader, html: renderEmailHtml(doc), text: renderEmailText(doc), headers: {} }
+}
+
+/** A mushi-mushi transactional email from an EmailDoc. On Mushi Mushi Cloud it throws on a non-https link (the kit's rule). */
 export function renderDocOnKit(doc: EmailDoc, opts: DocOnKitOptions): RenderedMail {
+  if (mailServer() === 'self-hosted') return renderOwnServerMail(doc, opts.subject)
   return renderMail({
     app: 'mushi-mushi',
     lang: 'en',

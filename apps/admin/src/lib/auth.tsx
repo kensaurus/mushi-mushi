@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import * as Sentry from '@sentry/react'
+import { noteMailFailure } from './mailFailure'
 import { supabase } from './supabase'
 import type { Session, User } from '@supabase/supabase-js'
 import { authRedirectUrl, detectRecoveryFromUrl, readLinkProblem, type LinkProblem } from './authRedirect'
@@ -194,6 +195,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       email,
       options: emailLinkOptions({ next: opts?.next }),
     })
+    noteMailFailure('sign-in link', error)
     return { error: error?.message }
   }
 
@@ -253,6 +255,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: getResetPasswordRedirectUrl(),
     })
+    noteMailFailure('password reset', error)
     return { error: error?.message }
   }
 

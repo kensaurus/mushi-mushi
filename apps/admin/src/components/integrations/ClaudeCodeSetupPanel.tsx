@@ -60,7 +60,7 @@ export function ClaudeCodeSetupPanel({ configured, workflowEvent }: Props) {
 
   if (!configured) {
     return (
-      <p className="text-xs text-fg-faint border-t border-edge-subtle px-3 py-2">
+      <p className="text-xs text-fg-faint border-t border-rule-subtle mt-3 pt-3">
         Save your Anthropic API key above, then add the workflow and GitHub secrets below.
       </p>
     )
@@ -68,7 +68,7 @@ export function ClaudeCodeSetupPanel({ configured, workflowEvent }: Props) {
 
   if (loading && !data) {
     return (
-      <p className="text-xs text-fg-faint border-t border-edge-subtle px-3 py-2 animate-pulse">
+      <p className="text-xs text-fg-faint border-t border-rule-subtle mt-3 pt-3 animate-pulse">
         Loading setup instructions…
       </p>
     )
@@ -76,7 +76,7 @@ export function ClaudeCodeSetupPanel({ configured, workflowEvent }: Props) {
 
   if (error && !data) {
     return (
-      <div className="border-t border-edge-subtle px-3 py-2">
+      <div className="border-t border-rule-subtle mt-3 pt-3">
         <ErrorAlert message={error} onRetry={() => void load()} />
       </div>
     )
@@ -85,7 +85,7 @@ export function ClaudeCodeSetupPanel({ configured, workflowEvent }: Props) {
   if (!data) return null
 
   return (
-    <div className="border-t border-edge-subtle px-3 py-3">
+    <div className="border-t border-rule-subtle mt-3 pt-3">
       <DisclosurePanel title="Repo setup">
         <div className="space-y-3">
           {/* Text walls round 3 regression: a required setup step, one visible line. */}

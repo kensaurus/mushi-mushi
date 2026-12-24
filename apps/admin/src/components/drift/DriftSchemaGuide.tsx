@@ -30,7 +30,7 @@ export function DriftSchemaGuide({ topPriority, stats }: Props) {
 
   return (
     <FeatureExplainPanel
-      title="What schema drift means"
+      title="What the levels mean"
       summary={DRIFT_EXPLAINER_SUMMARY}
       defaultOpen={isDriftGuideExpanded(topPriority)}
       category="guide"

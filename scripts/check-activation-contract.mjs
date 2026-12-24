@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
  * FILE: scripts/check-activation-contract.mjs
- * PURPOSE: Contract gate — activation route registered, MCP catalog has
- *          activation_status + mushi://activation, feature flag default on.
+ * PURPOSE: Contract check: the activation route is registered, and the MCP catalog has
+ *          activation_status, mushi://activation and the mushi_setup prompt. The console always
+ *          shows the checklist, so there is no build flag to check.
  */
 
 import { readFileSync } from 'node:fs'
@@ -34,15 +35,6 @@ const mcpCatalog = read('packages/mcp/src/catalog.ts')
 assert(/\bactivation_status\b/.test(mcpCatalog), 'MCP catalog lists activation_status')
 assert(mcpCatalog.includes('mushi://activation'), 'MCP catalog lists mushi://activation')
 assert(mcpCatalog.includes('mushi_setup'), 'MCP catalog lists mushi_setup prompt')
-
-const hook = read('apps/admin/src/lib/useActivationStatus.ts')
-assert(hook.includes('VITE_ACTIVATION_COCKPIT_V2'), 'activation cockpit flag documented')
-// The cockpit must be enabled-by-default: the flag is opt-OUT (only the
-// literal string 'false' disables it) and the hook returns `true` when the
-// env var is unset. Assert both so a regression that flips the default off
-// (e.g. `=== 'true'` or `return false`) actually fails this gate.
-assert(hook.includes("!== 'false'"), "activation flag uses the opt-out `!== 'false'` guard")
-assert(/return true\b/.test(hook), 'activation defaults enabled when the flag is unset')
 
 if (failed) process.exit(1)
 console.log('[ok] activation contract checks passed')

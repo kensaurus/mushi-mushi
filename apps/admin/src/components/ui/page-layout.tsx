@@ -15,7 +15,7 @@
 
 import { useId, useState, type MouseEvent, type ReactNode } from 'react'
 import { IconChevronRight } from '../icons'
-import { CARD_GRID, LIST_ROWS_GRID, PAGE_COLUMNS_GRID, PAGE_COLUMNS_PANEL_GRID } from '../../lib/pageLayout'
+import { LIST_ROWS_GRID, PAGE_COLUMNS_GRID, PAGE_COLUMNS_PANEL_GRID } from '../../lib/pageLayout'
 
 /* ── PageColumns ────────────────────────────────────────────────────────── */
 
@@ -66,6 +66,14 @@ export function PageColumns({ children, aside, asideLabel = 'More on this page',
       </div>
     </div>
   )
+}
+
+/**
+ * Several sections as one panel, with a hairline between them. For parts that belong together and
+ * were a box each: a status line, what is ready, what is folded. Give it the sections as they are.
+ */
+export function PanelGroup({ children, 'data-testid': testId }: { children: ReactNode; 'data-testid'?: string }) {
+  return <div className="layout-section panel-group" data-testid={testId}>{children}</div>
 }
 
 /* ── ListRows / ListRow ─────────────────────────────────────────────────── */
@@ -127,6 +135,10 @@ export function ListRow({ mark, title, sub, meta, actions, detail, defaultOpen =
   // No facts column: the title takes every pixel up to this row's own buttons, so one long button in
   // another row never cuts it (the lead, 2026-12-18). Titles still start, and buttons still end, at the same x.
   const noMeta = meta == null || meta === false
+  // On a phone a row with facts and something to open: title and chevron on one line, facts under the
+  // title, buttons last. As one wrapping line a long button left the chevron alone on a row of its own.
+  const stacked = hasDetail && !noMeta
+  const noMark = mark == null || mark === false
   const onRowClick = (e: MouseEvent<HTMLElement>) => {
     if (!hasDetail) return
     const target = e.target as HTMLElement
@@ -137,7 +149,7 @@ export function ListRow({ mark, title, sub, meta, actions, detail, defaultOpen =
   }
   return (
     <li
-      className={`group/row flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 sm:col-span-full sm:grid sm:grid-cols-subgrid ${hasDetail ? 'cursor-pointer' : ''} ${className}`}
+      className={`group/row flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 sm:col-span-full sm:grid sm:grid-cols-subgrid ${stacked ? 'max-sm:grid max-sm:grid-cols-(--list-row-phone)' : ''} ${hasDetail ? 'cursor-pointer' : ''} ${className}`}
       onClick={onRowClick}
       data-list-row=""
       data-open={hasDetail ? (open ? 'true' : 'false') : undefined}
@@ -146,18 +158,19 @@ export function ListRow({ mark, title, sub, meta, actions, detail, defaultOpen =
       data-state={dataState}
       {...Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [`data-${k}`, v]))}
     >
-      <span className="flex shrink-0 items-center gap-1.5 empty:hidden sm:empty:block">{mark}</span>
+      {/* On a phone a state in words takes its own line: beside the title it moved every title to a different x. */}
+      <span className="flex shrink-0 items-center gap-1.5 empty:hidden max-sm:has-[[data-badge]]:basis-full max-sm:has-[[data-badge]]:col-span-full sm:empty:block">{mark}</span>
       <div className={noMeta ? 'contents sm:col-span-3 sm:flex sm:min-w-0 sm:items-center sm:gap-x-3' : 'contents'} data-list-row-line="">
-      <div className="min-w-0 flex-1 basis-40 sm:basis-auto">
+      <div className={`min-w-0 flex-1 basis-40 sm:basis-auto ${stacked ? (noMark ? 'max-sm:col-span-2 max-sm:col-start-1' : 'max-sm:col-start-2') : ''}`}>
         {/* One line until the row opens (two on a phone); open, the whole title shows. */}
         <div className={`min-w-0 text-sm font-medium text-fg ${open ? 'wrap-break-word' : 'truncate max-sm:line-clamp-2 max-sm:whitespace-normal'}`}>{title}</div>
         {/* Cut to one line until the row opens; open, the whole line shows (ROW_SUB_OPEN for a child that cuts itself). */}
         {sub != null && sub !== false ? <div className={`min-w-0 text-xs text-fg-secondary ${open ? 'wrap-break-word' : 'truncate'}`} data-list-row-sub="">{sub}</div> : null}
       </div>
-      {noMeta ? null : <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-2xs text-fg-secondary empty:hidden max-sm:basis-full sm:justify-end sm:empty:block">{meta}</div>}
+      {noMeta ? null : <div className={`flex min-w-0 flex-wrap items-center gap-1.5 text-2xs text-fg-secondary empty:hidden max-sm:basis-full sm:justify-end sm:empty:block ${stacked ? `max-sm:order-2 max-sm:-col-end-1 ${noMark ? 'max-sm:col-start-1' : 'max-sm:col-start-2'}` : ''}`}>{meta}</div>}
       {/* On a phone the buttons wrap inside the row: as one unbreakable line they pushed the page 50 px sideways (live, 2026-12-22). */}
-      <div className="flex shrink-0 items-center justify-end gap-1.5 max-sm:ml-auto max-sm:max-w-full max-sm:flex-wrap">
-        {actions}
+      <div className={`flex shrink-0 items-center justify-end gap-1.5 ${stacked ? 'max-sm:contents' : 'max-sm:ml-auto max-sm:max-w-full max-sm:flex-wrap'}`}>
+        {stacked ? <div className="contents empty:hidden max-sm:order-3 max-sm:col-span-full max-sm:flex max-sm:flex-wrap max-sm:justify-end max-sm:gap-1.5">{actions}</div> : actions}
         {hasDetail ? (
           <button
             type="button"
@@ -165,7 +178,7 @@ export function ListRow({ mark, title, sub, meta, actions, detail, defaultOpen =
             aria-controls={id}
             aria-label={toggleLabel ?? 'More'}
             onClick={toggle}
-            className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm border border-edge-subtle bg-surface-raised text-fg-secondary hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:size-10"
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm border border-edge-subtle bg-surface-raised text-fg-secondary hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 phone:size-11 phone:border-0 phone:bg-transparent max-sm:order-1"
             data-testid="list-row-toggle"
           >
             <span aria-hidden="true" className={`inline-flex motion-safe:transition-transform ${open ? 'rotate-90' : ''}`}>
@@ -179,7 +192,7 @@ export function ListRow({ mark, title, sub, meta, actions, detail, defaultOpen =
       </div>
       </div>
       {hasDetail && open ? (
-        <div id={id} className="min-w-0 basis-full cursor-auto pb-1 text-sm sm:col-span-3 sm:col-start-2" data-list-row-detail="">
+        <div id={id} className="min-w-0 basis-full cursor-auto pb-1 text-sm max-sm:order-4 max-sm:col-span-full sm:col-span-3 sm:col-start-2" data-list-row-detail="">
           {detail}
         </div>
       ) : null}
@@ -189,23 +202,6 @@ export function ListRow({ mark, title, sub, meta, actions, detail, defaultOpen =
 
 /** For a `sub` child that cuts itself (a `<p>`): one line while the row is closed, whole once it opens. */
 export const ROW_SUB_CUT = 'truncate group-data-[open=true]/row:whitespace-normal group-data-[open=true]/row:wrap-break-word'
-
-/* ── Card grid ──────────────────────────────────────────────────────────── */
-
-/**
- * Cards that follow the space they are given (CARD_GRID, ADR 0125): 2 columns from a 36rem
- * container, 3 from 56rem, so a lone last card keeps the width of the cards above it. The
- * container is the wrapper, never the list (container-query-self-trap).
- */
-export function CardGrid({ children, className = '', 'data-testid': testId }: { children: ReactNode; className?: string; 'data-testid'?: string }) {
-  return (
-    <div className="@container min-w-0">
-      <ul className={`${CARD_GRID} ${className}`} data-testid={testId}>
-        {children}
-      </ul>
-    </div>
-  )
-}
 
 /* ── PageEmpty ──────────────────────────────────────────────────────────── */
 

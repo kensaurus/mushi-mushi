@@ -17,8 +17,8 @@ import { journeySdkState } from '../lib/journeys'
 import { useCountVisitsOff } from '../lib/countVisits'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { CountVisitsOffNotice } from '../components/CountVisitsOffNotice'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
-import { Btn, Card, FreshnessPill, Section, StatCard, StatGrid } from '../components/ui'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
+import { Btn, Card, FreshnessPill, PanelGroup, Section, StatCard, StatGrid } from '../components/ui'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { PageLoadError } from '../components/PageLoadError'
@@ -82,36 +82,39 @@ export function ActivityPage() {
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-activity">
-      <PageHeaderBar
-        title={copy?.title ?? 'User activity'}
-        description={
-          copy?.description ??
-          'End-user sessions and engagement for this project over the last 30 days.'
-        }
-        projectScope={projectName ?? undefined}
-        icon={<IconHealth />}
-        helpTitle={copy?.help?.title ?? 'About User activity'}
-        helpWhatIsIt={
-          copy?.help?.whatIsIt ??
-          'Per-project activity from SDK telemetry — sessions, page views, identified vs. anonymous users, and top routes over the last 30 days.'
-        }
-        helpUseCases={
-          copy?.help?.useCases ?? [
-            'See whether users are completing sessions or bouncing early',
-            'Compare identified vs. anonymous traffic before tuning rewards',
-            'Spot which routes drive the most page views',
-          ]
-        }
-        helpHowToUse={
-          copy?.help?.howToUse ??
-          'Sessions appear once the Mushi Mushi SDK is installed and users visit instrumented pages. Use Connect if the empty state persists.'
-        }
-      >
-        <FreshnessPill at={lastFetchedAt} isValidating={isValidating} />
-        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reload} loading={isValidating}>
-          Refresh
-        </Btn>
-      </PageHeaderBar>
+      <div className={TOP_LINE_CLASS.page}>
+        <PageHeaderBar
+          strip="hub"
+          title={copy?.title ?? 'User activity'}
+          description={
+            copy?.description ??
+            'End-user sessions and engagement for this project over the last 30 days.'
+          }
+          projectScope={projectName ?? undefined}
+          icon={<IconHealth />}
+          helpTitle={copy?.help?.title ?? 'About User activity'}
+          helpWhatIsIt={
+            copy?.help?.whatIsIt ??
+            'Per-project activity from SDK telemetry — sessions, page views, identified vs. anonymous users, and top routes over the last 30 days.'
+          }
+          helpUseCases={
+            copy?.help?.useCases ?? [
+              'See whether users are completing sessions or bouncing early',
+              'Compare identified vs. anonymous traffic before tuning rewards',
+              'Spot which routes drive the most page views',
+            ]
+          }
+          helpHowToUse={
+            copy?.help?.howToUse ??
+            'Sessions appear once the Mushi Mushi SDK is installed and users visit instrumented pages. Use Connect if the empty state persists.'
+          }
+        >
+          <FreshnessPill at={lastFetchedAt} isValidating={isValidating} />
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reload} loading={isValidating}>
+            Refresh
+          </Btn>
+        </PageHeaderBar>
+      </div>
 
       <PagePosture
         slots={[
@@ -153,7 +156,7 @@ export function ActivityPage() {
       />
 
       {loading && !data && (
-        <div className="flex items-center justify-center py-16 text-fg-faint text-sm">Loading activity…</div>
+        <div className="flex items-center justify-center py-16 text-fg-secondary text-sm">Loading activity…</div>
       )}
       {error && (
         <PageLoadError
@@ -187,7 +190,7 @@ function ActivityDashboard({ data, sdkInstalled, visitsOff }: { data: ActivityDa
   const noSessions = data.sessions === 0
 
   return (
-    <div className="space-y-4">
+    <PanelGroup>
       {noSessions && !visitsOff && (
         <Card className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm" data-testid="activity-empty">
           {/* An SDK that already sends reports only lacks session tracking;
@@ -272,7 +275,7 @@ function ActivityDashboard({ data, sdkInstalled, visitsOff }: { data: ActivityDa
             <CountPill label="Critical" value={data.reports.critical} tone="danger" to="/reports?status=open&severity=critical" />
             <CountPill label="High" value={data.reports.high} tone="warn" to="/reports?status=open&severity=high" />
           </div>
-          <Link to="/reports" className="mt-3 block text-xs text-brand hover:underline">
+          <Link to="/reports" className="mt-3 block text-xs text-accent-foreground hover:text-accent underline underline-offset-2">
             View all reports →
           </Link>
         </Section>
@@ -287,7 +290,7 @@ function ActivityDashboard({ data, sdkInstalled, visitsOff }: { data: ActivityDa
               const pct = Math.round((r.views / maxViews) * 100)
               return (
                 <li key={r.route} className="flex items-center gap-3 text-xs">
-                  <span className="w-4 shrink-0 text-right text-fg-faint">{i + 1}</span>
+                  <span className="w-4 shrink-0 text-right text-fg-secondary">{i + 1}</span>
                   <span className="w-40 shrink-0 truncate text-fg-muted" title={r.route}>
                     {r.route}
                   </span>
@@ -301,8 +304,7 @@ function ActivityDashboard({ data, sdkInstalled, visitsOff }: { data: ActivityDa
           </ol>
         </Section>
       )}
-
-    </div>
+    </PanelGroup>
   )
 }
 
@@ -327,7 +329,7 @@ function CountPill({
       className="flex flex-col items-center rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
     >
       <span className={`text-2xl font-semibold tabular-nums leading-none ${toneClass}`}>{value}</span>
-      <span className="mt-0.5 text-2xs text-fg-faint">{label}</span>
+      <span className="mt-0.5 text-xs text-fg-secondary">{label}</span>
     </Link>
   )
 }

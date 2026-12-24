@@ -18,7 +18,7 @@
 
 import { useState } from 'react'
 import { Btn } from '../ui'
-import { StatusMark, STATUS_INK, type RunStatus } from '../signal/StatusMark'
+import { StatusMark, type RunStatus } from '../signal/StatusMark'
 import { apiFetch } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { ADMIN_ONLY_HINT } from '../../lib/orgPermissions'
@@ -73,12 +73,15 @@ export function PipelineRecoveryPanel({ canRun, variant }: { canRun: boolean; va
 
   return (
     <div
-      className={`flex flex-wrap items-center gap-x-2 gap-y-1 ${variant === 'alert' ? `mb-3 rounded-md border border-l-4 border-edge-subtle bg-surface-raised px-2.5 py-2 ${status === 'failed' ? 'border-l-st-failed' : status === 'slow' ? 'border-l-st-slow' : 'border-l-st-passed'}` : 'py-2'}`}
+      className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 ${variant === 'alert' ? 'notice' : 'py-1'}`}
+      data-tone={status === 'failed' ? 'danger' : status === 'slow' ? 'warn' : 'ok'}
       data-testid={`pipeline-recovery-${variant}`}
       data-status={status}
     >
-      <StatusMark status={status} />
-      <span className={`text-xs font-semibold ${STATUS_INK[status]}`}>{stuckSummary(data)}</span>
+      <p className="flex min-w-0 items-start gap-2 text-sm font-medium text-fg">
+        <StatusMark status={status} className="mt-1 shrink-0" />
+        <span className="min-w-0">{stuckSummary(data)}</span>
+      </p>
       {(stuck || variant === 'row') && (
         <Btn kind="run"
           size="sm"
@@ -92,9 +95,9 @@ export function PipelineRecoveryPanel({ canRun, variant }: { canRun: boolean; va
           Run recovery now
         </Btn>
       )}
-      {!canRun && <span className="text-2xs text-fg-muted">{ADMIN_ONLY_HINT}</span>}
+      {!canRun && <span className="text-xs text-fg-secondary">{ADMIN_ONLY_HINT}</span>}
       {result && (
-        <span className={`basis-full text-2xs ${result.ok ? 'text-ok-foreground' : 'text-danger-foreground'}`} role="status" data-testid="pipeline-recovery-result">
+        <span className={`basis-full text-xs ${result.ok ? 'text-ok-foreground' : 'text-danger-foreground'}`} role="status" data-testid="pipeline-recovery-result">
           {result.message}
         </span>
       )}

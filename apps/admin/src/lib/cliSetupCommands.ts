@@ -8,11 +8,30 @@
  * - The endpoint is required: callers pass `RESOLVED_EXTERNAL_API_URL`, the API
  *   this console talks to. A Mushi Cloud default sent self-hosted operators'
  *   apps to the cloud (QA bug 142).
+ * - Every other command the console shows goes through `cliCommand`.
  */
 
+import { ownServerAddress } from './ownServer'
+
+/** The CLI's commands that declare `--endpoint`; cliEndpoint.test.ts compares it with the CLI. The others use the
+ *  server you signed in to and stop with "unknown option" when they get one.
+ *  @internal Exported for tests. */
+export const TAKES_ENDPOINT: ReadonlySet<string> = new Set([
+  'init', 'login', 'setup', 'connect', 'fix', 'project create', 'selfhost up', 'selfhost doctor', 'sourcemaps upload', 'worker install',
+])
+
+/** `command` as somebody should run it: on your own server it names that server. */
+export function cliCommand(command: string, endpoint?: string): string {
+  const own = ownServerAddress(endpoint)
+  if (!own || command.includes('--endpoint')) return command
+  const [, bin, first = '', second = ''] = /^(npx mushi-mushi|npx @mushi-mushi\/cli\S*|mushi)(?: ([a-z][\w-]*))?(?: ([a-z][\w-]*))?/.exec(command) ?? []
+  // `npx mushi-mushi` with no command is the setup wizard, which takes it too.
+  const takes = (bin === 'npx mushi-mushi' && !first) || TAKES_ENDPOINT.has(first) || TAKES_ENDPOINT.has(`${first} ${second}`)
+  return takes ? `${command} --endpoint ${own}` : command
+}
+
 export function buildMushiInitCommand(projectId: string, apiKey?: string | null): string {
-  if (apiKey) return `mushi init --project-id ${projectId} --api-key ${apiKey}`
-  return `mushi init --project-id ${projectId}`
+  return cliCommand(`mushi init --project-id ${projectId}${apiKey ? ` --api-key ${apiKey}` : ''}`)
 }
 
 export function buildMushiConnectCommand(projectId: string, endpoint: string): string {

@@ -124,20 +124,19 @@ functions.
 - **A database other apps use too** (another app is connected to the same Supabase project):
   one line names the apps that share it, and the objects are sorted by owner.
   - **This app's own** get tick boxes. An object is this app's own only when every other app's
-    migrations were read, none of them creates it, and its name (a function's, or a policy's table)
-    starts with this app's own name prefix (the one most of its migrations use) and no other app's.
-  - **Another app's** (its migrations create it) are left out of this app's finding.
-  - **Not in any connected app's migrations** (a tool's, a shared helper, no prefix) are listed with
-    no tick box and never go in the fix: not dropped, and not written into this app's migrations.
+    migrations were read, none of them creates it, and either it is a policy on a table only this app's
+    migrations create, or its name (a function's, a policy's table, a storage policy's own name) starts
+    with this app's own name prefix (the one most of its migrations use) and no other app's.
+  - **Another app's** (by the same three signs) are only counted here, by app: they are on that app's finding.
+  - **No connected app's** (a tool's, a shared helper) are listed once, in a read-only finding on the
+    first app connected to that database: "Policies and functions no connected app made", grouped by
+    name prefix. They have no tick box and never go in a fix. Connect the app or tool that makes them
+    and its own scan claims them, or mark the finding as meant to be this way.
+  - **Two apps' at once** (both match) are listed with no tick box and never go in the fix.
   - If another app's migrations cannot be read, or it is in another workspace, nothing is offered for
     removal, and the line says why. **Meant to be this way?** still works.
-  - **Apps that get Mushi changes first** (release flag `drift_attribution_v2`): each object shows on
-    one app only. A policy on a table another app's migrations create, or a name with another app's
-    prefix (for a storage policy, its own name), is that app's: this app's finding only counts it.
-    Objects no connected app made are listed once, in a read-only finding on the first app connected to
-    that database ("Policies and functions no connected app made", grouped by name prefix). Connect the
-    app or tool that makes them and its own scan claims them, or mark the finding as meant to be this way.
-    A report whose objects move this way closes as **moved**, never as fixed.
+  - A report whose objects move this way closes as **moved**, never as fixed. When Mushi Mushi can no
+    longer tell which app made them, the report stays open.
 - **A removal saved before this page asked again** waits for you: one line names it, its box is not ticked, and no fix drops it from anywhere (Fix it, the report page, MCP, the API, fix together, a worker lane) until you tick it here and press **Fix it**. A refused start says "Confirm these removals on the Security page first".
 - **Remove one that should not exist:** tick it, then **Fix it**. The confirm
   lists what is removed (dropped) and what is kept, and asks why (kept in the
@@ -328,7 +327,7 @@ an AI-built app that no database check sees, with fixed rules and no AI model:
 
 | Scanner | What it looks for |
 | --- | --- |
-| Agent skills and rules | Hidden characters in `.claude/skills`, `.cursor/rules`, `AGENTS.md` or `CLAUDE.md`; a download piped into a shell; reading SSH keys, cloud or token files and sending data out; prompt-injection wording; permission prompts turned off (`Bash(*)`, `bypassPermissions`, every repo MCP server on); a script that Claude Code, Gemini CLI, Cursor or VS Code starts by itself ([more](/security/agent-config-worms)); a key saved with an approved command in `.claude/settings*.json`; a skill whose script unpacks hidden code and runs it, or that starts its own script as soon as it loads; an AI agent in `.github/workflows` that anyone who opens an issue or comments can start; skills an agent cannot load or that share a name |
+| Agent skills and rules | Hidden characters in `.claude/skills`, `.cursor/rules`, `AGENTS.md` or `CLAUDE.md`; a download piped into a shell; reading SSH keys, cloud or token files and sending data out; prompt-injection wording; permission prompts turned off (`Bash(*)`, `bypassPermissions`, every repo MCP server on); a script that Claude Code, Gemini CLI, Cursor (now Grok Build) or VS Code starts by itself ([more](/security/agent-config-worms)); a key saved with an approved command in `.claude/settings*.json`; a skill whose script unpacks hidden code and runs it, or that starts its own script as soon as it loads; an AI agent in `.github/workflows` that anyone who opens an issue or comments can start; skills an agent cannot load or that share a name |
 | MCP servers | A token written into `.mcp.json`, `.cursor/mcp.json` or `.vscode/mcp.json`; `npx -y pkg@latest` and other unpinned packages; a remote server over plain http; a file server that reaches the whole disk, or a shell server; auto-approved tools that write or send; servers that together read untrusted text, reach private data and can send data out |
 | Model calls in your code | A model key in a `NEXT_PUBLIC_`/`VITE_` variable, in browser code or written in source; request text in the system prompt; model output used as HTML, code or a query; a model tool that runs commands; a secret inside a prompt; a call with no output limit |
 

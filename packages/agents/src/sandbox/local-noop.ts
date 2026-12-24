@@ -2,8 +2,8 @@
  * FILE: packages/agents/src/sandbox/local-noop.ts
  * PURPOSE: A non-isolated, in-process implementation used for tests and local
  *          dev only. MUST NOT be selected in production — the orchestrator
- *          refuses to use this provider when NODE_ENV === 'production' unless
- *          MUSHI_ALLOW_LOCAL_SANDBOX=1 is set.
+ *          refuses this provider when NODE_ENV is 'production' unless the caller
+ *          passes allowLocalInProduction. No environment variable opens it.
  */
 
 import type {

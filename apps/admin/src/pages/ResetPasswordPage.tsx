@@ -11,15 +11,14 @@
 
 import { useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../lib/auth'
-import { Link, Navigate } from 'react-router-dom'
-import { Input, Btn, Card, PageHelpBanner, Loading } from '../components/ui'
+import { Navigate } from 'react-router-dom'
+import { EntryPage, EntryWaiting } from '../components/entry/EntryPage'
 import { MailOnItsWay } from '../components/MailOnItsWay'
-import { ContainedBlock, InlineProof, SignalChip } from '../components/report-detail/ReportSurface'
+import { Input, Btn, Callout } from '../components/ui'
 import { detectRecoveryFromUrl, readLinkProblem, type LinkProblem } from '../lib/authRedirect'
 import { emailFormatProblem, mailRequestError } from '../lib/loginSubmit'
 import { readRememberedLoginEmail } from '../lib/rememberedLogin'
 import { hardNavigate } from '../lib/appPath'
-import { CHIP_TONE } from '../lib/chipTone'
 import { readTwoStepStatus } from '../lib/mfa'
 import { TwoStepCodePrompt } from '../components/security/TwoStepSetup'
 
@@ -75,42 +74,36 @@ function ResetLinkProblem({ problem }: { problem: LinkProblem }) {
     else setAskedFor(address)
   }
 
+  if (askedFor) {
+    return (
+      <EntryPage
+        announce="status"
+        title="Check your inbox"
+        lead={<MailOnItsWay email={askedFor} link="a new reset link" />}
+        actions={<Btn kind="open" to="/login" variant="ghost">Back to sign in</Btn>}
+      />
+    )
+  }
+
   return (
-    <div className="min-h-screen flex items-center justify-center bg-surface-root p-4">
-      <div className="w-full max-w-sm space-y-4">
-        <p className="text-center text-lg font-semibold text-fg">Mushi Mushi</p>
-        <Card className="p-5 space-y-4">
-          {askedFor ? (
-            <div role="status" className="space-y-2">
-              <MailOnItsWay email={askedFor} link="a new reset link" />
-            </div>
-          ) : (
-            <>
-              <div role="alert" className="space-y-1">
-                <h1 className="text-sm font-semibold text-fg">{LINK_PROBLEM_TEXT[problem]}</h1>
-                <p className="text-xs text-fg-muted">Send yourself a new link to set your password.</p>
-              </div>
-              <form onSubmit={send} className="space-y-3">
-                <Input
-                  label="Email"
-                  id="reset-email"
-                  type="email"
-                  autoComplete="email"
-                  placeholder="you@example.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  error={error || undefined}
-                />
-                <Btn kind="send" type="submit" variant="primary" loading={sending} disabled={sending} className="w-full justify-center">
-                  Send a new link
-                </Btn>
-              </form>
-            </>
-          )}
-          <Link to="/login" className="inline-block text-xs underline underline-offset-2">Back to sign in</Link>
-        </Card>
-      </div>
-    </div>
+    <EntryPage announce="alert" title={LINK_PROBLEM_TEXT[problem]} lead="Send yourself a new link to set your password.">
+      <form onSubmit={send} className="space-y-4">
+        <Input
+          label="Email"
+          id="reset-email"
+          type="email"
+          autoComplete="email"
+          placeholder="you@example.com"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          error={error || undefined}
+        />
+        <Btn kind="send" type="submit" variant="primary" loading={sending} disabled={sending} className="w-full">
+          Send a new link
+        </Btn>
+      </form>
+      <Btn kind="open" to="/login" variant="link" size="sm" className="self-start">Back to sign in</Btn>
+    </EntryPage>
   )
 }
 
@@ -136,11 +129,7 @@ export function ResetPasswordPage() {
   // The previous code redirected during this tick, which destroyed the URL
   // hash containing the recovery token and broke the entire flow.
   if (authLoading && !done) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-surface-root p-4">
-        <Loading text="Verifying reset link…" />
-      </div>
-    )
+    return <EntryWaiting text="Checking your reset link…" />
   }
 
   // Only redirect once we're sure: auth has loaded, the URL has no recovery
@@ -177,114 +166,69 @@ export function ResetPasswordPage() {
     setLoading(false)
   }
 
+  if (done) {
+    return (
+      <EntryPage
+        announce="status"
+        title="Password updated"
+        lead="Your new password works from now on. You are signed in."
+        actions={
+          <Btn kind="open" type="button" variant="primary" onClick={() => hardNavigate('/dashboard', { replace: true })}>
+            Go to the console
+          </Btn>
+        }
+      />
+    )
+  }
+
   return (
-    <div className="min-h-screen flex items-center justify-center bg-surface-root p-4">
-      <div className="w-full max-w-sm">
-        <div className="text-center mb-6">
-          <h1 className="text-xl font-bold">
-            <span className="text-brand">mushi</span>mushi
-          </h1>
-          <SignalChip tone="neutral" className="mt-1.5">admin console</SignalChip>
+    <EntryPage title="Set a new password" lead="Type it twice. You stay signed in afterwards.">
+      {/* Its own form, so it stands before the password form and not inside it. */}
+      {stepOwed ? (
+        <div className="space-y-1 border-b border-rule-subtle pb-4" data-testid="reset-second-step">
+          <p className="text-sm text-fg">Your account has two-step sign-in, so confirm it's you first.</p>
+          <TwoStepCodePrompt
+            factorId={secondStep.appIds}
+            onDone={() => {
+              setError('')
+              secondStep.again()
+            }}
+          />
         </div>
+      ) : null}
 
-        {!done && (
-          <div className="mb-3">
-            <PageHelpBanner
-              title="About this page"
-              whatIsIt="Set a new password for your admin account. You're seeing this because you opened the password recovery link from your email."
-              useCases={[
-                'Choose a strong password (minimum 6 characters)',
-                'Confirm the password to catch typos before submitting',
-              ]}
-              howToUse="Once you submit, you'll be signed in automatically and taken to the dashboard. The recovery link can only be used once."
-            />
-          </div>
-        )}
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <Input
+          label="New password"
+          id="new-password"
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          required
+          minLength={6}
+          placeholder="At least 6 characters"
+          autoComplete="new-password"
+          autoFocus={!stepOwed}
+        />
 
-        {done ? (
-          <div className="bg-surface border border-edge rounded-md p-5 space-y-3">
-            <div className="flex items-center justify-center">
-              <span className={`inline-flex items-center justify-center w-10 h-10 rounded-full ${CHIP_TONE.ok}`}>
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-              </span>
-            </div>
-            <h2 className="text-sm font-semibold text-center">Password updated</h2>
-            <ContainedBlock tone="muted">
-              <InlineProof className="border-0 bg-transparent px-0 py-0 text-xs text-center">
-                Your password has been changed successfully. You're now signed in.
-              </InlineProof>
-            </ContainedBlock>
-            <div className="pt-1">
-              <Btn kind="open"
-                type="button"
-                onClick={() => hardNavigate('/dashboard', { replace: true })}
-                className="w-full justify-center"
-              >
-                Go to Dashboard
-              </Btn>
-            </div>
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="space-y-3 bg-surface border border-edge rounded-md p-5">
-            <h2 className="text-sm font-semibold text-center">Set a new password</h2>
-            <ContainedBlock tone="muted" className="mb-1">
-              <InlineProof className="border-0 bg-transparent px-0 py-0 text-xs text-center">
-                Choose a new password for your account.
-              </InlineProof>
-            </ContainedBlock>
+        <Input
+          label="Confirm password"
+          id="confirm-password"
+          type="password"
+          value={confirm}
+          onChange={(e) => setConfirm(e.target.value)}
+          required
+          minLength={6}
+          placeholder="The same again"
+          autoComplete="new-password"
+        />
 
-            {stepOwed ? (
-              <div className="space-y-1" data-testid="reset-second-step">
-                <p className="text-xs text-fg-secondary">Your account has two-step sign-in, so confirm it's you first.</p>
-                <TwoStepCodePrompt
-                  factorId={secondStep.appIds}
-                  onDone={() => {
-                    setError('')
-                    secondStep.again()
-                  }}
-                />
-              </div>
-            ) : null}
+        {error && <Callout tone="danger" role="alert"><p className="text-sm text-fg">{error}</p></Callout>}
 
-            <Input
-              label="New password"
-              id="new-password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              minLength={6}
-              placeholder="••••••••"
-              autoComplete="new-password"
-              autoFocus={!stepOwed}
-            />
-
-            <Input
-              label="Confirm password"
-              id="confirm-password"
-              type="password"
-              value={confirm}
-              onChange={(e) => setConfirm(e.target.value)}
-              required
-              minLength={6}
-              placeholder="••••••••"
-              autoComplete="new-password"
-            />
-
-            {error && (
-              <ContainedBlock tone="warn">
-                <p className="text-xs text-danger">{error}</p>
-              </ContainedBlock>
-            )}
-
-            <Btn kind="save" type="submit" disabled={loading || stepOwed} className="w-full justify-center">
-              {loading ? 'Updating...' : 'Update password'}
-            </Btn>
-          </form>
-        )}
-      </div>
-    </div>
+        <Btn kind="save" type="submit" variant="primary" disabled={loading || stepOwed} className="w-full">
+          {loading ? 'Updating...' : 'Update password'}
+        </Btn>
+      </form>
+    </EntryPage>
   )
 }

@@ -3,7 +3,6 @@
  * PURPOSE: Queue shell stats — banner + QUEUE SNAPSHOT strip.
  */
 
-export type QueueTabId = 'overview' | 'backlog' | 'throughput' | 'items'
 
 type QueueTopPriority =
   | 'no_project'

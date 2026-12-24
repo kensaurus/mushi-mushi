@@ -42,12 +42,14 @@ import {
 import type { NavStep, NavTarget } from '../lib/askMushiTypes'
 import { PaletteAssistView } from './PaletteAssistView'
 import { fixDeepLinkPath } from '../lib/fixDeepLink'
+import { isCloudMode } from '../lib/env'
 import { useEntitlements } from '../lib/useEntitlements'
 import { useAuth } from '../lib/auth'
 import { useActiveProjectId } from './ProjectSwitcher'
 import { useStartingPoint, useStartingPointOn } from '../lib/startingPoint'
 import { SignOutAllDialog } from './SidebarUserCard'
 import { consoleDate } from '../lib/format'
+import { usePhone } from '../lib/phone'
 
 interface LiveReport {
   id: string
@@ -285,7 +287,7 @@ export function CommandPalette() {
   // everyone else (the sidebar hides them the same way).
   const { isSuperAdmin, isOperator } = useEntitlements()
   const visibleRoutes = useMemo(
-    () => paletteRoutesFor({ isSuperAdmin, isOperator }),
+    () => paletteRoutesFor({ isSuperAdmin, isOperator, isSelfHosted: !isCloudMode() }),
     [isSuperAdmin, isOperator],
   )
   const routesByGroup = useMemo(() => groupRoutes(visibleRoutes), [visibleRoutes])
@@ -516,10 +518,11 @@ export function CommandPalette() {
     matchesQuery(a.label, a.hint ?? '', ['page', 'here', 'current']),
   )
 
+  const phone = usePhone()
   const paletteBackdropClass =
-    'fixed inset-0 z-50 flex items-start justify-center pt-[10vh] bg-overlay backdrop-blur-sm px-3'
+    'fixed inset-0 z-50 flex items-start justify-center pt-[10dvh] bg-overlay backdrop-blur-sm px-3 phone:p-0'
   const palettePanelClass =
-    'w-full max-w-xl rounded-md border border-edge bg-surface-raised shadow-raised flex flex-col max-h-[70dvh] overflow-hidden'
+    'w-full max-w-xl rounded-md border border-edge bg-surface-raised shadow-raised flex flex-col max-h-[70dvh] overflow-hidden phone:h-dvh phone:max-h-none phone:max-w-none phone:rounded-none phone:border-0 phone:pt-[var(--safe-top)] phone:pb-[var(--safe-bottom)]'
 
   return (
     <>
@@ -601,7 +604,8 @@ export function CommandPalette() {
         loop
         shouldFilter={false}
       >
-        <div className="flex items-center gap-2 border-b border-edge/60 px-3 py-2.5">
+        {/* The whole line is the field: its lower edge shows the focus, not a box inside the box. */}
+        <div className="flex items-center gap-2 border-b-2 border-edge/60 px-3 py-2.5 focus-within:border-focus">
           <svg
             viewBox="0 0 24 24"
             fill="none"
@@ -617,8 +621,8 @@ export function CommandPalette() {
             ref={inputRef}
             value={query}
             onValueChange={setQuery}
-            placeholder="Search or ask: how do I triage fixes… (@page /reports)"
-            className="flex-1 bg-transparent text-sm text-fg placeholder:text-fg-muted focus-visible:outline-none"
+            placeholder={phone ? 'Search or ask a question' : 'Search or ask: how do I triage fixes… (@page /reports)'}
+            className="min-w-0 flex-1 bg-transparent text-base text-fg placeholder:text-fg-muted focus-visible:!outline-none sm:text-sm"
             autoFocus
             onKeyDown={(e) => {
               if (e.key === 'Enter' && showNavigateAffordance && !activeToken) {
@@ -627,7 +631,13 @@ export function CommandPalette() {
               }
             }}
           />
-          <kbd className="text-3xs text-fg-faint px-1 py-px rounded-sm">Esc</kbd>
+          {phone ? (
+            <button type="button" onClick={close} className="tap -my-1 -mr-1 shrink-0 rounded-sm px-2 text-sm font-medium text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+              Cancel
+            </button>
+          ) : (
+            <kbd className="rounded-sm px-1 py-px text-2xs text-fg-muted">Esc</kbd>
+          )}
         </div>
 
         {(mentionHits.length > 0 || slashHits.length > 0) && (
@@ -747,7 +757,7 @@ export function CommandPalette() {
             <>
               <Command.Group heading={liveLoading ? 'Bug reports — searching…' : 'Bug reports'} className="cmdk-group">
                 {liveReports.length === 0 && !liveLoading && (
-                  <div className="px-3 py-2 text-2xs text-fg-faint">No bug reports match.</div>
+                  <div className="px-3 py-2 text-xs text-fg-muted">No bug reports match.</div>
                 )}
                 {liveReports.map((r) => (
                   <Command.Item
@@ -759,7 +769,7 @@ export function CommandPalette() {
                     className="cmdk-item"
                   >
                     <span className="truncate flex-1">{reportTitle(r)}</span>
-                    <span className="ml-2 text-3xs text-fg-faint shrink-0">
+                    <span className="ml-2 shrink-0 text-xs text-fg-muted">
                       {r.severity ?? 'not triaged'} · {r.status}
                     </span>
                   </Command.Item>
@@ -768,7 +778,7 @@ export function CommandPalette() {
 
               <Command.Group heading={liveLoading ? 'Fixes — searching…' : 'Fixes'} className="cmdk-group">
                 {liveFixes.length === 0 && !liveLoading && (
-                  <div className="px-3 py-2 text-2xs text-fg-faint">No fixes match.</div>
+                  <div className="px-3 py-2 text-xs text-fg-muted">No fixes match.</div>
                 )}
                 {liveFixes.map((f) => (
                   <Command.Item
@@ -780,7 +790,7 @@ export function CommandPalette() {
                     <span className="truncate flex-1">
                       {f.summary ?? (f.pr_number ? `Fix for PR #${f.pr_number}` : 'Fix without a summary yet')}
                     </span>
-                    <span className="ml-2 text-3xs text-fg-faint shrink-0">
+                    <span className="ml-2 shrink-0 text-xs text-fg-muted">
                       {f.pr_number ? `PR #${f.pr_number}` : f.status}
                     </span>
                   </Command.Item>
@@ -838,7 +848,8 @@ export function CommandPalette() {
           )}
         </Command.List>
 
-        <footer className="flex items-center justify-between border-t border-edge/60 px-3 py-1.5 text-3xs text-fg-faint">
+        {/* Keys only: a phone has none. */}
+        <footer className="flex items-center justify-between border-t border-edge/60 px-3 py-1.5 text-2xs text-fg-muted phone:hidden">
           <span className="flex items-center gap-2">
             <Kbd>↑</Kbd>
             <Kbd>↓</Kbd>
@@ -881,9 +892,9 @@ function PaletteRouteItem({ route, onSelect }: PaletteRouteItemProps) {
     >
       <span className="flex-1 truncate">
         <span className="text-fg">{route.label}</span>
-        <span className="ml-2 text-3xs text-fg-faint">{route.description}</span>
+        <span className="ml-2 text-xs text-fg-muted">{route.description}</span>
       </span>
-      <span className="ml-2 text-3xs text-fg-faint shrink-0">{route.path}</span>
+      <span className="ml-2 shrink-0 text-xs text-fg-muted phone:hidden">{route.path}</span>
     </Command.Item>
   )
 }
@@ -905,7 +916,7 @@ function PaletteActionItem({ id, label, hint, keywords, onSelect }: PaletteActio
     >
       <span className="flex-1 truncate">
         <span className="text-fg">{label}</span>
-        <span className="ml-2 text-3xs text-fg-faint">{hint}</span>
+        <span className="ml-2 text-xs text-fg-muted">{hint}</span>
       </span>
     </Command.Item>
   )

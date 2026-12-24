@@ -35,12 +35,12 @@ import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { PageLoadError } from '../components/PageLoadError'
 import { PanelErrorBoundary } from '../components/PanelErrorBoundary'
-import { Badge, Btn, Card, EmptyState, FreshnessPill, Loading, PageStatus, SegmentedControl } from '../components/ui'
+import { Btn, Card, EmptyState, FreshnessPill, Loading, PageStatus, PanelGroup, SegmentedControl } from '../components/ui'
 import { TabbedSubNav } from '../components/TabbedSubNav'
 import { useActiveOrgId } from '../components/OrgSwitcher'
 import { usePageData } from '../lib/usePageData'
 import { apiFetch } from '../lib/supabase'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import type { PortfolioCard, PortfolioFindingsResponse, PortfolioResponse } from '../lib/portfolioTypes'
 import { appProblemList, needsALook, sortPortfolioCards, splitPublicDemo, type PortfolioSort } from '../components/portfolio/portfolioView'
 import { useReadTimedOut } from '../lib/ciReadTimeout'
@@ -302,21 +302,22 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
   return (
     <HighlightProvider>
       <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-portfolio">
+        <div className={TOP_LINE_CLASS.page}>
         <PageHeaderBar
           title="All apps"
+          strip="hub"
           description="Every app at once: what is broken, out of date or behind, and what to fix for all of them."
           helpTitle="About apps"
           helpWhatIsIt="The worst apps lead as red and amber cards, each with one thing to do. Below, one row per app: open bugs, risks, SDK, release age, CI failures today and the SDK's last check-in, darker where it is worse. Cards shows the same apps as cards. Under them, Fix once is a problems × apps grid: a dot where a problem is open, one button that copies the fix for all of them. Releases, Payments, Spend and Digest are tabs. Accounts and resilience (on Spend) lists every account your apps depend on, who owns it, and who else can get in if that person cannot. It holds only what you declare: Mushi Mushi cannot see a provider's own settings."
           helpHowToUse="Start with the first alert card. Point at a row, card or alert to light the same app everywhere; click a row to pin it (Esc clears). A hatched cell means no data, never a pass. Copy a fix-once prompt into your editor to fix the same problem in every repo."
           helpFlowPath="/portfolio"
         >
-          {/* Account-wide: every app, whichever one is selected; the breadcrumb names the selected app (live walk 2026-12-01, U16). */}
-          <Badge tone="neutral" title="This page shows every app, whichever app is selected.">All apps</Badge>
           <FreshnessPill at={fetchedAt} isValidating={page.isValidating} />
           <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={refresh} loading={page.isValidating || refreshingIcons} title="Read every app again, and look up their store icons again">
             Refresh
           </Btn>
         </PageHeaderBar>
+        </div>
 
         <PagePosture
           slots={[
@@ -372,7 +373,7 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
               {group ? (
                 'Open Manage groups above to choose its apps.'
               ) : (
-                <Link to="/onboarding" className="text-brand hover:underline">Connect your first app →</Link>
+                <Link to="/onboarding" className="text-accent-foreground hover:text-accent underline underline-offset-2">Connect your first app →</Link>
               )}
             </p>
           </Card>
@@ -381,6 +382,7 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
         {!knownEmpty && (
           <>
             <TabbedSubNav
+              flush
               ariaLabel="Apps sections"
               tabs={PORTFOLIO_TABS.map((t) => ({ to: tabHref(t.id), label: t.label, match: () => tab === t.id }))}
             />
@@ -422,11 +424,13 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
               </section>
             )}
             {tab === 'apps' && portfolio && (
-              <section id="portfolio-apps" aria-label="Apps" className="flex min-w-0 flex-col gap-[var(--page-gap,1rem)]" data-testid="portfolio-tab-apps">
+              <section id="portfolio-apps" aria-label="Apps" className="min-w-0" data-testid="portfolio-tab-apps">
+                <PanelGroup>
                 {/* The worst apps lead the Apps tab, not the page: on the other tabs, and on a
                     phone, the tabs sit right under the status strip (round 2: ~580 px of chrome
                     stood before the tabs at 390 px). */}
                 {cards.length > 0 && (
+                  <div className="layout-section">
                   <AlertCards
                     alerts={alerts}
                     emptyText="No app needs you right now."
@@ -436,13 +440,13 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
                     narrowShown={1}
                     keyLabel={(k) => names.get(k.replace(/^app:/, '')) ?? k}
                   />
+                  </div>
                 )}
                 <PanelErrorBoundary label="Portfolio cards">
                   {view === 'table' ? (
                     // The table and the two controls that shape it are one panel (ADR 0147).
-                    <Card className="flex flex-col gap-2">
-                      {viewControls}
-                      <AppSignalGrid rows={rankedShown} now={now} />
+                    <Card>
+                      <AppSignalGrid rows={rankedShown} now={now} controls={viewControls} />
                     </Card>
                   ) : (
                     viewControls
@@ -470,11 +474,13 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
                 <PanelErrorBoundary label="Fix once">
                   <PortfolioFindings findings={ownFindings} iconFor={iconFor} appOrder={appOrder} />
                 </PanelErrorBoundary>
+                </PanelGroup>
               </section>
             )}
 
             {tab === 'releases' && (
               <section id="portfolio-releases" aria-label="Releases" className="flex min-w-0 flex-col gap-[var(--page-gap,1rem)]" data-testid="portfolio-tab-releases">
+                <PanelGroup>
                 <PanelErrorBoundary label="Releases">
                   <ReleasesCard orgId={orgId} />
                 </PanelErrorBoundary>
@@ -484,6 +490,7 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
                 <PanelErrorBoundary label="CI runners">
                   <CiRunnersCard />
                 </PanelErrorBoundary>
+                </PanelGroup>
               </section>
             )}
 
@@ -505,6 +512,7 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
 
             {tab === 'spend' && (
               <section id="portfolio-spend" aria-label="Spend and accounts" className="flex min-w-0 flex-col gap-[var(--page-gap,1rem)]" data-testid="portfolio-tab-spend">
+                <PanelGroup>
                 <PanelErrorBoundary label="Spend per app">
                   <SpendLedgerCard orgId={orgId} projects={ownAppList} iconFor={iconFor} demoIds={demoIds} />
                 </PanelErrorBoundary>
@@ -519,6 +527,7 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
                     <ConnectorsCard orgId={orgId} projects={ownAppList} iconFor={iconFor} hiddenIds={demoIds} />
                   </PanelErrorBoundary>
                 </div>
+                </PanelGroup>
               </section>
             )}
 
@@ -546,13 +555,13 @@ function WorstFirstChips({ status, faviconFor }: { status: ReturnType<typeof ran
   return (
     <span data-testid="portfolio-worst-first">
       <span className="sr-only">{status.sentence}</span>
-      <span aria-hidden="true" className="inline-flex flex-wrap items-center gap-1">
-        <span className="mr-0.5 text-2xs font-semibold text-fg-secondary">Worst first</span>
+      <span aria-hidden="true" className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="text-sm text-fg-secondary">Worst first</span>
         {status.top.map((r) => {
           return (
             <span
               key={r.card.projectId}
-              className="inline-flex max-w-48 items-center gap-1 rounded-sm border border-edge bg-surface-root px-1 py-0.5 text-xs"
+              className="inline-flex max-w-48 items-center gap-1 text-sm"
               title={r.reasons.map((x) => x.short).join(' · ')}
               data-testid={`worst-chip-${r.card.projectId}`}
             >
@@ -561,7 +570,7 @@ function WorstFirstChips({ status, faviconFor }: { status: ReturnType<typeof ran
             </span>
           )
         })}
-        {status.more > 0 && <span className="text-2xs font-bold text-fg-secondary tabular-nums">+{status.more} more</span>}
+        {status.more > 0 && <span className="text-xs font-bold text-fg-secondary tabular-nums">+{status.more} more</span>}
       </span>
     </span>
   )

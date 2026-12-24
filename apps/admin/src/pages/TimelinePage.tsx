@@ -20,7 +20,7 @@ import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { Badge, Btn, Card, EmptyState, Input, Skeleton, StatCard, Toggle, ScoreBadge } from '../components/ui'
+import { Badge, Btn, Card, EmptyState, Input, Skeleton, StatCard, StatGrid, Toggle, ScoreBadge } from '../components/ui'
 import { formatRelative } from '../components/ui/metrics'
 import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
@@ -150,8 +150,8 @@ function ProjectTimeline({ projectId }: { projectId: string }) {
                     const delta = scoreDelta(s.first_score, s.latest_score)
                     const on = s.key === shownScreen
                     return (
-                      <li key={s.key}>
-                        <Card interactive onClick={() => setScreen(s.key)} className={`flex flex-col gap-1.5 p-2 ${on ? 'border-brand/40 bg-surface-raised' : ''}`}>
+                      <li key={s.key} className={`min-w-0 border-l-2 p-2 ${on ? 'border-l-accent bg-accent-muted' : 'border-l-transparent'}`}>
+                        <Card interactive onClick={() => setScreen(s.key)} className="flex flex-col gap-1.5">
                           {s.thumb_url ? (
                             <img src={s.thumb_url} alt="" loading="lazy" className="aspect-video w-full rounded-sm border border-edge-subtle object-cover object-top" />
                           ) : (
@@ -208,7 +208,7 @@ function MonthCards({ data }: { data: TimelineData }) {
   const share = reuseShare(m.judged, m.cached)
   const improved = screensImprovedTile(m)
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <StatGrid minCol="16rem">
       {/* Each tile names its window and unit (live walk 2026-12-01: "1 run this month" beside a list of 13, "Bugs fixed 214" beside Fixes' 7). */}
       <StatCard
         label={FIXED_NAMES.withFix30d}
@@ -236,7 +236,7 @@ function MonthCards({ data }: { data: TimelineData }) {
         hint={`${SCREEN_CHECKS_COST.hint} A page that has not changed reuses its earlier score instead of a new call.`}
         trend={costTrend.length > 1 ? costTrend : undefined}
       />
-    </div>
+    </StatGrid>
   )
 }
 

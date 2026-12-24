@@ -91,12 +91,12 @@ async function main() {
 
   // Magic link tab → success state (does not require real email delivery)
   await page.goto(`${BASE}/login`, { waitUntil: 'networkidle', timeout: 30000 })
-  await page.getByRole('button', { name: /^email link$/i }).click()
+  await page.getByRole('radio', { name: /^email link$/i }).click()
   await page.locator('#email').fill(`pdca-smoke-${Date.now()}@example.com`)
   await page.getByRole('button', { name: /send sign-in link/i }).click()
   const magicOk = await Promise.race([
     page.getByText(/check your inbox/i).waitFor({ timeout: 20000 }).then(() => true),
-    page.locator('.text-danger').waitFor({ timeout: 20000 }).then(() => false),
+    page.getByRole('alert').waitFor({ timeout: 20000 }).then(() => false),
   ])
   if (!magicOk) {
     const body = await page.locator('body').innerText()

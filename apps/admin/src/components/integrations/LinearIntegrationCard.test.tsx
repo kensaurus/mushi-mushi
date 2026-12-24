@@ -75,8 +75,8 @@ it('a team that arrives after the first render is shown, not cleared by a save',
 })
 
 it('paused: it says that nothing is sent, and a person can resume it', () => {
-  const onResume = vi.fn()
-  render({ teamId: 'team-1', paused: true, onResume, sparkline: [CHECK], latestProbe: CHECK })
+  const onTogglePause = vi.fn()
+  render({ teamId: 'team-1', paused: true, onTogglePause, sparkline: [CHECK], latestProbe: CHECK })
   expect(host.querySelector('[data-testid="status-pill"]')?.getAttribute('data-status')).toBe('paused')
   // One state, one sign: no bar of old checks, and Resume is the way on, not Reconnect.
   expect(host.querySelector('[aria-label="Recent health history"]')).toBeNull()
@@ -84,8 +84,8 @@ it('paused: it says that nothing is sent, and a person can resume it', () => {
   expect(host.textContent).toContain('Nothing is sent to Linear.')
   expect(host.textContent).not.toContain('✓ Opens an issue')
   act(() => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Resume')!.click())
-  expect(onResume).toHaveBeenCalledOnce()
-  render({ teamId: 'team-1', paused: true, onResume, canManage: false })
+  expect(onTogglePause).toHaveBeenCalledOnce()
+  render({ teamId: 'team-1', paused: true, onTogglePause, canManage: false })
   expect(host.textContent).not.toContain('Resume')
 })
 
@@ -94,4 +94,36 @@ it('running: shows its recent checks and Reconnect, and claims no MCP tools', ()
   expect(host.querySelector('[aria-label="Recent health history"]')).not.toBeNull()
   expect(host.textContent).toContain('Reconnect')
   expect(host.textContent).not.toContain('MCP')
+})
+
+it('Test and Pause stand there when it works, with their own signs; a member gets only Test', () => {
+  const onTest = vi.fn()
+  const onTogglePause = vi.fn()
+  const named = (word: string) => [...host.querySelectorAll('button')].filter((b) => b.textContent?.trim() === word)
+  const shown = { teamId: 'team-1', latestProbe: CHECK, onTest, onTogglePause }
+  render(shown)
+  expect(named('Test')).toHaveLength(1)
+  expect(named('Pause')).toHaveLength(1)
+  const sign = (b: Element) => b.querySelector('svg')?.innerHTML
+  expect(sign(named('Test')[0]!)).toBeTruthy()
+  expect(sign(named('Test')[0]!)).not.toBe(sign(named('Pause')[0]!))
+  act(() => named('Test')[0]!.click())
+  expect(onTest).toHaveBeenCalledOnce()
+  act(() => named('Pause')[0]!.click())
+  expect(onTogglePause).toHaveBeenCalledOnce()
+  render({ ...shown, canManage: false })
+  expect(named('Test')).toHaveLength(1)
+  expect(named('Pause').every((b) => b.disabled)).toBe(true)
+})
+
+it('the keyboard focus goes from Pause to Resume and back', () => {
+  const button = (word: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === word)!
+  const shown = { teamId: 'team-1', latestProbe: CHECK, onTogglePause: vi.fn() }
+  render(shown)
+  act(() => { button('Pause').focus(); button('Pause').click() })
+  render({ ...shown, paused: true })
+  expect(document.activeElement).toBe(button('Resume'))
+  act(() => button('Resume').click())
+  render(shown)
+  expect(document.activeElement).toBe(button('Pause'))
 })

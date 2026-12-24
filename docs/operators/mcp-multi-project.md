@@ -13,7 +13,7 @@ claude mcp add --transport http mushi "https://kensaur.us/mushi-mushi/hosted-mcp
 claude mcp login mushi
 ```
 
-On the consent page pick **All my projects** (or **Only the projects I pick**).
+On the consent page pick **All my apps** (or **Only the apps I pick**).
 That mints one account key for the connection — no key on disk, revocable
 under **Editor agents → Setup → Account keys**. Tools take `project_id`; the agent finds the ids
 with `list_projects`. Add `?project=<project-id>` to the URL to pin a

@@ -9,7 +9,7 @@ description: A second AI reviews every fix pull request a coding agent opens, an
 
 # Agent PR review
 
-Cloud coding agents (Cursor, GitHub's coding agent) open a pull request for
+Cloud coding agents (GitHub's coding agent, or Cursor, now called Grok Build) open a pull request for
 each bug Mushi Mushi sends them, and spend-down mode can send dozens a day. Most of
 those pull requests are fine. Some quietly delete a feature, ignore part of the
 bug, rely on a framework's private internals, or make a product decision

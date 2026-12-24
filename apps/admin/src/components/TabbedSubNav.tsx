@@ -32,7 +32,7 @@ import type { ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useEdgeFade } from '../lib/useEdgeFade'
 import { StripScrollFrame } from './ui/strip-scroll'
-import { TAB_ACTIVE_CLASS, TAB_CLASS, TAB_IDLE_CLASS } from '../lib/appChrome'
+import { TAB_ACTIVE_CLASS, TAB_CLASS, TAB_IDLE_CLASS, TAB_ROOM } from '../lib/appChrome'
 import { tabIcons } from './ui/titleIcons'
 
 interface TabbedSubNavTab {
@@ -76,7 +76,7 @@ export function TabbedSubNav({ ariaLabel, tabs, trailing, flush = false }: Tabbe
       {/* At 390px "Speed and cost" wrapped to three lines, Settings was cut off and a native
           scrollbar with arrows showed (2026-11-07): tabs stay one line, the strip still swipes. */}
       <StripScrollFrame fade={fade}>
-      <ul ref={fade.ref} data-more={fade.more || undefined} className={`flex min-w-0 items-center gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${fade.className}`} role="tablist">
+      <ul ref={fade.ref} data-more={fade.more || undefined} className={`${TAB_ROOM} flex min-w-0 items-center gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${fade.className}`} role="tablist">
         {tabs.map((tab, i) => {
           const isActive = (tab.match ?? defaultMatch(tab.to))({
             pathname: location.pathname,

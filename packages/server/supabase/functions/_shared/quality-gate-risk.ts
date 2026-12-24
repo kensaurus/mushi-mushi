@@ -75,6 +75,8 @@ const TAX_WORDS = new Set([
   'tax', 'taxes', 'vat', 'payroll', 'payslip', 'payslips', 'withholding', 'depreciation', 'accounting', 'bookkeeping',
   'etax', 'eltax', 'hotei', 'chosho', 'kyuyo', 'gensen', 'nenmatsu', 'shohizei', 'hojinzei', 'shotokuzei', 'juminzei',
 ])
+/** Areas a path names only by a word in it: a guess about the file, unless its changed lines say so too. */
+export const NAMED_BY_A_WORD: ReadonlySet<string> = new Set(['sign-in', 'permissions', 'secrets', 'payments', 'tax and accounting'])
 const hasWord = (words: ReadonlySet<string>) => (p: string) => pathWords(p).some((w) => words.has(w))
 
 /**

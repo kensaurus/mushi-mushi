@@ -29,6 +29,7 @@ import { accessibleProjectIds } from '../../_shared/project-access.ts'
 import { dbError, assertCallerProjectScope, assertTargetProjectAccess, enumerateAccessibleProjectIds } from '../shared.ts'
 import { claimTenantRateLimit, logTenantContext, tenantContextFromHono } from '../../_shared/tenant-observability.ts'
 import { agentNoticeForReports } from '../../_shared/ai-addressed-text.ts'
+import { withReadTimes } from '../../_shared/index-age.ts'
 import { getRelevantCode } from '../../_shared/rag.ts'
 import { reportForModel, textForModel } from '../../_shared/report-for-model.ts'
 import { composeRunPacket, resolveChain } from '../../_shared/skill-packet.ts'
@@ -45,7 +46,7 @@ import {
 } from '../../_shared/skill-catalog.ts'
 import { shapeSharedSource, type SharedSourceRow } from '../../_shared/skill-source-view.ts'
 import { unwrapUpstreamError } from '../../_shared/upstream-error.ts'
-import { stopCursorAgentLatestRun, type CursorStopOutcome } from '../../_shared/agent-adapters.ts'
+import { stopCursorAgentLatestRun, type CursorStopOutcome } from '../../_shared/cloud-agent-stop.ts'
 import { loadReportDisplayTitles } from '../../_shared/report-display-title.ts'
 import type { Variables } from '../types.ts'
 
@@ -764,7 +765,8 @@ function skillsRoutes() {
         suggestedFix: (s2.suggestedFix as string | null) ?? null,
         hasScreenshot: Boolean(report.screenshot_path),
         ragFiles: [],
-        agentNotice: agentNoticeForReports([report]),
+        // The packet has a model's words about the report and no part of it as it was sent.
+        agentNotice: agentNoticeForReports([report], []),
       }
 
       // Fetch RAG code context using the summary as query
@@ -773,9 +775,10 @@ function skillsRoutes() {
           const ragFiles = await getRelevantCode(db(), projectId, {
             symptom: report.summary as string,
           })
-          reportContext.ragFiles = ragFiles.slice(0, 5).map((f) => ({
+          reportContext.ragFiles = (await withReadTimes(db(), projectId, ragFiles.slice(0, 5))).map((f) => ({
             path: f.filePath,
             snippet: f.preview?.slice(0, 600) ?? '',
+            ...(f.readAt ? { readAt: f.readAt } : {}),
           }))
         } catch {
           // RAG is best-effort — don't fail pipeline creation

@@ -93,7 +93,7 @@ describe('apiErrorMessage', () => {
 
   it('explains AI failures in plain English', () => {
     expect(apiErrorMessage({ code: 'LLM_ERROR', message: 'upstream 529' }, 'x')).toMatch(/AI model/)
-    expect(apiErrorMessage({ code: 'NO_LLM_KEY', message: 'no key' }, 'x')).toMatch(/API keys/)
+    expect(apiErrorMessage({ code: 'NO_LLM_KEY', message: 'no key' }, 'x')).toMatch(/AI keys/)
     expect(apiErrorMessage({ code: 'RATE_LIMITED', message: 'rate' }, 'x')).toMatch(/Too many requests/)
   })
 

@@ -156,7 +156,7 @@ export function Modal({
           aria-modal="true"
           aria-label={ariaLabel ?? (typeof title === 'string' ? title : undefined)}
           aria-labelledby={namedByHeading ? titleId : undefined}
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-overlay backdrop-blur-sm p-3 overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-overlay backdrop-blur-sm p-3 pr-[var(--safe-3-right)] pb-[var(--safe-3-bottom)] pl-[var(--safe-3-left)] overflow-y-auto phone:items-end phone:p-0"
           onClick={onBackdropClick}
           initial="hidden"
           animate="visible"
@@ -170,9 +170,10 @@ export function Modal({
             onClick={(e) => e.stopPropagation()}
             className={[
               'w-full flex flex-col rounded-md border border-edge bg-surface-raised shadow-raised',
-              'ring-1 ring-brand/15',
               'max-h-[min(90dvh,48rem)] outline-none',
               SIZE_CLASS[size],
+              // A phone: a sheet on the bottom edge, as wide as the screen; the safe area is inside it.
+              'phone:max-w-none phone:max-h-[92dvh] phone:rounded-b-none phone:border-x-0 phone:border-b-0 phone:pb-[var(--safe-bottom)]',
               className,
             ].join(' ')}
             initial="hidden"
@@ -182,29 +183,31 @@ export function Modal({
             transition={overlayTransition}
           >
         {(title || headerAction || !hideCloseButton) && (
-          <header className="flex items-center justify-between gap-3 px-4 pt-3.5 pb-2 flex-shrink-0">
-            <div className="flex items-center gap-2 min-w-0">
+          <header className="flex items-center justify-between gap-3 px-4 pt-3 pb-2 flex-shrink-0">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               {title && (
-                <h3 id={titleId} className="text-sm font-semibold text-fg truncate">{title}</h3>
+                <h3 id={titleId} className="min-w-0 text-base font-semibold text-fg wrap-break-word">{title}</h3>
               )}
               {headerAction}
             </div>
             {!hideCloseButton && (
               <button
                 type="button"
-                className="text-fg-muted hover:text-fg text-lg leading-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 rounded-sm w-6 h-6 flex items-center justify-center motion-safe:transition-opacity motion-safe:duration-[var(--duration-fast,200ms)]"
+                className="-mr-1.5 flex size-8 shrink-0 items-center justify-center self-start rounded-sm text-fg-muted hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus phone:-my-1.5 phone:-mr-3 phone:size-11"
                 onClick={onClose}
                 aria-label="Close"
                 disabled={!dismissible}
               >
-                ×
+                <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6l-12 12" strokeLinecap="round" />
+                </svg>
               </button>
             )}
           </header>
         )}
         <div className={['px-4 pb-3 pt-1 overflow-y-auto flex-1 min-h-0', bodyClassName].filter(Boolean).join(' ')}>{children}</div>
         {footer && (
-          <footer className="px-4 py-3 border-t border-edge/50 flex-shrink-0 flex flex-wrap justify-end gap-1.5 bg-surface-raised/40">
+          <footer className="flex flex-shrink-0 flex-wrap items-center justify-end gap-2 border-t border-rule-subtle px-4 py-3 phone:[&>button]:flex-auto">
             {footer}
           </footer>
         )}

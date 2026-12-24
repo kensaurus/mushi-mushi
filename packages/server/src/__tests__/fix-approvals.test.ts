@@ -83,7 +83,7 @@ vi.mock('../../supabase/functions/_shared/autofix-budget.ts', () => ({
     allowed: true, trigger: 'manual', spendUsd30d: 0, dispatchesToday: 0, maxSpendUsd: null, maxDispatchesPerDay: null, capExceeded: false,
   }),
 }))
-vi.mock('../../supabase/functions/_shared/agent-adapters.ts', () => ({
+vi.mock('../../supabase/functions/_shared/cloud-agent-stop.ts', () => ({
   validateAgentOverride: (raw: string | null) => ({ ok: true, agent: raw }),
   cancelCloudAgentAttempt: async () => {},
 }))

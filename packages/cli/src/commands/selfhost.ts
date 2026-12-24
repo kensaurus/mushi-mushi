@@ -10,7 +10,7 @@
  *   1. supabase link --project-ref <ref>   (when --project-ref is given)
  *   2. supabase db push                    (all migrations)
  *   3. supabase secrets set --env-file     (MUSHI_INTERNAL_CALLER_SECRET, MUSHI_INSTANCE_MODE,
- *                                           LLM keys, ADMIN_BASE_URL + MUSHI_ADMIN_ORIGIN_ALLOWLIST)
+ *                                           MUSHI_ALLOW_LOCAL_SANDBOX, LLM keys, ADMIN_BASE_URL + MUSHI_ADMIN_ORIGIN_ALLOWLIST)
  *   4. supabase db query --file            (mushi_runtime_config: supabase_url,
  *                                           service_role_key, internal_caller_token;
  *                                           and the private `screenshots` bucket)
@@ -47,7 +47,7 @@
 
 import type { Command } from 'commander'
 import { spawnSync } from 'node:child_process'
-import { createHmac, randomBytes } from 'node:crypto'
+import { createECDH, createHmac, randomBytes } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -297,7 +297,9 @@ export function buildSelfhostSteps(
   const token = printOnly ? '<YOUR_INTERNAL_CALLER_SECRET>' : internalToken
   // MUSHI_INSTANCE_MODE: the server says "self-hosted" on /health even behind a
   // custom domain (_shared/instance-mode.ts), so the console and doctor agree.
-  const secretLines = [`MUSHI_INTERNAL_CALLER_SECRET=${token}`, 'MUSHI_INSTANCE_MODE=self-hosted']
+  // MUSHI_ALLOW_LOCAL_SANDBOX: without it the server's fix worker skips every fix as "no sandbox". It runs
+  // no code from a repository, so there is nothing to isolate; nothing else on the server reads the switch.
+  const secretLines = [`MUSHI_INTERNAL_CALLER_SECRET=${token}`, 'MUSHI_INSTANCE_MODE=self-hosted', 'MUSHI_ALLOW_LOCAL_SANDBOX=1']
   if (input.anthropicKey) secretLines.push(`ANTHROPIC_API_KEY=${printOnly ? 'sk-ant-...' : input.anthropicKey}`)
   if (input.openaiKey) secretLines.push(`OPENAI_API_KEY=${printOnly ? 'sk-...' : input.openaiKey}`)
   if (input.consoleUrl) {
@@ -589,6 +591,8 @@ async function runSelfhostUp(opts: UpOptions): Promise<void> {
         printLine('# LLM key (optional): add ANTHROPIC_API_KEY=… or OPENAI_API_KEY=… to mushi-secrets.env')
         printLine('')
       }
+      printLine('# Notices on phones (optional): `mushi selfhost push-keys --contact you@example.com` writes their keys')
+      printLine('')
       if (!opts.skipDeploy) {
         printLine('# A plain `supabase functions deploy` leaves _shared/deploy-info.ts unstamped, so')
         printLine('# /health reports version "dev". `mushi selfhost up` stamps the commit for you.')
@@ -702,11 +706,48 @@ export function mintSupabaseJwt(role: 'anon' | 'service_role', jwtSecret: string
   return `${header}.${payload}.${sig}`
 }
 
+/** The three VAPID_* values the server signs its notices to phones and browsers with. */
+interface PushKeys {
+  publicKey: string
+  privateKey: string
+  subject: string
+}
+
+/** @internal Exported for tests only. A fresh pair: the 65-byte P-256 point and the 32-byte private number, base64url. */
+export function mintPushKeys(subject: string): PushKeys {
+  const pair = createECDH('prime256v1')
+  const publicKey = pair.generateKeys('base64url')
+  // Node drops leading zero bytes of the private number; the server wants all 32.
+  const privateKey = Buffer.concat([Buffer.alloc(32), pair.getPrivateKey()]).subarray(-32).toString('base64url')
+  return { publicKey, privateKey, subject }
+}
+
+/**
+ * @internal Exported for tests only.
+ * How the push services reach the operator: `mailto:` with an address, or an https address. Null when it is neither.
+ */
+export function pushSubject(contact: string): string | null {
+  const value = contact.trim().replace(/^mailto:/, '')
+  if (/^https:\/\/[^\s/]+\.[^\s]+$/.test(value)) return value
+  return /^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(value) ? `mailto:${value}` : null
+}
+
+function pushKeyLines(keys: PushKeys | undefined): string[] {
+  return [
+    `VAPID_PUBLIC_KEY=${keys?.publicKey ?? ''}`,
+    `VAPID_PRIVATE_KEY=${keys?.privateKey ?? ''}`,
+    `VAPID_SUBJECT=${keys?.subject ?? ''}`,
+  ]
+}
+
+const KEEP_PUSH_KEYS = '# Keep them: with new keys every device has to turn notices on again.'
+
 /** @internal Exported for tests only. The .env body for deploy/docker-compose.yml. */
 export function buildComposeEnv(
   rand: (bytes: number) => string,
   nowSec: number,
   publicUrl = 'http://localhost',
+  pushKeys?: PushKeys,
 ): string {
   const jwtSecret = rand(32)
   return [
@@ -727,39 +768,73 @@ export function buildComposeEnv(
     'ANTHROPIC_API_KEY=',
     'OPENAI_API_KEY=',
     '',
+    '# Optional: notices on phones and browsers.',
+    KEEP_PUSH_KEYS,
+    ...pushKeyLines(pushKeys),
+    '',
   ].join('\n')
 }
 
-function runSelfhostSecrets(opts: { out: string; force?: boolean; publicUrl?: string }): void {
-  const out = resolve(opts.out)
-  if (opts.publicUrl && !isPlainHttpUrl(opts.publicUrl)) {
-    printErrText(`✗ --public-url must be a plain http(s) URL (got: ${opts.publicUrl}).\n`)
-    process.exit(1)
-  }
+/** The subject for `--push-contact` / `--contact`, or an exit that says what to pass. */
+function pushSubjectOrExit(flag: string, contact: string): string {
+  const subject = pushSubject(contact)
+  if (subject) return subject
+  printErrText(`✗ ${flag} must be an email address or an https address (got: ${contact}).\n`)
+  process.exit(1)
+}
+
+/** Write a private file once: an existing one is replaced only with --force. */
+function writePrivateFile(out: string, body: string, force: boolean | undefined, whatForceDoes: string): void {
   if (!existsSync(dirname(out))) {
     printErrText(`✗ ${dirname(out)} does not exist.\n`)
     process.exit(1)
   }
-  const body = buildComposeEnv(
-    (n) => randomBytes(n).toString('hex'),
-    Math.floor(Date.now() / 1000),
-    opts.publicUrl?.replace(/\/+$/, ''),
-  )
   // Exclusive create unless --force: no window between a check and the write (CodeQL
   // js/file-system-race), and an existing file is never overwritten by accident.
   try {
-    writeFileSync(out, body, { mode: 0o600, flag: opts.force ? 'w' : 'wx' })
+    writeFileSync(out, body, { mode: 0o600, flag: force ? 'w' : 'wx' })
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
-      printErrText(`✗ ${out} already exists. Pass --force to replace it (this rotates every secret).\n`)
+      printErrText(`✗ ${out} already exists. Pass --force to replace it (${whatForceDoes}).\n`)
       process.exit(1)
     }
     throw err
   }
   printLine(`✓ Wrote ${out} (mode 600).`)
+}
+
+function runSelfhostPushKeys(opts: { contact: string; out: string; force?: boolean }): void {
+  const keys = mintPushKeys(pushSubjectOrExit('--contact', opts.contact))
+  const body = ['# Generated by `mushi selfhost push-keys`. Keep this file private; never commit it.', KEEP_PUSH_KEYS, ...pushKeyLines(keys), ''].join('\n')
+  const out = resolve(opts.out)
+  writePrivateFile(out, body, opts.force, 'devices that already get notices have to turn them on again')
+  printLine('  Supabase: supabase secrets set --env-file ' + opts.out)
+  printLine('  Compose:  copy the three lines into your .env and start the functions again')
+  printLine('  Helm:     secrets.vapidPublicKey, secrets.vapidPrivateKey and secrets.vapidSubject')
+}
+
+function runSelfhostSecrets(opts: { out: string; force?: boolean; publicUrl?: string; pushContact?: string }): void {
+  const out = resolve(opts.out)
+  if (opts.publicUrl && !isPlainHttpUrl(opts.publicUrl)) {
+    printErrText(`✗ --public-url must be a plain http(s) URL (got: ${opts.publicUrl}).\n`)
+    process.exit(1)
+  }
+  const pushKeys = opts.pushContact ? mintPushKeys(pushSubjectOrExit('--push-contact', opts.pushContact)) : undefined
+  const body = buildComposeEnv(
+    (n) => randomBytes(n).toString('hex'),
+    Math.floor(Date.now() / 1000),
+    opts.publicUrl?.replace(/\/+$/, ''),
+    pushKeys,
+  )
+  writePrivateFile(out, body, opts.force, 'this rotates every secret')
   printLine('  Generated: POSTGRES_PASSWORD, JWT_SECRET, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY,')
   printLine('             MUSHI_INTERNAL_CALLER_SECRET')
   printLine('  Optional:  ANTHROPIC_API_KEY or OPENAI_API_KEY (edit the file)')
+  printLine(
+    pushKeys
+      ? '  Phone notices: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT'
+      : '  Phone notices: off. mushi selfhost push-keys makes the keys when you want them.',
+  )
 }
 
 // ─── selfhost doctor ─────────────────────────────────────────────────────────
@@ -1009,6 +1084,7 @@ is reused instead of generating a new one.`,
     .description('Write a .env with fresh secrets for deploy/docker-compose.yml')
     .option('--out <path>', 'File to write', 'deploy/.env')
     .option('--public-url <url>', 'Public address of the stack (default: http://localhost)')
+    .option('--push-contact <email>', 'Also make the keys for notices on phones; the push services see this address')
     .option('--force', 'Replace an existing file (rotates every secret)')
     .addHelpText(
       'after',
@@ -1020,8 +1096,30 @@ Examples:
   npx mushi-mushi selfhost secrets
   npx mushi-mushi selfhost secrets --public-url https://mushi.example.com`,
     )
-    .action((opts: { out: string; force?: boolean; publicUrl?: string }) => {
+    .action((opts: { out: string; force?: boolean; publicUrl?: string; pushContact?: string }) => {
       runSelfhostSecrets(opts)
+    })
+
+  // ── selfhost push-keys ───────────────────────────────────────────────────
+  selfhost
+    .command('push-keys')
+    .description('Make the keys a self-hosted server needs to send notices to phones and browsers')
+    .requiredOption('--contact <email>', 'Your email or https address; Apple, Google and Mozilla see it when a notice misbehaves')
+    .option('--out <path>', 'File to write', 'push-keys.env')
+    .option('--force', 'Replace an existing file')
+    .addHelpText(
+      'after',
+      `
+Writes VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT to a private file.
+Values are never printed. Make them once and keep them: with new keys every
+device has to turn notices on again. The one-command Docker install makes its
+own keys (sh mushi.sh push-keys).
+
+Example:
+  npx mushi-mushi selfhost push-keys --contact you@example.com`,
+    )
+    .action((opts: { contact: string; out: string; force?: boolean }) => {
+      runSelfhostPushKeys(opts)
     })
 
   // ── selfhost doctor ──────────────────────────────────────────────────────

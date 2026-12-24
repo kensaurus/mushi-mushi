@@ -17,7 +17,7 @@
  *   POST /v1/internal/ops/sweep   service role only; answers 202 at once and
  *                                 works in the background (pg_net's 30 s cut).
  *
- * Served by api-loop (api is at its upload budget); api forwards the path.
+ * Served by api-more. pg_cron posts to api-loop, which passes it on; api forwards the path too.
  */
 
 import type { Hono } from 'npm:hono@4'
@@ -29,19 +29,22 @@ import { notifyOperator, type NotifyArgs } from '../../_shared/operator-notify.t
 import { putOffUntil } from '../../_shared/security-check/later.ts'
 import { AUTOMATED_REPORT_SOURCES } from '../../_shared/team-card-gate.ts'
 import {
+  deliverOpsEvent,
   emitOpsEvent,
   messageContext,
   OPS_EVENT_COLUMNS,
   opsConsoleUrl,
   projectLook,
   readVaultSecret,
+  recordOpsEvent,
   runInBackground,
   threadIsOpen,
   type OpsSettingsRow,
 } from '../../_shared/ops-events.ts'
 import { escapeMrkdwn } from '../../_shared/chat-text.ts'
-import { buildOpsMessage, stripLeadingMark, type OpsEventInput, type OpsEventRow } from '../../_shared/ops-format.ts'
-import { humanSpan, inQuietHours, localParts, rulesFrom, type OpsRules } from '../../_shared/ops-rules.ts'
+import { buildOpsMessage, cutAtWord, stripLeadingMark, type OpsEventInput, type OpsEventRow } from '../../_shared/ops-format.ts'
+import { collapsed, contextLine, linked, mrkdwn, plain, richList, tableBlock } from '../../_shared/slack-rich.ts'
+import { escalationWaits, humanSpan, inQuietHours, localParts, rulesFrom, type OpsRules } from '../../_shared/ops-rules.ts'
 import { slackApi, type SlackCallDeps } from '../../_shared/ops-slack.ts'
 import { checkDbMemory, readProjectMetrics, type DbMemoryLevel } from '../../_shared/db-memory-alert.ts'
 
@@ -122,6 +125,8 @@ export async function escalateOpen(db: Db, settings: OpsSettingsRow, rules: OpsR
   }
   let sent = 0
   for (const root of (data as OpsEventRow[] | null) ?? []) {
+    // Not a reason to wake anyone: the first sweep after the quiet hours escalates it.
+    if (escalationWaits(root.kind, rules, now)) continue
     if (!root.slack_ts || !root.slack_channel || root.slack_channel === 'webhook') continue
     const why = escalationReason(root, rules, now)
     if (!why) continue
@@ -135,12 +140,14 @@ export async function escalateOpen(db: Db, settings: OpsSettingsRow, rules: OpsR
     const ctx = messageContext(await projectLook(db, root.project_id), settings, opsConsoleUrl(adminBase(deps), root))
     const link = ctx.consoleUrl ? `  <${ctx.consoleUrl}|Open in Mushi Mushi>` : ''
     const text = `${escalationMention(rules.escalateTo)} 🔺 ${why} and nobody has acknowledged it: ${escapeMrkdwn(stripLeadingMark(root.title))}.${link}`
-    const reply = await slackApi(token, 'chat.postMessage', { channel: root.slack_channel, thread_ts: root.slack_ts, reply_broadcast: true, text, unfurl_links: false }, deps)
+    const reply = await slackApi<{ ts?: string }>(token, 'chat.postMessage', { channel: root.slack_channel, thread_ts: root.slack_ts, reply_broadcast: true, text, unfurl_links: false }, deps)
     if (!reply.ok) {
       log.warn('escalation reply failed', { id: root.id, err: reply.error })
       await db.from('ops_events').update({ escalated_at: null }).eq('id', root.id)
       continue
     }
+    // Kept so the reply can be brought up to date when the incident closes (a separate write: the column may not exist yet).
+    if (typeof reply.ts === 'string') await db.from('ops_events').update({ escalation_ts: reply.ts }).eq('id', root.id)
     const edit = buildOpsMessage({ ...root, escalated_at: stamp }, ctx)
     const updated = await slackApi(token, 'chat.update', { channel: root.slack_channel, ts: root.slack_ts, text: edit.text, blocks: edit.blocks }, deps)
     if (!updated.ok) log.warn('escalation status edit failed', { id: root.id, err: updated.error })
@@ -160,40 +167,43 @@ export interface DigestLine {
   severity: string
 }
 
-const DIGEST_APPS_MAX = 10
-const DIGEST_LINES_PER_APP = 8
+/** Rows of the digest's table, and lines in its closed part. */
+const DIGEST_OPEN_MAX = 20
+const DIGEST_CLEARED_MAX = 15
 
 /**
- * ONE message for the held alerts, grouped by app: a header with the totals,
- * one section per app (each line its mark, title, count and state), and ONE
- * primary button to the console's Ops feed.
+ * ONE message for the held alerts: how many need a look in the title, a table
+ * of those (what, which app, how often), then a closed part with what cleared
+ * by itself, because there is nothing to do about it. ONE primary button.
  */
-export function buildOpsDigest(lines: DigestLine[], opts: { heading: string; consoleUrl: string | null }): { text: string; blocks: unknown[] } {
-  const open = lines.filter((l) => l.open).length
-  const apps = new Map<string, DigestLine[]>()
-  for (const l of lines) apps.set(l.app, [...(apps.get(l.app) ?? []), l])
-  const summary = `${lines.length} ${lines.length === 1 ? 'alert' : 'alerts'} across ${apps.size} ${apps.size === 1 ? 'app' : 'apps'}, ${open} still open`
-  const blocks: unknown[] = [
-    { type: 'header', text: { type: 'plain_text', text: `🗞️ ${opts.heading}`.slice(0, 150), emoji: true } },
-    { type: 'context', elements: [{ type: 'mrkdwn', text: `${summary}. Low-priority alerts wait here instead of posting one by one.` }] },
-  ]
-  const sorted = [...apps.entries()].sort((a, b) => b[1].filter((l) => l.open).length - a[1].filter((l) => l.open).length || b[1].length - a[1].length)
-  for (const [app, list] of sorted.slice(0, DIGEST_APPS_MAX)) {
-    const rows = [...list].sort((a, b) => Number(b.open) - Number(a.open) || b.count - a.count)
-    const text = rows.slice(0, DIGEST_LINES_PER_APP).map((l) => {
-      const mark = l.open ? (l.severity === 'warn' ? '⚠️' : '🔔') : '✅'
-      const t = escapeMrkdwn(stripLeadingMark(l.title)).slice(0, 120)
-      const name = l.url ? `<${l.url}|${t}>` : t
-      return `${mark} ${name}${l.count > 1 ? `  ×${l.count}` : ''}  ·  ${l.open ? 'still open' : 'resolved'}`
-    })
-    if (rows.length > DIGEST_LINES_PER_APP) text.push(`…and ${rows.length - DIGEST_LINES_PER_APP} more`)
-    blocks.push({ type: 'section', text: { type: 'mrkdwn', text: `*${escapeMrkdwn(app)}*  (${list.length})\n${text.join('\n')}`.slice(0, 2900) } })
+export function buildOpsDigest(input: DigestLine[], opts: { heading: string; consoleUrl: string | null }): { text: string; blocks: unknown[] } {
+  // The same alert under several fingerprints is one line with its total.
+  const merged = new Map<string, DigestLine>()
+  for (const l of input) {
+    const title = stripLeadingMark(l.title)
+    const key = JSON.stringify([l.app, l.open, title])
+    merged.set(key, { ...l, title, count: l.count + (merged.get(key)?.count ?? 0) })
   }
-  if (sorted.length > DIGEST_APPS_MAX) blocks.push({ type: 'context', elements: [{ type: 'mrkdwn', text: `…and ${sorted.length - DIGEST_APPS_MAX} more apps` }] })
+  const lines = [...merged.values()].sort((a, b) => b.count - a.count)
+  const todo = lines.filter((l) => l.open)
+  const done = lines.filter((l) => !l.open)
+  const totals = [todo.length ? `${todo.length} to look at` : 'nothing to look at', done.length ? `${done.length} cleared` : null].filter(Boolean).join(', ')
+  const blocks: unknown[] = [{ type: 'header', text: { type: 'plain_text', text: `🗞️ ${opts.heading}: ${totals}`.slice(0, 150), emoji: true } }]
+  if (todo.length) {
+    blocks.push(tableBlock(['To look at', 'App', 'Seen'], todo.slice(0, DIGEST_OPEN_MAX).map((l) => [linked(cutAtWord(l.title, 90), l.url), l.app, `${l.count}×`])))
+    if (todo.length > DIGEST_OPEN_MAX) blocks.push(contextLine(`…and ${todo.length - DIGEST_OPEN_MAX} more to look at`))
+  }
+  if (done.length) {
+    const items = done.slice(0, DIGEST_CLEARED_MAX).map((l) => [linked(cutAtWord(l.title, 90), l.url), plain(`  ${l.app}${l.count > 1 ? `, ${l.count}×` : ''}`)])
+    if (done.length > DIGEST_CLEARED_MAX) items.push([plain(`and ${done.length - DIGEST_CLEARED_MAX} more`)])
+    blocks.push(collapsed(`Cleared by themselves (${done.length})`, [richList(null, items)]))
+  }
+  const apps = new Set(lines.map((l) => l.app)).size
+  blocks.push(contextLine(`Low-priority alerts from ${apps} ${apps === 1 ? 'app' : 'apps'}, in one message instead of one each.`))
   if (opts.consoleUrl) {
     blocks.push({ type: 'actions', elements: [{ type: 'button', action_id: 'ops_open_console', style: 'primary', text: { type: 'plain_text', text: 'Review in Mushi Mushi', emoji: true }, url: opts.consoleUrl }] })
   }
-  return { text: `🗞️ ${escapeMrkdwn(opts.heading)}: ${summary}`, blocks }
+  return { text: `🗞️ ${escapeMrkdwn(opts.heading)}: ${totals}`, blocks }
 }
 
 /** True when the daily digest is due: the digest hour has come and today's has not gone out. */
@@ -285,7 +295,7 @@ export async function sendWeeklyFindings(db: Db, settings: OpsSettingsRow, token
   for (const r of rows) byApp.set(r.project_id, [...(byApp.get(r.project_id) ?? []), r])
   const blocks: unknown[] = [
     { type: 'header', text: { type: 'plain_text', text: `🖼️ This week: ${rows.length} findings from automated checks`, emoji: true } },
-    { type: 'context', elements: [{ type: 'mrkdwn', text: 'Screen reviews, code and site audits, Sentry, below high severity. They wait in the console instead of one card each.' }] },
+    contextLine('Screen reviews, code and site audits, Sentry, below high severity. They wait in the console instead of one card each.'),
   ]
   for (const [pid, list] of [...byApp.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, 10)) {
     const open = list.filter((r) => !['fixed', 'dismissed', 'resolved', 'verified'].includes(String(r.status))).length
@@ -293,14 +303,14 @@ export async function sendWeeklyFindings(db: Db, settings: OpsSettingsRow, token
       const t = escapeMrkdwn((r.title ?? r.summary ?? 'Finding').trim()).slice(0, 110)
       return `• ${base ? `<${base}/reports/${r.id}?project=${pid}|${t}>` : t}`
     })
-    blocks.push({ type: 'section', text: { type: 'mrkdwn', text: `*${escapeMrkdwn(names.get(pid) ?? 'app')}*  ${list.length} found, ${open} still open\n${top.join('\n')}`.slice(0, 2900) } })
+    blocks.push({ type: 'section', text: mrkdwn(`*${escapeMrkdwn(names.get(pid) ?? 'app')}*  ${list.length} found, ${open} still open\n${top.join('\n')}`.slice(0, 2900)) })
   }
   if (base) blocks.push({ type: 'actions', elements: [{ type: 'button', action_id: 'ops_open_console', style: 'primary', text: { type: 'plain_text', text: 'Review in Mushi Mushi', emoji: true }, url: `${base}/reports` }] })
   const posted = await slackApi(token, 'chat.postMessage', { channel: settings.channel_alerts, text: `🖼️ This week: ${rows.length} findings from automated checks`, blocks, unfurl_links: false }, deps)
   return posted.ok ? rows.length : 0
 }
 
-// ── missed alerts: stuck crons and old drift ───────────────────────────────
+// ── missed alerts: stuck and failing crons, old drift, waiting reports ───────────────────────────────
 
 /** A cron run still "running" after this long is stuck: no edge function call lives past 400 s. */
 export const CRON_STUCK_MS = 60 * 60_000
@@ -334,6 +344,122 @@ export async function alertStuckCrons(db: Db, now: Date, notify: (args: NotifyAr
     n++
   }
   return n
+}
+
+/** Weekly jobs count too: two runs in a row fit in this window. */
+const CRON_FAILED_WINDOW_MS = 15 * 24 * 60 * 60_000
+const CRON_FAILED = ['error', 'timeout']
+
+/**
+ * A job whose last two runs or more failed: one warning per streak and week.
+ * One failure alone is not raised, because the next run usually works. The
+ * library modernizer failed every weekly run in December 2026 and nobody knew.
+ */
+export async function alertFailedCrons(db: Db, now: Date, notify: (args: NotifyArgs) => Promise<number>): Promise<number> {
+  const since = new Date(now.getTime() - CRON_FAILED_WINDOW_MS).toISOString()
+  const { data, error } = await db
+    .from('cron_runs')
+    .select('job_name, started_at')
+    .in('status', CRON_FAILED)
+    .gte('started_at', since)
+    .order('started_at', { ascending: false })
+    .limit(500)
+  if (error) return 0
+  const failures = new Map<string, string[]>()
+  for (const r of (data as Array<{ job_name: string; started_at: string }> | null) ?? []) {
+    failures.set(r.job_name, [...(failures.get(r.job_name) ?? []), r.started_at])
+  }
+  const week = Math.floor(now.getTime() / (7 * 24 * 60 * 60_000))
+  let n = 0
+  for (const [job, times] of [...failures.entries()].filter(([, t]) => t.length > 1).slice(0, 20)) {
+    // `degraded` did part of its work, so it ends a streak.
+    const { data: good, error: goodErr } = await db
+      .from('cron_runs')
+      .select('id, started_at')
+      .eq('job_name', job)
+      .in('status', ['success', 'degraded'])
+      .order('started_at', { ascending: false })
+      .limit(1)
+    if (goodErr) continue
+    const last = (good as Array<{ id: string | number; started_at: string }> | null)?.[0]
+    const streak = times.filter((t) => !last || Date.parse(t) > Date.parse(last.started_at)).length
+    if (streak < 2) continue
+    const name = job.replace(/^http:/, '')
+    await notify({
+      title: `Cron ${name} failed ${streak} times in a row`,
+      body: last ? `Its last good run was ${humanSpan(now.getTime() - Date.parse(last.started_at))} ago.` : 'It has no good run on record.',
+      level: 'warn',
+      category: 'alerts',
+      kind: 'cron.failed',
+      threadKey: `cron-failed:${job}`,
+      dedupeKey: `cron-failed:${job}:${last?.id ?? 'never'}:w${week}`,
+      fields: [{ label: 'Job', value: name }, { label: 'Last failure', value: times[0].slice(0, 16).replace('T', ' ') + ' UTC' }],
+    })
+    n++
+  }
+  return n
+}
+
+/** A person's report still open after this long is raised (low: it waits for the digest). */
+export const REPORT_WAITING_MS = 3 * 24 * 60 * 60_000
+/** Reports a person wrote. Machine findings have the weekly summary. */
+const PERSON_REPORT_SOURCES = ['widget', 'store_review']
+
+/**
+ * People's reports nobody finished within three days: one line for all the
+ * workspace's apps, once a week, into the digest. Left out: a report put off
+ * on purpose, and one whose fix is written and waits to go live. A reopened
+ * report counts again, because its fix did not hold.
+ */
+export async function alertWaitingReports(db: Db, organizationId: string, now: Date, deps: SweepDeps): Promise<number> {
+  const { data: apps } = await db.from('projects').select('id, name').eq('organization_id', organizationId).limit(200)
+  const names = new Map(((apps as Array<{ id: string; name: string | null }> | null) ?? []).map((a) => [a.id, (a.name ?? 'app').toLowerCase()]))
+  if (!names.size) return 0
+  const { data, error } = await db
+    .from('reports')
+    .select('id, project_id, status, created_at, custom_metadata')
+    .in('project_id', [...names.keys()])
+    .in('source', PERSON_REPORT_SOURCES)
+    .in('status', ['new', 'classified', 'triaged', 'reopened'])
+    .lt('created_at', new Date(now.getTime() - REPORT_WAITING_MS).toISOString())
+    .order('created_at', { ascending: true })
+    .limit(500)
+  if (error) return 0
+  const open = ((data as Array<{ id: string; project_id: string; status: string; created_at: string; custom_metadata?: Record<string, unknown> | null }> | null) ?? [])
+    .filter((r) => putOffUntil(r.custom_metadata, now) === null)
+  const fixed = new Set<string>()
+  const ids = open.filter((r) => r.status !== 'reopened').map((r) => r.id)
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data: fixes, error: fixErr } = await db.from('fix_attempts').select('report_id, pr_url').in('report_id', ids.slice(i, i + 100)).eq('status', 'completed')
+    // Without the fixes the count would be wrong, so say nothing; tomorrow's check tries again.
+    if (fixErr) return 0
+    for (const f of (fixes as Array<{ report_id: string; pr_url: string | null }> | null) ?? []) if (f.pr_url) fixed.add(f.report_id)
+  }
+  const waiting = open.filter((r) => !fixed.has(r.id))
+  if (!waiting.length) return 0
+  const perApp = new Map<string, number>()
+  for (const r of waiting) perApp.set(r.project_id, (perApp.get(r.project_id) ?? 0) + 1)
+  const ranked = [...perApp.entries()].sort((x, y) => y[1] - x[1])
+  const where = ranked.slice(0, 3).map(([id, n]) => `${names.get(id)} ${n}`).join(', ') + (ranked.length > 3 ? `, ${ranked.length - 3} more apps` : '')
+  const age = humanSpan(now.getTime() - Date.parse(waiting[0].created_at))
+  const base = adminBase(deps)
+  const week = Math.floor(now.getTime() / (7 * 24 * 60 * 60_000))
+  const recorded = await recordOpsEvent(db, {
+    organizationId,
+    projectId: null,
+    input: {
+      category: 'alerts',
+      severity: 'warn',
+      kind: 'reports.waiting',
+      title: waiting.length === 1 ? `1 user report has waited ${age}: ${where}` : `${waiting.length} user reports have waited over 3 days, the oldest ${age}: ${where}`,
+      url: base ? `${base}/reports` : null,
+      threadKey: 'reports-waiting',
+      dedupeKey: `reports-waiting:w${week}`,
+      source: 'mushi',
+    },
+  }, deps)
+  if (recorded.status === 'created') await deliverOpsEvent(db, recorded.event, deps)
+  return waiting.length
 }
 
 /** A drift finding open this long is raised (low: it waits for the digest). */
@@ -373,21 +499,24 @@ export interface SweepResult {
   digested: number
   weekly: number
   stuckCrons: number
+  failedCrons: number
   staleDrift: number
+  waitingReports: number
   dbMemory: DbMemoryLevel | 'skipped'
 }
 
 export async function runOpsSweep(db: Db, deps: SweepDeps = {}): Promise<SweepResult> {
   const now = (deps.now ?? (() => new Date()))()
-  const out: SweepResult = { orgs: 0, escalated: 0, digested: 0, weekly: 0, stuckCrons: 0, staleDrift: 0, dbMemory: 'skipped' }
+  const out: SweepResult = { orgs: 0, escalated: 0, digested: 0, weekly: 0, stuckCrons: 0, failedCrons: 0, staleDrift: 0, waitingReports: 0, dbMemory: 'skipped' }
   // Database host memory, every run (the 2026-12-05 outage gave ~13 minutes of warning).
   // Each reading is logged once, so memory can be followed over days; `level` in that line is the memory level.
   out.dbMemory = await checkDbMemory(now, deps.readMetrics ?? (() => readProjectMetrics()), deps.notify ?? notifyOperator, (s) =>
     log.info('db.memory.sample', s),
   ).catch(() => 'skipped' as const)
-  // Missed alerts (ADR 0120), once an hour: stuck crons go to the operator, stale drift to the digest.
+  // Missed alerts (ADR 0120), once an hour: stuck and failing crons go to the operator, stale drift to the digest.
   if (now.getUTCMinutes() < 5 || deps.everyRun) {
     out.stuckCrons = await alertStuckCrons(db, now, deps.notify ?? notifyOperator).catch(() => 0)
+    out.failedCrons = await alertFailedCrons(db, now, deps.notify ?? notifyOperator).catch(() => 0)
     out.staleDrift = await alertStaleDrift(db, now, (projectId, input) => emitOpsEvent(db, { projectId, input }, deps)).catch(() => 0)
   }
   const { data, error } = await db.from('ops_slack_settings').select('*').eq('enabled', true).limit(500)
@@ -410,6 +539,8 @@ export async function runOpsSweep(db: Db, deps: SweepDeps = {}): Promise<SweepRe
         await db.from('ops_slack_settings').update({ last_weekly_digest_at: now.toISOString() }).eq('organization_id', row.organization_id)
       }
       if (digestDue(rules, row.last_digest_at, now)) {
+        // First, so the line is in the digest that goes out now.
+        out.waitingReports += await alertWaitingReports(db, row.organization_id, now, deps).catch(() => 0)
         out.digested += await sendDigest(db, row, rules, token, deps, now, 'daily')
         await db.from('ops_slack_settings').update({ last_digest_at: now.toISOString() }).eq('organization_id', row.organization_id)
       } else {

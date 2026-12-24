@@ -271,7 +271,10 @@ describe('dbFailureMessage / dbErrorFingerprint', () => {
     expect(dbFailureMessage({ message: 'canceling statement due to statement timeout', code: '57014' })).toBe(
       'canceling statement due to statement timeout',
     )
-    expect(dbFailureMessage({ message: '  ', code: '57014', details: 'process 1' })).toBe('process 1')
+    const waits = 'Process 1 waits for ShareLock on transaction 2; blocked by process 3.'
+    expect(dbFailureMessage({ message: '  ', code: '40P01', details: waits })).toBe(waits)
+    // A detail of a shape not known may quote the row: the code says more than its length.
+    expect(dbFailureMessage({ message: '', code: 'P0001', details: 'typed words' })).toBe('Unknown DB error (P0001)')
     expect(dbFailureMessage({ message: '', code: 'XX000' })).toBe('Unknown DB error (XX000)')
     expect(dbFailureMessage(null)).toBe('Unknown DB error (unknown)')
   })

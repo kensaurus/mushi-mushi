@@ -43,9 +43,12 @@ import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageCopy } from '../lib/copy'
 import { describeApiFailure } from '../lib/humanizeApiError'
 import { ADMIN_ONLY_HINT } from '../lib/orgPermissions'
+import { useEntitlements } from '../lib/useEntitlements'
+import { READ_ONLY_LINE, ReadOnlyLine } from '../components/ReadOnlyLine'
 import { fallbackRateDetail, latencyDetail } from '../lib/statTooltips/health'
 import { markJudgeBatchSeen } from '../lib/judgeFreshness'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { PhoneLead } from '../components/phone/PhoneBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { shouldHideGuideWhenBannerActive } from '../lib/pagePostureHelpers'
 import { CheckVerificationHub } from '../components/check/CheckVerificationHub'
@@ -62,6 +65,7 @@ import { PlatformDoctorCard } from '../components/health/PlatformDoctorCard'
 import { summarizeScheduledJobs, type ScheduledJobRow } from '../components/health/scheduledJobs'
 import { ConsoleHelpIndex } from '../components/ConsoleHelpPanel'
 import { consoleDate } from '../lib/format'
+import { usePhone } from '../lib/phone'
 import { ResponsiveTable } from '../components/ResponsiveTable'
 
 const CodeHealthPage = lazy(() => import('./CodeHealthPage').then((m) => ({ default: m.CodeHealthPage })))
@@ -185,6 +189,8 @@ function HealthPageContent() {
   const setup = useSetupStatus(activeProjectId)
   const projectName = setup.activeProject?.project_name ?? null
   const copy = usePageCopy('/health')
+  const { canEditProject } = useEntitlements()
+  const phone = usePhone()
   const [searchParams, setSearchParams] = useSearchParams()
   const tabParam = searchParams.get('tab')
   const activeTab = resolveHealthTab(tabParam)
@@ -442,11 +448,13 @@ function HealthPageContent() {
   const fnNames = Object.keys(byFunction).sort()
   const jobMarks = jobSummary ? jobSummary.marks : cronStates.map(({ job, state }) => ({ job, tone: state.tone, label: state.label }))
   const recommendedAction = (() => {
+    // No app yet: the banner below says it, with the one button that helps.
+    if (!stats.hasAnyProject) return null
     if (llm.totalCalls === 0) {
       return (
         <RecommendedAction
           tone="info"
-          title={`No LLM activity in the last ${window}`}
+          title={`No AI calls in the last ${window}`}
           description="The pipeline is idle. Submit a test report from the onboarding wizard to verify routing end-to-end."
           cta={{ label: 'Open setup wizard', to: '/onboarding' }}
         />
@@ -473,8 +481,9 @@ function HealthPageContent() {
         ]}
         helpHowToUse={copy?.help?.howToUse ?? "No action needed for healthy state. If fallback rate spikes, check Anthropic status. If a cron job hasn't run in its expected window, trigger it manually with the buttons below. Click any LLM call to open its Langfuse trace."}
       >
+        <PhoneLead>
         <SelectField
-          label="Window"
+          aria-label="Time window"
           value={window}
           onChange={(e) => updateParam('window', e.currentTarget.value)}
           className="w-32"
@@ -483,6 +492,7 @@ function HealthPageContent() {
             <option key={opt.value} value={opt.value}>{opt.label}</option>
           ))}
         </SelectField>
+        </PhoneLead>
         <Btn kind="bring" glyph="refresh"
           variant="ghost"
           size="sm"
@@ -499,7 +509,7 @@ function HealthPageContent() {
           mode (quickstart/beginner/advanced) an actionable next step rather than
           leaving the page blank below the KPI snapshot. PageHero (PDCA chrome)
           is still advanced-only. */}
-      {activeTab === 'overview' && recommendedAction}
+      {activeTab === 'overview' ? recommendedAction : <ReadOnlyLine />}
       {/* Reports stuck before triage, with the button that recovers them (console 2026-11-19). */}
       {activeTab === 'overview' && <PipelineRecoveryPanel canRun={stats.canRunJobs !== false} variant="alert" />}
 
@@ -532,7 +542,8 @@ function HealthPageContent() {
                 window={window}
                 onRunJob={(job) => void triggerJob(job)}
                 runningJob={triggering}
-                onTab={setActiveTab}
+                // No button to the tab you are on.
+                onTab={lead.action?.kind === 'tab' && lead.action.tab === activeTab ? undefined : setActiveTab}
                 statsFetchedAt={statsFetchedAt}
                 statsValidating={statsValidating}
                 statLabels={copy?.statLabels}
@@ -570,24 +581,24 @@ function HealthPageContent() {
         <>
           {/* Round 3: calls and the error rate are in the strip above, once; the strip has the one
               "Updated". What is left are the two figures the strip does not show, flat. */}
-          <Section title={`LLM breakdown (${window})`}>
+          <Section title={`Speed and backup, last ${window}`}>
             <dl className="grid grid-cols-2 gap-3" data-dav-anchor="health:decide" data-testid="health-llm-figures">
               <div className="min-w-0">
-                <dt className="text-sm text-fg-secondary">Fallback rate</dt>
+                <dt className="text-sm text-fg-secondary">Answered by the backup model</dt>
                 <dd className={`text-2xl font-semibold tracking-tight tabular-nums ${llm.fallbackRate > 0 ? TONE_INK.warn : 'text-fg'}`}>{fallbackPct}%</dd>
                 <dd className="text-2xs text-fg-muted">{fallbackRateDetail()}</dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-sm text-fg-secondary">Latency avg / p95</dt>
+                <dt className="text-sm text-fg-secondary">Time per call</dt>
                 <dd className="text-2xl font-semibold tracking-tight tabular-nums text-fg">
-                  {llm.avgLatencyMs}ms / {llm.p95LatencyMs ?? 0}ms
+                  {seconds(llm.avgLatencyMs)} / {seconds(llm.p95LatencyMs ?? 0)}
                 </dd>
-                <dd className="text-2xs text-fg-muted">{llm.latencyExact === false ? 'From the newest calls only' : latencyDetail()}</dd>
+                <dd className="text-2xs text-fg-muted">{llm.latencyExact === false ? `${latencyDetail()}, newest calls only` : latencyDetail()}</dd>
               </div>
             </dl>
           </Section>
 
-          <Section title="Per-function breakdown">
+          <Section title="What the calls were for">
             {llm.breakdownCalls != null && llm.breakdownCalls < llm.totalCalls && (
               <InlineProof className="mb-2">
                 Covers the newest {llm.breakdownCalls.toLocaleString()} of {llm.totalCalls.toLocaleString()} calls in
@@ -597,7 +608,7 @@ function HealthPageContent() {
             {fnNames.length === 0 ? (
               <EmptyState
                 icon={<HeroPulseHealth />}
-                title={`No LLM activity in the last ${window}`}
+                title={`No AI calls in the last ${window}`}
                 description="Once your project starts classifying, fixing, or judging reports, every model call will land here with latency, cost, and a Langfuse trace deep-link."
                 hints={[
                   'Send a demo bug from the Dashboard to light up Classify and Fix in real time.',
@@ -616,14 +627,24 @@ function HealthPageContent() {
             )}
           </Section>
 
-          <Section title="Per-model breakdown">
+          <Section title="Which models answered">
             {Object.keys(byModel).length === 0 ? (
               <EmptyState
                 icon={<HeroPulseHealth accent="text-info" />}
-                title={`No LLM activity in the last ${window}`}
+                title={`No AI calls in the last ${window}`}
                 description="When models start serving traffic, you'll see Haiku, Sonnet, and the judge each broken out with their own latency and cost."
               />
-            ) : (
+            ) : phone ? (
+                <CallsList label="AI calls by model">
+                  {Object.entries(byModel)
+                    .sort((x, y) => y[1].calls - x[1].calls)
+                    .map(([model, m]) => (
+                      <CallsRow key={model} name={model} calls={m.calls} max={Math.max(...Object.values(byModel).map((x) => x.calls))} facts={`${m.tokens.toLocaleString('en-US')} tokens`}>
+                        {m.errors > 0 ? <ProblemMark tone="danger">{`${m.errors} error${m.errors === 1 ? '' : 's'}`}</ProblemMark> : null}
+                      </CallsRow>
+                    ))}
+                </CallsList>
+              ) : (
               <CallsTable label="AI calls by model" columns={['Model', 'Calls', 'Tokens', 'Problems']}>
                 {Object.entries(byModel)
                   .sort((x, y) => y[1].calls - x[1].calls)
@@ -678,7 +699,7 @@ function HealthPageContent() {
                         disabled={stats.canRunJobs === false}
                         title={stats.canRunJobs === false ? ADMIN_ONLY_HINT : 'Runs this job now; it spends AI budget.'}
                       >
-                        Trigger now
+                        Run now
                       </Btn>
                     )}
                   </li>
@@ -714,7 +735,7 @@ function HealthPageContent() {
                       disabled={stats.canRunJobs === false}
                       title={stats.canRunJobs === false ? ADMIN_ONLY_HINT : 'Runs this job now; it spends AI budget.'}
                     >
-                      Trigger now
+                      Run now
                     </Btn>
                   )}
                 </li>
@@ -729,8 +750,8 @@ function HealthPageContent() {
       {activeTab === 'activity' && (
         <>
           {/* Round 3: the how-it-works sentence once, not under each "not probed" row. */}
-          <Section title="Provider probes">
-            <p className="mb-1 text-xs text-fg-muted">A 1-token round-trip against each provider's live API, stopped after 5 s.</p>
+          <Section title="Test the AI providers">
+            <p className="mb-1 text-xs text-fg-muted">One tiny call to each provider, stopped after 5 seconds.</p>
             <ul className="divide-y divide-rule-subtle" data-dav-anchor="health:act" data-testid="health-probes">
               {(['anthropic', 'openai'] as const).map((kind) => {
                 const r = probeResults[kind]
@@ -742,17 +763,17 @@ function HealthPageContent() {
                         <span className="text-sm font-medium text-fg">{kind === 'anthropic' ? 'Anthropic' : 'OpenAI'}</span>
                         <span className={`inline-flex items-center gap-1 text-2xs font-semibold ${TONE_INK[tone]}`}>
                           <StatusGlyph tone={tone} />
-                          {r?.status ?? 'not probed'}
+                          {PROBE_WORD[r?.status ?? ''] ?? r?.status ?? 'Not tested yet'}
                         </span>
                       </div>
                       {r && (
                         <p className="mt-0.5 text-xs text-fg-secondary">
-                          {`${r.latencyMs}ms · last probed ${consoleDate(r.at, { time: true })}${r.detail ? ` · ${r.detail.slice(0, 120)}` : ''}`}
+                          {`${seconds(r.latencyMs)} · tested ${consoleDate(r.at, { time: true })}${r.detail ? ` · ${r.detail.slice(0, 120)}` : ''}`}
                         </p>
                       )}
                     </div>
-                    <Btn kind="run" size="sm" variant="ghost" onClick={() => probeProvider(kind)} loading={probing === kind}>
-                      Probe now
+                    <Btn kind="run" size="sm" variant="ghost" onClick={() => probeProvider(kind)} loading={probing === kind} disabled={!canEditProject} title={canEditProject ? undefined : READ_ONLY_LINE}>
+                      Test now
                     </Btn>
                   </li>
                 )
@@ -761,13 +782,13 @@ function HealthPageContent() {
           </Section>
 
           <Section
-            title={fnFilter ? `Recent LLM calls · filtered to ${fnFilter}` : 'Recent LLM calls'}
+            title={fnFilter ? `Newest AI calls · ${fnFilter}` : 'Newest AI calls'}
             action={
               <FilterSelect
                 label="calls"
                 value={recentFilter}
                 options={RECENT_FILTER_OPTIONS}
-                optionLabel={(o) => (o === 'errors' ? 'Errors only' : o === 'fallbacks' ? 'Fallbacks only' : o)}
+                optionLabel={(o) => (o === 'errors' ? 'Errors only' : o === 'fallbacks' ? 'Backup model only' : o)}
                 onChange={(e) => updateParam('recent', e.currentTarget.value)}
               />
             }
@@ -782,13 +803,13 @@ function HealthPageContent() {
               />
             ) : (
               // Grouped by what the calls share, named once in full; one header row (round 3).
-              <ResponsiveTable className="panel-bleed min-w-0 px-4" ariaLabel="Recent LLM calls">
+              <ResponsiveTable className="panel-bleed min-w-0 px-4" ariaLabel="Newest AI calls">
                 <table className="w-full text-sm" data-testid="health-recent-calls">
-                  <caption className="sr-only">Recent LLM calls, newest first, grouped by function and model</caption>
+                  <caption className="sr-only">AI calls, newest first, grouped by function and model</caption>
                   <thead>
                     <tr className="text-left text-fg-muted">
                       <th scope="col" className="py-1 pr-3 font-medium">Time</th>
-                      <th scope="col" className="py-1 pr-3 text-right font-medium">Latency</th>
+                      <th scope="col" className="py-1 pr-3 text-right font-medium">Time taken</th>
                       <th scope="col" className="py-1 pr-3 text-right font-medium">Tokens</th>
                       <th scope="col" className="py-1 font-medium">
                         <span className="sr-only">Links</span>
@@ -802,7 +823,7 @@ function HealthPageContent() {
                           <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                             <code className="break-all font-mono font-semibold text-fg">{g.fn}</code>
                             <code className="break-all text-xs text-fg-secondary">{g.model}</code>
-                            {g.fallback && <Badge tone="warn">fallback</Badge>}
+                            {g.fallback && <Badge tone="warn">backup model</Badge>}
                             {g.status !== 'success' && <Badge tone="danger">{g.status}</Badge>}
                             {g.keySource && <Badge tone="info">{g.keySource}</Badge>}
                             <span className="text-fg-muted tabular-nums">
@@ -817,7 +838,7 @@ function HealthPageContent() {
                         return (
                           <tr key={`${r.created_at}-${i}`} className="hover:bg-surface-hover">
                             <td className="py-0.5 pr-3 text-fg-secondary tabular-nums whitespace-nowrap">{consoleDate(r.created_at, { time: true })}</td>
-                            <td className="py-0.5 pr-3 text-right text-fg tabular-nums">{r.latency_ms != null ? `${r.latency_ms}ms` : ''}</td>
+                            <td className="py-0.5 pr-3 text-right text-fg tabular-nums">{r.latency_ms != null ? seconds(r.latency_ms) : ''}</td>
                             <td className="py-0.5 pr-3 text-right text-fg tabular-nums">{tokens > 0 ? tokens.toLocaleString() : ''}</td>
                             <td className="py-0.5 whitespace-nowrap">
                               <span className="flex items-center gap-3">
@@ -851,14 +872,18 @@ function HealthPageContent() {
         </>
       )}
 
-      {/* Super-admins only: the server doctor with the platform secrets. */}
-      <PlatformDoctorCard />
+      {/* Super-admins only: the server doctor with the platform secrets. On the overview alone: it stood
+          under every tab, below what the tab is for. */}
+      {activeTab === 'overview' && <PlatformDoctorCard />}
       {/* Super-admins only: the help index every workspace's Cmd+K reads. It sat in one app's
           Settings (re-check 2026-12-01, U13); it belongs with the other whole-platform tools. */}
-      <ConsoleHelpIndex />
+      {activeTab === 'overview' && <ConsoleHelpIndex />}
     </div>
   )
 }
+
+/** What a test call found, in words. */
+const PROBE_WORD: Record<string, string> = { ok: 'Works', degraded: 'Slow', down: 'No answer' }
 
 const NUMBER_CELL = 'py-2 pr-4 text-right text-sm tabular-nums whitespace-nowrap text-fg'
 
@@ -891,36 +916,88 @@ function ProblemMark({ tone, title, children }: { tone: 'warn' | 'danger'; title
   )
 }
 
+/** On a phone a table of calls was cut after three columns: one row per name, its other numbers under it. */
+function CallsList({ label, children }: { label: string; children: ReactNode }) {
+  return <ul className="divide-y divide-rule-subtle" aria-label={label}>{children}</ul>
+}
+
+function CallsRow({ name, calls, max, facts, action, children }: { name: string; calls: number; max: number; facts: string; action?: ReactNode; children?: ReactNode }) {
+  return (
+    <li className="flex items-center gap-3 py-2">
+      <div className="min-w-0 flex-1 space-y-0.5 text-sm">
+        <div className="flex items-center justify-between gap-3">
+          <code className="min-w-0 break-words font-medium text-fg">{name}</code>
+          <BarCell value={calls} max={max} tone="info" text={calls.toLocaleString('en-US')} />
+        </div>
+        <p className="text-fg-secondary tabular-nums">{facts}</p>
+        {children ? <p>{children}</p> : null}
+      </div>
+      {action}
+    </li>
+  )
+}
+
+const cost = (usd: number) => `$${usd.toFixed(usd >= 1 ? 2 : 4)}`
+
 /** AI calls by what they were for, most first, with a bar in the calls column (ADR 0147). */
 function FunctionCallsTable({ byFunction, limit, filtered, onFilter }: { byFunction: LlmHealth['byFunction']; limit?: number; filtered?: string; onFilter?: (fn: string) => void }) {
   const rows = Object.entries(byFunction ?? {}).sort((a, b) => b[1].calls - a[1].calls)
   const max = Math.max(1, ...rows.map(([, f]) => f.calls))
+  const phone = usePhone()
+  const problems = (f: LlmHealth['byFunction'][string]) => (
+    <>
+      {f.errors > 0 ? (
+        <ProblemMark tone="danger" title={f.lastFailureAt ? `Last failure ${consoleDate(f.lastFailureAt, { time: true })}` : undefined}>{`${f.errors} error${f.errors === 1 ? '' : 's'}`}</ProblemMark>
+      ) : null}
+      {f.fallbacks > 0 ? <ProblemMark tone="warn">{`${f.fallbacks} by the backup model`}</ProblemMark> : null}
+      {(f.unpricedCalls ?? 0) > 0 ? (
+        <ProblemMark tone="warn" title="No price in the price book for these calls; they are not in the cost.">{`${f.unpricedCalls} unpriced`}</ProblemMark>
+      ) : null}
+    </>
+  )
+  const filterButton = (fn: string) => {
+    const isFiltered = filtered === fn
+    return (
+      <Btn kind="open" glyph="none" size="sm" variant="ghost" aria-pressed={isFiltered} onClick={() => onFilter?.(fn)}>
+        {isFiltered ? 'Clear filter' : 'See calls'}
+        <span className="sr-only">{`: ${fn}`}</span>
+      </Btn>
+    )
+  }
+  if (phone) {
+    return (
+      <CallsList label="AI calls by function">
+        {rows.slice(0, limit).map(([fn, f]) => (
+          <CallsRow
+            key={fn}
+            name={fn}
+            calls={f.calls}
+            max={max}
+            facts={`${seconds(f.avgLatencyMs)}, slowest 5% ${seconds(f.p95LatencyMs ?? 0)} · ${cost(f.costUsd ?? 0)}`}
+            action={onFilter ? filterButton(fn) : undefined}
+          >
+            {f.errors + f.fallbacks + (f.unpricedCalls ?? 0) > 0 ? problems(f) : null}
+          </CallsRow>
+        ))}
+      </CallsList>
+    )
+  }
   return (
     <CallsTable label="AI calls by function" columns={['Function', 'Calls', 'Average', 'Slowest 5%', 'Cost', 'Problems', ...(onFilter ? [''] : [])]}>
       {rows.slice(0, limit).map(([fn, f]) => {
-        const isFiltered = filtered === fn
         return (
           <tr key={fn} className="border-t border-rule-subtle hover:bg-surface-hover">
             <th scope="row" className="py-2 pr-3 pl-4 text-left font-normal"><code className="break-all text-xs text-fg">{fn}</code></th>
             <td className={NUMBER_CELL}><BarCell value={f.calls} max={max} tone="info" text={f.calls.toLocaleString('en-US')} /></td>
             <td className={NUMBER_CELL}>{seconds(f.avgLatencyMs)}</td>
             <td className={NUMBER_CELL}>{seconds(f.p95LatencyMs ?? 0)}</td>
-            <td className={NUMBER_CELL}>{`$${(f.costUsd ?? 0).toFixed((f.costUsd ?? 0) >= 1 ? 2 : 4)}`}</td>
+            <td className={NUMBER_CELL}>{cost(f.costUsd ?? 0)}</td>
             <td className="py-2 pr-4 text-sm">
-              {f.errors > 0 ? (
-                <ProblemMark tone="danger" title={f.lastFailureAt ? `Last failure ${consoleDate(f.lastFailureAt, { time: true })}` : undefined}>{`${f.errors} error${f.errors === 1 ? '' : 's'}`}</ProblemMark>
-              ) : null}
-              {f.fallbacks > 0 ? <ProblemMark tone="warn">{`${f.fallbacks} by the backup model`}</ProblemMark> : null}
-              {(f.unpricedCalls ?? 0) > 0 ? (
-                <ProblemMark tone="warn" title="No price in the price book for these calls; they are not in the cost.">{`${f.unpricedCalls} unpriced`}</ProblemMark>
-              ) : null}
+              {problems(f)}
             </td>
             {onFilter ? (
               <td className="py-1 pr-4 text-right">
-                <Btn kind="open" glyph="none" size="sm" variant="ghost" aria-pressed={isFiltered} onClick={() => onFilter(fn)}>
-                  {isFiltered ? 'Clear filter' : 'See calls'}
-                  <span className="sr-only">{`: ${fn}`}</span>
-                </Btn>
+                {filterButton(fn)}
               </td>
             ) : null}
           </tr>

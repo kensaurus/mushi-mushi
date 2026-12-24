@@ -1,28 +1,21 @@
 /**
- * TesterHomePage — landing dashboard for the tester portal.
- * Shows greeting, stat strip, next-milestone progress, recommended apps,
- * in-flight pipeline, and quick links to the Learn section.
+ * TesterHomePage: where a tester stands and what to do next. What is waiting comes first, then apps
+ * that fit; the next tier, this year's gift cards and the guide stand beside them.
  */
 import { Link } from 'react-router-dom'
 import { useTesterStatus, reputationTier, REP_TIERS } from '../../lib/useTesterStatus'
 import { usePageData } from '../../lib/usePageData'
 import { TESTER_API_OPTS, normalizeListItems } from '../../lib/tester-page-data'
-import {
-  TesterLearnTile,
-  TesterLinkCard,
-  TesterLoadingSkeleton,
-  TesterMilestoneRing,
-  TesterPageIntro,
-  TesterPanel,
-  TesterPipelineRow,
-  TesterPrimaryCta,
-  TesterProgressTrack,
-  TesterSection,
-  TesterStatGrid,
-  TesterTierBadge,
-} from '../../components/tester/tester-ui'
-import { Badge, Btn } from '../../components/ui'
+import { TesterBar, TesterPageIntro, TesterTierBadge } from '../../components/tester/tester-ui'
+import { Badge, Btn, ListRow, ListRows, PageColumns, Section, StatLineSection } from '../../components/ui'
+import { PageLoadError } from '../../components/PageLoadError'
+import { PanelSkeleton } from '../../components/skeletons/PanelSkeleton'
+import { LINK_ACCENT } from '../../lib/chipTone'
+import { PAGE_CONTENT_STACK } from '../../lib/pageLayout'
 import { consoleDate } from '../../lib/format'
+
+/** On a phone the whole row opens what its title names. */
+const ROW_LINK = 'phone:after:absolute phone:after:inset-0'
 
 interface TesterApp {
   id: string
@@ -64,53 +57,18 @@ interface Submission {
   pointsAwarded: number | null
 }
 
-const TIER_RING_COLORS: Record<string, string> = {
-  Platinum: 'var(--color-info)',
-  Gold: 'var(--color-warn)',
-  Silver: 'var(--color-fg-secondary)',
-  Bronze: 'var(--color-brand)',
+/** How lately a report was accepted there: whether anybody is reading them. */
+function lastAccepted(at: string | null): string {
+  if (!at) return 'No report accepted yet'
+  const days = Math.floor((Date.now() - new Date(at).getTime()) / 86_400_000)
+  return days < 1 ? 'Last report accepted today' : `Last report accepted ${days} ${days === 1 ? 'day' : 'days'} ago`
 }
 
-function ActivityDot({ lastAcceptedAt }: { lastAcceptedAt: string | null }) {
-  if (!lastAcceptedAt) {
-    return <span className="inline-block h-2 w-2 rounded-full bg-surface-overlay" title="No activity yet" />
-  }
-  const days = (Date.now() - new Date(lastAcceptedAt).getTime()) / 86_400_000
-  const [cls, tip] = days < 7
-    ? ['bg-ok', 'Active (last accepted < 7d ago)']
-    : days < 30
-      ? ['bg-warn', 'Moderate activity (7–30d)']
-      : ['bg-surface-overlay', 'Low activity (>30d)']
-  return <span className={`inline-block h-2 w-2 rounded-full ${cls}`} title={tip} />
-}
-
-function RecommendedAppCard({ app }: { app: TesterApp }) {
-  return (
-    <TesterLinkCard to={`/tester/apps?highlight=${encodeURIComponent(app.slug)}`}>
-      <div className="flex items-start gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-surface-overlay text-xl">
-          {app.heroUrl ? (
-            <img src={app.heroUrl} alt="" className="h-full w-full rounded-md object-cover" />
-          ) : (
-            '📱'
-          )}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <p className="truncate text-sm font-semibold text-fg">{app.name}</p>
-            <ActivityDot lastAcceptedAt={app.lastAcceptedAt} />
-          </div>
-          {app.tagline && (
-            <p className="mt-0.5 line-clamp-1 text-xs text-fg-muted">{app.tagline}</p>
-          )}
-          <p className="mt-1 text-xs font-medium text-brand">
-            Up to {app.maxBountyPoints.toLocaleString()} pts · {app.accepted30d} accepted last 30d
-          </p>
-        </div>
-      </div>
-    </TesterLinkCard>
-  )
-}
+const GUIDES = [
+  { to: '/tester/learn#good-report', title: 'What makes a good report', note: null },
+  { to: '/tester/learn#bounty-math', title: 'The bounty math', note: "1,000 pts = $10 gift card or $13 Mushi Mushi Pro credit. Redeeming isn't open yet. Your points stay in your wallet." },
+  { to: '/tester/learn#kyc', title: 'KYC & gift card cap', note: '$400 threshold, W-9 / W-8BEN, what your TIN is used for, and how to clear verification.' },
+] as const
 
 export function TesterHomePage() {
   const { data: status, loading: statusLoading, error: statusError, reload: reloadStatus } = useTesterStatus()
@@ -148,211 +106,173 @@ export function TesterHomePage() {
 
   const loadError = statusError ?? appsError ?? walletError ?? subsError
 
-  if (statusLoading) {
-    return <TesterLoadingSkeleton rows={3} />
-  }
+  if (statusLoading) return <PanelSkeleton rows={3} label="Loading your tester page" />
 
   if (loadError) {
     return (
-      <div className="space-y-4">
-        <TesterPageIntro
-          title="Could not load dashboard"
-          description={loadError}
-        />
-        <Btn kind="bring" glyph="refresh"
-          variant="ghost"
-          onClick={() => {
+      <div className={PAGE_CONTENT_STACK}>
+        <TesterPageIntro title="Home" />
+        <PageLoadError
+          error={loadError}
+          resource="your tester page"
+          onRetry={() => {
             reloadStatus()
             void reloadApps()
             void reloadWallet()
             void reloadSubs()
           }}
-        >
-          Retry
-        </Btn>
+        />
       </div>
     )
   }
 
+  const waiting = pendingSubmissions.length > 0 || pendingRedemptions.length > 0
+  const verify = ytd >= kycThreshold && !kycCleared
+
   return (
-    <div className="space-y-6">
-        <TesterPageIntro
-          title={`Welcome back, ${handle}`}
-          description="Track your balance, reputation, and in-flight reports — then browse apps to earn mushi-points."
-          meta={
-            <>
-              <TesterTierBadge tier={tier} />
-              <span className="text-sm text-fg-muted">
-                {reputation} reputation · {status?.acceptedSubmissions ?? 0} accepted reports
-              </span>
-            </>
-          }
-          actions={<TesterPrimaryCta to="/tester/apps">Browse apps →</TesterPrimaryCta>}
-        />
+    <div className={PAGE_CONTENT_STACK}>
+      <TesterPageIntro
+        title={`Welcome back, ${handle}`}
+        description="Join an app, report what breaks, and earn mushi-points."
+        meta={
+          <>
+            <TesterTierBadge tier={tier} />
+            <span>{reputation} reputation</span>
+          </>
+        }
+        actions={
+          <Btn kind="open" variant="primary" to="/tester/apps">
+            Browse apps
+          </Btn>
+        }
+      />
 
-        <TesterStatGrid
-          items={[
-            {
-              label: 'Balance',
-              value: `${(status?.balance ?? 0).toLocaleString()} pts`,
-              accent: 'text-brand',
-              to: '/tester/wallet',
-            },
-            {
-              label: 'Total earned',
-              value: `${(status?.totalEarned ?? 0).toLocaleString()} pts`,
-              hint: 'all time',
-              to: '/tester/wallet',
-            },
-            {
-              label: 'Apps joined',
-              value: String(status?.joinedApps ?? 0),
-              hint: 'active programs',
-              to: '/tester/apps',
-            },
-            {
-              label: 'Accepted',
-              value: String(status?.acceptedSubmissions ?? 0),
-              hint: 'all-time reports',
-            },
-          ]}
-        />
+      <StatLineSection
+        title="So far"
+        items={[
+          { key: 'balance', label: 'Balance', value: `${(status?.balance ?? 0).toLocaleString()} pts`, to: '/tester/wallet', linkText: 'Open the wallet' },
+          { key: 'earned', label: 'Total earned', value: `${(status?.totalEarned ?? 0).toLocaleString()} pts`, to: '/tester/wallet', linkText: 'Open the wallet' },
+          { key: 'apps', label: 'Apps joined', value: String(status?.joinedApps ?? 0), to: '/tester/apps', linkText: 'Open the apps' },
+          { key: 'accepted', label: 'Reports accepted', value: String(status?.acceptedSubmissions ?? 0), to: '/tester/submissions', linkText: 'Open your reports' },
+        ]}
+      />
 
-        <TesterSection title="Milestones">
-          <div className="flex flex-wrap items-start gap-6 lg:gap-10">
-            {nextTier ? (
-              <div className="flex items-center gap-4">
-                <TesterMilestoneRing
-                  value={reputation - tier.min}
-                  max={nextTier.min - tier.min}
-                  label={`→ ${nextTier.name}`}
-                  color={TIER_RING_COLORS[nextTier.name] ?? 'var(--color-brand)'}
-                />
-                <div>
-                  <p className="text-sm font-medium text-fg">{nextTier.name} tier</p>
-                  <p className="mt-0.5 text-xs text-fg-muted">
-                    {reputation} / {nextTier.min} rep · {nextTier.min - reputation} more needed
+      <PageColumns
+        asideLabel="Tier, gift cards and guide"
+        aside={
+          <>
+            <Section title="Next tier">
+              {nextTier ? (
+                <div className="space-y-2 text-sm">
+                  <p className="font-medium text-fg">
+                    {nextTier.name}: {nextTier.min - reputation} more reputation
                   </p>
-                  <p className="mt-1 text-xs text-fg-faint">Earn rep when developers accept your reports.</p>
+                  <TesterBar value={reputation - tier.min} max={nextTier.min - tier.min} />
+                  <p className="text-fg-secondary">
+                    You have {reputation} of {nextTier.min}. It grows when developers accept your reports.
+                  </p>
                 </div>
-              </div>
-            ) : (
-              <div className="flex items-center gap-4">
-                <TesterMilestoneRing value={1} max={1} label="Max tier" color={TIER_RING_COLORS.Platinum} />
-                <div>
-                  <p className="text-sm font-medium text-fg">Platinum — max tier reached</p>
-                  <p className="mt-0.5 text-xs text-fg-muted">{reputation} rep · keep it up!</p>
-                </div>
-              </div>
-            )}
+              ) : (
+                <p className="text-sm text-fg">You are in the top tier, Platinum, with {reputation} reputation.</p>
+              )}
+            </Section>
 
-            <div className="min-w-48 flex-1 space-y-2">
-              <p className="text-xs font-medium text-fg-muted">YTD gift cards</p>
-              <TesterProgressTrack
-                value={ytd}
-                max={kycCap}
-                markerPct={(kycThreshold / kycCap) * 100}
-                markerLabel={`KYC required at $${kycThreshold}`}
-                barClassName={ytd >= kycThreshold && !kycCleared ? 'bg-warn' : 'bg-brand'}
-              />
-              <div className="flex justify-between text-2xs text-fg-faint">
-                <span>${ytd.toFixed(0)}</span>
-                <span>${kycThreshold} KYC</span>
-                <span>${kycCap} cap</span>
-              </div>
-              <div className="pt-1">
-                <p className="text-xs font-medium text-fg">Gift card cap</p>
-                {ytd >= kycThreshold && !kycCleared ? (
-                  <Link to="/tester/settings#kyc" className="mt-0.5 block text-xs text-warn hover:underline">
+            <Section title="YTD gift cards">
+              <div className="space-y-2 text-sm">
+                <TesterBar value={ytd} max={kycCap} mark={{ at: kycThreshold, title: `KYC required at $${kycThreshold}` }} needsYou={verify} />
+                <div className="flex justify-between gap-2 text-fg-secondary">
+                  <span>${ytd.toFixed(0)}</span>
+                  <span>${kycThreshold} KYC</span>
+                  <span>${kycCap} cap</span>
+                </div>
+                {verify ? (
+                  <Link to="/tester/settings#kyc" className={LINK_ACCENT}>
                     Verify identity to continue →
                   </Link>
                 ) : (
-                  <p className="mt-0.5 text-xs text-fg-muted">${(kycCap - ytd).toFixed(0)} remaining</p>
+                  <p className="text-fg">${(kycCap - ytd).toFixed(0)} remaining</p>
                 )}
               </div>
-            </div>
-          </div>
-        </TesterSection>
+            </Section>
 
-        {recommended.length > 0 && (
-          <TesterSection
-            title="Recommended for you"
-            action={
-              <Link to="/tester/apps" className="text-xs font-medium text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
-                See all apps →
-              </Link>
-            }
-          >
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              {recommended.map((app) => (
-                <RecommendedAppCard key={app.id} app={app} />
-              ))}
-            </div>
-          </TesterSection>
-        )}
-
-        {(pendingSubmissions.length > 0 || pendingRedemptions.length > 0) && (
-          <TesterSection title="In progress">
-            <div className="space-y-2">
+            <Section title="Guide">
+              <ul className="space-y-1.5 text-sm">
+                {GUIDES.map((guide) => (
+                  <li key={guide.to}>
+                    <Link to={guide.to} className={`${LINK_ACCENT} max-sm:flex max-sm:min-h-10 max-sm:items-center`}>
+                      {guide.title}
+                    </Link>
+                    {guide.note ? <p className="text-sm text-fg-secondary">{guide.note}</p> : null}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 text-sm text-fg-secondary">
+                Bounties is in beta. Questions about your points?{' '}
+                <Link to="/tester/settings#feedback" className={LINK_ACCENT}>
+                  Send feedback
+                </Link>
+              </p>
+            </Section>
+          </>
+        }
+      >
+        {waiting ? (
+          <Section title="Waiting">
+            <ListRows aria-label="Waiting">
               {pendingSubmissions.map((s) => (
-                <TesterPipelineRow
+                <ListRow
                   key={s.id}
-                  to="/tester/submissions"
-                  icon="🐛"
-                  label={s.title}
-                  sub={`${s.appName} · submitted ${consoleDate(s.submittedAt)}`}
-                  badge="Pending review"
-                  badgeTone="warn"
+                  className="relative"
+                  mark={<Badge tone="warn">Pending review</Badge>}
+                  title={<Link to="/tester/submissions" title={s.title} className={ROW_LINK}>{s.title}</Link>}
+                  sub={`${s.appName} · sent ${consoleDate(s.submittedAt)}`}
                 />
               ))}
               {pendingRedemptions.map((r) => (
-                <TesterPipelineRow
+                <ListRow
                   key={r.id}
-                  to="/tester/wallet"
-                  icon={r.kind === 'mushi_pro_credit' ? '🚀' : '🎁'}
-                  label={r.kind === 'mushi_pro_credit' ? 'Mushi Mushi Pro credit' : `Gift card — $${r.faceValueUsd?.toFixed(0) ?? '?'}`}
+                  className="relative"
+                  mark={<Badge tone="info">{r.status === 'processing' ? 'Processing' : 'Pending'}</Badge>}
+                  title={
+                    <Link to="/tester/wallet" className={ROW_LINK}>
+                      {r.kind === 'mushi_pro_credit' ? 'Mushi Mushi Pro credit' : `Gift card — $${r.faceValueUsd?.toFixed(0) ?? '?'}`}
+                    </Link>
+                  }
                   sub={`${r.pointsSpent.toLocaleString()} pts · ${consoleDate(r.requestedAt)}`}
-                  badge={r.status === 'processing' ? 'Processing' : 'Pending'}
                 />
               ))}
-            </div>
-          </TesterSection>
-        )}
+            </ListRows>
+          </Section>
+        ) : null}
 
-        <TesterSection
-          title="Learn how Bounties works"
-          action={
-            <Link to="/tester/learn" className="text-xs font-medium text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
-              Full guide →
-            </Link>
-          }
-        >
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <TesterLearnTile
-              to="/tester/learn#good-report"
-              icon="✅"
-              title="What makes a good report"
-              description="Steps to reproduce, expected vs actual, screenshots. Reports that get accepted every time."
-            />
-            <TesterLearnTile
-              to="/tester/learn#bounty-math"
-              icon="💰"
-              title="The bounty math"
-              description="1,000 pts = $10 gift card or $13 Mushi Mushi Pro credit. Redeeming isn't open yet. Your points stay in your wallet."
-            />
-            <TesterLearnTile
-              to="/tester/learn#kyc"
-              icon="📋"
-              title="KYC & gift card cap"
-              description="$400 threshold, W-9 / W-8BEN, what your TIN is used for, and how to clear verification."
-            />
-          </div>
-        </TesterSection>
-
-        <TesterPanel className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
-          <Badge>Beta program</Badge>
-          <span>Questions about your points? Use Settings → Send feedback.</span>
-        </TesterPanel>
+        <Section title="Apps that fit you">
+          {recommended.length > 0 ? (
+            <ListRows aria-label="Apps that fit you">
+              {recommended.map((app) => (
+                <ListRow
+                  key={app.id}
+                  className="relative"
+                  title={<Link to={`/tester/apps?highlight=${encodeURIComponent(app.slug)}`} className={ROW_LINK}>{app.name}</Link>}
+                  sub={[lastAccepted(app.lastAcceptedAt), app.tagline].filter(Boolean).join(' · ')}
+                  meta={<span className="text-xs tabular-nums">Up to {app.maxBountyPoints.toLocaleString()} pts</span>}
+                  actions={
+                    <Btn kind="open" variant="ghost" size="sm" to={`/tester/apps?highlight=${encodeURIComponent(app.slug)}`} aria-label={`Open ${app.name}`} className="phone:hidden">
+                      Open
+                    </Btn>
+                  }
+                />
+              ))}
+            </ListRows>
+          ) : (
+            <p className="text-sm text-fg-secondary">
+              No new app fits you right now.{' '}
+              <Link to="/tester/apps" className={LINK_ACCENT}>
+                See all apps
+              </Link>
+            </p>
+          )}
+        </Section>
+      </PageColumns>
     </div>
   )
 }

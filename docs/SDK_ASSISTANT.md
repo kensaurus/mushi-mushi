@@ -299,7 +299,7 @@ The corpus and LLM keys are **never** included here — only display config.
 
 | Limit | Value | Where |
 |---|---|---|
-| Message length | 2,000 chars (truncated) | route |
+| Message length | 2,000 chars. A longer one gets an ordinary answer that names the limit (`too_long: true`); no model reads it | route |
 | Knowledge corpus | 40,000 chars | route + PUT |
 | Starter chips | 6 | config |
 | Rate limit | 240 turns / hour / project | `scoped_rate_limit_claim` |

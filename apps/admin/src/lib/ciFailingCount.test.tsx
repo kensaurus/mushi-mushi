@@ -68,7 +68,7 @@ describe('ciFailingCount: one number, one source (ADR 0131 N4)', () => {
     const banner = renderText(createElement(RepoStatusBanner, { stats: STATS }))
     expect(banner).toContain(failingCiTitle(n))
 
-    const strip = renderText(createElement(RepoSnapshotStrip, { stats: STATS, statsFetchedAt: null, readyToMerge: 2 }))
+    const strip = renderText(createElement(RepoSnapshotStrip, { stats: STATS, readyToMerge: 2 }))
     expect(strip).toContain(failingCiTitle(n))
     expect(strip).toContain('Fix PRs failing CI')
   })

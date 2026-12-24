@@ -6,73 +6,67 @@ description: Fix dispatch in Mushi Mushi. A coding agent drafts the change, a dr
 # Fix drafts & PRs
 
 When you click **Dispatch fix** in the admin console, Mushi Mushi has a coding
-agent (Mushi Mushi's own fix-worker, Cursor, or GitHub's agent) open a draft pull
+agent (Mushi Mushi's own fix-worker, Cursor (now Grok Build), or GitHub's agent) open a draft pull
 request on your repo, with a rationale and CI status you can review before
 merge.
 
 ## Flow
 
+This is the way of Mushi Mushi's own fix-worker, the default. Cursor and GitHub's agent
+get the same brief, but they work on their vendor's machines and open the pull request
+themselves.
+
 ```mermaid
 sequenceDiagram
-  actor T as Triage
+  actor P as You (or automatic fixes)
   participant API
-  participant Orch as fix-orchestrator
-  participant Inv as Inventory anchor (graph_edge reports_against)
-  participant Sand as Sandbox (E2B / Modal / Cloudflare / local-noop)
-  participant Agent as RestFixWorkerAgent or McpFixAgent
-  participant Spec as validateAgainstSpec
-  participant GH as GitHub App
+  participant W as fix-worker
+  participant LLM as Your AI provider
+  participant GH as GitHub
+  participant Rev as agent-pr-review
   participant Mon as synthetic-monitor (post-PR probe)
-  T->>API: dispatch_fix(report_id, inventoryActionNodeId?)
-  API->>Orch: enqueue task (SEP-1686 Tasks envelope)
-  Orch->>Inv: walk reports_against graph edge (when not pinned)
-  Inv-->>Orch: action + page + story + expected_outcome
-  Orch->>Sand: spawn ephemeral env (network-isolated)
-  Sand->>Agent: tools/call (MCP) or POST /fix (REST) — prompt carries spec context
-  Agent-->>Sand: proposed diff
-  Sand->>Spec: validateResult + validateAgainstSpec(diff, expected_outcome)
-  Spec-->>Sand: pass / hard error / soft warnings
-  Sand->>GH: create branch, push, open PR (scoped App) — fix_attempts row stamped with inventory_action_node_id
-  GH-->>API: PR URL
-  API->>Mon: queue post-PR probe (synthetic_runs status='skipped', error_message='queued_post_pr')
-  Mon-->>API: real synthetic_runs row with verified / regressed
-  API-->>T: fix.proposed webhook
+  P->>API: dispatch a fix (report, optional inventory action)
+  API->>W: queued job
+  W->>W: find the inventory action, read the related files from the code index
+  W->>LLM: report, diagnosis, files and expected outcome
+  LLM-->>W: edits to files
+  W->>GH: read the files the edits touch
+  W->>W: apply the edits, check scope, size and expected outcome
+  W->>GH: branch, commit, draft pull request
+  W->>Rev: ask for a review of that commit
+  W->>Mon: queue a probe when the report has an inventory action
+  W-->>API: fix.proposed to your plugins
 ```
 
-## Sandbox providers
+## Where a fix is written
 
-| Adapter        | When to use                              |
-| -------------- | ---------------------------------------- |
-| `local-noop`   | Tests + local dev (no network at all)    |
-| `e2b`          | Default for cloud (managed Firecracker)  |
-| `modal`        | Heavy compute / long-running fixes       |
-| `cloudflare`   | Edge-routed, sub-second cold starts      |
+| Who writes it | Where it runs | What it may do |
+| --- | --- | --- |
+| Mushi Mushi's own `fix-worker` | An edge function of the server | Runs no code from your repository and no commands. It reads files and opens the draft through the GitHub API |
+| Cursor, GitHub's agent | The vendor's machines | What the vendor allows |
+| `mushi work` | Your own computer | Works in a sandbox: [How local agents are isolated](/security/local-agents) |
 
-The adapter abstraction means swapping providers is a config change, not a
-code change. Every sandbox run writes a `fix_sandbox_runs` row (provider,
-image, CPU, memory, timeout, network deny-by-default and allowed hosts, status)
-and its `sandbox_events`, so the isolation settings of each run can be checked
-afterwards.
+There is no sandbox to choose for the first two. On your own server, the fix-worker needs
+one setting, which every way to install it sets:
+[What runs your fixes](/self-hosting/operate#what-runs-your-fixes).
 
-## Agent contract
+## Agents in your own process
 
-We support three agent shapes:
+`packages/agents` in the repository has a Node orchestrator for people who run fix agents
+themselves. Mushi Mushi Cloud doesn't use it, and it is not on npm. It knows three kinds of agent:
 
-- **`McpFixAgent`** — speaks JSON-RPC 2.0 with `tools/call`, plus the
-  SEP-1686 Tasks envelope so long-running fixes can stream progress.
-- **`RestFixWorkerAgent`** — a simpler REST contract (`POST /fix`,
-  `GET /status`) for teams that haven't adopted MCP yet.
-- **`CursorCloudAgent`** (new in May 2026) — delegates to a [Cursor Cloud Agent](https://cursor.com/docs/cloud-agent)
-  via `@cursor/sdk` in the Node orchestrator. The agent runs in Cursor's managed cloud
-  environment, opens a draft PR via `autoCreatePR: true`, and returns the PR URL and agent
-  artifacts. It does **not** use an E2B/Modal sandbox; Cursor provides its own runtime. On
-  Mushi Mushi Cloud the `fix-worker` edge function dispatches Cursor and GitHub cloud agents
-  directly through their APIs (`_shared/agent-adapters.ts`).
+- **`McpFixAgent`** calls one MCP tool on your agent server (`mushi.generate_fix` by
+  default) over JSON-RPC 2.0 and can follow a long task.
+- **`RestFixWorkerAgent`** calls your REST endpoint (`POST /fix`, `GET /status`).
+- **`CursorCloudAgent`** starts a [Cursor Cloud Agent](https://cursor.com/docs/cloud-agent)
+  through `@cursor/sdk`. Cursor opens the draft pull request.
 
-`McpFixAgent` calls one MCP tool on your agent server (`mushi.generate_fix` by
-default, configurable) and `RestFixWorkerAgent` calls your REST endpoint; what
-tools the agent uses inside is up to that agent. When a sandbox provider is
-configured, filesystem and network access go through the sandbox's policy.
+With `enableSandbox` the orchestrator also creates a sandbox at the app's
+`sandbox_provider` (`e2b`, `modal`, `cloudflare`, or `local-noop`, the default) and
+records it in `fix_sandbox_runs` and `fix_sandbox_events`. **The agent does not run inside
+it.** It has the rights of the process that starts it, so isolate that process yourself.
+What each provider does is in
+[What runs your fixes](/self-hosting/operate#what-runs-your-fixes).
 
 `CursorCloudAgent` receives the fix prompt (including spec context) and uses Cursor's
 own tool suite inside the managed cloud environment.
@@ -111,13 +105,13 @@ write-side U-turn that was the v2 system's biggest open issue.
    prompt's question 4 explicitly asks the agent to preserve every
    assertion — drift is treated as a regression, not a stylistic note.
 3. **Run `validateAgainstSpec` as a deterministic pre-PR gate.**
-   Hard-fails the dispatch if the diff *removes* a `json_path` field
-   the contract asserts on; soft warnings (no changed file references
-   the contract's required DB table, no changed file mentions the
-   action's page route) are persisted to
-   `fix_attempts.spec_validation_warnings JSONB` so the admin Fixes
-   drawer can show "this fix didn't reference the inventory's required
-   `users` table — sanity-check before merging".
+   Whatever it finds (for example, no changed file references the
+   contract's required DB table, or none mentions the action's page
+   route) is stored in `fix_attempts.spec_validation_warnings`, and the
+   Fixes page shows it on the fix: "this fix didn't reference the
+   inventory's required `users` table". In the fix-worker it never stops
+   the pull request; the Node orchestrator refuses a diff that removes a
+   `json_path` field the contract asserts on.
 4. **Queue a targeted post-PR synthetic probe.** A marker `synthetic_runs`
    row scoped to `actionNodeId` is inserted the moment the PR opens.
    The synthetic-monitor cron drains the queue with priority on its

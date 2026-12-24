@@ -80,7 +80,6 @@ function Count({ n, unknown }: { n: number; unknown: boolean }) {
   return <span className={`tabular-nums ${n > 0 ? 'font-semibold text-fg' : 'text-fg-faint'}`}>{n}</span>
 }
 
-const TH = 'px-2 py-1 align-bottom text-2xs font-semibold text-fg-secondary'
 
 /**
  * Which optional columns carry anything (round 2: "Stage" was empty on every row and "Native
@@ -125,16 +124,16 @@ export function ReleasesCard({ orgId }: { orgId: string }) {
                 <li key={id} className="flex flex-col gap-1 py-1.5">
                   <span className="flex items-center gap-2">
                     <StatusPill status={stage.status} label={stage.label} />
-                    {rows.length > 1 && <span className="text-2xs font-semibold text-fg-secondary">{rows.length} apps</span>}
+                    {rows.length > 1 && <span className="text-xs font-semibold text-fg-secondary">{rows.length} apps</span>}
                   </span>
                   <ul className="flex flex-col gap-0.5 pl-2">
                     {rows.map((r) => (
                       <li key={r.projectId} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
                         <span className="min-w-0 font-semibold wrap-break-word text-fg">{r.name}</span>
-                        {r.live && <span className="text-2xs text-fg-secondary">{r.live.version}</span>}
-                        {r.live?.rolloutPct != null && r.live.rolloutPct < 100 && <span className="text-2xs text-fg-secondary tabular-nums">{r.live.rolloutPct}%</span>}
+                        {r.live && <span className="text-xs text-fg-secondary">{r.live.version}</span>}
+                        {r.live?.rolloutPct != null && r.live.rolloutPct < 100 && <span className="text-xs text-fg-secondary tabular-nums">{r.live.rolloutPct}%</span>}
                         {!unknown && (
-                          <span className="ml-auto flex gap-2 text-2xs text-fg-secondary tabular-nums">
+                          <span className="ml-auto flex gap-2 text-xs text-fg-secondary tabular-nums">
                             {cols.native && <span title="Native changes since the live build">native {r.mergedNotBuilt}</span>}
                             <span title="JS-only changes that can ship over the air">OTA {r.otaPending}</span>
                           </span>
@@ -147,17 +146,17 @@ export function ReleasesCard({ orgId }: { orgId: string }) {
             })}
           </ul>
           <div className="relative hidden min-w-0 overflow-x-auto sm:block">
-            <table className="w-full min-w-120 text-xs" data-testid="releases-table">
+            <table className="data-table data-table-flush min-w-120" data-testid="releases-table">
               <caption className="sr-only">Release state per app, apps with work waiting first</caption>
               <thead>
-                <tr className="border-b border-edge">
-                  <th scope="col" className={`${TH} text-left`}>App</th>
-                  {cols.stage && <th scope="col" className={`${TH} text-left`}>Stage</th>}
-                  <th scope="col" className={`${TH} text-left`}>Live</th>
+                <tr>
+                  <th scope="col">App</th>
+                  {cols.stage && <th scope="col">Stage</th>}
+                  <th scope="col">Live</th>
                   {cols.native && (
-                    <th scope="col" className={`${TH} text-right`} title="Native changes merged since the live build: they need a store build">Native changes</th>
+                    <th scope="col" className="text-right" title="Native changes merged since the live build: they need a store build">Native changes</th>
                   )}
-                  <th scope="col" className={`${TH} text-right`} title="JS-only changes that can ship as an over-the-air update">OTA changes</th>
+                  <th scope="col" className="text-right" title="JS-only changes that can ship as an over-the-air update">OTA changes</th>
                 </tr>
               </thead>
               <tbody>
@@ -167,20 +166,20 @@ export function ReleasesCard({ orgId }: { orgId: string }) {
                   const grouped = rows.length > 1
                   const unknown = id === 'unknown'
                   const head = grouped ? (
-                    <tr key={`stage:${id}`} className="border-b border-edge-subtle bg-surface-overlay/40" data-testid={`releases-stage-${id}`}>
-                      <th scope="colgroup" colSpan={span} className="px-2 py-1 text-left font-normal">
+                    <tr key={`stage:${id}`} className="bg-surface-overlay/40" data-testid={`releases-stage-${id}`}>
+                      <th scope="colgroup" colSpan={span} className="font-normal">
                         <span className="flex items-center gap-2">
                           <StatusPill status={stage.status} label={stage.label} />
-                          <span className="whitespace-nowrap text-2xs font-semibold text-fg-secondary">{rows.length} apps</span>
+                          <span className="whitespace-nowrap text-xs font-semibold text-fg-secondary">{rows.length} apps</span>
                         </span>
                       </th>
                     </tr>
                   ) : null
                   const body = rows.map((r) => (
-                    <tr key={r.projectId} className="border-b border-edge-subtle hover:bg-surface-overlay/60" data-stage={r.stage}>
-                      <td className={`max-w-48 truncate px-2 py-1 font-semibold text-fg ${grouped ? 'pl-5' : ''}`}>{r.name}</td>
-                      {cols.stage && <td className="px-2 py-1">{!grouped && <StatusPill status={stage.status} label={stage.label} />}</td>}
-                      <td className="px-2 py-1">
+                    <tr key={r.projectId} data-stage={r.stage}>
+                      <td className={`max-w-48 truncate font-semibold text-fg ${grouped ? 'pl-5' : ''}`}>{r.name}</td>
+                      {cols.stage && <td>{!grouped && <StatusPill status={stage.status} label={stage.label} />}</td>}
+                      <td>
                         {r.live ? (
                           <span className="flex items-center gap-2">
                             <span className="text-fg-secondary">{r.live.version}</span>
@@ -194,11 +193,11 @@ export function ReleasesCard({ orgId }: { orgId: string }) {
                         )}
                       </td>
                       {cols.native && (
-                        <td className={`px-2 py-1 text-right ${unknown && !grouped ? 'ci-nodata' : ''}`}>
+                        <td className={`text-right ${unknown && !grouped ? 'ci-nodata' : ''}`}>
                           {unknown && grouped ? null : <Count n={r.mergedNotBuilt} unknown={unknown} />}
                         </td>
                       )}
-                      <td className={`px-2 py-1 text-right ${unknown && !grouped ? 'ci-nodata' : ''}`}>
+                      <td className={`text-right ${unknown && !grouped ? 'ci-nodata' : ''}`}>
                         {unknown && grouped ? null : <Count n={r.otaPending} unknown={unknown} />}
                       </td>
                     </tr>

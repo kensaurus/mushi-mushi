@@ -129,8 +129,16 @@ describe('auditResourceView', () => {
     })
     expect(auditResourceView({ resource_type: 'report', resource_id: REPORT }).label).toBe('Report · 0dd17364')
     expect(auditResourceView({ resource_type: 'report', resource_id: REPORT }).href).toBe(`/reports/${REPORT}`)
-    // No pull request and no report: the short id keeps two such rows apart.
-    expect(auditResourceView({ resource_type: 'fix_attempt', resource_id: FIX }).label).toBe(`Fix · ${FIX.slice(0, 8)}`)
+    // Nothing names it: only the kind. The full id is in the hover text and the opened row.
+    const bare = auditResourceView({ resource_type: 'fix_attempt', resource_id: FIX })
+    expect(bare.label).toBe('Fix')
+    expect(bare.title).toBe(`fix_attempt ${FIX}`)
+  })
+
+  it('uses the name the change recorded when the id says nothing', () => {
+    expect(auditResourceView({ resource_type: 'project_persona', resource_id: FIX, metadata: { name: 'Night-shift nurse' } }).label).toBe('Project persona · Night-shift nurse')
+    expect(auditResourceView({ resource_type: 'api_key', resource_id: FIX, metadata: { label: 'Build server' } }).label).toBe('API key · Build server')
+    expect(auditResourceView({ resource_type: 'project_settings', resource_id: FIX, metadata: { name: FIX } }).label).toBe('Settings')
   })
 
   it('reads a code that is also an object method as words', () => {

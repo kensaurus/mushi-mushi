@@ -47,13 +47,13 @@ describe('one set of words for who filed it', () => {
 
   it('names a nameless team, agent or monitor report by its kind, the same words as its Felt heading', () => {
     expect(reporterLabel(teamReport, 'tok').text).toBe('Someone on your team')
-    expect(feltHeading('operator')).toBe('Felt — by your team')
+    expect(feltHeading('operator')).toEqual({ label: 'Felt', by: 'by your team' })
     expect(reporterLabel({ reporter_kind: 'agent' }, 'tok').text).toBe('An agent')
-    expect(feltHeading('agent')).toBe('Observed — by an agent')
+    expect(feltHeading('agent')).toEqual({ label: 'Observed', by: 'by an agent' })
     expect(reporterLabel({ reporter_kind: 'machine' }, 'tok').text).toBe('A monitor or check')
-    expect(feltHeading('machine')).toBe('Observed — by a monitor or check')
+    expect(feltHeading('machine')).toEqual({ label: 'Observed', by: 'by a monitor or check' })
     expect(reporterLabel({ reporter_kind: 'end_user' }, 'tok').text).toBe('A user')
-    expect(feltHeading('end_user')).toBe('Felt — by a user')
+    expect(feltHeading('end_user')).toEqual({ label: 'Felt', by: 'by a user' })
   })
 
   it('keeps the id in the tooltip, and the short id for operator accounts', () => {
@@ -65,8 +65,8 @@ describe('one set of words for who filed it', () => {
   it('a real name still wins, and an unknown or older kind reads as before', () => {
     expect(reporterLabel({ reporter_display_name: 'Mika', reporter_kind: 'operator' }, 'tok').text).toBe('Mika')
     expect(reporterLabel({ reporter_kind: 'something_new' }, 'tok').text).toBe('A user')
-    expect(feltHeading(null)).toBe('Felt')
-    expect(feltHeading('something_new')).toBe('Felt')
+    expect(feltHeading(null)).toEqual({ label: 'Felt', by: null })
+    expect(feltHeading('something_new')).toEqual({ label: 'Felt', by: null })
   })
 
   it('the diagnosis map says the same: "Reported by your team", or the name', () => {

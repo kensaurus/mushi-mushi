@@ -6,7 +6,7 @@ import { REPORT_SOURCE_META, reportSourceKind } from '../../lib/reportSourceKind
 import { DEPLOY_LIVE_TONE, deployLiveLabel, deployLiveTitle } from './deployLive'
 import { BugFactsBeside, Fact } from '../reports/BugFacts'
 import { DeleteReportMenu } from './DeleteReportMenu'
-import { inlineMarkdown } from './DiagnosisFixHero'
+import { inlineMarkdown } from '../../lib/inlineMarkdown'
 import { bugCause } from './bugCause'
 import { VitalText } from '../signal/VitalText'
 import { reportHasReporter } from './reporterPresence'
@@ -20,6 +20,7 @@ import { reporterReportsHref } from '../../lib/reportsListFilters'
 import { isLocalDevUrl, LOCAL_DEV_TOOLTIP } from '../../lib/reportOrigin'
 import { routePathname } from '../reports/reportRowAttribution'
 import type { ReportDeployLive, ReportDetail } from './types'
+import { Sign } from '../signal/Sign'
 
 export function ReportDetailHeader({
   report,
@@ -111,6 +112,8 @@ export function ReportDetailHeader({
               <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
                 <ReportSourceTag report={sourceRow} reporterKind={(report as { reporter_kind?: string | null }).reporter_kind ?? null} />
                 {viaSentry ? <Badge title="Ingested from a Sentry webhook — errors and user feedback routed into Mushi Mushi">via Sentry</Badge> : null}
+                {/* On a phone the time stands beside where it came from: alone on a line, its dot joined nothing. */}
+                <span className="whitespace-nowrap text-fg-secondary sm:order-last phone:order-none"><span className="phone:sr-only">· </span><RelativeTime value={report.created_at} /></span>
                 {/* A machine's report has no person to name and no list to open (it used to open /reports?reporter=null). */}
                 {filedBy ? (
                   <span data-testid="bug-reporter" title={filedBy.hint}>No user</span>
@@ -127,9 +130,8 @@ export function ReportDetailHeader({
                   </FactLink>
                 )}
                 {(report.reporter_identity?.jwt_verified_at || report.reporter_jwt_verified) && (
-                  <span className="text-2xs font-semibold text-ok" title="Identity verified via signed JWT">✓ verified</span>
+                  <span className="text-2xs font-semibold text-ok" title="Identity verified via signed JWT"><Sign char="✓" className="mr-1" />verified</span>
                 )}
-                <span className="whitespace-nowrap text-fg-secondary">· <RelativeTime value={report.created_at} /></span>
               </span>
             </Fact>
             <Fact label="App">
@@ -170,7 +172,7 @@ export function ReportDetailHeader({
             {story ? (
               <section data-testid="bug-cause-story">
                 <h3 className="text-sm font-semibold text-fg">What is going on</h3>
-                <p className="mt-1 text-fg-secondary @xl:text-fg"><VitalText text={story} /></p>
+                <p className="mt-1 text-fg-secondary @xl:text-fg">{inlineMarkdown(story).map((part, i) => (typeof part === 'string' ? <VitalText key={`t${i}`} text={part} /> : part))}</p>
               </section>
             ) : null}
             {cause ? (

@@ -133,7 +133,21 @@ describe('connectionGridSentence', () => {
         slack: { configured: true, canPost: false, channelId: 'C1' },
       }),
     )
-    expect(connectionGridSentence(tiles)).toEqual({ sentence: 'GitHub and Slack need you.', tone: 'warn' })
+    expect(connectionGridSentence(tiles)).toEqual({ sentence: 'GitHub and Slack are not working.', tone: 'warn' })
+  })
+
+  // 2026-12-25: "GitHub, Slack and Sentry need you", and two of them were only not checked for weeks.
+  it('keeps a tool that fails apart from one nobody checked for weeks', () => {
+    const threeWeeksAgo = new Date(Date.now() - 21 * 86_400_000).toISOString()
+    const tiles = buildConnectionGrid(
+      input({
+        platform: { platform: { github: platform.platform.github } },
+        now: Date.now(),
+        history: [{ ...probe('github'), checked_at: threeWeeksAgo }],
+        slack: { configured: true, canPost: false, channelId: 'C1' },
+      }),
+    )
+    expect(connectionGridSentence(tiles)).toEqual({ sentence: 'Slack is not working. GitHub was last checked 3 weeks ago.', tone: 'warn' })
   })
 
   it('counts a paused tool as connected, never as nothing connected', () => {

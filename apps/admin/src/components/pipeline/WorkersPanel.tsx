@@ -78,6 +78,7 @@ import { workerAccounts } from '../../lib/whoPays'
 import { CURSOR_CLI_URL } from './LaneAgentPicker'
 import { HelpNote } from '../ui/HelpNote'
 import { maskEmail } from '../../lib/maskEmail'
+import { cliCommand } from '../../lib/cliSetupCommands'
 
 interface Props {
   /** One app, or null for every app the caller can open. */
@@ -178,9 +179,6 @@ export function cursorCreditsOnWorker(
   const needs = !live || offer ? null : host.canLaneAgent ? (other === 'missing' ? 'install' : null) : 'update_cli'
   return { offer, signedInAs: signedInAs === null ? null : maskEmail(signedInAs), needs }
 }
-
-const INSTALL_ONE = 'mushi worker install --lane my-app --project <app id> --repo-dir ~/src/my-app'
-const INSTALL_CONF = 'mushi worker install --lanes-conf ./lanes.conf --clone-root ~/.cache/mushi-work'
 
 const CURSOR_RESULT: Record<string, { text: string; status: RunStatus }> = {
   expected: { text: 'signed in as expected', status: 'passed' },
@@ -499,7 +497,7 @@ function HostCard({ host, label, now, onChanged }: { host: WorkerHost; label: st
       {asking && (
         <ConfirmDialog confirmKind="destructive"
           title={`Revoke ${host.hostname}`}
-          body="Its worker key stops working and the machine stops at its next heartbeat, within a minute. Runs in progress are stopped. To use the machine again, run mushi worker install there."
+          body={`Its worker key stops working and the machine stops at its next heartbeat, within a minute. Runs in progress are stopped. To use the machine again, run ${cliCommand('mushi worker install')} there.`}
           confirmLabel="Revoke"
           tone="danger"
           loading={busy}
@@ -630,7 +628,7 @@ function IdleWorkerKeys({ keys, now, onChanged }: { keys: WorkerIdleKey[]; now: 
             <span className="text-xs font-semibold text-fg">{k.label ?? 'Worker key'}</span>
             {k.prefix && <code className="text-2xs text-fg-muted">{k.prefix}…</code>}
             <span className="text-2xs text-fg-muted">
-              made {sinceLabel(k.createdAt, now)} · {k.lastSeenAt ? `last used ${sinceLabel(k.lastSeenAt, now)}` : 'never used'}
+              made {sinceLabel(k.createdAt, now)} · {k.lastSeenAt ? `last used ${sinceLabel(k.lastSeenAt, now)}` : 'use not recorded'}
               {k.expiresAt ? '' : ' · no expiry'}
             </span>
             <Btn kind="destructive" size="sm" variant="danger" className="ml-auto" onClick={() => setAsking(k)} aria-label={`Revoke ${k.label ?? 'worker key'}${k.prefix ? ` ${k.prefix}` : ''}`} data-testid={`workers-idle-key-${k.id}-revoke`}>
@@ -720,6 +718,7 @@ export function WorkersPanel({ projectId, now }: Props) {
         each lane: the lane&apos;s queue first, then the worst open reports. Its coding agent fixes the report in a copy of your repo; the worker opens the pull request with your
         own git and gh.
       </p>
+      <p>Your workers take reports from the apps of all your workspaces, not only the one you chose.</p>
       <p>
         <strong>Taking a report</strong> holds it for 45 minutes at a time, renewed every minute, so no cloud agent works on it at the same time. A worker that goes quiet loses it.
       </p>
@@ -752,10 +751,10 @@ export function WorkersPanel({ projectId, now }: Props) {
               )}
             </p>
             <p>On the machine, with the Cursor CLI and gh signed in:</p>
-            <CodeValue value={INSTALL_ONE} className="w-full" />
+            <CodeValue value={cliCommand('mushi worker install --lane my-app --project <app id> --repo-dir ~/src/my-app')} className="w-full" />
             {/* The instruction before the command is a visible line (text walls round 3, regression fix). */}
             <HelpNote lead={<>Already run lanes from a lanes.conf file? Import it:</>}>A lanes.conf line holds name, profile, clone, app id, model and mode. Each imported lane keeps its model, and its queue now lives here.</HelpNote>
-            <CodeValue value={INSTALL_CONF} className="w-full" />
+            <CodeValue value={cliCommand('mushi worker install --lanes-conf ./lanes.conf --clone-root ~/.cache/mushi-work')} className="w-full" />
             {showKeyForm && <WorkerKeyForm projects={data.projects} onCreated={reload} />}
           </div>
         </Section>

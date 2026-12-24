@@ -13,12 +13,15 @@
  *       POST /v1/admin/approvals/:id/approve | /decline { reason? }
  */
 
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
+import { useFixGate } from '../lib/fixGate'
 import { NoAppState, useAppPresence } from '../components/NoAppState'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
+import { panelIcon } from '../components/ui/titleIcons'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { Badge, Btn, Callout, Card, EmptyState, ErrorAlert, Input } from '../components/ui'
+import { Badge, Btn, Callout, EmptyState, ErrorAlert, Input, PanelGroup, Section } from '../components/ui'
 import { formatRelative } from '../components/ui/metrics'
 import { usePageData } from '../lib/usePageData'
 import { useToast } from '../lib/toast'
@@ -60,7 +63,9 @@ export function ApprovalsPage() {
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-approvals">
+      <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
+        strip={null}
         title="Waiting for your OK"
         description="Merges and fixes an agent asked for. Nothing happens until you approve it here."
         helpTitle="About approvals"
@@ -71,12 +76,14 @@ export function ApprovalsPage() {
         ]}
         helpHowToUse="Read what was asked and approve or decline it. Approving runs it as you, with every merge check run again on the commit the key asked about. A request nobody answers expires after a day and never runs."
       />
+      </div>
 
       {noApps ? (
         <NoAppState purpose="approve the merges and fixes its agents ask for" />
       ) : (
         // With nothing waiting, the panel below says it once; the line stays for screen readers.
-        <p className={approvals.length === 0 && !loading && !error ? 'sr-only' : 'text-sm text-fg'} role="status" data-testid="approvals-status">
+        // With requests waiting, the panel's own heading says it.
+        <p className={pending.length > 0 || (approvals.length === 0 && !loading && !error) ? 'sr-only' : 'text-sm text-fg'} role="status" data-testid="approvals-status">
           {status}
         </p>
       )}
@@ -96,23 +103,32 @@ export function ApprovalsPage() {
         />
       )}
 
-      {pending.length > 0 && (
-        <ul className="flex flex-col gap-3" aria-label="Waiting for your OK">
-          {pending.map((a) => (
-            <ApprovalRow key={a.id} approval={a} focused={a.id === focusId} onDecided={reload} />
-          ))}
-        </ul>
-      )}
-
-      {answered.length > 0 && (
-        <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-semibold text-fg">Answered</h2>
-          <ul className="flex flex-col gap-2">
-            {answered.map((a) => (
-              <ApprovalRow key={a.id} approval={a} focused={a.id === focusId} onDecided={reload} />
-            ))}
-          </ul>
-        </section>
+      {/* One panel, a rule between requests: a box around each one was a card per row (ADR 0147). */}
+      {approvals.length > 0 && (
+        <PanelGroup>
+          {pending.length > 0 && (
+            <Section title={`${pending.length} ${pending.length === 1 ? 'request' : 'requests'} waiting for your OK`} icon={panelIcon('Waiting for your OK')}>
+              <ReadOnlyLine />
+              <ul className="flex flex-col divide-y divide-rule-subtle" aria-label="Waiting for your OK">
+                {pending.map((a) => (
+                  <ApprovalRow key={a.id} approval={a} focused={a.id === focusId} onDecided={reload} />
+                ))}
+              </ul>
+              {pending.some((a) => a.kind === 'fix_merge') && (
+                <p className="text-xs text-fg-secondary">Approving a merge runs it as you, once every merge check passes on that commit.</p>
+              )}
+            </Section>
+          )}
+          {answered.length > 0 && (
+            <Section title="Answered">
+              <ul className="flex flex-col divide-y divide-rule-subtle">
+                {answered.map((a) => (
+                  <ApprovalRow key={a.id} approval={a} focused={a.id === focusId} onDecided={reload} />
+                ))}
+              </ul>
+            </Section>
+          )}
+        </PanelGroup>
       )}
 
       {!showAll && (
@@ -154,6 +170,8 @@ const STATUS_LABEL: Record<Approval['status'], string> = {
 
 function ApprovalRow({ approval, focused, onDecided }: { approval: Approval; focused: boolean; onDecided: () => void }) {
   const proof = useVerifyItsYou()
+  // The server takes the answer of an owner, admin or member of the request's own app (canApprove).
+  const mayAnswer = useFixGate(approval.projectId) === 'can'
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState<'approve' | 'decline' | null>(null)
   const [answer, setAnswer] = useState<Approval | null>(null)
@@ -200,20 +218,25 @@ function ApprovalRow({ approval, focused, onDecided }: { approval: Approval; foc
   }
 
   return (
-    <li ref={ref} data-testid={`approval-${approval.id}`} data-focused={focused ? 'true' : undefined}>
+    <li
+      ref={ref}
+      data-testid={`approval-${approval.id}`}
+      data-focused={focused ? 'true' : undefined}
+      // The request a link named: a bar at its left edge.
+      className={`flex flex-col gap-1.5 py-2.5 ${focused ? 'border-l-4 border-l-brand pl-3' : ''}`}
+    >
       {proof.dialog}
-      <Card className={`flex flex-col gap-2 p-3 ${focused ? 'ring-2 ring-brand' : ''}`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="min-w-0 text-sm font-medium text-fg wrap-break-word">{shown.summary}</p>
           <Badge tone={STATUS_TONE[shown.status]}>{STATUS_LABEL[shown.status]}</Badge>
         </div>
-        <p className="text-xs text-fg-muted">
+        <p className="text-xs text-fg-secondary">
           {approvalKindLabel(shown.kind)} · asked by {approvalRequester(shown)} · {formatRelative(shown.createdAt)}
           {waiting ? ` · expires ${formatRelative(shown.expiresAt)}` : ''}
         </p>
-        {waiting ? (
+        {waiting && !mayAnswer ? null : waiting ? (
           <div className="flex flex-wrap items-end gap-2">
-            <div className="min-w-48 flex-1">
+            <div className="min-w-48 flex-1 max-sm:basis-full">
               <Input
                 label="Note (optional, kept in the audit log)"
                 value={reason}
@@ -239,10 +262,6 @@ function ApprovalRow({ approval, focused, onDecided }: { approval: Approval; foc
             </Btn>
           </div>
         )}
-        {waiting && shown.kind === 'fix_merge' && (
-          <p className="text-xs text-fg-muted">Approving merges it as you, after every merge check passes on the commit the key asked about.</p>
-        )}
-      </Card>
     </li>
   )
 }

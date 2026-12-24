@@ -1,25 +1,20 @@
 /**
- * Help copy for `/inventory`. The whitepaper breaks the inventory loop into
- * five movements (discover → propose → accept → ingest → reconcile) — this
- * help block exists because every first-time user asks the same question:
- * *"so what is this page actually doing?"*.
- *
- * v2.1 update: with passive SDK discovery + Claude-drafted proposals, most
- * users will never hand-author YAML. The copy now leads with the Discovery
- * tab; "ingest the YAML" is the power-user fallback.
+ * FILE: apps/admin/src/components/inventory/inventoryCopy.ts
+ * PURPOSE: The help of /inventory (User stories): where the map comes from, what checks it, what the states
+ *          mean. Every first visitor asks "so what is this page actually doing?".
  */
 
 export const INVENTORY_HELP = {
   title: 'How this page works',
   whatIsIt:
-    "Your app's map: every page, what a user can do on it, and whether each action still works. Turn on discovery (discoverInventory: true in @mushi-mushi/web) and the SDK notes which pages people open and what they click; Claude drafts user stories from that and you accept them. After that, Mushi Mushi checks each action against your code.",
+    "Your app's map: every page, what a person can do on it, and whether each action still works. Mushi Mushi crawls your live site, or the SDK notes the pages people open; Claude drafts user stories from that and you accept them. After that, each action is checked against your code.",
   useCases: [
-    'Discovery: the SDK notes routes, test ids, the APIs a page calls and a short page summary on every navigation. User ids are hashed before they leave the browser.',
-    'Draft: once Mushi Mushi has seen 3 pages and 10 visits, click Generate on the Discovery tab and Claude drafts user stories, pages and actions, each with a one-line reason.',
-    "Accept: review the draft (User stories is the main view; Map file is the editable raw form), rename or merge stories, then Accept. It becomes this app's map.",
-    'Checking: code checks look for buttons that do nothing, fake data left in, and API calls that do not match. The crawler opens each page, and live probes try key actions every 15 minutes.',
-    "Colours: red is broken (stopped working, or no code behind it yet), amber uses fake data, green works. Mushi Mushi sets them from the checks; you never set them by hand.",
+    'Map from live app: a crawl reads your live pages. No SDK change needed.',
+    'Learn from real visits: with discoverInventory on, the SDK notes each page, its test ids and the APIs it calls. After 3 pages and 10 views, Claude can draft from them. User ids are hashed before they leave the browser.',
+    "Accept: read the draft story by story, change it as YAML if you like, then accept. It becomes this app's map.",
+    'Checking: code checks look for buttons that do nothing, fake data left in, and API calls that do not match. Crawl the app opens each page, and live probes call the API of each action every 15 minutes once you turn them on.',
+    'The states come from the checks, never from the map file. Red: it stopped working, or no code runs yet. Green: a test proves it.',
   ],
   howToUse:
-    'Empty? Click Turn on discovery. Once the map exists, User stories leads with each page and its actions (broken ones red and first), All actions is the full table, Code checks lists open findings, Live probes shows the 15-minute checks, and Out of sync lists what the crawler found that the map file does not have, and the reverse.',
+    'Empty? Press Map my live site. Once the map exists, User stories shows each story with its broken actions first, All actions the same page by page, and Code checks every open finding. Map file holds the file itself, the crawler and the live probes.',
 }

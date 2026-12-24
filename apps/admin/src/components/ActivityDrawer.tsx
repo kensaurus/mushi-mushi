@@ -344,7 +344,7 @@ export function ActivityDrawer({ open, onClose, onUnreadChange }: Props) {
           type="button"
           onClick={() => void load()}
           disabled={loading}
-          className="text-2xs text-fg-muted hover:text-fg motion-safe:transition-opacity disabled:opacity-50 focus-visible:outline-none focus-visible:underline"
+          className="tap text-xs font-medium text-fg-secondary hover:text-fg motion-safe:transition-opacity disabled:opacity-50 focus-visible:outline-none focus-visible:underline"
           title="Reload activity feed"
         >
           Reload
@@ -353,7 +353,7 @@ export function ActivityDrawer({ open, onClose, onUnreadChange }: Props) {
     >
       <div className="min-w-0 space-y-3 px-4 py-3" data-testid="activity-body">
         {!loading && !error && (
-          <p className="flex flex-wrap items-center gap-x-1.5 text-2xs text-fg-muted tabular-nums" data-testid="activity-counts">
+          <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-fg-secondary tabular-nums" data-testid="activity-counts">
             <span className="inline-flex items-center gap-1" title={lastSyncAt ? `Synced ${consoleDate(lastSyncAt, { time: true })}` : undefined}>
               <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-ok" />
               Live
@@ -368,7 +368,7 @@ export function ActivityDrawer({ open, onClose, onUnreadChange }: Props) {
 
         {!loading && !error && events.length > 0 && (
           <div className="space-y-2">
-            <div role="tablist" aria-label="Filter activity" className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+            <div role="tablist" aria-label="Filter activity" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
               {FILTERS.map((f) => {
                 const active = filter === f.id
                 return (
@@ -395,7 +395,7 @@ export function ActivityDrawer({ open, onClose, onUnreadChange }: Props) {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Find a fix or PR"
-                className="w-full max-sm:min-h-10 rounded-sm border border-edge-subtle bg-surface-raised px-2 py-1 text-2xs text-fg placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40"
+                className="w-full max-sm:min-h-10 rounded-sm border border-edge-subtle bg-surface-raised px-2 py-1.5 text-sm text-fg placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40"
               />
             </label>
           </div>
@@ -426,7 +426,7 @@ export function ActivityDrawer({ open, onClose, onUnreadChange }: Props) {
 
         {!loading && !error && buckets.map((b) => (
           <section key={b.bucket} aria-labelledby={`activity-bucket-${b.bucket}`}>
-            <h3 id={`activity-bucket-${b.bucket}`} className="mb-1 text-2xs font-semibold text-fg-secondary">
+            <h3 id={`activity-bucket-${b.bucket}`} className="mb-1 text-xs font-semibold text-fg-secondary">
               {BUCKET_LABEL[b.bucket]}
             </h3>
             <ul className="divide-y divide-edge-subtle/60">
@@ -496,7 +496,7 @@ function FixRow({
   const { latest, events } = group
   const state = fixState(latest)
   return (
-    <li className="group relative min-w-0 py-2 text-xs" data-testid="activity-fix-row">
+    <li className="group relative min-w-0 py-2 text-sm" data-testid="activity-fix-row">
       <div className="flex min-w-0 items-baseline gap-2">
         {/* New since you last looked: the title is bold, not a second dot beside the state's (shots 2026-12-06). */}
         <Link
@@ -508,12 +508,12 @@ function FixRow({
           {fixTitle(latest)}
           {isNew && <span className="sr-only"> (new)</span>}
         </Link>
-        <span className="inline-flex shrink-0 items-center gap-1 text-2xs text-fg-secondary" data-testid="activity-fix-state">
+        <span className="inline-flex shrink-0 items-center gap-1 text-xs text-fg-secondary" data-testid="activity-fix-state">
           <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${state.dot}`} />
           {state.word}
         </span>
       </div>
-      <div className="mt-0.5 flex min-w-0 items-center gap-2 text-2xs text-fg-muted">
+      <div className="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-fg-muted">
         <RelativeTime value={latest.at} />
         <span aria-hidden>·</span>
         <button

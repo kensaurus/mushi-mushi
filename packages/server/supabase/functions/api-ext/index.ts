@@ -100,6 +100,7 @@ import { registerKensaurusOpsRoutes } from '../api/routes/kensaurus-ops.ts'
 import { registerMcpConnectionRoutes } from '../api/routes/mcp-connections.ts'
 import { registerSignalHeatRoutes } from '../api/routes/signal-heat.ts'
 import { registerJourneyRoutes } from '../api/routes/journeys.ts'
+import { registerNeedsYouCountsRoutes } from '../api/routes/needs-you-counts.ts'
 
 ensureSentry('api-ext')
 
@@ -171,6 +172,8 @@ registerPushRoutes(app)
 registerSignalHeatRoutes(app)
 // The Journey optimizer (ADR 0058), back from api-loop for its upload budget (2026-12-24).
 registerJourneyRoutes(app)
+// The app switcher's per-app Needs-you counts (r9), from api-more on 2026-12-24 (its upload budget).
+registerNeedsYouCountsRoutes(app)
 
 // SDK upgrade PRs moved to api-repo on 2026-12-09 for this function's upload budget. The previous `api`
 // still sends them here: while a deploy runs (api goes last) and after a rollback of api alone.

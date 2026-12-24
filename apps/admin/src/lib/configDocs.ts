@@ -631,7 +631,7 @@ const PROJECTS: ConfigDoc[] = [
     label: 'CLI setup mode',
     summary: 'Deep link opened by `npx mushi-mushi` when you need to add an app first.',
     howItWorks:
-      'URL flag `?setup=cli` on Setup → Steps shows CLI-oriented copy and keeps the success panel visible until you copy the Project ID and CLI commands. Pair with `mushi login` or paste credentials back into the wizard.',
+      'URL flag `?setup=cli` on Setup → Steps shows CLI-oriented copy and keeps the success panel visible until you copy the Project ID and CLI commands. Sign in from the terminal, or paste the credentials back into the wizard.',
     default: { value: '/onboarding?tab=steps&setup=cli' },
     whenToChange: 'Follow this path whenever the terminal asks for a Project ID you do not have yet.',
   },
@@ -1573,7 +1573,7 @@ const COMPLIANCE: ConfigDoc[] = [
   },
   {
     id: 'compliance.retention.attachments_days',
-    label: 'BYOK audit retention (days)',
+    label: 'AI key changes retention (days)',
     summary: 'How long the log of AI-key changes (keys added, rotated, tested, removed) is kept.',
     howItWorks:
       'The nightly `mushi_apply_retention()` cron deletes `byok_audit_log` rows older than this window unless the project is on legal hold. The keys themselves live in Vault and are not affected.',
@@ -1596,7 +1596,7 @@ const COMPLIANCE: ConfigDoc[] = [
   },
   {
     id: 'compliance.retention.events_days',
-    label: 'LLM traces retention (days)',
+    label: 'AI call logs retention (days)',
     summary: 'How long LLM call records are kept. The nightly sweep deletes older ones, never fewer than 35 days.',
     howItWorks:
       'The nightly retention-sweep deletes this project’s LLM call records (llm_invocations) older than this many days, once a retention policy is saved for the project. Projects with no saved policy keep their records. At least 35 days are always kept, because the AI budget, the auto-fix spend limit and billing read the last 30 days of these records. A legal hold stops the deletes.',
@@ -1982,9 +1982,9 @@ const BILLING: ConfigDoc[] = [
     id: 'billing.spend_cap',
     label: 'Monthly spend cap',
     summary:
-      'Hard USD ceiling on overage charges. When projected spend hits the cap, new diagnoses pause gracefully — no surprise invoice.',
+      'The most a team pays for extra diagnoses in a month, on top of its plan. At the cap new diagnoses pause.',
     howItWorks:
-      "Stored on the team's subscription (billing_subscriptions.monthly_spend_cap_usd_override) and enforced in classify-report before Stage-2 runs, on the team's pooled overage. Setting it on any app's card caps the whole team. Overrides the plan default (Builder $50, Studio $200). Clear the field to revert to the plan default.",
+      'One cap for the whole team. Reports are still captured while diagnoses are paused. Leave it blank for the plan default.',
     default: { value: 'plan default' },
     backend: {
       table: 'billing_subscriptions',
@@ -1997,17 +1997,17 @@ const BILLING: ConfigDoc[] = [
   },
   {
     id: 'billing.alert_email',
-    label: 'Usage alert email',
+    label: 'Alert email',
     summary:
-      'Inbox that receives 50%, 80%, and 100% diagnosis quota alerts for this project.',
+      'Inbox for notices about this app: its AI budget and its safety stops.',
     howItWorks:
-      'Stored on project_settings.alert_email. The usage-alerts cron sends at most one email per threshold per billing month. Leave blank to use the project owner email.',
-    default: { value: 'project owner email' },
+      'Stored on project_settings.alert_email. Leave blank to use the app owner. The team mail at 50%, 80% and 100% of the diagnoses goes to one address: one set on any of the team\'s apps, or the team owner. The usage-alerts cron sends it once per threshold per billing month.',
+    default: { value: 'the app owner' },
     backend: {
       table: 'project_settings',
       column: 'alert_email',
       endpoint: 'PUT /v1/admin/billing/alert-email',
-      readBy: ['usage-alerts edge function'],
+      readBy: ['usage-alerts edge function', 'AI budget and safety stop notices'],
     },
     whenToChange:
       'Point at a shared ops inbox (e.g. billing@example.com) when the owner email is a personal Gmail.',
@@ -2080,22 +2080,6 @@ const ONBOARDING: ConfigDoc[] = [
     },
     whenToChange:
       'Set during onboarding. Rename later as your product naming firms up — no migration needed.',
-  },
-  {
-    id: 'onboarding.first_key_label',
-    label: 'First API key label',
-    summary: 'Human-readable label for the first API key — helps you find and revoke it later.',
-    howItWorks:
-      "Saved on the `project_api_keys` row alongside the hash and scopes (trimmed, up to 64 characters). Pure metadata — the value isn't sent to the SDK, doesn't affect ingest behaviour.",
-    default: { value: '`default` if blank (`mcp-readonly` / `mcp-readwrite` for MCP keys)' },
-    backend: {
-      table: 'project_api_keys',
-      column: 'label',
-      endpoint: 'POST /v1/admin/projects/{id}/keys',
-      readBy: ['api edge function (GET /v1/admin/projects, key list)', 'console Projects page key list'],
-    },
-    whenToChange:
-      'Use a name that tells future-you what app or env this key belongs to — `"web-prod"`, `"native-staging"`, `"cursor-mcp-kenji"`.',
   },
 ];
 
@@ -2335,7 +2319,7 @@ const SDK_INSTALL: ConfigDoc[] = [
       readBy: ['spend-down-worker edge function (cron every 10 minutes, :08 to :58)', 'GET /v1/admin/byok/spend-down', 'MCP get_spend_down_status', 'mushi keys spend-down', 'radar rule spend_down_idle'],
     },
     whenToChange:
-      "Turn it on when a Cursor plan's included usage or a credit grant is about to expire unused. Raise the app's auto-fix daily limit under Settings, Spend limits, if you want more than three fixes a day on one app. Leave it off on a key you pay for per use.",
+      "Turn it on when a Cursor plan's included usage or a credit grant is about to expire unused. Raise the app's auto-fix daily limit under Settings, General, Spend limits, if you want more than three fixes a day on one app. Leave it off on a key you pay for per use.",
     learnMore: {
       label: 'ADR 0028',
       href: 'https://github.com/kensaurus/mushi-mushi/blob/master/docs/adr/0028-spend-down-expiring-agent-credits.md',
@@ -2502,7 +2486,7 @@ export const CONFIG_DOC_GROUPS: ReadonlyArray<{
   { route: 'onboarding', label: 'Onboarding', entries: ONBOARDING },
   { route: 'mcp', label: 'MCP install', entries: MCP },
   { route: 'sdk-install', label: 'SDK install card', entries: SDK_INSTALL },
-  { route: 'assistant', label: 'Settings → Page-aware assistant', entries: ASSISTANT },
+  { route: 'assistant', label: 'Manage apps → Page-aware assistant', entries: ASSISTANT },
 ];
 
 /** Flat lookup map. Built once at module load. Anything that takes a `helpId`

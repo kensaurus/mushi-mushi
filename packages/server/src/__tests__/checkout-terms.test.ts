@@ -46,7 +46,15 @@ describe('checkout terms', () => {
     expect(stripe.checkoutTerms('x')).toContain(`$${price} each`)
   })
 
+  it('a self-hosted server without an address sends the buyer to whoever runs it, in both languages', () => {
+    const text = stripe.checkoutTerms(null)
+    expect(text).toContain('the person who runs this server (このサーバーの管理者)')
+    expect(text).not.toContain('@')
+    expect(text.length).toBeLessThanOrEqual(1000)
+  })
+
   it('is sent as the text above the Pay button', async () => {
+    vi.stubGlobal('Deno', { env: { get: (k: string) => (k === 'SUPPORT_EMAIL' ? 'help@example.test' : undefined) } })
     const calls: string[] = []
     vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
       calls.push(String(init.body))
@@ -56,7 +64,7 @@ describe('checkout terms', () => {
       { secretKey: 'sk_test_x', successUrl: 'https://example.com/ok', cancelUrl: 'https://example.com/no' } as never,
       { customer: 'cus_x', projectId: 'p', organizationId: 'o', planId: 'builder', lineItems: [{ price: 'price_x', quantity: 1 }] },
     )
-    expect(new URLSearchParams(calls[0]).get('custom_text[submit][message]')).toMatch(/自動更新[\s\S]*renews automatically[\s\S]*@/)
+    expect(new URLSearchParams(calls[0]).get('custom_text[submit][message]')).toMatch(/自動更新[\s\S]*renews automatically[\s\S]*help@example\.test/)
   })
 })
 

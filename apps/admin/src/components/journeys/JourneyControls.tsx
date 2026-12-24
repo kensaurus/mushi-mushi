@@ -65,15 +65,15 @@ export function ScanBar({
 
   return (
     <Card className="min-w-0 p-3">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-        <label className="flex min-w-0 flex-1 flex-col gap-1 text-2xs text-fg-muted">
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="flex min-w-0 flex-1 basis-60 flex-col gap-1 text-xs text-fg-secondary">
           Your live site
           <input
             type="url"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             placeholder="https://your-app.com"
-            className="min-w-0 rounded-md border border-edge bg-surface px-2 py-1.5 font-mono text-xs text-fg focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+            className="min-w-0 rounded-md border border-edge bg-surface px-2 py-1.5 font-mono text-xs text-fg max-sm:min-h-11 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
             aria-label="Your live site address"
           />
         </label>
@@ -82,7 +82,7 @@ export function ScanBar({
           loading={busy || running}
           disabled={!url.trim() || running}
           title={!url.trim() ? SCAN_NEEDS_URL : undefined}
-          className="whitespace-nowrap"
+          className="whitespace-nowrap max-sm:w-full"
           data-testid="journey-scan"
         >
           {running ? 'Scanning…' : scan ? 'Scan again' : 'Scan my site'}
@@ -150,7 +150,7 @@ export function RecordingCard({ data, projectId, onChanged }: { data: JourneysDa
   return (
     <Card className="min-w-0 p-3" data-testid="journey-recording">
       <details open={until != null} className="group min-w-0">
-      <summary className="flex min-w-0 cursor-pointer select-none list-none flex-wrap items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-w-0 cursor-pointer select-none list-none flex-wrap items-center justify-between gap-2 max-sm:min-h-11 [&::-webkit-details-marker]:hidden">
         <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-fg">
           <span aria-hidden className="text-fg-faint group-open:rotate-90 motion-safe:transition-transform">▸</span>
           Record visits on demand

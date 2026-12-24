@@ -37,7 +37,7 @@ export function ReportRelatedFooter({ report, dispatchState }: { report: ReportD
   }
 
   // No generic "knowledge graph" or "All fixes" cards: the page's own
-  // "Related: Bug clusters · Fixes · Lessons" row already links there, and
+  // "Related: Similar bugs · Fixes · Lessons" row already links there, and
   // "Related" showed twice (R2 sweep 2026-11-18). Only links about this bug.
 
   if (report.status === 'fixing' || report.status === 'fixed' || dispatchState.status !== 'idle') {

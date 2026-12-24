@@ -14,7 +14,7 @@
  *            - `ran` ends only a test claim.
  */
 
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 import { CERTIFIED_KINDS } from './__stubs__/certified-strata.ts'
 import { accessManyFrom } from './__stubs__/work-access.ts'
@@ -42,8 +42,11 @@ vi.mock('../../supabase/functions/api/shared.ts', () => ({
 
 let work: typeof import('../../supabase/functions/api/routes/work.ts')
 beforeAll(async () => {
+  ;(globalThis as { Deno?: unknown }).Deno ??= { env: { get: () => undefined } }
   work = await import('../../supabase/functions/api/routes/work.ts')
 })
+// The ask cap's count is kept a minute per owner (ask-cap-db.ts): each test starts without it.
+beforeEach(async () => (await import('../../supabase/functions/_shared/ask-cap-db.ts')).resetAskCountCache())
 
 const NOW = new Date('2026-10-28T09:00:00Z')
 const SELF = '0e000000-0000-4000-8000-00000000000e'
@@ -289,7 +292,7 @@ describe('done', () => {
   })
 
   it('only a test claim ends as ran', async () => {
-    const { app, db } = setup({ reports: [{ id: 'r1', project_id: GLOT, status: 'classified', severity: 'high', confidence: 0.9, created_at: '2026-10-28T08:00:00Z' }] })
+    const { app, db } = setup({ reports: [{ id: 'r1', project_id: GLOT, status: 'classified', severity: 'high', source: 'ux_scorecard', confidence: 0.9, created_at: '2026-10-28T08:00:00Z' }] })
     const { ids } = await register(app, [{ name: 'glot' }], ['fresh_eyes'])
     const fix = await app.call('POST', '/v1/worker/claim', { body: { laneId: ids.glot } })
     expect(fix.body.data.claim.kind).toBe('fix')

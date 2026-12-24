@@ -8,10 +8,10 @@
  *          "Promote N" button say.
  */
 
-import type { LessonsStats, LessonsTabId } from './LessonsStatsTypes'
+import { rulesInUse, type LessonsStats, type LessonsTabId } from './LessonsStatsTypes'
 
-export function lessonsTabCount(tab: LessonsTabId, stats: Pick<LessonsStats, 'activeLessons' | 'readyToPromote'>): number | undefined {
-  if (tab === 'lessons') return stats.activeLessons > 0 ? stats.activeLessons : undefined
+export function lessonsTabCount(tab: LessonsTabId, stats: Pick<LessonsStats, 'activeLessons' | 'waitingApproval' | 'readyToPromote'>): number | undefined {
+  if (tab === 'lessons') return rulesInUse(stats) || undefined
   if (tab === 'clusters') return stats.readyToPromote > 0 ? stats.readyToPromote : undefined
   return undefined
 }

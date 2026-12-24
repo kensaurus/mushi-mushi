@@ -61,6 +61,14 @@ function render(projects: Project[], stuck: Record<string, number> = {}): HTMLEl
 }
 
 describe('ProjectNextStepsPanel', () => {
+  it('offers no upgrade PR for an app you may only look at', () => {
+    const behind = { sdk_latest_version: '1.41.0', sdk_status: 'outdated' as const }
+    const text = (p: Partial<Project>) => render([project({ ...behind, ...p })]).textContent
+    expect(text({ organization_role: 'member' })).toContain('Open PR')
+    expect(text({ organization_role: 'viewer', can_manage: false })).not.toContain('Open PR')
+    expect(text({ organization_role: 'viewer', can_manage: false })).toContain('1.37.0')
+  })
+
   it('lists one row per app, most stuck first, with the stuck count and SDK drift', () => {
     const host = render([
       project({ id: 'lets', name: 'lets-talk', sdk_version: '1.35.0', sdk_status: 'outdated', pdca_bottleneck_label: '9 reports still unfixed', pdca_bottleneck_count: 9 }),

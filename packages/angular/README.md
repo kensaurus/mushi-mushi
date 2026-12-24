@@ -32,7 +32,7 @@ bootstrapApplication(AppComponent, {
 })
 ```
 
-`import.meta.env` works in Vite-based Angular setups. In an Angular CLI app, read the project ID and key from your `environments/environment.ts` file instead.
+`import.meta.env` works in Vite-based Angular setups. In an Angular CLI app, read the project ID and key from a file in `src/environments` instead ([how](https://kensaur.us/mushi-mushi/docs/quickstart/angular)).
 
 Docs: [Angular SDK](https://kensaur.us/mushi-mushi/docs/sdks/angular) ·
 [Quickstart](https://kensaur.us/mushi-mushi/docs/quickstart/angular) ·

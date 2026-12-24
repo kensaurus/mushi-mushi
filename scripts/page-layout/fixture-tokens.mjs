@@ -12,7 +12,7 @@
 import { codeLiterals } from './code-literals.mjs'
 
 /** The generator's own words. */
-const SYNTH_VOCAB = new Set('lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua example examples app user users test org page https http www fixture'.split(' '))
+const SYNTH_VOCAB = new Set('lorem ipsum dolor sit amet consectetur adipiscing elit sed eiusmod tempor incididunt labore dolore magna aliqua example examples app user users test org page https http www fixture main master'.split(' '))
 
 /** Words of the hand-written scenarios (security.json's drift migration, screens.json's Cheezu-like screens). */
 const SCENARIO_VOCAB = new Set(('notes photos albums profiles shares rule fn create replace function returns void language plpgsql security definer search path begin perform from limit end policy permissive select authenticated using owner auid uid note written live repo matches ' +

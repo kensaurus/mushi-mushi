@@ -166,3 +166,20 @@ describe('error rate with no AI calls', () => {
     expect(container.textContent).toContain('Mushi Mushi’s own AI calls and jobs are fine.')
   })
 })
+
+describe('no scheduled job on record', () => {
+  it('shows a dash, not a green 0/0, and does not call the jobs fine', async () => {
+    await renderStrip(
+      createElement(HealthSnapshotStrip, {
+        stats: { ...EMPTY_HEALTH_STATS, hasAnyProject: true, topPriority: 'healthy', totalCalls: 10 },
+        statsFetchedAt: null,
+        statLabels: { cron: 'Jobs OK' },
+        jobs: { ok: 0, total: 0, failed: 0 },
+      }),
+    )
+    const value = metricValue('Jobs OK')
+    expect(value?.textContent).toBe('—')
+    expect(value?.className).not.toContain('text-ok')
+    expect(container.textContent).not.toContain('jobs are fine')
+  })
+})

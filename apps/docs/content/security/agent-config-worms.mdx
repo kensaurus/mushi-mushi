@@ -7,7 +7,7 @@ import { Callout } from 'nextra/components'
 
 # Scripts planted for coding agents
 
-Claude Code, Gemini CLI, Cursor and VS Code read settings from the repo you
+Claude Code, Gemini CLI, Cursor (now Grok Build) and VS Code read settings from the repo you
 open. Some of those settings start a script. If someone steals a GitHub token
 that can push to your repo, they can add a script and four small files, and the
 script runs the next time you open the folder.
@@ -75,7 +75,8 @@ nothing unless you add `--push`. This rule needs the CLI release after 0.52.1.
 
 ## What it does not do
 
-- In workflow files it only looks for AI agents that strangers can start, so step 3 is yours to do.
+- In workflow files it only looks for AI agents that strangers can start and, from version 0.54.0 of the
+  CLI, for jobs they can start that hand all secrets to a workflow in another repository, so step 3 is yours to do.
 - It reads the default branch, or the folder you run the command in. It does
   not read every branch.
 - We tested it on copies of the four published settings files with a harmless

@@ -176,7 +176,7 @@ export interface CiCompare {
   rates: { source: string; fetchedAt: string; usdPerMinute: Record<CiRunnerOs, number> }
   fields: Record<string, Provenance>
   settings: CiCompareSettings[]
-  /** False until the ci_cost_settings table exists: Settings → CI cost cannot save yet. */
+  /** False until the ci_cost_settings table exists: Settings → General → CI cost cannot save yet. */
   settingsWritable: boolean
   repos: Array<{ projectId: string; projectName: string; repo: string; visibility: RepoVisibility; owner: string | null }>
   rows: CiCompareRow[]

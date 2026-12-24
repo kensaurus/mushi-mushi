@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/components/ops/SlackBotCard.tsx
- * PURPOSE: Settings → "Slack bot" (docs/execplans/ops-hub-slack.md §5): the
+ * PURPOSE: Settings → General → "Team Slack bot" (docs/execplans/ops-hub-slack.md §5): the
  *          team's own Slack app for the Ops hub. Owners and admins save the
  *          bot token and signing secret (write-only: the server keeps them in
  *          Vault and only ever says "saved"), the #payments / #releases /
@@ -23,6 +23,7 @@ import { LINK_ACCENT } from '../../lib/chipTone'
 import type { OpsCategory, OpsSlackSettings } from '../../lib/opsTypes'
 import { OpsAlertRules } from './OpsAlertRules'
 import { SettingsList, SettingsRow, SettingValue } from '../settings/SettingsRow'
+import { Sign } from '../signal/Sign'
 
 const CATEGORIES: ReadonlyArray<{ id: OpsCategory; label: string; example: string }> = [
   { id: 'payments', label: '#payments', example: 'money in and out' },
@@ -214,7 +215,7 @@ export function SlackBotCard({ id }: { id?: string }) {
                 <>
                   {r && (
                     <span className={`text-sm font-medium ${r.ok ? 'text-ok-foreground' : 'text-danger-foreground'}`} title={r.error}>
-                      {r.ok ? '✓ Posted' : `✕ ${r.error ?? 'failed'}`}
+                      <Sign char={r.ok ? '✓' : '✕'} className="mr-1" />{r.ok ? 'Posted' : (r.error ?? 'failed')}
                     </span>
                   )}
                   {data.canEdit ? (

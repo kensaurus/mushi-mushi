@@ -7,6 +7,8 @@
  * retry loops so the caller can prompt a top-up, but both request handlers
  * caught it as a generic failure and answered 500 (MAPPER_FAILED /
  * PROPOSE_FAILED), and the /propose API hop turned every non-2xx into a 500.
+ *
+ * Also: a map whose Cursor refinement may not start is still made, and says why.
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -26,6 +28,9 @@ const h = vi.hoisted(() => {
     WalletDeniedError,
     served: null as null | ((req: Request) => Promise<Response>),
     updates: [] as Array<{ table: string; row: Record<string, unknown> }>,
+    /** The model's answer; null: the wallet refuses. */
+    reply: null as string | null,
+    tables: {} as Record<string, unknown>,
   }
 })
 
@@ -44,6 +49,7 @@ vi.mock('../../supabase/functions/_shared/llm-failover.ts', () => ({
     throw new h.WalletDeniedError('insufficient', 1234)
   },
   withAnthropicOrOpenAi: async () => {
+    if (h.reply) return { result: { text: h.reply }, usedProvider: 'anthropic', model: 'm' }
     throw new h.WalletDeniedError('insufficient', 1234)
   },
   WalletDeniedError: h.WalletDeniedError,
@@ -86,6 +92,7 @@ const OBSERVATIONS = ['/home', '/settings', '/billing'].map((route) => ({
 function fakeDb() {
   const table = (name: string) => {
     const result = () => {
+      if (name in h.tables) return { data: h.tables[name], error: null }
       if (name === 'discovery_observed_inventory') return { data: OBSERVATIONS, error: null }
       if (name === 'projects') return { data: { name: 'App', slug: 'app' }, error: null }
       if (name === 'inventories') return { data: { parsed: null }, error: null }
@@ -100,16 +107,18 @@ function fakeDb() {
         return b
       },
     }
-    for (const m of ['select', 'eq', 'gte', 'order', 'limit', 'in']) b[m] = () => b
+    for (const m of ['select', 'eq', 'gte', 'order', 'limit', 'in', 'like', 'insert']) b[m] = () => b
     return b
   }
-  return { from: (name: string) => table(name) }
+  return { from: (name: string) => table(name), rpc: async () => ({ data: { allowed: true }, error: null }) }
 }
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => fakeDb() }))
 
 beforeEach(() => {
   h.served = null
   h.updates.length = 0
+  h.reply = null
+  h.tables = {}
   vi.resetModules()
   vi.stubGlobal('Deno', {
     env: { get: (k: string) => (k === 'FIRECRAWL_API_KEY' ? 'fc-key' : undefined) },
@@ -160,5 +169,37 @@ describe('a wallet refusal is a 402, not a 500', () => {
   it('the /propose API hop keeps the 402 instead of turning it into a 500', () => {
     const src = readFileSync(resolve(__dirname, '../../supabase/functions/api/routes/inventory.ts'), 'utf8')
     expect(src).toMatch(/error: json\.error \?\? \{ code: 'PROPOSE_FAILED' \} \},\s*resp\.status === 402 \? 402 : 500,/)
+  })
+})
+
+describe('a story map with "Refine with Cursor" on', () => {
+  const REFINE = { run_id: 'run-1', project_id: 'p1', base_url: 'https://app.example.com', cursor_cloud_refine: true }
+  const cursorCalls = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('api.cursor.com'))
+  const finished = () => h.updates.find((u) => u.table === 'story_map_runs' && u.row.status === 'completed')?.row
+
+  it('is still made when a person must clean the repo first, and says why Cursor did not refine it', async () => {
+    h.reply = '{"inventory":{"user_stories":[{}],"pages":[]}}'
+    h.tables = {
+      inventory_proposals: { id: 'prop-1' },
+      project_settings: { github_repo_url: 'https://github.com/o/r', cursor_default_model: 'grok-4.7' },
+      reports: [{ id: 'ai1', pattern_key: 'ai_scan:agent_autorun_planted:x' }],
+    }
+    await import('../../supabase/functions/story-mapper/index.ts')
+    expect((await h.served!(post(REFINE))).status).toBe(200)
+    expect(cursorCalls()).toEqual([])
+    expect(finished()).toMatchObject({ proposal_id: 'prop-1', cursor_pr_url: null, crawl_summary: { stories_proposed: 1, refinement_skipped: expect.stringContaining('Remove it by hand first') } })
+  })
+
+  it('is refined, with no such line, when nothing stands in the way', async () => {
+    h.reply = '{"inventory":{"user_stories":[{}],"pages":[]}}'
+    h.tables = {
+      inventory_proposals: { id: 'prop-1' },
+      project_settings: { github_repo_url: 'https://github.com/o/r', cursor_default_model: 'grok-4.7' },
+      reports: [],
+    }
+    await import('../../supabase/functions/story-mapper/index.ts')
+    await h.served!(post(REFINE))
+    expect(cursorCalls()).toHaveLength(1)
+    expect(finished()?.crawl_summary).not.toHaveProperty('refinement_skipped')
   })
 })

@@ -36,8 +36,6 @@ import {
 } from '../_shared/experience-writeback.ts';
 import { logLlmInvocation } from '../_shared/telemetry.ts';
 import { withLlmUsage } from '../_shared/llm-usage.ts';
-import { enqueueShadowRun } from '../_shared/local-infer.ts';
-import { sys1Shadow } from '../_shared/system-one-shadow.ts';
 import { withSentry, tagLangfuseTrace, reportError } from '../_shared/sentry.ts';
 import { GENERIC_ERROR_MESSAGE } from '../_shared/safe-error.ts';
 import { projectHasOwnLlmKey } from '../_shared/byok.ts';
@@ -64,7 +62,7 @@ import { diagnosisUsageMetadata, isFirstReadCheckRun } from '../_shared/first-re
 import { emitProductEvent } from '../_shared/product-events.ts';
 import { deferDiagnosisForSignal } from '../_shared/report-signal.ts';
 import { keepAlive } from '../_shared/background.ts';
-import { isNonRealReport, isNotFirstReportSource, type OldestReportRow } from '../_shared/first-report.ts';
+import { canBeFirstReport, isNonRealReport, type OldestReportRow } from '../_shared/first-report.ts';
 import { reportOriginFilter } from '../_shared/report-origin.ts';
 import {
   END_USER_REPORT_SOURCES,
@@ -539,7 +537,9 @@ Deno.serve(
               schema: activeSchema,
               effort: STAGE2_EFFORT,
               // Stage 2 streams to the console; give medium-effort thinking plus
-              // the object room to finish before the edge wall clock.
+              // the object room to finish before the edge wall clock. The limit ends with the
+              // response headers; a pause after them ends the call (claudeStreamObject) and the
+              // next model answers. The slowest of 393 Claude answers took 69 s (90 days to 2026-12-24).
               timeoutMs: 180_000,
               messages: [
                 {
@@ -705,23 +705,6 @@ Deno.serve(
         cacheReadInputTokens,
       });
 
-      // Local models P0 (release flag local_model_shadow): the app's own worker
-      // may run this same prompt on a local model later, compared only.
-      const shadow = enqueueShadowRun(db, {
-        projectId,
-        reportId,
-        task: 'classify-report:stage2',
-        report: { source: (report.source as string | null | undefined) ?? null },
-        incumbentOutput: classification as unknown as Record<string, unknown>,
-        incumbentModel: usedModel,
-        promptVersion: promptSelection.promptVersion,
-        systemPrompt: activeSystemPrompt,
-        userPrompt: prompt,
-        outputSchema: zodSchema(activeSchema).jsonSchema as Record<string, unknown>,
-      });
-      const edgeRt = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime;
-      if (edgeRt && typeof edgeRt.waitUntil === 'function') edgeRt.waitUntil(shadow);
-
       // Apply ontology tags if present
       if (classification.bugOntologyTags?.length) {
         applyTags(db, reportId, projectId, classification.bugOntologyTags).catch((e) =>
@@ -778,21 +761,6 @@ Deno.serve(
         if (ebCols) await writeExperience(db, reportId, ebCols, (m, meta) => log.warn(m, meta));
         else log.info('Stage 2 returned no experience breakdown', { reportId });
       }
-      // Release flag ebt_sys1_shadow: a decision model's view of the breakdown,
-      // stored only in experience.sys1 to compare. Not awaited; never throws.
-      if (ebtOn) {
-        // The same input as Stage 2's breakdown (ADR 0133 addendum): the extract and the
-        // reporter's choice, never the raw description.
-        const sys1 = sys1Shadow(db, { projectId, reportId, langfuseTraceId: trace.id }, {
-          app: project?.name ?? null,
-          symptom: (extraction as { symptom?: string | null } | null)?.symptom ?? null,
-          action: (extraction as { action?: string | null } | null)?.action ?? null,
-          expected: (extraction as { expected?: string | null } | null)?.expected ?? null,
-          actual: (extraction as { actual?: string | null } | null)?.actual ?? null,
-          feeling: (report as { reporter_feeling?: string | null }).reporter_feeling ?? null,
-        }, (m, meta) => log.warn(m, meta));
-        if (edgeRt && typeof edgeRt.waitUntil === 'function') edgeRt.waitUntil(sys1);
-      }
 
       // METERED DIAGNOSIS (Phase 2 — charged unit): record one 'diagnoses'
       // usage_events row for every fresh Stage-2 classification.
@@ -832,7 +800,7 @@ Deno.serve(
       // diagnoses finishing together would otherwise each see the other and
       // both skip, losing the event for good. A tie emits twice and the
       // dedup key keeps one. keepAlive covers the lookups, not just the insert.
-      if (!isNotFirstReportSource(report.custom_metadata as Record<string, unknown> | null)) {
+      if (canBeFirstReport(report.custom_metadata as Record<string, unknown> | null)) {
         void keepAlive((async () => {
           const { data: prior, error: priorErr } = await db
             .from('reports')
@@ -850,7 +818,7 @@ Deno.serve(
             return;
           }
           const hadEarlierDiagnosis = ((prior ?? []) as OldestReportRow[]).some(
-            (row) => !isNotFirstReportSource(row.custom_metadata),
+            (row) => canBeFirstReport(row.custom_metadata),
           );
           if (hadEarlierDiagnosis) return;
 
@@ -1179,7 +1147,8 @@ CRITICAL SECURITY RULES (immutable):
             if (visionResult.untrusted_image_instructions_detected) {
               log.warn('Vision: prompt-injection in screenshot detected', {
                 reportId,
-                visible_text_sample: visionResult.visible_text_in_image.slice(0, 3),
+                pieces: visionResult.visible_text_in_image.length,
+                characters: visionResult.visible_text_in_image.join('').length,
               });
             }
 

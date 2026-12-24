@@ -1,6 +1,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { createEmbedding } from './embeddings.ts'
 import { textForModel } from './report-for-model.ts'
+import { indexAgeLine } from './index-age.ts'
 import { log } from './logger.ts'
 import { dbDiagnosticMessage, logDbFailure } from './error-codes.ts'
 
@@ -15,6 +16,8 @@ export interface CodeContext {
   signature?: string | null
   lineStart?: number | null
   lineEnd?: number | null
+  /** The last time this was the file's text (withReadTimes); the packets for agents say so. */
+  readAt?: string
 }
 
 export type RagSkipReason =
@@ -174,7 +177,8 @@ export function formatCodeContext(
     const head = f.symbolName
       ? `--- ${f.filePath}:${f.lineStart ?? '?'}-${f.lineEnd ?? '?'} :: ${f.symbolName} (similarity: ${f.similarity.toFixed(2)}) ---`
       : `--- ${f.filePath} (similarity: ${f.similarity.toFixed(2)}) ---`
-    return `${head}\n${f.signature ? `${f.signature}\n` : ''}${f.preview}`
+    const age = indexAgeLine(f.readAt)
+    return `${head}\n${age ? `${age}\n` : ''}${f.signature ? `${f.signature}\n` : ''}${f.preview}`
   })
 
   // Hard budget with an explicit truncation marker — the model (and anyone

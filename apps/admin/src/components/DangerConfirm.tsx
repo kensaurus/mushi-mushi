@@ -31,7 +31,6 @@
 import { useId, useState } from 'react'
 import { Modal } from './Modal'
 import { Btn } from './ui'
-import { CHIP_TONE } from '../lib/chipTone'
 
 interface DangerConfirmProps {
   open: boolean
@@ -105,27 +104,18 @@ export function DangerConfirm({
       }
     >
       <div className="space-y-3">
-        <p className="text-xs text-fg-secondary leading-snug">{body}</p>
+        <p className="text-sm text-fg-secondary">{body}</p>
 
         {consequences.length > 0 && (
-          <div className="rounded-sm border border-danger/30 bg-danger-muted/10 px-3 py-2 space-y-1">
-            <p className="text-3xs font-semibold text-danger">
-              This will permanently delete
-            </p>
-            <ul className="space-y-0.5">
-              {consequences.map((line, i) => (
-                <li key={i} className="text-2xs text-fg-secondary flex items-start gap-1.5">
-                  <span className="text-danger mt-0.5 select-none" aria-hidden>
-                    ·
-                  </span>
-                  <span>{line}</span>
-                </li>
-              ))}
+          <div>
+            <p className="text-sm font-semibold text-danger-foreground">This will permanently delete</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-fg-secondary marker:text-danger">
+              {consequences.map((line, i) => <li key={i}>{line}</li>)}
             </ul>
           </div>
         )}
 
-        <label htmlFor={inputId} className="block text-2xs font-medium text-fg-muted">
+        <label htmlFor={inputId} className="block text-sm font-medium text-fg">
           {inputLabel}
         </label>
         <input
@@ -139,18 +129,11 @@ export function DangerConfirm({
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
-          // The text below the input quotes the required value so
+          // The label above the input quotes the required value so
           // pattern-matchers / password managers don't try to autofill.
           placeholder={requiredText}
-          className="w-full bg-surface-overlay border border-edge-subtle rounded-sm px-2 py-1.5 text-xs font-mono text-fg focus-visible:outline-none focus:ring-1 focus:ring-danger/40 disabled:opacity-60"
+          className="w-full bg-surface-overlay border border-edge-subtle rounded-sm px-2 py-1.5 text-sm font-mono text-fg focus-visible:outline-none focus:ring-1 focus:ring-danger/40 disabled:opacity-60"
         />
-        <p className="text-3xs text-fg-faint leading-snug">
-          Type{' '}
-          <code className={`font-mono ${CHIP_TONE.neutral} px-1 py-0.5 rounded-sm`}>
-            {requiredText}
-          </code>{' '}
-          exactly to enable the {confirmLabel.toLowerCase()} button.
-        </p>
       </div>
     </Modal>
   )

@@ -71,7 +71,6 @@ it is posted.
 | Claim | Source | Status (2026-10-02) |
 |---|---|---|
 | A diagnosis is visible without signing up | Landing card `RealDiagnosisCard` (real classifier output, demo project report `4618a607`) | verified |
-| The `/connect` demo needs no signup and returns diagnosed reports | Read-only MCP `get_recent_reports` with the public demo key returned `classified` reports from `mushi-demo` | verified |
 | The hosted MCP server exposes 76 tools | `check-catalog-sync`: "Hosted MCP … 76 tools" | verified |
 | The MCP server needs no second LLM key | `get_fix_context` catalog entry: "no second LLM key needed" | verified |
 | `npx mushi-mushi` detects the framework, installs the SDK, writes env vars | Landing FAQ and quickstart docs | docs only — film it once (R1 gate) |
@@ -99,7 +98,7 @@ nothing.
 
 | Day | Feature (one per day) | Gate | Where it is posted |
 |---|---|---|---|
-| Mon | **See a diagnosis before you sign up.** The real diagnosis on the landing page and the read-only `/connect` demo | Landing change deployed; `/connect` demo works in a private window | Blog post, Bluesky, Discussions (Announcements) |
+| Mon | **See a diagnosis before you sign up.** The real diagnosis on the landing page and the sample diagnosis page | Landing change deployed; `/demo/diagnosis` opens in a private window | Blog post, Bluesky, Discussions (Announcements) |
 | Tue | **Ask your editor what broke.** The MCP loop: `get_recent_reports` → `get_fix_context` in Cursor or Claude Code | Same as Mon | **Show HN** (12:00–17:00 UTC), then Bluesky |
 | Wed | **A sharper diagnosis.** Stage 2, fixes and the judge on Claude Sonnet 5.5 | `ux/model-sonnet55` merged, deployed, model migration applied, one real diagnosis checked by hand | Blog, Bluesky |
 | Thu | **Your users hear back.** Reporter loop v2: statuses a reporter understands, replies, "fixed in vX" | Plan 018 success criterion 3 met in production: one real reply round trip | Blog, Bluesky |

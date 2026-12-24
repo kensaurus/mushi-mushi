@@ -33,7 +33,7 @@ turn on **Accept voice reports**. In the same tab you set:
 | **iPhone Shortcut or any phone** | **Make a voice key**: a key that can only send voice requests, for a phone Shortcut. |
 | **Telegram bot** | Optional. Enables the Telegram inbox described below. |
 | **GitHub cloud agent** | Optional token. Needed only for GitHub-hosted cloud agent tasks. |
-| **Push to this device** | Get told on this device when a voice request needs you. |
+| **Push to this device** | Get told on this device when a fix you started by voice is ready, failed or merged, and when a reporter writes back. |
 
 Transcription uses your OpenAI key from **Settings → AI keys**. Without one,
 audio intake fails with a message telling you so; typed intake still works.
@@ -86,13 +86,17 @@ bug. It is not a way to touch production.
 
 ## Getting the answer back
 
-When the draft pull request opens, or a confirmation is needed, or a fix fails,
-Mushi Mushi tells you on whichever surface you used:
+When the draft pull request opens, when it is merged, or when a fix fails, Mushi Mushi
+tells you on whichever surface you used:
 
-- **Push to this phone** — tap *Notify this device* on the voice page. Uses Web
-  Push, so it reaches you with the console closed.
-- **Slack** — the transcript card carries Confirm and Cancel buttons.
-- **Telegram** — same two buttons, as an inline keyboard.
+- **Push to this phone**: tap *Notify this device* on the voice page. Uses Web
+  Push, so it reaches you with the console closed. A transcript that waits for you
+  sends no push: you confirm it on the page where you recorded it.
+- **Slack**: in the thread. The transcript card carries Confirm and Cancel buttons.
+- **Telegram**: as an answer to your message, with the same two buttons.
+
+A self-hosted server needs its own keys for push:
+[Notices on phones](/self-hosting/docker-compose#notices-on-phones).
 
 ---
 
@@ -139,6 +143,7 @@ costs you.
 
 ## Self-hosting
 
-Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` as edge secrets
-before push will work; the page reports push as unavailable until you do. See
-[Edge functions](/self-hosting/edge-functions) for the deploy list.
+A server needs its own keys (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`)
+before it can send notices; until then the page says that this server sends none.
+The one-command install makes them for you. For the other ways to host, see
+[Notices on phones](/self-hosting/docker-compose#notices-on-phones).

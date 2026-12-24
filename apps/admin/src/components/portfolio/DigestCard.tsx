@@ -123,7 +123,7 @@ export function DigestCard({ orgId, projects }: { orgId: string; projects: Proje
         <div className="flex flex-col gap-3">
           {/* The preview as a quoted block, not a card inside the card. */}
           <figure className="border-l-2 border-edge pl-3" data-testid="digest-preview">
-            <figcaption className="text-2xs font-semibold text-fg-secondary">Today's preview</figcaption>
+            <figcaption className="text-xs font-semibold text-fg-secondary">Today's preview</figcaption>
             <p className="mt-0.5 text-xs font-medium text-fg">{data.preview.title}</p>
             {data.preview.lines.length === 0 ? (
               <p className="mt-1 text-xs text-fg-muted">Nothing new across your apps today.</p>
@@ -183,7 +183,7 @@ export function DigestCard({ orgId, projects }: { orgId: string; projects: Proje
             {canManage !== false && (
               <span className="flex flex-wrap items-center gap-2">
                 {sendNowBlocker(s) && (
-                  <span className="text-2xs text-fg-secondary" id="digest-send-blocker" data-testid="digest-send-blocker">
+                  <span className="text-xs text-fg-secondary" id="digest-send-blocker" data-testid="digest-send-blocker">
                     {sendNowBlocker(s)}
                   </span>
                 )}

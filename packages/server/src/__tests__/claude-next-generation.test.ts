@@ -340,11 +340,51 @@ describe('schema_enforcement_failed', () => {
       return drain(s.partialObjectStream).catch((e: unknown) => e);
     };
     await run(45_000);
-    expect(sdk.stream.mock.calls[1][1]).toEqual({ timeout: 15_000 });
+    expect(sdk.stream.mock.calls[1][1]).toMatchObject({ timeout: 15_000 });
     const err = await run(60_000);
     expect(sdk.stream).toHaveBeenCalledTimes(1);
     expect((err as Error).name).toBe('AI_NoObjectGeneratedError');
     now.mockRestore();
+  });
+
+  describe('a stream that pauses', () => {
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const text = (t: string) => ({ type: 'content_block_delta', delta: { type: 'text_delta', text: t } });
+    /** Events with a pause before each; `null` never comes. */
+    const slow = (steps: Array<[number | null, unknown]>, final: unknown) => (_body: unknown, options: { signal: AbortSignal }) => {
+      signal = options.signal;
+      return {
+        async *[Symbol.asyncIterator]() {
+          for (const [ms, event] of steps) {
+            await (ms === null ? new Promise(() => {}) : wait(ms));
+            yield event;
+          }
+        },
+        finalMessage: async () => final,
+      };
+    };
+    let signal: AbortSignal | undefined;
+    const limits = { silence: { silenceMs: 50, thinkingMs: 1_000 } };
+
+    it.each([
+      ['before the first event', []],
+      ['in the middle of the object', [[0, text('{"a":')]]],
+    ] as Array<[string, Array<[number, unknown]>]>)('%s: the call ends, for the next model to answer', async (_name, before) => {
+      sdk.stream.mockImplementationOnce(slow([...before, [null, text('"x"}')]], failed));
+      const s = claudeStreamObject({ ...opts, ...limits });
+      await expect(drain(s.partialObjectStream)).rejects.toMatchObject({ name: 'StreamSilentError' });
+      expect(signal?.aborted).toBe(true);
+    });
+
+    it('has more time while Claude thinks', async () => {
+      sdk.stream.mockImplementationOnce(
+        slow([[0, { type: 'message_start' }], [200, text('{"a":')], [0, text('"right"}')]], message('end_turn', '{"a":"right"}')),
+      );
+      const s = claudeStreamObject({ ...opts, ...limits });
+      await drain(s.partialObjectStream);
+      expect(await s.object).toEqual({ a: 'right' });
+      expect(signal?.aborted).toBe(false);
+    });
   });
 
   it('plain streaming text is unchanged', async () => {

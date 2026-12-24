@@ -16,7 +16,7 @@ export function indexedFilesTooltip(stats: ExploreStats): MetricTooltipData {
       : stats.repoUrl
         ? 'Repo connected but no files indexed yet — trigger Index tab or wait for webhook ingest.'
         : stats.hasAnyProject
-          ? 'Connect a GitHub repo in Settings → Codebase Indexing to populate the graph.'
+          ? 'Connect a GitHub repo on Integrations → Codebase indexing to populate the graph.'
           : 'Add an app to index its code.'
 
   return metricTip(

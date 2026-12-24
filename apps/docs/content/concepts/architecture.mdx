@@ -68,7 +68,7 @@ device to a merged PR.
   higher.
 - **`fix-worker`** dispatches approved triage decisions to a sandboxed LLM agent
   (Anthropic / OpenAI BYOK) that generates code patches, validates them against
-  a Zod schema, and opens a draft PR via the GitHub App, or dispatches a Cursor or
+  a Zod schema, and opens a draft PR via the GitHub App, or dispatches a Cursor (now Grok Build) or
   GitHub cloud agent that opens the PR itself. Validation failures include Zod
   issue detail in `fix_attempts.error` for debugging.
 - **`agent-pr-review`** reviews each fix PR with Claude Opus on the project's own

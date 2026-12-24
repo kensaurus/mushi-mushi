@@ -166,7 +166,7 @@ describe('reporter chip for a report your team wrote', () => {
       ),
     )
     expect(container.querySelector('[data-testid="bug-reporter"]')?.textContent).toBe('Someone on your team · view all')
-    expect(feltHeading('operator')).toBe('Felt — by your team')
+    expect(feltHeading('operator')).toEqual({ label: 'Felt', by: 'by your team' })
     expect(container.textContent).not.toContain('signed-in user')
   })
 })

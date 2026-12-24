@@ -21,6 +21,7 @@
  */
 
 import type { BaseFileState } from './fix-file-guard.ts'
+import { indexAgeLine } from './index-age.ts'
 import { reportFramePaths } from './report-seeds.ts'
 
 // ---------------------------------------------------------------------------
@@ -278,6 +279,7 @@ export interface PreviewChunk {
   text: string
   lineStart: number | null
   lineEnd: number | null
+  readAt?: string
 }
 
 export interface ContextCandidate {
@@ -359,6 +361,8 @@ export interface CandidateSources {
     similarity: number
     lineStart?: number | null
     lineEnd?: number | null
+    /** The last time this was the file's text (withReadTimes). */
+    readAt?: string
   }>
   /**
    * Attribution for index-derived paths. Omitted = single-repo project:
@@ -440,7 +444,7 @@ export function rankContextCandidates(sources: CandidateSources): ContextCandida
     c.ragSimilarity = Math.max(c.ragSimilarity ?? 0, r.similarity)
     // An unknown-owner preview may be another repo's text: never show it.
     if (r.preview && owner === 'target') {
-      c.previews.push({ text: r.preview, lineStart: r.lineStart ?? null, lineEnd: r.lineEnd ?? null })
+      c.previews.push({ text: r.preview, lineStart: r.lineStart ?? null, lineEnd: r.lineEnd ?? null, ...(r.readAt ? { readAt: r.readAt } : {}) })
     }
   }
   const pinOrder = new Map<string, number>()
@@ -720,9 +724,12 @@ function renderPreview(c: ContextCandidate, why: string): string | null {
       ? numbered(lines, p.lineStart, String(p.lineStart + lines.length).length)
       : lines.join('\n')
   })
+  // Every part of a file was read at the same time.
+  const age = indexAgeLine(c.previews.find((p) => p.readAt)?.readAt)
   const lineCount = c.previews.reduce((n, p) => n + splitLines(p.text).length, 0)
   return [
     `--- ${c.path} (preview only, ${lineCount} lines; ${why}. This is NOT the whole file: do not write edits for text you cannot see here) ---`,
+    ...(age ? [age] : []),
     blocks.join('\n…\n'),
   ].join('\n')
 }

@@ -19,7 +19,7 @@
  */
 
 import { designRulesCheck, isUiPath, noDiffLine, screensCheck, type QualityMode, type QualityPolicy } from './quality-gate.ts'
-import { carriesFacts, factChanges, prRuleHits, RULE_GROUP, type PrCheckFile, type PrRuleGroup, type PrRuleHit } from './pr-check-rules.ts'
+import { carriesFacts, factChanges, prRuleHits, RULE_GROUP, type PrCheckFile, type PrRuleGroup, type PrRuleHit, type PrRulesResult } from './pr-check-rules.ts'
 import { isCiConfigPath } from './pr-check-read.ts'
 import { onlyAdvisoryGaps, type PrCheckItem, type PrCheckItemStatus, type PrCheckOutcome } from './pr-check-types.ts'
 export type { PrCheckItem, PrCheckItemId, PrCheckItemStatus, PrCheckOutcome } from './pr-check-types.ts'
@@ -46,7 +46,7 @@ export type PrScreens =
   /** No capture will come: the reason (no serve command, no worker, capture failed). */
   | { state: 'none'; why: string }
   /**
-   * The app has not set how it is served (release flag setup_gap_off_pr): an app-level setup step,
+   * The app has not set how it is served: an app-level setup step,
    * not a finding on this PR. The item is an advisory Not checked that says why and links to the
    * setting (neutral on GitHub, never OK), and it counts in the app's screens coverage (ADR 0116
    * Block promotion, lead 2026-12-06). An incomplete file list keeps it a blocking Not checked.
@@ -78,9 +78,8 @@ export interface FoldedFix {
    */
   unlistedPr?: number
   /**
-   * Release flag pr_check_fold_quality (S-D, audit-pipeline Critical #1): the quality gate's stored
-   * verdict (ADR 0102) on the report's newest checked fix head, and whether an owner approved it.
-   * Absent = the flag is off (today's behaviour); null = no quality verdict was stored.
+   * S-D (audit-pipeline Critical #1): the quality gate's stored verdict (ADR 0102) on the report's
+   * newest checked fix head, and whether an owner approved it. Absent or null = none was stored.
    */
   quality?: { verdict: 'ship' | 'hold' | 'needs_you'; approved: boolean } | null
   /**
@@ -104,35 +103,31 @@ export interface PrCheckInput {
   screens: PrScreens
   policy: QualityPolicy
   /**
-   * Release flag rls_blast_radius (ADR 0122): present only when it is on for
-   * the app; then `scan` is its last Security scan's policy list, or null.
-   * Absent, the check has no Policies item (today's behaviour).
+   * ADR 0122 decision 8: `scan` is the app's last Security scan's policy list, or null. Absent, the
+   * check has no Policies item (the check on a pull request always reads it: pr-check-db.ts).
+   * `scanWithoutRefsAt`: the newest database scan, when it predates policy references (S-r8-5).
+   * `setupUrl`: where to scan, when no recent scan is the only gap.
    */
-  /** `scanWithoutRefsAt`: the newest database scan, when it predates policy references (S-r8-5). */
   policyScan?: { scan: PolicyScan | null; scanWithoutRefsAt?: string | null; setupUrl?: string }
   /**
-   * Release flag pr_check_migration_safety is on for the app: a Migrations
-   * item (migration-safety.ts). Absent or false: no item (today's behaviour).
+   * A Mushi fix opened this pull request, so a weakened test holds (test-weakening.ts); on anyone
+   * else's it is a note.
    */
-  migrationSafety?: boolean
+  mushiFix?: boolean
   /**
-   * Release flag pr_check_test_weakening is on for the app: a Tests item
-   * (test-weakening.ts). `agentPr`: a Mushi fix opened this pull request, so
-   * a weakened test holds; on anyone else's it is a note. Absent: no item.
-   */
-  testWeakening?: { agentPr: boolean }
-  /**
-   * Release flag pr_check_bug_guards is on for the app (ADR 0129): a Bug guards item over the
+   * The operators' feature pr_check_bug_guards is on for the app (ADR 0129): a Bug guards item over the
    * repo's live guards. `agentPr`: an agent or Mushi opened this pull request, so a weakened
    * guard holds; on a person's it is a note naming the guard and its report. Absent: no item.
    */
   guards?: { agentPr: boolean; live: readonly LiveGuard[] }
   /**
-   * Release flag pr_check_api_contract is on for the app: an API contract item
+   * The operators' feature pr_check_api_contract is on for the app: an API contract item
    * from the app's spec-drift run for this head (api-contract-item.ts). Absent: no item.
    */
   apiContract?: ApiContractState
-  /** Release flag pairwise_screen_hold is on for the app (ADR 0122). */
+  /** What prRuleHits found in these files, when an earlier step read them (ADR 0157). Absent: read here. */
+  rules?: PrRulesResult
+  /** Operators' feature pairwise_screen_hold is on for the app (ADR 0122). */
   pairwise?: boolean
   /**
    * The side-by-side looks did not come within PAIRWISE_WAIT_MS of the capture.
@@ -140,14 +135,6 @@ export interface PrCheckInput {
    * ("Screens not compared (timed out)"): neutral on GitHub, never a merge stop.
    */
   pairwiseTimedOut?: boolean
-  /**
-   * Release flag pr_check_rules_advisory: design rules, destructive actions and easy-to-understand
-   * findings, and a CI change that only bumps pinned action versions, are advisory (shown, counted,
-   * never a hold) until a new sample shows the rules precise (ADR 0116 Block promotion).
-   */
-  rulesAdvisory?: boolean
-  /** Release flag pr_check_deleted_copy_note: copy in a screen or copy file the change deletes whole is noted, not held (#1411). */
-  deletedCopyNote?: boolean
   now?: Date
 }
 
@@ -193,10 +180,10 @@ function ruleItem(group: PrRuleGroup, hits: readonly PrRuleHit[], touched: boole
 }
 
 /** CI and workflow files always wait for a person, whoever opened the PR (ADR 0116). */
-function ciConfigItem(files: readonly PrCheckFile[], rulesAdvisory = false): PrCheckItem {
+function ciConfigItem(files: readonly PrCheckFile[]): PrCheckItem {
   const ci = files.map((f) => f.filename).filter(isCiConfigPath)
   if (ci.length === 0) return { id: 'ci_config', status: 'not_needed', label: 'CI and workflows: not changed', detail: 'No CI or workflow file changed.' }
-  if (rulesAdvisory && onlyPinnedActionBumps(files)) {
+  if (onlyPinnedActionBumps(files)) {
     return {
       id: 'ci_config',
       status: 'fail',
@@ -214,7 +201,7 @@ function ciConfigItem(files: readonly PrCheckFile[], rulesAdvisory = false): PrC
   }
 }
 
-/** The items whose findings are advisory under release flag pr_check_rules_advisory. */
+/** The items whose findings are advisory: shown and counted, never a hold (evaluatePrCheck). */
 const ADVISORY_RULE_ITEMS = new Set(['design_rules', 'destructive', 'comprehension'])
 const ADVISORY_RULE_NOTE = 'Advisory: shown and counted, never a hold, while this rule is measured (it held wrongly too often).'
 
@@ -253,8 +240,8 @@ export function onlyPinnedActionBumps(files: readonly PrCheckFile[]): boolean {
 }
 
 /** Prices, dates and hours, legal text, plan limits: a confident wrong fact passes every layout check. */
-function factsItem(files: readonly PrCheckFile[], headDate: string | null | undefined, deletedCopyNote: boolean, unreadUi: readonly string[]): PrCheckItem {
-  const all = factChanges(files, { headDate }).map((c) => (deletedCopyNote || (!c.deletedFile && !c.deletedBlock) ? c : { ...c, deletedFile: undefined, deletedBlock: undefined }))
+function factsItem(files: readonly PrCheckFile[], headDate: string | null | undefined, unreadUi: readonly string[]): PrCheckItem {
+  const all = factChanges(files, { headDate })
   // Copy deleted with its file, or with a panel removed whole from a kept file (a feature removed
   // whole), is expected: noted, never a hold (#1411).
   const gone = all.filter((c) => (c.deletedFile || c.deletedBlock) && !c.auto)
@@ -393,7 +380,7 @@ const SCREEN_CODE = /\.(tsx|jsx|vue|svelte|astro|html|mdx)$/i
 const SERVER_CODE = /\.([cm]?[jt]sx?|py|go|rb|php)$/i
 
 /**
- * The Policies item. With a setup link (release flag setup_gap_off_pr), a permission change Mushi
+ * The Policies item. With a setup link, a permission change Mushi
  * could not check only because the app has no recent Security scan is a setup gap, not a finding:
  * an advisory Not checked that links to the scan and counts in policies coverage (lead 2026-12-06).
  */
@@ -416,7 +403,7 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
   const { files, policy } = input
   // A list Mushi could not read in full is treated as a screen change it could not check (ADR 0102).
   const uiTouched = !input.filesComplete || files.some((f) => isUiPath(f.filename))
-  const rules = prRuleHits(files)
+  const rules = input.rules ?? prRuleHits(files)
   const screenCode = files.some((f) => SCREEN_CODE.test(f.filename))
   const anyCode = screenCode || files.some((f) => SERVER_CODE.test(f.filename))
 
@@ -471,26 +458,23 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
     designItem,
     ruleItem('comprehension', rules.hits, screenCode, rules.unread, unreadUi.length >= rules.unread.length ? unreadUi : rules.unread),
     ruleItem('destructive', rules.hits, anyCode, rules.unread),
-    ciConfigItem(files, input.rulesAdvisory === true),
-    factsItem(files, input.headDate, input.deletedCopyNote === true, unreadUi),
+    ciConfigItem(files),
+    factsItem(files, input.headDate, unreadUi),
     foldedItem(input.folded ?? []),
   ]
   if (input.policyScan) checks.push(policiesItem(files, input.policyScan, input.now ?? new Date()))
-  if (input.migrationSafety) checks.push({ id: 'migrations', ...migrationSafetyItem(files) })
-  if (input.testWeakening) checks.push({ id: 'tests', ...testWeakeningItem(files, input.testWeakening.agentPr) })
+  checks.push({ id: 'migrations', ...migrationSafetyItem(files) }, { id: 'tests', ...testWeakeningItem(files, input.mushiFix === true) })
   if (input.guards) checks.push({ id: 'guards', ...guardsItem(files, input.guards.live, { agentPr: input.guards.agentPr }) })
   if (input.apiContract) checks.push({ id: 'api_contract', ...apiContractItem(files, input.apiContract) })
 
-  // Release flag pr_check_rules_advisory (ADR 0116 Block promotion, lead 2026-12-06): an agent
+  // ADR 0116 Block promotion (lead 2026-12-06): an agent
   // sample of 40 holds found these rules wrong more often than right (design rules 0 of 8, destructive
   // 0 of 2, easy to understand 0 of 1). Until a new sample shows them precise, what they find is
   // shown and counted but never holds.
-  if (input.rulesAdvisory) {
-    for (const c of checks) {
-      if (c.status === 'fail' && ADVISORY_RULE_ITEMS.has(c.id)) {
-        c.advisory = true
-        c.detail = `${c.detail} ${ADVISORY_RULE_NOTE}`
-      }
+  for (const c of checks) {
+    if (c.status === 'fail' && ADVISORY_RULE_ITEMS.has(c.id)) {
+      c.advisory = true
+      c.detail = `${c.detail} ${ADVISORY_RULE_NOTE}`
     }
   }
 

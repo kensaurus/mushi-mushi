@@ -27,13 +27,14 @@ import { useEntitlements } from '../lib/useEntitlements'
 import { useAuth } from '../lib/auth'
 import { firstMergedFixMilestone, firstMergedFixSignal } from '../components/dashboard/firstMergedFix'
 import { Confetti } from '../components/Confetti'
-import { FreshnessPill, KpiRow, RefreshIconButton } from '../components/ui'
+import { Card, FreshnessPill, KpiRow, RefreshIconButton } from '../components/ui'
 import { PageLoadError } from '../components/PageLoadError'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { PageState } from '../components/PageState'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { SetupChecklist } from '../components/SetupChecklist'
-import { ConnectionsAttentionLink } from '../components/connections/ConnectionsView'
+import { CONNECTIONS_VIEW_HREF, ConnectionsAttentionLink, useConnectionsAttention } from '../components/connections/ConnectionsView'
 import { FirstReportHero } from '../components/dashboard/FirstReportHero'
 import { QuotaBanner } from '../components/dashboard/QuotaBanner'
 import { AppCard, AppCardSkeleton } from '../components/home/AppCard'
@@ -62,7 +63,8 @@ import { ActivationChecklist } from '../components/home/ActivationChecklist'
 import { activationChecklist } from '../lib/activationChecklist'
 import { firstStepsChecklist } from '../lib/firstStepsCopy'
 import { rememberGoalFirstStepDone, rememberStartingPointFlag, setStartingPoint, useStartingPoint } from '../lib/startingPoint'
-import type { ProjectHome } from '../lib/projectHome'
+import type { NeedsYouItem, ProjectHome } from '../lib/projectHome'
+import { usePhone } from '../lib/phone'
 import { ctaTarget, dedupeHomeSections, healthWithoutRepeatedConnects, homeCardsWithContent } from '../lib/homeView'
 import { homeViewRedirect } from '../lib/pageHubs'
 import { usePageCopy } from '../lib/copy'
@@ -105,7 +107,10 @@ function HomeToday() {
   const activeGoal = startingPointOn ? goal : null
   // A goal that does not start with the report button (ADR 0128 decision 5): the open SDK and
   // first-report setup steps stop claiming Home; the setup checklist stays one click away.
-  const sdkFree = activeGoal === 'pr_check' || activeGoal === 'self_host'
+  // `agent` starts with the editor, so it is free only until the editor is connected: the report
+  // button is that goal's second step.
+  const editorOpen = data?.firstSteps?.goal === 'agent' && data.firstSteps.rows.some((r) => r.id === 'editor' && !r.done)
+  const sdkFree = activeGoal === 'pr_check' || activeGoal === 'self_host' || (activeGoal === 'agent' && editorOpen)
   const ent = useEntitlements()
   const toast = useToast()
   const navigate = useNavigate()
@@ -123,7 +128,7 @@ function HomeToday() {
   // account's merges across its apps total exactly 1, once per account
   // (components/dashboard/firstMergedFix.ts).
   const onFirstMergedFix = useCallback(() => {
-    toast.success('Your first auto-fix was merged 🎉', 'Mushi Mushi fixed a bug end to end. Want to see the merged PR?', {
+    toast.success('Your first auto-fix was merged', 'Mushi Mushi fixed a bug end to end. Want to see the merged PR?', {
       label: 'View merged fixes',
       onClick: () => navigate('/fixes'),
     })
@@ -167,6 +172,8 @@ function HomeToday() {
         : [],
     [data, heldCounts, canAct, ent.isOperator, activeProjectId],
   )
+  const phone = usePhone()
+  const attention = useConnectionsAttention()
   const partial = useMemo(() => [...(data?.partial ?? []), ...(heldFailed ? ['holds'] : []), ...(security.error && !security.data ? ['security'] : [])], [data?.partial, heldFailed, security.error, security.data])
   const needs = [...gates, ...(data?.needsYou.data ?? [])]
   const summary = useMemo(() => {
@@ -192,7 +199,7 @@ function HomeToday() {
   // A resolved "no projects" answer goes to the wizard; a failed setup read keeps the page.
   if (setup.resolved && !setup.hasAnyProject) return <Navigate to="/onboarding" replace />
   if (!setup.resolved && setup.error && !setup.loading) {
-    return <PageLoadError error={setup.error} onRetry={setup.reload} resource="your setup status" endpoint="/v1/admin/setup" />
+    return <PageState><PageLoadError error={setup.error} onRetry={setup.reload} resource="your setup status" endpoint="/v1/admin/setup" /></PageState>
   }
 
   const project = setup.activeProject
@@ -239,7 +246,11 @@ function HomeToday() {
   // The security steps a person can take lead every other gate (owner's review r5, 2026-12-17). The tiles
   // above say how many and how sure; a row here says what to do about it, once (ADR 0147).
   const securityRows = activeProjectId ? securityNeeds(security.data, activeProjectId) : []
-  const shownGates = [...securityRows, ...gates]
+  // On a phone the header's actions wait behind "…", so what someone must see is a row, not a dot there.
+  const attentionRow: NeedsYouItem | null = phone && attention && needsYou
+    ? { id: 'gate_connections', impact: 90, text: attention, action: { label: 'Open Connections', to: CONNECTIONS_VIEW_HREF } }
+    : null
+  const shownGates = [...(attentionRow ? [attentionRow] : []), ...securityRows, ...gates]
   const needsYouHasItems = shownGates.length > 0 || (needsYou?.status === 'ok' && (needsYou.data ?? []).length > 0)
 
   return (
@@ -256,7 +267,7 @@ function HomeToday() {
         }
         helpUseCases={
           copy?.help?.useCases ?? [
-            'Check the site is up and CI on main is green before you start the day',
+            'Check the site is up and CI on your main branch is green before you start the day',
             'Clear the few things that need you, most costly first',
             'See how many bugs wait for a fix and how far the next release has got',
             'Compare this week with last week',
@@ -266,7 +277,7 @@ function HomeToday() {
         helpRelatedLinks={sparse ? NO_RELATED_LINKS : undefined}
       >
         {/* "1 app needs attention" across every app's connections (Apps, Connections); nothing when all work. */}
-        <ConnectionsAttentionLink />
+        {attention && !attentionRow ? <ConnectionsAttentionLink line={attention} /> : null}
         <FreshnessPill at={lastFetchedAt} isValidating={isValidating} channel={channelState} />
         {/* One refresh for the page: it re-reads the setup steps as well as Home. */}
         <RefreshIconButton
@@ -330,7 +341,7 @@ function HomeToday() {
               shipped unread, who is heard, what is proven fixed. A new app has none of them yet: its setup
               steps lead instead, with the security tile alone if an audit already found something. */}
           {!sparse ? (
-            <KpiRow label="This app's numbers">
+            <KpiRow label="This app's numbers" pairs>
               <SecurityLine read={security} projectId={activeProjectId} />
               <SignOffHero state={held.state} projectId={activeProjectId} />
               <VoiceBar />
@@ -343,9 +354,9 @@ function HomeToday() {
           ) : null}
           {/* What to act on, beside what changed. With nothing to do, Needs you is one calm line and the
               trend takes the room (ADR 0147). */}
-          <div className={`grid grid-cols-1 gap-[var(--page-gap,1rem)] [&>*]:min-w-0 [&>[data-testid=home-needs-row]>.layout-section]:h-full ${showTrend && needsYou && !needsRowEmpty && needsYouHasItems ? 'lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]' : ''}`} data-testid="home-lead">
+          <div className={`grid grid-cols-1 items-start gap-[var(--page-gap,1rem)] [&>*]:min-w-0 ${showTrend && needsYou && !needsRowEmpty && needsYouHasItems ? 'xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]' : ''}`} data-testid="home-lead">
           {/* Needs you (ADR 0069), one button per item. */}
-          {needsYou && !needsRowEmpty && (
+          {needsYou && (!needsRowEmpty || attentionRow) && (
             <div data-testid="home-needs-row">
               <NeedsYouCard
                 section={needsYou}
@@ -381,16 +392,21 @@ function HomeToday() {
               </div>
             )}
             <div className="flex flex-col gap-[var(--page-gap,1rem)]">
-              <AppCard section={data.app} projectId={activeProjectId} />
-              <AccessCard
-                section={data.access}
-                // The Activity log is on every plan now (ADR 0090); it stays one
-                // click away under Team so Home keeps its control budget (ADR 0069).
-                auditLog={false}
-                showFixHistory={hasFixes || !sparse}
-                showUserActivity={hasVisits || !sparse}
-                sdkLinkElsewhere={(needsYou?.data ?? []).some((n) => ctaTarget(n.action.to) === '/connect')}
-              />
+              {/* The app and its details are one panel: they were two boxes about the same thing. */}
+              <Card>
+                <div className="space-y-3 [&>*+*]:border-t [&>*+*]:border-rule-subtle [&>*+*]:pt-3">
+                  <AppCard section={data.app} projectId={activeProjectId} />
+                  <AccessCard
+                    section={data.access}
+                    // The Activity log is on every plan now (ADR 0090); it stays one
+                    // click away under Team so Home keeps its control budget (ADR 0069).
+                    auditLog={false}
+                    showFixHistory={hasFixes || !sparse}
+                    showUserActivity={hasVisits || !sparse}
+                    sdkLinkElsewhere={(needsYou?.data ?? []).some((n) => ctaTarget(n.action.to) === '/connect')}
+                  />
+                </div>
+              </Card>
               {cards?.activity && <ActivityCard section={(shown ?? data).activity} />}
               {/* The last Screens check in one line, with a link (re-check 2026-12-01, N12). No check yet: nothing. */}
               <ScreensCard projectId={activeProjectId} />

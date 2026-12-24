@@ -33,7 +33,7 @@ import { driftConfirmBlocks } from '../../_shared/security-check/drift-confirm.t
 import { logAudit } from '../../_shared/audit.ts';
 import { createExternalIssue } from '../../_shared/integrations.ts';
 import { getActivePlugins, dispatchPluginEvent } from '../../_shared/plugins.ts';
-import { cancelCloudAgentAttempt, validateAgentOverride } from '../../_shared/agent-adapters.ts';
+import { cancelCloudAgentAttempt, validateAgentOverride } from '../../_shared/cloud-agent-stop.ts';
 import { checkAutofixBudget } from '../../_shared/autofix-budget.ts';
 import { getAvailableTags } from '../../_shared/ontology.ts';
 import { executeNaturalLanguageQuery } from '../../_shared/nl-query.ts';
@@ -390,7 +390,7 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
   }
 
   // Validate the agent override against the shared allow-list
-  // (_shared/agent-adapters.ts ALLOWED_AGENT_OVERRIDES). Accept BOTH body
+  // (_shared/cloud-agent-stop.ts ALLOWED_AGENT_OVERRIDES). Accept BOTH body
   // keys: the MCP servers send `agent`, the console sends `agentOverride`
   // — reading only the latter silently dropped every MCP agent selection
   // (2026-08-16 audit P1-1). Unknown values are now a 400

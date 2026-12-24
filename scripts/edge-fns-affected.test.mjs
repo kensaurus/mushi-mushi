@@ -53,10 +53,12 @@ test('unrelated files and deleted functions deploy nothing', () => {
 
 test('the forwarder deploys after the functions it forwards to', () => {
   // ls order put api first, so a route group moved to a new function 404ed until it was uploaded.
-  assert.deepEqual(deployOrder(['api', 'api-ext', 'api-loop', 'api-more', 'mcp']), ['api-ext', 'api-loop', 'api-more', 'mcp', 'api'])
+  assert.deepEqual(deployOrder(['api', 'api-ext', 'api-loop', 'api-more', 'mcp']), ['api-ext', 'api-more', 'mcp', 'api-loop', 'api'])
   assert.deepEqual(deployOrder(['mcp', 'api-more']), ['mcp', 'api-more'])
   // 2026-12-09: api-ext and api-more pass the groups that moved to api-repo on to it, so api-repo goes first.
   assert.deepEqual(deployOrder(['api', 'api-ext', 'api-more', 'api-repo', 'mcp']), ['api-repo', 'api-ext', 'api-more', 'mcp', 'api'])
+  // ADR 0157: ci-sync hands the steps of a pass to ci-step, and what starts a check asks ci-sync.
+  assert.deepEqual(deployOrder(['api', 'api-ext', 'ci-sync', 'ci-step', 'mcp']), ['ci-step', 'ci-sync', 'api-ext', 'mcp', 'api'])
   assert.deepEqual(deployOrder(['api']), ['api'])
   assert.deepEqual(deployOrder([]), [])
 })
@@ -92,6 +94,11 @@ test('where a function forwards to is read from its code: every function the rou
   const api = forwardTargets({ root: ROOT, fn: 'api' })
   for (const fn of declared) assert.ok(api.includes(fn), `api forwards to ${fn}`)
   assert.deepEqual(forwardTargets({ root: ROOT, fn: 'api-repo' }), [])
+})
+
+test('ci-sync stays as it is when ci-step did not deploy', () => {
+  assert.deepEqual(forwardTargets({ root: ROOT, fn: 'ci-sync' }), ['ci-step'])
+  assert.match(readFileSync(join(ROOT, F, '_shared/ci-pass.ts'), 'utf8'), /fetch\(`\$\{to\.url\}\/ci-step`/)
 })
 
 test('every function deploys after the functions it forwards to', () => {

@@ -294,10 +294,11 @@ function focusCaps(keyId: string) {
   line?.querySelector('input')?.focus({ preventScroll: true });
 }
 
-const CELL = 'px-4 py-2 align-middle max-sm:block max-sm:p-0';
+// A cell with nothing to say ("—") takes no room on a phone.
+const CELL = 'px-4 py-2 align-middle max-sm:block max-sm:min-w-0 max-sm:p-0! max-sm:has-[[data-nothing]]:hidden';
 const HEAD = 'px-4 py-1.5 text-2xs font-semibold text-fg-secondary';
-// On a phone a row is two columns: the name and what follows it, and the ⋯ at the right.
-const ROW = 'border-t border-rule-subtle max-sm:relative max-sm:block max-sm:space-y-1.5 max-sm:px-4 max-sm:py-3';
+// On a phone: the name, then its state, use and last use on one line that wraps; the ⋯ or the button at the right.
+const ROW = 'border-t border-rule-subtle max-sm:relative max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-4 max-sm:gap-y-1 max-sm:px-4 max-sm:py-3';
 
 export function ByokPanel() {
   const entitlements = useEntitlements();
@@ -908,7 +909,7 @@ export function ByokPanel() {
     return (
       <Fragment key={k.id}>
         <tr className={ROW} data-testid="byok-key-row" data-key-id={k.id}>
-          <th scope="row" className={`${CELL} text-left font-medium text-fg max-sm:pr-12`}>
+          <th scope="row" className={`${CELL} text-left font-medium text-fg max-sm:basis-full max-sm:pr-12`}>
             <ServiceCell provider={k.provider_slug}>
               <span className="block truncate max-sm:whitespace-normal" title={keyName(k)}>{keyName(k)}</span>
               <span className="block text-2xs font-normal text-fg-faint" title={poolKey ? scopeChipLabel(poolKey, sharing) : undefined}>
@@ -938,8 +939,8 @@ export function ByokPanel() {
             {used ? used.replace(/^./, (c) => c.toUpperCase()) : 'Not yet'}
             {used && usedHere(k.provider_slug) === false ? <span className="block text-2xs text-fg-faint max-sm:inline"> by another app</span> : null}
           </td>
-          <td className={CELL}>
-            <div className="flex items-center justify-end gap-1 max-sm:justify-start">
+          <td className={`${CELL} max-sm:ml-auto`}>
+            <div className="flex items-center justify-end gap-1">
               {rowButton(k, view)}
               <span className="max-sm:absolute max-sm:top-2 max-sm:right-3">{rowMenu(k)}</span>
             </div>
@@ -956,7 +957,7 @@ export function ByokPanel() {
     const isOpen = addProvider === provider && addAt === 'row';
     return (
       <tr className={ROW} data-testid="byok-empty-row">
-        <th scope="row" className={`${CELL} text-left font-medium text-fg`}>
+        <th scope="row" className={`${CELL} text-left font-medium text-fg max-sm:basis-full`}>
           <ServiceCell provider={provider}>
             <span className="flex items-center gap-1">
               {providerShortName(provider)}
@@ -978,8 +979,8 @@ export function ByokPanel() {
           <UsedCell keyRow={null} counted={SPEND_PROVIDERS.has(provider)} spend={spend30d} provider={provider} first sayMissingBalance={false} now={now} />
         </td>
         <td className={`${CELL} text-fg-faint max-sm:hidden`}>—</td>
-        <td className={CELL}>
-          <div className="flex justify-end max-sm:justify-start">
+        <td className={`${CELL} max-sm:ml-auto`}>
+          <div className="flex justify-end">
             <Btn kind={isOpen ? 'quiet' : 'save'} glyph={isOpen ? undefined : 'key'}
               size="sm"
               variant="ghost"

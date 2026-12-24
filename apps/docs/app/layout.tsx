@@ -101,7 +101,8 @@ const latestRelease = bannerRelease(changelog)
 const banner = latestRelease ? (
   <Banner storageKey={`v${latestRelease.majorMinor.replace(/\./g, '-')}-release`}>
     <span className="docs-banner-eyebrow">v{latestRelease.version} · shipped</span>{' '}
-    {latestRelease.headline}{' '}
+    {/* The headline is Markdown; the bar shows plain text. */}
+    {latestRelease.headline.replaceAll('`', '')}{' '}
     <Link href="/changelog" className="underline underline-offset-2">
       Read the changelog →
     </Link>

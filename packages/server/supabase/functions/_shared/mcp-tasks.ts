@@ -390,6 +390,8 @@ export interface SupabaseTaskStoreOptions {
   projectIdHint?: string
   /** The one project a project-bound API key belongs to: it acts as that project's owner. */
   boundProjectId?: string
+  /** An account key limited to selected projects reaches these only; the owner's role still decides within them. */
+  onlyProjectIds?: readonly string[]
   /** JWT caller — visibility is checked against project membership. */
   ownerUserId?: string
 }
@@ -397,7 +399,7 @@ export interface SupabaseTaskStoreOptions {
 const JOB_COLUMNS = 'id, project_id, report_id, status, pr_url, error, created_at, started_at, finished_at, fix_attempt_id'
 
 export function createSupabaseTaskStore(opts: SupabaseTaskStoreOptions): McpTaskStore {
-  const { db, projectIdHint, boundProjectId, ownerUserId } = opts
+  const { db, projectIdHint, boundProjectId, onlyProjectIds, ownerUserId } = opts
 
   /**
    * `write` (cancel a job, confirm or cancel a voice session): the caller's role in the project,
@@ -408,6 +410,7 @@ export function createSupabaseTaskStore(opts: SupabaseTaskStoreOptions): McpTask
     if (boundProjectId) return projectId === boundProjectId
     // A pin narrows what the caller reaches; the caller's own role still decides (security review r5).
     if (projectIdHint && projectId !== projectIdHint) return false
+    if (onlyProjectIds && !onlyProjectIds.includes(projectId)) return false
     if (!ownerUserId) return false
     if (intent === 'write') {
       const { data, error } = await db.rpc('project_access_role', { p_user_id: ownerUserId, p_project_id: projectId })

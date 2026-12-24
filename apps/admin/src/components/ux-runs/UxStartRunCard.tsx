@@ -69,7 +69,7 @@ function MoreLine({ summary, children, testId }: { summary: string; children: Re
   return (
     <details className="group" data-testid={testId}>
       <summary className="cursor-pointer list-none text-fg-secondary hover:text-fg">
-        <span aria-hidden className="mr-1 inline-block text-fg-faint group-open:rotate-90">▸</span>
+        <span aria-hidden className="mr-1 inline-block text-fg-secondary group-open:rotate-90">▸</span>
         {summary}
       </summary>
       <div className="mt-1 pl-4 text-fg-secondary">{children}</div>
@@ -85,7 +85,7 @@ export function UxStartRunCard({ hasRuns, projectId }: { hasRuns: boolean; proje
         <ol className="grid gap-3 sm:grid-cols-3" aria-label="Where each step happens">
           {uxRunSteps(where).map((w, i) => (
             <li key={w.where} className="flex min-w-0 gap-2">
-              <span aria-hidden className={`mt-px inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${CHIP_TONE.neutral} text-3xs font-semibold tabular-nums`}>
+              <span aria-hidden className={`mt-px inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${CHIP_TONE.neutral} text-2xs font-semibold tabular-nums`}>
                 {i + 1}
               </span>
               <div className="min-w-0">

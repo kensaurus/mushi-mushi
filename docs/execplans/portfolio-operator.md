@@ -471,8 +471,8 @@ Checked against the code on 2026-10-03.
 - [x] `_shared/repo-digest.ts`; MCP `get_repo_digest`; console "Copy digest" on `/explore` and on report detail (`CopyRepoDigestButton` with the report id).
 - [x] Diagram v0 (`_shared/repo-diagram.ts`, `ExploreDiagramPanel` on `/explore`).
 - [x] `mcp-discovery-tools.json` (the hosted tools/list schema) synced with the catalog, including the `radar` gate; `gate-ids-parity.test.ts` checks its gate enum and description (2026-10-03).
-- [ ] Generated MCP docs regenerated at merge (`apps/docs/content/sdks/mcp-tools.mdx`, `apps/docs/public/llm-md/sdks/mcp-tools.md`, `apps/docs/public/llms-full.txt`, the two `docs-index.ts` files), so `check:mcp-tools-doc` and `gen-mcp-docs-index --check` pass.
-- [ ] `check:admin-docs-coverage` warns about the `/recipe`, `/design`, `/analytics`, `/growth` and `/email/reporter` pages. These pages come from other plans and were not added in Phase 0.
+- [x] Generated MCP docs regenerated at merge (`apps/docs/content/sdks/mcp-tools.mdx`, `apps/docs/public/llm-md/sdks/mcp-tools.md`, `apps/docs/public/llms-full.txt`, the two `docs-index.ts` files), so `check:mcp-tools-doc` and `gen-mcp-docs-index --check` pass.
+- [x] `check:admin-docs-coverage` finds every console page documented (2026-12-24). It warned about `/recipe`, `/design`, `/analytics`, `/growth` and `/email/reporter`, which came from other plans.
 
 ### 12.2 Release batching
 

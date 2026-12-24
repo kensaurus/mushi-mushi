@@ -38,6 +38,8 @@ export interface ConnectionView {
   raw?: string
   /** Short status words that replace the state's default, e.g. "Repo linked · app access missing". */
   label?: string
+  /** It passed, too long ago to count: a new check is needed, nothing is known to be broken. */
+  stale?: true
 }
 
 const HTTP_MEANING: Record<number, string> = {
@@ -135,7 +137,7 @@ export function connectionFromProbe(input: {
     case 'attention':
       return failing
         ? { state, detail: lastError ?? undefined, raw }
-        : { state, detail: `Last verified ${formatRelative(probe!.checked_at)} — test it again.`, raw }
+        : { state, stale: true, detail: `Last checked ${formatRelative(probe!.checked_at)}.`, raw }
     case 'checking':
       return { state, detail: 'Connected, but never tested.' }
     default:

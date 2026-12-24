@@ -12,6 +12,7 @@
  *          denominator.
  */
 
+import { allowanceOfStats, isNoChargeStats } from '../../lib/diagnosisAllowance'
 import type { BillingStats } from './types'
 
 export type MeterTone = 'ok' | 'warn' | 'danger' | 'neutral'
@@ -90,7 +91,7 @@ export function billingMeters(stats: BillingStats, seats: SeatUsage | null = nul
       label: 'Diagnoses',
       value: `${stats.diagnosesUsed.toLocaleString()} / ${stats.diagnosesLimit.toLocaleString()}`,
       pct: Math.min(100, pct),
-      tone: toneFor(pct, stats.overDiagnosisQuota, stats.approachingDiagnosisQuota),
+      tone: allowanceOfStats(stats)?.tone ?? 'ok',
       detail: [`${pct}% used`, reset].filter(Boolean).join(' · '),
     })
   } else if (stats.reportsLimit != null) {
@@ -130,9 +131,8 @@ export function billingMeters(stats: BillingStats, seats: SeatUsage | null = nul
 
   meters.push(fixesMeter(stats))
 
-  // A complimentary account has no spend tile: "no charges" is the banner
-  // line above, and was said four ways on the page (review 2026-11-18).
-  if (stats.isComplimentary) return meters
+  // A team that pays nothing has no spend tile: "no charge" stands beside its plan, once.
+  if (isNoChargeStats(stats)) return meters
 
   // No overage (Free, annual): nothing extra is ever charged, so there is no cap to set (review
   // 2026-12-18: Free was told to set one). Free has no subscription; annual stops at its allowance.
@@ -162,7 +162,7 @@ export function billingMeters(stats: BillingStats, seats: SeatUsage | null = nul
             value: `$${stats.monthlySpendCapUsd.toLocaleString()} / month`,
             pct: null,
             tone: 'neutral',
-            detail: 'Diagnoses pause before extra usage passes this',
+            detail: 'New diagnoses pause when extra charges reach it',
           }
         : {
             id: 'spend',

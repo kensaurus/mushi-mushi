@@ -22,6 +22,8 @@ import { ROUTING_PROVIDERS, type RoutingIntegration } from './types'
 const JIRA = ROUTING_PROVIDERS.find((p) => p.type === 'jira')!
 const EXISTING = { integration_type: 'jira', config: {}, is_active: true } as unknown as RoutingIntegration
 
+const CHECKED = { id: 'ok', kind: 'jira', status: 'ok', latency_ms: 9, message: null, source: 'cron', checked_at: new Date().toISOString() }
+
 function baseProps(over: Record<string, unknown> = {}) {
   return {
     provider: JIRA,
@@ -66,6 +68,13 @@ describe('RoutingProviderCard', () => {
     expect(byLabel('Disconnect integration')?.disabled).toBe(true)
     expect(byLabel('Pause integration')?.disabled).toBe(true)
     expect(byLabel('Edit integration')?.disabled).toBe(true)
+    // Never checked: the state offers the test itself, so there is one button for it, not two.
+    const tests = () => [...container.querySelectorAll('button')].filter((b) => /^Test/.test(b.getAttribute('aria-label') ?? b.textContent?.trim() ?? ''))
+    expect(tests().map((b) => [b.textContent?.trim(), b.disabled])).toEqual([['Test now', false]])
+    await act(async () => {
+      root.render(createElement(RoutingProviderCard, baseProps({ canManage: false, latestProbe: CHECKED }) as never))
+    })
+    expect(tests()).toHaveLength(1)
     expect(byLabel('Test connection')?.disabled).toBe(false)
   })
 
@@ -103,13 +112,13 @@ describe('RoutingProviderCard', () => {
       root.render(createElement(RoutingProviderCard, baseProps()))
     })
     const text = container.querySelector('h3')!.closest('.flex-1')!
-    expect(text.className).toContain('basis-44')
+    expect(text.className).toContain('basis-64')
     expect(text.parentElement!.className).toContain('flex-wrap')
   })
 
   it('on a phone each icon button shows its word, and Test has a sign of its own', async () => {
     await act(async () => {
-      root.render(createElement(RoutingProviderCard, baseProps()))
+      root.render(createElement(RoutingProviderCard, baseProps({ latestProbe: CHECKED }) as never))
     })
     const words = [...container.querySelectorAll('.sm\\:hidden')]
     expect(words.map((w) => w.textContent)).toEqual(['Test', 'Pause', 'Disconnect', 'Open', 'Edit'])

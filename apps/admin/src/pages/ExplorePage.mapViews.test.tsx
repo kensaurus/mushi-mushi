@@ -9,7 +9,7 @@
  * else in production. Heat (B5) would have shipped the same way.
  */
 
-import { act, createElement } from 'react'
+import { act, createElement, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -44,7 +44,7 @@ vi.mock('../lib/usePageData', () => ({
 }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
 vi.mock('../components/PageHeaderBar', () => ({
-  PageHeaderBar: ({ title }: { title: string }) => createElement('h1', null, title),
+  PageHeaderBar: ({ title, strip }: { title: string; strip?: ReactNode }) => createElement('div', null, createElement('h1', null, title), strip),
 }))
 vi.mock('../lib/realtime', () => ({ useRealtimeReload: () => undefined }))
 vi.mock('../components/explore/ExploreDiagramPanel', () => ({
@@ -133,7 +133,7 @@ describe('Explore map controls on a phone', () => {
     expect(chip('UI')).toBeUndefined()
     expect(container.textContent).not.toContain('Diff impact')
     // The readout rides in the row itself.
-    expect(filtersButton()?.textContent).toContain('nodes')
+    expect(filtersButton()?.textContent).toMatch(/files · \d+ links?/)
 
     await act(async () => filtersButton()!.click())
     expect(filenameBox()).not.toBeNull()

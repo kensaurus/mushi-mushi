@@ -188,6 +188,8 @@ export interface NavRegistryEntry {
    * also guarded in App.tsx.
    */
   operatorOnly?: boolean
+  /** Reads a service only Mushi Mushi Cloud has. A self-hosted console leaves it out of the sidebar and the search. */
+  cloudOnly?: boolean
   /** false = palette-only utility route */
   inSidebar?: boolean
   paletteDescription: string
@@ -369,12 +371,12 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     id: 'nav:graph',
     path: '/graph',
     kind: 'workspace',
-    label: 'Bug clusters',
+    label: 'Similar bugs',
     sectionId: 'plan',
     pdcaStage: 'plan',
     iconKey: 'graph',
-    paletteDescription: 'Bugs grouped by shared cause, so one fix can close several reports.',
-    paletteKeywords: ['graph', 'cluster', 'dedup', 'duplicates', 'fingerprint', 'similar bugs', 'root cause', 'network'],
+    paletteDescription: 'Reports that read alike, together, so you read one bug once.',
+    paletteKeywords: ['bug clusters', 'clusters', 'graph', 'knowledge graph', 'groups', 'merge', 'duplicates', 'dedup', 'root cause'],
     navGroup: 'bugs-sort',
   },
   {
@@ -678,6 +680,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     path: '/providers',
     kind: 'status',
     operatorOnly: true,
+    cloudOnly: true,
     // The shared AI provider accounts and model routes of every Kensaurus app
     // (kensaurus-ops on kenji, 2026-11-18). Operator only: route-guarded too.
     label: 'Providers & AI routes',
@@ -693,6 +696,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     path: '/revenue',
     kind: 'status',
     operatorOnly: true,
+    cloudOnly: true,
     // What every Kensaurus app and Tsumagoi earned, from Stripe and the app
     // stores (kensaurus-ops ?view=revenue, 2026-12-20). Route-guarded too.
     label: 'Payments & revenue',
@@ -1277,6 +1281,7 @@ export interface StaticRouteFromRegistry {
   /** Same role gates the sidebar applies (see Layout `visibleByRole`). */
   superAdmin?: boolean
   operatorOnly?: boolean
+  cloudOnly?: boolean
 }
 
 export function buildStaticRoutes(): StaticRouteFromRegistry[] {
@@ -1289,6 +1294,7 @@ export function buildStaticRoutes(): StaticRouteFromRegistry[] {
     keywords: entry.paletteKeywords,
     ...(entry.superAdmin ? { superAdmin: true } : {}),
     ...(entry.operatorOnly ? { operatorOnly: true } : {}),
+    ...(entry.cloudOnly ? { cloudOnly: true } : {}),
   }))
 }
 
@@ -1420,7 +1426,8 @@ function isLegacyRedirect(pathname: string): boolean {
 export function routeChromeLabel(pathname: string): string | null {
   const named = routeFallbackTitle(pathname)
   if (named) return named
-  if (isConsentFocusPath(pathname)) return null
+  // Opened by an editor only, so it is no entry of the search; its screen still says what it is.
+  if (isConsentFocusPath(pathname)) return 'Editor sign-in'
   if (TRANSIENT_REDIRECTS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return null
   if (isLegacyRedirect(pathname)) return null
   return MISSING_PAGE_TITLE

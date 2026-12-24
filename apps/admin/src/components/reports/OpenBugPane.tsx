@@ -12,8 +12,10 @@ import { IconChevronDown, IconClose } from '../icons'
 import { ErrorBoundary } from '../ErrorBoundary'
 import { DetailSkeleton } from '../skeletons/DetailSkeleton'
 import { PAGE_FOOT_SLOT_ID } from '../readout/ReadoutPanel'
-import { PANE_PAD } from '../../lib/pageLayout'
-import { OPEN_BUG_LINE_ID, PANE_FOCUS } from '../../lib/bugPane'
+import { PANE_PAD, PHONE_FOOT } from '../../lib/pageLayout'
+import { OPEN_BUG_FOOT_ID, OPEN_BUG_LINE_ID, PANE_FOCUS } from '../../lib/bugPane'
+import { usePhone } from '../../lib/phone'
+import { usePhoneOwnLine } from '../phone/PhoneBar'
 
 interface Props {
   id: string
@@ -31,6 +33,21 @@ interface Props {
 
 export function OpenBugPane({ id, title, paneRef, alone, onClose, onPrevious, onNext, children }: Props) {
   useKeptScroll(paneRef, id)
+  const phone = usePhone()
+  const inPhoneBar = usePhoneOwnLine(alone)
+  const line = (
+    <>
+        <Btn kind="quiet" variant="invisible" size="sm" onClick={onClose} aria-keyshortcuts="Escape" title={alone ? 'Back to the list (Esc)' : 'Close this bug (Esc)'} className="gap-1.5 phone:min-h-11" data-testid="open-bug-close">
+          {alone ? <IconChevronDown size={14} className="rotate-90" /> : <IconClose size={12} />}
+          {alone ? 'Back to bugs' : 'Close'}
+        </Btn>
+        <span id={OPEN_BUG_LINE_ID} className="ml-auto inline-flex items-center gap-1" />
+        <span className="inline-flex items-center">
+          <Step label="Previous bug" shortcut="k" onClick={onPrevious} up />
+          <Step label="Next bug" shortcut="j" onClick={onNext} />
+        </span>
+    </>
+  )
   return (
     <section
       ref={paneRef}
@@ -41,17 +58,9 @@ export function OpenBugPane({ id, title, paneRef, alone, onClose, onPrevious, on
       data-testid="open-bug"
       data-open-bug={id}
     >
-      <div className="no-print sticky top-0 z-20 flex h-10 items-center gap-1 border-b border-rule-subtle bg-surface-raised px-3 max-sm:h-11">
-        <Btn kind="quiet" variant="invisible" size="sm" onClick={onClose} aria-keyshortcuts="Escape" title={alone ? 'Back to the list (Esc)' : 'Close this bug (Esc)'} className="gap-1.5 max-sm:min-h-10" data-testid="open-bug-close">
-          {alone ? <IconChevronDown size={14} className="rotate-90" /> : <IconClose size={12} />}
-          {alone ? 'Back to bugs' : 'Close'}
-        </Btn>
-        <span id={OPEN_BUG_LINE_ID} className="ml-auto inline-flex items-center gap-1" />
-        <span className="inline-flex items-center">
-          <Step label="Previous bug" shortcut="k" onClick={onPrevious} up />
-          <Step label="Next bug" shortcut="j" onClick={onNext} />
-        </span>
-      </div>
+      {inPhoneBar ? inPhoneBar(line) : (
+        <div className="no-print sticky top-0 z-20 flex h-10 items-center gap-1 border-b border-rule-subtle bg-surface-raised px-3 phone:h-11">{line}</div>
+      )}
       {/* The keyboard stays in the pane from one bug to the next, so nothing else would say that it changed. */}
       <p className="sr-only" role="status" data-testid="open-bug-said">{title}</p>
       <div className={PANE_PAD}>
@@ -60,13 +69,15 @@ export function OpenBugPane({ id, title, paneRef, alone, onClose, onPrevious, on
         </ErrorBoundary>
         <div id={PAGE_FOOT_SLOT_ID} className="mt-4 empty:hidden" />
       </div>
+      {/* On a phone the bug's one main step stands here, in the thumb's reach (BugStateBar). */}
+      {phone && alone ? <div id={OPEN_BUG_FOOT_ID} className={PHONE_FOOT} data-launcher-clear="foot" data-testid="open-bug-foot" /> : null}
     </section>
   )
 }
 
 function Step({ label, shortcut, onClick, up = false }: { label: string; shortcut: string; onClick?: () => void; up?: boolean }) {
   return (
-    <Btn kind="quiet" variant="invisible" size="sm" disabled={!onClick} onClick={onClick} aria-label={label} aria-keyshortcuts={shortcut} title={`${label} (${shortcut})`} className="h-8 w-8 p-0 max-sm:h-10 max-sm:w-10">
+    <Btn kind="quiet" variant="invisible" size="sm" disabled={!onClick} onClick={onClick} aria-label={label} aria-keyshortcuts={shortcut} title={`${label} (${shortcut})`} className="h-8 w-8 p-0 disabled:bg-transparent phone:h-11 phone:w-11">
       <IconChevronDown size={14} className={up ? 'rotate-180' : ''} />
     </Btn>
   )

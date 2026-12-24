@@ -9,8 +9,10 @@ description: Add the Mushi Mushi Swift SDK to an iOS app with Swift Package Mana
 
 # iOS quickstart
 
-The `MushiMushi` Swift package ships shake-to-report, a file-backed offline
-queue, automatic device context, a breadcrumb ring buffer and PII scrubbing.
+This page adds bug reports to an iOS app. Your users shake the phone or tap a
+button and write one sentence. Each report brings the device and what happened just
+before. Reports written offline are sent later, and personal data such as email
+addresses is removed before sending.
 
   **Preview.** The Swift SDK is not published to CocoaPods and has no release
   tag yet, so a version rule like `from: "0.4.0"` cannot resolve. Install it
@@ -24,7 +26,7 @@ The SDK needs two values from a Mushi Mushi project.
 - **By hand:** [create a free account](https://mushi.kensaur.us/signup?src=quickstart-ios)
   (no card) and create a project. The panel that opens shows the **project ID**
   and an **API key** that starts with `mushi_`. Copy the key now: it is shown
-  once. You can mint another under **Set up → Test it → Generate API key**.
+  once. You can mint another under **Set up → Make an app key**.
 - **Self-hosting?** Your own console gives you the same two values. See
   [Self-hosting](/self-hosting).
 

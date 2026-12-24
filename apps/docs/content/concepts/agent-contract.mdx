@@ -79,7 +79,7 @@ npx mushi-mushi sync-lessons                      # current project lessons
 ```
 
 This writes:
-- `.mcp.json` (Claude Code) or `.cursor/mcp.json` (Cursor) — the Mushi Mushi MCP
+- `.mcp.json` (Claude Code) or `.cursor/mcp.json` (Cursor (now Grok Build)) — the Mushi Mushi MCP
   server entry. For these two clients it is the hosted server URL: the IDE
   opens a browser sign-in on first use and stores the key itself, so no key
   lands in the repo. `--stdio` (or its alias `--ci`) writes a local stdio

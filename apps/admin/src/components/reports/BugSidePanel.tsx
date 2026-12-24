@@ -1,12 +1,11 @@
 /**
  * FILE: apps/admin/src/components/reports/BugSidePanel.tsx
- * PURPOSE: The bug in hand, beside the list on a wide page. It is a pane with its own scroll, and
- *          it never takes the focus: the keyboard stays in the list. Moving along the list costs no
+ * PURPOSE: The bug in hand, beside the list on a wide page. The keyboard stays in the list (SidePane). Moving along the list costs no
  *          read; the whole report is read only for a bug somebody opened (`previewId`).
  */
 
 import { Skeleton } from '../ui'
-import { PANE_PAD } from '../../lib/pageLayout'
+import { SidePane } from '../split/SidePane'
 import { BugPanelBody, type BugActionsProps } from './BugPanel'
 import type { DisplayRow } from './reportDisplayRows'
 import type { ReportRow } from './types'
@@ -27,9 +26,7 @@ export function BugSidePanel({ loading, previewId, inHand, activeProjectId, show
   const bug = inHand?.row ?? (preview.report as ReportRow | null)
   const group = inHand?.groupKey && !inHand.isVariantOf ? { key: inHand.groupKey, count: inHand.variantCount ?? 1, apps: inHand.appCount ?? 1, expanded: Boolean(inHand.expanded) } : null
   return (
-    <aside aria-label="The selected bug" className="layout-nested @container relative h-full min-w-0 overflow-y-auto overscroll-y-contain [scrollbar-width:thin] bg-surface-raised" data-mushi-reports-queue data-testid="bug-side-panel">
-      {/* A new bug starts at the top of the pane. */}
-      <div key={bug?.id ?? 'none'} className={PANE_PAD}>
+    <SidePane label="The selected bug" itemId={bug?.id ?? null} data-mushi-reports-queue data-testid="bug-side-panel">
         {loading || (!bug && preview.loading) ? (
           <PanelSkeleton />
         ) : bug ? (
@@ -38,8 +35,7 @@ export function BugSidePanel({ loading, previewId, inHand, activeProjectId, show
         ) : (
           <p className="text-sm text-fg-secondary" role="alert">This bug could not be loaded. {preview.error}</p>
         )}
-      </div>
-    </aside>
+    </SidePane>
   )
 }
 

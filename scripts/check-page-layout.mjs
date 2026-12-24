@@ -38,6 +38,12 @@
  *        file; `crowdedSelfTest` first proves the rule still sees a crowded column.
  *   C11  at 390 the page never scrolls sideways. The console scrolls inside <main>, so main and what
  *        holds it are measured, not the window (2026-12-22: Screens was 50 px too wide on a phone).
+ *   C12  at 1440 and at 390, no (i) stands alone on a line: it explains the label it stands beside.
+ *        `loneHints` in ./page-layout/hints.mjs, with its own self-test (2026-12-24).
+ *   C13  at 390 and at 360 the page has the phone's frame (ADR 0158): sections touch the screen's edges, words
+ *        and marks start 16 px from them, and the content starts at most 58 px down, 102 with views. Tables,
+ *        code, charts, pictures and controls may have a box. `phoneFrame` in ./page-layout/phone.mjs, with
+ *        its own self-test. PHONE_KNOWN names each exception with its reason.
  *   C5   its first load makes at most BUDGET API calls, the shell's included, and never the same
  *        GET twice (each call fans out into several database reads).
  *        Each measured page also returns `callKeys`, its calls in order (`METHOD /v1/…?query`, ids
@@ -64,10 +70,15 @@ import { fileURLToPath } from 'node:url'
 import { navEntries } from './check-status-forms.mjs'
 import { batchedReads, dbReadsFor } from './console-read-budget.mjs'
 import { allowedTokens, unknownTokens } from './page-layout/fixture-tokens.mjs'
+import { loneHints, loneHintSelfTest } from './page-layout/hints.mjs'
+import { phoneFrame, phoneFrameProblems, phoneFrameSelfTest } from './page-layout/phone.mjs'
 import { smallSentences } from './page-layout/sentences.mjs'
 import { crowdedSelfTest, crowdedTargets, smallTargets } from './page-layout/targets.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+
+/** C13: pages allowed out of the phone's frame, each with its reason. None: a new one is a decision, not a fix. */
+const PHONE_KNOWN = new Map([])
 
 /** C8: pages with undersized targets when the guard landed (2026-12-16), each count only going down. */
 export const TARGETS_KNOWN = new Map([])
@@ -347,7 +358,8 @@ async function measure(browser, base, route, fixture, shell, shots = null, shuff
   await clock.start(page)
   const projectId = shell['GET /v1/admin/projects']?.data?.projects?.[0]?.id
   const search = fixture.search ?? ''
-  await page.goto(`${base}${route}${search}${projectId ? `${search ? '&' : '?'}project=${projectId}` : ''}`, { waitUntil: 'commit' })
+  const address = `${base}${route}${search}${projectId ? `${search ? '&' : '?'}project=${projectId}` : ''}`
+  await page.goto(address, { waitUntil: 'commit' })
   const settled = await clock.run(page, QUIET_MS)
   const twice = () => [...new Set(calls.filter((c, i) => c.startsWith('GET ') && calls.indexOf(c) !== i))]
   if (shuffle) {
@@ -388,6 +400,7 @@ async function measure(browser, base, route, fixture, shell, shots = null, shuff
   const targets1440 = await page.evaluate(smallTargets)
   const sentences1440 = await page.evaluate(smallSentences)
   const crowded = [[1440, (await page.evaluate(crowdedTargets)).pairs]]
+  const lone = [[1440, (await page.evaluate(loneHints)).lone]]
   await shot(1440)
   await page.setViewportSize({ width: 390, height: 900 })
   await clock.run(page, 600)
@@ -395,14 +408,22 @@ async function measure(browser, base, route, fixture, shell, shots = null, shuff
   const sideways390 = await page.evaluate(sidewaysScroll)
   await shot(390)
   crowded.push([390, (await page.evaluate(crowdedTargets)).pairs])
+  lone.push([390, (await page.evaluate(loneHints)).lone])
   // The first load's calls, before the opened state reloads the page.
   const loadKeys = [...calls]
+  const phone = []
+  for (const w of [390, 360]) {
+    await page.setViewportSize({ width: w, height: 900 })
+    await clock.run(page, 400)
+    phone.push([w, phoneFrameProblems(await page.evaluate(phoneFrame))])
+  }
   const opened = []
   // The opened state belongs to the route's own fixture; a `route@view` fixture is another scenario.
   const opens = fixture.label?.includes('@') ? null : OPENED.get(route)
   for (const w of opens ? [1440, 390] : []) {
     await page.setViewportSize({ width: w, height: 900 })
-    await page.reload({ waitUntil: 'commit' })
+    // From the page's own address: a reload would keep what the last width opened (`?finding=`).
+    await page.goto(address, { waitUntil: 'commit' })
     await clock.run(page, QUIET_MS)
     for (const sel of opens) {
       await page.click(sel, { timeout: 15_000 })
@@ -424,7 +445,7 @@ async function measure(browser, base, route, fixture, shell, shots = null, shuff
   await ctx.close()
   const repeats = loadKeys.filter((c, i) => c.startsWith('GET ') && loadKeys.indexOf(c) !== i)
   // A `route@view` fixture names itself, so two scenarios of one route read apart.
-  return { route: `${route}${search}${fixture.label?.includes('@') ? ` [${fixture.label}]` : ''}`, use1440, cls1440, targets1440, sentences1440, crowded, vp1440: at1440.vp, vp390: at390.vp, sideways390, longCode: at1440.longCode, opened, calls: loadKeys.length, callKeys: loadKeys, repeats: [...new Set(repeats)], misses: [...new Set(misses)], settled }
+  return { route: `${route}${search}${fixture.label?.includes('@') ? ` [${fixture.label}]` : ''}`, use1440, cls1440, targets1440, sentences1440, crowded, lone, phone, vp1440: at1440.vp, vp390: at390.vp, sideways390, longCode: at1440.longCode, opened, calls: loadKeys.length, callKeys: loadKeys, repeats: [...new Set(repeats)], misses: [...new Set(misses)], settled }
 }
 
 /** Every NAV_REGISTRY route: measured if it has a fixture, else listed as not measured. */
@@ -447,8 +468,12 @@ export async function checkPageLayout({ only = null, shots = null } = {}) {
   try {
     const proof = await browser.newPage()
     const broken = await crowdedSelfTest(proof)
-    await proof.close()
     if (broken) throw new Error(`C10 cannot be trusted: ${broken}`)
+    const blind = await loneHintSelfTest(proof)
+    if (blind) throw new Error(`C12 cannot be trusted: ${blind}`)
+    const frameless = await phoneFrameSelfTest(proof)
+    if (frameless) throw new Error(`C13 cannot be trusted: ${frameless}`)
+    await proof.close()
     for (const route of routes) {
       const fxs = fixturesOf(route)
       if (!fxs.length) { notMeasured.push(route); continue }
@@ -501,6 +526,12 @@ export async function checkPageLayout({ only = null, shots = null } = {}) {
     if (m.sentences1440 && m.sentences1440.fails.length > knownSentences) violations.push(`${m.route}: C9 ${m.sentences1440.fails.length} sentences under 14 px at 1440 (allowed ${knownSentences}; body text is text-sm, scope lines carry data-meta): ${m.sentences1440.fails.slice(0, 4).map((f) => `${f.px} px "${f.what}"`).join(', ')}`)
     for (const [w, pairs] of m.crowded ?? []) {
       if (pairs.length) violations.push(`${m.route}: C10 ${pairs.length} controls too close to the next one at ${w} (a tap can land on the neighbour): ${pairs.slice(0, 6).map((p) => `${p.what} ~ ${p.near} (${p.why}, ${p.gap} px apart)`).join(', ')}`)
+    }
+    for (const [w, lone] of m.lone ?? []) {
+      if (lone.length) violations.push(`${m.route}: C12 ${lone.length} (i) alone on a line at ${w}, away from the label it explains: ${lone.slice(0, 6).map((l) => `"${l.what}" after "${l.after}"`).join(', ')}`)
+    }
+    for (const [w, problems] of PHONE_KNOWN.has(m.route) ? [] : (m.phone ?? [])) {
+      if (problems.length) violations.push(`${m.route}: C13 not in the phone's frame at ${w}: ${problems.join('; ')}`)
     }
     if (m.calls > budget) violations.push(`${m.route}: C5 ${m.calls} API calls on first load (budget ${budget})`)
     if (!m.settled) violations.push(`${m.route}: C5 still asking for data after ${MAX_LOAD_MS / 1000} s`)

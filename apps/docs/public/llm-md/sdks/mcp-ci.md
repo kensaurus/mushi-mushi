@@ -35,6 +35,10 @@ jobs:
 `0.8`) of the project's reports are classified. Classification runs on its own
 when a report arrives; `trigger-judge` does not classify reports.
 
+The step runs the npm package `@mushi-mushi/mcp-ci` in the version of the action
+you name after `@`. The runner needs Node.js 20.19 or newer, which GitHub's own
+runners have, and access to your npm registry.
+
 ### Gates on every PR
 
 ```yaml filename=".github/workflows/mushi-gates.yml"
@@ -83,7 +87,7 @@ skipped gate prints its reason.
 ## In your IDE
 
 The same commands are exposed as MCP tools via [`@mushi-mushi/mcp`](/sdks/mcp).
-Cursor, Claude Code, and Copilot can run them on your behalf when the MCP
+Cursor (now Grok Build), Claude Code, and Copilot can run them on your behalf when the MCP
 server is configured. Inside the admin console you can also click
 **Run gates** / **Run crawler** directly on each row of the User stories
 page; see [Admin → User stories · Inventory](/admin/inventory).
@@ -101,7 +105,7 @@ page; see [Admin → User stories · Inventory](/admin/inventory).
 | `report-id`   | for `dispatch-fix` | —   | Report UUID.                                         |
 | `inventory-action-node-id` |  | —     | For `dispatch-fix`: the inventory action to pin the fix to. |
 | `question`    | for `query` | —          | The question to ask.                                 |
-| `min-coverage` |         | `0.8`         | For `check-coverage`: the share of reports that must be classified. |
+| `min-coverage` |         | `0.8`         | For `check-coverage`: the share of reports that must be classified, from 0 to 1. |
 | `fail-on-quota` |        | `true`        | Set `false` to warn instead of failing on `QUOTA_EXCEEDED`. |
 | `commit-sha`  |          | `GITHUB_SHA`  | For `gates` and `spec-drift`: the commit to check.   |
 | `pr-number`   |          | —             | For `gates` and `spec-drift`: the PR the findings belong to. |

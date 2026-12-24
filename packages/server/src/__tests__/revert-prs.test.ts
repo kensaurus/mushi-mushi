@@ -90,7 +90,7 @@ describe('setRevertPrs (Close them, and Undo)', () => {
     const ok = gh({})
     const out = await setRevertPrs(db, ok.api, [row('a1', URL_A), row('b', URL_B, undefined, 'pr_merged')], 'closed', NOW)
     expect(out.map((r) => r.ok)).toEqual([true, false])
-    expect(out[0]!.message).toBe('Revert closed; the fix stays on main and the branch is kept.')
+    expect(out[0]!.message).toBe('Revert closed; the fix stays on your main branch. The revert branch is kept.')
     expect(out[1]!.message).toBe('This revert PR is not open any more.')
     expect(ok.calls.set).toEqual([[URL_A, 'closed']])
     const [up] = findQueries(queries, 'fix_regressions', 'update')

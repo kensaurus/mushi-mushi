@@ -62,6 +62,12 @@ describe('the worker config', () => {
     expect(validateWorkerConfig({ version: 1, lanes: [lane('a', '/home/u/a')] }).agent).toBeUndefined()
     expect(() => validateWorkerConfig({ version: 1, agent: 'codex', lanes: [lane('a', '/home/u/a')] })).toThrow(/agent must be one of cursor, claude/)
   })
+
+  it('loads a file that still has the localModels entry, and ignores it', () => {
+    const config = validateWorkerConfig({ version: 1, localModels: { baseUrl: 'http://127.0.0.1:11434/v1', models: ['qwen3:8b'] }, lanes: [lane('a', '/home/u/a')] })
+    expect(config).not.toHaveProperty('localModels')
+    expect(config.lanes).toHaveLength(1)
+  })
   it('takes an optional Cursor account (an email), kept local', () => {
     expect(validateWorkerConfig({ version: 1, cursorAccount: 'worker.account@example.com', lanes: [lane('a', '/home/u/a')] }).cursorAccount).toBe('worker.account@example.com')
     expect(() => validateWorkerConfig({ version: 1, cursorAccount: '$(id)', lanes: [lane('a', '/home/u/a')] })).toThrow(/cursorAccount/)

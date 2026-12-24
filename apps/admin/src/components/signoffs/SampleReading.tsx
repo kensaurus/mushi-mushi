@@ -6,6 +6,8 @@
  *          risk are never in a sample. Accepting the rest needs "Verify it's you" and is never a read.
  */
 
+import { mayManageActiveOrg } from '../../lib/orgPermissions'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { useState } from 'react'
 import { Btn, InfoHint } from '../ui'
 import { BarCell } from '../signal/BarCell'
@@ -15,10 +17,12 @@ import { acceptSampleRequest, sampleClaim, startSampleRequest, type SampleRun, t
 
 export function SampleReading({ projectId, view, onShow, onChanged }: { projectId: string; view: SampleView; onShow: () => void; onChanged: () => void }) {
   const proof = useVerifyItsYou()
+  // Starting a sample and accepting the rest are an owner's or admin's (held-fixes.ts).
+  const maySettle = mayManageActiveOrg(useEntitlements().projectRole)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { run } = view
-  if (!run && view.population === 0) return null
+  if (!run && (view.population === 0 || !maySettle)) return null
 
   const start = async (limit: number) => {
     setBusy(true)
@@ -60,9 +64,13 @@ export function SampleReading({ projectId, view, onShow, onChanged }: { projectI
       {proof.dialog}
       {!run ? (
         <>
-          <p className="flex flex-wrap items-center gap-1">
-            <span>{`${view.population} low and medium risk ${view.population === 1 ? 'fix waits' : 'fixes wait'} unread. Read a few picked at random:`}</span>
-            <InfoHint content="Mushi Mushi picks the fixes. If you read each one and none is faulty, that limits how many of the rest can be. One faulty fix ends it: then read the rest. High and unknown risk are never in a sample." />
+          <p>
+            {`${view.population} low and medium risk ${view.population === 1 ? 'fix waits' : 'fixes wait'} unread. Read a few picked at `}
+            {/* The sign stays with the last word: on a phone it stood alone on a line. */}
+            <span className="whitespace-nowrap">
+              random:{' '}
+              <InfoHint content="Mushi Mushi picks the fixes. If you read each one and none is faulty, that limits how many of the rest can be. One faulty fix ends it: then read the rest. High and unknown risk are never in a sample." />
+            </span>
           </p>
           <ul className="flex flex-wrap gap-x-5 gap-y-1">
             {view.options.map((o) => (
@@ -83,7 +91,7 @@ export function SampleReading({ projectId, view, onShow, onChanged }: { projectI
           <span data-testid="sign-offs-sample-claim">
             {run.state === 'ready' ? `None is faulty: ${sampleClaim(run)}.` : `If none is faulty: ${sampleClaim(run)}. Nothing is proven yet.`}
           </span>
-          {run.state === 'ready' ? (
+          {run.state === 'ready' && maySettle ? (
             <Btn kind="save" size="sm" loading={busy} onClick={() => void accept(run)} data-testid="sign-offs-sample-accept">
               {run.population > run.sampleSize ? `Accept the other ${run.population - run.sampleSize} without reading` : 'Finish the sample'}
             </Btn>

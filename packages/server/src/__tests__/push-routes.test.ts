@@ -256,7 +256,7 @@ describe('POST /v1/push/test', () => {
     const res = await app.call('POST', '/v1/push/test', ctx({ userId: 'user-9' }))
     expect(res.status).toBe(200)
     expect(res.body).toEqual({ ok: true, sent: 1, failed: 0 })
-    expect(deps.sendWebPushToUser).toHaveBeenCalledWith(expect.anything(), 'user-9', expect.objectContaining({ title: 'Mushi Mushi', url: '/voice', tag: 'push-test' }))
+    expect(deps.sendWebPushToUser).toHaveBeenCalledWith(expect.anything(), 'user-9', expect.objectContaining({ title: 'Mushi Mushi', url: '/', tag: 'push-test' }))
     expect(deps.claimTenantRateLimit).toHaveBeenCalledWith(expect.anything(), 'user:user-9:push_test', 5, 60)
   })
 

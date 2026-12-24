@@ -18,6 +18,8 @@
  *          run keeps both, and the app's other linked repos, and each stored answer starts with them.
  */
 
+import { noAgentStart } from './ai-scan/no-agent.ts'
+import { safetyCheck } from './safety-stops.ts'
 import { applyVerdicts } from './audit-verdicts.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { capsOf, storedUsage, type CursorUsage, type KeyCaps } from './cursor-usage.ts'
@@ -265,6 +267,11 @@ export async function startAuditStep(
     // A verification checks another run's stored answer and carries no skill text.
     const given = run.verifies_run_id ? null : await packetForStep(db, { id: run.id, project_id: run.project_id, packet: run.context_packet }, step.step_index)
     if (given && !given.ok) return await fail(given.why, given.why)
+    // An agent opens the repo, if only to read it: "Pause: Coding agents" and the safety stops hold it too (ADR 0121).
+    const safety = await safetyCheck(db, run.project_id, 'fix', { log: alog, tryAgain: true })
+    if (!safety.allowed) return await fail(safety.reason)
+    const noAgent = await noAgentStart(db, run.project_id)
+    if (noAgent) return await fail(noAgent.reason)
     const repo = await deps.repo(db, run.project_id, run.audit_repo_url ? { url: run.audit_repo_url } : {})
     if (!repo) return await fail(run.audit_repo_url ? 'the repo chosen for this audit is no longer linked to the app.' : 'the app has no connected GitHub repo.')
     const repoUrl = repo.url

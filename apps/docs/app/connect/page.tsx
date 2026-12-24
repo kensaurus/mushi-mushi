@@ -27,8 +27,8 @@ import {
 const MCP_TOOL_COUNT = TOOL_CATALOG.length + TDD_TOOL_CATALOG.length + CODEBASE_TOOL_CATALOG.length
 
 const CONSOLE_CONNECT_URL = 'https://mushi.kensaur.us/connect'
-/** Signup for demo visitors with no account; `src` is read by the console's signup attribution. */
-const SIGNUP_URL = 'https://mushi.kensaur.us/signup?src=connect-demo'
+/** For visitors with no account; `src` is read by the console's signup attribution. */
+const SIGNUP_URL = 'https://mushi.kensaur.us/signup?src=docs.connect'
 const PLACEHOLDER_KEY = '<your-mushi-api-key>'
 const PLACEHOLDER_ENDPOINT = 'https://YOUR-PROJECT.supabase.co/functions/v1/api'
 const PLACEHOLDER_MCP_HTTP = 'https://YOUR-PROJECT.supabase.co/functions/v1/mcp'
@@ -41,40 +41,6 @@ const PLACEHOLDER_INPUT: McpBuildInput = {
   endpoint: PLACEHOLDER_ENDPOINT,
   mcpHttpUrl: PLACEHOLDER_MCP_HTTP,
 }
-
-/**
- * Keyless "try it" demo. When the build is configured with a public,
- * read-only demo key (an `mcp:read` key bound to a seeded demo project),
- * the picker installs against it directly — no signup. We lock it down two
- * ways: `mcp:read` scope (server rejects every write tool) and `readOnly`
- * (`?read_only=1` on the hosted URL hides write tools), and we expose only a
- * safe, read-only feature subset. The key is intentionally public and
- * rotatable; it never grants access to real user data (the project holds only
- * synthetic seeded reports).
- *
- * Set these `NEXT_PUBLIC_MUSHI_DEMO_*` vars at docs build time (see
- * apps/docs/.env.example). When unset, the page falls back to placeholder keys
- * + the "sign in to mint" flow — exactly its previous behaviour.
- */
-const DEMO_FEATURES = ['triage', 'docs'] as const
-const DEMO_API_KEY = process.env.NEXT_PUBLIC_MUSHI_DEMO_API_KEY ?? ''
-const DEMO_ENDPOINT = process.env.NEXT_PUBLIC_MUSHI_DEMO_API_ENDPOINT ?? ''
-const DEMO_MCP_HTTP = process.env.NEXT_PUBLIC_MUSHI_DEMO_MCP_HTTP ?? ''
-const DEMO_PROJECT_ID = process.env.NEXT_PUBLIC_MUSHI_DEMO_PROJECT_ID ?? ''
-const DEMO_PROJECT_NAME = process.env.NEXT_PUBLIC_MUSHI_DEMO_PROJECT_NAME ?? 'mushi-demo'
-
-const DEMO_INPUT: McpBuildInput | null =
-  DEMO_API_KEY && DEMO_ENDPOINT && DEMO_MCP_HTTP
-    ? {
-        projectId: DEMO_PROJECT_ID || undefined,
-        projectName: DEMO_PROJECT_NAME,
-        apiKey: DEMO_API_KEY,
-        endpoint: DEMO_ENDPOINT,
-        mcpHttpUrl: DEMO_MCP_HTTP,
-        features: DEMO_FEATURES,
-        readOnly: true,
-      }
-    : null
 
 function CopyBlock({ label, text }: { label: string; text: string }) {
   const [copied, setCopied] = useState(false)
@@ -108,41 +74,33 @@ function isOAuthClient(id: string): id is McpOAuthClientId {
   return (MCP_OAUTH_CLIENT_IDS as readonly string[]).includes(id)
 }
 
-function McpLane({ client, input, isDemo }: { client: McpClientDef; input: McpBuildInput; isDemo: boolean }) {
-  // Your own project: clients that speak remote MCP get the URL-only install,
+function McpLane({ client }: { client: McpClientDef }) {
+  // Clients that speak remote MCP get the URL-only install,
   // so their OAuth sign-in runs on first use (a static key header turns it
   // off). Keyless clients (Claude, Lovable) build a URL with no key at all;
   // stdio-only clients (Cline, Claude Desktop local, Zed) still need a key.
-  const oauth = !isDemo && isOAuthClient(client.id)
+  const oauth = isOAuthClient(client.id)
   let result: McpBuildResult
   try {
     result = oauth
       ? buildOAuthInstall(client.id as McpOAuthClientId, { mcpOAuthUrl: MUSHI_CANONICAL_URLS.hostedMcp })
-      : client.build(input)
+      : client.build(PLACEHOLDER_INPUT)
   } catch {
     return <p className="text-sm text-[var(--mushi-vermillion)]">Failed to build config for this client.</p>
   }
 
   return (
     <div className="space-y-4">
-      {isDemo ? (
+      {oauth ? (
         <div className="mushi-connect-callout">
-          <strong>Live demo — no signup.</strong> Installs <strong>read-only</strong> access to a
-          seeded Mushi Mushi project so you can try the tools right now.{' '}
-          <a href={CONSOLE_CONNECT_URL} className="font-medium underline [@media(hover:hover)]:hover:opacity-80">
-            Connect your own project →
-          </a>{' '}
+          <strong>No keys to paste.</strong> This installs only the Mushi Mushi URL. The first time{' '}
+          {client.label} uses it, your browser opens the Mushi Mushi sign-in; approve all your apps or pick
+          some, and a revocable key is made for you. Revoke it any time under Editor agents in the console.{' '}
           No account yet?{' '}
           <a href={SIGNUP_URL} className="font-medium underline [@media(hover:hover)]:hover:opacity-80">
             Create a free one
           </a>
           .
-        </div>
-      ) : oauth ? (
-        <div className="mushi-connect-callout">
-          <strong>No keys to paste.</strong> This installs only the Mushi Mushi URL. The first time{' '}
-          {client.label} uses it, your browser opens the Mushi Mushi sign-in; approve all your apps or pick
-          some, and a revocable key is made for you. Revoke it any time under Editor agents in the console.
         </div>
       ) : (
         <div className="mushi-connect-callout">
@@ -171,11 +129,9 @@ function McpLane({ client, input, isDemo }: { client: McpClientDef; input: McpBu
             Open {client.label} install dialog ↗
           </a>
           <p className="text-xs text-[var(--mushi-ink-muted)]">
-            {isDemo
-              ? 'Installs the read-only demo — no signup. Connect your own project to use your data and write tools.'
-              : oauth
-                ? 'Installs the hosted Mushi Mushi URL. Sign-in runs in your browser the first time the editor calls it.'
-                : 'This deeplink uses a placeholder key. Sign in to inject your real key automatically.'}
+            {oauth
+              ? 'Installs the hosted Mushi Mushi URL. Sign-in runs in your browser the first time the editor calls it.'
+              : 'This deeplink uses a placeholder key. Sign in to inject your real key automatically.'}
           </p>
           <details className="group">
             <summary className="cursor-pointer text-xs text-[var(--mushi-ink-muted)] hover:text-[var(--mushi-ink)]">
@@ -319,14 +275,10 @@ export default function ConnectPage() {
     selectClient,
   } = useConnectSelection({ storageKey: PUBLIC_STORAGE_KEY })
 
-  const [mode, setMode] = useState<'demo' | 'own'>(DEMO_INPUT ? 'demo' : 'own')
-  const isDemo = mode === 'demo' && DEMO_INPUT != null
-  const activeInput = isDemo && DEMO_INPUT ? DEMO_INPUT : PLACEHOLDER_INPUT
-
   function renderLane(lane: ConnectLane, client: McpClientDef) {
     if (lane === 'cli') return <CliLane client={client} />
     if (lane === 'skills') return <SkillsLane client={client} />
-    return <McpLane client={client} input={activeInput} isDemo={isDemo} />
+    return <McpLane client={client} />
   }
 
   return (
@@ -355,15 +307,13 @@ export default function ConnectPage() {
             .
           </p>
           <p className="mt-2 text-base text-[var(--mushi-ink-muted)]">
-            {DEMO_INPUT
-              ? 'Pick a client below. Demo needs no signup; sign in when you want your own project.'
-              : 'Pick your editor. Most install in one click and sign in through your browser, with no key to paste.'}
+            Pick your editor. Most install in one click and sign in through your browser, with no key to paste.
           </p>
           <p className="mt-3 text-xs text-[var(--mushi-ink-muted)]">
-            {MCP_CLIENTS.length} clients · {MCP_TOOL_COUNT} MCP tools · usually under 2 minutes
+            {MCP_CLIENTS.length} clients · {MCP_TOOL_COUNT} MCP tools
             {' · '}
             <a href={CONSOLE_CONNECT_URL} className="underline decoration-[var(--mushi-rule)] underline-offset-2 hover:text-[var(--mushi-ink)]">
-              Sign in to mint a key
+              Sign in to get a key
             </a>
             {' · '}
             <a
@@ -374,27 +324,6 @@ export default function ConnectPage() {
             </a>
           </p>
         </header>
-
-        {DEMO_INPUT ? (
-          <div className="mb-6 flex flex-wrap items-center gap-2" aria-label="Install mode">
-            <button
-              type="button"
-              onClick={() => setMode('demo')}
-              aria-pressed={mode === 'demo'}
-              className={mode === 'demo' ? 'mushi-connect-primary-btn' : 'mushi-connect-secondary-btn'}
-            >
-              Try the demo · no signup
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('own')}
-              aria-pressed={mode === 'own'}
-              className={mode === 'own' ? 'mushi-connect-primary-btn' : 'mushi-connect-secondary-btn'}
-            >
-              Use my project
-            </button>
-          </div>
-        ) : null}
 
         <ConnectLanePicker
           clients={clients}

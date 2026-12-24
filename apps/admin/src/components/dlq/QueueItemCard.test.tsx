@@ -48,12 +48,12 @@ function render(status: string) {
 }
 
 describe('QueueItemCard', () => {
-  it('offers no Retry on a completed job', () => {
-    expect(render('completed')).not.toContain('Retry')
+  it('offers no new try on a completed job', () => {
+    expect(render('completed')).not.toContain('Try again')
   })
 
-  it.each(['failed', 'dead_letter'])('offers Retry on a %s job', (status) => {
-    expect(render(status)).toContain('Retry')
+  it.each(['failed', 'dead_letter'])('offers to try a %s job again', (status) => {
+    expect(render(status)).toContain('Try again')
   })
 
   // Console audit 2026-11-21: rows read "stage1 · Pending", "Waiting 579h 57m"

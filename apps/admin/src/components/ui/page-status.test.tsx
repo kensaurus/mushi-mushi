@@ -122,6 +122,15 @@ describe('PageStatus metric visual (2026-11-19)', () => {
     expect(plain.querySelectorAll('dd')).toHaveLength(1)
   })
 
+  it.each([
+    [2, 'grid-cols-[repeat(2,minmax(min-content,1fr))]'],
+    [3, 'grid-cols-[repeat(3,minmax(min-content,1fr))]'],
+  ])('%i numbers get that many columns, never narrower than their longest word', async (n, cols) => {
+    const all = [{ label: 'Working', value: 1 }, { label: 'Need a look', value: 2 }, { label: 'Open incidents', value: 1 }]
+    await render(createElement(PageStatus, { sentence: 'Something.', metrics: all.slice(0, n) as unknown as PageStatusMetrics }))
+    expect(container.querySelector('dl')!.classList.contains(cols)).toBe(true)
+  })
+
   it('still drops all-empty numbers even when they carry a visual', async () => {
     const metrics: PageStatusMetrics = [{ label: 'Agreed', value: 0, visual: createElement('span', { 'data-testid': 'metric-visual' }) }]
     await render(createElement(PageStatus, { sentence: 'Nothing yet.', metrics }))

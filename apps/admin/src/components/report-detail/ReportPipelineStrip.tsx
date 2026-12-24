@@ -108,7 +108,7 @@ export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, 
           <h3 className="text-sm font-semibold text-fg">Progress</h3>
           {error ? (
             <p className="text-xs text-fg-muted" data-testid="report-pipeline-error">
-              The progress trail did not load. <button type="button" className="font-medium text-brand hover:underline" onClick={() => asUserRetry(reload)}>Retry</button>
+              The progress trail did not load. <button type="button" className="font-medium text-accent-foreground hover:text-accent underline underline-offset-2" onClick={() => asUserRetry(reload)}>Retry</button>
             </p>
           ) : null}
         </div>
@@ -154,7 +154,7 @@ export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, 
               </span>
             )}
             {button?.kind === 'jump' ? (
-              <a href={button.to} className="text-2xs font-semibold text-brand hover:underline" data-testid="report-pipeline-jump">
+              <a href={button.to} className="text-2xs font-semibold text-accent-foreground hover:text-accent underline underline-offset-2" data-testid="report-pipeline-jump">
                 {button.label}
               </a>
             ) : button && mayChange ? (

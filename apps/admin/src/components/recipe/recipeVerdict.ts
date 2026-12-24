@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/components/recipe/recipeVerdict.ts
- * PURPOSE: The one sentence, up to three numbers and the one next step that lead the App
+ * PURPOSE: The one sentence and the one next step that lead the App
  *          blueprint page (owner, 2026-11-19: "lead with a verdict and ONE action"). Before,
  *          the page opened on "Overall ▲ Error Risk checks" and a "NOT MET (4)" heading.
  *
@@ -9,8 +9,7 @@
  *          result yet reads as not checked. Pure: no React.
  */
 
-import type { ReactNode } from 'react'
-import type { PageStatusMetric, PageStatusTone } from '../ui/page-status'
+import type { PageStatusTone } from '../ui/page-status'
 import { radarOverall } from '../portfolio/portfolioView'
 import { isSeriousFinding, isSuspected } from '../../lib/findingEvidence'
 import { ruleProblem } from '../../lib/groupAppFindings'
@@ -35,7 +34,6 @@ type VerdictNext =
 interface RecipeVerdict {
   tone: PageStatusTone
   sentence: string
-  metrics: PageStatusMetric[]
   next: VerdictNext
 }
 
@@ -61,21 +59,25 @@ function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`
 }
 
+/** Beside the parts' heading: every finding on them, the number Checks shows for App blueprint. */
+export function findingsInAll(n: number): string {
+  return n > 0 ? `${plural(n, 'finding')} in all` : ''
+}
+
+/** Three names, then how many more: the list below names them all. */
+function someOf(names: readonly string[]): string {
+  return names.length <= 4 ? names.join(', ') : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more parts`
+}
+
 export function recipeVerdict(input: {
   /** null while the risk checks are loading or could not be read. */
   detectors: readonly VerdictDetector[] | null
   /** Hole rows that ship to users (dev-only packages left out). */
   holes: number
-  /** Development-only hole rows, said beside the tile so it agrees with the risk check's count (review r8 #7). */
-  devOnlyHoles?: number
   /** Blueprint cards that need a look, worst first. */
   behind: ReadonlyArray<{ key: string; label: string }>
-  /** Every blueprint finding (lib/checkCardStatus.ts blueprintFindings): Checks' App blueprint number. */
-  blueprintFindings?: number
-  /** Drawn under the holes number (the page's severity bar). */
-  holesVisual?: ReactNode
 }): RecipeVerdict {
-  const { detectors, holes, behind, holesVisual, devOnlyHoles = 0 } = input
+  const { detectors, holes, behind } = input
   const open = rankProblems((detectors ?? []).filter((d) => d.state === 'finding' || d.state === 'error'))
   // A suspected problem never turns the lead amber or counts as "not met" (2026-12-17).
   const problems = open.filter((d) => !onlySuspected(d))
@@ -83,26 +85,6 @@ export function recipeVerdict(input: {
   const found = problems.filter((d) => d.state === 'finding')
   const unfinished = problems.filter((d) => d.state === 'error')
   const ran = (detectors ?? []).filter((d) => d.state === 'ok' || d.state === 'finding' || d.state === 'error').length
-
-  const metrics: PageStatusMetric[] = []
-  if (found.length > 0) metrics.push({ label: found.length === 1 ? 'Risk check not met' : 'Risk checks not met', value: found.length, tone: radarOverall(found)?.tone ?? 'warn' })
-  if (holes > 0) {
-    const all = holes + devOnlyHoles
-    const hint = devOnlyHoles > 0
-      ? `Packages with known holes that ship to your users. ${devOnlyHoles} more ${devOnlyHoles === 1 ? 'is' : 'are'} development-only; the risk check below lists all ${all}.`
-      : 'Packages with known holes that ship to your users.'
-    metrics.push({ label: holes === 1 ? 'Shipped package with holes' : 'Shipped packages with holes', value: holes, tone: 'danger', hint, ...(holesVisual ? { visual: holesVisual } : {}) })
-  }
-  if (behind.length > 0) {
-    // Checks counts this page's findings, not its parts: say that number here (review r8 #7: "77 findings" vs "4").
-    const found = input.blueprintFindings ?? 0
-    const hint = found > 0 ? `Parts of the blueprint to look at. Together the parts have ${found} ${found === 1 ? 'finding' : 'findings'}, the number Checks shows for App blueprint.` : undefined
-    // Review r9 #7: r8 put the findings total in the (i) hint only, so the page still read "4" beside
-    // Checks' "89 findings". The label says it where the number stands.
-    const base = behind.length === 1 ? 'Setup item to check' : 'Setup items to check'
-    const label = found > 0 ? `${base}, ${found} ${found === 1 ? 'finding' : 'findings'} in all` : base
-    metrics.push({ label, value: behind.length, tone: 'warn', ...(hint ? { hint } : {}) })
-  }
 
   if (problems.length > 0) {
     const worst = problems[0]!
@@ -119,19 +101,18 @@ export function recipeVerdict(input: {
             : holes > 0
               ? { kind: 'fix-holes' }
               : { kind: 'fix-check', ruleId: worst.ruleId }
-    return { tone, sentence, metrics, next }
+    return { tone, sentence, next }
   }
   if (behind.length > 0) {
     const first = behind[0]!
     return {
       tone: 'warn',
-      sentence: `${detectors == null || ran === 0 ? 'No risk check has a result yet, and ' : suspected.length > 0 ? 'No risk check confirmed a problem, but ' : 'No risk check found a problem, but '}${behind.map((e) => e.label).join(', ')} ${behind.length === 1 ? 'needs' : 'need'} a look.`,
-      metrics,
+      sentence: `${detectors == null || ran === 0 ? 'No risk check has a result yet, and ' : suspected.length > 0 ? 'No risk check confirmed a problem, but ' : 'No risk check found a problem, but '}${someOf(behind.map((e) => e.label))} ${behind.length === 1 ? 'needs' : 'need'} a look.`,
       next: { kind: 'element', key: first.key, label: first.label },
     }
   }
   if (detectors == null || ran === 0) {
-    return { tone: 'neutral', sentence: 'No risk check has a result yet. Run them to see what could break without throwing an error.', metrics, next: { kind: 'run' } }
+    return { tone: 'neutral', sentence: 'No risk check has a result yet. Run them to see what could break without throwing an error.', next: { kind: 'run' } }
   }
   if (suspected.length > 0) {
     const first = suspected[0]!
@@ -139,9 +120,8 @@ export function recipeVerdict(input: {
     return {
       tone: 'neutral',
       sentence: `No risk check confirmed a problem. Worth a look: ${ruleProblem(first.ruleId)?.title ?? first.title} (suspected${more > 0 ? `, and ${more} more below` : ''}).`,
-      metrics,
       next: first.findings.some((f) => f.fix) ? { kind: 'fix-check', ruleId: first.ruleId } : null,
     }
   }
-  return { tone: 'ok', sentence: 'Nothing needs you: every risk check that ran passed, and the blueprint has no open problem.', metrics, next: null }
+  return { tone: 'ok', sentence: 'Nothing needs you: every risk check that ran passed, and the blueprint has no open problem.', next: null }
 }

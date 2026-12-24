@@ -6,9 +6,10 @@
  *          they can repeat what the reporter typed, so they get the same
  *          cleaning as in a fix (report-for-model.ts).
  *
- * Reads only the texts a prompt uses. The warnings (agentNoticeForReports)
- * look at the stored row, not at this copy.
+ * Reads only the texts a prompt uses. The warnings (followupNotice) look at
+ * the stored row, not at this copy.
  */
+import { agentNoticeForReports } from './ai-addressed-text.ts'
 import { reportForModel, textForModel } from './report-for-model.ts'
 
 export interface FollowupReport {
@@ -20,6 +21,9 @@ export interface FollowupReport {
 }
 
 const text = (v: unknown): string | null => (typeof v === 'string' ? v : null)
+
+/** The warnings above that block. It has a model's words about the report and no part of it as it was sent. */
+export const followupNotice = (row: Record<string, unknown> | null | undefined): string => (row ? agentNoticeForReports([row], []) : '')
 
 /** The report block of a follow-up prompt, from the row as it is stored. */
 export function followupReport(row: Record<string, unknown> | null | undefined, reportId: string | null): FollowupReport {

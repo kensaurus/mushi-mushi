@@ -25,27 +25,31 @@ two diverge.
 
 ## What you see
 
-With no map yet, the page is one step: **Turn on discovery** (it opens the
-Discovery tab with the SDK snippet). Writing the map file by hand is the
-other way in.
+With no map yet, the page is one step: **Map my live site**. It opens the
+Discovery tab, where a crawl reads your live pages and Claude drafts the
+stories. Writing the map file by hand is the other way in.
 
 Once the map exists:
 
 1. **Status sentence** across the top: how many actions are broken (stopped
    working, or no code behind them yet) and how many a test proves, with
    **Check every action** and **Crawl the app**.
-2. **Your app, page by page**: one card per page with what a user can do
-   on it. Broken actions are red and sort first; pages with a broken
-   action come first.
-3. **Story cards**: one per user story (`signup`, `pricing`, …) with
-   per-story counts and a **⋯** menu for runs scoped to that story.
-4. **Action drawer**: click any action to inspect its `expected_outcome`,
-   the last walk and its history.
+2. **The stories**, the ones with a broken action first. **Not proven** and
+   **Stopped working** narrow the list.
+3. **The story you are reading**, beside the list (on a phone it opens over
+   it): its goal, its actions, and runs for that story alone.
+4. **Each action**: what must happen, its open findings, what it calls and
+   stores, its tests, its live probes and how its state changed.
 
-The tabs are **User stories**, **All actions** (the page × element table),
-**Code checks** (open findings, `?tab=gates`), **Live probes**
-(`?tab=synthetic`), **Out of sync** (`?tab=drift`), **Discovery** and
-**Map file** (`?tab=yaml`). The `?tab=` ids are unchanged, so old links work.
+An action's state comes from the checks, not from the map file. When the two
+disagree, the action says both.
+
+The tabs are **User stories**, **All actions** (the same, page by page,
+`?tab=tree`), **Code checks** (open findings, `?tab=gates`), **Discovery** and
+**Map file** (`?tab=yaml`). Live probes moved into each action, and what the
+crawl finds out of sync is on **Code checks**; links to the old
+`?tab=synthetic` and `?tab=drift` still open the right place. `?action=<id>`
+opens one action.
 
 ## Check every action / Crawl the app
 
@@ -59,12 +63,12 @@ Action uses ([`@mushi-mushi/mcp-ci`](/sdks/mcp-ci)):
   It posts nothing to a pull request: the lint checks (dead handlers, mock data)
   need your ESLint report, which only the GitHub Action sends.
 - **Crawl the app** crawls every page in the map and reconciles it with
-  `inventory.yaml`. Differences land in the *Out of sync* tab.
+  `inventory.yaml`. Differences land on the **Code checks** tab, under **Live route crawl**.
 
-To run just one story, open the **⋯** menu on its card:
+To run just one story, open it:
 
-- **Crawl this story's pages** — crawls only the pages linked to that story.
-- **Run gates on this story** — runs the gates on that story's actions only.
+- **Check this story** runs the checks on that story's actions only.
+- **Crawl its pages** crawls only the pages linked to that story.
 
 ## SDK-driven discovery
 
@@ -88,13 +92,6 @@ in production. Claude drafts a candidate `inventory.yaml` from the
 stream every 24 h and the **Discovery** tab surfaces the diff for
 review. You accept, edit, or skip — the production payload itself
 never contains user data.
-
-## Surface mode in the graph
-
-The same inventory powers a **Surface** toggle on the
-[Knowledge graph](/admin/graph) — every Page / Element / Action node
-overlaid on the live bug graph so the dead corners (high-traffic
-elements with no `expected_outcome`) light up.
 
 ## The gates
 
@@ -137,8 +134,8 @@ Firecrawl's browser arrives with a `https://www.google.com/` referrer, so withou
 Mushi Mushi re-walks the inventory's `expected_outcome` checks against your
 staging URL every 15 minutes once you enable it. The monitor is
 **fail-closed by default**: write paths (POST / PUT / DELETE actions)
-are skipped unless you turn on **Allow mutations** for the project in
-**Map file → Crawler & probes** (the `synthetic_monitor_allow_mutations`
+are skipped unless you turn on **Let probes change data** for the project in
+**Map file → Crawler and live probes** (the `synthetic_monitor_allow_mutations`
 project setting; it is not an `inventory.yaml` key).
 
 Set this only when staging is fully isolated from production and the
@@ -168,7 +165,7 @@ graph edge `classify-report` writes) carries that link end-to-end:
   immediately makes the action `regressed` shows up here within
   minutes of merge, not on the next 15-min reconciler sweep.
 
-External AI agents (Cursor, Claude Code, OpenAI Agents SDK,
+External AI agents (Cursor (now Grok Build), Claude Code, OpenAI Agents SDK,
 LangGraph, CrewAI, A2A v1.0.0) get the same anchor — see
 [Connecting your AI agent](/concepts/orchestrator-interop) for the
 per-surface details.

@@ -1,33 +1,46 @@
 /**
- * Billing overview tab — project cards (SDK check-in lives on Connect → SDK health).
+ * FILE: apps/admin/src/components/billing/BillingOverviewPanel.tsx
+ * PURPOSE: The Summary view of Team → Billing: one panel per team, the open team first.
  */
 
+import type { ReactNode } from 'react'
 import { NoAppState } from '../NoAppState'
 import { Link } from 'react-router-dom'
 import { Card } from '../ui'
-import { ProjectBillingCard } from './ProjectBillingCard'
+import { TeamBillingPanel } from './TeamBillingPanel'
 import type { BillingProject, PlanCatalog } from './types'
+import type { BillingTeam } from '../../lib/billingTeams'
 import type { useSetupStatus } from '../../lib/useSetupStatus'
 import { HelpNote } from '../ui/HelpNote'
 
+/** The caller's teams from GET /v1/org: a name and a role for each. */
+export type TeamRoles = ReadonlyMap<string, { name: string; role: string }>
+
 export interface BillingOverviewPanelProps {
-  projects: BillingProject[]
+  teams: BillingTeam[]
+  /** Empty when the team list could not be read: then nothing is locked and the server decides. */
+  roles: TeamRoles
   plans: PlanCatalog[]
   actioning: string | null
   pickerFor: string | null
-  onTogglePicker: (projectId: string) => void
+  onTogglePicker: (team: BillingTeam) => void
   onPickPlan: (projectId: string, planId: string, billingInterval: 'monthly' | 'annual') => void
   onManage: (projectId: string) => void
   onReload: () => void
   activeProject: BillingProject | null
   setup: ReturnType<typeof useSetupStatus>
-  /** The Seats meter's limit (members stats), for each card's entitlements. */
+  /** The Seats meter's limit (members stats), for the open team's entitlements. */
   seatLimit?: number | null
   seatLimitKnown?: boolean
+  /** The open team's meters. */
+  meters: ReactNode
+  /** The banner above speaks about the open team's allowance. */
+  allowanceSaidAbove?: boolean
 }
 
 export function BillingOverviewPanel({
-  projects,
+  teams,
+  roles,
   plans,
   actioning,
   pickerFor,
@@ -39,30 +52,39 @@ export function BillingOverviewPanel({
   setup,
   seatLimit = null,
   seatLimitKnown = false,
+  meters,
+  allowanceSaidAbove = false,
 }: BillingOverviewPanelProps) {
   return (
     <>
-      {projects.length === 0 ? (
-<NoAppState fallback="none" purpose="see its usage and billing" />
+      {teams.length === 0 ? (
+        <NoAppState fallback="none" purpose="see its usage and billing" />
       ) : (
         <div className="space-y-3">
-          {projects.map((p) => (
-            <ProjectBillingCard
-              key={p.project_id}
-              project={p}
-              plans={plans}
-              actioning={actioning}
-              pickerOpen={pickerFor === p.project_id}
-              onTogglePicker={() => onTogglePicker(p.project_id)}
-              onPickPlan={(planId: string, billingInterval: 'monthly' | 'annual') =>
-                onPickPlan(p.project_id, planId, billingInterval)
-              }
-              onManage={() => onManage(p.project_id)}
-              onReload={onReload}
-              seatLimit={seatLimit}
-              seatLimitKnown={seatLimitKnown}
-            />
-          ))}
+          {teams.map((team) => {
+            const open = activeProject != null && team.apps.includes(activeProject)
+            const org = team.organizationId ? roles.get(team.organizationId) : undefined
+            return (
+              <TeamBillingPanel
+                key={team.key}
+                team={team}
+                name={org?.name ?? null}
+                role={org?.role ?? null}
+                plans={plans}
+                actioning={actioning}
+                pickerOpen={team.apps.some((a) => a.project_id === pickerFor)}
+                onTogglePicker={() => onTogglePicker(team)}
+                onPickPlan={(planId, billingInterval) => onPickPlan(team.app.project_id, planId, billingInterval)}
+                onManage={() => onManage(team.app.project_id)}
+                onReload={onReload}
+                // The members stats and the meters are the open team's; another team's are not known here.
+                seatLimit={open ? seatLimit : null}
+                seatLimitKnown={open && seatLimitKnown}
+                meters={open ? meters : undefined}
+                allowanceSaidAbove={open && allowanceSaidAbove}
+              />
+            )
+          })}
         </div>
       )}
 
@@ -74,12 +96,9 @@ export function BillingOverviewPanel({
       {activeProject && !setup.getStep('sentry_connected')?.complete && (
         // Its own panel on the page (ADR 0147): a loose ruled block read as part of the last app card.
         <Card className="mt-3 flex items-start gap-3">
-          <div className="min-w-0 flex-1">
-            <p className="text-xs font-semibold text-fg">Richer bug context with Sentry</p>
-            <HelpNote className="mt-0.5">
-              Connect Sentry to pull stack traces, breadcrumbs, and Seer AI summaries directly into each triage diagnosis — so Cursor gets more context without you copying anything.
-            </HelpNote>
-          </div>
+          <HelpNote className="min-w-0 flex-1 text-xs font-semibold text-fg" lead="Richer bug context with Sentry">
+            Connect Sentry to pull stack traces, breadcrumbs, and Seer AI summaries directly into each triage diagnosis — so Cursor gets more context without you copying anything.
+          </HelpNote>
           <Link to="/integrations/config" className="shrink-0">
             <span className="text-xs font-medium text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
               Connect →

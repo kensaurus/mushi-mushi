@@ -11,7 +11,6 @@
  */
 
 import type { ReactNode } from 'react'
-import { IntegrationHealthDot } from '../components/IntegrationHealthDot'
 import { SidebarBudgetIndicator } from '../components/SidebarBudgetIndicator'
 import { SidebarHealthDot } from '../components/SidebarHealthDot'
 import { SidebarNavCount } from '../components/SidebarNavCount'
@@ -27,7 +26,6 @@ import {
   driftNavBadge,
   exploreNavBadge,
   fullstackAuditNavBadge,
-  graphNavBadge,
   healthStatsNavBadge,
   integrationsNavBadge,
   intelligenceNavBadge,
@@ -97,7 +95,6 @@ const PATH_SLICES: Readonly<Record<string, readonly string[]>> = {
   '/research': ['research'],
   '/prompt-lab': ['promptLab'],
   '/inventory': ['inventory'],
-  '/graph': ['graph'],
   '/fixes': ['fixes'],
   '/repo': ['repo'],
   '/health': ['health'],
@@ -155,7 +152,6 @@ export type NavBadgeSpec =
       spend24hUsd: number
       label: string
     }
-  | { kind: 'integration' }
 
 /**
  * Collapse a slice badge into a spec. Only an attention badge with a real
@@ -286,20 +282,6 @@ function resolveUncapped(
         hideWhenZero: true,
       }
     }
-    case '/graph': {
-      const badge = graphNavBadge(slices.graph)
-      if (badge) return sliceBadgeSpec(badge)
-      return {
-        kind: 'health',
-        tone: navCounts.regressedActions > 0 ? 'danger' : 'ok',
-        count: navCounts.regressedActions,
-        label:
-          navCounts.regressedActions > 0
-            ? `${navCounts.regressedActions} regressed actions in the graph`
-            : 'Graph healthy — no regressions',
-        hideWhenZero: true,
-      }
-    }
     // The one "needs you" number (ADR 0075 batch 2): bugs whose status is
     // Needs you, Ready to review or Fix failed, from the server's Fixes queue.
     // Home and the Fixes queue show the same count. Fixes in flight need
@@ -354,12 +336,9 @@ function resolveUncapped(
     }
     case '/skills':
       return sliceBadgeSpec(skillsNavBadge(slices.skills))
-    case '/integrations/config': {
-      // The self-fetching dot (two more requests) is only the fallback for a
-      // missing slice; a slice with nothing to report means no badge.
-      if (!slices.integrations) return { kind: 'integration' }
+    case '/integrations/config':
+      // No numbers, no mark: only they know which connections the team paused.
       return sliceBadgeSpec(integrationsNavBadge(slices.integrations))
-    }
     case '/mcp':
       return sliceBadgeSpec(mcpNavBadge(slices.mcp))
     case '/settings':
@@ -458,8 +437,8 @@ function resolveUncapped(
         count: navCounts.queueFailed,
         label:
           navCounts.queueFailed > 0
-            ? `${navCounts.queueFailed} dead-letter / failed queue ${navCounts.queueFailed === 1 ? 'item' : 'items'}`
-            : 'Queue clear — no stuck items',
+            ? `${navCounts.queueFailed} ${navCounts.queueFailed === 1 ? 'job' : 'jobs'} failed or gave up`
+            : 'No job failed or gave up',
         hideWhenZero: true,
       }
     default:
@@ -500,8 +479,6 @@ export function renderNavBadge(
           label={spec.label}
         />
       )
-    case 'integration':
-      return <IntegrationHealthDot />
   }
 }
 
@@ -535,9 +512,5 @@ export function navBadgeStatus(spec: NavBadgeSpec | null): NavBadgeStatus | null
       return spec.calls24h > 0
         ? { tone: 'idle', count: spec.calls24h, label: spec.label }
         : null
-    case 'integration':
-      // Self-fetching component owns its own tone/label; the rail renders the
-      // dot itself rather than a derived pill.
-      return null
   }
 }

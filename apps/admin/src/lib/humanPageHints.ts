@@ -44,12 +44,6 @@ export function cronErrorsHint(count: number): string {
     : `${count} scheduled jobs failed. Open Cron to see which jobs broke and when they last ran.`
 }
 
-export function deadLetterHint(count: number): string {
-  return count === 1
-    ? 'One report hit the dead-letter queue after retries were exhausted. Inspect before replaying.'
-    : `${count} reports hit the dead-letter queue. Inspect each before replaying — they will not retry automatically.`
-}
-
 export function driftCriticalHint(count: number): string {
   return count === 1
     ? 'Your app docs, routes, and database no longer agree — fix this before users hit broken endpoints.'
@@ -75,23 +69,23 @@ export function driftHealthyHint(): string {
 }
 
 export function codeHealthNoDataHint(projectLabel: string): string {
-  return `Add the ingest key to ${projectLabel}'s GitHub Actions — bundle and file-size numbers appear after your next push to main.`
+  return `Add the ingest key to ${projectLabel}'s GitHub Actions. Bundle and file sizes show after your next push to your main branch.`
 }
 
 export function codeHealthErrorsHint(count: number): string {
   return count === 1
-    ? 'One file is over 2,000 lines — split it before your next release.'
-    : `${count} files are over 2,000 lines — split them before your next release.`
+    ? 'One file is over 2,000 lines: split it before your next release.'
+    : `${count} files are over 2,000 lines: split them before your next release.`
 }
 
 export function codeHealthWarningsHint(count: number): string {
   return count === 1
-    ? 'One file is approaching the 2,000-line budget — plan a split soon.'
-    : `${count} files are approaching the 2,000-line budget — plan splits soon.`
+    ? 'One file is close to the 2,000-line budget: plan a split soon.'
+    : `${count} files are close to the 2,000-line budget: plan splits soon.`
 }
 
 export function anomaliesNoMetricsHint(): string {
-  return 'Send error rate, latency, or conversion metrics — then Mushi Mushi can flag unusual jumps.'
+  return 'Send your error rate, response time or sign-ups. Then Mushi Mushi can point out unusual jumps.'
 }
 
 export function anomaliesCriticalHint(count: number): string {

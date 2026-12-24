@@ -67,4 +67,27 @@ describe('POST /v1/a2a/tasks report lookup', () => {
     expect(res.status).toBe(500)
     expect(res.json.error?.code).toBe('DB_ERROR')
   })
+
+  it('dispatch_fix queues nothing for a report of another app', async () => {
+    db.table('reports').push({ id: R, project_id: '1000000b-0000-4000-8000-000000000000', status: 'new', restricted_at: null })
+    const res = await task('dispatch_fix')
+    expect(res.status).toBe(404)
+    expect(res.json.error?.code).toBe('NOT_FOUND')
+    expect(db.table('fix_dispatch_jobs')).toHaveLength(0)
+  })
+
+  it('dispatch_fix queues nothing while the report cannot be read, or is restricted', async () => {
+    failing = 'reports'
+    expect((await task('dispatch_fix')).status).toBe(500)
+    failing = null
+    db.table('reports').push({ id: R, project_id: P, status: 'new', restricted_at: '2026-12-01T00:00:00Z' })
+    expect((await task('dispatch_fix')).json.error?.code).toBe('RESTRICTED')
+    expect(db.table('fix_dispatch_jobs')).toHaveLength(0)
+  })
+
+  it('dispatch_fix queues a report of this app', async () => {
+    db.table('reports').push({ id: R, project_id: P, status: 'new', restricted_at: null })
+    expect((await task('dispatch_fix')).status).toBe(201)
+    expect(db.table('fix_dispatch_jobs')).toMatchObject([{ report_id: R, project_id: P, status: 'queued' }])
+  })
 })

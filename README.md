@@ -20,8 +20,8 @@ One command. It signs you in through your browser, installs the report button an
 
 **[Check your live app free](https://kensaur.us/mushi-mushi/docs/check?src=github-readme)** (no sign-up) · **[Add it to Lovable or Bolt with one prompt](https://kensaur.us/mushi-mushi/docs/quickstart/lovable-bolt?src=github-readme)** · **[See a sample diagnosis](https://kensaur.us/mushi-mushi/docs/demo/diagnosis?src=github-readme)**
 
-Made for the solo builder who ships with Cursor, Claude Code, Lovable or Bolt.<br/>
-Sentry starts from the errors your code throws, and can take user feedback too. Mushi Mushi starts from what a user saw, even if nothing crashed. You don't need Sentry or an AI key.
+I'm a solo builder, and I made this for people like me who build with Cursor (now Grok Build), Claude Code, Lovable or Bolt.<br/>
+Sentry starts from the errors your code throws, and can take user feedback too. Mushi Mushi starts from what a user saw, even if nothing crashed. You need neither Sentry nor an AI key.
 
 [![npm](https://img.shields.io/npm/v/mushi-mushi?label=mushi-mushi&color=cb3837)](https://www.npmjs.com/package/mushi-mushi)
 [![Server licence: AGPL-3.0](https://img.shields.io/badge/server-AGPL--3.0-brightgreen.svg)](./packages/server/LICENSE)
@@ -35,11 +35,11 @@ Sentry starts from the errors your code throws, and can take user feedback too. 
 | --- | --- | --- |
 | **Someone hits a bug** | They write "it's broken" somewhere, or just leave | They tap the button and write one sentence. Mushi Mushi adds a screenshot, the page, and the console and network log |
 | **You hear about it** | Days later, or never | Right away. Twenty reports of one bug are one row |
-| **You find the cause** | Guess, add logs, ask them for steps | Read it in plain English, with the file and line. It is worked out from that evidence and your code, so it finds bugs that never throw an error |
-| **You fix it** | Explain it to your AI editor again | Your editor reads the diagnosis and fixes it. Or an agent opens a draft pull request you review |
-| **The person who reported it** | Never hears back | Can be told when it is fixed |
+| **You find the cause** | You guess, add logs and ask them for steps | You read it in plain English, with the file and line. It comes from their report and your code, so it can find bugs that never throw an error |
+| **You fix it** | You explain it again to your AI editor | Your editor reads the diagnosis and writes the fix. Or an agent opens a draft pull request you review |
+| **The person who told you** | Never hears back | Can hear when it is fixed |
 
-<sub>Connect your GitHub repository so the diagnosis can name your files. It is an AI's reading and can be wrong, so check the fix before you ship it.</sub>
+<sub>Connect your GitHub repository so it can name your files. It is an AI and can be wrong, so check the fix before you ship it.</sub>
 
 ## Which one are you?
 
@@ -50,7 +50,7 @@ Sentry starts from the errors your code throws, and can take user feedback too. 
 - **Your data must stay with you.** [Run it on your own server](#run-it-yourself), free.
 - **Your app is not JavaScript.** Use [React Native, Capacitor or the native previews](https://kensaur.us/mushi-mushi/docs/quickstart?src=github-readme), or [send reports over HTTP](https://kensaur.us/mushi-mushi/docs/quickstart/http-api?src=github-readme).
 
-Small team or agency? Start at [who it's for](https://kensaur.us/mushi-mushi/docs/who-its-for?src=github-readme).
+Small team or agency? See [who it's for](https://kensaur.us/mushi-mushi/docs/who-its-for?src=github-readme).
 
 ## Connect your editor
 
@@ -69,11 +69,11 @@ Then ask it: *"Get the latest Mushi Mushi report and fix it."* Other editors: [C
 
 <img src="./docs/media/plug-in.gif" width="720" alt="Reports come into Mushi Mushi from your users, and optionally from Sentry and Slack. Mushi Mushi keeps one list, each bug with its cause. The fix goes to your AI editor, then to a draft pull request on GitHub, then it is released and the user can be told.">
 
-Nothing gets ripped out: Sentry, Linear, Jira, GitHub Issues and Slack stay.
+Already use Sentry, Linear, Jira, GitHub Issues or Slack? They stay.
 
 ## Built on the experience promise
 
-*Never take the user's flow away from their intent; when it happens, make it visible and recoverable.* So each bug says how your user's experience broke and how much evidence its diagnosis has. A fix reads **Live** in production and **Confirmed** once the reporter, a passing check or a quiet signal proves it. [Live, then Confirmed](https://kensaur.us/mushi-mushi/docs/quickstart/live-to-confirmed?src=github-readme) · [The promise](https://kensaur.us/mushi-mushi/docs/concepts/experience-promise?src=github-readme)
+*Never take the user's flow away from their intent; when it happens, make it visible and recoverable.* So each bug says why it broke and how much evidence the diagnosis has. A fix reads **Live** in production, and **Confirmed** once the reporter or a check says it works, or the error stays quiet. [Live, then Confirmed](https://kensaur.us/mushi-mushi/docs/quickstart/live-to-confirmed?src=github-readme) · [The promise](https://kensaur.us/mushi-mushi/docs/concepts/experience-promise?src=github-readme)
 
 ## How it compares
 
@@ -97,7 +97,7 @@ Pick another tool when it fits better: [Sentry](https://kensaur.us/mushi-mushi/d
 - **Being built:** simpler console pages with one job each, lighter page loads, and a report button on every console page.
 - **Planned:** a router that picks the AI model for each job, and a view of what each job costs.
 
-What has shipped: [changelog](https://kensaur.us/mushi-mushi/docs/changelog?src=github-readme). Want something else? [Start a discussion](https://github.com/kensaurus/mushi-mushi/discussions).
+Shipped: [changelog](https://kensaur.us/mushi-mushi/docs/changelog?src=github-readme). Want something else? [Start a discussion](https://github.com/kensaurus/mushi-mushi/discussions).
 
 ## More
 
@@ -146,7 +146,7 @@ curl -fsSL https://raw.githubusercontent.com/kensaurus/mushi-mushi/master/deploy
 sh install.sh --email you@example.com
 ```
 
-Every feature is on, with no plan limits. You bring your own AI key or model server. Your own Supabase project works too: [self-hosting guide](https://kensaur.us/mushi-mushi/docs/self-hosting?src=github-readme).
+Most features are on, with no plan limits. You bring your own AI key or model server. Your own Supabase project works too: [self-hosting guide](https://kensaur.us/mushi-mushi/docs/self-hosting?src=github-readme).
 
 ### Where it stops
 
@@ -163,7 +163,7 @@ Questions: [Discussions](https://github.com/kensaurus/mushi-mushi/discussions). 
 
 SDKs, CLI, MCP server and plugins are [MIT](./LICENSE). The server and console are [AGPLv3](./packages/server/LICENSE): run and change them freely. If you offer a changed version as a service, publish your changes or get a [commercial license](./docs/legal/COMMERCIAL-LICENSE.md). [Enterprise features](./packages/server/ee/LICENSE) are paid for production use. The name and logo follow the [trademark policy](./docs/legal/TRADEMARK.md). [Why it is set up this way](./docs/adr/0036-licensing-posture.md) · [Vision](./docs/VISION.md)
 
-<sub>Repo at a glance (run `pnpm docs-stats`): ~910K TS lines · ~4,000 source files · 45 workspace / 37 npm packages · 84 edge functions · 805 SQL migrations · 19 pipeline agents.</sub>
+<sub>Repo at a glance (run `pnpm docs-stats`): ~910K TS lines · ~4,000 source files · 45 workspace / 37 npm packages · 85 edge functions · 810 SQL migrations · 19 pipeline agents.</sub>
 
 ### More apps from the same maker
 

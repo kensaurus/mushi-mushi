@@ -41,6 +41,29 @@ export const NON_REAL_REPORT_SOURCES: ReadonlySet<string> = new Set([
  */
 export const NOT_FIRST_REPORT_SOURCES: ReadonlySet<string> = new Set([...NON_REAL_REPORT_SOURCES, 'admin_file', 'cli_wizard']);
 
+/**
+ * The setup wizard's question "What is wrong in your app right now?", answered
+ * by the builder in the terminal (url `cli://wizard`). It is a real problem, so
+ * it gets one full diagnosis per project. It is typed by the builder and not
+ * sent from the app, so it never takes the place of the project's first real
+ * report: that one still gets its own full diagnosis, its event and its place
+ * in the retention rule.
+ */
+export const WIZARD_OWN_REPORT_SOURCE = 'cli_wizard_own';
+
+/**
+ * True when the report can be its project's first real report. Ingest asks this
+ * before it looks: a wizard or hand-filed report must not mark the project as
+ * done for this server instance and swallow the event of the real one.
+ */
+export function canBeFirstReport(customMetadata: Record<string, unknown> | null | undefined): boolean {
+  return !isNotFirstReportSource(customMetadata) && !isWizardOwnReport(customMetadata);
+}
+
+function isWizardOwnReport(customMetadata: Record<string, unknown> | null | undefined): boolean {
+  return customMetadata?.source === WIZARD_OWN_REPORT_SOURCE;
+}
+
 /** True when the report never counts as the project's first report (activation, lifecycle). */
 export function isNotFirstReportSource(customMetadata: Record<string, unknown> | null | undefined): boolean {
   const source = customMetadata?.source;
@@ -68,7 +91,7 @@ export function isFirstRealReport(oldestAscending: readonly OldestReportRow[], r
 
 /** The id of the first real report in (created_at ASC, id ASC) order, or null. */
 export function firstRealReportId(oldestAscending: readonly OldestReportRow[]): string | null {
-  return oldestAscending.find((row) => !isNotFirstReportSource(row.custom_metadata))?.id ?? null;
+  return oldestAscending.find((row) => canBeFirstReport(row.custom_metadata))?.id ?? null;
 }
 
 /**
@@ -83,7 +106,8 @@ export const FULL_DIAGNOSIS_FIRST_REAL_REPORTS = 1;
  * True when `reportId` is real and fewer than `limit` real reports precede it
  * in the (created_at ASC, id ASC) list. False when the report is not in the
  * list (more earlier rows than were read), which keeps the caller on its
- * normal path rather than guessing.
+ * normal path rather than guessing. The builder's own answer in the wizard is
+ * counted apart: the first one is true, and it is never "before" a real report.
  */
 export function isEarlyRealReport(
   oldestAscending: readonly OldestReportRow[],
@@ -91,7 +115,13 @@ export function isEarlyRealReport(
   limit: number = FULL_DIAGNOSIS_FIRST_REAL_REPORTS,
 ): boolean {
   let realBefore = 0;
+  let wizardBefore = 0;
   for (const row of oldestAscending) {
+    if (isWizardOwnReport(row.custom_metadata)) {
+      if (row.id === reportId) return wizardBefore === 0;
+      wizardBefore++;
+      continue;
+    }
     if (row.id === reportId) return !isNotFirstReportSource(row.custom_metadata) && realBefore < limit;
     if (!isNotFirstReportSource(row.custom_metadata)) realBefore++;
   }

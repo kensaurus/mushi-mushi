@@ -1,7 +1,6 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/test-weakening.ts
- * PURPOSE: The "Tests" item of Mushi check (release flag
- *          pr_check_test_weakening, ADR 0122): a coding agent never makes a
+ * PURPOSE: The "Tests" item of Mushi check (ADR 0127): a coding agent never makes a
  *          red test pass by weakening the test. A pull request weakens tests
  *          when it
  *            - deletes a test file;
@@ -13,7 +12,8 @@
  *
  *          On a pull request a Mushi fix opened, a hit holds ("Needs you").
  *          On anyone else's it is a note: shown, never a hold, because people
- *          delete and skip tests on purpose.
+ *          delete and skip tests on purpose. For the same reason a test file
+ *          GitHub sent no diff for stops only a Mushi fix's pull request.
  *
  *          Static only, from the diff. Pure and import-free: pr-check.ts
  *          calls testWeakeningItem.
@@ -97,7 +97,7 @@ interface TestWeakeningScan {
 }
 
 /** @internal Exported for unit tests only. */
-export function testWeakeningHits(files: ReadonlyArray<{ filename: string; patch: string | null; status?: string }>): TestWeakeningScan {
+export function testWeakeningHits(files: ReadonlyArray<{ filename: string; patch: string | null; status?: string; changes?: number | null }>): TestWeakeningScan {
   const hits: TestWeakeningHit[] = []
   const unread: string[] = []
   let testFiles = 0
@@ -121,7 +121,8 @@ export function testWeakeningHits(files: ReadonlyArray<{ filename: string; patch
       continue
     }
     if (f.patch === null) {
-      unread.push(f.filename)
+      // A file that only moved has no diff because nothing in it changed (GitHub: `changes: 0`).
+      if (f.status !== 'renamed' || f.changes !== 0) unread.push(f.filename)
       continue
     }
     const { added, removed } = diffLines(f.patch)
@@ -162,9 +163,9 @@ export function testWeakeningHits(files: ReadonlyArray<{ filename: string; patch
 
 /** The Mushi check item. `agentPr`: a Mushi fix opened this pull request (its hits hold). */
 export function testWeakeningItem(
-  files: ReadonlyArray<{ filename: string; patch: string | null; status?: string }>,
+  files: ReadonlyArray<{ filename: string; patch: string | null; status?: string; changes?: number | null }>,
   agentPr: boolean,
-): { status: 'pass' | 'fail' | 'not_checked' | 'not_needed'; label: string; detail: string; hits?: TestWeakeningHit[]; evidence?: { notes: TestWeakeningHit[] } } {
+): { status: 'pass' | 'fail' | 'not_checked' | 'not_needed'; label: string; detail: string; advisory?: true; hits?: TestWeakeningHit[]; evidence?: { notes: TestWeakeningHit[] } } {
   const scan = testWeakeningHits(files)
   if (scan.testFiles === 0) return { status: 'not_needed', label: 'Tests: none changed', detail: 'No test file changed.' }
   if (scan.hits.length > 0) {
@@ -188,7 +189,7 @@ export function testWeakeningItem(
     }
   }
   if (scan.unread.length > 0) {
-    return { status: 'not_checked', label: `Tests: ${scan.unread.length} of ${scan.testFiles} ${scan.testFiles === 1 ? 'file' : 'files'} not checked`, detail: `GitHub sent no diff for ${scan.unread.length} test ${scan.unread.length === 1 ? 'file' : 'files'} (${scan.unread.slice(0, 3).join(', ')}), so ${scan.unread.length === 1 ? 'it was' : 'they were'} not checked.` }
+    return { status: 'not_checked', ...(agentPr ? {} : { advisory: true as const }), label: `Tests: ${scan.unread.length} of ${scan.testFiles} ${scan.testFiles === 1 ? 'file' : 'files'} not checked`, detail: `GitHub sent no diff for ${scan.unread.length} test ${scan.unread.length === 1 ? 'file' : 'files'} (${scan.unread.slice(0, 3).join(', ')}), so ${scan.unread.length === 1 ? 'it was' : 'they were'} not checked.` }
   }
   return { status: 'pass', label: 'Tests: none weakened', detail: 'No test file deleted or skipped, no assertions lost, no snapshot changed on its own.' }
 }

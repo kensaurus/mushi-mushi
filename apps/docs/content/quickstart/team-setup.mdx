@@ -36,9 +36,9 @@ Plan on an hour for steps 1 to 6, and a day of real traffic before step 8.
 
 | Role | Can do | Give it to |
 | --- | --- | --- |
-| Owner | Billing, plan changes, members. The last owner cannot be removed. | One or two people |
-| Admin | Invite people, change project settings and integrations | Whoever sets up tools and keys |
-| Member | Work in shared projects and review reports | Most developers |
+| Owner | Everything an Admin can do, and decide who else is an owner. The last owner cannot be removed. | One or two people |
+| Admin | Invite people, add apps, change app settings, keys, integrations and billing | Whoever sets up tools and keys |
+| Member | Triage reports, start and merge fixes; no settings, people or billing | Most developers |
 | Viewer | Read-only access | Product, support, a manager |
 
 Only admins can edit integrations. A viewer cannot override a review hold
@@ -100,7 +100,7 @@ The SDK adds the report button to your app and sends reports to Mushi Mushi.
 5. Deploy.
 
 Prefer the terminal? `mushi connect` writes the variables to `.env.local` and
-wires your editor in one step. See [CLI ↔ console loop](/quickstart/cli-console-loop).
+wires your editor in one step. See [Setup from the terminal](/quickstart/cli-console-loop).
 Framework details: [React](/quickstart/react), [Vue](/quickstart/vue),
 [Svelte](/quickstart/svelte), [Vanilla JS](/quickstart/web).
 
@@ -117,7 +117,7 @@ their own account.
 
 **Do this:**
 
-1. Open **Connect**, pick your client (Cursor, Claude Code, VS Code and
+1. Open **Connect**, pick your client (Cursor (now Grok Build), Claude Code, VS Code and
    others), and use the **MCP** lane.
 2. Or, in Claude Code, add the hosted server and sign in:
 
@@ -237,7 +237,7 @@ is stuck without a reason. See [Agent PR review](/concepts/agent-pr-review),
 Run one bug through every step before you rely on it.
 
 1. **Test report.** On **Set up**, click **Send test report** (or **Submit
-   test report** on the **Test it** tab). A diagnosis appears on the same
+   test report** in the **Send a test report** step of Set up). A diagnosis appears on the same
    screen.
 2. **Real report.** Open your deployed app and file a bug with the report
    button. Check the screenshot preview before you send it.

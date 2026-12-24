@@ -7,15 +7,17 @@
  * PURPOSE: /personas, the persona studio (ADR 0075, Plan 025 P3):
  *   - loading and a failed read (with Retry) each say so;
  *   - an app with no personas leads with the presets, and Add posts { preset };
- *   - each persona card shows who it is, its sparkline of time to first value,
- *     how its last test went, and a link that starts a test as it;
+ *   - the chosen persona shows who it is, its sparkline of time to first value,
+ *     how its tests went, and a link that starts a test as it;
+ *   - with room the list and the persona stand side by side; on a phone a persona
+ *     has the page, with a way back, and leaving a changed form asks first;
  *   - Delete asks first and says past tests keep it;
  *   - a viewer sees the personas but no Add, Edit or Delete;
  *   - test-account controls show only to someone who can change them, and a
  *     new signing secret is shown once.
  */
 
-import { act, createElement } from 'react'
+import { act, createElement, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -27,8 +29,13 @@ const mocks = vi.hoisted(() => ({
   reload: vi.fn(),
   calls: [] as Array<{ path: string; method: string; body: unknown }>,
   reply: null as unknown,
+  wide: true,
 }))
 vi.mock('../lib/usePageData', () => ({ usePageData: (path: string | null) => (path === PATH ? mocks.page : { data: null, loading: false, error: null, reload: vi.fn() }) }))
+vi.mock('../lib/useWideBody', async () => {
+  const { useRef } = await import('react')
+  return { useWideBody: () => [useRef(null), mocks.wide] }
+})
 vi.mock('../lib/realtime', () => ({ useRealtimeReload: () => ({ channelState: 'idle' }) }))
 vi.mock('../lib/supabase', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -38,7 +45,7 @@ vi.mock('../lib/supabase', async (importOriginal) => ({
   },
 }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => P }))
-vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: ({ title }: { title: string }) => createElement('h1', null, title) }))
+vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: ({ title, strip, children }: { title: string; strip?: ReactNode; children?: ReactNode }) => createElement('div', null, createElement('h1', null, title), strip, children) }))
 
 import { PersonasPage } from './PersonasPage'
 import type { Persona, PersonaPreset, PersonaRun, PersonasData } from '../lib/personas'
@@ -131,6 +138,7 @@ beforeEach(() => {
   mocks.reload.mockReset()
   mocks.calls = []
   mocks.reply = null
+  mocks.wide = true
   Element.prototype.scrollIntoView ??= () => {}
   host = document.createElement('div')
   document.body.appendChild(host)
@@ -146,6 +154,8 @@ function render() {
 }
 
 const buttons = () => [...host.querySelectorAll('button')]
+const rows = () => [...host.querySelectorAll('[data-testid="persona-row"]')]
+const accounts = () => act(() => (host.querySelector('[data-testid="personas-accounts-line"]') as HTMLButtonElement).click())
 const byText = (text: string) => buttons().find((b) => b.textContent?.trim() === text)
 const byLabel = (label: string) => host.querySelector(`button[aria-label="${label}"]`) as HTMLButtonElement | null
 
@@ -154,7 +164,7 @@ describe('the studio loads', () => {
     mocks.page = { data: null, loading: true, error: null, reload: mocks.reload }
     render()
     expect(host.textContent).toContain('Loading personas…')
-    expect(host.querySelector('[data-testid="persona-card"]')).toBeNull()
+    expect(rows()).toHaveLength(0)
   })
 
   it('says a failed read failed, with Retry', () => {
@@ -172,8 +182,9 @@ describe('an app with no personas', () => {
     render()
     expect(host.querySelector('#persona-presets')!.textContent).toBe('Start from a preset')
     expect(host.querySelectorAll('[data-testid="persona-preset"]')).toHaveLength(2)
-    expect(host.querySelector('[data-testid="persona-card"]')).toBeNull()
-    expect(host.querySelector('[data-testid="personas-status"]')!.textContent).toContain('No personas yet')
+    expect(rows()).toHaveLength(0)
+    expect(host.querySelector('[data-testid="personas-none"]')!.textContent).toContain('No personas yet')
+    expect(host.querySelector('[data-testid="test-accounts"]')).not.toBeNull()
     mocks.reply = { ok: true, data: { persona: { ...JA, runs: [] } } }
     await act(async () => byLabel('Add Japanese visitor')!.click())
     expect(mocks.calls).toEqual([{ path: PATH, method: 'POST', body: { preset: 'japanese_user' } }])
@@ -190,21 +201,30 @@ describe('an app with no personas', () => {
   })
 })
 
-describe('a persona card', () => {
+describe('the chosen persona', () => {
   it('shows who it is, its sparkline and its last result, and starts a test as it', () => {
     render()
-    const card = host.querySelector('[data-testid="persona-card"]')!
+    const card = host.querySelector('[data-testid="persona-detail"]')!
     expect(card.querySelector('h3')!.textContent).toBe('Japanese visitor')
     expect(card.querySelector('[data-testid="persona-avatar"]')!.getAttribute('aria-label')).toBe('Japanese visitor: phone, reads Japanese, reduced motion')
-    expect(card.textContent).toContain('Gives up after ~30 steps · $1 a test')
+    expect(card.textContent).toContain('Gives up after ~30 steps')
+    expect(card.textContent).toContain('At most $1 a test')
+    expect(card.textContent).toContain('You are "Japanese visitor".')
     const history = card.querySelector('[data-testid="persona-history"]')!
     expect(history.textContent).toContain('Reached the goal 2 of 3 · 41 s to first value')
-    expect(history.querySelector('svg[role="img"]')!.getAttribute('aria-label')).toBe('Time to first value over 2 tests, latest 41 s')
+    expect(history.querySelector('svg[role="img"]')!.getAttribute('aria-label')).toBe('Time to first value over 2 tests, oldest to newest: 1 min 35 s, 41 s')
     expect(card.querySelector(`a[href="/first-user-test?persona=${JA.id}"]`)!.textContent).toBe('Test with this persona')
-    // The status block: how many, and the month's budget.
+    // The row beside it: its last test in short, the whole sentence on hover.
+    expect(rows()[0]!.textContent).toContain('Goal 2 of 3')
+    expect(rows()[0]!.querySelector('[title="Reached the goal 2 of 3 · 41 s to first value"]')).not.toBeNull()
+    // The top line: how many, and the month's budget.
+    expect(host.querySelector('[data-testid="personas-status"]')!.textContent).toContain('1 of 24')
+    expect(host.querySelector('[data-testid="personas-status"]')!.textContent).toContain('$3.50 of $20')
     expect(host.querySelector('[data-testid="personas-budget"]')!.textContent).toBe('This month: $3.50 of $20 · $1 held by running tests')
-    // Presets not used yet are still offered.
-    expect([...host.querySelectorAll('[data-testid="persona-preset"] h3')].map((h) => h.textContent)).toEqual(['First-time visitor'])
+    // Presets not used yet are offered behind New persona.
+    expect(host.querySelector('[data-testid="persona-preset"]')).toBeNull()
+    act(() => byText('New persona')!.click())
+    expect([...host.querySelectorAll('[data-testid="persona-preset"] h4')].map((h) => h.textContent)).toEqual(['First-time visitor'])
   })
 
   it('says when a persona has not been tested', () => {
@@ -219,12 +239,13 @@ describe('a persona card', () => {
   it('opens the editor on Edit', () => {
     render()
     act(() => byLabel('Edit Japanese visitor')!.click())
-    expect(host.querySelector('[data-testid="persona-editor"] h2')!.textContent).toBe('Edit Japanese visitor')
+    expect(host.querySelector('[data-testid="persona-editor"] h3')!.textContent).toBe('Edit Japanese visitor')
   })
 
   it('asks before Delete, says past tests keep it, then archives it', async () => {
     render()
-    act(() => byLabel('Delete Japanese visitor')!.click())
+    act(() => (host.querySelector('[data-testid="persona-more"]') as HTMLButtonElement).click())
+    act(() => (host.querySelector('[data-testid="persona-delete"]') as HTMLButtonElement).click())
     expect(document.body.textContent).toContain('Past tests keep it')
     mocks.reply = { ok: true, data: { id: JA.id, archived: true } }
     await act(async () => (document.body.querySelector('button[data-primary]') as HTMLButtonElement).click())
@@ -237,9 +258,9 @@ describe('a viewer', () => {
   it('sees the personas but cannot add, edit or delete', () => {
     mocks.page = ready(DATA({ canEdit: false, testAccounts: { mode: 'hook', hookUrl: 'https://app.example/hook', hasSecret: true, canChange: false, canUseMushi: false } }))
     render()
-    expect(host.querySelectorAll('[data-testid="persona-card"]')).toHaveLength(1)
+    expect(rows()).toHaveLength(1)
     expect(byLabel('Edit Japanese visitor')).toBeNull()
-    expect(byLabel('Delete Japanese visitor')).toBeNull()
+    expect(host.querySelector('[data-testid="persona-more"]')).toBeNull()
     expect(byText('New persona')).toBeUndefined()
     expect(host.querySelector('[data-testid="persona-preset"]')).toBeNull()
     expect(host.textContent).toContain('Viewers cannot add, change or delete them.')
@@ -252,27 +273,31 @@ describe('test accounts', () => {
   it('shows the setting but no controls to someone who cannot change it', () => {
     mocks.page = ready(DATA({ testAccounts: { mode: 'hook', hookUrl: 'https://app.example/hook', hasSecret: true, canChange: false, canUseMushi: false } }))
     render()
+    accounts()
     const card = host.querySelector('[data-testid="test-accounts"]')!
-    expect(card.querySelector('[role="radiogroup"]')).toBeNull()
+    expect(card.querySelector('input[type="radio"]')).toBeNull()
     expect([...card.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Save')).toBeUndefined()
-    expect(card.textContent).toContain("Now: Your app's test-account hook (https://app.example/hook). Only an owner or admin of this app can change it.")
+    expect(card.textContent).toContain("Now: Your app's hook (https://app.example/hook). Only an owner or admin of this app can change it.")
     // The hook contract is still there to read.
     expect(card.textContent).toContain('How the hook works')
   })
 
   it("offers Mushi's own sign-in only to an operator", () => {
     render()
-    const labels = () => [...host.querySelectorAll('[data-testid="test-accounts"] [role="radio"]')].map((r) => r.textContent)
-    expect(labels()).toEqual(['Off', "Your app's test-account hook"])
+    accounts()
+    const modes = () => [...host.querySelectorAll<HTMLInputElement>('[data-testid="test-accounts"] input[type="radio"]')].map((r) => r.value)
+    expect(modes()).toEqual(['off', 'hook'])
     mocks.page = ready(DATA({ testAccounts: { mode: 'off', hookUrl: null, hasSecret: false, canChange: true, canUseMushi: true } }))
     render()
-    expect(labels()).toContain("This Mushi Mushi's own sign-in (operators)")
+    expect(modes()).toEqual(['off', 'hook', 'mushi'])
+    expect(host.querySelector('[data-testid="test-accounts"]')!.textContent).toContain('Operators only')
   })
 
   it('turns the hook on and shows the signing secret once', async () => {
     render()
+    accounts()
     const card = () => host.querySelector('[data-testid="test-accounts"]')!
-    act(() => ([...card().querySelectorAll('[role="radio"]')].find((r) => r.textContent === "Your app's test-account hook") as HTMLButtonElement).click())
+    act(() => (card().querySelector('input[type="radio"][value="hook"]') as HTMLInputElement).click())
     const url = card().querySelector('input[type="url"]') as HTMLInputElement
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(url, 'https://app.example/hook')
@@ -283,7 +308,63 @@ describe('test accounts', () => {
     expect(mocks.calls).toEqual([{ path: `/v1/admin/projects/${P}/test-accounts`, method: 'PUT', body: { mode: 'hook', hookUrl: 'https://app.example/hook' } }])
     expect(card().textContent).toContain('mtah_0123456789abcdef')
     expect(card().textContent).toContain('You won’t see it again')
+    // It stays until it is copied, also when another persona is looked at in between.
+    act(() => (rows()[0]!.querySelector('a, button') as HTMLElement).click())
+    expect(host.querySelector('[data-testid="personas-accounts-line"]')!.textContent).toContain('Copy the new signing secret')
+    accounts()
+    expect(card().textContent).toContain('mtah_0123456789abcdef')
     act(() => ([...card().querySelectorAll('button')].find((b) => b.textContent?.trim() === 'I copied it') as HTMLButtonElement).click())
     expect(card().textContent).not.toContain('mtah_0123456789abcdef')
+  })
+})
+
+describe('on a phone', () => {
+  it('shows the list first, then one persona with the page to itself and a way back', async () => {
+    mocks.wide = false
+    render()
+    expect(host.querySelector('[data-testid="persona-detail"]')).toBeNull()
+    expect(host.querySelector('[data-testid="personas-budget"]')!.textContent).toBe('This month: $3.50 of $20 · $1 held by running tests')
+    act(() => (rows()[0]!.querySelector('button') as HTMLButtonElement).click())
+    expect(host.querySelector('[data-testid="persona-detail"] h3')!.textContent).toBe('Japanese visitor')
+    expect(rows()[0]!.closest('[hidden]')).not.toBeNull()
+    const back = host.querySelector('[data-testid="pane-back"]') as HTMLButtonElement
+    await act(() => new Promise<void>((done) => requestAnimationFrame(() => done())))
+    expect(document.activeElement).toBe(back)
+    act(() => back.click())
+    expect(host.querySelector('[data-testid="persona-detail"]')).toBeNull()
+    expect(document.activeElement).toBe(rows()[0]!.querySelector('button'))
+  })
+
+  it('steps to the next persona, but not while a form is open', () => {
+    mocks.wide = false
+    mocks.page = ready(DATA({ personas: [JA, { ...JA, id: '2000000f-0000-4000-8000-000000000002', name: 'Power user', preset: null }] }))
+    render()
+    act(() => (rows()[0]!.querySelector('button') as HTMLButtonElement).click())
+    expect((byLabel('Previous persona') as HTMLButtonElement).disabled).toBe(true)
+    act(() => byLabel('Next persona')!.click())
+    expect(host.querySelector('[data-testid="persona-detail"] h3')!.textContent).toBe('Power user')
+    act(() => byLabel('Edit Power user')!.click())
+    expect(byLabel('Next persona')).toBeFalsy()
+  })
+})
+
+describe('a form with something typed in it', () => {
+  it('asks before another persona replaces it, and keeps it when the answer is no', async () => {
+    const OTHER: Persona = { ...JA, id: '2000000f-0000-4000-8000-000000000002', name: 'Power user', preset: null }
+    mocks.page = ready(DATA({ personas: [JA, OTHER] }))
+    render()
+    act(() => byLabel('Edit Japanese visitor')!.click())
+    const name = host.querySelector('[data-testid="persona-editor"] input') as HTMLInputElement
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name, 'Tokyo visitor')
+      name.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => (rows()[1]!.querySelector('a, button') as HTMLElement).click())
+    expect(document.body.textContent).toContain('Leave without saving?')
+    act(() => ([...document.body.querySelectorAll('button')].filter((b) => b.textContent?.trim() === 'Cancel').at(-1) as HTMLButtonElement).click())
+    expect((host.querySelector('[data-testid="persona-editor"] input') as HTMLInputElement).value).toBe('Tokyo visitor')
+    act(() => (rows()[1]!.querySelector('a, button') as HTMLElement).click())
+    await act(async () => (document.body.querySelector('button[data-primary]') as HTMLButtonElement).click())
+    expect(host.querySelector('[data-testid="persona-detail"] h3')!.textContent).toBe('Power user')
   })
 })

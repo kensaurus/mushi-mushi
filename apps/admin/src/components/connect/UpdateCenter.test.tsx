@@ -16,6 +16,9 @@ vi.mock('../../lib/useSdkUpgrade', () => ({
   useSdkUpgrade: () => ({ state: upgrade.state, createUpgradePr: vi.fn(), refreshUpgradePr: vi.fn(), syncStatus: vi.fn() }),
 }))
 
+const role = vi.hoisted(() => ({ canEditProject: true }))
+vi.mock('../../lib/useEntitlements', () => ({ useEntitlements: () => role }))
+
 import { UpdateCenter } from './UpdateCenter'
 import type { PreflightState } from '../../lib/useDispatchPreflight'
 
@@ -67,6 +70,16 @@ const mergedOldPr = {
 }
 
 describe('UpdateCenter', () => {
+  it('shows a viewer the versions and the command, and no button that opens a pull request', () => {
+    role.canEditProject = false
+    upgrade.state = { status: 'idle' }
+    render()
+    role.canEditProject = true
+    expect(host.textContent).toContain('1.35.0')
+    expect(host.textContent).toContain('mushi upgrade')
+    expect(host.textContent).not.toMatch(/Upgrade to 1\.40\.0|lockfile helper/)
+  })
+
   it('leads with the one new upgrade once the old PR is merged and a newer release is out', () => {
     upgrade.state = mergedOldPr
     render()

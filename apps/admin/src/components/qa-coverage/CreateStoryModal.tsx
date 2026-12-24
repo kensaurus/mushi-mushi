@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/components/qa-coverage/CreateStoryModal.tsx
- * PURPOSE: Modal form for creating a new QA coverage story.
+ * PURPOSE: The New test form: a name, the page it opens, what must be true there, where and when it runs.
  */
 
 import { useState } from 'react'
@@ -14,16 +14,16 @@ import { cronExpression, url } from '../../lib/validators'
 const SCHEDULE_PRESETS = [
   { label: 'Every hour', value: '0 * * * *' },
   { label: 'Every 6 hours', value: '0 */6 * * *' },
-  { label: 'Daily at midnight UTC', value: '0 0 * * *' },
-  { label: 'Daily at 9 AM UTC', value: '0 9 * * *' },
-  { label: 'Weekly (Mon 9 AM UTC)', value: '0 9 * * 1' },
-  { label: 'Custom cron…', value: 'custom' },
+  { label: 'Every day at 00:00 UTC', value: '0 0 * * *' },
+  { label: 'Every day at 09:00 UTC', value: '0 9 * * *' },
+  { label: 'Every Monday at 09:00 UTC', value: '0 9 * * 1' },
+  { label: 'Another schedule (cron)', value: 'custom' },
 ]
 
 const PROVIDER_EXPLAINERS: Record<string, string> = {
-  firecrawl_actions: 'Runs in Firecrawl cloud — no browser setup needed. Add a Firecrawl key under Settings → Web tools.',
-  browserbase: 'Runs in a Browserbase cloud Chromium instance — add a Browserbase key under Settings → Web tools.',
-  local: 'Runs on your machine via the Mushi Mushi CLI (`mushi qa run`). Not schedulable from the cloud — use for local dev only.',
+  firecrawl_actions: 'Opens the page in the Firecrawl cloud. Add a Firecrawl key under Settings → Web tools.',
+  browserbase: 'Opens a full browser in the Browserbase cloud. Add a Browserbase key under Settings → Web tools.',
+  local: 'Runs only when you run `mushi qa run` on your computer. The schedule skips it.',
 }
 
 export interface CreateStoryModalProps {
@@ -33,7 +33,9 @@ export interface CreateStoryModalProps {
 }
 
 export function CreateStoryModal({ projectId, onClose, onCreated }: CreateStoryModalProps) {
-  const { success: toastSuccess, error: toastError } = useToast()
+  const { success: toastSuccess } = useToast()
+  /** Why it was not created, said in the form: the fields it is about are here. */
+  const [problem, setProblem] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [prompt, setPrompt] = useState('')
   const [targetUrl, setTargetUrl] = useState('')
@@ -46,27 +48,28 @@ export function CreateStoryModal({ projectId, onClose, onCreated }: CreateStoryM
 
   async function handleCreate() {
     if (!name.trim()) {
-      toastError('Name is required')
+      setProblem('Give the test a name.')
       return
     }
     if (!targetUrl.trim() && provider !== 'local') {
-      toastError('Target URL is required so the runner knows which page to test.')
+      setProblem('Add the page address, so the test knows which page to open.')
       return
     }
     if (targetUrl.trim()) {
       const urlErr = url({ optional: false })(targetUrl.trim())
       if (urlErr) {
-        toastError(urlErr.message)
+        setProblem(urlErr.message)
         return
       }
     }
     if (schedulePreset === 'custom') {
       const cronErr = cronExpression({ optional: false })(customCron.trim())
       if (cronErr) {
-        toastError(cronErr.message)
+        setProblem(cronErr.message)
         return
       }
     }
+    setProblem(null)
     setSaving(true)
     const res = await apiFetch(`/v1/admin/projects/${projectId}/qa-stories`, {
       method: 'POST',
@@ -84,7 +87,7 @@ export function CreateStoryModal({ projectId, onClose, onCreated }: CreateStoryM
       onCreated()
       onClose()
     } else {
-      toastError((res as { error?: { message?: string } }).error?.message ?? 'Failed to create story')
+      setProblem((res as { error?: { message?: string } }).error?.message ?? 'The test was not created. Try again.')
     }
   }
 
@@ -95,30 +98,30 @@ export function CreateStoryModal({ projectId, onClose, onCreated }: CreateStoryM
       title="New scheduled test"
       size="sm"
       footer={
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {problem && <p role="alert" className="mr-auto text-sm text-danger">{problem}</p>}
           <Btn kind="quiet" variant="cancel" size="sm" onClick={onClose}>Cancel</Btn>
-          <Btn kind="save" glyph="plus" size="sm" onClick={handleCreate} disabled={saving || !name.trim()}>
+          <Btn kind="save" glyph="plus" size="sm" variant="primary" onClick={handleCreate} disabled={saving || !name.trim()}>
             {saving ? 'Creating…' : 'Create test'}
           </Btn>
         </div>
       }
     >
       <div className="space-y-4 p-4">
-        <p className="text-xs text-fg-muted">Runs on schedule and on demand. Failures send a Slack notification (if configured) and appear in run history.</p>
 
         <Input
           label="Name"
           value={name}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && void handleCreate()}
-          placeholder="e.g. Pricing page shows all 4 tiers…"
+          placeholder="Pricing page shows all 4 plans"
           name="qa-story-name"
           autoComplete="off"
         />
 
         <div>
           <Input
-            label={provider !== 'local' ? 'Target URL *' : 'Target URL'}
+            label="Page address (target URL)"
             type="url"
             inputMode="url"
             value={targetUrl}
@@ -129,15 +132,15 @@ export function CreateStoryModal({ projectId, onClose, onCreated }: CreateStoryM
             className="font-mono"
             validate={provider !== 'local' ? url({ optional: false }) : url({ optional: true })}
           />
-          <p className="mt-1 text-xs text-fg-faint">The URL the runner will navigate to before verifying your prompt.</p>
+          <p className="mt-1 text-sm text-fg-secondary">{provider === 'local' ? 'The test opens this page first. You can leave it empty.' : 'The test opens this page first.'}</p>
         </div>
 
         <Textarea
-          label="Prompt — describe what to verify"
+          label="What must be true"
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           rows={3}
-          placeholder="The pricing page should show 4 tiers, each with a CTA button and a price…"
+          placeholder="The page shows 4 plans, each with a price and a button"
           name="qa-story-prompt"
           autoComplete="off"
           className="resize-none"
@@ -145,22 +148,22 @@ export function CreateStoryModal({ projectId, onClose, onCreated }: CreateStoryM
 
         <div>
           <SelectField
-            label="Browser provider"
+            label="Where it runs"
             value={provider}
             onChange={(e) => setProvider(e.target.value as typeof provider)}
           >
-            <option value="firecrawl_actions">Firecrawl Actions (recommended)</option>
-            <option value="browserbase">Browserbase</option>
-            <option value="local">Local Playwright (CLI only)</option>
+            <option value="firecrawl_actions">Cloud · Firecrawl (recommended)</option>
+            <option value="browserbase">Cloud · Browserbase</option>
+            <option value="local">On your computer</option>
           </SelectField>
           {PROVIDER_EXPLAINERS[provider] && (
-            <p className="mt-1 text-xs text-fg-faint">{renderInlineCode(PROVIDER_EXPLAINERS[provider])}</p>
+            <p className="mt-1 text-sm text-fg-secondary">{renderInlineCode(PROVIDER_EXPLAINERS[provider])}</p>
           )}
         </div>
 
         <div>
           <SelectField
-            label="Run schedule"
+            label="When"
             value={schedulePreset}
             onChange={(e) => setSchedulePreset(e.target.value)}
           >
@@ -170,10 +173,10 @@ export function CreateStoryModal({ projectId, onClose, onCreated }: CreateStoryM
           </SelectField>
           {schedulePreset === 'custom' && (
             <Input
-              label="Custom cron"
+              label="Cron, five fields, UTC"
               value={customCron}
               onChange={(e) => setCustomCron(e.target.value)}
-              placeholder="*/30 * * * * (every 30 minutes)…"
+              placeholder="*/30 * * * *"
               name="qa-story-cron"
               autoComplete="off"
               spellCheck={false}

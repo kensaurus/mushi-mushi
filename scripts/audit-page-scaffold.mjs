@@ -42,7 +42,6 @@ const CLUSTER = new Set([
 const SKIP = new Set([
   'AcceptInvitePage.tsx',
   'CliAuthPage.tsx',
-  'ContentQualityDetailPage.tsx',
   'ContentQualityPage.tsx',
   'DocsBridgePage.tsx',
   // Hub shells (Plan 021, lib/pageHubs.ts): each view is a full page with its own header and stack.

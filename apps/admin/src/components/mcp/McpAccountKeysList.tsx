@@ -1,7 +1,7 @@
 /**
  * FILE: apps/admin/src/components/mcp/McpAccountKeysList.tsx
  * PURPOSE: The signed-in user's account keys — keys with no project of their
- *          own, minted by "All my projects" / "Only the projects I pick" on
+ *          own, minted by "All my apps" / "Only the apps I pick" on
  *          the MCP consent page or by the Account key card — and a revoke
  *          button for each (ADR 0026). No project's Keys page lists them.
  *
@@ -139,7 +139,7 @@ export function McpAccountKeysList() {
       <>
         {noticeLine}
         <HelpNote data-testid="mcp-account-keys-empty">
-          No account keys. Connecting an MCP client with “All my projects” or “Only the projects I pick” creates one here.
+          No account keys. Connecting an MCP client with “All my apps” or “Only the apps I pick” creates one here.
         </HelpNote>
       </>
     )

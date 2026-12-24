@@ -75,7 +75,7 @@ Flags (forwarded to the wizard):
   --api-key <key>               skip the API key prompt with an ingest-only key (CI only — leaks into \`ps\`)
   --framework <id>              force a framework (${FRAMEWORK_IDS.join(', ')})
   --skip-install                print the install command instead of running it
-  --skip-test-report            don't offer to send a test report at the end
+  --skip-test-report            don't send a report at the end
   --audit                       health-check an existing install (doctor checks) instead of re-running the wizard
   --dry-run                     print what the wizard would install and write, then stop (changes nothing,
                                 no sign-in)

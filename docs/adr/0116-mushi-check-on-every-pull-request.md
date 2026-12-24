@@ -29,6 +29,9 @@ on a local diff). Tests: `pr-check-rules.test.ts`, `pr-check.test.ts`,
 `pr-check-db.test.ts`, console `MushiCheckLine.test.tsx`,
 `PrCheckSettings.test.tsx`.
 
+Amended 2026-12-24 by ADR [0157](0157-each-step-of-the-ci-pass-has-a-worker-of-its-own.md): `ci-sync` finishes checks
+through `ci-step`, and a large pull request is checked in parts.
+
 ## Context
 
 On 2026-12-05 the owner asked why Mushi let its own releases make the console
@@ -303,7 +306,8 @@ Lead decisions (2026-12-06):
    a new head with identical findings (`override_carry_forward`).
 3. A setup gap is not a finding. With no serve command, or no recent Security
    scan on a permission change, that item is an advisory Not checked that
-   says why and links to the setup step (`setup_gap_off_pr`). It never reads
+   says why and links to the setup step (`setup_gap_off_pr`; for every app
+   since 2026-12-24, the flag is gone). It never reads
    OK and counts in the app's screens and policies coverage, which the console
    shows. This narrows the rejection of "Not checked as neutral" above to
    setup gaps only: a capture that failed or timed out, a fork, a scan that
@@ -338,7 +342,8 @@ release 7).
 
 Lead decisions on the sample (2026-12-06):
 6. Design rules, destructive actions and easy to understand are advisory
-   (`pr_check_rules_advisory`): shown, counted, never a hold, until each
+   (`pr_check_rules_advisory`; for every app since 2026-12-24, the flag is
+   gone): shown, counted, never a hold, until each
    rule's fix has a test built from a sampled false case and a new sample
    shows it precise. A CI change that only moves pinned action SHAs is
    advisory too; any other CI change still holds.
@@ -376,7 +381,7 @@ the member's pull request number or kept in a linked draft fold. Release 12
 fixes each with a test of its shape; a pinned action bumped to a new major
 version now holds. Copy inside a JSX panel or component removed whole from a
 screen file the change keeps (#1411: a spend list, a page hero, a setup
-funnel) is a note under `pr_check_deleted_copy_note`, the same as copy in a
+funnel) is a note (`pr_check_deleted_copy_note`, for every app since 2026-12-24), the same as copy in a
 file deleted whole. A fact edited in a panel that stays still holds, and so
 does a cut that is not whole JSX: half a block, one line, data rows, a locale
 or MDX block. A panel or file whose line comes back elsewhere in the change in

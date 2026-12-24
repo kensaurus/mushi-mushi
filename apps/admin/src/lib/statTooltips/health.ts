@@ -4,9 +4,9 @@
  */
 
 export function fallbackRateDetail(): string {
-  return 'Above 10% is degraded'
+  return 'Above 10% needs a look'
 }
 
 export function latencyDetail(): string {
-  return 'Average / 95th percentile'
+  return 'Average / slowest 5%'
 }

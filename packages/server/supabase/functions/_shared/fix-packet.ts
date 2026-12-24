@@ -27,8 +27,9 @@
  */
 
 
-import { agentNoticesOf, agentNoticeText } from './ai-addressed-text.ts'
+import { agentNoticesOf, agentNoticeText, type AiTextPlace } from './ai-addressed-text.ts'
 import { FIX_AGENT_CONTRACT } from './fix-agent-contract.ts'
+import { indexAgeLine } from './index-age.ts'
 import { withPlainWriting } from './plain-writing.ts'
 import { reportForModel, textForModel } from './report-for-model.ts'
 import { sanitizeForLLM } from './sanitize.ts'
@@ -39,6 +40,8 @@ import { timelineSteps } from './repro-timeline.ts'
 export interface FixPacketFile {
   path: string
   snippet: string
+  /** The last time the snippet was the file's text (withReadTimes). */
+  readAt?: string
 }
 
 export interface FixPacketContext {
@@ -72,7 +75,7 @@ export interface FixPacketContext {
   bugOntologyTags?: string[] | null
   /** A known native SDK error's checks, an open native_config finding first (native-playbook.ts nativePlaybookForReport, ADR 0086). */
   nativePlaybook?: string | null
-  /** What the agent is told before the report block (agentNoticeText); '' when nothing was found. */
+  /** What the agent is told before the report block (fixPacketNotice); '' when nothing was found. */
   agentNotice?: string
 }
 
@@ -180,7 +183,8 @@ export function composeFixPacket(ctx: FixPacketContext, options: FixPacketOption
       const snippet = f.snippet.slice(0, maxSnippet)
       // A fence longer than any backtick run in the snippet: code cannot close it.
       const fence = codeFenceFor(snippet)
-      return `### ${fenceUntrustedText(f.path, { max: 300, kind: 'code' }).replace(/\s+/g, ' ')}\n${fence}\n${snippet}\n${fence}`
+      const age = indexAgeLine(f.readAt)
+      return `### ${fenceUntrustedText(f.path, { max: 300, kind: 'code' }).replace(/\s+/g, ' ')}\n${age ? `${age}\n` : ''}${fence}\n${snippet}\n${fence}`
     })
     rest.push(`## Relevant code\n${ragLines.join('\n\n')}`)
   }
@@ -239,6 +243,18 @@ export function composeFixPacket(ctx: FixPacketContext, options: FixPacketOption
 }
 
 /**
+ * The packet's warnings about a report's own text, from the row as it is stored. The packet has the
+ * description, and never the console, the full page address, the steps or the requests as they were
+ * sent. The recorded path repeats pages, clicks and failed requests in short: a finding in it is shown.
+ */
+export function fixPacketNotice(row: Record<string, unknown>, notices = agentNoticesOf(row)): string {
+  const path = timelineSteps(row.repro_timeline)
+  const inPath = path.length > 0 && Object.values(agentNoticesOf({ description: path.join('\n') })).some(Boolean)
+  const shows: readonly AiTextPlace[] = inPath ? ['description', 'page address', 'steps before the bug', 'network'] : ['description']
+  return agentNoticeText(notices, shows)
+}
+
+/**
  * Build a FixPacketContext from a raw `reports` row. Centralises the
  * stage2_analysis field mapping so every caller reads it the same way, and
  * cleans the texts as a fix prompt does (report-for-model.ts). Pass the row as
@@ -247,7 +263,7 @@ export function composeFixPacket(ctx: FixPacketContext, options: FixPacketOption
  */
 export function fixPacketContextFromReport(
   row: Record<string, unknown>,
-  /** `agentNotice`: agentNoticeText for this row, when the caller has it already. */
+  /** `agentNotice`: fixPacketNotice for this row, when the caller has it already. */
   extras: { ragFiles?: FixPacketFile[]; blastRadius?: string | null; nativePlaybook?: string | null; agentNotice?: string } = {},
 ): FixPacketContext {
   const stored = (row.stage2_analysis as Record<string, unknown> | null) ?? {}
@@ -281,6 +297,6 @@ export function fixPacketContextFromReport(
     blastRadius: extras.blastRadius ?? null,
     bugOntologyTags: (row.bug_ontology_tags as string[] | null) ?? null,
     nativePlaybook: extras.nativePlaybook ?? null,
-    agentNotice: extras.agentNotice ?? agentNoticeText(agentNoticesOf(row)),
+    agentNotice: extras.agentNotice ?? fixPacketNotice(row),
   }
 }

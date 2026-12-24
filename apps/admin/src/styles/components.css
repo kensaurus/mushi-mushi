@@ -418,19 +418,6 @@
   pointer-events: none;
 }
 
-/* Wrapper for badges that own their own markup (IntegrationHealthDot fetches
-   its own status). `display: block` keeps it a non-flex container, which is
-   what neutralises the child's `ml-auto` — that utility only bites inside the
-   flex row the expanded sidebar uses. */
-.nav-rail-badge-slot {
-  position: absolute;
-  top: 0.25rem;
-  right: 1rem;
-  display: block;
-  line-height: 0;
-  pointer-events: none;
-}
-
 /* Status-only variant (no number) — a 7px dot rather than an empty pill. */
 .nav-rail-badge--dot {
   min-width: 0.4375rem;
@@ -505,6 +492,10 @@
   border-radius: 0;
   box-shadow: none;
 }
+/* A toned one keeps a rule at its start (lib/flatLayout.ts), and its words do not stand on it. */
+.layout-nested.border-l-2 {
+  padding-left: 0.75rem;
+}
 
 /* Tiles in a grid read as cells of one ruled table: each keeps the top rule
    and gets a short column rule on its left, except the first in a row. */
@@ -526,9 +517,39 @@
    box in a box": a section inside any other section keeps its plain, ruled look, whoever wrote it. */
 [data-page-surface='panels'] {
   --page-gap: 1rem;
+  /* A ListRow with facts on a phone: mark, title, chevron. */
+  --list-row-phone: auto minmax(0, 1fr) auto;
   --page-column-gap: 1rem;
   --page-header-pull: 0.25rem;
   background: var(--color-page);
+}
+/* Panels that belong together are one panel with a hairline between its parts, not a stack of boxes
+   (components/ui/page-layout.tsx PanelGroup). The parts are ordinary sections: inside another section the
+   rule above already takes their box away. */
+.panel-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+.panel-group:not(:has(> *)) {
+  display: none;
+}
+/* A canvas page draws no panels, and its top line has a rule already: a second one under it says nothing. */
+[data-page-surface='canvas'] .panel-group,
+.panel-group > .layout-section:first-child,
+.panel-group > [data-page-posture]:first-child > :nth-child(1 of :not(:empty)) > .layout-section {
+  border-top: 0;
+  padding-top: 0;
+}
+/* The tab strip has its own rule: the first section of the open tab does not draw a second one under it. */
+.panel-group > [role='tablist'] + .layout-section,
+.panel-group > [role='tablist'] + div:not(.layout-section) > .layout-section:first-child,
+.panel-group > :has(> [role='tablist']) + .layout-section,
+.panel-group > :has(> [role='tablist']) + div:not(.layout-section) > .layout-section:first-child,
+.panel-group > [role='tabpanel'] > .layout-section:first-child,
+.panel-group > [role='tabpanel'] > :not(.layout-section):first-child > .layout-section:first-child {
+  border-top: 0;
+  padding-top: 0;
 }
 /* `.page-block` is a panel only at page level (an empty state, a filter row): inside a section it draws nothing. */
 [data-page-surface='panels'] :is(.layout-section, .card-flat, .panel, .page-block):not(:is(.layout-section, .layout-nested, .card-flat, .panel, .page-block) *) {
@@ -566,10 +587,208 @@
   margin: -0.75rem -1rem;
   padding-block: 0.75rem;
 }
+.layout-nested > .stat-inset {
+  padding-block: 0.75rem;
+}
 /* A table or a list that runs to the panel's edges. Outside a panel it is an ordinary block. */
 [data-page-surface='panels'] .panel-bleed {
   margin-inline: -1rem;
 }
+}
+
+/* A phone (ADR 0158): the panels touch the screen's edges, so the 16 px in front of a line of text stand
+   there once. The page's own padding stays, for what is not in a panel; a panel takes it back. Between
+   two panels 8 px of the grey page show. Panels side by side keep their places. */
+@layer components {
+@media (max-width: 639.98px), (max-height: 480px) and (max-width: 1023.98px) {
+  [data-page-surface='panels'] {
+    --page-gap: 0.5rem;
+    --page-column-gap: 0.5rem;
+    --page-header-pull: 0rem;
+  }
+  [data-page-surface='panels'] :is(.layout-section, .card-flat, .panel, .page-block, .notice, .alert-cell):not(:is(.layout-section, .layout-nested, .card-flat, .panel, .page-block) *) {
+    margin-inline: -1rem;
+    border-inline-width: 0 !important;
+    border-radius: 0;
+  }
+  /* A page before or beside the console is one form (components/entry), and a tester's page is one sheet:
+     white to every edge, the sheet with a hairline over each of its sections. */
+  [data-page-surface]:has([data-entry-page]),
+  [data-page-surface][data-page-sheet] {
+    background: var(--color-surface-raised);
+  }
+  [data-page-surface] [data-entry-page] > .layout-section {
+    margin: 0 !important;
+    border-width: 0 !important;
+    padding: 0 !important;
+  }
+  /* A field scrolls into view with the button under it, so the keyboard does not hide what to press. */
+  [data-entry-page] form :is(input, select) {
+    scroll-margin-bottom: 13rem;
+  }
+  [data-page-sheet] :is(.layout-section, .card-flat, .panel, .page-block, .notice, .alert-cell):not(:is(.layout-section, .layout-nested, .card-flat, .panel, .page-block) *) {
+    border-bottom-width: 0;
+  }
+  /* The phone's header line: its row slides up out of the way, the strip behind the clock stays. */
+  .phone-bar-row {
+    transition: margin-top 200ms ease-out, opacity 150ms ease-out;
+  }
+  [data-phone-bar][data-away] {
+    overflow: clip;
+    border-bottom-width: 0;
+  }
+  [data-phone-bar][data-away] .phone-bar-row {
+    margin-top: -3rem;
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .phone-bar-row { transition: none; }
+  }
+  /* Something behind "…" needs a look: "…" says its words, and a dot shows it. */
+  .phone-more[data-notice]::after {
+    content: '';
+    position: absolute;
+    inset: 0.75rem 0.5rem auto auto;
+    width: 0.4375rem;
+    height: 0.4375rem;
+    border-radius: 9999px;
+    background: var(--color-danger);
+  }
+}
+}
+
+/* Outside the layers: these undo the sizes and edges a button or a tab brings along as utilities. */
+@media (max-width: 639.98px), (max-height: 480px) and (max-width: 1023.98px) {
+  /* What waits behind "…": one row each, from the same 16 px. */
+  .phone-more-panel:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .phone-more-panel > div {
+    display: contents;
+  }
+  .phone-more-panel > div > :is(a, button, span, div):not([data-segment]) {
+    display: flex;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.5rem;
+    padding-inline: 0;
+    border-width: 0;
+    background: transparent;
+    font-size: 0.875rem;
+    text-align: start;
+  }
+  .phone-more-panel > div > :is(a, button, span, div):not(:focus-visible),
+  .row-open:not(:focus-visible) {
+    box-shadow: none;
+  }
+  /* Its words are cut to fit a crowded line on a wide page; here there is room for all of them. */
+  .phone-more-panel [class*='sr-only'],
+  .phone-lead :is(a, button) [class*='sr-only'] {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    clip-path: none;
+    white-space: normal;
+  }
+  .phone-more-panel > div > :is(a, button) > [class*='sr-only'] {
+    margin-inline-start: -0.25rem;
+  }
+  /* A list to choose from stands beside its name there, on one line. */
+  .phone-lead > label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .phone-lead :is(a, button):not([role='tab'], [role='radio']) {
+    min-height: 2.75rem;
+  }
+  /* The page's views are the line: each tab is as tall as it. */
+  [data-phone-views] [role='tab'] {
+    min-height: 2.75rem;
+  }
+  [data-phone-views] :has(> [role='tab']) {
+    margin-top: 0;
+    padding-top: 0;
+  }
+  /* A second set of views, inside a page that has its own above: a small switch, not another line of tabs. */
+  #main-content :is([data-tabbed-sub-nav], [data-segment-appearance='tabs']):not([data-phone-views] *) {
+    align-self: flex-start;
+    width: fit-content;
+    max-width: 100%;
+    margin-top: 0;
+    padding: 2px;
+    gap: 0;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: var(--color-surface-overlay);
+  }
+  #main-content :is([data-tabbed-sub-nav], [data-segment-appearance='tabs']):not([data-phone-views] *) [role='tab'] {
+    min-height: 2.75rem;
+    margin: 0;
+    border-bottom: 0;
+    border-radius: var(--radius-sm);
+    box-shadow: none;
+  }
+  #main-content :is([data-tabbed-sub-nav], [data-segment-appearance='tabs']):not([data-phone-views] *) [role='tab'][aria-selected='true'] {
+    background: var(--color-segment-active);
+    box-shadow: inset 0 0 0 1px var(--color-accent-edge);
+  }
+  /* An alert's words start where every other line does; its mark and its word say how bad it is, not a rule. */
+  [data-page-surface='panels'] .alert-cell {
+    padding-inline: 1rem;
+  }
+  [data-page-surface='panels'] :is(.layout-section, .layout-nested, .card-flat, .panel) .alert-cell {
+    padding-inline: 0;
+  }
+  .alert-cell > [data-alert-rule] {
+    display: none;
+  }
+  /* A row with one way on: the whole row is the target and the arrow stands without its box. The button's
+     words stay its name. The row itself is `relative`. */
+  .row-open {
+    position: static;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-fg-muted);
+    font-size: 0;
+    gap: 0;
+  }
+  .row-open::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    width: auto;
+    height: auto;
+    transform: none;
+  }
+  /* The frame goes round what is pressed: the row. */
+  .row-open:focus-visible {
+    box-shadow: none;
+    outline: none;
+  }
+  .row-open:focus-visible::after {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+}
+
+/* A phone held sideways is too low for a menu with a fixed foot: the whole menu scrolls. */
+@media (max-height: 480px) {
+  .phone-menu {
+    overflow-y: auto;
+  }
+  .phone-menu > .sidebar-rail-nav-wrap,
+  .phone-menu nav {
+    flex: none;
+    overflow: visible;
+  }
 }
 
 /* Transitional net (ADR 0099, burned down by the mushi-mushi/no-layout-box
@@ -1833,6 +2052,57 @@
 }
 
 /* ---------------------------------------------------------------------------
+   DATA TABLE
+   One look for every plain table (owner, 2026-12-23: "one table"): the heading,
+   the cell padding and the row line come from here, so a table's own classes
+   only say what is special about it (a width, a right-aligned number). In the
+   components layer, so a utility on a cell still wins. Grids of marks and
+   tables that become blocks on a phone keep their own shape.
+   `data-table-flush`: the text starts at the edge of what is around it.
+--------------------------------------------------------------------------- */
+@layer components {
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--line-height);
+  }
+  .data-table > thead th {
+    padding: 0.375rem 0.75rem;
+    font-size: var(--text-2xs);
+    font-weight: 600;
+    color: var(--color-fg-secondary);
+    text-align: left;
+    vertical-align: bottom;
+  }
+  /* On a phone a heading may wrap at a space, or a table without its own scroller widens the page. */
+  @media (min-width: 40rem) {
+    .data-table > thead th {
+      white-space: nowrap;
+    }
+  }
+  .data-table > :is(tbody, tfoot) > tr {
+    border-top: 1px solid var(--color-rule-subtle);
+  }
+  .data-table > tbody > tr:hover {
+    background-color: var(--color-surface-hover);
+  }
+  .data-table > :is(tbody, tfoot) > tr > :is(td, th) {
+    padding: 0.375rem 0.75rem;
+    text-align: left;
+    /* The first line of every cell, and the word in a button, share one line. */
+    vertical-align: baseline;
+  }
+  .data-table-flush > * > tr > :first-child {
+    padding-left: 0;
+  }
+  .data-table-flush > * > tr > :last-child {
+    padding-right: 0;
+  }
+}
+
+/* ---------------------------------------------------------------------------
    RESPONSIVE TABLE
    Chrome for `ResponsiveTable`: density-driven row padding, edge fade masks
    when the table horizontally overflows, and sticky lead columns.
@@ -2048,12 +2318,10 @@ html[data-theme="light"] .report-path-code {
 .cmdk-list { scroll-padding-block: 0.5rem; }
 
 .cmdk-group [cmdk-group-heading] {
-  padding: 0.5rem 0.75rem 0.25rem;
-  font-size: 0.625rem;
+  padding: 0.625rem 0.75rem 0.25rem;
+  font-size: 0.75rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--color-fg-faint);
+  color: var(--color-fg-secondary);
 }
 
 .cmdk-item {
@@ -2061,7 +2329,7 @@ html[data-theme="light"] .report-path-code {
   align-items: center;
   gap: 0.5rem;
   padding: calc(0.375rem * var(--ui-pad, 1)) 0.75rem;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   color: var(--color-fg-secondary);
   cursor: pointer;
   border-radius: 0.125rem;
@@ -2070,6 +2338,9 @@ html[data-theme="light"] .report-path-code {
 .cmdk-item[data-selected="true"] {
   background: color-mix(in oklch, var(--color-brand) 15%, transparent);
   color: var(--color-fg);
+}
+@media (max-width: 639.98px), (max-height: 480px) and (max-width: 1023.98px) {
+  .cmdk-item { min-height: 2.75rem; }
 }
 .cmdk-item[data-disabled="true"] {
   opacity: 0.5;
@@ -2321,17 +2592,18 @@ html[data-theme="light"] .report-path-code {
 }
 
 .mushi-code-toolbar {
-  background: color-mix(in oklch, var(--color-code-surface) 82%, var(--color-surface-overlay));
+  /* Mixed with the box's own ink, never the page: on the light theme the page washed this line out to grey. */
+  background: color-mix(in oklch, var(--color-code-surface) 94%, var(--color-code-surface-fg));
   border-color: var(--color-code-surface-border);
 }
 
 .mushi-code-glyph {
-  color: color-mix(in oklch, var(--color-brand) 78%, var(--color-code-surface-fg-muted));
+  color: var(--color-code-surface-fg-muted);
 }
 
 .mushi-code-lang {
   color: var(--color-code-surface-fg-muted);
-  background: color-mix(in oklch, var(--color-code-surface) 70%, var(--color-surface-overlay));
+  background: var(--color-code-surface);
   border-color: var(--color-code-surface-border);
 }
 

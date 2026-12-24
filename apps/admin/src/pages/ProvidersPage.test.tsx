@@ -30,6 +30,8 @@ const state = vi.hoisted(() => ({
   writeQueue: [] as Result[],
   feed: null as unknown,
   toasts: [] as Array<{ tone: string; title: string }>,
+  /** The last answer with its reason and button. */
+  said: null as null | { tone: string; title: string; detail?: string; action?: { label: string; onClick: () => void } },
 }))
 
 vi.mock('../lib/supabase', () => ({
@@ -45,10 +47,11 @@ vi.mock('../lib/supabase', () => ({
 }))
 vi.mock('../lib/toast', () => ({
   useToast: () => ({
-    success: (title: string) => state.toasts.push({ tone: 'success', title }),
-    error: (title: string) => state.toasts.push({ tone: 'error', title }),
+    ...Object.fromEntries(['success', 'error', 'warn'].map((tone) => [tone, (title: string, detail?: string, action?: { label: string; onClick: () => void }) => {
+      state.toasts.push({ tone, title })
+      state.said = { tone, title, detail, action }
+    }])),
     info: () => {},
-    warn: () => {},
     push: () => {},
   }),
 }))
@@ -57,7 +60,7 @@ vi.mock('../lib/pageContext', () => ({ usePublishPageContext: () => {} }))
 vi.mock('../components/PageHeaderBar', async () => {
   const { createElement: h } = await import('react')
   return {
-    PageHeaderBar: ({ title, children }: { title: string; children?: unknown }) => h('header', null, h('h1', null, title), children as never),
+    PageHeaderBar: ({ title, strip, children }: { title: string; strip?: unknown; children?: unknown }) => h('header', null, h('h1', null, title), strip as never, children as never),
   }
 })
 
@@ -525,6 +528,33 @@ describe('ProvidersPage routes', () => {
     await click(buttonByText('Switch off'))
     expect(state.writes).toEqual([{ action: 'set_provider_enabled', account_id: 'kenji:anthropic', enabled: false }])
     expect(state.toasts).toEqual([{ tone: 'success', title: 'Anthropic off for every app' }])
+  })
+
+  it('a refusal does not stop the other accounts: how many, which are left and why, and only those are tried again', async () => {
+    const read = opsRead()
+    const first = read.snapshot!.providers.find((p) => p.id === 'kenji:anthropic')!
+    read.snapshot!.providers.push({ ...first, id: 'kenji:anthropic-2', label: 'Anthropic two' }, { ...first, id: 'kenji:anthropic-3', label: 'Anthropic three' })
+    state.writeQueue = [{ ok: true }, { ok: false, error: { code: 'upstream', message: 'Kenji did not answer' } }, { ok: true }]
+    await render('/providers', read)
+    await click(q<HTMLButtonElement>('[data-testid="provider-switch-anthropic"]'))
+    await click(buttonByText('Switch off'))
+    expect(state.writes).toHaveLength(3)
+    const refused = state.writes[1]!.account_id
+    const name = read.snapshot!.providers.find((p) => p.id === refused)!.label
+    expect(state.said).toMatchObject({ tone: 'warn', title: 'Switched off for 2 of 3 accounts', action: { label: 'Try again' } })
+    expect(state.said!.detail).toContain(`Still on: ${name}. `)
+    await act(async () => state.said!.action!.onClick())
+    await flush()
+    expect(state.writes.slice(3)).toEqual([{ action: 'set_provider_enabled', account_id: refused, enabled: false }])
+    expect(state.said).toMatchObject({ tone: 'success', title: 'Anthropic off for every app' })
+  })
+
+  it('is an error when no account was switched', async () => {
+    state.writeQueue = [{ ok: false, error: { code: 'upstream', message: 'Kenji did not answer' } }]
+    await render()
+    await click(q<HTMLButtonElement>('[data-testid="provider-switch-anthropic"]'))
+    await click(buttonByText('Switch off'))
+    expect(state.said).toMatchObject({ tone: 'error', title: 'Anthropic was not switched off', action: { label: 'Try again' } })
   })
 
   it('shows the weekly scout’s cheaper model and marks the chain it would change', async () => {

@@ -41,6 +41,7 @@ import type { Variables } from '../types.ts';
 import { apiKeyAuth } from '../../_shared/auth.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
+import { groupPeople } from '../../_shared/report-groups.ts';
 import { signStoredObject } from '../../_shared/report-objects.ts';
 import {
   buildReporterTimeline,
@@ -189,12 +190,9 @@ async function loadNotifications(
 }
 
 async function groupSizes(db: Db, groupIds: string[]): Promise<Map<string, number>> {
-  const sizes = new Map<string, number>();
-  if (groupIds.length === 0) return sizes;
-  const { data, error } = await db.from('report_groups').select('id, report_count').in('id', groupIds);
-  if (error) inboxLog.warn('group_sizes_failed', { error: error.message });
-  for (const g of (data ?? []) as Array<{ id: string; report_count: number }>) sizes.set(g.id, g.report_count);
-  return sizes;
+  const { people, error } = await groupPeople(db, groupIds);
+  if (error) inboxLog.warn('group_sizes_failed', { error });
+  return people;
 }
 
 const FIXED_STATUSES = new Set(['fixed', 'resolved']);

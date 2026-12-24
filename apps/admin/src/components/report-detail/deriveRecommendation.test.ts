@@ -296,15 +296,16 @@ describe('deriveRecommendation', () => {
   })
 
   describe('skipped_no_sandbox', () => {
-    it('links to pricing', () => {
+    it('says which setting of the server is missing, and never sends anybody to a plan', () => {
       const report = makeReport({
         fix_attempts: [makeFixAttempt({ status: 'skipped_no_sandbox' })],
       })
       const rec = deriveRecommendation(report, makeDispatchState(), 0, noOp)
       expect(rec.tone).toBe('urgent')
-      expect(rec.title).toContain('sandbox')
-      const pricingLink = rec.actions?.find((a) => a.href?.includes('pricing'))
-      expect(pricingLink).toBeDefined()
+      expect(rec.title).toBe('Fix skipped: this server is not set up to draft fixes')
+      expect(rec.description).toContain('MUSHI_ALLOW_LOCAL_SANDBOX=1')
+      expect(rec.actions?.[0]?.href).toMatch(/self-hosting\/operate#what-runs-your-fixes$/)
+      expect(JSON.stringify(rec)).not.toMatch(/pricing|paid plan/)
     })
   })
 

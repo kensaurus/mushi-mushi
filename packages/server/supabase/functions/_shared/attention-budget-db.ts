@@ -133,7 +133,7 @@ function pathRiskOf(files: unknown, expectation: unknown): PathRisk | null {
   return list.length ? changeRisk(list.map((filename) => ({ filename, patch: null })), true).tier : storedPathRisk(expectation)
 }
 
-/** Is the gate on for this app (release flag attention_budget)? A flag that cannot be read is off. */
+/** Is the gate on for this app (operators' feature attention_budget)? A flag that cannot be read is off. */
 export async function attentionOn(db: Db, projectId: string): Promise<boolean> {
   const hit = flagCache.get(projectId)
   if (hit && fresh(hit.at)) return hit.on

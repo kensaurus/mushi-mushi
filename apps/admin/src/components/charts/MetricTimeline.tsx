@@ -44,6 +44,8 @@ interface Props {
   title: string
   formatValue?: (v: number) => string
   height?: number
+  /** What an open dot is, for the legend. */
+  openWord?: string
 }
 
 const VIEW_W = 1000
@@ -84,7 +86,7 @@ export function timelineScale(points: readonly TimelinePoint[], dots: readonly T
   }
 }
 
-export function MetricTimeline({ points, markers = [], dots = [], title, formatValue = defaultFormat, height = 140 }: Props) {
+export function MetricTimeline({ points, markers = [], dots = [], title, formatValue = defaultFormat, height = 140, openWord = 'Spike to check' }: Props) {
   const sorted = [...points].filter((p) => Number.isFinite(time(p.ts))).sort((a, b) => time(a.ts) - time(b.ts))
   if (sorted.length === 0) return null
   const scale = timelineScale(sorted, dots)
@@ -106,7 +108,7 @@ export function MetricTimeline({ points, markers = [], dots = [], title, formatV
           {shownDots.some((d) => d.state === 'open') ? (
             <span className="inline-flex items-center gap-1">
               <span aria-hidden="true" className="h-2 w-2 rounded-full bg-danger" />
-              Spike to check
+              {openWord}
             </span>
           ) : null}
           {shownDots.some((d) => d.state === 'closed') ? (
@@ -122,7 +124,7 @@ export function MetricTimeline({ points, markers = [], dots = [], title, formatV
           <span>{formatValue(scale.v1)}</span>
           <span>{formatValue(0)}</span>
         </div>
-        <div className="relative min-w-0 flex-1" style={{ height }} role="img" aria-label={`${title}: ${sorted.length} points, ${shownMarkers.length} releases, ${shownDots.length} spikes`}>
+        <div className="relative min-w-0 flex-1" style={{ height }} role="img" aria-label={`${title}: ${sorted.length} points, ${shownMarkers.length} releases, ${shownDots.length} marked`}>
           <svg viewBox={`0 0 ${VIEW_W} 100`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible" aria-hidden="true">
             <line x1="0" y1="100" x2={VIEW_W} y2="100" className="stroke-edge-subtle" strokeWidth="1" vectorEffect="non-scaling-stroke" />
             <polyline points={line} fill="none" className="stroke-fg-secondary" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />

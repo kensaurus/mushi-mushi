@@ -386,8 +386,8 @@ export function humanizeFixError(
         ? 'All configured API keys have hit their quota.'
         : 'The LLM provider rate-limited this request.',
       hint: allExhausted
-        ? 'Add a backup key in Settings → API Key Pool to continue without waiting.'
-        : 'Mushi Mushi tried all your configured keys. Add a backup key in Settings → API Key Pool, or wait for the cooldown to clear.',
+        ? 'Add a backup key in Settings → AI keys to continue without waiting.'
+        : 'Mushi Mushi tried all your configured keys. Add a backup key in Settings → AI keys, or wait for the cooldown to clear.',
       severity: 'soft',
       action: {
         label: allExhausted ? 'Add backup key' : 'Manage keys',
@@ -482,7 +482,7 @@ export function humanizeFixError(
   if (category === 'context_assembly_failed' || m.includes('embedding call failed')) {
     return {
       title: 'The code lookup failed before the agent could start.',
-      hint: 'If the error mentions a 401 from the embedding provider, the BYOK OpenAI key is invalid or revoked \u2014 rotate it under Settings \u2192 BYOK and retry.',
+      hint: 'If the error mentions a 401 from the embedding provider, the BYOK OpenAI key is invalid or revoked \u2014 rotate it under Settings \u2192 AI keys and retry.',
       severity: 'hard',
       action: { label: 'Check AI keys', target: { kind: 'route', to: '/settings?tab=byok' } },
       raw,
@@ -495,7 +495,7 @@ export function humanizeFixError(
     if (m.includes('search the web for known fixes')) {
       return {
         title: "Mushi Mushi couldn't find relevant code to fix.",
-        hint: 'Web search is off for this app. Turn on "Search the web for known fixes" under Settings → Web tools, or re-index under Settings → Codebase Indexing, then retry.',
+        hint: 'Web search is off for this app. Turn on "Search the web for known fixes" under Settings → Web tools, or re-index under Integrations → Codebase indexing, then retry.',
         severity: 'hard',
         action: { label: 'Turn on web search', target: { kind: 'route', to: '/settings?tab=tools', hash: 'known-issues-search' } },
         raw,
@@ -503,7 +503,7 @@ export function humanizeFixError(
     }
     return {
       title: "Mushi Mushi couldn't find relevant code to fix.",
-      hint: "The codebase index may be out of date. Re-index under Settings \u2192 Codebase Indexing and retry.",
+      hint: "The codebase index may be out of date. Re-index under Integrations \u2192 Codebase indexing and retry.",
       severity: 'hard',
       action: { label: 'Retry', target: { kind: 'retry' } },
       raw,

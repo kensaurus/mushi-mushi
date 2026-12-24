@@ -21,6 +21,8 @@ const state = vi.hoisted(() => ({
   errorCode: null as string | null,
   paths: [] as Array<string | null>,
   mutations: [] as string[],
+  /** Events whose acknowledge the server refuses. */
+  refuse: new Set<string>(),
 }))
 
 vi.mock('../lib/supabase', async (importOriginal) => ({
@@ -28,6 +30,7 @@ vi.mock('../lib/supabase', async (importOriginal) => ({
   apiFetch: async () => ({ ok: true, data: { events: [], apps: [], nextBefore: null, canAck: true } }),
   apiFetchMutate: async (path: string) => {
     state.mutations.push(path)
+    if ([...state.refuse].some((id) => path.includes(`/${id}/`))) return { ok: false, error: { code: 'X', message: 'The event is locked.' } }
     return { ok: true, data: { id: 'x' } }
   },
 }))
@@ -48,6 +51,7 @@ vi.mock('../components/PageHeaderBar', async () => {
 })
 
 import { OpsPage, opsFeedPath } from './OpsPage'
+import { ToastProvider } from '../lib/toast'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -117,6 +121,7 @@ beforeEach(() => {
   state.errorCode = null
   state.paths = []
   state.mutations = []
+  state.refuse = new Set()
 })
 
 afterEach(() => {
@@ -127,7 +132,7 @@ afterEach(() => {
 
 function render(url = '/ops') {
   act(() => {
-    root.render(createElement(MemoryRouter, { initialEntries: [url] }, createElement(OpsPage)))
+    root.render(createElement(MemoryRouter, { initialEntries: [url] }, createElement(ToastProvider, null, createElement(OpsPage))))
   })
 }
 
@@ -217,7 +222,7 @@ describe('OpsPage', () => {
     render()
     const facts = [...host.querySelectorAll('[data-testid="ops-needs-look"] [data-testid="ops-facts-open"] li')].map((li) => li.textContent)
     expect(facts).toEqual(['A new incident: the last one ended 7h ago'])
-    expect(host.querySelector('[data-testid="ops-needs-look-note"]')!.textContent).toBe('Acknowledge marks a row as seen, here and in Slack, and takes it off this list.')
+    expect(host.querySelector('[data-testid="ops-needs-look-note"]')!.textContent).toBe('What Acknowledge doesAcknowledge marks a row as seen, here and in Slack, and takes it off this list.')
   })
 
   it('says two failures when one thread lists two failed App Store builds', () => {
@@ -285,6 +290,22 @@ describe('OpsPage', () => {
       ;(host.querySelector('[aria-label="Acknowledge all: Glot.it · 3 releases"]') as HTMLButtonElement).click()
     })
     expect([...state.mutations].sort()).toEqual(['/v1/admin/ops/events/d1/ack', '/v1/admin/ops/events/d2/ack', '/v1/admin/ops/events/d3/ack'])
+  })
+
+  it('says how many were not acknowledged, with the first reason, and tries only those again', async () => {
+    const release = (id: string, title: string, occurred_at: string) => ev({ id, category: 'releases', severity: 'info', kind: 'deploy.succeeded', title, occurred_at })
+    state.feed = { apps: [{ id: 'p1', name: 'Glot.it' }], nextBefore: null, canAck: true, events: [release('d1', 'Deployed 1', '2026-11-17T05:00:00Z'), release('d2', 'Deployed 2', '2026-11-17T04:30:00Z'), release('d3', 'Deployed 3', '2026-11-17T04:29:00Z')] }
+    state.refuse = new Set(['d2'])
+    render()
+    act(() => (host.querySelector('[data-testid="ops-group-toggle-p1|releases"]') as HTMLButtonElement).click())
+    await act(async () => (host.querySelector('[aria-label^="Acknowledge all"]') as HTMLButtonElement).click())
+    expect(document.body.textContent).toContain('Acknowledged 2 of 3')
+    expect(document.body.textContent).toContain('1 could not be acknowledged and is still on the list. The event is locked.')
+    state.mutations.length = 0
+    const again = [...document.body.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Try again')) as HTMLButtonElement
+    await act(async () => again.click())
+    expect(state.mutations).toEqual(['/v1/admin/ops/events/d2/ack'])
+    expect(document.body.textContent).toContain('Could not acknowledge it')
   })
 
   it('puts the columns that have data first, and stacks each app on a phone', () => {

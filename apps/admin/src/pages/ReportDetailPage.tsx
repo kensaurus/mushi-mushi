@@ -36,6 +36,7 @@ import { useEntitlements } from '../lib/useEntitlements'
 import { useFixGate } from '../lib/fixGate'
 import { MayChangeReport, useMayChangeReport } from '../lib/reportWrite'
 import { useParams, useNavigate, useSearchParams as useReactSearchParams } from 'react-router-dom'
+import { markReportLost } from '../lib/unopenableApp'
 import { apiFetch } from '../lib/supabase'
 import { closeResultLine, type CloseAnswer } from '../lib/closeResult'
 import { usePromoteSignal } from '../lib/promoteSignal'
@@ -411,6 +412,7 @@ export function ShortIdRedirect({ shortId }: { shortId: string }) {
  * ?project=<uuid>", internals a person cannot act on.
  */
 function ReportNotFound({ id }: { id: string }) {
+  useEffect(() => markReportLost(id), [id])
   return (
     <EditorialErrorState
       eyebrow="Not found"
@@ -421,7 +423,7 @@ function ReportNotFound({ id }: { id: string }) {
       }
       lead="Deleted, or in an app you can't open. Open it from the Bugs list."
       detail={
-        <code className="break-all rounded bg-editorial-paper-wash px-2 py-0.5">
+        <code className="break-all rounded bg-surface-overlay px-1.5 py-0.5">
           {id}
         </code>
       }
@@ -878,6 +880,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
                 dispatchBusy={isDispatchBusy}
                 dispatchBlockedReason={dispatchBlockState.blocked ? dispatchBlockState.reason : null}
                 githubConnected={githubConnected}
+                fixOffered={offerFix}
                 hasFixActions={Boolean(latestFix?.pr_url && !latestFix.merged_at && latestFix.pr_state !== 'merged' && latestFix.pr_state !== 'closed')}
                 onPromote={() => void promoteSignal.promote(report.id)}
                 promoteBusy={promoteSignal.busyId === report.id}
@@ -1228,7 +1231,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
             <Callout tone="danger" label="Classification failed">
               <p className="text-xs text-fg-secondary">
                 Triage did not finish.{' '}
-                <a href="#report-pipeline" className="font-medium text-brand hover:underline" data-testid="report-classification-to-pipeline">
+                <a href="#report-pipeline" className="font-medium text-accent-foreground hover:text-accent underline underline-offset-2" data-testid="report-classification-to-pipeline">
                   See why and retry ↑
                 </a>
               </p>

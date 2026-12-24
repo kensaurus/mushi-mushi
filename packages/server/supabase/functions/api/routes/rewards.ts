@@ -548,7 +548,7 @@ const LEADERBOARD_COLUMNS = `
   reward_tiers(slug, display_name)
 `
 
-/** Admin JWT supplies validated org; MCP API keys resolve org via bound project_id. */
+/** The caller's team. A key made for one app is refused when the team has more (resolveAccessibleOrg). */
 async function resolveRewardsOrgId(
   c: Context,
 ): Promise<{ ok: true; orgId: string } | { ok: false; response: Response }> {
@@ -948,6 +948,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .from('end_user_activity')
       .select('action, points_awarded, rejected_reason, metadata, created_at', { count: 'estimated' })
       .eq('end_user_id', eu.id)
+      .eq('project_id', projectId)
       .order('created_at', { ascending: false })
       .limit(limit)
 

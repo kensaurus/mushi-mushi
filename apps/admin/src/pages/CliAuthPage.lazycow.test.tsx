@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const apiFetch = vi.hoisted(() => vi.fn())
 vi.mock('../lib/supabase', () => ({ apiFetch }))
+vi.mock('../lib/auth', () => ({ useAuth: () => ({ session: { user: { email: 'sam@acme.example' } } }) }))
 vi.mock('../components/cli-auth/CliAuthReadout', () => ({ CliAuthReadout: () => <div data-testid="readout" /> }))
 import { CliAuthPage } from './CliAuthPage'
 

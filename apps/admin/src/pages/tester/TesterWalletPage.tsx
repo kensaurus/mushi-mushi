@@ -1,23 +1,20 @@
 /**
- * TesterWalletPage — balance, milestone strip, redemption catalog, and ledger.
- * Enhancements over v1:
- * - Always-on $0/$400/$599 segmented progress bar (replaces conditional yellow banner)
- * - Conversion preview per catalog item (pts × multiplier = $value · ETA)
- * - Pending redemptions card showing in-flight rewards
- * - Lifetime stats sub-section
+ * TesterWalletPage: the points a tester has, what they can become, this year's gift cards against
+ * the yearly limits, and every change.
  */
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { TesterPageIntro, TesterPrimaryCta, TesterStatGrid, TesterHelpBanner } from '../../components/tester/tester-ui'
+import { useNavigate } from 'react-router-dom'
+import { TesterBar, TesterPageIntro } from '../../components/tester/tester-ui'
 import { usePageData } from '../../lib/usePageData'
 import { TESTER_API_OPTS } from '../../lib/tester-page-data'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { refreshTesterStatus } from '../../lib/useTesterStatus'
 import { plainApiError } from '../../lib/humanizeApiError'
-import { Btn, Badge, Card } from '../../components/ui'
-import { TableSkeleton } from '../../components/skeletons/TableSkeleton'
-import { CHIP_TONE } from '../../lib/chipTone'
+import { Badge, Btn, ListRow, ListRows, PageColumns, Section, StatLineSection } from '../../components/ui'
+import { PageLoadError } from '../../components/PageLoadError'
+import { PanelSkeleton } from '../../components/skeletons/PanelSkeleton'
+import { PAGE_CONTENT_STACK } from '../../lib/pageLayout'
 import { HelpNote } from '../../components/ui/HelpNote'
 import { consoleDate } from '../../lib/format'
 
@@ -84,82 +81,38 @@ export function MilestoneBar({ ytd, threshold, cap, kycCleared }: {
   ytd: number; threshold: number; cap: number; kycCleared: boolean
 }) {
   const thresholdPct = Math.min(100, Math.max(0, (threshold / cap) * 100))
-  const ytdPct = Math.min(100, (ytd / cap) * 100)
   const overThreshold = ytd >= threshold
+  const verify = overThreshold && !kycCleared
 
   return (
-    <div className="rounded-xl border border-edge-subtle bg-surface-raised p-5">
-      <div className="flex items-start justify-between gap-4 mb-3">
-        <div>
-          <p className="text-sm font-semibold">Gift card milestone</p>
-          <p className="text-xs text-fg-muted mt-0.5">
-            ${ytd.toFixed(0)} redeemed this year
-            {overThreshold && !kycCleared && ' · identity verification required'}
-            {overThreshold && kycCleared && ' · KYC cleared ✓'}
-            {!overThreshold && ` · ${(threshold - ytd).toFixed(0)} until KYC required`}
-          </p>
-        </div>
-        {overThreshold && !kycCleared && (
-          <Link
-            to="/tester/settings#kyc"
-            className="shrink-0 rounded-lg border border-warn/30 bg-warn/20 px-3 py-1.5 text-xs font-medium text-warn-foreground motion-safe:transition-opacity hover:bg-warn/30"
-          >
-            Complete KYC →
-          </Link>
-        )}
+    <Section title="Gift card milestone">
+      <p className="text-sm text-fg">
+        ${ytd.toFixed(0)} redeemed this year
+        {verify && ' · identity verification required'}
+        {overThreshold && kycCleared && ' · KYC cleared ✓'}
+        {!overThreshold && ` · ${(threshold - ytd).toFixed(0)} until KYC required`}
+      </p>
+      <div className="mt-3">
+        <TesterBar value={ytd} max={cap} mark={{ at: threshold, title: `KYC required at $${threshold}` }} needsYou={verify} />
       </div>
-      {/* Segmented bar */}
-      <div className="relative h-3 rounded-full bg-surface-overlay overflow-visible">
-        {/* Filled portion */}
-        <div
-          className={`absolute inset-y-0 left-0 rounded-full transition-[transform,opacity] ${
-            overThreshold && !kycCleared ? 'bg-warn' : 'bg-accent'
-          }`}
-          style={{ width: `${ytdPct}%` }}
-        />
-        {/* KYC gate marker */}
-        <div
-          className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-edge"
-          style={{ left: `${thresholdPct}%` }}
-          title={`KYC required at $${threshold}`}
-        />
-      </div>
-      {/* The gate caption tracks the marker, so it cannot sit in the justify-between row. */}
-      <div className="relative text-2xs text-fg-faint mt-1.5">
-        <div className="flex justify-between">
-          <span>$0</span>
-          <span>${cap} annual cap</span>
-        </div>
-        <span
-          data-testid="kyc-gate-label"
-          className="absolute top-0 -translate-x-1/2 whitespace-nowrap text-warn/80"
-          style={{ left: `${thresholdPct}%` }}
-        >
+      {/* The gate's words stand under its mark; the two ends of the bar have the line below. */}
+      <div className="relative mt-1.5 h-5 text-xs text-fg-secondary">
+        <span data-testid="kyc-gate-label" className="absolute top-0 -translate-x-1/2 whitespace-nowrap" style={{ left: `${thresholdPct}%` }}>
           ${threshold} · KYC gate
         </span>
       </div>
-    </div>
-  )
-}
-
-function PendingRedemptionCard({ r }: { r: PendingRedemption }) {
-  const icon = r.kind === 'mushi_pro_credit' ? '🚀' : '🎁'
-  const label = r.kind === 'mushi_pro_credit'
-    ? 'Mushi Mushi Pro credit'
-    : `Gift card — $${r.faceValueUsd?.toFixed(0) ?? '?'}`
-  return (
-    <div className="flex items-center gap-3 px-4 py-3 border-t border-edge-subtle first:border-t-0">
-      <span className="text-xl shrink-0">{icon}</span>
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium">{label}</p>
-        <p className="text-xs text-fg-faint mt-0.5">
-          {r.pointsSpent.toLocaleString()} pts · requested {consoleDate(r.requestedAt)}
-        </p>
+      <div className="flex justify-between text-xs text-fg-secondary">
+        <span>$0</span>
+        <span>${cap} annual cap</span>
       </div>
-      <Badge className={`text-2xs ${r.status === 'processing' ? CHIP_TONE.info : CHIP_TONE.neutral}`}>
-        {r.status === 'processing' ? 'Processing' : 'Pending'}
-      </Badge>
-    </div>
+      {verify ? (
+        <div className="mt-3">
+          <Btn kind="open" variant="ghost" size="sm" to="/tester/settings#kyc">
+            Complete KYC
+          </Btn>
+        </div>
+      ) : null}
+    </Section>
   )
 }
 
@@ -204,7 +157,7 @@ export function TesterWalletPage() {
         }),
       })
       if ((res as { ok?: boolean }).ok) {
-        toast.success(`Redemption submitted! ${item.category === 'pro' ? 'Credit applied to your subscription.' : 'Gift card will arrive via email.'}`)
+        toast.success(`Redemption submitted. ${item.category === 'pro' ? 'Credit applied to your subscription.' : 'Gift card will arrive via email.'}`)
         reload()
         // The header balance pill has its own status instance.
         refreshTesterStatus()
@@ -227,106 +180,99 @@ export function TesterWalletPage() {
     }
   }
 
+  const anyOpen = wallet?.catalog.some((item) => item.isAvailable) ?? false
+
   return (
-    <div className="space-y-6">
-        <TesterPageIntro
-          title="Wallet"
-          description="Redeeming isn't open yet. Your points stay in your wallet."
-        />
+    <div className={PAGE_CONTENT_STACK}>
+      <TesterPageIntro
+        title="Wallet"
+        description={anyOpen ? 'Redeem mushi-points for Mushi Mushi Pro credit (1.3× bonus) or gift cards via Tremendous.' : "Redeeming isn't open yet. Your points stay in your wallet."}
+      />
 
-        <TesterHelpBanner title="Redemption tips">
-          Pro credit skips the $599/yr gift-card KYC gate and pays a 1.3× bonus.
-          Each reward below says whether it is open now.
-        </TesterHelpBanner>
+      {loading ? <PanelSkeleton rows={5} label="Loading your wallet" /> : null}
+      {error ? <PageLoadError error={error} resource="your wallet" onRetry={reload} /> : null}
 
-        {loading && <TableSkeleton rows={6} />}
+      {!loading && wallet ? (
+        <>
+          <StatLineSection
+            title="Points"
+            items={[
+              { key: 'balance', label: 'Balance', value: `${wallet.balance.toLocaleString()} pts` },
+              { key: 'earned', label: 'Total earned', value: `${wallet.totalEarned.toLocaleString()} pts` },
+              { key: 'redeemed', label: 'Total redeemed', value: `${Math.max(0, wallet.totalRedeemed).toLocaleString()} pts` },
+              { key: 'ytd', label: 'YTD gift cards', value: `$${wallet.ytdGiftCardUsd.toFixed(2)} of $${wallet.kycCapUsd} cap` },
+            ]}
+          />
 
-        {error && (
-          <p className="text-sm text-danger">
-            {error.includes('not_a_tester')
-              ? 'You need a tester account to view your wallet.'
-              : `Error: ${error}`}
-          </p>
-        )}
-
-        {!loading && wallet && (
-          <>
-            {/* Balance strip */}
-            <TesterStatGrid
-              items={[
-                { label: 'Balance', value: `${wallet.balance.toLocaleString()} pts` },
-                { label: 'Total earned', value: `${wallet.totalEarned.toLocaleString()} pts`, hint: 'all time' },
-                { label: 'Total redeemed', value: `${Math.max(0, wallet.totalRedeemed).toLocaleString()} pts`, hint: 'all time' },
-                { label: 'YTD gift cards', value: `$${wallet.ytdGiftCardUsd.toFixed(2)}`, hint: `of $${wallet.kycCapUsd} cap` },
-              ]}
-            />
-
-            {/* Always-on milestone bar */}
-            <MilestoneBar
-              ytd={wallet.ytdGiftCardUsd}
-              threshold={wallet.kycThresholdUsd ?? 400}
-              cap={wallet.kycCapUsd ?? 599}
-              kycCleared={wallet.kycCleared}
-            />
-
-            {/* Pending redemptions */}
-            {wallet.pendingRedemptions.length > 0 && (
-              <div>
-                <h2 className="text-sm font-semibold mb-2">In-flight redemptions</h2>
-                <Card>
-                  <div className="divide-y divide-edge-subtle">
-                    {wallet.pendingRedemptions.map(r => <PendingRedemptionCard key={r.id} r={r} />)}
-                  </div>
-                </Card>
-              </div>
-            )}
-
-            {/* Catalog */}
-            <div>
-              <h2 className="text-sm font-semibold mb-3">Redeem points</h2>
-              <div className="space-y-2">
-                {wallet.catalog.map(item => (
-                  <div
-                    key={item.id}
-                    className={`flex items-center gap-4 rounded-xl border p-4 motion-safe:transition-[transform,opacity] ${
-                      item.isAvailable
-                        ? 'border-edge-subtle bg-surface-raised hover:border-brand/30'
-                        : 'border-edge-subtle bg-surface-overlay opacity-60'
-                    }`}
-                  >
-                    <span className="text-2xl shrink-0">{item.icon}</span>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <p className="text-sm font-medium">{item.name}</p>
-                        {item.category === 'pro' && (
-                          <Badge tone="accent" className="text-xs">1.3× premium</Badge>
-                        )}
+          <PageColumns
+            asideLabel="Gift cards this year and your redemptions"
+            aside={
+              <>
+                <MilestoneBar
+                  ytd={wallet.ytdGiftCardUsd}
+                  threshold={wallet.kycThresholdUsd ?? 400}
+                  cap={wallet.kycCapUsd ?? 599}
+                  kycCleared={wallet.kycCleared}
+                />
+                {wallet.pendingRedemptions.length > 0 ? (
+                  <Section title="Redemptions on their way">
+                    <ul className="divide-y divide-rule-subtle text-sm">
+                      {wallet.pendingRedemptions.map((r) => (
+                        <li key={r.id} className="py-2 first:pt-0 last:pb-0">
+                          <p className="flex flex-wrap items-center justify-between gap-2 font-medium text-fg">
+                            {r.kind === 'mushi_pro_credit' ? 'Mushi Mushi Pro credit' : `Gift card — $${r.faceValueUsd?.toFixed(0) ?? '?'}`}
+                            <Badge tone={r.status === 'processing' ? 'info' : 'neutral'}>{r.status === 'processing' ? 'Processing' : 'Pending'}</Badge>
+                          </p>
+                          <p className="text-fg-secondary">
+                            {r.pointsSpent.toLocaleString()} pts · requested {consoleDate(r.requestedAt)}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  </Section>
+                ) : null}
+              </>
+            }
+          >
+            <Section title="Redeem points">
+              <p className="text-sm text-fg-secondary">
+                Pro credit skips the $599/yr gift-card KYC gate and pays a 1.3× bonus.
+                {anyOpen ? ' Each reward below says whether it is open now.' : null}
+              </p>
+              <ul className="mt-2 divide-y divide-rule-subtle">
+                {wallet.catalog.map((item) => {
+                  const missing = item.pointsCost - wallet.balance
+                  return (
+                    <li key={item.id} className="flex flex-wrap items-start gap-x-4 gap-y-2 py-3">
+                      <div className="min-w-0 flex-1 basis-60 text-sm">
+                        <p className="flex flex-wrap items-center gap-2 font-medium text-fg">
+                          {item.name}
+                          {item.category === 'pro' ? <Badge>1.3× premium</Badge> : null}
+                        </p>
+                        <p className="text-fg-secondary">{item.description}</p>
+                        {item.conversionPreview ? <p className="text-fg-secondary">{item.conversionPreview}</p> : null}
+                        {item.unavailableReason && anyOpen ? <p className="text-fg">{item.unavailableReason}</p> : null}
+                        {item.isAvailable && missing > 0 ? <p className="text-fg">You need {missing.toLocaleString()} more pts.</p> : null}
                       </div>
-                      <p className="text-xs text-fg-muted mt-0.5">{item.description}</p>
-                      {item.conversionPreview && (
-                        <p className="mt-1 text-xs text-fg-muted">{item.conversionPreview}</p>
-                      )}
-                      {item.unavailableReason && (
-                        <p className="text-xs text-danger mt-0.5">{item.unavailableReason}</p>
-                      )}
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <p className="text-xs text-fg-muted mb-1">{item.pointsCost.toLocaleString()} pts</p>
-                      <Btn kind="send" glyph="pay"
-                        variant="ghost"
-                        size="sm"
-                        disabled={!item.isAvailable || wallet.balance < item.pointsCost}
-                        loading={redeeming === item.id}
-                        onClick={() => handleRedeem(item)}
-                      >
-                        Redeem
-                      </Btn>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                      <div className="flex shrink-0 items-center gap-3">
+                        <span className="text-sm tabular-nums text-fg">{item.pointsCost.toLocaleString()} pts</span>
+                        <Btn kind="send" glyph="pay"
+                          variant="ghost"
+                          size="sm"
+                          aria-label={`Redeem ${item.name}`}
+                          disabled={!item.isAvailable || missing > 0}
+                          loading={redeeming === item.id}
+                          onClick={() => handleRedeem(item)}
+                        >
+                          Redeem
+                        </Btn>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
               {/* Money and KYC copy stays on screen as one line (text walls round 3, regression fix). */}
-              <div className="mt-3 flex flex-wrap items-center gap-1 text-2xs text-fg-secondary">
+              <div className="flex flex-wrap items-center gap-1 border-t border-rule-subtle pt-3 text-xs text-fg-secondary">
                 <span>
                   1,000 pts = $10 gift card · gift cards capped at ${wallet.kycCapUsd ?? 599}/yr before KYC.
                 </span>
@@ -335,48 +281,37 @@ export function TesterWalletPage() {
                   {wallet.nextRedemptionEtaHours !== null && ` Gift card delivery: ~${wallet.nextRedemptionEtaHours}h based on recent orders.`}
                 </HelpNote>
               </div>
-            </div>
+            </Section>
 
-            {/* Recent ledger */}
-            {wallet.recentLedger.length > 0 && (
-              <div>
-                <h2 className="text-sm font-semibold mb-3">Recent activity</h2>
-                <Card>
-                  <div className="divide-y divide-edge-subtle">
-                    {wallet.recentLedger.map(entry => (
-                      <div key={entry.id} className="flex items-center justify-between px-4 py-3">
-                        <div>
-                          <p className="text-xs font-medium">
-                            {LEDGER_REASON_LABEL[entry.reason] ?? entry.reason}
-                          </p>
-                          <p className="text-xs text-fg-faint mt-0.5">
-                            {consoleDate(entry.createdAt)}
-                          </p>
-                        </div>
-                        <p className={`text-sm font-bold ${entry.type === 'credit' ? 'text-ok' : 'text-danger'}`}>
-                          {entry.type === 'credit' ? '+' : '-'}{entry.points.toLocaleString()} pts
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </Card>
-              </div>
-            )}
-
-            {wallet.recentLedger.length === 0 && wallet.balance === 0 && (
-              <div className="rounded-xl border border-edge-subtle bg-surface-raised p-8 text-center">
-                <p className="text-2xl mb-2">🪙</p>
-                <p className="text-sm font-medium">No points yet</p>
-                <p className="text-xs text-fg-muted mt-1">
-                  Join an app and submit a bug to earn your first points.
-                </p>
-                <div className="mt-3">
-                  <TesterPrimaryCta to="/tester/apps">Browse apps →</TesterPrimaryCta>
+            <Section title="Recent activity">
+              {wallet.recentLedger.length > 0 ? (
+                <ListRows aria-label="Recent activity">
+                  {wallet.recentLedger.map((entry) => (
+                    <ListRow
+                      key={entry.id}
+                      title={LEDGER_REASON_LABEL[entry.reason] ?? entry.reason}
+                      sub={consoleDate(entry.createdAt)}
+                      meta={
+                        <span className="text-sm font-medium tabular-nums text-fg">
+                          {entry.type === 'credit' ? '+' : '-'}
+                          {entry.points.toLocaleString()} pts
+                        </span>
+                      }
+                    />
+                  ))}
+                </ListRows>
+              ) : (
+                <div className="space-y-3 text-sm">
+                  <p className="text-fg">No points yet. Join an app and report a bug to earn the first ones.</p>
+                  <Btn kind="open" variant="ghost" size="sm" to="/tester/apps">
+                    Browse apps
+                  </Btn>
                 </div>
-              </div>
-            )}
-          </>
-        )}
+              )}
+            </Section>
+          </PageColumns>
+        </>
+      ) : null}
     </div>
   )
 }

@@ -43,7 +43,7 @@ import { healthLead } from '../components/health/HealthSnapshotStrip'
 import { summarizeScheduledJobs, type ScheduledJobRow } from '../components/health/scheduledJobs'
 import { deployAge } from './deployAge'
 import { heldCountsLine } from './heldCounts'
-import { recipeVerdict } from '../components/recipe/recipeVerdict'
+import { findingsInAll } from '../components/recipe/recipeVerdict'
 
 const SRC = join(__dirname, '..')
 const SERVER = join(__dirname, '../../../../packages/server/supabase/functions')
@@ -474,8 +474,7 @@ describe('metric registry: the selectors agree on the walk fixture', () => {
     // NEW 11: one deploy, one age on Home, Apps and Progress.
     const now = Date.parse('2026-12-11T03:56:37Z')
     expect(deployAge('2026-12-09T14:56:37Z', now)).toMatchObject({ short: '37h', words: '37 hours ago', days: 1 })
-    // #7: the 89 findings stand beside the setup items on App blueprint, not only behind the (i).
-    const v = recipeVerdict({ detectors: [], holes: 0, behind: [{ key: 'a', label: 'A' }, { key: 'b', label: 'B' }, { key: 'c', label: 'C' }, { key: 'd', label: 'D' }], blueprintFindings: 89 })
-    expect(v.metrics.map((m) => m.label)).toContain('Setup items to check, 89 findings in all')
+    // #7: the 89 findings stand beside the parts on App blueprint, not only behind an (i).
+    expect(findingsInAll(89)).toBe('89 findings in all')
   })
 })

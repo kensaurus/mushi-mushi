@@ -13,6 +13,7 @@ import { RESOLVED_API_URL } from '../../lib/env'
 import { usePageData } from '../../lib/usePageData'
 import { DOCTOR_RUN_STATUS, type DoctorReport } from '../../lib/doctorView'
 import { checklistProgress, selfHostChecklist, type ChecklistItem, type ChecklistStatus, type ReadyBody } from '../../lib/selfHostChecklist'
+import { cliCommand } from '../../lib/cliSetupCommands'
 import { StatusMark, type RunStatus } from '../signal/StatusMark'
 import { BarCell } from '../signal/BarCell'
 import { Btn } from '../ui'
@@ -94,7 +95,7 @@ export function SelfHostSetupChecklist() {
         ))}
       </ul>
       <div className="py-1.5 text-xs text-fg-muted">
-        Same checks from a terminal: <code className="font-mono">npx mushi-mushi selfhost doctor</code> ·{' '}
+        Same checks from a terminal: <code className="font-mono wrap-anywhere">{cliCommand('npx mushi-mushi selfhost doctor')}</code> ·{' '}
         <a href={SELF_HOST_DOCS} target="_blank" rel="noopener noreferrer" className="underline hover:text-fg">
           Self-hosting guide
         </a>

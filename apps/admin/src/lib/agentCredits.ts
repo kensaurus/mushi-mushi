@@ -16,6 +16,7 @@
 
 import { usePageData } from './usePageData'
 import { consoleDate } from './format'
+import { cliCommand } from './cliSetupCommands'
 
 export interface AgentCreditsState {
   out: boolean
@@ -43,7 +44,7 @@ export const CLAUDE_FOLLOWUPS_COMMAND = 'npx @mushi-mushi/cli@latest work --agen
 export const CLAUDE_WORK_NEEDS = [
   { what: 'Claude Code signed in', command: 'claude auth login' },
   { what: 'GitHub CLI signed in', command: 'gh auth login' },
-  { what: 'you signed in to Mushi Mushi', command: 'npx @mushi-mushi/cli@latest login' },
+  { what: 'you signed in to Mushi Mushi', command: cliCommand('npx @mushi-mushi/cli@latest login') },
 ] as const
 
 /** "19 Nov" (the console's date format, N7). */

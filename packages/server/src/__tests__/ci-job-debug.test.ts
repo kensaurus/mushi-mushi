@@ -457,6 +457,20 @@ describe('ci-job-debug pure pieces', () => {
     expect(dbg.buildCiExplainPrompt({ jobName: 'x', workflowName: null, failedStep: null, conclusion: null, annotations: [], excerpt: null }, (t) => t)).toContain('No log excerpt could be read.')
   })
 
+  it('replaces an email address and a phone number, and leaves the error lines as they are', () => {
+    const errors = [
+      'src/cart.test.ts:42:17 - error TS2345: Argument of type string is not assignable to number.',
+      'AssertionError: expected 1200 to be 1300',
+      'at addItem (/home/runner/work/app/app/src/cart.ts:108:9)',
+      'npm ERR! code ELIFECYCLE errno 1 vitest@4.1.9',
+    ]
+    const p = dbg.buildCiExplainPrompt({ jobName: 'test', workflowName: 'CI', failedStep: 'Run tests', conclusion: 'failure', annotations: ['sent to jo.fields@example.com'], excerpt: [...errors, 'user jo.fields@example.com, +1 415-555-0123'].join('\n') }, (t) => t)
+    for (const line of errors) expect(p).toContain(line)
+    expect(p).toContain('user [REDACTED_EMAIL], [REDACTED_PHONE]')
+    expect(p).toContain('sent to [REDACTED_EMAIL]')
+    expect(p).not.toContain('example.com')
+  })
+
   it('answers a cancel by rule and leaves a code failure to the model', () => {
     expect(dbg.ruleExplanation({ ci_kind: 'cancelled', infra: false, infra_detail: null, conclusion: 'cancelled' }, NOW)).toMatchObject({ kind: 'cancelled', source: 'rule' })
     expect(dbg.ruleExplanation({ ci_kind: 'queue_expired', infra: true, infra_detail: null, conclusion: 'cancelled' }, NOW)).toMatchObject({ kind: 'infra' })

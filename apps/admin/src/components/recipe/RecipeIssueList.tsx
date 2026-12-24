@@ -19,7 +19,7 @@ const PER_CODE = 5
 export function RecipeIssueList({ issues, empty }: { issues: RecipeIssue[]; empty?: string }) {
   const [open, setOpen] = useState<Set<string>>(new Set())
   if (issues.length === 0) {
-    return empty ? <p className="text-xs text-fg-muted">{empty}</p> : null
+    return empty ? <p className="text-sm text-fg-secondary">{empty}</p> : null
   }
   const sorted = [...issues].sort(
     (a, b) => (SEVERITY_ORDER[a.severity] ?? 3) - (SEVERITY_ORDER[b.severity] ?? 3),
@@ -30,10 +30,11 @@ export function RecipeIssueList({ issues, empty }: { issues: RecipeIssue[]; empt
     <div className="flex flex-col gap-3">
       {[...groups.entries()].map(([code, list]) => {
         const shown = open.has(code) ? list : list.slice(0, PER_CODE)
+        const headed = groups.size > 1 || list.length > PER_CODE
         return (
           <div key={code} className="flex flex-col gap-1.5">
-            {groups.size > 1 || list.length > PER_CODE ? (
-              <p className="flex items-center gap-2 text-xs text-fg-muted">
+            {headed ? (
+              <p className="flex items-center gap-2 text-sm text-fg-secondary">
                 <FindingSeverityBadge severity={list[0]!.severity} />
                 {/* Plain words lead; the code is the tooltip (2026-11-19: "legacy_color_string ×43"). */}
                 <span className="font-semibold text-fg-secondary" title={code}>{issueCodeLabel(code)}</span>
@@ -44,11 +45,12 @@ export function RecipeIssueList({ issues, empty }: { issues: RecipeIssue[]; empt
               {shown.map((issue, i) => {
                 const where = [issue.file, issue.path].filter(Boolean).join(' · ')
                 return (
-                  <li key={`${issue.code}:${i}`} className="flex flex-wrap items-start gap-x-2 gap-y-0.5 text-xs" title={issue.code}>
-                    <FindingSeverityBadge severity={issue.severity} />
+                  <li key={`${issue.code}:${i}`} className="flex flex-wrap items-start gap-x-2 gap-y-0.5 text-sm" title={issue.code}>
+                    {/* The heading has said it, unless this one is another severity. */}
+                    {headed && issue.severity === list[0]!.severity ? null : <FindingSeverityBadge severity={issue.severity} />}
                     <span className="min-w-0 flex-1 wrap-break-word text-fg-secondary">{issue.message}</span>
                     {where && (
-                      <span className="min-w-0 basis-full wrap-break-word text-2xs text-fg-faint">{where}</span>
+                      <span className="min-w-0 basis-full wrap-break-word text-sm text-fg-secondary">{where}</span>
                     )}
                   </li>
                 )
@@ -57,7 +59,7 @@ export function RecipeIssueList({ issues, empty }: { issues: RecipeIssue[]; empt
             {list.length > PER_CODE && (
               <button
                 type="button"
-                className="self-start text-2xs text-fg-muted underline hover:text-fg"
+                className="self-start text-sm text-fg-secondary underline hover:text-fg"
                 onClick={() => setOpen((prev) => {
                   const next = new Set(prev)
                   if (next.has(code)) next.delete(code)

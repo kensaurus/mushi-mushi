@@ -87,6 +87,8 @@ export interface PlanCatalog {
   overage_unit_amount_decimal_diagnoses?: number | null
   /** Apps a team may watch on this plan; null = no limit (2026-10-28). */
   max_projects?: number | null
+  /** The plan's own spend cap, before a team sets another. */
+  monthly_spend_cap_usd?: number | null
   retention_days: number
   seat_limit: number | null
   is_self_serve: boolean
@@ -106,6 +108,7 @@ interface ProjectTier {
   overage_unit_amount_decimal: number | null
   included_diagnoses_per_month?: number | null
   overage_unit_amount_decimal_diagnoses?: number | null
+  /** The cap in force: the team's own over the plan's (PlanCatalog has the plan's). */
   monthly_spend_cap_usd?: number | null
   retention_days: number
   feature_flags: Record<string, unknown>
@@ -126,6 +129,8 @@ export interface BillingProject {
     current_period_end?: string
     cancel_at_period_end?: boolean
     synthetic?: boolean
+    /** The Stripe item extra diagnoses are billed on; annual plans have none. */
+    overage_subscription_item_id?: string | null
     /** Annual plans have no overage; they stop at the included diagnoses. */
     billing_interval?: 'monthly' | 'annual'
   } | null

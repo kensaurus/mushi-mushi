@@ -39,3 +39,8 @@ export function resolveOrgSettingsLink(
   if (tab !== 'roster') params.set('tab', tab)
   return { kind: 'redirect', to: `/organization/members?${params.toString()}`, orgId: org.id }
 }
+
+/** The part of Team members a `?tab=` link opens now that its four tabs are one page: an element id, or null for the top. */
+export function membersSectionForTab(tab: string | null): string | null {
+  return tab === 'invites' ? 'invites' : tab === 'setup' ? 'team-rules' : tab === 'keys' ? 'ai-keys' : null
+}

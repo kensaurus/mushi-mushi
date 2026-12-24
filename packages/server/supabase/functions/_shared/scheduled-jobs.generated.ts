@@ -48,6 +48,7 @@ export const MIGRATION_JOBS: ReadonlyArray<readonly [jobname: string, schedule: 
   ['mushi-rate-limit-prune', '17 3 * * *'],
   ['mushi-recipe-collector-daily', '35 3 * * *'],
   ['mushi-reconcile-prompt-scores-nightly', '17 3 * * *'],
+  ['mushi-repo-indexer-continue', '3-53/10 * * * *'],
   ['mushi-repo-indexer-hourly', '17 * * * *'],
   ['mushi-reporter-digest', '17 9 * * *'],
   ['mushi-retention-sweep-daily', '27 3 * * *'],

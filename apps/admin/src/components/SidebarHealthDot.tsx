@@ -1,8 +1,7 @@
 /**
  * FILE: apps/admin/src/components/SidebarHealthDot.tsx
  * PURPOSE: Tiny coloured indicator pill surfaced next to sidebar nav links.
- *          Generalises the pattern from IntegrationHealthDot so every
- *          PDCA tab can tell the user at a glance whether it needs
+ *          Every PDCA tab can tell the user at a glance whether it needs
  *          attention before they click.
  *
  *          The component is intentionally decorative: the tooltip is the

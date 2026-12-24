@@ -14,6 +14,7 @@ import {
   RESOLVED_SUPABASE_ANON_KEY as SUPABASE_ANON_KEY,
   RESOLVED_API_URL as API_URL,
 } from '../lib/env'
+import { Sign } from './signal/Sign'
 
 interface Check {
   id: string
@@ -166,7 +167,7 @@ export function BackendDiagnostics({ compact, className = '' }: BackendDiagnosti
 
       {allPassed && (
         <p className="text-xs text-ok flex items-center gap-1.5">
-          <span>✓</span> All systems are reachable and healthy
+          <Sign char="✓" /> All systems are reachable and healthy
         </p>
       )}
     </div>

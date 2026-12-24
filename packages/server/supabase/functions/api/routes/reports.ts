@@ -2,7 +2,6 @@ import type { Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
-import { agentNoticeText } from '../../_shared/ai-addressed-text.ts';
 import { jwtAuth, adminOrApiKey } from '../../_shared/auth.ts';
 import { normalizeAdminStatus, toStoredStatus } from '../../_shared/report-status.ts';
 import { logAudit } from '../../_shared/audit.ts';
@@ -49,7 +48,7 @@ import { CLOSED_NOTE_PREFIX, CLOSED_REASONS, acceptedRiskUntil, bulkClosedReason
 import { EMPTY_CLOSE_STOP, closeStopMessage, closesReport, stopWorkOnClose, type CloseStop } from '../../_shared/report-close-runs.ts';
 import { parseCloseNoticeRequest, withCloseNotice, type CloseNoticeRecord } from '../../_shared/close-notice.ts';
 import { closeNoticeFor, readReporterUpdateSettings } from '../../_shared/close-notice-db.ts';
-import { cancelCloudAgentAttempt } from '../../_shared/agent-adapters.ts';
+import { cancelCloudAgentAttempt } from '../../_shared/cloud-agent-stop.ts';
 import { REPORT_VERDICT_FILTERS, alreadyFixedReportIds } from '../../_shared/report-verdict-filter.ts';
 import { checkVerdictCommit } from '../../_shared/verdict-commit-check.ts';
 import { isSdkKey } from '../../_shared/setup-signals.ts';
@@ -86,6 +85,7 @@ import { parseProvenanceFilter, PROVENANCE_COLUMNS } from '../../_shared/report-
 import { BREAKDOWN_COLUMNS, BREAKDOWN_FIELDS, MIGRATION_PENDING_MESSAGE, REPORTER_KIND_PENDING_MESSAGE, isMissingColumnError, CHECKED_BREAKDOWN_SOURCES, parseBreakdownByFilter, parseBreakdownFilter, parseReporterKindFilter } from '../../_shared/experience-read.ts';
 import { liveConfirmation, parseBreakdownUpdate, personRelabel } from '../../_shared/assessment.ts';
 import { breakdownWordsOf } from '../../_shared/breakdown-words.ts';
+import { breakdownsShown } from '../../_shared/breakdowns-shown.ts';
 import { loadSecurityFindings, parseAuditFiledFilter, parseFixStateFilter, UNSORTED_FILING_FILTER, unsortedFilers, parseRiskKindFilter, RESOLVED_STATUSES, SECURITY_FINDING_OR_FILTER, securityFixStates } from '../../_shared/security-findings.ts';
 import { earliestLiveAt, liveProofInput, readAcceptanceRuns, readSentryLinks } from '../../_shared/live-proof.ts';
 
@@ -846,7 +846,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         // (2026-08-16 audit P2-3). ~0.5 KB per affected row.
         // Every BUG_STATE_LIST_COLUMNS entry is in here (bug-state.test.ts
         // checks); stage2_confidence feeds bug_state's confidence fallback.
-        'id, project_id, description, category, severity, summary, title, area_tag, status, created_at, environment, screenshot_path, user_category, confidence, stage1_model, stage2_model, component, report_group_id, last_reporter_reply_at, last_admin_reply_at, admin_seen_at, awaiting_reporter_at, closed_reason, breadcrumbs, tags, sentry_trace_id, sentry_release, sentry_environment, sentry_event_id, sentry_replay_id, end_user_id, reporter_token_hash, session_id, processing_error, user_intent, stage1_category:stage1_classification->>category, stage2_category:stage2_analysis->>category, stage2_confidence:stage2_analysis->>confidence, metadata_source:custom_metadata->>source, folded_into_pr:custom_metadata->folded_into->>pr_number, folded_into_merged_at:custom_metadata->folded_into->>merged_at, folded_from_pr:custom_metadata->folded_into->>from_pr_number, folded_at:custom_metadata->folded_into->>at, reopened_at, auto_paused:custom_metadata->auto_paused, category_confirmed_at, source, proactive_trigger, lane, signal_promoted_at, sentry_issue_url, env_platform:environment->>platform, security_later_until:custom_metadata->security_check->later->>until',
+        'id, project_id, description, category, severity, summary, title, area_tag, status, created_at, environment, screenshot_path, user_category, confidence, stage1_model, stage2_model, component, report_group_id, last_reporter_reply_at, last_admin_reply_at, admin_seen_at, awaiting_reporter_at, closed_reason, breadcrumbs, tags, sentry_trace_id, sentry_release, sentry_environment, sentry_event_id, sentry_replay_id, end_user_id, reporter_token_hash, session_id, processing_error, user_intent, stage1_category:stage1_classification->>category, stage2_category:stage2_analysis->>category, stage2_confidence:stage2_analysis->>confidence, metadata_source:custom_metadata->>source, folded_into_pr:custom_metadata->folded_into->>pr_number, folded_into_merged_at:custom_metadata->folded_into->>merged_at, folded_from_pr:custom_metadata->folded_into->>from_pr_number, folded_at:custom_metadata->folded_into->>at, reopened_at, auto_paused:custom_metadata->auto_paused, not_drafted:custom_metadata->not_drafted, category_confirmed_at, source, proactive_trigger, lane, signal_promoted_at, sentry_issue_url, env_platform:environment->>platform, security_later_until:custom_metadata->security_check->later->>until',
         { count: 'exact' },
       )
       .in('project_id', projectIds)
@@ -859,9 +859,10 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     const query = applyFilters(listQuery());
 
     // `facets=1` (the Bugs page): chip counts from these same filters, the
-    // status and severity filters lifted (_shared/report-list-facets.ts).
+    // status and severity filters lifted (_shared/report-list-facets.ts), and whether this list
+    // has a "How it broke" to show at all (_shared/breakdowns-shown.ts).
     const wantFacets = c.req.query('facets') === '1';
-    const [listRes, facets] = await Promise.all([
+    const [listRes, facets, showBreakdowns] = await Promise.all([
       query,
       wantFacets
         ? loadListFacets((range) =>
@@ -873,6 +874,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
             { status: true, severity: true, nonReal: true },
           ).range(range[0], range[1]), status ?? '', includeNonReal)
         : Promise.resolve(null),
+      wantFacets ? breakdownsShown(db, projectIds, laneForKind(kindParam)) : null,
     ]);
     type ListResult = { data: Array<Record<string, unknown>> | null; count: number | null; error: { message: string; code?: string } | null };
     const listed = listRes as ListResult;
@@ -1063,7 +1065,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       };
     });
 
-    return c.json({ ok: true, data: { reports: enriched, total: count ?? 0, ...(wantFacets ? { facets, testFallback } : {}) } });
+    return c.json({ ok: true, data: { reports: enriched, total: count ?? 0, ...(wantFacets ? { facets, testFallback, breakdownsShown: showBreakdowns } : {}) } });
   });
 
   // Wave S3 (PERF / MCP): server-side semantic similarity for reports.
@@ -1341,7 +1343,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // merged and a declared production deploy target reported a commit;
     // `unknown` (never `live`) on a failed read or when a merged attempt's PR
     // is in a repo other than the one the deploy heads come from.
-    const [{ fixPacket: fix_packet, agentNotices }, deploy_live, knownIssuesRes, knownIssuesOptInRes, sentryLinksRes, fixTruths, repairRes] = await Promise.all([
+    const [{ fixPacket: fix_packet, agentNotices, agentNotice }, deploy_live, knownIssuesRes, knownIssuesOptInRes, sentryLinksRes, fixTruths, repairRes] = await Promise.all([
       buildReportFixPacket(
         db,
         data as Record<string, unknown>,
@@ -1480,8 +1482,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         ...data,
         // Text written for an AI in what the reporter sent (a fixed check): said before it reaches a coding agent.
         ...agentNotices,
-        // The same as sentences, for a prompt that puts the packet in its own data block (`mushi work`).
-        agent_notice: agentNoticeText(agentNotices),
+        // The packet's own sentences, for a prompt that puts the packet in its own data block (`mushi work`).
+        agent_notice: agentNotice,
         // What the console's "Copy fix prompt" quotes. Agents get the packet; a second copy of the report would only cost them tokens.
         ...(c.get('authMethod') === 'jwt' ? { prompt_source: promptSourceOf(data as Record<string, unknown>) } : {}),
         ...(breakdown ? { breakdown } : {}),

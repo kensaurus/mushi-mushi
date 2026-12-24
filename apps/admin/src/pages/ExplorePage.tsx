@@ -5,9 +5,10 @@
  * Graph/Layers/Search reuse the ReactFlow canvas, Sankey lane, and semantic search.
  */
 
+import { pluralizeWithCount } from '../lib/format'
 import { NoAppState } from '../components/NoAppState'
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { type Edge, type Node } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
@@ -34,10 +35,11 @@ import { usePublishPageContext } from '../lib/pageContext'
 import { useRealtimeReload } from '../lib/realtime'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useTheme } from '../lib/useTheme'
-import { SnapshotSectionHint, SegmentedControl, StatCard, StatGrid, Btn, Card, DetailRows, DisclosurePanel, type DetailRowItem } from '../components/ui'
+import { SnapshotSectionHint, SegmentedControl, StatCard, StatGrid, Btn, Card, DetailRows, DisclosurePanel, type DetailRowItem, PanelGroup } from '../components/ui'
 import { GraphSkeleton } from '../components/skeletons/GraphSkeleton'
 import { exploreGridLayout, EXPLORE_HEADER_H } from '../components/explore/exploreLayout'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { PhoneLead } from '../components/phone/PhoneBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { shouldHideGuideWhenBannerActive, COMMON_HEALTHY_PRIORITIES } from '../lib/pagePostureHelpers'
 import { ExploreCanvas } from '../components/explore/ExploreCanvas'
@@ -56,6 +58,7 @@ import { ExploreImpactControl } from '../components/explore/ExploreImpactControl
 import { ExploreUnderstandEmpty } from '../components/explore/ExploreUnderstandEmpty'
 import { ExploreSearchBar } from '../components/explore/ExploreSearchBar'
 import { LAYER_COLORS, LAYER_LABELS, LAYER_ORDER } from '../components/explore/exploreLayers'
+import { LayerMark } from '../components/explore/LayerMark'
 import { ExploreStatusBanner } from '../components/explore/ExploreStatusBanner'
 import { codeFilesCount, layerTileText } from '../lib/exploreCounts'
 import { ExploreAtlasGuide } from '../components/explore/ExploreAtlasGuide'
@@ -103,6 +106,11 @@ import {
 import { exploreLinks } from '../lib/statCardLinks'
 
 type DensityMode = 'files' | 'symbols'
+
+/** "12 files", or "5 of 12 files" while a filter hides some. */
+function shownOf(shown: number, all: number, noun: string): string {
+  return shown === all ? pluralizeWithCount(all, noun) : `${shown.toLocaleString()} of ${pluralizeWithCount(all, noun)}`
+}
 
 const EXPLORE_TAB_META: Record<ExploreTabId, { label: string; description: string }> = {
   overview: {
@@ -797,12 +805,13 @@ export function ExplorePage() {
               style={{
                 backgroundColor: active ? `${LAYER_COLORS[layer]}22` : `${LAYER_COLORS[layer]}0d`,
                 borderColor: active ? LAYER_COLORS[layer] : `${LAYER_COLORS[layer]}35`,
-                color: LAYER_COLORS[layer],
               }}
               aria-pressed={active}
             >
-              <span>{count}</span>
-              <span>{LAYER_LABELS[layer]}</span>
+              <LayerMark layer={layer}>
+                <span>{count}</span>
+                <span>{LAYER_LABELS[layer]}</span>
+              </LayerMark>
             </Btn>
           )
         })}
@@ -817,7 +826,7 @@ export function ExplorePage() {
             value={filenameFilter}
             onChange={(e) => setFilenameFilter(e.target.value)}
             placeholder="Filter by filename…"
-            className="text-2xs pl-3 pr-6 py-1 rounded-full border border-edge-subtle bg-surface-raised text-fg placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40 focus-visible:border-brand/40 w-44"
+            className="text-xs pl-3 pr-6 py-1 rounded-full border border-edge-subtle bg-surface-raised text-fg placeholder:text-fg-secondary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40 focus-visible:border-brand/40 w-44"
             aria-label="Filter files by name"
           />
           {filenameFilter && (
@@ -825,7 +834,7 @@ export function ExplorePage() {
               variant="ghost"
               size="sm"
               onClick={() => setFilenameFilter('')}
-              className="absolute right-2 top-1/2 -translate-y-1/2 border-0 bg-transparent shadow-none hover:bg-transparent px-0 py-0 min-h-0 text-fg-faint hover:text-fg"
+              className="absolute right-2 top-1/2 -translate-y-1/2 border-0 bg-transparent shadow-none hover:bg-transparent px-0 py-0 min-h-0 text-fg-secondary hover:text-fg"
               aria-label="Clear filename filter"
             >
               ×
@@ -850,8 +859,7 @@ export function ExplorePage() {
     ) : null
   const mapReadout = (
     <InlineProof className="min-w-0 !shrink truncate tabular-nums border-0 bg-transparent px-0 py-0">
-      {nodes.length}/{allNodes.length} nodes · {edges.length}/{allEdges.length} edges
-      {activeTab === 'graph' && folderView ? ` · ${folderView.boxes.length} boxes` : ''}
+      {shownOf(nodes.length, allNodes.length, density === 'symbols' ? 'symbol' : 'file')} · {shownOf(edges.length, allEdges.length, 'link')}
     </InlineProof>
   )
   const openFoldersRow = activeTab === 'graph' && folderView && (
@@ -898,10 +906,10 @@ export function ExplorePage() {
       ) : (
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-3 flex-wrap">
-            {mapViewToggles ?? <span />}
+            {mapViewToggles ?? openFoldersRow ?? <span />}
             {mapReadout}
           </div>
-          {openFoldersRow}
+          {mapViewToggles ? openFoldersRow : null}
           {layerFilterRow}
           {impactControl && (
             <DisclosurePanel
@@ -937,7 +945,7 @@ export function ExplorePage() {
     <div className="space-y-3">
       <EmptySectionMessage
         text="Codebase not indexed yet"
-        hint="Enable codebase indexing in Settings → Codebase Indexing or run mushi index in your project directory."
+        hint="Turn on Codebase indexing on Integrations, or run mushi index in your project directory."
       />
       <ActionPillRow className="justify-center">
         <ActionPill tone="brand" onClick={() => setActiveTab('index')}>
@@ -1000,8 +1008,12 @@ export function ExplorePage() {
   ) : null
 
   return (
-    <div className="space-y-3 sm:space-y-4 min-w-0" data-testid="mushi-page-explore">
+    <div className="min-w-0 max-sm:flex max-sm:flex-col max-sm:gap-2 sm:space-y-4" data-testid="mushi-page-explore">
+      <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
+        strip={
+          <SegmentedControl<ExplorePrimaryTabId> appearance="tabs" size="sm" scrollable ariaLabel="Explore sections" value={primaryTab} options={primaryTabOptions} onChange={setPrimaryTab} />
+        }
         title={copy?.title ?? 'Code map'}
         projectScope={stats.projectName ?? undefined}
 
@@ -1023,9 +1035,13 @@ export function ExplorePage() {
         }
       >
 
+        <PhoneLead>
         {projectId && <CopyRepoDigestButton projectId={projectId} fill />}
+        </PhoneLead>
       </PageHeaderBar>
+      </div>
 
+      <PanelGroup>
       <PagePosture
         slots={[
           {
@@ -1055,16 +1071,8 @@ export function ExplorePage() {
         ]}
       />
 
+      {(primaryTab === 'understand' && isUnderstandView(activeTab)) || (primaryTab === 'map' && isMapView(activeTab)) ? (
       <div className="space-y-2 min-w-0">
-        <SegmentedControl<ExplorePrimaryTabId> appearance="tabs"
-          size="sm"
-          scrollable
-          ariaLabel="Explore sections"
-          value={primaryTab}
-          options={primaryTabOptions}
-          onChange={setPrimaryTab}
-          className="w-full sm:w-auto"
-        />
         {primaryTab === 'understand' && isUnderstandView(activeTab) && (
           <SegmentedControl<ExploreUnderstandView>
             size="sm"
@@ -1103,6 +1111,7 @@ export function ExplorePage() {
           </div>
         )}
       </div>
+      ) : null}
 
       {/* Indexing off or empty: the banner above names the one next step. Four tiles of
           "0 / Not checked / Not checked / 0" under it said nothing more (audit 2026-11-21). */}
@@ -1148,12 +1157,6 @@ export function ExplorePage() {
           />
         </StatGrid>
       </section>
-      )}
-
-      {activeTab === 'overview' && (
-        <>
-
-        </>
       )}
 
       {/* Every Map view: Diagram sat outside this gate from 2026-10-03 and drew nothing. */}
@@ -1256,6 +1259,7 @@ export function ExplorePage() {
           </div>
         </div>
       )}
+      </PanelGroup>
     </div>
   )
 }

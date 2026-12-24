@@ -24,12 +24,16 @@ import { composeFeedbackBody, feedbackBodyBudget, feedbackPageContextLine } from
 import { apiErrorText } from '../lib/apiErrorText'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Btn, Card } from './ui'
+import { Btn } from './ui'
 import { Modal } from './Modal'
 import { apiFetch } from '../lib/supabase'
 import { useActiveProjectId } from './ProjectSwitcher'
 import { CHIP_TONE } from '../lib/chipTone'
-import { SUPPORT_EMAIL } from '../lib/supportContact'
+import { COMMUNITY_IS_PUBLIC, supportEmail, supportHref } from '../lib/supportContact'
+import { isCloudMode } from '../lib/env'
+import { usePageData } from '../lib/usePageData'
+import type { SupportInfo } from './billing/types'
+import { IconCheck, IconIntelligence, IconReports } from './icons'
 
 type FeedbackType = 'bug' | 'feature'
 
@@ -41,8 +45,8 @@ interface FeedbackModalProps {
   onSubmitted?: (ticketId: string) => void
 }
 
-const FALLBACK_EMAIL = SUPPORT_EMAIL
 const MAX_SUBJECT = 200
+const FORM_ID = 'mushi-feedback-form'
 
 /** Page path + query for support triage. Excludes fragment (#…) which may carry sensitive tokens. */
 function feedbackPageContext(): string {
@@ -52,7 +56,7 @@ function feedbackPageContext(): string {
 
 const TYPE_CONFIG: Record<FeedbackType, {
   label: string
-  emoji: string
+  Icon: typeof IconReports
   subjectPlaceholder: string
   bodyPlaceholder: string
   incentive: string
@@ -62,7 +66,7 @@ const TYPE_CONFIG: Record<FeedbackType, {
 }> = {
   bug: {
     label: 'Report a bug',
-    emoji: '🐛',
+    Icon: IconReports,
     subjectPlaceholder: 'e.g. "Clicking Save does nothing on Settings"',
     bodyPlaceholder: 'Optional — a sentence is plenty.\n\nWhat happened? Which page / browser / OS?',
     incentive: 'Takes 30 seconds. Reaches us directly — no email client needed.',
@@ -72,7 +76,7 @@ const TYPE_CONFIG: Record<FeedbackType, {
   },
   feature: {
     label: 'Request a feature',
-    emoji: '',
+    Icon: IconIntelligence,
     subjectPlaceholder: 'e.g. "Export reports to CSV" or "Dark mode"',
     bodyPlaceholder: 'Optional — a sentence is plenty.\n\nWhat problem would this solve?',
     incentive: 'Every idea reaches the roadmap directly. Takes 30 seconds.',
@@ -80,6 +84,12 @@ const TYPE_CONFIG: Record<FeedbackType, {
     successHeadline: 'Idea received!',
     successBody: "Thank you — your request is in the roadmap inbox. We ship what users actually ask for.",
   },
+}
+
+/** On a self-hosted server a note is a ticket there, for the person who runs it. */
+const OWN_SERVER_WORDS = {
+  incentive: 'Takes 30 seconds. Goes to the person who runs this server.',
+  successBody: 'Thank you. The person who runs this server can read it now.',
 }
 
 export function FeedbackModal({ onClose, initialType = 'bug', onSubmitted }: FeedbackModalProps) {
@@ -93,7 +103,11 @@ export function FeedbackModal({ onClose, initialType = 'bug', onSubmitted }: Fee
   const [error, setError] = useState<string | null>(null)
   const subjectRef = useRef<HTMLInputElement>(null)
 
-  const config = TYPE_CONFIG[type]
+  const cloud = isCloudMode()
+  const config = cloud ? TYPE_CONFIG[type] : { ...TYPE_CONFIG[type], ...OWN_SERVER_WORDS }
+  // Our cloud's address is known; a self-hosted server says its own.
+  const info = usePageData<SupportInfo>(cloud ? null : '/v1/admin/support/info')
+  const email = supportEmail(info.data)
 
   // Focus subject input on open and whenever tab changes
   useEffect(() => {
@@ -152,13 +166,17 @@ export function FeedbackModal({ onClose, initialType = 'bug', onSubmitted }: Fee
     if (!result.ok) {
       const err = result.error as { code?: string; message?: string }
       if (err?.code === 'RATE_LIMITED') {
-        setError(`You've sent a lot of feedback recently! Email ${FALLBACK_EMAIL} for urgent issues.`)
+        setError(`You've sent a lot of feedback recently! ${email ? `Email ${email} for urgent issues.` : 'Try again later.'}`)
       } else if (err?.code === 'EMAIL_REQUIRED') {
-        // User session doesn't have an email — fall back to mailto
-        openFallbackMailto()
-        onClose()
+        // The account has no email address: write a mail instead, or say so where there is no address to write to.
+        if (email) {
+          openFallbackMailto(email)
+          onClose()
+        } else {
+          setError('Your account has no email address. Ask the person who runs this server.')
+        }
       } else {
-        setError(apiErrorText(err, `Something went wrong. Please try again or email ${FALLBACK_EMAIL}.`))
+        setError(apiErrorText(err, `Something went wrong. Please try again${email ? ` or email ${email}` : ''}.`))
       }
       return
     }
@@ -169,10 +187,10 @@ export function FeedbackModal({ onClose, initialType = 'bug', onSubmitted }: Fee
     setSubmitted(true)
   }
 
-  function openFallbackMailto() {
+  function openFallbackMailto(to: string) {
     const mailSubject = `[mushi-mushi ${type}] ${subject}`
     const mailBody = `${body}\n\n${feedbackPageContext()}`
-    const href = `mailto:${FALLBACK_EMAIL}?subject=${encodeURIComponent(mailSubject)}&body=${encodeURIComponent(mailBody)}`
+    const href = `mailto:${to}?subject=${encodeURIComponent(mailSubject)}&body=${encodeURIComponent(mailBody)}`
     window.open(href, '_blank')
   }
 
@@ -187,156 +205,132 @@ export function FeedbackModal({ onClose, initialType = 'bug', onSubmitted }: Fee
       onClose={onClose}
       size="md"
       ariaLabel={config.label}
-      hideCloseButton
-      className="max-w-lg overflow-hidden"
-      bodyClassName="p-0"
+      title={
+        <span className="flex items-center gap-2">
+          {submitted ? <IconCheck className="size-4 text-ok" /> : <config.Icon className="size-4 text-fg-secondary" />}
+          {submitted ? config.successHeadline : config.label}
+        </span>
+      }
+      className="sm:max-w-lg"
+      bodyClassName="!p-0"
+      footer={submitted ? null : (
+        <>
+          <div className="mr-auto min-w-0 text-xs text-fg-secondary phone:w-full">
+            <a href={supportHref(email, '[mushi-mushi] ')} className="hover:text-fg hover:underline" target="_blank" rel="noreferrer">
+              {cloud ? 'or email us directly' : email ? `or email ${email}` : 'or ask in GitHub Discussions'}
+            </a>
+            {email ? null : <p>{COMMUNITY_IS_PUBLIC}</p>}
+          </div>
+          <Btn kind="quiet" type="button" variant="cancel" size="sm" onClick={onClose} disabled={submitting}>
+            Cancel
+          </Btn>
+          <Btn kind="send" type="submit" form={FORM_ID} size="sm" loading={submitting}>
+            {config.ctaLabel}
+          </Btn>
+        </>
+      )}
     >
-      <Card
-        elevated
-        className="w-full p-0 overflow-hidden border-0 shadow-none bg-transparent"
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between px-4 pt-4 pb-3 border-b border-edge-subtle">
-          <div className="flex items-center gap-2">
-            <span className="text-base" aria-hidden>{config.emoji || null}</span>
-            <h2 className="text-sm font-semibold text-fg">{submitted ? (type === 'bug' ? '🎉 ' : '🙌 ') + config.successHeadline : config.label}</h2>
+      {submitted ? (
+        /* Success state */
+        <div className="px-4 py-6 text-center space-y-2">
+          <p className="mx-auto max-w-sm text-sm text-fg-secondary">{config.successBody}</p>
+          <p className="text-xs text-fg-muted">
+            Track status anytime on{' '}
+            <Link to="/feedback" className="text-accent-foreground hover:text-accent font-medium" onClick={onClose}>
+              My feedback
+            </Link>
+            .
+          </p>
+          {submittedTicketId && (
+            <p className="text-3xs text-fg-faint">#{submittedTicketId.slice(0, 8)}</p>
+          )}
+          <p className="text-xs text-fg-muted">Closing in a moment…</p>
+          <div className="pt-2 flex justify-center gap-2">
+            <Btn kind="open"
+              to={submittedTicketId ? `/feedback?ticket=${submittedTicketId}` : '/feedback'}
+              onClick={onClose}
+              size="sm"
+              variant="ghost"
+            >
+              View my submissions
+            </Btn>
+            <Btn kind="quiet" size="sm" variant="cancel" onClick={onClose}>Close now</Btn>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="text-fg-muted hover:text-fg text-lg leading-none w-6 h-6 flex items-center justify-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
-          >
-            ×
-          </button>
         </div>
-
-        {submitted ? (
-          /* Success state */
-          <div className="px-4 py-6 text-center space-y-2">
-            <p className="text-xs text-fg-secondary leading-relaxed max-w-xs mx-auto">{config.successBody}</p>
-            <p className="text-xs text-fg-muted">
-              Track status anytime on{' '}
-              <Link to="/feedback" className="text-accent-foreground hover:text-accent font-medium" onClick={onClose}>
-                My feedback
-              </Link>
-              .
-            </p>
-            {submittedTicketId && (
-              <p className="text-3xs text-fg-faint">#{submittedTicketId.slice(0, 8)}</p>
-            )}
-            <p className="text-xs text-fg-muted">Closing in a moment…</p>
-            <div className="pt-2 flex justify-center gap-2">
-              <Btn kind="open"
-                to={submittedTicketId ? `/feedback?ticket=${submittedTicketId}` : '/feedback'}
-                onClick={onClose}
-                size="sm"
-                variant="ghost"
+      ) : (
+        <form id={FORM_ID} onSubmit={(e) => void handleSubmit(e)}>
+          {/* Tab strip */}
+          <div className="flex gap-4 border-b border-rule-subtle px-4">
+            {(['bug', 'feature'] as FeedbackType[]).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => switchType(t)}
+                className={`tap -mb-px border-b-2 py-1.5 text-sm font-medium transition-opacity ${
+                  type === t
+                    ? 'border-brand text-fg'
+                    : 'border-transparent text-fg-muted hover:text-fg'
+                }`}
               >
-                View my submissions
-              </Btn>
-              <Btn kind="quiet" size="sm" variant="cancel" onClick={onClose}>Close now</Btn>
-            </div>
+                {TYPE_CONFIG[t].label}
+              </button>
+            ))}
           </div>
-        ) : (
-          <form onSubmit={(e) => void handleSubmit(e)} className="space-y-0">
-            {/* Tab strip */}
-            <div className="flex border-b border-edge-subtle px-4 pt-2 gap-0.5">
-              {(['bug', 'feature'] as FeedbackType[]).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => switchType(t)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-t-sm -mb-px border-b-2 transition-opacity ${
-                    type === t
-                      ? 'border-brand text-brand'
-                      : 'border-transparent text-fg-muted hover:text-fg'
-                  }`}
-                >
-                  {TYPE_CONFIG[t].label}
-                </button>
-              ))}
+
+          <div className="px-4 py-4 space-y-3">
+            {/* Incentive line */}
+            <p className="text-sm text-fg-secondary">{config.incentive}</p>
+
+            {/* Subject */}
+            <div className="space-y-1">
+              <label htmlFor="feedback-subject" className="text-sm font-medium text-fg">
+                {type === 'bug' ? 'What went wrong?' : 'What would you like?'}
+              </label>
+              <input
+                ref={subjectRef}
+                id="feedback-subject"
+                type="text"
+                value={subject}
+                onChange={(e) => setSubject(e.target.value.slice(0, MAX_SUBJECT))}
+                placeholder={config.subjectPlaceholder}
+                className="w-full rounded-sm border border-edge bg-surface-raised px-2.5 py-1.5 text-sm text-fg placeholder:text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:border-brand"
+                maxLength={MAX_SUBJECT}
+                required
+              />
             </div>
 
-            <div className="px-4 py-4 space-y-3">
-              {/* Incentive line */}
-              <p className="text-xs text-fg-muted leading-snug">{config.incentive}</p>
-
-              {/* Subject */}
-              <div className="space-y-1">
-                <label htmlFor="feedback-subject" className="text-xs font-medium text-fg">
-                  {type === 'bug' ? 'What went wrong?' : 'What would you like?'}
+            {/* Body — optional */}
+            <div className="space-y-1">
+              <label htmlFor="feedback-body" className="text-sm font-medium text-fg">
+                  {type === 'bug' ? 'More details' : 'Tell us more'}
+                  <span className="ml-1 text-xs font-normal text-fg-muted">(optional)</span>
                 </label>
-                <input
-                  ref={subjectRef}
-                  id="feedback-subject"
-                  type="text"
-                  value={subject}
-                  onChange={(e) => setSubject(e.target.value.slice(0, MAX_SUBJECT))}
-                  placeholder={config.subjectPlaceholder}
-                  className="w-full rounded-sm border border-edge bg-surface-raised px-2.5 py-1.5 text-xs text-fg placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:border-brand"
-                  maxLength={MAX_SUBJECT}
-                  required
-                />
-              </div>
-
-              {/* Body — optional */}
-              <div className="space-y-1">
-                <div className="flex items-baseline justify-between gap-2">
-                  <label htmlFor="feedback-body" className="text-xs font-medium text-fg">
-                    {type === 'bug' ? 'More details' : 'Tell us more'}
-                    <span className="ml-1 text-2xs font-normal text-fg-faint">(optional)</span>
-                  </label>
-                  <span className="text-2xs text-fg-faint tabular-nums shrink-0">
-                    {feedbackPageContext()} ↗ captured
-                  </span>
-                </div>
-                <textarea
-                  id="feedback-body"
-                  value={body}
-                  onChange={(e) => setBody(e.target.value.slice(0, maxBody))}
-                  placeholder={config.bodyPlaceholder}
-                  rows={4}
-                  className="w-full rounded-sm border border-edge bg-surface-raised px-2.5 py-1.5 text-xs text-fg placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:border-brand resize-y leading-relaxed"
-                  maxLength={maxBody}
-                />
-                {bodyNearLimit && (
-                  <p className={`text-3xs text-right ${bodyLen >= maxBody ? 'text-danger' : 'text-warn'}`}>
-                    {bodyLen} / {maxBody}
-                  </p>
-                )}
-              </div>
-
-              {/* Error */}
-              {error && (
-                <p role="alert" className={`text-xs rounded-sm px-2 py-1.5 leading-snug ${CHIP_TONE.danger}`}>
-                  {error}
+              <textarea
+                id="feedback-body"
+                value={body}
+                onChange={(e) => setBody(e.target.value.slice(0, maxBody))}
+                placeholder={config.bodyPlaceholder}
+                rows={4}
+                className="w-full rounded-sm border border-edge bg-surface-raised px-2.5 py-1.5 text-sm text-fg placeholder:text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:border-brand resize-y leading-relaxed"
+                maxLength={maxBody}
+              />
+              <p className="truncate text-xs text-fg-muted">Sent along: {feedbackPageContext()}</p>
+              {bodyNearLimit && (
+                <p className={`text-3xs text-right ${bodyLen >= maxBody ? 'text-danger' : 'text-warn'}`}>
+                  {bodyLen} / {maxBody}
                 </p>
               )}
-
-              {/* Footer */}
-              <div className="flex items-center justify-between pt-1 gap-2">
-                <a
-                  href={`mailto:${FALLBACK_EMAIL}?subject=${encodeURIComponent('[mushi-mushi] ')}`}
-                  className="text-2xs text-fg-faint hover:text-fg-muted transition-opacity"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  or email us directly
-                </a>
-                <div className="flex gap-1.5">
-                  <Btn kind="quiet" type="button" variant="cancel" size="sm" onClick={onClose} disabled={submitting}>
-                    Cancel
-                  </Btn>
-                  <Btn kind="send" type="submit" size="sm" loading={submitting}>
-                    {config.ctaLabel}
-                  </Btn>
-                </div>
-              </div>
             </div>
-          </form>
-        )}
-      </Card>
+
+            {/* Error */}
+            {error && (
+              <p role="alert" className={`text-xs rounded-sm px-2 py-1.5 leading-snug ${CHIP_TONE.danger}`}>
+                {error}
+              </p>
+            )}
+          </div>
+        </form>
+      )}
     </Modal>
   )
 }

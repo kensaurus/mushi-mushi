@@ -21,6 +21,9 @@ module.exports = [
     // 2026-12-24: +1 kB for the person's answer about rewards: nothing is recorded or sent before
     // their yes, and the answer is kept on the device and brought to the server (rewards.ts,
     // measured 25.83 kB). Trimming its helpers saved 13 B. Same BL-292.
-    limit: '26.1 KB',
+    // 2026-12-25: +0.9 kB for visits (one recording window per visit, a visit belongs to one signed-in
+    // person), the Ask tab's length limit and MushiRN.getInstance() (measured 26.83 kB; no test file,
+    // source map or second copy of a module in the bundle). Same BL-292.
+    limit: '27 KB',
   },
 ]

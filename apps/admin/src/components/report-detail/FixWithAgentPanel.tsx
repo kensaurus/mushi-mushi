@@ -43,6 +43,7 @@ import { buildUrlFixPrompt } from './fixPrompt'
 import { useCopyFixPrompt } from './useCopyFixPrompt'
 import type { ReportDetail } from './types'
 import { HelpNote } from '../ui/HelpNote'
+import { Sign } from '../signal/Sign'
 
 interface FixWithAgentPanelProps {
   report: ReportDetail
@@ -215,7 +216,7 @@ export function FixWithAgentPanel({ report, cursorWorkspace, mainActionInHeader 
             </div>
             {sentTo && (
               <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-ok-foreground" role="status" data-testid="fix-sent-to">
-                <span aria-hidden="true">✓</span> Sent to {sentTo}.
+                <Sign char="✓" /> Sent to {sentTo}.
               </p>
             )}
           </ContainedBlock>

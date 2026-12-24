@@ -99,7 +99,7 @@ import { captureSentryContext, tagSentryScope } from './sentry';
 import { installRageClickDetector, scriptUrlFromStack, setupProactiveTriggers, type ProactiveTriggerCleanup } from './proactive-triggers';
 import { createProactiveManager, type ProactiveManager } from './proactive-manager';
 import { readCaptureMode } from './capture-mode';
-import { createRageCounter } from './rage-count';
+import { clicksOfEarlierPages, createRageCounter, keepClicks } from './rage-count';
 import { MUSHI_SDK_PACKAGE, MUSHI_SDK_VERSION } from './version';
 import { clearWidgetPause, pausedForVersion, readWidgetPause, writeWidgetPause } from './widget-pause';
 import { subscribeHistory, uninstallHistoryPatchForce } from './history-patch';
@@ -266,12 +266,14 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   // setConsent('granted'), whichever tracker initialises first.
   let unsubPageViewHistory: (() => void) | null = null;
   let sessionTrackingStarted = false;
-  let sessions = 0;
+  let anySession = false;
+  let pageVitals = false;
   function startSessionTracking() {
     if (sessionTrackingStarted) return;
     sessionTrackingStarted = true;
-    // Page vitals ride on the same requests as the rage count, with this page's first session
-    // only: one started after an idle stop did not load the page.
+    // Page vitals ride on the same requests as the rage count, only on the page a session began
+    // with: a later page load, or a session started after an idle stop, would write its own
+    // numbers over them.
     // patchHistory: false — this package owns the history patch (history-patch.ts):
     // installAutoBreadcrumbs() captures History.prototype.pushState (the
     // native) and assigns its own wrapper to history.pushState, which
@@ -285,10 +287,16 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       projectId: bootstrapConfig.projectId,
       analytics: bootstrapConfig.analytics,
       payloadExtra(kind) {
-        if (kind === 'session_start') sessions++;
+        const rage = rageCount?.extra(kind);
+        if (kind === 'session_start') {
+          const earlier = clicksOfEarlierPages();
+          pageVitals = !anySession && earlier === null;
+          anySession = true;
+          keepClicks(rage?.rage_clicks ?? earlier ?? 0);
+        }
         return {
-          ...rageCount?.extra(kind),
-          ...(sessions < 2 && (kind === 'session_heartbeat' || kind === 'session_end') && perfCap ? visitVitals(perfCap.getMetrics()) : {}),
+          ...rage,
+          ...(pageVitals && (kind === 'session_heartbeat' || kind === 'session_end') && perfCap ? visitVitals(perfCap.getMetrics()) : {}),
         };
       },
       patchHistory: false,
@@ -1551,6 +1559,31 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     }
   }
 
+  /**
+   * The app's last word on a report, whoever wrote it: a person, `captureEvent` or
+   * `captureException`. `beforeSend` sees every report; `beforeSendFeedback` is kept for
+   * older apps and runs only when `beforeSend` is not set. Null = the app dropped it.
+   * A hook that throws, or takes longer than 2 s, never swallows a report: it goes unchanged.
+   */
+  async function throughSendHook(from: MushiConfig, report: MushiReport): Promise<MushiReport | null> {
+    const hook = from.beforeSend ?? from.beforeSendFeedback;
+    if (!hook) return report;
+    try {
+      const answer = await Promise.race([
+        Promise.resolve(hook(report)),
+        new Promise<MushiReport>((resolve) => setTimeout(() => resolve(report), 2000)),
+      ]);
+      if (answer === null) log.info('Report dropped by the beforeSend hook', { reportId: report.id });
+      // A hook that only changes the report in place returns nothing: that is no veto.
+      return answer === undefined ? report : answer;
+    } catch (err) {
+      log.warn('beforeSend hook threw — sending unmodified report', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return report;
+    }
+  }
+
   async function submitReport(
     category: MushiReportCategory,
     description: string,
@@ -1716,35 +1749,10 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       config.integrations.custom(builder);
     }
 
-    // `beforeSend` / `beforeSendFeedback` hook — last chance for the host app
-    // to mutate or drop the report. `beforeSend` covers all report types;
-    // `beforeSendFeedback` is kept for backwards compatibility and runs only
-    // when `beforeSend` is NOT set. Errors and timeouts ship the *unmodified*
-    // report so a buggy hook never silently swallows user feedback.
     // Returning `null` drops the report — emits no `report:sent`/`failed`.
-    let finalReport: MushiReport = report;
-    const sendHook = config.beforeSend ?? config.beforeSendFeedback;
-    if (sendHook) {
-      try {
-        // 2s timeout — async hooks must not block the user's "submit"
-        // for longer than the network would. Falls back to original.
-        const hookResult = await Promise.race([
-          Promise.resolve(sendHook(report)),
-          new Promise<MushiReport>((resolve) =>
-            setTimeout(() => resolve(report), 2000),
-          ),
-        ]);
-        if (hookResult === null) {
-          log.info('Report dropped by beforeSend hook', { reportId: report.id });
-          return notSent('blocked');
-        }
-        finalReport = hookResult;
-      } catch (err) {
-        log.warn('beforeSend hook threw — sending unmodified report', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    }
+    const kept = await throughSendHook(config, report);
+    if (!kept) return notSent('blocked');
+    let finalReport = kept;
 
     emit('report:submitted', { reportId: finalReport.id });
 
@@ -2145,24 +2153,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         sentryReplayId: sentryCtx?.replayId,
         createdAt: new Date().toISOString(),
       };
-      let finalReport: MushiReport = report;
-      if (activeConfig.beforeSendFeedback) {
-        try {
-          const hookResult = await Promise.race([
-            Promise.resolve(activeConfig.beforeSendFeedback(report)),
-            new Promise<MushiReport>((resolve) => setTimeout(() => resolve(report), 2000)),
-          ]);
-          if (hookResult === null) {
-            log.info('captureEvent dropped by beforeSendFeedback hook', { reportId: report.id });
-            return null;
-          }
-          finalReport = hookResult;
-        } catch (err) {
-          log.warn('captureEvent beforeSendFeedback threw — sending unmodified report', {
-            error: err instanceof Error ? err.message : String(err),
-          });
-        }
-      }
+      const finalReport = await throughSendHook(activeConfig, report);
+      if (!finalReport) return null;
       emit('report:submitted', { reportId: finalReport.id });
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         if (await offlineQueue.enqueue(finalReport)) emit('report:queued', { reportId: finalReport.id });

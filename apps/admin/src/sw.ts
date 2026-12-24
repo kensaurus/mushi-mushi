@@ -211,7 +211,7 @@ function parsePushPayload(event: PushEvent): PushPayload {
 /** Relative `url` values resolve under the console base; absolute ones pass through. */
 function resolveNotificationUrl(raw: string | undefined): string {
   const base = basePath()
-  if (!raw) return new URL(`${base}voice`, self.location.origin).href
+  if (!raw) return new URL(base, self.location.origin).href
   try {
     return new URL(raw).href // absolute (e.g. a GitHub PR)
   } catch {

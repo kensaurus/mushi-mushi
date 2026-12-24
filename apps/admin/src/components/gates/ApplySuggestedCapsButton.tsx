@@ -67,7 +67,7 @@ export function ApplySuggestedCapsButton({ projectId, values, onApplied }: Props
     return (
       <span className="text-2xs text-ok" role="status">
         {phase === 'applied' ? 'Applied.' : 'These caps are already set.'} This check clears on its next daily run.{' '}
-        <Link to={SPEND_LIMITS_PATH} className="text-brand hover:underline">Spend limits</Link>
+        <Link to={SPEND_LIMITS_PATH} className="text-accent-foreground hover:text-accent underline underline-offset-2">Spend limits</Link>
       </span>
     )
   }

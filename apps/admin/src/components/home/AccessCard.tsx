@@ -11,7 +11,7 @@ import { Badge, RelativeTime, Section, type BadgeTone } from '../ui'
 import { initialsOf, type HomeAccess, type HomeSection, type SdkFreshness } from '../../lib/projectHome'
 import { HomeSectionBody } from './HomeSectionBody'
 import { BrandIcon } from '../ui/BrandIcon'
-import { groupHomeKeys } from '../../lib/homeView'
+import { groupHomeKeys, type GroupedKey } from '../../lib/homeView'
 import { AHEAD_OF_STABLE_TEXT, aheadOfStable } from '../../lib/sdkVersionCompare'
 import { appKeysHref, appMintKeyHref } from '../../lib/projectKeys'
 
@@ -121,6 +121,10 @@ export function AccessCard({ section, auditLog, sdkLinkElsewhere = false, showFi
   )
 }
 
+function namesOf(keys: readonly GroupedKey[]): string {
+  return keys.map((k) => `${k.label}${k.count > 1 ? ` ×${k.count}` : ''}`).join(', ')
+}
+
 function KeyList({ keys, keysTotal, projectId }: { keys: HomeAccess['keys']; keysTotal: number; projectId: string }) {
   const g = groupHomeKeys(keys)
   return (
@@ -143,13 +147,20 @@ function KeyList({ keys, keysTotal, projectId }: { keys: HomeAccess['keys']; key
       {g.unused.length > 0 && (
         <li className="text-xs text-fg-muted" data-meta data-testid="home-keys-unused">
           <span className="text-fg-secondary">{g.unused.length} never used:</span>{' '}
-          {g.unused.map((k) => `${k.label}${k.count > 1 ? ` ×${k.count}` : ''}`).join(', ')}
+          {namesOf(g.unused)}
         </li>
       )}
-      {keysTotal > keys.length && (
+      {g.unrecorded.length > 0 && (
+        <li className="text-xs text-fg-muted" data-meta data-testid="home-keys-unrecorded">
+          <span className="text-fg-secondary">Not for an app, use not recorded:</span>{' '}
+          {namesOf(g.unrecorded)}
+        </li>
+      )}
+      {/* A key is revoked in the app's key list, so the way there is always shown. */}
+      {keysTotal > 0 && (
         <li>
           <Link to={appKeysHref(projectId)} className="text-xs text-link hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
-            All {keysTotal} keys →
+            {keysTotal > keys.length ? `All ${keysTotal} keys →` : 'Revoke or replace a key →'}
           </Link>
         </li>
       )}

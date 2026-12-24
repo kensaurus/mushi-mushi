@@ -50,12 +50,21 @@ describe('NotificationPrefsMatrix', () => {
     container.remove()
   })
 
-  async function render(extra: { channelConnected?: boolean; onEventsOnChange?: (n: number | null) => void } = {}): Promise<void> {
+  async function render(extra: { channelConnected?: boolean; canEdit?: boolean; onEventsOnChange?: (n: number | null) => void } = {}): Promise<void> {
     await act(async () => {
       root.render(createElement(NotificationPrefsMatrix, { projectId: PROJECT, ...extra }))
       await flush()
     })
   }
+
+  it('shows someone who may only look what is on, with no switch to press and no Save', async () => {
+    api.apiFetch.mockResolvedValue({ ok: true, data: { notification_prefs: {} } })
+    await render({ canEdit: false })
+    expect(switches(container).length).toBeGreaterThan(5)
+    expect(switches(container).every((b) => b.disabled)).toBe(true)
+    expect(switches(container).some((b) => b.getAttribute('aria-checked') === 'true')).toBe(true)
+    expect(container.textContent).not.toContain('Save preferences')
+  })
 
   // ADR 0120 (2026-12-05): "Findings from automated checks" is the one toggle off by default.
   it('renders every toggle ON when the project has never saved prefs, except automated findings', async () => {

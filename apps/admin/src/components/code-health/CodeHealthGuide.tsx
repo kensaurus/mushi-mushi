@@ -53,7 +53,7 @@ export function CodeHealthGuide({ topPriority, stats }: Props) {
 
   return (
     <FeatureExplainPanel
-      title="Bundle size and god files explained"
+      title="What is measured"
       summary={CODE_HEALTH_EXPLAINER_SUMMARY}
       defaultOpen={isCodeHealthGuideExpanded(topPriority)}
     >
@@ -84,7 +84,7 @@ export function CodeHealthGuide({ topPriority, stats }: Props) {
         <Link to="/fullstack-audit" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
           Full-Stack Audit
         </Link>{' '}
-        for backend schema and RLS checks.
+        for your database and access rules.
       </p>
     </FeatureExplainPanel>
   )

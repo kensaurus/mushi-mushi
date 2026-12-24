@@ -88,7 +88,7 @@ export const RADAR_RULE_IDS = [
 
 /**
  * ADR 0136 — post-quantum readiness, one rule per layer (_shared/pq-check/). Kept out of
- * RADAR_RULE_IDS on purpose: they run behind release flag `pq_readiness` and are stored on their
+ * RADAR_RULE_IDS on purpose: they are stored on their
  * own gate (RADAR_PQ_GATE), so the main radar view, its status and the CI push schema never see
  * them. Security › Encryption reads them.
  */

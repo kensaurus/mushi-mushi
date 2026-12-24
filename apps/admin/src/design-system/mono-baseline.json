@@ -1,5 +1,4 @@
 {
-  "components/EditorialErrorState.tsx": 2,
   "components/FixProgressStream.tsx": 1,
   "components/FunnelBuilder.tsx": 2,
   "components/PageLoadError.tsx": 1,
@@ -18,7 +17,6 @@
   "components/fixes/FixDetailPanel.tsx": 2,
   "components/fixes/FixRowView.tsx": 1,
   "components/fixes/FixStageNode.tsx": 1,
-  "components/graph/GroupsPanel.tsx": 1,
   "components/home/AccessCard.tsx": 1,
   "components/home/HomeSectionBody.tsx": 1,
   "components/home/SitemapCard.tsx": 1,
@@ -27,7 +25,6 @@
   "components/integrations/LinearIntegrationCard.tsx": 1,
   "components/integrations/SlackIntegrationCard.tsx": 2,
   "components/integrations/TeamsIntegrationCard.tsx": 1,
-  "components/inventory/CrawlerSettingsCard.tsx": 6,
   "components/inventory/ProposalReviewModal.tsx": 1,
   "components/iterate/NewRunForm.tsx": 1,
   "components/journeys/JourneyControls.tsx": 1,
@@ -42,7 +39,6 @@
   "components/prompt-lab/PromptDiffModal.tsx": 3,
   "components/prompt-lab/PromptEditorModal.tsx": 1,
   "components/qa-coverage/CreateStoryModal.tsx": 2,
-  "components/query/QueryHistoryPanel.tsx": 1,
   "components/readout/EndpointCodeRow.tsx": 1,
   "components/recipe/RecipeChangeForms.tsx": 2,
   "components/recipe/RecipeDetailValue.tsx": 1,
@@ -68,8 +64,6 @@
   "pages/CliAuthPage.tsx": 2,
   "pages/LessonsPage.tsx": 1,
   "pages/PublicIntegrationsPage.tsx": 16,
-  "pages/QaCoveragePage.tsx": 1,
   "pages/ReportDetailPage.tsx": 1,
-  "pages/SkillPipelinesPage.tsx": 1,
-  "pages/UsersPage.tsx": 1
+  "pages/SkillPipelinesPage.tsx": 1
 }

@@ -27,6 +27,8 @@ interface Props {
   keywords: RankKeyword[]
   target: string | null
   firecrawlReady: boolean
+  /** False for a viewer: the ranks only. */
+  canEdit?: boolean
   onChanged: (message: { ok: boolean; message: string }) => void
   /** False when the app's status row above already draws the chips (Firecrawl table). */
   showChips?: boolean
@@ -115,7 +117,7 @@ export function RankChips({ name, keywords, inline = false }: { name: string; ke
   )
 }
 
-export function SearchRankControl({ projectId, name, keywords, target, firecrawlReady, onChanged, showChips = true }: Props) {
+export function SearchRankControl({ projectId, name, keywords, target, firecrawlReady, canEdit = true, onChanged, showChips = true }: Props) {
   const [draft, setDraft] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -142,12 +144,12 @@ export function SearchRankControl({ projectId, name, keywords, target, firecrawl
           Search rank{target ? <span className="text-fg-muted"> · looking for {target}</span> : null}
         </p>
         <div className="flex gap-1">
-          {draft == null && (
+          {canEdit && draft == null && (
             <Btn kind="save" glyph="edit" size="sm" variant="ghost" type="button" disabled={!target} onClick={() => setDraft(lines(keywords))}>
               {keywords.length ? 'Edit keywords' : 'Add keywords'}
             </Btn>
           )}
-          {keywords.length > 0 && draft == null && (
+          {canEdit && keywords.length > 0 && draft == null && (
             <Btn kind="run" size="sm" variant="ghost" type="button" loading={busy} disabled={!firecrawlReady} onClick={() => void checkNow()}>
               Check now
             </Btn>

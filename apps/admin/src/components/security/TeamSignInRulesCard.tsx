@@ -8,7 +8,8 @@ import { useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { useToast } from '../../lib/toast'
-import { Btn, Card } from '../ui'
+import { Btn } from '../ui'
+import { SettingsRow, SettingValue } from '../settings/SettingsRow'
 
 interface TeamSecurity {
   requireMfa: boolean
@@ -23,9 +24,9 @@ function teamSignInLine(s: TeamSecurity): string {
   if (s.requireMfa) return 'Everyone in this team signs in with a code from an authenticator app.'
   if (s.membersWithoutTwoStep && s.membersWithoutTwoStep > 0) {
     const n = s.membersWithoutTwoStep
-    return `Two-step sign-in is optional. ${n} member${n === 1 ? ' has' : 's have'} not set it up; they will be asked to on their next visit if you require it.`
+    return `Optional. ${n} member${n === 1 ? ' has' : 's have'} not set it up; they will be asked to on their next visit if you require it.`
   }
-  return 'Two-step sign-in is optional for this team.'
+  return 'Optional for this team.'
 }
 
 export function TeamSignInRulesCard({ orgId }: { orgId: string | null }) {
@@ -50,24 +51,24 @@ export function TeamSignInRulesCard({ orgId }: { orgId: string | null }) {
   }
 
   return (
-    <Card className="p-4" data-testid="team-sign-in-rules">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-sm font-semibold text-fg">Sign-in rules</h2>
-          <p className="text-xs text-fg-muted">{teamSignInLine(data)}</p>
-        </div>
-        {data.canManage && (
-          data.yourSessionIsTwoStep ? (
-            <Btn kind={data.requireMfa ? 'destructive' : 'save'} glyph={data.requireMfa ? 'stop' : undefined} size="sm" variant={data.requireMfa ? 'ghost' : 'primary'} loading={saving} onClick={() => void toggle()}>
-              {data.requireMfa ? 'Make optional' : 'Require two-step sign-in'}
+    <div data-testid="team-sign-in-rules">
+      <SettingsRow
+        title="Two-step sign-in"
+        purpose={<span className="text-fg-secondary">{teamSignInLine(data)}</span>}
+        action={
+          !data.canManage ? (
+            <SettingValue>{data.requireMfa ? 'Required' : 'Optional'}</SettingValue>
+          ) : data.yourSessionIsTwoStep ? (
+            <Btn kind={data.requireMfa ? 'destructive' : 'save'} glyph={data.requireMfa ? 'stop' : undefined} size="sm" variant="ghost" loading={saving} onClick={() => void toggle()}>
+              {data.requireMfa ? 'Make optional' : 'Require it for everyone'}
             </Btn>
           ) : (
             <Btn kind="open" size="sm" variant="ghost" to="/settings?tab=security">
               Set up yours first
             </Btn>
           )
-        )}
-      </div>
-    </Card>
+        }
+      />
+    </div>
   )
 }

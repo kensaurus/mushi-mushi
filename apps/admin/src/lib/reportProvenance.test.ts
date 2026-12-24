@@ -38,11 +38,11 @@ describe('report provenance', () => {
   })
 
   it('"Felt" only for what someone lived', () => {
-    expect(feltHeading('agent', 'inferred')).toBe('Read in code — by an audit')
-    expect(feltHeading('operator', 'inferred')).toBe('Read in code — by an audit')
-    expect(feltHeading('operator', 'observed')).toBe('Observed')
-    expect(feltHeading('agent', 'observed')).toBe('Observed — by an agent')
-    expect(feltHeading('operator', 'lived')).toBe('Felt — by your team')
-    expect(feltHeading('operator')).toBe('Felt — by your team')
+    expect(feltHeading('agent', 'inferred')).toEqual({ label: 'Read in code', by: 'by an audit' })
+    expect(feltHeading('operator', 'inferred')).toEqual({ label: 'Read in code', by: 'by an audit' })
+    expect(feltHeading('operator', 'observed')).toEqual({ label: 'Observed', by: null })
+    expect(feltHeading('agent', 'observed')).toEqual({ label: 'Observed', by: 'by an agent' })
+    expect(feltHeading('operator', 'lived')).toEqual({ label: 'Felt', by: 'by your team' })
+    expect(feltHeading('operator')).toEqual({ label: 'Felt', by: 'by your team' })
   })
 })

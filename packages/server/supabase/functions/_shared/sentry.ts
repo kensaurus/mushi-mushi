@@ -17,9 +17,9 @@
 
 import * as Sentry from 'npm:@sentry/deno@^9'
 import type { Context } from 'npm:hono@4'
+import { cleanDeep, cleanText } from './clean-text.ts'
+import { noteFetch, requestNotes, withRequestNotes } from './request-steps.ts'
 import { dbDiagnosticMessage, isHtmlGatewayDbMessage, isTransientDbFailure, SAFE_DB_MESSAGE } from './error-codes.ts'
-
-const TOKEN_QUERY_RX = /([?&](?:api_key|apiKey|token|key|access_token|session)=)[^&]+/gi
 
 let inited = false
 
@@ -36,30 +36,57 @@ export function ensureSentry(functionName?: string): void {
     sendDefaultPii: false,
     tracesSampleRate: Number(Deno.env.get('SENTRY_TRACES_SAMPLE_RATE') ?? '0.05'),
     initialScope: functionName ? { tags: { function: functionName } } : undefined,
+    // The SDK's own list of steps is shared by all requests of the worker, so nothing goes on it.
+    // Console lines and earlier events are left out: they hold text of any request.
+    beforeBreadcrumb(step) {
+      if (step.category === 'fetch') noteFetch(step)
+      return null
+    },
+    // Errors and messages only: this SDK (9.x) records no request and no fetch as a span, and nothing
+    // here starts one. Whoever adds one also adds beforeSendTransaction with the same cleaning.
     beforeSend(event) {
-      // Sentry drops a tag named `function` on ingest (a reserved name in getsentry/relay), so no
-      // event ever said which edge function sent it. Callers keep writing `function`; it is sent
-      // as `edge_function`.
-      if (event.tags?.function !== undefined) {
-        const { function: edgeFunction, ...tags } = event.tags
-        event.tags = { ...tags, edge_function: edgeFunction }
+      try {
+        return prepareEvent(event)
+      } catch {
+        // The SDK would send the error of this hook as an event of its own, past this hook.
+        console.error('[sentry] event dropped: it could not be cleaned')
+        return null
       }
-      if (event.request?.url) {
-        event.request.url = event.request.url.replace(TOKEN_QUERY_RX, '$1[redacted]')
-      }
-      const headers = event.request?.headers
-      if (headers && typeof headers === 'object') {
-        for (const k of Object.keys(headers)) {
-          const lower = k.toLowerCase()
-          if (lower === 'authorization' || lower === 'cookie' || lower.includes('api-key') || lower.includes('apikey')) {
-            ;(headers as Record<string, string>)[k] = '[redacted]'
-          }
-        }
-      }
-      return event
     },
   })
   inited = true
+}
+
+/** What goes to Sentry of one event: its own request's steps, no key, no address beyond the host. */
+function prepareEvent<E extends Sentry.ErrorEvent>(event: E): E {
+  const notes = requestNotes()
+  event.breadcrumbs = notes?.steps.length ? notes.steps : undefined
+  if (notes?.traceId) event.tags = { ...event.tags, 'langfuse.trace_id': notes.traceId }
+  // Sentry drops a tag named `function` on ingest (a reserved name in getsentry/relay), so no
+  // event ever said which edge function sent it. Callers keep writing `function`; it is sent
+  // as `edge_function`.
+  if (event.tags?.function !== undefined) {
+    const { function: edgeFunction, ...tags } = event.tags
+    event.tags = { ...tags, edge_function: edgeFunction }
+  }
+  return cleanEvent(event)
+}
+
+/** The texts of an event, cleaned in place: clean-text.ts says what may stay. */
+function cleanEvent<E extends Sentry.ErrorEvent>(event: E): E {
+  if (event.message) event.message = cleanText(event.message)
+  if (event.logentry) event.logentry = cleanDeep(event.logentry) as E['logentry']
+  // An error behind the error is in this list too.
+  for (const exception of event.exception?.values ?? []) {
+    if (exception.value) exception.value = cleanText(exception.value)
+  }
+  if (event.extra) event.extra = cleanDeep(event.extra) as E['extra']
+  if (event.tags) event.tags = cleanDeep(event.tags) as E['tags']
+  // The path of the request is in both. Sentry's own `{{ default }}` stays.
+  if (event.fingerprint) event.fingerprint = event.fingerprint.map(cleanText)
+  if (event.transaction) event.transaction = cleanText(event.transaction)
+  if (event.request) event.request = { method: event.request.method, headers: cleanDeep(event.request.headers) as Record<string, string> | undefined, url: event.request.url && cleanText(event.request.url) }
+  return event
 }
 
 export function reportError(
@@ -85,10 +112,10 @@ export function reportMessage(
   Sentry.captureMessage(msg, { level, ...ctx })
 }
 
-/** Correlate Sentry issues with Langfuse traces for LLM routes. */
+/** Correlate Sentry issues with Langfuse traces for LLM routes: the events of this request carry the id. */
 export function tagLangfuseTrace(traceId: string): void {
-  if (!inited || !traceId) return
-  Sentry.setTag('langfuse.trace_id', traceId)
+  const notes = requestNotes()
+  if (notes && traceId) notes.traceId = traceId
 }
 
 /**
@@ -150,16 +177,16 @@ export function sentryHonoErrorHandler(err: Error, c: Context): Response {
         scope: 'mushi:sentry-hono-handler',
         event: 'client_aborted_response',
         msg: 'client disconnected before response could be written',
-        path: c.req.path,
+        path: cleanText(c.req.path),
         method: c.req.method,
         ...(requestId ? { requestId } : {}),
         client_abort: true,
         range_error_status_0: true,
         cause:
           err.cause !== undefined
-            ? String((err.cause as { message?: string }).message ?? err.cause).slice(0, 500)
+            ? cleanText((err.cause as { message?: string }).message ?? err.cause).slice(0, 500)
             : null,
-        message: err.message,
+        message: cleanText(err.message),
       }),
     )
     return c.json(
@@ -192,7 +219,7 @@ export function sentryHonoErrorHandler(err: Error, c: Context): Response {
         scope: 'mushi:sentry-hono-handler',
         event: 'db_transient_error',
         msg: 'transient DB connectivity failure — not an app bug, not reported to Sentry',
-        path: c.req.path,
+        path: cleanText(c.req.path),
         method: c.req.method,
         ...(requestId ? { requestId } : {}),
         err_message: dbDiagnosticMessage(err.message),
@@ -253,7 +280,7 @@ export function withSentry(
   const functionName = typeof functionNameOrHandler === 'string' ? functionNameOrHandler : 'unknown'
   const handler = typeof functionNameOrHandler === 'function' ? functionNameOrHandler : handlerArg!
   ensureSentry(functionName)
-  return async (req: Request): Promise<Response> => {
+  return (req: Request): Promise<Response> => withRequestNotes(async () => {
     try {
       return await handler(req)
     } catch (err) {
@@ -282,11 +309,11 @@ export function withSentry(
       }
       reportError(err, {
         tags: { function: functionName, method: req.method },
-        extra: { url: req.url.replace(TOKEN_QUERY_RX, '$1[redacted]') },
+        extra: { path: new URL(req.url).pathname },
       })
       throw err
     }
-  }
+  })
 }
 
 export { Sentry }

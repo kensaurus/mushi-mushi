@@ -36,3 +36,10 @@ export function useFixGate(projectId: string | null | undefined): FixGate {
   const { projectRole, loading, error } = useEntitlements()
   return fixGateFor(projectId, activeProjectId, { projectRole, loading, error })
 }
+
+/** For a list over several apps: whether to offer a change to one of them (false only for a known viewer). */
+export function useMayChangeApp(): (projectId: string) => boolean {
+  const activeProjectId = useActiveProjectId()
+  const { projectRole, loading, error } = useEntitlements()
+  return (projectId) => fixGateFor(projectId, activeProjectId, { projectRole, loading, error }) !== 'viewer'
+}

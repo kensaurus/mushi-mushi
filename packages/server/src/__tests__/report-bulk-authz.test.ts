@@ -49,7 +49,7 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => {
   return { jwtAuth: pass, adminOrApiKey: () => pass, apiKeyAuth: pass }
 })
 vi.mock('../../supabase/functions/_shared/audit.ts', () => ({ logAudit: async () => {} }))
-vi.mock('../../supabase/functions/_shared/agent-adapters.ts', async (importOriginal) => ({
+vi.mock('../../supabase/functions/_shared/cloud-agent-stop.ts', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   cancelCloudAgentAttempt: async () => ({ vendorCancelled: true }),
 }))

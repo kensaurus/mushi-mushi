@@ -125,17 +125,15 @@ describe('runRadar', () => {
     expect((rows[0].summary as { results: Array<{ state: string }> }).results.every((r) => r.state === 'unknown')).toBe(true)
   })
 
-  // ADR 0136: post-quantum readiness rides the daily run, after the radar is stored, only for an app
-  // with release flag pq_readiness, and its failure never touches the radar run.
-  it('runs post-quantum readiness only when flagged, after the radar, and survives its failure', async () => {
+  // ADR 0136: post-quantum readiness rides the daily run, after the radar is stored,
+  // and its failure never touches the radar run.
+  it('runs post-quantum readiness after the daily radar only, and survives its failure', async () => {
     const calls: string[] = []
-    const off = seed()
-    await run.runRadar(off as never, P_A, deps({ pq: { flagOn: async () => false, run: async () => { calls.push('off') } } }) as never, 'cron')
     // A manual radar run (members and mcp:write keys may start one) never starts it.
-    await run.runRadar(seed() as never, P_A, deps({ pq: { flagOn: async () => true, run: async () => { calls.push('manual') } } }) as never, 'manual')
+    await run.runRadar(seed() as never, P_A, deps({ pq: { run: async () => { calls.push('manual') } } }) as never, 'manual')
     expect(calls).toEqual([])
     const on = seed()
-    const summary = await run.runRadar(on as never, P_A, deps({ pq: { flagOn: async () => true, run: async (_db, id, by) => { calls.push(`${id}:${by}`); throw new Error('probe blew up') } } }) as never, 'cron')
+    const summary = await run.runRadar(on as never, P_A, deps({ pq: { run: async (_db, id, by) => { calls.push(`${id}:${by}`); throw new Error('probe blew up') } } }) as never, 'cron')
     expect(calls).toEqual([`${P_A}:cron`])
     expect(summary.status).toBe('skipped')
     expect((on.table('gate_runs') as Array<{ gate: string }>).map((r) => r.gate)).toEqual(['portfolio_radar'])

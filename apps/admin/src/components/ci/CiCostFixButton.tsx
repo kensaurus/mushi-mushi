@@ -150,7 +150,7 @@ export function CiCostFixButton({ fixable, initialJob = null }: { fixable: CiAdv
             href={job.prUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-xs text-brand hover:underline"
+            className="inline-flex items-center gap-1 text-xs text-accent-foreground hover:text-accent underline underline-offset-2"
           >
             {job.prNumber ? `PR #${job.prNumber}` : 'Pull request'}
             <IconExternalLink size={11} />

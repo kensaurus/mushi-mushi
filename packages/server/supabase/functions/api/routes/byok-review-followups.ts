@@ -36,7 +36,7 @@ import { invalidateSetupGapsForOrg } from '../../_shared/setup-gap-invalidate.ts
 import { dbError, resolveOwnedProject } from '../shared.ts'
 import { byokKeyIdSchema } from '../../_shared/byok-validation.ts'
 import { canManageSharedKeys, keyOwnerFilter, keyOwnerForProject } from '../../_shared/byok-scope.ts'
-import { resolveCursorApiKey } from '../../_shared/agent-adapters.ts'
+import { resolveCursorApiKey } from '../../_shared/cursor-keys.ts'
 import { resolveLlmKey } from '../../_shared/byok.ts'
 import { AI_PROVIDERS, clearAiProviderCache, type AiProvider } from '../../_shared/ai-provider.ts'
 import { CursorApiError, listCursorModelsV1, parseCursorModelSpec } from '../../_shared/cursor-cloud.ts'

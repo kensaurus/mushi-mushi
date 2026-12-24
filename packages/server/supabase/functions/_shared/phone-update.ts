@@ -11,6 +11,7 @@
  * docs: integrations/ops-hub "Tell reporters when a phone update is out"):
  *   kind `deploy.succeeded`, a fact `Platform` that names iOS and/or Android, and as `url` the
  *   GitHub Actions run that published it. The run's commit (ci_jobs) says what the update contains.
+ *   An app that publishes in another way sends the commit itself, as a fact `Commit`.
  *
  * Pure, and without fix-live.ts (api uploads this file): `firstUpdateWith` there finds the first
  * update that contains a fix.
@@ -38,9 +39,12 @@ export function reportPhonePlatform(environment: unknown): PhonePlatform | null 
     return null
   }
   if (url.protocol === 'capacitor:' || url.protocol === 'ionic:') return 'ios'
-  // Capacitor on Android serves the app from https://localhost. With a port it is a dev server.
+  // Capacitor on Android serves the app from https://localhost. With a port it is a dev server, and a
+  // desktop browser there has a website open.
   if (/^https?:$/.test(url.protocol) && LOOPBACK.has(url.hostname) && !url.port) {
-    return /iPhone|iPad|iPod/.test(String(env.userAgent ?? '')) ? 'ios' : 'android'
+    const browser = String(env.userAgent ?? '')
+    if (/iPhone|iPad|iPod/.test(browser)) return 'ios'
+    return !browser || /Android/i.test(browser) ? 'android' : null
   }
   return null
 }
@@ -56,24 +60,28 @@ export interface PhoneUpdateEvent {
 export interface PhoneUpdate {
   projectId: string
   at: string
-  runId: string
+  /** The GitHub Actions run; null when the event names its commit instead. */
+  runId: string | null
   platforms: PhonePlatform[]
-  /** The commit the run built; null until ci_jobs has the run. */
+  /** The commit that went out; for a run, null until ci_jobs has it. */
   commit: string | null
 }
 
 const RUN_URL = /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/actions\/runs\/(\d+)/
+const COMMIT = /^([0-9a-f]{7,40})\b/i
 
-/** The phone updates among `deploy.succeeded` events: production, for every install, with the run that published them. */
+/** The phone updates among `deploy.succeeded` events: production, for every install, with the run that published them or its commit. */
 export function phoneUpdates(events: readonly PhoneUpdateEvent[]): PhoneUpdate[] {
   const out: PhoneUpdate[] = []
   for (const e of events) {
-    const runId = RUN_URL.exec(e.url ?? '')?.[1]
-    if (!e.project_id || !runId || !Array.isArray(e.facts)) continue
+    if (!e.project_id || !Array.isArray(e.facts)) continue
     const fact = (label: string) => {
       const f = (e.facts as Array<{ label?: unknown; value?: unknown } | null>).find((x) => String(x?.label ?? '').toLowerCase() === label)
       return f ? String(f.value ?? '') : null
     }
+    const runId = RUN_URL.exec(e.url ?? '')?.[1] ?? null
+    const commit = runId ? null : COMMIT.exec((fact('commit') ?? '').trim())?.[1]?.toLowerCase() ?? null
+    if (!runId && !commit) continue
     const platform = fact('platform') ?? ''
     const platforms: PhonePlatform[] = [...(/\bios\b/i.test(platform) ? (['ios'] as const) : []), ...(/\bandroid\b/i.test(platform) ? (['android'] as const) : [])]
     if (platforms.length === 0) continue
@@ -82,7 +90,7 @@ export function phoneUpdates(events: readonly PhoneUpdateEvent[]): PhoneUpdate[]
     // "20% of installs first": most people do not have it yet.
     const percent = /(\d+(?:\.\d+)?)\s*%/.exec(fact('rollout') ?? '')
     if (percent && Number(percent[1]) < 100) continue
-    out.push({ projectId: e.project_id, at: e.occurred_at, runId, platforms, commit: null })
+    out.push({ projectId: e.project_id, at: e.occurred_at, runId, platforms, commit })
   }
   return out.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
 }

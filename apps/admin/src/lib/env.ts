@@ -91,7 +91,6 @@ const HARDCODED_CLOUD_ANON_KEY_FALLBACK = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.
 const CLOUD_SUPABASE_ANON_KEY =
   (import.meta.env.VITE_CLOUD_SUPABASE_ANON_KEY ?? '').trim() ||
   HARDCODED_CLOUD_ANON_KEY_FALLBACK
-const CLOUD_API_URL = `${CLOUD_SUPABASE_URL}/functions/v1/api`
 
 // Resolved env values with cloud fallback baked in. Use these everywhere
 // instead of reading `import.meta.env.VITE_SUPABASE_URL` directly — when no
@@ -231,8 +230,9 @@ export const RESOLVED_SUPABASE_ANON_KEY =
   (import.meta.env.VITE_SUPABASE_ANON_KEY ?? '').trim() ||
   CLOUD_SUPABASE_ANON_KEY
 export const RESOLVED_API_URL = stripTrailingSlash(resolveApiUrl())
+/** The same API as an address other programs can use: behind the dev proxy, the server the proxy forwards to. */
 export const RESOLVED_EXTERNAL_API_URL = stripTrailingSlash(
-  RESOLVED_API_URL.startsWith('/') ? CLOUD_API_URL : RESOLVED_API_URL,
+  RESOLVED_API_URL.startsWith('/') ? `${RESOLVED_SUPABASE_URL}${RESOLVED_API_URL}` : RESOLVED_API_URL,
 )
 
 function resolveApiUrl(): string {

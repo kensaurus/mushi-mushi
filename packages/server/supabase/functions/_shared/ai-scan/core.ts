@@ -184,7 +184,7 @@ export const AI_RULES = {
     severity: 'high',
     title: 'Anyone can start an AI agent in your CI',
     why: 'This workflow runs an AI agent when a stranger opens an issue or writes a comment, and its check on who may start it is switched off. Their text becomes instructions for an agent that holds your keys or can write to the repo.',
-    fix: 'Remove the "*" so that only people with write access can start it. If strangers must be able to start it, give that job no secrets and read-only permissions, and let a second job do the writing after a person looks.',
+    fix: 'Remove the "*" so that only people with write access can start it, or name the bots you trust. If strangers must be able to start it, give that job no secrets and read-only permissions, and let a second job do the writing after a person looks.',
     owasp: ['LLM01:2026', 'ASI01', 'ASI03'],
     guess: false,
   },
@@ -195,6 +195,15 @@ export const AI_RULES = {
     why: 'This workflow runs an AI agent on issues or comments, and Mushi found no line that checks who wrote them. Strangers can write both.',
     fix: 'Add an "if:" to the job that lets only OWNER, MEMBER and COLLABORATOR start it (author_association), or keep secrets and write permissions out of that job.',
     owasp: ['LLM01:2026', 'ASI01', 'ASI03'],
+    guess: true,
+  },
+  workflow_secrets_elsewhere: {
+    scanner: 'agent_rules',
+    severity: 'low',
+    title: 'A workflow in another repository gets all your secrets',
+    why: 'Strangers can start this workflow, and it hands every secret it has to a workflow file in another repository. This scan does not read that file, so it cannot say whether an AI agent runs there or who may start it.',
+    fix: 'Read the workflow it calls. Pass only the secrets it needs, by name, instead of "secrets: inherit", and pin it to a commit you have read.',
+    owasp: ['LLM04:2026', 'ASI03', 'ASI04'],
     guess: true,
   },
   mcp_literal_secret: {
@@ -797,7 +806,22 @@ function skillAutorunFindings(path: string, text: string): AiFinding[] {
 const STRANGER_EVENTS = /\b(issues|issue_comment|pull_request_target|pull_request_review|pull_request_review_comment|discussion|discussion_comment)\b/
 /** Actions that check for write access by themselves, until this input says "*". */
 const CHECKED_AGENT = /\buses:\s*['"]?(anthropics\/claude-code(?:-base)?-action|openai\/codex-action)@/
-const OPEN_TO_ALL = /^\s*(?:-\s*)?(allowed_non_write_users|allow-users)\s*:\s*['"]?[^'"\n]*\*/m
+/**
+ * Only the bare star lets everybody in; in a list it is a name nobody has. Both compare the whole trimmed value with
+ * "*" (read 2026-12-24): claude-code-action src/github/validation/permissions.ts, codex-action src/checkActorPermissions.ts.
+ */
+const OPEN_TO_ALL = /^\s*(?:allowed_non_write_users|allow-users)\s*:\s*(['"]?)\s*\*\s*\1\s*$/m
+/**
+ * claude-code-action lets every bot in, whoever made it. Its docs/security.md (read 2026-12-24): allowed bots
+ * "are not checked for repository permissions", and with '*' on a public repo any GitHub App, not installed there
+ * either, "can invoke this action with a prompt it controls". Only the bare star does that: in a list it is a name.
+ */
+const BOT_CHECKED_AGENT = /\buses:\s*['"]?anthropics\/claude-code-action@/
+const OPEN_TO_BOTS = /^\s*allowed_bots\s*:\s*(['"]?)\s*\*\s*\1\s*$/m
+const KEEPS_BOTS_OUT = /\b(?:user|sender)\.type\s*(?:!=\s*['"]Bot|==\s*['"]User)/
+/** A job that is a workflow file of another repository. Pinned or not: a commit fixes the file, it does not say anybody read it. */
+const CALLS_ELSEWHERE = /^\s*uses:\s*['"]?[\w.-]+\/[\w.-]+\/\.github\/workflows\/[^\s'"@]+@/m
+const GIVES_ALL_SECRETS = /^\s*secrets:\s*['"]?inherit\b/m
 /** Agents with no check of their own. */
 const UNCHECKED_AGENT = /\buses:\s*['"]?google-github-actions\/run-gemini-cli@|(?:^|[\s;&|"'])(?:claude\s+(?:-p|--print)|codex\s+exec|gemini\s+(?:-p|--prompt|-y|--yolo)|cursor-agent\s+(?:-p|--print))\b/m
 const CHECKS_PERSON = /author_association|getCollaboratorPermissionLevel|collaborators\/|check-user-permission|\b(?:github\.actor|github\.triggering_actor|user\.login|sender\.login)\s*(?:==|!=)|contains\(\s*fromJSON|github\.event\.label\.name/
@@ -828,14 +852,21 @@ function workflowFindings(path: string, text: string): AiFinding[] {
   for (const [name, job] of jobs) {
     const checked = CHECKED_AGENT.test(job.text)
     const own = UNCHECKED_AGENT.test(job.text)
-    if ((!checked && !own) || !HOLDS_POWER.test(`${head}\n${job.text}`)) continue
+    const elsewhere = GIVES_ALL_SECRETS.test(job.text) && CALLS_ELSEWHERE.test(job.text)
+    if (!elsewhere && ((!checked && !own) || !HOLDS_POWER.test(`${head}\n${job.text}`))) continue
     // A check in the job, or in a job it waits for, decides who gets here.
     const needs = /^\s*needs\s*:\s*(.*(?:\n\s*-\s*[\w-]+)*)/m.exec(job.text)?.[1] ?? ''
     const before = [...needs.matchAll(/[\w-]+/g)].map((m) => jobs.get(m[0])?.text ?? '').join('\n')
     if (CHECKS_PERSON.test(`${job.text}\n${before}`)) continue
-    const at = lines.findIndex((l, i) => i >= job.line && (CHECKED_AGENT.test(l) || UNCHECKED_AGENT.test(l))) + 1
+    const at = lines.findIndex((l, i) => i >= job.line && (elsewhere ? CALLS_ELSEWHERE.test(l) : CHECKED_AGENT.test(l) || UNCHECKED_AGENT.test(l))) + 1
+    if (elsewhere) {
+      out.push(finding('workflow_secrets_elsewhere', path, at, name, `${path}:${at} hands all its secrets to a workflow in another repository (job ${clip(name, 40)}); read that one too.`))
+      continue
+    }
     if (checked && OPEN_TO_ALL.test(job.text)) {
       out.push(finding('workflow_agent_open', path, at, name, `${path}:${at} lets anyone who can open an issue or comment start an AI agent (job ${clip(name, 40)}).`))
+    } else if (BOT_CHECKED_AGENT.test(job.text) && OPEN_TO_BOTS.test(job.text) && !KEEPS_BOTS_OUT.test(job.text)) {
+      out.push(finding('workflow_agent_open', path, at, name, `${path}:${at} lets any GitHub App or bot start an AI agent (job ${clip(name, 40)}).`))
     } else if (own) {
       out.push(finding('workflow_agent_unchecked', path, at, name, `${path}:${at} runs an AI agent on issues or comments, and nothing in job ${clip(name, 40)} checks who wrote them.`))
     }

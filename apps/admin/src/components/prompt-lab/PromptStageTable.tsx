@@ -205,7 +205,7 @@ export function PromptStageTable({
       <Card elevated className="min-w-0 p-3">
         <div className="flex items-center justify-between mb-2">
           <h3 className="text-xs font-semibold text-fg-secondary">{STAGE_LABELS[stage] ?? stage}</h3>
-          <span className="text-2xs text-fg-faint tabular-nums">{prompts.length} versions</span>
+          <span className="text-xs text-fg-secondary tabular-nums">{prompts.length} {prompts.length === 1 ? 'version' : 'versions'}</span>
         </div>
         <ul className="divide-y divide-edge-subtle text-xs" data-testid="prompt-stage-rows">
           {prompts.map((p) => {
@@ -237,8 +237,8 @@ export function PromptStageTable({
         <h3 className="text-xs font-semibold text-fg-secondary">
           {STAGE_LABELS[stage] ?? stage}
         </h3>
-        <span className="text-2xs text-fg-faint tabular-nums">
-          {prompts.length} versions
+        <span className="text-xs text-fg-secondary tabular-nums">
+          {prompts.length} {prompts.length === 1 ? 'version' : 'versions'}
         </span>
       </div>
       {prompts.length === 0 ? (
@@ -250,21 +250,21 @@ export function PromptStageTable({
         // overflow-x never had anything to scroll. The table keeps its
         // content width; this region scrolls.
         <div className="min-w-0 overflow-x-auto overscroll-x-contain">
-          <table className="w-full min-w-max text-xs">
-            <thead className="text-fg-faint">
+          <table className="data-table data-table-flush min-w-max">
+            <thead>
               <tr>
-                <th className="whitespace-nowrap text-left font-normal px-2 py-1">State</th>
-                <th className="whitespace-nowrap text-left font-normal px-2 py-1">Version</th>
-                <th className="whitespace-nowrap text-left font-normal px-2 py-1">Grade</th>
-                <th className="whitespace-nowrap text-right font-normal px-2 py-1">Grades</th>
-                <th className="whitespace-nowrap text-left font-normal px-2 py-1">
+                <th className="whitespace-nowrap">State</th>
+                <th className="whitespace-nowrap">Version</th>
+                <th className="whitespace-nowrap">Grade</th>
+                <th className="whitespace-nowrap text-right">Grades</th>
+                <th className="whitespace-nowrap">
                   <span className="inline-flex items-center gap-1">
                     Share of reports
                     <ConfigHelp helpId="prompt-lab.traffic_percentage" />
                   </span>
                 </th>
-                <th className="whitespace-nowrap text-left font-normal px-2 py-1">Updated</th>
-                <th className="whitespace-nowrap text-right font-normal px-2 py-1">Actions</th>
+                <th className="whitespace-nowrap">Updated</th>
+                <th className="whitespace-nowrap text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -272,22 +272,21 @@ export function PromptStageTable({
                 const score = p.avg_judge_score
                 const share = effectiveTraffic(p, prompts)
                 return (
-                  <tr key={p.id} className="border-t border-edge-subtle">
-                    <td className="whitespace-nowrap px-2 py-1.5">
+                  <tr key={p.id}>
+                    <td className="whitespace-nowrap">
                       {/* The same mark as Triage grading, with the share in words. */}
                       {renderState(p)}
                     </td>
-                    <td className="whitespace-nowrap px-2 py-1.5 text-2xs text-fg-muted" data-testid="prompt-version-id">
+                    <td className="whitespace-nowrap text-fg-muted" data-testid="prompt-version-id">
                       {p.version}
                     </td>
-                    <td className="px-2 py-1.5" title="Average grade from Triage grading; higher is better.">
+                    <td title="Average grade from Triage grading; higher is better.">
                       <GradeBar score={score} />
                     </td>
-                    <td className="px-2 py-1.5 text-right text-fg-muted tabular-nums">
+                    <td className="text-right text-fg-muted tabular-nums">
                       {p.total_evaluations}
                     </td>
                     <td
-                      className="px-2 py-1.5"
                       title={p.is_active
                         ? `Keeps ${share}% of reports: what the tests do not take.`
                         : `Gets ${share}% of reports; the version in use keeps the rest.`}
@@ -295,10 +294,10 @@ export function PromptStageTable({
                       {/* A deliberate split, not a quality signal: a neutral bar. */}
                       <BarCell value={share} max={100} text={`${share}%`} widthClass="w-12" />
                     </td>
-                    <td className="px-2 py-1.5 text-fg-muted">
+                    <td className="text-fg-muted">
                       <RelativeTime value={p.updated_at} />
                     </td>
-                    <td className="px-2 py-1.5 text-right space-x-1 whitespace-nowrap">
+                    <td className="text-right space-x-1 whitespace-nowrap">
                       {renderActions(p)}
                     </td>
                   </tr>

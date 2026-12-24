@@ -1,6 +1,8 @@
 # RealWorld SDK Attunement — Gap Analysis & Burndown
 
-> Status: `COMPLETE` — All 3 phases + parked items (D1–D3) closed 2026-07-23.
+> Status: `COMPLETE` for Phases 1 and 2 and the parked items (D1–D3), closed
+> 2026-07-23. Phase 3 is out of scope here and tracked as BL-208 in
+> [BACKLOG.md](../../BACKLOG.md).
 > See `.cursor/complete-everything-state.md` for evidence log.
 >
 > Registered as Plan 016 in [PLANS.md](../../execplans/PLANS.md).

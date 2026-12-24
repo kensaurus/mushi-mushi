@@ -73,6 +73,7 @@ import {
 } from '@mushi-mushi/core/reporter-channels'
 import { reporterShouldShowToast, reporterToastMessage, resolveReporterLocale } from '@mushi-mushi/core/reporter-ui'
 import { readReporterFlag, writeReporterFlag } from './storage/reporter-flags'
+import { registerRNInstance } from './instance'
 import { MushiUpdateToast } from './components/MushiUpdateToast'
 import { resolveExpoSensors, resolveNetInfo, resolveViewShot } from './optional-modules'
 import { setupConsoleCapture } from './capture/console-capture'
@@ -88,6 +89,7 @@ import { MushiFloatingButton } from './components/MushiFloatingButton'
 import { MushiBanner } from './components/MushiBanner'
 import { createRNEventTracker, type RNAnalyticsConfig, type RNEventTracker } from './analytics/event-tracker'
 import { createRNSessionTracker, type RNSessionTracker } from './analytics/session-tracker'
+import { createRecordingCheck } from './analytics/visit-recording'
 import { MUSHI_SDK_PACKAGE, MUSHI_SDK_VERSION } from './version'
 import type { MushiRNTheme } from './theme'
 import { mergeRuntimeWidget } from './runtime-widget'
@@ -223,8 +225,13 @@ export interface MushiRNConfig {
    * minute, and a page view per `setScreen()` change. Default true. Follows
    * the `analytics` switch and consent: nothing is sent while analytics is
    * disabled or consent is not granted.
+   *
+   * `'on-demand'` sends nothing until you ask: only while the console's
+   * Journeys page has a recording window open, for its share of devices. The
+   * SDK asks for its settings at app start and, after half an hour away, on
+   * return, also with `runtimeConfig: false`.
    */
-  trackSessions?: boolean
+  trackSessions?: boolean | 'on-demand'
 }
 
 // MushiHallOfFameEntry is now defined in and imported from @mushi-mushi/core
@@ -890,6 +897,14 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
             sessionId: sessionIdRef.current,
             sdkVersion: MUSHI_SDK_VERSION,
             userAgent: nativeUserAgent(),
+            mayRecord:
+              config.trackSessions === 'on-demand'
+                ? createRecordingCheck({
+                    client: () => apiClientRef.current,
+                    readDraw: () => readReporterFlag(config.projectId, 'visit_draw'),
+                    writeDraw: (draw) => writeReporterFlag(config.projectId, 'visit_draw', draw),
+                  })
+                : undefined,
           })
     sessionTrackerRef.current = sessions
     // Flush when the app leaves the foreground — the interval may never fire
@@ -1253,6 +1268,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
     }),
     [open, close, attachTo, submitReport, openAssistant, openMyReports, config.rewards?.enabled, config.assistant?.enabled, config.notifications?.emailFromIdentity],
   )
+  useEffect(() => registerRNInstance(instance), [instance])
 
   const trigger = config.widget?.trigger ?? 'button'
   const look = mergeRuntimeWidget(

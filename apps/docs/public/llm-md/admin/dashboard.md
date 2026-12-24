@@ -83,7 +83,7 @@ Four lights, each with a word beside its colour:
 | **Site up** | No broken pages | Last check failed, not checked for 3 days, or pages answer slower than 3 s | Pages the watch confirmed broken | Turn on the live-site watch |
 | **Errors today** | New reports today (UTC), none critical | At least 5 new and double yesterday | Any critical report | Install the SDK |
 | **SDK sending** | Your app checked in today | Quiet for 1–7 days | Silent for over a week | Create a key and add the SDK |
-| **CI on main** | The latest run on your default branch passed | The test machine stopped (not a code failure) | A check failed | Connect your repo |
+| **CI on main**, or your own default branch's name | The latest run on your default branch passed | The test machine stopped (not a code failure) | A check failed | Connect your repo |
 
 A site check that did not run is not a failed one. When Firecrawl is out of credits or refuses the key, the Site up light is grey and reads **Last check did not run**, with the reason.
 
@@ -102,9 +102,9 @@ for reviews, no coding agent, a red base branch), lessons waiting for your appro
 before agents can use them (owners and admins only; see [Lessons](/admin/lessons)),
 and an SDK update. Bugs take one
 row, "N bugs need you", with the same number as the **Needs you** section of
-[Fixes](/admin/fixes) and the sidebar badge: a fix to review, a fix that failed, or
-a decision. A machine guess, a PR someone already closed and a bug that only waits
-for a fix are not in it. Needs you is the first thing on Home. When nothing needs you, it is
+[Fixes](/admin/fixes) and the sidebar badge: a fix to review, a fix that failed, a
+decision, or a serious bug nobody has decided about. A machine guess, a PR someone
+already closed and a less serious bug that only waits for a fix are not in it. Needs you is the first thing on Home. When nothing needs you, it is
 one line, "Nothing needs you right now", above the health lights.
 
 Under the title, a short line says what changed since you last looked on this
@@ -166,8 +166,8 @@ so an empty grid never reads as "nothing broke":
 - "41 of all 45 reports in the last 7 days have a breakdown: 30 diagnosed, 9 first read only,
   2 by a fixed rule or the reporter." A first read comes from the quick check; a full
   diagnosis may replace it.
-- "Not checked: breakdowns are off for this app." Breakdowns are in early access, so this is
-  what most apps see today.
+- "Not checked: breakdowns are off for this app." Breakdowns are on only for
+  apps run by the Mushi Mushi team, so this is what other apps see.
 
 ## Access and details
 

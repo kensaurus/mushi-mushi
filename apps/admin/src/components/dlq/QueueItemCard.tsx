@@ -1,13 +1,13 @@
 /**
  * FILE: apps/admin/src/components/dlq/QueueItemCard.tsx
- * PURPOSE: Single queue item row — stage badge, attempts, last error,
+ * PURPOSE: Single queue item row — stage and state, attempts, last error,
  *          report link, and a per-item retry button.
  */
 
 import { Link } from 'react-router-dom'
-import { Card, Badge, Btn, RelativeTime } from '../ui'
-import { PIPELINE_STATUS, pipelineStatusLabel } from '../../lib/tokens'
-import { queueStageLabel, readableQueueError, waitedLabel, type QueueItem } from './types'
+import { Btn, RelativeTime } from '../ui'
+import { StatusPill, type RunStatus } from '../signal/StatusMark'
+import { queueStageLabel, queueStatusLabel, readableQueueError, waitedLabel, type QueueItem } from './types'
 import { ContainedBlock, InlineProof, SignalChip } from '../report-detail/ReportSurface'
 
 interface Props {
@@ -17,6 +17,9 @@ interface Props {
   canRetry: boolean
   onRetry: () => void
 }
+
+/** A job's stored status as the console's one state sign (ADR 0077). */
+const JOB_SIGN: Record<string, RunStatus> = { pending: 'waiting', running: 'running', completed: 'passed', failed: 'slow', dead_letter: 'failed' }
 
 const WAITING_STATUSES = new Set(['pending', 'running'])
 
@@ -29,15 +32,10 @@ export function QueueItemCard({ item, retrying, canRetry, onRetry }: Props) {
   const waitingChip = waitingMs !== null && waitingMs > 0 ? waitedLabel(waitingMs / 60_000) : null
   const error = item.last_error ? readableQueueError(item.last_error) : null
   return (
-    <Card className="p-3">
-      <div className="flex items-start justify-between">
+    <li className="flex items-start justify-between gap-3 py-2">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1 flex-wrap">
-            <Badge
-              className={PIPELINE_STATUS[item.status] ?? 'bg-surface-overlay text-fg-muted'}
-            >
-              {queueStageLabel(item.stage)} · {pipelineStatusLabel(item.status)}
-            </Badge>
+            <StatusPill status={JOB_SIGN[item.status] ?? 'idle'} label={`${queueStageLabel(item.stage)} · ${queueStatusLabel(item.status)}`} className="!text-xs" />
             <SignalChip tone="neutral">
               {item.attempts}/{item.max_attempts} attempts
             </SignalChip>
@@ -51,7 +49,7 @@ export function QueueItemCard({ item, retrying, canRetry, onRetry }: Props) {
           </div>
           <Link
             to={`/reports/${item.report_id}`}
-            className="text-xs text-fg-secondary hover:text-fg truncate block"
+            className="block truncate text-sm font-medium text-fg hover:underline"
           >
             {item.reports?.description?.slice(0, 150) ?? item.report_id}
           </Link>
@@ -61,7 +59,7 @@ export function QueueItemCard({ item, retrying, canRetry, onRetry }: Props) {
                 {error.text}
               </p>
               {error.detail && (
-                <details className="mt-1 text-2xs text-fg-muted">
+                <details className="mt-1 text-xs text-fg-muted">
                   <summary className="cursor-pointer">Raw error</summary>
                   <pre className="mt-1 max-h-16 overflow-auto font-mono whitespace-pre-wrap">{error.detail}</pre>
                 </details>
@@ -84,13 +82,12 @@ export function QueueItemCard({ item, retrying, canRetry, onRetry }: Props) {
             onClick={onRetry}
             disabled={retrying}
             loading={retrying}
-            className="ml-3 flex-shrink-0"
+            className="shrink-0"
             title="Run this job again from the start. Mushi Mushi diagnoses the report again."
           >
-            Retry
+            Try again
           </Btn>
         )}
-      </div>
-    </Card>
+    </li>
   )
 }

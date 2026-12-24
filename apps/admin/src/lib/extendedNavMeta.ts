@@ -13,7 +13,6 @@ import type { DriftStats } from '../components/drift/DriftStatsTypes'
 import type { ExploreStats } from '../components/explore/ExploreStatsTypes'
 import type { FixesStats } from '../components/fixes/FixesStatsTypes'
 import type { FullstackAuditStats } from '../components/fullstack-audit/FullstackAuditStatsTypes'
-import type { GraphStats } from '../components/graph/GraphStatsTypes'
 import type { HealthStats } from '../components/health/HealthStatsTypes'
 import type { IntelligenceStats } from '../components/intelligence/IntelligenceStatsTypes'
 import type { InventoryStats } from '../components/inventory/InventoryStatsTypes'
@@ -128,10 +127,6 @@ export interface NavStatSlices {
     | 'sessions'
     | 'topPriority'
   > | null
-  graph: Pick<
-    GraphStats,
-    'regressionEdges' | 'fragileComponents' | 'nodeCount' | 'topPriority'
-  > | null
   inventory: (Pick<
     InventoryStats,
     'regressed' | 'openFindings' | 'stub' | 'total' | 'topPriority'
@@ -177,7 +172,6 @@ export const EMPTY_NAV_STAT_SLICES: NavStatSlices = {
   explore: null,
   promptLab: null,
   research: null,
-  graph: null,
   inventory: null,
   health: null,
   judge: null,
@@ -624,25 +618,6 @@ export function researchNavBadge(stats: NavStatSlices['research']): WorkspaceNav
     return inventoryBadge(
       stats.sessions,
       `${stats.sessions} research session${stats.sessions === 1 ? '' : 's'}`,
-    )
-  }
-  return null
-}
-
-export function graphNavBadge(stats: NavStatSlices['graph']): WorkspaceNavBadge | null {
-  if (!stats) return null
-  if (stats.regressionEdges > 0) {
-    return attentionBadge(
-      stats.regressionEdges,
-      'danger',
-      `${stats.regressionEdges} regression edge${stats.regressionEdges === 1 ? '' : 's'} in graph`,
-    )
-  }
-  if (stats.fragileComponents > 0) {
-    return attentionBadge(
-      stats.fragileComponents,
-      'warn',
-      `${stats.fragileComponents} fragile graph component${stats.fragileComponents === 1 ? '' : 's'}`,
     )
   }
   return null

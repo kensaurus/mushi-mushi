@@ -17,7 +17,7 @@ separate `@mushi-mushi/adapters` package.
 ```bash
 npm i @mushi-mushi/plugin-rollbar
 export MUSHI_PLUGIN_SECRET=...      # the signing secret set when the plugin is installed
-export ROLLBAR_ACCESS_TOKEN=...     # Rollbar project access token with post_server_item (or write) scope
+export ROLLBAR_ACCESS_TOKEN=...     # Rollbar project access token: post_server_item, plus read and write to resolve items
 export ROLLBAR_PROJECT_ID=...       # Rollbar project id (required by the server)
 export ADMIN_BASE_URL=https://...   # optional: Mushi console URL, for report links
 npx -p @mushi-mushi/plugin-rollbar mushi-plugin-rollbar   # POST /mushi/webhook on PORT (default 3000)
@@ -49,20 +49,22 @@ express().post('/mushi/webhook', expressMiddleware(handler)).listen(3000)
 ## Subscribed events
 
 - `report.classified` → `POST /api/1/item/` to create an Item.
-- `fix.applied` → `PATCH /api/1/item/{id}` with `status: resolved`.
+- `fix.applied` → `GET /api/1/item/?uuid=…` to find the Item, then
+  `PATCH /api/1/item/{id}` with `status: resolved`.
 
 ## Notes
 
 - Outbound calls retry transient `429`/`5xx` via `withRetry` from
   `@mushi-mushi/plugin-sdk`.
-- The report → item mapping is kept in memory by default, so after a restart
+- Rollbar answers the create call with the `uuid` of the occurrence. The plugin
+  keeps it and looks the item up when the fix is applied. A token without the
+  scopes `read` and `write` still creates items; they then stay open.
+- The report → occurrence mapping is kept in memory by default, so after a restart
   `fix.applied` cannot find the item. Pass your own cache as the second
   argument to `createRollbarPlugin` to keep it.
 - Auth header is `X-Rollbar-Access-Token` per Rollbar's REST API spec.
-- Not yet tested against a live Rollbar project. The plugin keeps
-  `result.id` from the create call to resolve the item later; Rollbar's
-  create response documents an occurrence `uuid`, so if `id` comes back empty
-  the item is never resolved on `fix.applied`.
+- Written from Rollbar's API reference and not yet tested against a live
+  Rollbar project.
 
 ## License
 
@@ -72,4 +74,4 @@ MIT
 <!-- mushi-readme-stats-footer -->
 ---
 
-<sub>Monorepo scale (July 2026): 84 edge functions · 805 SQL migrations · 13 outbound plugins · 11 inbound adapters · 19 pipeline agents. Canonical counts: <a href="https://github.com/kensaurus/mushi-mushi/blob/master/docs/stats.md">docs/stats.md</a> · <code>pnpm docs-stats</code></sub>
+<sub>Monorepo scale (July 2026): 85 edge functions · 810 SQL migrations · 13 outbound plugins · 11 inbound adapters · 19 pipeline agents. Canonical counts: <a href="https://github.com/kensaurus/mushi-mushi/blob/master/docs/stats.md">docs/stats.md</a> · <code>pnpm docs-stats</code></sub>

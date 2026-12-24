@@ -81,7 +81,7 @@ export function ExploreImpactControl({ projectId, onImpact, onClear, active }: P
   return (
     <div className="rounded-md border border-edge-subtle bg-surface-overlay/30 p-2 space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-2xs text-fg-secondary font-semibold">Diff impact</span>
+        <span className="text-xs text-fg-secondary font-semibold">Diff impact</span>
         {active && (
           <button
             type="button"
@@ -89,7 +89,7 @@ export function ExploreImpactControl({ projectId, onImpact, onClear, active }: P
               setLastResult(null)
               onClear()
             }}
-            className="text-2xs text-fg-muted hover:text-fg underline"
+            className="text-xs text-fg-muted hover:text-fg underline"
           >
             Clear highlight
           </button>
@@ -108,7 +108,7 @@ export function ExploreImpactControl({ projectId, onImpact, onClear, active }: P
         <button
           type="button"
           onClick={() => setShowAdvanced((v) => !v)}
-          className="text-2xs text-fg-muted hover:text-fg underline self-center"
+          className="text-xs text-fg-muted hover:text-fg underline self-center"
         >
           {showAdvanced ? 'Hide manual paths' : 'Manual paths'}
         </button>
@@ -121,7 +121,7 @@ export function ExploreImpactControl({ projectId, onImpact, onClear, active }: P
             onChange={(e) => setPathsInput(e.target.value)}
             placeholder="Paste changed paths (comma or newline)…"
             rows={2}
-            className="w-full text-2xs font-mono rounded border border-edge-subtle bg-surface-raised px-2 py-1.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40 resize-none"
+            className="w-full text-xs font-mono rounded border border-edge-subtle bg-surface-raised px-2 py-1.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40 resize-none"
             aria-label="Changed file paths for impact analysis"
           />
           <Btn kind="open" glyph="none" size="sm" variant="ghost" onClick={() => void runManualImpact()} loading={loading} disabled={!pathsInput.trim()}>
@@ -131,7 +131,7 @@ export function ExploreImpactControl({ projectId, onImpact, onClear, active }: P
       )}
 
       {impactError && (
-        <p className="text-2xs text-danger" role="alert">
+        <p className="text-xs text-danger" role="alert">
           {impactError}
         </p>
       )}

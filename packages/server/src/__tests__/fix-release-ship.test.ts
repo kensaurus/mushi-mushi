@@ -409,6 +409,61 @@ describe('reconcileReleaseShips visit order', () => {
   })
 })
 
+// ADR 0157: one step of the ci-sync pass.
+describe('reconcileReleaseShips, one step', () => {
+  const at = (n: number, repo = REPO) => ({ ...ATTEMPT, id: `fa-${n}`, pr_number: n, pr_url: `https://github.com/${repo}/pull/${n}`, commit_sha: null })
+  const stamped = (queries: FakeQuery[]) => findQueries(queries, 'fix_attempts', 'update').filter((u) => Object.keys(u.payload as object).join() === 'updated_at').map((u) => u.filters.find((f) => f.args[0] === 'id')?.args[1])
+  const run = (closed: unknown[], step: NonNullable<Parameters<typeof reconcileReleaseShips>[1]['step']>, budget = 60) => {
+    const { db, queries } = scripted({ closed })
+    const g = github()
+    return reconcileReleaseShips(db as never, { now: NOW, token: async () => 'ghs_token', fetch: g.fetchImpl, budget, step }).then((out) => ({ out, queries, calls: g.calls }))
+  }
+
+  it('visits a few fixes of one repo and says that more is due', async () => {
+    const { out, queries } = await run([at(1215), at(9, 'acme/shop'), at(1214), at(1215 + 1)], { visits: 2 })
+    expect(stamped(queries)).toEqual(['fa-1215', 'fa-1214'])
+    expect(out).toMatchObject({ scanned: 2, more: true })
+    expect((await run([at(1215)], { visits: 2 })).out.more).toBeUndefined()
+  })
+
+  it('a visit whose reads ran out is not a visit: the first gets a step of its own, a later one the next', async () => {
+    const first = await run([at(1214), at(1215)], { visits: 3 }, 1)
+    expect(stamped(first.queries)).toEqual([])
+    expect(first.out).toMatchObject({ alone: 'fa-1214', more: true })
+    const need = (await run([at(1214)], { visits: 1 })).calls.length
+    const later = await run([at(1214), at(1215)], { visits: 3 }, need + 1)
+    expect(stamped(later.queries)).toEqual(['fa-1214'])
+    expect(later.out.more).toBe(true)
+    expect(later.out.alone).toBeUndefined()
+  })
+
+  it('alone and still not enough: it moves to the back, so it cannot block the others', async () => {
+    const { out, queries } = await run([at(1214)], { visits: 1, only: 'fa-1214' }, 1)
+    expect(findQueries(queries, 'fix_attempts', 'select').some((q) => q.filters.some((f) => f.method === 'eq' && f.args[1] === 'fa-1214'))).toBe(true)
+    expect(stamped(queries)).toEqual(['fa-1214'])
+    expect(out.alone).toBeUndefined()
+  })
+
+  it('an app whose GitHub quota is low keeps its place and does not stop another app', async () => {
+    const { db, queries } = scripted({ closed: [at(1214), at(9, 'acme/shop')] })
+    const g = github()
+    const low = (async (url: string) => {
+      const res = await (g.fetchImpl as (u: string) => Promise<Response>)(url)
+      return url.includes('acme') ? res : new Response(await res.text(), { status: res.status, headers: { 'x-ratelimit-remaining': '1' } })
+    }) as never
+    const out = await reconcileReleaseShips(db as never, { now: NOW, token: async () => 'ghs_token', fetch: low, step: { visits: 1 } })
+    expect(stamped(queries)).toEqual(['fa-9'])
+    expect(out).toMatchObject({ scanned: 1, skipped: 1 })
+    expect(out.alone).toBeUndefined()
+  })
+
+  it('cut twice in a row: the first moves to the back unread', async () => {
+    const { queries, calls } = await run([at(1214), at(1215)], { visits: 1, passOver: true })
+    expect(calls).toEqual([])
+    expect(stamped(queries)).toEqual(['fa-1214'])
+  })
+})
+
 describe('shipScanMergedPr', () => {
   it('a merged release PR that undid the fix it carries promotes nothing', async () => {
     const { gh } = github({ patches: { 1214: FIX_PATCH } })

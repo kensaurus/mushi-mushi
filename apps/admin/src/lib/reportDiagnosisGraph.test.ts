@@ -184,6 +184,23 @@ describe('buildDiagnosisGraph evidence', () => {
 })
 
 describe('buildDiagnosisGraph verdicts', () => {
+  it('never calls a diagnosis confident while the header says low confidence', () => {
+    const at = (confidence: number, judge_eval: ReportDetail['judge_eval'] = null) =>
+      buildDiagnosisGraph(
+        report({
+          confidence,
+          experience: { grade: { level: 'E2', signs: ['symbol', 'index'] } } as ReportDetail['experience'],
+          stage2_analysis: { rootCause: 'Stale total.', component: 'src/cart/Total.tsx', confidence, reproductionSteps: ['Open cart'] },
+          judge_eval,
+          fix_attempts: [],
+        }),
+      ).verdict.label
+    expect(at(0.9)).toBe('Confident diagnosis, not reviewed yet')
+    expect(at(0.5)).toBe('Likely cause, not confirmed')
+    // A Review that agreed is not taken back by the number.
+    expect(at(0.5, { id: 'j', judge_score: 0.92, classification_agreed: true, judge_reasoning: 'Good.', created_at: '' })).toBe('Diagnosis confirmed by Review')
+  })
+
   it('a confident diagnosis the judge agrees with is confirmed', () => {
     const g = buildDiagnosisGraph(
       report({

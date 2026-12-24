@@ -107,7 +107,7 @@ function AppsPageInner() {
         </div>
 
         <div className="mb-8 flex flex-wrap gap-3">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="testers-faint text-sm">Platform:</span>
             <button
               onClick={() => setFilter('platform', undefined)}
@@ -126,7 +126,7 @@ function AppsPageInner() {
             ))}
           </div>
 
-          <div className="ml-4 flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 sm:ml-4">
             <span className="testers-faint text-sm">Min bounty:</span>
             {[
               { label: 'Any', value: undefined },
@@ -146,13 +146,13 @@ function AppsPageInner() {
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="space-y-2">
             {[1, 2, 3, 4].map(i => (
-              <div key={i} className="testers-skeleton h-24 border border-[var(--mushi-rule)]" />
+              <div key={i} className="testers-skeleton h-24" />
             ))}
           </div>
         ) : apps.length === 0 ? (
-          <div className="testers-panel p-12 text-center">
+          <div className="testers-section py-12 text-center">
             <p className="mb-3 text-3xl">📭</p>
             <p className="text-lg font-medium">
               {platform || minPoints ? 'No apps match these filters' : 'No apps yet'}
@@ -178,12 +178,12 @@ function AppsPageInner() {
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="testers-section testers-rows">
             {apps.map(app => (
               <Link
                 key={app.id}
                 href={`/apps/${app.slug}/`}
-                className="testers-panel testers-panel-hover group flex gap-4 p-5"
+                className="testers-row group flex gap-4 py-4"
               >
                 <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[var(--mushi-paper-wash)] text-2xl">
                   📱
@@ -219,7 +219,7 @@ export default function AppsPage() {
   return (
     <Suspense
       fallback={
-        <div className="testers-shell flex min-h-screen items-center justify-center">
+        <div className="testers-shell flex min-h-dvh items-center justify-center">
           <p className="testers-muted">Loading…</p>
         </div>
       }

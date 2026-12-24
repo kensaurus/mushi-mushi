@@ -66,11 +66,11 @@ describe('AccessChangeList', () => {
     expect(mocks.path).toBe('/v1/org/o1/members/u9/access-plan?change=remove')
     const text = container.textContent ?? ''
     expect(text).toContain('Shop app')
-    expect(text).toContain('cli-login on Blog, last used 1 Dec')
+    expect(text).toContain('cli-login on Blog, last used by an app 1 Dec')
     expect(text).toContain('reads and changes reports from an editor, CLI or CI')
     // A key of theirs that also sends reports keeps sending them, handed to the owner (lead 2026-12-07).
     expect(text).toContain("They keep sending reports, now as the team's owner, and can do nothing else")
-    expect(text).toContain('mixed on Shop app, never used')
+    expect(text).toContain('mixed on Shop app, not used by an app yet')
     expect(text).not.toContain('which stop')
     expect(text).toContain('bug reports keep arriving')
   })

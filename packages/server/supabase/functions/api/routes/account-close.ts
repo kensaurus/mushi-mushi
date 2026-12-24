@@ -23,14 +23,14 @@
  */
 import type { Context, Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
-import { accountCloseOpen } from '../../_shared/account-close-flag.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { getServiceClient } from '../../_shared/db.ts';
-import { sendTransactionalEmail } from '../../_shared/email.ts';
+import { emailProviderConfigured, sendTransactionalEmail } from '../../_shared/email.ts';
+import { instanceMode } from '../../_shared/instance-mode.ts';
 import { log } from '../../_shared/logger.ts';
 import { LIVE_SUBSCRIPTION_STATUSES } from '../../_shared/org-billing.ts';
 import { signScreenshotLinks } from '../../_shared/report-objects.ts';
-import { SUPPORT_EMAIL } from '../../_shared/support.ts';
+import { ownSupportEmail, SERVER_PERSON } from '../../_shared/support.ts';
 import { deleteProjectCompletely, type DeletableProject } from '../project-delete.ts';
 import { dbError } from '../shared.ts';
 
@@ -267,24 +267,32 @@ async function closeAccount(c: Context): Promise<Response> {
     if (outErr) log.warn('account close: global sign-out failed', { user_id: userId, error: outErr.message });
     await done(db.auth.admin.deleteUser(userId));
   } catch (err) {
+    const support = ownSupportEmail();
     log.error('account close: stopped', { user_id: userId, error: err instanceof Error ? err.message : String(err) });
-    return c.json({ ok: false, error: { code: 'ACCOUNT_CLOSE_FAILED', message: `Your apps are deleted, but your account could not be closed. Sign in and try again, or email ${SUPPORT_EMAIL}.` } }, 503);
+    return c.json({ ok: false, error: { code: 'ACCOUNT_CLOSE_FAILED', message: `Your apps are deleted, but your account could not be closed. Sign in and try again, or ${support ? `email ${support}` : `write to ${SERVER_PERSON}`}.` } }, 503);
   }
 
-  await sendTransactionalEmail({
+  // How long copies stay and which invoices are kept are the hosted service's terms, not a self-hosted server's.
+  const support = ownSupportEmail();
+  const terms = instanceMode() === 'hosted' ? "\n\nCopies in our backups are gone within 7 days, and in our host's backups and logs within 365 days. Invoices are kept as tax law requires." : '';
+  const mail = await sendTransactionalEmail({
     to: email,
     subject: 'Your Mushi Mushi account is closed',
-    text: `Your Mushi Mushi account is closed. We deleted your sign-in and ${plan.apps.length} app${plan.apps.length === 1 ? '' : 's'} with their reports.\n\nCopies in our backups are gone within 7 days, and in our host's backups and logs within 365 days. Invoices are kept as tax law requires.\n\nIf you did not do this, reply to this email or write to ${SUPPORT_EMAIL}.`,
-    replyTo: SUPPORT_EMAIL,
+    text: `Your Mushi Mushi account is closed. We deleted your sign-in and ${plan.apps.length} app${plan.apps.length === 1 ? '' : 's'} with their reports.${terms}\n\nIf you did not do this, ${support ? `reply to this email or write to ${support}` : `write to ${SERVER_PERSON}`}.`,
+    replyTo: support ?? undefined,
     idempotencyKey: `account-closed-${userId}`,
-  }).catch((err) => log.warn('account close: confirmation email failed', { error: String(err) }));
+  }).catch((err) => {
+    log.warn('account close: confirmation email failed', { error: String(err) });
+    return { ok: false as const };
+  });
   await tellTeamOwners(db, email, userId, plan.losses);
   log.info('account.closed', { user_id: userId, apps: plan.apps.length, teams_deleted: plan.deleteTeams.length, teams_left: plan.leaveTeams.length });
-  return c.json({ ok: true, data: { closed: true } });
+  return c.json({ ok: true, data: { closed: true, email_sent: mail.ok } });
 }
 
 /** One email to each owner of a team that lost something, after the close went through. */
 async function tellTeamOwners(db: Db, closedEmail: string, userId: string, losses: ClosePlan['losses']): Promise<void> {
+  const support = ownSupportEmail();
   for (const loss of losses) {
     for (const owner of loss.owners) {
       const { data } = await db.auth.admin.getUserById(owner);
@@ -293,8 +301,8 @@ async function tellTeamOwners(db: Db, closedEmail: string, userId: string, losse
       await sendTransactionalEmail({
         to,
         subject: `${closedEmail} closed their Mushi Mushi account`,
-        text: `${closedEmail} closed their Mushi Mushi account and left ${loss.team}. What was theirs went with them:\n\n${loss.lines.map((l) => `- ${l}`).join('\n')}\n\nEverything else in ${loss.team} stays. Open the console to register another worker or pick another key.\n\nQuestions: ${SUPPORT_EMAIL}`,
-        replyTo: SUPPORT_EMAIL,
+        text: `${closedEmail} closed their Mushi Mushi account and left ${loss.team}. What was theirs went with them:\n\n${loss.lines.map((l) => `- ${l}`).join('\n')}\n\nEverything else in ${loss.team} stays. Open the console to register another worker or pick another key.\n\nQuestions: ${support ?? SERVER_PERSON}`,
+        replyTo: support ?? undefined,
         idempotencyKey: `account-closed-team-${userId}-${loss.teamId}-${owner}`,
       }).catch((err) => log.warn('account close: team owner email failed', { team_id: loss.teamId, error: String(err) }));
     }
@@ -314,6 +322,9 @@ async function previewClose(c: Context): Promise<Response> {
         teams_left: plan.leaveTeams.filter((t) => t.member).map((t) => ({ name: t.name, members_staying: t.others })),
         teams_losing: plan.losses.map((l) => ({ name: l.team, lines: l.lines })),
         blockers: plan.blockers,
+        // For the dialog: invoices are the hosted service's, and a server without a sender mails nobody.
+        hosted: instanceMode() === 'hosted',
+        sends_email: emailProviderConfigured(),
       },
     });
   } catch (err) {
@@ -345,18 +356,8 @@ async function exportData(c: Context): Promise<Response> {
   }
 }
 
-/** Release flag self_close_account: until it reaches everyone the routes are not there for anyone else. */
-function gated(handler: (c: Context) => Promise<Response>) {
-  return async (c: Context): Promise<Response> => {
-    if (!(await accountCloseOpen(getServiceClient(), c.get('userId') as string))) {
-      return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found' } }, 404);
-    }
-    return handler(c);
-  };
-}
-
 export function registerAccountCloseRoutes(app: Hono<{ Variables: Variables }>): void {
-  app.get('/v1/admin/me/close', jwtAuth, gated(previewClose));
-  app.get('/v1/admin/me/export', jwtAuth, gated(exportData));
-  app.post('/v1/admin/me/close', jwtAuth, gated(closeAccount));
+  app.get('/v1/admin/me/close', jwtAuth, previewClose);
+  app.get('/v1/admin/me/export', jwtAuth, exportData);
+  app.post('/v1/admin/me/close', jwtAuth, closeAccount);
 }

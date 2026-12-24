@@ -87,7 +87,7 @@ describe('waiting on the owner', () => {
   })
 
   it('no automatic cloud fix starts a held bug, however sure Mushi is', () => {
-    const report = { source: 'widget', proactive_trigger: null, confidence: 0.95 }
+    const report = { source: 'api', proactive_trigger: null, confidence: 0.95 }
     // ADR 0134: its kind of report is certified, so only the owner's hold stops it.
     const strata = strataMap(CERTIFIED_KINDS as never)
     expect(decideAutomaticFixGate({ mode: 'confident', report, attempts: [], strata })).toEqual({ allowed: true })

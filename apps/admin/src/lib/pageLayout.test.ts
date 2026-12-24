@@ -28,15 +28,29 @@ describe('the one page width (ADR 0125)', () => {
   })
 
   it('pads every width the same, so every page starts at the same x and y', () => {
+    // The phone's two steps are its frame (ADR 0158), also held sideways, where sm: would win.
     expect(padding(PAGE_SHELL_CLASS.fluid)).toEqual(padding(PAGE_SHELL_CLASS.standard))
-    expect(padding(PAGE_SHELL_CLASS.standard)).toEqual(['px-4', 'sm:px-5', 'xl:px-6', 'py-4'])
+    expect(padding(PAGE_SHELL_CLASS.standard)).toEqual(['px-4', 'sm:px-5', 'xl:px-6', 'py-4', 'phone:px-4', 'phone:pt-2'])
   })
 })
 
 describe('the frame of a page (ADR 0153)', () => {
-  it('gives the whole window to Bugs and an open bug, and to nothing else', () => {
-    for (const path of ['/reports', '/reports/', '/reports/abc']) expect(pageFrameForPath(path), path).toBe('panes')
-    for (const path of ['/', '/fixes', '/signals', '/settings', '/reports/abc/more', '/reporters']) expect(pageFrameForPath(path), path).toBe('page')
+  it('gives the whole window to the lists with a pane, and to nothing else', () => {
+    for (const path of ['/reports', '/reports/', '/reports/abc', '/signals', '/sign-offs', '/sign-offs/', '/screens', '/anti-gaming', '/qa-coverage', '/first-user-test', '/content', '/recipe']) expect(pageFrameForPath(path), path).toBe('panes')
+    expect(pageFrameForPath('/security', '?project=a&finding=b')).toBe('panes')
+    expect(pageFrameForPath('/security', '?view=ai')).toBe('page')
+    // User stories: its lists, also under the addresses they had before; the drafting and the map file are pages.
+    for (const search of ['', '?tab=tree', '?tab=gates', '?tab=drift', '?action=a']) expect(pageFrameForPath('/inventory', search), search).toBe('panes')
+    for (const search of ['?tab=discovery&map=1', '?tab=yaml']) expect(pageFrameForPath('/inventory', search), search).toBe('page')
+    for (const path of ['/', '/settings', '/signals/abc', '/reports/abc/more', '/reporters']) expect(pageFrameForPath(path), path).toBe('page')
+    // Fixes: the queue fills the window; its other views are padded pages.
+    expect(pageFrameForPath('/notifications', '?tab=inbox')).toBe('panes')
+    expect(pageFrameForPath('/notifications')).toBe('page')
+    for (const search of ['', '?view=queue', '?project=x&bug=y']) expect(pageFrameForPath('/fixes', search), search).toBe('panes')
+    // Similar bugs: the map is a page; the old links to hotspots and regressions lead to the groups.
+    for (const search of ['', '?group=x', '?view=fragile', '?view=regressions', '?tab=overview']) expect(pageFrameForPath('/graph', search), search).toBe('panes')
+    for (const tab of ['map', 'explore']) expect(pageFrameForPath('/graph', `?tab=${tab}`), tab).toBe('page')
+    for (const view of ['attempts', 'prs', 'pipeline', 'timeline']) expect(pageFrameForPath('/fixes', `?view=${view}`), view).toBe('page')
   })
 })
 

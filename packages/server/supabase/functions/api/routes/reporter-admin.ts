@@ -44,6 +44,7 @@ import { getVapidConfig } from '../../_shared/web-push.ts';
 import { TEMPLATABLE_TYPES, sanitizeTemplates } from '../../_shared/reporter-email.ts';
 import { REPORTER_COPY_EN } from '../../_shared/reporter-copy.ts';
 import { parseReporterSettingsUpdate, summarizeDeliveries } from '../../_shared/reporter-settings.ts';
+import { groupPeople } from '../../_shared/report-groups.ts';
 import { canManageProjectSdkConfig } from '../helpers.ts';
 import { fixRollout, phoneRollout, reporterFacingStatus } from '../../_shared/reporter-fix-notice.ts';
 import { callerProjectIds, callerReachableProjectIds, canAccessReportProject, dbError, jsonError, parseUuidParam } from '../shared.ts';
@@ -274,8 +275,8 @@ export function registerReporterAdminRoutes(app: Hono<{ Variables: Variables }>)
         .eq('report_id', reportId)
         .order('created_at', { ascending: true }),
       r.report_group_id
-        ? db.from('report_groups').select('report_count').eq('id', r.report_group_id as string).maybeSingle()
-        : Promise.resolve({ data: null, error: null }),
+        ? groupPeople(db, [r.report_group_id as string])
+        : null,
       db.from('reporter_report_follows').select('reporter_token_hash', { count: 'exact', head: true }).eq('report_id', reportId),
       // Where the merged fix is, as the reporter's inbox reads it (fix_rollout), so the preview shows the widget's own pill.
       db.from('fix_attempts').select('shipped_at, live_at').eq('report_id', reportId).not('shipped_at', 'is', null),
@@ -308,7 +309,7 @@ export function registerReporterAdminRoutes(app: Hono<{ Variables: Variables }>)
           awaiting_reporter: Boolean(r.awaiting_reporter_at),
           fixed_in_version: r.fixed_in_version ?? null,
           closed_reason: r.closed_reason ?? null,
-          group_bucket: groupBucket((groupRes.data as { report_count?: number } | null)?.report_count ?? 0),
+          group_bucket: groupBucket(groupRes?.people.get(r.report_group_id as string)),
           user_category: r.user_category ?? null,
         },
         title: reporterTitle(r as { title?: string | null; summary?: string | null; description?: string | null }),

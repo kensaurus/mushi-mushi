@@ -116,19 +116,19 @@ export function ScreensScoreTheRest({
   return (
     <div
       data-tone={inGroup ? undefined : 'warn'}
-      className={inGroup ? 'flex flex-col items-start gap-1.5' : 'notice flex flex-col gap-1.5'}
+      // On a phone the (i) takes a tap 44 px high: the room above keeps it off the group's header.
+      className={inGroup ? 'flex flex-col items-start gap-1.5 max-sm:pt-3' : 'notice flex flex-col gap-1.5'}
       role="status"
       data-testid={inGroup ? 'screens-group-score-the-rest' : 'screens-budget-left'}
     >
-      <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-fg">
-        <span className="font-medium">{working ?? budgetLeftLine(left, covered)}</span>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-fg">
+        <HelpNote lead={<span className="font-medium">{working ?? budgetLeftLine(left, covered)}</span>} label="What scoring the rest costs">
+          It holds more of this app&apos;s monthly AI budget for these screens only, and gives back what it does not use. {notes}
+        </HelpNote>
         <Btn kind="run" size="sm" variant={primary ? 'primary' : 'ghost'} onClick={() => void run()} disabled={busy} data-testid="screens-score-the-rest">
           {busy ? 'Scoring…' : scoreTheRestLabel(left)}
         </Btn>
-      </p>
-      <HelpNote>
-        It holds more of this app&apos;s monthly AI budget for these screens only, and gives back what it does not use. {notes}
-      </HelpNote>
+      </div>
       {error ? (
         <p className="text-sm text-danger" role="alert">
           {error}

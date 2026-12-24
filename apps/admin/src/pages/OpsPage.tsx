@@ -20,10 +20,11 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { PhoneLead } from '../components/phone/PhoneBar'
 import { PageLoadError } from '../components/PageLoadError'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { HelpNote } from '../components/ui/HelpNote'
-import { Badge, Btn, Callout, EmptyState, FilterSelect, Loading, Section, Toggle } from '../components/ui'
+import { Badge, Btn, Callout, EmptyState, FilterSelect, Loading, PanelGroup, Section, Toggle } from '../components/ui'
 import { IconAlertTriangle, IconBell, IconClock, IconGauge, IconRefresh } from '../components/icons'
 import { OpsCoverageMatrix, OpsTodayStrip } from '../components/ops/OpsCoverage'
 import { OpsFeed, OpsNeedsLook } from '../components/ops/OpsFeed'
@@ -31,7 +32,7 @@ import { useActiveOrgId } from '../components/OrgSwitcher'
 import { usePageData } from '../lib/usePageData'
 import { apiFetch, apiFetchMutate } from '../lib/supabase'
 import { usePublishPageContext } from '../lib/pageContext'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { docsUrl } from '../lib/docsUrl'
 import { LINK_ACCENT } from '../lib/chipTone'
 import { useNow } from '../lib/useNow'
@@ -41,7 +42,7 @@ import type { OpsCoverageResponse, OpsEvent, OpsFeedResponse } from '../lib/opsT
 
 const CATEGORY_OPTIONS = ['payments', 'releases', 'alerts'] as const
 const SEVERITY_OPTIONS = ['urgent', 'warn', 'info', 'resolved'] as const
-const HINT = 'mb-2 max-w-prose text-xs text-fg-muted'
+const HINT = 'mb-2 max-w-prose text-sm text-fg-secondary'
 
 /** The feed's query string for the current filters. */
 export function opsFeedPath(orgId: string, params: URLSearchParams, before?: string | null): string {
@@ -81,6 +82,7 @@ export function OpsPage() {
   const apps = feed.data?.apps ?? coverage.data?.apps ?? []
   const lookEvents = useMemo(() => (filtered ? (base.data?.events ?? []) : events), [filtered, base.data, events])
   const look = useMemo(() => needsLookView(lookEvents), [lookEvents])
+  const canAckLook = (filtered ? base.data?.canAck : feed.data?.canAck) ?? false
   const lookReady = filtered ? Boolean(base.data) : Boolean(feed.data)
 
   const setFilter = useCallback(
@@ -109,7 +111,7 @@ export function OpsPage() {
   }, [orgId, nextBefore, feedPath, params, toast])
 
   const ackMany = useCallback(
-    async (ids: string[]) => {
+    async function ackAll(ids: string[]): Promise<void> {
       if (ids.length === 0) return
       setAcking((cur) => new Set([...cur, ...ids]))
       const results = await Promise.all(
@@ -121,9 +123,19 @@ export function OpsPage() {
         return next
       })
       const done = new Set(results.filter((r) => r.res.ok).map((r) => r.id))
-      const failed = results.find((r) => !r.res.ok)
-      if (failed) toast.error(failed.res.error?.message ?? (ids.length > 1 ? 'Could not acknowledge every event.' : 'Could not acknowledge that event.'))
-      if (done.size === 0) return
+      const failed = results.filter((r) => !r.res.ok)
+      const why = failed[0]?.res.error?.message
+      if (done.size === 0) {
+        toast.error(ids.length > 1 ? 'Could not acknowledge them' : 'Could not acknowledge it', why ?? 'Nothing was changed. Try again in a moment.')
+        return
+      }
+      if (failed.length > 0) {
+        // The same words as a cause dismissed only in part (SignalsList).
+        toast.warn(`Acknowledged ${done.size} of ${ids.length}`, `${failed.length} could not be acknowledged and ${failed.length === 1 ? 'is' : 'are'} still on the list.${why ? ` ${why}` : ''}`, {
+          label: 'Try again',
+          onClick: () => void ackAll(failed.map((r) => r.id)),
+        })
+      }
       const at = new Date().toISOString()
       setOlder((cur) => ({ ...cur, events: cur.events.map((e) => (done.has(e.id) ? { ...e, acked_at: at } : e)) }))
       feed.reload()
@@ -157,7 +169,9 @@ export function OpsPage() {
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-ops">
+      <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
+        strip={null}
         title="Ops"
         icon={<IconBell />}
         description="Payments, releases and alerts from every app, in one place and in your team's Slack."
@@ -166,11 +180,14 @@ export function OpsPage() {
         helpHowToUse="Start at the top: failures, then warnings, then the apps that never reported (hatched). Acknowledge an event here or in Slack; both show it as seen."
       >
         {/* Account-wide: every app, whichever one is selected; the breadcrumb names the selected app (live walk 2026-12-01, U16). */}
+        <PhoneLead>
         <Badge tone="neutral" title="This page shows every app, whichever app is selected.">All apps</Badge>
+        </PhoneLead>
         <Btn kind="bring" glyph="none" size="sm" variant="ghost" onClick={reloadAll} aria-label="Refresh" title="Read the latest events now" aria-busy={(feed.isValidating && !feed.loading) || undefined}>
           <IconRefresh size={14} className={feed.isValidating && !feed.loading ? 'motion-safe:animate-spin' : ''} />
         </Btn>
       </PageHeaderBar>
+      </div>
 
       {!orgId && <EmptyState title="Pick a team" description="Ops shows one team's apps at a time. Choose a team in the switcher at the top of the sidebar." />}
 
@@ -207,61 +224,72 @@ export function OpsPage() {
       {!pending && coverage.error && <PageLoadError error={coverage.error} resource="Ops" endpoint="/v1/admin/ops/coverage" onRetry={coverage.reload} />}
       {orgId && coverage.loading && !coverage.data && <Loading text="Reading your apps…" />}
 
-      {orgId && !pending && look.count > 0 && (
-        <Section title="Needs a look" id="ops-needs-look-section" icon={<IconAlertTriangle />}>
-          <OpsNeedsLook view={look} apps={apps} now={now} canAck={(filtered ? base.data?.canAck : feed.data?.canAck) ?? false} acking={acking} onAck={(id) => void ack(id)} onAckMany={(ids) => void ackMany(ids)} focusId={params.get('event')} slackEnabled={coverage.data?.slack.enabled ?? true} />
-        </Section>
-      )}
-
-      {coverage.data && (
-        <>
-          <Section title="Today" id="ops-today" icon={<IconClock />}>
-            <OpsTodayStrip data={coverage.data} needsLook={lookReady ? look.count : null} />
+      <PanelGroup>
+        {orgId && !pending && look.count > 0 && (
+          <Section
+            title="Needs a look"
+            id="ops-needs-look-section"
+            icon={<IconAlertTriangle />}
+            action={canAckLook ? (
+              <HelpNote label="What Acknowledge does" data-testid="ops-needs-look-note">
+                Acknowledge marks a row as seen, here and in Slack, and takes it off this list.
+              </HelpNote>
+            ) : null}
+          >
+            <OpsNeedsLook view={look} apps={apps} now={now} canAck={canAckLook} acking={acking} onAck={(id) => void ack(id)} onAckMany={(ids) => void ackMany(ids)} focusId={params.get('event')} slackEnabled={coverage.data?.slack.enabled ?? true} />
           </Section>
-          <Section title="Is every app reporting?" id="ops-coverage" icon={<IconGauge />}>
-            {/* text walls round 3: the step stays one line; what the grid shows is behind the (i). */}
-            <div className={`${HINT} flex items-start gap-1`}>
-              <span>Hatched = never sent: give that app its ops key.</span>
-              <HelpNote>When each app last sent each kind of event. A hatched row has never sent one: give that app its ops key.</HelpNote>
+        )}
+
+        {coverage.data && (
+          <>
+            <Section title="Today" id="ops-today" icon={<IconClock />}>
+              <OpsTodayStrip data={coverage.data} needsLook={lookReady ? look.count : null} />
+            </Section>
+            <Section title="Is every app reporting?" id="ops-coverage" icon={<IconGauge />}>
+              {/* text walls round 3: the step stays one line; what the grid shows is behind the (i). */}
+              <div className={`${HINT} flex items-start gap-1`}>
+                <span>Hatched = never sent: give that app its ops key.</span>
+                <HelpNote>When each app last sent each kind of event. A hatched row has never sent one: give that app its ops key.</HelpNote>
+              </div>
+              <OpsCoverageMatrix data={coverage.data} now={now} />
+            </Section>
+          </>
+        )}
+
+        {orgId && !pending && (
+          <Section title="Feed" id="ops-feed" icon={<IconBell />}>
+            <div className="mb-2 flex flex-wrap items-end gap-2" data-testid="ops-filters">
+              <FilterSelect label="apps" options={appOptions} optionLabel={appName} value={params.get('app') ?? ''} onChange={(e) => setFilter('app', e.target.value)} />
+              <FilterSelect label="kinds" options={CATEGORY_OPTIONS} value={params.get('category') ?? ''} onChange={(e) => setFilter('category', e.target.value)} />
+              <FilterSelect label="severities" options={SEVERITY_OPTIONS} value={params.get('severity') ?? ''} onChange={(e) => setFilter('severity', e.target.value)} />
+              <Toggle label="Only not acknowledged" checked={params.get('unacked') === '1'} onChange={(on) => setFilter('unacked', on ? '1' : '')} />
             </div>
-            <OpsCoverageMatrix data={coverage.data} now={now} />
-          </Section>
-        </>
-      )}
-
-      {orgId && !pending && (
-        <Section title="Feed" id="ops-feed" icon={<IconBell />}>
-          <div className="mb-2 flex flex-wrap items-end gap-2" data-testid="ops-filters">
-            <FilterSelect label="apps" options={appOptions} optionLabel={appName} value={params.get('app') ?? ''} onChange={(e) => setFilter('app', e.target.value)} />
-            <FilterSelect label="kinds" options={CATEGORY_OPTIONS} value={params.get('category') ?? ''} onChange={(e) => setFilter('category', e.target.value)} />
-            <FilterSelect label="severities" options={SEVERITY_OPTIONS} value={params.get('severity') ?? ''} onChange={(e) => setFilter('severity', e.target.value)} />
-            <Toggle label="Only not acknowledged" checked={params.get('unacked') === '1'} onChange={(on) => setFilter('unacked', on ? '1' : '')} />
-          </div>
-          {feed.error && !pending && <PageLoadError error={feed.error} resource="the Ops feed" endpoint={feedPath ?? undefined} onRetry={feed.reload} />}
-          {feed.loading && !feed.data && <Loading text="Reading events…" />}
-          {feed.data && events.length === 0 && (
-            <EmptyState
-              title="No events yet"
-              description="Give an app its ops key (Projects → Ops key) and send one event, or connect GitHub deployments and Sentry: Mushi Mushi adds those itself."
-              action={
-                <Btn kind="open" size="sm" variant="ghost" href={docsUrl('/integrations/ops-hub')}>
-                  How to send events
+            {feed.error && !pending && <PageLoadError error={feed.error} resource="the Ops feed" endpoint={feedPath ?? undefined} onRetry={feed.reload} />}
+            {feed.loading && !feed.data && <Loading text="Reading events…" />}
+            {feed.data && events.length === 0 && (
+              <EmptyState
+                title="No events yet"
+                description="Give an app its ops key (Manage apps → Ops key) and send one event, or connect GitHub deployments and Sentry: Mushi Mushi adds those itself."
+                action={
+                  <Btn kind="open" size="sm" variant="ghost" href={docsUrl('/integrations/ops-hub')}>
+                    How to send events
+                  </Btn>
+                }
+              />
+            )}
+            {events.length > 0 && (
+              <OpsFeed events={events} apps={apps} now={now} canAck={feed.data?.canAck ?? false} acking={acking} onAck={(id) => void ack(id)} onAckMany={(ids) => void ackMany(ids)} focusId={params.get('event')} slackEnabled={coverage.data?.slack.enabled ?? true} pinnedAbove={!filtered} />
+            )}
+            {nextBefore && (
+              <div className="mt-2 flex justify-center">
+                <Btn kind="open" glyph="down" size="sm" variant="ghost" loading={loadingOlder} onClick={() => void loadOlder()}>
+                  Show older events
                 </Btn>
-              }
-            />
-          )}
-          {events.length > 0 && (
-            <OpsFeed events={events} apps={apps} now={now} canAck={feed.data?.canAck ?? false} acking={acking} onAck={(id) => void ack(id)} onAckMany={(ids) => void ackMany(ids)} focusId={params.get('event')} slackEnabled={coverage.data?.slack.enabled ?? true} pinnedAbove={!filtered} />
-          )}
-          {nextBefore && (
-            <div className="mt-2 flex justify-center">
-              <Btn kind="open" glyph="down" size="sm" variant="ghost" loading={loadingOlder} onClick={() => void loadOlder()}>
-                Show older events
-              </Btn>
-            </div>
-          )}
-        </Section>
-      )}
+              </div>
+            )}
+          </Section>
+        )}
+      </PanelGroup>
     </div>
   )
 }

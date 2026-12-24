@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useScrollToHash } from '../lib/useScrollToHash'
+import { membersSectionForTab } from '../lib/orgSettingsRoute'
 import { useActiveOrgId, type OrganizationSummary } from '../components/OrgSwitcher'
 import { useAuth } from '../lib/auth'
 import { apiErrorText } from '../lib/apiErrorText'
+import { isCloudMode } from '../lib/env'
 import { authRedirectUrl } from '../lib/authRedirect'
 import { clearActiveOrg, setActiveOrgIdSnapshot } from '../lib/activeOrg'
 import { rosterRowPermissions, splitInvitations } from '../lib/orgMemberPolicy'
@@ -21,33 +24,33 @@ import { Badge,
   ErrorAlert,
   Input,
   RelativeTime,
-  SegmentedControl,
   SelectField,
   Tooltip, } from '../components/ui'
 import { usePageCopy } from '../lib/copy'
-import { IconCheck, IconClock, IconCopy, IconNote, IconResend, IconUndo } from '../components/icons'
+import { IconCheck, IconCopy, IconResend, IconUndo } from '../components/icons'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 import { useReadTimedOut } from '../lib/ciReadTimeout'
 import { CiNotChecked } from '../components/ci/CiNotChecked'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
+import { ListRow, ListRows, PanelGroup } from '../components/ui/page-layout'
+import { SettingsList, SettingsRow, SettingValue } from '../components/settings/SettingsRow'
+import { panelIcon } from '../components/ui/titleIcons'
 import { ConfirmDialog } from '../components/ConfirmDialog'
-import { UpgradeBanner, UpgradeLockOverlay } from '../components/billing/UpgradeNudge'
+import { UpgradeLockOverlay } from '../components/billing/UpgradeNudge'
 import { useEntitlements } from '../lib/useEntitlements'
 import { StatusPill, type RunStatus } from '../components/signal/StatusMark'
 import { useUpdateOrganization } from '../lib/useUpdateOrganization'
-import { MembersStatusBanner } from '../components/members/MembersStatusBanner'
 import { MembersReadout } from '../components/members/MembersReadout'
 import { MembersSnapshotStrip } from '../components/members/MembersSnapshotStrip'
 import { OrgRoleGuideCard } from '../components/members/OrgRoleGuideCard'
-import { SeatBillingCallout } from '../components/members/SeatBillingCallout'
 import { OrgAiKeysPanel } from '../components/members/OrgAiKeysPanel'
 import { AccessChangeList } from '../components/members/AccessChangeList'
-import { membersSeatCalloutHasNews, orgRoleDefinition } from '../lib/orgRoleGuide'
+import { orgRoleDefinition } from '../lib/orgRoleGuide'
+import { LINK_ACCENT } from '../lib/chipTone'
 import {
   EMPTY_MEMBERS_STATS,
   type MembersStats,
-  type MembersTabId,
 } from '../components/members/types'
 import { consoleDate } from '../lib/format'
 import { TeamSignInRulesCard } from '../components/security/TeamSignInRulesCard'
@@ -183,33 +186,6 @@ const JOINED_VIA_META: Record<JoinedVia, { label: string; tooltip: string; tone:
 // the limit, instead of bouncing off a 400 from the API.
 const NOTE_MAX_LEN = 280
 
-const MEMBER_TABS: Array<{ id: MembersTabId; label: string; description: string }> = [
-  {
-    id: 'roster',
-    label: 'Roster',
-    description: 'Who is on the team, what they can do, and when they last signed in.',
-  },
-  {
-    id: 'invites',
-    label: 'Invites',
-    description: 'Email invitations — resend or copy a link if deliverability is flaky.',
-  },
-  {
-    id: 'setup',
-    label: 'Setup',
-    description: 'Team name, plan tier, and upgrade path for multi-seat collaboration.',
-  },
-  {
-    id: 'keys',
-    label: 'AI keys',
-    description: "Keys shared by every app in the team, and its owners' keys for all their apps.",
-  },
-]
-
-function isMembersTabId(v: string | null): v is MembersTabId {
-  return MEMBER_TABS.some((t) => t.id === v)
-}
-
 export function OrganizationSettingsPage() {
   const copy = usePageCopy('/organization/members')
   const activeOrgId = useActiveOrgId()
@@ -234,21 +210,15 @@ export function OrganizationSettingsPage() {
     navigate(slugRedirectTo, { replace: true })
   }, [slugRedirectTo, slugRedirectOrg, navigate])
   const entitlements = useEntitlements()
-  const [searchParams, setSearchParams] = useSearchParams()
-
-  const tabParam = searchParams.get('tab')
-  const activeTab: MembersTabId = isMembersTabId(tabParam) ? tabParam : 'roster'
-  const activeMeta = MEMBER_TABS.find((t) => t.id === activeTab) ?? MEMBER_TABS[0]
-
-  const setTab = useCallback(
-    (tab: MembersTabId) => {
-      const next = new URLSearchParams(searchParams)
-      if (tab === 'roster') next.delete('tab')
-      else next.set('tab', tab)
-      setSearchParams(next, { replace: true, preventScrollReset: true })
-    },
-    [searchParams, setSearchParams],
-  )
+  // The four tabs are one page now: a saved or emailed `?tab=invites` link opens its part (#invites).
+  const [searchParams] = useSearchParams()
+  const linkedSection = membersSectionForTab(searchParams.get('tab'))
+  useEffect(() => {
+    if (!searchParams.has('tab')) return
+    const next = new URLSearchParams(searchParams)
+    next.delete('tab')
+    navigate({ search: next.toString(), hash: linkedSection ?? '' }, { replace: true, preventScrollReset: true })
+  }, [searchParams, linkedSection, navigate])
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<Invitation['role']>('member')
   const [submitting, setSubmitting] = useState(false)
@@ -293,11 +263,12 @@ export function OrganizationSettingsPage() {
   const path = activeOrgId ? `/v1/org/${activeOrgId}/members` : null
   const statsPath = activeOrgId ? `/v1/org/${activeOrgId}/members/stats` : null
   const { data, loading, error, reload, lastFetchedAt, isValidating } = usePageData<MembersResponse>(path)
-  const { data: statsData, reload: reloadStats } = usePageData<MembersStats>(statsPath)
+  const { data: statsData, loading: statsLoading, reload: reloadStats } = usePageData<MembersStats>(statsPath)
   const stats = statsData ?? EMPTY_MEMBERS_STATS
   // Never an endless skeleton (2026-11-19: Members sat on it at 390): after 20 s the read says
   // "not checked" with one Retry.
   const membersWait = useReadTimedOut(loading && !data)
+  useScrollToHash(Boolean(data))
 
   const reloadAll = useCallback(() => {
     reload()
@@ -344,31 +315,15 @@ export function OrganizationSettingsPage() {
 
   usePublishPageContext({
     route: '/organization/members',
-    title: `${activeMeta.label} · Members`,
-    summary: activeMeta.description,
-    filters: { tab: activeTab, org_id: activeOrgId ?? undefined },
+    title: 'Team members',
+    summary: 'Who is on the team and what they can do, the invites, the team rules and its shared AI keys.',
+    filters: { org_id: activeOrgId ?? undefined },
     criticalCount:
       (teamsEnabled ? 0 : 1) +
       (stats.atSeatCap ? 1 : 0) +
       stats.expiringSoonInvites +
       (stats.inactiveCount >= 3 ? 1 : 0),
   })
-
-  const tabOptions = useMemo(
-    () => [
-      // No count on Roster: the Seats number above is the one member count.
-      { id: 'roster' as const, label: 'Roster' },
-      {
-        id: 'invites' as const,
-        label: 'Invites',
-        count: stats.pendingInvites > 0 ? stats.pendingInvites : undefined,
-      },
-      { id: 'setup' as const, label: 'Setup' },
-      // Lead 2026-12-05: a team with no apps manages its shared AI keys here.
-      { id: 'keys' as const, label: 'AI keys' },
-    ],
-    [stats.memberCount, stats.pendingInvites],
-  )
 
   // "Show only inactive members" filter for paid-seat hygiene work.
   // 30-day threshold is the Vercel/Linear seat-audit default — long
@@ -462,13 +417,24 @@ export function OrganizationSettingsPage() {
         action: { label: 'Copy invite link', onClick: () => void copyInviteLink(created.invitation) },
       })
     } else {
-      toast.success('Invite sent', `${email} gets an email with a link to join.`)
+      if (isCloudMode() || !created) toast.success('Invite sent', `${email} gets an email with a link to join.`)
+      else mayNotSendMail('Invite created', created.invitation)
     }
     trackSelf('invite_sent', { role })
     setEmail('')
     setNote('')
     setNoteOpen(false)
     reloadAll()
+  }
+
+  // A self-hosted server without a mail server reports success and sends nothing.
+  function mayNotSendMail(title: string, inviteRow: Invitation) {
+    toast.push({
+      tone: 'success',
+      title,
+      description: `If ${inviteRow.email} gets no email, copy the invite link and send it.`,
+      action: { label: 'Copy invite link', onClick: () => void copyInviteLink(inviteRow) },
+    })
   }
 
   async function resendInvite(inviteRow: Invitation) {
@@ -506,7 +472,8 @@ export function OrganizationSettingsPage() {
       }
       return
     }
-    toast.success('Invite resent', `${inviteRow.email} will receive a fresh email.`)
+    if (isCloudMode()) toast.success('Invite resent', `${inviteRow.email} will receive a fresh email.`)
+    else mayNotSendMail('Invite resent', inviteRow)
     reloadAll()
   }
 
@@ -632,7 +599,7 @@ export function OrganizationSettingsPage() {
             title="You are not on that team"
             description={`No team you belong to uses the link name “${slugResolution.slug}”. Ask its owner to invite you, or open your own team.`}
             action={
-              <Btn kind="open" to="/organization/members" size="sm">
+              <Btn variant="primary" kind="open" to="/organization/members" size="sm">
                 Open my team
               </Btn>
             }
@@ -657,14 +624,14 @@ export function OrganizationSettingsPage() {
             'Give a designer read-only access so they can see bugs without changing anything',
             'Remove a former teammate\'s access in one click',
           ]}
-          helpHowToUse={copy?.help?.howToUse ?? 'Use Invites to send email invitations. Use Roster to audit activity and change roles.'}
+          helpHowToUse={copy?.help?.howToUse ?? 'Change a role or remove someone in the list. Invites sends the email and shows who has not joined yet.'}
         />
         <EmptyState
           title="No team selected"
           description="Pick a team in the team switcher at the top, or add your first app: every app belongs to a team."
           action={
             <Link to="/projects" className="inline-block">
-              <Btn kind="open" size="sm">Open Projects</Btn>
+              <Btn variant="primary" kind="open" size="sm">Open Projects</Btn>
             </Link>
           }
         />
@@ -680,7 +647,7 @@ export function OrganizationSettingsPage() {
           title="You are a guest in this team"
           description="This team shares an app with you to look at. Its members, invites and billing are for the people on the team. To manage a team, switch to your own at the top."
           action={
-            <Btn kind="open" to="/projects" size="sm">
+            <Btn variant="primary" kind="open" to="/projects" size="sm">
               Open Projects
             </Btn>
           }
@@ -704,7 +671,7 @@ export function OrganizationSettingsPage() {
   if (error) return <ErrorAlert message={error} onRetry={reloadAll} />
 
   return (
-    <div className="space-y-4">
+    <div className={PAGE_CONTENT_STACK}>
       <PageHeaderBar
         title={copy?.title ?? 'Team members'}
         projectScope={data?.organization?.name ?? stats.organizationName ?? undefined}
@@ -716,451 +683,35 @@ export function OrganizationSettingsPage() {
           'Give a designer read-only access so they can see bugs without changing anything',
           'Remove a former teammate\'s access in one click',
         ]}
-        helpHowToUse={copy?.help?.howToUse ?? 'Use Invites to send email invitations. Use Roster to audit activity and change roles.'}
+        helpHowToUse={copy?.help?.howToUse ?? 'Change a role or remove someone in the list. Invites sends the email and shows who has not joined yet.'}
       >
-        {/* The plan name is not a status: neutral unless teams are locked. Labelled, so a bare
-            "Studio" chip doesn't sit unexplained beside the help button (2026-11-19). */}
+        {/* Labelled: a bare "Studio" says nothing (2026-11-19). */}
         <Badge tone={teamsEnabled ? 'neutral' : 'warn'}>
           Plan: {stats.planDisplayName ?? data?.organization?.plan_id ?? 'hobby'}
         </Badge>
       </PageHeaderBar>
 
+      <PanelGroup>
       <PagePosture
         slots={[
           {
             priority: POSTURE_PRIORITY.status,
-            children: (
-              <MembersStatusBanner
-                stats={stats}
-                teamsEnabled={teamsEnabled}
-                // On the Invites tab the form is right there: no second "Invite teammate".
-                onInvitesTab={activeTab === 'invites' ? undefined : () => setTab('invites')}
-              />
-            ),
+            children: <MembersSnapshotStrip stats={statsData} loading={statsLoading} teamsEnabled={teamsEnabled} fetchedAt={lastFetchedAt} isValidating={isValidating} />,
           },
-          {
-            priority: POSTURE_PRIORITY.heroOrSnapshot,
-            children: (
-              <MembersSnapshotStrip
-                stats={stats}
-                fetchedAt={lastFetchedAt}
-                isValidating={isValidating}
-              />
-            ),
-          },
+          // Developer details: drawn at the page's foot.
           {
             priority: POSTURE_PRIORITY.guide,
-            show: activeTab === 'roster',
-            children: (
-              <MembersReadout
-                stats={stats}
-                orgId={activeOrgId}
-                fetchedAt={lastFetchedAt}
-                isValidating={isValidating}
-              />
-            ),
+            children: <MembersReadout stats={stats} orgId={activeOrgId} fetchedAt={lastFetchedAt} isValidating={isValidating} />,
           },
         ]}
       />
 
-      <SegmentedControl appearance="tabs"
-        value={activeTab}
-        onChange={setTab}
-        options={tabOptions}
-        ariaLabel="Members sections"
-        scrollable
-      />
-
-      {(activeTab === 'setup' || !teamsEnabled) && (
-        <UpgradeBanner
-          flag="teams"
-          density="comfy"
-          taglineOverride="Teams ship with Studio and Enterprise. Upgrade to invite teammates, assign roles, and share every app."
-        />
-      )}
-
-      {activeTab === 'keys' && activeOrgId && <OrgAiKeysPanel orgId={activeOrgId} />}
-
-      {activeTab === 'setup' && (
-        <>
-      {/* Team identity — rename the organization. Owner and admin only;
-          everyone else sees a read-only chip so the UI doesn't lie about
-          who can edit. Slug is shown for context but is intentionally not
-          editable here: it's embedded in shareable URLs and Stripe
-          metadata, so a cosmetic rename should never invalidate links. */}
-      <Card className="p-4">
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-semibold text-fg">Team identity</h2>
-            <p className="text-xs text-fg-muted">
-              {canRename
-                ? 'Rename the team. Visible in the header pill, invitations, and billing receipts.'
-                : 'Only owners and admins can rename the team.'}
-            </p>
-          </div>
-          {data?.organization?.slug && (
-            <span className="text-2xs text-fg-muted" title="Used in shareable links; it does not change when you rename the team.">
-              Link name <code className="font-mono text-fg-secondary">{data.organization.slug}</code>
-            </span>
-          )}
-        </div>
-        {canRename ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              void submitRenameOrg()
-            }}
-            // mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas)
-            className="grid gap-3 md:grid-cols-[1fr_auto] md:items-end"
-          >
-            <Input
-              label="Team name"
-              value={orgNameDraft}
-              maxLength={120}
-              placeholder={orgName}
-              onChange={(e) => setOrgNameDraft(e.target.value)}
-              disabled={renamingOrg}
-            />
-            <div className="flex items-end gap-1">
-              <Btn kind="save"
-                type="submit"
-                disabled={
-                  renamingOrg || !orgNameDraft.trim() || orgNameDraft.trim() === orgName
-                }
-                loading={renamingOrg}
-                title="Save team name"
-              >
-                Save
-              </Btn>
-              {orgNameDraft !== orgName && !renamingOrg && (
-                <Btn kind="quiet"
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setOrgNameDraft(orgName)}
-                  aria-label="Reset to current name"
-                  title="Reset to current name"
-                  className="px-2"
-                >
-                  <IconUndo />
-                </Btn>
-              )}
-            </div>
-          </form>
-        ) : (
-          <div className="flex items-center gap-2 text-sm text-fg">
-            <span className="font-medium">{orgName || '—'}</span>
-          </div>
-        )}
-      </Card>
-
-      {/* Require two-step sign-in for every member (ADR 0093). */}
-      <TeamSignInRulesCard orgId={activeOrgId} />
-
-      {/* Hand-over and leaving. There is no one-click transfer: ownership
-          moves by promoting a teammate, then changing your own role. */}
-      <Card className="p-4">
-        <h2 className="text-sm font-semibold text-fg">Hand over or leave the team</h2>
-        <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-fg-muted">
-          <li>To hand the team to someone else, make them an Owner on the Roster tab, then change your own role or leave.</li>
-          <li>Anyone can leave from their own row on the Roster tab. The last owner has to hand over first.</li>
-          <li>Deleting a team is not available in the console. Contact support if you need a team removed.</li>
-        </ul>
-        <div className="mt-3">
-          <Btn kind="open" size="sm" variant="ghost" onClick={() => setTab('roster')}>
-            Open roster
-          </Btn>
-        </div>
-      </Card>
-
-        </>
-      )}
-
-      {activeTab === 'invites' && (
-        <>
-      {/* Invite teammate. The form stays mounted (so users see the
-          shape they'd interact with after upgrading) but is wrapped in
-          UpgradeLockOverlay when teams is locked. The overlay dims the
-          form, blocks pointer events, and centers an Upgrade CTA — much
-          stronger nudge than the previous "disabled inputs" affordance,
-          which read as broken UX rather than gating. */}
-      <Card className="p-4 relative">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-semibold text-fg">Invite teammate</h2>
-            <p className="text-xs text-fg-muted">
-              {teamsEnabled
-                ? 'Owner and admin roles can invite members on Studio and Enterprise.'
-                : 'Preview — invite teammates after upgrading.'}
-            </p>
-          </div>
-        </div>
-        <UpgradeLockOverlay
-          flag="teams"
-          headline="Teams require Pro"
-          taglineOverride="Invite teammates, set their role per project, and share every project in this org."
-        >
-          {/* mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas) */}
-          <div className="grid gap-3 md:grid-cols-[1fr_12rem_auto]">
-            <Input
-              label="Email"
-              value={email}
-              placeholder="teammate@example.com"
-              onChange={(e) => setEmail(e.target.value)}
-              disabled={!teamsEnabled || !canManage}
-            />
-            <SelectField label="Role" value={role} onChange={(e) => setRole(e.target.value as Invitation['role'])} disabled={!teamsEnabled || !canManage}>
-              {/* Short names: the line under the form spells out the chosen role. */}
-              <option value="admin">Admin</option>
-              <option value="member">Member</option>
-              <option value="viewer">Viewer</option>
-            </SelectField>
-            <div className="flex items-end">
-              {!canManage && teamsEnabled ? (
-                <Tooltip content="Only owners and admins can invite new teammates. Ask your org owner to invite, or have them promote you to admin from this page.">
-                  <span className="inline-flex">
-                    <Btn kind="send" disabled>Invite</Btn>
-                  </span>
-                </Tooltip>
-              ) : (
-                <Btn kind="send"
-                  onClick={invite}
-                  disabled={!email || !teamsEnabled || !canManage || submitting}
-                  loading={submitting}
-                >
-                  Invite
-                </Btn>
-              )}
-            </div>
-          </div>
-          {/* Optional personal note. Collapsed by default — most invites
-              don't need one, and keeping the textarea hidden until the
-              operator opts in preserves the form's hierarchy. The note
-              flows through to both the Supabase invite email body
-              ({{ .Data.note }} in the template) and the preview screen
-              the invitee sees before clicking Accept, so a one-line
-              "we're shipping the audit-log work next week — come help"
-              gives the invitee real context the generic email can't. */}
-          {teamsEnabled && canManage && (
-            <div className="mt-3">
-              {!noteOpen ? (
-                <Btn
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setNoteOpen(true)}
-                  className="border-0 bg-transparent shadow-none hover:bg-transparent px-0 py-0 text-xs text-accent-foreground hover:text-accent"
-                >
-                  + Add a personal note
-                </Btn>
-              ) : (
-                <div>
-                  <div className="mb-1 flex items-baseline justify-between gap-2">
-                    <label htmlFor="invite-note" className="text-xs font-medium text-fg">
-                      Personal note <span className="text-fg-faint">(optional)</span>
-                    </label>
-                    <span
-                      className={`text-2xs ${note.length > NOTE_MAX_LEN - 20 ? 'text-warn' : 'text-fg-faint'}`}
-                    >
-                      {note.length}/{NOTE_MAX_LEN}
-                    </span>
-                  </div>
-                  <textarea
-                    id="invite-note"
-                    value={note}
-                    onChange={(e) => setNote(e.target.value.slice(0, NOTE_MAX_LEN))}
-                    rows={2}
-                    placeholder="Hey — we're shipping the audit work next week, would love your eyes on it."
-                    className="w-full rounded border border-edge-subtle bg-surface-raised px-2 py-1.5 text-sm text-fg placeholder:text-fg-faint focus-visible:border-brand focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40"
-                  />
-                  <p className="mt-1 text-xs text-fg-faint">
-                    Shown in the invite email and the preview screen the recipient sees before accepting.{' '}
-                    <Btn
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        setNote('')
-                        setNoteOpen(false)
-                      }}
-                      className="inline border-0 bg-transparent shadow-none hover:bg-transparent px-0 py-0 text-accent-foreground hover:text-accent"
-                    >
-                      Skip
-                    </Btn>
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
-        </UpgradeLockOverlay>
-        <p className="mt-2 text-xs text-fg-faint">
-          {orgRoleDefinition(role).tagline}. See the role guide on the Roster tab for the full permission matrix.
-        </p>
-      </Card>
-
-      {/* No empty box: "Everyone you invited has joined" above already says there are none. */}
-      {visibleInvitations.length === 0 ? null : (
-        <Card className="p-4">
-          <div className="mb-2 flex items-baseline justify-between gap-2">
-            <h2 className="text-sm font-semibold text-fg">Pending invitations</h2>
-            <span className="flex items-center gap-1" data-testid="invites-counts">
-              <StatusPill status="waiting" label={`${openInvitations.length} open`} />
-              {expiredInvitations.length > 0 ? <StatusPill status="failed" label={`${expiredInvitations.length} expired`} /> : null}
-            </span>
-          </div>
-          <ul className="space-y-2">
-            {visibleInvitations.map((invite) => {
-              const expiresMs = new Date(invite.expires_at).getTime() - Date.now()
-              const expiresSoon = expiresMs > 0 && expiresMs < 24 * 60 * 60 * 1000
-              const expired = expiresMs <= 0
-              const inviterLabel = invite.invited_by_email ?? (invite.invited_by ? 'an admin' : null)
-              const resendCount = invite.resend_count ?? 0
-              const isResending = resendingIds.has(invite.id)
-              const justCopied = copiedInviteId === invite.id
-              // One mark for where the invite stands: ✕ expired, ⧗ about to, ◷ waiting on the invitee.
-              const inviteState: { status: RunStatus; label: string } = expired
-                ? { status: 'failed', label: 'Expired' }
-                : expiresSoon
-                  ? { status: 'slow', label: 'Expires soon' }
-                  : invite.last_seen_at
-                    ? { status: 'waiting', label: 'Opened' }
-                    : { status: 'waiting', label: 'Not opened' }
-              return (
-                <li
-                  key={invite.id}
-                  className="border-t border-rule-subtle pt-2 text-sm first:border-t-0 first:pt-0"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <StatusPill
-                          status={inviteState.status}
-                          label={inviteState.label}
-                          title={invite.last_seen_at ? undefined : "The invitee hasn't opened the link yet — could be a spam filter. Try Resend or Copy link."}
-                          className="shrink-0"
-                        />
-                        <span className="truncate font-medium text-fg" title={invite.email}>
-                          {invite.email}
-                        </span>
-                        {invite.note && (
-                          <Tooltip content={invite.note}>
-                            <span className="inline-flex items-center text-fg-faint hover:text-fg-muted">
-                              <IconNote className="size-3" />
-                            </span>
-                          </Tooltip>
-                        )}
-                      </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs text-fg-faint">
-                        <span className="inline-flex items-center gap-1">
-                          Invited <RelativeTime value={invite.created_at} className="text-fg-muted" />
-                        </span>
-                        {inviterLabel && (
-                          <span className="text-fg-faint">
-                            by <span className="text-fg-muted">{inviterLabel}</span>
-                          </span>
-                        )}
-                        <span
-                          className={`inline-flex items-center gap-1 ${expired ? 'text-danger' : expiresSoon ? 'text-warn' : 'text-fg-faint'}`}
-                          title={`Expires ${consoleDate(invite.expires_at, { time: true })}`}
-                        >
-                          <IconClock className="size-3" />
-                          {expired ? 'expired' : 'expires'}{' '}
-                          <RelativeTime
-                            value={invite.expires_at}
-                            className={expired ? 'text-danger' : expiresSoon ? 'text-warn' : 'text-fg-muted'}
-                          />
-                        </span>
-                        {invite.last_seen_at ? (
-                          <span className="text-fg-faint" title={`Opened ${consoleDate(invite.last_seen_at, { time: true })}`}>
-                            · opened <RelativeTime value={invite.last_seen_at} className="text-fg-muted" />
-                          </span>
-                        ) : null}
-                        {resendCount > 0 && invite.last_resent_at && (
-                          <span className="text-fg-faint" title={`Last resent ${consoleDate(invite.last_resent_at, { time: true })}`}>
-                            · resent {resendCount}× (last{' '}
-                            <RelativeTime value={invite.last_resent_at} className="text-fg-muted" />)
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      <Badge className={ROLE_TONE[invite.role]}>{invite.role}</Badge>
-                      {canManage && invite.token && (
-                        <Btn kind="bring" glyph="none"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => void copyInviteLink(invite)}
-                          aria-label={`Copy invite link for ${invite.email}`}
-                          title={
-                            justCopied
-                              ? 'Copied!'
-                              : 'Copy invite link to share manually (Slack, DM) when email is unreliable'
-                          }
-                          className={`px-2 ${justCopied ? 'text-ok' : 'text-fg-secondary hover:text-fg'}`}
-                        >
-                          {justCopied ? <IconCheck /> : <IconCopy />}
-                        </Btn>
-                      )}
-                      {canManage ? (
-                        <Btn kind="send" glyph="none"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => void resendInvite(invite)}
-                          disabled={isResending || expired}
-                          loading={isResending}
-                          aria-label={`Resend invitation to ${invite.email}`}
-                          title={
-                            expired
-                              ? 'Invite expired — cancel and send a new one'
-                              : `Resend invitation email to ${invite.email}`
-                          }
-                          className="px-2"
-                        >
-                          <IconResend />
-                        </Btn>
-                      ) : null}
-                      {canManage ? (
-                        <Btn kind="quiet"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => setPendingCancel(invite)}
-                          aria-label={`Cancel invitation for ${invite.email}`}
-                          title={`Cancel invitation for ${invite.email}`}
-                        >
-                          Cancel
-                        </Btn>
-                      ) : (
-                        <Tooltip content="Only owners and admins can cancel invitations.">
-                          <span className="inline-flex">
-                            <Btn kind="open"
-                              size="sm"
-                              variant="ghost"
-                              disabled
-                              aria-label={`Cancel invitation for ${invite.email}`}
-                            >
-                              Cancel
-                            </Btn>
-                          </span>
-                        </Tooltip>
-                      )}
-                    </div>
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-        </Card>
-      )}
-        </>
-      )}
-
-      {activeTab === 'roster' && (
-      <>
       <Card className="overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 text-sm font-semibold text-fg">
-          {/* The Members tile and the Roster tab already count everyone; the
-              caption speaks only while the inactive filter is on. */}
-          <span>
-            {showInactiveOnly ? `${sortedMembers.length} of ${totalVisibleMembers} inactive (>30d)` : 'Members'}
-          </span>
+        <div className="flex min-h-8 flex-wrap items-center gap-x-2 sm:gap-x-4 gap-y-2 pb-3 text-sm font-semibold text-fg">
+          <h2 className="mr-auto flex items-center gap-2 text-sm font-semibold text-fg">
+            {panelIcon('Members')}
+            {showInactiveOnly ? `${sortedMembers.length} of ${totalVisibleMembers} not seen for 30 days` : 'Members'}
+          </h2>
           {totalVisibleMembers >= 3 && (
             <label className="inline-flex cursor-pointer items-center gap-1.5 normal-case tracking-normal">
               <input
@@ -1169,14 +720,14 @@ export function OrganizationSettingsPage() {
                 onChange={(e) => setShowInactiveOnly(e.target.checked)}
                 className="h-3.5 w-3.5 rounded border-edge-subtle bg-surface-raised text-brand focus-visible:ring-1 focus-visible:ring-brand/40"
               />
-              <span className="text-2xs text-fg-muted">Show inactive only</span>
-              <Tooltip content="Hides anyone seen in the last 30 days. Pairs with sort-by-activity so coasting paid seats surface fast.">
-                <span className="ml-0.5 inline-flex h-3.5 w-3.5 items-center justify-center rounded-full border border-edge-subtle text-3xs font-medium text-fg-faint">
-                  ?
-                </span>
-              </Tooltip>
+              <span className="text-xs font-medium text-fg-secondary">Not seen for 30 days</span>
             </label>
           )}
+          {teamsEnabled && canManage ? (
+            <Btn kind="open" glyph="none" size="sm" variant="primary" title="Invite a teammate" onClick={() => document.getElementById('invite-email')?.focus()}>
+              Invite<span className="max-sm:sr-only"> a teammate</span>
+            </Btn>
+          ) : null}
         </div>
         {/* A 390px card clips this table: Active was hidden below sm, and a
             long email plus the role control pushed Remove outside overflow-hidden.
@@ -1184,32 +735,31 @@ export function OrganizationSettingsPage() {
             what is left and every column stays on screen. */}
         {/* Below 480px each member is a stacked row (email on its own line,
             then role, Active and remove), so the email never breaks mid-word. */}
-        <div className="panel-bleed">
         <table className="block w-full text-sm min-[480px]:table min-[480px]:table-fixed" data-testid="org-roster-table">
-          <thead className="hidden border-y border-rule-subtle bg-surface-root text-left text-2xs text-fg-secondary font-semibold min-[480px]:table-header-group">
+          <thead className="hidden border-y border-rule-subtle text-left text-2xs text-fg-secondary font-semibold min-[480px]:table-header-group">
             <tr>
-              <th className="px-4 py-1.5">Member</th>
+              <th className="py-1.5 pr-3">Member</th>
               <th className="w-24 px-1 py-2 sm:w-36 sm:px-3">
                 <Tooltip content="Owner, Admin, Member, or Viewer — controls invite rights, billing access, and whether someone can triage or only view.">
                   <span className="cursor-help">Role</span>
                 </Tooltip>
               </th>
               <th className="w-24 px-1 py-2 sm:w-32 sm:px-3">Active</th>
-              <th className="w-24 px-1 py-2 text-right sm:w-28 sm:px-2">Actions</th>
+              <th className="w-24 py-2 text-right sm:w-28">Actions</th>
             </tr>
           </thead>
           <tbody className="block divide-y divide-edge-subtle min-[480px]:table-row-group">
             {sortedMembers.length === 0 && showInactiveOnly && (
               <tr>
                 <td colSpan={4} className="px-3 py-6 text-center text-xs text-fg-muted">
-                  No inactive members in the last 30 days. Healthy roster.
+                  Everyone was here in the last 30 days.
                 </td>
               </tr>
             )}
             {sortedMembers.length === 0 && !showInactiveOnly && (
               <tr>
                 <td colSpan={4} className="px-3 py-6 text-center text-xs text-fg-muted">
-                  No members yet — switch to Invites to add teammates.
+                  No members yet. Invite someone below.
                 </td>
               </tr>
             )}
@@ -1229,8 +779,8 @@ export function OrganizationSettingsPage() {
               })
               const memberLabel = member.email ?? 'this teammate'
               return (
-                <tr key={member.user_id} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-2 min-[480px]:table-row min-[480px]:p-0">
-                  <td className="block min-w-0 basis-full min-[480px]:table-cell min-[480px]:px-4 min-[480px]:py-2">
+                <tr key={member.user_id} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2 min-[480px]:table-row min-[480px]:p-0">
+                  <td className="block min-w-0 basis-full min-[480px]:table-cell min-[480px]:py-2 min-[480px]:pr-3">
                     <div className="flex min-w-0 items-center gap-1.5">
                       <span className="min-w-0 truncate whitespace-nowrap font-medium text-fg" title={member.email ?? undefined}>
                         {member.email ?? 'Unknown email'}
@@ -1248,7 +798,7 @@ export function OrganizationSettingsPage() {
                       </div>
                     )}
                   </td>
-                  <td className="block w-28 min-[480px]:table-cell min-[480px]:w-auto min-[480px]:px-1 min-[480px]:py-2 sm:px-3">
+                  <td className="block w-25 min-[480px]:table-cell min-[480px]:w-auto min-[480px]:px-1 min-[480px]:py-2 sm:px-3">
                     {perms.roleOptions.length > 0 ? (
                       <select
                         value={member.role}
@@ -1264,7 +814,7 @@ export function OrganizationSettingsPage() {
                             toRole: next,
                           })
                         }}
-                        className="w-full max-w-full rounded border border-edge-subtle bg-surface-raised px-2 py-1 text-xs text-fg"
+                        className="w-full max-w-full rounded border border-edge-subtle bg-surface-raised px-2 py-1 text-xs text-fg max-sm:min-h-11"
                       >
                         {perms.roleOptions.map((r) => (
                           <option key={r} value={r} title={orgRoleDefinition(r).tagline}>
@@ -1274,22 +824,22 @@ export function OrganizationSettingsPage() {
                       </select>
                     ) : (
                       <Tooltip content={canManage && perms.roleLockedReason ? perms.roleLockedReason : orgRoleDefinition(member.role).tagline}>
-                        <Badge className={ROLE_TONE[member.role]}>{member.role}</Badge>
+                        <Badge className={ROLE_TONE[member.role]}>{orgRoleDefinition(member.role).label}</Badge>
                       </Tooltip>
                     )}
                   </td>
                   <td className="block text-xs whitespace-nowrap min-[480px]:table-cell min-[480px]:px-1 min-[480px]:py-2 sm:px-3">
                     {isNeverActive ? (
-                      <Tooltip content="This member has not made an authenticated request in this organization since activity tracking shipped.">
-                        <span className="text-warn">Never seen</span>
+                      <Tooltip content="This member has not made an authenticated request in this organization since Mushi Mushi started to record visits.">
+                        <span className="font-medium text-warn-foreground">Never seen</span>
                       </Tooltip>
                     ) : (
-                      <span className={isInactive ? 'text-fg-faint' : 'text-fg-muted'}>
+                      <span className={isInactive ? 'font-medium text-warn-foreground' : 'text-fg-secondary'}>
                         <RelativeTime value={member.last_active_at!} />
                       </span>
                     )}
                   </td>
-                  <td className="ml-auto block text-right min-[480px]:table-cell min-[480px]:px-1 min-[480px]:py-2 sm:px-2">
+                  <td className="ml-auto block text-right min-[480px]:table-cell min-[480px]:py-2">
                     {perms.removeAction === 'leave' ? (
                       <Btn kind="destructive" glyph="stop"
                         size="sm"
@@ -1316,7 +866,7 @@ export function OrganizationSettingsPage() {
                       <span className="text-2xs text-fg-muted" title={perms.removeLockedReason ?? undefined} data-testid="members-self-locked">
                         {perms.removeLockedReason ? 'Only owner' : null}
                       </span>
-                    ) : (
+                    ) : !canManage ? null : (
                       <Tooltip content={perms.removeLockedReason ?? 'You cannot remove this person.'}>
                         <span className="inline-flex">
                           <Btn kind="destructive" size="sm" variant="ghost" disabled aria-label={`Remove ${memberLabel}`}>
@@ -1331,18 +881,283 @@ export function OrganizationSettingsPage() {
             })}
           </tbody>
         </table>
-        </div>
       </Card>
-      {/* Reference, so it follows the roster (ADR 0147). */}
-      <OrgRoleGuideCard />
-      </>
-      )}
 
+      {/* Invite teammate. The form stays mounted (so users see the
+          shape they'd interact with after upgrading) but is wrapped in
+          UpgradeLockOverlay when teams is locked. The overlay dims the
+          form, blocks pointer events, and centers an Upgrade CTA — much
+          stronger nudge than the previous "disabled inputs" affordance,
+          which read as broken UX rather than gating. */}
+      <Card id="invites" className="relative scroll-mt-chrome">
+        <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+          <h2 className="mr-auto flex items-center gap-2 text-sm font-semibold text-fg">
+            {panelIcon('Invites')}
+            Invites
+          </h2>
+          {visibleInvitations.length > 0 ? (
+            <span className="flex items-center gap-3" data-testid="invites-counts">
+              {openInvitations.length > 0 ? <StatusPill status="waiting" label={`${openInvitations.length} open`} /> : null}
+              {expiredInvitations.length > 0 ? <StatusPill status="failed" label={`${expiredInvitations.length} expired`} /> : null}
+            </span>
+          ) : null}
+        </div>
+        {teamsEnabled && !canManage ? (
+          <p className="text-sm text-fg-secondary">Only owners and admins can invite people.</p>
+        ) : (
+        <UpgradeLockOverlay
+          flag="teams"
+          headline="Teams need Studio or Enterprise"
+          taglineOverride="Invite teammates, set their role per app, and share every app in this team."
+        >
+          {/* mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas) */}
+          <div className="grid grid-cols-[1fr_auto] gap-3 max-md:[&>:first-child]:col-span-2 md:grid-cols-[1fr_12rem_auto]">
+            <Input
+              id="invite-email"
+              label="Email"
+              value={email}
+              placeholder="teammate@example.com"
+              onChange={(e) => setEmail(e.target.value)}
+              disabled={!teamsEnabled || !canManage}
+            />
+            <SelectField label="Role" value={role} onChange={(e) => setRole(e.target.value as Invitation['role'])} disabled={!teamsEnabled || !canManage}>
+              {/* Short names: the line under the form spells out the chosen role. */}
+              <option value="admin">Admin</option>
+              <option value="member">Member</option>
+              <option value="viewer">Viewer</option>
+            </SelectField>
+            <div className="flex items-end">
+              <Btn variant="primary" kind="send"
+                onClick={invite}
+                disabled={!email || !teamsEnabled || !canManage || submitting}
+                loading={submitting}
+              >
+                Invite
+              </Btn>
+            </div>
+          </div>
+          <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-secondary">
+            <span>{orgRoleDefinition(role).label}: {orgRoleDefinition(role).tagline}.</span>
+            {teamsEnabled && canManage && !noteOpen ? (
+              <button type="button" onClick={() => setNoteOpen(true)} className={`min-h-6 max-sm:min-h-10 ${LINK_ACCENT}`}>
+                Add a personal note
+              </button>
+            ) : null}
+          </p>
+          {/* The note is behind its link: most invites need none. It goes into the email and onto the
+              screen the invited person sees before they accept. */}
+          {teamsEnabled && canManage && noteOpen && (
+            <div className="mt-3">
+              <div className="mb-1 flex items-baseline justify-between gap-2">
+                <label htmlFor="invite-note" className="text-xs font-medium text-fg">
+                  Personal note <span className="text-fg-secondary">(optional)</span>
+                </label>
+                <span
+                  className={`text-2xs ${note.length > NOTE_MAX_LEN - 20 ? 'text-warn-foreground' : 'text-fg-secondary'}`}
+                >
+                  {note.length}/{NOTE_MAX_LEN}
+                </span>
+              </div>
+              <textarea
+                id="invite-note"
+                value={note}
+                onChange={(e) => setNote(e.target.value.slice(0, NOTE_MAX_LEN))}
+                rows={2}
+                placeholder="We ship the checkout next week. Come and have a look."
+                className="w-full rounded border border-edge-subtle bg-surface-raised px-2 py-1.5 text-sm text-fg placeholder:text-fg-secondary focus-visible:border-brand focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40"
+              />
+              <p className="mt-1 text-xs text-fg-secondary">
+                Shown in the invite email and the preview screen the recipient sees before accepting.{' '}
+                <Btn
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setNote('')
+                    setNoteOpen(false)
+                  }}
+                  className="inline border-0 bg-transparent shadow-none hover:bg-transparent px-0 py-0 text-accent-foreground hover:text-accent"
+                >
+                  Skip
+                </Btn>
+              </p>
+            </div>
+          )}
+        </UpgradeLockOverlay>
+        )}
+        {/* No empty list: the status line already says when everyone has joined. */}
+        {visibleInvitations.length === 0 ? null : (
+          <ListRows className="mt-3 border-t border-rule-subtle pt-1" aria-label="Invites not accepted yet">
+            {visibleInvitations.map((invite) => {
+              const expiresMs = new Date(invite.expires_at).getTime() - Date.now()
+              const expiresSoon = expiresMs > 0 && expiresMs < 24 * 60 * 60 * 1000
+              const expired = expiresMs <= 0
+              const inviterLabel = invite.invited_by_email ?? (invite.invited_by ? 'an admin' : null)
+              const resendCount = invite.resend_count ?? 0
+              const isResending = resendingIds.has(invite.id)
+              const justCopied = copiedInviteId === invite.id
+              // One mark for where the invite stands: ✕ expired, ⧗ about to, ◷ waiting on the invitee.
+              const inviteState: { status: RunStatus; label: string } = expired
+                ? { status: 'failed', label: 'Expired' }
+                : expiresSoon
+                  ? { status: 'slow', label: 'Expires soon' }
+                  : invite.last_seen_at
+                    ? { status: 'waiting', label: 'Opened' }
+                    : { status: 'waiting', label: 'Not opened' }
+              return (
+                <ListRow
+                  key={invite.id}
+                  // On a phone the state takes its own line, so every address starts at the same place.
+                  mark={
+                    <span data-badge="">
+                      <StatusPill
+                        status={inviteState.status}
+                        label={inviteState.label}
+                        title={invite.last_seen_at ? `Opened ${consoleDate(invite.last_seen_at, { time: true })}` : 'The link has not been opened yet. Look in spam, then resend it or copy the link.'}
+                      />
+                    </span>
+                  }
+                  title={
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span className="truncate" title={invite.email}>{invite.email}</span>
+                      <Badge className={`shrink-0 ${ROLE_TONE[invite.role]}`}>{orgRoleDefinition(invite.role).label}</Badge>
+                    </span>
+                  }
+                  sub={
+                    // Wraps: the row has nothing to open, so nothing here may be cut.
+                    <span className="block whitespace-normal">
+                      Invited <RelativeTime value={invite.created_at} />
+                      {inviterLabel ? ` by ${inviterLabel}` : null}
+                      {invite.last_seen_at ? <>, opened <RelativeTime value={invite.last_seen_at} /></> : null}
+                      {resendCount > 0 && invite.last_resent_at ? (
+                        <>, resent {resendCount === 1 ? '' : `${resendCount} times, last `}<RelativeTime value={invite.last_resent_at} /></>
+                      ) : null}
+                      {expired && canManage ? '. Send a new one above.' : null}
+                      {invite.note ? <span className="block">Note: “{invite.note}”</span> : null}
+                    </span>
+                  }
+                  meta={
+                    <span
+                      className={expired ? 'text-danger-foreground' : expiresSoon ? 'text-warn-foreground' : undefined}
+                      title={`Expires ${consoleDate(invite.expires_at, { time: true })}`}
+                    >
+                      {expired ? 'expired' : 'expires'} <RelativeTime value={invite.expires_at} />
+                    </span>
+                  }
+                  actions={
+                    canManage ? (
+                      <>
+                        {invite.token && !expired ? (
+                          <Btn kind="bring" glyph="none"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => void copyInviteLink(invite)}
+                            aria-label={`Copy invite link for ${invite.email}`}
+                            title="Copy the link and send it yourself when the email does not arrive"
+                            leadingIcon={justCopied ? <IconCheck /> : <IconCopy />}
+                          >
+                            {justCopied ? 'Copied' : 'Copy link'}
+                          </Btn>
+                        ) : null}
+                        {expired ? null : (
+                          <Btn kind="send" glyph="none"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => void resendInvite(invite)}
+                            disabled={isResending}
+                            loading={isResending}
+                            aria-label={`Resend invitation to ${invite.email}`}
+                            leadingIcon={<IconResend />}
+                          >
+                            Resend
+                          </Btn>
+                        )}
+                        <Btn kind="quiet"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setPendingCancel(invite)}
+                          aria-label={`Cancel invitation for ${invite.email}`}
+                          title={expired ? 'Cancel it, then send a new one' : undefined}
+                        >
+                          Cancel
+                        </Btn>
+                      </>
+                    ) : null
+                  }
+                />
+              )
+            })}
+          </ListRows>
+        )}
+      </Card>
+
+      <SettingsList id="team-rules" title="Team rules">
+        <SettingsRow
+          title="Team name"
+          tag="In the header, in invites and on receipts"
+          purpose={`${canRename ? '' : 'Only owners and admins can rename the team. '}The name shows in the header, in invites and on receipts. Links use the link name${data?.organization?.slug ? ` ${data.organization.slug}` : ''}, which never changes.`}
+          action={canRename ? undefined : <SettingValue>{orgName || 'Not set'}</SettingValue>}
+        >
+          {canRename ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                void submitRenameOrg()
+              }}
+              className="flex items-center gap-2"
+            >
+              <div className="min-w-0 flex-1">
+                <Input
+                  aria-label="Team name"
+                  value={orgNameDraft}
+                  maxLength={120}
+                  placeholder={orgName}
+                  onChange={(e) => setOrgNameDraft(e.target.value)}
+                  disabled={renamingOrg}
+                />
+              </div>
+              {orgNameDraft !== orgName && !renamingOrg && (
+                <Btn kind="quiet"
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setOrgNameDraft(orgName)}
+                  aria-label="Reset to current name"
+                  title="Reset to current name"
+                  className="px-2"
+                >
+                  <IconUndo />
+                </Btn>
+              )}
+              <Btn variant="primary" kind="save"
+                type="submit"
+                disabled={renamingOrg || !orgNameDraft.trim() || orgNameDraft.trim() === orgName}
+                loading={renamingOrg}
+                title="Save team name"
+              >
+                Save
+              </Btn>
+            </form>
+          ) : null}
+        </SettingsRow>
+        {/* Require two-step sign-in for every member (ADR 0093). */}
+        <TeamSignInRulesCard orgId={activeOrgId} />
+        {/* There is no one-click transfer: ownership moves by promoting a teammate, then changing your own role. */}
+        <SettingsRow
+          title="Hand over or leave"
+          purpose="Make someone else an owner in the list above, then change your own role or leave."
+          note="The last owner has to hand over first. To delete a team, ask support."
+        />
+      </SettingsList>
+
+      {activeOrgId && <OrgAiKeysPanel orgId={activeOrgId} />}
+
+      <OrgRoleGuideCard />
+      </PanelGroup>
       {pendingRemove && (
         pendingRemove.user_id === currentUserId ? (
           <ConfirmDialog confirmKind="destructive"
             title={`Leave ${data?.organization?.name ?? 'this team'}?`}
-            body="You lose access to every project in this team within a minute. An owner or admin can invite you back."
+            body="You lose access to every app in this team within a minute. An owner or admin can invite you back."
             details={activeOrgId ? (
               <AccessChangeList orgId={activeOrgId} userId={pendingRemove.user_id} change="remove" selfLeaving />
             ) : undefined}
@@ -1358,7 +1173,7 @@ export function OrganizationSettingsPage() {
         ) : (
           <ConfirmDialog confirmKind="destructive"
             title="Remove this teammate?"
-            body={`${pendingRemove.email ?? 'This teammate'} loses access to every project in ${data?.organization?.name ?? 'this team'} within a minute. You can invite them again later.`}
+            body={`${pendingRemove.email ?? 'This teammate'} loses access to every app in ${data?.organization?.name ?? 'this team'} within a minute. You can invite them again later.`}
             details={activeOrgId ? (
               <AccessChangeList orgId={activeOrgId} userId={pendingRemove.user_id} change="remove" ticked={revokeTicked} onTickedChange={setRevokeTicked} />
             ) : undefined}
@@ -1386,23 +1201,6 @@ export function OrganizationSettingsPage() {
           onCancel={() => {
             if (!cancellingInvite) setPendingCancel(null)
           }}
-        />
-      )}
-
-      {/* The Seats tile already says 3/5; the card only speaks near the cap (owner, 2026-11-18). */}
-      {membersSeatCalloutHasNews({
-        planDisplayName: stats.planDisplayName,
-        planId: stats.planId,
-        seatLimit: stats.seatLimit,
-        seatsUsed: stats.seatsUsed,
-        teamsEnabled,
-      }) && (
-        <SeatBillingCallout
-          planDisplayName={stats.planDisplayName}
-          planId={stats.planId}
-          seatLimit={stats.seatLimit}
-          seatsUsed={stats.seatsUsed}
-          teamsEnabled={teamsEnabled}
         />
       )}
 

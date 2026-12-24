@@ -65,6 +65,8 @@ export interface CodeHealthResponse {
   godFiles: GodFileFinding[]
   latestRunAt: string | null
   latestRunStatus: string | null
+  /** The newest size CI sent, also when it is older than the days asked for. Null when none was ever sent. */
+  latestSizeAt: string | null
   summary: {
     error_count: number
     warn_count: number
@@ -72,6 +74,9 @@ export interface CodeHealthResponse {
     latest_bundle_kb: number | null
   }
 }
+
+/** File and bundle sizes. The weekly unknown-knowns counts are not sizes. */
+const SIZE_METRICS = ['bundle.mobile.gzip_kb', 'bundle.web.gzip_kb', 'code_health.god_file_count', 'code_health.max_file_loc']
 
 // ── Route registration ────────────────────────────────────────────────────────
 
@@ -165,7 +170,7 @@ export function registerCodeHealthRoutes(app: Hono<{ Variables: Variables }>): v
       topPriority = 'healthy'
       topPriorityLabel = `${godFileCount} finding${godFileCount === 1 ? '' : 's'} on last CI run · bundle trends updating on each push.`
     } else {
-      topPriorityLabel = `No code_health gate run yet for ${projectName ?? 'this project'} — add MUSHI_INGEST_KEY to CI and push to main.`
+      topPriorityLabel = `No code_health gate run yet for ${projectName ?? 'this project'} — add MUSHI_INGEST_KEY to CI and push to your main branch.`
       topPriorityTo = '/connect'
     }
 
@@ -264,6 +269,22 @@ export function registerCodeHealthRoutes(app: Hono<{ Variables: Variables }>): v
       }
     }
 
+    // Sizes older than the window are not drawn, but the page still says when they came.
+    const sizePoints = [webTrends, ...Object.values(mobileTrends), ...Object.values(godFileCounts), ...Object.values(maxFileLoc)].flat()
+    let latestSizeAt: string | null = sizePoints.reduce<string | null>((a, p) => (a === null || Date.parse(p.ts) > Date.parse(a) ? p.ts : a), null)
+    if (latestSizeAt === null) {
+      const { data: last, error: lastErr } = await db
+        .from('metric_series')
+        .select('ts')
+        .eq('project_id', projectId)
+        .in('metric_name', SIZE_METRICS)
+        .order('ts', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+      if (lastErr) hlog.warn('metric_series newest size fetch error', { err: lastErr.message, projectId })
+      latestSizeAt = (last?.ts as string | undefined) ?? null
+    }
+
     // ── 2. Fetch latest code_health gate run ────────────────────────────────
     const { data: latestRun, error: runErr } = await db
       .from('gate_runs')
@@ -331,6 +352,7 @@ export function registerCodeHealthRoutes(app: Hono<{ Variables: Variables }>): v
       godFiles,
       latestRunAt: latestRun?.completed_at ?? null,
       latestRunStatus: latestRun?.status ?? null,
+      latestSizeAt,
       summary: {
         error_count: errorCount,
         warn_count: warnCount,

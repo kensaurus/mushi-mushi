@@ -60,7 +60,7 @@ export function AppCard({ section, projectId }: { section: HomeSection<HomeApp>;
 function AppCardBody({ app, projectId }: { app: HomeApp; projectId: string }) {
   const host = siteLabel(app.liveUrl)
   return (
-    <div className="flex items-start gap-3 p-3">
+    <div className="flex items-start gap-3">
       <ProjectFavicon
         size={32}
         project_id={projectId}
@@ -72,7 +72,7 @@ function AppCardBody({ app, projectId }: { app: HomeApp; projectId: string }) {
       />
       <div className="min-w-0 space-y-2">
         <div className="min-w-0">
-          <h2 className="truncate text-base font-semibold text-fg">{app.name}</h2>
+          <h2 className="truncate text-sm font-semibold text-fg">{app.name}</h2>
           {app.liveUrl ? (
             <a href={app.liveUrl} target="_blank" rel="noreferrer" className="block truncate text-xs text-link hover:underline max-sm:leading-10">
               {host} ↗
@@ -99,7 +99,7 @@ function AppCardBody({ app, projectId }: { app: HomeApp; projectId: string }) {
 export function AppCardSkeleton() {
   return (
     <Card className="min-w-0 overflow-hidden">
-      <div className="space-y-2 p-3">
+      <div className="space-y-2">
         <Skeleton className="h-4 w-1/2" />
         <Skeleton className="h-3 w-1/3" />
       </div>

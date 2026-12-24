@@ -39,11 +39,10 @@ import {
   type MarketingTheme,
 } from '@mushi-mushi/marketing-ui'
 import { HelpNote } from '../components/ui/HelpNote'
-import { SUPPORT_EMAIL } from '../lib/supportContact'
+import { supportEmail, supportHref } from '../lib/supportContact'
 
 const DOCS_BASE = PUBLIC_DOCS_BASE
 const REPO_BASE = PUBLIC_REPO_BASE
-const CONTACT_EMAIL = SUPPORT_EMAIL
 
 // ─── Link adapter ─────────────────────────────────────────────────────────
 
@@ -306,10 +305,7 @@ export function PublicIntegrationsPage() {
         path
           ? `${REPO_BASE}${path.startsWith('/') ? '' : '/'}${path}`
           : REPO_BASE,
-      contact: (subject) =>
-        subject
-          ? `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}`
-          : `mailto:${CONTACT_EMAIL}`,
+      contact: (subject) => supportHref(supportEmail(), subject),
     },
   }
 

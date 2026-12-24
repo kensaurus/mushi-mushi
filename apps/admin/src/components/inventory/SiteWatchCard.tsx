@@ -9,11 +9,11 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Btn, Card, Input } from '../ui'
+import { Btn, Section } from '../ui'
 import { ConfirmDialog } from '../ConfirmDialog'
-import { SignalChip } from '../report-detail/ReportSurface'
+import { StatusPill, type RunStatus } from '../signal/StatusMark'
 import { apiFetch } from '../../lib/supabase'
-import { CHIP_TONE } from '../../lib/chipTone'
+import { LINK_ACCENT } from '../../lib/chipTone'
 import { useToast } from '../../lib/toast'
 import { usePageData } from '../../lib/usePageData'
 import { useReadTimedOut } from '../../lib/ciReadTimeout'
@@ -22,6 +22,7 @@ import { relativeTime } from '../../lib/setupGuideSteps'
 import { SITE_WATCH_ANCHOR } from '../../lib/homeConnectHref'
 import { checkOutcomeLine, type CheckRun } from '../../lib/checkOutcome'
 import { HelpNote } from '../ui/HelpNote'
+import { creditRange, SiteWatchDrawer } from './SiteWatchDrawer'
 
 interface SiteWatch {
   id: string
@@ -53,24 +54,15 @@ interface SiteWatchResponse {
   firecrawlReady: boolean
 }
 
-/**
- * One credit per page per daily check, and up to twice that: Firecrawl
- * reserves a credit per page for checking changed pages (its own estimate
- * for 30 pages is 1,800 a month).
- */
-function creditRange(pages: number): string {
-  return `${(pages * 30).toLocaleString()}–${(pages * 60).toLocaleString()}`
-}
-
-/** The chip for the watch's state. */
-function stateChip(watch: SiteWatch | null, loading: boolean, unread = false): { label: string; tone: 'ok' | 'info' | 'warn' | 'danger' | 'neutral' } {
+/** The watch's state, drawn and named. */
+function watchState(watch: SiteWatch | null, loading: boolean, unread: boolean): { status: RunStatus; label: string } {
   // A read that failed or never answered is "not checked", never an endless "loading" (round 3).
-  if (unread) return { label: 'not checked', tone: 'neutral' }
-  if (loading) return { label: 'loading', tone: 'neutral' }
-  if (!watch) return { label: 'off', tone: 'info' }
-  if (watch.status === 'error') return { label: 'needs attention', tone: 'danger' }
-  if (watch.status === 'paused') return { label: 'paused', tone: 'warn' }
-  return { label: 'on · daily', tone: 'ok' }
+  if (unread) return { status: 'idle', label: 'Not checked' }
+  if (loading) return { status: 'idle', label: 'Loading' }
+  if (!watch) return { status: 'idle', label: 'Off' }
+  if (watch.status === 'error') return { status: 'failed', label: 'Needs attention' }
+  if (watch.status === 'paused') return { status: 'paused', label: 'Paused' }
+  return { status: 'passed', label: 'On, checks once a day' }
 }
 
 function pathOf(url: string): string {
@@ -93,13 +85,10 @@ export function siteWatchBlockedLine(blocked: number | null | undefined): string
   return `${n} ${n === 1 ? 'page was' : 'pages were'} not checked: the site's bot protection stopped the check. `
 }
 
-export function SiteWatchCard({ projectId }: { projectId: string }) {
+export function SiteWatchCard({ projectId, locked = null }: { projectId: string; /** Why nothing can be changed here; null when it can. */ locked?: string | null }) {
   const toast = useToast()
   const state = usePageData<SiteWatchResponse>(`/v1/admin/projects/${projectId}/site-watch`, { deps: [projectId] })
   const [editing, setEditing] = useState(false)
-  const [url, setUrl] = useState('')
-  // The raw field text: clamping on every keystroke turned "5" into "15".
-  const [pagesText, setPagesText] = useState('25')
   const [busy, setBusy] = useState<null | 'save' | 'run' | 'off'>(null)
   const [confirmOff, setConfirmOff] = useState(false)
   const timers = useRef<number[]>([])
@@ -110,20 +99,11 @@ export function SiteWatchCard({ projectId }: { projectId: string }) {
   const waiting = state.loading && !data && !state.error
   const wait = useReadTimedOut(waiting)
   const unread = !data && (!!state.error || wait.timedOut)
-  const pages = Number(pagesText)
-  const pagesValid = Number.isInteger(pages) && pages >= 1 && pages <= 100
-
-  function openForm() {
-    setUrl(watch?.base_url ?? data?.suggestedUrl ?? '')
-    setPagesText(String(watch?.page_limit ?? 25))
-    setEditing(true)
-  }
-
-  async function save() {
+  async function save(values: { baseUrl: string; pageLimit: number }) {
     setBusy('save')
     const res = await apiFetch<{ estimatedCreditsPerMonth: number | null }>(`/v1/admin/projects/${projectId}/site-watch`, {
       method: 'PUT',
-      body: JSON.stringify({ baseUrl: url.trim(), pageLimit: pages }),
+      body: JSON.stringify(values),
     })
     setBusy(null)
     if (!res.ok) {
@@ -170,168 +150,112 @@ export function SiteWatchCard({ projectId }: { projectId: string }) {
   // since then would otherwise still show as broken.
   const openCount = data?.openPages.length ?? 0
 
+  const now = watchState(watch, waiting, unread)
+
   return (
-    <Card id={SITE_WATCH_ANCHOR} className="scroll-mt-chrome p-4 space-y-3" data-testid="mushi-site-watch-card">
-      <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-sm font-semibold text-fg">Watch your live site</span>
-            <SignalChip tone={stateChip(watch, waiting, unread).tone} className="text-3xs font-semibold">
-              {stateChip(watch, waiting, unread).label}
-            </SignalChip>
-          </div>
-          {unread && (
-            <div className="mt-1.5">
-              <CiNotChecked
-                what="Site watch"
-                testId="site-watch-not-checked"
-                onRetry={() => {
-                  wait.restart()
-                  state.reload()
-                }}
-              />
-            </div>
-          )}
-          <HelpNote className="mt-0.5">
+    <div data-testid="mushi-site-watch-card">
+      <Section id={SITE_WATCH_ANCHOR} title="Watch your live site">
+        <div className="flex flex-col gap-3 text-sm">
+          <StatusPill status={now.status} label={now.label} />
+          {unread ? (
+            <CiNotChecked
+              what="Site watch"
+              testId="site-watch-not-checked"
+              onRetry={() => {
+                wait.restart()
+                state.reload()
+              }}
+            />
+          ) : null}
+          <HelpNote label="What it checks">
             Firecrawl checks your live pages once a day. A page that errors, 404s, fails to load or turns blank becomes a
             bug report before a user finds it.
           </HelpNote>
-        </div>
-        {data && (data.firecrawlReady || watch) && !editing && (
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {watch ? (
-              <>
-                {data.firecrawlReady && (
-                  <>
-                    <Btn kind="run" type="button" size="sm" variant="primary" loading={busy === 'run'} onClick={() => void runNow()}>
-                      Check now
-                    </Btn>
-                    <Btn kind="open" type="button" size="sm" variant="ghost" onClick={openForm}>
-                      Change
-                    </Btn>
-                  </>
-                )}
-                <Btn kind="destructive" glyph="stop" type="button" size="sm" variant="ghost" onClick={() => setConfirmOff(true)}>
+          {state.error ? <p role="alert" className="text-danger">The watch could not be read: {state.error}</p> : null}
+          {data && !data.firecrawlReady ? (
+            <p className="max-w-reading text-fg">
+              Needs a Firecrawl key: <Link to="/settings?tab=byok" className={LINK_ACCENT}>add one in Settings, AI keys</Link>. One shared with all your apps works too.
+            </p>
+          ) : null}
+          {watch ? (
+            <div className="flex max-w-reading flex-col gap-1 text-fg-secondary">
+              <p>
+                Watching <span className="text-fg wrap-anywhere">{watch.base_url}</span>, up to {watch.page_limit} pages a day:{' '}
+                {watch.estimated_credits_per_month
+                  ? `up to ${watch.estimated_credits_per_month.toLocaleString()}`
+                  : creditRange(watch.page_limit)}{' '}
+                Firecrawl credits a month
+              </p>
+              <p>
+                {lastChecked
+                  ? `Last check ${lastChecked}: ${summary?.totalPages ?? 0} pages. ${siteWatchBlockedLine(summary?.blocked)}${
+                      openCount > 0 ? `${openCount} broken right now.` : 'Nothing broken right now.'
+                    }`
+                  : 'No check read yet. The next daily check runs at 01:30 UTC, or press Check now.'}
+              </p>
+              {/* Did not run is not failed (G5, review 2026-12-14 M3): out of credits reads grey, with its reason. */}
+              {watch.last_run ? (
+                watch.last_run.state === 'passed' ? null : (
+                  <p className={watch.last_run.state === 'failed' ? 'text-warn-foreground' : 'text-fg-secondary'} data-testid="site-watch-last-run" data-state={watch.last_run.state}>
+                    {checkOutcomeLine(watch.last_run)}
+                  </p>
+                )
+              ) : (
+                watch.last_error && <p className="text-warn-foreground">{watch.last_error}</p>
+              )}
+            </div>
+          ) : null}
+          {data && (data.firecrawlReady || watch) ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {watch && data.firecrawlReady ? (
+                <>
+                  <Btn kind="run" size="sm" variant="ghost" loading={busy === 'run'} disabled={locked !== null || busy === 'run'} title={locked ?? undefined} onClick={() => void runNow()}>
+                    Check now
+                  </Btn>
+                  <Btn kind="open" size="sm" variant="ghost" disabled={locked !== null} title={locked ?? undefined} onClick={() => setEditing(true)}>
+                    Change
+                  </Btn>
+                </>
+              ) : null}
+              {watch ? (
+                <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" disabled={locked !== null} title={locked ?? undefined} onClick={() => setConfirmOff(true)}>
                   Turn off
                 </Btn>
-              </>
-            ) : (
-              <Btn kind="save" type="button" size="sm" variant="primary" onClick={openForm}>
-                Turn on
-              </Btn>
-            )}
-          </div>
-        )}
-      </div>
-
-      {state.error && <p className="text-xs text-danger">Couldn't load the watch: {state.error}</p>}
-
-      {data && !data.firecrawlReady && (
-        <p className={`rounded-md ${CHIP_TONE.info} px-3 py-2 text-xs`}>
-          Needs a Firecrawl key.{' '}
-          <Link to="/settings?tab=byok" className="underline">
-            Add one in Settings → AI keys
-          </Link>
-          ; a key shared with all your apps works too.
-        </p>
-      )}
-
-      {watch && !editing && (
-        <div className="text-2xs text-fg-muted space-y-1">
-          <p>
-            Watching <span className="text-fg-secondary">{watch.base_url}</span> · up to {watch.page_limit} pages
-            a day ·{' '}
-            {watch.estimated_credits_per_month
-              ? `up to ${watch.estimated_credits_per_month.toLocaleString()}`
-              : creditRange(watch.page_limit)}{' '}
-            Firecrawl credits a month
-          </p>
-          <p>
-            {lastChecked
-              ? `Last check ${lastChecked}: ${summary?.totalPages ?? 0} pages. ${siteWatchBlockedLine(summary?.blocked)}${
-                  openCount > 0 ? `${openCount} broken right now.` : 'Nothing broken right now.'
-                }`
-              : 'No check read yet. The next daily check runs at 01:30 UTC, or press Check now.'}
-          </p>
-          {/* Did not run is not failed (G5, review 2026-12-14 M3): out of credits reads grey, with its reason. */}
-          {watch.last_run ? (
-            watch.last_run.state === 'passed' ? null : (
-              <p className={watch.last_run.state === 'failed' ? 'text-warn-foreground' : 'text-fg-secondary'} data-testid="site-watch-last-run" data-state={watch.last_run.state}>
-                {checkOutcomeLine(watch.last_run)}
-              </p>
-            )
-          ) : (
-            watch.last_error && <p className="text-warn-foreground">{watch.last_error}</p>
-          )}
-        </div>
-      )}
-
-      {editing && (
-        <form
-          className="space-y-3 border-t border-edge/50 pt-3"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void save()
-          }}
-        >
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-            <div className="sm:col-span-3">
-            <Input
-              label="Live site address"
-              type="url"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://your-app.com"
-              autoFocus
-            />
+              ) : (
+                <Btn kind="open" size="sm" variant="ghost" disabled={locked !== null} title={locked ?? undefined} onClick={() => setEditing(true)}>
+                  Turn on
+                </Btn>
+              )}
             </div>
-            <Input
-              label="Pages per check"
-              type="number"
-              min={1}
-              max={100}
-              value={pagesText}
-              onChange={(e) => setPagesText(e.target.value)}
-              error={pagesText && !pagesValid ? 'Between 1 and 100.' : undefined}
-            />
-          </div>
-          <HelpNote>
-            Firecrawl loads the pages your site lists under this address, up to this many. About {creditRange(pagesValid ? pages : 25)} credits a month on
-            your Firecrawl key: one per page each day, plus one per changed page it checks for breakage.
-          </HelpNote>
-          <div className="flex items-center gap-2">
-            <Btn kind="save" type="submit" size="sm" loading={busy === 'save'} disabled={!url.trim() || !pagesValid}>
-              {watch ? 'Save' : 'Turn on'}
-            </Btn>
-            <Btn kind="quiet" type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>
-              Cancel
-            </Btn>
-          </div>
-        </form>
-      )}
-
-      {(data?.openPages.length ?? 0) > 0 && (
-        <div className="border-t border-edge/50 pt-3 space-y-1.5">
-          <p className="text-xs font-semibold text-fg">Broken right now</p>
-          <ul className="space-y-1.5">
-            {data!.openPages.map((p) => (
-              <li key={p.id} className="flex flex-wrap items-baseline justify-between gap-2 text-2xs min-w-0">
-                <span className="min-w-0">
-                  <a href={p.url} target="_blank" rel="noopener noreferrer" className="text-fg hover:underline wrap-break-word">
-                    {pathOf(p.url)}
-                  </a>
-                  <span className="text-fg-muted"> · {p.detail ?? p.problem}</span>
-                </span>
-                {p.report_id && (
-                  <Link to={`/reports/${p.report_id}`} className="shrink-0 text-fg-secondary hover:underline">
-                    Open report →
-                  </Link>
-                )}
-              </li>
-            ))}
-          </ul>
+          ) : null}
+          {data && data.openPages.length > 0 ? (
+            <div className="flex flex-col gap-1">
+              <h4 className="font-semibold text-fg">Broken right now</h4>
+              <ul className="divide-y divide-rule-subtle">
+                {data.openPages.map((p) => (
+                  <li key={p.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2">
+                    <span className="min-w-0 flex-1 basis-48">
+                      <a href={p.url} target="_blank" rel="noopener noreferrer" className="text-fg wrap-anywhere hover:underline">{pathOf(p.url)}</a>
+                      <span className="block text-fg-secondary">{p.detail ?? p.problem.replace(/_/g, ' ')}</span>
+                    </span>
+                    {p.report_id ? <Link to={`/reports/${p.report_id}`} className={LINK_ACCENT}>Open bug</Link> : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </div>
-      )}
+      </Section>
+      {editing ? (
+        <SiteWatchDrawer
+          on={watch !== null}
+          url={watch?.base_url ?? data?.suggestedUrl ?? ''}
+          pages={watch?.page_limit ?? 25}
+          saving={busy === 'save'}
+          onSave={(values) => void save(values)}
+          onClose={() => setEditing(false)}
+        />
+      ) : null}
       {confirmOff && (
         <ConfirmDialog confirmKind="destructive"
           title="Turn off the live-site watch?"
@@ -346,6 +270,6 @@ export function SiteWatchCard({ projectId }: { projectId: string }) {
           }}
         />
       )}
-    </Card>
+    </div>
   )
 }

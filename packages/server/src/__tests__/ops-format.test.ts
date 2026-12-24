@@ -8,10 +8,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildOpsMessage,
+  buildReleaseRollup,
   buildResolvedParent,
+  chartBlock,
   clampEvent,
   cleanErrorTitle,
   cutAtWord,
+  dayChanges,
   eventCommit,
   muteCovers,
   opsMuteScope,
@@ -130,6 +133,13 @@ const blockOf = (msg: { blocks: unknown[] }, type: string) => msg.blocks.filter(
 const actionLabels = (msg: { blocks: unknown[] }) =>
   (blockOf(msg, 'actions')[0]?.elements ?? []).map((el: Record<string, any>) => (el.type === 'overflow' ? `⋯[${el.options.map((o: any) => o.text.text).join(', ')}]` : el.text.text))
 
+/** Each rich list as its heading, if any, and its lines (a time as its fallback). */
+const listsOf = (msg: { blocks: unknown[] }) =>
+  blockOf(msg, 'rich_text').map((b) => {
+    const read = (s: any) => s.elements.map((i: any) => i.fallback ?? i.text).join('')
+    return b.elements.flatMap((e: any) => (e.type === 'rich_text_list' ? e.elements.map(read) : [read(e)])) as string[]
+  })
+
 describe('Slack message for one event (one format, 2026-11-20)', () => {
   const ctx = { appName: 'glot.it', iconUrl: 'https://cdn.test/glot.png', consoleUrl: 'https://kensaur.us/ops?event=1' }
 
@@ -140,9 +150,9 @@ describe('Slack message for one event (one format, 2026-11-20)', () => {
     const [context, header, summary, fields] = msg.blocks as Array<Record<string, any>>
     expect(context.elements[0]).toMatchObject({ type: 'image', image_url: 'https://cdn.test/glot.png' })
     expect(context.elements[1].text).toMatch(/^glot\.it {2}· {2}Payments {2}· {2}<!date\^\d+\^\{date_short_pretty\} \{time\}\|05:02 UTC>$/)
-    expect(header.text).toEqual({ type: 'plain_text', text: '💳 New subscription', emoji: true })
-    expect(summary.text).toEqual({ type: 'mrkdwn', text: 'Pro plan, monthly' })
-    expect(fields.fields.map((f: { text: string }) => f.text)).toEqual(['*Amount*\n¥1,200', '*Plan*\nPro'])
+    expect(header.text).toEqual({ type: 'plain_text', text: '💳 New subscription · ¥1,200', emoji: true })
+    expect(summary.text).toEqual({ type: 'mrkdwn', text: 'Pro plan, monthly', verbatim: true })
+    expect(fields.fields.map((f: { text: string }) => f.text)).toEqual(['*Plan*\nPro'])
   })
 
   it('shows the title once: no legacy attachments, and the title text appears in one block only', () => {
@@ -235,8 +245,8 @@ describe('Slack message for one event (one format, 2026-11-20)', () => {
 
   it('shows a refund with a minus sign and the refund emoji', () => {
     const msg = buildOpsMessage(row({ kind: 'refund.succeeded', title: 'Refund', amount_minor: 500, currency: 'USD', facts: [] }), ctx)
-    expect(blockOf(msg, 'header')[0].text.text).toBe('↩️ Refund')
-    expect(blockOf(msg, 'section').find((b) => b.fields)!.fields[0].text).toBe('*Amount*\n−$5.00')
+    expect(blockOf(msg, 'header')[0].text.text).toBe('↩️ Refund · −$5.00')
+    expect(blockOf(msg, 'section')).toHaveLength(1)
   })
 
   it('a resolved event has no Acknowledge or Mute, only its links', () => {
@@ -274,7 +284,7 @@ describe('Slack message for one event (one format, 2026-11-20)', () => {
     const edit = buildResolvedParent(parent, { title: 'Fixed by the next deploy', occurred_at: '2026-11-17T14:02:00Z' }, ctx)
     expect(blockOf(edit, 'header')[0].text.text).toBe('✅ Production deploy failed')
     // ADR 0120: then how long it was open.
-    expect(blockOf(edit, 'context')[1].elements[0].text).toMatch(/^✅ Resolved: Fixed by the next deploy {2}· {2}<!date\^\d+\^.*\|14:02 UTC>( {2}· {2}open .+)?$/)
+    expect(blockOf(edit, 'context')[1].elements[0].text).toMatch(/^\*Resolved:\* Fixed by the next deploy {2}· {2}<!date\^\d+\^.*\|14:02 UTC>( {2}· {2}open .+)?$/)
     expect(actionLabels(edit)).toEqual(['Open', 'Open in Mushi Mushi'])
     expect(edit.text).toBe('✅ glot.it: Production deploy failed (resolved)')
   })
@@ -284,6 +294,181 @@ describe('Slack message for one event (one format, 2026-11-20)', () => {
     const parent = row({ category: 'alerts', severity: 'urgent', kind: 'deploy.failed', title: 'Production deploy failed', slack_ts: '1.1', slack_channel: 'C1', repeat_count: 4 })
     const edit = buildResolvedParent(parent, { title: 'Fixed by the next deploy', occurred_at: '2026-11-17T14:02:00Z' }, ctx)
     expect(blockOf(edit, 'context')[1].elements[0].text).toMatch(/ {2}· {2}seen 5 times$/)
+  })
+})
+
+describe('resolved incidents and refunds say each thing once (2026-12-24)', () => {
+  const ctx = { appName: 'glot.it', iconUrl: null, consoleUrl: null }
+  const at = '2026-11-17T14:02:00Z'
+
+  it('a resolved regression drops "Regressed:" and does not repeat its own title', () => {
+    const parent = row({ category: 'alerts', severity: 'urgent', kind: 'sentry.regression', title: 'Regressed: TypeError: x is not a function', body: null, facts: [] })
+    const edit = buildResolvedParent(parent, { title: 'Resolved in Sentry: TypeError: x is not a function', occurred_at: at }, ctx)
+    expect(blockOf(edit, 'header')[0].text.text).toBe('✅ TypeError: x is not a function')
+    expect(JSON.stringify(edit.blocks).split('x is not a function')).toHaveLength(2)
+    expect(blockOf(edit, 'context')[1].elements[0].text).toMatch(/^\*Resolved in Sentry\* {2}· /)
+    // Another issue's name is news, so it stays.
+    const other = buildResolvedParent(parent, { title: 'Resolved in Sentry: RangeError: y', occurred_at: at }, ctx)
+    expect(blockOf(other, 'context')[1].elements[0].text).toContain('*Resolved:* Resolved in Sentry: RangeError: y')
+  })
+
+  it('a refund shows its amount once, and keeps a different sum', () => {
+    const refund = (value: string, amount: number | null = 13700) => buildOpsMessage(row({ kind: 'refund.succeeded', title: 'Refund: Booking', body: null, amount_minor: amount, currency: amount && 'JPY', facts: [{ label: 'Amount', value }] } as never), ctx)
+    const fields = (msg: { blocks: unknown[] }) => (blockOf(msg, 'section')[0]?.fields ?? []).map((f: any) => f.text)
+    expect(blockOf(refund('¥13,700 refunded in total'), 'header')[0].text.text).toBe('↩️ Refund: Booking · −¥13,700')
+    expect(fields(refund('¥13,700 refunded in total'))).toEqual([])
+    expect(fields(refund('¥20,000 refunded in total'))).toEqual(['*Amount*\n¥20,000 refunded in total'])
+    // Without an amount of its own, the sender's fact is all there is.
+    expect(fields(refund('¥500', null))).toEqual(['*Amount*\n¥500'])
+  })
+
+  it('a long title gives way to the amount', () => {
+    const header = blockOf(buildOpsMessage(row({ title: 'x'.repeat(150) }), ctx), 'header')[0].text.text as string
+    expect(header).toHaveLength(150)
+    expect(header.endsWith(' · ¥1,200')).toBe(true)
+  })
+})
+
+describe('a payment always says its amount', () => {
+  const header = (m: { blocks: unknown[] }) => (m.blocks as Array<Record<string, any>>).find((b) => b.type === 'header')!.text.text as string
+
+  it('a bigger sum in the title is not the amount', () => {
+    const m = buildOpsMessage(row({ kind: 'payment.refunded', title: 'Refund part of a ¥500,000 order', amount_minor: 500 }), { appName: 'x', iconUrl: null, consoleUrl: null })
+    expect(header(m)).toContain('· −¥500')
+    expect(m.text).toContain('· −¥500')
+  })
+
+  it('a title so long that its amount is cut off keeps the Amount field', () => {
+    const m = buildOpsMessage(row({ title: `${'x'.repeat(142)} ¥1,200` }), { appName: 'x', iconUrl: null, consoleUrl: null })
+    expect(header(m)).not.toContain('¥1,200')
+    expect(JSON.stringify(m.blocks)).toContain('*Amount*\\n¥1,200')
+  })
+})
+
+it('a Sentry body in the code box shows no fences', () => {
+  const m = buildOpsMessage(row({ category: 'alerts', severity: 'urgent', kind: 'sentry.new_issue', title: 'HTTP 410', body: 'callApi(a.ts)\n```{"m":"x"}```' }), { appName: 'x', iconUrl: null, consoleUrl: null })
+  const box = (m.blocks as Array<Record<string, any>>).find((b) => b.type === 'rich_text')!
+  expect(box.elements[0].elements[0].text).toBe('callApi(a.ts)\n{"m":"x"}')
+})
+
+describe('releases read as changes (2026-12-24)', () => {
+  const rel = (id: string, minute: number, over: Partial<OpsEventRow>) =>
+    row({ id, category: 'releases', kind: 'deploy.succeeded', amount_minor: null, currency: null, url: null, facts: [], occurred_at: `2026-12-24T01:${String(minute).padStart(2, '0')}:00Z`, ...over })
+  const commit = (value: string) => [{ label: 'Commit', value }]
+
+  it('the same words under two pull requests are two changes', () => {
+    const changes = dayChanges([
+      rel('a', 10, { title: 'Live in production', body: 'chore: version packages (#8)', facts: commit('aaaaaaa1') }),
+      rel('b', 20, { title: 'Live in production', body: 'chore: version packages (#10)', facts: commit('bbbbbbb2') }),
+    ])
+    expect(changes).toHaveLength(2)
+  })
+
+  it('a post that knows both the commit and the words ties the other two together', () => {
+    const changes = dayChanges([
+      rel('a', 10, { title: 'Live in production', body: 'feat: a thing', facts: commit('aaaaaaa1') }),
+      rel('b', 20, { title: 'Live in production', body: 'feat: a thing', facts: [] }),
+      rel('c', 30, { title: 'App update 1.2.3 published', body: null, facts: commit('aaaaaaa1') }),
+    ])
+    expect(changes).toHaveLength(1)
+  })
+
+  const ctx = { appName: 'glot.it', iconUrl: null, consoleUrl: null }
+  const release = (over: Record<string, unknown>) => row({ category: 'releases', kind: 'deploy.succeeded', severity: 'info', amount_minor: null, currency: null, body: null, facts: [], url: 'https://ci.test/1', ...over })
+
+  it('one release: what is out as the title, what changed under it, no pipeline facts', () => {
+    const msg = buildOpsMessage(release({ title: 'glot.it web 1.122.1 is live · fix(learn): reading hints (#1819)', facts: [{ label: 'Commit', value: '8dcff08' }, { label: 'Workflow', value: 'Deploy to S3' }] }), ctx)
+    expect(blockOf(msg, 'header')[0].text.text).toBe('🚀 glot.it web 1.122.1 is live')
+    expect(blockOf(msg, 'section').map((b) => b.text.text)).toEqual(['Reading hints'])
+    expect(blockOf(msg, 'context')[1].elements[0].text).toBe('*Commit*: `8dcff08`')
+    expect(msg.text).toBe('🚀 glot.it: glot.it web 1.122.1 is live — Reading hints')
+  })
+
+  it('a day: one line per change, with every place it went to, under New, Fixed and Also out', () => {
+    const rows = [
+      release({ id: 'a', title: 'glot.it web 1.122.1 is live · fix(learn): reading hints', facts: [{ label: 'Commit', value: '8dcff08' }], occurred_at: '2026-12-24T00:20:00Z' }),
+      release({ id: 'b', title: '1.122.1 update is rolling out to the iOS and Android apps', body: 'Installed apps pick it up on their next launch.', facts: [{ label: 'Commit', value: '8dcff08' }], occurred_at: '2026-12-24T00:17:00Z' }),
+      // No commit on the live update: the pull request number joins them.
+      release({ id: 'c', title: 'Cheezu web is live · feat: answers like an arcade game', facts: [{ label: 'PR', value: '#574' }], occurred_at: '2026-12-23T11:22:00Z' }),
+      release({ id: 'd', title: 'Live update for iOS and Android is rolling out', body: 'feat: answers like an arcade game (#574)', occurred_at: '2026-12-23T11:32:00Z' }),
+      release({ id: 'e', title: 'iOS 1.11.0 (364) submitted for App Store review', body: 'Apple reviews it.', occurred_at: '2026-12-23T03:29:00Z' }),
+    ]
+    const msg = buildReleaseRollup(rows[4], rows, ctx)
+    expect(msg.text).toBe('🚀 glot.it: 3 changes shipped, latest: Reading hints')
+    expect(blockOf(msg, 'context')[1].elements[0].text).toBe('🌐 2 web  ·  📱 2 app updates  ·  🏪 1 store release')
+    expect(listsOf(msg)).toEqual([
+      ['✨ New', 'Answers like an arcade game  🌐 📱  11:32 UTC'],
+      ['🔧 Fixed', 'Reading hints  🌐 📱  00:20 UTC'],
+      ['🚀 Also out', 'iOS 1.11.0 (364) submitted for App Store review  🏪  03:29 UTC'],
+    ])
+    expect(JSON.stringify(msg.blocks)).toContain('{"type":"link","url":"https://ci.test/1","text":"Reading hints"}')
+  })
+
+  it('upkeep waits in a closed part, unless it is all there is; text keeps its & and <', () => {
+    const day = [
+      release({ id: 'a', title: 'web is live · chore: cache <img> & more', occurred_at: '2026-12-24T00:20:00Z' }),
+      release({ id: 'b', title: 'web is live · ci: faster', occurred_at: '2026-12-24T00:10:00Z' }),
+    ]
+    expect(blockOf(buildReleaseRollup(day[0], day, ctx), 'container')).toHaveLength(0)
+    const msg = buildReleaseRollup(day[0], [...day, release({ id: 'c', title: 'web is live · feat: dark mode', occurred_at: '2026-12-24T00:05:00Z' })], ctx)
+    const [closed] = blockOf(msg, 'container')
+    expect(closed).toMatchObject({ title: { type: 'plain_text', text: 'Upkeep (2)' }, is_collapsible: true, default_collapsed: true })
+    expect(listsOf({ blocks: closed.child_blocks })[0][0]).toContain('Cache <img> & more')
+  })
+
+  it('a long day lists 15 changes and says how many are left', () => {
+    const rows = Array.from({ length: 30 }, (_, i) => release({ id: `r${i}`, title: `web is live · fix: change ${i} ${'word '.repeat(25)}`, url: `https://ci.test/${'x'.repeat(300)}/${i}`, occurred_at: new Date(Date.parse('2026-12-23T00:00:00Z') + i * 60_000).toISOString() }))
+    const msg = buildReleaseRollup(rows[0], rows, ctx)
+    expect(listsOf(msg)[0]).toHaveLength(1 + 15)
+    expect(JSON.stringify(msg.blocks)).toContain('…and 15 more in Mushi Mushi')
+  })
+})
+
+describe('report charts', () => {
+  const chart = { type: 'line' as const, title: 'Last 7 days', unit: 'US dollars', labels: ['Mon', 'Tue'], series: [{ name: 'AI cost', values: [1.2, 0] }] }
+
+  it('draws a valid chart and leaves out one Slack would refuse', () => {
+    expect(chartBlock(chart)).toEqual({
+      type: 'data_visualization',
+      title: 'Last 7 days',
+      chart: { type: 'line', series: [{ name: 'AI cost', data: [{ label: 'Mon', value: 1.2 }, { label: 'Tue', value: 0 }] }], axis_config: { categories: ['Mon', 'Tue'], y_label: 'US dollars' } },
+    })
+    expect(chartBlock({ ...chart, labels: ['Mon', 'Mon'] })).toBeNull()
+    expect(chartBlock({ ...chart, labels: ['x'.repeat(21), 'Tue'] })).toBeNull()
+    expect(chartBlock({ ...chart, series: [{ name: 'AI cost', values: [1] }] })).toBeNull()
+    expect(chartBlock(null)).toBeNull()
+  })
+
+  it('a report shows its chart and all its facts as fields', () => {
+    const facts = Array.from({ length: 7 }, (_, i) => ({ label: `App ${i}`, value: '$1.00' }))
+    const msg = buildOpsMessage(row({ kind: 'sales.daily', title: 'No sales', amount_minor: null, currency: null, facts, chart } as never), { appName: 'kensaur.us', iconUrl: null, consoleUrl: null })
+    expect(blockOf(msg, 'data_visualization')).toHaveLength(1)
+    expect(blockOf(msg, 'section').find((b) => b.fields)!.fields).toHaveLength(7)
+  })
+
+  it('a report shows its table, numbers to the right, and its body as small print that no push shows', () => {
+    const table = { columns: ['App', 'AI cost', 'Calls'], rows: [['glot.it', '$0.14', '1,130'], ['yen-yen', '<$0.01', '–']] }
+    const msg = buildOpsMessage(row({ kind: 'sales.daily', title: 'No sales', body: 'Last 24 hours', amount_minor: null, currency: null, facts: [], chart, fact_table: table } as never), { appName: 'kensaur.us', iconUrl: null, consoleUrl: null })
+    expect(msg.blocks.map((b: any) => b.type)).toEqual(['context', 'header', 'table', 'data_visualization', 'context', 'actions'])
+    const [t] = blockOf(msg, 'table')
+    expect(t.column_settings).toEqual([{ is_wrapped: true }, { align: 'right' }, { align: 'right' }])
+    expect(t.rows.map((r: any[]) => r.map((c) => c.text))).toEqual([table.columns, ...table.rows])
+    expect(blockOf(msg, 'context')[1].elements[0].text).toBe('Last 24 hours')
+    expect(msg.text).toBe('📊 kensaur.us: No sales')
+  })
+
+  it('what code wrote is set as code: an error line in a box, ids and versions in the small print', () => {
+    const msg = buildOpsMessage(row({ category: 'alerts', severity: 'urgent', kind: 'sentry.new_issue', title: 'TypeError', body: 'at <Player> & co', amount_minor: null, currency: null, facts: [{ label: 'Release', value: 'web 1.2.3' }, { label: 'Refund', value: 're_3PqExample' }, { label: 'Users', value: '3' }] }), { appName: 'glot.it', iconUrl: null, consoleUrl: null })
+    expect(blockOf(msg, 'rich_text')[0].elements[0]).toEqual({ type: 'rich_text_preformatted', elements: [{ type: 'text', text: 'at <Player> & co' }] })
+    expect(blockOf(msg, 'section').find((b) => b.fields)!.fields.map((f: any) => f.text)).toEqual(['*Release*\n`web 1.2.3`', '*Users*\n3'])
+    expect(blockOf(msg, 'context').at(-1)!.elements[0].text).toBe('*Refund*: `re_3PqExample`')
+  })
+
+  it('an app named like a site is never turned into a link', () => {
+    const objects: any[] = []
+    JSON.stringify(buildOpsMessage(row({ facts: [{ label: 'Plan', value: 'Pro' }] }), { appName: 'glot.it', iconUrl: null, consoleUrl: null }).blocks, (_, v) => (v?.type === 'mrkdwn' && objects.push(v), v))
+    expect(objects.length).toBeGreaterThan(2)
+    for (const o of objects) expect(o.verbatim).toBe(true)
   })
 })
 

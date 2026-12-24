@@ -1082,13 +1082,14 @@ interface AdminOrApiKeyOptions {
  *     (`api_key_has_scope`) and mirrored here for fast-path checks.
  */
 /**
- * Continue an API-key request. An account key limited to some projects
- * (allowed_project_ids) runs the rest of the request inside that limit, so
- * accessibleProjectIds and userCanAccessProject only ever answer with those
- * projects, on every route.
+ * Continue an API-key request. A key of one app, and an account key limited to
+ * some projects (allowed_project_ids), run the rest of the request inside that
+ * limit, so accessibleProjectIds and userCanAccessProject only ever answer with
+ * those projects, on every route.
  */
 async function runAfterApiKey(c: Context, next: Next): Promise<void> {
-  const allowed = c.get('keyAllowedProjectIds') as string[] | null | undefined
+  const ownApp = c.get('isOrgScopedKey') ? null : (c.get('projectId') as string | null | undefined)
+  const allowed = ownApp ? [ownApp] : (c.get('keyAllowedProjectIds') as string[] | null | undefined)
   const ownerId = c.get('userId') as string | undefined
   if (allowed && ownerId) {
     await runAsKeyRequest(() => runWithKeyProjectScope(ownerId, allowed, () => runForRequestMethod(c.req.method, () => next())))

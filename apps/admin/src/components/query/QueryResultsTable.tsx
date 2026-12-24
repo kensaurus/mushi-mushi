@@ -4,6 +4,7 @@ import { InlineProof } from '../report-detail/ReportSurface'
 import { CHIP_TONE } from '../../lib/chipTone'
 import { Badge } from '../ui'
 import { consoleDate } from '../../lib/format'
+import { Sign } from '../signal/Sign'
 
 function asTable(rows: unknown[]): { columns: string[]; data: Record<string, unknown>[] } | null {
   if (!Array.isArray(rows) || rows.length === 0) return null
@@ -73,8 +74,8 @@ function renderCell(col: string, val: unknown): ReactNode {
   // Boolean
   if (typeof val === 'boolean') {
     return val
-      ? <span className="text-ok font-medium">✓</span>
-      : <span className="text-fg-faint">✗</span>
+      ? <Sign char="✓" label="true" className="text-ok" />
+      : <Sign char="✗" label="false" className="text-fg-muted" />
   }
 
   const str = typeof val === 'object' ? JSON.stringify(val) : String(val)
@@ -190,15 +191,13 @@ export function QueryResultsTable({ rows }: { rows: unknown[] }) {
   return (
     <>
     <ResponsiveTable ariaLabel="Query results">
-      <table className="w-full text-xs border-collapse">
+      <table className="data-table">
         <thead>
-          <tr className="bg-surface-raised border-b border-edge">
+          <tr>
             {table.columns.map((c) => (
               <th
                 key={c}
-                className={`py-2 px-3 text-xs font-semibold text-fg-muted whitespace-nowrap ${
-                  numericCols.has(c) ? 'text-right' : 'text-left'
-                }`}
+                className={numericCols.has(c) ? 'text-right' : undefined}
               >
                 {headerLabel(c)}
               </th>
@@ -209,14 +208,12 @@ export function QueryResultsTable({ rows }: { rows: unknown[] }) {
           {table.data.slice(0, 50).map((row, i) => (
             <tr
               key={i}
-              className={`border-b border-edge-subtle/50 hover:bg-surface-raised motion-safe:transition-opacity ${
-                i % 2 === 1 ? 'bg-surface-root/30' : ''
-              }`}
+              className={i % 2 === 1 ? 'bg-surface-root/30' : ''}
             >
               {table.columns.map((c) => (
                 <td
                   key={c}
-                  className={`py-2 px-3 align-middle max-w-72 ${
+                  className={`max-w-72 ${
                     numericCols.has(c) ? 'text-right' : ''
                   }`}
                 >

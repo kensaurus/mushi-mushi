@@ -234,7 +234,7 @@ function StopRun({ claimId, onChanged, testId }: { claimId: string; onChanged?: 
       {asking && (
         <ConfirmDialog confirmKind="destructive"
           title="Stop this run"
-          body="The report is free again: the next lane or a cloud agent can take it. The machine stops the agent at its next heartbeat, within a minute, and commits and pushes nothing more; a git hook already running ends at git's own time limit."
+          body="The report is free again: the next lane or a cloud agent can take it. The machine stops the agent and any git hook at its next heartbeat, within a minute, and commits and pushes nothing more. With a mushi older than 0.54, a hook already running ends at git's own time limit."
           confirmLabel="Stop the run"
           tone="danger"
           loading={busy}
@@ -313,10 +313,12 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
   // Durations as of now: a busy lane's row is not rewritten every beat (laneRuns).
   const runs = laneRuns(lane, offline ? undefined : now)
   const followups = runs.filter((r) => r.kind === 'followup')
+  // A repo a person must clean first holds all code work; captures open no repo, so they go on.
+  const agentStop = laneCapturesOnly(lane) || host?.revoked ? null : (lane.agentStop ?? null)
   // A lane with nothing queued, nothing running and nothing to warn about is one line until
   // opened: 15 idle lanes each repeated the toggles, an empty queue and an "Add reports" field
   // (round-3 review, 2026-11-19).
-  const quiet = lane.queue.length === 0 && lane.active.length === 0 && followups.length === 0 && !stopShown
+  const quiet = lane.queue.length === 0 && lane.active.length === 0 && followups.length === 0 && !stopShown && !agentStop
   const open = !quiet || expanded
   // The machine's offline state is said once, on the machine and its problem card: a lane on it
   // reads a grey "offline", not 20 red ✕ chips.
@@ -383,6 +385,16 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
       {stopShown && (
         <p className="text-xs font-medium text-warn-foreground" data-testid={`${testId}-stopped`}>
           Its stop date passed on {shortDate(c.stop_at!)}: it takes nothing. Move or clear the date in its settings to start it again.
+        </p>
+      )}
+
+      {agentStop && (
+        <p className="text-xs font-medium text-warn-foreground" data-testid={`${testId}-agent-stop`}>
+          {agentStop}
+          {lane.queue.length > 0 ? ' The reports below wait here in their order.' : ''}{' '}
+          <Link className="text-link underline underline-offset-2" to={`/security?project=${encodeURIComponent(lane.projectId)}&view=ai`}>
+            Open Security
+          </Link>
         </p>
       )}
 
@@ -572,7 +584,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
           <p className="text-xs text-warn-foreground" data-testid={`${testId}-queue-revoked`}>
             This machine was revoked, so these reports never run here. Move them to another lane.
           </p>
-        ) : c.mode === 'fix' && lane.queue.length > 0 && !queueOnly && (
+        ) : c.mode === 'fix' && lane.queue.length > 0 && !queueOnly && !agentStop && (
           <p className="text-xs text-fg-muted">Queued reports go whatever the lane&apos;s &ldquo;Takes&rdquo; setting; fixed or dismissed ones leave on their own.</p>
         )}
         {(capturesOnly || host?.revoked) && lane.queue.length > 0 && (
@@ -746,7 +758,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
                                 <li key={x.claimId} className="flex items-baseline gap-1.5">
                                   <RunTitle reportId={x.reportId} title={x.title} className="min-w-0 truncate text-fg-secondary" />
                                   {x.prUrl && (
-                                    <a href={x.prUrl} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-0.5 text-brand hover:underline">
+                                    <a href={x.prUrl} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-0.5 text-accent-foreground hover:text-accent underline underline-offset-2">
                                       PR <IconExternalLink size={10} />
                                     </a>
                                   )}
@@ -766,7 +778,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
                       </td>
                       <td className="py-1 pr-2 align-top">
                         {runs.length === 1 && r.prUrl && (
-                          <a href={r.prUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-brand hover:underline">
+                          <a href={r.prUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-accent-foreground hover:text-accent underline underline-offset-2">
                             PR <IconExternalLink size={10} />
                           </a>
                         )}

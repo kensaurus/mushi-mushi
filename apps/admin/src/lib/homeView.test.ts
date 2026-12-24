@@ -90,7 +90,7 @@ describe('splitWeekRows', () => {
 
 describe('groupHomeKeys', () => {
   it('groups repeats, lists used keys newest first and never-used keys apart', () => {
-    const { used, unused } = groupHomeKeys([
+    const { used, unused, unrecorded } = groupHomeKeys([
       { label: 'sdk-ingest', kind: 'sdk', lastUsedAt: null },
       { label: 'web', kind: 'sdk', lastUsedAt: '2026-11-18T09:00:00Z' },
       { label: 'cli-login', kind: 'mcp', lastUsedAt: '2026-11-18T10:00:00Z' },
@@ -101,7 +101,9 @@ describe('groupHomeKeys', () => {
       ['cli-login', 2],
       ['web', 1],
     ])
-    expect(unused.map((k) => k.label)).toEqual(['sdk-ingest', 'ops'])
+    expect(unused.map((k) => k.label)).toEqual(['sdk-ingest'])
+    // Only an app's check-in is recorded as a use.
+    expect(unrecorded.map((k) => k.label)).toEqual(['ops'])
   })
 })
 

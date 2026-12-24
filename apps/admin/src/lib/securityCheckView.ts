@@ -105,8 +105,6 @@ export type TenancyChoice = { column: string; root: string; confirmed: true; at?
 
 export interface SecurityCheckResponse {
   available: boolean
-  /** Release flag pq_readiness is on (ADR 0136): show the Encryption view. Older servers leave it out. */
-  encryptionAvailable?: boolean
   supabaseConnected?: boolean
   /** Other apps use this Supabase project too: the drift finding is read-only (null: not shared). */
   sharedDatabase?: { apps: string[]; elsewhere: number } | null
@@ -178,7 +176,7 @@ export function isTenancyRule(ruleId: string | null | undefined): boolean {
   return typeof ruleId === 'string' && ruleId.startsWith('tenant_')
 }
 
-/** "1 object", "12 objects": what an advisor lint named (FindingDrawer). */
+/** "1 object", "12 objects": what an advisor lint named (FindingPane). */
 export function advisorTargetsWord(n: number): string {
   return `${n} ${n === 1 ? 'object' : 'objects'}`
 }
@@ -360,7 +358,7 @@ const DRIFT_OBJECT = /^-- object: (.+) \| (keep|remove)$/gm
  */
 /** The line a read-only drift list shows on a database other apps share (same words as the server's refusal). */
 export function sharedDatabaseLine(shared: { apps: string[]; elsewhere: number }, attributed = false): string {
-  const names = [...shared.apps, ...(shared.elsewhere ? [`${shared.elsewhere} app${shared.elsewhere === 1 ? '' : 's'} in another workspace`] : [])]
+  const names = [...shared.apps, ...(shared.elsewhere ? [shared.elsewhere === 1 ? 'another app' : `${shared.elsewhere} other apps`] : [])]
   const who = names.length === 0 ? 'other apps' : names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
   // attributed: the scan sorted the objects by owner (drift-owner.ts), so this app's own can be removed.
   return attributed

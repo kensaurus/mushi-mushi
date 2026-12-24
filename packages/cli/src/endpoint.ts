@@ -80,6 +80,11 @@ export function sameOrigin(a: string, b: string): boolean {
   }
 }
 
+/** True for an address that is not our hosted server: the app has to be told about it. */
+export function isOwnServer(endpoint: string | undefined): endpoint is string {
+  return Boolean(endpoint) && URL.canParse(endpoint!) && !sameOrigin(endpoint!, CLOUD_API_ENDPOINT)
+}
+
 /**
  * Resolve the API endpoint: explicit flag → env → cloud default. Throws when
  * the endpoint is plain http:// to another machine (insecureEndpointReason):

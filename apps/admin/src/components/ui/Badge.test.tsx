@@ -159,7 +159,15 @@ describe('SeverityPill', () => {
     expect(el.textContent).toBe('▲Critical')
     expect(el.className).not.toMatch(TINT)
     expect(el.className).not.toMatch(/\brounded/)
-    expect(el.querySelector('[aria-hidden="true"]')!.className).toContain('text-danger')
+    expect(el.querySelector('[aria-hidden="true"]')!.getAttribute('class')).toContain('text-danger')
     expect(el.getAttribute('aria-label')).toBe('Severity Critical')
+  })
+
+  it('tells what failed and what needs you by shape, not by colour alone', () => {
+    const shape = (tone: 'ok' | 'warn' | 'danger') => {
+      const cls = render(createElement(Badge, { tone, children: 'x' })).querySelector('[data-testid="badge-dot"]')!.className
+      return /clip-path:([^\]]+)/.exec(cls)?.[1] ?? 'round'
+    }
+    expect(new Set([shape('ok'), shape('warn'), shape('danger')]).size).toBe(3)
   })
 })

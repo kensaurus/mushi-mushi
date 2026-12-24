@@ -76,22 +76,6 @@ export function HeroPlugIntegration(props: IllustrationProps = {}) {
   )
 }
 
-export function HeroGraphNodes(props: IllustrationProps = {}) {
-  return wrap(
-    (
-      <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="14" cy="20" r="4" fill="currentColor" className="opacity-80" />
-        <circle cx="50" cy="20" r="4" fill="currentColor" className="opacity-50" />
-        <circle cx="32" cy="44" r="4" fill="currentColor" className="opacity-80" />
-        <circle cx="14" cy="50" r="3" fill="currentColor" className="opacity-50" />
-        <circle cx="50" cy="50" r="3" fill="currentColor" className="opacity-50" />
-        <path d="M14 20l18 24M50 20l-18 24M14 50l18-6M50 50l-18-6" className="opacity-60" />
-      </svg>
-    ),
-    props,
-  )
-}
-
 export function HeroSearch(props: IllustrationProps = {}) {
   return wrap(
     (

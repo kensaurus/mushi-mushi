@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * Settings → Verified merge (Plan 024, ADR 0035): automatic merge is off by
+ * Settings → General → Verified merge (Plan 024, ADR 0035): automatic merge is off by
  * default and says exactly when Mushi merges; a save sends only the changed
  * fields; runner labels are suggested from the /ci runners and added with a
  * click; bad input is explained inline and blocks Save; a refused save shows

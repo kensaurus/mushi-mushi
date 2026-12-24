@@ -14,6 +14,7 @@
  */
 
 import { publicOrigin } from './public-origin.ts'
+import { parseVapidKeys, type VapidConfig } from './web-push.ts'
 
 export type DoctorStatus = 'pass' | 'info' | 'warn' | 'fail'
 
@@ -46,6 +47,7 @@ export const DOCTOR_LABELS: Readonly<Record<string, string>> = {
   screenshots_bucket: 'Screenshots storage',
   console_url: 'Console address for links',
   scheduled_jobs: 'Scheduled jobs',
+  phone_notices: 'Notices on phones',
 }
 
 export function doctorCheckId(name: string): string {
@@ -169,6 +171,47 @@ export function consoleUrlCheck(input: { adminBaseUrl: string | null | undefined
     }
   }
   return { ...base, status: 'pass', summary: `Links open ${safeOrigin(url)}.` }
+}
+
+/**
+ * The keys a server signs its notices with (Web Push). Optional, so none is `info`; keys of the
+ * wrong form are a failure, because every notice would be refused without anybody seeing it.
+ * A phone takes notices from an https console only.
+ */
+export function phoneNoticesCheck(input: { config: VapidConfig | null; adminBaseUrl: string | null | undefined }): DoctorCheck {
+  const base = { name: 'phone_notices', label: DOCTOR_LABELS.phone_notices }
+  const make =
+    'Docker: `sh mushi.sh push-keys you@example.com` (an older install gets the new mushi.sh first, see the self-hosting docs). Supabase, Helm or your own build: `npx mushi-mushi selfhost push-keys --contact you@example.com`.'
+  if (!input.config) {
+    return { ...base, status: 'info', summary: 'This server has no keys for notices, so it sends none to phones or browsers.', hint: make }
+  }
+  try {
+    parseVapidKeys(input.config)
+  } catch (err) {
+    return {
+      ...base,
+      status: 'fail',
+      summary: `The keys for notices do not work: ${err instanceof Error ? err.message : String(err)}.`,
+      hint: `Empty the three VAPID_* values and make new ones. ${make}`,
+    }
+  }
+  if (!/^(mailto:.+@.+|https:\/\/.+)$/.test(input.config.subject)) {
+    return {
+      ...base,
+      status: 'fail',
+      summary: 'VAPID_SUBJECT is not a mailto: or https address, so the push services may refuse every notice.',
+      hint: 'Set it to mailto: and your email address.',
+    }
+  }
+  if (/^http:\/\/(?!localhost\b|127\.0\.0\.1\b)/.test((input.adminBaseUrl ?? '').trim())) {
+    return {
+      ...base,
+      status: 'info',
+      summary: 'The keys are set, but the console is on a plain http address. Phones and browsers take notices only over https.',
+      hint: 'Docker: `sh mushi.sh https <your domain>`.',
+    }
+  }
+  return { ...base, status: 'pass', summary: 'This server can send notices to phones and browsers.' }
 }
 
 /** The fields of a scheduled-job row (_shared/scheduled-jobs.ts) this check reads. */

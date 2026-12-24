@@ -20,6 +20,7 @@
  *   - instance checks (self-hosted callers, or a super-admin on Cloud;
  *     _shared/doctor-checks.ts): llm_key, runtime_url (cron jobs still
  *     calling Mushi Mushi Cloud), screenshots_bucket, console_url,
+ *     phone_notices (the keys Web Push signs with),
  *     scheduled_jobs (the jobs Health → Scheduled jobs marks "Needs you")
  *   - platform_*:       super-admins only: server secrets an app owner cannot
  *                       set (Slack and Linear OAuth, Slack signing), present
@@ -30,7 +31,7 @@ import type { Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { adminOrApiKey } from '../../_shared/auth.ts';
-import { ownedProjectIds } from '../shared.ts';
+import { callerProjectIds, isOneAppKey, ownedProjectIds } from '../shared.ts';
 import { codebaseIndexDoctorCheck, type IndexDoctorRepo } from '../../_shared/index-coverage.ts';
 import { getUserRole, SUPER_ADMIN_ROLE } from '../../_shared/super-admin.ts';
 import { loadScheduledJobs } from '../../_shared/scheduled-jobs.ts';
@@ -43,6 +44,7 @@ import {
   doctorWorst,
   llmKeyCheck,
   observabilityCheck,
+  phoneNoticesCheck,
   REAPPLY_SETUP,
   runtimeUrlCheck,
   scheduledJobsCheck,
@@ -50,6 +52,7 @@ import {
   SELF_HOST_DOCS,
   sentryDsnSet,
 } from '../../_shared/doctor-checks.ts';
+import { getVapidConfig } from '../../_shared/web-push.ts';
 import { PARKED_ATTEMPTS } from '../../_shared/restricted-reports.ts';
 
 export type { DoctorCheck, DoctorStatus } from '../../_shared/doctor-checks.ts';
@@ -286,6 +289,7 @@ async function instanceChecks(
     runtimeUrlCheck({ mode, cloudRef: CLOUD_PROJECT_REF, ...runtime }),
     screenshotsBucketCheck(bucket),
     consoleUrlCheck({ adminBaseUrl: Deno.env.get('ADMIN_BASE_URL') }),
+    phoneNoticesCheck({ config: getVapidConfig(), adminBaseUrl: Deno.env.get('ADMIN_BASE_URL') }),
     scheduledJobsCheck(jobs),
   ];
 }
@@ -341,6 +345,8 @@ export function registerDoctorRoutes(app: Hono<{ Variables: Variables }>): void 
   app.get('/v1/admin/doctor', adminOrApiKey({ scope: 'mcp:read' }), async (c) => {
     const userId = c.get('userId') as string;
     const db = getServiceClient();
-    return c.json({ ok: true, data: await runDoctorChecks(db, userId) });
+    // A key made for one app reads that app, and never the platform checks of the person who made it.
+    const opts = isOneAppKey(c) ? { projectIds: await callerProjectIds(c, db, userId), platform: false } : {};
+    return c.json({ ok: true, data: await runDoctorChecks(db, userId, opts) });
   });
 }

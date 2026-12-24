@@ -11,7 +11,7 @@ const layer = (ruleId: PqLayer['ruleId'], over: Partial<PqLayer> = {}): PqLayer 
 const f = (over: Partial<PqLayer['findings'][number]> = {}) => ({ id: 'f1', severity: 'warn', message: 'scripts/migrate.sh:3 turns off certificate checks for the database connection.', filePath: 'scripts/migrate.sh', line: 3, fix: "Mushi Mushi's encryption check found database connections that skip certificate checks.", target: null, ...over })
 
 function data(layers: PqLayer[], checkedAt: string | null = '2026-12-09T05:40:00Z'): PqReadinessResponse {
-  return { available: true, checkedAt, status: 'warn', layers }
+  return { checkedAt, status: 'warn', layers }
 }
 
 describe('pqReadinessView', () => {
@@ -47,11 +47,12 @@ describe('pqReadinessView', () => {
     expect(pqSummary(rows)).toBe('4 layers: 1 needs you, 2 not checked, 1 OK.')
   })
 
-  it('a run over 7 days old is Not checked; Running replaces every word; off = no rows', () => {
+  it('a run over 7 days old is Not checked; Running replaces every word; no data = no rows', () => {
     const old = pqRows(data([layer('pq_https_kex')], '2026-11-30T00:00:00Z'), { now: NOW })
     expect(old[0]).toMatchObject({ word: 'not_checked', sentence: 'Last checked over 7 days ago. pq_https_kex is fine.' })
     expect(pqRows(data([layer('pq_https_kex'), layer('pq_db_tls', { state: 'finding', findings: [f()] })]), { now: NOW, running: true }).map((r) => [r.word, r.prompt])).toEqual([['running', null], ['running', null]])
-    expect(pqRows({ available: false }, { now: NOW })).toEqual([])
+    expect(pqRows(null, { now: NOW })).toEqual([])
+    expect(pqRows({ available: false } as unknown as PqReadinessResponse, { now: NOW })).toEqual([])
     expect(PQ_LAYER_IDS).toHaveLength(9)
   })
 })

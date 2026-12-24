@@ -26,6 +26,9 @@ import { cursorKeyForNewWork, describeCursorKey, type CursorKeyPick } from './cu
 import { aiProviderForProject } from './ai-provider.ts'
 import { isSlackChannelUnusable } from './slack.ts'
 import { platformLangfuseHost } from './langfuse-host.ts'
+import { checkFailed } from './no-answer.ts'
+import { cleanText } from './clean-text.ts'
+import { log } from './logger.ts'
 
 // Deno global — declared only where consumed (edge functions).
 declare const Deno: { env: { get(name: string): string | undefined } }
@@ -177,6 +180,19 @@ function blockedAddressText(err: unknown): string | null {
   if (reason === 'DNS_FAILED') return 'Not called: looking up the host name took too long.'
   if (reason.includes('REDIRECT')) return 'The address redirects. Enter the address it redirects to.'
   return `Not called: the address is not allowed (${reason}). Use a public https address.`
+}
+
+const SERVICE: Partial<Record<IntegrationKind, string>> = {
+  sentry: 'Sentry', langfuse: 'Langfuse', anthropic: 'Anthropic', openai: 'OpenAI', github: 'GitHub', linear: 'Linear', jira: 'Jira',
+  github_issues: 'GitHub', pagerduty: 'PagerDuty', vercel: 'Vercel', reward_webhook: 'Your webhook', cursor_cloud: 'Cursor', slack: 'Slack',
+}
+/** Kinds whose address a person typed, so they can check it. */
+const OWN_ADDRESS: readonly string[] = ['langfuse', 'jira', 'reward_webhook']
+
+/** What the card and its history say when a check threw. The error holds the whole address, so only the log gets it, cleaned. */
+function whyNoResult(kind: IntegrationKind, err: unknown, httpStatus: number, service = SERVICE[kind] ?? 'The service'): string {
+  log.warn('connection check failed', { kind, httpStatus, err: String(err) })
+  return blockedAddressText(err) ?? checkFailed(service, err, httpStatus, { address: OWN_ADDRESS.includes(kind) })
 }
 
 export async function probeIntegration(
@@ -446,7 +462,7 @@ export async function probeIntegration(
           const workspaceName = json.data?.viewer?.organization?.name ?? json.data?.viewer?.name
           status = json.data?.viewer?.id ? 'ok' : 'degraded'
           if (status === 'ok' && workspaceName) detail = `Connected to workspace "${workspaceName}"`
-          else if (status !== 'ok') detail = json.errors?.[0]?.message ?? 'Unexpected response'
+          else if (status !== 'ok') detail = cleanText(json.errors?.[0]?.message ?? 'Unexpected response').slice(0, 300)
         } else {
           status = res.status === 401 || res.status === 403 ? 'down' : 'degraded'
           detail = `HTTP ${res.status}`
@@ -534,7 +550,7 @@ export async function probeIntegration(
     }
   } catch (err) {
     status = 'down'
-    detail = blockedAddressText(err) ?? String(err).slice(0, 200)
+    detail = whyNoResult(kind, err, httpStatus)
   }
 
   // ── reward_webhook ────────────────────────────────────────────────────────
@@ -578,7 +594,7 @@ export async function probeIntegration(
         }
       } catch (err) {
         status = 'down'
-        detail = blockedAddressText(err) ?? `Connection failed: ${String(err)}`
+        detail = whyNoResult(kind, err, httpStatus)
       }
     }
   }
@@ -643,7 +659,7 @@ export async function probeIntegration(
         }
       } catch (err) {
         status = 'down'
-        detail = String(err)
+        detail = whyNoResult(kind, err, httpStatus)
       }
     }
   }
@@ -679,7 +695,7 @@ export async function probeIntegration(
         }
       } catch (err) {
         status = 'down'
-        detail = String(err)
+        detail = whyNoResult(kind, err, httpStatus, 'OpenAI')
       }
     }
   } else if (kind === 'claude_code_agent') {
@@ -716,7 +732,7 @@ export async function probeIntegration(
         }
       } catch (err) {
         status = 'down'
-        detail = String(err)
+        detail = whyNoResult(kind, err, httpStatus, 'Anthropic')
       }
     }
   }
@@ -764,7 +780,7 @@ export async function probeIntegration(
         }
       } catch (err) {
         status = 'down'
-        detail = String(err)
+        detail = whyNoResult(kind, err, httpStatus)
       }
     }
   }
@@ -871,7 +887,7 @@ export async function probeLinear(
     httpStatus = res.status
     if (!res.ok) {
       status = 'down'
-      detail = `Linear API HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`
+      detail = `Linear API HTTP ${res.status}: ${cleanText(await res.text()).slice(0, 200)}`
       return { status, detail, httpStatus, latencyMs: Date.now() - start }
     }
     const data = await res.json() as {
@@ -880,7 +896,7 @@ export async function probeLinear(
     }
     if (data.errors?.length) {
       status = 'down'
-      detail = `Linear GraphQL error: ${data.errors.map((e) => e.message).join('; ')}`
+      detail = `Linear GraphQL error: ${cleanText(data.errors.map((e) => e.message).join('; ')).slice(0, 300)}`
     } else if (data.data?.viewer) {
       const org = data.data.viewer.organization
       workspaceName = org?.name ?? data.data.viewer.name
@@ -892,7 +908,7 @@ export async function probeLinear(
     }
   } catch (err) {
     status = 'down'
-    detail = String(err)
+    detail = whyNoResult('linear', err, httpStatus)
   }
 
   return { status, detail, httpStatus, latencyMs: Date.now() - start, workspaceName }

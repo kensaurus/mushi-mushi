@@ -26,7 +26,7 @@ export function AnomaliesDetectionGuide({ topPriority, stats }: Props) {
 
   return (
     <FeatureExplainPanel
-      title="How anomaly detection works"
+      title="How spikes are found"
       summary={ANOMALIES_EXPLAINER_SUMMARY}
       defaultOpen={isAnomaliesGuideExpanded(topPriority)}
     >

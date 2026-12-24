@@ -135,11 +135,11 @@ describe('mcp http edge function — tasks extension + MRTR voice gate', () => {
 describe('mcp http edge function — dispatch_fix agent input', () => {
   it('advertises every agent the dispatch route accepts and forwards it in the body', () => {
     // The schema comes from the catalog (mcp-discovery-tools.json); the value
-    // set must be the route's allow-list, _shared/agent-adapters.ts.
+    // set must be the route's allow-list, _shared/cloud-agent-stop.ts.
     const discovery = JSON.parse(
       readFileSync(resolve(__dirname, '../../supabase/functions/_shared/mcp-discovery-tools.json'), 'utf8'),
     ) as { tools: Record<string, { inputSchema: { properties: Record<string, { enum?: string[] }> } }> }
-    const adapters = readFileSync(resolve(__dirname, '../../supabase/functions/_shared/agent-adapters.ts'), 'utf8')
+    const adapters = readFileSync(resolve(__dirname, '../../supabase/functions/_shared/cloud-agent-stop.ts'), 'utf8')
     const allowList = adapters.split('export const ALLOWED_AGENT_OVERRIDES = [')[1]?.split(']')[0] ?? ''
     const allowed = [...allowList.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]).sort()
     expect(allowed.length).toBeGreaterThan(5)

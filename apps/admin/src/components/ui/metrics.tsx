@@ -14,8 +14,13 @@ import { consoleDate } from '../../lib/format'
 
 const RTF = typeof Intl !== 'undefined' ? new Intl.RelativeTimeFormat('en', { numeric: 'auto' }) : null
 
+/** A server can leave a time out or send one nobody can read. That is one missing word, never a page that stops. */
+const UNKNOWN_TIME = 'unknown time'
+const isTime = (date: Date | null | undefined): date is Date => date != null && !Number.isNaN(date.getTime())
+
 export function formatRelative(input: string | Date): string {
   const date = typeof input === 'string' ? new Date(input) : input
+  if (!isTime(date)) return UNKNOWN_TIME
   const diffSec = (date.getTime() - Date.now()) / 1000
   const abs = Math.abs(diffSec)
   if (!RTF) return consoleDate(date, { time: true })
@@ -30,6 +35,7 @@ export function formatRelative(input: string | Date): string {
 
 export function RelativeTime({ value, className = '' }: { value: string | Date; className?: string }) {
   const date = typeof value === 'string' ? new Date(value) : value
+  if (!isTime(date)) return <span className={className}>{UNKNOWN_TIME}</span>
   return (
     <Tooltip content={consoleDate(date, { time: true })}>
       <span className={`cursor-help ${className}`}>{formatRelative(date)}</span>
@@ -315,7 +321,7 @@ export function ImageZoom({ src, alt, thumbClassName = '', onError }: ImageZoomP
         <img
           src={src}
           alt={alt}
-          className="max-h-[90vh] max-w-[95vw] object-contain rounded-sm shadow-raised"
+          className="max-h-[90dvh] max-w-[95vw] object-contain rounded-sm shadow-raised"
         />
       </Modal>
     </>
@@ -666,7 +672,7 @@ function StatCardBody({ label, value, accent, delta, trend, detail, hint, toolti
             />
           </span>
         ) : (
-          <span className="min-w-0 flex-1 truncate" title={label}>
+          <span className="min-w-0 flex-1 max-sm:leading-tight max-sm:wrap-break-word sm:truncate" title={label}>
             {label}
           </span>
         )}

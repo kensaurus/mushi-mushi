@@ -1,14 +1,15 @@
 /**
  * FILE: apps/admin/src/components/tester/TesterLayout.tsx
- * PURPOSE: Tester portal app shell — mirrors admin Layout (sidebar + sub-header
- *          + scrollable main) with a purple accent portal theme via data-portal.
+ * PURPOSE: Tester portal app shell: the console's own frame (sidebar, a top line, a scrolling
+ *          main) and its white panels, with the tester's own six pages.
  */
 
 import { useEffect, useState, Suspense } from 'react'
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { MUSHI_CANONICAL_URLS } from '@mushi-mushi/brand'
 import brandMark from '../../assets/brand/mushi-mark.webp'
 import { Btn, Loading } from '../ui'
+import { PageLoadError } from '../PageLoadError'
 import { Drawer } from '../Drawer'
 import { useAuth } from '../../lib/auth'
 import { useTesterStatus, reputationTier } from '../../lib/useTesterStatus'
@@ -47,21 +48,7 @@ function TesterMainContent() {
   }
 
   if (!allowWithoutProfile && !loading && error && !status?.isTester) {
-    return (
-      // A notice, not a page: a narrow centred box. It interpolated the console's shell Record
-      // itself ("[object Object]" in the class list) until 2026-12-05.
-      <div className="mx-auto max-w-lg space-y-3 px-4 py-8 text-center">
-        <p className="text-sm font-medium text-fg">Could not load your tester profile</p>
-        <p className="text-xs text-fg-muted text-pretty">{error}</p>
-        <button
-          type="button"
-          className="text-sm font-medium text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity"
-          onClick={() => reload()}
-        >
-          Retry
-        </button>
-      </div>
-    )
+    return <PageLoadError error={error} resource="your tester profile" onRetry={reload} />
   }
 
   if (!allowWithoutProfile && status && !status.isTester) {
@@ -104,16 +91,10 @@ function BalanceStrip() {
   if (!status?.isTester) return null
   const tier = reputationTier(status.reputation)
   return (
-    <Link
-      to="/tester/wallet"
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-2xs font-medium motion-safe:transition-opacity hover:opacity-90 ${tier.bg} ${tier.color}`}
-      title="Open wallet"
-    >
-      <span aria-hidden>🪙</span>
+    <Btn kind="open" variant="ghost" size="sm" to="/tester/wallet" leadingIcon={<IconRewards size={16} />} title="Open wallet" className="phone:bg-transparent phone:inset-ring-0">
       <span className="tabular-nums">{status.balance.toLocaleString()} pts</span>
-      <span className="hidden opacity-70 sm:inline" aria-hidden>·</span>
-      <span className="hidden sm:inline">{tier.name}</span>
-    </Link>
+      <span className="hidden sm:inline">· {tier.name}</span>
+    </Btn>
   )
 }
 
@@ -229,13 +210,6 @@ export function TesterLayout() {
   useDocumentTitle()
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-portal', 'tester')
-    return () => {
-      document.documentElement.removeAttribute('data-portal')
-    }
-  }, [])
-
-  useEffect(() => {
     setMobileOpen(false)
   }, [pathname])
 
@@ -250,7 +224,7 @@ export function TesterLayout() {
         Skip to main content
       </a>
 
-      <aside className="hidden min-h-0 w-60 shrink-0 flex-col border-r border-edge/60 bg-surface-root md:flex">
+      <aside className="hidden min-h-0 w-60 shrink-0 flex-col border-r border-edge/60 bg-surface-root md:flex phone:hidden">
         {renderSidebarContent(false, user, signOut)}
       </aside>
 
@@ -265,24 +239,24 @@ export function TesterLayout() {
       </Drawer>
 
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <header className={`flex items-center gap-2 border-b border-edge/60 px-4 py-2.5 md:hidden ${appChromeHeaderClass}`}>
+        <header className={`flex items-center gap-2 border-b border-edge/60 px-4 py-2.5 phone:min-h-[calc(3rem+var(--safe-top))] phone:gap-1 phone:py-0 phone:pr-3 phone:pl-1 phone:pt-[var(--safe-top)] md:hidden phone:flex ${appChromeHeaderClass}`}>
           <Btn
             type="button"
             variant="ghost"
             size="sm"
             onClick={() => setMobileOpen(true)}
             aria-label="Open navigation menu"
-            className="h-8 w-8 shrink-0 p-0"
+            className="h-8 w-8 shrink-0 p-0 phone:size-11 phone:border-transparent phone:bg-transparent"
           >
             <IconMenu size={18} />
           </Btn>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-fg">{pageTitle}</p>
+            <p className="truncate text-sm font-semibold text-fg phone:text-base">{pageTitle}</p>
           </div>
           <BalanceStrip />
         </header>
 
-        <header className={`hidden chrome-top-row items-center gap-3 border-b border-edge/40 px-5 md:flex ${appChromeHeaderClass}`}>
+        <header className={`hidden chrome-top-row items-center gap-3 border-b border-edge/40 px-5 md:flex phone:hidden ${appChromeHeaderClass}`}>
           <div className="min-w-0 shrink-0">
             <p className="text-xs font-semibold text-fg">{pageTitle}</p>
           </div>
@@ -291,7 +265,7 @@ export function TesterLayout() {
           </div>
         </header>
 
-        <main id="main-content" className={`min-h-0 flex-1 overflow-y-auto overscroll-y-contain bg-surface ${appChromeMainClass}`}>
+        <main id="main-content" data-page-surface="panels" data-page-sheet="" tabIndex={-1} className={`min-h-0 flex-1 overflow-y-auto overscroll-y-contain outline-none ${appChromeMainClass}`}>
           <div className={TESTER_SHELL_CLASS}>
             <TesterMainContent />
           </div>

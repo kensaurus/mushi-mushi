@@ -7,7 +7,7 @@
 
 @layer components {
   .testers-shell {
-    min-height: 100vh;
+    min-height: 100dvh;
     background-color: var(--mushi-paper);
     color: var(--mushi-ink);
     /* Brand dark theme leaves --mushi-paper-wash at #efe7da. Cream ink
@@ -25,24 +25,35 @@
     backdrop-filter: blur(8px);
   }
 
-  .testers-panel {
-    border: 1px solid var(--mushi-rule);
+  /* No boxes: a section is set off by hairlines, and a list has one between its rows. */
+  .testers-section {
+    border-block: 1px solid var(--mushi-rule);
+  }
+
+  .testers-rows > * + * {
+    border-top: 1px solid var(--mushi-rule);
+  }
+
+  /* The whole row is the link. On a phone it reaches the screen's edges. */
+  .testers-row {
+    margin-inline: -1rem;
+    padding-inline: 1rem;
+    transition: background-color 150ms ease;
+  }
+
+  .testers-row:hover {
     background: var(--mushi-paper-wash);
-    border-radius: 0.75rem;
   }
 
-  .testers-panel-hover {
-    transition: border-color 150ms ease, background-color 150ms ease;
-  }
-
-  .testers-panel-hover:hover {
-    border-color: color-mix(in oklch, var(--mushi-vermillion) 45%, var(--mushi-rule));
-    background: color-mix(in oklch, var(--mushi-paper-wash) 80%, var(--mushi-vermillion-wash));
+  .testers-row:focus-visible {
+    outline: 2px solid var(--mushi-vermillion);
+    outline-offset: -2px;
   }
 
   .testers-cta {
     background: var(--mushi-vermillion);
-    color: var(--mushi-vermillion-ink);
+    /* Dark ink on the light vermillion: 6.2 to 1. The pink ink was 2.6 to 1. */
+    color: var(--mushi-paper);
     border-radius: 0.75rem;
     font-weight: 600;
     transition: opacity 150ms ease, transform 150ms ease;

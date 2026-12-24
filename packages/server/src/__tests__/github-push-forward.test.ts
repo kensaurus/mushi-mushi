@@ -433,8 +433,8 @@ describe('clearResolvedPushIndexError', () => {
 
   it('the indexer push path counts embedding failures and clears after a clean push', () => {
     const indexer = readFileSync(resolve(__dirname, '../../supabase/functions/webhooks-github-indexer/index.ts'), 'utf8')
-    const push = indexer.slice(indexer.indexOf('async function indexPushForProject('), indexer.indexOf('async function loadIndexedAmong('))
-    expect(push).toContain('embedFailures += batch.length;')
+    const push = indexer.slice(indexer.indexOf('async function indexPushForProject('), indexer.indexOf('function handleInternalPush('))
+    expect(push).toContain('const embedFailures = run.embedFailures;')
     expect(push).toContain('clearResolvedPushIndexError(db, row.id, { upsertFailures, tombstoneFailures, embedFailures })')
     expect(push).toContain("if (cleared.error) log.error('push: clearing the resolved push error failed'")
     // Not on the non-default-branch early return.

@@ -6,17 +6,18 @@
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const upload = vi.hoisted(() => vi.fn(async () => ({ ok: false, code: 'X', message: 'x' })))
+const intake = vi.hoisted(() => ({ on: true }))
 const file = new File(['abc'], 'memo.m4a', { type: 'audio/mp4' })
 vi.mock('../lib/voiceIntake', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), uploadAndSubmitVoice: upload }))
 vi.mock('../lib/pwa', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), takeSharedAudio: async () => file }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => '11111111-1111-4111-8111-111111111111' }))
 vi.mock('../lib/useSetupStatus', () => ({ useSetupStatus: () => ({ activeProject: { project_name: 'App' } }) }))
 vi.mock('../lib/usePageData', () => ({
-  usePageData: (path: string | null) => ({ data: path?.includes('settings') ? { voice_intake_enabled: true } : { sessions: [] }, loading: false, error: null, reload: () => {}, lastFetchedAt: null, isValidating: false }),
+  usePageData: (path: string | null) => ({ data: path?.includes('settings') ? { voice_intake_enabled: intake.on } : { sessions: [] }, loading: false, error: null, reload: () => {}, lastFetchedAt: null, isValidating: false }),
 }))
 vi.mock('../lib/realtime', () => ({ useRealtimeReload: () => {} }))
 vi.mock('../lib/pageContext', () => ({ usePublishPageContext: () => {} }))
@@ -29,6 +30,7 @@ import { VoicePage } from './VoicePage'
 let host: HTMLDivElement
 let root: Root
 beforeEach(() => {
+  intake.on = true
   window.matchMedia ??= vi.fn().mockReturnValue({ matches: false, addEventListener: () => {}, removeEventListener: () => {} })
   host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
@@ -48,4 +50,23 @@ it('shows the shared file and uploads it only after Send', async () => {
   expect(upload).not.toHaveBeenCalled()
   await act(async () => shared.querySelector('button')!.click())
   expect(upload).toHaveBeenCalledWith(file, expect.any(Function))
+})
+
+it('an icon installed before the app opened on Home goes Home when voice is off, and stays here when it is on', async () => {
+  const open = async () => {
+    await act(async () => {
+      root.render(
+        createElement(MemoryRouter, { key: String(intake.on), initialEntries: ['/voice?source=pwa'] },
+          createElement(ToastProvider, null,
+            createElement(Routes, null,
+              createElement(Route, { path: '/voice', element: createElement(VoicePage) }),
+              createElement(Route, { path: '/dashboard', element: 'Home' })))),
+      )
+    })
+  }
+  await open()
+  expect(host.querySelector('[data-testid="mushi-page-voice"]')).toBeTruthy()
+  intake.on = false
+  await open()
+  expect(host.textContent).toBe('Home')
 })

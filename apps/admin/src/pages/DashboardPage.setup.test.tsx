@@ -339,6 +339,37 @@ describe('Home: first steps follow the starting point', () => {
     expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent === 'Show me how')).toBe(false)
   })
 
+  // ADR 0128 decision 5, changed 2026-12-24: the coding agent's first step is the editor.
+  async function mountAgent(editorConnected: boolean) {
+    window.localStorage.setItem('mushi:starting-point', 'agent')
+    const { resetStartingPointCache } = await import('../lib/startingPoint')
+    resetStartingPointCache()
+    withHome.activation = { a1: { done: false, at: null }, a2: { done: false, at: null }, a3: { done: false, at: null }, complete: false, next: 'a1' }
+    withHome.startingPoint = true
+    withHome.firstSteps = {
+      goal: 'agent',
+      rows: [row('editor', editorConnected), row('sdk'), row('a1'), row('fix_context'), row('a3')],
+      next: editorConnected ? 'sdk' : 'editor',
+      complete: false,
+    }
+    await mount()
+  }
+
+  it('asks for the editor first when the goal is the coding agent and none is connected', async () => {
+    await mountAgent(false)
+    expect(container.querySelector('[data-testid="home-first-steps"]')!.getAttribute('data-goal')).toBe('agent')
+    expect(container.querySelector('[data-testid="home-first-steps-next"]')!.textContent).toBe('Connect your editor')
+    expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent === 'Show me how')).toBe(false)
+  })
+
+  it('asks the coding agent goal for the report button once an editor is connected', async () => {
+    await mountAgent(true)
+    expect(container.textContent).toContain('Add the report button')
+    expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent === 'Show me how')).toBe(true)
+    // One "do this next": the setup checklist holds Home, so the goal's own list waits.
+    expect(container.querySelector('[data-testid="home-first-steps"]')).toBeNull()
+  })
+
   it('changes nothing where the starting point does not apply', async () => {
     withHome.activation = { a1: { done: false, at: null }, a2: { done: false, at: null }, a3: { done: false, at: null }, complete: false, next: 'a1' }
     withHome.startingPoint = false

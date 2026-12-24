@@ -8,7 +8,7 @@
 
 import { Card } from '../ui'
 import { ChartActionsMenu } from '../ChartActionsMenu'
-import { queueStageLabel, type QueueSummary } from './types'
+import { queueStageLabel, queueStatusLabel, type QueueSummary } from './types'
 
 interface Props {
   summary: QueueSummary
@@ -19,12 +19,12 @@ interface Props {
 const STATUS_ORDER = ['pending', 'running', 'completed', 'failed', 'dead_letter'] as const
 const BACKLOG_STATUSES = ['pending', 'running', 'failed', 'dead_letter'] as const
 
-/** Solid bar fills aligned to CHIP_TONE severity (bg portion only). */
+/** Solid bar fills in the console's state colours. */
 const STATUS_BAR_CLS: Record<(typeof BACKLOG_STATUSES)[number], string> = {
-  pending: 'bg-info-muted',
-  running: 'bg-brand',
-  failed: 'bg-warn-muted',
-  dead_letter: 'bg-danger-muted',
+  pending: 'bg-st-waiting',
+  running: 'bg-st-running',
+  failed: 'bg-st-slow',
+  dead_letter: 'bg-st-failed',
 }
 
 /** Unfinished jobs per stage (completed is not backlog). @internal Exported for tests. */
@@ -39,11 +39,11 @@ export function QueueStageBreakdown({ summary, selectedStage, onSelect }: Props)
   if (summary.stages.every((s) => stageBacklog(summary, s) === 0)) return null
 
   return (
-    <Card elevated className="p-3">
+    <Card>
       <div className="flex items-baseline justify-between mb-1.5">
-        <h3 className="text-2xs text-fg-secondary font-semibold">
+        <h2 className="text-sm font-semibold text-fg">
           Backlog by stage
-        </h3>
+        </h2>
         <ChartActionsMenu
           label="Backlog by stage"
           exportFilename={`queue-stage-breakdown-${new Date().toISOString().slice(0, 10)}.csv`}
@@ -59,6 +59,14 @@ export function QueueStageBreakdown({ summary, selectedStage, onSelect }: Props)
           openFilterLabel="Open the jobs that gave up"
         />
       </div>
+      <ul className="mb-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-fg-secondary" aria-label="What the colours mean" data-testid="stage-bar-key">
+        {BACKLOG_STATUSES.filter((st) => summary.stages.some((s) => (summary.byStage[s]?.[st] ?? 0) > 0)).map((st) => (
+          <li key={st} className="flex items-center gap-1.5">
+            <span aria-hidden className={`h-2 w-2 rounded-sm ${STATUS_BAR_CLS[st]}`} />
+            {queueStatusLabel(st)}
+          </li>
+        ))}
+      </ul>
       <div className="space-y-1.5">
         {summary.stages.map((s) => {
           const breakdown = summary.byStage[s] ?? {}
@@ -70,7 +78,7 @@ export function QueueStageBreakdown({ summary, selectedStage, onSelect }: Props)
               onClick={() => onSelect(s === selectedStage ? '' : s)}
               // mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas)
               className={`w-full grid grid-cols-[8rem_1fr_5rem] items-center gap-3 px-2 py-1.5 rounded-sm text-left transition-opacity ${
-                selectedStage === s ? 'bg-brand/10 ring-1 ring-brand/40' : 'hover:bg-surface-overlay'
+                selectedStage === s ? 'bg-surface-overlay' : 'hover:bg-surface-overlay'
               }`}
             >
               <span className="text-xs text-fg-secondary">{queueStageLabel(s)}</span>
@@ -85,13 +93,13 @@ export function QueueStageBreakdown({ summary, selectedStage, onSelect }: Props)
                       key={st}
                       className={STATUS_BAR_CLS[st]}
                       style={{ width: `${(v / totalForStage) * 100}%` }}
-                      title={`${st}: ${v}`}
+                      title={`${queueStatusLabel(st)}: ${v}`}
                     />
                   )
                 })}
               </div>
               )}
-              <span className="text-2xs text-fg-muted text-right tabular-nums">{totalForStage}</span>
+              <span className="text-xs text-fg-muted text-right tabular-nums">{totalForStage}</span>
             </button>
           )
         })}

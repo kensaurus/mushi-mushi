@@ -32,6 +32,7 @@ import type { Variables } from '../types.ts'
 import type { getServiceClient } from '../../_shared/db.ts'
 import type { logAudit } from '../../_shared/audit.ts'
 import { ownerUserColumnReady, withOwnerUserColumn } from '../../_shared/byok-scope.ts'
+import { keyProjectLimit } from '../../_shared/key-project-scope.ts'
 import { accountRoutingFrom, hostOnline, laneConfigFromRow, missingColumn, parseAccountRoutingInput } from '../../_shared/work-lanes.ts'
 import { cleanAccounts } from '../../_shared/work-telemetry.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
@@ -131,7 +132,8 @@ async function readCreditExpiries(db: Db, userId: string, projectIds: readonly s
     if (error) return out
     for (const k of (data ?? []) as unknown as Array<{ label: string | null; project_id: string | null; organization_id: string | null; owner_user_id?: string | null; credits_expire_at: string }>) {
       const visible = (k.project_id && apps.has(k.project_id)) || (k.organization_id && orgs.has(k.organization_id)) || (k.owner_user_id && k.owner_user_id === userId)
-      if (visible) out.push({ label: `Cursor key "${(k.label ?? 'unnamed').slice(0, 60)}"`, expiresAt: k.credits_expire_at })
+      const named = k.project_id || !keyProjectLimit(userId)
+      if (visible) out.push({ label: named ? `Cursor key "${(k.label ?? 'unnamed').slice(0, 60)}"` : 'A shared Cursor key', expiresAt: k.credits_expire_at })
     }
   } catch {
     // A failed read leaves out the keys; the lanes' stop dates still count.
@@ -190,7 +192,10 @@ export async function readWorkerFlags(db: Db, userId: string, projectIds: readon
   const hostIds = [...new Set(laneRows.map((l) => l.host_id as string))]
   const [byId, mine] = await Promise.all([
     hostIds.length ? db.from('work_hosts').select('id, owner_user_id, api_key_id, host_id, hostname, platform, last_heartbeat_at, status, revoked_at').in('id', hostIds) : Promise.resolve({ data: [], error: null }),
-    db.from('work_hosts').select('id, owner_user_id, api_key_id, host_id, hostname, platform, last_heartbeat_at, status, revoked_at').eq('owner_user_id', userId),
+    // An API key limited to some apps sees the machines of those apps' lanes, not all of its owner's.
+    keyProjectLimit(userId)
+      ? Promise.resolve({ data: [], error: null })
+      : db.from('work_hosts').select('id, owner_user_id, api_key_id, host_id, hostname, platform, last_heartbeat_at, status, revoked_at').eq('owner_user_id', userId),
   ])
   if (byId.error || mine.error) throw new Error('Could not read the workers.')
   const hosts = new Map<string, HostRowLite>()

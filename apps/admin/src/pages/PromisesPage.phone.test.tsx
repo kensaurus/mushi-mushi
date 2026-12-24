@@ -51,9 +51,9 @@ describe('Promises table on a phone', () => {
     act(() => root.render(createElement(MemoryRouter, null, createElement(PromisesTable, { data, now: NOW }))))
     const table = container.querySelector('[data-testid="promises-table"]')!
     const classes = table.className.split(/\s+/)
-    // The 896px minimum is for 640px and up only.
-    expect(classes).not.toContain('min-w-4xl')
-    expect(classes).toContain('sm:min-w-4xl')
+    // The minimum is for 640px and up only, and fits a 1024px window beside the sidebar.
+    expect(classes.filter((c) => /^(@container|min-w-)/.test(c))).toEqual([])
+    expect(classes).toContain('sm:min-w-2xl')
     expect(classes).toContain('max-sm:block')
     expect(container.querySelector('thead')!.className).toContain('max-sm:sr-only')
     const row = container.querySelector('[data-testid="promises-row"]')!
@@ -93,12 +93,12 @@ describe('Promises table on a phone', () => {
 
 // Console review 2026-12-18 G1: each number's last 30 days, and every day as a table.
 describe('Promises trend', () => {
-  it('draws the kept days ending on today, with every day in a table under "Days"', () => {
+  it('draws the kept days ending on today, with every day in a list under "Days"', () => {
     const kept = [3, 2, 1].map((d, i) => ({ day: new Date(NOW - d * 86_400_000).toISOString().slice(0, 10), value: 0.7 + i * 0.03 }))
     act(() => root.render(createElement(MemoryRouter, null, createElement(PromisesTable, { data: { ...data, trends: { diagnosis_agreement: kept } }, now: NOW }))))
     const trend = container.querySelector('[data-testid="promises-trend"]')!
     expect(trend.querySelector('[data-testid="promise-trend"]')!.getAttribute('aria-label')).toBe('From 70% to 80% over 4 days')
-    const days = Array.from(trend.querySelectorAll('[data-testid="promises-trend-days"] tbody tr')).map((r) => r.textContent)
+    const days = Array.from(trend.querySelectorAll('[data-testid="promises-trend-days"] li')).map((r) => r.textContent)
     expect(days).toEqual(['2026-12-1370%', '2026-12-1473%', '2026-12-1576%', '2026-12-1680%'])
   })
 

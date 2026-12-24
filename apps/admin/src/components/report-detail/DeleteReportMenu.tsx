@@ -17,7 +17,8 @@ import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { useActiveProjectCanManage } from '../../lib/useOrgCanManage'
 import { ConfirmDialog } from '../ConfirmDialog'
-import { MoreActionsMenu } from '../signal/MoreActionsMenu'
+import { MoreActionsMenu, type MoreAction } from '../signal/MoreActionsMenu'
+import { usePhoneMore } from '../phone/PhoneBar'
 import { REPORT_CLOSE_LABEL, ReportCloseDialog, reportCloseKinds, type ReportCloseKind } from './ReportCloseDialog'
 
 interface CloseFrom {
@@ -33,6 +34,7 @@ export function DeleteReportMenu({ reportId, close }: { reportId: string; close?
   const { canManage } = useActiveProjectCanManage()
   const navigate = useNavigate()
   const toast = useToast()
+  const inPhoneMore = usePhoneMore()
   const [asking, setAsking] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
@@ -58,16 +60,16 @@ export function DeleteReportMenu({ reportId, close }: { reportId: string; close?
     navigate('/reports', { replace: true })
   }
 
+  const actions: MoreAction[] = [
+    ...closeKinds.map((k) => ({ key: `close-${k}`, label: REPORT_CLOSE_LABEL[k], onSelect: () => setClosing(k), testId: `report-close-${k}` })),
+    { key: 'delete', label: 'Delete report', danger: true, onSelect: () => { setRefusal(null); setAsking(true) }, testId: 'report-delete' },
+  ]
+
   return (
     <>
-      <MoreActionsMenu
-        label="This report"
-        testId="report-more-actions"
-        actions={[
-          ...closeKinds.map((k) => ({ key: `close-${k}`, label: REPORT_CLOSE_LABEL[k], onSelect: () => setClosing(k), testId: `report-close-${k}` })),
-          { key: 'delete', label: 'Delete report', danger: true, onSelect: () => { setRefusal(null); setAsking(true) }, testId: 'report-delete' },
-        ]}
-      />
+      {inPhoneMore ? inPhoneMore(actions.map((a) => (
+        <button key={a.key} type="button" onClick={a.onSelect} className={`rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 ${a.danger ? 'text-danger-foreground' : 'text-fg'}`} data-testid={a.testId}>{a.label}</button>
+      ))) : <MoreActionsMenu label="This report" testId="report-more-actions" actions={actions} />}
       {closing && close && (
         <ReportCloseDialog
           reportId={reportId}

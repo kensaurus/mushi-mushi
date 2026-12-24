@@ -28,7 +28,7 @@ function readFocusMode(): boolean {
   }
 }
 
-// One value for every caller in the tab (the shell and Settings › Display),
+// One value for every caller in the tab (the shell and Settings › Display & sidebar),
 // so a toggle in one place is the state everywhere.
 let current: boolean | null = null
 const listeners = new Set<() => void>()

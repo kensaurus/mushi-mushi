@@ -19,6 +19,7 @@ import { docsUrl } from '../../lib/docsUrl'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import type { OpsKeyMinted } from '../../lib/opsTypes'
 import { CHIP_TONE } from '../../lib/chipTone'
+import { Sign } from '../signal/Sign'
 
 /** @internal Exported for tests. The lines to run once, with the key filled in. */
 export function opsKeySnippets(key: string, apiUrl: string): Array<{ label: string; text: string }> {
@@ -50,8 +51,8 @@ export function OpsKeyRow({ projectId, projectName }: { projectId: string; proje
 
   // Collapsed like the Keys list below it: one line per card until opened.
   return (
-    <details className="mx-3 mb-3 border-t border-edge-subtle pt-2" data-testid={`ops-key-${projectId}`} open={minted != null || undefined}>
-      <summary className="cursor-pointer text-2xs font-semibold text-fg-secondary select-none hover:text-fg">Ops key</summary>
+    <details className="mx-4 mb-2 border-t border-rule-subtle pt-2" data-testid={`ops-key-${projectId}`} open={minted != null || undefined}>
+      <summary className="cursor-pointer text-xs text-fg-secondary select-none hover:text-fg">Ops key</summary>
       <div className="mt-2 space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="min-w-0 text-xs text-fg-secondary">
@@ -66,7 +67,7 @@ export function OpsKeyRow({ projectId, projectName }: { projectId: string; proje
       </div>
       {minted && (
         <div className="space-y-2" data-testid={`ops-key-revealed-${projectId}`}>
-          <p className="text-xs font-semibold text-warn-foreground">▲ Shown once. Copy it into your server's secrets now; Mushi Mushi keeps only its hash.</p>
+          <p className="text-xs font-semibold text-warn-foreground"><Sign char="▲" className="mr-1" />Shown once. Copy it into your server's secrets now; Mushi Mushi keeps only its hash.</p>
           <SecretArea className="flex items-center gap-2">
             <code className={`min-w-0 flex-1 truncate rounded-xs ${CHIP_TONE.neutral} px-2 py-1 font-mono text-2xs`}>{minted.key}</code>
             <CopyButton value={minted.key} label="Copy ops key" />

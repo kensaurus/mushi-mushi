@@ -104,6 +104,9 @@ export interface RecipeLaneNodeData extends Record<string, unknown> {
   hint: string
 }
 
+/** Without a size React Flow hides a node until it is measured, and new data (a refresh) made the cards vanish. */
+const DRAWN_AT_ONCE = { initialWidth: RECIPE_NODE_WIDTH, initialHeight: 160 }
+
 export function buildRecipeNodes(
   elements: RecipeElementSummary[],
   selectedKey: RecipeElementKey | null,
@@ -118,6 +121,7 @@ export function buildRecipeNodes(
     selectable: false,
     focusable: false,
     style: { width: RECIPE_NODE_WIDTH },
+    ...DRAWN_AT_ONCE,
   }))
   const elementNodes: Node<RecipeNodeData>[] = elements.map((element) => ({
     id: element.key,
@@ -129,6 +133,7 @@ export function buildRecipeNodes(
     // The card inside is a real <button>; the wrapper must not be a second tab stop.
     focusable: false,
     style: { width: RECIPE_NODE_WIDTH },
+    ...DRAWN_AT_ONCE,
   }))
   return [...laneNodes, ...elementNodes]
 }

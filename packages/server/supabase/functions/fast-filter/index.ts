@@ -39,7 +39,6 @@ import { summarizeReplayEvents } from '../_shared/replay-evidence.ts'
 import { summarizeHostDiagnostics } from '../_shared/host-diagnostics.ts'
 import { STAGE1_FALLBACK } from '../_shared/models.ts'
 import { resolveStage1Model } from '../_shared/project-models.ts'
-import { enqueueShadowRun } from '../_shared/local-infer.ts'
 import { claudeGenerateObject } from '../_shared/claude-messages.ts'
 import { safeErrorResponse } from '../_shared/safe-error.ts'
 import { isEarlyRealReport, type OldestReportRow } from '../_shared/first-report.ts'
@@ -404,24 +403,6 @@ Deno.serve(withSentry('fast-filter', async (req) => {
         cacheCreationInputTokens,
         cacheReadInputTokens,
       })
-      // Local models P0 (release flag local_model_shadow): when the app's policy
-      // says shadow, its own worker later runs this same prompt on a local
-      // model. The answer is only compared with this one; it decides nothing.
-      // Security sources and critical or high reports are never sent.
-      const shadow = enqueueShadowRun(db, {
-        projectId,
-        reportId,
-        task: 'fast-filter:stage1',
-        report: { source: (report as { source?: string | null }).source ?? null },
-        incumbentOutput: classification as unknown as Record<string, unknown>,
-        incumbentModel: usedModel,
-        promptVersion: promptSelection.promptVersion,
-        systemPrompt: activeSystemPrompt,
-        userPrompt,
-        outputSchema: zodSchema(activeSchema).jsonSchema as Record<string, unknown>,
-      })
-      const edge = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime
-      if (edge && typeof edge.waitUntil === 'function') edge.waitUntil(shadow)
     }
 
     const { error: stage1WriteError } = await db.from('reports').update({

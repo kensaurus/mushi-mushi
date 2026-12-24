@@ -168,11 +168,6 @@ describe('rail badge rendering', () => {
   it('renders no badge element when nothing needs attention', () => {
     expect(renderRail({ badge: null })).not.toContain('nav-rail-badge')
   })
-
-  it('gives the self-fetching integration dot its own positioned slot', () => {
-    const html = renderRail({ to: '/integrations/config', badge: { kind: 'integration' } })
-    expect(html).toContain('nav-rail-badge-slot')
-  })
 })
 
 describe('railDescriptionId', () => {
@@ -278,8 +273,7 @@ describe('navBadgeStatus', () => {
     })
   })
 
-  it('defers to the self-fetching component for integration health', () => {
-    expect(navBadgeStatus({ kind: 'integration' })).toBeNull()
+  it('has nothing to print without a badge', () => {
     expect(navBadgeStatus(null)).toBeNull()
   })
 })
@@ -304,19 +298,16 @@ describe('resolveNavBadge', () => {
     })
   })
 
-  it('falls back to the regression dot on /inventory and /graph only when the slice badge is absent', () => {
+  it('falls back to the regression dot on /inventory only when the slice badge is absent', () => {
     const counts = { ...NAV_COUNTS_ZERO, regressedActions: 4 }
-    // EMPTY_NAV_STAT_SLICES has no inventory/graph slice, so the fallback runs.
+    // EMPTY_NAV_STAT_SLICES has no inventory slice, so the fallback runs.
     expect(resolveNavBadge('/inventory', counts, NO_EXTRAS)).toMatchObject({
       kind: 'health',
       tone: 'danger',
       count: 4,
     })
-    expect(resolveNavBadge('/graph', counts, NO_EXTRAS)).toMatchObject({
-      kind: 'health',
-      tone: 'danger',
-      count: 4,
-    })
+    // Similar bugs counts nothing in the sidebar: that number was about Stories, never about its groups.
+    expect(resolveNavBadge('/graph', counts, NO_EXTRAS)).toBeNull()
   })
 
   // ADR 0075 batch 2: the Fixes badge is the one "needs you" number, the Fixes queue's
@@ -351,10 +342,15 @@ describe('resolveNavBadge', () => {
     expect(resolveNavBadge('/releases', counts, NO_EXTRAS)).toBeNull()
   })
 
-  it('returns the self-fetching integration badge for the integrations route', () => {
-    expect(resolveNavBadge('/integrations/config', NAV_COUNTS_ZERO, NO_EXTRAS)).toEqual({
-      kind: 'integration',
-    })
+  // Only the sidebar's own numbers know which connections the team paused: without them there is no mark,
+  // and a paused tool never makes one that says all is well.
+  it('marks Integrations only when a connection needs somebody', () => {
+    const at = (integrations: unknown) =>
+      resolveNavBadge('/integrations/config', { ...NAV_COUNTS_ZERO, slices: { ...NAV_COUNTS_ZERO.slices, integrations } } as unknown as typeof NAV_COUNTS_ZERO, NO_EXTRAS)
+    expect(at(undefined)).toBeNull()
+    expect(at({ platformDown: 0, platformAttention: 0, platformConnected: 1 })).toBeNull()
+    expect(at({ platformDown: 0, platformAttention: 2, platformConnected: 1 })).toMatchObject({ tone: 'warn', count: 2 })
+    expect(at({ platformDown: 1, platformAttention: 2, platformConnected: 1 })).toMatchObject({ tone: 'danger', count: 1 })
   })
 
   it('returns nothing for a route with no badge mapping', () => {

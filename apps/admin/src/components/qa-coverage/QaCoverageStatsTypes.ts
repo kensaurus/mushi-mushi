@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/components/qa-coverage/QaCoverageStatsTypes.ts
- * PURPOSE: Scheduled tests stats (GET …/qa-coverage/stats): the page reads pendingRuns and its freshness.
+ * PURPOSE: Scheduled tests stats (GET …/qa-coverage/stats): the page reads pendingRuns.
  */
 
 type QaCoverageTopPriority =
@@ -32,26 +32,4 @@ export interface QaCoverageStats {
   topPriority: QaCoverageTopPriority
   topPriorityLabel: string | null
   topPriorityTo: string | null
-}
-
-export const EMPTY_QA_COVERAGE_STATS: QaCoverageStats = {
-  hasAnyProject: false,
-  projectId: null,
-  projectName: null,
-  totalStories: 0,
-  enabledStories: 0,
-  disabledStories: 0,
-  passingStories: 0,
-  failingStories: 0,
-  noDataStories: 0,
-  avgPassRatePct: null,
-  totalRuns24h: 0,
-  pendingRuns: 0,
-  lastRunAt: null,
-  topFailingStoryId: null,
-  topFailingStoryName: null,
-  topFailingPassRatePct: null,
-  topPriority: 'no_project',
-  topPriorityLabel: null,
-  topPriorityTo: null,
 }

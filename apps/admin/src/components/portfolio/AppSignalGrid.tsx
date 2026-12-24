@@ -145,7 +145,7 @@ function StackedApp({ row, columns, maxes, darkFroms, renderLabel }: { row: Heat
             <div key={col.id} className="min-w-0">
               <dt className="truncate text-3xs text-fg-secondary">{col.label}</dt>
               <dd
-                className={`sig-cell flex h-6 items-center justify-center gap-1 rounded-xs px-1 text-2xs font-bold tabular-nums ${heatCellClass(col, cell, maxes[ci] ?? 0, darkFroms[ci] ?? 0)}`}
+                className={`sig-cell flex h-6 items-center justify-center gap-1 rounded-xs px-1 text-xs font-bold tabular-nums ${heatCellClass(col, cell, maxes[ci] ?? 0, darkFroms[ci] ?? 0)}`}
                 title={cell?.title}
                 data-col={col.id}
               >
@@ -160,7 +160,7 @@ function StackedApp({ row, columns, maxes, darkFroms, renderLabel }: { row: Heat
   )
 }
 
-export function AppSignalGrid({ rows, now }: { rows: readonly AppSignals[]; now: number }) {
+export function AppSignalGrid({ rows, now, controls }: { rows: readonly AppSignals[]; now: number; /** What shapes the grid, on its heading's line. */ controls?: ReactNode }) {
   const byId = new Map(rows.map((r) => [r.card.projectId, r]))
   const heatRows: HeatRow[] = rows.map((r) => ({
     id: r.card.projectId,
@@ -194,11 +194,14 @@ export function AppSignalGrid({ rows, now }: { rows: readonly AppSignals[]; now:
   }
   return (
     <div className="@container flex min-w-0 flex-col gap-1.5" data-testid="portfolio-signal">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 className="text-sm font-semibold text-fg">Each app at a glance</h2>
+        {controls}
+      </div>
       <div className="hidden @2xl:block">
-        <HeatGrid caption="Each app at a glance" columns={columns} rows={heatRows} testId="portfolio-signal-grid" renderLabel={renderLabel} />
+        <HeatGrid caption="Each app at a glance" captionHidden columns={columns} rows={heatRows} testId="portfolio-signal-grid" renderLabel={renderLabel} />
       </div>
       <div className="@2xl:hidden">
-        <p className="pb-1 text-xs font-semibold text-fg">Each app at a glance</p>
         <ul className="divide-y divide-edge-subtle" data-testid="portfolio-signal-stack">
           {heatRows.map((row) => (
             <StackedApp key={row.id} row={row} columns={columns} maxes={maxes} darkFroms={darkFroms} renderLabel={renderLabel} />
@@ -206,7 +209,7 @@ export function AppSignalGrid({ rows, now }: { rows: readonly AppSignals[]; now:
         </ul>
       </div>
       {sparse.map((c) => (
-        <p key={c.id} className="flex flex-wrap items-center gap-x-1.5 text-2xs text-fg-secondary" data-testid={`portfolio-signal-sparse-${c.id}`}>
+        <p key={c.id} className="flex flex-wrap items-center gap-x-1.5 text-xs text-fg-secondary" data-testid={`portfolio-signal-sparse-${c.id}`}>
           <span className="ci-nodata inline-block h-2 w-3 rounded-xs border border-edge-subtle" aria-hidden="true" />
           <span>
             <span className="font-semibold text-fg">{c.label}:</span> no {NO_DATA_WORD[c.id] ?? 'data'} for {c.unknown} of {c.total} apps

@@ -9,7 +9,8 @@
  *          Growth page shows the median minutes from sign-up to A1.
  *
  * Own report: one about the account's own app, sent by its people.
- *   - custom_metadata.source names a person filing by hand (`admin_file`);
+ *   - custom_metadata.source names a person filing by hand (`admin_file`), or
+ *     their own answer to the setup's question (`cli_wizard_own`);
  *   - or reporter_user_id is one of the account's members;
  *   - or it came through the widget/SDK from a local dev URL (the developer
  *     testing their own app, report-origin.ts).
@@ -31,11 +32,11 @@
  */
 
 import { END_USER_REPORT_SOURCES, isActivationCandidate } from './activation.ts'
-import { isNonRealReport } from './first-report.ts'
+import { isNonRealReport, WIZARD_OWN_REPORT_SOURCE } from './first-report.ts'
 import { isLocalDevUrl } from './report-origin.ts'
 
 /** custom_metadata.source values a person produces about their own app. */
-export const OWN_REPORT_SOURCES: ReadonlySet<string> = new Set(['admin_file'])
+export const OWN_REPORT_SOURCES: ReadonlySet<string> = new Set(['admin_file', WIZARD_OWN_REPORT_SOURCE])
 
 /** Canned test reports: the same pre-written content for every account, never A1. */
 const CANNED_REPORT_SOURCES: ReadonlySet<string> = new Set(['admin_test_report', 'cli_wizard'])

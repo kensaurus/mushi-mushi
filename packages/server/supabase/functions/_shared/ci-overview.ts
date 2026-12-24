@@ -15,6 +15,7 @@
  * testing; a machine stop is not in it.
  */
 
+import { cleanText } from './clean-text.ts'
 import { adviseCi, percentile, slowSteps, STALE_HEARTBEAT_MS, type AdvisorJob } from './ci-advisor.ts'
 import { runnerBaseName, runnerKindOf, runnerNameMatches } from './ci-infra.ts'
 import type { CiJobKind, CiOverview } from './ci-overview-types.ts'
@@ -297,7 +298,7 @@ async function readHourCounts(db: Db, projectIds: string[], fromIso: string): Pr
   try {
     const res = await db.rpc('ci_jobs_hourly', { p_project_ids: projectIds, p_from: fromIso })
     if (res?.error) {
-      console.warn('[ci-overview] ci_jobs_hourly failed; the week falls back to the capped job list', res.error.message ?? res.error)
+      console.warn('[ci-overview] ci_jobs_hourly failed; the week falls back to the capped job list', cleanText(res.error.message ?? res.error))
       return null
     }
     return ((res?.data ?? []) as Array<Record<string, unknown>>).map((r) => ({
@@ -308,7 +309,7 @@ async function readHourCounts(db: Db, projectIds: string[], fromIso: string): Pr
       infra_failures: Number(r.infra_failures ?? 0),
     }))
   } catch (err) {
-    console.warn('[ci-overview] ci_jobs_hourly threw; the week falls back to the capped job list', err instanceof Error ? err.message : err)
+    console.warn('[ci-overview] ci_jobs_hourly threw; the week falls back to the capped job list', cleanText(err))
     return null
   }
 }

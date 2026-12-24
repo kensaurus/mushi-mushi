@@ -47,7 +47,7 @@ vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1'
 vi.mock('../components/skills/SkillsRunningNow', () => ({ SkillsRunningNow: () => createElement('div', { 'data-testid': 'skills-running-now' }) }))
 vi.mock('../lib/realtime', () => ({ useRealtime: () => undefined }))
 vi.mock('../lib/pageContext', () => ({ usePublishPageContext: () => undefined }))
-vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: () => null }))
+vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: ({ strip }: { strip?: ReactNode }) => strip ?? null }))
 vi.mock('../components/PagePosture', () => ({
   POSTURE_PRIORITY: { status: 0, recommended: 10, heroOrSnapshot: 20, guide: 30, nudge: 5 },
   PagePosture: ({ slots }: { slots: Array<{ show?: boolean; children: ReactNode }> }) =>
@@ -372,7 +372,8 @@ describe('SkillPipelinesPage tabs and running block', () => {
     render('/skills?tab=sources')
     const nav = host.querySelector('nav[aria-label="Skill pipelines sections"]')!
     expect(nav.className.split(/\s+/)).not.toContain('mb-5')
-    const next = nav.nextElementSibling
+    // The tabs sit in the page's top line; what follows is the element after that line.
+    const next = nav.parentElement!.nextElementSibling
     expect(next, 'something follows the tabs').not.toBeNull()
     expect((next!.textContent ?? '').trim().length, 'the element after the tabs is not an empty spacer').toBeGreaterThan(0)
   })

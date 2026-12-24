@@ -199,7 +199,7 @@ function CheckForm({ error, onSubmit, defaultUrl }: { error?: string; onSubmit: 
           type="submit"
           data-mushi-cta="production_check_run"
           data-mushi-location="check_form"
-          className="rounded-md bg-mushi-vermillion px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+          className="rounded-md bg-mushi-accent-fill px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
         >
           Check my app
         </button>
@@ -255,7 +255,7 @@ function Unreachable({ report, host }: { report: CheckApiReport; host: string })
         href={`${CHECK_PAGE_URL}?url=${encodeURIComponent(report.url)}`}
         data-mushi-cta="production_check_retry"
         data-mushi-location="check_unreachable"
-        className="inline-block rounded-md bg-mushi-vermillion px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+        className="inline-block rounded-md bg-mushi-accent-fill px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
       >
         Check again
       </a>
@@ -282,7 +282,7 @@ function CopyButton({ text, label, ctaId, className }: { text: string; label: st
   )
 }
 
-const COPY_PRIMARY = 'min-h-11 rounded-md bg-mushi-vermillion px-4 py-2 text-sm font-semibold text-white hover:opacity-90'
+const COPY_PRIMARY = 'min-h-11 rounded-md bg-mushi-accent-fill px-4 py-2 text-sm font-semibold text-white hover:opacity-90'
 const COPY_QUIET = 'min-h-11 rounded-md border border-mushi-rule bg-mushi-paper px-3 py-2 text-sm font-semibold text-mushi-ink hover:bg-mushi-paper-wash'
 
 function Report({ report }: { report: CheckApiReport }) {
@@ -441,7 +441,7 @@ function Report({ report }: { report: CheckApiReport }) {
               href={claim.href}
               data-mushi-cta={claim.ctaId}
               data-mushi-location="check_report"
-              className="inline-block rounded-md bg-mushi-vermillion px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+              className="inline-block rounded-md bg-mushi-accent-fill px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
             >
               {claim.label}
             </a>
@@ -456,7 +456,7 @@ function Report({ report }: { report: CheckApiReport }) {
             className={
               claim
                 ? 'text-sm font-medium text-mushi-vermillion underline underline-offset-2'
-                : 'inline-block rounded-md bg-mushi-vermillion px-4 py-2 text-sm font-semibold text-white hover:opacity-90'
+                : 'inline-block rounded-md bg-mushi-accent-fill px-4 py-2 text-sm font-semibold text-white hover:opacity-90'
             }
           >
             {CHECK_NEXT.primary.label}

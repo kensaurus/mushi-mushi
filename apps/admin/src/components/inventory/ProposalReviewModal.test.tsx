@@ -110,6 +110,24 @@ describe('ProposalReviewModal', () => {
     expect(onDiscarded).toHaveBeenCalled()
   })
 
+  // Accept posts no YAML, so edits that were not saved were lost without a word (2026-12-24).
+  it('offers Save instead of Accept while edits are not saved', async () => {
+    apiFetch.mockResolvedValue({ ok: true, data: {} })
+    render()
+    await flush()
+    await act(async () => ([...document.body.querySelectorAll('[role="tab"]')].find((t) => t.textContent === 'Edit as YAML') as HTMLElement).click())
+    const field = document.body.querySelector('[data-testid="mushi-proposal-yaml"]') as HTMLTextAreaElement
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'schema_version: 2\napp: {}\n')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(buttons('Accept & ingest')).toHaveLength(0)
+    await act(async () => buttons('Save edits')[0]!.click())
+    await flush()
+    expect(apiFetch).toHaveBeenCalledWith('/v1/admin/inventory/p1/proposals/prop1', { method: 'PATCH', body: JSON.stringify({ yaml: 'schema_version: 2\napp: {}\n' }) })
+    expect(buttons('Accept & ingest')).toHaveLength(1)
+  })
+
   it('lists validator issues when accept is rejected', async () => {
     apiFetch.mockResolvedValue({
       ok: false,

@@ -229,7 +229,7 @@ function LaneDetail({ lane, findings }: { lane: LaneProof | null; findings: Retu
     <div id={`lane-detail-${lane.lane}`} className="space-y-2 border-t border-rule-subtle pt-3" data-testid="lane-detail">
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="font-semibold text-fg">{lane.label}</span>
-        <span className="text-fg-faint">{LANE_TOOL[lane.lane]}</span>
+        <span className="text-fg-secondary">{LANE_TOOL[lane.lane]}</span>
         {lane.run?.run_url && (
           <a href={lane.run.run_url} target="_blank" rel="noreferrer" className={`text-xs ${LINK_ACCENT}`}>
             Open the CI run
@@ -239,7 +239,7 @@ function LaneDetail({ lane, findings }: { lane: LaneProof | null; findings: Retu
       <p className="text-xs text-fg-muted">{lane.detail}</p>
       {lane.run?.target_url && <p className="text-xs text-fg-muted">Scanned {lane.run.target_url}</p>}
       {findings.length === 0 ? (
-        <p className="text-xs text-fg-faint">No findings stored for this lane.</p>
+        <p className="text-xs text-fg-secondary">No findings stored for this lane.</p>
       ) : (
         <ul role="list" className="flex flex-col divide-y divide-edge-subtle">
           {findings.map((f) => {
@@ -251,7 +251,7 @@ function LaneDetail({ lane, findings }: { lane: LaneProof | null; findings: Retu
                   <Badge tone={scanSeverityTone(String(f.severity))}>{String(f.severity)}</Badge>
                   <span className="min-w-0 text-xs text-fg">{f.title}</span>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 text-3xs text-fg-faint">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-fg-secondary">
                   <code>{f.rule_id}</code>
                   {where && <code>{where}</code>}
                   {why && <span>{why}</span>}

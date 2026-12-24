@@ -183,8 +183,9 @@ export function PageHelpPopover({
   relatedLinks,
   extra,
   iconOnly = false,
+  worded = false,
   ...content
-}: PageHelpContent & { flowPath?: string; relatedLinks?: PageFlowLink[]; extra?: ReactNode; /** One line of tabs and actions: the "?" alone, its words in the name and the hover. */ iconOnly?: boolean }) {
+}: PageHelpContent & { flowPath?: string; relatedLinks?: PageFlowLink[]; extra?: ReactNode; /** One line of tabs and actions: the "?" alone, its words in the name and the hover. */ iconOnly?: boolean; /** A row with its words at every width, in the phone's "…". */ worded?: boolean }) {
   const { pathname } = useLocation()
   const routeKey = resolveFlowPath(flowPath ?? pathname)
   const [open, setOpen] = useState(false)
@@ -228,7 +229,7 @@ export function PageHelpPopover({
         >
           ?
         </span>
-        <span className={iconOnly ? 'sr-only' : 'whitespace-nowrap'}>How this page works</span>
+        <span className={iconOnly ? 'sr-only' : worded ? 'whitespace-nowrap' : 'whitespace-nowrap max-sm:sr-only'}>How this page works</span>
         {/* No unread dot (owner 2026-12-06): above "How this page works" it read as a stray mark. */}
       </button>
       <Drawer open={open} onClose={() => setOpen(false)} title={content.title} ariaLabel="How this page works" dimmed={false}>

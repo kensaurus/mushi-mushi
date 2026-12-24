@@ -9,7 +9,6 @@
 
 import { MIN_LINE_DAYS, trendValueWords, trendWords, type TrendPoint } from '../../lib/promiseTrend'
 import type { PromiseHealthMetric } from '../../lib/promiseHealth'
-import { ResponsiveTable } from '../ResponsiveTable'
 
 const W = 64
 const H = 20
@@ -50,24 +49,19 @@ export function PromiseTrend({ points, unit, bar, dotClass = 'fill-fg' }: { poin
 /** The trend and, under "Days", every kept day as a table: the values reachable without the picture. */
 export function PromiseTrendWithDays({ points, unit, bar, dotClass }: { points: readonly TrendPoint[]; unit: PromiseHealthMetric['unit']; bar: number | null; dotClass?: string }) {
   return (
-    <span className="mt-1 flex items-center gap-2" data-testid="promises-trend">
+    <span className="mt-1 flex flex-wrap items-start gap-x-2" data-testid="promises-trend">
       <PromiseTrend points={points} unit={unit} bar={bar} dotClass={dotClass} />
       {points.length >= 2 ? (
         <details className="text-2xs text-fg-secondary">
-          <summary className="cursor-pointer text-link hover:underline">Days</summary>
-          <ResponsiveTable className="mt-1" ariaLabel={trendWords(points, unit)}>
-          <table className="tabular-nums" data-testid="promises-trend-days">
-            <caption className="sr-only">{trendWords(points, unit)}</caption>
-            <tbody>
-              {points.map((p) => (
-                <tr key={p.day}>
-                  <th scope="row" className="pr-3 text-left font-normal">{p.day}</th>
-                  <td className="text-right text-fg">{trendValueWords(unit, p.value)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          </ResponsiveTable>
+          <summary className="cursor-pointer whitespace-nowrap text-link hover:underline">Days</summary>
+          <ul className="mt-1 tabular-nums" aria-label={trendWords(points, unit)} data-testid="promises-trend-days">
+            {points.map((p) => (
+              <li key={p.day} className="flex justify-between gap-3 whitespace-nowrap">
+                <span>{p.day}</span>
+                <span className="text-fg">{trendValueWords(unit, p.value)}</span>
+              </li>
+            ))}
+          </ul>
         </details>
       ) : null}
     </span>

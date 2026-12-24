@@ -11,6 +11,13 @@
  * a `url` field on the Artifact shape and use that for href/src.
  */
 
+import { IconLink, IconPlay, IconReports } from '../icons'
+
+function ArtifactIcon({ kind }: { kind: string }) {
+  const Icon = kind === 'log' ? IconReports : IconLink
+  return <Icon className="size-3.5 shrink-0 text-fg-muted" />
+}
+
 interface Artifact {
   kind: 'screenshot' | 'video' | 'log' | 'file';
   path: string;
@@ -98,7 +105,7 @@ export function CursorArtifactsGallery({ artifacts }: Props) {
                 className="flex items-center gap-1.5 text-2xs font-mono text-fg-muted p-1"
                 title={a.path}
               >
-                <span>🎬</span>
+                <IconPlay className="size-3.5 shrink-0" />
                 {filename(a)}
               </div>
             ),
@@ -118,9 +125,7 @@ export function CursorArtifactsGallery({ artifacts }: Props) {
                   className="flex items-center gap-1.5 text-2xs text-accent hover:underline underline-offset-2"
                   title={`Open ${a.kind} in new tab`}
                 >
-                  <span className="text-fg-muted">
-                    {a.kind === 'log' ? '📄' : '📎'}
-                  </span>
+                  <ArtifactIcon kind={a.kind} />
                   {filename(a)}
                 </a>
               ) : (
@@ -128,7 +133,7 @@ export function CursorArtifactsGallery({ artifacts }: Props) {
                   className="flex items-center gap-1.5 text-2xs text-fg-muted"
                   title={a.path}
                 >
-                  <span>{a.kind === 'log' ? '📄' : '📎'}</span>
+                  <ArtifactIcon kind={a.kind} />
                   {filename(a)}
                 </span>
               )}

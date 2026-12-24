@@ -175,7 +175,15 @@ download piped into a shell.
    Fix it for this rule, the fix worker refuses every dispatch in that app (a person's too) until a
    scan no longer finds it or a person accepts that finding in a console session, and a local lane checks its own checkout before it installs or starts
    anything (`refusePlantedAutorun`, `run-store.ts`). An answer the server cannot read waits; it never
-   passes.
+   passes. Worker lanes follow the same function as the fix worker (`noAgentReason`,
+   `_shared/ai-scan/no-agent.ts`) before a claim or a worker's review follow-up: a queued fix waits in its place,
+   the Workers tab says why, and Screens captures and first-time user tests go on.
+   The merge queue's conflict agent, review follow-ups, a person's change request, the Cursor plugin,
+   skill steps, the writer after a plan, the Cursor reviewer and a story map's refinement ask it too;
+   `agent-launch-paths-ask-safety.test.ts` lists them. A review that did not start is never a pass: the
+   API review, where no agent opens the repo, answers, or the fix counts as not reviewed and waits for a person.
+   Findings that could not be read are not a finding: a start that comes only once reads again within
+   seconds, then says so; a review goes back into its queue and ends as failed after three tries.
 3. **Local Claude lanes load no settings from the repo.** `claude -p` treats the folder as trusted, so
    a repo's hooks and its `apiKeyHelper` ran with no prompt (measured on Claude Code 2.1.354, in a
    marker repo). Lanes now pass `--setting-sources ''` and `disableAllHooks`; with both, neither ran.
@@ -196,6 +204,13 @@ ADR [0154](0154-files-that-steer-agents-and-keys-wait-for-a-person.md) adds five
 `skill_packed_code`, `skill_autorun`, `workflow_agent_open` and `workflow_agent_unchecked`. The scan now reads
 `.github/workflows/*.yml` and the scripts inside skills, so the first sentence of point 4 above holds only for
 the worm's own pipeline step. No agent opens a repo with `skill_packed_code`, as in point 2.
+
+2026-12-24: `workflow_agent_open` also covers `allowed_bots: "*"` on claude-code-action, because the action's
+`docs/security.md` says that any GitHub App can then start it on a public repo with a prompt it controls. A new
+rule, `workflow_secrets_elsewhere` (low, a guess, listed only), names a job that strangers can start and that gives
+`secrets: inherit` to a workflow in another repository, which the scan does not read. A pinned commit is listed
+too: it fixes the file, but does not say that anybody read it. In 260 workflow files of 47 of our own repos neither
+gave a finding.
 
 ## Consequences
 

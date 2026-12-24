@@ -8,6 +8,8 @@
  *          host delivers no answer while a larger body waits to be read.
  */
 
+import { withRequestNotes } from './request-steps.ts'
+
 /** At most this much of a refused body is read away, for at most this long. */
 const DISCARD = { bytes: 32 * 1024 * 1024, ms: 10_000 }
 
@@ -55,15 +57,18 @@ export async function discardBody(req: Request, max?: { bytes: number; ms: numbe
   if (!req.bodyUsed) await discardRest(req.body, undefined, max)
 }
 
-/** The entrance of a function: an answer given before the body was read waits until the body is read away. */
+/**
+ * The entrance of a function: an answer given before the body was read waits until the body is read away.
+ * Each request keeps its own steps for an error (request-steps.ts).
+ */
 export function answerAfterBody(handler: (req: Request) => Response | Promise<Response>): (req: Request) => Promise<Response> {
-  return async (req) => {
+  return (req) => withRequestNotes(async () => {
     try {
       return await handler(req)
     } finally {
       await discardBody(req)
     }
-  }
+  })
 }
 
 /** The request under one that body-limit.ts made for the default limit. */

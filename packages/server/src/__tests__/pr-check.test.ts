@@ -129,13 +129,13 @@ describe('evaluatePrCheck', () => {
     expect(conclusionFor('not_checked', 'block', null, false)).toBe('action_required')
   })
 
-  it('holds on a comprehension or destructive rule, listing file and line in the check text', () => {
+  it('shows a comprehension or destructive rule with file and line in the check text, and never holds on it', () => {
     const r = run(
       [added('src/D.tsx', ['export function Row() {', '  const [remove, setRemove] = useState(() => new Set(all))', '  return <button onClick={() => setConfirm(true)}>Remove selected</button>', '}'])],
       { state: 'pair', pair: [page('/', 7, 7)] },
     )
-    expect(r.outcome).toBe('hold')
-    expect(r.checks.find((c) => c.id === 'destructive')!.status).toBe('fail')
+    expect(r.outcome).toBe('pass')
+    expect(r.checks.find((c) => c.id === 'destructive')).toMatchObject({ status: 'fail', advisory: true })
     const out = checkRunOutput(r, { mode: 'block', override: null, detailsUrl: 'u' })
     expect(out.text).toContain('`src/D.tsx:2`')
   })
@@ -290,7 +290,7 @@ describe('rules every pull request gets (ADR 0116)', () => {
     expect(fold({ person: 'cleared', unlistedPr: 1414 }).checks.find((c) => c.id === 'folded_fixes')!.label).toBe('Folded fixes: 1 held fix not listed')
   })
 
-  // S-D (audit-pipeline Critical #1, pr_check_fold_quality): a fold is checked like its members.
+  // S-D (audit-pipeline Critical #1): a fold is checked like its members.
   it('a folded fix the quality gate held, or asked a person about, holds the fold until an owner approves it; a Resolved line does not clear it', () => {
     const files = [added('README.md', ['x'])]
     const id = '3f2c1a9e-0b7d-4c1e-9a55-0d9e8a7b6c5d'
@@ -302,7 +302,7 @@ describe('rules every pull request gets (ADR 0116)', () => {
     expect(fold({ verdict: 'needs_you', approved: false }).outcome).toBe('hold')
     expect(fold({ verdict: 'hold', approved: true }).outcome).toBe('pass')
     expect(fold({ verdict: 'ship', approved: false }).outcome).toBe('pass')
-    // No stored verdict, or the flag off (no quality field): the AI review decides, as before.
+    // No stored verdict: the AI review decides.
     expect(fold(null).outcome).toBe('pass')
     expect(fold(undefined).outcome).toBe('pass')
   })
@@ -395,31 +395,29 @@ describe('setup gaps: advisory, linked, never OK, counted', () => {
 })
 
 // Hold sample (lead 2026-12-06): design rules 0 of 8, destructive 0 of 2, easy to understand 0 of 1 right.
-describe('pr_check_rules_advisory: rules that held wrongly are shown and counted, never a hold', () => {
+describe('rules that held wrongly are shown and counted, never a hold', () => {
   const none: PrScreens = { state: 'none', why: 'n/a' }
   const out = (r: ReturnType<typeof evaluatePrCheck>) => checkRunOutput(r, { mode: 'block', override: null, detailsUrl: 'https://mushi.example/fixes' })
   const hex = [added('apps/admin/src/pages/Home.tsx', ['const c = "#E8387F"'])]
 
   it('a design-rule finding is advisory: outcome pass, Note on GitHub, neutral (never success, never a stop)', () => {
     const setup: PrScreens = { state: 'setup', why: 'n/a', settingsUrl: 'https://mushi.example/fixes?view=attempts#quality-gate' }
-    const r = evaluatePrCheck({ files: hex, filesComplete: true, screens: setup, policy, rulesAdvisory: true })
+    const r = evaluatePrCheck({ files: hex, filesComplete: true, screens: setup, policy })
     expect(r.checks.find((c) => c.id === 'design_rules')).toMatchObject({ status: 'fail', advisory: true })
     expect(r.outcome).not.toBe('hold')
     const o = out(r)
     expect(o.conclusion).toBe('neutral')
     expect(o.summary).toContain('| Note |')
-    // Without the flag it holds, as before.
-    expect(evaluatePrCheck({ files: hex, filesComplete: true, screens: setup, policy }).outcome).toBe('hold')
   })
 
   it('destructive and easy-to-understand findings are advisory too; CI config and facts still hold', () => {
     const ddl = [added('supabase/functions/_shared/cleanup.ts', ['export const sql = (t: string) => `drop table if exists ${t};`'])]
-    const r = evaluatePrCheck({ files: ddl, filesComplete: true, screens: none, policy, rulesAdvisory: true })
+    const r = evaluatePrCheck({ files: ddl, filesComplete: true, screens: none, policy })
     expect(r.checks.find((c) => c.id === 'destructive')).toMatchObject({ status: 'fail', advisory: true })
     // Nothing else to say: the outcome passes, but GitHub shows neutral, never a plain success.
     expect(r.outcome).toBe('pass')
     expect(out(r).conclusion).toBe('neutral')
-    const ci = evaluatePrCheck({ files: [added('.github/workflows/ci.yml', ['on: push'])], filesComplete: true, screens: none, policy, rulesAdvisory: true })
+    const ci = evaluatePrCheck({ files: [added('.github/workflows/ci.yml', ['on: push'])], filesComplete: true, screens: none, policy })
     expect(ci.outcome).toBe('hold')
     expect(ci.checks.find((c) => c.id === 'ci_config')!.advisory).toBeUndefined()
   })
@@ -435,7 +433,7 @@ describe('pr_check_rules_advisory: rules that held wrongly are shown and counted
       ].join('\n'),
     }
     expect(onlyPinnedActionBumps([bump])).toBe(true)
-    const r = evaluatePrCheck({ files: [bump], filesComplete: true, screens: none, policy, rulesAdvisory: true })
+    const r = evaluatePrCheck({ files: [bump], filesComplete: true, screens: none, policy })
     expect(r.checks.find((c) => c.id === 'ci_config')).toMatchObject({ status: 'fail', advisory: true, evidence: { pinnedBumpOnly: true } })
     expect(out(r).conclusion).toBe('neutral')
     const tag = { ...bump, patch: bump.patch.replace('b'.repeat(40) + ' # v3.28.1', 'v3') }
@@ -450,7 +448,7 @@ describe('pr_check_rules_advisory: rules that held wrongly are shown and counted
     expect(onlyPinnedActionBumps([major])).toBe(false)
     const noComment = { ...bump, patch: bump.patch.replace(' # v3.28.1', '') }
     expect(onlyPinnedActionBumps([noComment])).toBe(false)
-    expect(evaluatePrCheck({ files: [bump], filesComplete: true, screens: none, policy }).outcome).toBe('hold')
+    expect(evaluatePrCheck({ files: [major], filesComplete: true, screens: none, policy }).outcome).toBe('hold')
   })
 })
 
@@ -458,14 +456,12 @@ describe('pr_check_rules_advisory: rules that held wrongly are shown and counted
 describe('content facts: copy deleted with its file is noted, not held', () => {
   const none: PrScreens = { state: 'none', why: 'n/a' }
   const deleted = (filename: string, lines: string[]): PrCheckFile => ({ filename, status: 'removed', head: null, patch: [`@@ -1,${lines.length} +0,0 @@`, ...lines.map((l) => `-${l}`)].join('\n') })
-  const facts = (files: PrCheckFile[], deletedCopyNote = true) => evaluatePrCheck({ files, filesComplete: true, screens: none, policy, deletedCopyNote }).checks.find((c) => c.id === 'facts')!
+  const facts = (files: PrCheckFile[]) => evaluatePrCheck({ files, filesComplete: true, screens: none, policy }).checks.find((c) => c.id === 'facts')!
 
   it('only copy in deleted files: a pass with the rows shown and why', () => {
     const item = facts([deleted('src/components/StageDrawer.tsx', ['  <p>No health checks in the last 14 days.</p>'])])
     expect(item).toMatchObject({ status: 'pass', label: 'Content facts: 1 removed with deleted file' })
     expect(item.facts).toHaveLength(1)
-    // Outside the pr_check_deleted_copy_note ring it holds, as before.
-    expect(facts([deleted('src/components/StageDrawer.tsx', ['  <p>No health checks in the last 14 days.</p>'])], false).status).toBe('fail')
   })
 
   it('a real change beside it still holds, and says the deleted ones were noted', () => {
@@ -487,8 +483,6 @@ describe('content facts: copy deleted with its file is noted, not held', () => {
     const item = facts([cut])
     expect(item).toMatchObject({ status: 'pass', label: 'Content facts: 1 removed with deleted panel' })
     expect(facts([cut, deleted('src/components/StageDrawer.tsx', ['  <p>No health checks in the last 14 days.</p>'])]).label).toBe('Content facts: 2 removed with deleted files and panels')
-    // Outside the pr_check_deleted_copy_note ring it holds, as before.
-    expect(facts([cut], false).status).toBe('fail')
     // Beside a real change, the note names panels too.
     const kept: PrCheckFile = { filename: 'src/pages/Health.tsx', status: 'modified', head: null, patch: '@@ -1,1 +1,1 @@\n-  <p>Error rate above 5%</p>\n+  <p>Error rate above the limit</p>' }
     expect(facts([kept, cut]).detail).toContain('went with panels this change removes whole')

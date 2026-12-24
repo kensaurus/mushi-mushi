@@ -3,17 +3,15 @@
  */
 
 /**
- * Billing for an admin account opened on a red-toned "Admin account — no
- * charges" banner that repeated "70 / 2,000 diagnoses · 4% used" (also the
- * tile right below and the plan card), spoke of "Stripe charges", and its
- * button "View LLM cost" went to a page named AI spend (2026-10-28).
+ * What Billing says above its tabs, and that it says nothing when all is well. (A complimentary team had
+ * a banner here, 2026-10-28; its plan now reads "Studio · no charge" in the team's panel, once.)
  */
 
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { BillingStatusBanner } from './BillingStatusBanner'
+import { BillingStatusBanner, billingNotice } from './BillingStatusBanner'
 import { EMPTY_BILLING_STATS } from './types'
 
 let container: HTMLDivElement
@@ -31,33 +29,8 @@ afterEach(() => {
 })
 
 describe('BillingStatusBanner', () => {
-  it('tells an admin account plainly that nothing is billed, once', async () => {
-    await act(async () => {
-      root.render(
-        createElement(
-          MemoryRouter,
-          null,
-          createElement(BillingStatusBanner, {
-            stats: {
-              ...EMPTY_BILLING_STATS,
-              projectName: 'mushi-mushi',
-              projectCount: 1,
-              planDisplayName: 'Pro',
-              isComplimentary: true,
-              reportsUsed: 70,
-              reportsLimit: 2000,
-              usagePct: 4,
-            },
-          }),
-        ),
-      )
-    })
-    const text = container.textContent ?? ''
-    expect(text).toContain('Admin account — no charges')
-    expect(text).toContain('nothing is billed')
-    expect(text).not.toMatch(/Stripe|2,000|4%/)
-    expect(container.querySelector('a[href="/team?view=spend"]')?.textContent).toBe('See AI spend')
-    expect(container.querySelector('[data-button-strength="main"], .bg-brand')).toBeNull()
+  it('a team that pays nothing has no banner', () => {
+    expect(billingNotice({ ...EMPTY_BILLING_STATS, projectCount: 1, planId: 'pro', planDisplayName: 'Studio', isComplimentary: true, reportsUsed: 70 })).toBeNull()
   })
 })
 
@@ -104,10 +77,33 @@ describe('BillingStatusBanner on a paying team', () => {
     expect(text).not.toMatch(/\bin \d+ days?\b|days ago/)
   })
 
-  it('an active plan names its renewal and never Mushi Mushi\'s own AI cost', async () => {
-    const text = await show(paid)
-    expect(text).toContain('Renews 3 Jan')
-    expect(text).not.toMatch(/COGS|0\.0412/)
+  const over = { ...paid, billingInterval: 'monthly' as const, overageRateDiagnoses: 0.03, monthlySpendCapUsd: 50, quotaResetsAt: '2027-01-03T12:00:00Z' }
+  const button = () => container.querySelector('button')?.textContent
+
+  it('from 100% on it never says "Approaching": the rate, the amount and the cap', async () => {
+    const text = await show({ ...over, diagnosesUsed: 1400, approachingDiagnosisQuota: true } as typeof paid, { onUpgrade: () => {}, onRaiseCap: () => {} })
+    expect(text).toContain('Over the monthly allowance')
+    expect(text).toContain('New diagnoses go on at $0.03 each: $12.00 so far. The spend cap is $50.')
+    expect(text).not.toMatch(/Approaching|paused/)
+    expect(button()).toBe('Upgrade plan')
+  })
+
+  it('at the cap: paused until the day, and the way to the cap', async () => {
+    const text = await show({ ...over, diagnosesUsed: 2700 } as typeof paid, { onUpgrade: () => {}, onRaiseCap: () => {} })
+    expect(text).toContain('Spend cap reached')
+    expect(text).toMatch(/New diagnoses are paused until 3 Jan( 2027)?\. Reports are still captured\./)
+    expect(button()).toBe('Change the cap')
+  })
+
+  it('an annual plan at its allowance is paused, whatever cap its plan has', async () => {
+    const text = await show({ ...over, billingInterval: 'annual', overageRateDiagnoses: null, diagnosesUsed: 1000 } as typeof paid)
+    expect(text).toContain('New diagnoses are paused until the quota resets.')
+  })
+
+  // The plan, its count and its renewal are in the team's panel (2026-12-24): a green "Builder active"
+  // above it said them a second time.
+  it('with nothing wrong there is no banner', async () => {
+    expect(billingNotice(paid)).toBeNull()
+    expect(await show(paid)).toBe('')
   })
 })
-

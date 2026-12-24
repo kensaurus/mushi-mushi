@@ -59,10 +59,14 @@ describe('StatLine', () => {
     expect(first.textContent).toContain('Critical2')
     expect(first.querySelector('.sr-only')?.textContent).toBe('. 3 filed · 1 closed')
     expect(first.querySelector('[title="3 filed · 1 closed"]')).not.toBeNull()
-    // The separator is decoration, and it ends an item: a wrapped line never starts with "·".
-    expect(first.lastElementChild?.getAttribute('aria-hidden')).toBe('true')
-    expect(first.lastElementChild?.textContent?.trim()).toBe('·')
-    expect(list.querySelectorAll('li')[1]!.querySelector('[aria-hidden="true"]')).toBeNull()
+    // The separator is decoration, in the gap before an item, and the list's left edge cuts it off:
+    // no line of a wrapped list starts or ends with "·" (a phone's lines ended with one, 2026-12-23).
+    expect(first.querySelector('[aria-hidden="true"]')?.textContent).not.toBe('·')
+    const mark = list.querySelectorAll('li')[1]!.firstElementChild!
+    expect(mark.getAttribute('aria-hidden')).toBe('true')
+    expect(mark.textContent).toBe('·')
+    expect(mark.className).toContain('absolute')
+    expect(list.className).toContain('[clip-path:')
   })
 
   it('draws nothing when there are no numbers', () => {

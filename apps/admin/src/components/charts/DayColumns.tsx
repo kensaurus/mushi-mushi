@@ -6,6 +6,7 @@
  */
 
 import { formatChartDayLabel } from './chartAxis'
+import { Sign } from '../signal/Sign'
 
 const DAY_MS = 86_400_000
 
@@ -85,7 +86,7 @@ export function DayColumns({ values, label, now = Date.now(), parts }: { values:
         <ul aria-hidden="true" className="mt-2 ml-8 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-fg-secondary" data-testid="day-columns-key">
           {parts.map((p) => (
             <li key={p.key} className="inline-flex items-center gap-1">
-              <span className={`leading-none ${p.textClass}`}>{p.glyph}</span>
+              <Sign char={p.glyph} className={p.textClass} />
               <span className="font-semibold tabular-nums text-fg">{p.values.slice(split).reduce((a, b) => a + b, 0).toLocaleString('en-US')}</span>
               {p.label} this week
             </li>

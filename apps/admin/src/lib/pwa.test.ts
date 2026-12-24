@@ -4,7 +4,7 @@
  * touches real browser APIs and is covered by the dogfood suite.
  */
 
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./supabase', () => ({
   apiFetch: vi.fn(),
@@ -12,7 +12,8 @@ vi.mock('./supabase', () => ({
   supabase: {},
 }))
 
-import { detectPushSupport, isIos, isStandalone, pushServiceLabel, summarise, urlBase64ToUint8Array } from './pwa'
+import { apiFetch } from './supabase'
+import { detectPushSupport, isIos, isStandalone, getWorkingPushSubscription, pushServiceLabel, sameKey, summarise, urlBase64ToUint8Array } from './pwa'
 
 describe('isIos', () => {
   it('detects iPhone / iPad user agents', () => {
@@ -77,6 +78,42 @@ describe('urlBase64ToUint8Array', () => {
   it('tolerates padding and whitespace', () => {
     expect(Array.from(urlBase64ToUint8Array(' AQID '))).toEqual([1, 2, 3])
     expect(Array.from(urlBase64ToUint8Array('AQID=='))).toEqual([1, 2, 3])
+  })
+})
+
+describe('sameKey', () => {
+  const key = new Uint8Array([4, 1, 2, 3])
+  it('keeps a subscription made with this key, or by a browser that does not say', () => {
+    expect(sameKey(new Uint8Array([4, 1, 2, 3]).buffer, key)).toBe(true)
+    expect(sameKey(null, key)).toBe(true)
+  })
+  it('sees that the server has new keys', () => {
+    expect(sameKey(new Uint8Array([4, 1, 2, 9]).buffer, key)).toBe(false)
+    expect(sameKey(new Uint8Array([4]).buffer, key)).toBe(false)
+  })
+})
+
+describe('getWorkingPushSubscription', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const key = Buffer.from([4, 1, 2, 3])
+  const device = { endpoint: 'https://fcm.googleapis.com/x', options: { applicationServerKey: new Uint8Array(key).buffer } }
+  const answers = (value: unknown) => {
+    vi.stubGlobal('navigator', { serviceWorker: { ready: Promise.resolve({ pushManager: { getSubscription: async () => device } }) } })
+    vi.mocked(apiFetch).mockResolvedValue(value as never)
+  }
+
+  it('is the subscription while the server has the same key, and also when the server does not answer', async () => {
+    answers({ ok: true, data: { publicKey: key.toString('base64url') } })
+    expect(await getWorkingPushSubscription()).toBe(device)
+    answers({ ok: false, error: { code: 'NETWORK' } })
+    expect(await getWorkingPushSubscription()).toBe(device)
+  })
+
+  it('is none when the server has another key or none, so the switch is offered again', async () => {
+    answers({ ok: true, data: { publicKey: Buffer.from([4, 9, 9, 9]).toString('base64url') } })
+    expect(await getWorkingPushSubscription()).toBeNull()
+    answers({ ok: false, error: { code: 'SERVER_MISCONFIGURED' } })
+    expect(await getWorkingPushSubscription()).toBeNull()
   })
 })
 

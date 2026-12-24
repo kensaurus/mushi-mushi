@@ -72,8 +72,7 @@ the useful split here:
 - **A probability is shown only once it is calibrated**: scored with a proper scoring rule (Brier)
   against outcomes, with at least about 30 labelled cases for that kind. Before then the console
   shows the evidence words alone.
-- **Sources of calibrated probability**, in the order Mushi can use them: a System One decision
-  model whose answers are probabilities by design (TypeSafe Jev, shadow mode first), agreement
+- **Sources of calibrated probability**, in the order Mushi can use them: agreement
   between independent raters (counting how independent they really are, since models share
   mistakes), and a model's own number after it is mapped onto observed frequencies.
 - **The model's own number gates nothing** ([ADR 0134](../adr/0134-fix-offers-follow-what-shipped.md)).

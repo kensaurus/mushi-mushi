@@ -71,7 +71,7 @@ describe('ChromeBreadcrumb', () => {
   // Spec P3: every page that is not top level sits under Bugs, Fixes, Health or Settings, and the
   // breadcrumb says which (it said the cycle section, "Find & sort bugs", while More pages existed).
   it('names the top-level page a moved page sits under', async () => {
-    expect(await trailAt('/graph')).toBe('Bugs›Bug clusters')
+    expect(await trailAt('/graph')).toBe('Bugs›Similar bugs')
     expect(await trailAt('/connect')).toBe('Settings›Connect')
     expect(await trailAt('/security')).toBe('Health›Security')
     expect(await trailAt('/explore')).toBe('Fixes›Code map')

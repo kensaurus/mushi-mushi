@@ -35,8 +35,7 @@ import { formatUsd } from './portfolioView'
 import { HelpNote } from '../ui/HelpNote'
 import { CATEGORY_LABEL, CONNECT_PAYMENTS_PATH, costCell, costImporterCommand, gapCell, hasAnyCost, headline, installsBasis, installsCell, payerSourceText, payersCell, payersConnectHint, pct, priceSourceText, shortDate, SOURCE_LABEL, supabaseBinding, targetCell, withoutDemo, type Cell } from './breakEvenView'
 
-const TD = 'px-2 py-1.5 text-right tabular-nums'
-const TH = 'whitespace-nowrap px-2 py-1 text-right align-bottom text-xs font-semibold text-fg-secondary'
+const TD = 'text-right tabular-nums'
 const INPUT = 'w-24 rounded-sm border border-edge bg-surface-root px-2 py-1 text-sm'
 
 function ValueCell({ cell, testId }: { cell: Cell; testId?: string }) {
@@ -45,7 +44,7 @@ function ValueCell({ cell, testId }: { cell: Cell; testId?: string }) {
   }
   if (cell.tone && cell.tone !== 'neutral') {
     return (
-      <td className="px-2 py-1.5 text-right" title={cell.title} data-testid={testId}>
+      <td className="text-right" title={cell.title} data-testid={testId}>
         <Badge tone={cell.tone} dot>{cell.text}</Badge>
       </td>
     )
@@ -73,22 +72,22 @@ function LineRow({ line, canEdit, onOverride }: { line: CostLine; canEdit: boole
   const variable = line.kind === 'variable_per_payer'
   const binding = supabaseBinding(line)
   return (
-    <tr className="border-b border-edge-subtle align-top" data-testid="break-even-line">
-      <td className="px-2 py-1.5 text-sm text-fg">
+    <tr data-testid="break-even-line">
+      <td className="text-fg">
         {line.label}
-        {line.share && <span className="block text-2xs text-fg-muted">{pct(line.share.fraction)} of {formatUsd(line.share.totalUsd)} shared · {line.share.basis}</span>}
-        {typeof line.inputs?.followUp === 'string' && <span className="block text-2xs text-fg-secondary" data-testid="break-even-followup">To fix: {line.inputs.followUp}.</span>}
+        {line.share && <span className="block text-xs text-fg-muted">{pct(line.share.fraction)} of {formatUsd(line.share.totalUsd)} shared · {line.share.basis}</span>}
+        {typeof line.inputs?.followUp === 'string' && <span className="block text-xs text-fg-secondary" data-testid="break-even-followup">To fix: {line.inputs.followUp}.</span>}
         {binding && (
-          <span className="block text-2xs text-fg-muted" data-testid="break-even-binding">
+          <span className="block text-xs text-fg-muted" data-testid="break-even-binding">
             Project <code>{binding.ref}</code>{binding.observedAt ? ` · read ${shortDate(binding.observedAt)}` : ''}
             {line.projectId && <> · <Link className="text-link hover:underline" to={`/settings?tab=general&project=${line.projectId}#supabase`}>Wrong project? Change it in the app’s settings</Link></>}
           </span>
         )}
       </td>
-      <td className="px-2 py-1.5 text-xs text-fg-secondary">{line.formula}</td>
-      <td className="px-2 py-1.5"><SourceMark line={line} /></td>
-      <td className="px-2 py-1.5 text-xs text-fg-secondary">{line.confidence}</td>
-      <td className="whitespace-nowrap px-2 py-1.5 text-2xs text-fg-muted">{shortDate(line.asOf)}</td>
+      <td className="text-fg-secondary">{line.formula}</td>
+      <td><SourceMark line={line} /></td>
+      <td className="text-fg-secondary">{line.confidence}</td>
+      <td className="whitespace-nowrap text-fg-muted">{shortDate(line.asOf)}</td>
       <td className={`${TD} text-fg`}>
         {editing ? (
           <span className="inline-flex items-center gap-1">
@@ -99,7 +98,7 @@ function LineRow({ line, canEdit, onOverride }: { line: CostLine; canEdit: boole
           <>{formatUsd(line.monthlyUsd)}{variable ? '/payer' : ''}</>
         )}
       </td>
-      <td className="whitespace-nowrap px-2 py-1.5 text-right">
+      <td className="whitespace-nowrap text-right">
         {canEdit && !editing && line.origin !== 'override' && <Btn kind="save" size="sm" variant="ghost" onClick={() => setEditing(true)}>Use my figure</Btn>}
         {canEdit && line.origin === 'override' && <Btn kind="save" glyph="undo" size="sm" variant="ghost" onClick={() => onOverride(line, null)}>Clear my figure</Btn>}
       </td>
@@ -186,22 +185,22 @@ function DrillDown({ app, data, canEdit, onOverride, onSaveInputs }: { app: Brea
   return (
     <div className="flex flex-col gap-3 bg-surface-overlay/40 px-3 py-3" data-testid="break-even-drilldown">
       <div className="min-w-0 overflow-x-auto">
-        <table className="w-full min-w-160 text-sm">
+        <table className="data-table data-table-flush min-w-160">
           <caption className="sr-only">How {app.name}'s monthly cost is calculated</caption>
           <thead>
-            <tr className="border-b border-edge">
-              <th scope="col" className={`${TH} text-left`}>Cost line</th>
-              <th scope="col" className={`${TH} text-left`}>How</th>
-              <th scope="col" className={`${TH} text-left`}>Source</th>
-              <th scope="col" className={`${TH} text-left`}>Confidence</th>
-              <th scope="col" className={`${TH} text-left`}>As of</th>
-              <th scope="col" className={TH}>A month</th>
-              <th scope="col" className={TH}><span className="sr-only">Actions</span></th>
+            <tr>
+              <th scope="col">Cost line</th>
+              <th scope="col">How</th>
+              <th scope="col">Source</th>
+              <th scope="col">Confidence</th>
+              <th scope="col">As of</th>
+              <th scope="col" className="text-right">A month</th>
+              <th scope="col" className="text-right"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
             {app.lines.length === 0 && (
-              <tr><td colSpan={7} className="px-2 py-2 text-sm text-fg-muted">No cost line yet. Import a bill on the Spend tab, or run the cost importer (below the table).</td></tr>
+              <tr><td colSpan={7} className="text-fg-muted">No cost line yet. Import a bill on the Spend tab, or run the cost importer (below the table).</td></tr>
             )}
             {app.lines.map((l) => <LineRow key={`${l.kind}|${l.component}`} line={l} canEdit={canEdit} onOverride={onOverride} />)}
           </tbody>
@@ -351,18 +350,18 @@ export function BreakEvenCard({ orgId, iconFor, demoIds = NO_IDS }: { orgId: str
             />
           ) : (
             <div className="relative min-w-0 overflow-x-auto">
-              <table className="w-full min-w-200 text-sm" data-testid="break-even-table">
+              <table className="data-table data-table-flush min-w-200" data-testid="break-even-table">
                 <caption className="sr-only">Break-even per app: monthly cost, paying customers now, the target and the gap</caption>
                 <thead>
-                  <tr className="border-b border-edge">
-                    <th scope="col" className={`${TH} text-left`}>App</th>
-                    <th scope="col" className={TH} title="What the app costs a month. Estimates show their confidence.">Monthly cost</th>
-                    <th scope="col" className={TH}>Paying now</th>
-                    <th scope="col" className={TH} title="ceil(monthly cost ÷ (net price per payer − variable cost per payer))">Target payers</th>
-                    <th scope="col" className={`${TH} text-left`}>Progress</th>
-                    <th scope="col" className={TH} title="Cost − paying now × margin per payer">Still uncovered</th>
-                    <th scope="col" className={TH} title="More payers needed ÷ download-to-paid conversion">≈ Installs needed</th>
-                    <th scope="col" className={TH}><span className="sr-only">How it was calculated</span></th>
+                  <tr>
+                    <th scope="col">App</th>
+                    <th scope="col" className="text-right" title="What the app costs a month. Estimates show their confidence.">Monthly cost</th>
+                    <th scope="col" className="text-right">Paying now</th>
+                    <th scope="col" className="text-right" title="ceil(monthly cost ÷ (net price per payer − variable cost per payer))">Target payers</th>
+                    <th scope="col">Progress</th>
+                    <th scope="col" className="text-right" title="Cost − paying now × margin per payer">Still uncovered</th>
+                    <th scope="col" className="text-right" title="More payers needed ÷ download-to-paid conversion">≈ Installs needed</th>
+                    <th scope="col" className="text-right"><span className="sr-only">How it was calculated</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -372,14 +371,14 @@ export function BreakEvenCard({ orgId, iconFor, demoIds = NO_IDS }: { orgId: str
                     const basis = installsBasis(a)
                     return (
                       <Fragment key={a.projectId}>
-                        <tr className="ci-rise border-b border-edge-subtle hover:bg-surface-overlay/60" data-testid="break-even-row">
-                          <td className="max-w-56 px-2 py-1.5 font-semibold text-fg">
+                        <tr className="ci-rise" data-testid="break-even-row">
+                          <td className="max-w-56 font-semibold text-fg">
                             <span className="flex min-w-0 items-center gap-1.5">
                               {iconFor && <ProjectFavicon {...iconFor(a.projectId)} size={14} />}
                               <span className="truncate">{a.name}</span>
                             </span>
                           </td>
-                          <td className="px-2 py-1.5 text-right" title={costCell(a).title} data-testid="break-even-cost">
+                          <td className="text-right" title={costCell(a).title} data-testid="break-even-cost">
                             {costCell(a).muted ? <span className="text-fg-muted">—</span> : (
                               <span className="inline-flex items-center justify-end gap-2">
                                 <span className="tabular-nums text-fg">{costCell(a).text}</span>
@@ -389,7 +388,7 @@ export function BreakEvenCard({ orgId, iconFor, demoIds = NO_IDS }: { orgId: str
                           </td>
                           <ValueCell cell={payersCell(a)} testId="break-even-payers" />
                           <ValueCell cell={targetCell(a)} testId="break-even-target" />
-                          <td className="px-2 py-1.5" data-testid="break-even-progress">
+                          <td data-testid="break-even-progress">
                             {r.progress !== null && r.target !== null && r.payers.state === 'known' ? (
                               <BarCell value={r.progress * 100} max={100} tone={r.state === 'covered' ? 'ok' : 'accent'} text={`${r.payers.count} / ${r.target}`} widthClass="w-24" />
                             ) : r.target !== null && maxTarget > 0 ? (
@@ -399,7 +398,7 @@ export function BreakEvenCard({ orgId, iconFor, demoIds = NO_IDS }: { orgId: str
                             )}
                           </td>
                           <ValueCell cell={gapCell(a)} testId="break-even-gap" />
-                          <td className="px-2 py-1.5 text-right" title={installsCell(a).title} data-testid="break-even-installs">
+                          <td className="text-right" title={installsCell(a).title} data-testid="break-even-installs">
                             {r.installs ? (
                               <span className="inline-flex items-center justify-end gap-2">
                                 <span className="tabular-nums text-fg">{installsCell(a).text}</span>
@@ -407,7 +406,7 @@ export function BreakEvenCard({ orgId, iconFor, demoIds = NO_IDS }: { orgId: str
                               </span>
                             ) : <span className="text-fg-muted">—</span>}
                           </td>
-                          <td className="px-2 py-1.5 text-right">
+                          <td className="text-right">
                             <Btn kind="open" glyph="down" size="sm" variant="ghost" aria-expanded={isOpen} aria-controls={`be-${a.projectId}`} onClick={() => setOpen(isOpen ? null : a.projectId)}>
                               {isOpen ? 'Hide' : 'How?'}
                             </Btn>
@@ -426,18 +425,18 @@ export function BreakEvenCard({ orgId, iconFor, demoIds = NO_IDS }: { orgId: str
                 </tbody>
                 <tfoot>
                   {data.unattributed.lines.length > 0 && (
-                    <tr className="border-t border-edge text-fg-secondary" title={data.unattributed.lines.map((l) => `${l.label}: ${formatUsd(l.monthlyUsd)}`).join(' · ')}>
-                      <td className="px-2 py-1.5">Team costs not tied to one app</td>
+                    <tr className="border-edge text-fg-secondary" title={data.unattributed.lines.map((l) => `${l.label}: ${formatUsd(l.monthlyUsd)}`).join(' · ')}>
+                      <td>Team costs not tied to one app</td>
                       <td className={TD}>{formatUsd(data.unattributed.usd)}</td>
                       <td colSpan={6} />
                     </tr>
                   )}
-                  <tr className="border-t border-edge font-semibold text-fg" data-testid="break-even-total">
-                    <td className="px-2 py-1.5" title="Every app, plus the team costs not tied to one app. Targets cover the app rows only.">Total</td>
+                  <tr className="border-edge font-semibold text-fg" data-testid="break-even-total">
+                    <td title="Every app, plus the team costs not tied to one app. Targets cover the app rows only.">Total</td>
                     <td className={TD}>{formatUsd(data.totals.monthlyCostUsd)}</td>
                     <td className={TD}>{data.totals.payersNow === null ? <Link className="font-sans font-normal text-link hover:underline" to={CONNECT_PAYMENTS_PATH} title="Connect RevenueCat or Stripe so paying customers count">Not connected: connect</Link> : data.totals.payersNow}</td>
                     <td className={TD}>{data.totals.target ?? '—'}</td>
-                    <td className="px-2 py-1.5" />
+                    <td />
                     <td className={TD}>{data.totals.gapUsd === null ? '—' : `${formatUsd(data.totals.gapUsd)}/mo`}</td>
                     <td colSpan={2} />
                   </tr>

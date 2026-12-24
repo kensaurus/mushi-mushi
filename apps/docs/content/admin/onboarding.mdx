@@ -60,34 +60,39 @@ Once your app's key checks in, an **Is it live?** card says where it was seen:
 | **Not checked** | Nothing has checked in yet, or the check could not run | Add the report button, deploy, then open your live site. |
 
 The card checks when the page opens, when you come back to the tab, and when you
-press **Check again**. It is also on the **Test it** tab.
+press **Check again**. It is also in the **Add the report button** step.
 
 ---
 
 ## Full checklist
 
-Once your project has a report (or with `?view=all`), a progress rail tracks four
-steps, named the same as the checklist on [Home](/admin/dashboard): **Name your app**,
-**Make an app key**, **Add the report button** and **Send a test report**. It reads
-"*n* of 4 done. Next: …" with a button for the next step, and "Your app is wired up"
-when all four are done. A step can be done before an earlier one (a test report before
-the button is in your app): it shows its tick, and the earlier step stays the next one.
-Without a key in hand, one press makes the key and shows the code with it filled in.
-The last step is **Report something now from your app**.
+Once your project has a report (or with `?view=all`), the page lists four steps, named
+the same as the checklist on [Home](/admin/dashboard): **Name your app**, **Make an app
+key**, **Add the report button** and **Send a test report**. The line above them reads
+"*n* of 4 done. Next: …", and "Your app is wired up" when all four are done.
 
-Below the rail, the page has five tabs:
+One step is open at a time. The page opens the next one for you, and a finished step
+opens again when you press it. If a test report arrives before the button is in your app,
+the earlier step stays the next one.
 
-| Tab | What it holds |
+Under the steps:
+
+| Section | What it holds |
 | --- | --- |
-| **Overview** | Setup status, a diagram of what happens after a report, and what to do next |
-| **More to connect** | Optional tools to connect once the app is set up (and the create form in CLI setup mode) |
-| **Test it** | **Make the key**, **Send a test report** / **Send another**, and the **Time from your key to the first diagnosis** timer |
-| **Install** | **Make a key and fill it in**, which makes a key and shows the install code with it filled in (the code waits for a key; **I have my key: show the code** opens it anyway) |
-| **Fix a problem** | SDK heartbeat, version and fix-dispatch checks for one project, with copy-paste commands |
+| **Setup gaps** | Configuration that is missing or broken ([below](#setup-gaps)) |
+| **More to connect** | Optional tools to connect, each with its state and one button |
+| **Fix a problem** | SDK heartbeat, version and fix-dispatch checks for one project, with copy-paste commands. Press **Show the checks** to open it |
+
+Links to the page's old tabs still work: `?tab=sdk` opens **Add the report button**,
+`?tab=verify` opens **Make an app key** or **Send a test report** (whichever is next), and
+`?tab=diagnose` opens **Fix a problem**.
 
 ### After you create a project
 
-A **success panel** shows:
+The page goes on to **Add the report button**, with the new key already in the code. If
+the key could not be made automatically, it opens **Make an app key** instead.
+
+In [CLI setup mode](#cli-setup-mode-setupcli) a **success panel** shows:
 
 - Your **Project ID** (UUID) in a one-click copy chip
 - The key that was made for you, and one prefilled
@@ -95,30 +100,31 @@ A **success panel** shows:
 - A **Generate API key** button instead, if the key could not be made automatically
 
 ### Make an app key
-**Make the key** on the **Test it** tab makes an SDK key (`report:write`). The key
-is shown in plaintext exactly once, so copy it immediately.
+**Make the key and show the code** makes an SDK key (`report:write`) and fills it into the
+code for your app. The key is shown in plaintext exactly once, so copy it immediately.
 
 <Callout type="warning">
-  **Not Settings → AI keys.** That tab holds your own Anthropic, OpenAI, Cursor and
+  **Not Settings → AI keys.** That tab holds your own Anthropic, OpenAI, Cursor (now Grok Build) and
   Firecrawl keys. SDK report keys are made here, or on **Manage apps** (`/projects`).
 </Callout>
 
 ### Test the connection
-Click **Submit test report** to send a synthetic report through the ingest pipeline.
-A status chip shows `idle` → `running` → `pass` / `fail`. Click **Send another** to send
-more. Test reports are limited to 10 per user per hour.
+**Report something now from your app** is the real test. To try the path without your app,
+press **Send a test report from here**: it sends a synthetic report through the ingest
+pipeline and says whether it arrived, with a link to the test bug. Test reports are limited
+to 10 per user per hour.
 
-The **Test it** tab also shows a **Time from your key to the first diagnosis** timer: how long from
-making your first API key to seeing a plain-English diagnosis on a report. The target
-is **under 2 minutes**; the card reads "Under the 2-minute target ✓" once you beat it,
-or "Target: under 2 minutes" while pending.
+The step also shows the **Time from your key to the first diagnosis**: how long from making
+your first API key to seeing a plain-English diagnosis on a report. The target is **under
+2 minutes**.
 
 ### Install the SDK
-The **Install** tab shows install snippets per framework (a script tag, React, Vue,
+**Add the report button** shows the one snippet that fits your app.
+**Other frameworks and widget options** opens install snippets per framework (a script tag, React, Vue,
 Svelte, React Native, Expo, Capacitor, Node, Express, Fastify, Hono and plain
 JavaScript), filled in with your API key and project ID.
 
-Or run the CLI wizard from your app repo: see [CLI ↔ console loop](/quickstart/cli-console-loop).
+Or run the CLI wizard from your app repo: see [Setup from the terminal](/quickstart/cli-console-loop).
 
 ---
 
@@ -133,10 +139,10 @@ at:
 
 | Behavior | Normal onboarding | `setup=cli` |
 | --- | --- | --- |
-| First-run screens | Shown until the first report | Skipped: the full checklist opens on **More to connect** |
+| First-run screens | Shown until the first report | Skipped: the page opens on **Name your app** |
 | Create form | Hidden if you already have projects | **Always shown**, so you can add another project |
-| Banner | None | "Setting up from the CLI?" plus a "Your terminal is waiting" card |
-| Success panel | Same UUID + CLI command | Same, meant for pasting back into the terminal |
+| Banner | None | "Your terminal is waiting" |
+| After creating | Goes on to the next step | Success panel with the project ID, key and CLI command, for pasting back into the terminal |
 
 Use this path when the terminal wizard sent you here, or when you need a **second project**
 without leaving the Set up page.
@@ -145,21 +151,11 @@ without leaving the Set up page.
 
 ## CLI setup strip
 
-Two places reuse the same **1-2-3 CLI setup** strip (`CliSetupGuide`):
+The empty state on **Manage apps** (`/projects`) shows a **1-2-3 CLI setup** strip. Set up
+itself shows one line with the command while you have no project.
 
-- The **Overview** tab of this page, before you have any project
-- The empty state on **Manage apps** (`/projects`)
-
-Steps match the [CLI ↔ console loop](/quickstart/cli-console-loop): create → mint key →
+Steps match the [Setup from the terminal](/quickstart/cli-console-loop): create → mint key →
 `mushi init` or `mushi connect`.
-
----
-
-## How the loop works
-
-The **Overview** tab includes a static diagram, "What happens after a report", with
-outcome copy instead of live counts, so you know what happens after a report lands
-before you see live numbers.
 
 ---
 
@@ -189,7 +185,7 @@ If the test report shows `fail`:
 Once the SDK sends its first real report from your app:
 1. The "waiting for your first report" card on [Home](/admin/dashboard) goes away.
 2. The report gets a plain-English read and appears on [Bugs](/admin/reports).
-3. The setup rail marks **Send a test report** as done.
+3. Set up marks **Send a test report** as done.
 
 ---
 
@@ -237,7 +233,7 @@ GET  /v1/admin/setup-gaps?projectId=                → { projects: [{ gaps: [{ 
 
 ## Related pages
 
-- [CLI ↔ console loop](/quickstart/cli-console-loop): terminal wizard and deep link
+- [Setup from the terminal](/quickstart/cli-console-loop): terminal wizard and deep link
 - [Manage apps](/admin/projects): manage multiple projects and keys
 - [Connect](/admin/connect): SDK heartbeat and copy-ready CLI commands
 - [Settings](/admin/settings): your own AI keys and SDK settings after setup

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ConfigHelp } from '../ConfigHelp'
 import { accentInk, DEFAULT_PICK, INK_BLACK, parseAccentColour } from '../../lib/widgetAccent'
+import { Sign } from '../signal/Sign'
 
 /**
  * The widget's brand colour: Auto (the widget matches the site, the default)
@@ -65,7 +66,7 @@ export function AccentField({ value, onChange }: { value: string; onChange: (nex
       ) : ink ? (
         <p className="mt-1 text-fg-faint" data-testid="accent-contrast">
           Text on this colour: {ink.ink === INK_BLACK ? 'black' : 'white'}, {ink.ratio}:1{' '}
-          <span className="text-fg-secondary">{ink.ratio >= 4.5 ? '✓ easy to read' : '✓ readable for buttons (3:1 or more)'}</span>
+          <span className="text-fg-secondary"><Sign char="✓" className="mr-1" />{ink.ratio >= 4.5 ? 'easy to read' : 'readable for buttons (3:1 or more)'}</span>
         </p>
       ) : null}
       {!auto && draft !== '' && !draftValid && (

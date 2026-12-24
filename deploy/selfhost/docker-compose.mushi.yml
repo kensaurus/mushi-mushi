@@ -50,6 +50,8 @@ services:
       # Links in emails, CLI sign-in, MCP and CORS all use the public URL.
       # GET /health says "self-hosted" (_shared/instance-mode.ts).
       MUSHI_INSTANCE_MODE: self-hosted
+      # Where your own people write for help; without it they are told to ask you.
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
       MUSHI_ADMIN_URL: ${MUSHI_PUBLIC_URL}
       ADMIN_BASE_URL: ${MUSHI_PUBLIC_URL}
       SITE_URL: ${MUSHI_PUBLIC_URL}
@@ -58,6 +60,9 @@ services:
       MUSHI_API_PUBLIC_URL: ${MUSHI_PUBLIC_URL}/functions/v1/api
       MCP_PUBLIC_BASE_URL: ${MUSHI_PUBLIC_URL}/functions/v1/mcp
       MUSHI_CLUSTER_REGION: ${MUSHI_CLUSTER_REGION:-us}
+      # The server's fix worker drafts fixes. It runs no code from a repository, so it needs no sandbox;
+      # 0 makes it skip every fix (docs: Self-hosting → Operate → What runs your fixes).
+      MUSHI_ALLOW_LOCAL_SANDBOX: ${MUSHI_ALLOW_LOCAL_SANDBOX:-1}
       MUSHI_ALLOW_PRIVATE_APP_HOSTS: ${MUSHI_ALLOW_PRIVATE_APP_HOSTS:-0}
       MUSHI_ALLOW_PRIVATE_STORAGE_ENDPOINT: ${MUSHI_ALLOW_PRIVATE_STORAGE_ENDPOINT:-0}
       # AI. All optional: without a key, reports are still taken and sorted by
@@ -75,6 +80,10 @@ services:
       FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-}
+      # Notices on phones and browsers (Web Push). `sh mushi.sh push-keys` makes them.
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       SENTRY_DSN_SERVER: ${SENTRY_DSN_SERVER:-}
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}

@@ -289,6 +289,8 @@ browser:
 | Docs, after you accept | Mushi Mushi SDK keys (see the SDK rows below) | The docs site loads Mushi Mushi's own SDK once you accept | As listed below |
 | **SDK** (your app, the console, the docs after consent) | `mushi:reporter-token:<projectId>` (`mushi_reporter_token` when the SDK starts without a project ID) | A random token so repeat reports and analytics events from the same browser group together. It is not an email or a name, but it links events from the same browser | Until cleared |
 | **SDK** | `mushi_session_id` (session storage) | Group events from one browser tab session | Until the tab closes |
+| **SDK** | `mushi_visit_person` (session storage) | Only when the app tells the SDK who is signed in: the session number and the first 16 characters of the hashed user ID the SDK sends, so two people who use one tab count as two visits | Until the tab closes |
+| **SDK** | `mushi_visit_clicks` (session storage) | The session number and how many times somebody clicked the same spot again and again, so the count goes on after a page load | Until the tab closes |
 | **SDK** | `mushi_events_consent_<projectId>`, `mushi_events_spill_<projectId>` | The analytics consent state, and analytics events that could not be sent yet (retried on the next visit) | Until cleared or sent |
 | **SDK** | `mushi_fingerprint_hash` | The hashed device fingerprint described in section 2, cached so it is computed once | Until cleared |
 | **SDK** | Offline report queue (IndexedDB `mushi-mushi`, falling back to `mushi_offline_queue`) and its encryption key (IndexedDB `mushi-mushi-keyring`) | Reports that could not be sent yet, encrypted at rest where the browser allows | Until sent; the key until cleared |

@@ -37,6 +37,8 @@ interface ConnectionStatusProps {
   state: ConnectionState
   /** Overrides the default chip text for the state. */
   label?: string
+  /** Its last good check is too old to count (○ "Not checked"), which is not the same as broken. */
+  stale?: boolean
   /** One plain-English sentence: what was verified, or what is wrong. */
   detail?: string
   /** ISO timestamp; drives the "Expires in N days" text. */
@@ -134,16 +136,17 @@ function defaultLabel(state: ConnectionState, expiresAt: string | null | undefin
  * 2026-11-18 caught a green ✓ beside "NOT CHECKED"). With a caller's label ("Testing…") a
  * check is in flight: running.
  */
-function pillStatus(state: ConnectionState, label: string | undefined): RunStatus {
+function pillStatus(state: ConnectionState, label: string | undefined, stale: boolean): RunStatus {
+  if (stale && state === 'attention') return 'idle'
   if (state === 'checking') return label ? 'running' : 'idle'
   return STATUS[state]
 }
 
-export function ConnectionStatus({ state, label, detail, expiresAt, action, className = '' }: ConnectionStatusProps) {
-  const text = label ?? defaultLabel(state, expiresAt)
+export function ConnectionStatus({ state, label, stale = false, detail, expiresAt, action, className = '' }: ConnectionStatusProps) {
+  const text = label ?? (stale && state === 'attention' ? 'Not checked' : defaultLabel(state, expiresAt))
   return (
     <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0 ${className}`} data-connection-state={state}>
-      <StatusPill status={pillStatus(state, label)} label={text} className="shrink-0" />
+      <StatusPill status={pillStatus(state, label, stale)} label={text} className="shrink-0" />
       {detail ? <span className="text-xs text-fg-secondary leading-snug min-w-0">{detail}</span> : null}
       {action ? (
         <Btn kind={action.kind} glyph={action.glyph}

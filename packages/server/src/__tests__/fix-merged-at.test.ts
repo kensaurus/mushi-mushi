@@ -253,7 +253,7 @@ describe('every merge-detection path passes GitHub\'s merge time', () => {
   })
 
   it('ci-sync passes the polled PR\'s merged_at', () => {
-    expect(read('ci-sync/index.ts')).toMatch(/finalizeFixMerge\(db, attempt, \{[\s\S]{0,200}?mergedAt: pr\.mergedAt \?\? null,/)
+    expect(read('_shared/ci-attempt-sync.ts')).toMatch(/finalizeFixMerge\(db, attempt, \{[\s\S]{0,200}?mergedAt: pr\.mergedAt \?\? null,/)
   })
 
   it('the pull_request webhook passes the payload\'s merged_at', () => {
@@ -285,7 +285,7 @@ describe('fixes_succeeded usage event source', () => {
   })
 
   it('ci-sync and the pull_request webhook name themselves', () => {
-    expect(read('ci-sync/index.ts')).toMatch(/finalizeFixMerge\(db, attempt, \{[\s\S]{0,240}?source: 'ci_sync',/)
+    expect(read('_shared/ci-attempt-sync.ts')).toMatch(/finalizeFixMerge\(db, attempt, \{[\s\S]{0,240}?source: 'ci_sync',/)
     expect(read('webhooks-github-indexer/index.ts')).toMatch(/finalizeFixMerge\(db, attempt, \{[\s\S]{0,240}?source: 'github_webhook',/)
   })
 })

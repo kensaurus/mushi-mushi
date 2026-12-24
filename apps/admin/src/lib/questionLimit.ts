@@ -3,7 +3,7 @@
  * PURPOSE: Says that a question is too long before it is sent, so the text stays where it was
  *          typed. The server refuses the same length (_shared/question-limit.ts).
  */
-export const QUESTION_MAX_CHARS = 20_000
+const QUESTION_MAX_CHARS = 20_000
 
 /** What to tell the person, or null when the question fits. */
 export function questionTooLong(text: string): string | null {

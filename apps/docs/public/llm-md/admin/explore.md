@@ -13,7 +13,7 @@ description: The Code map page in the Mushi Mushi console is a visual, searchabl
 
 The Code map page in Mushi Mushi turns the raw indexed source files into a visual, navigable map of how your project is architecturally structured. It is the fastest way to answer "where does X live?", "what imports what?", and "which layer handles this concern?" — without opening your editor.
 
-  **Prerequisite:** Most of the page requires codebase indexing. **Copy digest** and **Map → Diagram** only need a connected GitHub repo. Turn indexing on in the **Codebase indexing** card on [Integrations](/admin/integrations) (`/integrations/config`), or upload a local folder with `mushi index <path>`. The hourly sweep fills the index in batches up to your plan's file limit (see [below](#how-much-of-a-large-repo-is-indexed)).
+  **Prerequisite:** Most of the page requires codebase indexing. **Copy digest** and **Map → Diagram** only need a connected GitHub repo. Turn indexing on in the **Codebase indexing** card on [Integrations](/admin/integrations) (`/integrations/config`), or upload a local folder with `mushi index <path>`. A sweep fills the index in batches up to your plan's file limit (see [below](#how-much-of-a-large-repo-is-indexed)).
 
 ---
 
@@ -174,7 +174,7 @@ Switch between **Files** (one node per file) and **Symbols** (one node per expor
 
 ### Turn on indexing for the connected repo
 
-On [Integrations](/admin/integrations) (`/integrations/config`), the **Codebase indexing** card turns indexing on for the app's GitHub repo and starts a sweep at once. With the Mushi Mushi GitHub App installed, each `push` re-indexes the changed files.
+On [Integrations](/admin/integrations) (`/integrations/config`), the **Codebase indexing** card turns indexing on for the app's GitHub repo and starts a sweep at once. With the Mushi Mushi GitHub App installed, each `push` re-indexes the changed files. A push that changes more than 100 files is finished by the sweeps that follow.
 
 ### Or upload a local folder
 
@@ -185,13 +185,13 @@ npm install -g @mushi-mushi/cli
 mushi index ./src            # add --dry-run to list files first
 ```
 
-`mushi index <path>` uses the project and key saved by `mushi login` / `mushi init`, walks the folder (skipping `node_modules`, `.git`, `dist`, `build`, `.next`, `.turbo` and `coverage`), and uploads `.ts`, `.tsx`, `.js`, `.jsx`, `.py`, `.go` and `.rs` files under 500 KB. `--language ts` limits it to one language. From version 0.54.0 of the CLI, paths are stored from the top folder of the git repo, whichever folder you name; outside a git repo they start at that folder, and the command says so.
+`mushi index <path>` uses the project and key saved by `mushi login` / `mushi init`, walks the folder (skipping `node_modules`, `.git`, `dist`, `build`, `.next`, `.turbo` and `coverage`), and uploads `.ts`, `.tsx`, `.js`, `.jsx`, `.py`, `.go` and `.rs` files under 500 KB. `--language ts` limits it to one language. From version 0.54.0 of the CLI, paths are stored from the top folder of the git repo, whichever folder you name; outside a git repo they start at that folder, and the command says so. The skipped folders are read when you name one yourself, as in `mushi index ./build`. If you sent files with an older version, name the same folder again: in an app without a connected repo, each file's old entry goes when the file is sent under its new path.
 
 Connected with a Personal Access Token instead of the App? Add a repo webhook in GitHub (**Settings → Webhooks**). Point it at the URL the Codebase indexing card shows (your API endpoint plus `/v1/webhooks/github`). Use content type `application/json` and the webhook secret the card revealed, and tick **Pushes** and **Check runs**. Each push to the default branch then re-indexes the changed files.
 
 ### How much of a large repo is indexed
 
-Your plan sets how many files the index may hold: 300 on the free plan, and more on paid plans. The hourly sweep fetches files in batches, starting with the files named in open error stack traces and your application source. It keeps going until the whole repo or the plan limit is covered.
+Your plan sets how many files the index may hold: 300 on the free plan, and more on paid plans. A sweep looks at every repo once a day and compares each file with the version in the index. It reads only files that differ: first the ones named in open error stack traces, then changed files, then new ones, your application source before tests and docs. While files are left over, it goes on every 10 minutes until the whole repo or the plan limit is covered.
 
 The Codebase indexing card shows coverage in files, for example `1,500 of 4,700 files`, in one of four states:
 
@@ -201,6 +201,8 @@ The Codebase indexing card shows coverage in files, for example `1,500 of 4,700 
 - **stuck**: the last sweep could not add a file, for example because GitHub kept refusing a file or the embedding API kept rejecting it. The card shows the error. The sweep retries daily instead of hourly.
 
 The path filter is the repo's `path_globs`, the same globs the fix worker uses to pick its target files. They limit indexing too: a sweep indexes only matching files, and removes files a narrowed filter no longer matches from the index (unless the project indexes more than one repo, since they share one index). `**/` also matches the repo root, so `**/*.ts` includes `index.ts` and `src/**/*.ts` includes `src/a.ts`. If you set globs on a repo only to route fixes, check that they cover the code you want diagnoses to see.
+
+Files that left the repo leave the index with the next sweep, and so do functions that were removed from a file. If more than 50 files and more than 30% of an app's index would leave at once, none do, because a wrong branch or path filter looks the same. Files you sent with `mushi index` stay. Files you sent before the update of December 2026 have no mark yet: send them once more after the update, or they can leave too.
 
 "Last sweep" counts partial sweeps too. A partial sweep is never shown as a complete index. Pushes count against the plan limit as well: a push re-indexes files already in the index, and adds new files only while the index is under the limit.
 

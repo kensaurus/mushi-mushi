@@ -183,6 +183,9 @@ export function decideFix(input: DecideInput): Decision {
     const closed = closeOrPark('The automatic reviews of this pull request are used up, and its newest commit is not reviewed.', input)
     return closed.do === 'close_redo' || closed.do === 'close_park' ? { ...closed, lowRiskOnly: true } : closed
   }
+  if (review.status === 'skipped' && (review.skipReason === 'repo_needs_a_person' || review.skipReason === 'agents_paused')) {
+    return { do: 'wait', reason: 'No review ran on it. Check it yourself, or open the fix and press Re-run review.' }
+  }
   if (review.status === 'skipped') return { do: 'wait', reason: `The review was skipped (${review.skipReason ?? 'no reason'}); it runs again when it can.` }
   if (review.status === 'failed' || !review.verdict) return { do: 'wait', reason: 'The review did not finish.' }
   if (review.headSha && pr.headSha && review.headSha !== pr.headSha) {

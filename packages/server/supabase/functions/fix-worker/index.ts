@@ -70,6 +70,7 @@ import {
   type CodeContext,
   type RagSkipReason,
 } from '../_shared/rag.ts';
+import { withReadTimes } from '../_shared/index-age.ts';
 import {
   commitFixToBranch,
   fetchBaseFileState,
@@ -152,6 +153,7 @@ import { firecrawlSearch, type FirecrawlSearchResult } from '../_shared/firecraw
 import { knownIssueQuery, knownIssuesSearchEnabled } from '../_shared/known-issues.ts';
 import { createTrace } from '../_shared/observability.ts';
 import { log as rootLog, type Logger } from '../_shared/logger.ts';
+import { answerFault } from '../_shared/model-answer.ts';
 import { requireServiceRoleAuth } from '../_shared/auth.ts';
 import { FIX_EFFORT, FIX_FALLBACK } from '../_shared/models.ts';
 import { fixModelFor } from '../_shared/project-models.ts';
@@ -215,7 +217,8 @@ import { noPrErrorText } from '../_shared/cloud-agent-no-pr.ts';
 import { applyNoPrVerdict } from '../_shared/no-pr-verdict.ts';
 import { sentryFixesTrailers, sentryShortIdsForReport } from '../_shared/sentry-resolve-back.ts';
 import { validateEdgeSpec } from '../_shared/spec-validation.ts';
-import { buildUserPrompt } from '../_shared/fix-worker-prompt.ts';
+import { buildUserPrompt, fixPromptNotice } from '../_shared/fix-worker-prompt.ts';
+import { loadInventoryAnchor, type InventoryAnchor } from '../_shared/fix-inventory-anchor.ts';
 import { runFixGates, savedBranch, stampReportAutofixBlocked } from './fix-gates.ts';
 import { reportForModel } from '../_shared/report-for-model.ts';
 import { pastFixesText } from '../_shared/past-fixes.ts';
@@ -231,7 +234,6 @@ import { loadReportFixPrs, supersedeOlderFixPrs } from '../_shared/fix-supersede
 import { dispatchRepoId } from '../_shared/repo-target.ts';
 import { routeDispatchToRepo } from '../_shared/repo-target-db.ts';
 import { personAnswerBlock } from '../_shared/person-answer.ts';
-import { agentNoticeForReports } from '../_shared/ai-addressed-text.ts';
 import { interleaveTogetherFiles, mushiReportLines, togetherMaxFiles, togetherRagQuery, togetherReportIdsOf, togetherReportView } from '../_shared/fix-together.ts';
 import { moveCombinedReportsToFixing } from '../_shared/fix-together-fanout.ts';
 import { codeMapGapReason } from '../_shared/code-map-status.ts';
@@ -277,28 +279,6 @@ interface ResolvedRepo {
   scopeDirectory?: string;
   /** All of the repo's project_repos.path_globs; null = the whole repo. */
   pathGlobs: string[] | null;
-}
-
-/**
- * Inventory anchor recovered from the bidirectional graph at dispatch time.
- * The Edge fix-worker's twin of `FixContext.inventoryAction` in
- * `@mushi-mushi/agents` — kept structurally compatible so the docs / admin
- * UI / future Node-side judge can treat them as one shape.
- *
- * `expected_outcome` is the customer's machine-readable success contract
- * (whitepaper §2.10 spec-traceability). When present, the LLM prompt
- * embeds every assertion verbatim so the draft fix has an explicit target,
- * not just "an absence of the bug."
- */
-interface InventoryAnchor {
-  actionNodeId: string;
-  actionLabel: string;
-  actionDescription?: string;
-  pagePath?: string;
-  pageId?: string;
-  storyId?: string;
-  storyTitle?: string;
-  expectedOutcome?: Record<string, unknown> | null;
 }
 
 Deno.serve(
@@ -459,7 +439,7 @@ Deno.serve(
       const block = reachRepo ? await cursorReachBlock(db, dispatch.project_id, `https://github.com/${reachRepo.owner}/${reachRepo.repo}`).catch(() => null) : null;
       if (block) {
         log.info('Cursor fix not started: no key reaches the repo', { dispatchId: dispatch.id, repo: `${reachRepo!.owner}/${reachRepo!.repo}` });
-        await failDispatch(db, dispatch.id, block, dispatch.report_id);
+        await failDispatch(db, dispatch, block);
         return new Response(JSON.stringify({ ok: false, skipped: 'cursor_no_repo_reach', error: block }), { status: 200 });
       }
     }
@@ -481,7 +461,7 @@ Deno.serve(
       .single();
 
     if (attemptErr || !attempt) {
-      await failDispatch(db, dispatch.id, `fix_attempts insert failed: ${attemptErr?.message}`, dispatch.report_id);
+      await failDispatch(db, dispatch, `fix_attempts insert failed: ${attemptErr?.message}`);
       return new Response(JSON.stringify({ ok: false, error: attemptErr?.message }), {
         status: 500,
       });
@@ -553,7 +533,7 @@ Deno.serve(
         for (const r of others) togetherSummaries.set(String(r.id), (r.summary as string | null) ?? null);
       }
       const report = leadReport && others.length ? togetherReportView(leadReport, others) : leadReport;
-      const agentNotice = agentNoticeForReports(storedRows);
+      const agentNotice = fixPromptNotice(storedRows);
       const settings = _settingsRaw as unknown as Record<string, unknown> | null;
 
       if (!report) throw new Error(`Report ${dispatch.report_id} not found`);
@@ -615,7 +595,7 @@ Deno.serve(
           error: budget.reason,
           finished_at: new Date().toISOString(),
         }).eq('id', dispatch.id);
-        await stampReportAutofixBlocked(db, dispatch.report_id, budget.reason ?? 'Auto-fix budget exceeded');
+        await stampReportAutofixBlocked(db, dispatch, budget.reason ?? 'Auto-fix budget exceeded');
         await trace.end();
         return new Response(JSON.stringify({ ok: true, skipped: true, reason: budget.reason }), {
           status: 200,
@@ -644,7 +624,7 @@ Deno.serve(
           error: approvalReason,
           finished_at: new Date().toISOString(),
         }).eq('id', dispatch.id);
-        await stampReportAutofixBlocked(db, dispatch.report_id, approvalReason);
+        await stampReportAutofixBlocked(db, dispatch, approvalReason);
         await trace.end();
         return new Response(JSON.stringify({ ok: true, skipped: true, awaiting_approval: true, reason: approvalReason }), {
           status: 200,
@@ -716,14 +696,14 @@ Deno.serve(
             dispatchId: dispatch.id,
             updateErr: skipUpdateErr.message,
           });
-          await failDispatch(db, dispatch.id, `skip persist failed: ${skipUpdateErr.message}`, dispatch.report_id);
+          await failDispatch(db, dispatch, `skip persist failed: ${skipUpdateErr.message}`);
           await trace.end();
           return new Response(
             JSON.stringify({ ok: false, error: 'Failed to persist skipped state' }),
             { status: 500, headers: { 'Content-Type': 'application/json' } },
           );
         }
-        await stampReportAutofixBlocked(db, dispatch.report_id, reason);
+        await stampReportAutofixBlocked(db, dispatch, reason);
         await trace.end();
         return new Response(JSON.stringify({ ok: true, skipped: true, reason, fixAttemptId }), {
           status: 200,
@@ -731,19 +711,17 @@ Deno.serve(
         });
       }
 
-      // Sandbox pre-flight (V5.3 §2.10): the orchestrator gate lives in
-      // packages/agents but the fix-worker is a parallel code path that
-      // ships today. Mirror the policy here so production dispatches never
-      // land on a no-op sandbox by accident. Non-production and explicit
-      // opt-in (MUSHI_ALLOW_LOCAL_SANDBOX=1) both bypass the gate.
+      // Sandbox pre-flight (V5.3 §2.10). This worker runs no code from the repository: the model answers
+      // with file edits and the pull request opens through the GitHub API. So a server says with one
+      // switch, MUSHI_ALLOW_LOCAL_SANDBOX=1, that it drafts without a sandbox; every way to install your
+      // own server sets it (scripts/selfhost-fix-switch.test.mjs). Nothing else reads the switch.
       const sandboxProvider = (settings?.sandbox_provider as string | null) ?? 'local-noop';
       const denoEnv = Deno.env.get('SUPABASE_ENV') ?? Deno.env.get('DENO_ENV') ?? 'production';
       const allowLocalSandbox = Deno.env.get('MUSHI_ALLOW_LOCAL_SANDBOX') === '1';
       if (sandboxProvider === 'local-noop' && denoEnv === 'production' && !allowLocalSandbox) {
         const reason =
-          'Sandbox provider is set to local-noop which is not allowed in ' +
-          'production. Set sandbox_provider in project_settings to e2b, modal or ' +
-          'cloudflare (the console has no control for it), or set MUSHI_ALLOW_LOCAL_SANDBOX=1 for CI/dry-run.';
+          'This server is not set up to draft fixes. Set MUSHI_ALLOW_LOCAL_SANDBOX=1 on its functions and try again. ' +
+          'The fix worker runs no code from your repository, so it needs no sandbox.';
         log.warn('Fix skipped: sandbox policy violation', {
           reportId: dispatch.report_id,
           sandboxProvider,
@@ -762,7 +740,7 @@ Deno.serve(
             finished_at: new Date().toISOString(),
           })
           .eq('id', dispatch.id);
-        await stampReportAutofixBlocked(db, dispatch.report_id, reason);
+        await stampReportAutofixBlocked(db, dispatch, reason);
         await trace.end();
         return new Response(JSON.stringify({ ok: true, skipped: true, reason, fixAttemptId }), {
           status: 200,
@@ -869,7 +847,7 @@ Deno.serve(
         repo,
         ghToken,
         baseSha: base?.sha ?? null,
-        ragFiles: codeFiles,
+        ragFiles: await withReadTimes(db, dispatch.project_id, codeFiles),
         prFiles: prFilesBefore,
         maxFiles: others.length ? togetherMaxFiles(others.length + 1) : undefined,
         nativePlaybook: await nativePlaybookForReport(db, report, { quoteEvidence: true }),
@@ -1071,7 +1049,7 @@ Deno.serve(
             finished_at: new Date().toISOString(),
           })
           .eq('id', dispatch.id);
-        await stampReportAutofixBlocked(db, dispatch.report_id, stored);
+        await stampReportAutofixBlocked(db, dispatch, stored);
         await trace.end();
         return new Response(JSON.stringify({ ok: true, skipped: true, reason, fixAttemptId }), {
           status: 200,
@@ -1273,19 +1251,10 @@ Deno.serve(
               throw new Error(`LLM call failed: ${llmErr.message}`);
             }
             if (NoObjectGeneratedError.isInstance(llmErr)) {
-              const cause = llmErr.cause as
-                | { issues?: Array<{ path: (string | number)[]; message: string; code?: string }> }
-                | undefined;
               log.warn('Fix worker structured-output schema violation', {
                 dispatchId: dispatch.id,
                 model: usedModel,
-                modelResponse: (llmErr as { text?: string }).text?.slice(0, 800) ?? null,
-                zodIssues:
-                  cause?.issues?.slice(0, 5).map((i) => ({
-                    path: i.path.join('.'),
-                    code: i.code,
-                    message: i.message,
-                  })) ?? null,
+                ...answerFault(llmErr),
               });
             }
             llmSpan.end({ error: String(llmErr).slice(0, 500) });
@@ -1520,7 +1489,7 @@ Deno.serve(
           .eq('id', dispatch.id);
         await stampReportAutofixBlocked(
           db,
-          dispatch.report_id,
+          dispatch,
           'Fix generated but not pushed — no GitHub App installed. Connect the repo to enable auto-PRs.',
         );
         await trace.end();
@@ -1968,7 +1937,7 @@ Deno.serve(
         })
         .eq('id', fixAttemptId);
 
-      await failDispatch(db, dispatch.id, errMsg, dispatch.report_id);
+      await failDispatch(db, dispatch, errMsg);
 
       // Loop-closure: notify plugins so triagers see "agent tried and gave
       // up" in Slack/Jira/Sentry rather than the report sitting silently in
@@ -2395,7 +2364,7 @@ async function dispatchToCloudAgent(
     // target repo (a sibling repo's preview would point the agent astray).
     const scope = await loadLinkedRepoScope(db, dispatch.project_id, repo);
     const ownFiles = ragResult.files.filter((f) => attributeIndexPath(f.filePath, scope) === 'target');
-    codeContext = formatCodeContext(ownFiles);
+    codeContext = formatCodeContext(await withReadTimes(db, dispatch.project_id, ownFiles));
     ragSpan.end({ fileCount: ownFiles.length, droppedOtherRepo: ragResult.files.length - ownFiles.length, reason: ragResult.reason });
   } catch (err) {
     log.warn('RAG context unavailable for cloud agent (non-fatal)', {
@@ -2703,9 +2672,8 @@ async function loadPriorAttemptsBlock(db: ReturnType<typeof getServiceClient>, l
 
 async function failDispatch(
   db: ReturnType<typeof getServiceClient>,
-  dispatchId: string,
+  dispatch: { id: string; project_id: string; report_id: string },
   error: string,
-  reportId?: string | null,
 ): Promise<void> {
   await db
     .from('fix_dispatch_jobs')
@@ -2714,8 +2682,8 @@ async function failDispatch(
       error: error.slice(0, 500),
       finished_at: new Date().toISOString(),
     })
-    .eq('id', dispatchId);
-  if (reportId) await stampReportAutofixBlocked(db, reportId, error);
+    .eq('id', dispatch.id);
+  await stampReportAutofixBlocked(db, dispatch, error);
 }
 
 /**
@@ -2752,7 +2720,7 @@ async function fixBranchesOfOtherReports(
 async function blockFixAttempt(
   db: ReturnType<typeof getServiceClient>,
   trace: { end: () => Promise<unknown> },
-  dispatch: { id: string; report_id: string },
+  dispatch: { id: string; project_id: string; report_id: string },
   fixAttemptId: string,
   reason: string,
   fields: Record<string, unknown>,
@@ -2768,7 +2736,7 @@ async function blockFixAttempt(
     .from('fix_dispatch_jobs')
     .update({ status: 'failed', error: reason.slice(0, 500), finished_at: new Date().toISOString() })
     .eq('id', dispatch.id);
-  await stampReportAutofixBlocked(db, dispatch.report_id, reason);
+  await stampReportAutofixBlocked(db, dispatch, reason);
   await trace.end();
   return new Response(JSON.stringify({ ok: true, blocked: true, reason, fixAttemptId }), {
     status: 200,
@@ -3350,125 +3318,6 @@ async function resolveGithubToken(
 
   // Step 3: the platform token, for the operator's own apps only.
   return platformGithubTokenFor(db, projectId);
-}
-
-/**
- * Walk: report → graph_nodes(node_type='report_group', label=reportId) →
- * graph_edges(edge_type='reports_against') → graph_nodes(node_type='action').
- * Then enrich with parent page (incoming `triggers` then `contains`) and
- * the implements story so the LLM has the full surface context.
- *
- * Returns null on any miss — the fix path MUST run for legacy reports.
- *
- * `overrideActionNodeId` lets the dispatcher skip the graph walk when it
- * already knows the anchor (e.g. an MCP caller picked one explicitly).
- */
-async function loadInventoryAnchor(
-  db: ReturnType<typeof getServiceClient>,
-  projectId: string,
-  reportId: string,
-  overrideActionNodeId: string | null,
-): Promise<InventoryAnchor | null> {
-  try {
-    let actionNodeId = overrideActionNodeId;
-    if (!actionNodeId) {
-      const { data: reportNode } = await db
-        .from('graph_nodes')
-        .select('id')
-        .eq('project_id', projectId)
-        .eq('node_type', 'report_group')
-        .eq('label', reportId)
-        .maybeSingle();
-      if (!reportNode) return null;
-      const { data: edge } = await db
-        .from('graph_edges')
-        .select('target_node_id')
-        .eq('project_id', projectId)
-        .eq('source_node_id', reportNode.id)
-        .eq('edge_type', 'reports_against')
-        .limit(1)
-        .maybeSingle();
-      if (!edge?.target_node_id) return null;
-      actionNodeId = edge.target_node_id as string;
-    }
-    const { data: action } = await db
-      .from('graph_nodes')
-      .select('id, label, metadata')
-      .eq('id', actionNodeId)
-      .eq('node_type', 'action')
-      .maybeSingle();
-    if (!action) return null;
-    const meta = (action.metadata as Record<string, unknown> | null) ?? {};
-
-    let pagePath: string | undefined;
-    let pageId: string | undefined;
-    const { data: triggerEdge } = await db
-      .from('graph_edges')
-      .select('source_node_id')
-      .eq('project_id', projectId)
-      .eq('target_node_id', action.id)
-      .eq('edge_type', 'triggers')
-      .limit(1)
-      .maybeSingle();
-    if (triggerEdge?.source_node_id) {
-      const { data: containsEdge } = await db
-        .from('graph_edges')
-        .select('source_node_id')
-        .eq('project_id', projectId)
-        .eq('target_node_id', triggerEdge.source_node_id)
-        .eq('edge_type', 'contains')
-        .limit(1)
-        .maybeSingle();
-      if (containsEdge?.source_node_id) {
-        const { data: pageNode } = await db
-          .from('graph_nodes')
-          .select('metadata')
-          .eq('id', containsEdge.source_node_id)
-          .eq('node_type', 'page_v2')
-          .maybeSingle();
-        const pm = (pageNode?.metadata as Record<string, unknown> | null) ?? {};
-        pagePath = typeof pm.path === 'string' ? pm.path : undefined;
-        pageId = typeof pm.page_id === 'string' ? pm.page_id : undefined;
-      }
-    }
-
-    let storyId: string | undefined;
-    let storyTitle: string | undefined;
-    const { data: implementsEdge } = await db
-      .from('graph_edges')
-      .select('target_node_id')
-      .eq('project_id', projectId)
-      .eq('source_node_id', action.id)
-      .eq('edge_type', 'implements')
-      .limit(1)
-      .maybeSingle();
-    if (implementsEdge?.target_node_id) {
-      const { data: storyNode } = await db
-        .from('graph_nodes')
-        .select('label, metadata')
-        .eq('id', implementsEdge.target_node_id)
-        .eq('node_type', 'user_story')
-        .maybeSingle();
-      if (storyNode) {
-        storyId = (storyNode.label as string | null) ?? undefined;
-        const sm = (storyNode.metadata as Record<string, unknown> | null) ?? {};
-        storyTitle = typeof sm.title === 'string' ? sm.title : undefined;
-      }
-    }
-
-    return {
-      actionNodeId: action.id as string,
-      actionLabel: action.label as string,
-      actionDescription: typeof meta.action === 'string' ? meta.action : undefined,
-      pagePath,
-      pageId,
-      storyId,
-      storyTitle,
-      expectedOutcome: (meta.expected_outcome as Record<string, unknown> | null) ?? null,
-    };
-  } catch {
-    return null;
-  }
 }
 
 // ----------------------------------------------------------------------------

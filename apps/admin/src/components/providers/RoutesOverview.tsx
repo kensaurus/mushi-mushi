@@ -22,9 +22,11 @@ import {
 } from '../../lib/routeChains'
 import type { RunStatus } from '../signal/StatusMark'
 import { StatusMark, StatusPill } from '../signal/StatusMark'
+import { ButtonGlyphIcon } from '../ui/button-glyph'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { Card } from '../ui'
 import { Btn } from '../ui'
+import { Sign } from '../signal/Sign'
 
 export const healthStatus = (h: ProviderHealth | undefined): RunStatus =>
   !h ? 'idle' : h.kind === 'no_check' ? 'idle' : h.kind === 'off' ? 'cancelled' : PROVIDER_STATUS[h.kind]
@@ -98,7 +100,7 @@ export function RoutesOverview({ routes, providers, health, rows, status, busy, 
         <span className="min-w-0">{status.text}</span>
       </p>
 
-      <ul className="grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-2 xl:grid-cols-4" aria-label="Providers the routes use">
+      <ul className={`grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-2 ${providers.length === 3 ? 'xl:grid-cols-3' : 'xl:grid-cols-4'}`} aria-label="Providers the routes use">
         {providers.map((p) => {
           const h = health.get(p)!
           const t = totals.get(p)!
@@ -115,15 +117,18 @@ export function RoutesOverview({ routes, providers, health, rows, status, busy, 
               </span>
               {h.kind === 'no_check' ? (
                 <span className="flex flex-col gap-1">
-                  <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" disabled aria-label={`Switch off ${providerName(p)} for every app (not available)`} data-testid={`provider-switch-${p}`}>
+                  <Btn kind="quiet" leadingIcon={<ButtonGlyphIcon name="power" size={12} />} size="sm" variant="ghost" className="self-start" disabled aria-label={`Switch off ${providerName(p)} for every app (not available)`} data-testid={`provider-switch-${p}`}>
                     Switch off for every app
                   </Btn>
                   <span className="text-xs text-fg-muted">No account for it on kenji yet, so there is no health check or switch. Turn its steps off in each order instead.</span>
                 </span>
               ) : (
                 // One loud button per page is the exception, not one per provider: switching
-                // back on is the primary step; switching off is a quiet ghost button (ADR 0099).
-                <Btn kind={h.killed ? 'save' : 'destructive'}
+                // back on is the primary step; switching off is a quiet button with an off sign (ADR 0099).
+                // Nothing is thrown away, so no bin and no red: the question it asks first is red.
+                <Btn kind={h.killed ? 'save' : 'quiet'}
+                  leadingIcon={<ButtonGlyphIcon name="power" size={12} />}
+                  className="self-start"
                   size="sm"
                   variant="ghost"
                   loading={isBusy}
@@ -141,15 +146,15 @@ export function RoutesOverview({ routes, providers, health, rows, status, busy, 
 
       {/* Wide: app × provider table. */}
       <div className="hidden overflow-x-auto sm:block">
-        <table className="w-full border-collapse text-xs" data-testid="routes-matrix">
+        <table className="data-table data-table-flush" data-testid="routes-matrix">
           <caption className="sr-only">Each app's role for each provider in its default order, with the last 24 hours</caption>
           <thead>
-            <tr className="bg-surface-overlay">
-              <th scope="col" className="px-2 py-1 text-left font-bold text-fg-secondary">
+            <tr>
+              <th scope="col">
                 App
               </th>
               {providers.map((p) => (
-                <th key={p} scope="col" className="px-2 py-1 text-left font-bold text-fg-secondary">
+                <th key={p} scope="col">
                   {providerName(p)}
                 </th>
               ))}
@@ -157,16 +162,16 @@ export function RoutesOverview({ routes, providers, health, rows, status, busy, 
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.app} className="border-t border-edge-subtle" data-testid={`matrix-row-${r.app}`}>
-                <th scope="row" className="px-2 py-1.5 text-left align-top font-bold text-fg" title={r.app}>
+              <tr key={r.app} data-testid={`matrix-row-${r.app}`}>
+                <th scope="row" className="font-bold text-fg" title={r.app}>
                   {appName(r.app)}
-                  {r.incidents > 0 && <span className="ml-1 font-semibold text-st-failed-ink">▲ {r.incidents}</span>}
+                  {r.incidents > 0 && <span className="ml-1 font-semibold text-st-failed-ink"><Sign char="▲" /> {r.incidents}</span>}
                 </th>
                 {providers.map((p) => {
                   const c = r.cells.get(p)!
                   const h = health.get(p)
                   return (
-                    <td key={p} className="px-2 py-1.5 align-top" title={cellTitle(appName(r.app), p, c, h)} data-testid={`matrix-cell-${r.app}-${p}`} data-role={c.role}>
+                    <td key={p} title={cellTitle(appName(r.app), p, c, h)} data-testid={`matrix-cell-${r.app}-${p}`} data-role={c.role}>
                       <span className="flex items-center gap-1">
                         {c.role !== 'none' && <StatusMark status={cellStatus(c, h)} />}
                         <span className={ROLE_CLASS[c.role]}>{ROLE_WORD[c.role]}</span>
@@ -202,7 +207,7 @@ export function RoutesOverview({ routes, providers, health, rows, status, busy, 
               <span className="flex items-baseline justify-between gap-2">
                 <span className="text-xs font-bold text-fg">{appName(r.app)}</span>
                 <span className="text-3xs text-fg-muted tabular-nums">
-                  {r.incidents > 0 && <span className="mr-1 font-sans font-semibold text-st-failed-ink">▲ {r.incidents}</span>}
+                  {r.incidents > 0 && <span className="mr-1 font-sans font-semibold text-st-failed-ink"><Sign char="▲" /> {r.incidents}</span>}
                   24 h {r.calls.toLocaleString('en-US')} · {formatMicroUsd(r.cost)}
                 </span>
               </span>

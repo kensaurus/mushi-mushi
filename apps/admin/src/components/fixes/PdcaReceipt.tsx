@@ -18,6 +18,7 @@ import { ACT_BLOCKER_COPY, ACT_BLOCKER_LINK_LABEL, ACT_BLOCKER_STAMP, actBlocker
 import type { FixAttempt } from './types'
 import type { FixTimelineEvent } from '../FixGitGraph'
 import { fixAgentInSentence } from '../../lib/fixAgentName'
+import { Sign } from '../signal/Sign'
 
 interface PdcaReceiptProps {
   fix: FixAttempt
@@ -92,7 +93,7 @@ function Stamp({ stamp }: { stamp: StageStamp }) {
       className={`ml-auto flex items-center gap-1 text-3xs font-semibold ${v.copy}`}
       aria-label={`Status: ${v.label}`}
     >
-      <span aria-hidden="true" className="text-3xs leading-none">{v.glyph}</span>
+      <Sign char={v.glyph} />
       {v.label}
     </span>
   )

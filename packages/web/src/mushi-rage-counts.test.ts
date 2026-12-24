@@ -136,6 +136,39 @@ describe('rage clicks per session reach the session requests', () => {
     expect(off).not.toHaveProperty('cls');
   });
 
+  it('two page loads in one session: the clicks add up, the page speed stays the first page\'s', async () => {
+    let lcp = 1200;
+    vi.stubGlobal('PerformanceObserver', class {
+      static supportedEntryTypes = ['layout-shift'];
+      constructor(private cb: (list: { getEntries: () => object[] }) => void) {}
+      observe(o: { type: string }) {
+        if (o.type === 'largest-contentful-paint') this.cb({ getEntries: () => [{ startTime: lcp }] });
+      }
+      disconnect() {}
+    });
+    const load = async () => {
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', writable: true, configurable: true });
+      fetchSpy.mockClear();
+      Mushi.init({ ...CONFIG, proactive: PROMPT_OFF });
+      await settle();
+      rageBurst();
+      hide();
+      await settle();
+      const bodies = sessionBodies(fetchSpy);
+      destroyQuietly();
+      return { start: bodies[0]!, end: bodies.find((b) => b.kind === 'session_end')! };
+    };
+    const first = await load();
+    expect(first.end).toMatchObject({ rage_clicks: 1, lcp_ms: 1200 });
+
+    lcp = 90;
+    const second = await load();
+    expect(second.start).toMatchObject({ kind: 'session_start', session_id: first.start.session_id, rage_clicks: 1 });
+    expect(second.end.rage_clicks).toBe(2);
+    expect(second.end).not.toHaveProperty('lcp_ms');
+    expect(second.end).not.toHaveProperty('cls');
+  });
+
   it('clicks made while consent was denied are never sent after it is granted again', async () => {
     const sdk = Mushi.init({ ...CONFIG, proactive: PROMPT_OFF });
     await settle();

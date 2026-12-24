@@ -47,7 +47,9 @@ import {
   type PageViewRow,
   type ScannedPage,
   type VisitEntryRow,
-  pageChangeCheck,
+  MIN_LONG_VISITS,
+  pageChangeState,
+  type PageChangeState,
   withEntryPages,
 } from '../../_shared/journey-map.ts'
 import { callerCanAccessProject, dbError, parseUuidParam } from '../shared.ts'
@@ -93,8 +95,12 @@ export interface JourneysResponse {
    * the session rows could not be read: then the map has only the visits that opened another page.
    */
   visits: number | null
-  /** Review r9 NEW 5: visits of 5 minutes or more, how many recorded one page, and whether page changes are not arriving. */
-  pageChanges: { longVisits: number; longOnePage: number; missing: boolean }
+  /**
+   * Review r9 NEW 5: visits of 5 minutes or more, how many recorded one page, and `missing` when most did.
+   * `countsFrom`: page changes were missing and arrive again; the map counts the visits since then only.
+   * `newerVisits`: how many long visits there are since, while it waits for ten.
+   */
+  pageChanges: PageChangeState
 }
 
 interface ScanRow {
@@ -340,14 +346,20 @@ export async function readJourneys(db: Db, projectId: string, days: number, now 
   // the session rows (an older self-host, a failed read) the map is the page views alone, as before.
   if (!visitsRes.ok) log.warn('journeys: visit entries read failed', { projectId, err: visitsRes.err instanceof Error ? visitsRes.err.message : String(visitsRes.err) })
   const entries = visitsRes.ok ? visitsRes.rows : []
+  // Review r9 NEW 5: long visits that recorded one page mean page changes are not arriving. Once they
+  // arrive again, the map counts from there: the visits before stay incomplete.
+  const pageChanges = await readPageChanges(db, projectId, entries, days, since, now)
+  const { countsFrom } = pageChanges
+  const fromMs = countsFrom === null ? null : Date.parse(countsFrom)
+  const before = new Set(fromMs === null ? [] : entries.filter((e) => Date.parse(e.started_at) < fromMs).map((e) => e.session_id))
   // One page, one path: the console's old base path folds into its page (review r8 #30).
-  const views = withEntryPages(viewsRes.rows, entries).map((v) => ({ ...v, route: canonicalRoute(v.route) }))
+  const views = withEntryPages(viewsRes.rows, entries)
+    .filter((v) => fromMs === null || (!before.has(v.session_id) && Date.parse(v.ts) >= fromMs))
+    .map((v) => ({ ...v, route: canonicalRoute(v.route) }))
   const done = doneRes.data as ScanRow | null
   const latest = latestRes.data as ScanRow | null
-  // Review r9 NEW 5: long visits that recorded one page mean page changes are not arriving.
-  const pageChanges = pageChangeCheck(entries)
   const map = buildJourneyMap({
-    pageChangesMissing: pageChanges.missing,
+    pageChangesMissing: pageChanges.missing && countsFrom === null,
     views,
     viewsSampled: viewsRes.truncated || (visitsRes.ok && visitsRes.truncated),
     scan: done ? { rootPath: rootPathOf(done.base_url), pages: Array.isArray(done.pages) ? done.pages : [] } : null,
@@ -364,6 +376,40 @@ export async function readJourneys(db: Db, projectId: string, days: number, now 
     visits: visitsRes.ok ? (visitsRes.total ?? visitsRes.rows.length) : null,
     pageChanges,
   }
+}
+
+/** Visits before the window that are read to find the newest ten long ones, for an app with few visits. */
+const OLDER_VISITS = 2_000
+const JUDGE_DAYS = 90
+
+/**
+ * The window's page changes. With fewer than ten long visits in it, the visits before it (up to 90 days
+ * back) are read too, so 7 days and 90 days give one answer to "do page changes arrive?".
+ */
+async function readPageChanges(db: Db, projectId: string, entries: VisitEntryRow[], days: number, since: string, now: Date): Promise<PageChangeState> {
+  const own = pageChangeState(entries)
+  if (days >= JUDGE_DAYS || entries.length === 0 || own.longVisits >= MIN_LONG_VISITS) return own
+  const older = await readAllPages<VisitEntryRow>(
+    (lo, hi, count) =>
+      db
+        .from('end_user_sessions')
+        .select('session_id, entry_route, started_at, last_seen_at, page_view_count', { count })
+        .eq('project_id', projectId)
+        .eq('is_bot', false)
+        .gte('started_at', sessionWindowStartIso(JUDGE_DAYS, now))
+        .lt('started_at', since)
+        .order('started_at', { ascending: false })
+        .order('id', { ascending: false })
+        .range(lo, hi),
+    { what: 'end_user_sessions', maxRows: OLDER_VISITS },
+  ).catch((err: unknown) => {
+    log.warn('journeys: older visits read failed', { projectId, err: err instanceof Error ? err.message : String(err) })
+    return null
+  })
+  if (!older) return own
+  const wide = pageChangeState([...entries, ...older.rows])
+  // They arrive since before this window began: nothing in it has to be left out.
+  return wide.countsFrom !== null && Date.parse(wide.countsFrom) < Date.parse(since) ? { ...wide, missing: false, countsFrom: null } : wide
 }
 
 function toSummary(r: ScanRow): ScanSummary {

@@ -13,11 +13,11 @@ posts that read as AI-written. Facts come only from the verified rows of the
 
 ## URL
 
-`https://kensaur.us/mushi-mushi/docs/connect?utm_source=hn&utm_medium=post&utm_campaign=launch-week-2026-10`
-
-On 2026-10-02 the demo's read-only key returned diagnosed reports from the
-public `mushi-demo` project. Re-check it in a private window the morning you
-post. If it fails, do not post that day.
+Open. The read-only demo this draft was written for is gone. A Show HN needs
+something people can play with, so it waits for the page where a visitor
+describes a problem and reads the diagnosis without an account (bet 2 in
+[`plan-gtm-2027-q1.md`](../plan-gtm-2027-q1.md)). Open that page in a private
+window the morning you post. If it fails, do not post that day.
 
 ## Title (pick one, under 80 characters)
 
@@ -40,10 +40,8 @@ severity, the likely cause and a suggested fix. Your coding agent pulls it
 over MCP: get_recent_reports, then get_fix_context returns one fix prompt.
 The MCP server needs no LLM key of its own.
 
-The demo needs no signup. It installs read-only MCP access to a demo project
-in Cursor, Claude Code or another client, so you can ask your editor what is
-broken there. The reports in it are samples I wrote; the diagnoses are real
-model output.
+The linked page needs no signup. It shows one report and its diagnosis: the
+report is a sample I wrote, the diagnosis is real model output.
 
 Open source: SDKs MIT, server AGPLv3, self-hosting is one command. Hosted
 free tier: 3 apps, 300 diagnoses a month, no card.

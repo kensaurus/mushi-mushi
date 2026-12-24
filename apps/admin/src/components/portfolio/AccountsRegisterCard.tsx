@@ -215,7 +215,7 @@ export function AccountsRegisterCard({ orgId }: { orgId: string }) {
 
           <div className="flex flex-wrap items-center gap-2">
             <Btn kind="bring" glyph="download" size="sm" variant="ghost" onClick={exportMarkdown} disabled={busy}>Download as Markdown</Btn>
-            <span className="text-2xs text-fg-faint">Keep a copy offline, or hand it to someone you trust.</span>
+            <span className="text-xs text-fg-faint">Keep a copy offline, or hand it to someone you trust.</span>
           </div>
 
           {data.canEdit ? (

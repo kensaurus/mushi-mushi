@@ -19,6 +19,10 @@ import { addedLinesByFile, changedLinesByFile, type AddedLines, type ChangedLine
 
 const API = 'https://api.github.com'
 const TIMEOUT_MS = 15_000
+/** The media type that answers a file as its own text, not as base64 in JSON. */
+const RAW = 'application/vnd.github.raw'
+/** A larger file is not read (GitHub's JSON answer stops at the same size). */
+const FILE_MAX_BYTES = 1_048_576
 /** Stop reading when GitHub says fewer calls than this are left this hour. */
 export const SHIP_GITHUB_FLOOR = 300
 
@@ -54,18 +58,29 @@ export class ShipGithub {
   calls = 0
   /** Lowest x-ratelimit-remaining seen. */
   remaining = Number.POSITIVE_INFINITY
+  /** A read was not made because the budget was spent: what was looked for may still be there. */
+  starved = false
   private memo = new Map<string, Promise<unknown>>()
   private refused = new Set<string>()
 
   constructor(private fetchImpl: FetchLike, private token: string, readonly budget = 60) {}
 
-  /** No more reads this run: the budget is spent or the quota is low. */
-  get exhausted(): boolean {
-    return this.calls >= this.budget || this.remaining < SHIP_GITHUB_FLOOR
+  /** The token's quota is low: a fresh budget would not help. */
+  get low(): boolean {
+    return this.remaining < SHIP_GITHUB_FLOOR
   }
 
-  private async call(path: string): Promise<{ status: number; body: any; refused?: boolean }> {
-    if (this.exhausted) return { status: 0, body: null }
+  /** No more reads this run: the budget is spent or the quota is low. */
+  get exhausted(): boolean {
+    return this.calls >= this.budget || this.low
+  }
+
+  /** `text` = the body as it came, only for a file read raw (a folder is answered as JSON). */
+  private async call(path: string, accept = 'application/vnd.github+json'): Promise<{ status: number; body: any; text?: string; refused?: boolean }> {
+    if (this.exhausted) {
+      this.starved = true
+      return { status: 0, body: null }
+    }
     this.calls++
     const ctrl = new AbortController()
     const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS)
@@ -74,7 +89,7 @@ export class ShipGithub {
         signal: ctrl.signal,
         headers: {
           Authorization: `Bearer ${this.token}`,
-          Accept: 'application/vnd.github+json',
+          Accept: accept,
           'X-GitHub-Api-Version': '2022-11-28',
           'User-Agent': 'mushi-mushi-release-ship',
         },
@@ -82,6 +97,7 @@ export class ShipGithub {
       const left = Number(res.headers.get('x-ratelimit-remaining'))
       if (res.headers.has('x-ratelimit-remaining') && Number.isFinite(left)) this.remaining = Math.min(this.remaining, left)
       const text = await res.text()
+      if (res.status === 200 && (res.headers.get('content-type') ?? '').startsWith(RAW)) return { status: 200, body: null, text }
       let body: any = null
       try {
         body = text ? JSON.parse(text) : null
@@ -184,14 +200,10 @@ export class ShipGithub {
   /** A file's text at a commit (up to 1 MB); null when it is gone, too big or not read. */
   fileAt(repo: string, path: string, ref: string): Promise<string | null> {
     return this.once(`file:${repo}@${ref}:${path}`, async () => {
-      const r = await this.call(`/repos/${repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(ref)}`)
-      if (r.status !== 200 || r.body?.encoding !== 'base64' || typeof r.body?.content !== 'string') return null
-      try {
-        const bin = atob(r.body.content.replace(/\s+/g, ''))
-        return new TextDecoder().decode(Uint8Array.from(bin, (ch) => ch.charCodeAt(0)))
-      } catch {
-        return null
-      }
+      const r = await this.call(`/repos/${repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(ref)}`, RAW)
+      if (r.text === undefined || r.text.length > FILE_MAX_BYTES) return null
+      // A character is at most 3 bytes, so only a text near the limit is measured.
+      return r.text.length * 3 > FILE_MAX_BYTES && new TextEncoder().encode(r.text).length > FILE_MAX_BYTES ? null : r.text
     })
   }
 

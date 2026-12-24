@@ -31,15 +31,19 @@
  *     Try again stays beside it as the second control.
  */
 
-import { useState, type ReactNode } from 'react'
+import { useLayoutEffect, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
-import { Btn, Badge, btnClassName } from '../ui'
+import { Btn, btnClassName } from '../ui'
 import { IconCopy } from '../icons'
+import { OPEN_BUG_FOOT_ID } from '../../lib/bugPane'
+import { usePhone } from '../../lib/phone'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { Textarea } from '../ui/forms'
 import { AgentVerdictChoices } from '../fixes/AgentVerdictChoices'
+import { BugStateBadge } from '../fixes/BugStateBadge'
 import { CloseAsFixedButton } from './CloseAsFixedButton'
-import { agentQuestion, bugStateLabel, bugStepStatus, BUG_STATE_TONE, connectKeyHref, stepsSayIt, reopenedHistoryLine, type BugState } from '../../lib/bugState'
+import { agentQuestion, bugStateLabel, bugStepStatus, connectKeyHref, stepsSayIt, reopenedHistoryLine, type BugState } from '../../lib/bugState'
 import { NO_CODE_LOCATION_REASON } from '../../lib/reportCodeLocation'
 import { consoleDate } from '../../lib/format'
 import { statusSentence } from '../../lib/statusSentence'
@@ -68,6 +72,8 @@ interface Props {
   githubConnected: boolean
   /** The page shows the open PR's review bar (#report-fix-actions: checks, Merge). */
   hasFixActions?: boolean
+  /** An automatic fix may be started for this bug (bug_state.fix_offered). */
+  fixOffered?: boolean
   /** The report has a stack trace, file or failed request an agent can act on. */
   hasCodeLocation?: boolean
   /** Promote this machine guess to a bug (usePromoteSignal). */
@@ -140,7 +146,6 @@ export function BugStateBar(props: Props) {
   const label = live ? 'Drafting' : statusSentence(baseLabel, props.prClause ?? null, { drafting: bugState.state === 'drafting', reopenedPr: bugState.reopened?.pr_number })
   // The clause the chip shows, if any: the line then drops its own sentence about the same PR.
   const shownClause = !live && label !== baseLabel ? props.prClause ?? null : null
-  const tone = BUG_STATE_TONE[live ? 'drafting' : bugState.state] ?? BUG_STATE_TONE.new
   // The server's line always leads (2026-12-01): swapping the whole line for
   // the no-code reason hid "PR #1613 was closed without merging" behind "a
   // fix agent can't act on it", under a card that called the same PR ready.
@@ -168,9 +173,7 @@ export function BugStateBar(props: Props) {
       {step == null ? null : <StatusStepper status={step} />}
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
         {chip ? (
-          <Badge className={`inline-flex shrink-0 items-center rounded-sm px-2 py-0.5 text-xs font-semibold ${tone}`} data-testid="bug-state-chip">
-            {label}
-          </Badge>
+          <BugStateBadge state={live ? 'drafting' : bugState.state} label={label} className="shrink-0 font-semibold" data-testid="bug-state-chip" />
         ) : null}
         {!live && !noCode && agentQuestionParts(bugState) ? (
           <span className="min-w-0 basis-64 grow" data-testid="bug-state-line">
@@ -186,7 +189,7 @@ export function BugStateBar(props: Props) {
       {fixGate === 'viewer' && !verdict ? (
         <p className="text-sm text-fg-secondary" data-testid="bug-state-viewer">{BUG_VIEWER_LINE}</p>
       ) : null}
-      <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
+      <BugActions>
         {!decides ? null : props.onReopen && bugState.action.kind === 'none' ? (
           may ? <ReopenButton onReopen={props.onReopen} /> : null
         ) : may || noCode || !CHANGES.has(bugState.action.kind) ? (
@@ -198,7 +201,7 @@ export function BugStateBar(props: Props) {
         {may && decides && bugState.close_offered && props.decide ? <CloseAsFixedButton reportId={props.decide.reportId} onDone={props.decide.onDone} /> : null}
         {/* A batch merged without this fix's lines: a reworked fix may be in it all the same, so a person can say so. */}
         {may && decides && !props.notInMerge && bugState.action.kind === 'link_shipped' && props.decide ? <CloseAsFixedButton reportId={props.decide.reportId} kind="fixed" onDone={props.decide.onDone} /> : null}
-      </div>
+      </BugActions>
       {decides && bugState.state === 'fix_failed' ? <FailedNotes bugState={bugState} /> : null}
       {/* The earlier fix as history, never as the bug's state (review r3 P1-1: "Live since 7 Dec" on a reopened bug). */}
       {bugState.reopened ? (
@@ -228,6 +231,15 @@ export function BugStateBar(props: Props) {
       ) : null}
     </section>
   )
+}
+
+/** The bug's buttons: under its state, and on a phone at the foot of the screen (OpenBugPane), where the thumb is. */
+function BugActions({ children }: { children: ReactNode }) {
+  const phone = usePhone()
+  const [foot, setFoot] = useState<HTMLElement | null>(null)
+  useLayoutEffect(() => setFoot(phone ? document.getElementById(OPEN_BUG_FOOT_ID) : null), [phone])
+  const row = <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">{children}</div>
+  return foot ? createPortal(row, foot) : row
 }
 
 /** A repo check that blocks every fix (ADR 0131 N3/N4) leads; Try again stays as the second control. */
@@ -317,7 +329,7 @@ function ReopenButton({ onReopen }: { onReopen: (reason?: string) => void }) {
 }
 
 /** The one main button fills its row in a narrow pane, and stops growing in a wide one. */
-const WIDE = 'min-w-0 flex-1 basis-48 @xl:max-w-sm max-sm:min-h-11'
+const WIDE = 'min-w-0 flex-1 basis-48 @xl:max-w-sm phone:min-h-11 phone:max-w-none'
 
 /**
  * The page's next step, black, as in the panel beside the list (ADR 0147 §7): it opens, copies or jumps,
@@ -338,11 +350,13 @@ function MainAction({
   dispatchBlockedReason,
   githubConnected,
   hasFixActions = false,
+  fixOffered = false,
   noCode,
   onPromote,
   promoteBusy = false,
 }: Props & { noCode: boolean }) {
   const { action } = bugState
+  const phone = usePhone()
   const common = { size: 'md' as const, className: WIDE, 'data-testid': 'bug-state-action' }
   switch (action.kind) {
     case 'fix':
@@ -352,10 +366,18 @@ function MainAction({
         )
       }
       return (
-        <NextStep onClick={onCopyPrompt}>
-          <IconCopy size={14} />
-          {copied ? 'Copied' : action.label}
-        </NextStep>
+        <>
+          <NextStep onClick={onCopyPrompt}>
+            <IconCopy size={14} />
+            {copied ? 'Copied' : action.label}
+          </NextStep>
+          {/* At the foot of a phone the other way to a fix stands beside it (ADR 0069); it asks before it starts. */}
+          {phone && fixOffered && githubConnected && !dispatchBlockedReason ? (
+            <Btn kind="open" glyph="none" size="md" variant="ghost" className="min-h-11 shrink-0" onClick={onDispatch} data-testid="bug-state-fix-it">
+              Fix it
+            </Btn>
+          ) : null}
+        </>
       )
     case 'retry':
       return (

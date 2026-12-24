@@ -11,7 +11,6 @@
  *     token when one exists (supabase.ts);
  *   - the repo: at most MAX_SCAN_FILES files at the default-branch head, never `.env*`
  *     (repo-scan.ts), through the same GitHub reads the radar uses.
- * Runs only while release flag `pq_readiness` is on for the app (the caller checks).
  */
 
 import type { getServiceClient } from '../db.ts'
@@ -26,8 +25,6 @@ import { evaluatePq, type ProbedHost, type RepoInput } from './rules.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
-/** The release flag (rollout-flags.ts). */
-export const PQ_FLAG = 'pq_readiness'
 /** Manual runs per app per hour (POST …/pq-readiness/run). */
 export const PQ_RUNS_PER_HOUR = 6
 export const MAX_SITE_HOSTS = 3

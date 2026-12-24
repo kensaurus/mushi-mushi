@@ -1,98 +1,85 @@
 ---
-title: Bug clusters (knowledge graph)
-description: The Bug clusters page in Mushi Mushi graphs your bug groups, components, pages and fixes, so you see which bugs share a cause and what one fix might touch.
+title: Similar bugs
+description: The Similar bugs page in Mushi Mushi puts reports that read alike together, so you see what is still open, read one bug once and merge groups that are one bug.
 ---
 
 import { Callout } from 'nextra/components'
 
 <AdminDocHero page="graph" />
 
-# Bug clusters (knowledge graph)
+# Similar bugs
 
-**Route:** `/graph` (sidebar: **Bugs › Sort & file › Bug clusters**; the page was called Knowledge graph before)
+**Route:** `/graph` (sidebar: **Bugs › Sort & file › Similar bugs**; formerly Bug clusters)
 
-The Bug clusters page draws the Mushi Mushi knowledge graph for your project: bug groups,
-the components and pages they hit, and the fixes made for them. It is the quickest way
-to see which bugs share a cause, so one fix can close several reports.
-
-The page has three tabs:
-
-| Tab | What it shows |
-| --- | --- |
-| **Overview** | A status banner, a summary of the most fragile areas, and how the map relates to Reports and Inventory |
-| **Explore** | The map itself, as a **Graph**, a **Surface** (inventory overlay) or a **Table** |
-| **Backend** | Apache AGE sync status, ontology tags and node groups, for debugging |
-
----
-
-## Node types
-
-| Node | What it is |
-| ---- | ---------- |
-| **Report group** | A group of similar reports |
-| **Component** | A component reports were classified against |
-| **Page** | A page reports came from |
-| **Version** / **App** | The app and the version a report came from |
-| **Page (inventory)**, **Element**, **Action** | Nodes from your `inventory.yaml` |
-| **API**, **Database** | Backend dependencies from the inventory |
-| **Test**, **User story** | Tests and user stories from the inventory |
-
-Edges carry a type such as `causes`, `related_to`, `regression_of`, `duplicate_of`,
-`affects`, `fix_attempted`, `fix_applied`, `fix_verified`, and the inventory edges
-`contains`, `triggers`, `calls`, `reads`, `writes`, `reports_against` and `errors_on`.
-The filters let you narrow both lists. Nodes with no links are hidden, and the canvas
-says how many.
-
----
-
-## Blast radius
-
-Click any node (or focus it with Tab and press Enter or Space) to load its blast
-radius: every node it can affect through the graph. The canvas dims everything else,
-and the side panel lists the affected nodes along with the node's occurrences and when
-it was first and last seen.
-
----
-
-## Surface view
-
-Choose **Surface** on the Explore tab to overlay your `inventory.yaml` on the bug graph:
-user stories, inventory pages, elements, actions, API and database dependencies, tests
-and apps, together with report groups.
-
-Surface needs at least one accepted `inventory.yaml` proposal. See
-[User stories · Inventory](/admin/inventory) for how to generate one.
-
----
-
-## Backend tab
-
-The graph is stored in SQL tables and can be mirrored into the Apache AGE Postgres
-extension. The **Graph backend** card shows the backend mode (**SQL only**,
-**SQL + AGE (dual-write)** or **AGE only**), whether the AGE extension is installed,
-how many nodes and edges are not yet mirrored, and when the last drift audit ran.
+When a new report reads like one you already have, Mushi Mushi puts the two in one group. This page
+lists the groups of two or more reports. A group with something open comes first; the ones where
+every report is closed are folded under **All closed**.
 
 <Callout type="info">
-  There is no Cypher query console in the console. To query the graph by hand, use the
-  [SQL query](/admin/query) page (`graph_nodes`, `graph_edges`), or ask a blast-radius
-  question there in plain English.
+  A group is a likeness of words, not a proven cause. The page says so, and says when some of the
+  reports were closed as the same bug.
 </Callout>
+
+---
+
+## The list
+
+Each row has the number of reports, the name of the main one, a small bar, and the same thing in words:
+
+| Words | What it counts |
+| --- | --- |
+| **open** | Reports nobody has fixed or dismissed yet |
+| **being fixed** | Reports with a fix under way |
+| **live** or **confirmed** | Reports whose fix is out. It says confirmed once every one of them was checked |
+| **dismissed** | Reports closed without a fix |
+| **signals** | Guesses of a machine that no person made a bug of. They keep no group open |
+| **came back** | Reports that were opened again after they were closed, whatever they are now |
+
+Every number is counted from the reports themselves. Search looks at names, parts and pages, and in
+the closed groups too.
+
+## One group
+
+Pick a group to read it beside the list. On a phone it opens alone, with **Back to groups**.
+
+- **Open main report** leads to the report to work on. If the main one is closed, the button leads to the newest open one. A group with nothing open has no button.
+- **Where it shows** draws a line to each part and page of your app the reports name.
+- **Reports** lists them all, the open ones first.
+- **Merge into another group** moves every report into a group you choose. It cannot be undone. Viewers do not see it.
+
+## The map
+
+**Map** shows which groups name the same part or page. It starts with the places several groups name, the ones with something open first;
+**All places** adds the rest. Click a group or a place to see only its lines. **Table** says the same
+in rows. On a phone the places are a list, each with its groups under it.
+
+If your app lives under a path, such as `example.com/shop`, set its address in
+[Settings](/admin/settings). Then `/shop/cart` and `/cart` count as one page.
+
+## Tags and storage
+
+At the foot of the map, for developers: the tags reports carry, and where the graph behind the
+[MCP tools](/sdks/mcp-tools) is stored. The graph lives in SQL tables and can be mirrored into the
+Apache AGE Postgres extension. To read it by hand, use the [SQL query](/admin/query) page
+(`graph_nodes`, `graph_edges`).
 
 ---
 
 ## API
 
 ```bash
-GET /v1/admin/graph/stats
-GET /v1/admin/graph/nodes
-GET /v1/admin/graph/edges
-GET /v1/admin/graph/blast-radius/:nodeId
+GET  /v1/admin/groups
+POST /v1/admin/groups/:id/merge
+GET  /v1/admin/graph/stats
+GET  /v1/admin/graph/nodes
+GET  /v1/admin/graph/edges
+GET  /v1/admin/graph/blast-radius/:nodeId
 ```
 
 ---
 
 ## See also
 
+- [Bugs](/admin/reports): every report, newest first.
+- [Lessons](/admin/lessons): rules learned from bugs that repeat.
 - [Concepts → Knowledge graph](/concepts/knowledge-graph): the data model behind the graph.
-- [User stories · Inventory](/admin/inventory): the inventory that Surface overlays.
-- [Bugs](/admin/reports): open the detail view for any report.

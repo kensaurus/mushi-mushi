@@ -40,7 +40,11 @@ export function TimelineRail({ points, selected, onSelect }: { points: TimelineP
   const listRef = useRef<HTMLOListElement>(null)
   useEffect(() => {
     const el = listRef.current?.querySelector<HTMLElement>(`[data-rail-index="${selected}"]`)
-    el?.scrollIntoView?.({ block: 'nearest', inline: 'center', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    const rail = listRef.current?.parentElement
+    if (!el || !rail?.scrollBy) return
+    // Only the rail moves. scrollIntoView also moved the page: on a phone it opened scrolled down to here.
+    const [stop, box] = [el.getBoundingClientRect(), rail.getBoundingClientRect()]
+    rail.scrollBy({ left: stop.left + stop.width / 2 - (box.left + box.width / 2), behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   }, [selected])
   if (!points.length) return null
   const move = (key: string) => {

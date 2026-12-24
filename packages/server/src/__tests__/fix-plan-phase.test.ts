@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   markRouterRunFinished: vi.fn(async () => undefined),
   markRouterRunStarted: vi.fn(async () => undefined),
   safety: vi.fn(async () => ({ allowed: true, tripped: [] }) as { allowed: boolean; reason?: string }),
+  noAgent: vi.fn(async (): Promise<{ kind: string; reason: string } | null> => null),
 }))
 
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
@@ -35,6 +36,7 @@ vi.mock('../../supabase/functions/_shared/logger.ts', () => {
   return { log: l }
 })
 vi.mock('../../supabase/functions/_shared/safety-stops.ts', () => ({ safetyCheck: mocks.safety }))
+vi.mock('../../supabase/functions/_shared/ai-scan/no-agent.ts', () => ({ noAgentStart: mocks.noAgent }))
 vi.mock('../../supabase/functions/_shared/cloud-writer-start.ts', () => ({ startCloudWriter: mocks.startCloudWriter }))
 vi.mock('../../supabase/functions/_shared/model-router-db.ts', () => ({ markRouterRunFinished: mocks.markRouterRunFinished, markRouterRunStarted: mocks.markRouterRunStarted, recordRouterDecision: vi.fn(async () => 'decision-1') }))
 vi.mock('../../supabase/functions/_shared/agent-adapters.ts', () => ({
@@ -178,9 +180,18 @@ describe('advancePlanSteps', () => {
     mocks.safety.mockResolvedValueOnce({ allowed: false, reason: 'Coding agents are paused for this app.' })
     const { db } = planDb([{ id: 'a1', project_id: 'p1', report_id: 'r1', agent: 'cursor_cloud', fix_plan: state() }])
     await advancePlanSteps(db, { now: NOW, keyFor: async () => 'k', readRun: async () => run({ status: 'completed', raw: 'FINISHED', result: 'plan' }) })
-    expect(mocks.safety).toHaveBeenCalledWith(db, 'p1', 'fix')
+    expect(mocks.safety).toHaveBeenCalledWith(db, 'p1', 'fix', { tryAgain: true })
     expect(mocks.startCloudWriter).not.toHaveBeenCalled()
     expect(mocks.applyCloudAgentOutcome).toHaveBeenCalledWith(db, expect.anything(), { kind: 'failed', error: 'Coding agents are paused for this app.' })
+  })
+
+  it('a repo a person must clean first fails the fix with the reason, and no writer starts', async () => {
+    mocks.noAgent.mockResolvedValueOnce({ kind: 'repo', reason: 'Remove it by hand first.' })
+    const { db } = planDb([{ id: 'a1', project_id: 'p1', report_id: 'r1', agent: 'cursor_cloud', fix_plan: state() }])
+    await advancePlanSteps(db, { now: NOW, keyFor: async () => 'k', readRun: async () => run({ status: 'completed', raw: 'FINISHED', result: 'plan' }) })
+    expect(mocks.noAgent).toHaveBeenCalledWith(db, 'p1')
+    expect(mocks.startCloudWriter).not.toHaveBeenCalled()
+    expect(mocks.applyCloudAgentOutcome).toHaveBeenCalledWith(db, expect.anything(), { kind: 'failed', error: 'Remove it by hand first.' })
   })
 
   it('does nothing before the migration (no fix_plan column)', async () => {

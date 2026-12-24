@@ -6,6 +6,7 @@ import { Btn, Card, Badge } from '../ui'
 import { ExploreUnderstandEmpty } from './ExploreUnderstandEmpty'
 import { readVizToken } from '../../lib/vizTokens'
 import { LAYER_COLORS, LAYER_LABELS } from './exploreLayers'
+import { LayerMark } from './LayerMark'
 import type { CodebaseUnderstandError } from './exploreUnderstandTypes'
 import type { ExploreLayer, ExploreNode } from './exploreTypes'
 import { githubFileUrl } from './exploreGithub'
@@ -49,7 +50,7 @@ function CopyButton({ text }: { text: string }) {
     <button
       type="button"
       onClick={copy}
-      className="text-2xs text-fg-faint hover:text-fg transition-opacity px-1.5 py-0.5 rounded border border-transparent hover:border-edge-subtle"
+      className="text-2xs text-fg-secondary hover:text-fg transition-opacity px-1.5 py-0.5 rounded border border-transparent hover:border-edge-subtle"
       title="Copy path"
       aria-label="Copy file path"
     >
@@ -71,14 +72,14 @@ function CopyButton({ text }: { text: string }) {
 function CodePreview({ content, startLine }: { content: string; startLine: number | null }) {
   const lines = content.split('\n')
   return (
-    <div className="rounded-md border border-edge-subtle bg-surface-root overflow-hidden font-mono text-2xs leading-5">
+    <div className="rounded-md border border-edge-subtle bg-surface-root overflow-hidden font-mono text-xs leading-5">
       <div className="overflow-x-auto max-h-48">
         <table className="w-full border-collapse">
           <tbody>
             {lines.map((line, i) => (
               <tr key={i} className="hover:bg-surface-overlay/50 group">
                 <td
-                  className="select-none text-right pr-2 pl-2 text-fg-faint/60 border-r border-edge-subtle/50 w-8 tabular-nums group-hover:text-fg-faint"
+                  className="select-none text-right pr-2 pl-2 text-fg-secondary/60 border-r border-edge-subtle/50 w-8 tabular-nums group-hover:text-fg-secondary"
                   aria-hidden="true"
                 >
                   {startLine != null ? startLine + i : i + 1}
@@ -173,19 +174,12 @@ export function ExploreSymbolPanel({
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 flex-wrap mb-0.5">
-              <span className="text-2xs text-fg-secondary font-semibold">
+              <span className="text-xs text-fg-secondary font-semibold">
                 {symbol_name ? 'Symbol' : 'File'}
               </span>
               {layer && (
-                <span
-                  className="text-2xs px-1.5 py-px rounded-sm font-medium"
-                  style={{
-                    backgroundColor: `${layerColor}18`,
-                    borderColor: `${layerColor}40`,
-                    color: layerColor,
-                  }}
-                >
-                  {layerLabel}
+                <span className="text-xs font-medium">
+                  <LayerMark layer={layer as ExploreLayer}>{layerLabel}</LayerMark>
                 </span>
               )}
               {fileExt && (
@@ -194,7 +188,7 @@ export function ExploreSymbolPanel({
                 </Badge>
               )}
               {lineCount != null && (
-                <span className="text-2xs text-fg-faint">
+                <span className="text-xs text-fg-secondary">
                   {lineCount.toLocaleString()} lines
                 </span>
               )}
@@ -203,13 +197,13 @@ export function ExploreSymbolPanel({
               {symbol_name ?? file_path.split('/').pop() ?? file_path}
             </h3>
             {symbol_name && signature && (
-              <code className="block text-2xs text-fg-secondary font-mono mt-0.5 break-all opacity-80">{signature}</code>
+              <code className="block text-xs text-fg-secondary font-mono mt-0.5 break-all opacity-80">{signature}</code>
             )}
           </div>
           <button
             type="button"
             onClick={onClear}
-            className="text-fg-faint hover:text-fg-muted p-1 shrink-0 rounded hover:bg-surface-overlay"
+            className="text-fg-secondary hover:text-fg-muted p-1 shrink-0 rounded hover:bg-surface-overlay"
             aria-label="Clear selection"
           >
             <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -221,7 +215,7 @@ export function ExploreSymbolPanel({
 
       {/* File path row */}
       <div className="px-3 py-2 border-b border-edge-subtle/60 flex items-center gap-1 bg-surface-overlay/40">
-        <code className="text-2xs font-mono text-fg-secondary truncate flex-1 min-w-0" title={file_path}>
+        <code className="text-xs font-mono text-fg-secondary truncate flex-1 min-w-0" title={file_path}>
           {file_path}
         </code>
         <CopyButton text={file_path} />
@@ -230,7 +224,7 @@ export function ExploreSymbolPanel({
             href={githubUrl}
             target="_blank"
             rel="noreferrer"
-            className="shrink-0 text-2xs text-brand underline"
+            className="shrink-0 text-xs text-brand underline"
             data-testid="explore-symbol-github"
           >
             GitHub
@@ -242,25 +236,25 @@ export function ExploreSymbolPanel({
       <div className="px-3 py-2 grid grid-cols-2 gap-x-3 gap-y-1.5 border-b border-edge-subtle/60">
         {language && (
           <>
-            <span className="text-2xs text-fg-faint">Language</span>
-            <span className="text-2xs text-brand">{language}</span>
+            <span className="text-xs text-fg-secondary">Language</span>
+            <span className="text-xs text-brand">{language}</span>
           </>
         )}
         {line_start != null && line_end != null && (
           <>
-            <span className="text-2xs text-fg-faint">Lines</span>
-            <span className="text-2xs text-fg-secondary">
+            <span className="text-xs text-fg-secondary">Lines</span>
+            <span className="text-xs text-fg-secondary">
               {line_start.toLocaleString()}–{line_end.toLocaleString()}
             </span>
           </>
         )}
-        <span className="text-2xs text-fg-faint">Node type</span>
-        <span className="text-2xs text-fg-secondary">{node.node_type}</span>
+        <span className="text-xs text-fg-secondary">Node type</span>
+        <span className="text-xs text-fg-secondary">{node.node_type}</span>
         {complexity && (
           <>
-            <span className="text-2xs text-fg-faint">Complexity</span>
+            <span className="text-xs text-fg-secondary">Complexity</span>
             <div className="flex items-center gap-1.5">
-              <span className="text-2xs font-medium" style={{ color: complexity.color }}>
+              <span className="text-xs font-medium" style={{ color: complexity.color }}>
                 {complexity.label}
               </span>
               <div className="flex-1 h-1 rounded-full bg-surface-overlay overflow-hidden">
@@ -270,14 +264,14 @@ export function ExploreSymbolPanel({
                 />
               </div>
               {lineCount != null && (
-                <span className="text-2xs text-fg-faint tabular-nums">{lineCount.toLocaleString()}</span>
+                <span className="text-2xs text-fg-secondary tabular-nums">{lineCount.toLocaleString()}</span>
               )}
             </div>
           </>
         )}
         {node.metadata.language_notes && node.metadata.language_notes.length > 0 && (
           <>
-            <span className="text-2xs text-fg-faint col-span-2">Language concepts</span>
+            <span className="text-xs text-fg-secondary col-span-2">Language concepts</span>
             <div className="col-span-2 flex flex-wrap gap-1">
               {node.metadata.language_notes.map((note) => (
                 <Badge key={note}>
@@ -292,10 +286,10 @@ export function ExploreSymbolPanel({
       {/* Content preview */}
       {previewContent && (
         <div className="px-3 py-2.5 border-b border-edge-subtle/60">
-          <div className="text-2xs text-fg-secondary mb-1.5 flex items-center justify-between font-semibold">
+          <div className="text-xs text-fg-secondary mb-1.5 flex items-center justify-between font-semibold">
             <span>Preview</span>
             {content_preview && content_preview.length > 800 && (
-              <span className="text-2xs text-fg-faint normal-case tracking-normal">truncated</span>
+              <span className="text-xs text-fg-secondary normal-case tracking-normal">truncated</span>
             )}
           </div>
           <CodePreview content={previewContent} startLine={line_start} />
@@ -306,9 +300,9 @@ export function ExploreSymbolPanel({
       {projectId && (
         <div className="px-3 py-2.5 border-b border-edge-subtle/60 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-2xs text-fg-secondary font-semibold">Plain English</span>
+            <span className="text-xs text-fg-secondary font-semibold">Plain English</span>
             {!summary && !summaryLoading && (
-              <Btn kind="run" size="sm" variant="ghost" onClick={() => void loadSummary()} className="h-7 text-2xs px-2">
+              <Btn kind="run" size="sm" variant="ghost" onClick={() => void loadSummary()} className="h-7 text-xs px-2">
                 Explain this file
               </Btn>
             )}
@@ -325,7 +319,7 @@ export function ExploreSymbolPanel({
             </p>
           )}
           {!summary && !summaryLoading && !summaryError && (
-            <p className="text-2xs text-fg-muted">
+            <p className="text-xs text-fg-muted">
               Lazy summary from the indexed chunk — uses your BYOK key once, then caches until the file changes.
             </p>
           )}

@@ -50,7 +50,7 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => {
 vi.mock('../../supabase/functions/_shared/audit.ts', () => ({ logAudit: (...args: unknown[]) => audit(...(args as [])) }))
 // The vendor stop for a running cloud agent: true for Cursor (it has a run cancel), false for GitHub's agent.
 const cancelCloud = vi.fn(async (_db: unknown, input: { kind: string }) => ({ vendorCancelled: input.kind === 'cursor_cloud' }))
-vi.mock('../../supabase/functions/_shared/agent-adapters.ts', async (importOriginal) => ({
+vi.mock('../../supabase/functions/_shared/cloud-agent-stop.ts', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   cancelCloudAgentAttempt: (...args: unknown[]) => cancelCloud(...(args as [unknown, { kind: string }])),
 }))

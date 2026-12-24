@@ -20,6 +20,7 @@ import {
 import { ebLabel } from '../../lib/experienceBreakdown'
 import { BREAKDOWN_MARK, FAMILY_ONLY_HINT, breakdownWords, isFirstRead } from '../../lib/experienceView'
 import { consoleDate } from '../../lib/format'
+import { Sign } from '../signal/Sign'
 
 /** The page the report came from, as a path ("/api/calendar"), or null. */
 function rowPagePath(row: ReportRow): string | null {
@@ -49,7 +50,7 @@ export function BreakdownLink({ row }: { row: ReportRow }) {
         data-family-only={bd.familyOnly || undefined}
         aria-label={bd.mark === 'checked' ? undefined : `${bd.words}: ${BREAKDOWN_MARK[bd.mark].label}`}
       >
-        <span aria-hidden className="text-fg-muted">{BREAKDOWN_MARK[bd.mark].glyph}</span>
+        <Sign char={BREAKDOWN_MARK[bd.mark].glyph} className="text-fg-muted" />
         <span className={firstRead ? 'underline decoration-dotted underline-offset-2' : undefined}>{bd.words}</span>
       </Link>
     </Tooltip>
@@ -159,7 +160,7 @@ export function FiledBy({ row }: { row: ReportRow }) {
         <>
           {' · '}
           <span className="wrap-break-word cursor-help" title={who.tooltip}>
-            {who.verified ? <span className="text-ok" aria-hidden="true">✓ </span> : null}
+            {who.verified ? <Sign char="✓" className="mr-1 text-ok" /> : null}
             {who.label}
           </span>
         </>

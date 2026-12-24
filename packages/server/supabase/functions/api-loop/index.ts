@@ -23,7 +23,6 @@
  *          (github-share.ts) and Connections for every app (connections.ts).
  *          Since 2026-12-02: the break-even card (break-even.ts, ADR 0098).
  *          Since 2026-12-04: who fixes each app and who pays (who-fixes.ts).
- *          Since 2026-12-05: the Ops alert rules sweep (ops-sweep.ts, ADR 0120).
  *
  *          Since 2026-12-02 (native config checks, ADR 0086): local workers
  *          (`mushi work --daemon`, ADR 0048) from `api-ext`; contributor
@@ -50,6 +49,7 @@ import { ROUTE_KEYS } from './route-keys.generated.ts'
 import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts'
 import { defaultBodyLimit } from '../_shared/body-limit.ts'
 import { answerAfterBody } from '../_shared/read-body-capped.ts'
+import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { proxyToFunction } from '../_shared/edge-proxy.ts'
 import { decodeBody } from '../_shared/encoded-body.ts'
 import { registerUxCloudRoutes } from '../api/routes/ux-cloud.ts'
@@ -71,7 +71,6 @@ import { registerSiteWatchRoutes } from '../api/routes/site-watch.ts'
 import { registerFixAskRoutes } from '../api/routes/fix-ask.ts'
 import { registerFixTogetherRoutes } from '../api/routes/fix-together.ts'
 import { registerFixAgentRoutes } from '../api/routes/fix-agent.ts'
-import { registerCursorPayerRoutes } from '../api/routes/cursor-payers.ts'
 import { registerStoreOpsRoutes } from '../api/routes/store-ops.ts'
 import { registerStoreReviewIntakeRoutes } from '../api/routes/store-review-intake.ts'
 import { registerConnectorRoutes } from '../api/routes/connectors.ts'
@@ -90,7 +89,6 @@ import { registerIdentityRoutes } from '../api/routes/identity.ts'
 import { registerSafetyRoutes } from '../api/routes/safety.ts'
 import { registerBreakEvenRoutes } from '../api/routes/break-even.ts'
 import { registerWhoFixesRoutes } from '../api/routes/who-fixes.ts'
-import { registerOpsSweepRoutes } from '../api/routes/ops-sweep.ts'
 import { registerLessonsRoutes } from '../api/routes/lessons.ts'
 import { registerExperienceHeatRoutes } from '../api/routes/experience-heat.ts'
 import { registerAccountsRegisterRoutes } from '../api/routes/accounts-register.ts'
@@ -125,7 +123,7 @@ registerUxUploadReviewRoutes(app)
 registerUxCaptureSetupRoutes(app)
 // Screens' "Check signed-in pages": a computer of the person's signs in and takes them (ux-capture-signed-in.ts, ADR 0110).
 registerUxCaptureSignedInRoutes(app)
-// Screens' coverage map (ADR 0137, release flag screens_explore): an explore run's upload and the console's read.
+// Screens' coverage map (ADR 0137, operators' feature screens_explore): an explore run's upload and the console's read.
 registerUxCaptureCoverageRoutes(app)
 // The capture workflow's "build ready": a computer of the person's takes the screens (ADR 0079).
 registerUxCaptureBuildRoutes(app)
@@ -167,15 +165,12 @@ registerSafetyRoutes(app)
 registerBreakEvenRoutes(app)
 // Who fixes each app's bugs, in order, and which account pays (/credits, 2026-12-04).
 registerWhoFixesRoutes(app)
-// Ops alert rules (ADR 0120): escalations, the daily digest and the quiet-hours flush, every 5 min.
-registerOpsSweepRoutes(app)
 // Fix together, Start over and Ask for changes (ADR 0111, MB-007), from api-more for its upload budget (2026-12-07).
 registerFixTogetherRoutes(app)
 registerFixAskRoutes(app)
 // Who writes an app's fixes and Who pays, beside the dialogs that use them; from api-more for its upload
 // budget (release 16).
 registerFixAgentRoutes(app)
-registerCursorPayerRoutes(app)
 // A UX run in the cloud, moved from api for its upload budget (release 15).
 registerUxCloudRoutes(app)
 // Lessons and clusters (+ /v1/sync/lessons), from api-more (its upload budget, 2026-12-07).
@@ -199,6 +194,8 @@ for (const path of [
   // The OpenAPI document, moved to api-repo on 2026-12-22 the same way.
   '/openapi.json',
   '/v1/openapi.json',
+  // Who pays, moved to api-repo on 2026-12-24 the same way.
+  '/v1/admin/projects/:id/cursor-payers',
 ]) {
   app.all(path, (c) =>
     proxyToFunction(c.req.raw, 'api-repo', c.req.path.replace(/^\/api-loop(?=\/)/, ''), {
@@ -213,6 +210,18 @@ for (const path of [
 for (const path of ['/v1/admin/projects/:id/journeys', '/v1/admin/projects/:id/journeys/scan', '/v1/admin/projects/:id/journeys/recording']) {
   app.all(path, (c) =>
     proxyToFunction(c.req.raw, 'api-ext', c.req.path.replace(/^\/api-loop(?=\/)/, ''), {
+      supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
+      clientIpSecret: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined,
+    }),
+  )
+}
+
+// The Ops alert rules sweep (ADR 0120) moved to api-more on 2026-12-24 for this function's upload budget.
+// pg_cron (mushi-ops-sweep, 20261205600000) posts here every 5 minutes: keep this until a migration points
+// the job at api-more. Without the job's sign-in it is refused here, as before, and nothing is passed on.
+for (const path of ['/v1/internal/ops/sweep']) {
+  app.all(path, (c) => requireServiceRoleAuth(c.req.raw) ??
+    proxyToFunction(c.req.raw, 'api-more', c.req.path.replace(/^\/api-loop(?=\/)/, ''), {
       supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
       clientIpSecret: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined,
     }),

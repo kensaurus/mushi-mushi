@@ -17,7 +17,7 @@ const files = (dir: string): string[] =>
 
 /** A database error's own text in an answer: `message: error.message`, `error: insErr.message`, `detail: …`. */
 const RAW = [
-  /'DB_ERROR',\s*(?:message:\s*)?(?!['"`]|SAFE_)\w[\w.?]*(?:\s*\?\?[^,}]*)?\s*[,})]/g,
+  /'DB_ERROR',\s*(?:message:\s*)?(?!['"`]|SAFE_|NO_AGENT_UNREADABLE\b)\w[\w.?]*(?:\s*\?\?[^,}]*)?\s*[,})]/g,
   /c\.json\(\s*\{[^;]{0,120}?\b(?:message|error|detail):\s*(?:error|\w*Err|\w*Error|(?!body|parsed)\w+\.error)\??\.message\b/g,
   /\b(?:jsonError|jsonErr|err|bad)\(c, '[A-Z_]+', [^;\n]{0,90}?\b(?:err|e|error|\w*Err)\??\.message\b[^;\n]*, 50[0-9]\)/g,
   /\bString\(err\)[^;\n]{0,20}\} \}, 500\)/g,

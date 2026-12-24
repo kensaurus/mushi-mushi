@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { relativeTime } from '../../lib/setupGuideSteps'
-import { Btn, Card } from '../ui'
+import { Btn } from '../ui'
 import { StatusWord } from '../ui/StatusWord'
 import type { StatusWordState } from '../../lib/statusWords'
 
@@ -105,12 +105,12 @@ export function IsItLiveCard({ projectId, quietUntilSeen = false }: {
       : { state: 'not_checked' as const, text: 'Could not check right now. Try again in a minute.' }
 
   return (
-    <Card className="p-4 space-y-2" data-testid="is-it-live">
+    <div className="space-y-1.5" data-testid="is-it-live">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-sm font-semibold text-fg">Is it live?</h3>
         <StatusWord state={copy.state} />
       </div>
-      <p className="text-xs leading-relaxed text-fg-muted" data-testid="is-it-live-text">
+      <p className="text-xs leading-relaxed text-fg-secondary" data-testid="is-it-live-text">
         {copy.text}
       </p>
       {phase.kind === 'ready' && phase.verdict.state === 'live' ? null : (
@@ -118,6 +118,6 @@ export function IsItLiveCard({ projectId, quietUntilSeen = false }: {
           Check again
         </Btn>
       )}
-    </Card>
+    </div>
   )
 }

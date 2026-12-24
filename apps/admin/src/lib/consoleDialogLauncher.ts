@@ -33,7 +33,7 @@
 export const CONSOLE_MODAL_SELECTOR = 'html[data-mushi-console-modal]'
 
 /** Bottom bars with buttons the launcher must not cover, one selector each (the SDK reads the first match of each). */
-export const LAUNCHER_CLEAR_SELECTORS = ['[data-launcher-clear="toast"]', '[data-launcher-clear="bar"]']
+export const LAUNCHER_CLEAR_SELECTORS = ['[data-launcher-clear="toast"]', '[data-launcher-clear="bar"]', '[data-launcher-clear="foot"]']
 
 const MODAL_MARK = 'data-mushi-console-modal'
 const CANDIDATES = '[aria-modal="true"], dialog[open]'

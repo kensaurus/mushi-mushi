@@ -30,6 +30,7 @@ const GLYPHS: Record<Exclude<ButtonGlyph, 'none'>, ReactNode> = {
   undo: <path d="M5.5 3 2.5 6l3 3M2.5 6h7a4 4 0 0 1 0 8H6" />,
   pay: <path d="M1.75 3.5h12.5v9H1.75zM1.75 6.5h12.5M4.25 10h2.5" />,
   key: <path d="M8 5.25a3 3 0 1 1-6 0 3 3 0 0 1 6 0M7.25 7.25 13 13M10.5 10.5 12 9" />,
+  power: <path d="M8 1.75v6M4.6 3.9a5.4 5.4 0 1 0 6.8 0" />,
   link: <path d="M6.75 9.25a2.75 2.75 0 0 0 4 0l2-2a2.75 2.75 0 0 0-4-4l-.75.75M9.25 6.75a2.75 2.75 0 0 0-4 0l-2 2a2.75 2.75 0 0 0 4 4l.75-.75" />,
 }
 

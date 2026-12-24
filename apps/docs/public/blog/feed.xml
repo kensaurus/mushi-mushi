@@ -32,10 +32,10 @@
       <pubDate>Wed, 17 Jun 2026 00:00:00 GMT</pubDate>
     </item>
     <item>
-      <title>From &quot;this is broken&quot; to a draft PR: building Mushi Mushi</title>
+      <title>607 open fix PRs, and the bottleneck was me</title>
       <link>https://kensaur.us/mushi-mushi/docs/blog/auto-fix-loop</link>
       <guid isPermaLink="true">https://kensaur.us/mushi-mushi/docs/blog/auto-fix-loop</guid>
-      <description>How Mushi Mushi turns a one-sentence user complaint into a diagnosis and a draft PR, and who decides whether that PR merges.</description>
+      <description>I built a tool where users report a bug and an AI drafts the fix. Then the fixes piled up, because somebody still had to click merge.</description>
       <dc:creator>Kenji Sakuramoto</dc:creator>
     </item>
   </channel>

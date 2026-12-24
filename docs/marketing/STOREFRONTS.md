@@ -31,8 +31,8 @@ Tick these off in order. Most are one-time.
   Save as `docs/screenshots/incident-loop.gif` (or `.webp`). **One asset, three
   pre-wired slots** — drop the file in and uncomment each:
   1. `README.md` — `TODO(loop-video)` comment above the TL;DR table.
-  2. `apps/docs/content/quickstart/incident-loop.mdx` — `TODO(loop-video)` slot
-     under the intro (served at `/screenshots/incident-loop.gif` via the docs
+  2. `apps/docs/content/quickstart/incident-loop.mdx`, under the intro (the empty
+     slot was taken out on 2026-12-24; add a `DocScreenshot` there; served at `/screenshots/incident-loop.gif` via the docs
      `sync-docs-screenshots` prebuild).
   3. Launch Week / Product Hunt / Show HN thumbnail.
   **Target metric:** time-to-first-diagnosis under ~2 minutes for a fresh

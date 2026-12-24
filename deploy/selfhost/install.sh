@@ -117,8 +117,12 @@ set_env DISABLE_SIGNUP true
 # Set SMTP_* in .env for password-reset and invite emails.
 set_env ENABLE_EMAIL_AUTOCONFIRM true
 set_env FUNCTIONS_VERIFY_JWT false
+# Supabase's example holds a made-up OpenAI key. A new server starts with none, and says so.
+set_env OPENAI_API_KEY ''
 sed -e "s|@MUSHI_VERSION@|$MUSHI_VERSION|"     -e "s|@MUSHI_IMAGE_PREFIX@|$MUSHI_IMAGE_PREFIX|"     -e "s|@MUSHI_PUBLIC_URL@|$PUBLIC_URL|"     -e "s|@MUSHI_INTERNAL_CALLER_SECRET@|$(openssl rand -hex 32)|"     mushi.env.example >> .env
 chmod 600 .env
+# Notices on phones and browsers: the server's own keys. Without them everything else still works.
+sh mushi.sh push-keys "$EMAIL" --no-restart || say "No keys for phone notices yet. Later: sh mushi.sh push-keys <email>"
 
 # --- 4. start ---------------------------------------------------------------
 if [ "${MUSHI_SKIP_PULL:-0}" = 1 ]; then

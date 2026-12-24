@@ -33,7 +33,7 @@ export function LessonsReadout({ stats, fetchedAt, isValidating }: Props) {
   const rows: DetailRowItem[] = [
     {
       label: 'Active lessons',
-      value: `${stats.activeLessons} · ${stats.criticalLessons} critical`,
+      value: `${stats.activeLessons} · ${stats.criticalLessons} critical${stats.waitingApproval ? ` · ${stats.waitingApproval} waiting for approval` : ''}`,
       tone: stats.criticalLessons > 0 ? 'danger' : stats.activeLessons > 0 ? 'ok' : 'muted',
     },
     {

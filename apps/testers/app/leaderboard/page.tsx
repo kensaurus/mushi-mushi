@@ -59,7 +59,7 @@ export default async function LeaderboardPage() {
         </div>
 
         {leaders.length === 0 ? (
-          <div className="testers-panel flex flex-col items-center p-10 text-center">
+          <div className="testers-section flex flex-col items-center py-10 text-center">
             <p className="font-medium">No testers yet — be the first!</p>
             <div className="mt-5">
               <Mascot
@@ -75,8 +75,8 @@ export default async function LeaderboardPage() {
             </Link>
           </div>
         ) : (
-          <div className="testers-panel overflow-hidden">
-            <div className="grid grid-cols-[2rem_1fr_auto_auto] gap-4 bg-[var(--mushi-paper-wash)] px-4 py-2 text-xs font-medium uppercase tracking-wide testers-faint">
+          <div className="testers-section">
+            <div className="grid grid-cols-[2rem_1fr_auto_auto] gap-4 py-2 text-xs font-medium uppercase tracking-wide testers-faint">
               <span>#</span>
               <span>Tester</span>
               <span className="text-right">Bugs</span>
@@ -85,7 +85,7 @@ export default async function LeaderboardPage() {
             {leaders.map((e, i) => (
               <div
                 key={e.handle + i}
-                className="grid grid-cols-[2rem_1fr_auto_auto] items-center gap-4 border-t border-[var(--mushi-rule)] px-4 py-3"
+                className="grid grid-cols-[2rem_1fr_auto_auto] items-center gap-4 border-t border-[var(--mushi-rule)] py-3"
               >
                 <span className="text-center font-mono text-sm">
                   {MEDAL[i] ?? e.rank}

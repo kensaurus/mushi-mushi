@@ -55,7 +55,7 @@ export function SentryIntakePanel({ canManage = true, autoImportOn = false }: Pr
   if (!projectId) return null
   if (page.error && !page.data) {
     return (
-      <div className="border-t border-edge-subtle px-3 py-2">
+      <div className="border-t border-rule-subtle mt-3 pt-3">
         <ErrorAlert title="Sentry intake settings did not load" message={page.error} onRetry={page.reload} />
       </div>
     )
@@ -87,7 +87,7 @@ export function SentryIntakePanel({ canManage = true, autoImportOn = false }: Pr
   const disabled = !canManage || saving
 
   return (
-    <div className="border-t border-edge-subtle px-3 py-2 space-y-3">
+    <div className="border-t border-rule-subtle mt-3 pt-3 space-y-3">
       <div className="space-y-1">
         <p className="text-xs font-medium text-fg">What Mushi Mushi files from Sentry</p>
         {filteredTotal === 0 ? (

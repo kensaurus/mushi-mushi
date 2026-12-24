@@ -38,7 +38,7 @@ export function NorthStarLine({
         <p className="flex flex-wrap items-center gap-x-2 text-fg-secondary" data-testid="north-star-baseline">
           <span>{line}</span>
           {baseline?.baseline && !baseline.isThis ? (
-            <Link to={`/promises?project=${encodeURIComponent(baseline.baseline.projectId)}`} className="text-link hover:underline max-sm:leading-10">
+            <Link to={`/promises?project=${encodeURIComponent(baseline.baseline.projectId)}`} className="font-medium text-link underline underline-offset-2 max-sm:leading-10">
               Open its promises
             </Link>
           ) : null}

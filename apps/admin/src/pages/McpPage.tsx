@@ -6,7 +6,8 @@
 
 import { NoAppState } from '../components/NoAppState'
 import { useSearchParams } from 'react-router-dom'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { IconRefresh } from '../components/icons'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { useCallback, useMemo, useState } from 'react'
 import { Section, Btn, SegmentedControl } from '../components/ui'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
@@ -28,6 +29,8 @@ import { EMPTY_MCP_STATS } from '../components/mcp/types'
 import type { CatalogTabId, McpProjectsResponse, McpStats, McpTabId } from '../components/mcp/types'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { PhoneLead } from '../components/phone/PhoneBar'
+import { PanelGroup } from '../components/ui/page-layout'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { McpExamplesPanel } from '../components/mcp/McpExamplesPanel'
 import { McpOverviewPanel } from '../components/mcp/McpOverviewPanel'
@@ -297,8 +300,12 @@ export function McpPage() {
   }
 
   return (
-    <div className="space-y-4" data-testid="mushi-page-mcp">
+    <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-mcp">
+      <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
+        strip={
+          <SegmentedControl appearance="tabs" scrollable value={activeTab} onChange={setTab} options={tabOptions} ariaLabel="MCP sections" size="sm" />
+        }
         title={copy?.title ?? 'Editor agents'}
         projectScope={displayName}
 
@@ -319,16 +326,20 @@ export function McpPage() {
           '1. On Connect, pick your editor and press Connect (it makes the key). 2. Or copy the snippet on Setup. 3. Restart your editor. 4. Ask "list mushi tools".'
         }
       >
-
-        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reloadAll} loading={isValidating}>
-          Refresh
+        {/* An icon, and a shorter word on a phone, so the title, these and the tabs are two rows there. */}
+        <Btn kind="bring" glyph="none" size="sm" variant="ghost" onClick={reloadAll} aria-label="Refresh" title="Refresh" aria-busy={isValidating || undefined}>
+          <IconRefresh size={14} className={isValidating ? 'motion-safe:animate-spin' : ''} />
         </Btn>
         {/* /connect mints a key and installs it in the editor in one click. */}
+        <PhoneLead>
         <Btn kind="open" size="sm" variant="primary" to="/connect" data-testid="mcp-connect-editor-link">
-          Connect an editor
+          <span>Connect<span className="@max-4xl:sr-only"> an editor</span></span>
         </Btn>
+        </PhoneLead>
       </PageHeaderBar>
+      </div>
 
+      <PanelGroup>
       <PagePosture
         slots={[
           {
@@ -348,7 +359,6 @@ export function McpPage() {
                 stats={stats}
                 statsFetchedAt={lastFetchedAt}
                 statsValidating={isValidating}
-                statLabels={copy?.statLabels}
               />
             ),
           },
@@ -359,14 +369,6 @@ export function McpPage() {
           },
         ]}
       />
-
-      <SegmentedControl appearance="tabs"
-      value={activeTab}
-      onChange={setTab}
-      options={tabOptions}
-      ariaLabel="MCP sections"
-      size="sm"
-    />
 
       {activeTab === 'overview' && stats.connectedKeyCount === 0 && <StartingPointHint projectId={activeProjectId} surface="editor_agents" />}
 
@@ -438,6 +440,7 @@ export function McpPage() {
         {activeTab === 'examples' && <McpExamplesPanel />}
       </Section>
       )}
+      </PanelGroup>
     </div>
   )
 }

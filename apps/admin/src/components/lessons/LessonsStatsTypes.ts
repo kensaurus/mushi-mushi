@@ -53,3 +53,8 @@ export const EMPTY_LESSONS_STATS: LessonsStats = {
   topPriorityLabel: null,
   topPriorityTo: null,
 }
+
+/** Rules agents and diagnoses really use: a lesson that waits for approval is active, but not in use yet. */
+export function rulesInUse(stats: Pick<LessonsStats, 'activeLessons' | 'waitingApproval'>): number {
+  return Math.max(0, stats.activeLessons - (stats.waitingApproval ?? 0))
+}

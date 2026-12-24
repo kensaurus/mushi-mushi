@@ -19,8 +19,6 @@ import { repoLinks } from '../../lib/statCardLinks'
 
 interface Props {
   stats: RepoStats
-  statsFetchedAt: string | null
-  statsValidating?: boolean
   statLabels?: Record<string, string>
   /** Open PRs (fix or not) whose checks passed, from the open-PR list; null until it loads. */
   readyToMerge?: number | null
@@ -49,14 +47,13 @@ export function failingTile(stats: Pick<RepoStats, 'ciFailed'>, statLabel?: stri
   return { label: statLabel ?? 'Fix PRs failing CI', value: ciFailingCount(stats), hint: COUNT_HINTS.failingCi, to: repoLinks.ciFailed }
 }
 
-export function RepoSnapshotStrip({ stats, statsFetchedAt, statsValidating, statLabels, readyToMerge = null }: Props) {
+export function RepoSnapshotStrip({ stats, statLabels, readyToMerge = null }: Props) {
   const failing = failingTile(stats, statLabels?.ciFailed)
   return (
     <PageStatus
       ariaLabel="Pull requests status"
       tone={failing.value > 0 ? 'danger' : stats.prOpen > 0 || (readyToMerge ?? 0) > 0 ? 'info' : 'ok'}
       sentence={repoSentence(stats, readyToMerge)}
-      freshness={{ at: statsFetchedAt, isValidating: statsValidating }}
       metrics={[
         {
           label: statLabels?.prOpen ?? 'Fix PRs open',

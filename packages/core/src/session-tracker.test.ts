@@ -338,6 +338,83 @@ describe('updateSessionIdentity', () => {
   });
 });
 
+// Two people one after the other in one tab are two visits (2026-12-24).
+describe('a visit belongs to one signed-in person', () => {
+  const ANNA = 'a'.repeat(64);
+  const BEN = 'b'.repeat(64);
+  type Sent = { kind: string; session_id: string; user_id_hash: string | null; route?: string; page_view_count: number };
+  const sent = (client: MushiApiClient): Sent[] =>
+    (client.postSessionEvent as ReturnType<typeof vi.fn>).mock.calls.map(([p]: [Sent]) => p);
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+  });
+
+  it('another person in the same page starts a new visit with the open page', async () => {
+    const { initSessionTracker, updateSessionIdentity, destroySessionTracker } = await freshTracker();
+    const client = makeMockClient();
+    initSessionTracker({ client, patchHistory: false });
+    updateSessionIdentity(ANNA);
+    updateSessionIdentity(null, 'token-after-sign-out');
+    updateSessionIdentity(BEN);
+
+    const starts = sent(client).filter((e) => e.kind === 'session_start');
+    expect(starts).toHaveLength(2);
+    expect(starts[1].session_id).not.toBe(starts[0].session_id);
+    expect(starts[1]).toMatchObject({ user_id_hash: BEN, page_view_count: 1, route: window.location.pathname });
+    destroySessionTracker();
+  });
+
+  it('another person after a full page load starts a new visit too', async () => {
+    const first = await freshTracker();
+    const client = makeMockClient();
+    first.initSessionTracker({ client, patchHistory: false });
+    first.updateSessionIdentity(ANNA);
+    first.destroySessionTracker();
+
+    const second = await freshTracker();
+    second.initSessionTracker({ client, patchHistory: false });
+    second.updateSessionIdentity(BEN);
+
+    const ids = sent(client).filter((e) => e.kind === 'session_start').map((e) => e.session_id);
+    // Anna's page, the new page before anybody was named, Ben's visit.
+    expect(ids).toEqual([ids[0], ids[0], expect.not.stringMatching(ids[0])]);
+    expect(sessionStorage.getItem('mushi_session_id')).toBe(ids[2]);
+    second.destroySessionTracker();
+  });
+
+  it('signing in after an anonymous start, and the same person again, stay one visit', async () => {
+    const first = await freshTracker();
+    const client = makeMockClient();
+    first.initSessionTracker({ client, patchHistory: false });
+    first.updateSessionIdentity(ANNA);
+    first.updateSessionIdentity(null);
+    first.updateSessionIdentity(ANNA);
+    first.destroySessionTracker();
+    const second = await freshTracker();
+    second.initSessionTracker({ client, patchHistory: false });
+    second.updateSessionIdentity(ANNA);
+    second.trackPageView('/next');
+
+    expect(new Set(sent(client).map((e) => e.session_id)).size).toBe(1);
+    second.destroySessionTracker();
+  });
+
+  it('keeps nothing about a person while nothing may be sent, and counts them once it may', async () => {
+    const { initSessionTracker, updateSessionIdentity, destroySessionTracker } = await freshTracker();
+    const { setAnalyticsConsent } = await import('./analytics-gate');
+    const client = makeMockClient();
+    initSessionTracker({ client, patchHistory: false, projectId: 'p', analytics: { consent: 'required' } });
+    updateSessionIdentity(ANNA);
+    expect(sessionStorage.getItem('mushi_visit_person')).toBeNull();
+    setAnalyticsConsent('p', 'granted');
+    expect(sent(client)).toHaveLength(1);
+    expect(sessionStorage.getItem('mushi_visit_person')).toBe(`${sent(client)[0].session_id} ${ANNA.slice(0, 16)}`);
+    destroySessionTracker();
+  });
+});
+
 // No test covered the history patch before, which is how a comparison that
 // was always false (`original === history.pushState` evaluated *inside* the
 // wrapper) shipped and silently dropped every SPA page view.

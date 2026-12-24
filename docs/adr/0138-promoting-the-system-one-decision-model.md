@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # 0138. The System One decision model stays display only until it beats stage 2 against people
 
-Status: Accepted (2026-12-09). The owner's north-star review (P1-9) asked for the conditions under
+Status: Accepted (2026-12-09); ended 2026-12-24, the shadow was removed (addendum below). The owner's north-star review (P1-9) asked for the conditions under
 which Jev may act and for one threshold in code and docs. The lead decided the details on the
 owner's delegation. Extends ADR [0133](0133-every-judgement-shows-likelihood-evidence-and-action-apart.md) §7
 (Jev in shadow) and reuses the per-kind bound of ADR [0134](0134-fix-offers-follow-what-shipped.md).
@@ -85,3 +85,12 @@ first, so the queue is not the random sample this ADR asks for. Each label store
 (`queue_reason`: split or sample), and κ and the per-kind bounds are computed on the sample labels
 alone. "Can't tell" is stored and not counted. One hole in the blindness: a labeller could open the
 report itself. About 20 labels a week reaches 200 in 10 weeks.
+
+**Addendum 2026-12-24: ended without a promotion.** The shadow was removed (code, release flag
+`ebt_sys1_shadow`, the Judge page's "Label blind" queue and its routes). The conditions in §3 needed
+200 person labels; nobody will give them, so the shadow could never end by its own rule, and until
+then it sent text to another vendor for an answer nothing reads. No condition was loosened and Jev
+never acted on anything. The table `breakdown_person_labels`, the function
+`report_experience_set_sys1` and the stored answers stay in the database, unread. The conditions
+above still describe what a second model would have to show; trying one again needs a new ADR that
+says who labels.

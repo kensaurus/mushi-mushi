@@ -24,6 +24,7 @@
  */
 
 import { getServiceClient } from './db.ts'
+import { indexAgeLine } from './index-age.ts'
 import { sanitizeForLLM } from './sanitize.ts'
 import { dedupeSkillsBySlug, findActiveSkillBySlug, type SkillScope } from './skill-catalog.ts'
 import { codeFenceFor, untrustedBlock, untrustedNote } from './untrusted-fence.ts'
@@ -39,7 +40,7 @@ export interface ReportContext {
   suggestedFix: string | null
   /** The report has a screenshot; the packet says so and never carries a link. */
   hasScreenshot: boolean
-  ragFiles: Array<{ path: string; snippet: string }>
+  ragFiles: Array<{ path: string; snippet: string; readAt?: string }>
   /** Mushi Mushi's warnings about the report's own text (agentNoticeForReports), before its block. '' = none. */
   agentNotice?: string
 }
@@ -173,7 +174,8 @@ function reportText(r: ReportContext): string {
     const files = r.ragFiles.map((f) => {
       const snippet = f.snippet.slice(0, 400)
       const fence = codeFenceFor(snippet)
-      return `\`${f.path}\`\n${fence}\n${snippet}\n${fence}`
+      const age = indexAgeLine(f.readAt)
+      return `\`${f.path}\`\n${age ? `${age}\n` : ''}${fence}\n${snippet}\n${fence}`
     })
     parts.push(`**Relevant code files**\n${files.join('\n\n')}`)
   }

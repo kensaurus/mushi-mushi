@@ -320,8 +320,8 @@ export function CiCostSection({
             <IconCost size={14} className="text-fg-muted" />
             Electricity and your GitHub plan use example figures.
           </span>
-          <Link to={CI_COST_SETTINGS_HREF} className="font-medium text-brand hover:underline">
-            Set yours in Settings → CI cost
+          <Link to={CI_COST_SETTINGS_HREF} className="font-medium text-accent-foreground hover:text-accent underline underline-offset-2">
+            Set yours in Settings → General → CI cost
           </Link>
         </p>
       )}

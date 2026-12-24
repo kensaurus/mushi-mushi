@@ -57,6 +57,7 @@ import {
   REPO_RE,
   revertPayload,
   runnersWithLabel,
+  policyForRepos,
   type PlacementPayload,
   type PlacementPreview,
   type PolicyRow,
@@ -68,6 +69,7 @@ import { snapshotWorkflows } from '../../_shared/verify-workflow-repo.ts'
 import { buildCiCompare } from '../../_shared/ci-compare.ts'
 import { isMissingObject, loadCiCompareInput } from '../../_shared/ci-compare-load.ts'
 import type { CiCompare } from '../../_shared/ci-compare-types.ts'
+import { isOneAppKey } from '../../_shared/one-app-key.ts'
 import { callerCanAccessProject, callerProjectIds, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import type { Variables } from '../types.ts'
@@ -158,14 +160,15 @@ async function loadPolicy(db: Db, orgId: string): Promise<{ policy: ReturnType<t
   return { policy: normalizePolicy((data as PolicyRow | null) ?? null), writable: true }
 }
 
-async function boundRepos(db: Db, projectId: string): Promise<string[]> {
-  const { data } = await db.from('project_repos').select('repo_url').eq('project_id', projectId)
-  const out = new Set<string>()
-  for (const r of (data ?? []) as Array<{ repo_url: string | null }>) {
+/** The app's GitHub repos, each with its default branch. */
+async function boundRepos(db: Db, projectId: string): Promise<Map<string, string | null>> {
+  const { data } = await db.from('project_repos').select('repo_url, default_branch').eq('project_id', projectId)
+  const out = new Map<string, string | null>()
+  for (const r of (data ?? []) as Array<{ repo_url: string | null; default_branch: string | null }>) {
     const ref = parseGithubRepoUrl(r.repo_url ?? '')
-    if (ref && REPO_RE.test(`${ref.owner}/${ref.repo}`)) out.add(`${ref.owner}/${ref.repo}`)
+    if (ref && REPO_RE.test(`${ref.owner}/${ref.repo}`)) out.set(`${ref.owner}/${ref.repo}`, r.default_branch ?? null)
   }
-  return [...out]
+  return out
 }
 
 async function repoVisibility(db: Db, projectId: string, repo: string): Promise<'public' | 'private' | 'unknown'> {
@@ -211,7 +214,7 @@ type PreviewBody = z.infer<typeof previewSchema>
 /** Build the preview for a validated body. A Response when the inputs are refused before GitHub is read. */
 async function previewFor(c: Context, deps: CiPlacementRouteDeps, db: Db, body: PreviewBody): Promise<{ preview: PlacementPreview; orgId: string } | Refused> {
   const repos = await boundRepos(db, body.projectId)
-  const repo = repos.find((r) => r.toLowerCase() === body.repo.toLowerCase())
+  const repo = [...repos.keys()].find((r) => r.toLowerCase() === body.repo.toLowerCase())
   if (!repo) return refuse(jsonError(c, 'REPO_NOT_IN_PROJECT', `${body.repo} is not connected to this project.`, 404))
   const orgId = await projectOrg(db, body.projectId)
   if (!orgId) return refuse(jsonError(c, 'NO_ORGANIZATION', 'This project belongs to no organization.', 409))
@@ -251,7 +254,7 @@ async function previewFor(c: Context, deps: CiPlacementRouteDeps, db: Db, body: 
     variable: body.variable,
     value: body.value,
     current,
-    parsed: workflows.length > 0 ? parseRepoWorkflows(workflows) : null,
+    parsed: workflows.length > 0 ? parseRepoWorkflows(workflows, repos.get(repo)) : null,
     policy,
     runners,
     waitP95ByLabel,
@@ -402,11 +405,12 @@ async function getPlacement(c: Context, deps: CiPlacementRouteDeps): Promise<Res
   const orgId = await projectOrg(db, access.projectId)
   if (!orgId) return jsonError(c, 'NO_ORGANIZATION', 'This project belongs to no organization.', 409)
   try {
-    const [{ policy, writable }, repos] = await Promise.all([loadPolicy(db, orgId), boundRepos(db, access.projectId)])
+    const [{ policy: teamPolicy, writable }, repos] = await Promise.all([loadPolicy(db, orgId), boundRepos(db, access.projectId)])
+    const policy = isOneAppKey(c) ? policyForRepos(teamPolicy, [...repos.keys()]) : teamPolicy
     let calls = PLACEMENT_READ_CALLS
     const out = []
     let anyToken = false
-    for (const repo of repos) {
+    for (const repo of repos.keys()) {
       // Each repo may sit behind its own GitHub App installation.
       const token = await deps.resolveToken(db, access.projectId, repo)
       if (token) anyToken = true

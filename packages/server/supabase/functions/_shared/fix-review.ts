@@ -1043,6 +1043,9 @@ export type ReviewStatus = (typeof REVIEW_STATUSES)[number]
 export const REVIEW_SKIP_REASONS = {
   review_off: 'Agent PR review is turned off for this project',
   no_anthropic_key: 'No reviewer available: no Cursor review and no AI key; add one under Settings, AI keys',
+  // These two are never a pass: not in NO_REVIEW_FALLBACK_REASONS (agent-pr-review), so the draft stays a draft.
+  repo_needs_a_person: 'Not reviewed: no agent may open this repo right now (Security, AI and agents), and there is no AI key for a review without one. Check this fix yourself, or add a key under Settings, AI keys, and press Re-run review',
+  agents_paused: 'Not reviewed: coding agents are paused or stopped for this app (Health, Safety stops), and there is no AI key for a review without one. Check this fix yourself, or add a key under Settings, AI keys, and press Re-run review',
   llm_budget_exceeded: "The project's monthly AI budget is used up",
   no_github_token: 'Mushi Mushi has no GitHub access to this repository',
   no_pr: 'The fix attempt has no pull request',

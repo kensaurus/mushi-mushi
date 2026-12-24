@@ -4,10 +4,12 @@
  *          what the PR asks of its reviewer, computed in code from the diff
  *          and Mushi's own check, never by a model. Pure: no I/O.
  *
- *   change type   migration, CI, dependencies, configuration, screen, copy,
- *                 tests only, docs, logic
+ *   change type   what most changed lines are: migration, CI, dependencies,
+ *                 configuration, screen, copy, tests, generated files, docs,
+ *                 logic; "mixed" when no kind is more than half
  *   size          files and changed lines (unknown when GitHub sent no diff)
- *   risk          low / medium / high, and the areas a high risk touches
+ *   risk          low / medium / high, and the areas a high risk touches, each
+ *                 with where it comes from: the change, a file name, the report
  *   checked       what Mushi's check looked at and found fine
  *   not checked   what nobody checked, always shown, always beside the time:
  *                 at least "whether the change is right", which no Mushi check
@@ -22,11 +24,12 @@
  * merge, hold, close or dispatch.
  */
 
-import { changeRisk, isCopyPath, isTestPath, isUiPath, pathRisk, STARTS_PROGRAMS, type RiskTier } from './quality-gate-risk.ts'
+import { changeRisk, isCopyPath, isTestPath, isUiPath, NAMED_BY_A_WORD, pathRisk, STARTS_PROGRAMS, THE_REPORT, type RiskTier } from './quality-gate-risk.ts'
+import { changedAreas } from './risk-words.ts'
 import type { PrCheckItem, PrCheckOutcome } from './pr-check-types.ts'
 import { textOnly } from './outbound-text.ts'
 
-export type ChangeType = 'migration' | 'ci' | 'dependency' | 'config' | 'screen' | 'copy' | 'test_only' | 'docs' | 'logic'
+export type ChangeType = 'migration' | 'ci' | 'dependency' | 'config' | 'screen' | 'copy' | 'test_only' | 'docs' | 'logic' | 'generated' | 'mixed'
 export type ReviewBucket = 'le2' | 'le10' | 'le30' | 'gt30'
 
 export interface Expectation {
@@ -38,6 +41,16 @@ export interface Expectation {
   risk: RiskTier
   /** What a high-risk change touches, in plain words ("the database", "sign-in"). */
   riskAreas: string[]
+  /**
+   * The areas nothing in the change itself shows: `file` names the file whose name suggests it, `report`
+   * means only the bug's report does. An area without an entry is one the change touches.
+   */
+  areaFrom?: Record<string, { file: string } | { report: true }>
+  /** Of `lines`, how many are in tests and in generated files (absent: none, or unknown). */
+  testLines?: number
+  generatedLines?: number
+  /** 2 (2026-12-24): changeType is what most lines are. Absent: it was the most sensitive file's kind, and is not said. */
+  kindRules?: 2
   /** What Mushi checked and found fine. */
   checked: string[]
   /** What Mushi's check held, one line each. */
@@ -93,6 +106,8 @@ const CHANGE_WORDS: Record<ChangeType, string> = {
   test_only: 'a change to tests only',
   docs: 'a docs change',
   logic: 'a code change',
+  generated: 'a change to generated files only',
+  mixed: 'a mixed change',
 }
 
 /** Never empty: no Mushi check reads the logic of a change. */
@@ -113,19 +128,42 @@ export function patchLines(patch: string | null): number | null {
   return n
 }
 
-/** What kind of change it is: the most sensitive kind any file makes it. */
-export function changeTypeOf(paths: readonly string[]): ChangeType {
-  const areas = new Set(paths.map((p) => pathRisk(p).what).filter((w): w is string => !!w))
-  if (areas.has('the database')) return 'migration'
-  if (areas.has('CI')) return 'ci'
-  if (areas.has('dependencies')) return 'dependency'
-  if ([...areas].some((a) => CONFIG_AREAS.has(a))) return 'config'
-  if (paths.length > 0 && paths.every(isTestPath)) return 'test_only'
-  const product = paths.filter((p) => !isTestPath(p))
-  if (product.length > 0 && product.every(isCopyPath)) return 'copy'
-  if (product.some(isUiPath)) return 'screen'
-  if (product.length > 0 && product.every((p) => DOC_FILE.test(p))) return 'docs'
-  return 'logic'
+const LOCK_FILE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|deno\.lock|Cargo\.lock|go\.sum|poetry\.lock|Pipfile\.lock|Gemfile\.lock|composer\.lock|Podfile\.lock|Package\.resolved)$/i
+const GENERATED_FILE = /(^|\/)(__generated__|generated|__snapshots__)\/|\.(generated|gen)\.[^/]+$|\.min\.(js|css)$|\.(snap|map)$/i
+
+/** The kind of one changed file. */
+function kindOf(path: string): ChangeType {
+  if (LOCK_FILE.test(path) || GENERATED_FILE.test(path)) return 'generated'
+  if (isTestPath(path)) return 'test_only'
+  const area = pathRisk(path).what
+  if (area === 'the database') return 'migration'
+  if (area === 'CI') return 'ci'
+  if (area === 'dependencies') return 'dependency'
+  if (area && CONFIG_AREAS.has(area)) return 'config'
+  if (isCopyPath(path)) return 'copy'
+  if (DOC_FILE.test(path)) return 'docs'
+  return isUiPath(path) ? 'screen' : 'logic'
+}
+
+/**
+ * What kind of change it is: the kind of most changed lines (of most files, when a line count is
+ * missing). Tests and generated files never name a change that also has other files; the summary
+ * says how many lines they are. 'mixed' when no kind is more than half.
+ */
+export function changeTypeOf(files: ReadonlyArray<{ filename: string; lines: number | null }>): ChangeType {
+  const kinds = files.map((f) => ({ kind: kindOf(f.filename), lines: f.lines }))
+  const own = kinds.filter((k) => k.kind !== 'test_only' && k.kind !== 'generated')
+  if (own.length === 0) {
+    if (files.length === 0) return 'logic'
+    if (kinds.every((k) => k.kind === 'test_only')) return 'test_only'
+    if (files.every((f) => LOCK_FILE.test(f.filename))) return 'dependency'
+    return kinds.every((k) => k.kind === 'generated') ? 'generated' : 'mixed'
+  }
+  const byLines = own.every((k) => k.lines !== null) && own.some((k) => k.lines! > 0)
+  const share = new Map<ChangeType, number>()
+  for (const k of own) share.set(k.kind, (share.get(k.kind) ?? 0) + (byLines ? k.lines! : 1))
+  const total = [...share.values()].reduce((a, b) => a + b, 0)
+  return [...share].find(([, n]) => n * 2 > total)?.[0] ?? 'mixed'
 }
 
 /** The time a review asks for, from size alone. */
@@ -170,9 +208,22 @@ export function raiseForReport(e: Expectation, about: readonly string[]): Expect
     ...e,
     risk: 'high',
     riskAreas: [...new Set([...(e.riskAreas ?? []), ...about])],
+    areaFrom: { ...Object.fromEntries(about.filter((a) => !(e.riskAreas ?? []).includes(a)).map((a) => [a, { report: true as const }])), ...e.areaFrom },
     bucket: about.some((a) => MOST_SENSITIVE.has(a)) ? 'gt30' : atLeast(e.bucket, 'le30'),
     riskRules: RISK_RULES,
   }
+}
+
+/** Where each area comes from, for those the change itself does not show (Expectation.areaFrom). */
+function areaSources(changed: ReadonlyArray<{ filename: string; patch: string | null }>, high: ReadonlyArray<{ file: string; what: string }>): Expectation['areaFrom'] {
+  const said = new Set(changed.filter((f) => !isTestPath(f.filename)).flatMap((f) => changedAreas(f)))
+  const from: NonNullable<Expectation['areaFrom']> = {}
+  for (const what of new Set(high.map((h) => h.what))) {
+    const files = high.filter((h) => h.what === what && h.file !== THE_REPORT).map((h) => h.file)
+    if (files.length === 0) from[what] = { report: true }
+    else if (NAMED_BY_A_WORD.has(what) && !said.has(what)) from[what] = { file: files.find((f) => !isTestPath(f)) ?? files[0]! }
+  }
+  return Object.keys(from).length ? from : undefined
 }
 
 /** The contract from its parts; `notChecked` gets the line no Mushi check can remove. */
@@ -189,18 +240,38 @@ function contractOf(
   const paths = changed.map((f) => f.filename)
   const risk = changeRisk(changed, complete, about)
   const riskAreas = [...new Set(risk.high.map((h) => h.what))]
-  const changeType = changeTypeOf(paths)
+  const sized = changed.map((f) => ({ filename: f.filename, lines: patchLines(f.patch) }))
+  const linesOf = (kind: ChangeType) => (lines === null || sized.some((f) => f.lines === null) ? 0 : sized.reduce((n, f) => n + (kindOf(f.filename) === kind ? f.lines! : 0), 0))
+  const [testLines, generatedLines] = [linesOf('test_only'), linesOf('generated')]
+  const areaFrom = areaSources(changed, risk.high)
   notChecked.push(NOT_CHECKED_CORRECTNESS)
 
   let bucket = sizeBucket(paths.length, lines)
   if (risk.tier === 'medium') bucket = atLeast(bucket, 'le10')
   if (risk.tier === 'high') bucket = atLeast(bucket, 'le30')
-  if (changeType === 'migration' || riskAreas.some((a) => MOST_SENSITIVE.has(a))) bucket = 'gt30'
+  if (riskAreas.includes('the database') || riskAreas.some((a) => MOST_SENSITIVE.has(a))) bucket = 'gt30'
   // Anything Mushi did not check (beyond the logic, which it never checks) is the reviewer's to check.
   if (notChecked.length > 1) bucket = atLeast(bucket, 'le10')
   if (held.length > 0 || outcome === 'hold') bucket = atLeast(bucket, 'le30')
 
-  return { version: 1, changeType, files: paths.length, lines, risk: risk.tier, riskAreas, checked, held, notChecked, bucket, basis: 'size_and_risk', riskRules: RISK_RULES }
+  return {
+    version: 1,
+    changeType: changeTypeOf(sized),
+    kindRules: 2,
+    files: paths.length,
+    lines,
+    ...(testLines ? { testLines } : {}),
+    ...(generatedLines ? { generatedLines } : {}),
+    risk: risk.tier,
+    riskAreas,
+    ...(areaFrom ? { areaFrom } : {}),
+    checked,
+    held,
+    notChecked,
+    bucket,
+    basis: 'size_and_risk',
+    riskRules: RISK_RULES,
+  }
 }
 
 /** The not-checked line of a contract made from a fix's own file list. */
@@ -236,20 +307,66 @@ export function fixRisk(storedRisk: unknown, files: readonly (string | null)[] |
   return paths.length > 0 ? changeRisk(paths.map((filename) => ({ filename, patch: null })), true).tier : null
 }
 
-function sizeWords(e: Pick<Expectation, 'files' | 'lines'>): string {
-  const files = `${e.files} ${e.files === 1 ? 'file' : 'files'}`
-  return e.lines === null ? `${files}, changed lines unknown` : `${files} and ${e.lines} changed ${e.lines === 1 ? 'line' : 'lines'}`
+const count = (n: number) => n.toLocaleString('en-US')
+
+function sizeWords(e: Expectation): string {
+  const files = `${count(e.files)} ${e.files === 1 ? 'file' : 'files'}`
+  if (e.lines === null) return `${files}, changed lines unknown`
+  const parts = [
+    e.testLines && e.changeType !== 'test_only' ? `${count(e.testLines)} in tests` : '',
+    e.generatedLines && e.changeType !== 'generated' && e.changeType !== 'dependency' ? `${count(e.generatedLines)} in generated files` : '',
+  ].filter(Boolean)
+  // Said when the kind named first is not most of the lines: "a code change" that is mostly tests.
+  const most = ((e.testLines ?? 0) + (e.generatedLines ?? 0)) * 2 > e.lines && parts.length > 0
+  return `${files}, ${count(e.lines)} changed ${e.lines === 1 ? 'line' : 'lines'}${most ? ` (${parts.join(', ')})` : ''}`
 }
 
-function riskWords(e: Pick<Expectation, 'risk' | 'riskAreas'>): string {
-  if (e.risk !== 'high') return `${e.risk} risk`
-  return e.riskAreas.length ? `high risk (it changes ${e.riskAreas.slice(0, 3).join(', ')})` : 'high risk'
+/** The areas a kind of change is about by itself: "it also touches" is for the others. */
+const OWN_AREAS: Partial<Record<ChangeType, ReadonlySet<string>>> = {
+  migration: new Set(['the database']),
+  ci: new Set(['CI']),
+  dependency: new Set(['dependencies']),
+  config: CONFIG_AREAS,
 }
 
-/** What the change is, its size and its risk: "A code change: 3 files and 42 changed lines, medium risk." */
-export function expectationSummary(e: Expectation): string {
-  const what = CHANGE_WORDS[e.changeType]
-  return `${what[0]!.toUpperCase()}${what.slice(1)}: ${sizeWords(e)}, ${riskWords(e)}.`
+const AREA_WORDS: Readonly<Record<string, string>> = { 'checks and build config': 'build settings' }
+const listed = (parts: readonly string[]) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`)
+
+/** The risk as its own sentence. What a file name only suggests, or only the report names, is said as that. */
+function riskWords(e: Expectation, code: (name: string) => string): string {
+  if (e.risk !== 'high') return `${e.risk[0]!.toUpperCase()}${e.risk.slice(1)} risk.`
+  const word = (a: string) => AREA_WORDS[a] ?? a
+  const from = e.areaFrom ?? {}
+  const touched = e.riskAreas.filter((a) => !from[a])
+  const areas = [...touched, ...e.riskAreas.filter((a) => from[a])].slice(0, 3)
+  // A contract stored before kindRules 2 does not know where its areas came from.
+  if (!e.kindRules) return areas.length ? `High risk: ${listed(areas.map(word))}.` : 'High risk.'
+  const own = OWN_AREAS[e.changeType]
+  const shown = areas.filter((a) => !from[a])
+  const parts = shown.length ? [`it ${e.changeType === 'mixed' || shown.some((a) => own?.has(a)) ? '' : 'also '}touches ${listed(shown.map(word))}`] : []
+  const byFile = new Map<string, string[]>()
+  const byReport: string[] = []
+  for (const a of areas) {
+    const src = from[a]
+    if (src && 'file' in src) byFile.set(src.file, [...(byFile.get(src.file) ?? []), word(a)])
+    else if (src) byReport.push(word(a))
+  }
+  for (const [file, whats] of byFile) {
+    const name = file.split('/').at(-1)!
+    const inName = whats.every((w) => pathRisk(name).what === w)
+    parts.push(`a file ${inName ? 'name' : 'path'} (${code(inName ? name : file)}) suggests ${listed(whats)}`)
+  }
+  if (byReport.length) parts.push(`the report names ${listed(byReport)}`)
+  return parts.length ? `High risk: ${parts.length < 2 ? parts[0] : `${parts.slice(0, -1).join(', ')}, and ${parts.at(-1)}`}.` : 'High risk.'
+}
+
+/**
+ * What the change is, its size and its risk: "A code change: 3 files, 42 changed lines. Medium risk."
+ * `code` wraps a file name (GitHub: as code).
+ */
+export function expectationSummary(e: Expectation, code: (name: string) => string = (name) => name): string {
+  const what = e.kindRules ? CHANGE_WORDS[e.changeType] : 'a change'
+  return `${what[0]!.toUpperCase()}${what.slice(1)}: ${sizeWords(e)}. ${riskWords(e, code)}`
 }
 
 /** One line for the console: time first, what was not checked beside it. */
@@ -267,7 +384,7 @@ export function expectationMarkdown(e: Expectation): string {
   const lines = [
     '### What this pull request asks of you',
     '',
-    `**Review: ${BUCKET_WORDS[e.bucket]}.** ${expectationSummary(e)}`,
+    `**Review: ${BUCKET_WORDS[e.bucket]}.** ${expectationSummary(e, (name) => `\`${md(name)}\``)}`,
     '',
     `- **Not checked:** ${e.notChecked.map(md).join('; ')}`,
   ]

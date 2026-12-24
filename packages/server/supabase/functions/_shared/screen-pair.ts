@@ -30,7 +30,7 @@
  *              sign-in or secrets the sandbox does not have) is Not checked,
  *              which is never a pass.
  *
- *          - behind the release flag pairwise_screen_hold (ADR 0122), a
+ *          - behind the operators' feature pairwise_screen_hold (ADR 0122), a
  *            confirmed drop past the hold line holds only when the judge,
  *            shown both screens side by side 3 times with the order
  *            swapped, prefers the old one at least twice; else it is Not
@@ -211,6 +211,23 @@ export function notCheckedSummary(items: ReadonlyArray<{ why: NotCheckedWhy }>):
 /** How many worse pages a hold names after the first; the rest are counted. */
 const MAX_NAMED_WORSE = 5
 
+/** How far a page's median judgment fell from base to head, and whether that is past the hold line. */
+function fallOf(base: readonly number[], head: readonly number[], threshold: number, floor: number): { before: number; after: number; drop: number; belowFloor: boolean; pastLine: boolean } {
+  const before = median(base)
+  const after = median(head)
+  const drop = before - after
+  const belowFloor = floor > 0 && before >= floor && after < floor && drop > FLOOR_MARGIN
+  return { before, after, drop, belowFloor, pastLine: drop >= threshold || belowFloor }
+}
+
+/**
+ * Pure: could this page need a side-by-side look (pairVerdict's needsPairwise)? Only its scores are read, so
+ * a yes still goes through pairVerdict; a no is final: without a confirmed fall past the line it never asks one.
+ */
+export function mayNeedPairwise(base: readonly number[], head: readonly number[], opts: { scoreDrop?: number; floor?: number }): boolean {
+  return base.length >= 2 && head.length >= 2 && fallOf(base, head, opts.scoreDrop ?? DEFAULT_SCREEN_DROP, opts.floor ?? 0).pastLine
+}
+
 export function pairVerdict(
   all: readonly PairPage[],
   /** pairwiseTimedOut: a look still missing is no longer awaited (side_by_side_timed_out, a person decides). */
@@ -267,14 +284,10 @@ export function pairVerdict(
     if (p.base.judgments.length === 0 || p.head.judgments.length === 0) { notChecked.push({ path: p.path, why: 'unscored' }); continue }
     compared++
     changed++
-    const scoreBefore = median(p.base.judgments)
-    const scoreAfter = median(p.head.judgments)
-    const drop = scoreBefore - scoreAfter
+    const { before: scoreBefore, after: scoreAfter, drop, belowFloor, pastLine } = fallOf(p.base.judgments, p.head.judgments, threshold, floor)
     const confirmed = p.base.judgments.length >= 2 && p.head.judgments.length >= 2
     // The page's own spread: this run's repeat judgments and any measured before.
     const spread = Math.max(p.spread ?? 0, range(p.base.judgments), range(p.head.judgments))
-    const belowFloor = floor > 0 && scoreBefore >= floor && scoreAfter < floor && drop > FLOOR_MARGIN
-    const pastLine = drop >= threshold || belowFloor
     // The two pictures were taken at different moments of a page that still changed.
     if (pastLine && neverSettled) {
       compared--

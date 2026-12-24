@@ -489,6 +489,12 @@ describe('buildNeedsYou', () => {
     expect(items()).toEqual([])
   })
 
+  it('a pause or a repo to clean holds every review, so its row stays beside the Fixes count', () => {
+    const pipeline = [stage('review', 2, 2, [group('review_paused', '1 PR: not reviewed', 1), group('review_no_agent', '1 PR: not reviewed', 1)])]
+    const items = buildNeedsYou({ projectId: 'p1', health: [], criticalWaiting: 0, pipeline, sdk: null, fixQueue: { needs_you: 0 } })
+    expect(items.map((i) => i.id)).toEqual(expect.arrayContaining(['pipeline_review_paused', 'pipeline_review_no_agent']))
+  })
+
   // ADR 0075 batch 2: "things that need you" read 52 / 76 / 4 / 39 on Home, Fixes and To-do.
   it('with the Fixes queue, shows its one count instead of the per-bug pipeline groups', () => {
     const pipeline = [

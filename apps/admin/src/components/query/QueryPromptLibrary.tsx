@@ -60,7 +60,7 @@ export const PROMPT_CATEGORIES: readonly PromptCategory[] = [
     prompts: [
       {
         prompt: 'Which component has the most bugs?',
-        why: 'Single-column GROUP BY — easy to validate against your gut feel.',
+        why: 'Single-column GROUP BY: easy to validate against your gut feel.',
       },
       {
         prompt: 'Top 5 components by report count this month',
@@ -142,12 +142,12 @@ export function QueryPromptLibrary({
   const [activeCat, setActiveCat] = useState<string>(PROMPT_CATEGORIES[0]!.id)
   const cat = PROMPT_CATEGORIES.find((c) => c.id === activeCat) ?? PROMPT_CATEGORIES[0]!
   return (
-    <Card className="p-3">
+    <Card>
       <div className="flex items-center justify-between gap-2 mb-2">
-        <h3 className="text-xs font-semibold text-fg-secondary">
+        <h3 className="text-sm font-semibold text-fg">
           Prompt library
         </h3>
-        <span className="text-2xs text-fg-faint hidden sm:inline">
+        <span className="text-xs text-fg-secondary hidden sm:inline">
           Click to edit · <Kbd>↵</Kbd> to run from composer
         </span>
       </div>
@@ -160,7 +160,6 @@ export function QueryPromptLibrary({
           ariaLabel="Prompt library categories"
           size="md"
           wrap
-          className="bg-surface-raised/50"
           options={PROMPT_CATEGORIES.map((c) => ({
             id: c.id,
             label: c.label,
@@ -169,37 +168,33 @@ export function QueryPromptLibrary({
         />
       </div>
 
-      <p className="text-xs text-fg-faint mb-2 leading-relaxed">{cat.blurb}</p>
+      <p className="text-xs text-fg-secondary mb-2 leading-relaxed">{cat.blurb}</p>
 
-      <ul className="space-y-1">
+      <ul className="divide-y divide-rule-subtle border-t border-rule-subtle">
         {cat.prompts.map((p) => (
           <li
             key={p.prompt}
-            className="group flex items-start gap-1 rounded-sm border border-transparent hover:border-edge-subtle hover:bg-surface-overlay/30 motion-safe:transition-opacity"
+            className="flex items-center gap-2 hover:bg-surface-overlay"
           >
             <button
               type="button"
               onClick={() => onInsert(p.prompt)}
               title={p.why}
-              className="flex-1 min-w-0 text-left px-2 py-1.5 text-2xs text-fg-secondary hover:text-fg motion-safe:transition-opacity"
+              className="flex-1 min-w-0 text-left py-2 text-sm text-fg"
             >
               <span className="block">{p.prompt}</span>
-              <span className="hidden group-hover:block group-focus-within:block text-2xs text-fg-faint mt-0.5 italic">
-                {p.why}
-              </span>
             </button>
             <Tooltip content="Run now" side="left">
               <Btn kind="run"
                 size="sm"
-                variant="ghost"
-                className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 motion-safe:transition-opacity"
+                variant="link"
                 onClick={(e) => {
                   e.stopPropagation()
                   onRun(p.prompt)
                 }}
                 aria-label={`Run prompt: ${p.prompt}`}
               >
-                Run →
+                Run
               </Btn>
             </Tooltip>
           </li>

@@ -11,7 +11,7 @@ description: Add Mushi Mushi to Lovable as an MCP connector in three steps; Lova
 
 A user says your app is broken. Ask Lovable *"what did my users report?"* and it
 reads Mushi Mushi's diagnosis of each report, gets the fix prompt and fixes the code.
-The same connection works in Claude Code and Cursor.
+The same connection works in Claude Code and Cursor (now Grok Build).
 
 - Add Mushi Mushi to Lovable as a custom MCP server: one URL, sign in, approve.
 - Ask in the Lovable chat: "what did my users report?"

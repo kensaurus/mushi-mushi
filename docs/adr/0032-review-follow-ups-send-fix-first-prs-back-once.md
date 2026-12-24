@@ -101,7 +101,9 @@ with `prUrl`), `workOnCurrentBranch: true` pushes to the PR's head branch,
   now counts follow-ups Cursor accepted today, so spend-down, auto-fix and
   follow-ups share one daily cap per app. It also waits for the
   organization's daily limit and while another follow-up on the same PR
-  runs. A row that waits a day is skipped as expired, keeping the reason.
+  runs. A row that waits a day is skipped as expired, keeping the reason
+  (a pause, a safety stop or a repo a person must clean first never expires
+  it: amendment 2026-12-24).
   The organization's daily count is read a few calls before the dispatch,
   so two ticks running at once (the cron and a manual call) can overshoot it
   by at most one tick's batch (5); accepted rather than locked.
@@ -485,5 +487,20 @@ High-risk fixes always wait for the owner.
   risk by the quality gate's path rules. The worker reads the pull request's files from GitHub again
   before an agent starts. A list it cannot read whole is never low risk.
 - Not when the review thinks the bug may already be fixed: a person checks that first.
-- Release flag `low_risk_holds_to_agent`, ring 0, because it starts agents the app pays for.
+- `low_risk_holds_to_agent`, on the operators' apps only (ADR 0122), because it starts agents the app pays for.
 - What happens after the second try is in ADR [0055](0055-decide-for-me.md).
+
+## Amendment (2026-12-24): a pause never lets a round expire
+
+While coding agents are paused, a safety stop is open, or a person must clean
+the repo first, a queued round stays open however long that takes, also when
+another reason to wait or a failed read comes on top. It goes to the back of
+the line, so other apps keep their place. Once that is lifted, the pull
+request is read again before anything starts: closed, merged or a newer commit
+ends the round, and no agent starts while GitHub cannot be read. Every other
+reason to wait keeps its limit of one day, counted from the last time the
+round was held. A pause, stops or findings that cannot be read hold it too.
+
+Known limit: `queued_at` is also the time of the next try after Cursor fails,
+so failures with another wait between them can keep a round somewhat longer
+than a day. It still reads the pull request before it starts.

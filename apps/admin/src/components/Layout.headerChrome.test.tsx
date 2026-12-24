@@ -17,7 +17,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({ initialCollapsed: false }))
+const state = vi.hoisted(() => ({ initialCollapsed: false, phone: false }))
+vi.mock('../lib/phone', async (original) => ({ ...(await original<object>()), usePhone: () => state.phone }))
 
 vi.mock('../lib/useNavCounts', () => ({
   useNavCounts: () => ({ ready: false, slices: {} }),
@@ -57,7 +58,7 @@ vi.mock('../lib/sidebarCollapsed', () => ({
 }))
 vi.mock('../lib/useDocumentTitle', () => ({ useDocumentTitle: () => {} }))
 vi.mock('../lib/favicon', () => ({ useFaviconBadge: () => {} }))
-vi.mock('../lib/useMediaQuery', () => ({ useMediaQuery: () => true }))
+vi.mock('../lib/useMediaQuery', () => ({ useMediaQuery: (q: string) => !q.includes('max-width') }))
 vi.mock('./WhatsNew', () => ({
   useWhatsNew: () => ({ open: false, closePanel: () => {}, entries: [] }),
   WhatsNewModal: () => null,
@@ -87,6 +88,7 @@ let container: HTMLDivElement | null = null
 
 beforeEach(() => {
   state.initialCollapsed = false
+  state.phone = false
   window.matchMedia ??= ((query: string) =>
     ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList)
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -165,6 +167,20 @@ describe('the header top row has no boxes (owner, 2026-12-06)', () => {
     const dots = [...desktopHeader().querySelectorAll('span.rounded-full')].filter((el) => (el.getAttribute('class') ?? '').split(/\s+/).includes('h-1.5'))
     expect(dots.length).toBeGreaterThan(0)
     for (const d of dots) expect(d.getAttribute('class')).not.toMatch(/(^|\s)-(top|right)-/)
+  })
+
+  // A phone's one header line has no bell, chat or release notes: the menu has them, and closes when one opens.
+  it('on a phone the menu holds the three doors of the desktop header', () => {
+    state.phone = true
+    act(() => {
+      root!.render(createElement(MemoryRouter, { initialEntries: ['/reports'] }, createElement(Layout, null, createElement(Null))))
+    })
+    expect(desktopHeader()).toBeNull()
+    act(() => container!.querySelector<HTMLButtonElement>('[aria-label="Open navigation menu"], [aria-label="Open menu"]')!.click())
+    const doors = document.querySelector('[data-testid="menu-utilities"]')!
+    expect([...doors.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(['Activity', 'Ask Mushi', 'New: release notes'])
+    act(() => doors.querySelector('button')!.click())
+    expect(document.querySelector('[data-testid="menu-utilities"]')).toBeNull()
   })
 
   // mushi-report a65d3d3a: the report launcher (52px on a 24px gutter) sat over the last row's button.

@@ -50,8 +50,6 @@ interface EntitlementResponse {
   userEmail?: string | null
   /** Mushi operator (company staff) — unlocks /growth and other internal dashboards. */
   operator?: boolean
-  /** Release flag self_close_account: Settings shows "Close account". */
-  closeAccount?: boolean
   /** Caller's role on the active project; null when unknown. */
   projectRole?: 'owner' | 'admin' | 'member' | 'viewer' | null
 }
@@ -66,8 +64,6 @@ export interface UseEntitlementsResult {
   isSuperAdmin: boolean
   /** True for Mushi operators (internal growth / company dashboards). Defaults false. */
   isOperator: boolean
-  /** Whether this person may close their own account yet (release flag self_close_account). */
-  canCloseAccount: boolean
   hasProject: boolean
   /** Caller's role on the active project; null while loading or unknown. */
   projectRole: 'owner' | 'admin' | 'member' | 'viewer' | null
@@ -106,7 +102,6 @@ export function useEntitlements(): UseEntitlementsResult {
         planName: '',
         isSuperAdmin: false,
         isOperator: false,
-        canCloseAccount: false,
         hasProject: false,
         projectRole: null,
         canEditProject: true,
@@ -121,7 +116,6 @@ export function useEntitlements(): UseEntitlementsResult {
       planName: data.planName,
       isSuperAdmin: Boolean(data.isSuperAdmin),
       isOperator: Boolean(data.operator),
-      canCloseAccount: data.closeAccount === true,
       hasProject: Boolean(data.hasProject),
       projectRole: data.projectRole ?? null,
       canEditProject: data.projectRole !== 'viewer',

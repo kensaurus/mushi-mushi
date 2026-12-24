@@ -10,11 +10,13 @@
  * already open it is shown with its CI state instead of offering a new one.
  */
 
+import { useEntitlements } from '../../lib/useEntitlements'
 import { AHEAD_OF_STABLE_TEXT } from '../../lib/sdkVersionCompare'
 import { Link } from 'react-router-dom'
 import { Btn, Tooltip, CopyButton, HelpBanner } from '../ui'
 import { JobStatusPill } from '../ui/job-status-pill'
 import { BumpPlanTable } from './BumpPlanTable'
+import { usePhone } from '../../lib/phone'
 import { useSdkUpgrade } from '../../lib/useSdkUpgrade'
 import type { PreflightState } from '../../lib/useDispatchPreflight'
 import { CodeInline } from '../CodePanel'
@@ -50,6 +52,7 @@ function prNumberFrom(url: string | undefined): string | null {
 }
 
 function VersionTable({ view }: { view: UpdateCenterView }) {
+  const phone = usePhone()
   if (view.packages.length === 0) {
     return (
       <p className="text-xs text-fg-muted">
@@ -57,34 +60,37 @@ function VersionTable({ view }: { view: UpdateCenterView }) {
       </p>
     )
   }
-  // The package name stays on one line ("@mushi-/mushi/web" broke at its hyphen on a phone); a
-  // narrow screen scrolls the table inside its own box, never the page (round-3 review).
+  // The package name stays on one line ("@mushi-/mushi/web" broke at its hyphen on a phone). Its state has a
+  // column of its own; on a phone it stands under the name, where the column was cut.
+  const state = (p: UpdateCenterView['packages'][number]) =>
+    p.ahead ? (
+      <StatusPill status="passed" label={AHEAD_OF_STABLE_TEXT} />
+    ) : p.current === true ? (
+      <StatusPill status="passed" label="Up to date" />
+    ) : p.current === false ? (
+      <StatusPill status="slow" label="Update available" />
+    ) : null
   return (
     <div className="overflow-x-auto">
     <table className="w-full text-xs" aria-label="Installed and latest SDK versions">
       <thead>
         <tr className="text-left text-fg-muted">
-          <th className="py-1 pr-3 font-medium">Package</th>
-          <th className="py-1 pr-3 font-medium">In your app</th>
-          <th className="py-1 pr-3 font-medium">Latest stable</th>
-          <th className="py-1 font-medium"><span className="sr-only">Status</span></th>
+          <th className="py-1 pr-3 max-sm:pr-2 font-medium">Package</th>
+          <th className="py-1 pr-3 max-sm:pr-2 font-medium whitespace-nowrap">In your app</th>
+          <th className="py-1 font-medium whitespace-nowrap">Latest stable</th>
+          {phone ? null : <th className="py-1 font-medium">State</th>}
         </tr>
       </thead>
       <tbody>
         {view.packages.map((p) => (
           <tr key={p.package} className="border-t border-edge-subtle">
-            <td className="py-1.5 pr-3 whitespace-nowrap">{p.package}</td>
-            <td className="py-1.5 pr-3">{p.installed ?? 'not checked yet'}</td>
-            <td className="py-1.5 pr-3">{p.latest ?? 'not checked yet'}</td>
-            <td className="py-1.5">
-              {p.ahead ? (
-                <StatusPill status="passed" label={AHEAD_OF_STABLE_TEXT} />
-              ) : p.current === true ? (
-                <StatusPill status="passed" label="Up to date" />
-              ) : p.current === false ? (
-                <StatusPill status="slow" label="Update available" />
-              ) : null}
+            <td className="py-1.5 pr-3 max-sm:pr-2">
+              <span className="block whitespace-nowrap">{p.package}</span>
+              {phone ? state(p) : null}
             </td>
+            <td className="py-1.5 pr-3 max-sm:pr-2 align-top">{p.installed ?? 'not checked yet'}</td>
+            <td className="py-1.5 align-top">{p.latest ?? 'not checked yet'}</td>
+            {phone ? null : <td className="py-1.5 align-top">{state(p)}</td>}
           </tr>
         ))}
       </tbody>
@@ -106,6 +112,7 @@ const CI_CHIP: Record<UpdateCenterView['ci'], { label: string; status: RunStatus
 }
 
 export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
+  const { canEditProject } = useEntitlements()
   const { state, createUpgradePr, refreshUpgradePr, syncStatus } = useSdkUpgrade(project.id)
   const view = deriveUpdateCenterView(project, state)
 
@@ -124,14 +131,8 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
   const oldPrIsHistory = view.mode === 'pr_merged' && Boolean(view.upgradeLabel)
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h3 className="text-sm font-semibold text-fg">SDK version</h3>
-        <p className="text-xs text-fg-muted mt-0.5 mb-2">
-          The version your app reports vs. the latest stable release.
-        </p>
-        <VersionTable view={view} />
-      </div>
+    <div className="space-y-3">
+      <VersionTable view={view} />
 
       {/* Nothing to upgrade until the app reports an SDK version: a brand-new app opened Connect
           on a yellow "GitHub not ready for upgrade PRs" (fresh-account walk, 2026-11-24). */}
@@ -238,7 +239,7 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
                 View PR {prNumberFrom(state.prUrl) ?? ''}
               </Btn>
             ) : null}
-            {view.mode === 'pr_open' && view.newerThanPr ? (
+            {canEditProject && view.mode === 'pr_open' && view.newerThanPr ? (
               <Tooltip content="Move the open PR to the newest release." side="top">
                 <Btn kind="send"
                   size="sm"
@@ -251,7 +252,7 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
                 </Btn>
               </Tooltip>
             ) : null}
-            {(view.mode === 'pr_open' || view.mode === 'pr_merged') && state.jobId && !oldPrIsHistory ? (
+            {canEditProject && (view.mode === 'pr_open' || view.mode === 'pr_merged') && state.jobId && !oldPrIsHistory ? (
               <Btn kind="bring" glyph="refresh"
                 size="sm"
                 variant="ghost"
@@ -264,7 +265,7 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
                 Check CI status
               </Btn>
             ) : null}
-            {view.upgradeLabel ? (
+            {canEditProject && view.upgradeLabel ? (
               <Btn kind="send"
                 size="sm"
                 variant="primary"
@@ -276,7 +277,7 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
                 {view.upgradeLabel}
               </Btn>
             ) : null}
-            {view.mode === 'failed' ? (
+            {canEditProject && view.mode === 'failed' ? (
               <Btn kind="send" glyph="refresh"
                 size="sm"
                 variant={view.upgradeLabel ? 'ghost' : 'primary'}
@@ -286,7 +287,7 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
                 Try the upgrade again
               </Btn>
             ) : null}
-            {view.mode === 'not_checked' || view.mode === 'repo_current' || view.mode === 'up_to_date' ? (
+            {canEditProject && (view.mode === 'not_checked' || view.mode === 'repo_current' || view.mode === 'up_to_date') ? (
               <Tooltip content="Scan your repo's package.json files for older @mushi-mushi/* versions." side="top">
                 <Btn kind="send"
                   size="sm"
@@ -301,7 +302,7 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
               </Tooltip>
             ) : null}
           </>
-        ) : (
+        ) : !canEditProject ? null : (
           <Btn kind="open" glyph="none" to="/connect#connect-github" size="sm" variant="ghost" className="gap-2">
             <IconGit className="h-3.5 w-3.5" aria-hidden />
             Connect GitHub
@@ -334,7 +335,7 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
         </p>
       )}
 
-      {hasGithubReady && <LockfileHelperDisclosure projectId={project.id} />}
+      {canEditProject && hasGithubReady && <LockfileHelperDisclosure projectId={project.id} />}
     </div>
   )
 }

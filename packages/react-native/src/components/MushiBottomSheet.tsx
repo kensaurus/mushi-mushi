@@ -376,6 +376,11 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
   const sendAssistant = useCallback(async (message: string) => {
     if (!mushi?.askAssistant || !message.trim() || assistantSending) return
     const trimmed = message.trim()
+    // Above the server's limit: say so and leave the text in the box.
+    if (trimmed.length > 2000) {
+      setAssistantError(t.assistant.errors.tooLong.replace('{n}', String(trimmed.length)))
+      return
+    }
     setAssistantInput('')
     setAssistantError(null)
     setAssistantTurns((prev) => [...prev, { role: 'user', text: trimmed }])
@@ -397,7 +402,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
     } finally {
       setAssistantSending(false)
     }
-  }, [mushi, assistantSending, assistantThreadId])
+  }, [mushi, assistantSending, assistantThreadId, t])
 
   const resetForm = useCallback(() => {
     setCategory(null)

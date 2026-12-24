@@ -40,12 +40,13 @@ import { NoAppState, useAppPresence } from '../components/NoAppState'
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { PhoneLead } from '../components/phone/PhoneBar'
 import { useVisiblePolling } from '../lib/useVisiblePolling'
 import { TabbedSubNav } from '../components/TabbedSubNav'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { PageLoadError } from '../components/PageLoadError'
 import { PanelErrorBoundary } from '../components/PanelErrorBoundary'
-import { Btn, Callout, EmptyState, Loading, Section, SegmentedControl } from '../components/ui'
+import { Btn, Callout, EmptyState, Loading, PanelGroup, Section, SegmentedControl } from '../components/ui'
 import { HelpNote } from '../components/ui/HelpNote'
 import { IconAlertTriangle, IconBolt, IconClock, IconCost, IconGauge, IconNetwork, IconQueue, IconRefresh, IconServerOff, IconSliders } from '../components/icons'
 import { CiStatusBoard, MACHINE_GRID, MachineCard, MissingLabelsLine, sharedMissingLabels } from '../components/ci/CiStatusBoard'
@@ -73,7 +74,7 @@ import { CiPlacementSection } from '../components/ci/CiPlacementSection'
 import { usePageData } from '../lib/usePageData'
 import { apiFetch } from '../lib/supabase'
 import { usePublishPageContext } from '../lib/pageContext'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { docsUrl } from '../lib/docsUrl'
 import { LINK_ACCENT } from '../lib/chipTone'
 import { useNow } from '../lib/useNow'
@@ -151,7 +152,7 @@ function UpdatedAgo({ at, validating, failed }: { at: string | null; validating:
       </span>
       {secs != null && (
         <span
-          className={`text-2xs tabular-nums ${failed ? 'text-warn-foreground' : 'text-fg-muted'}`}
+          className={`text-xs tabular-nums ${failed ? 'text-warn-foreground' : 'text-fg-muted'}`}
           data-testid="ci-updated-ago"
           data-failed={failed || undefined}
           title={failed ? 'The last refresh from GitHub failed; the page tries again every 30 s.' : undefined}
@@ -348,7 +349,9 @@ export function CiPage() {
   return (
     <CiDebugProvider onChanged={() => void live.sync()}>
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-ci">
+      <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
+        strip={data && !empty ? <TabbedSubNav flush ariaLabel="CI runners views" tabs={tabs} /> : null}
         title="CI runners"
         icon={<IconGauge />}
         description="Where your tests run, how long they wait, and what slows them down."
@@ -368,9 +371,11 @@ export function CiPage() {
         >
           <IconRefresh size={14} className={refreshing ? 'motion-safe:animate-spin' : ''} />
         </Btn>
+        <PhoneLead>
         {projectId && (
           <SegmentedControl<Scope> value={scope} options={SCOPE_OPTIONS} onChange={setScopeChoice} ariaLabel="Which apps" size="sm" />
         )}
+        </PhoneLead>
         {/* The settings are their own view (ADR 0037 keeps them off the first screen); one click gets there. */}
         {data && !empty && view !== 'settings' && (
           <Btn kind="open" glyph="none"
@@ -385,6 +390,7 @@ export function CiPage() {
           </Btn>
         )}
       </PageHeaderBar>
+      </div>
 
       {page.error && <PageLoadError error={page.error} resource="CI runners" endpoint={path} onRetry={reload} />}
       {page.loading && !data && !page.error && !firstRead.timedOut && <Loading text="Reading your CI…" />}
@@ -398,8 +404,6 @@ export function CiPage() {
           }}
         />
       )}
-
-      {data && !empty && <TabbedSubNav ariaLabel="CI runners views" tabs={tabs} />}
 
       {/* Problems first: the jobs the test machine stopped sit above the GitHub-access banner (2026-11-18). */}
       {data && !empty && view === 'machines' && (
@@ -458,6 +462,7 @@ export function CiPage() {
         // query, not viewport: the sidebar can be open or closed. The container is the wrapper:
         // a container query never matches the container element itself.
         <CiHighlightProvider>
+        <PanelGroup>
         {status && (
           <CiAlertStrip
             overview={data}
@@ -493,11 +498,12 @@ export function CiPage() {
           </Section>
         </div>
         </div>
+        </PanelGroup>
         </CiHighlightProvider>
       )}
 
       {data && !empty && view === 'machines' && (
-        <>
+        <PanelGroup>
           <Section title="Machines" id="ci-machines" icon={<IconNetwork />}>
             <div className="@container">
               <ul className={`grid gap-2 ${MACHINE_GRID}`} data-testid="ci-machines-all">
@@ -526,19 +532,23 @@ export function CiPage() {
             </details>
           </Section>
 
-        </>
+        </PanelGroup>
       )}
 
       {data && !empty && view === 'cost' && (
-        <>
+        <PanelGroup>
           <Section
             title="Speed it up"
             id="ci-advice"
             icon={<IconBolt />}
-            action={<CiCostFixRollout />}
+            action={
+              <div className="flex items-center gap-2">
+                {/* text walls round 3: the section's explanation moved behind the (i). */}
+                <HelpNote>Changes that would land your fixes sooner, each with the evidence and a copy-ready fix.</HelpNote>
+                <CiCostFixRollout />
+              </div>
+            }
           >
-            {/* text walls round 3: the section's explanation moved behind the (i). */}
-            <HelpNote className="mb-2">Changes that would land your fixes sooner, each with the evidence and a copy-ready fix.</HelpNote>
             <CiAdviceList advice={data.advice} />
           </Section>
 
@@ -551,7 +561,7 @@ export function CiPage() {
               <CiCostSection projectId={projectId} scope={scope} machines={machinesAll} repoNames={repoNames} />
             </PanelErrorBoundary>
           </Section>
-        </>
+        </PanelGroup>
       )}
 
       {data && !empty && view === 'settings' && (

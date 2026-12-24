@@ -9,43 +9,40 @@ description: What an MCP bug-fixing server is and how the Mushi Mushi one works.
 
 # MCP server for bug fixing
 
-MCP (Model Context Protocol) lets your coding agent call external tools. A
-**bug-fixing MCP server** gives the agent eyes on production: instead of you
-copying error text into chat, the agent queries live bug reports, pulls the
-diagnosis and code context for each one, and dispatches fixes — all from
-inside Cursor, Claude Code, or Codex.
+MCP (Model Context Protocol) is how an AI editor uses other tools. With a
+**bug-fixing MCP server**, your editor can look up the bugs your users reported.
+You don't have to copy error text into the chat.
 
-Mushi Mushi ships one. No second LLM key required — your editor's model does
-the reasoning; Mushi Mushi supplies the tools and the data.
+Mushi Mushi has one. It works in Cursor (now Grok Build), Claude Code, Codex and
+other MCP clients. It needs no extra AI key: your editor's own model does the
+thinking, and Mushi Mushi gives it the reports.
 
-## What the agent can do with it
+## What your editor can do with it
 
-- **List and search reports** — "what's broken in prod?" returns the open
-  queue with severity and plain-English causes.
-- **Get fix context** — the files, the diagnosis, similar past bugs, and the
-  blast radius of a change.
-- **Dispatch and submit fixes** — hand a fix back to Mushi Mushi, which can open a
-  draft PR once GitHub is connected.
-- **Query lessons** — past fixes become rules the agent checks before
-  repeating a mistake.
+- **Find reports.** Ask "what's broken in my app?" and it lists the open bugs with
+  their likely causes.
+- **Get what it needs for a fix:** the diagnosis, the files involved and similar
+  bugs from before.
+- **Send a fix back.** It can link the pull request to the report, or start a fix
+  that opens a draft pull request once GitHub is connected.
+- **Look up past lessons,** so it can avoid a mistake that was already fixed once.
 
 ## Setup
 
-One command registers the server in your editor's MCP config:
+One command adds the server to your editor's MCP config:
 
 ```bash
 npx mushi-mushi setup --ide cursor   # or --ide claude
 ```
 
-Then ask your agent something like *"check Mushi Mushi for open bugs and fix the
-worst one."* The full tool list and configuration options live in the
-[MCP server quickstart](/quickstart/mcp).
+Then ask: *"Check Mushi Mushi for open bugs and fix the worst one."* The
+[MCP server quickstart](/quickstart/mcp) lists the tools and settings.
 
-## Hosted or self-hosted
+## Hosted or your own
 
-Point the server at Mushi Mushi Cloud (three apps and 300 diagnoses a month free) or at your own
-self-hosted stack — the MCP surface is identical. Reports come from the
-[SDKs](/sdks) your users already trigger; install those with:
+You can use Mushi Mushi Cloud (three apps and 300 diagnoses a month are free) or
+[your own server](/self-hosting). The reports come from the report button in your
+app. This adds it:
 
 ```bash
 npx mushi-mushi

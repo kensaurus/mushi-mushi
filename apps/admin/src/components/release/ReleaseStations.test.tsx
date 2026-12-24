@@ -11,7 +11,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ReleaseStations } from './ReleaseStations'
+import { ReleaseStations, ReleaseTrainLine } from './ReleaseStations'
 import type { ReleaseStation } from '../../lib/releaseStations'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -84,5 +84,16 @@ describe('ReleaseStations', () => {
     expect(container.textContent).not.toMatch(/all stuck/)
     // The revert opens what is stuck, like any stuck item.
     expect(container.querySelector('a')?.getAttribute('href')).toBe('/pipeline?view=stuck')
+  })
+
+  it('a release batch without a fix says so, never "with 0 fixes"', () => {
+    const line = (active: boolean) => {
+      act(() => {
+        root.render(createElement(MemoryRouter, null, createElement(ReleaseTrainLine, { train: { active, prNumber: null, members: 0, state: 'building' } as never, href: '/fixes' })))
+      })
+      return container.textContent
+    }
+    expect(line(true)).toBe('No fix is in the release batch yet.')
+    expect(line(false)).toBe('The last release batch had no fixes.')
   })
 })

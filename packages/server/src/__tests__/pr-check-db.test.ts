@@ -14,7 +14,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // The flag is ownerOnly: the app in these tests is the owner's own (rollout-owner-only.test.ts has the rest).
 vi.mock('../../supabase/functions/_shared/operator-gate.ts', async (original) => ({ ...(await original<Record<string, unknown>>()), isOperatorProject: async () => true }))
 
-import { createFakeDb, findQueries, type FakeQuery } from './__stubs__/fake-query-recorder.ts'
+import { createFakeDb, findQueries, hasFilter, type FakeQuery } from './__stubs__/fake-query-recorder.ts'
+import { fakeStepMarks } from './__stubs__/fake-step-marks.ts'
 
 const queued = vi.hoisted(() => ({ result: { ok: true, runId: 'local-1', uxRunId: 'run-1', created: true } as Record<string, unknown>, calls: [] as unknown[], fixCalls: [] as unknown[] }))
 vi.mock('../../supabase/functions/_shared/branch-capture-queue.ts', () => ({
@@ -39,8 +40,6 @@ const { checkPullNow, FORK_SCREENS_WHY, overridePrCheck, PR_CHECK_PATCH_CHARS, r
 type Github = import('../../supabase/functions/_shared/pr-check-db.ts').PrCheckGithub
 
 const { resetRolloutCache } = await import('../../supabase/functions/_shared/rollout.ts')
-/** Release flag stages for one test: the DDL rule a real hold, so an override has something to carry. */
-const RULES_HOLD = { pr_check_rules_advisory: 'off' }
 const NOW = new Date('2026-12-05T08:00:00Z')
 const HEAD = 'a'.repeat(40)
 const ev = { installationId: 7, repo: 'Kensaurus/Mushi-Mushi', prNumber: 1390, headSha: HEAD, headRef: 'release/r5', baseRef: 'master', title: 'release: batch', author: 'kenji', draft: false, fromFork: false }
@@ -65,9 +64,13 @@ function fakeGithub(opts: { canPost?: boolean; files?: Array<{ filename: string;
 }
 
 /** pr_checks as one in-memory row; everything else scripted. */
-function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; finished_at?: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string; pr_number?: number | null; created_at?: string; files_changed?: string[] | null; commit_sha?: string; expectation?: unknown }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> }; ring?: 0 | 1; securityRun?: Record<string, unknown>; noExpectationColumn?: boolean; prior?: Record<string, unknown>; gateRuns?: Array<{ id: string; commit_sha: string; status: string }>; gateFindings?: Record<string, Array<Record<string, unknown>>>; quality?: Array<Record<string, unknown>>; securityError?: boolean; lanes?: Array<Record<string, unknown>>; hosts?: Array<Record<string, unknown>>; stages?: Record<string, string>; guards?: Array<Record<string, unknown>>; openFixes?: Array<Record<string, unknown>>; decisions?: Array<Record<string, unknown>>; decisionsError?: boolean; attention?: Array<Record<string, unknown>> } = {}) {
+function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status: string; started_at: string; finished_at?: string; detail?: string } | null; row?: Record<string, unknown>; fix?: { id: string; branch: string; pr_url: string }; folded?: { attempts: Array<{ id: string; report_id: string; pr_number?: number | null; created_at?: string; files_changed?: string[] | null; commit_sha?: string; expectation?: unknown }>; reviews: Array<{ fix_attempt_id: string; verdict: string }> }; ring?: 0 | 1; securityRun?: Record<string, unknown>; noExpectationColumn?: boolean; prior?: Record<string, unknown>; gateRuns?: Array<{ id: string; commit_sha: string; status: string }>; gateFindings?: Record<string, Array<Record<string, unknown>>>; quality?: Array<Record<string, unknown>>; securityError?: boolean; lanes?: Array<Record<string, unknown>>; hosts?: Array<Record<string, unknown>>; stages?: Record<string, string>; guards?: Array<Record<string, unknown>>; openFixes?: Array<Record<string, unknown>>; decisions?: Array<Record<string, unknown>>; decisionsError?: boolean; claimDown?: { is: boolean }; attention?: Array<Record<string, unknown>> } = {}) {
   let row: Record<string, unknown> | null = opts.row ?? null
+  const marks = fakeStepMarks()
   const fake = createFakeDb((q: FakeQuery) => {
+    if (opts.claimDown?.is && q.table === 'claim_ci_step') return { data: null, error: { message: 'upstream request timeout' } }
+    const marked = marks.answer(q)
+    if (marked) return marked
     // ADR 0124: a database before the expectation migration refuses the column.
     if (opts.noExpectationColumn && q.op === 'update' && 'expectation' in ((q.payload ?? {}) as Record<string, unknown>)) {
       return { data: null, error: { message: 'column "expectation" does not exist' } }
@@ -93,6 +96,8 @@ function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status
         return { data: null }
       }
       if (q.modifiers.includes('maybeSingle')) return { data: row }
+      // By id: the checks with a mark, finished ones too.
+      if (hasFilter(q, 'in', 'id')) return { data: row ? [row] : [] }
       return { data: row && row.status !== 'done' ? [row] : [] }
     }
     if (q.table === 'fix_attempts' && q.filters.some((f) => f.method === 'in' && f.args[0] === 'report_id')) return { data: opts.folded?.attempts ?? [] }
@@ -106,11 +111,11 @@ function fakeDb(opts: { mode?: string; serve?: string | null; capture?: { status
     if (q.table === 'bug_guards') return { data: opts.guards ?? [] }
     if (q.table === 'work_lanes') return { data: opts.lanes ?? [] }
     if (q.table === 'work_hosts') return { data: opts.hosts ?? [] }
-    if (q.table === 'ux_runs' && q.op === 'select' && q.modifiers.includes('maybeSingle')) return { data: opts.capture ? { id: 'run-1', ...opts.capture } : null }
+    if (q.table === 'ux_runs' && q.op === 'select' && hasFilter(q, 'in', 'id')) return { data: opts.capture ? [{ id: 'run-1', ...opts.capture }] : [] }
     if (q.table === 'ux_runs') return { data: [] }
     return { data: null }
   })
-  return { ...fake, row: () => row }
+  return { ...fake, row: () => row, marks }
 }
 
 const deps = (gh: Github) => ({ gh, detailsUrl: (p: string, c: string) => `https://mushi.example/fixes?view=prs&project=${p}#mushi-check-${c}`, now: NOW })
@@ -162,45 +167,52 @@ describe('startPrCheck', () => {
     expect(ranges).toEqual([{ baseRef: 'master', headSha: HEAD }])
   })
 
-  it('in ring 0 a migration that revokes what another table reads holds and names it; ring 1 has no such item (ADR 0122)', async () => {
+  it('a migration that revokes what another table reads holds and names it, on every app (ADR 0122)', async () => {
     const securityRun = { finished_at: '2026-12-04T00:00:00Z', summary: { policyRefs: [{ table: 'lesson_sessions', name: 'learners', refs: ['profiles'] }] } }
     const { gh } = fakeGithub({ files: [{ filename: 'supabase/migrations/20261205000000_x.sql', status: 'added', patch: ['@@ -0,0 +1 @@', '+revoke select (email) on public.profiles from authenticated;'].join('\n') }] })
-    const ring0 = fakeDb({ ring: 0, securityRun })
-    const [held] = await startPrCheck(ring0.db, deps(gh), ev)
+    const [held] = await startPrCheck(fakeDb({ securityRun }).db, deps(gh), ev)
     const item = (held!.checks as Array<{ id: string; status: string; detail: string }>).find((c) => c.id === 'policies')
     expect(item).toMatchObject({ status: 'fail' })
     expect(item!.detail).toContain('on lesson_sessions reads profiles')
     expect(held).toMatchObject({ status: 'done', outcome: 'hold' })
-    const [ring1] = await startPrCheck(fakeDb({ securityRun }).db, deps(gh), ev)
-    expect((ring1!.checks as Array<{ id: string }>).some((c) => c.id === 'policies')).toBe(false)
   })
 
-  it('in ring 0 a permission change on an app with no Security scan is an advisory Not checked linking to Security, not a blocking gap', async () => {
-    const { gh } = fakeGithub({ files: [{ filename: 'supabase/migrations/20261205000000_x.sql', status: 'added', patch: ['@@ -0,0 +1 @@', '+revoke select (email) on public.profiles from authenticated;'].join('\n') }] })
-    const [row] = await startPrCheck(fakeDb({ ring: 0 }).db, deps(gh), ev)
+  it('a change that touches no permission has a Policies item with nothing to check, and reads no scan', async () => {
+    const d = fakeDb()
+    const [row] = await startPrCheck(d.db, deps(fakeGithub().gh), ev)
+    expect((row!.checks as Array<{ id: string; status: string }>).find((c) => c.id === 'policies')).toMatchObject({ status: 'not_needed' })
+    expect(row).toMatchObject({ outcome: 'pass' })
+    expect(findQueries(d.queries, 'security_check_runs', 'select')).toEqual([])
+  })
+
+  it('a permission change on an app with no Security scan is an advisory Not checked linking to Security, not a blocking gap', async () => {
+    const { gh, calls } = fakeGithub({ files: [{ filename: 'supabase/migrations/20261205000000_x.sql', status: 'added', patch: ['@@ -0,0 +1 @@', '+revoke select (email) on public.profiles from authenticated;'].join('\n') }] })
+    const [row] = await startPrCheck(fakeDb().db, deps(gh), ev)
     const item = (row!.checks as Array<{ id: string; status: string; advisory?: boolean; detail: string; evidence?: Record<string, unknown> }>).find((c) => c.id === 'policies')!
     expect(item).toMatchObject({ status: 'not_checked', advisory: true, evidence: { setup: 'security_scan' } })
     expect(item.detail).toContain('https://mushi.example/security?project=p1')
-    // Its other ring-0 items may hold the revoke (Migrations); the policies gap itself never blocks.
+    // The person reads it on the pull request itself: the step and its link are in the posted check.
+    expect(JSON.stringify(calls.at(-1)!.body!.output)).toContain('Policies: not checked (no Security scan)')
+    expect(JSON.stringify(calls.at(-1)!.body!.output)).toContain('https://mushi.example/security?project=p1')
+    // Its other items may hold the revoke (Migrations); the policies gap itself never blocks.
     expect((row!.checks as Array<{ status: string; advisory?: boolean }>).filter((c) => c.status === 'not_checked').every((c) => c.advisory === true)).toBe(true)
     // A scan Mushi could not read is not a setup gap: it stays a blocking Not checked.
-    const [unread] = await startPrCheck(fakeDb({ ring: 0, securityError: true }).db, deps(gh), ev)
+    const [unread] = await startPrCheck(fakeDb({ securityError: true }).db, deps(gh), ev)
     const blocked = (unread!.checks as Array<{ id: string; status: string; advisory?: boolean }>).find((c) => c.id === 'policies')!
     expect(blocked).toMatchObject({ status: 'not_checked' })
     expect(blocked.advisory).toBeUndefined()
   })
 
-  it('a routine date stamp passes Content facts only in the date_stamp_autopass ring; ring 1 holds it as before', async () => {
+  it("a date stamp moved to the head commit's day passes Content facts; one moved to another day holds", async () => {
     const files = [{ filename: 'src/content/docs/manifest.ts', status: 'modified', patch: ['@@ -603,1 +603,1 @@', '-    lastUpdated: "2026-11-10",', '+    lastUpdated: "2026-12-05",'].join('\n') }]
-    const { gh } = fakeGithub({ files, headDate: '2026-12-05T09:12:00Z' })
     const facts = (row: Record<string, unknown> | undefined) => (row!.checks as Array<{ id: string; status: string }>).find((c) => c.id === 'facts')
-    const [ring0] = await startPrCheck(fakeDb({ ring: 0 }).db, deps(gh), ev)
-    expect(facts(ring0)).toMatchObject({ status: 'pass' })
-    const [ring1] = await startPrCheck(fakeDb({ ring: 1 }).db, deps(gh), ev)
-    expect(facts(ring1)).toMatchObject({ status: 'fail' })
+    const [same] = await startPrCheck(fakeDb().db, deps(fakeGithub({ files, headDate: '2026-12-05T09:12:00Z' }).gh), ev)
+    expect(facts(same)).toMatchObject({ status: 'pass' })
+    const [other] = await startPrCheck(fakeDb().db, deps(fakeGithub({ files, headDate: '2026-11-20T09:12:00Z' }).gh), ev)
+    expect(facts(other)).toMatchObject({ status: 'fail' })
   })
 
-  it('in ring 0 a risky migration and a skipped test on a Mushi fix PR hold; on a person PR the skip is a note; ring 1 has neither item', async () => {
+  it('a risky migration and a skipped test on a Mushi fix PR hold; on a person PR the skip is a note', async () => {
     const files = [
       { filename: 'supabase/migrations/20990101000000_x.sql', status: 'added', patch: ['@@ -0,0 +1 @@', '+drop policy owner_reads on public.items;'].join('\n') },
       { filename: 'src/cart.test.ts', status: 'modified', patch: ['@@ -1 +1 @@', "-it('adds', () => {", "+it.skip('adds', () => {"].join('\n') },
@@ -208,14 +220,12 @@ describe('startPrCheck', () => {
     ]
     const fix = { id: 'fix-9', branch: 'mushi/fix-9', pr_url: 'https://github.com/kensaurus/mushi-mushi/pull/1390' }
     const items = (row: Record<string, unknown> | undefined) => row!.checks as Array<{ id: string; status: string; label: string }>
-    const [agent] = await startPrCheck(fakeDb({ ring: 0, fix }).db, deps(fakeGithub({ files }).gh), ev)
+    const [agent] = await startPrCheck(fakeDb({ fix }).db, deps(fakeGithub({ files }).gh), ev)
     expect(items(agent).find((c) => c.id === 'migrations')).toMatchObject({ status: 'fail', label: 'Migrations: 1 risky statement' })
     expect(items(agent).find((c) => c.id === 'tests')).toMatchObject({ status: 'fail' })
     expect(agent).toMatchObject({ status: 'done', outcome: 'hold' })
-    const [person] = await startPrCheck(fakeDb({ ring: 0 }).db, deps(fakeGithub({ files }).gh), ev)
+    const [person] = await startPrCheck(fakeDb().db, deps(fakeGithub({ files }).gh), ev)
     expect(items(person).find((c) => c.id === 'tests')).toMatchObject({ status: 'pass', label: 'Tests: none weakened, 1 note' })
-    const [ring1] = await startPrCheck(fakeDb({ fix }).db, deps(fakeGithub({ files }).gh), ev)
-    expect(items(ring1).some((c) => c.id === 'migrations' || c.id === 'tests')).toBe(false)
   })
 
   it('in ring 0 the API contract item reads the spec check of this exact head, never an older one', async () => {
@@ -251,14 +261,14 @@ describe('startPrCheck', () => {
     const path = 'supabase/migrations/20261209200000_x.sql'
     const migrations = (row: Record<string, unknown> | undefined) => (row!.checks as Array<{ id: string; status: string; label: string }>).find((c) => c.id === 'migrations')
     const g = fakeGithub({ files: [{ filename: path, status: 'added', patch: null }], contents: { [path]: 'create table if not exists public.t (id uuid primary key);\n' } })
-    const [row] = await startPrCheck(fakeDb({ ring: 0 }).db, deps(g.gh), ev)
+    const [row] = await startPrCheck(fakeDb().db, deps(g.gh), ev)
     expect(migrations(row)).toMatchObject({ status: 'pass' })
     // A modified file without a diff, or one GitHub will not return, stays not checked.
     const gone = fakeGithub({ files: [{ filename: path, status: 'added', patch: null }] })
-    const [unread] = await startPrCheck(fakeDb({ ring: 0 }).db, deps(gone.gh), ev)
+    const [unread] = await startPrCheck(fakeDb().db, deps(gone.gh), ev)
     expect(migrations(unread)).toMatchObject({ status: 'not_checked' })
     const modified = fakeGithub({ files: [{ filename: path, status: 'modified', patch: null }], contents: { [path]: 'drop table public.t;\n' } })
-    const [mod] = await startPrCheck(fakeDb({ ring: 0 }).db, deps(modified.gh), ev)
+    const [mod] = await startPrCheck(fakeDb().db, deps(modified.gh), ev)
     expect(migrations(mod)).toMatchObject({ status: 'not_checked' })
   })
 
@@ -307,37 +317,31 @@ describe('startPrCheck', () => {
     expect(row!.reasons).toContain(FORK_SCREENS_WHY)
   })
 
-  it('a screen change that cannot be served is Not checked, with the setting to fill, and blocks', async () => {
-    queued.result = { ok: false, code: 'NO_SERVE_COMMAND', message: "Set how your app is served locally (Fixes → Quality gate), so a worker can score this pull request's screens." }
-    const d = fakeDb()
-    const { gh, calls } = fakeGithub({ files: [{ filename: 'apps/admin/src/pages/Home.tsx', status: 'modified', patch: '@@ -1 +1 @@\n+<p>Hi</p>' }] })
-    const [row] = await startPrCheck(d.db, deps(gh), ev)
-    expect(row).toMatchObject({ status: 'done', outcome: 'not_checked' })
-    expect((row!.reasons as string[])[0]).toContain('Set how your app is served locally')
-    expect(calls.at(-1)!.body).toMatchObject({ conclusion: 'action_required' })
-  })
-
   // ADR 0116 Block promotion (lead 2026-12-06): a setup gap is never shown as OK. It says why, links
   // to the setting, is advisory (neutral, never a merge stop) and counts in screens coverage.
-  it('ring 0 (setup_gap_off_pr): no serve command is an advisory Not checked that says why and links to the setting, never OK', async () => {
+  it('no serve command is an advisory Not checked that says why and links to the setting, never OK', async () => {
     queued.result = { ok: false, code: 'NO_SERVE_COMMAND', message: "Set how your app is served locally (Fixes → Quality gate), so a worker can score this pull request's screens." }
-    const d = fakeDb({ ring: 0 })
+    const d = fakeDb()
     const { gh, calls } = fakeGithub({ files: [{ filename: 'apps/admin/src/pages/Home.tsx', status: 'modified', patch: '@@ -1 +1 @@\n+<p>Hi</p>' }] })
     const [row] = await startPrCheck(d.db, deps(gh), ev)
     const screens = (row!.checks as Array<{ id: string; status: string; advisory?: boolean; label: string; detail: string; evidence?: Record<string, unknown> }>).find((c) => c.id === 'screens')
     expect(screens).toMatchObject({ status: 'not_checked', advisory: true, evidence: { setup: 'serve_command' } })
     expect(screens!.detail).toContain('Screens not compared: no serve command set for this app.')
     expect(screens!.detail).toContain('https://mushi.example/fixes?view=attempts&project=p1#quality-gate')
-    expect(row).toMatchObject({ outcome: 'not_checked' })
+    expect(row).toMatchObject({ status: 'done', outcome: 'not_checked' })
     expect(calls.at(-1)!.body).toMatchObject({ conclusion: 'neutral' })
+    // The missing step still shows on the pull request, with its link.
+    const posted = JSON.stringify(calls.at(-1)!.body!.output)
+    expect(posted).toContain('Screens: not compared (no serve command set)')
+    expect(posted).toContain('https://mushi.example/fixes?view=attempts&project=p1#quality-gate')
   })
 
-  it('ring 0: any other capture refusal (rate limit, missing permission) stays a blocking Not checked', async () => {
+  it('any other capture refusal (rate limit, missing permission) stays a blocking Not checked', async () => {
     const files = [{ filename: 'apps/admin/src/pages/Home.tsx', status: 'modified', patch: '@@ -1 +1 @@\n+<p>Hi</p>' }]
     for (const code of ['RATE_LIMITED', 'GITHUB_PERMISSION_MISSING']) {
       queued.result = { ok: false, code, message: 'Capture refused.' }
       const g = fakeGithub({ files })
-      const [row] = await startPrCheck(fakeDb({ ring: 0 }).db, deps(g.gh), ev)
+      const [row] = await startPrCheck(fakeDb().db, deps(g.gh), ev)
       const screens = (row!.checks as Array<{ id: string; advisory?: boolean }>).find((c) => c.id === 'screens')!
       expect(screens.advisory).toBeUndefined()
       expect(g.calls.at(-1)!.body).toMatchObject({ conclusion: 'action_required' })
@@ -437,20 +441,19 @@ Mushi report: ${R2}
   })
 
   // S-D (audit-pipeline Critical #1): fold PRs carried ~90% of fix code past the quality gate.
-  it("in ring 0 a fold holds while a member's quality gate held it unapproved, even when its AI review said merge; an approval clears it; ring 1 is unchanged", async () => {
+  it("a fold holds while a member's quality gate held it unapproved, even when its AI review said merge; an approval clears it", async () => {
     const body = `Mushi report: ${R1}\nMushi report: ${R2}\nResolved 3f2c1a9e: reworded the copy and re-tested.`
-    const run = async (ring: 0 | 1, approvedAt: string | null) => {
-      const d = fakeDb({ folded, ring, decisions: [fine('fa-1', 'm1')], quality: [{ fix_attempt_id: 'fa-2', verdict: 'hold', approved_at: approvedAt, evaluated_at: '2026-12-05T10:00:00Z' }] })
+    const run = async (approvedAt: string | null) => {
+      const d = fakeDb({ folded, decisions: [fine('fa-1', 'm1')], quality: [{ fix_attempt_id: 'fa-2', verdict: 'hold', approved_at: approvedAt, evaluated_at: '2026-12-05T10:00:00Z' }] })
       const [row] = await startPrCheck(d.db, deps(fakeGithub({ files: lowFiles, pull: { open: true, draft: false, headSha: HEAD, body } }).gh), ev)
       return row!
     }
-    const held = await run(0, null)
+    const held = await run(null)
     expect(held).toMatchObject({ status: 'done', outcome: 'hold' })
     const item = (held.checks as Array<{ id: string; status: string; label: string; detail: string }>).find((c) => c.id === 'folded_fixes')!
     expect(item).toMatchObject({ status: 'fail', label: 'Folded fixes: 1 of 2 the quality gate held' })
     expect(item.detail).toContain('aaaaaaaa')
-    expect(await run(0, '2026-12-05T11:00:00Z')).toMatchObject({ outcome: 'pass' })
-    expect(await run(1, null)).toMatchObject({ outcome: 'pass' })
+    expect(await run('2026-12-05T11:00:00Z')).toMatchObject({ outcome: 'pass' })
   })
 
   // Re-sample of 41 holds (lead 2026-12-07): folded fixes were right 4 of 9 times. The resolutions these
@@ -655,23 +658,24 @@ describe('overridePrCheck', () => {
 
 describe('an override carries to a new head with the same flagged lines', () => {
   const OLD = 'b'.repeat(40)
+  const REQUIRED = 'alter table public.t add column note text not null;'
   const ddl = (pad: number, stmt: string) => [{
-    filename: 'supabase/functions/_shared/drift-fix.ts',
+    filename: 'supabase/migrations/20261205000000_note.sql',
     status: 'added',
-    patch: [`@@ -0,0 +1,${3 + pad} @@`, ...Array.from({ length: pad }, () => '+// note'), '+export function sql(o: string) {', `+  return \`${stmt}\``, '+}'].join('\n'),
+    patch: [`@@ -0,0 +1,${1 + pad} @@`, ...Array.from({ length: pad }, () => '+-- note'), `+${stmt}`].join('\n'),
   }]
   /** The overridden earlier head: checked as the PR first looked, then a person's override. */
   async function overriddenHead(stmt: string) {
-    const d = fakeDb({ stages: RULES_HOLD })
+    const d = fakeDb()
     const [row] = await startPrCheck(d.db, deps(fakeGithub({ files: ddl(0, stmt) }).gh), { ...ev, headSha: OLD })
     expect(row).toMatchObject({ outcome: 'hold' })
     return { head_sha: OLD, checks: row!.checks, override_by: 'u1', override_reason: 'Scoped to this app, checked by hand', overridden_at: '2026-12-05T07:00:00Z' }
   }
 
   it('same rule, file and line text after a main refresh (line moved): carried, with the reason shown', async () => {
-    const prior = await overriddenHead('drop policy if exists ${o} on public.t;')
-    const d = fakeDb({ prior, ring: 0, stages: RULES_HOLD })
-    const { gh, calls } = fakeGithub({ files: ddl(2, 'drop policy if exists ${o} on public.t;') })
+    const prior = await overriddenHead(REQUIRED)
+    const d = fakeDb({ prior, ring: 0 })
+    const { gh, calls } = fakeGithub({ files: ddl(2, REQUIRED) })
     const [row] = await startPrCheck(d.db, deps(gh), ev)
     expect(row).toMatchObject({ outcome: 'hold', override_by: 'u1', override_reason: 'Carried from bbbbbbb: Scoped to this app, checked by hand' })
     expect(calls.at(-1)!.body).toMatchObject({ conclusion: 'success' })
@@ -681,15 +685,15 @@ describe('an override carries to a new head with the same flagged lines', () => 
   })
 
   it('outside the override_carry_forward ring the same lines are checked afresh, as before', async () => {
-    const prior = await overriddenHead('drop policy if exists ${o} on public.t;')
-    const [row] = await startPrCheck(fakeDb({ prior, ring: 1 }).db, deps(fakeGithub({ files: ddl(2, 'drop policy if exists ${o} on public.t;') }).gh), ev)
+    const prior = await overriddenHead(REQUIRED)
+    const [row] = await startPrCheck(fakeDb({ prior, ring: 1 }).db, deps(fakeGithub({ files: ddl(2, REQUIRED) }).gh), ev)
     expect(row).toMatchObject({ outcome: 'hold', override_reason: null })
   })
 
   it('one changed flagged line: held again', async () => {
-    const prior = await overriddenHead('drop policy if exists ${o} on public.t;')
-    const d = fakeDb({ prior, ring: 0, stages: RULES_HOLD })
-    const { gh, calls } = fakeGithub({ files: ddl(0, 'drop table if exists ${o};') })
+    const prior = await overriddenHead(REQUIRED)
+    const d = fakeDb({ prior, ring: 0 })
+    const { gh, calls } = fakeGithub({ files: ddl(0, 'alter table public.t add column other text not null;') })
     const [row] = await startPrCheck(d.db, deps(gh), ev)
     expect(row).toMatchObject({ outcome: 'hold', override_reason: null })
     expect(calls.at(-1)!.body).toMatchObject({ conclusion: 'failure' })
@@ -699,10 +703,10 @@ describe('an override carries to a new head with the same flagged lines', () => 
   // The new head is a merge commit whose own diff (against its stored base sha) also lists the base
   // branch's files; the check reads base_ref...head, so only the PR's lines are compared.
   it("a refresh merge from main: main's files never enter, the overridden lines carry", async () => {
-    const prior = await overriddenHead('drop policy if exists ${o} on public.t;')
-    const d = fakeDb({ prior, ring: 0, stages: RULES_HOLD })
+    const prior = await overriddenHead(REQUIRED)
+    const d = fakeDb({ prior, ring: 0 })
     const { gh, calls, ranges } = fakeGithub()
-    const prFiles = ddl(4, 'drop policy if exists ${o} on public.t;')
+    const prFiles = ddl(4, REQUIRED)
     const mainFiles = [{ filename: 'supabase/migrations/20261207_main_only.sql', status: 'added', patch: '@@ -0,0 +1 @@\n+drop table if exists public.audit_old;' }]
     gh.listFiles = async (_t, _r, _n, range) => {
       ranges.push(range)
@@ -768,21 +772,266 @@ describe('sweepPrChecks', () => {
     expect(guardItem(d.row())).toMatchObject({ status: 'fail' })
   })
 
-  it('starts a stopped check again once; the second time it ends as Not checked and says so on GitHub', async () => {
-    const stale = { ...waiting, status: 'running', updated_at: '2026-12-05T07:00:00Z', screens_run_id: null }
-    const d = fakeDb({ row: stale })
-    // The function dies while it reads the change: nothing after this call is stored.
-    const { gh, calls } = fakeGithub()
-    await expect(sweepPrChecks(d.db, deps({ ...gh, listFiles: async () => { throw new Error('CPU Time exceeded') } }))).resolves.toMatchObject({ finished: 0 })
-    expect(d.row()).toMatchObject({ status: 'running' })
-    d.row()!.updated_at = '2026-12-05T07:20:00Z'
-    let read = 0
-    const r = await sweepPrChecks(d.db, deps({ ...gh, listFiles: async () => { read++; return null } }))
-    expect(r).toMatchObject({ finished: 1, restarted: 0 })
-    expect(read).toBe(0)
-    expect(d.row()).toMatchObject({ status: 'done', outcome: 'not_checked' })
-    expect((d.row()!.reasons as string[])[0]).toContain('stopped twice before it could finish')
-    expect(calls.at(-1)!.body).toMatchObject({ status: 'completed', conclusion: 'action_required' })
+  describe('a worker that was cut, or that failed (ADR 0157)', () => {
+    const KEY = 'pr-check:chk-1'
+    const at = (iso: string, gh: Github) => ({ ...deps(gh), now: new Date(iso) })
+    const running = { ...waiting, status: 'running', updated_at: '2026-12-05T07:00:00Z', screens_run_id: null }
+    /** The platform ends the worker at this call: nothing after it runs, not even its end. */
+    const cutAt = async (d: ReturnType<typeof fakeDb>, gh: Github, op: 'listFiles' | 'updateCheck') => {
+      let reached = () => {}
+      const there = new Promise<void>((r) => { reached = r })
+      void sweepPrChecks(d.db, deps({ ...gh, [op]: () => { reached(); return new Promise(() => {}) } }))
+      await there
+      d.marks.cut(KEY)
+    }
+
+    it('cut twice in a row: Not checked with the reason, on GitHub too, and the change is not read a third time', async () => {
+      const d = fakeDb({ row: { ...running } })
+      const { gh, calls } = fakeGithub()
+      await cutAt(d, gh, 'listFiles')
+      expect(d.row()).toMatchObject({ status: 'running' })
+      expect(calls.every((c) => c.body!.status === 'in_progress')).toBe(true)
+      await cutAt(d, gh, 'listFiles')
+      let read = 0
+      const r = await sweepPrChecks(d.db, deps({ ...gh, listFiles: async () => { read++; return null } }))
+      expect(r).toMatchObject({ finished: 1, restarted: 0 })
+      expect(read).toBe(0)
+      expect(d.row()).toMatchObject({ status: 'done', outcome: 'not_checked' })
+      expect((d.row()!.reasons as string[]).at(-1)).toContain('needed more computing time than one step gets, twice in a row')
+      expect(calls.at(-1)!.body).toMatchObject({ status: 'completed', conclusion: 'action_required' })
+      expect(d.marks.all()).toEqual([])
+    })
+
+    it('cut once: the same check goes on in parts and ends as if nothing had happened', async () => {
+      const d = fakeDb({ row: { ...running } })
+      const { gh, calls } = fakeGithub()
+      await cutAt(d, gh, 'listFiles')
+      let r = await sweepPrChecks(d.db, deps(gh))
+      let parts = 0
+      while (r.more && parts < 9) { parts += r.parts; r = await sweepPrChecks(d.db, deps(gh)) }
+      expect(parts).toBe(2)
+      expect(d.row()).toMatchObject({ status: 'done', outcome: 'pass' })
+      expect(calls.at(-1)!.body).toMatchObject({ status: 'completed', conclusion: 'success' })
+    })
+
+    it('a hold found before the cuts stays a hold', async () => {
+      const checks = [{ id: 'folded_fixes', status: 'fail', label: 'Fixes: 1 held', detail: 'Fix 1 is held.' }, { id: 'screens', status: 'not_checked', label: 'Screens: waiting', detail: 'Waiting.' }]
+      const d = fakeDb({ row: { ...waiting, checks }, capture: { status: 'done', started_at: '2026-12-05T07:00:00Z', finished_at: '2026-12-05T07:50:00Z' } })
+      const { gh, calls } = fakeGithub()
+      await cutAt(d, gh, 'listFiles')
+      await cutAt(d, gh, 'listFiles')
+      await sweepPrChecks(d.db, deps(gh))
+      expect(d.row()).toMatchObject({ status: 'done', outcome: 'hold' })
+      expect((d.row()!.reasons as string[])[0]).toBe('Fix 1 is held.')
+      expect((d.row()!.checks as Array<{ id: string; label: string }>)[1]).toMatchObject({ id: 'screens', label: 'Screens: not compared' })
+      expect(calls.at(-1)!.body).toMatchObject({ status: 'completed', conclusion: 'failure' })
+    })
+
+    it('cut after the result was stored and before GitHub had it: the stored result is posted, nothing is read again', async () => {
+      const d = fakeDb({ row: { ...running } })
+      const { gh, calls } = fakeGithub()
+      let posts = 0
+      // The first post says "in progress"; the worker ends at the second, the result.
+      const last = { ...gh, updateCheck: (...a: Parameters<Github['updateCheck']>) => (++posts === 1 ? gh.updateCheck(...a) : new Promise<never>(() => {})) }
+      void sweepPrChecks(d.db, deps(last))
+      await vi.waitFor(() => expect(posts).toBe(2))
+      d.marks.cut(KEY)
+      expect(d.row()).toMatchObject({ status: 'done', outcome: 'pass' })
+      expect(calls.at(-1)!.body).toMatchObject({ status: 'in_progress' })
+      let read = 0
+      expect(await sweepPrChecks(d.db, deps({ ...gh, listFiles: async () => { read++; return null } }))).toMatchObject({ finished: 1 })
+      expect(read).toBe(0)
+      expect(calls.at(-1)!.body).toMatchObject({ status: 'completed', conclusion: 'success' })
+      expect(d.marks.all()).toEqual([])
+    })
+
+    it('an error in good order is never a cut: tried again after 5 minutes, given up after 3 hours with its own reason', async () => {
+      const d = fakeDb({ row: { ...running } })
+      const { gh, calls } = fakeGithub()
+      const down = { ...gh, listFiles: async () => { throw new Error('GitHub answered 503') } }
+      expect(await sweepPrChecks(d.db, at('2026-12-05T08:00:00Z', down))).toMatchObject({ failed: 1, finished: 0, more: false })
+      expect(await sweepPrChecks(d.db, at('2026-12-05T08:02:00Z', down))).toMatchObject({ failed: 0 })
+      for (const t of ['08:10', '08:20', '10:50']) expect(await sweepPrChecks(d.db, at(`2026-12-05T${t}:00Z`, down))).toMatchObject({ failed: 1 })
+      expect(d.marks.get(KEY)).toMatchObject({ cuts: 0, payload: { failing: { since: '2026-12-05T08:00:00.000Z', at: '2026-12-05T10:50:00.000Z' } } })
+      expect(d.row()).toMatchObject({ status: 'running' })
+      await sweepPrChecks(d.db, at('2026-12-05T11:00:00Z', down))
+      expect(d.row()).toMatchObject({ status: 'done', outcome: 'not_checked' })
+      expect((d.row()!.reasons as string[]).at(-1)).toContain('failed at every try for 3 hours')
+      expect(calls.at(-1)!.body).toMatchObject({ status: 'completed' })
+    })
+
+    it('the webhook could not claim its check: it is left running, and a pass 15 minutes later does it', async () => {
+      const claimDown = { is: true }
+      const d = fakeDb({ claimDown })
+      const { gh, calls, ranges } = fakeGithub()
+      const start = '2026-12-05T08:00:00Z'
+      await expect(startPrCheck(d.db, at(start, gh), ev)).rejects.toThrow('not claimed: upstream request timeout')
+      expect(d.row()).toMatchObject({ status: 'running' })
+      expect([d.marks.all(), calls, ranges]).toEqual([[], [], []])
+      claimDown.is = false
+      expect(await sweepPrChecks(d.db, at('2026-12-05T08:14:00Z', gh))).toMatchObject({ restarted: 0 })
+      expect(d.row()).toMatchObject({ status: 'running' })
+      expect(await sweepPrChecks(d.db, at('2026-12-05T08:15:00Z', gh))).toMatchObject({ restarted: 1, failed: 0 })
+      expect(d.row()).toMatchObject({ status: 'done', outcome: 'pass' })
+      expect(calls.at(-1)!.body).toMatchObject({ status: 'completed', conclusion: 'success' })
+      expect(d.marks.all()).toEqual([])
+    })
+
+    it('a pass that cannot claim starts nothing either, and a later one does it', async () => {
+      const claimDown = { is: true }
+      const d = fakeDb({ claimDown, row: { ...running } })
+      const { gh, ranges } = fakeGithub()
+      expect(await sweepPrChecks(d.db, at('2026-12-05T08:00:00Z', gh))).toMatchObject({ failed: 1, restarted: 0 })
+      expect(ranges).toEqual([])
+      claimDown.is = false
+      expect(await sweepPrChecks(d.db, at('2026-12-05T08:15:00Z', gh))).toMatchObject({ failed: 0, restarted: 1 })
+      expect(d.row()).toMatchObject({ status: 'done', outcome: 'pass' })
+    })
+
+    it('Check again while another worker has the check starts no second one and says it is running', async () => {
+      const d = fakeDb({ row: { ...running, status: 'done', outcome: 'hold' } })
+      const { gh, calls, ranges } = fakeGithub()
+      d.marks.hold(KEY, 'chk-1', true)
+      expect(await recheckPrCheck(d.db, deps(gh), 'chk-1')).toMatchObject({ id: 'chk-1', status: 'running' })
+      expect(await checkPullNow(d.db, deps(gh), { projectId: 'p1', repo: ev.repo, prNumber: 1390 })).toMatchObject({ ok: true, row: { status: 'running' } })
+      expect([calls, ranges]).toEqual([[], []])
+      // Stored too, since the console reads the row again; and noted, so it is done once more after that worker.
+      expect(d.row()).toMatchObject({ status: 'running' })
+      expect(d.marks.get(KEY)).toMatchObject({ run: 'other', again: true })
+      d.marks.cut(KEY)
+      let r = await sweepPrChecks(d.db, deps(gh))
+      for (let n = 0; r.more && n < 9; n++) r = await sweepPrChecks(d.db, deps(gh))
+      expect(d.row()).toMatchObject({ status: 'done', outcome: 'pass' })
+    })
+
+    it.each([
+      ['Check again', (d: ReturnType<typeof fakeDb>, gh: Github, t: string) => recheckPrCheck(d.db, at(t, gh), 'chk-1')],
+      ["a person's decision", (d: ReturnType<typeof fakeDb>, gh: Github, t: string) => checkPullNow(d.db, at(t, gh), { projectId: 'p1', repo: ev.repo, prNumber: 1390 })],
+    ])('%s could not claim a finished check: it is not lost, a pass 15 minutes later does it', async (_who, ask) => {
+      const claimDown = { is: true }
+      const d = fakeDb({ claimDown, row: { ...running, status: 'done', outcome: 'hold' } })
+      const { gh, ranges } = fakeGithub()
+      await expect(ask(d, gh, '2026-12-05T08:00:00Z')).rejects.toThrow('not claimed')
+      expect(d.row()).toMatchObject({ status: 'running' })
+      claimDown.is = false
+      expect(await sweepPrChecks(d.db, at('2026-12-05T08:15:00Z', gh))).toMatchObject({ restarted: 1, failed: 0 })
+      expect(d.row()).toMatchObject({ status: 'done', outcome: 'pass' })
+      expect(ranges).toHaveLength(1)
+    })
+
+    it('two sweeps at the same time read the change once', async () => {
+      const d = fakeDb({ row: { ...running } })
+      const { gh, ranges } = fakeGithub()
+      const both = await Promise.all([sweepPrChecks(d.db, deps(gh)), sweepPrChecks(d.db, deps(gh))])
+      expect(both.map((r) => r.restarted).sort()).toEqual([0, 1])
+      expect(d.row()).toMatchObject({ status: 'done' })
+      expect(ranges).toHaveLength(1)
+    })
+
+    it("a person's decision made while the check runs is in its final result", async () => {
+      const files = [{ filename: 'src/pay.ts', status: 'modified', patch: '@@ -1 +1 @@\n+pay()' }]
+      const R1 = '11111111-1111-4111-8111-111111111111'
+      const decisions: Array<Record<string, unknown>> = []
+      const d = fakeDb({ row: { ...running }, decisions, folded: { attempts: [{ id: 'fix-1', report_id: R1, pr_number: 77, commit_sha: HEAD, files_changed: ['src/pay.ts'] }], reviews: [{ fix_attempt_id: 'fix-1', verdict: 'hold' }] } })
+      const { gh } = fakeGithub({ files, pull: { open: true, draft: false, headSha: HEAD, headRef: 'release/x', baseRef: 'master', title: 'batch', author: 'kenji', fromFork: false, body: `Mushi report: ${R1}` } })
+      let decided = false
+      const list = gh.listFiles
+      let readPulls = 0
+      const slow: Github = {
+        ...gh,
+        listFiles: async (...a) => list(...a),
+        updateCheck: async (...a) => {
+          // The held fixes are read; now a person decides, and the console asks for a fresh check.
+          if (!decided && a[3].status === 'completed') {
+            decided = true
+            decisions.push({ attempt_id: 'fix-1', head_sha: HEAD, decision: 'ship', created_at: NOW.toISOString() })
+            await checkPullNow(d.db, deps(gh), { projectId: 'p1', repo: ev.repo, prNumber: 1390 })
+          }
+          return gh.updateCheck(...a)
+        },
+        readPull: async (...a) => { readPulls++; return gh.readPull(...a) },
+      }
+      const r = await sweepPrChecks(d.db, deps(slow))
+      expect(r).toMatchObject({ restarted: 1, more: true })
+      expect(readPulls).toBeGreaterThan(0)
+      // Left to be done again, on the console and in the next worker, with no wait.
+      expect(d.marks.get(KEY)).toMatchObject({ again: true, lease_until: null })
+      const before = findQueries(d.queries, 'fix_hold_decisions').length
+      expect(await sweepPrChecks(d.db, deps(gh))).toMatchObject({ restarted: 1, more: false })
+      expect(findQueries(d.queries, 'fix_hold_decisions').length).toBeGreaterThan(before)
+      expect(d.marks.all()).toEqual([])
+    })
+  })
+
+  describe('a large change in parts (ADR 0157)', () => {
+    const file = (i: number) => (i % 40 === 0
+      ? { filename: `apps/admin/src/pages/P${i}.tsx`, status: 'modified', patch: `@@ -1 +1,2 @@\n+<div onClick={go}>Open {${i}}</div>\n+<button></button>` }
+      : i % 41 === 0
+        ? { filename: `supabase/migrations/2026120500${i}_x.sql`, status: 'added', patch: `@@ -0,0 +1 @@\n+drop table public.t${i};` }
+        : { filename: `packages/server/src/m${i}.ts`, status: 'modified', patch: `@@ -1 +1 @@\n+export const v${i} = ${i}` })
+    const files = Array.from({ length: 330 }, (_, i) => file(i + 1))
+    const ids = Array.from({ length: 13 }, (_, i) => `${String(i + 1).padStart(8, '0')}-1111-4111-8111-111111111111`)
+    const pull = { open: true, draft: false, headSha: HEAD, headRef: 'release/x', baseRef: 'master', title: 'batch', author: 'kenji', fromFork: false, body: ids.map((r) => `Mushi report: ${r}`).join('\n') }
+    const folded = { attempts: ids.map((r, i) => ({ id: `fix-${i + 1}`, report_id: r, pr_number: 100 + i, commit_sha: HEAD, files_changed: null })), reviews: ids.map((_, i) => ({ fix_attempt_id: `fix-${i + 1}`, verdict: i === 4 ? 'hold' : 'merge' })) }
+    const running = { ...waiting, status: 'running', updated_at: '2026-12-05T07:00:00Z', screens_run_id: null }
+    const contents = Object.fromEntries(files.filter((f) => f.filename.endsWith('.tsx')).map((f) => [f.filename, f.patch.split('\n').slice(1).map((l) => l.slice(1)).join('\n')]))
+    const result = (d: ReturnType<typeof fakeDb>) => { const { status, outcome, checks, reasons, ui_touched } = d.row()!; return { status, outcome, checks, reasons, ui_touched } }
+
+    it('the webhook reads no large change itself: it hands it over, and GitHub shows it running', async () => {
+      const d = fakeDb({ folded })
+      const { gh, calls } = fakeGithub({ files, pull, contents })
+      const [row] = await startPrCheck(d.db, deps(gh), ev)
+      expect(row).toMatchObject({ status: 'running' })
+      expect(findQueries(d.queries, 'fix_reviews')).toEqual([])
+      expect(calls.map((c) => c.body!.status)).toEqual(['in_progress'])
+      expect(d.marks.all()).toMatchObject([{ key: 'pr-check:chk-1', lease_until: null, cuts: 0 }])
+      expect(await sweepPrChecks(d.db, deps(gh))).toMatchObject({ parts: 1, more: true })
+    })
+
+    it('part by part gives the result of one go, stores no code in between, and tells GitHub only at the end', async () => {
+      // No capture to wait for: the text rules and the folded fixes decide.
+      queued.result = { ok: false, code: 'BUDGET', message: 'Capture refused.' }
+      const whole = fakeDb({ row: { ...running }, folded })
+      const one = fakeGithub({ files: files.slice(0, 100), pull, contents })
+      await sweepPrChecks(whole.db, deps(one.gh))
+      expect(whole.row()).toMatchObject({ status: 'done' })
+
+      const run = async (opts: { files: typeof files; cutFirst: boolean }) => {
+        const d = fakeDb({ row: { ...running }, folded })
+        const { gh, calls } = fakeGithub({ files: opts.files, pull, contents })
+        if (opts.cutFirst) { d.marks.hold('pr-check:chk-1', 'chk-1', true); d.marks.cut() }
+        let r = await sweepPrChecks(d.db, deps(gh))
+        let parts = 0
+        while (r.more && parts < 30) {
+          parts += r.parts
+          expect(calls.every((c) => c.body!.status === 'in_progress')).toBe(true)
+          expect(JSON.stringify(d.marks.all())).not.toContain('export const')
+          r = await sweepPrChecks(d.db, deps(gh))
+        }
+        expect(d.marks.all()).toEqual([])
+        return { d, parts, calls }
+      }
+      const split = await run({ files: files.slice(0, 100), cutFirst: true })
+      expect(split.parts).toBeGreaterThan(3)
+      expect(result(split.d)).toEqual(result(whole))
+      const large = await run({ files, cutFirst: false })
+      // 13 members in two parts, the unlisted ones, 330 files in three.
+      expect(large.parts).toBe(6)
+      expect(large.d.row()).toMatchObject({ status: 'done', outcome: 'hold' })
+      expect(large.calls.at(-1)!.body).toMatchObject({ status: 'completed' })
+    })
+
+    it('a change that is another one half way starts over', async () => {
+      const d = fakeDb({ row: { ...running }, folded })
+      await sweepPrChecks(d.db, deps(fakeGithub({ files, pull, contents }).gh))
+      const first = (d.marks.get('pr-check:chk-1')!.payload as { parts: { digest: string; folded: { next: number } } }).parts
+      expect(first.folded.next).toBe(10)
+      const other = files.map((f, i) => (i === 0 ? { ...f, patch: `${f.patch}\n+more` } : f))
+      await sweepPrChecks(d.db, deps(fakeGithub({ files: other, pull, contents }).gh))
+      const second = (d.marks.get('pr-check:chk-1')!.payload as { parts: typeof first }).parts
+      expect(second.digest).not.toBe(first.digest)
+      expect(second.folded.next).toBe(10)
+    })
   })
 
   it('reads a very large change up to the limit, names the rest and never passes it', async () => {
@@ -790,11 +1039,11 @@ describe('sweepPrChecks', () => {
     const big = `@@ -1 +1 @@\n${line.repeat(Math.ceil(PR_CHECK_PATCH_CHARS / 2 / line.length))}`
     const files = ['a', 'b', 'c'].map((n) => ({ filename: `supabase/functions/api/${n}.ts`, status: 'modified', patch: big }))
     const d = fakeDb({ row: { ...waiting, status: 'running', updated_at: '2026-12-05T07:00:00Z', screens_run_id: null } })
-    await sweepPrChecks(d.db, deps(fakeGithub({ files }).gh))
+    while ((await sweepPrChecks(d.db, deps(fakeGithub({ files }).gh))).more);
     expect(d.row()).toMatchObject({ status: 'done', outcome: 'not_checked' })
     expect((d.row()!.reasons as string[]).join(' ')).toContain('larger than one check reads')
     const small = fakeDb({ row: { ...waiting, status: 'running', updated_at: '2026-12-05T07:00:00Z', screens_run_id: null } })
-    await sweepPrChecks(small.db, deps(fakeGithub({ files: files.slice(0, 1) }).gh))
+    while ((await sweepPrChecks(small.db, deps(fakeGithub({ files: files.slice(0, 1) }).gh))).more);
     expect(small.row()).toMatchObject({ status: 'done', outcome: 'pass' })
   })
 
@@ -892,8 +1141,8 @@ describe('the expectation contract (ADR 0124, show only)', () => {
     return bodies
   }
 
-  it("in ring 0 a Mushi fix's PR gets the contract: stored, first in the check summary, appended to its body", async () => {
-    const d = fakeDb({ fix, ring: 0 })
+  it.each([0, 1] as const)("a Mushi fix's PR gets the contract on every app (ring %i): stored, first in the check summary, appended to its body", async (ring) => {
+    const d = fakeDb({ fix, ring })
     const { gh, calls } = fakeGithub()
     const bodies = withBodyWriter(gh)
     const [row] = await startPrCheck(d.db, deps(gh), ev)
@@ -911,17 +1160,7 @@ describe('the expectation contract (ADR 0124, show only)', () => {
     expect(calls.at(-1)!.body).toMatchObject({ conclusion: 'success' })
   })
 
-  it("outside ring 0 the contract is stored for the console, and GitHub shows nothing new", async () => {
-    const d = fakeDb({ fix, ring: 1 })
-    const { gh, calls } = fakeGithub()
-    const bodies = withBodyWriter(gh)
-    await startPrCheck(d.db, deps(gh), ev)
-    expect(findQueries(d.queries, 'fix_attempts', 'update').some((q) => 'expectation' in (q.payload as Record<string, unknown>))).toBe(true)
-    expect(bodies).toEqual([])
-    expect(String((calls.at(-1)!.body!.output as { summary: string }).summary)).not.toContain('asks of you')
-  })
-
-  it("a person's PR (no Mushi fix) gets no contract and its body is never touched, even in ring 0", async () => {
+  it("a person's PR (no Mushi fix) gets no contract and its body is never touched", async () => {
     const d = fakeDb({ ring: 0 })
     const { gh, calls } = fakeGithub()
     const bodies = withBodyWriter(gh)

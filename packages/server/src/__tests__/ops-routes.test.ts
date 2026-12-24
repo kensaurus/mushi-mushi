@@ -225,6 +225,50 @@ describe('POST /v1/ops/events', () => {
     expect(h.db.table('ops_events')).toHaveLength(0)
   })
 
+  describe('a chart', () => {
+    const chart = { type: 'bar', title: 'Last 7 days', unit: 'US dollars', labels: ['Dec 23', 'Dec 24'], series: [{ name: 'AI cost', values: [0.01, 0.17] }] }
+    const report = { category: 'payments', kind: 'sales.daily', title: 'Daily report, Dec 24: no sales', chart }
+
+    it('is stored and drawn', async () => {
+      const h = harness()
+      expect((await h.app.request('/v1/ops/events', json(report, asProject))).status).toBe(202)
+      await Promise.all(h.background)
+      expect(h.db.table('ops_events')[0].chart).toEqual(chart)
+      expect(JSON.stringify(h.slack[0].body.blocks)).toContain('data_visualization')
+    })
+
+    it('is refused when Slack could not draw it', async () => {
+      const h = harness()
+      for (const bad of [
+        { ...chart, labels: ['Dec 24', 'Dec 24'] },
+        { ...chart, labels: ['x'.repeat(21), 'b'] },
+        { ...chart, series: [{ name: 'AI cost', values: [1] }] },
+        { ...chart, series: [] },
+        { ...chart, type: 'radar' },
+        { ...chart, colour: 'red' },
+      ]) expect((await h.app.request('/v1/ops/events', json({ ...report, chart: bad }, asProject))).status, JSON.stringify(bad)).toBe(400)
+    })
+
+    it('a table is stored, checked for its shape and for private data', async () => {
+      const h = harness()
+      const table = { columns: ['App', 'AI cost'], rows: [['glot.it', '$0.14']] }
+      expect((await h.app.request('/v1/ops/events', json({ ...report, table }, asProject))).status).toBe(202)
+      expect(h.db.table('ops_events')[0].fact_table).toEqual(table)
+      for (const bad of [{ ...table, rows: [['glot.it']] }, { ...table, rows: [] }, { columns: ['App'], rows: [['x']] }, { ...table, rows: Array(13).fill(['a', 'b']) }, { ...table, title: 'x' }])
+        expect((await h.app.request('/v1/ops/events', json({ ...report, table: bad }, asProject))).status, JSON.stringify(bad)).toBe(400)
+      const res = await h.app.request('/v1/ops/events', json({ ...report, table: { ...table, rows: [['a@example.com', '$1']] } }, asProject))
+      expect((await res.json()).error).toMatchObject({ code: 'PII_REJECTED', field: 'table' })
+    })
+
+    it('is checked for private data, and the answer names the chart', async () => {
+      const h = harness()
+      const res = await h.app.request('/v1/ops/events', json({ ...report, facts: [{ label: 'Sales', value: 'None' }], chart: { ...chart, labels: ['a@example.com', 'b'] } }, asProject))
+      expect(res.status).toBe(422)
+      expect((await res.json()).error).toMatchObject({ code: 'PII_REJECTED', field: 'chart' })
+      expect(h.db.table('ops_events')).toHaveLength(0)
+    })
+  })
+
   it('the rate limit fails closed: 429 over the limit, 503 when it cannot be checked', async () => {
     const h = harness()
     h.rate.strict = { allowed: false, retryAfterSec: 30 }

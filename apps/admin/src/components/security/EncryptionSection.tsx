@@ -5,7 +5,7 @@
  *          there is something to do, and "Check it yourself". Mushi Mushi checks and explains; it
  *          never encrypts, proxies, rotates keys or changes a setting. Not part of "Ready to ship?".
  *
- * Data: GET  /v1/admin/projects/:id/pq-readiness       (release flag pq_readiness; { available: false } when off)
+ * Data: GET  /v1/admin/projects/:id/pq-readiness
  *       POST /v1/admin/projects/:id/pq-readiness/run   (owner or admin, 6/h)
  */
 
@@ -46,7 +46,7 @@ export function EncryptionSection({ projectId, data, reload, now = () => new Dat
   const [busy, setBusy] = useState(false)
   // The checkedAt shown when Check now was pressed: a different one is the new result (no clock compare).
   const [runningFrom, setRunningFrom] = useState<{ checkedAt: string | null } | null>(null)
-  const checkedAt = data && data.available ? data.checkedAt : null
+  const checkedAt = data?.checkedAt ?? null
   const landed = runningFrom != null && checkedAt !== runningFrom.checkedAt
 
   useEffect(() => {
@@ -65,7 +65,16 @@ export function EncryptionSection({ projectId, data, reload, now = () => new Dat
     }
   }, [runningFrom, landed, reload])
 
-  if (!projectId || !data || !data.available) return null
+  if (!projectId || !data) return null
+  if (!Array.isArray(data.layers)) {
+    return (
+      <div className="flex flex-col gap-4" data-testid="encryption-section">
+        <Section title="Encryption">
+          <p className="text-sm text-fg-secondary">This server doesn&apos;t have this check yet. Update it to see the result.</p>
+        </Section>
+      </div>
+    )
+  }
   const running = runningFrom != null && !landed
   const rows = pqRows(data, { now: now(), running })
 

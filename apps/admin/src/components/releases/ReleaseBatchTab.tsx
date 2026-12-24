@@ -29,6 +29,7 @@ import {
 import { CHIP_TONE, LINK_ACCENT } from '../../lib/chipTone'
 import { plainTitleOr } from '../../lib/plainTitle'
 import { Badge, Card, ErrorAlert, HelpPopover, Loading, PageFirstStep, PageStatus, RelativeTime } from '../ui'
+import { Sign } from '../signal/Sign'
 
 function ExternalLink({ href, children }: { href: string; children: string }) {
   return (
@@ -56,7 +57,7 @@ function MemberLine({ m }: { m: BatchMember }) {
         {m.express ? <Badge tone="info" className="whitespace-nowrap">Urgent: merges alone</Badge> : null}
       </div>
       <p className="text-xs leading-relaxed text-fg-muted break-words text-pretty">{m.why}</p>
-      {showQueue ? <p className="text-xs text-fg-faint break-words">Merge queue: {m.queueDetail}</p> : null}
+      {showQueue ? <p className="text-xs text-fg-secondary break-words">Merge queue: {m.queueDetail}</p> : null}
     </li>
   )
 }
@@ -135,7 +136,7 @@ function Migrations({ b }: { b: RepoBatch }) {
           </p>
           <ul className="mt-1 space-y-0.5">
             {m.files.map((f) => (
-              <li key={`${f.prNumber}:${f.path}`} className="min-w-0 break-all font-mono text-2xs">
+              <li key={`${f.prNumber}:${f.path}`} className="min-w-0 break-all font-mono text-xs">
                 #{f.prNumber} {f.path}
               </li>
             ))}
@@ -182,7 +183,7 @@ function Deploy({ b }: { b: RepoBatch }) {
 function DeployGap({ href }: { href: string }) {
   return (
     <p className={`mt-1.5 rounded-sm px-2.5 py-1.5 text-xs ${CHIP_TONE.warn}`} data-testid="batch-deploy-gap">
-      <span aria-hidden="true">◆ </span>No deploy of this app seen in 14 days, so reporters are not told when their fix is live.{' '}
+      <Sign char="◆" />{' '}No deploy of this app seen in 14 days, so reporters are not told when their fix is live.{' '}
       <Link to={href} className={`font-semibold ${LINK_ACCENT}`}>
         See the setup gap
       </Link>
@@ -195,7 +196,7 @@ function RepoCard({ b, showApp }: { b: RepoBatch; showApp: boolean }) {
     <Card className="p-3 sm:p-4" data-testid={`batch-repo-${b.repo}`}>
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h3 className="min-w-0 break-all text-sm font-semibold text-fg">{b.repo}</h3>
-        {showApp ? <span className="text-2xs text-fg-muted">{b.projectName}</span> : null}
+        {showApp ? <span className="text-xs text-fg-muted">{b.projectName}</span> : null}
       </div>
       {b.deploy.setupGapHref ? <DeployGap href={b.deploy.setupGapHref} /> : null}
       {repoIdle(b) ? (

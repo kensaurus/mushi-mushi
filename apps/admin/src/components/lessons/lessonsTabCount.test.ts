@@ -6,6 +6,11 @@ describe('lessonsTabCount', () => {
     expect(lessonsTabCount('lessons', { activeLessons: 23, readyToPromote: 0 })).toBe(23)
   })
 
+  it('leaves out a lesson that waits for approval, as the header does', () => {
+    expect(lessonsTabCount('lessons', { activeLessons: 4, waitingApproval: 1, readyToPromote: 0 })).toBe(3)
+    expect(lessonsTabCount('lessons', { activeLessons: 1, waitingApproval: 1, readyToPromote: 0 })).toBeUndefined()
+  })
+
   it('shows the patterns ready to promote on the patterns tab, and nothing for zero or other tabs', () => {
     expect(lessonsTabCount('clusters', { activeLessons: 23, readyToPromote: 4 })).toBe(4)
     expect(lessonsTabCount('clusters', { activeLessons: 23, readyToPromote: 0 })).toBeUndefined()

@@ -77,6 +77,7 @@ export interface BuiltNavItem {
   description: string
   superAdmin?: boolean
   operatorOnly?: boolean
+  cloudOnly?: boolean
   requiresFeature?: FeatureFlag
   requiresAdvancedMode?: boolean
 }
@@ -158,6 +159,7 @@ function entryToNavItem(entry: NavRegistryEntry): BuiltNavItem {
     description: entry.paletteDescription,
     superAdmin: entry.superAdmin,
     operatorOnly: entry.operatorOnly,
+    cloudOnly: entry.cloudOnly,
     requiresFeature: entry.requiresFeature,
     requiresAdvancedMode: entry.requiresAdvancedMode,
   }

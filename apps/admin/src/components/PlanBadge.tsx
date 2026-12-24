@@ -14,6 +14,7 @@ import { Link } from 'react-router-dom'
 import { COMPLIMENTARY_NOTE, useActivePlan } from '../lib/useActivePlan'
 import { CHIP_TONE } from '../lib/chipTone'
 import { Badge } from './ui/layout'
+import { Sign } from './signal/Sign'
 
 // A plan is a tag, not a state: every tier is the outlined neutral tag and the
 // glyph tells them apart (ADR 0077). A green "Studio" read as "healthy".
@@ -111,7 +112,7 @@ export function PlanBadge({ density = 'header' }: PlanBadgeProps) {
           sidebar ? COMPLIMENTARY_TONE : `${COMPLIMENTARY_TONE_HEADER} hover:brightness-110`
         } ${densityClasses(sidebar)}`}
       >
-        <span aria-hidden="true" className="leading-none shrink-0 text-brand/80 text-2xs">◆</span>
+        <Sign char="◆" className="text-brand/80" />
         {/* "Studio · no charge", not "Admin Studio": "Admin" read as a role or a
             second product (journey walk, 2026-11-28). Not "Studio · free" either: "free"
             read as a second plan, the Free plan (walk r8 #6). */}

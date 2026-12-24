@@ -16,7 +16,7 @@
 import { useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
-import { Btn, Card, Input, SecretInput, Section } from '../ui'
+import { Btn, Input, SecretInput, SelectField } from '../ui'
 
 type TaxFormKind = 'W9' | 'W8BEN' | 'W8BEN-E' | 'none'
 
@@ -82,19 +82,17 @@ export function KycForm({ countryCode, onSubmitted }: KycFormProps) {
   }
 
   return (
-    <Card>
-      <Section title={`Tax information required (${formKind})`}>
-        <p className="text-2xs text-fg-muted mb-4">
+    <div>
+        <h3 className="mb-1 text-sm font-semibold text-fg">{`Tax information required (${formKind})`}</h3>
+        <p className="mb-4 text-sm text-fg-secondary">
           {formKind === 'W9'
             ? 'US law requires we collect a W-9 before cumulative rewards exceed $400 USD. Your TIN is encrypted in transit and stored only as a one-way HMAC — we never persist plaintext.'
             : `Non-US recipients must complete a ${formKind} before cumulative rewards exceed $400 USD. Your TIN is encrypted in transit and stored only as a one-way HMAC — we never persist plaintext.`}
         </p>
         <form onSubmit={handleSubmit} className="space-y-4 max-w-md">
           <div>
-            <label className="block text-xs font-medium text-fg-secondary mb-1">
-              Legal name (as appears on tax documents)
-            </label>
             <Input
+              label="Legal name (as appears on tax documents)"
               value={legalName}
               onChange={(e) => setLegalName(e.target.value)}
               placeholder="Full legal name or entity name"
@@ -103,41 +101,28 @@ export function KycForm({ countryCode, onSubmitted }: KycFormProps) {
           </div>
 
           {formKind === 'W8BEN-E' && (
-            <div>
-              <label className="block text-xs font-medium text-fg-secondary mb-1">
-                Entity type
-              </label>
-              <select
-                value={entityType}
-                onChange={(e) => setEntityType(e.target.value as 'individual' | 'entity')}
-                className="w-full rounded-md border border-edge bg-surface-root px-3 py-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-              >
-                <option value="individual">Individual</option>
-                <option value="entity">Business / Entity</option>
-              </select>
-            </div>
+            <SelectField label="Entity type" value={entityType} onChange={(e) => setEntityType(e.target.value as 'individual' | 'entity')}>
+              <option value="individual">Individual</option>
+              <option value="entity">Business / Entity</option>
+            </SelectField>
           )}
 
           <div>
-            <label className="block text-xs font-medium text-fg-secondary mb-1">
-              {formKind === 'W9' ? 'SSN or EIN' : 'Foreign TIN'}
-            </label>
             <SecretInput
+              label={formKind === 'W9' ? 'SSN or EIN' : 'Foreign TIN'}
               value={tin}
               onChange={(e) => setTin(e.target.value)}
               placeholder={formKind === 'W9' ? '9-digit SSN or EIN' : 'Foreign tax ID number'}
               required
             />
-            <p className="mt-1 text-2xs text-fg-faint">
+            <p className="mt-1 text-xs text-fg-secondary">
               Transmitted over HTTPS. Hashed server-side with a secret key — never stored in plaintext.
             </p>
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-fg-secondary mb-1">
-              Country / jurisdiction
-            </label>
             <Input
+              label="Country / jurisdiction"
               value={jurisdiction}
               onChange={(e) => setJurisdiction(e.target.value)}
               placeholder="e.g. US, GB, JP"
@@ -150,9 +135,9 @@ export function KycForm({ countryCode, onSubmitted }: KycFormProps) {
               type="checkbox"
               checked={agreed}
               onChange={(e) => setAgreed(e.target.checked)}
-              className="mt-0.5 flex-shrink-0"
+              className="mt-0.5 size-4 shrink-0 accent-brand"
             />
-            <span className="text-xs text-fg-secondary">
+            <span className="text-sm text-fg">
               I certify that the information above is accurate and that I am the
               beneficial owner (or authorized representative) of the tax ID provided.
               I understand this information is used solely for IRS / international
@@ -162,18 +147,18 @@ export function KycForm({ countryCode, onSubmitted }: KycFormProps) {
 
           <Btn kind="send"
             type="submit"
-            variant="primary"
+            className="max-sm:w-full"
+            variant="ghost"
             disabled={submitting || !agreed}
           >
             {submitting ? 'Submitting…' : 'Submit tax information'}
           </Btn>
 
-          <p className="text-2xs text-fg-faint">
+          <p className="text-sm text-fg-secondary">
             Rewards will resume within 1 business day after verification.
             You will receive an email confirmation.
           </p>
         </form>
-      </Section>
-    </Card>
+    </div>
   )
 }

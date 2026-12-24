@@ -38,6 +38,11 @@ export interface PageHub {
   views: readonly HubView[]
   /** Query params that belong to one view; switching views drops them. */
   viewParams?: readonly string[]
+  /**
+   * The views are the page's top line, at one height in every view (ADR 0153), instead of a tall title
+   * with the views under it: changing view never moves the page. Not for a hub whose views need a title.
+   */
+  viewsOnTop?: boolean
 }
 
 export const APPS_HUB: PageHub = {
@@ -71,6 +76,7 @@ export const HEALTH_HUB: PageHub = {
 
 export const TEAM_HUB: PageHub = {
   path: '/team',
+  viewsOnTop: true,
   title: 'Team view',
   views: [
     // On every plan (2026-12-05): the team name and the roster live here, and a Free team could
@@ -95,6 +101,7 @@ export const TEAM_HUB: PageHub = {
  */
 export const FIXES_HUB: PageHub = {
   path: '/fixes',
+  viewsOnTop: true,
   title: 'Fixes view',
   views: [
     // To-do retired into the Queue; `/todo` was never a route but people type it (live walk 2026-12-01: a 404).
@@ -107,7 +114,7 @@ export const FIXES_HUB: PageHub = {
     // "Shipped past a hold" (review r3 P0-2) is the top-level Sign-offs page since the owner's North
     // Star UI spec (2026-12-14, §3.4); FixesHubPage sends `?view=holds` links there.
   ],
-  viewParams: ['tab', 'status', 'cause', 'report', 'stage', 'group', 'fix', 'expand', 'highlight'],
+  viewParams: ['tab', 'status', 'cause', 'report', 'stage', 'group', 'fix', 'expand', 'highlight', 'bug', 'show'],
 }
 
 const PAGE_HUBS: readonly PageHub[] = [APPS_HUB, HEALTH_HUB, TEAM_HUB, FIXES_HUB]

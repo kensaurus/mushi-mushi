@@ -49,7 +49,7 @@ import { PageFirstStep } from '../components/ui/page-first-step'
 import { codeHealthErrorsHint, codeHealthNoDataHint, codeHealthWarningsHint } from '../lib/humanPageHints'
 import { pluralizeWithCount, consoleDate } from '../lib/format'
 import { changeWords, unknownKnownRows } from '../lib/unknownKnowns'
-import { CHIP_TONE, LINK_ACCENT } from '../lib/chipTone'
+import { LINK_ACCENT } from '../lib/chipTone'
 import { BarCell } from '../components/signal/BarCell'
 import { StatusGlyph } from '../components/signal/StatusGlyph'
 import { holesSplit, holesSplitWords } from '../components/recipe/dependencyHoles'
@@ -93,6 +93,8 @@ interface CodeHealthResponse {
   godFiles: GodFileFinding[]
   latestRunAt: string | null
   latestRunStatus: string | null
+  /** The newest size, also when it is older than the charts reach. Absent from older servers. */
+  latestSizeAt?: string | null
   summary: CodeHealthSummary
 }
 
@@ -124,6 +126,29 @@ export function codeSizeStatus(summary: CodeHealthSummary): { tone: PageStatusTo
   }
   if (warnings > 0) return { tone: 'warn', sentence: `${codeHealthWarningsHint(warnings)}${bundle}` }
   return { tone: 'ok', sentence: `Every file is under the 2,000-line budget.${bundle}` }
+}
+
+/** When your CI last sent file or bundle sizes: the newest run or point, or null. The weekly lives-with counts are not sizes. */
+export function newestSizeAt(data: Pick<CodeHealthResponse, 'latestRunAt' | 'latestSizeAt' | 'trends'>): string | null {
+  const { web, mobile, godFileCounts, maxFileLoc } = data.trends
+  const points = [web, ...Object.values(mobile), ...Object.values(godFileCounts), ...Object.values(maxFileLoc)].flat()
+  const times = [data.latestRunAt, data.latestSizeAt, ...points.map((p) => p.ts)].filter((t): t is string => Boolean(t) && !Number.isNaN(Date.parse(t!)))
+  return times.length > 0 ? times.reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a)) : null
+}
+
+const OLD_SIZES_DAYS = 30
+
+/** Exported for tests. Sizes older than 30 days say so first, and never look all clear. */
+export function withDataAge(
+  status: ReturnType<typeof codeSizeStatus>,
+  newestAt: string | null,
+  now: Date = new Date(),
+): ReturnType<typeof codeSizeStatus> {
+  if (!newestAt || now.getTime() - Date.parse(newestAt) <= OLD_SIZES_DAYS * 86_400_000) return status
+  return {
+    tone: status.tone === 'ok' ? 'warn' : status.tone,
+    sentence: `These sizes are from ${consoleDate(newestAt, { now })}, more than ${OLD_SIZES_DAYS} days ago. Your CI has sent nothing newer. At that time: ${status.sentence}`,
+  }
 }
 
 /**
@@ -206,29 +231,29 @@ function LocTrendChart({ series }: { series: BundleSeries }) {
         <span
           className={`text-lg font-semibold tabular-nums ${overBudget ? 'text-danger' : 'text-fg'}`}
         >
-          {Math.round(latestVal).toLocaleString()} LOC
+          {Math.round(latestVal).toLocaleString()} lines
         </span>
         {delta != null && <TrendArrow delta={delta} higherIsBad />}
         {delta != null && (
           <span className={`text-xs tabular-nums ${delta > 0 ? 'text-danger' : delta < 0 ? 'text-ok' : 'text-fg-muted'}`}>
-            {delta > 0 ? `+${Math.round(delta).toLocaleString()}` : Math.round(delta).toLocaleString()} LOC vs prev
+            {delta > 0 ? `+${Math.round(delta).toLocaleString()}` : Math.round(delta).toLocaleString()} since the last push
           </span>
         )}
-        <span className={`text-xs ${overBudget ? 'text-danger font-medium' : 'text-fg-faint'}`}>
-          budget {budget.toLocaleString()} {overBudget ? '— over budget!' : '— within budget'}
+        <span className={`text-xs ${overBudget ? 'text-danger font-medium' : 'text-fg-secondary'}`}>
+          {overBudget ? 'over' : 'within'} the budget of {budget.toLocaleString()}
         </span>
       </div>
       <BarSparkline
         values={values}
         timestamps={timestamps}
         xLabels={xLabels}
-        barTitles={xLabels.map((l, i) => `${l}: ${Math.round(values[i] ?? 0).toLocaleString()} LOC`)}
+        barTitles={xLabels.map((l, i) => `${l}: ${Math.round(values[i] ?? 0).toLocaleString()} lines`)}
         height={72}
         accent={series.accent}
         scaleToData
         showAxes
-        yAxisCaption="LOC"
-        ariaLabel={`${series.label} largest file LOC trend`}
+        yAxisCaption="lines"
+        ariaLabel={`${series.label}, lines over time`}
       />
     </div>
   )
@@ -266,11 +291,11 @@ function BundleTrendChart({ series }: { series: BundleSeries }) {
         {delta != null && <TrendArrow delta={delta} higherIsBad />}
         {delta != null && (
           <span className={`text-xs tabular-nums ${delta > 0 ? 'text-warn' : delta < 0 ? 'text-ok' : 'text-fg-muted'}`}>
-            {delta > 0 ? '+' : ''}{delta.toFixed(1)} KB vs prev push
+            {delta > 0 ? '+' : ''}{delta.toFixed(1)} KB since the last push
           </span>
         )}
-        <span className={`text-xs ${overTarget ? 'text-warn font-medium' : 'text-fg-faint'}`}>
-          target {target} KB{overTarget ? ` — ${pctVsTarget.toFixed(0)}% over` : ' — within target'}
+        <span className={`text-xs ${overTarget ? 'text-warn font-medium' : 'text-fg-secondary'}`}>
+          {overTarget ? `${pctVsTarget.toFixed(0)}% over` : 'within'} the target of {target} KB
         </span>
       </div>
       <BarSparkline
@@ -305,49 +330,24 @@ function GodFileList({ findings }: { findings: GodFileFinding[] }) {
   )
 
   if (findings.length === 0) {
-    return (
-      <div className={`rounded-md px-4 py-3 ${CHIP_TONE.ok}`}>
-        <p className="text-sm font-medium">All clear</p>
-        <p className="mt-0.5 text-xs text-fg-secondary">
-          No files exceed the LOC budget in the latest CI push.
-        </p>
-      </div>
-    )
+    return <p className="text-sm text-fg-secondary">No file is over its budget in the latest push.</p>
   }
 
   return (
-    <div className="space-y-2">
+    <ul className="divide-y divide-rule-subtle">
       {sorted.map((f) => (
-        <div
-          key={f.id}
-          // mushi-mushi-allowlist: hand-rolled surface (cn/template; not Card tile)
-          className="rounded-md border border-edge-subtle bg-surface-overlay px-3 py-2.5"
-        >
-          <div className="flex flex-wrap items-start gap-2">
+        <li key={f.id} className="space-y-0.5 py-2 text-sm">
+          <div className="flex items-start justify-between gap-3">
+            <span className="min-w-0 break-all font-medium text-fg">{f.file_path ?? f.rule_id}</span>
             <FindingSeverityBadge severity={f.severity} />
-            <div className="min-w-0 flex-1">
-              <p className="break-all text-xs text-fg">
-                {f.file_path ?? f.rule_id}
-              </p>
-              <p className="mt-0.5 text-xs text-fg-secondary">{f.message}</p>
-              {f.suggested_fix?.hint != null && (
-                <p className="mt-1 text-xs italic text-fg-faint">
-                  Hint: {String(f.suggested_fix.hint)}
-                  {f.suggested_fix.budget != null && (
-                    <> (budget: {String(f.suggested_fix.budget)} LOC)</>
-                  )}
-                </p>
-              )}
-            </div>
-            {f.line != null && (
-              <span className="shrink-0 text-xs tabular-nums text-fg-muted">
-                {f.line.toLocaleString()} LOC
-              </span>
-            )}
           </div>
-        </div>
+          <p className="text-fg-secondary">
+            {f.message}
+            {f.suggested_fix?.hint != null ? <span className="block text-fg">{String(f.suggested_fix.hint)}</span> : null}
+          </p>
+        </li>
       ))}
-    </div>
+    </ul>
   )
 }
 
@@ -389,6 +389,7 @@ export function CodeHealthPage() {
       series.push({ label: 'Web bundle', points: codeHealth.trends.web, accent: 'bg-brand' })
     }
 
+    const MOBILE_LABELS: Record<string, string> = { combined: 'Mobile bundle', ios: 'iOS bundle', android: 'Android bundle' }
     const MOBILE_ACCENTS: Record<string, string> = {
       combined: 'bg-accent',
       ios: 'bg-info',
@@ -396,7 +397,7 @@ export function CodeHealthPage() {
     }
     for (const [dim, points] of Object.entries(codeHealth.trends.mobile)) {
       series.push({
-        label: `Mobile — ${dim}`,
+        label: MOBILE_LABELS[dim] ?? `Mobile, ${dim}`,
         points,
         accent: MOBILE_ACCENTS[dim] ?? 'bg-brand/70',
       })
@@ -410,7 +411,7 @@ export function CodeHealthPage() {
     for (const [dim, points] of Object.entries(codeHealth.trends.maxFileLoc)) {
       if (points.length > 0) {
         series.push({
-          label: `Max file LOC — ${dim}`,
+          label: `Largest file in ${dim}`,
           points,
           accent: 'bg-warn',
         })
@@ -438,17 +439,25 @@ export function CodeHealthPage() {
     return (
       <div className="flex flex-1 flex-col">
         <PageHeaderBar
-          title="Code Health"
-
+          title="Code size"
         />
         <div className="flex flex-1 items-center justify-center">
-          <NoAppState purpose="see its code health" />
+          <NoAppState purpose="see its code size" />
         </div>
       </div>
     )
   }
 
-  const status = codeHealth && hasSizeData ? codeSizeStatus(codeHealth.summary) : null
+  const newestAt = codeHealth ? newestSizeAt(codeHealth) : null
+  // Sizes were sent, but before the charts begin and without a file list: only their date is known.
+  const onlyOldSizes = !hasSizeData && newestAt != null
+  const status = !codeHealth
+    ? null
+    : hasSizeData
+      ? withDataAge(codeSizeStatus(codeHealth.summary), newestAt)
+      : newestAt
+        ? { tone: 'warn' as const, sentence: `Your CI last sent sizes on ${consoleDate(newestAt)}. That is too long ago to show here. Run that CI step again to see them.` }
+        : null
   const oversized = (codeHealth?.godFiles ?? [])
     .filter((f) => f.line != null && f.severity !== 'info')
     .map((f) => ({ id: f.id, path: f.file_path ?? f.rule_id, lines: f.line as number }))
@@ -460,16 +469,17 @@ export function CodeHealthPage() {
     { label: 'Files over budget', value: errorCount, tone: errorCount > 0 ? 'danger' : 'neutral' },
     { label: 'Close to budget', value: warnCount, tone: warnCount > 0 ? 'warn' : 'neutral' },
   ] as const
-  const statusMetrics: PageStatusMetrics =
-    bundleKb != null ? [...fileMetrics, { label: 'Bundle (gzip)', value: `${bundleKb.toFixed(1)} KB` }] : fileMetrics
+  const statusMetrics: PageStatusMetrics = onlyOldSizes
+    ? []
+    : bundleKb != null ? [...fileMetrics, { label: 'Bundle (gzip)', value: `${bundleKb.toFixed(1)} KB` }] : fileMetrics
 
   return (
     <div className={PAGE_CONTENT_STACK}>
       <PageHeaderBar
         title="Code size"
         helpTitle="About code size"
-        helpWhatIsIt="How big your files and your app bundle are, sent from your CI after each push to main. Very large files are hard for you and for AI agents to change safely."
-        helpHowToUse="Mint an SDK ingest key under Projects, add MUSHI_API_URL and MUSHI_INGEST_KEY to your CI secrets, and run scan-god-files.mjs in bundle-budget.yml. Security holes in your dependencies are on Full-stack audit."
+        helpWhatIsIt="How big your files and your app bundle are, sent from your CI after each push to your main branch. Very large files are hard for you and for AI agents to change safely."
+        helpHowToUse="Mint an SDK ingest key under Projects, and add MUSHI_API_URL and MUSHI_INGEST_KEY to your CI secrets. In CI, build a JSON body of metrics and findings, then post it with the key to /v1/ingest/metrics; the docs show an example. Security holes in your dependencies are on Full-stack audit."
         helpFlowPath="/code-health"
       >
         <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={handleReload}>
@@ -488,7 +498,7 @@ export function CodeHealthPage() {
         </div>
       )}
 
-      {!loading && !error && codeHealth && !hasAnyData && (
+      {!loading && !error && codeHealth && !hasAnyData && !onlyOldSizes && (
         <PageFirstStep
           title="No code size data yet"
           sentence={codeHealthNoDataHint(projectLabel)}
@@ -513,6 +523,12 @@ export function CodeHealthPage() {
           }
           data-testid="code-size-status"
         />
+      )}
+
+      {status && newestAt && (
+        <p className="text-sm text-fg-secondary" data-testid="code-size-newest">
+          Newest sizes from your CI: {consoleDate(newestAt, { time: true })}
+        </p>
       )}
 
       <DependencyHolesLink projectId={projectId} problemsOnly={false} />

@@ -92,11 +92,13 @@ vi.mock('../lib/delegatedDecisions.generated.json', () => ({
     { id: 'D2', title: 'Answered', date: '2026-12-08', status: 'accepted', anchor: 'd2-answered' },
   ],
 }))
+const connections = vi.hoisted(() => ({ path: '/v1/admin/connections', data: null as { needsAttention: number; apps: never[] } | null }))
 const security = vi.hoisted(() => ({ data: null as Record<string, number> | null }))
 vi.mock('../lib/usePageData', () => ({
   usePageData: (path: string | null) => {
     if (/\/home(\?|$)/.test(path ?? '')) return pageData(home)
     if (path?.endsWith('/security-line')) return pageData(security.data)
+    if (path === connections.path) return pageData(connections.data)
     if (path && /\/held-fixes\?view=counts$/.test(path)) {
       heldCounts.asked.push(path)
       return pageData(heldCounts.data)
@@ -194,6 +196,23 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
     const href = (id: string) => container.querySelector(`[data-testid="home-needs-you-${id}"] a`)?.getAttribute('href') ?? ''
     expect(href('security_high_not_started')).toContain('fix_state=not_started&severity=high')
     expect(href('security_fixes_waiting')).toContain('fix_state=fix_waiting')
+  })
+
+  // Phone review 2026-12-24: the header's link to the apps with a broken connection hid behind "…".
+  it('on a phone the apps that need attention are the first row, with the link the header has on a wide page', async () => {
+    const width = window.matchMedia
+    connections.data = { needsAttention: 1, apps: [] }
+    window.matchMedia = ((q: string) => ({ matches: q.includes('639.98'), media: q, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia
+    try {
+      await mount(false, '2026-12-19T08:00:00Z')
+      expect(gateIds()[0]).toBe('home-needs-you-gate_connections')
+      const row = container.querySelector('[data-testid="home-needs-you-gate_connections"]')!
+      expect(row.textContent).toContain('1 app needs attention')
+      expect(row.querySelector('a')?.getAttribute('href')).toBe('/portfolio?view=connections')
+    } finally {
+      connections.data = null
+      window.matchMedia = width
+    }
   })
 
   // Live walk 2026-12-19: the card said 17 high-risk and the Needs you row below it said 18.

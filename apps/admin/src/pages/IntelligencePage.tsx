@@ -6,7 +6,7 @@
 
 import { NoAppState } from '../components/NoAppState'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { useSearchParams } from 'react-router-dom'
 import { apiFetch, apiFetchRaw } from '../lib/supabase'
 import { usePageData } from '../lib/usePageData'
@@ -15,6 +15,7 @@ import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { usePageCopy } from '../lib/copy'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { PageState } from '../components/PageState'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { Card, Btn, EmptyState, SegmentedControl, ProseBlock } from '../components/ui'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
@@ -362,25 +363,28 @@ export function IntelligencePage() {
     )
   }
   if (statsError) {
-    return <PageLoadError error={statsError} code={statsErrorCode} onRetry={reloadStats} />
+    return <PageState><PageLoadError error={statsError} code={statsErrorCode} onRetry={reloadStats} /></PageState>
   }
 
   const latestForOverview = reports[0] ?? null
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-intelligence">
-      <PageHeaderBar
-        title={copy?.title ?? 'Weekly insights'}
-        projectScope={stats.projectName ?? projectName ?? undefined}
-        helpTitle={copy?.help?.title ?? 'About Bug Intelligence'}
-        helpWhatIsIt={copy?.help?.whatIsIt ?? 'Weekly LLM-authored digest of your bug pipeline — trends, fix velocity, hotspots, and recommendations.'}
-        helpUseCases={copy?.help?.useCases ?? [
-          'Share a one-page status with stakeholders every Monday',
-          'Spot regressions early — week-over-week category and severity drift',
-          'Compare fix velocity against anonymised industry benchmarks (opt-in)',
-        ]}
-        helpHowToUse={copy?.help?.howToUse ?? 'Reports generate automatically every Monday by cron. Click Generate to run for the current project — Pipeline shows live status.'}
-      />
+      <div className={TOP_LINE_CLASS.page}>
+        <PageHeaderBar
+          strip="hub"
+          title={copy?.title ?? 'Weekly insights'}
+          projectScope={stats.projectName ?? projectName ?? undefined}
+          helpTitle={copy?.help?.title ?? 'About Bug Intelligence'}
+          helpWhatIsIt={copy?.help?.whatIsIt ?? 'Weekly LLM-authored digest of your bug pipeline — trends, fix velocity, hotspots, and recommendations.'}
+          helpUseCases={copy?.help?.useCases ?? [
+            'Share a one-page status with stakeholders every Monday',
+            'Spot regressions early — week-over-week category and severity drift',
+            'Compare fix velocity against anonymised industry benchmarks (opt-in)',
+          ]}
+          helpHowToUse={copy?.help?.howToUse ?? 'Reports generate automatically every Monday by cron. Click Generate to run for the current project — Pipeline shows live status.'}
+        />
+      </div>
 
       <PagePosture
         slots={[
@@ -559,7 +563,7 @@ function ThisWeekNarrative({ latest, projectName, stats }: ThisWeekNarrativeProp
     <Card className="p-4" data-testid="insights-this-week">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-sm font-semibold text-fg">{week ? `Week of ${week}` : 'Latest digest'}</h3>
-        {latest?.llm_model && <span className="text-2xs text-fg-faint">{latest.llm_model}</span>}
+        {latest?.llm_model && <span className="text-xs text-fg-secondary">{latest.llm_model}</span>}
       </div>
       {body ? (
         <ProseBlock value={body} mode="excerpt" tone="muted" />

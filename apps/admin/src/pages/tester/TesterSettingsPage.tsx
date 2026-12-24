@@ -1,5 +1,6 @@
 /**
- * TesterSettingsPage — manage tester profile: handle, bio, expertise tags, KYC, data export/delete.
+ * TesterSettingsPage: what others see of a tester, the tax details for gift cards, a message to the
+ * team, and the data: a copy of it, or deleting it.
  */
 import { useState, useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -9,13 +10,15 @@ import { usePageData } from '../../lib/usePageData'
 import { TESTER_API_OPTS } from '../../lib/tester-page-data'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
-import { Btn } from '../../components/ui'
+import { Btn, Callout, Checkbox, Input, PageColumns, Section, Textarea } from '../../components/ui'
 import { Modal } from '../../components/Modal'
-import { ContainedBlock } from '../../components/report-detail/ReportSurface'
+import { PageLoadError } from '../../components/PageLoadError'
+import { PanelSkeleton } from '../../components/skeletons/PanelSkeleton'
 import { KycForm } from '../../components/tester/KycForm'
 import { TesterPageIntro } from '../../components/tester/tester-ui'
 import { SELECTED_TONE, SELECTED_TONE_IDLE } from '../../lib/chipTone'
 import { HelpNote } from '../../components/ui/HelpNote'
+import { PAGE_CONTENT_STACK } from '../../lib/pageLayout'
 
 const EXPERTISE_OPTIONS = [
   'web', 'ios', 'android', 'accessibility', 'security',
@@ -155,234 +158,173 @@ export function TesterSettingsPage() {
     }))
   }
 
-  return (
-    <div className="mx-auto max-w-lg space-y-6">
-      <TesterPageIntro
-        title="Profile settings"
-        description="Manage your tester identity, privacy, KYC, and platform feedback."
-      />
+  const profileForm = (
+    <Section title="Public profile">
+      <div className="max-w-xl space-y-4">
+        <div>
+          <Input id="tester-handle" label="Handle" placeholder="your-handle" value={form.handle ?? ''} onChange={(e) => setForm((f) => ({ ...f, handle: e.target.value }))} />
+          <p className="mt-1 text-xs text-fg-secondary">Shown on the public leaderboard. No spaces.</p>
+        </div>
+        <Textarea id="tester-bio" label="Bio" placeholder="Tell developers what you test for…" rows={2} value={form.bio ?? ''} onChange={(e) => setForm((f) => ({ ...f, bio: e.target.value }))} />
+        <div role="group" aria-label="Expertise tags">
+          <p className="mb-2 text-xs font-medium text-fg-secondary">Expertise tags</p>
+          <div className="flex flex-wrap gap-2">
+            {EXPERTISE_OPTIONS.map((tag) => {
+              const selected = (form.expertiseTags ?? []).includes(tag)
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => toggleTag(tag)}
+                  className={`min-h-8 rounded-full border px-3 py-1 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:min-h-10 ${selected ? SELECTED_TONE : SELECTED_TONE_IDLE}`}
+                >
+                  {tag}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+        <Input
+          id="tester-country"
+          label="Country"
+          placeholder="e.g. US, JP, TH"
+          value={form.country ?? ''}
+          onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))}
+          maxLength={2}
+          containerClassName="w-32"
+        />
+        <div className="flex flex-col items-start gap-2 border-t border-rule-subtle pt-4">
+          <Checkbox label="Show my handle on the public tester leaderboard" checked={form.privacyPublicHandle ?? true} onChange={(v) => setForm((f) => ({ ...f, privacyPublicHandle: v }))} />
+          <Checkbox label="Include my stats in the 30-day leaderboard" checked={form.privacyPublicLeaderboard ?? true} onChange={(v) => setForm((f) => ({ ...f, privacyPublicLeaderboard: v }))} />
+        </div>
+        <Btn kind="save" onClick={handleSave} loading={saving} className="max-sm:w-full">
+          Save changes
+        </Btn>
+      </div>
+    </Section>
+  )
 
-      {loading && <div className="h-64 animate-pulse rounded-md bg-surface-overlay" />}
-
-      {!loading && profileError && (
-        <ContainedBlock tone="warn">
-          <p className="text-sm text-fg">Could not load profile: {profileError}</p>
-          <Btn kind="bring" glyph="refresh" variant="ghost" size="sm" className="mt-2" onClick={() => void reload()}>
-            Retry
-          </Btn>
-        </ContainedBlock>
+  const identity = (
+    <Section title="Identity verification (KYC)" id="kyc">
+      {profile?.kycStatus === 'cleared' ? (
+        <div className="text-sm">
+          <p className="font-medium text-fg">Identity verified</p>
+          <p className="text-fg-secondary">Gift card redemptions up to $599/yr are unlocked.</p>
+        </div>
+      ) : profile?.kycStatus === 'pending' ? (
+        <div className="text-sm">
+          <p className="font-medium text-fg">Verification in progress</p>
+          <p className="text-fg-secondary">Typically clears within 2 business days.</p>
+        </div>
+      ) : (
+        <div className="max-w-xl space-y-4">
+          {/* KYC copy stays on screen as one line (text walls round 3, regression fix). */}
+          <HelpNote lead={<>W-9 or W-8BEN is required once redemptions reach $400 a year.</>} className="text-sm text-fg-secondary">
+            Identity verification (W-9 or W-8BEN) is required once your gift-card redemptions reach $400 in a
+            calendar year. You can also complete it proactively.
+          </HelpNote>
+          <KycForm countryCode={profile?.country ?? null} onSubmitted={() => reload()} />
+        </div>
       )}
+    </Section>
+  )
 
-      {!loading && !profileError && form && (
-        <>
-          <section className="space-y-3">
-            <h2 className="text-sm font-semibold text-fg">Public profile</h2>
-
-            <div>
-              <label className="mb-1 block text-2xs text-fg-muted" htmlFor="tester-handle">Handle</label>
-              <input
-                id="tester-handle"
-                placeholder="your-handle"
-                value={form.handle ?? ''}
-                onChange={e => setForm(f => ({ ...f, handle: e.target.value }))}
-                className="w-full rounded-md border border-edge bg-surface-root px-3 py-2 text-sm placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-              />
-              <p className="mt-1 text-2xs text-fg-faint">Shown on the public leaderboard. No spaces.</p>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-2xs text-fg-muted" htmlFor="tester-bio">Bio</label>
-              <textarea
-                id="tester-bio"
-                placeholder="Tell developers what you test for…"
-                rows={2}
-                value={form.bio ?? ''}
-                onChange={e => setForm(f => ({ ...f, bio: e.target.value }))}
-                className="w-full resize-none rounded-md border border-edge bg-surface-root px-3 py-2 text-sm placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-              />
-            </div>
-
-            <div>
-              <p className="mb-2 block text-2xs text-fg-muted">Expertise tags</p>
-              <div className="flex flex-wrap gap-2">
-                {EXPERTISE_OPTIONS.map(tag => {
-                  const selected = (form.expertiseTags ?? []).includes(tag)
-                  return (
-                    <Btn
-                      key={tag}
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => toggleTag(tag)}
-                      className={`rounded-full px-3 py-1 text-2xs font-medium ${
-                        selected
-                          ? SELECTED_TONE
-                          : SELECTED_TONE_IDLE
-                      }`}
-                    >
-                      {tag}
-                    </Btn>
-                  )
-                })}
-              </div>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-2xs text-fg-muted" htmlFor="tester-country">Country</label>
-              <input
-                id="tester-country"
-                placeholder="e.g. US, JP, TH"
-                value={form.country ?? ''}
-                onChange={e => setForm(f => ({ ...f, country: e.target.value }))}
-                maxLength={2}
-                className="w-28 rounded-md border border-edge bg-surface-root px-3 py-2 text-sm placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-              />
-            </div>
-          </section>
-
-          <section className="space-y-3">
-            <h2 className="text-sm font-semibold text-fg">Privacy</h2>
-            <label className="flex cursor-pointer items-center gap-2 text-2xs text-fg-secondary">
-              <input
-                type="checkbox"
-                checked={form.privacyPublicHandle ?? true}
-                onChange={e => setForm(f => ({ ...f, privacyPublicHandle: e.target.checked }))}
-                className="h-3.5 w-3.5 rounded-sm border-edge bg-surface-raised accent-brand"
-              />
-              Show my handle on the public tester leaderboard
-            </label>
-            <label className="flex cursor-pointer items-center gap-2 text-2xs text-fg-secondary">
-              <input
-                type="checkbox"
-                checked={form.privacyPublicLeaderboard ?? true}
-                onChange={e => setForm(f => ({ ...f, privacyPublicLeaderboard: e.target.checked }))}
-                className="h-3.5 w-3.5 rounded-sm border-edge bg-surface-raised accent-brand"
-              />
-              Include my stats in the 30-day leaderboard
-            </label>
-          </section>
-
-          <section className="space-y-3">
-            <h2 className="text-sm font-semibold text-fg" id="kyc">Identity verification (KYC)</h2>
-            {profile?.kycStatus === 'cleared' ? (
-              <ContainedBlock tone="info">
-                <p className="text-xs font-medium">Identity verified</p>
-                <p className="mt-0.5 text-2xs text-fg-muted">Gift card redemptions up to $599/yr are unlocked.</p>
-              </ContainedBlock>
-            ) : profile?.kycStatus === 'pending' ? (
-              <ContainedBlock tone="info">
-                <p className="text-xs font-medium">Verification in progress</p>
-                <p className="mt-0.5 text-2xs text-fg-muted">Typically clears within 2 business days.</p>
-              </ContainedBlock>
-            ) : (
-              <div className="space-y-3">
-                <ContainedBlock tone="muted">
-                  {/* KYC copy stays on screen as one line (text walls round 3, regression fix). */}
-                  <HelpNote lead={<>W-9 or W-8BEN is required once redemptions reach $400 a year.</>} className="text-2xs text-fg-secondary">
-                      Identity verification (W-9 or W-8BEN) is required once your gift-card redemptions reach $400 in a
-                      calendar year. You can also complete it proactively.
-                    </HelpNote>
-                </ContainedBlock>
-                <KycForm
-                  countryCode={profile?.country ?? null}
-                  onSubmitted={() => reload()}
-                />
-              </div>
-            )}
-          </section>
-
-          <Btn kind="save" onClick={handleSave} disabled={saving}>
-            {saving ? 'Saving…' : 'Save changes'}
-          </Btn>
-
-          <hr className="border-edge" />
-
-          <section className="space-y-3" id="feedback">
-            <h2 className="text-sm font-semibold text-fg">Send feedback about Mushi Mushi Bounties</h2>
-            <p className="text-2xs text-fg-secondary">
-              Found a bug in the platform itself? Have a suggestion? This goes directly to the Mushi Mushi team.
-            </p>
-            {feedbackState === 'sent' ? (
-              <ContainedBlock tone="info">
-                <p className="text-xs font-medium">Feedback sent</p>
-                <p className="mt-0.5 text-2xs text-fg-muted">We usually respond within 2 business days.</p>
-              </ContainedBlock>
-            ) : (
-              <div className="space-y-2">
-                <input
-                  placeholder="Subject (e.g. Bug: wallet balance incorrect)"
-                  value={feedback.subject}
-                  onChange={e => setFeedback(f => ({ ...f, subject: e.target.value }))}
-                  className="w-full rounded-md border border-edge bg-surface-root px-3 py-2 text-sm placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-                />
-                <textarea
-                  placeholder="Describe the issue or suggestion in detail…"
-                  rows={3}
-                  value={feedback.body}
-                  onChange={e => setFeedback(f => ({ ...f, body: e.target.value }))}
-                  className="w-full resize-none rounded-md border border-edge bg-surface-root px-3 py-2 text-sm placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-                />
-                {feedbackState === 'error' && (
-                  <p className="text-2xs text-danger">Failed to send. Please try again.</p>
-                )}
-                <Btn kind="send"
-                  onClick={handleSendFeedback}
-                  disabled={feedbackState === 'sending' || feedback.subject.trim().length < 3 || feedback.body.trim().length < 10}
-                >
-                  {feedbackState === 'sending' ? 'Sending…' : 'Send feedback'}
-                </Btn>
-              </div>
-            )}
-          </section>
-
-          <hr className="border-edge" />
-
-          <section className="space-y-3">
-            <h2 className="text-sm font-semibold text-fg-muted">Data & privacy</h2>
-            <p className="text-2xs text-fg-secondary">
-              Under GDPR and CCPA, you can download a copy of your data or permanently delete your tester account.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Btn kind="bring" glyph="download" variant="ghost" onClick={handleExport}>
-                Download my data
-              </Btn>
-              <Btn kind="destructive"
-                variant="ghost"
-                onClick={() => setShowDeleteConfirm(true)}
-              >
-                Delete account
-              </Btn>
-            </div>
-          </section>
-
-          <Modal
-            open={showDeleteConfirm}
-            onClose={() => setShowDeleteConfirm(false)}
-            title={<span className="text-danger">Delete tester account?</span>}
-            footer={
-              <div className="flex gap-2">
-                <Btn kind="quiet" variant="ghost" className="flex-1 justify-center" onClick={() => setShowDeleteConfirm(false)}>
-                  Cancel
-                </Btn>
-                <Btn kind="destructive"
-                  variant="danger"
-                  className="flex-1 justify-center"
-                  disabled={deleting}
-                  onClick={handleDelete}
-                >
-                  {deleting ? 'Deleting…' : 'Delete permanently'}
-                </Btn>
-              </div>
-            }
+  const contact = (
+    <Section title="Send feedback" id="feedback">
+      {feedbackState === 'sent' ? (
+        <div className="text-sm" role="status">
+          <p className="font-medium text-fg">Feedback sent</p>
+          <p className="text-fg-secondary">We usually respond within 2 business days.</p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <p className="text-sm text-fg-secondary">For a problem with Bounties itself, or an idea. It goes to the Mushi Mushi team.</p>
+          <Input id="feedback-subject" label="Subject" placeholder="e.g. Wallet balance is wrong" value={feedback.subject} onChange={(e) => setFeedback((f) => ({ ...f, subject: e.target.value }))} />
+          <Textarea id="feedback-body" label="What happened, or your idea" rows={4} value={feedback.body} onChange={(e) => setFeedback((f) => ({ ...f, body: e.target.value }))} />
+          {feedbackState === 'error' ? (
+            <Callout tone="danger" role="alert">
+              <p className="text-sm text-fg">Could not send it. Your text is still here; try again.</p>
+            </Callout>
+          ) : null}
+          <Btn
+            kind="send"
+            variant="ghost"
+            loading={feedbackState === 'sending'}
+            disabled={feedback.subject.trim().length < 3 || feedback.body.trim().length < 10}
+            onClick={handleSendFeedback}
           >
-            {/* A warning before a destructive action is never behind an (i) (text walls round 3, regression fix). */}
-            <p className="text-sm text-fg-secondary">
-              This permanently deletes your tester profile, submissions and unredeemed balance. It cannot be undone; pending
-              redemptions are cancelled.
-            </p>
-          </Modal>
-        </>
+            Send feedback
+          </Btn>
+        </div>
       )}
+    </Section>
+  )
+
+  const data = (
+    <Section title="Data & privacy">
+      <p className="mb-3 text-sm text-fg-secondary">
+        Under GDPR and CCPA, you can download a copy of your data or permanently delete your tester account.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Btn kind="bring" glyph="download" variant="ghost" onClick={handleExport}>
+          Download my data
+        </Btn>
+        <Btn kind="destructive" variant="ghost" onClick={() => setShowDeleteConfirm(true)}>
+          Delete account
+        </Btn>
+      </div>
+    </Section>
+  )
+
+  return (
+    <div className={PAGE_CONTENT_STACK}>
+      <TesterPageIntro title="Profile settings" description="What others see of you, your tax details, and your data." />
+
+      {loading ? <PanelSkeleton rows={4} label="Loading your profile" /> : null}
+      {!loading && profileError ? <PageLoadError error={profileError} resource="your profile" onRetry={reload} /> : null}
+
+      {!loading && !profileError ? (
+        <PageColumns
+          asideLabel="Feedback and your data"
+          aside={
+            <>
+              {contact}
+              {data}
+            </>
+          }
+        >
+          {profileForm}
+          {identity}
+        </PageColumns>
+      ) : null}
+
+      <Modal
+        open={showDeleteConfirm}
+        onClose={() => setShowDeleteConfirm(false)}
+        title={<span className="text-danger">Delete tester account?</span>}
+        footer={
+          <div className="flex gap-2">
+            <Btn kind="quiet" variant="ghost" className="flex-1 justify-center" onClick={() => setShowDeleteConfirm(false)}>
+              Cancel
+            </Btn>
+            <Btn kind="destructive"
+              variant="danger"
+              className="flex-1 justify-center"
+              disabled={deleting}
+              onClick={handleDelete}
+            >
+              {deleting ? 'Deleting…' : 'Delete permanently'}
+            </Btn>
+          </div>
+        }
+      >
+        {/* A warning before a destructive action is never behind an (i) (text walls round 3, regression fix). */}
+        <p className="text-sm text-fg-secondary">
+          This permanently deletes your tester profile, submissions and unredeemed balance. It cannot be undone; pending
+          redemptions are cancelled.
+        </p>
+      </Modal>
     </div>
   )
 }

@@ -88,10 +88,9 @@ describe('useDocumentTitle route fallbacks', () => {
     expect(document.title).toBe('Team · Billing — Mushi Mushi')
   })
 
-  it('leaves a consent page on the product title', () => {
-    document.title = PRODUCT_TITLE
+  it('names the page where an editor signs in', () => {
     mount('/mcp-auth')
-    expect(document.title).toBe(PRODUCT_TITLE)
+    expect(document.title).toBe('Editor sign-in — Mushi Mushi')
   })
 
   it('uses a super-admin page title when that page publishes one', () => {

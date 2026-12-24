@@ -32,6 +32,7 @@ vi.mock('../../supabase/functions/api/shared.ts', () => ({
   jsonError: (c: { json: (b: unknown, s: number) => unknown }, code: string, message: string, status = 400) =>
     c.json({ ok: false, error: { code, message } }, status),
   callerProjectIds: async () => [],
+  refuseOneAppKey: async () => null,
   callerCanAccessProject: async () => ({ allowed: false, role: null }),
 }))
 

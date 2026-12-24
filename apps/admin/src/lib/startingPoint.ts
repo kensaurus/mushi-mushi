@@ -6,7 +6,7 @@
  *
  *          The goal changes the steps around the pages (First steps, Connect's order, the mobile
  *          install tab, docs links, three empty states), never a page. It applies to an app only
- *          while the release flag `starting_point` is on for it; Home's read says so
+ *          while the operators' feature `starting_point` is on for it; Home's read says so
  *          (`startingPoint` on /home), and this module remembers that per app for the pages that
  *          do not read Home.
  */

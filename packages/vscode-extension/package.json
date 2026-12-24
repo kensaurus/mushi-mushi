@@ -59,11 +59,6 @@
         "command": "mushiMushi.clearApiKey",
         "title": "Mushi Mushi: Clear API key",
         "category": "Mushi Mushi"
-      },
-      {
-        "command": "mushiMushi.useDemo",
-        "title": "Mushi Mushi: Use the read-only demo (no signup)",
-        "category": "Mushi Mushi"
       }
     ],
     "configuration": {
@@ -100,16 +95,6 @@
           "type": "string",
           "default": "triage,fixes,inventory,setup,docs",
           "markdownDescription": "Comma-separated MCP feature groups to expose (lean default mirrors the Mushi Mushi CLI). Use `all` for every tool."
-        },
-        "mushiMushi.useDemo": {
-          "type": "boolean",
-          "default": false,
-          "markdownDescription": "Use the public, read-only demo project (no signup). Forces `?read_only=1` and a safe feature subset. Set `mushiMushi.demoApiKey` to the published demo key."
-        },
-        "mushiMushi.demoApiKey": {
-          "type": "string",
-          "default": "",
-          "markdownDescription": "Public `mcp:read` demo key used when **Use demo** is enabled. Intentionally public and rotatable; never grants access to real user data."
         }
       }
     }

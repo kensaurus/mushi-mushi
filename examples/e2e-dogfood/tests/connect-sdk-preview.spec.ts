@@ -48,6 +48,7 @@ test.describe('Connect — SdkInstallCard live preview', () => {
     })
     await expect(trigger).toBeVisible({ timeout: 20_000 })
     await trigger.click()
-    await expect(page.getByText('Report a bug').first()).toBeVisible()
+    await expect(page.getByTestId('preview-panel')).toBeVisible()
+    await expect(page.getByTestId('preview-send')).toBeVisible()
   })
 })

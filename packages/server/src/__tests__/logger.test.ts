@@ -87,6 +87,27 @@ describe('edge logger', () => {
     expect(entry.path).toBe('/v1/reports')
   })
 
+  it('keeps an id in a field named as one, an admin path and the name of an error, and no other UUID', async () => {
+    const { createLogger } = await loadLogger()
+    const ID = '0b7c1b7e-1111-4222-8333-444455556666'
+    createLogger({ scope: 'mushi:test', format: 'json' }).info('x', {
+      projectId: ID, report_ids: [ID], sessionId: ID, value: ID,
+      path: `/v1/admin/reports/${ID}/reclassify`, shared: `/v1/public/shared-reports/${ID}`, name: 'AI_NoObjectGeneratedError',
+    })
+    const entry = JSON.parse(String(logSpy.mock.calls[0][0]))
+    expect(entry).toMatchObject({
+      projectId: ID, report_ids: [ID],
+      path: `/v1/admin/reports/${ID}/reclassify`, shared: '/v1/public/shared-reports/<id>', name: 'AI_NoObjectGeneratedError',
+    })
+    expect(JSON.stringify([entry.sessionId, entry.value])).not.toContain(ID)
+  })
+
+  it('cleans the names of the fields too', async () => {
+    const { createLogger } = await loadLogger()
+    createLogger({ scope: 'mushi:test', format: 'json' }).info('x', { counts: { 'a@example.com': 1, 'b@example.com': 2 } })
+    expect(JSON.parse(String(logSpy.mock.calls[0][0])).counts).toEqual({ '[REDACTED_EMAIL]': 1, '[REDACTED_EMAIL] (2)': 2 })
+  })
+
   it('marks audit events with event=audit', async () => {
     const { createLogger } = await loadLogger()
     const logger = createLogger({ scope: 'mushi:audit', format: 'json' })

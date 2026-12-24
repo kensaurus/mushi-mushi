@@ -3,7 +3,7 @@
  * wired up"), an "all steps done" card saying "the loop runs automatically",
  * a "You are here" stage strip, and setup gaps; its tabs read Steps, Verify,
  * SDK, Diagnose (2026-10-28, console sweep and the integrator's new-user
- * walk). The page is too heavy to render here, so the layout is pinned in
+ * walk). One page since 2026-12-24. The page is too heavy to render here, so the layout is pinned in
  * source.
  */
 
@@ -26,18 +26,16 @@ describe('Set up page progress', () => {
   })
 
   it('shows the setup-gaps warning on Set up and on Setup copilot', () => {
-    // The section sits above the tabs, so the Fix a problem tab (Setup copilot) shows it too.
-    expect(src.indexOf('<SetupGapsSection')).toBeLessThan(src.indexOf("effectiveTab === 'diagnose'"))
+    // It sits above Fix a problem (Setup copilot), so a link to either shows it.
+    expect(src.indexOf('<SetupGapsSection')).toBeLessThan(src.indexOf('<SetupCopilotPage'))
     const app = readFileSync(join(__dirname, '../App.tsx'), 'utf8')
     expect(app).toContain('setupCopilotRedirectTarget(search)')
   })
 
-  it('names its tabs in plain words', () => {
-    const tabs = src.slice(src.indexOf('const ONBOARDING_TABS'), src.indexOf('function isOnboardingTab'))
-    const labels = [...tabs.matchAll(/label: '([^']+)'/g)].map((m) => m[1])
-    expect(labels).toEqual(['Overview', 'More to connect', 'Test it', 'Install', 'Fix a problem'])
-    // Page copy overrides these names; the base copy used to put the old
-    // jargon back ("Steps", "Verify", "SDK"), so the page still showed it.
+  it('is one page: no tabs over the four steps, and plain names for the rest', () => {
+    expect(src).not.toMatch(/SegmentedControl|role="tab"/)
+    const titles = [...src.matchAll(/title="([^"]+)"/g)].map((m) => m[1])
+    expect(titles).toEqual(expect.arrayContaining(['More to connect', 'Fix a problem']))
     const copy = readFileSync(join(__dirname, '../lib/copy.ts'), 'utf8')
     expect(copy).not.toMatch(/steps: 'Steps'|verify: 'Verify'|sdk: 'SDK'/)
     expect(copy).not.toContain('see the loop run')
@@ -75,7 +73,7 @@ describe('Set up page progress', () => {
   // Round-2 review: the guide said "The rail above shows the next step" under
   // a rail with all four steps done, and Install had a second way out.
   it('reads the guide from the rail completion, with one way to Home', () => {
-    expect(src).toContain('complete: wiredUp })')
+    expect(src).toContain('wiredUp ? null : <Mascot')
     expect(src).toContain('project.required_complete >= project.required_total')
     expect(src).not.toContain('>Go to Dashboard</Btn>')
   })
@@ -90,6 +88,6 @@ describe('Set up page progress', () => {
   })
 
   it('shows one Developer details bar on Fix a problem', () => {
-    expect(src).toContain("!firstRun && effectiveTab !== 'diagnose'")
+    expect(src).toContain('!firstRun && !problemOpen')
   })
 })

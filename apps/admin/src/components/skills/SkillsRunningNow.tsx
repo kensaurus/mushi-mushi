@@ -117,16 +117,13 @@ export function runningItems(input: {
   return running.length > 0 ? running : items.slice(0, 1)
 }
 
-/** The bug this run is on: its title, and the short id when the title is shown. */
+/** The bug this run is on: its title; the short id is in the hover text. */
 function BugIdLink({ reportId, reportTitle }: { reportId: string; reportTitle: string | null }) {
   const bug = bugRunLabel(reportId, reportTitle)
   return (
-    <span className="inline-flex min-w-0 max-w-full items-baseline gap-1.5">
-      <Link to={`/reports/${reportId}`} className="min-w-0 truncate text-2xs text-accent-foreground underline underline-offset-2 hover:text-accent">
-        {bug.label}
-      </Link>
-      {bug.shortId ? <span className="shrink-0 text-2xs tabular-nums text-fg-faint">{bug.shortId}</span> : null}
-    </span>
+    <Link to={`/reports/${reportId}`} title={bug.shortId ? `${bug.label} (${bug.shortId})` : undefined} className="min-w-0 max-w-full truncate text-2xs text-accent-foreground underline underline-offset-2 hover:text-accent">
+      {bug.label}
+    </Link>
   )
 }
 
@@ -177,14 +174,14 @@ export function SkillsRunningNow({ projectId, onRunOnBug, hideWhenEmpty = false 
 
   return (
     <Card className="p-0" data-testid="skills-running-now">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge-subtle px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule-subtle py-2">
         <h2 className="text-sm font-semibold text-fg">{ready ? runningHeading(items) : 'Skill runs'}</h2>
         <Btn kind="open" size="sm" variant="primary" onClick={onRunOnBug}>
           Run a skill on a bug
         </Btn>
       </div>
       {!ready ? (
-        <p className="px-3 py-3 text-xs text-fg-muted">Reading your runs…</p>
+        <p className="py-3 text-xs text-fg-muted">Reading your runs…</p>
       ) : items.length === 0 ? (
         <HelpNote>
           Nothing has run on this app yet. Pick a bug and a skill, or improve one part of the app round by round from{' '}
@@ -196,7 +193,7 @@ export function SkillsRunningNow({ projectId, onRunOnBug, hideWhenEmpty = false 
       ) : (
         <ul aria-label="Skill runs" className="divide-y divide-edge-subtle">
           {items.map((i) => (
-            <li key={`${i.kind}:${i.id}`} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+            <li key={`${i.kind}:${i.id}`} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-2">
               <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${i.running ? 'bg-info motion-safe:animate-pulse' : 'bg-fg-faint'}`} />
               <Link to={i.to} className="min-w-0 flex-1 basis-48 truncate text-xs text-fg hover:underline">
                 <span className="font-medium">{i.skill}</span>

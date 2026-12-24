@@ -10,12 +10,12 @@ export interface AdminScreenshotEntry {
   light?: string
   /**
    * Demo clip file stem (no extension) when it isn't `{slug}-demo` — DocVideo
-   * loads `{video}.webm` / `.mp4` / `-poster.webp`.
+   * loads `{video}.webm` / `.mp4` / `-poster.webp`. `false`: the page has no clip and shows its picture.
    */
-  video?: string
+  video?: string | false
   alt: string
   caption: string
-  /** Live admin route suffix — joined with ADMIN_DEMO_BASE. */
+  /** Console address the clip links to, joined with ADMIN_DEMO_BASE. */
   route: string
 }
 
@@ -49,14 +49,8 @@ export const ADMIN_SCREENSHOTS: Record<string, AdminScreenshotEntry> = {
   projects: {
     image: 'projects-dark.png',
     alt: 'Manage apps page — per-app cards with key and report counts',
-    caption: 'Multi-project workspace with inline test-report CTAs',
+    caption: 'Every app with its keys and reports, and a test report one click away',
     route: '/projects',
-  },
-  inbox: {
-    image: 'inbox-dark.png',
-    alt: 'Action inbox grouped by loop stage',
-    caption: 'One primary CTA per stage — what to do next',
-    route: '/inbox',
   },
   reports: {
     image: 'reports-dark.png',
@@ -68,8 +62,9 @@ export const ADMIN_SCREENSHOTS: Record<string, AdminScreenshotEntry> = {
   graph: {
     image: 'graph-dark.png',
     light: 'graph-light.png',
-    alt: 'Knowledge graph — bug incidence adjacency with Graph / Surface / Table tabs',
-    caption: 'Bug graph · Surface overlays inventory.yaml on the same canvas',
+    video: false,
+    alt: 'Similar bugs: the groups with something open on the left, and beside them one group with its state, the places it names and its reports',
+    caption: 'Reports that read alike, together, with what is still open',
     route: '/graph',
   },
   lessons: {
@@ -101,7 +96,7 @@ export const ADMIN_SCREENSHOTS: Record<string, AdminScreenshotEntry> = {
     image: 'repo-dark.png',
     alt: 'Repo graph — branches grouped by CI status with live activity stream',
     caption: 'One branch per auto-fix attempt',
-    route: '/repo',
+    route: '/fixes?view=prs',
   },
   'prompt-lab': {
     image: 'prompt-lab-dark.png',
@@ -112,7 +107,7 @@ export const ADMIN_SCREENSHOTS: Record<string, AdminScreenshotEntry> = {
   releases: {
     image: 'fixes-dark.png',
     alt: 'Releases — AI-drafted changelogs with reporter attribution',
-    caption: 'Beta users get a toast when their report ships',
+    caption: 'Everyone whose report is in the release gets a message',
     route: '/releases',
   },
   judge: {
@@ -137,56 +132,49 @@ export const ADMIN_SCREENSHOTS: Record<string, AdminScreenshotEntry> = {
   intelligence: {
     image: 'intelligence-dark.png',
     alt: 'Intelligence reports — weekly AI-generated bug digest',
-    caption: 'Decide surfaces the one-liner · Verify deeplinks to evidence',
-    route: '/intelligence',
+    caption: 'The week in plain English: bug trends, how fast fixes land, and what to check next',
+    route: '/portfolio?view=insights',
   },
   research: {
     image: 'research-dark.png',
     alt: 'Research notes — Firecrawl-powered findings pinned for the next loop',
-    caption: 'Pin QA + product findings so the next iteration starts smarter',
+    caption: 'Search the web with your Firecrawl key and attach what helps to the bug',
     route: '/research',
   },
   anomalies: {
     image: 'health-dark.png',
     alt: 'Anomaly detection — STL + Page-Hinkley on inbound adapter metrics',
-    caption: 'Confirmed regressions auto-open reports',
-    route: '/anomalies',
-  },
-  experiments: {
-    image: 'judge-dark.png',
-    alt: 'Experiments — sticky A/B assignments with CUPED analysis',
-    caption: 'mSPRT analysis with SRM alarms',
-    route: '/experiments',
+    caption: 'A spike that starts right after a release files its own bug report',
+    route: '/health?view=spikes',
   },
   iterate: {
     image: 'intelligence-dark.png',
-    video: 'tour-console-v2',
     alt: 'Iterate (PDCA) — producer/critic loop with selectable personas',
-    caption: 'Live progress + draft-PR exit',
+    caption: 'One AI critiques the page, a second scores it, round after round',
     route: '/iterate',
   },
   drift: {
     image: 'inventory-dark.png',
     alt: 'Drift scanner — live app vs contract snapshot',
     caption: 'drift-walker compares inventory + OpenAPI + DB schema',
-    route: '/drift',
+    route: '/health?view=schema',
   },
   settings: {
     image: 'settings-dark.png',
     alt: 'Settings — API keys, widget config, notification routing',
-    caption: 'Five tabs covering Slack, Sentry, LLM keys, and dedup',
+    caption: 'Bug alerts, spend limits, AI keys, web tools, voice reports and the SDK connection',
     route: '/settings',
   },
   storage: {
     image: 'storage-dark.png',
     alt: 'BYO storage — per-project S3 / R2 / GCS bucket form',
-    caption: 'Vault-ref access keys — never plaintext',
-    route: '/storage',
+    caption: 'Your own bucket, with its access keys kept in Supabase Vault',
+    route: '/team?view=storage',
   },
   integrations: {
     image: 'integrations-dark.png',
     alt: 'Integrations — Sentry / Langfuse / GitHub health probes',
-    caption: 'Last-probe latency + codebase indexing status',
+    caption: 'Which tools are connected, what is broken, and the next step',
     route: '/integrations',
   },
   marketplace: {
@@ -198,7 +186,7 @@ export const ADMIN_SCREENSHOTS: Record<string, AdminScreenshotEntry> = {
   mcp: {
     image: 'mcp-dark.png',
     alt: 'MCP install — one-click Cursor deeplink and tool catalog',
-    caption: '158 tools · Add to Cursor deeplink · read-only demo mode',
+    caption: '158 tools, twelve on by default · add them to Cursor with one click',
     route: '/mcp',
   },
   notifications: {
@@ -210,8 +198,8 @@ export const ADMIN_SCREENSHOTS: Record<string, AdminScreenshotEntry> = {
   cost: {
     image: 'health-dark.png',
     alt: 'Cost — LLM spend breakdown across pipelines',
-    caption: 'Clustering, judging, PDCA, drift, anomaly pipelines',
-    route: '/cost',
+    caption: 'Daily spend, a budget forecast, and the cost of each step and model',
+    route: '/team?view=spend',
   },
   rewards: {
     image: 'rewards-dark.png',
@@ -232,60 +220,35 @@ export const ADMIN_SCREENSHOTS: Record<string, AdminScreenshotEntry> = {
     caption: 'Fine-tuning jobs queue beside prompt versions',
     route: '/prompt-lab',
   },
-  realtime: {
-    image: 'reports-dark.png',
-    alt: 'Real-time collaboration — live presence on reports',
-    caption: 'Threaded comments without leaving triage',
-    route: '/realtime',
-  },
-  'sdk-health': {
-    image: 'projects-dark.png',
-    video: 'glotit-report-flow',
-    alt: 'SDK health — per-runtime heartbeat and version alerts',
-    caption: 'glot.it dogfood project — web + React Native heartbeats',
-    route: '/sdk-health',
-  },
   teams: {
     image: 'projects-dark.png',
     alt: 'Organization members — roster, invite, role management',
     caption: 'Invite teammates after the first fix lands',
-    route: '/organization/members',
+    route: '/team?view=members',
   },
   sso: {
     image: 'sso-dark.png',
     alt: 'SSO configuration — SAML 2.0 and OIDC identity providers',
-    caption: 'JIT provisioning on first login',
-    route: '/sso',
+    caption: 'Add your SAML identity provider and prove each email domain',
+    route: '/team?view=sso',
   },
   audit: {
     image: 'audit-dark.png',
     alt: 'Audit log — append-only mutation history',
     caption: 'Export CSV for the next SOC 2 review',
-    route: '/audit',
+    route: '/team?view=audit',
   },
   compliance: {
     image: 'compliance-dark.png',
     alt: 'Compliance — SOC 2 evidence and data residency',
     caption: 'PASS / WARN pills with inline JSON evidence',
-    route: '/compliance',
+    route: '/team?view=compliance',
   },
   billing: {
     image: 'billing-dark.png',
     alt: 'Billing — plan comparison and usage forecast',
-    caption: 'Stripe-metered LLM spend per day',
-    route: '/billing',
-  },
-  users: {
-    image: 'audit-dark.png',
-    alt: 'Users (operator) — all signups, MRR, churn',
-    caption: 'Operator-only surface',
-    route: '/users',
-  },
-  'docs-bridge': {
-    image: 'mcp-dark.png',
-    alt: 'Docs bridge — silent auth relay for the docs site',
-    caption: 'Not for direct use — powers docs ↔ admin SSO',
-    route: '/docs-bridge',
+    caption: 'Your plan, the diagnoses you used, your projected bill and your spend cap',
+    route: '/team?view=billing',
   },
   explore: {
     image: 'explore-dark.png',
@@ -315,6 +278,6 @@ export const ADMIN_SCREENSHOTS: Record<string, AdminScreenshotEntry> = {
 }
 
 /** Demo clip stem for an admin docs page: the entry's `video`, else `{page}-demo`. */
-export function adminDemoVideo(page: string, entry: AdminScreenshotEntry): string {
-  return entry.video ?? `${page}-demo`
+export function adminDemoVideo(page: string, entry: AdminScreenshotEntry): string | null {
+  return entry.video === false ? null : entry.video ?? `${page}-demo`
 }

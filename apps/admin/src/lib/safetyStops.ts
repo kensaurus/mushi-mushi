@@ -42,7 +42,12 @@ export interface ReleaseFlagView {
   description: string
   stage: ReleaseStage
   codeStage: ReleaseStage
-  removeBy: string
+  /** The date it is gone by; null for a feature that stays with the operators. */
+  removeBy: string | null
+  /** It stays with Mushi Mushi's operators: on for their apps or off, never for everyone. */
+  operatorsOnly?: boolean
+  why?: string | null
+  opensWhen?: string | null
   override: { reason: string; updatedAt: string } | null
 }
 
@@ -50,6 +55,12 @@ export interface ReleaseFlagView {
 export interface ReleaseRingView {
   value: 0 | 1
   flags: ReleaseFlagView[]
+}
+
+/** Why a feature stays with the operators and what would open it; empty for a dated flag. */
+export function operatorsOnlyNote(f: Pick<ReleaseFlagView, 'operatorsOnly' | 'why' | 'opensWhen'>): string {
+  if (!f.operatorsOnly) return ''
+  return ` Only on operators' apps${f.why ? `: ${f.why}` : '.'}${f.opensWhen ? ` It opens to everyone when: ${f.opensWhen}` : ''}`
 }
 
 /** The changes this app gets early (ring 0 only), or would get by joining. */
@@ -218,10 +229,10 @@ export function cfrSourceWord(source: string): string {
   return SOURCE_WORDS[source] ?? source.replace(/[_-]+/g, ' ')
 }
 
-/** "2 of 9 (22%)", or "None finished their watch yet". */
+/** "2 of 9 (22%)", or "Too early to say". */
 export function cfrRateWords(row: ChangeFailureRow): string {
   const settled = row.shipped - row.watching
-  if (settled <= 0 || row.rate == null) return 'None finished their watch yet'
+  if (settled <= 0 || row.rate == null) return 'Too early to say'
   return `${row.failed} of ${settled} (${Math.round(row.rate * 100)}%)`
 }
 

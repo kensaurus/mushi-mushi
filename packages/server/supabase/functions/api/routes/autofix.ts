@@ -9,7 +9,8 @@
  * GET returns the flag, the autonomy dial (`autofix_mode`, ADR 0075 §5),
  * `can_toggle`, so members see the control disabled with a reason, and
  * `certified_kinds`: the kinds of report "Draft fixes for confident diagnoses"
- * fixes on its own, in words (ADR 0134; empty until the nightly fit finds one). POST takes
+ * fixes on its own, in words (ADR 0134; empty until the nightly fit finds one), with `certified_min_apps`, how
+ * many apps on this server a kind has to come from. POST takes
  * `{ mode }` or the old `{ enabled: boolean }` (decideAutofixToggle, mapped
  * with modeForLegacyToggle), writes autofix_mode and autofix_enabled together,
  * and is audited. A project-bound key reaches only its own project; any key acts
@@ -25,7 +26,7 @@ import { canToggleAutofix, decideAutofixToggle } from '../../_shared/autofix-tog
 import { autofixModeColumns, effectiveAutofixMode, modeForLegacyToggle, type AutofixMode } from '../../_shared/autofix-mode.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { loadFixOutcomeStrata } from '../../_shared/fix-outcome-strata-db.ts'
-import { kindWords } from '../../_shared/fix-outcome-strata.ts'
+import { kindWords, STRATA_RULES } from '../../_shared/fix-outcome-strata.ts'
 import { log } from '../../_shared/logger.ts'
 import { callerCanAccessProject, dbError } from '../shared.ts'
 import type { Variables } from '../types.ts'
@@ -88,7 +89,8 @@ export function registerAutofixRoutes(
     // ADR 0134: what "confident" fixes on its own, largest kind first. Never a number on screen.
     const strata = await loadFixOutcomeStrata(db as never)
     const certified_kinds = [...strata.values()]
-      .filter((k) => k.auto_certified)
+      // Widget and SDK reports wait for a person whatever their kind (autofix-brakes.ts, ADR 0075).
+      .filter((k) => k.auto_certified && k.source_kind !== 'widget')
       .sort((a, b) => b.n - a.n)
       .map((k) => kindWords(k.method, k.source_kind))
 
@@ -99,6 +101,7 @@ export function registerAutofixRoutes(
         autofix_mode: effectiveAutofixMode(row),
         can_toggle: canToggleAutofix(access.role),
         certified_kinds,
+        certified_min_apps: STRATA_RULES.minProjects,
       },
     })
   })

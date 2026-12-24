@@ -8,6 +8,7 @@
  *            ███████████████████████████
  *            ■ 3 reproduced  ▲ 26 checked twice  ● 3 suspected
  *
+ *          In a `KpiRow` the tiles are cells of one panel, told apart by a hairline, not a box each.
  *          The tiles sit in fixed places, so the same number is always in the same spot. A number that
  *          could not be read is an em dash with why, never 0 (docs/DESIGN-SYSTEM.md).
  */
@@ -42,14 +43,15 @@ export interface KpiTileProps {
 
 export function KpiTile({ mark, label, value, unit, unread, to, linkLabel = 'Open', help, children, 'data-testid': testId, fact }: KpiTileProps) {
   return (
-    <Card className="flex min-w-0 flex-col gap-2" data-testid={testId}>
+    <Card className="flex min-w-0 flex-col gap-1.5" data-testid={testId}>
       <div className="flex min-w-0 items-center gap-1.5">
         {mark}
-        <h2 className="min-w-0 truncate text-nowrap text-sm font-medium text-fg-secondary">{label}</h2>
-        {help ? <InfoHint content={help} /> : null}
+        <h2 className="min-w-0 truncate text-nowrap text-sm font-medium text-fg-secondary group-data-pairs/kpis:max-sm:whitespace-normal group-data-pairs/kpis:max-sm:leading-tight">{label}</h2>
+        {help ? <span className="relative z-10 inline-flex shrink-0 group-data-pairs/kpis:max-sm:hidden"><InfoHint content={help} /></span> : null}
         {to ? (
-          <Link to={to} className="ml-auto inline-flex min-h-6 shrink-0 items-center text-sm font-medium text-link hover:underline max-sm:min-h-10">
-            {linkLabel}
+          // Two tiles side by side on a phone: the whole tile opens its list, so its words need no room.
+          <Link to={to} className="ml-auto inline-flex min-h-6 shrink-0 items-center text-sm font-medium text-link hover:underline max-sm:min-h-10 group-data-pairs/kpis:max-sm:min-h-0 group-data-pairs/kpis:max-sm:after:absolute group-data-pairs/kpis:max-sm:after:inset-0 group-data-pairs/kpis:max-sm:after:content-['']">
+            <span className="group-data-pairs/kpis:max-sm:sr-only">{linkLabel}</span>
             <span className="sr-only">: {label}</span>
             <span aria-hidden="true" className="ml-0.5">›</span>
           </Link>
@@ -61,7 +63,7 @@ export function KpiTile({ mark, label, value, unit, unread, to, linkLabel = 'Ope
         </span>
         <span className="min-w-0">{value == null ? unread : unit}</span>
       </p>
-      {children}
+      {children ? <div className="flex min-w-0 flex-col gap-1.5 group-data-pairs/kpis:max-sm:hidden">{children}</div> : null}
     </Card>
   )
 }
@@ -79,11 +81,23 @@ export function KpiTilePlaceholder({ label }: { label: string }) {
   )
 }
 
-/** The tiles' row: four across on a desktop, two on a tablet, one on a phone. */
-export function KpiRow({ children, label }: { children: ReactNode; label: string }) {
+/**
+ * The tiles' row: four across on a desktop, two on a tablet, one on a phone. One panel with a hairline
+ * between the cells: a tile inside it is nested, so it draws no box of its own (ADR 0147, one level of
+ * panel). Each cell draws its left and top line and is pulled 1 px over the panel's edge, so no line
+ * shows at the start of a row whatever the column count.
+ *
+ * `pairs`: two across on a phone too, each only its sign, name and number; the parts are one tap away,
+ * in the list the tile opens. For a page whose work starts under the numbers (Home).
+ */
+export function KpiRow({ children, label, pairs = false }: { children: ReactNode; label: string; pairs?: boolean }) {
   return (
-    <section aria-label={label} className="grid grid-cols-1 gap-[var(--page-gap,1rem)] sm:grid-cols-2 xl:grid-cols-4 [&>*]:min-w-0" data-testid="kpi-row">
-      {children}
+    <section aria-label={label} data-testid="kpi-row" data-pairs={pairs || undefined} className="group/kpis">
+      <Card className="overflow-hidden p-0">
+        <div className="panel-bleed grid grid-cols-1 group-data-pairs/kpis:max-sm:grid-cols-2 sm:grid-cols-2 xl:grid-cols-4 max-xl:[&>*:last-child:nth-child(odd)]:col-span-full [&>*]:-ml-px [&>*]:-mt-px [&>*]:min-w-0 [&>*]:border-l [&>*]:border-t [&>*]:border-rule-subtle [&>*]:px-4 [&>*]:py-3 group-data-pairs/kpis:max-sm:[&>*]:relative group-data-pairs/kpis:max-sm:[&>*]:px-3 group-data-pairs/kpis:max-sm:[&>*:nth-child(odd)]:pl-4 group-data-pairs/kpis:max-sm:[&>*]:py-2.5">
+          {children}
+        </div>
+      </Card>
     </section>
   )
 }
@@ -101,7 +115,7 @@ export interface TargetMeterProps {
 
 /** One number against its target: a bar and a tick. */
 export function TargetMeter({ value, target, barClass, label }: TargetMeterProps) {
-  const pct = (v: number) => `${(Math.min(1, Math.max(0, v)) * 100).toFixed(1)}%`
+  const pct = (v: number) => `${Number((Math.min(1, Math.max(0, v)) * 100).toFixed(1))}%`
   return (
     <div role="img" aria-label={label} title={label} className="relative h-2 w-full min-w-16 rounded-xs bg-surface-overlay">
       <span className={`absolute inset-y-0 left-0 rounded-xs ${barClass}`} style={{ width: pct(value) }} />

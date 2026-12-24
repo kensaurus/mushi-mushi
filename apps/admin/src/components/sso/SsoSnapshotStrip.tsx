@@ -30,7 +30,7 @@ export function SsoSnapshotStrip({
   stats,
   statsFetchedAt,
   statsValidating,
-  sectionTitle = 'SSO SNAPSHOT',
+  sectionTitle = 'Summary',
   statLabels,
 }: Props) {
   const pendingFailed = stats.pendingCount + stats.failedCount
@@ -47,7 +47,7 @@ export function SsoSnapshotStrip({
     },
     {
       key: 'pending-failed',
-      label: statLabels?.pendingFailed ?? 'Pending / failed',
+      label: statLabels?.pendingFailed ?? 'Pending or failed',
       value: pendingFailed,
       accent: stats.failedCount > 0 ? 'text-danger' : stats.pendingCount > 0 ? 'text-warn' : 'text-ok',
       tooltip: pendingFailedTooltip(stats),
@@ -66,7 +66,7 @@ export function SsoSnapshotStrip({
     {
       key: 'plan',
       label: statLabels?.planGate ?? 'Plan',
-      value: stats.ssoEntitlement ? 'Unlocked' : 'Locked',
+      value: stats.ssoEntitlement ? 'Included' : 'Not included',
       accent: stats.ssoEntitlement ? 'text-ok' : 'text-warn',
       tooltip: planGateTooltip(stats),
       detail: planGateDetail(stats),

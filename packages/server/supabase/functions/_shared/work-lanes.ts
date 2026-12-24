@@ -437,9 +437,9 @@ export interface HeartbeatLane {
  * takes a website's signed-in pages in its own browser (ADR 0110);
  * `fix_together`, it fixes several queued reports in one pull request (ADR
  * 0111); `person_answer`, it puts a person's "Ask for changes" text from the
- * claim in the agent's prompt (2026-12-05); `local_infer`, its worker.json
- * names a local model server, so it runs the app's shadow runs (local models
- * P0, release 9); `continue_pr`, it continues a fix's open pull request with
+ * claim in the agent's prompt (2026-12-05); `local_infer`, sent by a CLI
+ * from before 2026-12-24 whose worker.json names a local model server: still
+ * accepted, no work is offered for it; `continue_pr`, it continues a fix's open pull request with
  * what a person asked for, and keeps a text of up to 8,000 characters whole
  * (MB-007). A daemon that predates the list sends none and is offered none.
  */

@@ -17,7 +17,7 @@ const GROUPS = [
   {
     id: 'youre-a-developer-and-you-own-your-code',
     who: 'You’re a developer and you own your code',
-    pain: 'Triage eats your mornings, and agent PRs need a careful read.',
+    pain: 'Sorting bug reports takes your morning, and every pull request from an agent needs a careful read.',
   },
   {
     id: 'you-run-a-team-or-a-company',

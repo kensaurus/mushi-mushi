@@ -1,10 +1,10 @@
 /**
  * FILE: sweep-file-priority.ts
- * PURPOSE: Decide WHICH files a capped codebase sweep embeds. Pure — no I/O.
+ * PURPOSE: The order in which a codebase sweep takes files. Pure — no I/O.
  *
- * The sweep embeds at most MUSHI_REPO_INDEX_SWEEP_FILE_CAP files per run
- * (default 300) to bound embedding spend and edge-function time. Taking the
- * first N paths of the git tree meant alphabetical order decided coverage: a
+ * One run reads only some of a large repo, and a plan can hold fewer files than
+ * the repo has. Which of them differ from the index at all is planIndexWork's
+ * question (index-work.ts); this orders them. Taking the first N paths of the git tree meant alphabetical order decided coverage: a
  * 4,700-file repo got `.github/`, `apps/a…` and never reached `lib/` or
  * `stores/`, where its errors actually came from.
  *
@@ -17,8 +17,7 @@
  * Files not yet in the index come before ones that are (tiers 1-2 first,
  * then tier 3), so successive sweeps widen coverage instead of re-embedding
  * the same N files, and within each group files round-robin across
- * top-level directories so one large folder cannot take the whole budget. Push webhooks keep already
- * indexed files fresh, so pushing them back costs no correctness.
+ * top-level directories so one large folder cannot take the whole budget.
  */
 
 const SOURCE_SEGMENTS = new Set([

@@ -7,7 +7,7 @@
  *          support.ts, reads SUPPORT_EMAIL only where Deno exists.
  */
 
-import { SUPPORT_EMAIL } from './support.ts'
+import { ownSupportEmail, SERVER_PERSON, supportHref } from './support.ts'
 
 /**
  * Subscription statuses that still bill, or can still start billing, the
@@ -28,8 +28,11 @@ export function blocksNewCheckout(status: string | null | undefined): boolean {
   return !!status && LIVE_SUBSCRIPTION_STATUSES.has(status)
 }
 
-/** The product inbox (docs/adr/0015): the instance's SUPPORT_EMAIL. Enterprise is arranged here. */
-export const SALES_CONTACT_EMAIL = SUPPORT_EMAIL
+/** How a plan that is not bought online is arranged: with us on Cloud, else with whoever runs the server. */
+export function salesLedStep(): string {
+  const email = ownSupportEmail()
+  return email ? `arranged with our team: email ${email}` : `not bought online: ask ${SERVER_PERSON}`
+}
 
 /**
  * Plans that are arranged with us rather than bought through Checkout.
@@ -65,11 +68,13 @@ export function salesLedCheckoutError(displayName: string): {
   message: string
   contact: string
 } {
-  const subject = encodeURIComponent(`Mushi Mushi ${displayName} inquiry`)
+  const email = ownSupportEmail()
   return {
     code: 'PLAN_SALES_LED',
-    message: `${displayName} is arranged with our team, not bought online. Email ${SALES_CONTACT_EMAIL} and we will set it up with you.`,
-    contact: `mailto:${SALES_CONTACT_EMAIL}?subject=${subject}`,
+    message: email
+      ? `${displayName} is arranged with our team, not bought online. Email ${email} and we will set it up with you.`
+      : `${displayName} is not bought online. Ask ${SERVER_PERSON}.`,
+    contact: supportHref(`Mushi Mushi ${displayName} inquiry`),
   }
 }
 

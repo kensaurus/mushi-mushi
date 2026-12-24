@@ -5,8 +5,8 @@
  *               fixes merged but not live yet, then each deploy with its
  *               commit, PR, OK or failed, and the fixes it carried (Live or
  *               Confirmed, each opening its report). From stored deploys only.
- *            2. Release notes: their status, the latest notes with how many
- *               reporters were told, then tabs: Drafts | Published | New
+ *            2. Release notes: their status, then tabs: Drafts | Published
+ *               (each row says how many reporters were told) | New
  *               draft | Batch | App stores, readout at the foot. A release's
  *               panel has five tabs (ReleaseDrawer): Notes, Security, Video,
  *               Stores and People (Plan 025 P4-P6, ADR 0074).
@@ -19,7 +19,7 @@
 
 import { NoAppState } from '../components/NoAppState'
 import { useState, useCallback, useMemo } from 'react'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
 import { apiErrorText } from '../lib/apiErrorText'
@@ -44,15 +44,16 @@ import {
   PageColumns,
   RelativeTime,
   SegmentedControl,
+  PanelGroup,
 } from '../components/ui'
 import { ReleasesStatusBanner } from '../components/releases/ReleasesStatusBanner'
 import { ReleasesSnapshotStrip, releasesFirstStep } from '../components/releases/ReleasesSnapshotStrip'
 import { ReleasesProvenanceReadout } from '../components/releases/ReleasesProvenanceReadout'
 import { AutoReleaseCard } from '../components/releases/AutoReleaseCard'
 import { ReleaseBatchTab } from '../components/releases/ReleaseBatchTab'
-import { ReleaseTimeline, type TimelineRelease } from '../components/releases/ReleaseTimeline'
+import { hasReportersToTell, toldText } from '../components/releases/releaseTold'
 import { DeployTimeline, useDeployTimeline, type DeployRow } from '../components/releases/DeployTimeline'
-import { ReleaseDrawer, ReleaseStatusBadge, type Release } from '../components/releases/ReleaseDrawer'
+import { ReleaseDrawer, type Release } from '../components/releases/ReleaseDrawer'
 import { AppVideos } from '../components/releases/AppVideos'
 import { AddVideoButton, useConnectLazycow } from '../components/releases/AppVideoActions'
 import type { AppVideo } from '../lib/appVideos'
@@ -67,6 +68,8 @@ import {
 import { IconReleases } from '../components/icons'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { PhoneLead } from '../components/phone/PhoneBar'
+import { PageState } from '../components/PageState'
 import { TabbedSubNav } from '../components/TabbedSubNav'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { StorePanel } from '../components/portfolio/StorePanel'
@@ -205,7 +208,7 @@ function ReleasesList({
   const [selected, setSelected] = useState<Release | null>(null)
 
   if (error) return <ErrorAlert message={error} />
-  if (loading) return <TableSkeleton rows={5} />
+  if (loading) return <PageState><TableSkeleton rows={5} /></PageState>
 
   if (releases.length === 0) {
     if (hideEmpty) return null
@@ -245,7 +248,13 @@ function ReleasesList({
             toggleLabel={`More on v${r.version}`}
             mark={<span className="text-xs font-semibold tabular-nums text-fg">v{r.version}</span>}
             title={<span className="text-sm font-normal text-fg-secondary" title={r.title}>{r.title}</span>}
-            meta={<ReleaseStatusBadge status={r.status} />}
+            sub={
+              <>
+                {r.published_at ? 'Shipped ' : 'Written '}
+                <RelativeTime value={r.published_at ?? r.created_at} />
+                {hasReportersToTell(r) ? <span className={`block truncate ${toldText(r).tone === 'warn' ? 'text-warn-foreground' : ''}`}>{toldText(r).text}</span> : null}
+              </>
+            }
             actions={
               <>
                 <SignalChip tone={r.fixed_report_ids.length > 0 ? 'info' : 'neutral'}>
@@ -266,13 +275,6 @@ function ReleasesList({
                     <SignalChip tone="ok">+{r.fulfilled_ticket_ids!.length} feedback</SignalChip>
                   </span>
                 )}
-                <span>
-                  {r.published_at ? (
-                    <>Published <RelativeTime value={r.published_at} /></>
-                  ) : (
-                    <>Created <RelativeTime value={r.created_at} /></>
-                  )}
-                </span>
               </div>
             }
           />
@@ -340,7 +342,9 @@ function AppVideosView({ projectId }: { projectId: string | null }) {
   })
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-app-videos">
+      <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
+        strip={<ReleasesViews />}
         title={copy?.title ?? 'Releases'}
         projectScope={projectName ?? undefined}
         helpTitle="About App videos"
@@ -357,11 +361,11 @@ function AppVideosView({ projectId }: { projectId: string | null }) {
             {canConnect && read.data?.videos.length ? (
               <Btn kind="save" glyph="link" size="sm" variant="ghost" onClick={lazycow.connect} loading={lazycow.busy}>Connect Lazycow</Btn>
             ) : null}
-            <AddVideoButton projectId={projectId} appName={projectName ?? ''} onAdded={showAdded} />
+            <PhoneLead><AddVideoButton projectId={projectId} appName={projectName ?? ''} onAdded={showAdded} /></PhoneLead>
           </>
         ) : null}
       </PageHeaderBar>
-      <ReleasesViews />
+      </div>
       {projectId ? (
         <AppVideos projectId={projectId} canEdit={canEditProject} read={read} connect={canConnect ? { start: lazycow.connect, busy: lazycow.busy } : null} />
       ) : (
@@ -398,7 +402,8 @@ function ReleaseNotesView() {
   const activeTab: ReleasesTabId = explicitReleasesTab(searchParams.get('tab')) ?? (postureTab === 'overview' ? 'drafts' : postureTab)
 
   const listPath = activeProjectId && (activeTab === 'drafts' || activeTab === 'published')
-    ? `/v1/admin/releases?limit=100`
+    // With who was told, so each row can say it (credit_summary).
+    ? `/v1/admin/releases?limit=100&credits=1`
     : null
 
   // Drafts and Published filter one list: a tab change between them is not a new read. Keyed on the
@@ -421,7 +426,6 @@ function ReleaseNotesView() {
   const drafts = allReleases.filter((r) => r.status === 'draft')
   const published = allReleases.filter((r) => r.status === 'published')
   const listReleases = activeTab === 'drafts' ? drafts : published
-  const [timelineOpen, setTimelineOpen] = useState<TimelineRelease | null>(null)
   // /releases?release=<id> opens that release's drawer (the team's action list links store uploads here).
   const linkedReleaseId = releaseIdParam(searchParams.get('release'))
   const { data: linkedRelease } = usePageData<Release>(linkedReleaseId ? `/v1/admin/releases/${linkedReleaseId}` : null)
@@ -560,21 +564,11 @@ function ReleaseNotesView() {
     />
     </Card>
 
-    {activeProjectId && stats.totalReleases > 0 ? <ReleaseTimeline onOpen={setTimelineOpen} /> : null}
     {linkedReleaseId && linkedRelease && linkedRelease.id === linkedReleaseId && (
       <ReleaseDrawer
         release={{ ...linkedRelease, fixed_report_ids: linkedRelease.fixed_report_ids ?? [], credited_reporter_ids: linkedRelease.credited_reporter_ids ?? [] }}
         onClose={closeLinkedRelease}
         openWaitingUpload
-        onPublished={reloadAll}
-        canEdit={canEditProject}
-        deploys={deploys.data?.deploys}
-      />
-    )}
-    {timelineOpen && (
-      <ReleaseDrawer
-        release={{ ...timelineOpen, project_id: activeProjectId ?? '', body_md: '', updated_at: timelineOpen.created_at }}
-        onClose={() => setTimelineOpen(null)}
         onPublished={reloadAll}
         canEdit={canEditProject}
         deploys={deploys.data?.deploys}
@@ -645,7 +639,9 @@ function ReleaseNotesView() {
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-releases">
+      <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
+        strip={<ReleasesViews />}
         title={copy?.title ?? 'Releases'}
         projectScope={stats.projectName ?? projectName ?? undefined}
 
@@ -662,20 +658,22 @@ function ReleaseNotesView() {
           Refresh
         </Btn>
         {/* One Draft action per view: the empty snapshot's own button on the lists, none on the draft form itself. */}
+        <PhoneLead>
         {activeTab !== 'draft' && !(emptyFirstStep && releasesListTab(activeTab)) && (
           <Btn kind="open" glyph="none" size="sm" variant="primary" className="whitespace-nowrap" onClick={() => setActiveTab('draft')}>
             + Draft
           </Btn>
         )}
+        </PhoneLead>
       </PageHeaderBar>
-      <ReleasesViews />
+      </div>
 
       {/* Desktop (2026-12-10, the lead on the owner's delegation): what is live and its deploys in the
           main column; the release notes and the AI draft beside them. The Batch and App stores views are
           wide work of their own, so they take the page's full width under what is live. */}
-      <PageColumns asideLabel="Release notes" asideWidth="panel" aside={notesBeside ? <div className="flex min-w-0 flex-col gap-4">{releaseNotes}</div> : null}>
+      <PageColumns asideLabel="Release notes" asideWidth="panel" aside={notesBeside ? <PanelGroup>{releaseNotes}</PanelGroup> : null}>
         {activeProjectId ? <DeployTimeline data={deploys.data} loading={deploys.loading} error={deploys.error} /> : null}
-        {notesBeside ? null : releaseNotes}
+        {notesBeside ? null : <PanelGroup>{releaseNotes}</PanelGroup>}
       </PageColumns>
 
       {stats.projectId ? (

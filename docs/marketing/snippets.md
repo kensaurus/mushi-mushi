@@ -79,7 +79,7 @@ the GIF, a screenshot, or the install command.
 >
 > So I built one that classifies, dedupes, and opens the fix PR.
 >
-> Try it — read a real diagnosis in the read-only demo, no signup: kensaur.us/mushi-mushi/docs/connect
+> Read a real diagnosis, no signup: kensaur.us/mushi-mushi/docs/demo/diagnosis
 >
 > 🐛 I'm Mushi-chan and I'm listening.
 >
@@ -101,9 +101,8 @@ the GIF, a screenshot, or the install command.
 
 One shot, on release R1 "Proof" (see [launch-week.md](./launch-week.md)).
 Post on a Tuesday between 12:00 and 17:00 UTC and stay at the keyboard for
-the next six hours. The URL is the no-signup demo (`/connect`), never the
-repo; if the demo gate has not passed, the URL is the repo and line one of
-the README must be `npx mushi-mushi`.
+the next six hours. The URL is a page people can play with, without an
+account. That page does not exist yet, so the post waits for it.
 
 HN removes posts that read as AI-written and downvotes ones that read as
 marketing. So: first person, sober, specific, no mascot, no emoji, no
@@ -157,7 +156,7 @@ like tested is diagnosis quality on a repo I've never seen: install it,
 file a report against something you know is broken, tell me where the
 diagnosis was wrong.
 
-Demo, no signup: https://kensaur.us/mushi-mushi/docs/connect
+Sample diagnosis, no signup: https://kensaur.us/mushi-mushi/docs/demo/diagnosis
 Install: npx mushi-mushi
 Repo: https://github.com/kensaurus/mushi-mushi
 Two-minute video: [link]
@@ -366,7 +365,7 @@ link in a comment. The angle is the data, not the tool.
 
 > All OSS, MIT on the SDKs. `npx mushi-mushi` to start.
 >
-> Read-only demo (seeded, no signup): kensaur.us/mushi-mushi/docs/connect
+> Sample diagnosis (no signup): kensaur.us/mushi-mushi/docs/demo/diagnosis
 > Repo (⭐ helps next devs find me): github.com/kensaurus/mushi-mushi
 >
 > Be nice to Mushi-chan. 🐛
@@ -395,9 +394,9 @@ an optional agentic auto-fix that opens draft GitHub PRs for review. Works with
 or without Sentry — errors route into the same queue as user reports.
 
 OSS, MIT on the SDKs, AGPLv3 on the server (open-core, with a small commercial enterprise edition).
-Read-only demo with seeded bugs — no signup, one click:
+A real diagnosis of a sample bug, no signup:
 
-https://kensaur.us/mushi-mushi/docs/connect
+https://kensaur.us/mushi-mushi/docs/demo/diagnosis
 
 If it sounds useful, a GitHub star helps the next developer find it:
 https://github.com/kensaurus/mushi-mushi
@@ -455,7 +454,7 @@ the 90-second video.\]
 
 ## Try it
 
-Read-only demo (seeded, no signup): https://kensaur.us/mushi-mushi/docs/connect
+Sample diagnosis (no signup): https://kensaur.us/mushi-mushi/docs/demo/diagnosis
 Quick start: `npx mushi-mushi`
 Repo: https://github.com/kensaurus/mushi-mushi
 
@@ -505,7 +504,7 @@ How it differs:
 • Jam is a teammate recording a bug in Chrome. Mushi is the end user
   reporting from inside the app, plus the diagnosis.
 
-Demo, no signup: kensaur.us/mushi-mushi/docs/connect
+Sample diagnosis, no signup: kensaur.us/mushi-mushi/docs/demo/diagnosis
 Repo: github.com/kensaurus/mushi-mushi
 ```
 
@@ -554,7 +553,7 @@ Voice-over runs under the same screen-record as the README GIF, longer cut.
 >
 > **[1:10]** Sentry handles the crashes. I handle the friction.
 >
-> **[1:15]** OSS, MIT on the SDKs. Read-only demo at kensaur.us/mushi-mushi/docs/connect — no signup.
+> **[1:15]** OSS, MIT on the SDKs. Read a diagnosis at kensaur.us/mushi-mushi/docs/demo/diagnosis, no signup.
 >
 > **[1:22]** Star the repo if Mushi-chan helped. 🐛
 
@@ -584,7 +583,7 @@ sponsorship — just a line if you think it's interesting.
 The short version, pickable:
 > **Mushi Mushi** — shake-to-report widget + LLM classifier + optional auto-fix
 > PR. OSS, MIT on the SDKs. Works with or without Sentry — alerts route into the same queue.
-> Read-only demo: https://kensaur.us/mushi-mushi/docs/connect — Repo: https://github.com/kensaurus/mushi-mushi
+> Sample diagnosis: https://kensaur.us/mushi-mushi/docs/demo/diagnosis — Repo: https://github.com/kensaurus/mushi-mushi
 
 Thanks for reading. 🐛
 

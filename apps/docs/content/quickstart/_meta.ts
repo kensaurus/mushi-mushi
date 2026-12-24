@@ -9,7 +9,7 @@ export default {
   claude: 'Claude (web, Desktop, mobile)',
   'bolt-mcp': 'Bolt connector',
   replit: 'Replit',
-  'cli-console-loop': 'CLI ↔ console loop',
+  'cli-console-loop': 'Setup from the terminal',
   mcp: 'MCP server',
   'http-api': 'HTTP API (curl, no SDK)',
   react: 'React',

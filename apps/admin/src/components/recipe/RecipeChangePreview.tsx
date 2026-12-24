@@ -33,7 +33,7 @@ function PrLink({ url, number, children }: { url: string | null; number: number 
 function JobResult({ job, onDone }: { job: RecipeChangeJobView; onDone: () => void }) {
   if (job.status === 'queued' || job.status === 'running') {
     return (
-      <p className="text-xs text-fg-muted" role="status">
+      <p className="text-sm text-fg-muted" role="status">
         {job.status === 'queued' ? 'Queued — opening the draft PR shortly…' : 'Opening the draft PR on GitHub…'}
       </p>
     )
@@ -43,7 +43,7 @@ function JobResult({ job, onDone }: { job: RecipeChangeJobView; onDone: () => vo
     <div className="flex flex-col gap-2">
       {job.status === 'pr_opened' ? (
         <Callout tone="ok" label="Draft PR opened">
-          <p className="text-xs text-fg-secondary">
+          <p className="text-sm text-fg-secondary">
             <PrLink url={job.prUrl} number={job.prNumber} />
             {job.branch ? (
               <>
@@ -55,14 +55,14 @@ function JobResult({ job, onDone }: { job: RecipeChangeJobView; onDone: () => vo
         </Callout>
       ) : alreadyOpen ? (
         <Callout tone="warn" label="A Mushi Mushi draft PR for this is already open">
-          <p className="text-xs text-fg-secondary">
+          <p className="text-sm text-fg-secondary">
             Finish or close <PrLink url={job.prUrl} number={job.prNumber}>that draft PR</PrLink> first, then preview again. No new
             PR was opened.
           </p>
         </Callout>
       ) : (
         <Callout tone="warn" label={job.status === 'rejected' ? 'No PR was opened' : 'The change failed'}>
-          <p className="text-xs text-fg-secondary wrap-break-word">{job.error ?? 'The server gave no reason.'}</p>
+          <p className="text-sm text-fg-secondary wrap-break-word">{job.error ?? 'The server gave no reason.'}</p>
         </Callout>
       )}
       <div>
@@ -88,7 +88,7 @@ export function RecipeChangePreview({ state, onConfirm, onDiscard }: RecipeChang
   if (phase === 'idle') return null
   if (phase === 'previewing') {
     return (
-      <p className="text-xs text-fg-muted" role="status">
+      <p className="text-sm text-fg-muted" role="status">
         Building the preview diff…
       </p>
     )
@@ -96,7 +96,7 @@ export function RecipeChangePreview({ state, onConfirm, onDiscard }: RecipeChang
   if ((phase === 'following' || phase === 'done') && job) {
     return (
       <div className="flex flex-col gap-2">
-        {note && <p className="text-xs text-fg-secondary">{note}</p>}
+        {note && <p className="text-sm text-fg-secondary">{note}</p>}
         <JobResult job={job} onDone={onDiscard} />
       </div>
     )
@@ -107,7 +107,7 @@ export function RecipeChangePreview({ state, onConfirm, onDiscard }: RecipeChang
       {error && <ErrorAlert message={actionErrorText({ message: error })} />}
       {preview && (
         <>
-          <p className="text-xs text-fg-secondary">
+          <p className="text-sm text-fg-secondary">
             Preview only — nothing is written yet. Confirm to open a draft PR with exactly this diff.
           </p>
           <FileDiffs files={preview.files} />
@@ -143,7 +143,7 @@ export function RecipeChangePreview({ state, onConfirm, onDiscard }: RecipeChang
               Discard preview
             </Btn>
           </div>
-          {canManage === false && <p className="text-xs text-fg-muted">{PROJECT_ADMIN_PR_HINT}</p>}
+          {canManage === false && <p className="text-sm text-fg-muted">{PROJECT_ADMIN_PR_HINT}</p>}
         </>
       )}
       {!preview && phase === 'error' && (

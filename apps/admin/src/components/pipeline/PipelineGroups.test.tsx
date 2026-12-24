@@ -111,6 +111,10 @@ describe('PipelineGroups marks', () => {
     expect(groupSignalTone({ id: 'ci_slow', tone: 'stuck' })).toBe('warn')
     expect(groupSignalTone({ id: 'agent_slow', tone: 'stuck' })).toBe('warn')
     expect(groupSignalTone({ id: 'conflict_stuck', tone: 'stuck' })).toBe('warn')
+    // Merged, but no deploy is confirmed to contain it: waiting, not failed. An app without deploys or a site is done.
+    expect(groupSignalTone({ id: 'not_confirmed_live', tone: 'stuck' })).toBe('warn')
+    for (const id of ['merged_no_deploys', 'merged_no_production_deploy', 'closed_not_confirmed_live']) expect(groupSignalTone({ id, tone: 'done' })).toBe('off')
+    expect(groupSignalTone({ id: 'merged_no_site', tone: 'done' })).toBe('ok')
     expect(groupSignalTone({ id: 'ci_red', tone: 'stuck' })).toBe('danger')
     expect(groupSignalTone({ id: 'held_ci_failed', tone: 'stuck' })).toBe('danger')
     expect(groupSignalTone({ id: 'ci_running', tone: 'moving' })).toBe('info')

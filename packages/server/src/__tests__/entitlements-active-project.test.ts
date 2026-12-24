@@ -90,7 +90,6 @@ vi.mock('../../supabase/functions/_shared/project-org.ts', () => ({
   }),
 }))
 
-vi.mock('../../supabase/functions/_shared/account-close-flag.ts', () => ({ accountCloseOpen: async () => false }))
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
 vi.mock('../../supabase/functions/_shared/auth.ts', () => {
   const pass = async (c: { set: (k: string, v: unknown) => void }, next: () => Promise<void>) => { c.set('userId', 'user-1'); await next() }

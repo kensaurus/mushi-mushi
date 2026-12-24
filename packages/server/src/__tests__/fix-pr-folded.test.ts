@@ -361,7 +361,7 @@ describe('the PR-close paths ask for the folding PR', () => {
   const read = (rel: string) => readFileSync(resolve(FUNCTIONS, rel), 'utf8')
 
   it('the pull_request.closed webhook and the ci-sync poll pass findFold', () => {
-    for (const rel of ['webhooks-github-indexer/index.ts', 'ci-sync/index.ts']) {
+    for (const rel of ['webhooks-github-indexer/index.ts', '_shared/ci-attempt-sync.ts']) {
       const src = read(rel)
       expect(src, rel).toMatch(/finalizeFixClosedUnmerged\(db, attempt, \{[\s\S]{0,400}findFold: [\s\S]{0,300}findFoldingPr\(/)
     }

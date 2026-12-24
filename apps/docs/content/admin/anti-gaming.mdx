@@ -35,11 +35,12 @@ the flag only marks the device for review.
 
 ## The page
 
-- **Tiles:** Tracked devices, Flagged, Cross-account, Reports received (test reports included; Bugs and Progress leave them out).
+- **Numbers:** at the top: Tracked devices, Flagged, Cross-account, Reports received (test reports included; Bugs and Progress leave them out).
 - **Device list:** switch between flagged and all tracked devices, group by **Flat**,
   **Date** or **Status** (Cross-account, Flagged, Tracked), and search by fingerprint,
-  token, IP or reason. Open a row for its details.
-- **Recent events:** the log of flags and unflags, filterable by type.
+  token, IP or reason. On a wide window the device you pick is read beside the list, with its
+  buttons; press `j` and `k` to move. On a narrow window each row opens in place.
+- **Recent events:** the line under the list: the log of flags and unflags, filterable by type.
   `/anti-gaming?tab=events` opens it directly.
 - **Withheld tester redemptions** (super-admin only, shown when there are any): gift-card
   redemptions paused by the tester anti-fraud checks, each with **Approve** or **Deny**

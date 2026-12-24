@@ -22,6 +22,9 @@ interface ClosePreview {
   /** Teams that stay but lose something that was yours (a worker, your own AI key). */
   teams_losing?: Array<{ name: string; lines: string[] }>
   blockers: Array<{ code: string; message: string }>
+  /** Absent on a server from before these fields; then nothing changes. */
+  hosted?: boolean
+  sends_email?: boolean
 }
 
 const CLOSE = '/v1/admin/me/close'
@@ -30,6 +33,12 @@ const EXPORT = '/v1/admin/me/export'
 const MAX_ROUNDS = 200
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+/** Said only when the server knows: one from before the field says nothing about an email. */
+const emailNote = (sent: boolean | undefined) => {
+  if (sent === undefined) return undefined
+  return sent ? 'We sent you a confirmation email.' : 'This server could not send a confirmation email. This message is your only confirmation.'
+}
 
 /** Everything that would be deleted, page by page, as one JSON file. */
 async function downloadData(): Promise<string | null> {
@@ -88,9 +97,9 @@ export function CloseAccountCard({ id }: { id?: string }) {
   const close = async () => {
     setBusy('closing')
     for (let round = 0; round < MAX_ROUNDS; round++) {
-      const res = await apiFetch<{ closed: boolean }>(CLOSE, { method: 'POST', scope: 'none', body: JSON.stringify({ confirm_email: typed.trim() }) })
+      const res = await apiFetch<{ closed: boolean; email_sent?: boolean }>(CLOSE, { method: 'POST', scope: 'none', body: JSON.stringify({ confirm_email: typed.trim() }) })
       if (res.ok && res.data?.closed) {
-        toast.success('Your account is closed', 'We sent you a confirmation email.')
+        toast.success('Your account is closed', emailNote(res.data.email_sent))
         if (await signOut()) navigate('/login', { replace: true })
         else setBusy(null)
         return
@@ -145,10 +154,10 @@ export function CloseAccountCard({ id }: { id?: string }) {
               ))}
               {(preview.teams_losing ?? []).map((t) => (
                 <li key={`losing-${t.name}`}>
-                  {t.name}: {t.lines.join(' ')} Its owners get one email about it.
+                  {t.name}: {t.lines.join(' ')} {preview.sends_email === false ? 'This server sends no email, so tell its owners yourself.' : 'Its owners get one email about it.'}
                 </li>
               ))}
-              <li>Invoices are kept as tax law requires.</li>
+              {preview.hosted !== false && <li>Invoices are kept as tax law requires.</li>}
             </ul>
           }
           confirmLabel="Close account"

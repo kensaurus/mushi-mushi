@@ -1,31 +1,25 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/security-check/drift-owner.ts
  * PURPOSE: Whose is a live-only object on a Supabase project several apps share
- *          (ADR 0095 amendment 2026-12-05, after hotfix #1387). Pure.
+ *          (ADR 0095 amendments 2026-12-05 and 2026-12-07, after hotfix #1387). Pure.
  *
- *          A drift finding offers to remove an object only when it is positively
- *          this app's. Fail closed everywhere:
- *            - excluded:  another app on the same project declares it in its
- *                         repo's migrations. It is that app's: left out of this
- *                         app's finding entirely.
- *            - owned:     every other app's migrations were read, none declares
- *                         it, and its name (a function's, or a policy's table)
- *                         starts with this app's own prefix and with no other
- *                         app's prefix. Offered for keep or remove.
- *            - unclaimed: everything else (objects of tools or apps that are not
- *                         in Mushi, shared helpers, names without a prefix, or any
- *                         object when another app's repo could not be read).
- *                         Listed read-only; never in the draft.
+ *          Every object gets one place, in this order:
+ *            1. an app's migrations declare it                          -> that app
+ *            2. a policy on a table exactly one app's migrations create -> that app
+ *            3. its name starts with exactly one app's prefix           -> that app
+ *               (a function's name, a policy's table, or for storage.objects the policy's own name)
+ *            4. otherwise                                               -> outside: no connected app made it
+ *          A drift finding offers to remove an object only when it is positively this
+ *          app's. Fail closed: two apps matching, or a sibling whose repo could not be
+ *          read, never makes an object this app's or "outside". It stays unclaimed:
+ *          listed read-only, never in the draft.
  *
- *          "Its own prefix" is the leading `word_` or `word_word_` that most of the
- *          app's own declared functions and policy tables carry (at least 3 names,
- *          60% of them). No dominant prefix: nothing is owned.
+ *          An app's prefix is the leading `word_` or `word_word_` that most of its own
+ *          declared functions and policy tables carry (at least 3 names, 60% of them).
  */
 
 import type { Declared, LiveDefinerName, LivePolicyName } from './drift.ts'
 import { liveOnly } from './drift.ts'
-
-export type DriftOwner = 'owned' | 'unclaimed' | 'excluded'
 
 const MIN_NAMES = 3
 const MIN_SHARE = 0.6
@@ -60,77 +54,15 @@ export function namePrefix(names: readonly string[]): string | null {
   return best
 }
 
-/** The name a prefix is tested on: a function's own name, a policy's table. */
-function subject(o: { kind: 'policy'; p: LivePolicyName } | { kind: 'function'; f: LiveDefinerName }): string {
-  return (o.kind === 'policy' ? o.p.table : o.f.name).toLowerCase()
-}
-
 export interface Sibling {
   name: string
-  /** Its repo's declared objects, or null when it could not be read (then nothing is owned). */
+  /** Its repo's declared objects, or null when it could not be read (then nothing is this app's or outside). */
   declared: Declared | null
+  /** Not one of this app's workspace, or unknown: a report never closes as moved because of it. */
+  elsewhere?: true
 }
 
 export interface DriftOwnership {
-  owned: { policies: LivePolicyName[]; definers: LiveDefinerName[] }
-  unclaimed: { policies: LivePolicyName[]; definers: LiveDefinerName[] }
-  excludedCount: number
-  /** This app's prefix, or null. */
-  prefix: string | null
-  /** Why nothing could be owned, in plain words; null when ownership was decided per object. */
-  failClosed: string | null
-}
-
-/**
- * Split this app's live-only objects by owner. `own` is this app's declared set,
- * `siblings` every other app connected to the same Supabase project.
- */
-export function attributeDrift(
-  only: { policies: readonly LivePolicyName[]; definers: readonly LiveDefinerName[] },
-  own: Declared,
-  siblings: readonly Sibling[],
-): DriftOwnership {
-  const out: DriftOwnership = { owned: { policies: [], definers: [] }, unclaimed: { policies: [], definers: [] }, excludedCount: 0, prefix: null, failClosed: null }
-  // Another app declares it: that app's. Read only from the siblings whose repos were read.
-  const readable = siblings.filter((s): s is Sibling & { declared: Declared } => s.declared !== null)
-  const notTheirs = (p: LivePolicyName | null, f: LiveDefinerName | null) =>
-    readable.every((s) => {
-      const left = liveOnly({ policies: p ? [p] : [], definers: f ? [f] : [] }, s.declared)
-      return left.policies.length + left.definers.length === 1
-    })
-  const prefix = namePrefix(declaredNames(own))
-  out.prefix = prefix
-  const otherPrefixes = readable.map((s) => namePrefix(declaredNames(s.declared))).filter((p): p is string => Boolean(p))
-  const unread = siblings.filter((s) => s.declared === null).map((s) => s.name)
-  if (unread.length) out.failClosed = `Mushi Mushi could not read the migrations of ${unread.join(', ')}, which use${unread.length === 1 ? 's' : ''} this database too.`
-  else if (!prefix) out.failClosed = "This app's own migrations have no common name prefix, so Mushi Mushi cannot tell its objects from the others'."
-  else if (otherPrefixes.some((q) => q.startsWith(prefix) || prefix.startsWith(q))) out.failClosed = `Another app on this database uses the same name prefix (${prefix}).`
-  const mine = (name: string) => !out.failClosed && prefix !== null && name.startsWith(prefix) && !otherPrefixes.some((q) => name.startsWith(q))
-  for (const p of only.policies) {
-    if (!notTheirs(p, null)) out.excludedCount++
-    else (mine(subject({ kind: 'policy', p })) ? out.owned.policies : out.unclaimed.policies).push(p)
-  }
-  for (const f of only.definers) {
-    if (!notTheirs(null, f)) out.excludedCount++
-    else (mine(subject({ kind: 'function', f })) ? out.owned.definers : out.unclaimed.definers).push(f)
-  }
-  return out
-}
-
-// ── v2 (release flag drift_attribution_v2, ADR 0095 amendment 2026-12-07) ──────────────────
-// v1 above lets only this app's own prefix claim an object, so an object another
-// connected app plainly made (its prefix, a table its migrations create) showed as
-// "unclaimed" on every app that shares the database, and every app listed the same
-// hundreds of objects no connected app made. v2 gives each object one place:
-//   1. an app's migrations declare it                      -> that app
-//   2. a policy on a table exactly one app's migrations create -> that app
-//   3. its name starts with exactly one app's prefix        -> that app
-//      (a function's name, a policy's table, or for storage.objects the policy's own name)
-//   4. otherwise                                            -> outside: no connected app made it
-// Two apps matching, or a sibling whose repo could not be read, never makes an object
-// this app's or "outside": it stays unclaimed (listed read-only), as in v1.
-
-export interface DriftOwnershipV2 {
   owned: { policies: LivePolicyName[]; definers: LiveDefinerName[] }
   /** Objects another connected app made, counted by that app's name. Never listed here. */
   otherApps: Record<string, number>
@@ -150,18 +82,22 @@ interface AppClaim {
   prefix: string | null
 }
 
-/** The name a prefix is tested on in v2: a storage policy's own name (storage.objects is shared by every app). */
-function subjectV2(o: { kind: 'policy'; p: LivePolicyName } | { kind: 'function'; f: LiveDefinerName }): string {
-  if (o.kind === 'policy' && o.p.schema === 'storage' && o.p.table === 'objects') return o.p.name.toLowerCase()
-  return subject(o)
+/** The name a prefix is tested on: a function's own name, a policy's table, a storage policy's own name (every app shares storage.objects). */
+function subject(o: { kind: 'policy'; p: LivePolicyName } | { kind: 'function'; f: LiveDefinerName }): string {
+  if (o.kind === 'function') return o.f.name.toLowerCase()
+  return (o.p.schema === 'storage' && o.p.table === 'objects' ? o.p.name : o.p.table).toLowerCase()
 }
 
-export function attributeDriftV2(
+/**
+ * Split this app's live-only objects by owner. `own` is this app's declared set,
+ * `siblings` every other app connected to the same Supabase project.
+ */
+export function attributeDrift(
   only: { policies: readonly LivePolicyName[]; definers: readonly LiveDefinerName[] },
   own: Declared,
   siblings: readonly Sibling[],
-): DriftOwnershipV2 {
-  const out: DriftOwnershipV2 = {
+): DriftOwnership {
+  const out: DriftOwnership = {
     owned: { policies: [], definers: [] },
     otherApps: {},
     outside: { policies: [], definers: [] },
@@ -194,7 +130,7 @@ export function attributeDriftV2(
       if (makers.length > 1) return 'unclaimed'
     }
     // 3. Exactly one app's prefix.
-    const name = subjectV2(o)
+    const name = subject(o)
     const byPrefix = apps.filter((a) => a.prefix !== null && name.startsWith(a.prefix))
     if (byPrefix.length === 1) return byPrefix[0]!.self && unread.length ? 'unclaimed' : byPrefix[0]!
     if (byPrefix.length > 1) return 'unclaimed'

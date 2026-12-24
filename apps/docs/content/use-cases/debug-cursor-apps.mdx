@@ -5,37 +5,31 @@ description: How to debug an app Cursor wrote for you. With Mushi Mushi, user bu
 
 # How to debug an app Cursor wrote for you
 
-You shipped an app with Cursor. A user says "the save button doesn't work."
-Now what? You didn't hand-write the code, so the usual debugging loop —
-reproduce, read the stack, remember why that module exists — starts from
-zero every time.
+You made an app with Cursor (now Grok Build). A user says "the save button
+doesn't work." You didn't write that code by hand, so you don't know where to
+look, and the message doesn't tell you.
 
-Mushi Mushi closes that gap. Users report bugs from inside your app (a widget
-click or a shake on mobile), and Mushi Mushi turns each report into a plain-English
-read on what broke and why, with a fix prompt scoped to the right files. Your
-Cursor agent picks it up over MCP and applies the fix without you leaving the
-editor.
+With Mushi Mushi, people report the bug from inside your app. You get the likely
+cause in plain English and a fix prompt. Cursor can fetch both over MCP, so you
+don't have to copy anything.
 
-## The loop, end to end
+## How it goes
 
-1. **Install the SDK** — `npx mushi-mushi` detects your framework and wires
-   everything up.
-2. **Connect Cursor** — `npx mushi-mushi setup --ide cursor` registers the
-   Mushi Mushi MCP server, so Cursor can list open reports, pull fix context, and
-   dispatch fixes.
-3. **A user hits a bug** — the report lands with a screenshot, the user's own
-   words, and Mushi Mushi's diagnosis of the cause.
-4. **Ask Cursor "what's broken in prod?"** — it reads the queue, proposes the
-   fix, and you merge. Repeat reports about the same bug collapse into one
-   row, and each fix becomes a lesson Cursor sees on future PRs
-   (`.mushi/lessons.json`).
+1. **Add the button.** Run `npx mushi-mushi` in your app's folder. It finds your
+   framework, installs the package and shows you the code to add.
+2. **Connect Cursor.** Run `npx mushi-mushi setup --ide cursor`. Cursor can then
+   list reports and get the fix prompt for each one.
+3. **A user hits a bug.** The report arrives with their own words, the page and
+   the diagnosis. If more people report the same bug, it stays one bug in your
+   list.
+4. **Ask Cursor "what's broken in my app?"** It reads the reports and suggests a
+   change. You look at it and decide.
 
-## Why not just paste the bug into chat?
+## Why not paste the message into the chat?
 
-You can — but a user's "it's broken" message has no repro, no console output,
-and no file pointers. Mushi Mushi's report carries the screenshot, session context,
-and a diagnosis grounded in your actual repo, so the agent starts from the
-answer instead of the question.
+You can. But "it's broken" doesn't say which page, what the person did or what the
+console showed. A report has those things, and the diagnosis is made with your
+code when your GitHub repo is connected. Cursor then has something to work with.
 
 ## Set it up
 
@@ -44,7 +38,8 @@ npx mushi-mushi
 npx mushi-mushi setup --ide cursor
 ```
 
-Free tier: three apps, 300 diagnoses a month, no card. Open source, self-hostable.
+Three apps and 300 diagnoses a month are free, with no card. It is open source, and
+you can [run it yourself](/self-hosting).
 
 **Next:** [Cursor integration guide](/integrations/cursor) ·
 [MCP server quickstart](/quickstart/mcp) ·

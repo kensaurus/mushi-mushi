@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/components/security/DriftMigration.tsx
- * PURPOSE: The "made outside your migrations" decision, in the finding drawer.
+ * PURPOSE: The "made outside your migrations" decision, in the finding's pane.
  *
  * OVERVIEW:
  * - One row per live object that no SQL file creates: its name, kind, table, and the choice.
@@ -11,7 +11,7 @@
  *
  * DEPENDENCIES: SegmentedControl, driftTableRows.
  *
- * USAGE: FindingDrawer, inside the closed "Review the N objects". The SQL comes after it, in CodeBlock.
+ * USAGE: FindingPane, inside the closed "Review the N objects". The SQL comes after it, in CodeBlock.
  */
 
 import { SegmentedControl } from '../ui'

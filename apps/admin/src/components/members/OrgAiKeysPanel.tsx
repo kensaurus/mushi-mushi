@@ -11,7 +11,7 @@
 import { useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
-import { Btn, ErrorAlert } from '../ui'
+import { Btn, ErrorAlert, InfoHint } from '../ui'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { PanelSkeleton } from '../skeletons/PanelSkeleton'
 import {
@@ -26,14 +26,12 @@ import {
   type OrgAiKey,
   type OrgAiKeysResponse,
 } from '../../lib/orgAiKeys'
-import { HelpNote } from '../ui/HelpNote'
+import { ListRow, ListRows } from '../ui/page-layout'
+import { panelIcon } from '../ui/titleIcons'
+import { StatusPill, type RunStatus } from '../signal/StatusMark'
 
-const TONE_CLASS: Record<'ok' | 'danger' | 'warn' | 'neutral', string> = {
-  ok: 'text-ok',
-  danger: 'text-danger',
-  warn: 'text-warn',
-  neutral: 'text-fg-muted',
-}
+/** The key's mark; its word comes with it (orgKeyHealthWord). */
+const KEY_MARK: Record<'ok' | 'danger' | 'warn' | 'neutral', RunStatus> = { ok: 'passed', danger: 'failed', warn: 'slow', neutral: 'idle' }
 
 export function OrgAiKeysPanel({ orgId }: { orgId: string }) {
   const { data, loading, error, reload } = usePageData<OrgAiKeysResponse>(`/v1/org/${orgId}/byok/keys`, { scope: 'none' })
@@ -62,16 +60,17 @@ export function OrgAiKeysPanel({ orgId }: { orgId: string }) {
   }
 
   return (
-    <section aria-labelledby="org-ai-keys-heading" className="space-y-3" data-testid="org-ai-keys">
-      <div>
-        <h2 id="org-ai-keys-heading" className="text-base font-semibold">AI keys of {orgName}</h2>
-        <HelpNote>
-          Keys shared by every app in {orgName}, and its owners&apos; keys for all their apps. A key for one app only is on that app&apos;s Settings, AI keys.
-        </HelpNote>
+    <section id="ai-keys" aria-labelledby="org-ai-keys-heading" className="layout-section scroll-mt-chrome space-y-2" data-testid="org-ai-keys">
+      <div className="flex min-h-6 flex-wrap items-center gap-x-1">
+        <h2 id="org-ai-keys-heading" className="flex items-center gap-2 text-sm font-semibold text-fg">
+          {panelIcon('AI keys')}
+          AI keys
+        </h2>
+        <InfoHint content={`Keys shared by every app in ${orgName}, and its owners' keys for all their apps. A key for one app only is in that app's Settings, AI keys.`} />
       </div>
 
       {notice && (
-        <div role="status" className={notice.ok ? 'text-sm text-fg' : 'text-sm text-danger'} data-testid="org-ai-keys-notice">
+        <div role="status" className={notice.ok ? 'text-sm text-fg' : 'text-sm text-danger-foreground'} data-testid="org-ai-keys-notice">
           <p>{notice.message}</p>
           {notice.links.map((l) => (
             <Btn kind="open" key={l.to} to={l.to} size="sm" variant="link">
@@ -82,35 +81,32 @@ export function OrgAiKeysPanel({ orgId }: { orgId: string }) {
       )}
 
       {data.keys.length === 0 ? (
-        <p className="text-sm text-fg-muted" data-testid="org-ai-keys-empty">
+        <p className="text-sm text-fg-secondary" data-testid="org-ai-keys-empty">
           {data.organization.apps === 0
             ? `${orgName} has no apps and no shared AI keys. Keys are added from an app's Settings, AI keys.`
             : `No key is shared by ${orgName}. Add one from an app's Settings, AI keys, and choose "All apps".`}
         </p>
       ) : (
-        <ul className="divide-y divide-edge-subtle border-y border-edge-subtle">
+        <ListRows aria-label={`AI keys of ${orgName}`}>
           {data.keys.map((k) => {
             const health = orgKeyHealthWord(k)
             const action = orgKeyRemoveLabel(k)
             return (
-              <li key={k.id} className="flex flex-wrap items-start justify-between gap-3 p-3" data-testid={`org-ai-key-${k.id}`}>
-                <div className="min-w-0">
-                  <p className="text-sm font-medium">
-                    {k.providerName} {k.keyHint ? <span className="text-fg-muted">{k.keyHint}</span> : null}
-                  </p>
-                  <p className="text-xs text-fg-muted">{orgKeyScopeLine(k, orgName)}</p>
-                  <p className={`text-xs ${TONE_CLASS[health.tone]}`}>{health.word}</p>
-                  {!action && <p className="text-xs text-fg-muted">{orgKeyNoRemoveReason(k)}</p>}
-                </div>
-                {action && (
+              <ListRow
+                key={k.id}
+                data-testid={`org-ai-key-${k.id}`}
+                mark={<span data-badge=""><StatusPill status={KEY_MARK[health.tone]} label={health.word} /></span>}
+                title={<>{k.providerName} {k.keyHint ? <span className="font-normal text-fg-secondary">{k.keyHint}</span> : null}</>}
+                sub={<span className="block whitespace-normal">{action ? orgKeyScopeLine(k, orgName) : `${orgKeyScopeLine(k, orgName)}. ${orgKeyNoRemoveReason(k)}`}</span>}
+                actions={action ? (
                   <Btn kind="destructive" size="sm" variant="ghost" onClick={() => setTarget(k)} data-testid={`org-ai-key-remove-${k.id}`}>
                     {action}
                   </Btn>
-                )}
-              </li>
+                ) : null}
+              />
             )
           })}
-        </ul>
+        </ListRows>
       )}
 
       {target && (

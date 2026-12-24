@@ -45,6 +45,7 @@ import type { MergeRefusal } from '../../lib/mergeGates'
 import { CLOUD_FIX_AGENTS } from '../../lib/fixVerification'
 import type { CiInfraVerdict } from '../../lib/ciTypes'
 import { HelpNote } from '../ui/HelpNote'
+import { Sign } from '../signal/Sign'
 
 interface Props {
   fixId: string
@@ -400,7 +401,7 @@ export function MergeFixPreflight({
             </li>
             {ciPassed && (
               <li className="flex items-start gap-1 text-ok">
-                <span aria-hidden="true" className="mt-0.5">✓</span>
+                <Sign char="✓" className="mt-0.5" />
                 <span>CI passed.</span>
               </li>
             )}

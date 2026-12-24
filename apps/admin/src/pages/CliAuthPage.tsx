@@ -7,22 +7,21 @@
  *   Opened by `mushi login` — the CLI prints this URL and opens the browser — and by Lazycow Studio's
  *   "Connect Mushi" button. The request says which (`client`), and the page then names Lazycow and
  *   what it gets: the list of apps and a place for their videos, nothing else.
- *   The page shows a 3-step guide alongside the verification code so users
- *   understand the flow (approve here → return to terminal) and an explicit
- *   anti-paste warning ("do not type this in your terminal").
+ *   The page is its three steps: check the code (with an explicit anti-paste
+ *   warning), see what the terminal gets and approve, go back to the terminal.
  *
  * FLOW:
  *   1. CLI runs `mushi login`, opens browser to this URL.
  *   2. User is already signed into the console (ProtectedRoute handles
  *      redirect-to-login if not, then comes back here).
- *   3. Page shows a numbered 3-step guide + code + Approve / Deny buttons.
+ *   3. Page shows the three steps with the code, what the terminal gets, Approve / Deny.
  *   4. On Approve → POST /v1/cli/auth/device/approve with { user_code }.
  *   5. Page polls GET /v1/cli/auth/device/status until the CLI has actually
  *      claimed the token — only then does it declare "CLI connected!". This
  *      closes the old failure mode where the page asserted success purely on
  *      the approve POST while the terminal (polling a different or stale
  *      device_code) never resumed.
- *   6. Connected state shows large "Switch back to your terminal" banner.
+ *   6. Connected state says to switch back to the terminal.
  *
  * DEPENDENCIES:
  *   - apiFetch (lib/supabase)
@@ -36,9 +35,11 @@ import { describeActionError } from '../lib/actionError'
 import { useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
 import { CliAuthReadout } from '../components/cli-auth/CliAuthReadout'
-import { Btn, Callout, ErrorAlert } from '../components/ui'
+import { EntryFoot, EntryPage, EntrySteps } from '../components/entry/EntryPage'
+import { Btn, Callout, Input } from '../components/ui'
+import { useAuth } from '../lib/auth'
+import { cliCommand } from '../lib/cliSetupCommands'
 import { LIVE_RUN_POLL_MS } from '../lib/useFocusRefresh'
-import { HelpNote } from '../components/ui/HelpNote'
 
 type ApproveState = 'idle' | 'approving' | 'waiting' | 'connected' | 'denied' | 'error'
 
@@ -47,61 +48,32 @@ const CLAIM_POLL_MS = LIVE_RUN_POLL_MS
 /** After this long without a claim, surface stale-tab troubleshooting help. */
 const CLAIM_SLOW_AFTER_MS = 45_000
 
-function TerminalIcon() {
+/**
+ * What an approved terminal may do: the routes that accept its sign-in (`cliTokenAuth` and
+ * `cliOrLazycowAuth` in the server's cli-auth.ts). CliAuthPage.gets.test.tsx fails when a route is
+ * added or removed, so this list and the routes change together.
+ */
+function TerminalGets({ email }: { email: string | undefined }) {
   return (
-    <svg
-      className="h-8 w-8 text-brand"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.5}
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    >
-      <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 7.5l3 2.25-3 2.25m4.5 0h3m-9 8.25h13.5A2.25 2.25 0 0021 18V6a2.25 2.25 0 00-2.25-2.25H5.25A2.25 2.25 0 003 6v12a2.25 2.25 0 002.25 2.25z" />
-    </svg>
+    <div className="space-y-2 border-y border-rule-subtle py-3 text-fg" data-testid="cli-gets">
+      {email ? <p>Signed in as <strong className="wrap-anywhere font-semibold">{email}</strong></p> : null}
+      <p>For 10 minutes from the start of this request, this terminal can:</p>
+      <ul className="list-disc space-y-1 pl-5">
+        <li>see the apps in teams where you are owner or admin</li>
+        <li>add an app</li>
+        <li>create and remove keys for those apps</li>
+      </ul>
+      <p className="text-fg-secondary">
+        A key can send and read reports, make changes and start fixes, as far as the terminal asks for it.
+        It works until you remove it under Manage apps.
+      </p>
+    </div>
   )
-}
-
-function CheckCircleIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className ?? 'h-12 w-12 text-ok'} fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24" aria-hidden="true">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-    </svg>
-  )
-}
-
-function XCircleIcon() {
-  return (
-    <svg className="h-12 w-12 text-danger" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24" aria-hidden="true">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M9.75 9.75l4.5 4.5m0-4.5l-4.5 4.5M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-    </svg>
-  )
-}
-
-function ArrowLeftIcon() {
-  return (
-    <svg className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24" aria-hidden="true">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
-    </svg>
-  )
-}
-
-/** With a code in the URL the user only checks it; without one they type it. */
-function cliAuthSteps(hasCodeInUrl: boolean, lazycow: boolean): string[] {
-  if (lazycow) {
-    return ['Check that Lazycow shows the code below', 'Click "Approve Lazycow"', 'Go back to Lazycow and choose the apps']
-  }
-  return [
-    hasCodeInUrl
-      ? 'Check that the code below matches what your terminal printed'
-      : 'Type the code your terminal shows',
-    'Click "Approve CLI connection"',
-    'Switch back to your terminal. Setup continues automatically',
-  ]
 }
 
 export function CliAuthPage() {
   const [params] = useSearchParams()
+  const { session } = useAuth()
   const codeParam = params.get('code') ?? ''
   const [manualCode, setManualCode] = useState('')
   const [approveState, setApproveState] = useState<ApproveState>('idle')
@@ -232,213 +204,167 @@ export function CliAuthPage() {
   // ── Waiting state: approved, verifying the terminal picked the token up ──────
   if (approveState === 'waiting') {
     return (
-      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-6 px-4 text-center">
-        <span
-          className="h-12 w-12 animate-spin rounded-full border-4 border-brand/25 border-t-brand motion-reduce:animate-none"
-          role="status"
-          aria-label={lazycow ? 'Waiting for Lazycow to connect' : 'Waiting for your terminal to connect'}
-        />
-        <div>
-          <h1 className="text-2xl font-bold text-fg">{lazycow ? 'Approved. Waiting for Lazycow…' : 'Approved — waiting for your terminal…'}</h1>
-          <HelpNote className="mt-2">
-            Keep this tab open for a moment. It will confirm as soon as {lazycow ? 'Lazycow' : 'your terminal'} picks
-            up the connection (usually within a few seconds).
-          </HelpNote>
-          {pollTrouble && (
-            <p className="mt-2 text-xs text-fg-muted" role="status">
-              Can&apos;t reach Mushi Mushi to confirm right now. Your approval stands; still checking.
-            </p>
-          )}
-        </div>
-        {waitingSlow && lazycow && (
-          <p className="max-w-md rounded-xl border border-warn/40 bg-warn-muted/50 px-5 py-4 text-left text-sm text-fg">
-            Nothing yet? Look at Lazycow: if it shows another code, close this tab and approve the newest one.
+      <EntryPage
+        framed
+        mark="busy"
+        announce="status"
+        title={lazycow ? 'Approved. Waiting for Lazycow…' : 'Approved. Waiting for your terminal…'}
+        lead={<>Keep this tab open for a moment. It confirms as soon as {lazycow ? 'Lazycow' : 'your terminal'} picks up the connection, usually within a few seconds.</>}
+      >
+        {pollTrouble && (
+          <p className="text-sm text-fg-secondary" role="status">
+            Can&apos;t reach Mushi Mushi to confirm right now. Your approval stands; still checking.
           </p>
         )}
-        {waitingSlow && !lazycow && (
-          <div className="max-w-md rounded-xl border border-warn/40 bg-warn-muted/50 px-5 py-4 text-left">
-            <p className="text-sm font-semibold text-fg">Terminal not continuing?</p>
-            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-fg-muted">
-              <li>
-                This tab may belong to an <strong className="text-fg">older run</strong> of the
-                wizard. Close it, re-run{' '}
-                <code className="rounded bg-surface-overlay px-1 py-0.5 font-mono text-xs">npx mushi-mushi</code>,
-                and approve in the newest tab (check the code matches).
-              </li>
-              <li>Make sure the wizard is still running in your terminal — it waits up to 10 minutes.</li>
-            </ul>
-          </div>
+        {waitingSlow && lazycow && (
+          <Callout tone="warn">
+            <p className="text-sm text-fg">Nothing yet? Look at Lazycow: if it shows another code, close this tab and approve the newest one.</p>
+          </Callout>
         )}
-      </div>
+        {waitingSlow && !lazycow && (
+          <Callout tone="warn">
+            <p className="text-sm font-semibold text-fg">Terminal not continuing?</p>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-fg-secondary">
+              <li>This tab may belong to an <strong className="text-fg">older run</strong> of the wizard.</li>
+              <li>
+                Close it, re-run <code className="font-mono wrap-anywhere">{cliCommand('npx mushi-mushi')}</code>, and approve in the newest tab (check the code matches).
+              </li>
+              <li>Make sure the wizard is still running in your terminal. It waits up to 10 minutes.</li>
+            </ul>
+          </Callout>
+        )}
+      </EntryPage>
     )
   }
 
   // ── Connected state: the CLI has claimed the token ───────────────────────────
   if (approveState === 'connected') {
     return (
-      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-6 px-4 text-center">
-        <CheckCircleIcon />
-        <div>
-          <h1 className="text-2xl font-bold text-fg">{lazycow ? 'Lazycow connected!' : 'CLI connected!'}</h1>
-          <p className="mt-2 text-sm text-fg-muted">
-            {lazycow
-              ? 'Lazycow can now put videos in your apps.'
-              : 'Your terminal picked up the connection. Setup is continuing there.'}
-          </p>
-        </div>
-        <div className="flex items-center gap-2 rounded-xl px-6 py-4 bg-ok-muted/50 text-ok-foreground border border-ok/25">
-          <ArrowLeftIcon />
-          <span className="font-medium">{lazycow ? 'Go back to Lazycow and choose the apps' : 'Switch back to your terminal now'}</span>
-        </div>
-        {lazycow ? (
-          <p className="max-w-xs text-xs text-fg-muted">You can close this tab.</p>
-        ) : (
-          <p className="max-w-xs text-xs text-fg-muted">
-            You can close this tab. The wizard will finish installing the SDK and
-            writing your <code className="font-mono">.env.local</code> file.
-          </p>
-        )}
-      </div>
+      <EntryPage
+        framed
+        mark="ok"
+        announce="status"
+        title={lazycow ? 'Lazycow connected!' : 'CLI connected!'}
+        lead={lazycow ? 'Lazycow can now put videos in your apps.' : 'Your terminal picked up the connection. Setup is continuing there.'}
+      >
+        <p className="text-sm font-semibold text-fg">{lazycow ? 'Go back to Lazycow and choose the apps' : 'Switch back to your terminal now'}</p>
+        <p className="text-sm text-fg-secondary">
+          {lazycow ? (
+            'You can close this tab.'
+          ) : (
+            <>
+              You can close this tab. The wizard will finish installing the SDK and writing your{' '}
+              <code className="font-mono">.env.local</code> file.
+            </>
+          )}
+        </p>
+      </EntryPage>
     )
   }
 
   // ── Denied state ─────────────────────────────────────────────────────────────
   if (approveState === 'denied') {
     return (
-      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-4 text-center">
-        <XCircleIcon />
-        <h1 className="text-xl font-semibold text-fg">Access denied</h1>
-        <p className="max-w-sm text-sm text-fg-muted">
-          {lazycow ? (
+      <EntryPage
+        framed
+        mark="no"
+        announce="status"
+        title="Access denied"
+        lead={
+          lazycow ? (
             'Lazycow got nothing. Connect again from there if you want to.'
           ) : (
             <>
-              The CLI request was denied. Run{' '}
-              <code className="rounded bg-surface-overlay px-1 py-0.5 font-mono text-xs">
-                mushi login
-              </code>{' '}
-              again in your terminal if you want to try again.
+              The CLI request was denied. Run <code className="font-mono wrap-anywhere">{cliCommand('mushi login')}</code> again in your terminal if you
+              want to try again.
             </>
-          )}
-        </p>
-      </div>
+          )
+        }
+      />
+    )
+  }
+
+  // ── Approved, but it can no longer connect: the message says how to start again ──
+  if (approveState === 'error' && confirmEnded) {
+    return (
+      <EntryPage
+        framed
+        mark="no"
+        announce="alert"
+        title={lazycow ? 'Lazycow did not finish connecting' : 'Your terminal did not finish connecting'}
+        lead={errorMessage}
+      />
     )
   }
 
   // ── Main approval page ────────────────────────────────────────────────────────
-  return (
-    <div className="flex min-h-[60vh] flex-col items-center justify-center gap-6 px-4 py-10">
-      <div className="w-full max-w-lg">
-        {/* Header — code + Approve/Deny are the only first-viewport job */}
-        <div className="mb-6 flex flex-col items-center gap-3 text-center">
-          {!lazycow && <TerminalIcon />}
-          <h1 className="text-xl font-semibold text-fg">{lazycow ? 'Connect Lazycow Studio' : 'Connect your CLI'}</h1>
-          <p className="text-sm text-fg-muted">
-            {lazycow
-              ? 'It wants to put app videos in your apps here.'
-              : codeParam
-              ? 'Your terminal is waiting. Check the code and approve. No typing needed.'
-              : 'Your terminal is waiting. Type the code it shows, then approve.'}
-          </p>
-        </div>
-
-        <ol className="mb-6 list-decimal space-y-1 pl-5 text-sm text-fg">
-          {cliAuthSteps(Boolean(codeParam), lazycow).map((step) => (
-            <li key={step}>{step}</li>
-          ))}
-        </ol>
-
-        {/* User code display: only when the CLI put the code in the URL */}
-        {codeParam && (
-        <>
-        <div className="mb-4 rounded-xl border border-edge-subtle bg-surface-raised px-6 py-5">
-          <p className="mb-1 text-xs font-semibold text-fg-secondary">
-            {lazycow ? 'Code: the same as in Lazycow?' : 'Verification code — confirm it matches your terminal'}
-          </p>
-          <p className="font-mono text-3xl font-bold tracking-[0.15em] text-fg select-all">
-            {userCode}
-          </p>
-          <p className="mt-2 text-xs text-fg-muted">
-            {lazycow ? (
-              "Expires in 10 minutes. If it doesn't match, deny it."
-            ) : (
-              <>
-                Expires in 10 minutes. If it doesn't match, close this tab and run{' '}
-                <code className="font-mono">mushi login</code> again.
-              </>
-            )}
-          </p>
-        </div>
-
-        <p className="mb-3 text-sm font-medium text-fg" data-testid="cli-auth-origin">
-          {signInOriginWords(origin)}
+  const checkCode = {
+    title: lazycow ? 'Check that Lazycow shows this code' : 'Check that this code matches what your terminal printed',
+    body: (
+      <>
+        <code className="block select-all font-mono text-3xl font-bold tracking-[0.15em] text-fg">{userCode}</code>
+        <p className="text-fg-secondary">
+          {lazycow ? (
+            "Expires in 10 minutes. If it doesn't match, deny it."
+          ) : (
+            <>
+              Expires in 10 minutes. If it doesn't match, close this tab and run{' '}
+              <code className="font-mono wrap-anywhere">{cliCommand('mushi login')}</code> again.
+            </>
+          )}
         </p>
-
+        {lazycow ? null : (
+          <Callout tone="warn">
+            <p className="text-sm text-fg-secondary">
+              <strong className="text-fg">Do not paste or type this code into your terminal.</strong>{' '}
+              It belongs here in the browser. The terminal waits automatically.
+            </p>
+          </Callout>
+        )}
+      </>
+    ),
+  }
+  const typeCode = {
+    title: <label htmlFor="cli-code">Type the code your terminal shows</label>,
+    body: (
+      <Input
+        id="cli-code"
+        type="text"
+        value={manualCode}
+        onChange={(e) => setManualCode(e.target.value.toUpperCase())}
+        placeholder="XXXX-XXXX"
+        maxLength={9}
+        className="font-mono uppercase tracking-widest"
+        autoComplete="off"
+        autoFocus
+      />
+    ),
+  }
+  const approve = {
+    title: lazycow ? 'Click "Approve Lazycow"' : 'Read what it gets, then click "Approve CLI connection"',
+    body: (
+      <>
+        {/* With a typed code this waits for the whole code: only then the request, and who asks, is known. */}
+        {codeParam || origin ? <p className="font-medium text-fg" data-testid="cli-auth-origin">{signInOriginWords(origin)}</p> : null}
         {lazycow ? (
-          <Callout tone="info" className="mb-4">
-            <ul className="list-disc space-y-1 pl-4 text-sm text-fg" data-testid="lazycow-gets">
+          <div className="space-y-2 border-y border-rule-subtle py-3">
+            {session?.user?.email ? <p className="text-fg">Signed in as <strong className="wrap-anywhere font-semibold">{session.user.email}</strong></p> : null}
+            <ul className="list-disc space-y-1 pl-5 text-fg" data-testid="lazycow-gets">
               <li>Sees the names of the apps you own or manage</li>
               <li>Can add, play and delete videos in the apps you then choose</li>
               <li>Cannot read reports or change settings</li>
             </ul>
-          </Callout>
+          </div>
         ) : (
-        <Callout tone="warn" className="mb-4">
-          <p className="text-sm text-fg-muted">
-            <strong className="text-fg">Do not paste or type this code into your terminal.</strong>{' '}
-            It belongs here in the browser. The terminal waits automatically.
-          </p>
-        </Callout>
+          <TerminalGets email={session?.user?.email} />
         )}
-        </>
-        )}
-
-        {/* Manual code input (if no code in URL) */}
-        {!codeParam && (
-          <div className="mb-4">
-            <label htmlFor="cli-code" className="mb-1 block text-xs font-medium text-fg-muted">
-              Type the code your terminal shows
-            </label>
-            <input
-              id="cli-code"
-              type="text"
-              value={manualCode}
-              onChange={(e) => setManualCode(e.target.value.toUpperCase())}
-              placeholder="XXXX-XXXX"
-              maxLength={9}
-              className="w-full rounded-lg border border-edge-subtle bg-surface px-3 py-2 font-mono text-sm uppercase tracking-widest text-fg placeholder:text-fg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-              autoComplete="off"
-              autoFocus
-            />
-          </div>
-        )}
-
-        {/* Error */}
-        {approveState === 'error' && errorMessage && (
-          <div className="mb-4">
-            {confirmEnded ? (
-              <ErrorAlert title={lazycow ? 'Lazycow did not finish connecting' : 'Your terminal did not finish connecting'} message={errorMessage} />
-            ) : (
-              <ErrorAlert
-                title={lazycow ? "Couldn't approve Lazycow" : "Couldn't approve CLI connection"}
-                message={errorMessage}
-                endpoint="/v1/cli/auth/device/approve"
-                onRetry={() => void handleApprove()}
-              />
-            )}
-          </div>
-        )}
-
-        {/* Actions */}
-        <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
-          <Btn kind="destructive" glyph="stop"
-            variant="ghost"
-            onClick={handleDeny}
-            disabled={approveState === 'approving'}
-          >
-            Deny
-          </Btn>
-          {!confirmEnded && (
+        {approveState === 'error' && errorMessage ? (
+          <Callout tone="danger" role="alert">
+            <p className="text-sm font-medium text-fg">{lazycow ? "Couldn't approve Lazycow" : "Couldn't approve CLI connection"}</p>
+            <p className="mt-1 text-sm text-fg-secondary">{errorMessage}</p>
+          </Callout>
+        ) : null}
+        <EntryFoot afterText fill={false} row className="phone:-ml-7">
           <Btn kind="save"
             onClick={handleApprove}
             disabled={!userCode || approveState === 'approving'}
@@ -452,11 +378,15 @@ export function CliAuthPage() {
                   ? 'Approve Lazycow'
                   : 'Approve CLI connection'}
           </Btn>
-          )}
-        </div>
-
-        {/* Security note */}
-        <p className="mt-4 text-center text-xs text-fg-muted">
+          <Btn kind="destructive" glyph="stop"
+            variant="ghost"
+            onClick={handleDeny}
+            disabled={approveState === 'approving'}
+          >
+            Deny
+          </Btn>
+        </EntryFoot>
+        <p className="text-fg-secondary">
           {lazycow ? (
             'Only approve if you just started this in your own Lazycow.'
           ) : (
@@ -468,11 +398,27 @@ export function CliAuthPage() {
             </>
           )}
         </p>
+      </>
+    ),
+  }
+  const goBack = { title: lazycow ? 'Go back to Lazycow and choose the apps' : 'Switch back to your terminal. Setup continues automatically' }
 
-        {/* Endpoint readout: renders as the "Developer details" bar at the
-            page foot (ReadoutPanel portals there), so no wrapper of its own. */}
-        {!lazycow && <CliAuthReadout userCode={userCode || null} />}
-      </div>
-    </div>
+  return (
+    <EntryPage
+      framed
+      width="wide"
+      title={lazycow ? 'Connect Lazycow Studio' : 'Connect your CLI'}
+      lead={
+        lazycow
+          ? 'It wants to put app videos in your apps here.'
+          : codeParam
+            ? 'Your terminal is waiting. Check the code and approve. No typing needed.'
+            : 'Your terminal is waiting. Type the code it shows, then approve.'
+      }
+      // Renders as the "Developer details" bar at the page foot (ReadoutPanel portals there).
+      foot={lazycow ? null : <CliAuthReadout userCode={userCode || null} />}
+    >
+      <EntrySteps steps={[codeParam ? checkCode : typeCode, approve, goBack]} />
+    </EntryPage>
   )
 }

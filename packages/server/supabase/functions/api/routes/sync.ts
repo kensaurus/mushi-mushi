@@ -29,7 +29,7 @@ import { adminOrApiKey, apiKeyAuth, requireApiKeyScope } from '../../_shared/aut
 import { agentNoticesOf, agentNoticeText } from '../../_shared/ai-addressed-text.ts'
 import { limitBody } from '../../_shared/body-limit.ts'
 import { parseUuidParam, dbError, callerCanAccessProject } from '../shared.ts'
-import { cancelCloudAgentAttempt } from '../../_shared/agent-adapters.ts'
+import { cancelCloudAgentAttempt } from '../../_shared/cloud-agent-stop.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { log } from '../../_shared/logger.ts'
 import { closesReport, stopWorkOnClose } from '../../_shared/report-close-runs.ts'
@@ -63,6 +63,8 @@ const TriageBody = z.object({
 const CodebaseUploadBody = z.object({
   filePath: z.string().max(1000),
   source: z.string().max(600_000),
+  /** The path an older `mushi index` stored this file under; its entry goes (clearFormerUpload). */
+  formerPath: z.string().max(1000).optional(),
   projectId: z.string().optional(), // ignored: projectId comes from the API key
 })
 
@@ -346,7 +348,7 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
     const { screenshot_path, console_logs: _console, network_logs: _network, ...rest } = row
     const screenshot_url = await signStoredObject(db, projectId, screenshot_path as string | null)
     const notices = agentNoticesOf(row)
-    return c.json({ ok: true, data: { ...rest, ...notices, agent_notice: agentNoticeText(notices), screenshot_url, fix_id } })
+    return c.json({ ok: true, data: { ...rest, ...notices, agent_notice: agentNoticeText(notices, ['description', 'page address', 'steps before the bug']), screenshot_url, fix_id } })
   })
 
   // ── GET /v1/sync/reports/:id/timeline ─────────────────────────────────────
@@ -579,7 +581,7 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
       }, 422)
     }
 
-    const { filePath, source } = parsed.data
+    const { filePath, source, formerPath } = parsed.data
 
     if (source.length > 500_000) {
       return c.json({ ok: false, error: { code: 'TOO_LARGE', message: 'Source > 500 KB; skip large generated files' } }, 413)
@@ -589,6 +591,7 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
     const { createEmbedding } = await import('../../_shared/embeddings.ts')
     const { upsertCodebaseChunks } = await import('../../_shared/codebase-chunk-upsert.ts')
     const { extractImportSpecifiers } = await import('../../_shared/import-resolve.ts')
+    const { clearFormerUpload, noteUploadedFile } = await import('../../_shared/codebase-index-run.ts')
 
     if (!shouldIndex(filePath)) {
       return c.json({ ok: true, data: { chunks: 0, file_path: filePath, skipped: 'unsupported_extension' } })
@@ -636,6 +639,11 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
         const msg = err instanceof Error ? err.message : String(err)
         chunkErrors.push(`${filePath}#${ch.symbolName ?? 'whole'}: ${msg}`)
       }
+    }
+
+    if (inserted > 0) {
+      await noteUploadedFile(db, projectId, filePath)
+      if (formerPath) await clearFormerUpload(db, projectId, filePath, formerPath)
     }
 
     return c.json({

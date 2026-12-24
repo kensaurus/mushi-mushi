@@ -182,11 +182,43 @@ function resumeSession(): void {
     scheduleHeartbeat();
     return;
   }
+  startAnew();
+}
+
+/** A new visit from here on: new id, session_start for the page that is open. */
+function startAnew(): void {
   rotateSessionId();
+  if (_userIdHash) visitIsSomeoneElses(_userIdHash);
   _pageViewCount = 1;
   _lastRoute = currentRoute();
   _endSent = false;
   send(buildPayload('session_start', { route: _lastRoute }));
+}
+
+/** sessionStorage: which signed-in person this tab's visit is of, kept over a full page load. */
+const VISIT_PERSON_KEY = 'mushi_visit_person';
+
+/**
+ * True when this tab's visit already is of another signed-in person. A visit without a person
+ * yet becomes theirs: signing in after an anonymous start stays one visit. Kept is a part of the
+ * hash the requests carry, beside the visit it belongs to, so a new visit starts without one.
+ */
+function visitIsSomeoneElses(userIdHash: string): boolean {
+  try {
+    const visit = `${getSessionId()} `;
+    const theirs = `${visit}${userIdHash.slice(0, 16)}`;
+    const kept = sessionStorage.getItem(VISIT_PERSON_KEY);
+    if (kept?.startsWith(visit)) return kept !== theirs;
+    sessionStorage.setItem(VISIT_PERSON_KEY, theirs);
+  } catch {
+    // No storage: the visit cannot be told apart, as before.
+  }
+  return false;
+}
+
+/** The signed-in person's requests go into a visit of their own. */
+function claimVisit(): void {
+  if (_active && _userIdHash && visitIsSomeoneElses(_userIdHash)) startAnew();
 }
 
 // Module-level for the same reason as onHide below: a re-init adds the same function once.
@@ -241,6 +273,8 @@ function activate(): void {
   } else {
     scheduleHeartbeat();
   }
+  // Someone may have signed in while nothing could be sent.
+  claimVisit();
 }
 
 // Module-level so a destroy → re-init on the same page re-adds the SAME
@@ -390,6 +424,8 @@ export function updateSessionIdentity(userIdHash: string | null | undefined, rep
   // it keeps the pathname.
   if (userIdHash && userIdHash !== _userIdHash) _lastRoute = null;
   _userIdHash = userIdHash;
+  // Another person than the one this visit is of: their pages are a visit of their own.
+  claimVisit();
 }
 
 /** Tear down timers (e.g. in tests or SSR environments). */

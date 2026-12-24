@@ -16,7 +16,7 @@ function formatInlineLabelValue(n: number, format: ChartValueFormat = 'count'): 
 
 const KIND_ACCENT: Record<'peak' | 'today' | 'low', string> = {
   peak: 'text-brand border-brand/30',
-  today: 'text-info border-info/30',
+  today: 'text-info-foreground border-info/30',
   low: 'text-fg-muted',
 }
 

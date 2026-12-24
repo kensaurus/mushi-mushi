@@ -17,7 +17,7 @@ import { jwtAuth, adminOrApiKey } from '../../_shared/auth.ts';
 import { requireFeature } from '../../_shared/entitlements.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { invalidateSetupGapsForKey, type KeyOwner as SetupGapKeyOwner } from '../../_shared/setup-gap-invalidate.ts';
-import { dbError, resolveOwnedProject } from '../shared.ts';
+import { dbError, isOneAppKey, resolveOwnedProject } from '../shared.ts';
 import { prepareByokSecret } from '../../_shared/byok-key-rules.ts';
 import { parseByokExpiry } from '../../_shared/byok-expiry.ts';
 import { loadCursorReach, reachSummary, refreshCursorReach } from '../../_shared/cursor-repo-reach.ts';
@@ -1165,7 +1165,7 @@ export function registerByokKeysRoutes(app: Hono<{ Variables: Variables }>): voi
     const [keysRes, spendRes] = await Promise.all([
       db
         .from('byok_keys')
-        .select(withOwnerUserColumn('id, provider_slug, key_hint, label, base_url, vault_secret_id, status', await ownerUserColumnReady(db)))
+        .select(withOwnerUserColumn('id, provider_slug, key_hint, label, base_url, vault_secret_id, status, project_id', await ownerUserColumnReady(db)))
         .or(keyOwnerFilter(await appKeyOwner(db, project)))
         .in('status', ['active', 'quota_exhausted']),
       db
@@ -1184,10 +1184,14 @@ export function registerByokKeysRoutes(app: Hono<{ Variables: Variables }>): voi
         // Another owner's universal key (ADR 0031) is never decrypted here:
         // its balance is theirs to read.
         const othersUniversal = Boolean(k.owner_user_id) && k.owner_user_id !== creditsViewer;
-        const { data: secret } = othersUniversal
+        // A key made for one app never reads the balance or the name of a key other apps share.
+        const hidden = isOneAppKey(c) && k.project_id !== project.id;
+        const { data: secret } = othersUniversal || hidden
           ? { data: null }
           : await db.rpc('vault_get_secret', { secret_id: k.vault_secret_id });
-        const credits = othersUniversal
+        const credits = hidden
+          ? ({ kind: 'unavailable', reason: 'This AI key is shared with other apps. Its balance is in the console.' } as const)
+          : othersUniversal
           ? ({ kind: 'unavailable', reason: "Only the key's owner sees its balance." } as const)
           : typeof secret === 'string'
             ? await fetchProviderCredits(k.provider_slug as string, secret, k.base_url as string | null)
@@ -1195,8 +1199,8 @@ export function registerByokKeysRoutes(app: Hono<{ Variables: Variables }>): voi
         return {
           id: k.id,
           provider: k.provider_slug,
-          hint: k.key_hint,
-          label: k.label,
+          hint: hidden ? null : k.key_hint,
+          label: hidden ? null : k.label,
           openRouter: k.provider_slug === 'openrouter' || isOpenRouterBaseUrl(k.base_url as string | null),
           credits,
         };
@@ -1309,12 +1313,34 @@ export function registerByokKeysRoutes(app: Hono<{ Variables: Variables }>): voi
     // only whether it is the caller's and whether it serves this app.
     const viewerId = c.get('authMethod') === 'jwt' ? (c.get('userId') as string | undefined) : undefined;
     const scopeRank: Record<KeyScope, number> = { project: 0, organization: 1, universal: 2 };
+    const oneAppKey = isOneAppKey(c);
     const poolKeys = ((poolResult.data ?? []) as unknown as Array<Record<string, unknown>>)
       .map(({ owner_user_id: keyOwnerId, project_id: keyProjectId, created_by: keyCreatedBy, ...key }) => {
         const scope = rowScope({
           project_id: keyProjectId as string | null,
           organization_id: key.organization_id as string | null,
         });
+        // A key made for one app learns that a shared key serves the app and whether it works. Its
+        // name, its last characters, its account and its use belong to the whole team.
+        if (oneAppKey && scope !== 'project') {
+          return {
+            id: key.id,
+            provider_slug: key.provider_slug,
+            priority: key.priority,
+            status: key.status,
+            test_status: key.test_status,
+            cooldown_until: key.cooldown_until,
+            created_at: key.created_at,
+            label: null,
+            key_hint: null,
+            base_url: null,
+            last_tested_at: null,
+            last_used_at: null,
+            expires_at: null,
+            scope,
+            addedByMe: false,
+          };
+        }
         return {
           ...key,
           scope,
@@ -1377,7 +1403,7 @@ export function registerByokKeysRoutes(app: Hono<{ Variables: Variables }>): voi
     // organization's name, how many apps share its keys, and whether this
     // caller may add or move a shared key.
     let sharing: { organizationId: string; organizationName: string; appCount: number; canManage: boolean } | null = null;
-    if (project.organization_id) {
+    if (project.organization_id && !oneAppKey) {
       const [orgRes, appsRes] = await Promise.all([
         db.from('organizations').select('name').eq('id', project.organization_id).maybeSingle(),
         db

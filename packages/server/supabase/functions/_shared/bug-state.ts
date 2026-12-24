@@ -50,6 +50,7 @@ import { hookCheckNames, isHookRefusal, type RepoCheckBlock } from './repo-hook-
 import { lookFirstReason, lookFirstSentence, type FixOutcomeStrata } from './fix-outcome-strata.ts'
 import { CONFIRMED_BY_LINE, type LiveConfirmation } from './assessment.ts'
 import { activeAutoPause, autoPauseLine, type AutoPause } from './report-auto-budget.ts'
+import { notDraftedNote, notDraftedOf, type NotDrafted } from './not-drafted.ts'
 
 type BugStateName =
   | 'new'
@@ -297,6 +298,8 @@ export interface BugStateReport extends FixOfferInput {
    * report-auto-budget.ts): its budget is spent, or the AI review thinks it may already be fixed.
    */
   auto_paused?: AutoPause | null
+  /** custom_metadata.not_drafted: Mushi drafted no fix on its own, and why (not-drafted.ts). */
+  not_drafted?: NotDrafted | null
 }
 
 /** Statuses a report reaches only after the pipeline (or a person) classified it. */
@@ -322,6 +325,7 @@ export const BUG_STATE_LIST_COLUMNS = [
   'folded_at:custom_metadata->folded_into->>at',
   'reopened_at',
   'auto_paused:custom_metadata->auto_paused',
+  'not_drafted:custom_metadata->not_drafted',
   'env_platform:environment->>platform',
   'stage1_category:stage1_classification->>category',
   'stage2_category:stage2_analysis->>category',
@@ -393,6 +397,7 @@ export function bugStateReportInput(row: Record<string, unknown>): BugStateRepor
     reopened_at: typeof row.reopened_at === 'string' ? row.reopened_at : null,
     // A stop from before the last reopen no longer applies (a reopen starts a fresh budget).
     auto_paused: activeAutoPause(row.auto_paused ?? meta?.auto_paused ?? null, typeof row.reopened_at === 'string' ? row.reopened_at : null),
+    not_drafted: notDraftedOf(row.not_drafted ?? meta?.not_drafted, typeof row.reopened_at === 'string' ? row.reopened_at : null),
     signal:
       reportLane({
         lane: typeof row.lane === 'string' ? row.lane : null,
@@ -797,7 +802,7 @@ function deriveBugStateCore(input: DeriveBugStateInput): BugState {
       : report.stage1_only
         ? SORTED_LINE
         : 'Mushi Mushi found the likely cause. Copy the fix prompt into your editor, or send it to a coding agent below.'
-  return sorted(make('diagnosed', line, COPY_PROMPT, true))
+  return sorted(make('diagnosed', report.not_drafted ? `${line} ${notDraftedNote(report.not_drafted)}` : line, COPY_PROMPT, true))
 }
 
 /** The chip and line of a report only the first check read (F15). @internal Exported for unit tests only. */

@@ -46,6 +46,27 @@ afterEach(() => {
   setWalletDeadLetterSink(async () => {})
 })
 
+it('a lost debit is logged and stored with its reason, without the address or the key in it', async () => {
+  const { backend, debit } = fakeBackend()
+  const opener = `Ab1${'c2D3'.repeat(9)}`
+  debit.mockRejectedValue(new Error(`debit failed for url (https://wallet.example.com/x/${opener}), token: ${opener}`))
+  const lost: WalletDebitDeadLetter[] = []
+  setWalletDeadLetterSink(async (entry) => {
+    lost.push(entry)
+    throw new Error(`no answer from https://db.example.com/${opener}`)
+  })
+  const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+  const out = await meteredCall(baseOpts(backend), async () => ({ result: 'ok', usage: { units: 2 } }))
+  const said = JSON.stringify([lost, errSpy.mock.calls])
+  errSpy.mockRestore()
+
+  expect(out.result).toBe('ok')
+  expect(lost[0].error).toMatch(/^debit failed for url \(https:\/\/wallet\.example\.com\/…\), .* \| retry: debit failed/)
+  expect(said).toContain('no answer from https://db.example.com/…')
+  expect(said).not.toContain(opener)
+})
+
 describe('meteredCall with a non-finite cost', () => {
   it.each([
     ['NaN units', { units: Number.NaN }],

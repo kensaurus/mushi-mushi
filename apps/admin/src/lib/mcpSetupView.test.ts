@@ -36,15 +36,6 @@ describe('accountKeyForProject', () => {
   })
 })
 
-describe('mcpSnapshotMetrics', () => {
-  it('drops a tile that would read 0 ("0 Keys idle")', async () => {
-    const { mcpSnapshotMetrics } = await import('../components/mcp/McpSnapshotStrip')
-    const tools = { label: 'Tools', value: 133 }
-    expect(mcpSnapshotMetrics(null, null, tools)).toEqual([tools])
-    expect(mcpSnapshotMetrics(null, { label: 'Keys idle', value: 2 }, tools)).toHaveLength(2)
-  })
-})
-
 // Round-3 review (2026-11-19): a green tick over "0 MCP keys on kensaur.us".
 describe('mcpKeyStep', () => {
   it('names the account key when the app has no key of its own', () => {

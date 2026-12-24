@@ -73,6 +73,9 @@ describe('decideFix', () => {
     const skipped = decideFix(input({}, { status: 'skipped', verdict: null, skipReason: 'llm_budget_exceeded' }))
     expect(skipped).toMatchObject({ do: 'wait' })
     expect(skipped.reason).toContain('llm_budget_exceeded')
+    for (const skipReason of ['repo_needs_a_person', 'agents_paused']) {
+      expect(decideFix(input({}, { status: 'skipped', verdict: null, skipReason }))).toEqual({ do: 'wait', reason: 'No review ran on it. Check it yourself, or open the fix and press Re-run review.' })
+    }
     expect(decideFix(input({}, { status: 'failed', verdict: null })).do).toBe('wait')
   })
 

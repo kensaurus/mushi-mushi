@@ -23,8 +23,9 @@ one bug through the whole loop.
 - A Mushi Mushi project with the SDK in your app, and at least one report
   ([Quickstart](/quickstart)).
 - To see **Live**: your app's GitHub repository connected, and production deploys Mushi Mushi
-  can see. That is a GitHub deployment, a deploy workflow that runs on your main branch, or a
-  version file Mushi Mushi can read ([Releases](/admin/releases)).
+  can see. That is a GitHub deployment, a deploy workflow that runs on `main`, `master` or
+  your repo's default branch (not `develop` or `staging`), or a version file Mushi Mushi
+  can read ([Releases](/admin/releases)).
 
 ## The loop
 
@@ -35,7 +36,7 @@ on the [evidence ladder](/concepts/evidence-not-confidence) says how much it res
 One sign, Two kinds of evidence agree, Reproduced, Confirmed live. You never see a model's own
 percentage.
 
-On apps with breakdowns on (early access), the **Felt · Broke · Saw** strip also says how the
+On apps run by the Mushi Mushi team, the **Felt · Broke · Saw** strip also says how the
 person's experience broke, for example "Numbers don't agree"
 ([How an experience broke](/concepts/how-it-broke)).
 
@@ -43,7 +44,7 @@ person's experience broke, for example "Numbers don't agree"
 
 ### Fix it
 
-Either paste the fix prompt into Claude Code, Cursor or another agent
+Either paste the fix prompt into Claude Code, Cursor (now Grok Build) or another agent
 ([Incident loop](/quickstart/incident-loop)), or press **Fix it** to have Mushi Mushi open a
 pull request ([Fixes](/admin/fixes)). A second AI reviews each fix pull request before it
 merges ([Agent PR review](/concepts/agent-pr-review)).

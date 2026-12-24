@@ -48,6 +48,7 @@ import {
   type ExperienceView,
 } from '../../lib/experienceView'
 import { feltHeading } from '../../lib/reporterLabel'
+import { inlineMarkdown } from '../../lib/inlineMarkdown'
 import { ProvenanceTag } from '../reports/ProvenanceTag'
 import { SIGN_HINT, SIGN_KINDS, SIGN_LABEL, reportEvidence, writtenByPerson } from '../../lib/assessment'
 import { EVIDENCE_RUNG, RUNG_KEY_LINE, evidenceRung } from '../../lib/evidenceRung'
@@ -55,6 +56,7 @@ import { clipAtWord } from '../../lib/clipText'
 import { InfoHint } from '../ui/fields'
 import { evidenceClaims, type ClaimsReport } from '../../lib/evidenceClaims'
 import { BreakdownCorrection } from './BreakdownCorrection'
+import { Sign } from '../signal/Sign'
 
 export interface FeltBrokeSawReport extends ClaimsReport {
   id?: string
@@ -85,6 +87,8 @@ type StripGuard = { state: string; testPath?: string | null }
 
 /** How much of the reporter's own words the Felt column quotes; the whole text is on hover and in Description. */
 const QUOTE_MAX = 160
+/** A cut inside `code` leaves one backtick behind: it goes too. */
+const wholeMarks = (text: string) => (text.split('`').length % 2 === 0 ? text.replace(/`(?=[^`]*$)/, '') : text)
 
 const MARK_TONE = { ok: 'text-ok', off: 'text-fg-muted' } as const
 
@@ -137,8 +141,9 @@ export function FeltBrokeSawStrip({
   const claims = evidenceClaims(report)
   const byPerson = report.experience?.source === 'person'
   const rung = evidenceRung(report, guards)
+  const felt = feltHeading(report.reporter_kind, report.known_by)
   const words = report.description?.trim() || null
-  const quote = words && writtenByPerson(report) ? clipAtWord(words, QUOTE_MAX) : null
+  const quote = words && writtenByPerson(report) ? wholeMarks(clipAtWord(words, QUOTE_MAX)) : null
 
   return (
     <section aria-label="Felt, broke, saw" data-testid="felt-broke-saw" className="@container">
@@ -146,19 +151,20 @@ export function FeltBrokeSawStrip({
           strip each part is a "label: value" row, as in the Bugs panel; three columns when there is room. */}
       <dl className="grid gap-x-6 gap-y-2 text-xs @min-[44.25rem]:grid-cols-3 [&>*]:min-w-0">
         <div className={PART_ROW} data-testid="fbs-felt">
-          <dt className={PART_LABEL} data-testid="fbs-felt-heading">{feltHeading(report.reporter_kind, report.known_by)}</dt>
-          <dd>
+          <dt className={`${PART_LABEL} whitespace-nowrap`} data-testid="fbs-felt-heading">{felt.label}</dt>
+          <dd className="flex flex-wrap items-center gap-x-2 text-fg-secondary" data-testid="fbs-felt-by">
+            {felt.by}
             <ProvenanceTag report={report} />
           </dd>
           {quote && (
             <dd className="text-fg" data-testid="fbs-quote" title={quote !== words ? words ?? undefined : undefined}>
-              “{quote}”
+              “{inlineMarkdown(quote)}”
             </dd>
           )}
           {intent && (
             <dd className="text-fg" data-testid="fbs-intent">
               {intent.lead && <span className="text-fg-secondary">{intent.lead}</span>}
-              {intent.text}
+              {inlineMarkdown(intent.text)}
             </dd>
           )}
           {feeling && (
@@ -178,7 +184,7 @@ export function FeltBrokeSawStrip({
             title={bd.familyOnly ? FAMILY_ONLY_HINT : family ? `${family}${secondary ? `, also: ${secondary}` : ''}` : undefined}
           >
             {bd.mark !== 'checked' && (
-              <span aria-hidden className="mr-1 font-normal text-fg-muted">{BREAKDOWN_MARK[bd.mark].glyph}</span>
+              <Sign char={BREAKDOWN_MARK[bd.mark].glyph} className="mr-1 text-fg-muted" />
             )}
             {primary}
             {bd.mark !== 'checked' && <span className="sr-only">, {BREAKDOWN_MARK[bd.mark].label.toLowerCase()}</span>}
@@ -209,7 +215,7 @@ export function FeltBrokeSawStrip({
                     <li key={`${h.layer}-${i}`} className="min-w-0 py-0.5" data-testid="fbs-layer" data-mark={markId}>
                       <span className="flex min-w-0 items-baseline gap-1.5">
                         <span className={`shrink-0 ${MARK_TONE[mark.tone]}`} title={mark.label} aria-label={mark.label} role="img">
-                          {mark.glyph}
+                          <Sign char={mark.glyph} />
                         </span>
                         <span className="shrink-0 font-semibold text-fg">{LAYER_LABEL[h.layer] ?? h.layer}</span>
                         <span className="min-w-0 truncate text-fg-secondary" title={how ? `${h.hypothesis}\n${how}` : h.hypothesis}>
@@ -245,7 +251,7 @@ export function FeltBrokeSawStrip({
             </span>
           </dt>
           <dd className="font-semibold text-fg" data-testid="fbs-rung" data-rung={rung.rung} title={rung.hint}>
-            <span aria-hidden="true" className="mr-1">{EVIDENCE_RUNG[rung.rung].glyph}</span>
+            <Sign char={EVIDENCE_RUNG[rung.rung].glyph} className="mr-1" />
             {EVIDENCE_RUNG[rung.rung].label}
           </dd>
           {claims.map((c) => (

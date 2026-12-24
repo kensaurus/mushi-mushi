@@ -1,253 +1,356 @@
+// mushi-mushi-allowlist: a page of panes (pageFrameForPath): Layout adds no padding here, so there is no stack root; each pane pads itself with PANE_PAD
 /**
- * RecipePage — the App Recipe (Plan 019 §3, ADR 0016).
+ * FILE: apps/admin/src/pages/RecipePage.tsx
+ * PURPOSE: /recipe — the App blueprint (ADR 0016): the risk checks that are not met, worst first, then the
+ *          eight parts the app is made of and its recipe file, beside the one in hand. A second view draws
+ *          the parts as a diagram. The blueprint is what every diagnosis reads to respect the app's own
+ *          tokens and schema. Not checked is never shown as a pass.
  *
- * One page per project showing what the app is made of — schema, design
- * system, routes, gates, CI/CD, deploy, env and integrations — with each
- * element's state. The recipe is diagnosis context: it is what lets a fix
- * respect the app's own tokens and schema.
- *
- * Data: GET /v1/admin/projects/:id/recipe → RecipeResponse
- *       POST /v1/admin/projects/:id/recipe/refresh → RecipeRefreshResult
- *
- * Layout: fixed-layout React Flow canvas (Sources · Build · Deploy · Runtime)
- * with an ordered-list fallback below 768 px, under prefers-reduced-motion,
- * and on request. Selecting a card opens the side panel.
+ * Data: GET /v1/admin/projects/:id/recipe, …/recipe/elements/:element (the part in hand), …/radar,
+ *       …/vulnerabilities; POST …/recipe/refresh (1 per 5 min), POST …/radar/run (1 per 10 min)
+ * Address: ?item= the one in hand (a part's key, a check's rule id, or "file"), ?view=diagram
  */
 
-import { NoAppState } from '../components/NoAppState'
-import { Suspense, lazy, useCallback, useMemo, useRef, useState } from 'react'
-import { PageHeaderBar } from '../components/PageHeaderBar'
-import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { Btn, Callout, Card, Loading, SegmentedControl } from '../components/ui'
-import { PageLoadError } from '../components/PageLoadError'
-import { useActiveProjectId } from '../components/ProjectSwitcher'
-import { usePageData } from '../lib/usePageData'
-import { apiFetchMutate } from '../lib/supabase'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
-import type { RecipeElementKey, RecipeRefreshResult, RecipeResponse } from '../lib/recipeTypes'
-import { orderedRecipeElements } from '../components/recipe/recipeState'
-import { RecipeElementList } from '../components/recipe/RecipeElementList'
-import { RecipeSidePanel } from '../components/recipe/RecipeSidePanel'
-import { RecipeHeaderSummary } from '../components/recipe/RecipeHeaderSummary'
-import { useFitsRecipeDiagram, usePrefersRecipeList } from '../components/recipe/useMediaQuery'
-import { RadarPanel, checkFixPrompt, useRadarRun } from '../components/portfolio/RadarPanel'
-import { PageStatus, toMetrics } from '../components/ui/page-status'
-import { BarCell } from '../components/signal/BarCell'
-import { CopyPromptButton } from '../components/gates/CopyFixPromptButton'
-import type { RadarView } from '../lib/radarTypes'
+import { lazy, Suspense, useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import type { KnownHolesView } from '../components/code-health/KnownHolesCard'
+import { CopyPromptButton } from '../components/gates/CopyFixPromptButton'
+import { NoAppState } from '../components/NoAppState'
+import { PageHeaderBar } from '../components/PageHeaderBar'
+import { groupRadarDetectors } from '../components/portfolio/portfolioView'
+import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { fixAllHolesPrompt, holeRowsFromFindings, holeRowsFromGroups, holesSplit, type HoleRow } from '../components/recipe/dependencyHoles'
-import { DEPENDENCY_RULE, recipeVerdict } from '../components/recipe/recipeVerdict'
-import { elementsBehindWorst } from '../components/recipe/recipeState'
+import { PartPane } from '../components/recipe/PartPane'
+import { RecipeFilePane, recipeFileState } from '../components/recipe/RecipeFilePane'
+import { elementsBehindWorst, elementStateMeta, orderedRecipeElements, partStatus, reasonAfterState, worstFirst } from '../components/recipe/recipeState'
+import { DEPENDENCY_RULE, findingsInAll, rankProblems, recipeVerdict } from '../components/recipe/recipeVerdict'
+import { RiskCheckPane, shipWords } from '../components/recipe/RiskCheckPane'
+import { checkFixPrompt, riskCheckMark, type RiskCheck } from '../components/recipe/riskChecks'
+import { StatusMark, StatusPill, type RunStatus } from '../components/signal/StatusMark'
+import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
+import { PaneBody } from '../components/split/PaneBody'
+import { PaneItem } from '../components/split/PaneItem'
+import { PaneGroup } from '../components/split/PaneList'
+import { Btn, ErrorAlert, SegmentedControl } from '../components/ui'
+import { apiErrorText } from '../lib/apiErrorText'
 import { blueprintFindings } from '../lib/checkCardStatus'
+import { LINK_ACCENT } from '../lib/chipTone'
+import { PANE_FROM_REM, PANE_PAD, TOP_LINE_CLASS } from '../lib/pageLayout'
+import type { RadarView } from '../lib/radarTypes'
+import type { RecipeElementSummary, RecipeRefreshResult, RecipeResponse } from '../lib/recipeTypes'
+import { apiFetchMutate } from '../lib/supabase'
+import { useToast } from '../lib/toast'
+import { READ_ONLY_LINE, ReadOnlyLine } from '../components/ReadOnlyLine'
+import { useEntitlements } from '../lib/useEntitlements'
+import { useFocusRefresh } from '../lib/useFocusRefresh'
+import { usePageData } from '../lib/usePageData'
+import { usePaneList, withParam } from '../lib/usePaneList'
+import { useWideBody } from '../lib/useWideBody'
 
-const RecipeFlow = lazy(() =>
-  import('../components/recipe/RecipeFlow').then((m) => ({ default: m.RecipeFlow })),
-)
+const RecipeFlow = lazy(() => import('../components/recipe/RecipeFlow').then((m) => ({ default: m.RecipeFlow })))
 
-type ViewMode = 'auto' | 'diagram' | 'list'
+type View = 'list' | 'diagram'
+const VIEWS = [{ id: 'list', label: 'List' }, { id: 'diagram', label: 'Diagram' }] as const
 
-const VIEW_OPTIONS = [
-  { id: 'auto', label: 'Auto' },
-  { id: 'diagram', label: 'Diagram' },
-  { id: 'list', label: 'List' },
-] as const
+type GroupId = 'risk' | 'parts' | 'unchecked' | 'passing'
+const GROUPS: ReadonlyArray<{ id: GroupId; title: string; folds: boolean }> = [
+  { id: 'risk', title: 'Risk checks to look at', folds: false },
+  { id: 'parts', title: 'Parts of your app', folds: false },
+  { id: 'unchecked', title: 'Risk checks not checked yet', folds: true },
+  { id: 'passing', title: 'Risk checks passing', folds: true },
+]
 
-type RefreshNotice = { tone: 'ok' | 'error'; text: string } | null
+/** The recipe file's id in the address, beside the parts' keys and the checks' rule ids. */
+const FILE = 'file'
+
+interface Row {
+  id: string
+  group: GroupId
+  name: string
+  at: string | null
+  status: RunStatus
+  label: string
+  words: string
+  check?: RiskCheck
+  part?: RecipeElementSummary
+}
+
+/** How long a run the person started is followed before the page stops asking. */
+const FOLLOW_MS = 5 * 60_000
 
 export function RecipePage() {
   const projectId = useActiveProjectId()
-
-  if (!projectId) {
-    return (
-      <div className="flex flex-1 flex-col">
-        <PageHeaderBar title="App blueprint" />
-        <div className="flex flex-1 items-center justify-center">
-          <NoAppState purpose="see its blueprint" />
-        </div>
+  if (projectId) return <Blueprint key={projectId} projectId={projectId} />
+  return (
+    <Frame tabs={null}>
+      <div className={PANE_PAD}>
+        <NoAppState purpose="see its blueprint" />
       </div>
-    )
-  }
-
-  // Keyed by project: switching projects resets the selection and any notice.
-  return <ProjectRecipe key={projectId} projectId={projectId} />
+    </Frame>
+  )
 }
 
-function ProjectRecipe({ projectId }: { projectId: string }) {
-  const path = `/v1/admin/projects/${projectId}/recipe`
-  const { data, loading, error, reload, isValidating } = usePageData<RecipeResponse>(path)
+/** The page's top line, and what fills the window under it. */
+function Frame({ tabs, actions, children }: { tabs: ReactNode; actions?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col" data-testid="mushi-page-content">
+      <div className={TOP_LINE_CLASS.panes}>
+        <PageHeaderBar
+          title="App blueprint"
+          strip={tabs}
+          helpTitle="What is the app blueprint?"
+          helpWhatIsIt="What this app is made of (database, design system, pages, automated checks, CI builds, what is live, environment variables and connected tools) and whether each part works. Mushi Mushi hands this to every diagnosis, so a fix respects your own design and database. The risk checks look for problems that never throw an error: store rules, an expiring domain, a broken privacy link, a known hole in a dependency."
+          helpHowToUse="Start at the top of the list: the worst comes first, and picking a row shows what is wrong and how to fix it. Not checked is never a pass. A part that is not set up is optional. To declare design tokens, deploy targets and budgets, add a file named mushi.recipe.json at your repo root."
+          helpFlowPath="/recipe"
+        >
+          {actions}
+        </PageHeaderBar>
+      </div>
+      {children}
+    </div>
+  )
+}
 
-  const [selectedKey, setSelectedKey] = useState<RecipeElementKey | null>(null)
-  const [view, setView] = useState<ViewMode>('auto')
+function Blueprint({ projectId }: { projectId: string }) {
+  const toast = useToast()
+  const { canEditProject } = useEntitlements()
+  const locked = canEditProject ? null : READ_ONLY_LINE
+  const [params, setParams] = useSearchParams()
+  const [bodyRef, wide] = useWideBody<HTMLDivElement>(PANE_FROM_REM)
+  const [toggled, setToggled] = useState<Partial<Record<GroupId, boolean>>>({})
   const [refreshing, setRefreshing] = useState(false)
-  const [notice, setNotice] = useState<RefreshNotice>(null)
-  // Risk checks and dependency holes, read here so the lead and the list below share one response.
-  const radarPath = `/v1/admin/projects/${projectId}/radar`
-  const radar = usePageData<RadarView>(radarPath)
-  const vulns = usePageData<KnownHolesView>(`/v1/admin/projects/${projectId}/vulnerabilities`)
-  const radarRun = useRadarRun(projectId)
-  const prefersList = usePrefersRecipeList()
-  // Auto shows the diagram only where every lane fits; an explicit Diagram choice still pans.
-  const columnRef = useRef<HTMLDivElement>(null)
-  const diagramFits = useFitsRecipeDiagram(columnRef)
-  const showList = view === 'list' || (view === 'auto' && (prefersList || !diagramFits))
+  const [starting, setStarting] = useState(false)
+  /** The run started here: the result there was before it, and when it was asked for. */
+  const [asked, setAsked] = useState<{ before: string | null; at: number } | null>(null)
 
-  const elements = useMemo(() => orderedRecipeElements(data?.elements), [data])
-  const selected = selectedKey ? elements.find((e) => e.key === selectedKey) ?? null : null
+  const base = `/v1/admin/projects/${projectId}`
+  const recipe = usePageData<RecipeResponse>(`${base}/recipe`)
+  const radar = usePageData<RadarView>(`${base}/radar`)
+  const vulns = usePageData<KnownHolesView>(`${base}/vulnerabilities`)
+
+  const view: View = params.get('view') === 'diagram' ? 'diagram' : 'list'
+  const picked = params.get('item')
+  const elements = useMemo(() => orderedRecipeElements(recipe.data?.elements), [recipe.data])
   const holes = useMemo(() => dependencyRows(vulns.data, radar.data), [vulns.data, radar.data])
-  const verdict = useMemo(() => {
-    const shipped = holes?.filter((r) => !r.dev) ?? []
-    const split = holesSplit(holes ?? [])
-    // Under "Shipped packages with holes": how many of them are critical or high, as a bar (2026-11-19).
-    const serious = shipped.filter((r) => r.severity === 'critical' || r.severity === 'high').length
-    return recipeVerdict({
-      detectors: radar.data?.detectors ?? null,
-      holes: shipped.length,
-      devOnlyHoles: split.devOnly,
-      behind: data ? elementsBehindWorst(elements).map((e) => ({ key: e.key, label: e.label })) : [],
-      blueprintFindings: data ? blueprintFindings(elements) : 0,
-      holesVisual: shipped.length > 0 ? <BarCell value={serious} max={shipped.length} tone="danger" label={`${serious} of ${shipped.length} critical or high`} /> : undefined,
-    })
-  }, [radar.data, holes, data, elements])
+  const verdict = useMemo(
+    () =>
+      recipeVerdict({
+        detectors: radar.data?.detectors ?? null,
+        holes: holesSplit(holes ?? []).shipped,
+        behind: recipe.data ? elementsBehindWorst(elements).map((e) => ({ key: e.key, label: e.label })) : [],
+      }),
+    [radar.data, holes, recipe.data, elements],
+  )
 
-  const onSelect = useCallback((key: RecipeElementKey) => {
-    setSelectedKey((cur) => (cur === key ? null : key))
-  }, [])
+  const all = useMemo(() => {
+    const checks = radar.data ? groupRadarDetectors(radar.data.detectors) : null
+    const checkRow = (group: GroupId) => (d: RiskCheck): Row => {
+      const mark = riskCheckMark(d)
+      const words = d.state === 'error' ? 'Run it again' : d.ruleId === DEPENDENCY_RULE && holes?.length ? [d.reason, shipWords(holes)].filter(Boolean).join(' ') : d.reason
+      return { id: d.ruleId, group, name: d.title, at: d.checkedAt, status: mark.status, label: mark.label, words, check: d }
+    }
+    const rows: Row[] = checks ? rankProblems(checks.problems).map(checkRow('risk')) : []
+    if (recipe.data) {
+      const file = recipeFileState(recipe.data.manifest)
+      const fileRow: Row = { id: FILE, group: 'parts', name: 'Recipe file', at: recipe.data.manifest.capturedAt, status: file.status, label: file.label, words: file.words }
+      const parts = worstFirst(elements).map((e): Row => {
+        const meta = elementStateMeta(e.state, e.lastCheckedAt)
+        return { id: e.key, group: 'parts', name: e.label, at: e.lastCheckedAt, status: partStatus(meta.state), label: meta.label, words: reasonAfterState(e.reason, meta.label), part: e }
+      })
+      // A broken file stands with the parts that need the person; one that is fine, or not there, comes last.
+      const at = file.problems.length > 0 ? parts.filter((r) => r.status === 'failed' || r.status === 'waiting').length : parts.length
+      rows.push(...parts.slice(0, at), fileRow, ...parts.slice(at))
+    }
+    if (checks) rows.push(...checks.notChecked.map(checkRow('unchecked')), ...checks.passing.map(checkRow('passing')))
+    return rows
+  }, [radar.data, recipe.data, elements, holes])
 
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true)
-    setNotice(null)
+  // A folded group opens for the row a link names, until the person folds it again.
+  const isOpen = (g: GroupId) => toggled[g] ?? (!GROUPS.find((x) => x.id === g)!.folds || all.some((r) => r.group === g && r.id === picked))
+  const rows = all.filter((r) => isOpen(r.group))
+
+  // Both reads first: otherwise the first row, and what the pane shows, changes under the person's eyes.
+  const read = useRef(false)
+  if ((recipe.data || recipe.error) && (radar.data || radar.error)) read.current = true
+
+  // On a phone the pane has the page, so the browser's Back returns to the list.
+  const show = (id: string | null) => setParams((now) => withParam(now, 'item', id), { replace: wide !== false || id === null || picked !== null, preventScrollReset: true })
+  const inHand = usePaneList<Row>({ rows: read.current ? rows : [], idOf: (r) => r.id, picked, scopeKey: projectId, onPick: show, wide, noun: 'row' })
+  const row = wide === false && (picked === null || inHand.missing) ? null : inHand.row
+
+  // ── Run checks: started here, followed until the result changes ──
+  const following = asked !== null && (radar.data?.checkedAt ?? null) === asked.before && Date.now() - asked.at < FOLLOW_MS
+  useFocusRefresh(() => {
+    radar.reload()
+    vulns.reload()
+  }, { enabled: following, intervalMs: 15_000, live: true })
+  const run = async () => {
+    setStarting(true)
     try {
-      const res = await apiFetchMutate<RecipeRefreshResult>(
-        `/v1/admin/projects/${projectId}/recipe/refresh`,
-        { method: 'POST', body: '{}' },
-      )
-      if (!res.ok || !res.data) {
-        setNotice({ tone: 'error', text: res.error?.message ?? 'Refresh failed.' })
-      } else if (!res.data.ok) {
-        // A 200 envelope can still carry a failed refresh — show why.
-        setNotice({ tone: 'error', text: res.data.reason || 'Refresh did not complete.' })
-      } else {
-        setNotice({ tone: 'ok', text: res.data.reason || 'Recipe refreshed.' })
-      }
+      const res = await apiFetchMutate<{ started: boolean }>(`${base}/radar/run`, { method: 'POST', body: '{}' })
+      if (res.ok) setAsked({ before: radar.data?.checkedAt ?? null, at: Date.now() })
+      else toast.error('The checks could not start', apiErrorText(res.error, 'Try again in a moment.'))
+    } catch {
+      toast.error('The checks could not start', 'Check your connection and try again.')
+    } finally {
+      setStarting(false)
+    }
+  }
+  const refresh = async () => {
+    setRefreshing(true)
+    try {
+      const res = await apiFetchMutate<RecipeRefreshResult>(`${base}/recipe/refresh`, { method: 'POST', body: '{}' })
+      if (!res.ok || !res.data) toast.error('Not refreshed', apiErrorText(res.error, 'Try again in a moment.'))
+      // A 200 can still carry a failed refresh: say why.
+      else if (!res.data.ok) toast.error('Not refreshed', res.data.reason || 'The repo could not be read.')
+      else toast.success('Refreshed', res.data.reason || undefined)
+    } catch {
+      toast.error('Not refreshed', 'Check your connection and try again.')
     } finally {
       setRefreshing(false)
-      reload()
+      recipe.reload()
     }
-  }, [projectId, reload])
+  }
+
+  const running = starting || following
+  const lead = leadAction({ next: verdict.next, holes, radar: radar.data, inHand: row?.id ?? null, locked, running, onRun: () => void run(), onShow: (id) => inHand.pick(id) })
+  const leadRuns = verdict.next?.kind === 'run' || verdict.next?.kind === 'rerun'
+  const actions = locked ? null : (
+    <>
+      {leadRuns && lead ? null : (
+        <Btn kind="run" size="sm" variant="ghost" onClick={() => void run()} loading={starting} disabled={running} title="Run every risk check for this app now">
+          Run checks
+        </Btn>
+      )}
+      <Btn
+        kind="bring"
+        glyph="refresh"
+        size="sm"
+        variant="ghost"
+        onClick={() => void refresh()}
+        loading={refreshing}
+        disabled={refreshing}
+        title="Read your repo again (recipe file, design tokens, CI builds and environment variables) and rebuild this page"
+      >
+        Refresh
+      </Btn>
+    </>
+  )
+
+  // From the diagram a card opens in the list, and Back returns to the diagram.
+  const openPart = useCallback((key: string) => setParams((now) => withParam(withParam(now, 'view', null), 'item', key)), [setParams])
+  const instead = !read.current ? (
+    <PanelSkeleton rows={5} label="Loading the blueprint" inCard={false} />
+  ) : !recipe.data && !radar.data ? (
+    <ErrorAlert title="The blueprint could not be read" message={recipe.error ?? undefined} onRetry={() => { recipe.reload(); radar.reload() }} />
+  ) : view === 'diagram' ? (
+    <Suspense fallback={<PanelSkeleton rows={5} label="Loading the diagram" inCard={false} />}>
+      <RecipeFlow elements={elements} selectedKey={null} onSelect={openPart} />
+    </Suspense>
+  ) : null
+
+  const found = findingsInAll(blueprintFindings(elements))
+  const head = (
+    <div className="layout-nested flex shrink-0 flex-col bg-surface-raised">
+      <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-rule-subtle px-4 py-1.5 text-sm" data-testid="recipe-status" data-tone={verdict.tone}>
+        <p className="min-w-0 flex-1 basis-64 text-fg">{verdict.sentence}</p>
+        {lead}
+      </div>
+      {locked ? <div className="border-b border-rule-subtle px-4 py-2"><ReadOnlyLine /></div> : null}
+      {following ? (
+        <p role="status" className="flex items-center gap-2 border-b border-rule-subtle px-4 py-2 text-sm text-fg-secondary" data-testid="recipe-running">
+          <StatusMark status="running" />
+          The checks are running. The results show here by themselves.
+        </p>
+      ) : null}
+      {recipe.error ? <div className="border-b border-rule-subtle px-4 py-3"><ErrorAlert title="The parts of your app could not be read" message={recipe.error} onRetry={recipe.reload} /></div> : null}
+      {radar.error ? <div className="border-b border-rule-subtle px-4 py-3"><ErrorAlert title="The risk checks could not be read" message={radar.error} onRetry={radar.reload} /></div> : null}
+      {inHand.missing ? <p className="border-b border-rule-subtle px-4 py-3 text-sm text-fg-secondary" data-testid="recipe-item-missing">The row in this link is not part of this blueprint.</p> : null}
+    </div>
+  )
+
+  const list = (
+    <>
+      {GROUPS.map((g) => {
+        const inGroup = all.filter((r) => r.group === g.id)
+        if (inGroup.length === 0) return null
+        const open = isOpen(g.id)
+        return (
+          <PaneGroup
+            key={g.id}
+            title={g.title}
+            count={inGroup.length}
+            after={g.id === 'parts' && found ? <span className="ml-auto font-normal text-fg-secondary" title="Every finding on a part that needs you, the number Checks shows for App blueprint">{found}</span> : null}
+            open={open}
+            onToggle={g.folds ? () => setToggled((now) => ({ ...now, [g.id]: !open })) : undefined}
+            data-testid={`recipe-${g.id}`}
+          >
+            <ul aria-label={g.title}>
+              {inGroup.map((r) => (
+                <PaneItem
+                  key={r.id}
+                  id={r.id}
+                  name={r.name}
+                  at={r.at}
+                  current={wide === true && inHand.rowId === r.id}
+                  to={{ search: withParam(params, 'item', r.id).toString() }}
+                  onPick={() => inHand.pick(r.id)}
+                  data-testid="recipe-row"
+                >
+                  <StatusPill status={r.status} label={r.label} />
+                  <span className="min-w-0 flex-1 basis-40 truncate" title={r.words}>{r.words}</span>
+                </PaneItem>
+              ))}
+            </ul>
+          </PaneGroup>
+        )
+      })}
+      <p className="px-4 py-3 text-sm text-fg-secondary">
+        Mushi Mushi's own setup checks are on the <Link to="/fullstack-audit" className={LINK_ACCENT}>Full-stack audit</Link> page.
+      </p>
+    </>
+  )
+
+  const pane = !row ? null : row.check ? (
+    <RiskCheckPane check={row.check} holes={holes} locked={locked} running={running} onRun={() => void run()} />
+  ) : row.part ? (
+    // A refresh builds the page anew, and the part's details with it.
+    <PartPane key={`${row.id}:${recipe.data?.generatedAt ?? ''}`} projectId={projectId} element={row.part} />
+  ) : recipe.data ? (
+    <RecipeFilePane manifest={recipe.data.manifest} builtAt={recipe.data.generatedAt} />
+  ) : null
 
   return (
-    <div className={PAGE_CONTENT_STACK}>
-      <PageHeaderBar
-        title="App blueprint"
-        helpTitle="What is the app blueprint?"
-        helpWhatIsIt="What this app is made of — database, design system, pages, automated checks, CI builds, what is live, environment variables and connected tools — and whether each one works. Mushi Mushi hands this to every diagnosis so a fix respects your own design and database."
-        helpHowToUse="Start with the card marked Needs attention or Check failed: its text says what is wrong and what to do. Not checked yet is never a pass. Not set up is optional. To declare design tokens, deploy targets and budgets, add a file named mushi.recipe.json at your repo root."
-        helpFlowPath="/recipe"
-      >
-        <Btn kind="bring" glyph="refresh"
+    <Frame
+      tabs={
+        <SegmentedControl<View>
+          appearance="tabs"
           size="sm"
-          variant="ghost"
-          onClick={onRefresh}
-          loading={refreshing}
-          disabled={refreshing}
-          title={refreshing ? 'Checking again…' : 'Read your repo again (recipe file, design tokens, CI builds and environment variables) and rebuild this page'}
-        >
-          Refresh
-        </Btn>
-      </PageHeaderBar>
-
-      <PagePosture
-        slots={[
-          {
-            priority: POSTURE_PRIORITY.status,
-            show: data != null || radar.data != null,
-            children: (
-              <PageStatus
-                ariaLabel="Blueprint status"
-                tone={verdict.tone}
-                sentence={verdict.sentence}
-                metrics={toMetrics(verdict.metrics)}
-                action={
-                  <LeadAction
-                    next={verdict.next}
-                    holes={holes}
-                    radar={radar.data}
-                    onRun={() => void radarRun.run()}
-                    running={radarRun.running}
-                    onSelect={(key) => setSelectedKey(key as RecipeElementKey)}
-                  />
-                }
-                data-testid="recipe-status"
-              />
-            ),
-          },
-        ]}
-      />
-
-      <div className="flex w-full min-w-0 flex-col gap-[var(--page-gap,1rem)]">
-        {notice && (
-          <Callout tone={notice.tone === 'error' ? 'danger' : 'info'}>
-            <span role="status">{notice.text}</span>
-          </Callout>
-        )}
-        {error && <PageLoadError error={error} resource="the app recipe" endpoint={path} onRetry={reload} />}
-        {loading && !data && <Loading text="Composing the recipe…" />}
-
-        {/* Problems first: Risk checks lead (at 390 px they sat about 3,000 px down, 2026-11-18). */}
-        <RadarPanel
-          radar={{ data: radar.data, loading: radar.loading, error: radar.error, reload: radar.reload, path: radarPath }}
-          holes={holes}
-          run={() => void radarRun.run()}
-          running={radarRun.running}
-          notice={radarRun.notice}
+          scrollable
+          ariaLabel="How to show the blueprint"
+          value={view}
+          options={VIEWS}
+          onChange={(next) => setParams((now) => withParam(withParam(now, 'item', null), 'view', next === 'diagram' ? next : null), { replace: true })}
         />
-
-        {data && (
-          <>
-            {/* The blueprint's own state (recipe file, the worst card, its next step); risk checks are above. */}
-            <RecipeHeaderSummary recipe={data} elements={elements} onSelect={(key) => setSelectedKey(key)} />
-            {/* The map, its one line of help and its layout switch are one panel (ADR 0147). */}
-            <Card className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm text-fg-secondary">
-                {isValidating ? 'Updating…' : 'Click a card for what is wrong and how to fix it.'}
-              </p>
-              <SegmentedControl<ViewMode>
-                value={view}
-                options={VIEW_OPTIONS}
-                onChange={setView}
-                ariaLabel="Recipe layout"
-                size="sm"
-              />
-            </div>
-            {/* The diagram gets the whole width: a 352 px "Pick a card…" column cut its Deploy lane and
-                hid Runtime (2026-11-18). A picked card opens its panel beside the list, or over the
-                diagram's right edge; nothing is reserved while no card is picked. */}
-            <div className={`relative flex flex-col gap-4 ${showList ? 'lg:flex-row lg:items-start' : ''}`}>
-              <div ref={columnRef} className="min-w-0 flex-1">
-                {showList ? (
-                  <RecipeElementList elements={elements} selectedKey={selectedKey} onSelect={onSelect} />
-                ) : (
-                  <Suspense fallback={<Loading text="Loading diagram…" />}>
-                    <RecipeFlow elements={elements} selectedKey={selectedKey} onSelect={onSelect} />
-                  </Suspense>
-                )}
-              </div>
-              {selected && (
-                <div
-                  className={showList ? 'w-full shrink-0 lg:w-88' : 'w-full lg:absolute lg:top-8 lg:right-3 lg:z-10 lg:w-88 lg:shadow-lg'}
-                  data-testid="recipe-side-panel-slot"
-                >
-                  <RecipeSidePanel key={selected.key} projectId={projectId} element={selected} onClose={() => setSelectedKey(null)} />
-                </div>
-              )}
-            </div>
-            </Card>
-          </>
-        )}
-      </div>
-    </div>
+      }
+      actions={actions}
+    >
+      <PaneBody
+        bodyRef={bodyRef}
+        wide={wide}
+        instead={instead}
+        id="recipe"
+        listName="blueprint list"
+        listRef={inHand.listRef}
+        listTestId="recipe-list"
+        head={head}
+        list={list}
+        label="The selected check or part"
+        itemId={row?.id ?? null}
+        pane={pane}
+        back={picked && !inHand.missing && view === 'list' ? { label: 'Back to the blueprint', noun: 'row', onBack: () => show(null), onPrevious: inHand.onPrevious, onNext: inHand.onNext } : null}
+      />
+    </Frame>
   )
 }
 
@@ -263,40 +366,27 @@ function dependencyRows(vulns: KnownHolesView | null, radar: RadarView | null): 
   return vulns || radar ? [] : null
 }
 
-/** The lead's one button: whatever fixes the worst thing on the page. */
-function LeadAction({
-  next,
-  holes,
-  radar,
-  onRun,
-  running,
-  onSelect,
-}: {
+/** The lead's one button: whatever fixes the worst thing on the page. None when the pane already shows it. */
+function leadAction({ next, holes, radar, inHand, locked, running, onRun, onShow }: {
   next: ReturnType<typeof recipeVerdict>['next']
   holes: HoleRow[] | null
   radar: RadarView | null
-  onRun: () => void
+  inHand: string | null
+  locked: string | null
   running: boolean
-  onSelect: (key: string) => void
-}) {
+  onRun: () => void
+  onShow: (id: string) => void
+}): ReactNode {
   if (!next) return null
   if (next.kind === 'fix-holes' && holes && holes.length > 0) {
-    return <CopyPromptButton variant="primary" text={fixAllHolesPrompt(holes)} label="Fix all holes: copy prompt" title="One prompt for your editor that makes every upgrade in the table below" testId="recipe-lead-fix-holes" />
+    return inHand === DEPENDENCY_RULE ? null : <CopyPromptButton variant="primary" text={fixAllHolesPrompt(holes)} label="Fix all holes: copy prompt" title="One prompt for your editor that makes every upgrade" testId="recipe-lead-fix-holes" />
   }
   if (next.kind === 'fix-check') {
     const d = radar?.detectors.find((x) => x.ruleId === next.ruleId)
-    if (d && d.findings.length > 0) return <CopyPromptButton variant="primary" text={checkFixPrompt(d)} label="Copy fix prompt" testId="recipe-lead-fix-check" />
+    if (d && d.findings.length > 0) return inHand === d.ruleId ? null : <CopyPromptButton variant="primary" text={checkFixPrompt(d)} label="Copy fix prompt" testId="recipe-lead-fix-check" />
   }
   if (next.kind === 'element') {
-    return (
-      <Btn kind="open" glyph="none" size="sm" variant="primary" onClick={() => onSelect(next.key)}>
-        Show how to fix {next.label}
-      </Btn>
-    )
+    return inHand === next.key ? null : <Btn kind="open" glyph="none" size="sm" variant="primary" onClick={() => onShow(next.key)}>Show how to fix {next.label}</Btn>
   }
-  return (
-    <Btn kind="run" size="sm" variant="primary" onClick={onRun} loading={running} disabled={running}>
-      Run checks
-    </Btn>
-  )
+  return locked ? null : <Btn kind="run" size="sm" variant="primary" onClick={onRun} loading={running} disabled={running}>Run checks</Btn>
 }

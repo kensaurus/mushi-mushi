@@ -3,7 +3,7 @@ import { apiFetch } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { useToast } from '../../lib/toast'
 import { apiErrorMessage } from '../../lib/humanizeApiError'
-import { Card, Btn, ErrorAlert, Input } from '../ui'
+import { Btn, ErrorAlert, Input } from '../ui'
 import { TableSkeleton } from '../skeletons/TableSkeleton'
 
 interface OntologyTag {
@@ -60,11 +60,11 @@ export function OntologyPanel() {
   }
 
   return (
-    <Card elevated className="p-3">
+    <section className="min-w-0">
       <div className="flex items-center justify-between mb-2 gap-2">
         <div>
-          <h3 className="text-xs font-semibold text-fg-secondary">Bug ontology</h3>
-          <p className="text-2xs text-fg-faint">
+          <h3 className="text-sm font-semibold text-fg">Bug ontology</h3>
+          <p className="text-xs text-fg-muted">
             Project-specific tags the LLM can apply to reports during Stage 2 classification.
           </p>
         </div>
@@ -106,27 +106,27 @@ export function OntologyPanel() {
       ) : error ? (
         <ErrorAlert message={error} onRetry={reload} />
       ) : tags.length === 0 ? (
-        <p className="text-2xs text-fg-muted">No tags yet. Examples: payment-flow, onboarding-step-3, dark-mode.</p>
+        <p className="text-sm text-fg-muted">No tags yet. Examples: payment-flow, onboarding-step-3, dark-mode.</p>
       ) : (
         // The page scrolls, not a box inside the card (round 3).
-        <ul className="text-2xs space-y-1">
+        <ul className="space-y-1.5 text-sm">
           {roots.map((root) => (
             <li key={root.tag}>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-fg-secondary">{root.tag}</span>
-                <span className="text-fg-faint tabular-nums whitespace-nowrap">{usesLabel(root.usage_count)}</span>
+                <span className="text-fg-muted tabular-nums whitespace-nowrap">{usesLabel(root.usage_count)}</span>
               </div>
               {root.description && (
-                <div className="text-fg-faint pl-2">{root.description}</div>
+                <div className="text-fg-muted pl-2">{root.description}</div>
               )}
               {childrenOf(root.tag).map((child) => (
                 <div key={child.tag} className="pl-3 mt-0.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-fg-muted">↳ {child.tag}</span>
-                    <span className="text-fg-faint tabular-nums whitespace-nowrap">{usesLabel(child.usage_count)}</span>
+                    <span className="text-fg-muted">{child.tag}</span>
+                    <span className="text-fg-muted tabular-nums whitespace-nowrap">{usesLabel(child.usage_count)}</span>
                   </div>
                   {child.description && (
-                    <div className="text-fg-faint pl-3">{child.description}</div>
+                    <div className="text-fg-muted pl-3">{child.description}</div>
                   )}
                 </div>
               ))}
@@ -134,7 +134,7 @@ export function OntologyPanel() {
           ))}
         </ul>
       )}
-    </Card>
+    </section>
   )
 }
 

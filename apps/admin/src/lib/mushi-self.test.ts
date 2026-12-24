@@ -30,6 +30,7 @@ import { CONSOLE_MODAL_SELECTOR } from './consoleDialogLauncher'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+const server = vi.hoisted(() => ({ cloud: true }))
 const web = vi.hoisted(() => {
   const instance = {
     setTrigger: vi.fn(),
@@ -45,7 +46,7 @@ const web = vi.hoisted(() => {
 
 vi.mock('@mushi-mushi/web', () => ({ Mushi: { init: web.init } }))
 vi.mock('./sentry', () => ({ Sentry: { captureMessage: vi.fn(), captureException: vi.fn() } }))
-vi.mock('./env', () => ({ RESOLVED_API_URL: 'https://api.example.test/functions/v1/api' }))
+vi.mock('./env', () => ({ isCloudMode: () => server.cloud, RESOLVED_API_URL: 'https://api.example.test/functions/v1/api' }))
 
 const INIT_KEY = '__mushi_admin_self_init__'
 
@@ -62,6 +63,7 @@ describe('mushi-self', () => {
   })
 
   afterEach(() => {
+    server.cloud = true
     vi.unstubAllEnvs()
   })
 
@@ -128,6 +130,16 @@ describe('mushi-self', () => {
     expect(web.instance.hide).not.toHaveBeenCalled()
     expect(web.instance.identify).toHaveBeenCalledWith('user-1', {})
     expect(web.instance.setMetadata).toHaveBeenCalledWith('active_project_id', 'proj-a')
+  })
+
+  it.each([[true, 'kensaurus@gmail.com'], [false, undefined]])('names our inbox only on Mushi Mushi Cloud (cloud: %s)', async (cloud, contactEmail) => {
+    server.cloud = cloud
+    vi.stubEnv('VITE_MUSHI_SELF_PROJECT_ID', 'proj-self')
+    vi.stubEnv('VITE_MUSHI_SELF_API_KEY', 'mushi_self_key')
+    const { initMushiSelf } = await freshModule()
+    await initMushiSelf()
+    const [config] = web.init.mock.calls[0] as unknown as [{ widget: { betaMode: { contactEmail?: string } } }]
+    expect(config.widget.betaMode.contactEmail).toBe(contactEmail)
   })
 
   // mushi-report: f859755d-dc4b-4845-930d-bf84ab4d3914

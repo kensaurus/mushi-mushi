@@ -13,13 +13,13 @@ description: The Billing view shows your Mushi Mushi plan, diagnosis quota, usag
 
 > **Scenario:** It's the 20th of the month. You get an email at 50% of your diagnosis quota, then again at 80%. You want to know when you'll hit the wall, what your projected bill is, and how to cap spend, without logging into Stripe.
 
-Everything you need to manage your Mushi Mushi subscription is in this view, on three tabs: **Summary** (your plan, usage, spend limit and invoices), **Plans** (plan comparison) and **Support** (open a ticket).
+Everything you need to manage your Mushi Mushi subscription is in this view, on three tabs: **Summary** (your plan, usage, spend cap and invoices), **Plans** (plan comparison) and **Support** (open a ticket).
 
 ---
 
 ## Reading your usage card
 
-Each project has a billing card. The key element is the **usage bar**:
+A plan covers your whole team, so each team has one panel, with its apps listed inside. The key element is the **usage bar**:
 
 ```
 Diagnoses used: ████████░░░░  85%  (850 / 1,000)
@@ -30,7 +30,7 @@ Below the bar you will see:
 | Element | What it tells you |
 |---|---|
 | **Forecast chip** | At current pace, when you'll hit your included quota, or "Quota resets in N days" |
-| **Projected cost** | Estimated monthly bill at current pace: the base price plus extra diagnoses, never more than the spend cap on top of the base (paid monthly plans; never shown on a complimentary account) |
+| **Projected cost** | Estimated monthly bill at current pace: the base price plus extra diagnoses, never more than the spend cap on top of the base (paid monthly plans; never shown for a team that pays nothing) |
 
 **When does it reset?** On a paid monthly plan the included diagnoses and the spend cap count over your billing period, from the day your plan renews, the same period Stripe bills. Free and annual plans count the calendar month (UTC).
 
@@ -52,20 +52,20 @@ Below the bar you will see:
 
 If a payment fails, a banner gives the amount, the date it was due and when Stripe tries again. Stripe retries for 14 days; after that the team moves to Free limits until it is paid. A scheduled cancellation names the day the plan ends. Billing shows no AI cost: what your own AI key spent is on **AI spend**.
 
-The **30-day sparkline** shows daily report volume, useful for spotting a spike that will push diagnoses over quota.
+Each app has its own row with a **30-day sparkline** of its daily report volume, useful for spotting a spike that will push diagnoses over quota.
 
 ---
 
-## Spend limit and usage alerts
+## Spend cap and usage alerts
 
-On each project card, **Spend limit and usage alerts** let you:
+In your team's panel you can set:
 
-1. **Monthly spend cap (USD)**, paid monthly plans only: override the plan default ($50 Builder, $200 Studio). It caps extra charges on top of the base price, and diagnoses pause at the cap. Free and annual plans have no extra charges, so they have no cap.
-2. **Usage alert email**: where 50% / 80% / 100% quota alerts are sent (defaults to project owner).
+1. **Monthly spend cap (USD)**, one for the team, paid monthly plans only: override the plan default ($50 Builder, $200 Studio). It caps extra charges on top of the base price, and diagnoses pause at the cap. Free and annual plans have no extra charges, so they have no cap.
+2. **Alert email**, on each app's row: where notices about that app go (its AI budget and its safety stops). Without one they go to the app's owner. The mail at 50%, 80% and 100% of the team's diagnoses goes to one address: one set here, or the team owner's.
 
-Both settings save immediately via the Billing API. Leave the cap blank to revert to the plan default; leave the email blank to use the owner address.
+Both settings save immediately via the Billing API. Leave the cap blank to revert to the plan default; leave the email blank to use the owner's address.
 
-  Alerts are deduplicated: at most **one email per threshold per period**. The usage-alerts cron runs hourly.
+  Only owners and admins can change these. Alerts are deduplicated: at most **one email per threshold per period**. The usage-alerts cron runs hourly.
 
 ---
 
@@ -77,7 +77,7 @@ The **Plans** tab compares Free, Builder, Studio and Enterprise by apps, diagnos
 
 ## Upgrading your plan
 
-1. Click **Upgrade** on the project card.
+1. Click **Upgrade team** in your team's panel.
 2. Pick **Monthly** or **Annual** (about two months free), then **Select** the plan you want
    (Builder $29/month or $290/year; Studio $79/month or $790/year).
 3. Complete payment in **Stripe Checkout**.
@@ -87,7 +87,7 @@ The **Plans** tab compares Free, Builder, Studio and Enterprise by apps, diagnos
 
 A project that already pays switches in the console, not in Checkout:
 
-1. Click **Change plan** on the project card.
+1. Click **Change team plan** in your team's panel.
 2. Choose Builder or Studio, monthly or annual. The current choice shows as **Current plan**.
 3. The dialog shows what Stripe charges now (or credits) for the prorated difference. Click **Confirm change**.
 
@@ -97,7 +97,7 @@ The change applies immediately. Moving between monthly and annual starts a new b
 
 ## Managing payment and invoices
 
-Click **Manage** to open the **Stripe Billing Portal**. Plan changes happen in **Change plan** above; Stripe's portal cannot switch a subscription that has metered usage. Use the portal for:
+Click **Manage** to open the **Stripe Billing Portal**. Plan changes happen in **Change team plan** above; Stripe's portal cannot switch a subscription that has metered usage. Use the portal for:
 
 - Updating your credit card
 - Viewing upcoming invoices
@@ -117,6 +117,8 @@ mushi billing cap        # show current spend cap
 mushi billing cap 100    # set $100/mo hard cap
 mushi billing cap 0      # clear override → plan default
 ```
+
+The cap covers the whole team. In a team with more than one app, set it in the console or with an [account key](/admin/mcp-auth): a key made for one app is refused.
 
 ---
 

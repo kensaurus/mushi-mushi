@@ -89,6 +89,12 @@ Date: 2026-12-07
    second card. For `pr_check` and `self_host`, an open `sdk_installed` or
    `first_report_received` no longer claims Home: the setup checklist stays one click away, and
    the sidebar "Set up · x/y" hides once the goal's first step is done.
+   - *Changed 2026-12-24, decided by the lead agent under delegation: `agent` is exempt too, until
+     its editor is connected. The walk of all six goals showed why: someone who had picked "let my
+     coding agent read my bugs" opened Home and was asked for the report button, and "Connect your
+     editor", the first step of the goal they chose, was not on the page. Once the editor is
+     connected, the report button is that goal's next step and holds Home again, and "Set up"
+     stays in the sidebar throughout.*
 6. **It can be changed later,** with the same radios, in three places: the First steps header
    ("Change"), Settings › Display ("Starting point") and ⌘K. A change resets nothing, because the
    rows are recomputed from live data.
@@ -105,6 +111,10 @@ Date: 2026-12-07
      "Just looking" share and the change rate. A change rate above 25% within 7 days means the
      answers are worded wrong.
 9. **Rollout (0122).**
+   - *2026-12-24: `starting_point` stays with the operators (`operator-flags.ts`) until the first two
+     conditions below are met. The third can only be measured once every new account sees the question,
+     so the change rate is measured after it goes to everyone. Untested: nobody has used it. No date
+     is promised.*
    - The flag is `starting_point`, stage `ring0`. For existing accounts, everything above
      applies only to ring-0 apps: the rows, the Home order, Connect's order, the empty states and
      the tour's removal. Every other app keeps today's A1–A3 rows and the tour.

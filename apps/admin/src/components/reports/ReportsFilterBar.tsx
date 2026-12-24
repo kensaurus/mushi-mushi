@@ -48,7 +48,11 @@ interface Props {
   searchInputRef: RefObject<HTMLInputElement | null>
   filters: BugFilters
   facets?: ReportListFacets | null
+  /** This list has a "How it broke" to pick from. The filter also stands while it is set, so it can be cleared. */
+  showBroke: boolean
   contextChips: ContextChip[]
+  /** On a phone, what stands before "Filters" on its line. */
+  phoneLead?: ReactNode
   onSetFilter: (key: string, value: string) => void
   onClearAll: () => void
   savedViews?: ReactNode
@@ -86,7 +90,7 @@ function sourceOptionLabel(label: string, kind: string, source: string, facets: 
   return source || !facets?.bySourceKind ? label : `${label} (${(facets.bySourceKind[kind] ?? 0).toLocaleString('en-US')})`
 }
 
-export function ReportsFilterBar({ searchInput, onSearchInputChange, searchInputRef, filters, facets, contextChips, onSetFilter, onClearAll, savedViews, recent }: Props) {
+export function ReportsFilterBar({ searchInput, onSearchInputChange, searchInputRef, filters, facets, showBroke, contextChips, onSetFilter, onClearAll, savedViews, recent, phoneLead }: Props) {
   const [moreOpen, setMoreOpen] = useState(false)
   const { status, severity, breakdown, source, category, platform, sdkPackage, origin, verdict, days } = filters
   const part = OPEN_PARTS.includes(status) ? status : ''
@@ -111,7 +115,7 @@ export function ReportsFilterBar({ searchInput, onSearchInputChange, searchInput
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <PhoneCollapse label="Filters" hint={onCount > 0 ? `${onCount} on` : null} testId="reports-filters-collapse">
+      <PhoneCollapse lead={phoneLead} label="Filters" hint={onCount > 0 ? `${onCount} on` : null} testId="reports-filters-collapse">
         <div className="flex min-w-0 flex-wrap items-center gap-2" data-testid="reports-filter-row">
           <Input
             ref={searchInputRef}
@@ -129,14 +133,16 @@ export function ReportsFilterBar({ searchInput, onSearchInputChange, searchInput
           <Select name="severity" value={severity} off="Severity" ariaLabel="Filter by severity" onSetFilter={onSetFilter}>
             {options(SEVERITY_CHIPS)}
           </Select>
-          <Select name="breakdown" value={breakdown} off="How it broke" ariaLabel="Filter by how it broke" onSetFilter={onSetFilter}>
-            {BREAKDOWN_FAMILIES.map((f) => (
-              <optgroup key={f} label={EB_FAMILY_LABEL[f]}>
-                <option value={f}>{EB_FAMILY_LABEL[f]} (all)</option>
-                {EB_CODES.filter((c) => EB_FAMILY[c] === f).map((c) => <option key={c} value={c}>{ebLabel(c)}</option>)}
-              </optgroup>
-            ))}
-          </Select>
+          {showBroke || breakdown ? (
+            <Select name="breakdown" value={breakdown} off="How it broke" ariaLabel="Filter by how it broke" onSetFilter={onSetFilter}>
+              {BREAKDOWN_FAMILIES.map((f) => (
+                <optgroup key={f} label={EB_FAMILY_LABEL[f]}>
+                  <option value={f}>{EB_FAMILY_LABEL[f]} (all)</option>
+                  {EB_CODES.filter((c) => EB_FAMILY[c] === f).map((c) => <option key={c} value={c}>{ebLabel(c)}</option>)}
+                </optgroup>
+              ))}
+            </Select>
+          ) : null}
           <Select name="source" value={source} off="From" ariaLabel="Filter by where the bug came from" title="User reports, Sentry, alarms, setup tasks, Mushi Mushi checks or tests." onSetFilter={onSetFilter}>
             {REPORT_SOURCE_FILTER_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>{sourceOptionLabel(o.label, o.value, source, facets)}</option>

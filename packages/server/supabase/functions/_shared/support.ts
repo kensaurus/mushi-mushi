@@ -8,15 +8,16 @@
  *   - The API's discovery contact, lifecycle email reply-to, the Enterprise
  *     sales contact (billing-rules.ts) and the public diagram page's report link
  *
- * NOTE: There is no real `*@mushimushi.dev` mailbox — that domain is used
- * for branding/URLs only. The default below is the maintainer's actual
- * inbox. Self-hosters should override with the SUPPORT_EMAIL env var so
- * their tenants don't email the upstream maintainer; we keep a real
- * fallback rather than a placeholder so a forgotten env var still routes
- * mail somewhere a human reads.
+ * On Mushi Mushi Cloud that is the product inbox (docs/adr/0015), or SUPPORT_EMAIL.
+ * A self-hosted server names its own SUPPORT_EMAIL and never our inbox: we cannot
+ * help with somebody else's server. Without one, a text sends people to whoever runs
+ * the server, and a link leads to the public discussions. The console follows the
+ * same rule (apps/admin/src/lib/supportContact.ts).
  */
 
-const DEFAULT_SUPPORT_EMAIL = 'kensaurus@gmail.com'
+import { instanceModeFrom } from './instance-mode.ts'
+
+const CLOUD_SUPPORT_EMAIL = 'kensaurus@gmail.com'
 const DEFAULT_SUPPORT_URL = 'https://kensaur.us/mushi-mushi/docs'
 
 /** An env value, or '' where there is no Deno (Node tests import modules that read these). */
@@ -24,7 +25,29 @@ function envValue(name: string): string {
   return (typeof Deno !== 'undefined' ? Deno.env.get(name) ?? '' : '').trim()
 }
 
-export const SUPPORT_EMAIL = envValue('SUPPORT_EMAIL') || DEFAULT_SUPPORT_EMAIL
+export const COMMUNITY_URL = 'https://github.com/kensaurus/mushi-mushi/discussions'
+
+/** Who to ask, in a sentence, when a self-hosted server has not set its own address. */
+export const SERVER_PERSON = 'the person who runs this server'
+
+/** The address to write to, or null on a self-hosted server without a SUPPORT_EMAIL. Read per call, never at load. */
+export function ownSupportEmail(): string | null {
+  const own = envValue('SUPPORT_EMAIL')
+  if (own) return own
+  return instanceModeFrom(envValue('MUSHI_INSTANCE_MODE'), envValue('SUPABASE_URL')) === 'hosted' ? CLOUD_SUPPORT_EMAIL : null
+}
+
+/** The next step inside a sentence: "email help@example.com" or "ask the person who runs this server". */
+export function askSupport(): string {
+  const email = ownSupportEmail()
+  return email ? `email ${email}` : `ask ${SERVER_PERSON}`
+}
+
+/** A link to write to support: a mail with that subject, or the public discussions. */
+export function supportHref(subject: string): string {
+  const email = ownSupportEmail()
+  return email ? `mailto:${email}?subject=${encodeURIComponent(subject)}` : COMMUNITY_URL
+}
 
 export const SUPPORT_URL = envValue('SUPPORT_URL') || DEFAULT_SUPPORT_URL
 

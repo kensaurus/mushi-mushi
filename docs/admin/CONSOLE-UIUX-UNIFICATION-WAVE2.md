@@ -1,7 +1,7 @@
 # Console UI/UX Unification — Wave 2 (Connect, Chrome & Systemic Coherence)
 
 > **Status: CLOSED (Jul 2026) — Phases F–J + Phase K finish landed.** Extends
-> [`docs/plan-uiux-unification.md`](../plan-uiux-unification.md) (Phases A–E closed).
+> [`docs/plan-uiux-unification.md`](../archive/plans-2026-07/plan-uiux-unification.md) (Phases A–E closed).
 > Wave 2 is phases **F–J** plus **Phase K** (finish-to-100% for deferred items):
 > broken-CSS hotfixes, Connect/chrome flagship layout, systemic chip-tone/contrast
 > codemods, raw-control migration, CI polish, and the satellite-surface closeout.
@@ -96,7 +96,7 @@ pnpm check:design
 
 ## Related
 
-- [`docs/plan-uiux-unification.md`](../plan-uiux-unification.md) — Phases A–E
+- [`docs/plan-uiux-unification.md`](../archive/plans-2026-07/plan-uiux-unification.md) — Phases A–E
 - [`docs/admin/UX-UNIFICATION-BURNDOWN.md`](./UX-UNIFICATION-BURNDOWN.md) — closed chrome wave
 - [`apps/admin/src/design-system/_design-system-README.md`](../../apps/admin/src/design-system/_design-system-README.md)
 - [`apps/admin/src/lib/chipTone.ts`](../../apps/admin/src/lib/chipTone.ts)

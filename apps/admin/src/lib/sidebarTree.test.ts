@@ -78,7 +78,7 @@ describe('the groups under each top-level page', () => {
     expect(tree).toEqual({
       '/dashboard': [[null, ['All apps', 'Ops']]],
       '/reports': [
-        ['Sort & file', ['Bug clusters']],
+        ['Sort & file', ['Similar bugs']],
         ['Reporters', ['Reporter updates', 'Tester rewards', 'Spam & abuse']],
       ],
       '/fixes': [[null, ['Code map', 'Lessons', 'Releases']]],

@@ -7,6 +7,7 @@ import type { ReactNode } from 'react'
 import { withBasePath } from '../lib/appPath'
 import type { GuideLine } from '../lib/fieldGuide'
 import { Mascot } from './mascot/Mascot'
+import { Btn } from './ui'
 
 interface EditorialErrorStateProps {
   /**
@@ -92,28 +93,9 @@ function resolveHref(href: string, external?: boolean): string {
 }
 
 function Action({ href, label, external, onClick, kind }: ActionProps & { kind: 'primary' | 'secondary' }) {
-  const base =
-    'inline-flex items-center gap-2 rounded-md px-4 py-2.5 font-mono text-3xs font-semibold uppercase tracking-[0.18em] transition motion-safe:hover:-translate-y-0.5'
-  const tone =
-    kind === 'primary'
-      ? 'bg-editorial-ink text-editorial-paper shadow-editorial-key-ink hover:bg-editorial-ink-emphasis'
-      : 'border border-editorial-rule bg-editorial-paper text-editorial-ink hover:border-editorial-ink hover:bg-editorial-paper-wash'
-  if (onClick) {
-    return (
-      <button type="button" onClick={onClick} className={`${base} ${tone}`}>
-        {label}
-      </button>
-    )
-  }
-  return (
-    <a
-      href={resolveHref(href, external)}
-      className={`${base} ${tone}`}
-      {...(external ? { target: '_blank', rel: 'noreferrer' } : {})}
-    >
-      {label}
-    </a>
-  )
+  const variant = kind === 'primary' ? 'primary' : 'ghost'
+  if (onClick) return <Btn kind="open" glyph="none" variant={variant} onClick={onClick}>{label}</Btn>
+  return <Btn kind="open" glyph="none" variant={variant} href={resolveHref(href, external)} external={external ?? false}>{label}</Btn>
 }
 
 export function EditorialErrorState({
@@ -128,38 +110,14 @@ export function EditorialErrorState({
 }: EditorialErrorStateProps) {
   const Wrapper = as
   return (
-    <Wrapper className="mushi-marketing-surface grid min-h-[70vh] place-items-center px-6 py-16">
-      <article className="mx-auto w-full max-w-[38rem]">
-        {mascot ? (
-          <Mascot {...mascot} size="lg" surface="paper" className="mb-6" data-testid="error-state-mascot" />
-        ) : null}
-        <p
-          aria-hidden="true"
-          className="mb-5 inline-flex items-center gap-2.5 font-mono text-3xs font-semibold uppercase tracking-[0.22em] text-editorial-ink-muted"
-        >
-          <span className="inline-block h-1.5 w-1.5 rounded-full bg-editorial-vermillion" />
-          {eyebrow}
-        </p>
-        <h1 className="font-serif text-[clamp(2rem,4.5vw,3rem)] font-semibold leading-[1.05] tracking-[-0.03em] text-editorial-ink [&_em]:not-italic [&_em]:font-bold [&_em]:text-editorial-vermillion">
-          {headline}
-        </h1>
-        <div
-          aria-hidden="true"
-          className="my-6 h-px"
-          style={{
-            background:
-              'linear-gradient(90deg, var(--color-editorial-vermillion) 0, var(--color-editorial-vermillion) 3rem, var(--color-editorial-rule) 3rem)',
-          }}
-        />
-        <p className="max-w-[54ch] text-[1.0625rem] leading-relaxed text-editorial-ink-muted">
-          {lead}
-        </p>
-        {detail ? (
-          <div className="mt-3 font-mono text-xs text-editorial-ink-muted">
-            {detail}
-          </div>
-        ) : null}
-        <div className="mt-7 flex flex-wrap gap-3">
+    <Wrapper className={as === 'main' ? 'grid min-h-dvh place-items-center bg-surface-root p-4' : 'sm:pt-12'}>
+      <article className={as === 'main' ? 'w-full max-w-xl' : 'page-block sm:mx-auto sm:max-w-xl'}>
+        {mascot ? <Mascot {...mascot} size="md" className="mb-4" data-testid="error-state-mascot" /> : null}
+        <p aria-hidden="true" className="text-xs font-medium text-fg-secondary">{eyebrow}</p>
+        <h1 className="mt-1 text-xl font-semibold text-fg [&_em]:not-italic">{headline}</h1>
+        <p className="mt-2 text-sm text-fg-secondary">{lead}</p>
+        {detail ? <div className="mt-2 text-xs text-fg-secondary">{detail}</div> : null}
+        <div className="mt-4 flex flex-wrap gap-2">
           <Action {...primary} kind="primary" />
           {secondary ? <Action {...secondary} kind="secondary" /> : null}
         </div>

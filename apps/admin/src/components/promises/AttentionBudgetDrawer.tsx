@@ -3,7 +3,7 @@
  * PURPOSE: The app owner sets their weekly reading time (owner's console audit, 2026-12-16): "minutes
  *          a week I can read fixes". Unset, nothing waits and this says so; set, a fix Mushi Mushi would
  *          start on its own that is likely to need them starts only while the week's new reading, plus
- *          it, fits in the part of the week for new fixes (ADR 0142, release flag attention_budget). What
+ *          it, fits in the part of the week for new fixes (ADR 0142, operators' feature attention_budget). What
  *          already waits is a pile with its own line, never compared with the week. The number is the owner's own: the field
  *          starts empty and nothing is suggested.
  *
@@ -25,6 +25,7 @@ import { apiFetch } from '../../lib/supabase'
 import { agedOutWords, backlogPaceWords, budgetWords, debtPartsWords, minutesWords, type AttentionSummary } from '../../lib/attention'
 import { FACTS, factAttrs, factWords, supervisionDebt, weekReading } from '../../lib/facts'
 import { StackedShareBar, type ShareSegment } from '../charts/StackedShareBar'
+import { Sign } from '../signal/Sign'
 
 const MIN = 15
 const MAX = 10_080
@@ -82,7 +83,7 @@ export function AttentionBudgetDrawer({ projectId, attention, onSaved, marks }: 
         <p data-testid="attention-budget-line">
           {saved == null ? (
             <span className="font-medium text-warn-foreground">
-              <span aria-hidden>◷ </span>Your weekly reading time is not set, so no fix waits for it
+              <Sign char="◷" />{' '}Your weekly reading time is not set, so no fix waits for it
             </span>
           ) : (
             <>

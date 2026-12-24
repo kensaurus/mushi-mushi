@@ -66,14 +66,14 @@ export const PAGE_FLOW_LINKS: Record<string, PageFlowLink[]> = {
     { to: '/fixes', label: 'Fixes', blurb: 'Fix attempts and their PRs' },
   ],
   reports: [
-    { to: '/graph', label: 'Bug clusters', blurb: 'Bugs that share a cause' },
+    { to: '/graph', label: 'Similar bugs', blurb: 'Reports that read alike' },
     { to: '/fixes', label: 'Fixes', blurb: 'Fix attempts for these bugs' },
     { to: '/lessons', label: 'Lessons', blurb: 'Rules learned from repeats' },
   ],
   graph: [
-    { to: '/reports', label: 'Bugs', blurb: 'The reports in each cluster' },
-    { to: '/explore', label: 'Code map', blurb: 'Where the cluster lives in code' },
-    { to: '/lessons', label: 'Lessons', blurb: 'Turn a cluster into a rule' },
+    { to: '/reports', label: 'Bugs', blurb: 'Every report, newest first' },
+    { to: '/explore', label: 'Code map', blurb: 'Where a bug lives in the code' },
+    { to: '/lessons', label: 'Lessons', blurb: 'Rules learned from repeats' },
   ],
   voice: [
     { to: '/reports', label: 'Bugs', blurb: 'Reports filed by voice' },
@@ -115,7 +115,7 @@ export const PAGE_FLOW_LINKS: Record<string, PageFlowLink[]> = {
   explore: [
     { to: '/reports', label: 'Bugs', blurb: 'Bugs by file' },
     { to: '/fixes', label: 'Fixes', blurb: 'Fixes touching these files' },
-    { to: '/graph', label: 'Bug clusters', blurb: 'Clusters by component' },
+    { to: '/graph', label: 'Similar bugs', blurb: 'The parts several bugs name' },
   ],
   judge: [
     { to: '/lessons', label: 'Lessons', blurb: 'Low scores become rules' },
@@ -125,7 +125,7 @@ export const PAGE_FLOW_LINKS: Record<string, PageFlowLink[]> = {
   lessons: [
     { to: '/reports', label: 'Bugs', blurb: 'Reports behind each lesson' },
     { to: '/judge', label: 'Triage grading', blurb: 'Where lessons come from' },
-    { to: '/graph', label: 'Bug clusters', blurb: 'Clusters to promote' },
+    { to: '/graph', label: 'Similar bugs', blurb: 'Groups worth a lesson' },
   ],
   'prompt-lab': [
     { to: '/judge', label: 'Triage grading', blurb: 'Scores for each prompt' },

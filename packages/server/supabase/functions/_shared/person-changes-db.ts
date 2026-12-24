@@ -4,6 +4,7 @@
  *          auto-decide and the merge gates. The rules are in person-changes.ts.
  */
 
+import { cleanText } from './clean-text.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { askIsActive, askStatus, pushedAfterAsk, type AskStatus, type AskStatusRow } from './person-changes-status.ts'
 
@@ -120,7 +121,7 @@ export async function finishAsk(db: SupabaseClient, askId: string, done: { fixAt
     .eq('id', askId)
     .in('status', ['queued', 'dispatched', 'running'])
   // The worker tick closes it from the finished job if this write is lost.
-  if (error) console.warn(JSON.stringify({ level: 'warn', msg: 'ask not marked done', askId, err: error.message }))
+  if (error) console.warn(JSON.stringify({ level: 'warn', msg: 'ask not marked done', askId, err: cleanText(error.message) }))
 }
 
 /** An ask a person ended, with what is needed to stop its Cursor agent. */

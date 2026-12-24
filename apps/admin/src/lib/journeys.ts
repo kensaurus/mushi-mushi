@@ -6,6 +6,7 @@
  *          _shared/journey-map.ts).
  */
 
+import { consoleDate } from './format'
 import type { BadgeTone } from '../components/ui/layout'
 
 export type JourneyFindingKind =
@@ -101,7 +102,15 @@ export interface JourneysData {
   /** Every app session in the window (review r8 #13); null when unread: the map then has only visits that opened another page. */
   visits?: number | null
   /** Review r9 NEW 5: visits of 5 minutes or more, how many recorded one page; absent from an older server. */
-  pageChanges?: { longVisits: number; longOnePage: number; missing: boolean }
+  pageChanges?: {
+    longVisits: number
+    longOnePage: number
+    missing: boolean
+    /** They were missing and arrive again: the map counts the visits since then only. */
+    countsFrom?: string | null
+    /** Long visits since page changes are recorded again, while the map waits for ten. */
+    newerVisits?: number
+  }
 }
 
 export const JOURNEY_DAYS = ['7', '30', '90'] as const
@@ -224,24 +233,74 @@ export function rankedPaths(
     .map((f) => ({ ...f, share: totalSessions > 0 ? Math.min(1, f.sessions / totalSessions) : null }))
 }
 
+/** The pages visits started on, most first, and what is left over: every counted visit is in here once. */
+export function firstPages(map: JourneyMap, limit = 10): { pages: Array<{ path: string; visits: number; share: number }>; more: { pages: number; visits: number } } {
+  const total = map.stats.sessions
+  const all = map.nodes.filter((n) => n.entries > 0).sort((a, b) => b.entries - a.entries || a.path.localeCompare(b.path))
+  const pages = all.slice(0, limit).map((n) => ({ path: n.path, visits: n.entries, share: total > 0 ? n.entries / total : 0 }))
+  const shown = pages.reduce((sum, p) => sum + p.visits, 0)
+  return { pages, more: { pages: Math.max(0, map.stats.pages - pages.length), visits: Math.max(0, total - shown) } }
+}
+
+export interface PageChangesNote {
+  /** counted: from a day on; missing: not measured; few: too few long visits to tell. */
+  kind: 'counted' | 'missing' | 'few'
+  label: string
+  sentence: string
+  hint?: string
+}
+
+/** Long visits the server judges by (journey-map.ts MIN_LONG_VISITS). */
+const LONG_VISITS_NEEDED = 10
+const LONGER_VISIT = 'A longer visit lasted 5 minutes or more. Mushi Mushi judges by the newest 10, up to 90 days back.'
+
 /**
  * Review r9 NEW 5 (2026-12-11): the console's Journeys read "Pages per visit 1.06 · Leave after one page
  * 98%" while 66 visits of about three hours each counted one page: the SDK was not sending page changes.
- * When the server says so, the two tiles read "Not measured" and one line says why (N4, ADR 0118).
+ * When the server says so, the page says that first and shows only what is measured (N4, ADR 0118).
  * Null when page changes are arriving (or an older server did not check).
+ *
+ * The cause was ours (found 2026-12-24): the server did not store a page opened by a full page load, and
+ * those visits are not repaired. So it never says the app is at fault. Once ten newer long visits hold
+ * their pages, the map and its numbers count from the first of them, and the page says that day.
  */
-export function pageChangesNote(data: Pick<JourneysData, 'pageChanges' | 'map'>): { tile: string; detail: string; sentence: string } | null {
+export function pageChangesNote(data: Pick<JourneysData, 'pageChanges' | 'map'>, visitsOff = false): PageChangesNote | null {
   const pc = data.pageChanges
-  if (!data.map.stats.pageChangesMissing || !pc) return null
-  return {
-    tile: 'Not measured',
-    detail: 'page changes are not arriving',
-    sentence: `Page changes are not arriving: ${pc.longOnePage} of the ${pc.longVisits} visits that lasted 5 minutes or more recorded only their first page. Pages per visit and the pages people leave from are not measured until they do. Next step: send this page as a bug report, so the Mushi Mushi team can look at why.`,
+  if (!pc) return null
+  if (pc.missing && pc.countsFrom) {
+    return {
+      kind: 'counted',
+      label: `Counted since ${consoleDate(pc.countsFrom)}`,
+      sentence: 'Older visits recorded only their first page. Pages per visit, the map and the paths leave them out.',
+    }
   }
+  if (pc.missing && data.map.stats.pageChangesMissing) {
+    const seen = `${pc.longOnePage} of the ${pc.longVisits} longer visits show only their first page.`
+    return {
+      kind: 'missing',
+      label: 'Ways between pages: not measured yet',
+      sentence: visitsOff
+        ? seen
+        : `${seen} Mushi Mushi missed pages opened by a full page load; new visits count them. Pages per visit and the map follow once ${LONG_VISITS_NEEDED} newer ones are in (${pc.newerVisits ?? 0} of ${LONG_VISITS_NEEDED}).`,
+      hint: LONGER_VISIT,
+    }
+  }
+  // Most of a few long visits hold one page: that can be a fault or chance, so the numbers stay with a warning.
+  if (pc.longVisits > 0 && pc.longVisits < LONG_VISITS_NEEDED && pc.longOnePage / pc.longVisits >= 0.8) {
+    return {
+      kind: 'few',
+      label: `Not enough longer visits yet to tell (${pc.longVisits} of ${LONG_VISITS_NEEDED})`,
+      sentence: `${pc.longOnePage} of them ${pc.longOnePage === 1 ? 'shows' : 'show'} only the first page. Pages per visit may be too low.`,
+      hint: LONGER_VISIT,
+    }
+  }
+  return null
 }
 
 export function percent(n: number | null): string {
-  return n == null ? '—' : `${Math.round(n * 100)}%`
+  if (n == null) return '—'
+  // 2 of 1,492 is not 0%.
+  return n > 0 && n < 0.005 ? '<1%' : `${Math.round(n * 100)}%`
 }
 
 /** Every finding as one paste for a coding agent, worst first. */

@@ -8,6 +8,7 @@
 import { REPORT_SOURCE_META, reportSourceKind, reportSourceLabel, type ReportSourceInput } from '../../lib/reportSourceKind'
 import { Badge } from '../ui'
 import { reportChipLabel } from '../../lib/reporterLabel'
+import { Sign } from '../signal/Sign'
 
 /**
  * `reporterKind` (the bug page, review r4 P2-10): a report from the widget or SDK names who sent it
@@ -25,7 +26,7 @@ export function ReportSourceTag({ report, className = '', reporterKind }: { repo
       data-testid="report-source-tag"
       data-source-kind={kind}
     >
-      <span aria-hidden="true">{meta.glyph}</span>
+      <Sign char={meta.glyph} />
       {who ?? reportSourceLabel(report)}
     </Badge>
   )

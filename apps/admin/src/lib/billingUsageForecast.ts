@@ -115,9 +115,8 @@ export function buildUsageForecast(
   if (costInputs && costInputs.baseUsd >= 0) {
     const { total, capped } = estimateDiagnosisBill(costInputs, projectedUsed)
     projectedCostUsd = total
-    projectedCostLabel = capped
-      ? `Projected ~$${total.toFixed(2)}/mo at current pace (spend cap)`
-      : `Projected ~$${total.toFixed(2)}/mo at current pace`
+    const about = `About $${Math.round(total).toLocaleString('en-US')} this month at this pace`
+    projectedCostLabel = capped ? `${about}, held by the spend cap` : about
   }
 
   return {

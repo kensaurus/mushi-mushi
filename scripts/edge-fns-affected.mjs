@@ -114,17 +114,22 @@ export function affectedFunctions({ root, changed }) {
 /**
  * Functions that forward paths to other functions of this project
  * (_shared/edge-proxy.ts): `api` forwards route groups to api-ext, api-loop,
- * api-more and api-repo.
+ * api-more and api-repo. `api-loop` passes the Ops alert rules sweep, which
+ * pg_cron posts to it, on to api-more (2026-12-24). In deploy order.
  */
-const FORWARDERS = ['api']
+const FORWARDERS = ['api-loop', 'api']
 
 /**
  * Functions other overflow functions pass moved paths on to: api-ext and
  * api-more send the groups that moved to api-repo (2026-12-09) there for
  * callers still on the previous `api`. Deployed first, so that pass-through
- * never reaches a function that is not there yet.
+ * never reaches a function that is not there yet. The CI pass for the same reason (ADR 0157): `ci-sync` hands
+ * its steps to `ci-step`, and the functions that start a pull request check ask `ci-sync`.
  */
-const PASS_THROUGH_TARGETS = ['api-repo']
+const PASS_THROUGH_TARGETS = ['api-repo', 'ci-step', 'ci-sync']
+
+/** Functions that call another one by its address and can do nothing without it. */
+const CALLS = { 'ci-sync': ['ci-step'] }
 
 /**
  * The order to deploy `names` in: pass-through targets first, then every other
@@ -177,6 +182,7 @@ export function forwardTargets({ root, fn }) {
     }
     stack.push(...localImports(f).filter((t) => /\.m?[jt]sx?$/.test(t)))
   }
+  for (const target of CALLS[fn] ?? []) out.add(target)
   return [...out].sort()
 }
 

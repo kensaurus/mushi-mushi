@@ -9,6 +9,8 @@ export interface OrgRoleDefinition {
   label: string
   /** One line for dropdowns and chips */
   tagline: string
+  /** For the person who is invited: what they will be able to do. */
+  invited: string
   canDo: string[]
   cannotDo: string[]
 }
@@ -17,48 +19,51 @@ export const ORG_ROLE_DEFINITIONS: OrgRoleDefinition[] = [
   {
     id: 'owner',
     label: 'Owner',
-    tagline: 'Full control including billing and deleting the team',
+    tagline: 'Full control, including who else is an owner',
+    invited: 'You can do everything in this team, and decide who else is an owner.',
     canDo: [
       'Everything an Admin can do',
-      'Change the team plan and payment method on Billing',
-      'Transfer or delete the organization',
+      'Make someone an owner, or change and remove an owner',
     ],
-    cannotDo: ['Cannot remove the last owner without promoting someone else first'],
+    cannotDo: ['Leave the team without an owner'],
   },
   {
     id: 'admin',
     label: 'Admin',
-    tagline: 'Manage teammates and all projects — no billing changes',
+    tagline: 'Manage teammates, all apps and billing',
+    invited: 'You can work on every app in this team and change its settings, keys, people and billing.',
     canDo: [
       'Invite, remove, and change roles for teammates',
-      'Create and configure projects, API keys, and integrations',
+      'Add and set up apps, API keys, and integrations',
       'Triage bugs, start fixes, and merge PRs',
+      'Change the plan, payment method, spend cap and alert email on Billing',
     ],
     cannotDo: [
-      'Change subscription or payment details',
-      'Delete the organization',
+      'Make someone an owner, or change and remove an owner',
     ],
   },
   {
     id: 'member',
     label: 'Member',
-    tagline: 'Day-to-day bug triage and fix work on shared projects',
+    tagline: 'Day-to-day work on bugs and fixes in every app of the team',
+    invited: 'You see every app in this team. You can sort bugs, start fixes and merge them, but not change settings, people or billing.',
     canDo: [
-      'View and triage reports, run fixes, and review QA stories',
-      'Edit project settings for projects they can access',
+      'See and triage reports, start and merge fixes, and review QA stories',
     ],
     cannotDo: [
       'Invite or remove teammates',
-      'Change org-wide billing or SSO',
+      'Add apps, or change app settings, keys and integrations',
+      'Change billing or SSO',
     ],
   },
   {
     id: 'viewer',
     label: 'Viewer',
     tagline: 'Read-only — good for stakeholders who need visibility',
+    invited: 'You see every app in this team, its bugs and its fixes, but cannot change anything.',
     canDo: [
       'View reports, dashboards, fix status, and analytics',
-      'Browse project settings without saving changes',
+      'Browse app settings without saving changes',
     ],
     cannotDo: [
       'Triage, start fixes, edit settings, or invite anyone',
@@ -121,15 +126,4 @@ export function seatBillingExplainer(ctx: SeatBillingContext): {
     tone: nearCap ? 'warn' : 'neutral',
     calloutLabel: nearCap ? 'Seat limit' : 'Seat usage',
   }
-}
-
-/**
- * Members only shows the seat card when it says something the page does not
- * already: the Seats tile, the readout and the status line all carry "3/5", and
- * a Teams-off app already gets the upgrade banner (owner, 2026-11-18: "Seat
- * usage" repeated 3/5). Left: a seat-limited plan one seat from its cap.
- */
-export function membersSeatCalloutHasNews(ctx: SeatBillingContext): boolean {
-  if (!ctx.teamsEnabled || ctx.seatLimit === null) return false
-  return seatBillingExplainer(ctx).tone === 'warn'
 }

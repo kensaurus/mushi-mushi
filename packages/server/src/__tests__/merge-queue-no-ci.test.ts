@@ -34,6 +34,7 @@ function setup(opts: { ran: string[]; mergeWithoutCi?: boolean }) {
     createAgent: async () => ({ agentId: 'a' }),
     agentDone: async () => ({ done: false, result: null }),
     safety: async () => ({ allowed: true, tripped: [] }),
+    noAgent: async () => false,
     requeueReview: vi.fn(async () => undefined),
   } as unknown as MergeQueueDeps
   const row = (db.table('fix_merge_queue')[0] as unknown) as QueueRow
@@ -83,5 +84,25 @@ describe('a merge refused for weakening tests', () => {
       requeue: ['q2'],
       blocked: [{ rowId: 'q1', detail: 'The PR deletes test file a.test.ts.' }],
     })
+  })
+})
+
+describe('a conflict in a repo a person must clean first (ADR 0101)', () => {
+  it.each([
+    ['the reason', 'Remove it by hand first.', 'Remove it by hand first.'],
+    ['findings that could not be read', null, 'could not read'],
+  ])('%s: the pull request stays in line, no key read, no agent, no try used', async (_name, answer, says) => {
+    const { db, deps, row } = setup({ ran: ['build'] })
+    const cursorKey = vi.fn()
+    const createAgent = vi.fn()
+    const conflict = { state: 'open', merged: false, draft: false, mergeable: false, mergeableState: 'dirty', headSha: 'sha1', headRef: 'bugfix/x', baseRef: 'main' }
+    const out = await processRow(db as never, row, { ...deps, pull: async () => conflict, noAgent: async () => answer, cursorKey, createAgent } as never)
+    expect(out).toBe('conflict_needs_person')
+    expect(cursorKey).not.toHaveBeenCalled()
+    expect(createAgent).not.toHaveBeenCalled()
+    const saved = db.table('fix_merge_queue')[0]!
+    expect(saved).toMatchObject({ state: 'queued', conflict_agents: 0 })
+    expect(saved.detail).toMatch(/^Merge conflict; waits for a conflict agent\. /)
+    expect(saved.detail).toContain(says)
   })
 })

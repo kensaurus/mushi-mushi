@@ -29,7 +29,7 @@ inputs:
     description: 'NL query text — required for command=query.'
     required: false
   min-coverage:
-    description: 'For check-coverage: minimum classified/total ratio to pass.'
+    description: 'For check-coverage: the share of reports that must be classified, from 0 to 1.'
     required: false
     default: '0.8'
   fail-on-quota:
@@ -75,19 +75,55 @@ inputs:
 outputs:
   result:
     description: 'JSON payload returned by the Mushi API.'
+    value: ${{ steps.run.outputs.result }}
   coverage:
     description: 'For check-coverage: observed classified ratio.'
+    value: ${{ steps.run.outputs.coverage }}
   findings:
     description: 'For spec-drift: JSON array of the oasdiff findings.'
+    value: ${{ steps.run.outputs.findings }}
   ready_to_propose:
     description: 'For discovery-status: "true" when there is enough SDK discovery data to propose an inventory.'
+    value: ${{ steps.run.outputs.ready_to_propose }}
   total_events:
     description: 'For discovery-status: number of SDK discovery events recorded.'
+    value: ${{ steps.run.outputs.total_events }}
   route_count:
     description: 'For discovery-status: number of routes discovered.'
+    value: ${{ steps.run.outputs.route_count }}
   proposal_id:
     description: 'For propose: id of the inventory proposal to review on /inventory → Discovery.'
+    value: ${{ steps.run.outputs.proposal_id }}
 
+# The npm package of the same version does the work, so the action needs no built files in this
+# repository. The runner needs Node.js 20.19 or newer; GitHub's own runners have it.
 runs:
-  using: 'node20'
-  main: 'dist/cli.js'
+  using: 'composite'
+  steps:
+    - id: run
+      shell: bash
+      run: |
+        version="$(node -p 'require(process.env.GITHUB_ACTION_PATH + "/package.json").version')"
+        npx --yes -p "@mushi-mushi/mcp-ci@$version" mushi-mcp-ci
+      # A composite action does not pass its inputs on by itself. These are the names @actions/core reads.
+      env:
+        INPUT_API-KEY: ${{ inputs.api-key }}
+        INPUT_PROJECT-ID: ${{ inputs.project-id }}
+        INPUT_API-ENDPOINT: ${{ inputs.api-endpoint }}
+        INPUT_COMMAND: ${{ inputs.command }}
+        INPUT_REPORT-ID: ${{ inputs.report-id }}
+        INPUT_INVENTORY-ACTION-NODE-ID: ${{ inputs.inventory-action-node-id }}
+        INPUT_QUESTION: ${{ inputs.question }}
+        INPUT_MIN-COVERAGE: ${{ inputs.min-coverage }}
+        INPUT_FAIL-ON-QUOTA: ${{ inputs.fail-on-quota }}
+        INPUT_COMMIT-SHA: ${{ inputs.commit-sha }}
+        INPUT_PR-NUMBER: ${{ inputs.pr-number }}
+        INPUT_GATES: ${{ inputs.gates }}
+        INPUT_ESLINT-REPORT: ${{ inputs.eslint-report }}
+        INPUT_REPO-ROOT: ${{ inputs.repo-root }}
+        INPUT_OPENAPI-FILE: ${{ inputs.openapi-file }}
+        INPUT_SUPABASE-URL: ${{ inputs.supabase-url }}
+        INPUT_SUPABASE-ANON-KEY: ${{ inputs.supabase-anon-key }}
+        INPUT_BASE-SPEC: ${{ inputs.base-spec }}
+        INPUT_HEAD-SPEC: ${{ inputs.head-spec }}
+        INPUT_FAIL-ON-BREAKING: ${{ inputs.fail-on-breaking }}

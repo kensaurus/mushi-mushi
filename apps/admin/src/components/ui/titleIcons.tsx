@@ -59,16 +59,21 @@ const PANELS: Record<string, Icon> = {
   'how ai runs': IconIntelligence,
   keys: IconKey,
   'ai keys': IconKey,
+  members: IconMembers,
+  invites: IconSend,
+  'team rules': IconShieldCheck,
+  'more to connect': IconLink,
+  'fix a problem': IconHealth,
   advanced: IconSliders,
   'fixes and ci': IconGit,
   'developer details': IconTerminal,
   // Home
   'needs you': IconFlag, 'this week vs last week': IconAnomalies, 'seven promises': IconShieldCheck, 'promise health': IconShieldCheck,
-  'where flow breaks': IconDrift, release: IconReleases, releases: IconReleases, pages: IconReports, screens: IconCamera,
+  'where flow breaks': IconDrift, 'where visits start': IconReports, release: IconReleases, releases: IconReleases, pages: IconReports, screens: IconCamera,
   'access and details': IconKey, 'recent activity': IconClock,
   'each app: sdk and stuck reports': IconProjects,
   // Integrations
-  'your code': IconGit, alerts: IconBell, 'fix agent': IconTerminal, 'issue trackers': IconCatalog,
+  'your code': IconGit, alerts: IconBell, 'alert events': IconBell, 'fix agent': IconTerminal, 'issue trackers': IconCatalog,
   'errors you already catch (optional)': IconAlertTriangle, 'connected sources': IconLink, 'native app ci secrets': IconLock,
   'update center': IconRefresh, 'sdk health': IconHealth, 'widget on your sites': IconChat, 'setup gaps': IconAlertTriangle, 'add an app': IconProjects,
   // Credits, spend and payments
@@ -85,7 +90,7 @@ const PANELS: Record<string, Icon> = {
   // Bugs, fixes and grading
   'to fix': IconDiff, 'worth a look': IconEye, closed: IconCheck, 'fix once': IconDiff, 'fixes that broke something': IconAlertTriangle,
   'stuck reports': IconAlertTriangle, 'open reports': IconReports, 'set for later': IconClock, 'shared between apps': IconProjects,
-  'how often the grader agrees': IconJudge, 'score distribution': IconGraph, 'prompt versions by step': IconChat, 'label blind': IconEye,
+  'how often the grader agrees': IconJudge, 'score distribution': IconGraph, 'prompt versions by step': IconChat,
   // Apps, stores and reporters
   'store review': IconMobile, 'listing details': IconMobile, 'reporter inbox': IconInbox, 'how reporters hear back': IconBell,
   'daily digest': IconInbox, 'what mushi mushi heard': IconMic, 'early access to mushi mushi changes': IconFlag, directory: IconMembers,
@@ -105,6 +110,9 @@ const PANELS: Record<string, Icon> = {
   'recommended skills': IconSkills, environment: IconGlobe, 'device & build': IconMobile, evidence: IconShieldCheck,
   'bugs that share a cause': IconGraph, 'first steps': IconFlag, 'dismissed bugs': IconCheck, 'others who hit this': IconMembers,
   'store reviews as reports': IconMobile, talk: IconMic, 'recent voice requests': IconMic,
+  // User stories
+  'map from live app': IconGlobe, 'watch your live site': IconEye, 'learn from real visits': IconExplore, drafts: IconInbox,
+  'pages the sdk has seen': IconReports, 'map file': IconNote, 'crawler and live probes': IconHealth, 'for your own scripts': IconTerminal,
   // Users and funnels
   'behaviour trend': IconAnomalies, 'by signup source': IconGlobe, 'funnel across apps': IconSliders, 'top events': IconHealth,
   'top pages by views': IconReports, 'top paths': IconNetwork, 'weekly funnel — drop-off between adjacent stages': IconSliders, 'weekly history': IconClock,
@@ -114,8 +122,17 @@ const PANELS: Record<string, Icon> = {
   'css variables by scope': IconSliders, components: IconStorage, contrast: IconEye, 'drift from your design': IconDrift, 'drift rules': IconDrift,
   'hard-coded styles by file': IconNote, library: IconCatalog, 'queued token edits': IconPencil, 'your colours': IconSliders, 'database health': IconStorage,
   // Runs and operators
+  answered: IconCheck, 'waiting for your ok': IconInbox, submissions: IconInbox, 'looking for something else?': IconLink,
   history: IconClock, 'run history': IconClock, 'invocation log': IconAudit, 'queue new run': IconPlay, 'pipeline checklist': IconCheck,
+  'test the ai providers': IconHealth, 'what the calls were for': IconNetwork, 'which models answered': IconIntelligence, 'changes to review': IconDrift,
   'provider probes': IconHealth, 'new worker key': IconKey, 'console help index (only you see this)': IconQuery, 'server doctor (only you see this)': IconServer,
+  // Testers' pages
+  'how it works': IconLessons, 'what points are worth': IconRewards, 'activate your tester profile': IconUser, 'next tier': IconRewards,
+  'ytd gift cards': IconBilling, 'gift card milestone': IconBilling, 'redeem points': IconRewards, 'redemptions on their way': IconSend,
+  guide: IconLessons, 'the guide': IconLessons, waiting: IconClock, 'apps that fit you': IconProjects,
+  'before you submit': IconCheck, 'your first points are one app away': IconFlag, 'public profile': IconUser,
+  'identity verification (kyc)': IconShieldCheck, 'send feedback': IconChat, 'data & privacy': IconLock, 'report a bug': IconReports,
+  'sent so far': IconInbox,
 }
 
 /** Panels named after a service, whose title is more than the service's name. */
@@ -165,15 +182,15 @@ const TABS: Record<string, Icon> = {
   prompts: IconChat, spikes: IconAnomalies, changes: IconDrift, scans: IconEye, 'run a scan': IconPlay,
   'agent runs': IconPlay, scorecard: IconQaCoverage, runs: IconPlay, 'new run': IconBolt, 'past checks': IconClock, 'add screens': IconCamera,
   // Compliance and billing
-  evidence: IconShieldCheck, dsars: IconInbox, residency: IconGlobe, plans: IconBilling, support: IconChat, 'mcp calls': IconTerminal,
+  evidence: IconShieldCheck, dsars: IconInbox, 'data requests': IconInbox, residency: IconGlobe, plans: IconBilling, support: IconChat, 'mcp calls': IconTerminal,
   // Design
   tokens: IconSliders, directions: IconFlag,
   // Codebase
   summary: IconDashboard, ask: IconChat, tour: IconPlay, domains: IconCatalog, knowledge: IconLessons, graph: IconGraph, layers: IconStorage,
-  index: IconQuery, explore: IconExplore, 'all groups': IconCatalog,
+  index: IconQuery, explore: IconExplore, groups: IconCatalog,
   // Stories and lessons
-  'user stories': IconStory, 'all actions': IconGraph, 'code checks': IconShieldCheck, 'live probes': IconHealth, 'out of sync': IconDrift,
-  discovery: IconExplore, 'map file': IconNote, stories: IconStory, 'why these stories': IconLessons, yaml: IconNote,
+  'user stories': IconStory, 'all actions': IconGraph, 'code checks': IconShieldCheck, 'live probes': IconHealth,
+  discovery: IconExplore, 'map file': IconNote, stories: IconStory, yaml: IconNote,
   'recurring patterns': IconIterate, 'rules in use': IconLessons, 'try a change': IconQuery,
   // Notifications, onboarding, team
   sent: IconSend, 'how they hear back': IconBell, 'more to connect': IconLink, 'test it': IconPlay, install: IconBolt, 'fix a problem': IconAlertTriangle,

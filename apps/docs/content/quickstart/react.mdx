@@ -41,9 +41,9 @@ The SDK needs two values from a Mushi Mushi project.
 - **By hand:** [create a free account](https://mushi.kensaur.us/signup?src=quickstart-react)
   (no card) and create a project. The panel that opens shows the **project ID**
   and an **API key** that starts with `mushi_`. Copy the key now: it is shown
-  once. You can mint another under **Set up → Test it → Generate API key**.
-- **Self-hosting?** Your own console gives you the same two values. See
-  [Self-hosting](/self-hosting).
+  once. You can mint another under **Set up → Make an app key**.
+- **Self-hosting?** Your own console gives you the same two values, and your
+  app needs [your server's address](/concepts/credentials#api-endpoint) too.
 
 Put them in `.env.local` as `VITE_MUSHI_PROJECT_ID` and `VITE_MUSHI_API_KEY`
 (`NEXT_PUBLIC_MUSHI_PROJECT_ID` and `NEXT_PUBLIC_MUSHI_API_KEY` on Next.js).
@@ -133,9 +133,9 @@ Keep callbacks such as `beforeSend` inside `providers.tsx`, because a Server
 Component cannot pass functions to a client one.
 
 <Callout type="info" emoji="🔐">
-  The web SDK uses your **public** API key (safe to bundle). All sensitive
-  operations are gated server-side by RLS + the gateway. Never ship your
-  service-role key to the browser.
+  The key in this code is meant to be public. It can send reports, but it can't
+  open your list of bugs. Never put a different key here, such as one for an AI
+  editor.
 </Callout>
 
 ## 3. Trigger reports
@@ -174,7 +174,7 @@ instance).
 
 A one-sentence test report gets a thin diagnosis. For a real one, bring in a
 bug you already know about: see
-[Already have Sentry issues?](/quickstart#already-have-sentry-issues-bring-them-in)
+[Sentry issues already open](/sdks/cli#sentry-issues-already-open).
 A diagnosis that names your files needs your GitHub repository connected on
 the console's **Connect** page.
 

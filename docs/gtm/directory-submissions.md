@@ -230,8 +230,8 @@ screenshot and what the app was doing, then writes the likely cause and a
 fix prompt. Cursor, Claude Code, Lovable, Bolt or Replit can read it over
 MCP and make the fix.
 
-Try the read-only demo without signing up:
-https://kensaur.us/mushi-mushi/docs/connect?utm_source=reddit&utm_medium=post&utm_campaign=sideproject
+See a sample diagnosis without signing up:
+https://kensaur.us/mushi-mushi/docs/demo/diagnosis?utm_source=reddit&utm_medium=post&utm_campaign=sideproject
 
 Free for three apps, open source. What would stop you from adding it?
 ```

@@ -5,7 +5,7 @@
 
 import { NoAppState } from '../components/NoAppState'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
 import { usePageData } from '../lib/usePageData'
@@ -17,8 +17,9 @@ import { useSetupStatus } from '../lib/useSetupStatus'
 import { usePageCopy } from '../lib/copy'
 import { useToast } from '../lib/toast'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { PageState } from '../components/PageState'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { Section, SegmentedControl } from '../components/ui'
+import { Section, SegmentedControl, PanelGroup } from '../components/ui'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { IterateStatusBanner } from '../components/iterate/IterateStatusBanner'
 import { IterateSnapshotStrip } from '../components/iterate/IterateSnapshotStrip'
@@ -105,7 +106,6 @@ export function IteratePage() {
     loading: runsLoading,
     error: runsError,
     reload: reloadRuns,
-    lastFetchedAt: runsFetchedAt,
     isValidating: runsValidating,
   } = usePageData<PdcaRunsEnvelope<PdcaRun>>(listPath, { deps: [activeProjectId, activeTab] })
 
@@ -281,12 +281,16 @@ export function IteratePage() {
   }
 
   if (statsError) {
-    return <PageLoadError error={statsError} resource="improvement runs" onRetry={reloadStats} />
+    return <PageState><PageLoadError error={statsError} resource="improvement runs" onRetry={reloadStats} /></PageState>
   }
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-iterate">
+      <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
+        strip={noRunsFirstStep ? null : (
+          <SegmentedControl<IterateTabId> appearance="tabs" size="sm" scrollable ariaLabel="Improvement run sections" value={activeTab} options={tabOptions} onChange={setActiveTab} />
+        )}
         title={copy?.title ?? 'Improvement runs'}
         projectScope={stats.projectName ?? projectName ?? undefined}
         helpTitle={copy?.help?.title ?? 'About improvement runs'}
@@ -306,7 +310,9 @@ export function IteratePage() {
           'Queue a run on New Run. Click Trigger on queued rows in Runs. Open a run for score timeline and critique export.'
         }
       />
+      </div>
 
+      <PanelGroup>
       <PagePosture
         slots={[
           {
@@ -336,17 +342,6 @@ export function IteratePage() {
         ]}
       />
 
-      {!noRunsFirstStep && (
-      <SegmentedControl<IterateTabId> appearance="tabs"
-        size="sm"
-        scrollable
-        ariaLabel="Improvement run sections"
-        value={activeTab}
-        options={tabOptions}
-        onChange={setActiveTab}
-      />
-      )}
-
       {!activeProjectId ? (
         <NoAppState purpose="run page improvements on it" />
       ) : (
@@ -363,7 +358,7 @@ export function IteratePage() {
                   ("No improvement runs yet · Start a run"); an empty Run
                   history said it a second time (2026-10-28). */}
               {!runsLoading && !runsError && !((runsTotal === 0)) && (
-                <Section title="Run history" freshness={{ at: runsFetchedAt, isValidating: runsValidating }}>
+                <Section title="Run history">
                   <PdcaRunTable
                     runs={runList}
                     projectName={stats.projectName ?? projectName}
@@ -401,6 +396,7 @@ export function IteratePage() {
       )}
 
       <IterateReadout stats={stats} fetchedAt={statsFetchedAt} isValidating={statsValidating} />
+      </PanelGroup>
 
       {drawerOpen && selectedRun && (
         <PdcaRunDrawer

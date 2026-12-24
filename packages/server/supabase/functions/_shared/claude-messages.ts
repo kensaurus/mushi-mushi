@@ -37,6 +37,7 @@ import {
 } from './claude-request.ts'
 import { log as rootLog } from './logger.ts'
 import { activeRouteParams } from './route-request-params.ts'
+import { CLAUDE_THINKING_SILENCE_MS, untilSilent, type SilenceLimits } from './text-stream.ts'
 
 const log = rootLog.child('claude-messages')
 
@@ -334,14 +335,19 @@ export function claudeStreamText(opts: ClaudeCallOptions) {
  * Streaming structured output (`streamObject` replacement). `partialObjectStream`
  * yields each new partial parse of the JSON so far; `object` settles with the
  * Zod-validated final object once the stream has been consumed.
+ *
+ * `timeoutMs` stops counting when the response headers arrive. After that a
+ * pause ends the call with StreamSilentError (text-stream.ts).
  */
-export function claudeStreamObject<T>(opts: ClaudeCallOptions & { schema: ZodType<T> }) {
-  const { deltas, final } = streamDeltas(opts, (ai) => outputSchemaFor(ai, opts.schema))
+export function claudeStreamObject<T>(opts: ClaudeCallOptions & { schema: ZodType<T>; silence?: SilenceLimits }) {
+  const paused = new AbortController()
+  const abortSignal = opts.abortSignal ? AbortSignal.any([opts.abortSignal, paused.signal]) : paused.signal
+  const { deltas, final } = streamDeltas({ ...opts, abortSignal }, (ai) => outputSchemaFor(ai, opts.schema), true)
   async function* partials(): AsyncGenerator<unknown> {
     let text = ''
     let last = ''
     const { parsePartialJson } = await loadAiSdk()
-    for await (const delta of deltas) {
+    for await (const delta of untilSilent(deltas, () => paused.abort(), { thinkingMs: CLAUDE_THINKING_SILENCE_MS, ...opts.silence })) {
       text += delta
       const { value } = parsePartialJson(text)
       if (value === undefined || value === null) continue

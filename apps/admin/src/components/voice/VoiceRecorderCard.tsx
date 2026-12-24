@@ -92,7 +92,7 @@ export function VoiceRecorderCard({ onFile, onTranscript, busyStage, disabled, i
   return (
     <Section title="Talk" icon={<IconMic className="h-4 w-4" />}>
       {/* EU AI Act Art. 50(1): say an AI answers before the person speaks. */}
-      <p className="text-center text-xs text-fg-muted" data-ai-interaction-notice>
+      <p className="text-center text-xs text-fg-secondary" data-ai-interaction-notice>
         {"You're talking to Mushi Mushi's AI, not a person. It writes down what you say and files a report."}
       </p>
       <div className="flex flex-col items-center gap-3 py-2">
@@ -122,15 +122,15 @@ export function VoiceRecorderCard({ onFile, onTranscript, busyStage, disabled, i
                 style={{ width: `${Math.round(recorder.level * 100)}%` }}
               />
             </div>
-            <p className="text-center text-xs text-fg-muted">
+            <p className="text-center text-xs text-fg-secondary">
               Auto-stops in {formatDuration(remainingMs)} · {recorder.mimeType?.split(';')[0] ?? 'audio'}
             </p>
           </div>
         )}
 
         {!recording && !busy && (
-          <HelpNote>
-            Say what broke or what to change. You will see the exact words before Mushi Mushi does anything with them.
+          <HelpNote className="text-sm text-fg-secondary" label="What happens to what you say" lead="Say what broke or what to change.">
+            You will see the exact words before Mushi Mushi does anything with them.
           </HelpNote>
         )}
 

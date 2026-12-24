@@ -29,6 +29,7 @@ import { billedMinutesOf, GITHUB_RUNNER_RATES, runnerOsOf, type RunnerOs } from 
 import { runnerKindOf, type CiRunnerKind } from './ci-infra.ts'
 import { isMushiAgentBranch } from './ci-billing.ts'
 import { readAllPages } from './paged-read.ts'
+import { DEFAULT_BRANCH_UNREAD, markDefaultBranch, onMainLine, type BranchRow } from './release-branch.ts'
 
 // deno-lint-ignore no-explicit-any
 type Db = { from: (table: string) => any; rpc: (fn: string, args: Record<string, unknown>) => any }
@@ -98,6 +99,8 @@ export interface CostFactJobRow {
   /** Absent in the fallback read. */
   steps?: Array<{ name?: unknown; seconds?: unknown }> | null
   gh_created_at: string
+  /** Set by markDefaultBranch. */
+  on_default_branch?: boolean
 }
 
 /** The fallback leaves out `steps` (a jsonb per job): duplicate_gate then goes unpriced until ci_cost_facts is applied. */
@@ -107,9 +110,9 @@ export const COST_FACT_JOB_COLUMNS =
 /** Jobs the fallback reads when ci_cost_facts is not applied yet. */
 export const MAX_FACT_JOBS = 10_000
 
-export function branchKindOf(branch: string | null): BranchKind {
-  if (branch === 'main' || branch === 'master') return 'default'
-  return isMushiAgentBranch(branch) ? 'agent' : 'other'
+export function branchKindOf(row: BranchRow): BranchKind {
+  if (onMainLine(row)) return 'default'
+  return isMushiAgentBranch(row.head_branch) ? 'agent' : 'other'
 }
 
 function classOf(j: CostFactJobRow): CiRunnerKind {
@@ -135,7 +138,7 @@ export function aggregateCostFacts(rows: readonly CostFactJobRow[], window?: { f
     const os = runnerOsOf({ labels: j.runner_labels ?? [], runner_name: j.runner_name })
     const wf = j.workflow_name ?? '(unnamed workflow)'
     const event = j.event ?? ''
-    const kind = branchKindOf(j.head_branch)
+    const kind = branchKindOf(j)
     const billed = billedOf(j)
 
     const ek = [j.project_id, j.repo, wf, j.job_name, event, kind, cls, os].join('|')
@@ -263,10 +266,11 @@ export async function loadCostFacts(db: Db, projectIds: readonly string[], from:
           .range(lo, hi),
       { what: 'ci_jobs', maxRows: MAX_FACT_JOBS },
     )
+    const marked = await markDefaultBranch(db as never, read.rows)
     return {
-      facts: aggregateCostFacts(read.rows, { from, to }),
+      facts: aggregateCostFacts(marked.rows, { from, to }),
       source: 'rows',
-      note: read.truncated ? `Cost advice is based on the newest ${read.rows.length.toLocaleString('en-US')} jobs: the database update that totals the whole window is not applied yet.` : null,
+      note: [read.truncated ? `Cost advice is based on the newest ${read.rows.length.toLocaleString('en-US')} jobs: the database update that totals the whole window is not applied yet.` : null, marked.error ? DEFAULT_BRANCH_UNREAD : null].filter(Boolean).join(' ') || null,
     }
   } catch {
     return { facts: null, source: 'none', note: 'The job totals for cost advice could not be read, so the job-based cost advice is left out this time.' }

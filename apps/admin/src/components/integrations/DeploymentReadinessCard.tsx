@@ -44,6 +44,8 @@ interface Props {
 
 interface CodebaseStatsLite {
   repo_url: string | null
+  /** The repo's own default branch; an older server may leave it out. */
+  default_branch?: string | null
 }
 
 interface RepoCoords {
@@ -94,9 +96,11 @@ export function DeploymentReadinessCard({ projectId, githubAppInstalled, vercelP
   // through useSetupStatus -- keeps the card self-sufficient and
   // friendly to drop-in usage elsewhere later.
   const [repoUrl, setRepoUrl] = useState<string | null>(null)
+  const [branch, setBranch] = useState('main')
   useEffect(() => {
     if (!projectId) {
       setRepoUrl(null)
+      setBranch('main')
       return
     }
     let cancelled = false
@@ -105,7 +109,10 @@ export function DeploymentReadinessCard({ projectId, githubAppInstalled, vercelP
         `/v1/admin/projects/${projectId}/codebase/stats`,
       )
       if (cancelled) return
-      if (res.ok && res.data) setRepoUrl(res.data.repo_url ?? null)
+      if (res.ok && res.data) {
+        setRepoUrl(res.data.repo_url ?? null)
+        setBranch(res.data.default_branch?.trim() || 'main')
+      }
     })()
     return () => {
       cancelled = true
@@ -130,6 +137,8 @@ export function DeploymentReadinessCard({ projectId, githubAppInstalled, vercelP
       ]
     }
 
+    // A plain name stands as it is; YAML would read 1.0 or on as something else.
+    const yamlBranch = /^[A-Za-z][\w./-]*$/.test(branch) && !/^(true|false|yes|no|on|off|null|y|n)$/i.test(branch) ? branch : JSON.stringify(branch)
     const protectionUrl = `${coords.base}/settings/branches`
     const rulesetUrl = `${coords.base}/settings/rules/new`
     const actionsUrl = `${coords.base}/settings/actions`
@@ -141,17 +150,17 @@ export function DeploymentReadinessCard({ projectId, githubAppInstalled, vercelP
     return [
       {
         key: 'branch-protection',
-        title: 'Protect `main` from auto-merging fix PRs',
+        title: `Protect \`${branch}\` from auto-merging fix PRs`,
         status: githubAppInstalled ? 'recommended' : 'optional',
         description:
-          'Add a rule on `main` that requires at least one reviewer and a passing CI check. Mushi Mushi opens PRs as drafts, but a protected base branch is the belt-and-suspenders that stops a fast-clicked merge.',
+          `Add a rule on \`${branch}\` that requires at least one reviewer and a passing CI check. Mushi Mushi opens PRs as drafts, but a protected base branch is the belt-and-suspenders that stops a fast-clicked merge.`,
         ctaLabel: 'Open branch protection settings',
         ctaHref: protectionUrl,
         snippetLanguage: 'yaml',
         snippet: [
           '# GitHub branch protection -- minimum rules for Mushi Mushi fix PRs',
           '# Repo Settings -> Branches -> Add rule (or use the new Rulesets API)',
-          'branch_name_pattern: main',
+          `branch_name_pattern: ${yamlBranch}`,
           'rules:',
           '  - require_pull_request_reviews:',
           '      required_approving_review_count: 1',
@@ -211,7 +220,7 @@ export function DeploymentReadinessCard({ projectId, githubAppInstalled, vercelP
           'name: Deploy',
           'on:',
           '  push:',
-          '    branches: [main]',
+          `    branches: [${yamlBranch}]`,
           'jobs:',
           '  test:',
           '    runs-on: ubuntu-latest',
@@ -237,7 +246,7 @@ export function DeploymentReadinessCard({ projectId, githubAppInstalled, vercelP
         ctaHref: requiredChecksUrl,
       },
     ]
-  }, [coords, githubAppInstalled, vercelProjectSlug])
+  }, [coords, branch, githubAppInstalled, vercelProjectSlug])
 
   return (
     <Card  className="p-3">

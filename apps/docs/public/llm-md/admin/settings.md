@@ -38,8 +38,8 @@ names. It also holds daily limits for Firecrawl and test writing, and the feedba
 review, verified merge, CI cost and CI policy settings.
 
 **For every app**, at the foot of General, holds the settings for your whole account,
-not only the open app: onboarding emails and the team Slack bot (and, for Mushi
-staff, the console help index). The Slack bot's two addresses to paste into Slack
+not only the open app: onboarding emails (on Mushi Mushi Cloud) and the team Slack bot
+(and, for Mushi staff, the console help index). The Slack bot's two addresses to paste into Slack
 sit behind **Developer details**.
 
 **Fixes** (project owners and admins) sets what Mushi Mushi does with a bug. New
@@ -49,10 +49,15 @@ projects start at **Diagnose only**.
 |---|---|
 | **Diagnose only** | Explains each bug. It never writes a fix. |
 | **Draft a fix when I ask** | Writes a fix only when you press Fix on a bug. |
-| **Draft fixes for confident diagnoses** | Also writes fixes on its own, but only for kinds of report whose fixes have usually shipped (counted nightly, across at least three apps); the setting lists them. A model's own confidence no longer decides this. Other bugs wait for you to press Fix, and after a failed fix they are never retried on their own. |
+| **Draft fixes for confident diagnoses** | Also writes fixes on its own, but only for kinds of report whose fixes have usually shipped (counted nightly, across at least three apps on the same server); the setting lists them. On your own server with one or two apps, no kind can qualify, so nothing starts on its own: press Fix on a bug. A model's own confidence no longer decides this. Reports from your app's widget or SDK always wait for a member, because anyone who opens the app can send one. Other bugs wait for you to press Fix, and after a failed fix they are never retried on their own. |
+
+Two more limits hold only the fixes Mushi Mushi starts on its own, never one you start:
+at most two of them wait for your OK at once, across all your apps, and bugs from Sentry,
+library upgrades, AI scans and skill runs are diagnosed but not drafted: measured across
+Mushi Mushi's own apps, few fixes for them ship. The bug says so. Your users' reports and security findings do not count.
 
 **Who writes the fixes** (shown once fixes are on; owners and admins; audited) picks
-the coding agent for the app's fixes: Mushi Mushi's fixer, Cursor, or GitHub's coding
+the coding agent for the app's fixes: Mushi Mushi's fixer, Cursor (now Grok Build), or GitHub's coding
 agent. **Start a fix** and **Answer and try again** use it; a retry can still pick its
 own agent. Cursor needs a Cursor key in **AI keys** that serves the app. The same
 choice is `GET`/`PUT /v1/admin/projects/:id/fix-agent` (`fix-agent.ts`), with the
@@ -77,7 +82,7 @@ empty for no limit.
 | **Monthly AI budget** | Every AI call for the project (triage, fixes, chat) stops until the 1st of next month (UTC). New reports get a short explanation instead of a diagnosis. Calls on your own API keys count too. |
 | **Auto-fix spend limit, last 30 days** | Mushi Mushi stops starting fixes on its own. Fixes you start yourself still run, and show the 30-day spend. |
 | **Automatic fixes per day** | Same, counted per UTC day. A limit of 3 allows 3 automatic fixes. |
-| **Fixes waiting for review** | Automatic fixes stop while this many Mushi pull requests are open in the app's repository, so drafts never pile up faster than you can review them. Default 5. In early access, one that only waits for you to read it does not count: its CI is green, and the AI review holds it or the quality gate wants a person. They also pause while most recent CI runs on your main branch fail, because a fix cannot go green on a red branch. |
+| **Fixes waiting for review** | Automatic fixes stop while this many Mushi pull requests are open in the app's repository, so drafts never pile up faster than you can review them. Default 5. On [the operator's own apps](/admin/safety-stops#features-that-stay-with-the-operator), one that only waits for a person to read it does not count. They also pause while most recent CI runs on your main branch fail, because a fix cannot go green on a red branch. |
 | **Ask me before fixes that may cost more than** | A high or critical fix estimated above this waits for your approval, including fixes you start. |
 
 New projects start with $2 per 30 days and 3 automatic fixes a day.
@@ -186,7 +191,7 @@ this browser only; it is never sent to the SDK or end users.
 How the console looks in this browser: theme (system, dark, light), density, table rows
 and focus mode (Ctrl/Cmd + . toggles it, Esc exits). The same controls open from your name
 at the foot of the sidebar. Below them, **Choose sidebar pages** has a switch for each
-optional page: Ops, Bug clusters, Voice reports, Reporter updates, Tester rewards, Spam &
+optional page: Ops, Similar bugs, Voice reports, Reporter updates, Tester rewards, Spam &
 abuse, Code map, Releases, Research, UX runs, Improvement runs and Journey optimizer. A
 switch shows or hides the page in its own group in the sidebar (there is no separate Labs
 group any more). All are shown by default except Voice reports and Improvement runs. A

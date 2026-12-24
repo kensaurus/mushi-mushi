@@ -156,7 +156,7 @@ function BulkDismissDialog({ projectId, scope, onDone, onCancel }: DialogProps) 
         }}
       />
       {notice && (
-        <p role="alert" className="text-xs text-danger leading-snug">
+        <p role="alert" className="text-sm text-danger leading-snug">
           {notice}
         </p>
       )}
@@ -167,36 +167,49 @@ function BulkDismissDialog({ projectId, scope, onDone, onCancel }: DialogProps) 
 interface BarProps {
   projectId: string
   selectedIds: string[]
+  /** Every row on the page is ticked. */
+  allSelected: boolean
+  onSelectAll: (on: boolean) => void
   /** Rows the current filter matches (the list total). */
   matchingTotal: number
   filter: ContentDismissFilter
   onDismissed: (result: DismissResult) => void
 }
 
-/** "N selected · Dismiss selected · Dismiss all matching" above the list. */
-export function ContentBulkDismissBar({ projectId, selectedIds, matchingTotal, filter, onDismissed }: BarProps) {
+/** "Select this page · Dismiss N selected, or Dismiss all matching" above the list. */
+export function ContentBulkDismissBar({ projectId, selectedIds, allSelected, onSelectAll, matchingTotal, filter, onDismissed }: BarProps) {
   const [scope, setScope] = useState<DismissScope | null>(null)
 
   return (
-    <div className="mb-2 flex flex-wrap items-center gap-2 text-2xs text-fg-muted">
-      <span>{fmt(selectedIds.length)} selected</span>
-      <Btn kind="save"
-        size="sm"
-        variant="ghost"
-        disabled={selectedIds.length === 0}
-        onClick={() => setScope({ kind: 'ids', ids: selectedIds })}
-      >
-        Dismiss selected
-      </Btn>
-      <Btn kind="save"
-        size="sm"
-        variant="ghost"
-        disabled={matchingTotal === 0}
-        onClick={() => setScope({ kind: 'filter', filter })}
-        title="Dismiss every row the current filters match, not only this page."
-      >
-        Dismiss all {fmt(matchingTotal)} matching
-      </Btn>
+    <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-b border-rule-subtle px-4 py-1 text-sm">
+      <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-fg-secondary">
+        <input
+          type="checkbox"
+          aria-label="Select: this page"
+          checked={allSelected}
+          onChange={(e) => onSelectAll(e.target.checked)}
+          className="size-4 rounded-sm border-edge accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+        />
+        Select this page
+      </label>
+      <span className="ml-auto">
+        {selectedIds.length > 0 ? (
+          <Btn kind="save" size="sm" variant="ghost" onClick={() => setScope({ kind: 'ids', ids: selectedIds })}>
+            Dismiss {fmt(selectedIds.length)} selected
+          </Btn>
+        ) : (
+          <Btn
+            kind="save"
+            size="sm"
+            variant="ghost"
+            disabled={matchingTotal === 0}
+            onClick={() => setScope({ kind: 'filter', filter })}
+            title="Dismiss every row the current filters match, not only this page."
+          >
+            Dismiss all {fmt(matchingTotal)} matching
+          </Btn>
+        )}
+      </span>
       {scope && (
         <BulkDismissDialog
           projectId={projectId}

@@ -6,6 +6,7 @@
  * whose SDK is up to date; nothing can push the page sideways at 390.
  */
 
+import { ReadOnlyNote } from '../ReadOnlyLine'
 import { useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
@@ -13,6 +14,7 @@ import {
   Btn,
   EmptyState,
   Badge,
+  PanelSectionLabel,
 } from '../ui'
 import {
   InlineProof,
@@ -60,6 +62,7 @@ import {
 } from '../icons'
 import {
   canDeleteProject,
+  canChangeProject,
   canManageProject,
   LINK_CHIP_CLASS,
   relativeTime,
@@ -144,7 +147,7 @@ export function ProjectsListPanel({
   const navigate = useNavigate()
   const location = useLocation()
   return (
-  <section aria-label="Your apps" className="flex min-w-0 max-w-full flex-col gap-3 overflow-x-clip" data-testid="projects-list">
+  <section aria-label="Your apps" className="flex min-w-0 flex-col gap-[var(--page-gap,1rem)]" data-testid="projects-list">
     {activeProjectId && (
       <MigrationsInProgressCard
         projectId={activeProjectId}
@@ -165,7 +168,7 @@ export function ProjectsListPanel({
       />
     ) : (
       // The one card on this tab. `min-w-0` + clip: the phone rail scrolls inside itself, never the page.
-      <div className="flex min-h-0 min-w-0 max-w-full flex-col overflow-x-clip rounded-md border border-edge-subtle bg-surface-raised lg:flex-row lg:items-start">
+      <div className="page-block flex min-h-0 min-w-0 flex-col overflow-x-clip !p-0 lg:flex-row lg:items-start">
         <ProjectFolderTabRail
           projects={projects}
           activeId={selectedProject?.id ?? null}
@@ -181,10 +184,10 @@ export function ProjectsListPanel({
       const isBusy = busyProject === project.id
       const revealed = revealedKeys[project.id]
       return (
-        <Card key={project.id} className="overflow-hidden rounded-none border-0 p-0 shadow-none lg:min-h-full">
+        <Card key={project.id} className="overflow-hidden rounded-none border-0 !p-0 shadow-none lg:min-h-full">
           {/* The name on its own row, the actions under it: beside the toolbar it wrapped mid-word
               ("kensaur / .us") at 1440 (round 3). */}
-          <div className="flex flex-col gap-2 border-b border-edge-subtle bg-surface-raised px-3 py-2.5">
+          <div className="flex flex-col gap-2 px-4 pt-3 pb-2.5">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
                 {renamingId === project.id ? (
@@ -290,14 +293,16 @@ export function ProjectsListPanel({
                     label: 'Integrations',
                     onSelect: () => navigate(`/integrations/config?project=${project.id}`),
                   },
-                  {
-                    key: 'test-report',
-                    label: 'Send a test report',
-                    title: 'Sends one report through the API. It does not mark the SDK as installed.',
-                    disabled: isBusy,
-                    onSelect: () => onSendTestReport(project.id, project.name),
-                    testId: `send-test-report-${project.id}`,
-                  },
+                  ...(canChangeProject(project)
+                    ? [{
+                        key: 'test-report',
+                        label: 'Send a test report',
+                        title: 'Sends one report through the API. It does not mark the SDK as installed.',
+                        disabled: isBusy,
+                        onSelect: () => onSendTestReport(project.id, project.name),
+                        testId: `send-test-report-${project.id}`,
+                      }]
+                    : []),
                   ...(canDeleteProject(project) && renamingId !== project.id
                     ? [{
                         key: 'rename',
@@ -324,10 +329,10 @@ export function ProjectsListPanel({
             </div>
           </div>
 
-          <div className="space-y-3 px-3 pb-3">
-            <ProjectMetricsRail project={project} />
-            <ProjectContextRail project={project} />
-            {project.pdca_bottleneck && project.pdca_bottleneck_label && (
+          {canChangeProject(project) ? null : <ReadOnlyNote className="px-4 pb-3" />}
+
+          {project.pdca_bottleneck && project.pdca_bottleneck_label && (
+          <div className="px-4 pb-3">
               <ProjectBottleneckCard
                 projectId={project.id}
                 stage={project.pdca_bottleneck}
@@ -335,11 +340,11 @@ export function ProjectsListPanel({
                 count={project.pdca_bottleneck_count}
                 failedFixesPreview={project.failed_fixes_preview}
               />
-            )}
           </div>
+          )}
 
           {revealed && (
-            <div className="px-3 pb-3">
+            <div className="px-4 pb-3">
               <RevealedKeyCard
                 projectId={project.id}
                 projectName={project.name}
@@ -359,7 +364,7 @@ export function ProjectsListPanel({
               state already has the "Generate key" CTA above; before
               that the card would just say "no key" and double up. */}
           {project.api_keys.length > 0 && (
-            <div className="px-3 pb-3 space-y-3">
+            <div className="space-y-3 px-4 pb-3">
               <SdkHealthSummary
                 projectId={project.id}
                 projectName={project.name}
@@ -369,9 +374,10 @@ export function ProjectsListPanel({
                 adminHost={adminHost}
                 reportCount={project.report_count}
                 compact
-                      onTestReportSent={onReload}
+                hideTestCta={!canChangeProject(project)}
+                onTestReportSent={onReload}
               />
-              {project.sdk_status && project.sdk_version && (
+              {canChangeProject(project) && project.sdk_status && project.sdk_version && (
                 <SdkUpgradeCTA
                   status={project.sdk_status}
                   package_={project.sdk_package ?? null}
@@ -392,17 +398,17 @@ export function ProjectsListPanel({
             </div>
           )}
 
-          {/* The app server's key for the Ops hub (/ops): payments, releases and alerts. */}
-          {canManageProject(project) && <OpsKeyRow projectId={project.id} projectName={project.name} />}
+          {/* What is known about the app: figures, then a line per fact. */}
+          <ProjectMetricsRail project={project} />
+          <ProjectContextRail project={project} />
 
-          {/* Your editors and AI apps that reach this app, one Remove each; nothing when there are none. */}
-          <McpConnectedApps projectId={project.id} onRemoved={onReload} />
-
+          {/* Everything that opens this app from outside, together: its keys, then the editors and AI apps. */}
+          <PanelSectionLabel className="mx-4 mt-1 border-t border-rule-subtle pt-3">Keys</PanelSectionLabel>
           {/* Making a key lives with the keys, not in the header toolbar (2026-12-04). The id is the
               #mint-key-<id> deep link target (MCP banner, next steps). */}
           {canManageProject(project) && (
-            <div className="mx-3 mb-2 flex flex-wrap items-center gap-2 border-t border-edge-subtle pt-2">
-              <span className="text-2xs font-medium text-fg-secondary">New key</span>
+            <div className="mx-4 mb-2 flex flex-wrap items-center gap-2">
+              <span className="text-xs text-fg-secondary">New key</span>
               <div id={`mint-key-${project.id}`} className="flex scroll-mt-chrome items-center gap-1" data-testid={`mint-key-${project.id}`}>
                 <label htmlFor={`key-scope-${project.id}`} className="sr-only">
                   Key type to make for {project.name}
@@ -464,14 +470,10 @@ export function ProjectsListPanel({
               <details
                 id={keysId}
                 open={location.hash === `#${keysId}` || undefined}
-                className={`mx-3 mb-3 mt-0 scroll-mt-chrome pt-2 ${canManageProject(project) ? '' : 'border-t border-edge-subtle'}`}
+                className="group/keys mx-4 mb-2 scroll-mt-chrome border-t border-rule-subtle pt-2"
               >
-                <summary className="cursor-pointer select-none list-none">
-                  <span title={`${visibleKeys.length} keys · ${visibleActiveCount} active`}>
-                    <SignalChip tone="neutral" className="hover:text-fg">
-                      Keys ({visibleActiveCount})
-                    </SignalChip>
-                  </span>
+                <summary className="cursor-pointer text-xs text-fg-secondary select-none hover:text-fg" title={`${visibleKeys.length} keys · ${visibleActiveCount} active`}>
+                  Keys in use ({visibleActiveCount})
                 </summary>
                 <div className="mt-2 space-y-1">
                   {visibleKeys.map((key) => (
@@ -527,7 +529,13 @@ export function ProjectsListPanel({
             )
           })()}
 
-          <div className="mt-3 border-t border-edge-subtle px-3 pt-3">
+          {/* The app server's key for the Ops hub (/ops): payments, releases and alerts. */}
+          {canManageProject(project) && <OpsKeyRow projectId={project.id} projectName={project.name} />}
+
+          {/* Your editors and AI apps that reach this app, one Remove each; nothing when there are none. */}
+          <McpConnectedApps projectId={project.id} onRemoved={onReload} />
+
+          <div className="mx-4 border-t border-rule-subtle py-3">
             <CountVisitsCard projectId={project.id} />
           </div>
 
@@ -542,7 +550,7 @@ export function ProjectsListPanel({
               Override map clears when activeProjectId changes so tab
               switches reset manual collapse state. */}
           <details
-            className="mt-3 border-t border-edge-subtle px-3 pt-3 group"
+            className="group mx-4 border-t border-rule-subtle py-3"
             data-testid={`sdk-configurator-${project.id}`}
             open={sdkOpenOverride[project.id] ?? installGuideOpenByDefault(project)}
             onToggle={(e) => {
@@ -550,24 +558,9 @@ export function ProjectsListPanel({
               onSdkOpenOverrideChange(project.id, nextOpen)
             }}
           >
-            <summary className="cursor-pointer select-none list-none flex items-center justify-between gap-2 px-2 py-1.5 -mx-2 rounded-sm hover:bg-surface-overlay transition-opacity">
-              <div className="flex items-center gap-2 min-w-0">
-                <span aria-hidden="true" className="text-fg-muted text-xs">
-                  {'\u{1F41B}'}
-                </span>
-                <div className="min-w-0">
-                  <div className="text-xs font-medium text-fg">
-                    Preview, configure & install the SDK widget
-                  </div>
-                  <p className="text-xs text-fg-muted">
-                    Preview it live, pick a corner and theme, and copy a snippet that updates as you go.
-                  </p>
-                </div>
-              </div>
-              <span
-                aria-hidden="true"
-                className="text-2xs text-fg-faint group-open:rotate-90 motion-safe:transition-transform"
-              >
+            <summary className="flex min-h-6 cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium text-fg select-none hover:underline underline-offset-2 max-sm:min-h-10">
+              Install the SDK and set up the report button
+              <span aria-hidden="true" className="text-fg-muted group-open:rotate-90 motion-safe:transition-transform">
                 ›
               </span>
             </summary>
@@ -617,6 +610,9 @@ export function ProjectsListPanel({
   )
 }
 
+// mushi-mushi-allowlist: the label column keeps its width, so the values start on one line
+const FACT_ROW = 'grid grid-cols-[7.5rem_minmax(0,1fr)] items-center gap-3 px-4 py-2'
+
 type MetricTone = 'reports' | 'keys' | 'members' | 'activity' | 'created' | 'sdk'
 
 // Plain figures (2026-11-18 round 2): an amber key count or a green "8h ago" read as a warning
@@ -636,9 +632,9 @@ function ProjectMetricsRail({ project }: { project: Project }) {
   const hasSdk = project.sdk_status && project.sdk_status !== 'unknown'
 
   return (
-    <div className="-mx-3 overflow-hidden border-b border-edge-subtle">
+    <div className="border-t border-rule-subtle">
       <div
-        className={`grid grid-cols-2 gap-px bg-edge-subtle sm:grid-cols-3 ${
+        className={`grid grid-cols-3 gap-px bg-edge-subtle ${
           hasSdk ? 'lg:grid-cols-5' : 'lg:grid-cols-4'
         }`}
       >
@@ -685,16 +681,12 @@ function ProjectMetricsRail({ project }: { project: Project }) {
             }
             compactValue
             // Fifth tile: spans the last row on the 2- and 3-column grids instead of leaving a grey hole.
-            className="col-span-2 lg:col-span-1"
+            className="max-lg:col-span-2"
           />
         )}
       </div>
-      {/* mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas) */}
-      <div className="grid grid-cols-1 gap-2 border-t border-edge-subtle bg-surface-overlay px-3 py-2.5 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center sm:gap-3">
-        <span
-          className="inline-flex shrink-0 items-center gap-1.5 text-2xs font-medium text-fg-muted"
-          title="Paste as MUSHI_PROJECT_ID in .env.local or CI"
-        >
+      <div className={`${FACT_ROW} border-t border-rule-subtle`}>
+        <span className="inline-flex items-center gap-1.5 text-xs text-fg-secondary" title="Paste as MUSHI_PROJECT_ID in .env.local or CI">
           <IconTerminal className="h-4 w-4 text-fg-faint" />
           Project ID
         </span>
@@ -726,13 +718,11 @@ function MetricTile({
   const styles = METRIC_TONE[tone]
   return (
     <div
-      className={`flex min-w-0 flex-col gap-0.5 bg-surface-raised px-3 py-2.5 ${className}`}
+      className={`flex min-w-0 flex-col gap-0.5 bg-surface-raised px-4 py-2 ${className}`}
       title={title ?? hint}
     >
       <div className="inline-flex min-w-0 items-center gap-1.5 text-2xs font-medium text-fg-muted">
-        <span className={`inline-flex shrink-0 items-center justify-center rounded p-0.5 ${styles.icon}`}>
-          {icon}
-        </span>
+        <span className="shrink-0">{icon}</span>
         <span className="truncate">{label}</span>
       </div>
       <div
@@ -811,7 +801,7 @@ function ProjectContextRail({ project }: { project: Project }) {
   })()
 
   return (
-    <div className="-mx-3 overflow-hidden border-b border-edge-subtle text-xs">
+    <div className="text-xs">
       {repo && repoLabel && (
         <ContextDetailRow label="Repository" icon={<IconGit className="h-4 w-4" />}>
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -978,14 +968,11 @@ function ContextDetailRow({
   children: ReactNode
 }) {
   return (
-    // mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas)
-    <div className="grid grid-cols-1 gap-2 border-t border-edge-subtle px-3 py-2.5 first:border-t-0 sm:grid-cols-[7.5rem_minmax(0,1fr)] sm:items-center sm:gap-4">
-      <div className="inline-flex min-w-0 items-center gap-2 text-2xs font-semibold text-fg-muted">
-        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-surface-overlay text-fg-muted">
-          {icon}
-        </span>
+    <div className={`${FACT_ROW} border-t border-rule-subtle`}>
+      <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-fg-secondary">
+        <span className="shrink-0 text-fg-faint">{icon}</span>
         <span className="truncate">{label}</span>
-      </div>
+      </span>
       <div className="min-w-0 text-fg-secondary">{children}</div>
     </div>
   )

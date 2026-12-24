@@ -111,7 +111,7 @@ describe('ReportShippedIn (F1)', () => {
     mocks.apiFetch.mockResolvedValue({ ok: true, data: {} })
     const onLinked = render([att()], vi.fn(), { reportId: 'r1', foldMerged: 1698 })
     const box = host.querySelector('[data-testid="report-fold-merged"]') as HTMLElement
-    expect(box.textContent).toContain("Did #1698 ship this fix? If it did, give its number below. If it didn't, the bug goes back to Diagnosed.")
+    expect(box.textContent).toContain("Did #1698 ship this fix?What each answer does If it did, give its number below. If it didn't, the bug goes back to Diagnosed.")
     expect(host.querySelector('[data-testid="report-shipped-in"]')).not.toBeNull()
     const no = host.querySelector('[data-testid="report-fold-not-shipped"]') as HTMLButtonElement
     expect(no.textContent).toBe("It didn't ship")

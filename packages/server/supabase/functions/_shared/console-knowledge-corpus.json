@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-24T04:19:07.793Z",
+  "generatedAt": "2026-12-24T11:39:11.892Z",
   "docs": [
     {
       "doc_path": "recipes/clear-whats-stuck.md",
@@ -158,11 +158,11 @@
     {
       "doc_path": "pages/graph.md",
       "section": "main",
-      "title": "Bug clusters",
-      "body": "# Bug clusters\n\nBugs grouped by shared cause, so one fix can close several reports.\n\nRoute: /graph\nSection: bugs\n\nKeywords: graph, cluster, dedup, duplicates, fingerprint, similar bugs, root cause, network\n\nUse this page when the user asks about: graph, cluster, dedup, duplicates, fingerprint, similar bugs",
+      "title": "Similar bugs",
+      "body": "# Similar bugs\n\nReports that read alike, together, so you read one bug once.\n\nRoute: /graph\nSection: bugs\n\nKeywords: bug clusters, clusters, graph, knowledge graph, groups, merge, duplicates, dedup, root cause\n\nUse this page when the user asks about: bug clusters, clusters, graph, knowledge graph, groups, merge",
       "route_path": "/graph",
       "kind": "page",
-      "content_hash": "cf7f9f918e5460fc95962998661da1e7d9329a323c3aea5a55b0d1159f2efc81"
+      "content_hash": "291b99ec6ce856816d4d150b7bbd87788d1319088cca7b16de67a9098055d0e4"
     },
     {
       "doc_path": "pages/voice.md",

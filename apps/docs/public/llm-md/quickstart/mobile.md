@@ -9,9 +9,9 @@ description: Add a shake-to-report button to your Expo, React Native or Capacito
 
 # Your phone app (Expo, React Native or Capacitor)
 
-On a phone, people rarely email you when something breaks. They close the app.
-Mushi Mushi gives them a quick way to tell you instead, and tells you why it
-broke in plain English.
+Writing you an email from a phone is work, so someone who hits a bug may just close
+the app. With Mushi Mushi they shake the phone and write one sentence, and you read
+why it broke in plain English.
 
 ## What your users do
 
@@ -25,7 +25,7 @@ broke in plain English.
 
 Each report lands in your Mushi Mushi inbox with a short note: what broke, how
 serious it is, the likely cause, and a **fix prompt** you can paste into
-Cursor, Claude Code or another AI editor. [See a sample](/demo/diagnosis).
+Cursor (now Grok Build), Claude Code or another AI editor. [See a sample](/demo/diagnosis).
 
 ## Pick how your app is built
 

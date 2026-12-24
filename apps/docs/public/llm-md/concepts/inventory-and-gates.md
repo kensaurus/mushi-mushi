@@ -77,16 +77,6 @@ synthetic_monitor_allow_mutations: true
 
 ---
 
-## Surface mode in the graph
-
-The same inventory powers a **Surface** toggle on the
-[knowledge graph](/concepts/knowledge-graph) — every Page, Element, and Action
-node from `inventory.yaml` overlaid on the live bug graph. Dead corners
-(high-traffic pages with no `expected_outcome`) light up so you can prioritise
-which stories to instrument next.
-
----
-
 ## Spec traceability — read AND write side
 
 The v1 question every team asked was *"how do you keep agent work tied back to the
@@ -96,7 +86,7 @@ and the **write side** (report → fix → PR → re-verify) was a U-turn — th
 dropped the inventory pointer the moment dispatch started. That's now closed
 end-to-end:
 
-  External orchestrators (Cursor, Claude Code, OpenAI Agents SDK, LangGraph,
+  External orchestrators (Cursor (now Grok Build), Claude Code, OpenAI Agents SDK, LangGraph,
   CrewAI, A2A v1.0.0) see the **same** anchor through the MCP `get_fix_context`
   tool, the A2A Task `metadata.inventoryActionNodeId` field, or the dispatch
   row's column directly. See [Connecting your orchestrator](/concepts/orchestrator-interop).

@@ -55,8 +55,10 @@
  * reads, so a report a lane holds gets no cloud agent at the same time.
  */
 
+import { cleanText } from '../../_shared/clean-text.ts'
 import { askIdOf, claimAsk, settleAskClaim, type ReadPull } from '../../_shared/work-asks.ts'
 import { limitBody } from '../../_shared/body-limit.ts'
+import { keyProjectLimit } from '../../_shared/key-project-scope.ts'
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
@@ -66,8 +68,8 @@ import { logAudit } from '../../_shared/audit.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
 import { hashApiKey } from '../../_shared/api-key-mint.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
-import { agentNoticesOf, agentNoticeText, numberedNotices } from '../../_shared/ai-addressed-text.ts'
-import { composeFixPacket, fixPacketContextFromReport } from '../../_shared/fix-packet.ts'
+import { numberedNotices } from '../../_shared/ai-addressed-text.ts'
+import { composeFixPacket, fixPacketContextFromReport, fixPacketNotice } from '../../_shared/fix-packet.ts'
 import { reportForModel, textForModel } from '../../_shared/report-for-model.ts'
 import { composeTogetherPacket, FIX_TOGETHER_TAKE, TOGETHER_MAX_PER_PR, togetherSkip } from '../../_shared/fix-together.ts'
 import { CONTINUE_PR_TAKE, PERSON_ANSWER_TAKE, personAnswerForDaemon, personAnswerOf } from '../../_shared/person-answer.ts'
@@ -80,7 +82,6 @@ import { claimFreshEyes, endFreshEyesRun, webCaptureAccount, type FreshEyesClaim
 import { captureApkUrl, claimCapture, defaultCaptureClaimDeps, type CaptureClaimDeps } from './work-capture.ts'
 import { endCaptureRun } from '../../_shared/screens-capture-io.ts'
 import { CAPTURE_TAKE, CAPTURE_WEB_TAKE } from '../../_shared/screens-capture-queue.ts'
-import { claimInferJob, LOCAL_INFER_TAKE, recordInferResult } from '../../_shared/local-infer.ts'
 import { mintSyntheticAccount } from '../../_shared/synthetic-accounts.ts'
 import { hookAccountFor } from '../../_shared/test-account-hook-io.ts'
 import { isOperatorUser } from '../../_shared/operator-gate.ts'
@@ -139,11 +140,11 @@ import { waitingOnOwner } from '../../_shared/waiting-on-owner.ts'
 import { askCapForLane } from '../../_shared/ask-cap-db.ts'
 import { attentionForLane } from '../../_shared/attention-gate.ts'
 import { REPORT_TIER_COLUMNS, reportTier, type ReportText } from '../../_shared/report-risk.ts'
-import { releaseFlagOn } from '../../_shared/rollout.ts'
 import { loadFixOutcomeStrata } from '../../_shared/fix-outcome-strata-db.ts'
 import type { FixOutcomeStrata } from '../../_shared/fix-outcome-strata.ts'
 import { contentClaimOf } from '../../_shared/content-claim.ts'
 import { safetyCheck, type SafetyVerdict } from '../../_shared/safety-stops.ts'
+import { NO_AGENT_UNREADABLE, noAgentReason } from '../../_shared/ai-scan/no-agent.ts'
 import { driftConfirmBlocks } from '../../_shared/security-check/drift-confirm.ts'
 import { activeAutoPause, automaticFixRefusal } from '../../_shared/report-auto-budget.ts'
 import { storeAutoPause } from '../../_shared/report-auto-budget-db.ts'
@@ -450,7 +451,7 @@ const CANDIDATE_COLUMNS =
  * already decided.
  * @internal Exported for tests.
  */
-export function laneMayPick(r: CandidateReport, opts: { publicReportsWait?: boolean; strata?: FixOutcomeStrata | null } = {}): boolean {
+export function laneMayPick(r: CandidateReport, opts: { strata?: FixOutcomeStrata | null } = {}): boolean {
   if (r.signal_promoted_at) return true
   return selfPickBlock(candidateDiagnosis(r), opts) == null
 }
@@ -550,8 +551,6 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date, opts: { 
     if (askId) opts.asks?.push({ askId, reportId })
   }
 
-  // ADR 0075 amendment (2026-12-06): a lane leaves public reports for the team, ring 0 first (ADR 0122).
-  const publicReportsWait = skillOnly || queueOnly ? false : await releaseFlagOn(db, lane.project_id, 'public_reports_wait')
   // ADR 0134: a lane picks on its own only a kind of report whose fixes provably ship more often than not.
   const strata = skillOnly || queueOnly ? null : await loadFixOutcomeStrata(db)
   const lists = await Promise.all(
@@ -574,7 +573,7 @@ export async function claimCandidates(db: Db, lane: LaneRow, now: Date, opts: { 
   const ranked = rankWorkCandidates(lists.flatMap((l) => (l.data ?? []) as CandidateReport[]))
     .filter((r) => meetsSeverityFloor(r.severity, floor))
     .filter((r) => signalDispatchBlock(r) == null)
-    .filter((r) => laneMayPick(r, { publicReportsWait, strata }))
+    .filter((r) => laneMayPick(r, { strata }))
 
   let queuedReports: CandidateReport[] = []
   if (queued.length) {
@@ -774,7 +773,7 @@ async function claimPayload(db: Db, reportId: string, combined: readonly string[
     others = combined.map((id) => byId.get(id)).filter((r): r is Record<string, unknown> => !!r)
   }
   // Looked for once per report: the packet has them, and so does the claim.
-  const [notice, ...otherNotices] = [row, ...others].map((r) => agentNoticeText(agentNoticesOf(r)))
+  const [notice, ...otherNotices] = [row, ...others].map((r) => fixPacketNotice(r))
   try {
     // The worker's own prompt carries the task (buildLocalPrompt): no second one here.
     const lead = fixPacketContextFromReport(row, { nativePlaybook, agentNotice: notice })
@@ -894,12 +893,6 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
       return c.json({ ok: true, data: { claim: { id: cap.claimId, kind: 'capture', laneId: lane.id, projectId: lane.project_id, leaseUntil, model: null, capture: cap.target } } })
     }
   }
-  // A local model's shadow run (local models P0, release flag local_model_shadow): it runs no code
-  // and needs no clone, so it goes before the code-work gate. Only this lane's own app's jobs.
-  if ((host.takes ?? []).includes(LOCAL_INFER_TAKE)) {
-    const job = await claimInferJob(db, lane, host.id, now)
-    if (job) return c.json({ ok: true, data: { claim: { ...job, leaseUntil, model: job.infer.model } } })
-  }
   // Code work below (a fix, a conflict, an audit) only where codeWorkRefusal allows it: the same
   // rule as review follow-ups and the heartbeat's capturesOnly (2026-12-05). Captures and
   // first-time user tests above run no code. The work_claims insert trigger refuses a code claim
@@ -916,6 +909,18 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   // A machine with no working sandbox and no explicit "sandbox": "off" (none, unreported, unknown)
   // takes no code work (hostMayRunCode). A safety stop says so first.
   if (noCode) return c.json({ ok: true, data: { claim: null, reason: noCode.reason, sandbox: 'required' } })
+  // The repo needs a person first (noAgentReason, the same answer as fix-worker's gate): no fix,
+  // conflict, audit or skill round. Asked before the queue is read, so a queued fix waits as it is:
+  // no claim, no failed try, no cooldown, and the lane asks again after its idle wait.
+  const needsPerson = await noAgentReason(db, lane.project_id)
+  if (needsPerson) return c.json({ ok: true, data: { claim: null, reason: needsPerson } })
+  // Unreadable: hand out nothing. An error, not "nothing to do", so this lane asks again in two minutes
+  // instead of fifteen. Only this app's code work waits: captures and tests went out above, and each
+  // lane reads its own app.
+  if (needsPerson === null) {
+    wlog.warn('AI and agents findings unreadable; no code work handed out', { laneId: lane.id, projectId: lane.project_id })
+    return err(c, 'DB_ERROR', NO_AGENT_UNREADABLE, 503)
+  }
   // The model and coding agent this claim runs with (ADR 0102): lanes change model, the claim keeps the one that did the work.
   const madeBy = laneMadeBy(lane, cfg)
   if (cfg.mode === 'conflicts') return claimConflictMode(c, db, lane, now, leaseUntil, cfg, madeBy)
@@ -964,11 +969,11 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   // A drift finding whose saved removals wait for a person on Security is never handed out (drift-confirm.ts).
   const waitingDrift = await driftConfirmBlocks(db as never, candidates.map((r) => r.id))
   if (waitingDrift.size) candidates = candidates.filter((r) => !waitingDrift.has(r.id))
-  // Owner decision (b), release flag ask_cap_and_source_floor: the lane's own picks (never its queue)
+  // Owner decision (b), 2026-12-05: the lane's own picks (never its queue)
   // wait while their source rarely ships or enough of Mushi's own fixes wait on a person. Said, not skipped.
   const asks = await askCapForLane(db as never, lane.project_id, candidates.filter((r) => !r.fromQueue).map(laneAskRow))
   if (asks.held.size) candidates = candidates.filter((r) => r.fromQueue || !asks.held.has(r.id))
-  // The owner's attention budget (release flag attention_budget): the lane's own picks wait too while
+  // The owner's attention budget (operators' feature attention_budget): the lane's own picks wait too while
   // what already waits for the owner is over their weekly time. Its queue (a person's choice) never does.
   const ownPicks = candidates.filter((r) => !r.fromQueue).map((r) => r.id)
   const attention = await attentionForLane(db as never, lane.project_id, ownPicks)
@@ -1128,29 +1133,6 @@ async function claimAuditMode(c: Ctx, db: Db, lane: LaneRow, host: HostRow, now:
   })
 }
 
-/**
- * A worker's local answer to a shadow run it claimed (local models P0). The job
- * must be held by one of this key's own hosts; the answer is checked and stored
- * by recordInferResult and decides nothing.
- */
-async function inferResult(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
-  const denied = workerOnly(c)
-  if (denied) return denied
-  const db = deps.getServiceClient()
-  const jobId = c.req.param('id') ?? ''
-  if (!UUID_RE.test(jobId)) return err(c, 'VALIDATION_ERROR', 'job id must be a uuid.', 400)
-  const { data: hosts, error: hostErr } = await db.from('work_hosts').select('id').eq('api_key_id', c.get('apiKeyId') as string).is('revoked_at', null)
-  if (hostErr) return err(c, 'DB_ERROR', 'Could not read the host.', 500)
-  const { data: job, error: jobErr } = await db.from('ai_infer_jobs').select('claimed_by').eq('id', jobId).maybeSingle()
-  if (jobErr) return err(c, 'DB_ERROR', 'Could not read the job.', 500)
-  const holder = (job as { claimed_by?: string | null } | null)?.claimed_by ?? null
-  const mine = ((hosts ?? []) as Array<{ id: string }>).some((h) => h.id === holder)
-  if (!holder || !mine) return err(c, 'NOT_FOUND', 'No such job for this worker; it was answered or expired.', 404)
-  const out = await recordInferResult(db as never, { jobId, hostId: holder, body: await c.req.json().catch(() => null) })
-  if (!out.ok) return err(c, out.code, out.message, out.status)
-  return c.json({ ok: true, data: { valid: out.valid, agrees: out.agrees } })
-}
-
 /** A capture claim's APK, at a fresh address (GitHub's lasts about a minute). */
 async function captureApk(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   const denied = workerOnly(c)
@@ -1305,12 +1287,12 @@ async function closeGoneReport(db: Db, projectId: string, reportId: string, reas
     .in('status', [...OPEN_FOR_GONE])
     .select('id')
   if (error) {
-    console.warn('work: gone report not closed', { reportId, error: error.message })
+    console.warn('work: gone report not closed', { reportId, error: cleanText(error.message) })
     return
   }
   if (!data || (data as unknown[]).length === 0) return
   const note = await postTeamNote(db, { projectId, reportId, body: reason || 'Closed by a local worker: already fixed on the base branch.', authorName: 'Local worker' })
-  if (!note.ok) console.warn('work: gone note not saved', { reportId, error: note.error })
+  if (!note.ok) console.warn('work: gone note not saved', { reportId, error: cleanText(note.error) })
 }
 
 /** The statuses a `gone` claim may close: open ones, never one a person already closed or one in fixing with a live PR. */
@@ -1427,9 +1409,11 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     lanes.push(...((data ?? []) as LaneRow[]))
   }
   const hostIds = [...new Set(lanes.map((l) => l.host_id))]
+  // An API key limited to some apps sees the machines of those apps' lanes, not all of its owner's machines and keys.
+  const limited = keyProjectLimit(userId) !== null
   const [byId, mine] = await Promise.all([
     hostIds.length ? db.from('work_hosts').select(HOST_COLUMNS).in('id', hostIds) : Promise.resolve({ data: [], error: null }),
-    db.from('work_hosts').select(HOST_COLUMNS).eq('owner_user_id', userId),
+    limited ? Promise.resolve({ data: [], error: null }) : db.from('work_hosts').select(HOST_COLUMNS).eq('owner_user_id', userId),
   ])
   if (byId.error || mine.error) return err(c, 'DB_ERROR', 'Could not read the workers.', 500)
   const hosts = new Map<string, HostRow>()
@@ -1437,13 +1421,15 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   // The caller's worker keys that no live machine uses: minted and never installed, or
   // left by a machine set up again. Only the Workers page lists machines, so such a key
   // was revocable only from the Editor agents page's account keys (2026-12-03: three were missed).
-  const { data: keyRows } = await db
-    .from('project_api_keys')
-    .select('id, key_prefix, label, scopes, created_at, last_seen_at, expires_at')
-    .eq('owner_user_id', userId)
-    .eq('is_org_scoped', true)
-    .eq('is_active', true)
-    .limit(200)
+  const { data: keyRows } = limited
+    ? { data: [] }
+    : await db
+      .from('project_api_keys')
+      .select('id, key_prefix, label, scopes, created_at, last_seen_at, expires_at')
+      .eq('owner_user_id', userId)
+      .eq('is_org_scoped', true)
+      .eq('is_active', true)
+      .limit(200)
   const workerKeys = ((keyRows ?? []) as Array<{ id: string; key_prefix: string | null; label: string | null; scopes: string[] | null; created_at: string; last_seen_at: string | null; expires_at: string | null }>)
     .filter((k) => (k.scopes ?? []).includes('worker:run') && !(k.expires_at && Date.parse(k.expires_at) <= now.getTime()))
   // In use = any unrevoked machine on the key, whoever registered it. A failed read offers no key:
@@ -1516,6 +1502,13 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     if (x.kind === 'capture') return 'Screens capture'
     return title(x.report_id ?? '')
   }
+  // Why no agent may open an app's repo (noAgentReason): its lanes' fixes wait, and the console says why.
+  const agentStops = new Map(
+    await Promise.all([...new Set(lanes.map((l) => l.project_id))].map(async (id) => {
+      const reason = await noAgentReason(db, id)
+      return [id, reason === null ? NO_AGENT_UNREADABLE : reason || null] as const
+    })),
+  )
   const isActive = (x: ClaimRow) => x.status === 'active' && Date.parse(x.lease_until) > now.getTime()
   const keyEnds = await readKeyEnds(db, [...hosts.values()].filter((h) => !h.revoked_at).map((h) => h.api_key_id))
   const flags = await flagsFor(
@@ -1582,6 +1575,7 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
             reviewModel: l.review_model,
             minSeverity: l.min_severity,
             agent: laneAgentOf(l),
+            agentStop: agentStops.get(l.project_id) ?? null,
             canChange: mayControlLane(userId, hosts.get(l.host_id)?.owner_user_id, roles.get(l.project_id)?.role ?? null),
             repo: l.repo,
             status: l.status ?? {},
@@ -2224,7 +2218,6 @@ export function registerWorkRoutes(app: Hono<{ Variables: Variables }>, deps: Wo
   app.get('/v1/worker/claims/:id/recheck', deps.workerAuth, (c) => recheckRead(c as Ctx, deps))
   app.post('/v1/worker/claims/:id/recheck', deps.workerAuth, limitBody('ci'), (c) => recheckWrite(c as Ctx, deps))
   app.post('/v1/worker/revoke', deps.workerAuth, (c) => revokeSelf(c as Ctx, deps))
-  app.post('/v1/worker/infer/:id/result', deps.workerAuth, (c) => inferResult(c as Ctx, deps))
 
   app.get('/v1/admin/work/lanes', deps.adminOrApiKeyRead, (c) => listLanes(c as Ctx, deps))
   app.patch('/v1/admin/work/lanes/:id', deps.jwtAuth, (c) => patchLane(c as Ctx, deps))

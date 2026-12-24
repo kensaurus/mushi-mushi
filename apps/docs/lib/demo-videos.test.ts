@@ -34,7 +34,7 @@ describe('docs demo clips', () => {
     .map((block) => /src="([^"]+)"/.exec(block)?.[1])
 
   const clips = new Set([
-    ...Object.entries(ADMIN_SCREENSHOTS).map(([page, entry]) => adminDemoVideo(page, entry)),
+    ...Object.entries(ADMIN_SCREENSHOTS).flatMap(([page, entry]) => adminDemoVideo(page, entry) ?? []),
     ...showcaseClips,
   ])
 

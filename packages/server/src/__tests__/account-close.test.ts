@@ -21,15 +21,18 @@ let db: FakeDb
 let log: string[]
 let fileFail: string | null
 let deleteUserError: string | null
-let open: boolean
-const mails: Array<{ to: string; subject: string }> = []
+const mails: Array<{ to: string; subject: string; text: string; replyTo?: string }> = []
+let env: Record<string, string> = {}
+/** What the mail provider answers; `{ ok: false }` is a server without a sender or a key. */
+let sent: { ok: boolean; reason?: string }
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => db }))
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
 vi.mock('../../supabase/functions/_shared/email.ts', () => ({
-  sendTransactionalEmail: async (m: { to: string; subject: string }) => {
-    mails.push(m)
-    return { ok: true }
+  emailProviderConfigured: () => sent.ok,
+  sendTransactionalEmail: async (m: { to: string; subject: string; text: string; replyTo?: string }) => {
+    if (sent.ok) mails.push(m)
+    return sent
   },
 }))
 vi.mock('../../supabase/functions/_shared/project-files.ts', () => ({
@@ -39,7 +42,6 @@ vi.mock('../../supabase/functions/_shared/project-files.ts', () => ({
     return { status: 'done', deleted: 1 }
   },
 }))
-vi.mock('../../supabase/functions/_shared/account-close-flag.ts', () => ({ accountCloseOpen: async () => open }))
 vi.mock('../../supabase/functions/_shared/auth.ts', () => ({
   jwtAuth: async (c: { set: (k: string, v: unknown) => void }, next: () => Promise<void>) => {
     c.set('userId', ME)
@@ -50,18 +52,19 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => ({
 
 let app: Hono
 beforeAll(async () => {
-  ;(globalThis as { Deno?: unknown }).Deno = { env: { get: () => undefined } }
+  ;(globalThis as { Deno?: unknown }).Deno = { env: { get: (k: string) => env[k] } }
   const { registerAccountCloseRoutes } = await import('../../supabase/functions/api/routes/account-close.ts')
   app = new Hono()
   registerAccountCloseRoutes(app as never)
 }, 60_000)
 
 beforeEach(() => {
+  env = { MUSHI_INSTANCE_MODE: 'hosted' }
+  sent = { ok: true }
   log = []
   mails.length = 0
   fileFail = null
   deleteUserError = null
-  open = true
   db = makeFakeDb({
     organizations: [{ id: SOLO, name: 'Mine', owner_id: ME }, { id: TEAM, name: 'Crew', owner_id: ME }],
     organization_members: [
@@ -122,18 +125,6 @@ const close = (confirm_email = 'me@example.com') => call('POST', '/v1/admin/me/c
 const ids = (t: string) => db.table(t).map((r) => r.id)
 const key = (id: string) => db.table('project_api_keys').find((k) => k.id === id)
 
-describe('release flag self_close_account', () => {
-  it('is not there for anyone it is not open to, and nothing is read or deleted', async () => {
-    open = false
-    for (const [method, path] of [['GET', '/v1/admin/me/close'], ['GET', '/v1/admin/me/export'], ['POST', '/v1/admin/me/close']]) {
-      const res = await call(method, path, method === 'POST' ? { confirm_email: 'me@example.com' } : undefined)
-      expect([path, res.status, res.json.error?.code]).toEqual([path, 404, 'NOT_FOUND'])
-    }
-    expect(log).toEqual([])
-    expect(ids('projects')).toHaveLength(3)
-  })
-})
-
 describe('before closing', () => {
   it('lists what goes and what stays', async () => {
     expect((await call('GET', '/v1/admin/me/close')).json.data).toEqual({
@@ -143,6 +134,8 @@ describe('before closing', () => {
       teams_left: [{ name: 'Crew', members_staying: 1 }],
       teams_losing: [],
       blockers: [],
+      hosted: true,
+      sends_email: true,
     })
   })
 
@@ -184,7 +177,7 @@ describe('what blocks it, with nothing deleted', () => {
 describe('closing', () => {
   it('deletes their apps and team, then the sign-in last, and sends one email', async () => {
     const res = await close()
-    expect(res.json).toEqual({ ok: true, data: { closed: true } })
+    expect(res.json).toEqual({ ok: true, data: { closed: true, email_sent: true } })
     expect(ids('projects')).toEqual([SHARED])
     expect(ids('organizations')).toEqual([TEAM])
     expect(log).toContain('erase_end_user person')
@@ -228,7 +221,7 @@ describe('closing', () => {
       { id: 'queued', project_id: SHARED, requested_by: ME, status: 'queued' },
       { id: 'done', project_id: SHARED, requested_by: ME, status: 'completed' },
     )
-    expect((await close()).json.data).toEqual({ closed: true })
+    expect((await close()).json.data).toMatchObject({ closed: true })
     expect(db.table('invitations').map((i) => [i.id, i.invited_by])).toEqual([['pending', MATE], ['accepted', ME]])
     expect(ids('intelligence_generation_jobs')).toEqual(['done'])
   })
@@ -258,7 +251,7 @@ describe('closing', () => {
     db.table('published_apps').push({ id: 'pub', organization_id: OTHER, project_id: THEIRS, owner_user_id: ME })
     db.table('project_api_keys').push({ id: 'boss-sdk', project_id: THEIRS, owner_user_id: ME, is_active: true, scopes: ['report:write'] })
     expect((await call('GET', '/v1/admin/me/close')).json.data!.blockers).toEqual([])
-    expect((await close()).json.data).toEqual({ closed: true })
+    expect((await close()).json.data).toMatchObject({ closed: true })
     expect(db.table('published_apps')[0].owner_user_id).toBe(BOSS)
     // The report key goes to BOSS through the membership delete's trigger (MB-106, proved on Postgres).
     expect(db.table('organization_members').filter((m) => m.organization_id === OTHER).map((m) => m.user_id)).toEqual([BOSS])
@@ -275,7 +268,7 @@ describe('closing', () => {
     )
     db.table('projects').push({ id: THEIRS, name: 'Boss app', slug: 'boss', organization_id: OTHER, owner_id: BOSS })
     db.table('published_apps').push({ id: 'pub', organization_id: OTHER, project_id: THEIRS, owner_user_id: ME })
-    expect((await close()).json.data).toEqual({ closed: true })
+    expect((await close()).json.data).toMatchObject({ closed: true })
     expect(db.table('published_apps')[0].owner_user_id).toBe(BOSS)
     expect(db.rpcCalls.filter((c) => c.fn === 'team_heir').map((c) => c.args.p_org)).toContain(OTHER)
   })
@@ -289,7 +282,7 @@ describe('closing', () => {
       { organization_id: OTHER, user_id: ME, role: 'owner', created_at: '2025-12-01' },
     )
     db.table('published_apps').push({ id: 'pub', organization_id: OTHER, project_id: THEIRS, owner_user_id: ME })
-    expect((await close()).json.data).toEqual({ closed: true })
+    expect((await close()).json.data).toMatchObject({ closed: true })
     expect(db.table('organizations').find((o) => o.id === OTHER)!.owner_id).toBe(BOSS)
     expect(db.table('published_apps')[0].owner_user_id).toBe(BOSS)
   })
@@ -301,7 +294,7 @@ describe('closing', () => {
     db.table('published_apps').push({ id: 'pub', organization_id: OTHER, project_id: THEIRS, owner_user_id: ME })
     db.table('project_api_keys').push({ id: 'boss-sdk', project_id: THEIRS, owner_user_id: ME, is_active: true, scopes: ['report:write'] })
     expect((await call('GET', '/v1/admin/me/close')).json.data!.teams_left).toEqual([{ name: 'Crew', members_staying: 1 }])
-    expect((await close()).json.data).toEqual({ closed: true })
+    expect((await close()).json.data).toMatchObject({ closed: true })
     expect(db.table('published_apps')[0].owner_user_id).toBe(BOSS)
     expect(key('boss-sdk')).toMatchObject({ owner_user_id: BOSS, is_active: true, scopes: ['report:write'] })
     expect(ids('projects')).toContain(THEIRS)
@@ -316,7 +309,7 @@ describe('closing', () => {
     expect(key('agent')).toMatchObject({ is_active: true })
     expect(mails).toEqual([])
     fileFail = null
-    expect((await close()).json.data).toEqual({ closed: true })
+    expect((await close()).json.data).toMatchObject({ closed: true })
   })
 
   it('says so when the sign-in cannot be deleted, and sends no email', async () => {
@@ -325,5 +318,52 @@ describe('closing', () => {
     expect(res.status).toBe(503)
     expect(res.json.error!.code).toBe('ACCOUNT_CLOSE_FAILED')
     expect(mails).toEqual([])
+  })
+})
+
+// A self-hosted server has its own backups, logs and invoices, and its own person to write to.
+describe('what the emails and answers say, by server', () => {
+  const HOSTED = "Your Mushi Mushi account is closed. We deleted your sign-in and 2 apps with their reports.\n\nCopies in our backups are gone within 7 days, and in our host's backups and logs within 365 days. Invoices are kept as tax law requires.\n\nIf you did not do this, reply to this email or write to help@hosted.example."
+  const OURS = /7 days|365 days|[Ii]nvoice|gmail\.com|kensaur/
+
+  it('hosted: the terms and the address, word for word', async () => {
+    env.SUPPORT_EMAIL = 'help@hosted.example'
+    await close()
+    expect(mails[0]).toMatchObject({ text: HOSTED, replyTo: 'help@hosted.example' })
+  })
+
+  it('self-hosted without an address: no hosted terms, and it names the person who runs the server', async () => {
+    env = {}
+    db.table('work_hosts').push({ id: 'h1', owner_user_id: ME, hostname: 'abc', revoked_at: null })
+    db.table('work_lanes').push({ id: 'l1', host_id: 'h1', project_id: SHARED })
+    expect((await call('GET', '/v1/admin/me/close')).json.data!.hosted).toBe(false)
+    await close()
+    expect(mails).toHaveLength(2)
+    for (const m of mails) {
+      expect(m.text).not.toMatch(OURS)
+      expect(m.text).toContain('the person who runs this server')
+      expect(m.replyTo).toBeUndefined()
+    }
+    expect(mails[0].text).toBe('Your Mushi Mushi account is closed. We deleted your sign-in and 2 apps with their reports.\n\nIf you did not do this, write to the person who runs this server.')
+  })
+
+  it('self-hosted with its own address names that one', async () => {
+    env = { SUPPORT_EMAIL: 'admin@own.example' }
+    await close()
+    expect(mails[0]).toMatchObject({ replyTo: 'admin@own.example' })
+    expect(mails[0].text).toMatch(/reply to this email or write to admin@own\.example\.$/)
+    expect(mails[0].text).not.toMatch(OURS)
+  })
+
+  it('a close that stops names nobody of ours on a self-hosted server', async () => {
+    env = {}
+    deleteUserError = 'auth down'
+    expect((await close()).json.error!.message).toBe('Your apps are deleted, but your account could not be closed. Sign in and try again, or write to the person who runs this server.')
+  })
+
+  it('says whether the email went out', async () => {
+    sent = { ok: false, reason: 'no_sender' }
+    expect((await call('GET', '/v1/admin/me/close')).json.data!.sends_email).toBe(false)
+    expect((await close()).json.data).toEqual({ closed: true, email_sent: false })
   })
 })

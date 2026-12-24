@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { LAYER_COLORS, LAYER_LABELS, LAYER_ORDER } from './exploreLayers'
+import { LayerMark } from './LayerMark'
 import type { ExploreLayer, ExploreSearchHit } from './exploreTypes'
 import { ContainedBlock, InlineProof } from '../report-detail/ReportSurface'
 import { EmptySectionMessage } from '../report-detail/ReportClassification'
@@ -167,7 +168,7 @@ export function ExploreSearchBar({ projectId, onHighlight, onSelectHit, seedQuer
       </div>
       {/* Search input */}
       <div className="relative">
-        <div className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-faint pointer-events-none" aria-hidden="true">
+        <div className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-secondary pointer-events-none" aria-hidden="true">
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
             <circle cx="6.5" cy="6.5" r="4" />
             <path d="M10.5 10.5L14 14" strokeLinecap="round" />
@@ -179,11 +180,11 @@ export function ExploreSearchBar({ projectId, onHighlight, onSelectHit, seedQuer
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Describe what you're looking for…"
-          className="w-full rounded-md border border-edge bg-surface-raised pl-9 pr-9 py-2.5 text-sm text-fg placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:border-brand/50"
+          className="w-full rounded-md border border-edge bg-surface-raised pl-9 pr-9 py-2.5 text-sm text-fg placeholder:text-fg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:border-brand/50"
           aria-label="Semantic codebase search"
         />
         {searching && (
-          <div className="absolute right-3 top-1/2 -translate-y-1/2 text-fg-faint" aria-label="Searching…">
+          <div className="absolute right-3 top-1/2 -translate-y-1/2 text-fg-secondary" aria-label="Searching…">
             <svg className="animate-spin" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
               <circle cx="7" cy="7" r="5.5" stroke="currentColor" strokeWidth="1.5" strokeOpacity="0.3" />
               <path d="M7 1.5A5.5 5.5 0 0 1 12.5 7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
@@ -194,7 +195,7 @@ export function ExploreSearchBar({ projectId, onHighlight, onSelectHit, seedQuer
           <button
             type="button"
             onClick={clearSearch}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-fg-faint hover:text-fg p-0.5 rounded"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-fg-secondary hover:text-fg p-0.5 rounded"
             aria-label="Clear search"
           >
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
@@ -205,7 +206,7 @@ export function ExploreSearchBar({ projectId, onHighlight, onSelectHit, seedQuer
       </div>
 
       {error && (
-        <div className={`text-2xs rounded-sm px-3 py-2 ${CHIP_TONE.danger}`}>
+        <div className={`text-xs rounded-sm px-3 py-2 ${CHIP_TONE.danger}`}>
           {error}
         </div>
       )}
@@ -242,12 +243,10 @@ export function ExploreSearchBar({ projectId, onHighlight, onSelectHit, seedQuer
                         : 'border-edge-subtle bg-surface-raised hover:border-current',
                     ].join(' ')}
                     style={{
-                      color: LAYER_COLORS[l],
                       backgroundColor: activeLayer === l ? `${LAYER_COLORS[l]}18` : undefined,
                     }}
                   >
-                    <span className="inline-block w-1.5 h-1.5 rounded-full" style={{ backgroundColor: LAYER_COLORS[l] }} aria-hidden="true" />
-                    {LAYER_LABELS[l]} ({count})
+                    <LayerMark layer={l}>{LAYER_LABELS[l]} ({count})</LayerMark>
                   </button>
                 )
               })}
@@ -271,28 +270,21 @@ export function ExploreSearchBar({ projectId, onHighlight, onSelectHit, seedQuer
                 <div className="flex items-start gap-2">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <code className="text-2xs font-mono text-fg font-semibold">
+                      <code className="text-xs font-mono text-fg font-semibold">
                         {hit.symbol_name ?? hit.file_path.split('/').pop()}
                       </code>
                       {hit.layer && (
-                        <span
-                          className="text-2xs px-1 py-px rounded-sm"
-                          style={{
-                            backgroundColor: `${LAYER_COLORS[hit.layer as ExploreLayer]}15`,
-                            borderColor: `${LAYER_COLORS[hit.layer as ExploreLayer]}35`,
-                            color: LAYER_COLORS[hit.layer as ExploreLayer],
-                          }}
-                        >
-                          {LAYER_LABELS[hit.layer as ExploreLayer] ?? hit.layer}
+                        <span className="text-xs">
+                          <LayerMark layer={hit.layer as ExploreLayer}>{LAYER_LABELS[hit.layer as ExploreLayer] ?? hit.layer}</LayerMark>
                         </span>
                       )}
                     </div>
-                    <div className="text-2xs text-fg-faint font-mono mt-0.5 truncate">{hit.file_path}</div>
+                    <div className="text-xs text-fg-secondary font-mono mt-0.5 truncate">{hit.file_path}</div>
                   </div>
                   <SimilarityBar score={hit.similarity} />
                 </div>
                 {hit.content_preview && (
-                  <pre className="mushi-code-block mushi-code-body text-2xs font-mono rounded-sm px-2.5 py-1.5 overflow-hidden max-h-16 whitespace-pre-wrap break-words leading-5">
+                  <pre className="mushi-code-block mushi-code-body text-xs font-mono rounded-sm px-2.5 py-1.5 overflow-hidden max-h-16 whitespace-pre-wrap break-words leading-5">
                     {hit.content_preview.slice(0, 240)}
                   </pre>
                 )}
@@ -312,13 +304,13 @@ export function ExploreSearchBar({ projectId, onHighlight, onSelectHit, seedQuer
       {!query && (
         <ContainedBlock tone="muted" className="space-y-3">
           <div>
-            <div className="text-2xs font-semibold text-fg mb-0.5">Semantic search</div>
-            <p className="text-2xs text-fg-muted leading-relaxed">
+            <div className="text-xs font-semibold text-fg mb-0.5">Semantic search</div>
+            <p className="text-xs text-fg-muted leading-relaxed">
               Search by meaning, not exact filenames — describe what you are looking for in a sentence or two.
             </p>
           </div>
           <div>
-            <div className="text-2xs text-fg-secondary mb-1.5 font-semibold">Example queries</div>
+            <div className="text-xs text-fg-secondary mb-1.5 font-semibold">Example queries</div>
             <div className="flex flex-wrap gap-1.5">
               {EXAMPLE_QUERIES.map((ex) => (
                 <button

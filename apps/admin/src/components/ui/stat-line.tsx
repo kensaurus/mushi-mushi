@@ -27,6 +27,8 @@ export interface StatLineItem {
   value: ReactNode
   /** A coloured dot before the label: the tone's hue (ADR 0077 labels are a dot and a word). */
   dot?: keyof typeof DOT_TONE
+  /** The state, drawn (StatusGlyph), in place of the dot: a shape too, not only a colour. */
+  mark?: ReactNode
   /** The value's ink when it needs you (e.g. `text-danger-foreground`). Default `text-fg`. */
   valueClassName?: string
   /** The tile's old sub-line: hover text, and spoken after the value. */
@@ -56,6 +58,7 @@ export function StatLine({
   suffixTitle,
   className = '',
   spread = false,
+  pairs = false,
   'data-testid': testId,
 }: {
   items: readonly StatLineItem[]
@@ -67,6 +70,8 @@ export function StatLine({
    * page), still one line of label and value at body size (ADR 0081).
    */
   spread?: boolean
+  /** On a phone: two columns as wide as their words, with no "·" between them, that start where the section's words do. */
+  pairs?: boolean
   /** A short caption before the numbers ("Last 14 days, not fixed:"). */
   lead?: ReactNode
   /** A muted note after the numbers ("vs 1 Dec 16:28: same version"), instead of a paragraph of its own.
@@ -82,17 +87,17 @@ export function StatLine({
   return (
     <div className={`flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5 text-sm ${className}`} data-testid={testId}>
       {lead ? <span className="mr-1 text-xs text-fg-muted">{lead}</span> : null}
-      <ul aria-label={label} className={`flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5 ${spread ? 'flex-1 justify-between' : ''}`}>
+      {/* The separator stands in the gap before an item and the list's left edge cuts it off, so no line
+          of a wrapped list starts or ends with "·". The other edges leave room for the focus ring. */}
+      <ul aria-label={label} className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 [clip-path:inset(-4px_-4px_-4px_-3px)] ${spread ? 'flex-1 justify-between' : ''} ${pairs ? 'max-sm:justify-start max-sm:grid max-sm:w-full max-sm:grid-cols-[repeat(2,minmax(0,max-content))] max-sm:gap-x-6 max-sm:gap-y-2 max-sm:[&>li>*]:min-h-0 max-sm:[&>li>*]:flex-wrap max-sm:[&>li>*]:px-0' : ''}`}>
         {items.map((item, i) => (
-          // The separator ends an item rather than starting the next, so a line
-          // that wraps never begins with "·".
-          <li key={item.key} className="inline-flex min-w-0 max-w-full items-center gap-x-1">
-            <StatLineEntry item={item} />
-            {i < items.length - 1 ? (
-              <span aria-hidden="true" className="text-fg-faint">
+          <li key={item.key} className="relative inline-flex min-w-0 max-w-full items-center">
+            {i > 0 ? (
+              <span aria-hidden="true" className={`absolute -left-2 text-fg-faint ${pairs ? 'max-sm:hidden' : ''}`}>
                 ·
               </span>
             ) : null}
+            <StatLineEntry item={item} />
           </li>
         ))}
       </ul>
@@ -108,6 +113,7 @@ export function StatLine({
 function StatLineEntry({ item }: { item: StatLineItem }) {
   const body = (
     <>
+      {item.mark}
       {item.dot ? <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${DOT_TONE[item.dot]}`} /> : null}
       <span className="min-w-0 truncate text-fg-secondary" title={item.detail ? undefined : item.label}>
         {item.label}
@@ -217,7 +223,7 @@ export function StatLineSection({
     // Top-aligned: when the numbers wrap to a second line, the name and the pill stay on the first.
     <section aria-label={title} className={`layout-section flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1 ${className}`} data-testid={testId}>
       <h2 className="inline-flex min-h-8 items-center text-sm font-semibold text-fg max-sm:min-h-10">{title}</h2>
-      <StatLine label={title} items={items} className="min-w-0 flex-1 max-sm:basis-full max-sm:order-last" />
+      <StatLine pairs label={title} items={items} className="min-w-0 flex-1 max-sm:basis-full max-sm:order-last" />
       {freshness ? (
         <span className="inline-flex min-h-8 items-center max-sm:min-h-10 sm:ml-auto">
           <FreshnessPill {...freshness} />

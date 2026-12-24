@@ -27,6 +27,7 @@ import { SsoDomainsCard } from '../components/sso/SsoDomainsCard';
 import { EMPTY_SSO_STATS, type SsoStats } from '../components/sso/types';
 import { CHIP_TONE } from '../lib/chipTone'
 import { HelpNote } from '../components/ui/HelpNote'
+import { ListRow, ListRows, PanelGroup } from '../components/ui/page-layout'
 import { PageLoadError } from '../components/PageLoadError'
 
 interface SsoConfig {
@@ -59,6 +60,14 @@ const REGISTRATION_TONE: Record<string, string> = {
   failed: CHIP_TONE.danger,
   disabled: 'bg-surface-overlay text-fg-muted',
   manual_required: CHIP_TONE.info,
+};
+
+const REGISTRATION_LABEL: Record<string, string> = {
+  registered: 'Registered',
+  pending: 'Pending',
+  failed: 'Failed',
+  disabled: 'Disconnected',
+  manual_required: 'Needs Supabase support',
 };
 
 export function SsoPage() {
@@ -164,8 +173,7 @@ export function SsoPage() {
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-sso">
       <PageHeaderBar
-        title="SSO Configuration"
-
+        title="Single sign-on"
         helpTitle="About SSO"
         helpWhatIsIt="Single Sign-On lets your team log in via your corporate identity provider (Okta, Azure AD, Google Workspace, etc.) instead of email + password."
         helpUseCases={[
@@ -176,6 +184,7 @@ export function SsoPage() {
         helpHowToUse="SAML 2.0 is the supported flow today: add your IdP's metadata URL below, then paste the ACS URL and Entity ID we return into your IdP. Prove each email domain with a DNS TXT record, then test with a non-admin user from the sign-in page (Sign in with SSO). Mushi Mushi does not offer SCIM: invite people from Team, or remove them there. OIDC is recorded for audit but cannot be auto-registered — it requires Supabase enterprise tier; contact support if you need it."
       />
 
+      <PanelGroup>
       {/* Locked plan: the upgrade panel below is the page. A status banner with its own
           "View plans" and four zero tiles ("GoTrue registration state") on top of it said
           the same thing three times (audit 2026-11-21). */}
@@ -246,19 +255,77 @@ export function SsoPage() {
 
       {ssoUnlocked && (
         <>
+          <div id="sso-providers" className="scroll-mt-16">
+          {loading ? (
+            <TableSkeleton rows={4} columns={4} showFilters={false} label="Loading SSO providers" />
+          ) : error ? (
+            <PageLoadError error={error} resource="SSO configs" onRetry={reload} />
+          ) : configs.length === 0 ? (
+            <EmptyState
+              title="No identity providers configured"
+              description="Add one below. Until one is registered, everybody signs in with email and password."
+            />
+          ) : (
+            <Card>
+              <h3 className="text-xs font-semibold text-fg">Identity providers</h3>
+              <ListRows aria-label="Identity providers">
+                {configs.map((c) => (
+                  <ListRow
+                    key={c.id}
+                    title={c.provider_name}
+                    sub={`${c.provider_type.toUpperCase()}${c.domains && c.domains.length > 0 ? ` · ${c.domains.join(', ')}` : ''}`}
+                    meta={
+                      <Badge className={REGISTRATION_TONE[c.registration_status]}>
+                        {REGISTRATION_LABEL[c.registration_status] ?? c.registration_status}
+                      </Badge>
+                    }
+                    actions={
+                      c.registration_status !== 'disabled' && (
+                        <Btn kind="destructive"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setPendingDisconnect(c)}
+                          disabled={disconnecting === c.id}
+                          loading={disconnecting === c.id}
+                        >
+                          Disconnect
+                        </Btn>
+                      )
+                    }
+                    // What went wrong is seen without a click.
+                    defaultOpen={Boolean(c.registration_error)}
+                    toggleLabel={`Details of ${c.provider_name}`}
+                    detail={
+                      <div className="space-y-0.5 text-xs text-fg-secondary wrap-anywhere">
+                        {c.registration_error && <p className="text-danger">{c.registration_error}</p>}
+                        {/* OIDC rows keep the issuer in metadata_url and the client ID in entity_id. */}
+                        {c.provider_type === 'oidc' && c.metadata_url && <p>Issuer: {c.metadata_url}</p>}
+                        {c.provider_type === 'oidc' && c.entity_id && <p>Client ID: {c.entity_id}</p>}
+                        <p>Provider ID: {c.sso_provider_id ?? 'none yet'}</p>
+                      </div>
+                    }
+                  />
+                ))}
+              </ListRows>
+            </Card>
+          )}
+          </div>
+
+          <SsoDomainsCard onChanged={reloadStats} />
+
           <Card className="p-3 space-y-3">
             <h3 className="text-xs font-semibold text-fg-secondary">
-              Add Identity Provider
+              Add an identity provider
             </h3>
-            <div className="grid grid-cols-2 gap-2">
-              <SelectField
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <SelectField className="min-h-9"
                 label="Provider type"
                 helpId="sso.provider_type"
                 value={form.providerType}
                 onChange={(e) => setForm({ ...form, providerType: e.currentTarget.value })}
               >
                 <option value="saml">SAML 2.0 (self-service)</option>
-                <option value="oidc">OpenID Connect (saved for audit — requires Supabase support)</option>
+                <option value="oidc">OpenID Connect (saved only, needs Supabase support)</option>
               </SelectField>
               <Input
                 label="Provider name"
@@ -307,25 +374,23 @@ export function SsoPage() {
                 placeholder="acme.com, acme.io"
                 value={form.domains}
                 onChange={(e) => setForm({ ...form, domains: e.target.value })}
-                className="col-span-2"
+                className="sm:col-span-2"
               />
             </div>
             <Btn kind="save" glyph="plus" onClick={addProvider} disabled={submitting} loading={submitting}>
-              Add Provider
+              Add provider
             </Btn>
             <p className="text-xs text-fg-faint">
               {form.providerType === 'saml'
-                ? 'On submit, Mushi Mushi calls the Supabase Auth Admin API to register the SAML provider. We surface the resulting ACS URL + Entity ID below for you to paste into your IdP.'
-                : 'OIDC providers are stored for audit but Mushi Mushi cannot auto-register them — Supabase\u2019s GoTrue Admin API does not yet expose an OIDC endpoint. Submitting saves the issuer and client ID so you can quote them in a Supabase support ticket. For a fully self-service flow today, use SAML 2.0.'}
+                ? 'Mushi Mushi registers the provider, then shows the ACS URL and Entity ID to paste into it.'
+                : 'Mushi Mushi cannot register OpenID Connect by itself. This saves the issuer and client ID, so you can quote them in a Supabase support ticket. To set it up on your own, use SAML 2.0.'}
             </p>
           </Card>
-
-          <SsoDomainsCard onChanged={reloadStats} />
 
           {lastRegister?.status === 'registered' && (
             <Card className="p-3 border border-ok/30 bg-ok-muted/20 space-y-2">
               <h3 className="text-xs font-semibold text-ok">
-                Provider registered — finish IdP setup
+                Provider registered. Finish the setup on its side.
               </h3>
               <p className="text-xs text-fg-secondary">
                 Paste these values into your identity provider so it can post SAML responses back to
@@ -360,86 +425,9 @@ export function SsoPage() {
             </Card>
           )}
 
-          <div id="sso-providers" className="scroll-mt-16">
-          {loading ? (
-            <TableSkeleton rows={4} columns={4} showFilters={false} label="Loading SSO providers" />
-          ) : error ? (
-            <PageLoadError error={error} resource="SSO configs" onRetry={reload} />
-          ) : configs.length === 0 ? (
-            <EmptyState
-              title="No identity providers configured"
-              description="Add a provider above. Until at least one is registered, all admins continue to log in via email and password."
-            />
-          ) : (
-            <Card className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="text-fg-muted border-b border-edge">
-                    <th className="text-left py-1.5 px-3 font-medium">Provider</th>
-                    <th className="text-left py-1.5 px-3 font-medium">Type</th>
-                    <th className="text-left py-1.5 px-3 font-medium">Domains</th>
-                    <th className="text-left py-1.5 px-3 font-medium">Status</th>
-                    <th className="text-left py-1.5 px-3 font-medium">Provider ID</th>
-                    <th className="text-right py-1.5 px-3 font-medium">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {configs.map((c) => (
-                    <tr key={c.id} className="border-b border-edge-subtle align-top">
-                      <td className="py-1.5 px-3 text-fg-secondary">
-                        <div>{c.provider_name}</div>
-                        {c.provider_type === 'oidc' && (c.metadata_url || c.entity_id) && (
-                          // OIDC rows keep the issuer in metadata_url and the client ID in entity_id.
-                          <div className="mt-0.5 text-2xs text-fg-muted break-words max-w-xs">
-                            {c.metadata_url && <div>Issuer: {c.metadata_url}</div>}
-                            {c.entity_id && <div>Client ID: {c.entity_id}</div>}
-                          </div>
-                        )}
-                        {c.registration_error && (
-                          <div
-                            className="text-2xs text-danger mt-0.5 break-words max-w-xs"
-                            title={c.registration_error}
-                          >
-                            {c.registration_error}
-                          </div>
-                        )}
-                      </td>
-                      <td className="py-1.5 px-3 text-fg-muted uppercase">
-                        {c.provider_type}
-                      </td>
-                      <td className="py-1.5 px-3 text-fg-muted text-2xs">
-                        {c.domains && c.domains.length > 0 ? c.domains.join(', ') : '—'}
-                      </td>
-                      <td className="py-1.5 px-3">
-                        <Badge className={REGISTRATION_TONE[c.registration_status]}>
-                          {c.registration_status}
-                        </Badge>
-                      </td>
-                      <td className="py-1.5 px-3 text-fg-muted text-2xs wrap-anywhere">
-                        {c.sso_provider_id ?? '—'}
-                      </td>
-                      <td className="py-1.5 px-3 text-right">
-                        {c.registration_status !== 'disabled' && (
-                          <Btn kind="destructive"
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => setPendingDisconnect(c)}
-                            disabled={disconnecting === c.id}
-                            loading={disconnecting === c.id}
-                          >
-                            Disconnect
-                          </Btn>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </Card>
-          )}
-          </div>
         </>
       )}
+      </PanelGroup>
 
       {pendingDisconnect && (
         <ConfirmDialog confirmKind="destructive"

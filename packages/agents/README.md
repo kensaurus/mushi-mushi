@@ -111,7 +111,7 @@ First-party providers:
 
 | Name | Module | What it does |
 |------|--------|-------------|
-| `local-noop` | `LocalNoopSandboxProvider` | Default, no isolation. **The orchestrator refuses to run this in production unless `MUSHI_ALLOW_LOCAL_SANDBOX=1`** |
+| `local-noop` | `LocalNoopSandboxProvider` | Default, no isolation. **The orchestrator refuses to run this in production unless the caller passes `allowLocalInProduction`**. It reads no setting for that |
 | `e2b` | `createE2BProvider` | Managed microVMs via the E2B REST API; deny-by-default egress |
 | `modal` | `createModalProvider` | Modal Sandboxes REST adapter (`POST /v1/sandboxes/...`); per-sandbox `allowed_hosts` egress allowlist |
 | `cloudflare` | `createCloudflareProvider` | Cloudflare Workers Sandbox SDK adapter (`POST /sandbox`, `POST /sandbox/:id/process`); egress enforced by Cloudflare outbound rules |

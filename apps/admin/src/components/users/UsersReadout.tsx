@@ -68,8 +68,8 @@ export function UsersReadout({ stats, fetchedAt, isValidating }: Props) {
 
   return (
     <ReadoutPanel title="Users readout" freshness={{ at: fetchedAt, isValidating }}>
-      <p className="mb-4 text-xs leading-relaxed text-fg-muted">
-        Super-admin operator metrics. Gated by <code className="font-mono text-2xs">requireSuperAdmin</code> in the API gateway.
+      <p className="mb-4 text-xs leading-relaxed text-fg-secondary">
+        Super-admin operator metrics. Gated by <code className="font-mono text-xs">requireSuperAdmin</code> in the API gateway.
       </p>
       <div className="grid gap-4 lg:grid-cols-2">
         <ReadoutSection title="Endpoints" icon={<IconGlobe size={14} aria-hidden />}>

@@ -8,32 +8,10 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { fixesLinks, judgeLinks, mcpLinks, repoLinks, researchLinks, settingsLinks, ssoLinks } from './statCardLinks'
+import { fixesLinks, judgeLinks, repoLinks, researchLinks, settingsLinks, ssoLinks } from './statCardLinks'
 
-import { resolveMcpTab } from './mcpPageHelpers'
 import { mintMcpKeyHref } from '../components/mcp/McpStatusBanner'
 import { isScopePresetId, SCOPE_PRESETS } from '../components/projects/project-models'
-
-// QA bugs 130, 131: the onboarding "SDK" card linked to /sdk (a 404), the
-// Required/Optional cards to a tab that does not exist, the MCP "Tools" card
-// to ?tab=tools (rendered Overview), and /connect "SDK live" to a missing
-// anchor. Every group E stat-card link must land somewhere real.
-
-function parse(href: string) {
-  const url = new URL(href, 'https://console.example')
-  return { path: url.pathname, tab: url.searchParams.get('tab'), hash: url.hash.slice(1) }
-}
-
-describe('stat card links land on real tabs and anchors', () => {
-  it('MCP tool cards open the catalog, not Overview', () => {
-    for (const href of [mcpLinks.tools]) {
-      const { path, tab } = parse(href)
-      expect(path).toBe('/mcp')
-      expect(resolveMcpTab(tab)).toBe('catalog')
-    }
-  })
-
-})
 
 // QA bug 132: "Mint MCP key" opened /projects on Overview with "SDK ingest" preselected.
 describe('MCP banner mint link', () => {

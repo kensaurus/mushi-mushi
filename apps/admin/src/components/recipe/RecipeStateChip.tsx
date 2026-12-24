@@ -64,8 +64,8 @@ export function RecipeStateGlyph({ glyph, className = 'h-3 w-3' }: { glyph: Stat
 export function RecipeStateChip({ state, lastCheckedAt, className = '' }: { state: unknown; lastCheckedAt?: string | null; className?: string }) {
   const meta = elementStateMeta(state, lastCheckedAt)
   return (
-    <Badge tone={meta.tone} title={meta.description} className={`gap-1 ${className}`}>
-      <RecipeStateGlyph glyph={meta.glyph} />
+    // The glyph is the badge's one mark: as a child it stood beside the badge's own dot, two signs for one state.
+    <Badge tone={meta.tone} title={meta.description} className={className} icon={<RecipeStateGlyph glyph={meta.glyph} />}>
       <span data-state={meta.state}>{meta.label}</span>
     </Badge>
   )

@@ -759,9 +759,12 @@ const FACT_RES: ReadonlyArray<RegExp> = [
  */
 const PLURAL_KEY = /^\s*["']?[\w$-]*?(?:_(zero|one|two)|(Zero|One|Two))["']?\s*[:=]/
 const PLURAL_NUMBER: Record<string, string> = { zero: '0', one: '1', two: '2' }
+const HAS_DIGIT = /\d/
 
 /** Pure: the facts written in one line, normalised ("$ 9" and "$9" are one fact). */
 export function factsIn(line: string): string[] {
+  // Every fact has a digit; most lines of a change have none.
+  if (!HAS_DIGIT.test(line)) return []
   const out: string[] = []
   for (const re of FACT_RES) for (const m of line.matchAll(re)) out.push(m[0].replace(/\s+/g, '').toLowerCase())
   const plural = PLURAL_KEY.exec(line)
@@ -1044,9 +1047,21 @@ const CONFIG_VALUE = /(?:^\s*|[{,]\s*)["']?(?!(?:let|var|const)\b)[\w$-]+["']?\s
  * and each `key: number` pair, normalised without spaces (facts are compared without spaces too).
  */
 function movableKeys(line: string): string[] {
-  const squash = (s: string) => s.replace(/\s+/g, '').toLowerCase()
+  return [...sentenceKeys(line), ...pairKeys(line)]
+}
+
+function sentenceKeys(line: string): string[] {
   const out: string[] = []
+  // Two quotes and 20 characters between them.
+  if (line.length < 22 || !/["'`]/.test(line)) return out
+  const squash = (s: string) => s.replace(/\s+/g, '').toLowerCase()
   for (const m of line.matchAll(/"((?:[^"\\]|\\.){20,})"|'((?:[^'\\]|\\.){20,})'|`([^`]{20,})`/g)) out.push(`s:${squash(m[1] ?? m[2] ?? m[3] ?? '')}`)
+  return out
+}
+
+function pairKeys(line: string): string[] {
+  const out: string[] = []
+  if (!HAS_DIGIT.test(line)) return out
   for (const m of line.matchAll(/["']?(?<![\w$-])([\w$-]+)["']?\s*[:=]\s*(-?\d[\d,._]*)/g)) out.push(`k:${m[1]!.toLowerCase()}=${m[2]!.replace(/[,._]+$/, '')}`)
   return out
 }
@@ -1074,7 +1089,11 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
   const norm = (l: string) => l.replace(/\s+/g, ' ').trim()
   // Only a sentence-length line, or one that says no fact, travels as a move: a short line such as
   // `<Price label='$9 a month' />` swapped between two files is two changes.
-  const movable = (l: string) => norm(l).length >= 40 || factsIn(withoutStyling(l)).length === 0
+  const movable = (l: string, normed: string) => normed.length >= 40 || !HAS_DIGIT.test(l) || factsIn(withoutStyling(l)).length === 0
+  const movedTo = (l: string, otherSide: ReadonlySet<string>) => {
+    const normed = norm(l)
+    return otherSide.has(normed) && movable(l, normed)
+  }
   const removedLines = new Set<string>()
   const addedLines = new Set<string>()
   const removedKeys = new Set<string>()
@@ -1087,20 +1106,28 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
   // the way (a panel extracted into a component, 30 days made 7), never only removed.
   const masked = (l: string) => wordsOf(l).replace(/\d[\d,.:/]*/g, '#').toLowerCase().replace(/\s+/g, ' ').trim()
   const factsOfLine = (l: string) => factsIn(withoutStyling(withoutClassStrings(l))).join('|')
-  const addedByMask = new Map<string, Set<string>>()
+  const addedWithNumbers: string[] = []
+  let byMask: Map<string, Set<string>> | null = null
+  const addedByMask = () => {
+    if (byMask) return byMask
+    byMask = new Map()
+    for (const text of addedWithNumbers) {
+      const m = masked(text)
+      byMask.set(m, (byMask.get(m) ?? new Set<string>()).add(factsOfLine(text)))
+    }
+    return byMask
+  }
   for (const f of files) {
     if (!f.patch || TEST_PATH.test(f.filename)) continue
     for (const raw of f.patch.split('\n')) {
       if (raw.startsWith('+++') || raw.startsWith('---')) continue
       const text = raw.slice(1)
-      if (raw.startsWith(' ')) { for (const k of movableKeys(text)) if (k.startsWith('s:')) keptKeys.add(k); continue }
+      if (raw.startsWith(' ')) { for (const k of sentenceKeys(text)) keptKeys.add(k); continue }
       const side = raw.startsWith('-') ? 'removed' : raw.startsWith('+') ? 'added' : null
       if (!side) continue
-      if (side === 'added' && /\d/.test(text)) {
-        const m = masked(text)
-        addedByMask.set(m, (addedByMask.get(m) ?? new Set<string>()).add(factsOfLine(text)))
-      }
-      if (norm(text).length >= 12) (side === 'removed' ? removedLines : addedLines).add(norm(text))
+      if (side === 'added' && HAS_DIGIT.test(text)) addedWithNumbers.push(text)
+      const normed = norm(text)
+      if (normed.length >= 12) (side === 'removed' ? removedLines : addedLines).add(normed)
       for (const k of movableKeys(text)) {
         ;(side === 'removed' ? removedKeys : addedKeys).add(k)
         if (side === 'added') keptKeys.add(k)
@@ -1116,7 +1143,7 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
   const rewrittenElsewhere = (line: string) => {
     const own = factsOfLine(line)
     if (own === '') return false
-    const written = addedByMask.get(masked(line))
+    const written = addedByMask().get(masked(line))
     return written !== undefined && [...written].some((x) => x !== own)
   }
   const keyOf = (l: string) => /^\s*["']?([\w$.-]+)["']?\s*:/.exec(l)?.[1] ?? null
@@ -1138,19 +1165,27 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
     const hashComments = codeFile || /\.(?:ya?ml|toml|po|ini|sh)$/i.test(f.filename)
     // Walk hunk by hunk: removed and added lines of one hunk are one edit.
     let n = 0
-    let removed: Array<{ text: string; moved: boolean }> = []
-    let added: Array<{ n: number; text: string; moved: boolean }> = []
+    let removed: Array<{ text: string }> = []
+    let added: Array<{ n: number; text: string }> = []
+    // What this edit must have to hold: any words in legal text; a fact (so a digit) added or removed in plans
+    // and copy; one removed anywhere else. Most edits have none and are not read further.
+    const mayHold = () => legal || removed.some((r) => HAS_DIGIT.test(r.text)) || ((plan || copy) && added.some((a) => HAS_DIGIT.test(a.text)))
     const flush = () => {
       if (removed.length === 0 && added.length === 0) return
+      if (!mayHold()) {
+        removed = []
+        added = []
+        return
+      }
       // `*` and `#` open a comment only in code and config; in Markdown they are bold and headings (SBC #1445).
       const code = (l: string) => l.trim() === '' || (hashComments && /^\s*(\/\/|\*|\/\*|#)/.test(l)) || MODULE_LINE.test(l)
       // A line found word for word on the other side elsewhere moved (yen-yen #702), unless this edit puts
       // a line with the same key back in its place: then it is a value swapped between files, two changes.
       const keysRemoved = new Set(removed.map((r) => keyOf(r.text)).filter((k): k is string => k !== null))
       const keysAdded = new Set(added.map((a) => keyOf(a.text)).filter((k): k is string => k !== null))
-      const movedAway = (text: string, moved: boolean, otherSide: ReadonlySet<string>) => {
+      const movedAway = (text: string, linesThere: ReadonlySet<string>, keysThere: ReadonlySet<string>) => {
         const k = keyOf(text)
-        return moved && !(k !== null && otherSide.has(k))
+        return !(k !== null && keysThere.has(k)) && movedTo(text, linesThere)
       }
       // In code, comments, class-name strings, style objects and colour functions are not copy (sieve S-r8-3).
       const strip = (lines: string[]) =>
@@ -1159,8 +1194,8 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
           : /\.html?$/i.test(f.filename)
             ? lines.map((l) => l.replace(HTML_COMMENT, ' '))
             : lines
-      const keptBefore = removed.filter((r) => !code(r.text) && !movedAway(r.text, r.moved, keysAdded)).map((r) => r.text)
-      const keptAfter = added.filter((a) => !code(a.text) && !movedAway(a.text, a.moved, keysRemoved))
+      const keptBefore = removed.filter((r) => !code(r.text) && !movedAway(r.text, addedLines, keysAdded)).map((r) => r.text)
+      const keptAfter = added.filter((a) => !code(a.text) && !movedAway(a.text, removedLines, keysRemoved))
       const strippedBefore = strip(keptBefore)
       const strippedAfter = strip(keptAfter.map((a) => a.text))
       const shownBefore = new Map(strippedBefore.map((s, i) => [s, keptBefore[i]!]))
@@ -1257,8 +1292,8 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
       if (h) { flush(); n = Number(h[1]); continue }
       if (raw.startsWith('\\')) continue
       const text = raw.slice(1)
-      if (raw.startsWith('-')) { removed.push({ text, moved: movable(text) && addedLines.has(norm(text)) }); continue }
-      if (raw.startsWith('+')) { added.push({ n, text, moved: movable(text) && removedLines.has(norm(text)) }); n++; continue }
+      if (raw.startsWith('-')) { removed.push({ text }); continue }
+      if (raw.startsWith('+')) { added.push({ n, text }); n++; continue }
       // A context line ends one edit.
       flush()
       n++

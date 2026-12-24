@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../../lib/supabase', () => ({ apiFetch: vi.fn() }))
 vi.mock('../ProjectSwitcher', () => ({ useActiveProjectId: () => '11111111-1111-4111-8111-111111111111' }))
 
-import { ReportsTable } from './ReportsTable'
+import { ReportsTable, ReportsTableSkeleton } from './ReportsTable'
 import { buildListBlocks } from './reportDisplayRows'
 import type { ReportRow } from './types'
 
@@ -62,7 +62,7 @@ const table = (reports: ReportRow[], over: Partial<Parameters<typeof ReportsTabl
   return createElement(ReportsTable, {
     blocks: buildListBlocks(reports, { byApp: false, groupCollapse, expandedGroups: new Set(expanded) }),
     total: 2138, page: 0, totalPages: 43, sort: 'severity', dir: 'desc',
-    selected: new Set<string>(), cursor: 0, currentId: null, allSelected: false, someSelected: false, showStatus: false,
+    selected: new Set<string>(), cursor: 0, currentId: null, allSelected: false, someSelected: false, showStatus: false, showBroke: true,
     onToggleGroup: noop, onToggleSelectAll: noop, onToggleSelect: noop, onSetSort: noop, onSetCursor: noop, onSetPage: noop,
     onOpen: noop, onCopyLink: noop, onDismiss: noop, ...over,
   })
@@ -103,6 +103,18 @@ describe('Bugs list as a table', () => {
     await render([row('a')], { showStatus: true })
     expect(head()).toEqual(['', 'Severity', 'Bug', 'How it broke', 'Status', 'Age', 'More'])
     expect(container.querySelector('tbody')!.textContent).toContain('New')
+  })
+
+  // An app without breakdowns: the title takes the column's room, in the header, the widths and every row.
+  it('leaves "How it broke" out where the list has none to show, also while it loads', async () => {
+    const head = () => [...container.querySelectorAll('thead th')].map((th) => th.textContent?.replace(/[↑↓]/, ''))
+    await render([row('a')], { showBroke: false, showStatus: true })
+    expect(head()).toEqual(['', 'Severity', 'Bug', 'Status', 'Age', 'More'])
+    expect(container.querySelectorAll('colgroup col')).toHaveLength(6)
+    expect(container.querySelectorAll('tbody tr:first-child td')).toHaveLength(6)
+    await act(async () => root.render(createElement(ReportsTableSkeleton, { showStatus: false, showBroke: false, sort: 'severity', dir: 'desc' })))
+    expect(head()).toEqual(['', 'Severity', 'Bug', 'Age', 'More'])
+    expect(container.querySelectorAll('tbody tr:first-child td')).toHaveLength(5)
   })
 
   // ADR 0133, 0134: a model's own number is never shown, in a row or a column.

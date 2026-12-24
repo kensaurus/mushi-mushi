@@ -51,7 +51,7 @@ export function StatusSummary({ label, tone, headline, rows, 'data-testid': test
     // "needs you" for the rows that are fine too (ADR 0147).
     <section aria-label={label} className="layout-section" data-tone={tone}>
       <InsideCardContext.Provider value>
-      <div data-status-region={testId} className="min-w-0">
+      <div data-status-region={testId} className="@container min-w-0">
         <h2 className="text-sm font-semibold text-fg">{label}</h2>
         <p className="mt-1 flex items-start gap-1.5 text-sm text-fg">
           <StatusGlyph tone={GLYPH[tone]} className="mt-1" />
@@ -59,11 +59,11 @@ export function StatusSummary({ label, tone, headline, rows, 'data-testid': test
         </p>
         <ul className="mt-2 divide-y divide-rule-subtle" data-testid={`${testId}-rows`}>
           {rows.map((r) => (
-            // Columns from sm: the part, its word, its reason, its link. On a phone the reason wraps under them.
+            // Columns where they fit: the part, its word, its reason, its link. In a pane or on a phone the reason wraps under them.
             <li key={r.id} data-testid={`${testId}-row-${r.id}`} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-1.5 text-sm">
-              <span className="font-medium sm:w-48 sm:shrink-0">{r.label}</span>
-              <StatusWord state={r.state} className="ml-auto sm:ml-0 sm:w-28 sm:shrink-0" />
-              <span className="min-w-0 basis-full text-fg-secondary wrap-break-word sm:flex-1 sm:basis-0">{r.line}</span>
+              <span className="font-medium @2xl:w-48 @2xl:shrink-0">{r.label}</span>
+              <StatusWord state={r.state} className="ml-auto @2xl:ml-0 @2xl:w-28 @2xl:shrink-0" />
+              <span className="min-w-0 basis-full text-fg-secondary wrap-break-word @2xl:flex-1 @2xl:basis-0">{r.line}</span>
               <RowLink to={r.to}>{r.linkText} →</RowLink>
             </li>
           ))}

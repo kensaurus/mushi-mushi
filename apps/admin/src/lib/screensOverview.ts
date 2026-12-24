@@ -23,6 +23,8 @@ export interface OverviewScreen {
   notReached?: string | null
   looksLikeHome?: boolean
   budgetLeft?: boolean
+  notLoaded?: boolean
+  notFound?: boolean
 }
 
 const ORDER: ScreenGroupId[] = ['needsWork', 'ok', 'good', 'same', 'launch', 'unreached', 'unscored']
@@ -123,6 +125,30 @@ export function overviewGroups<T extends OverviewScreen>(screens: readonly T[], 
 }
 
 /** Why a group has no score, one muted line under its header (lead 2026-12-07: "why no score?"). */
+/** A group's colour as the sign the score bar uses: the same shape for a state everywhere on the page. */
+export function groupSign(tone: GroupTone): 'danger' | 'warn' | 'ok' | 'off' {
+  return tone === 'neutral' ? 'off' : tone
+}
+
+/**
+ * Why each screen in "Not scored" has no score. The line above counts only those the budget missed
+ * ("2 screens were not scored") while the group counts every one (4): the reasons add up here.
+ */
+export function unscoredReasons(items: readonly OverviewScreen[]): string | null {
+  const count = (f: (s: OverviewScreen) => boolean | undefined) => items.filter(f).length
+  const notFound = count((s) => s.notFound)
+  const notLoaded = count((s) => !s.notFound && s.notLoaded)
+  const budget = count((s) => !s.notFound && !s.notLoaded && s.budgetLeft)
+  if (notFound + notLoaded === 0) return null
+  const other = items.length - notFound - notLoaded - budget
+  return `${[
+    budget ? `${budget} left when the AI budget ran out` : null,
+    notLoaded ? `${notLoaded} did not finish loading` : null,
+    notFound ? `${notFound} not found on your site` : null,
+    other ? `${other} not reviewed yet` : null,
+  ].filter(Boolean).join(', ')}.`
+}
+
 export function groupNote(id: ScreenGroupId): string | null {
   if (id === 'unreached') return 'The capture tried each link and landed on another screen, so these have no score.'
   if (id === 'launch') return 'No words to compare them with the launch screen, so they are not scored yet.'

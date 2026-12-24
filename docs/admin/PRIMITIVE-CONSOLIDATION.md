@@ -46,8 +46,7 @@ Phase C inventory — **proposal only**. No files deleted in this pass. Tone tok
 | `CostDisplayChips` | LLM cost breakdown units ($, tok, model). |
 | `IntegrationCredentialChips` | Masked secret fingerprint rows. |
 | `NodeChip` | Graph canvas node type marker. |
-| `SidebarHealthDot` / `IntegrationHealthDot` | Pulse / staleness indicators (not text chips). |
-| `InventoryStatusPill` | Discovery lifecycle state on inventory rows. |
+| `SidebarHealthDot` | Pulse / staleness indicators (not text chips). |
 | `ActiveProjectStatusChip` / `AuditResourceChip` | Resource-type chips in audit surfaces. |
 
 ### Merge candidates (proposal)

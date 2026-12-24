@@ -14,7 +14,7 @@ description: Every REST route an API key can call, generated from the server cod
 The API lives at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api`. It has two layers:
 
 - **The contract** (OpenAPI 2.3.0): 113 operations that are stable. Changes to them are additive; removing or renaming one needs a new major version. Download [openapi.json](https://kensaur.us/mushi-mushi/docs/openapi.json), or read it from the API itself at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/openapi.json`.
-- **The reference**: every other route an API key or nobody can call (386 routes). They work, but they are shaped for the console, the CLI or the MCP server and may change between releases. The machine-readable list is [api-routes.json](https://kensaur.us/mushi-mushi/docs/api-routes.json).
+- **The reference**: every other route an API key or nobody can call (385 routes). They work, but they are shaped for the console, the CLI or the MCP server and may change between releases. The machine-readable list is [api-routes.json](https://kensaur.us/mushi-mushi/docs/api-routes.json).
 
 Routes that only the console's signed-in session can call are not listed here. Send an API key in the `X-Mushi-Api-Key` header; [Project ID and API keys](/concepts/credentials) explains the scopes.
 
@@ -27,7 +27,7 @@ Routes that only the console's signed-in session can call are not listed here. S
 | `no-known-caller` | 11 | Nothing in this repository calls it, and none of these 11 routes was called in the 7 days of logs to 2026-12-23. That does not prove it is unused, so it stays, but it is not promised to anyone (BL-293). |
 | `no-api-key` | 44 | Called without a project API key: discovery and health, public pages, sign-in and OAuth steps, signed links, and routes that check their own credential inside the handler. |
 | `webhook-receiver` | 8 | Called by another service (GitHub, Sentry, Slack and others), which proves itself with a signature or an OAuth exchange. |
-| `worker` | 11 | Called by a Mushi Mushi worker daemon with its worker:run key. |
+| `worker` | 10 | Called by a Mushi Mushi worker daemon with its worker:run key. |
 
 ## The contract
 
@@ -844,5 +844,4 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | POST | `/v1/worker/claims/{id}/recheck` | API key or console session | `worker` | api-more |
 | POST | `/v1/worker/claims/{id}/renew` | API key or console session | `worker` | api-more |
 | POST | `/v1/worker/heartbeat` | API key or console session | `worker` | api, api-more |
-| POST | `/v1/worker/infer/{id}/result` | API key or console session | `worker` | api-more |
 | POST | `/v1/worker/revoke` | API key or console session | `worker` | api-more |

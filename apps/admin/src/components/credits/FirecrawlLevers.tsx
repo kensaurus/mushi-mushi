@@ -13,6 +13,7 @@
  *          named in their own columns, so they no longer read as a contradiction.
  */
 
+import { useMayChangeApp } from '../../lib/fixGate'
 import { Link } from 'react-router-dom'
 import { StatusGlyph } from '../signal/StatusGlyph'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -89,6 +90,7 @@ const APP_GRID = 'sm:grid sm:grid-cols-[minmax(8rem,1.1fr)_minmax(7rem,0.9fr)_mi
 
 export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = false, onPace }: Props) {
   const [apps, setApps] = useState<AppWatch[] | null>(null)
+  const mayChange = useMayChangeApp()
   /** The newest read per app: an older answer never replaces a newer one. */
   const reads = useRef(new Map<string, number>())
   const [busy, setBusy] = useState<string | null>(null)
@@ -159,6 +161,7 @@ export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = fa
 
   const appBlock = (a: AppWatch, inTable = false) => {
     const w = a.watch
+    const canEdit = mayChange(a.projectId)
     const url = urls[a.projectId] ?? w?.base_url ?? a.suggestedUrl ?? ''
     return (
       <>
@@ -171,7 +174,7 @@ export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = fa
                   <Toggle
                     label="Watch the live site daily"
                     checked={w != null}
-                    disabled={busy === a.projectId || !a.firecrawlReady || (!w && !/^https:\/\//i.test(url))}
+                    disabled={!canEdit || busy === a.projectId || !a.firecrawlReady || (!w && !/^https:\/\//i.test(url))}
                     onChange={(v) => (v ? void put(a, url, 25, `Watching ${a.name}.`) : setConfirmOff(a))}
                   />
                 </div>
@@ -180,7 +183,7 @@ export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = fa
                     <span>{w.base_url}</span>
                     <span>· up to {w.page_limit} pages a day</span>
                     {w.estimated_credits_per_month != null && <span>· about {w.estimated_credits_per_month.toLocaleString()} credits a month</span>}
-                    {w.page_limit < SITE_WATCH_MAX_PAGES && (
+                    {canEdit && w.page_limit < SITE_WATCH_MAX_PAGES && (
                       <Btn kind="save" size="sm" variant="ghost" type="button" loading={busy === a.projectId} onClick={() => void put(a, w.base_url, SITE_WATCH_MAX_PAGES, `${a.name}: watching up to ${SITE_WATCH_MAX_PAGES} pages.`)}>
                         Watch up to {SITE_WATCH_MAX_PAGES} pages
                       </Btn>
@@ -192,7 +195,7 @@ export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = fa
                     This app has no Firecrawl key it can use. Add or share one in{' '}
                     <Link className="text-brand underline underline-offset-2" to="/settings?tab=tools">Settings → Web tools</Link>.
                   </p>
-                ) : (
+                ) : !canEdit ? null : (
                   <div className="max-w-md">
                     <Input
                       label="Live site address"
@@ -205,6 +208,7 @@ export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = fa
                 )}
                 {a.error && <p className="text-xs text-warn">{a.error}</p>}
                 <SiteAuditControl
+                  canEdit={canEdit}
                   projectId={a.projectId}
                   name={a.name}
                   audit={a.audit}
@@ -217,6 +221,7 @@ export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = fa
                   }}
                 />
                 <SearchRankControl
+                  canEdit={canEdit}
                   projectId={a.projectId}
                   name={a.name}
                   keywords={a.ranks}

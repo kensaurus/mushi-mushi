@@ -37,16 +37,24 @@ const mocks = vi.hoisted(() => {
     waiters: [] as Array<() => void>,
     reload: () => {},
     job,
+    items: [job],
+    refuse: '',
+    retried: [] as string[],
   }
 })
 
 vi.mock('../lib/supabase', () => ({
-  apiFetch: () => {
+  apiFetch: (path: string) => {
+    const id = /queue\/([^/]+)\/retry$/.exec(path)?.[1]
+    if (id) {
+      mocks.retried.push(id)
+      return Promise.resolve(id === mocks.refuse ? { ok: false, error: { code: 'FULL', message: 'The queue is full.' } } : { ok: true })
+    }
     const payload = {
       ok: true,
       data: {
-        items: [mocks.job],
-        total: 1,
+        items: mocks.items,
+        total: mocks.items.length,
         byStatus: { pending: 1, dead_letter: 0, failed: 0, running: 0, completed: 0 },
         byStage: {},
         stages: [] as string[],
@@ -81,6 +89,7 @@ vi.mock('../lib/usePageData', () => ({
 }))
 
 import { DLQPage } from './DLQPage'
+import { ToastProvider } from '../lib/toast'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -99,6 +108,8 @@ beforeEach(() => {
   mocks.stats = null
   mocks.open = false
   mocks.waiters = []
+  mocks.items = [mocks.job]
+  mocks.retried = []
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
@@ -149,5 +160,31 @@ describe('queue page while stats are still loading', () => {
     expect(host.textContent).toContain('No apps yet')
     expect(host.textContent).toContain('Add your first app to see the reports waiting to be read.')
     expect(host.querySelector('a[href="/onboarding"]')?.textContent).toContain('Add your first app')
+  })
+})
+
+/** The button in the message, not a row's own "Try again". */
+const toastButton = () => [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Try again→')!
+
+describe('trying this page of stopped jobs again', () => {
+  it('says how many started and why the rest did not, and tries only those again', async () => {
+    mocks.stats = { ...EMPTY_QUEUE_STATS, hasAnyProject: true, projectId: 'p1', projectName: 'glot.it', projectCount: 1, failed: 2 }
+    mocks.open = true
+    mocks.items = [{ ...mocks.job, id: 'job-1', status: 'failed' }, { ...mocks.job, id: 'job-2', status: 'failed' }]
+    mocks.refuse = 'job-2'
+    await act(async () => {
+      root.render(createElement(MemoryRouter, null, createElement(ToastProvider, null, createElement(DLQPage))))
+    })
+    const press = (label: string) =>
+      act(async () => [...document.querySelectorAll('button')].filter((b) => b.textContent?.trim() === label).pop()!.click())
+    await press('Try these 2 again')
+    await press('Retry 2')
+    expect(mocks.retried).toEqual(['job-1', 'job-2'])
+    expect(document.body.textContent).toContain('Started 1 of 2 jobs again')
+    expect(document.body.textContent).toContain('1 is still stopped. The queue is full.')
+    mocks.retried = []
+    await act(async () => toastButton().click())
+    expect(mocks.retried).toEqual(['job-2'])
+    expect(document.body.textContent).toContain('The job was not started again')
   })
 })

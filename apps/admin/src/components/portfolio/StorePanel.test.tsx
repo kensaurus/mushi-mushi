@@ -2,7 +2,7 @@
  * FILE: apps/admin/src/components/portfolio/StorePanel.test.tsx
  * PURPOSE: A store review finding's "Copy fix prompt" is a labeled button
  *          with a desktop and phone hit target (ADR 0078), not an icon-only
- *          24px control — the same issue report 17fad45c found on RadarPanel
+ *          24px control — the same issue report 17fad45c found on RiskCheckPane
  *          (fix-review finding: this call site was missed in that fix).
  *
  * OVERVIEW:

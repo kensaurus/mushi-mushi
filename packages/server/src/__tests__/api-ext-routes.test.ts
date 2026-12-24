@@ -42,6 +42,8 @@ const MOVED: Array<{ file: string; register: string; count: number }> = [
   { file: 'signal-heat', register: 'registerSignalHeatRoutes', count: 1 },
   // 2026-12-24, back from api-loop (its upload budget): the Journey optimizer.
   { file: 'journeys', register: 'registerJourneyRoutes', count: 3 },
+  // 2026-12-24, from api-more (its upload budget): the app switcher's per-app counts.
+  { file: 'needs-you-counts', register: 'registerNeedsYouCountsRoutes', count: 1 },
 ]
 
 // 2026-11-27: api-ext reached the deployment size limit (HTTP 413), so the
@@ -60,8 +62,6 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'ux-timeline', register: 'registerUxTimelineRoutes', count: 6 },
   // Release 15, api upload budget.
   { file: 'ux-cloud', register: 'registerUxCloudRoutes', count: 1 },
-  // ADR 0120: the Ops alert rules sweep (escalation, digest, quiet flush).
-  { file: 'ops-sweep', register: 'registerOpsSweepRoutes', count: 1 },
   { file: 'ux-captures', register: 'registerUxCaptureRoutes', count: 1 },
   // Report 7e8b054a: a dropped folder reviewed by the server (read, start, stop).
   { file: 'ux-upload-review', register: 'registerUxUploadReviewRoutes', count: 3 },
@@ -103,7 +103,6 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   // Release 16: who writes an app's fixes (GET and PUT, one path) and Who pays (#1417), beside the
   // dialogs that use them, so api-more keeps more than 20 KB of upload headroom.
   { file: 'fix-agent', register: 'registerFixAgentRoutes', count: 1 },
-  { file: 'cursor-payers', register: 'registerCursorPayerRoutes', count: 1 },
   // 2026-12-22: App videos, beside the release kit they share a bucket with; later that day their voices to compare.
   { file: 'project-videos', register: 'registerProjectVideoRoutes', count: 6 },
 ]
@@ -146,10 +145,9 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   // work.ts (with work-status and work-collapse) under the /v1/worker/* and /v1/admin/work/* forwards,
   // from api-loop (api-ext before 2026-12-02).
   // Release 8: + POST /v1/admin/work/hosts/:id/unsandboxed (the owner's audited decision on a sandbox-off machine).
-  // Release 9: + POST /v1/worker/infer/:id/result (a local model's shadow answer, local models P0).
-  { file: 'work', register: 'registerWorkRoutes', count: 17 },
-  // Release 9 (local models P0): the Costs page's AI stage table and shadow policy, under the /v1/admin/costs/* forward.
-  { file: 'ai-stages', register: 'registerAiStageRoutes', count: 2 },
+  { file: 'work', register: 'registerWorkRoutes', count: 16 },
+  // The Costs page's AI stage table, under the /v1/admin/costs/* forward.
+  { file: 'ai-stages', register: 'registerAiStageRoutes', count: 1 },
   { file: 'radar', register: 'registerRadarRoutes', count: 4 },
   { file: 'migration-progress', register: 'registerMigrationProgressRoutes', count: 3 },
   // Release 7.2 (2026-12-06): api within 11 KB of its budget; binding a Telegram chat and an
@@ -157,16 +155,16 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'telegram-admin', register: 'registerTelegramAdminRoutes', count: 4 },
   { file: 'project-groups', register: 'registerProjectGroupRoutes', count: 3 },
   // r9: the app switcher's per-app Needs-you counts (one batch, the sidebar's rule).
-  { file: 'needs-you-counts', register: 'registerNeedsYouCountsRoutes', count: 1 },
   // r9: the tester program, moved from api at its upload budget.
   { file: 'community', register: 'registerCommunityRoutes', count: 5 },
+  // 2026-12-24, from api-loop (its upload budget): the Ops alert rules sweep (ADR 0120).
+  { file: 'ops-sweep', register: 'registerOpsSweepRoutes', count: 1 },
   // Release 8 (2026-12-06): api under 20 KB of its budget again; the A2A Tasks surface (SSE flows through the proxy).
   { file: 'a2a-tasks', register: 'registerA2ATaskRoutes', count: 4 },
   // Which Cursor accounts take turns stays here beside settings-research's key guards.
   { file: 'cursor-turns', register: 'registerCursorTurnsRoutes', count: 1 },
-  // 2026-12-09, api and api-loop at their upload budgets: the Judge page's blind labels (ADR 0138: next, save)
-  // and the bug page's acceptance check (D20: read and make on one path, approve, the triage setting).
-  { file: 'breakdown-labels', register: 'registerBreakdownLabelRoutes', count: 2 },
+  // 2026-12-09, api and api-loop at their upload budgets:
+  // the bug page's acceptance check (D20: read and make on one path, approve, the triage setting).
   { file: 'acceptance-checks', register: 'registerAcceptanceCheckRoutes', count: 3 },
 ]
 
@@ -225,6 +223,8 @@ const REPO: Array<{ file: string; register: string; count: number }> = [
   { file: 'pull-requests', register: 'registerPullRequestRoutes', count: 2 },
   // 2026-12-23, from api (7 KB under its upload budget): the App Recipe and the design plane.
   { file: 'recipe', register: 'registerRecipeRoutes', count: 14 },
+  // 2026-12-24, from api-loop (its upload budget): Who pays on the fix dialogs.
+  { file: 'cursor-payers', register: 'registerCursorPayerRoutes', count: 1 },
 ]
 
 describe('route groups that run in api-more', () => {
@@ -298,7 +298,7 @@ describe('route groups that run in api-repo', () => {
   // For one release, callers still on the previous `api` reach the moved groups through the function
   // that served them before (deploys and a rollback of api alone). A path missing here 404s then.
   it('api-more, api-ext and api-loop pass every moved path on to api-repo', () => {
-    for (const [from, files] of [[more, ['codebase-understand', 'repo-diagram', 'repo-digest', 'promise-health', 'pull-requests']], [ext, ['sdk-upgrade', 'digest', 'skill-runs', 'tester-marketplace', 'production-check', 'spend-ledger']], [loop, ['ux-runs', 'dsar-actions', 'openapi']]] as const) {
+    for (const [from, files] of [[more, ['codebase-understand', 'repo-diagram', 'repo-digest', 'promise-health', 'pull-requests']], [ext, ['sdk-upgrade', 'digest', 'skill-runs', 'tester-marketplace', 'production-check', 'spend-ledger']], [loop, ['ux-runs', 'dsar-actions', 'openapi', 'cursor-payers']]] as const) {
       expect(from).toContain("proxyToFunction(c.req.raw, 'api-repo'")
       const passed = [...from.matchAll(/'(\/(?:v1\/[^']+|openapi\.json))'/g)].map((m) => m[1])
       for (const f of files) {
@@ -311,13 +311,21 @@ describe('route groups that run in api-repo', () => {
   })
 
   it('the function that served a group before passes it on to api-ext (2026-12-24)', () => {
-    for (const [from, name, file] of [[more, 'api-more', 'signal-heat'], [loop, 'api-loop', 'journeys']] as const) {
+    for (const [from, name, file] of [[more, 'api-more', 'signal-heat'], [more, 'api-more', 'needs-you-counts'], [loop, 'api-loop', 'journeys']] as const) {
       const at = from.indexOf("proxyToFunction(c.req.raw, 'api-ext'")
       expect(at, name).toBeGreaterThan(0)
       expect(from.slice(at)).toContain(`c.req.path.replace(/^\\/${name}(?=\\/)/, '')`)
       const passed = [...from.slice(0, at).matchAll(/'(\/v1\/[^']+)'/g)].map((m) => m[1])
       for (const [, p] of fn(`api/routes/${file}.ts`).matchAll(/app\.(?:get|post|put|patch|delete)\(\s*'([^']+)'/g)) expect(passed, `${name}: ${p}`).toContain(p)
     }
+  })
+
+  it('api-loop passes the Ops sweep on to api-more for as long as pg_cron posts it there', () => {
+    const cron = fn('../migrations/20261205600000_ops_alert_rules.sql')
+    expect(cron).toContain("cron_http_post('api-loop/v1/internal/ops/sweep'")
+    expect(loop).toContain("for (const path of ['/v1/internal/ops/sweep']) {")
+    expect(loop).toContain("proxyToFunction(c.req.raw, 'api-more', c.req.path.replace(/^\\/api-loop(?=\\/)/, '')")
+    expect(loop).not.toContain('registerOpsSweepRoutes')
   })
 
   it('the forward to api-repo signs the caller IP like the other forwards', () => {

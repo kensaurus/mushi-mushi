@@ -1,5 +1,5 @@
 /**
- * Plain-language health probes guide (LLM + cron tabs).
+ * Plain-language health probes guide (AI calls and scheduled jobs).
  */
 
 export interface HealthProbeTabDefinition {
@@ -12,26 +12,26 @@ export interface HealthProbeTabDefinition {
 export const HEALTH_PROBE_TABS: HealthProbeTabDefinition[] = [
   {
     id: 'llm',
-    label: 'LLM calls',
-    plain: 'Every classification, fix-agent, and judge call — error rate, latency, and BYOK fallback share.',
-    redMeans: 'Provider errors or 100% platform fallback — check BYOK keys on Settings → AI keys.',
+    label: 'AI calls',
+    plain: 'Every call to an AI model for a diagnosis, a fix or a grade: how many failed, how long they took, how many the backup model answered.',
+    redMeans: 'The AI provider fails, or your key does. Check Settings → AI keys.',
   },
   {
     id: 'cron',
-    label: 'Cron jobs',
-    plain: 'Background schedulers (QA runner, sdk-versions sync, drift walker) and their last success time.',
-    redMeans: 'A cron missed its window — downstream features (scheduled QA, freshness chips) may stall.',
+    label: 'Scheduled jobs',
+    plain: 'Work Mushi Mushi does on a timer, such as test runs and grading, with each job’s last run.',
+    redMeans: 'A job failed or is late, so what it feeds may be out of date.',
   },
   {
     id: 'activity',
-    label: 'Activity log',
-    plain: 'Recent ingest, fix, and webhook events for forensic “what happened at 2am?” debugging.',
-    redMeans: 'Use alongside LLM/Cron when a user report does not match probe status.',
+    label: 'Recent traces',
+    plain: 'The newest AI calls one by one, and a test call to each provider.',
+    redMeans: 'One call failed. Open it to see why.',
   },
 ]
 
 export const HEALTH_EXPLAINER_SUMMARY =
-  'Health shows whether the pipeline backend is reachable: LLM providers responding, cron jobs on schedule, and recent activity flowing. Amber is degraded; red blocks auto-fix or triage.'
+  'Whether Mushi Mushi itself works: its AI calls answer and its jobs run on time. Amber is slow or late; red stops diagnoses or fixes.'
 
 export function isHealthGuideExpanded(topPriority: string | undefined): boolean {
   return (

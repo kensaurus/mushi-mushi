@@ -32,7 +32,7 @@ export function ComplianceSnapshotStrip({
   stats,
   statsFetchedAt,
   statsValidating,
-  sectionTitle = 'Compliance snapshot',
+  sectionTitle = 'Summary',
   statLabels,
 }: Props) {
   const items = useStatLineItems([
@@ -54,7 +54,7 @@ export function ComplianceSnapshotStrip({
     },
     {
       key: 'open-dsars',
-      label: statLabels?.openDsars ?? 'Open DSARs',
+      label: statLabels?.openDsars ?? 'Open data requests',
       value: stats.openDsars,
       accent: stats.overdueDsars > 0 ? 'text-danger' : stats.atRiskDsars > 0 ? 'text-warn' : undefined,
       tooltip: openDsarsTooltip(stats),

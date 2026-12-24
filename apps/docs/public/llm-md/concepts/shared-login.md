@@ -37,8 +37,8 @@ app that owns the login project, `data.projectRef` is the same ref:
   "data": { "projectRef": "abcdefghijklmnopqrst" },
   "links": {
     "auth": { "provider": "supabase", "ref": "abcdefghijklmnopqrst" },
-    "domains": ["glot.it"],
-    "deepLinks": { "schemes": ["glotit"] }
+    "domains": ["shop.example.com"],
+    "deepLinks": { "schemes": ["acmeshop"] }
   }
 }
 ```
@@ -75,7 +75,7 @@ Declare which apps share purchases:
 ```json
 {
   "links": {
-    "billing": { "stripeAccount": "acct_123", "sharedCreditsWith": ["yen-yen"] }
+    "billing": { "stripeAccount": "acct_123", "sharedCreditsWith": ["acme-rewards"] }
   }
 }
 ```
@@ -96,7 +96,7 @@ List the "more apps" links each app shows:
 ```json
 {
   "links": {
-    "crossPromo": [{ "url": "https://apps.apple.com/app/id1234567890?ct=from-glot", "toProject": "yen-yen" }]
+    "crossPromo": [{ "url": "https://apps.apple.com/app/id1234567890?ct=from-shop", "toProject": "acme-rewards" }]
   }
 }
 ```

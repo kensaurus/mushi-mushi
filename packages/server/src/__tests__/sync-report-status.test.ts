@@ -44,7 +44,7 @@ vi.mock('../../supabase/functions/_shared/sentry-resolve-back.ts', async (import
 vi.mock('../../supabase/functions/_shared/plugins.ts', () => ({ dispatchPluginEventDetached: out.plugins }))
 vi.mock('../../supabase/functions/_shared/slack.ts', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), markReportCardClosed: out.card }))
 vi.mock('../../supabase/functions/_shared/reputation.ts', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), awardReportPointsOnce: out.points }))
-vi.mock('../../supabase/functions/_shared/agent-adapters.ts', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), cancelCloudAgentAttempt: out.cancelCloud }))
+vi.mock('../../supabase/functions/_shared/cloud-agent-stop.ts', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), cancelCloudAgentAttempt: out.cancelCloud }))
 
 let app: Hono
 beforeAll(async () => {

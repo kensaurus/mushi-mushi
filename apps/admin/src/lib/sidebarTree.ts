@@ -79,10 +79,12 @@ export const NAV_CHILDREN: Readonly<Record<string, readonly string[]>> = Object.
 export interface SidebarViewer {
   isOperator: boolean
   isSuperAdmin: boolean
+  /** Someone else's console: the pages of Mushi Mushi Cloud's own services are not in it. */
+  isSelfHosted?: boolean
 }
 
-function visibleToViewer(entry: Pick<NavRegistryEntry, 'superAdmin' | 'operatorOnly'>, viewer: SidebarViewer): boolean {
-  return (!entry.superAdmin || viewer.isSuperAdmin) && (!entry.operatorOnly || viewer.isOperator)
+function visibleToViewer(entry: Pick<NavRegistryEntry, 'superAdmin' | 'operatorOnly' | 'cloudOnly'>, viewer: SidebarViewer): boolean {
+  return (!entry.superAdmin || viewer.isSuperAdmin) && (!entry.operatorOnly || viewer.isOperator) && !(entry.cloudOnly && viewer.isSelfHosted)
 }
 
 /**

@@ -123,7 +123,7 @@ describe('BudgetForecastCard month-end forecast', () => {
     })
 
     // 14-day average is $0.01. Ten UTC days remain. 1.25 + 0.01 * 10 = 1.35.
-    expect(cellValue(container, 'Linear forecast')).toBe('$1.35')
+    expect(cellValue(container, 'At the 14-day average')).toBe('$1.35')
     expect(container.textContent).toContain(FORECAST_BASIS)
   })
 
@@ -138,7 +138,7 @@ describe('BudgetForecastCard month-end forecast', () => {
     })
 
     // 1.25 + 0.08 * 10 = 2.05. The old formula was the average times every day of the month.
-    expect(cellValue(container, '7d EMA forecast')).toBe('$2.05')
+    expect(cellValue(container, "At the last week's pace")).toBe('$2.05')
   })
 
   it('requires the logged month total instead of defaulting a missing one to zero', () => {

@@ -16,8 +16,11 @@
  * host's settings. Lovable and Bolt have no env vars for the browser, so they
  * get the paste-ready prompt with the script tag (the SDK key in it can only
  * send reports, like any browser key).
+ *
+ * On an own server its address is one more value everywhere (lib/ownServer).
  */
 
+import { ownServerAddress } from './ownServer'
 import { LOADER_CDN_URL } from './sdkSnippets'
 
 export const HOSTS = ['lovable', 'bolt', 'vercel', 'netlify', 'expo', 'other'] as const
@@ -58,20 +61,25 @@ const MAKE_KEY =
 
 /** The prompt the landing's Lovable / Bolt tab shows, with this project's values filled in. */
 /** @internal Exported for tests. */
-export function builderPrompt(projectId: string, apiKey: string): string {
+export function builderPrompt(projectId: string, apiKey: string, endpoint?: string): string {
+  const own = ownServerAddress(endpoint)
   return `Add this script tag inside the <head> of index.html exactly as written, and change nothing else:
-<script async src="${LOADER_CDN_URL}" data-project="${projectId}" data-key="${apiKey}"></script>`
+<script async src="${LOADER_CDN_URL}" data-project="${projectId}" data-key="${apiKey}"${own ? ` data-endpoint="${own}"` : ''}></script>`
 }
 
 /** Env var names for a web app whose snippet reads them: NEXT_PUBLIC_ on Next.js, VITE_ on Vite. */
-export function webEnvNames(bundler: 'vite' | 'next'): string[] {
+export function webEnvNames(bundler: 'vite' | 'next', endpoint?: string): string[] {
   const prefix = bundler === 'next' ? 'NEXT_PUBLIC_' : 'VITE_'
-  return [`${prefix}MUSHI_PROJECT_ID`, `${prefix}MUSHI_API_KEY`]
+  return withAddress([`${prefix}MUSHI_PROJECT_ID`, `${prefix}MUSHI_API_KEY`], ownServerAddress(endpoint))
 }
 
-function envBlock(names: string[], projectId: string, apiKey: string | null): string | undefined {
+function withAddress(names: string[], own: string | null): string[] {
+  return own ? [...names, names[0]!.replace(/PROJECT_ID$/, 'API_ENDPOINT')] : names
+}
+
+function envBlock(names: string[], projectId: string, apiKey: string | null, own: string | null): string | undefined {
   if (!apiKey) return undefined
-  return [`${names[0]}=${projectId}`, `${names[1]}=${apiKey}`].join('\n')
+  return [projectId, apiKey, ...(own ? [own] : [])].map((value, i) => `${names[i]}=${value}`).join('\n')
 }
 
 export interface HostGuideInput {
@@ -84,10 +92,14 @@ export interface HostGuideInput {
   askSetup?: boolean
   mobileEnvNames?: string[]
   scriptTag?: boolean
+  /** The API this console talks to. */
+  endpoint?: string
 }
 
 export function hostGuide(host: Host, input: HostGuideInput): HostGuide {
   const hasKey = Boolean(input.apiKey)
+  const own = ownServerAddress(input.endpoint)
+  const count = own ? 'three' : 'two'
   const values = hasKey ? 'Copy them from here:' : MAKE_KEY
 
   if (host === 'lovable' || host === 'bolt') {
@@ -96,18 +108,18 @@ export function hostGuide(host: Host, input: HostGuideInput): HostGuide {
       lead: `${name} has no settings for keys, so you paste one line instead. ${
         hasKey ? `Copy this and send it to ${name} in the chat:` : MAKE_KEY
       }`,
-      prompt: builderPrompt(input.projectId, input.apiKey ?? KEY_PLACEHOLDER),
+      prompt: builderPrompt(input.projectId, input.apiKey ?? KEY_PLACEHOLDER, input.endpoint),
       steps: [`Publish the app in ${name}.`, 'Open your live app: a report button appears. Tap it and send yourself a first report.'],
       useScriptTag: true,
     }
   }
 
   if (host === 'expo') {
-    const mobile = input.mobileEnvNames?.length ? input.mobileEnvNames : ['EXPO_PUBLIC_MUSHI_PROJECT_ID', 'EXPO_PUBLIC_MUSHI_API_KEY']
+    const mobile = withAddress(input.mobileEnvNames?.length ? input.mobileEnvNames : ['EXPO_PUBLIC_MUSHI_PROJECT_ID', 'EXPO_PUBLIC_MUSHI_API_KEY'], own)
     return {
       lead: `An app store build reads these values when it is built, so EAS needs them too. ${values}`,
       envNames: mobile,
-      envBlock: envBlock(mobile, input.projectId, input.apiKey),
+      envBlock: envBlock(mobile, input.projectId, input.apiKey, own),
       steps: [
         `Add each one: eas env:create --name ${mobile[0]} --value "<value>" --environment production`,
         'Then build again (eas build). A build made before this has no report button.',
@@ -124,7 +136,7 @@ export function hostGuide(host: Host, input: HostGuideInput): HostGuide {
       steps: [
         "Paste it inside the <head> of your site's main page (index.html; in a Next.js app, the root layout).",
         `Deploy again on ${hostName}, then open your live site: a report button appears.`,
-        'Using the React or Vue tab instead? Pick that tab to see where its two values go.',
+        `Using the React or Vue tab instead? Pick that tab to see where its ${count} values go.`,
       ],
     }
   }
@@ -148,12 +160,12 @@ export function hostGuide(host: Host, input: HostGuideInput): HostGuide {
     }
   }
 
-  const names = webEnvNames(input.bundler)
-  const block = envBlock(names, input.projectId, input.apiKey)
+  const names = webEnvNames(input.bundler, input.endpoint)
+  const block = envBlock(names, input.projectId, input.apiKey, own)
   const redeploy = 'Then redeploy: these values only reach the live site on the next build.'
   if (host === 'vercel') {
     return {
-      lead: `Add these two values to your Vercel project. ${values}`,
+      lead: `Add these ${count} values to your Vercel project. ${values}`,
       envNames: names,
       envBlock: block,
       steps: [
@@ -166,7 +178,7 @@ export function hostGuide(host: Host, input: HostGuideInput): HostGuide {
   }
   if (host === 'netlify') {
     return {
-      lead: `Add these two values to your Netlify site. ${values}`,
+      lead: `Add these ${count} values to your Netlify site. ${values}`,
       envNames: names,
       envBlock: block,
       steps: [
@@ -178,7 +190,7 @@ export function hostGuide(host: Host, input: HostGuideInput): HostGuide {
     }
   }
   return {
-    lead: `Add these two values wherever your host keeps environment variables. ${values}`,
+    lead: `Add these ${count} values wherever your host keeps environment variables. ${values}`,
     envNames: names,
     envBlock: block,
     steps: [redeploy, 'No environment variables on your host? Use the Script tag tab: it works on any site.'],

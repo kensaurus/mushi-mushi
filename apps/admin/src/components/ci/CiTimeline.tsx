@@ -37,6 +37,7 @@ import { IconClock, IconCloud, IconServer } from '../icons'
 import { SegmentedControl } from '../ui'
 import { CI_OUTCOME_STYLE } from './ciOutcome'
 import { consoleClock } from '../../lib/format'
+import { Sign } from '../signal/Sign'
 
 type WindowId = '2h' | '6h' | '24h'
 
@@ -120,14 +121,20 @@ function Bar({ bar, timeline, onInspect }: { bar: CiTimelineBar; timeline: Timel
   })
   const meta = CI_OUTCOME_META[bar.outcome]
   const label = barLabel(bar)
+  const markOn = bar.run ?? bar.queue ?? { start, end }
+  const markWidth = (width * (markOn.end - markOn.start)) / span
   const inner = (
     <>
       {bar.queue && <span className="absolute inset-y-1 rounded-sm opacity-70" style={{ ...seg(bar.queue), ...HATCH }} aria-hidden="true" />}
       {bar.run && <span className={`ci-grow-x absolute inset-y-0.5 rounded-sm ${RUN_CLASS[bar.outcome]}${bar.outcome === 'running' ? ' ci-stripes' : ''}`} style={seg(bar.run)} aria-hidden="true" />}
-      {/* The outcome mark sits inside the bar, and only where it fits. */}
-      {width >= 2 && (
-        <span className="pointer-events-none absolute inset-y-0 left-1 flex items-center text-3xs font-bold leading-none text-surface-root" aria-hidden="true">
-          {meta.glyph}
+      {/* The outcome mark sits on the coloured part, never on the pale waiting part, and only where it fits. */}
+      {markWidth >= 2 && (
+        <span
+          className={`pointer-events-none absolute inset-y-0 flex items-center pl-1 text-3xs font-bold leading-none ${bar.run ? 'text-surface-root' : 'text-fg'}`}
+          style={{ left: seg(markOn).left }}
+          aria-hidden="true"
+        >
+          <Sign char={meta.glyph} textless />
         </span>
       )}
     </>

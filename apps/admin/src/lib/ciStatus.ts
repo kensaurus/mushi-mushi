@@ -183,6 +183,20 @@ export function specificLabels(labels: readonly string[]): string[] {
   return [...new Set(labels.filter((l) => !GENERIC_LABEL.test(l) && !GITHUB_LABEL.test(l)))]
 }
 
+/**
+ * Whose machines the shown jobs ask for, when none of ours is on the board. `own` when a job ran on
+ * or waits for one of ours, `github` when every job is GitHub's, null when no job says.
+ */
+export function jobsAskFor(jobs: readonly CiJob[]): 'own' | 'github' | null {
+  let github = false
+  for (const j of jobs) {
+    if (j.runnerKind === 'github_hosted') github = true
+    else if (j.runnerKind === 'self_hosted' || j.labels.some((l) => l.toLowerCase() === 'self-hosted') || specificLabels(j.labels).length > 0) return 'own'
+    else if (j.labels.some((l) => GITHUB_LABEL.test(l))) github = true
+  }
+  return github ? 'github' : null
+}
+
 /** Each machine's specific labels: its runners' labels plus those of jobs that ran on it. */
 function labelsByMachine(overview: CiOverview): Map<string, Set<string>> {
   const out = new Map<string, Set<string>>()

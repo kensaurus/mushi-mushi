@@ -33,6 +33,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { log as rootLog } from '../../_shared/logger.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { resolveOwnedProject, jsonOk, jsonError, dbError } from '../shared.ts'
+import { noAnswer } from '../../_shared/no-answer.ts'
 import { resolveTelegramBotToken, setTelegramWebhook } from '../../_shared/telegram.ts'
 import { requireOrgRole } from '../../_shared/org-role.ts'
 
@@ -127,19 +128,34 @@ export function registerTelegramAdminRoutes(app: Hono<{ Variables: Variables }>)
     }
 
     const secret = mintWebhookSecret()
+    const webhookUrl = telegramWebhookUrl(projectId)
+    let registered: Awaited<ReturnType<typeof setTelegramWebhook>>
+    try {
+      registered = await setTelegramWebhook(token, webhookUrl, secret)
+    } catch (err) {
+      log.error('setWebhook failed', { projectId, err: String(err) })
+      return jsonError(c, 'TELEGRAM_SET_WEBHOOK_FAILED', noAnswer('Telegram', err, { address: false }), 502)
+    }
+    if (!registered.ok) {
+      log.warn('setWebhook refused', { projectId, status: registered.error_code, err: registered.description })
+      // Telegram answers 401 or 404 to a token it does not know.
+      const badToken = registered.error_code === 401 || registered.error_code === 404
+      return jsonError(
+        c,
+        'TELEGRAM_SET_WEBHOOK_FAILED',
+        badToken
+          ? 'Telegram does not know this bot token. Copy it again from BotFather, save it here, then connect the webhook.'
+          : `Telegram refused the webhook address (HTTP ${registered.error_code ?? 'unknown'}). Check that this server has a public https address, then try again.`,
+        badToken ? 400 : 502,
+      )
+    }
+
+    // Kept only now: a refusal leaves a webhook that worked before as it was.
     const secretHash = await sha256Hex(secret)
     const { error: upsertErr } = await db
       .from('project_settings')
       .upsert({ project_id: projectId, telegram_webhook_secret_hash: secretHash }, { onConflict: 'project_id' })
     if (upsertErr) return dbError(c, upsertErr)
-
-    const webhookUrl = telegramWebhookUrl(projectId)
-    try {
-      await setTelegramWebhook(token, webhookUrl, secret)
-    } catch (err) {
-      log.error('setWebhook failed', { projectId, err: String(err) })
-      return jsonError(c, 'TELEGRAM_SET_WEBHOOK_FAILED', `Telegram rejected the webhook: ${String((err as Error).message ?? err)}`, 502)
-    }
 
     log.info('telegram webhook registered', { projectId, userId })
     return jsonOk(c, { webhook_url: webhookUrl })

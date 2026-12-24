@@ -11,7 +11,7 @@ import { Callout } from 'nextra/components'
 
 **Route:** `/team?view=sso` (**Team → Single sign-on**; the old `/sso` address redirects there)
 
-The Single sign-on view (page title **SSO Configuration**) registers identity providers
+The Single sign-on view registers identity providers
 for the active project in the Supabase Auth instance behind Mushi Mushi. Settings are
 stored per project.
 
@@ -41,7 +41,7 @@ evaluation mode, which is licensed for development and testing only.
 4. For **OIDC**: enter the **Issuer URL** and **Client ID** (the client secret is never stored).
 5. Enter the **Email domains** that belong to this provider
    (e.g. `acme.com, acme.io`).
-6. Click **Add Provider**.
+6. Click **Add provider**.
 7. Prove each domain (next section). Until a domain is verified it does not
    send anyone to your provider.
 

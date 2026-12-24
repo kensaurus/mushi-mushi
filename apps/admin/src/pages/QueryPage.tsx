@@ -1,6 +1,6 @@
 import { NoAppState } from '../components/NoAppState'
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
 import { usePageData } from '../lib/usePageData'
@@ -29,6 +29,8 @@ import {
   type TeamRow,
 } from '../components/query/types'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { IconChevronDown } from '../components/icons'
+import { PageState } from '../components/PageState'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import {
   Card,
@@ -39,6 +41,7 @@ import {
   Kbd,
   Tooltip,
   Badge,
+  PanelGroup,
   Section,
 } from '../components/ui'
 import {
@@ -364,15 +367,26 @@ export function QueryPage() {
   }
 
   if (statsLoading && !statsData) {
-    return <TableSkeleton rows={5} columns={4} showFilters label="Loading query stats" />
+    return <PageState><TableSkeleton rows={5} columns={4} showFilters label="Loading query stats" /></PageState>
   }
   if (statsError) {
-    return <PageLoadError error={statsError} code={statsErrorCode} onRetry={reloadAll} />
+    return <PageState><PageLoadError error={statsError} code={statsErrorCode} onRetry={reloadAll} /></PageState>
   }
 
   return (
-    <div className="space-y-4">
+    <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-query">
+      <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
+        strip={
+          <SegmentedControl
+            appearance="tabs"
+            value={activeTab}
+            onChange={setActiveTab}
+            options={tabOptions}
+            ariaLabel="Query sections"
+            size="sm"
+          />
+        }
         title={copy?.title ?? 'SQL query'}
         projectScope={stats.projectName ?? undefined}
 
@@ -390,7 +404,9 @@ export function QueryPage() {
           </Badge>
         ) : null}
       </PageHeaderBar>
+      </div>
 
+      <PanelGroup>
       <PagePosture
         slots={[
           {
@@ -421,17 +437,9 @@ export function QueryPage() {
         ]}
       />
 
-      <SegmentedControl appearance="tabs"
-        value={activeTab}
-        onChange={setActiveTab}
-        options={tabOptions}
-        ariaLabel="Query sections"
-        size="sm"
-      />
-
       {activeTab === 'schema' && (
-        <Card className="p-3">
-          <div className="mb-2 text-xs font-semibold">Approved tables</div>
+        <Card>
+          <h2 className="mb-2 text-sm font-semibold text-fg">Approved tables</h2>
           <ContainedBlock tone="muted" className="mb-3">
             <p className="text-xs leading-relaxed text-fg-muted">
               Raw SQL mode accepts SELECT-only statements. Bind your project with <code className="text-brand">$1</code> — max 100 rows returned.
@@ -456,7 +464,7 @@ export function QueryPage() {
       {activeTab === 'ask' && (
       <>
       {/* ── Composer ─────────────────────────────────────────────────────── */}
-      <Card className="p-4 md:p-5 border-brand/20 bg-gradient-to-b from-brand/[0.04] to-transparent">
+      <Card>
         <div className="flex items-center justify-between gap-3 mb-3">
           <SegmentedControl<QueryMode>
             value={queryMode}
@@ -477,9 +485,9 @@ export function QueryPage() {
               size="sm"
               onClick={() => setSchemaOpen((o) => !o)}
               aria-expanded={schemaOpen}
-              className="text-2xs inline-flex items-center gap-1 hover:-translate-y-0"
+              className="text-xs inline-flex items-center gap-1 hover:-translate-y-0"
             >
-              {schemaOpen ? '▾' : '▸'} Schema
+              Schema
             </Btn>
           )}
         </div>
@@ -488,8 +496,8 @@ export function QueryPage() {
         {queryMode === 'raw' && schemaOpen && (
           <div className="mb-3 rounded-sm border border-edge-subtle bg-surface-raised/50 overflow-hidden">
             <div className="px-3 py-2 border-b border-edge-subtle/50 flex items-center justify-between">
-              <span className="text-2xs font-medium text-fg-secondary">Approved tables · <code className="text-brand">$1</code> = your project_id</span>
-              <span className="text-2xs text-fg-faint">severity: critical=P0 high=P1 medium=P2 low=P3</span>
+              <span className="text-xs font-medium text-fg-secondary">Approved tables · <code className="text-brand">$1</code> = your project_id</span>
+              <span className="text-xs text-fg-secondary">severity: critical=P0 high=P1 medium=P2 low=P3</span>
             </div>
             <SchemaTableList className="max-h-48 overflow-y-auto" />
           </div>
@@ -514,7 +522,7 @@ export function QueryPage() {
                   placeholder="e.g. How many P0/P1 reports landed this week vs last week?"
                   disabled={loading}
                   rows={3}
-                  className="flex-1 min-w-0 bg-surface-raised border border-edge-subtle rounded-sm px-3 py-2.5 text-sm text-fg placeholder:text-fg-faint hover:border-edge focus-visible:outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/40 disabled:opacity-50 disabled:cursor-not-allowed motion-safe:transition-opacity resize-y"
+                  className="flex-1 min-w-0 bg-surface-raised border border-edge-subtle rounded-sm px-3 py-2.5 text-sm text-fg placeholder:text-fg-muted hover:border-edge focus-visible:outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/40 disabled:opacity-50 disabled:cursor-not-allowed motion-safe:transition-opacity resize-y"
                   aria-label="Question composer"
                 />
                 <Btn kind="run"
@@ -523,10 +531,10 @@ export function QueryPage() {
                   loading={loading}
                   className="px-6 text-sm shrink-0 self-stretch"
                 >
-                  {loading ? 'Running…' : 'Ask →'}
+                  {loading ? 'Running…' : 'Ask'}
                 </Btn>
               </div>
-              <div className="flex items-center justify-between gap-2 text-2xs text-fg-faint flex-wrap">
+              <div className="flex items-center justify-between gap-2 text-xs text-fg-secondary flex-wrap">
                 <span className="inline-flex items-center gap-1.5">
                   <Kbd>↵</Kbd><span>to run</span>
                   <span className="opacity-40">·</span>
@@ -537,7 +545,7 @@ export function QueryPage() {
                     variant="ghost"
                     size="sm"
                     onClick={() => setQuestion('')}
-                    className="border-0 shadow-none px-0 py-0 text-2xs text-fg-faint hover:bg-transparent hover:-translate-y-0"
+                    className="border-0 shadow-none px-0 py-0 text-xs text-fg-secondary hover:bg-transparent hover:-translate-y-0"
                   >
                     Clear
                   </Btn>
@@ -561,7 +569,7 @@ export function QueryPage() {
                   disabled={loading}
                   rows={6}
                   spellCheck={false}
-                  className="flex-1 min-w-0 bg-surface-raised border border-edge-subtle rounded-sm px-3 py-2.5 text-sm text-fg font-mono placeholder:text-fg-faint hover:border-edge focus-visible:outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/40 disabled:opacity-50 disabled:cursor-not-allowed motion-safe:transition-opacity resize-y"
+                  className="flex-1 min-w-0 bg-surface-raised border border-edge-subtle rounded-sm px-3 py-2.5 text-sm text-fg font-mono placeholder:text-fg-muted hover:border-edge focus-visible:outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/40 disabled:opacity-50 disabled:cursor-not-allowed motion-safe:transition-opacity resize-y"
                   aria-label="Raw SQL composer"
                 />
                 <Btn kind="run"
@@ -570,10 +578,10 @@ export function QueryPage() {
                   loading={loading}
                   className="px-6 text-sm shrink-0 self-stretch"
                 >
-                  {loading ? 'Running…' : 'Run →'}
+                  {loading ? 'Running…' : 'Run'}
                 </Btn>
               </div>
-              <div className="flex items-center justify-between gap-2 text-2xs text-fg-faint flex-wrap">
+              <div className="flex items-center justify-between gap-2 text-xs text-fg-secondary flex-wrap">
                 <span className="inline-flex items-center gap-1.5">
                   <Kbd>⌘↵</Kbd><span>to run</span>
                   <span className="opacity-40">·</span>
@@ -583,7 +591,7 @@ export function QueryPage() {
                   variant="ghost"
                   size="sm"
                   onClick={() => setRawSql(RAW_SQL_TEMPLATE)}
-                  className="border-0 shadow-none px-0 py-0 text-2xs text-fg-faint hover:bg-transparent hover:-translate-y-0"
+                  className="border-0 shadow-none px-0 py-0 text-xs text-fg-secondary hover:bg-transparent hover:-translate-y-0"
                 >
                   Reset template
                 </Btn>
@@ -606,7 +614,7 @@ export function QueryPage() {
                   size="sm"
                   onClick={() => { setQuestion(p.prompt); handleSubmit(p.prompt, 'nl') }}
                   disabled={loading}
-                  className="text-2xs px-2.5 py-1 rounded-full hover:bg-brand/10 hover:border-brand/30 hover:text-fg hover:-translate-y-0"
+                  className="text-xs px-2.5 py-1 hover:-translate-y-0"
                 >
                   {p.prompt.length > 48 ? p.prompt.slice(0, 48) + '…' : p.prompt}
                 </Btn>
@@ -629,7 +637,7 @@ export function QueryPage() {
                 const alreadySaved = run.mode === 'nl' && (isSavedPrompt.get(run.question) ?? false)
                 const rowCount = run.result?.results?.length ?? run.result?.rowCount ?? 0
                 return (
-                  <Card key={run.id} className="p-3 space-y-2">
+                  <Card key={run.id} className="space-y-2">
                     {/* Header row */}
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
@@ -655,10 +663,9 @@ export function QueryPage() {
                               size="sm"
                               onClick={() => void saveQuestion(run.question)}
                               disabled={alreadySaved}
-                              aria-label={alreadySaved ? 'Already saved' : 'Pin to Saved'}
-                              className={`text-base border-0 shadow-none px-1 py-0 min-w-0 hover:bg-transparent hover:-translate-y-0 ${alreadySaved ? 'text-brand cursor-default' : 'text-fg-faint hover:text-brand'}`}
+                              aria-label={alreadySaved ? 'Saved already' : 'Pin to Saved'}
                             >
-                              {alreadySaved ? '★' : '☆'}
+                              {alreadySaved ? 'Saved' : 'Pin'}
                             </Btn>
                           </Tooltip>
                         )}
@@ -702,9 +709,9 @@ export function QueryPage() {
 
                         {/* Results table (shown before SQL so users see data first) */}
                         {rowCount > 0 && (
-                          <div className="rounded-sm border border-edge-subtle overflow-hidden">
+                          <div className="overflow-hidden border-t border-rule-subtle">
                             <QueryResultsTable rows={run.result.results} />
-                            <div className="flex items-center justify-between gap-2 border-t border-edge-subtle/50 bg-surface-raised px-3 py-1.5">
+                            <div className="flex items-center justify-between gap-2 border-t border-rule-subtle py-1.5">
                               <SignalChip tone="neutral">
                                 {rowCount} row{rowCount === 1 ? '' : 's'}
                               </SignalChip>
@@ -719,18 +726,22 @@ export function QueryPage() {
                         )}
 
                         {/* SQL block — collapsible, open by default in raw mode */}
-                        <div className="rounded-sm border border-edge-subtle/60 overflow-hidden">
-                          <details open={run.mode === 'raw'}>
-                            <summary className="flex items-center justify-between gap-2 px-3 py-1.5 bg-surface-raised/50 cursor-pointer select-none hover:bg-surface-overlay/20 motion-safe:transition-opacity group">
-                              <span className="text-2xs text-fg-faint group-hover:text-fg-muted transition-opacity">
-                                ▸ SQL
+                        <div className="relative">
+                          <details className="group/sql" open={run.mode === 'raw'}>
+                            <summary className="flex min-h-8 items-center py-1.5 cursor-pointer select-none">
+                              <span className="inline-flex items-center gap-1 text-xs text-fg-secondary">
+                                <IconChevronDown size={12} className="-rotate-90 group-open/sql:rotate-0" />
+                                SQL
                               </span>
-                              <QueryCopyButton value={run.result.sql} label="Copy SQL" />
                             </summary>
-                            <pre className="mushi-code-block mushi-code-body px-3 py-2.5 text-2xs font-mono overflow-x-auto whitespace-pre-wrap border-t border-code-surface-border max-h-56 leading-relaxed">
+                            <pre className="mushi-code-block mushi-code-body px-3 py-2.5 text-xs font-mono overflow-x-auto whitespace-pre-wrap border-t border-code-surface-border max-h-56 leading-relaxed">
                               {run.result.sql}
                             </pre>
                           </details>
+                          {/* Beside the fold's heading, not in it: a button inside a <summary> is a control in a control. */}
+                          <div className="absolute right-0 top-0 flex h-8 items-center">
+                            <QueryCopyButton value={run.result.sql} label="Copy SQL" />
+                          </div>
                         </div>
                       </>
                     )}
@@ -787,10 +798,10 @@ export function QueryPage() {
                   ) : saved.length === 0 ? (
                     <LibraryEmpty
                       text="No saved queries yet"
-                      hint="Pin a query (☆) and it shows up here for quick rerun."
+                      hint="Pin a query and it shows up here to run again."
                     />
                   ) : (
-                    <ul className="space-y-1.5" data-dav-anchor="query:decide">
+                    <ul className="divide-y divide-rule-subtle" data-dav-anchor="query:decide">
                       {saved.map((h) => (
                         <HistoryItem key={h.id} row={h} onRerun={() => rerunFromLibrary(h.prompt, h.mode ?? 'nl')} onToggleSave={() => toggleSaved(h)} onDelete={() => setPendingDeleteHistory(h)} />
                       ))}
@@ -818,7 +829,7 @@ export function QueryPage() {
                     />
                   ) : (
                     // The page scrolls, not a box (round 3).
-                    <ul className="space-y-1.5" data-dav-anchor="query:verify">
+                    <ul className="divide-y divide-rule-subtle" data-dav-anchor="query:verify">
                       {recent.map((h) => (
                         <HistoryItem key={h.id} row={h} onRerun={() => rerunFromLibrary(h.prompt, h.mode ?? 'nl')} onToggleSave={() => toggleSaved(h)} onDelete={() => setPendingDeleteHistory(h)} />
                       ))}
@@ -845,7 +856,7 @@ export function QueryPage() {
                       hint="When a teammate pins a query in their console it shows up here."
                     />
                   ) : (
-                    <ul className="space-y-1.5">
+                    <ul className="divide-y divide-rule-subtle">
                       {team.map((row) => (
                         <TeamItem key={row.id} row={row} onRerun={() => rerunFromLibrary(row.prompt, row.mode ?? 'nl')} />
                       ))}
@@ -860,6 +871,8 @@ export function QueryPage() {
       </div>
       </>
       )}
+
+      </PanelGroup>
 
       {pendingDeleteHistory && (
         <ConfirmDialog confirmKind="destructive"
@@ -894,9 +907,9 @@ function SchemaTableList({ className = '' }: { className?: string }) {
     <ul className={`divide-y divide-edge-subtle/30 ${className}`} data-testid="query-schema-tables">
       {SCHEMA_REFERENCE.map((t) => (
         // mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas)
-        <li key={t.table} className="grid grid-cols-1 gap-x-4 gap-y-0.5 px-3 py-2 sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] items-start bg-surface-raised">
-          <code className="min-w-0 break-all text-2xs font-mono font-medium text-brand">{t.table}</code>
-          <span className="min-w-0 break-words text-2xs text-fg-faint leading-relaxed">
+        <li key={t.table} className="grid grid-cols-1 gap-x-4 gap-y-0.5 px-3 py-2 sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] items-start">
+          <code className="min-w-0 break-all text-xs font-mono font-medium text-brand">{t.table}</code>
+          <span className="min-w-0 break-words text-xs text-fg-secondary leading-relaxed">
             {t.columns}
             {t.note ? <span className="block font-sans text-info-foreground mt-0.5">{t.note}</span> : null}
           </span>
@@ -910,7 +923,7 @@ function SchemaTableList({ className = '' }: { className?: string }) {
 function LibraryEmpty({ text, hint }: { text: string; hint: string }) {
   return (
     <p className="py-1 text-xs text-fg-muted" data-testid="query-library-empty">
-      {text}. <span className="text-fg-faint">{hint}</span>
+      {text}. <span className="text-fg-secondary">{hint}</span>
     </p>
   )
 }

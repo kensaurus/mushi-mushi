@@ -76,7 +76,7 @@ export function normalizeCheckUrl(raw: string): string | null {
 }
 
 /** The lead over the hero's SECOND action, the install box (ADR 0056). */
-export const LANDING_INSTALL_LEAD = 'Ready to add the report button to your app?'
+export const LANDING_INSTALL_LEAD = 'Add the report button to your app'
 
 /**
  * The actions inside the hero's install box, one per tab, so no two share an
@@ -144,9 +144,9 @@ export const LANDING_INSTALL = {
     setup: 'Paste this prompt',
     fix: 'Fix a real bug',
   },
-  setupCheck: 'A report button in your app, and its first report with a plain-English diagnosis.',
+  setupCheck: 'A report button in your app, and a first test report with Mushi Mushi’s answer.',
   fixLead: 'When someone reports a bug, ask your AI:',
-  fixCheck: 'The cause, the files to change and how to check it. You review the change before it ships.',
+  fixCheck: 'What went wrong, which files to change and how to check it. You review the change before it goes live.',
   cursorAlt: 'Add Mushi Mushi to Cursor',
   otherLabel: 'Choose your editor',
   otherHref: '/connect',
@@ -183,7 +183,7 @@ export const LANDING_INSTALL_LOVABLE = {
   prompt: `Add this script tag inside the <head> of index.html exactly as written, and change nothing else:
 <script async src="${LANDING_LOADER_URL}" data-project="YOUR_PROJECT_ID" data-key="YOUR_SDK_KEY"></script>`,
   setupCheck: 'A report button on your published app. Tap it and send yourself a first report.',
-  fixLead: 'Each report gets a plain-English diagnosis and a fix prompt in your Mushi Mushi console. Copy the prompt into Lovable or Bolt.',
+  fixLead: 'Open the report in your Mushi Mushi console. It says what probably went wrong, and has a prompt to copy into Lovable or Bolt.',
   connector: { label: 'Or read reports inside Lovable with the Mushi Mushi connector →', href: '/quickstart/lovable-mcp' },
   guide: { label: 'Step-by-step guide →', href: '/quickstart/lovable-bolt' },
 } as const
@@ -210,22 +210,22 @@ export const LANDING_FAQ: readonly LandingFaqItem[] = [
   {
     group: 'no-code',
     q: 'Do I need to know how to code?',
-    a: 'No. If you build with Lovable or Bolt, you add Mushi Mushi by pasting one prompt, with no terminal. When a bug comes in, you read a short note in plain English and paste the fix instructions back into Lovable or Bolt. You check the change before you publish it.',
+    a: 'No. In Lovable or Bolt you paste one prompt, and you never open a terminal. When someone reports a bug, you read a short note about what went wrong and paste the fix back into Lovable or Bolt. Look at the change before you publish it.',
   },
   {
     group: 'no-code',
     q: 'How long does setup take?',
-    a: 'About five minutes. In Lovable or Bolt, you sign up, copy your script tag and ask the builder to add it. In Cursor or Claude Code, it is one command or one click. A test report gets its plain-English diagnosis in about 10 seconds.',
+    a: 'About five minutes. In Lovable or Bolt you sign up, copy one line and ask the builder to add it. In Cursor or Claude Code it is one command. The first answer usually comes about 10 seconds after the first report. Write about something that is really wrong: a made-up test gives Mushi Mushi little to go on.',
   },
   {
     group: 'no-code',
     q: 'What is Mushi Mushi, in plain terms?',
-    a: 'A bug-report inbox with an AI that explains each bug. People who use your app can report a problem with one tap. Mushi Mushi turns each report into a short, plain-English explanation of what went wrong and how to fix it, written as instructions you paste into Lovable or Bolt, or that the AI assistant in your code editor reads itself. It can also check your live site once for free, with no sign-up, for pages that error, dead links and images, and a title still saying "Lovable App". The name comes from 虫 (mushi), the Japanese word for "bug" or "insect".',
+    a: 'It is a button in your app that people tap when something goes wrong. Mushi Mushi reads what they wrote and what the app was doing, works out what probably broke, and writes instructions your AI can follow to fix it. You paste those into Lovable or Bolt, or the AI in your code editor reads them itself. You can also check your live site once for free, without signing up. That looks for pages that fail, dead links and images, and a title still saying "Lovable App". The name comes from 虫 (mushi), Japanese for insect. A bug, in other words.',
   },
   {
     group: 'no-code',
     q: 'I build in Lovable or Bolt and have no terminal. Can I use it?',
-    a: 'Yes. Sign up free, copy the script tag your setup page shows (your project ID and key are already in it), and ask Lovable or Bolt to add it to the <head> of index.html. Your published app gets a report button. Each report gets a plain-English diagnosis and a fix prompt you paste back into Lovable or Bolt.',
+    a: 'Yes. Sign up free and copy the script tag from your setup page. Ask Lovable or Bolt to put it in the <head> of index.html, then publish. Your app now has a report button. When someone uses it, you get a note about what went wrong and a prompt to paste back into Lovable or Bolt.',
   },
   {
     group: 'no-code',
@@ -242,12 +242,12 @@ export const LANDING_FAQ: readonly LandingFaqItem[] = [
   {
     group: 'no-code',
     q: 'Do I need my own AI key?',
-    a: "No. Mushi Mushi writes the diagnosis with its own AI, and the free plan watches three apps with 300 diagnoses a month, no card. Your editor's AI (Cursor, Claude Code, Lovable) does the fix, with the prompt Mushi Mushi hands it.",
+    a: 'No. Mushi Mushi uses its own AI to work out what went wrong. The free plan covers three apps and 300 diagnoses a month, no card. The fix is written by the AI you already use, such as Cursor, Claude Code or Lovable. If you do add a key of your own, the free plan has no monthly limit.',
   },
   {
     group: 'no-code',
     q: 'Who makes it, and can I use it today?',
-    a: 'Built by one developer in Japan (Kensaurus 合同会社), who runs it on his own live apps and sites. The hosted service is live, the libraries are published on npm, and the source code is public on GitHub. The native iOS, Android and Flutter libraries are still previews.',
+    a: 'I do. I am Kenji Sakuramoto, one developer in Japan, and my company is Kensaurus 合同会社. I run Mushi Mushi on my own live apps and sites. You can use the hosted version today. The libraries are on npm and the code is on GitHub. The native iOS, Android and Flutter libraries are still previews.',
   },
   {
     group: 'developers',
@@ -257,32 +257,32 @@ export const LANDING_FAQ: readonly LandingFaqItem[] = [
   {
     group: 'developers',
     q: 'Do I need Sentry to use it?',
-    a: 'No. Mushi Mushi works on its own. If you already use Sentry (a popular service that records errors when code crashes), you can point its alerts at Mushi. Those errors then land in the same list as user reports, with duplicates merged, each one explained in plain English and marked resolved in Sentry when the fix is merged.',
+    a: 'No. If you already have Sentry (a popular service that records errors when code crashes), keep it. Point its alerts at Mushi Mushi and those errors join the same list as the reports from your users. Repeats of one bug become one row. When the fix is merged, the bug is marked resolved in Sentry too.',
   },
   {
     group: 'developers',
     q: 'What does npx mushi-mushi do?',
-    a: 'It runs a setup wizard on your computer. The wizard works out which framework your app uses (React, Next.js, Vue, Nuxt, Svelte, Angular, React Native, Expo, Capacitor or Node), installs the matching Mushi Mushi library, saves your settings in your env file (and warns you if that file is not in .gitignore), and asks before it adds the setup snippet to your code. It never commits, pushes or touches your Git history, and its source is public on GitHub.',
+    a: 'It runs a setup wizard on your computer. The wizard finds out which framework your app uses (React, Next.js, Vue, Nuxt, Svelte, Angular, React Native, Expo, Capacitor or Node) and installs the right library. It saves your settings in your env file, and warns you if that file is not in .gitignore. It asks before it adds anything to your code. It never commits or pushes. You can read its source on GitHub first.',
   },
   {
     group: 'developers',
     q: 'How do I debug an app that Cursor or Claude Code wrote?',
-    a: 'Connect your editor to Mushi Mushi with the install box near the top of this page: one command for Claude Code, one click for Cursor. It uses MCP, the standard way AI editors connect to outside tools. Bug reports then arrive as plain-English diagnoses your AI assistant can read, with a fix prompt ready to apply without leaving the editor.',
+    a: 'Connect your editor to Mushi Mushi with the install box near the top of this page. It is one command for Claude Code and one click for Cursor. After that, your AI can read each bug report itself, with the likely cause and how to fix it, and you stay in the editor. The connection uses MCP, the standard way AI editors connect to outside tools.',
   },
   {
     group: 'developers',
     q: 'Is it open source? Can I self-host?',
-    a: 'Yes. The libraries you add to your app (SDKs) are MIT-licensed and the server is AGPLv3. You can run the whole thing on your own server with one command, or use the hosted free plan: three apps, 300 diagnoses a month, no card.',
+    a: 'Yes. The libraries you add to your app (SDKs) are MIT and the server is AGPLv3. One command runs the whole thing on your own server. If you would rather not run a server, the hosted free plan covers three apps and 300 diagnoses a month, no card.',
   },
   {
     group: 'developers',
     q: 'Can an AI agent write the fix for me?',
-    a: 'Yes, if you want it to. Connect your GitHub repo and turn on automatic fixes, and an agent opens a pull request for a diagnosed bug. The built-in fixer needs no key of your own; to use Cursor agents, add your Cursor key, or run them on your own computer with mushi work. With your own Anthropic key, a second AI then reads that pull request next to the original report and says merge, fix first, or do not merge, so a fix that only hides the symptom is caught. Nothing merges unless you merge it or turn on automatic merging.',
+    a: 'Yes, if you want that. Connect your GitHub repo and turn on automatic fixes, and an agent opens a pull request for a diagnosed bug. The built-in agent needs no key of your own. To use Cursor agents, add your Cursor key, or run them on your own computer with mushi work. If you add your own Anthropic key, a second AI reads the pull request next to the original report and says merge, fix first, or do not merge. It is there to catch a fix that only hides the problem. Nothing is merged unless you merge it or turn on automatic merging.',
   },
   {
     group: 'developers',
     q: 'Which frameworks are supported?',
-    a: 'Web: React, Vue, Svelte, Angular, and any other site through the browser widget. Mobile: React Native and Capacitor. Server: Node. One wizard installs any of them. Native iOS, Android and Flutter SDKs are previews and install from the GitHub repo.',
+    a: 'On the web: React, Vue, Svelte and Angular, and any other site through the browser widget. On phones: React Native and Capacitor. On the server: Node. The same wizard installs all of them. The native iOS, Android and Flutter SDKs are previews, and you install those from the GitHub repo.',
   },
 ] as const
 
@@ -298,13 +298,13 @@ export const LANDING_WHAT_THIS_IS = {
    * drift from the H1, the npm cards or the JSON-LD.
    */
   definition: `Mushi Mushi is the open-source ${MUSHI_TAGLINE_V2.short.replace(/^The /, '')}: ${lowerFirst(MUSHI_TAGLINE_V2.promise)}.`,
-  who: 'Solo founders who build with AI tools and then lose whole afternoons fixing code they did not fully write themselves. People who work this way are often called vibe coders.',
+  who: 'You build apps with AI, mostly on your own. Then something breaks, and a whole afternoon goes into code you did not write by hand. Some people call this vibe coding.',
   boundary:
-    'It works where you already build: you paste the fix into Lovable or Bolt, or your code editor (Cursor, Claude Code) reads it itself. It is not one more dashboard you have to keep checking. Sentry, Linear and Slack can feed into the same list, but you need none of them to start.',
+    'You stay where you already work: paste the fix into Lovable or Bolt, or let Cursor or Claude Code read it. You do not have to keep another dashboard open. Sentry, Linear and Slack can feed the same list, and you need none of them to start.',
 } as const
 
 export const LANDING_WHERE_TO_START_INTRO =
-  'Pick the card that matches what you are doing right now. Each one links to the right next step.'
+  'Pick the one that sounds like you.'
 
 export interface LandingPathCard {
   title: string
@@ -318,13 +318,13 @@ export interface LandingPathCard {
 export const LANDING_WHERE_TO_START: readonly LandingPathCard[] = [
   {
     title: 'I build with Cursor or Claude Code',
-    desc: 'Connect Mushi Mushi to your editor first, so your AI assistant can read bug reports and fix prompts without leaving the window.',
+    desc: 'Connect Mushi Mushi to your editor first. Then your AI can read the bug reports itself.',
     href: '/quickstart/incident-loop',
     cmd: 'npx mushi-mushi setup --ide cursor',
   },
   {
     title: 'I have a web or mobile app',
-    desc: 'Add the report button (the SDK), send a first test report, and get a plain-English read in about 10 seconds.',
+    desc: 'Add the report button (the SDK), report something that is really wrong, and read the likely cause in about 10 seconds.',
     href: '/quickstart/react',
     cmd: 'npx mushi-mushi',
   },
@@ -535,7 +535,7 @@ export const LANDING_HOW_STEPS: readonly LandingHowStep[] = [
     name: 'Read what went wrong',
     glyph: 'diagnose',
     you: 'Open the report. It’s a short note in plain English.',
-    role: 'Works out the likely cause, says how serious it is and how sure it is, and groups repeat reports of one bug into one.',
+    role: 'Works out what probably broke, how serious it is and what that is based on. If ten people report one bug, you see it once.',
   },
   {
     step: 'Step 4',
@@ -550,8 +550,8 @@ export const LANDING_HOW_IT_WORKS = {
   heading: 'How it works',
   youLabel: 'You:',
   mushiLabel: 'Mushi Mushi:',
-  stayInCharge: 'You stay in charge: nothing changes in your app until you approve it.',
-  sampleLead: 'See all of it on one bug: the complaint, what was captured, the cause and the fix prompt.',
+  stayInCharge: 'Nothing changes in your app until you say yes.',
+  sampleLead: 'One bug from start to finish: what the user wrote, what came with it, the cause and the fix.',
 } as const
 
 /**
@@ -582,7 +582,7 @@ export const LANDING_REAL_DIAGNOSIS = {
     "… Ensure the XP earned value is sourced from the resolved result of the lesson-completion API call … Guard against rendering '0' as a fallback when the value is undefined/null — use a loading indicator instead. … Verify the haptic 'tada' trigger is called unconditionally on sheet presentation … and is not gated behind the XP value being truthy.",
   editorCmd: 'get_fix_context',
   provenance:
-    'Real classifier output from the public demo project, 2026-09-20, trimmed where marked with an ellipsis (numbering and headings inside the answer included). The report itself is a sample we wrote to resemble a real one. A diagnosis is a model’s reading and can be wrong; check it before you merge.',
+    'The report is a sample we wrote to look like a real one. The diagnosis is what Mushi Mushi’s AI answered on 2026-09-20, shortened where you see an ellipsis (numbering and headings too). It can be wrong, so check it before you merge.',
   nextHref: '/quickstart/incident-loop',
   nextLabel: 'Pull a diagnosis into Cursor or Claude Code →',
   labels: {
@@ -598,7 +598,7 @@ export const LANDING_REAL_DIAGNOSIS = {
   },
   editorLead: 'Your AI assistant asks Mushi Mushi for the report (the',
   editorRest:
-    'tool) and gets one fix prompt, ready to paste: this diagnosis, the steps to reproduce the bug, the suggested fix and the relevant code. You do not need an AI key of your own for this.',
+    'tool) and gets one prompt with this diagnosis, the steps to make the bug happen again, the suggested fix and the code involved. You don’t need your own AI key for this.',
 } as const
 
 export interface LandingMediatorLink {
@@ -664,7 +664,7 @@ export const LANDING_PRICING_STRIP = {
 export const LANDING_PROMISE = {
   heading: 'Built on one promise',
   promise: 'Never take the user’s flow away from their intent. When it happens, make it visible and recoverable.',
-  why: 'That is why a diagnosis starts from what your user was trying to do, and why Mushi Mushi tells them “fixed” only once the fix is live.',
+  why: 'So a diagnosis starts from what your user was trying to do, and Mushi Mushi says “fixed” to them only once the fix is live. N1 to N7 are the seven parts of the promise.',
   loopLabel: 'The loop the promise protects',
   loop: [
     { step: 'In flow', line: 'Your user is doing what they meant to do.' },
@@ -778,7 +778,7 @@ export const LANDING_FEATURE_MOCKS = {
 
 /** Community line under the closing CTA. */
 export const LANDING_COMMUNITY = {
-  lead: 'Shipped an app that an AI mostly wrote, and hear about bugs from users? Tell us what you do with those messages today.',
+  lead: 'Did an AI write most of your app, and do users write to you about bugs? I’d like to hear what you do with those messages today.',
   label: 'GitHub Discussions →',
   href: `${MUSHI_CANONICAL_URLS.repo}/discussions`,
 } as const

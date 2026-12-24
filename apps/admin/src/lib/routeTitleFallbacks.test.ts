@@ -30,7 +30,7 @@ describe('routeFallbackTitle', () => {
   it('names a missing page in the tab and breadcrumb, and leaves real addresses unnamed', () => {
     expect(routeChromeLabel('/this-page-does-not-exist')).toBe('Page not found')
     expect(routeChromeLabel('/users')).toBe('Page not found')
-    expect(routeChromeLabel('/mcp-auth')).toBeNull()
+    expect(routeChromeLabel('/mcp-auth')).toBe('Editor sign-in')
     expect(routeChromeLabel('/billing')).toBeNull()
     expect(routeChromeLabel('/billing/success')).toBeNull()
     expect(routeChromeLabel('/reports')).toBe('Bugs')

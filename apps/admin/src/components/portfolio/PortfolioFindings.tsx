@@ -69,7 +69,7 @@ function GroupedRow({
           <span className="min-w-0 truncate text-xs font-semibold text-fg">{title}</span>
         )}
         <SuspectedTag evidence={evidence} />
-        <span className="text-2xs font-bold text-fg-secondary tabular-nums" title={`${projectIds.length} apps`}>
+        <span className="text-xs font-bold text-fg-secondary tabular-nums" title={`${projectIds.length} apps`}>
           {projectIds.length}
           <span className="sr-only"> apps</span>
         </span>

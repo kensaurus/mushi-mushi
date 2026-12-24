@@ -33,12 +33,19 @@ async function runAction(endpoint: string): Promise<string[]> {
   const seen: string[] = []
   vi.stubGlobal('fetch', async (url: string) => {
     seen.push(String(url))
-    return new Response(JSON.stringify({ ok: true, data: { total: 0, classified: 0 } }), { status: 200 })
+    return new Response(JSON.stringify({ ok: true, data: { total: 0, byStatus: {} } }), { status: 200 })
   })
   await import('./cli.js')
   await new Promise((r) => setTimeout(r, 20))
   return seen
 }
+
+it('says the key is not the problem when a request is not accepted on the way', async () => {
+  Object.assign(inputs, { 'api-key': 'mushi_test_key_0123456789', 'project-id': 'p1', 'api-endpoint': 'https://refused.example.com/api', command: 'query', question: 'q' }) // gitleaks:allow
+  vi.stubGlobal('fetch', async () => new Response('<html></html>', { status: 403, headers: { 'content-type': 'text/html' } }))
+  await import('./cli.js')
+  await vi.waitFor(() => expect(failed[0]).toContain('Your key is not the problem.'))
+})
 
 describe('the Action sends its key only over https, or plain http to the runner itself', () => {
   it.each(['http://api.example.com/functions/v1/api', 'http://203.0.113.5/api', 'http://localhost.evil.test/api', 'http://mushi.localhost/api'])(

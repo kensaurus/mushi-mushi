@@ -21,6 +21,7 @@ const SERVER_ONLY = new Set([
   'sentryUserCount',
   'security_check',
   'auto_paused',
+  'not_drafted',
   'waiting_on_owner',
   'accepted_risk',
   'folded_into',

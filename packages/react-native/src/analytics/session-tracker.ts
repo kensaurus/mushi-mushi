@@ -55,6 +55,12 @@ export interface RNSessionTrackerOptions {
   sdkVersion?: string
   /** Stands in for navigator.userAgent, e.g. `mushi-react-native/1.2.0 (ios 17.5)`. */
   userAgent?: string | null
+  /**
+   * `trackSessions: 'on-demand'`: asked before a new session. No, or a failure,
+   * sends nothing, and is asked again after RESUME_WINDOW_MS. Absent: every
+   * session is sent.
+   */
+  mayRecord?: () => Promise<boolean>
   /** Clock, injectable for tests. */
   now?: () => number
 }
@@ -81,6 +87,8 @@ export function createRNSessionTracker(opts: RNSessionTrackerOptions): RNSession
   let destroyed = false
   let backgroundedAt: number | null = null
   let heartbeat: ReturnType<typeof setInterval> | null = null
+  /** The last answer of `mayRecord`; `yes` is null while it is being asked. */
+  let asked: { at: number; yes: boolean | null } | null = null
 
   function route(): string | null {
     return opts.getRoute?.() ?? null
@@ -125,11 +133,28 @@ export function createRNSessionTracker(opts: RNSessionTrackerOptions): RNSession
     startHeartbeat()
   }
 
+  /** Start a session, on demand only once it may be recorded. */
+  function begin(): void {
+    if (!opts.mayRecord) return startSession()
+    started = false
+    if (asked && (asked.yes === null || clock() - asked.at < RESUME_WINDOW_MS)) {
+      if (asked.yes) startSession()
+      return
+    }
+    const mine = (asked = { at: clock(), yes: null as boolean | null })
+    void opts.mayRecord()
+      .catch(() => false)
+      .then((yes) => {
+        mine.yes = yes
+        if (yes && allowed && foreground && !started && !destroyed) startSession()
+      })
+  }
+
   function activate(): void {
     if (allowed || destroyed) return
     allowed = true
     if (!foreground) return
-    if (!started) startSession()
+    if (!started) begin()
     else startHeartbeat()
   }
 
@@ -162,7 +187,7 @@ export function createRNSessionTracker(opts: RNSessionTrackerOptions): RNSession
         if (!allowed) return
         if (!started || away >= RESUME_WINDOW_MS) {
           sessionId = `sess_${newUuid()}`
-          startSession()
+          begin()
         } else {
           send('session_heartbeat', { route: route() })
           startHeartbeat()

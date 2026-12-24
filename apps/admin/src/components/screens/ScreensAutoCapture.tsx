@@ -525,7 +525,7 @@ export function ScreensAutoCapture({ projectId, retry }: { projectId: string; re
               ))}
             </ol>
           ) : (
-            <button type="button" className="inline-flex min-h-8 items-center self-start text-sm font-medium text-brand hover:underline max-sm:min-h-10" onClick={() => setShowSteps(true)}>
+            <button type="button" className="inline-flex min-h-8 items-center self-start text-sm font-medium text-accent-foreground hover:text-accent underline underline-offset-2 max-sm:min-h-10" onClick={() => setShowSteps(true)}>
               Show the steps
             </button>
           )}

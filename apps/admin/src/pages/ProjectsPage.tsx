@@ -67,6 +67,7 @@ import {
   setActiveProjectIdSnapshot,
 } from '../lib/activeProject'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { usePhone } from '../lib/phone'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { shouldHideGuideWhenBannerActive } from '../lib/pagePostureHelpers'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -115,6 +116,7 @@ export function ProjectsPage() {
   const postTestReport = useSendTestReport()
   const copy = usePageCopy('/projects')
   const [searchParams, setSearchParams] = useSearchParams()
+  const phone = usePhone()
   const activeProjectId = useActiveProjectId()
 
   const tabParam = searchParams.get('tab')
@@ -151,7 +153,7 @@ export function ProjectsPage() {
   // Per-project preset selection so multiple keys can be minted without
   // losing the user's last choice on rerender.
   const [keyScopePreset, setKeyScopePreset] = useState<Record<string, ScopePresetId>>({})
-  // Deep link (Settings → Voice intake → "Mint a voice:write key"):
+  // Deep link (Settings → Voice reports → "Mint a voice:write key"):
   // `?keyScope=voice` preselects that preset on every row until the user
   // picks another one for a specific project.
   const keyScopeParam = searchParams.get('keyScope')
@@ -618,6 +620,7 @@ export function ProjectsPage() {
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-projects">
       <PageHeaderBar
         title={copy?.title ?? 'Manage apps'}
+        strip={phone ? <SegmentedControl appearance="tabs" scrollable value={activeTab} onChange={setTab} options={tabOptions} ariaLabel="Manage apps sections" size="sm" /> : undefined}
         icon={<IconProjects />}
         description={
           copy?.description ??
@@ -697,7 +700,7 @@ export function ProjectsPage() {
         ]}
       />
 
-      <div className="flex flex-wrap items-center gap-2">
+      {phone ? null : <div className="flex flex-wrap items-center gap-2">
         <SegmentedControl appearance="tabs"
           value={activeTab}
           onChange={setTab}
@@ -707,7 +710,7 @@ export function ProjectsPage() {
         />
         {/* Behind ⓘ, not a line of its own on Overview (round 3). */}
         {activeTab === 'overview' && stats.projectCount > 0 && <InfoHint content="To rename or delete an app, or get its key, open Your apps." />}
-      </div>
+      </div>}
 
       {activeTab === 'overview' && stats.activeProjectId ? (
         <ProjectsSetupReadout

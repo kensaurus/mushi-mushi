@@ -3,56 +3,118 @@
  */
 
 /**
- * Console journeys 2026-10-27, User stories: an empty page showed SDK/YAML
- * instructions beside "22 open findings are not tied to a story action", and
- * the tabs read Gates / Synthetic / Drift / Yaml. Empty now means one
- * "Turn on discovery" step and nothing else; a filled page leads with one
- * status sentence and the page → action map, broken actions first. Tab ids
- * are unchanged so `?tab=gates` links keep working.
+ * FILE: apps/admin/src/pages/InventoryPage.test.tsx
+ * PURPOSE: User stories. With no map: one step and nothing else (console journeys 2026-10-27). With one:
+ *          the sentence, the stories worst first beside the one being read, all actions and the code checks
+ *          the same way. An action's state is the one the checks worked out, never the map file's claim
+ *          (2026-12-24: a broken action was green on the page map). Old `?tab=` links keep working, and
+ *          `?action=`, which bug reports link to, opens its action.
  */
 
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+const none = { runs: [], findings: [] }
 const mocks = vi.hoisted(() => ({
   inventory: null as unknown,
-  findings: { runs: [], findings: [] } as unknown,
+  tree: { tree: [] } as unknown,
+  treeLoading: false,
+  findings: null as unknown,
   proposals: { proposals: [] } as unknown,
+  probes: { runs: [] } as unknown,
+  errors: {} as Record<string, string>,
+  canEdit: true,
+  wide: true,
+  fetch: vi.fn(async (_path: string, _init?: RequestInit) => ({ ok: true, data: {} })),
 }))
 
-vi.mock('../lib/supabase', () => ({ apiFetch: vi.fn(async () => ({ ok: true, data: {} })) }))
+vi.mock('../lib/supabase', () => ({ apiFetch: mocks.fetch }))
+vi.mock('../lib/track', () => ({ trackSelf: vi.fn(), trackAdHoc: vi.fn() }))
 vi.mock('../lib/usePageData', () => ({
   usePageData: (path: string | null) => {
-    const base = { reload: vi.fn(), lastFetchedAt: null, isValidating: false, loading: false, error: null }
-    if (path === '/v1/admin/inventory/p1') return { ...base, data: mocks.inventory }
-    if (path === '/v1/admin/inventory/p1/user-stories') return { ...base, data: { tree: [] } }
-    if (path === '/v1/admin/inventory/p1/findings') return { ...base, data: mocks.findings }
-    if (path === '/v1/admin/inventory/p1/proposals') return { ...base, data: mocks.proposals }
-    return { ...base, data: null }
+    const part = path?.replace('/v1/admin/inventory/p1', '')
+    const error = part !== undefined ? (mocks.errors[part] ?? null) : null
+    const data = error ? null
+      : part === '' ? mocks.inventory
+      : part === '/user-stories' ? mocks.tree
+      : part === '/findings' ? mocks.findings
+      : part === '/proposals' ? mocks.proposals
+      : part?.startsWith('/synthetic/') ? mocks.probes
+      : null
+    if (mocks.treeLoading && part === '/user-stories') return { reload: vi.fn(), lastFetchedAt: null, isValidating: true, loading: true, error: null, data: null }
+    return { reload: vi.fn(), lastFetchedAt: null, isValidating: false, loading: false, error, data }
   },
 }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
+vi.mock('../lib/useSetupStatus', () => ({ useSetupStatus: () => ({ activeProject: null, data: null, loading: false }) }))
 vi.mock('../lib/useEntitlements', () => ({
-  useEntitlements: () => ({ has: () => true, loading: false, planName: 'pro', isSuperAdmin: false }),
+  useEntitlements: () => ({ has: () => true, loading: false, planName: 'pro', isSuperAdmin: false, canEditProject: mocks.canEdit }),
 }))
+vi.mock('../lib/useWideBody', async () => {
+  const { useRef } = await import('react')
+  return { useWideBody: () => [useRef(null), mocks.wide] }
+})
 vi.mock('../lib/realtime', () => ({ useRealtimeReload: () => undefined }))
-vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: () => null }))
-vi.mock('../components/PagePosture', () => ({ PagePosture: () => null, POSTURE_PRIORITY: { guide: 1 } }))
+vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: ({ strip }: { strip?: unknown }) => createElement('header', null, strip as never) }))
 vi.mock('../components/inventory/DiscoveryTab', () => ({
   DiscoveryTab: () => createElement('div', { 'data-testid': 'discovery-tab' }),
 }))
-vi.mock('../components/inventory/ActionDetailDrawer', () => ({ ActionDetailDrawer: () => null }))
+vi.mock('../components/inventory/MapFilePanel', () => ({
+  MapFilePanel: ({ saved }: { saved: string | null }) => createElement('div', { 'data-testid': 'map-file' }, saved),
+}))
 
 import { InventoryPage, inventorySentence } from './InventoryPage'
 import { ToastProvider } from '../lib/toast'
-import { PageHelpProvider } from '../lib/pageHelpContext'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 let host: HTMLDivElement
 let root: Root
+let address = ''
+const Address = () => {
+  const { pathname, search } = useLocation()
+  address = pathname + search
+  return null
+}
+
+const PARSED = {
+  app: { id: 'shop' },
+  user_stories: [{ id: 'buy', title: 'Buy without an account' }, { id: 'find', title: 'Find a product' }],
+  pages: [
+    { id: 'home', path: '/home', user_story: 'find', elements: [{ id: 'search', type: 'input', action: 'Search', status: 'verified' }] },
+    { id: 'checkout', path: '/checkout', user_story: 'buy', elements: [{ id: 'pay', type: 'button', action: 'Pay', status: 'verified', verified_by: [{ file: 'pay.spec.ts', name: 'pays an order' }] }, { id: 'coupon', type: 'input', action: 'Apply coupon', status: 'verified' }] },
+  ],
+}
+const MAP = { snapshot: { id: 'inv1', raw_yaml: 'schema_version: 2', parsed: PARSED }, summary: { total: 3, verified: 2, regressed: 1, stub: 0 } }
+const TREE = {
+  tree: [
+    { id: 's1', label: 'find', actions: [{ id: 'n1', label: 'shop/home/search#input', status: 'verified' }] },
+    { id: 's2', label: 'buy', actions: [{ id: 'n3', label: 'shop/checkout/coupon#input', status: 'verified' }, { id: 'n2', label: 'shop/checkout/pay#button', status: 'regressed' }] },
+  ],
+}
+const CHECKS = {
+  runs: [{ id: 'g1', gate: 'api_contract', status: 'fail' }, { id: 'g2', gate: 'crawl', status: 'warn' }, { id: 'g3', gate: 'code_health', status: 'warn' }],
+  findings: [
+    { id: 'f0', gate_run_id: 'g2', severity: 'info', message: 'On the page, not in the map', file_path: '/home' },
+    { id: 'f1', gate_run_id: 'g1', severity: 'error', message: 'The answer has no order number', file_path: 'src/pay.ts', line: 4, node_id: 'n2' },
+    { id: 'f2', gate_run_id: 'g1', severity: 'error', message: 'Accepted before', allowlisted: true },
+    { id: 'f3', gate_run_id: 'g3', severity: 'warn', message: 'A large file' },
+  ],
+}
 
 beforeEach(() => {
+  mocks.inventory = MAP
+  mocks.tree = TREE
+  mocks.treeLoading = false
+  mocks.findings = none
+  mocks.proposals = { proposals: [] }
+  mocks.probes = { runs: [] }
+  mocks.errors = {}
+  mocks.canEdit = true
+  mocks.wide = true
+  mocks.fetch.mockClear()
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
@@ -64,86 +126,159 @@ afterEach(() => {
 
 async function render(url = '/inventory') {
   await act(async () => {
-    root.render(
-      createElement(
-        MemoryRouter,
-        { initialEntries: [url] },
-        createElement(ToastProvider, null, createElement(PageHelpProvider, null, createElement(InventoryPage))),
-      ),
-    )
+    root.render(createElement(MemoryRouter, { initialEntries: [url] }, createElement(ToastProvider, null, createElement(InventoryPage), createElement(Address))))
   })
 }
+const one = (id: string) => host.querySelector(`[data-testid="${id}"]`)
+const rows = (id: string) => [...host.querySelectorAll(`[data-testid="${id}"]`)].map((r) => r.textContent ?? '')
+const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === text)
+const press = (el: Element | undefined | null) => act(async () => (el as HTMLElement).click())
 
-const FILLED = {
-  snapshot: {
-    id: 'inv1',
-    parsed: {
-      pages: [
-        { id: 'checkout', path: '/checkout', elements: [{ id: 'pay', action: 'Pay', status: 'regressed' }, { id: 'coupon', action: 'Apply coupon', status: 'verified' }] },
-        { id: 'home', path: '/home', elements: [{ id: 'search', action: 'Search', status: 'verified' }] },
-      ],
-    },
-  },
-  summary: { total: 3, verified: 2, regressed: 1, stub: 0 },
-}
-
-describe('InventoryPage', () => {
-  it('opens an empty app on one "Map my live site" step and nothing else (no SDK change needed)', async () => {
+describe('with no map', () => {
+  beforeEach(() => {
     mocks.inventory = { snapshot: null, summary: null }
+    mocks.tree = { tree: [] }
+  })
+
+  it('opens on one "Map my live site" step and nothing else (no SDK change needed)', async () => {
     mocks.findings = { runs: [], findings: [{ id: 'f1', message: 'x', severity: 'warn', node_id: null }] }
     await render()
-    const step = host.querySelector('[data-testid="inventory-first-step"]')
+    const step = one('inventory-first-step')
     expect(step?.textContent).toContain('Map my live site')
     expect(step?.querySelector('a[href="/inventory?tab=discovery&map=1#map-live"]')).not.toBeNull()
-    expect(host.querySelector('[data-testid="inventory-status"]')).toBeNull()
-    expect(host.textContent).not.toContain('not tied to')
+    expect(one('inventory-status')).toBeNull()
+    expect(host.querySelector('[aria-label="Inventory sections"]')).toBeNull()
     expect(host.textContent).not.toContain('Check every action')
   })
 
-  it('points an app with no inventory at a waiting draft instead of saying there are no stories', async () => {
-    mocks.inventory = { snapshot: null, summary: null }
+  it('points at a waiting draft instead of saying there are no stories', async () => {
     mocks.proposals = { proposals: [{ id: 'd1', status: 'draft' }, { id: 'd0', status: 'discarded' }] }
     await render()
-    const step = host.querySelector('[data-testid="inventory-first-step"]')
+    const step = one('inventory-first-step')
     expect(step?.textContent).toContain('Your user stories are drafted')
     expect(step?.querySelector('a[href="/inventory?tab=discovery"]')).not.toBeNull()
     expect(host.textContent).not.toContain('No user stories yet')
-    mocks.proposals = { proposals: [] }
   })
 
-  it('hides the section tabs on an empty app until there is something to show', async () => {
-    mocks.inventory = { snapshot: null, summary: null }
-    mocks.findings = { runs: [], findings: [] }
-    await render()
-    expect(host.querySelector('[data-testid="inventory-first-step"]')).not.toBeNull()
-    expect(host.querySelector('[aria-label="Inventory sections"]')).toBeNull()
-  })
-
-  it('names the tabs in plain words', async () => {
-    mocks.inventory = FILLED
-    mocks.findings = { runs: [], findings: [] }
-    await render()
-    const text = host.textContent ?? ''
-    for (const label of ['All actions', 'Code checks', 'Live probes', 'Out of sync', 'Map file']) expect(text).toContain(label)
-    for (const jargon of ['Gates', 'Synthetic', 'Drift', 'Yaml']) expect(text).not.toContain(jargon)
-  })
-
-  it('keeps ?tab= deep links working', async () => {
-    mocks.inventory = { snapshot: null, summary: null }
+  it('keeps the links to Discovery and the map file working', async () => {
     await render('/inventory?tab=discovery')
-    expect(host.querySelector('[data-testid="discovery-tab"]')).not.toBeNull()
-    expect(host.querySelector('[data-testid="inventory-first-step"]')).toBeNull()
+    expect(one('discovery-tab')).not.toBeNull()
+    expect(one('inventory-first-step')).toBeNull()
+  })
+})
+
+describe('the stories', () => {
+  it('lead with the sentence, then the stories worst first; the first broken action stands open', async () => {
+    mocks.findings = CHECKS
+    await render()
+    expect(one('inventory-status')?.textContent).toContain('1 of 3 actions is broken: 1 stopped working. 2 of 3 are proven by a test.')
+    expect(rows('inventory-story-row')[0]).toContain('Buy without an account')
+    expect(one('inventory-story')?.textContent).toContain('Buy without an account')
+    const open = one('inventory-action')?.textContent ?? ''
+    // The file says it works and names a test; the checks say it stopped.
+    expect(open).toContain('Your map file says: Proven by a test. The checks say: Stopped working.')
+    expect(open).toContain('pays an order')
+    expect(open).toContain('The answer has no order number')
   })
 
-  it('leads a filled app with the status sentence and the page map, broken first', async () => {
-    mocks.inventory = FILLED
-    mocks.findings = { runs: [], findings: [] }
+  it('name the sections in plain words', async () => {
     await render()
-    expect(host.querySelector('[data-testid="inventory-status"]')?.textContent).toContain('1 of 3 actions is broken')
-    const pages = host.querySelectorAll('[data-testid="inventory-page-map-page"]')
-    expect(pages[0]?.textContent).toContain('/checkout')
-    expect(pages[0]?.textContent).toContain('1 broken')
-    expect(host.querySelector('[data-testid="inventory-first-step"]')).toBeNull()
+    const tabs = [...host.querySelectorAll('[aria-label="Inventory sections"] [role="tab"]')].map((t) => t.textContent)
+    expect(tabs).toEqual(['User stories', 'All actions', 'Code checks', 'Discovery', 'Map file'])
+  })
+
+  it('check one story or crawl its pages', async () => {
+    await render()
+    await press(button('Check this story'))
+    await press(button('Crawl its pages'))
+    await press(button('Check every action'))
+    expect(mocks.fetch.mock.calls.map(([path, init]) => [path, init?.body])).toEqual([
+      ['/v1/admin/inventory/p1/gates/run', '{"story_node_id":"s2"}'],
+      ['/v1/admin/inventory/p1/reconcile', '{"story_node_id":"s2"}'],
+      ['/v1/admin/inventory/p1/gates/run', '{}'],
+    ])
+  })
+
+  it('say when they could not be read, never "no stories"', async () => {
+    mocks.errors = { '/user-stories': 'HTTP 500' }
+    await render()
+    expect(host.textContent).toContain('HTTP 500')
+    expect(host.textContent).not.toContain('no user stories')
+  })
+
+  it('leave a viewer the reading and close the buttons with the reason', async () => {
+    mocks.canEdit = false
+    await render()
+    for (const name of ['Check every action', 'Crawl the app']) expect(button(name), name).toBeUndefined()
+    expect(document.body.textContent).toContain('You can look at this app, not change it.')
+    expect(button('Check this story')?.disabled).toBe(true)
+    expect(button('Check this story')?.title).toContain('not change it')
+  })
+})
+
+describe('all actions', () => {
+  it('stand page by page, the broken page first, with the state the checks found', async () => {
+    await render('/inventory?tab=tree')
+    expect(rows('inventory-page')[0]).toMatch(/^\/checkout2Pay.*Stopped working/)
+    expect(rows('inventory-action-row')).toHaveLength(3)
+  })
+
+  it('open the worst action also when the map file is read before the checked states', async () => {
+    mocks.treeLoading = true
+    await render('/inventory?tab=tree')
+    expect(rows('inventory-action-row')).toHaveLength(0)
+    mocks.treeLoading = false
+    await render('/inventory?tab=tree')
+    expect(one('inventory-action-pane')?.querySelector('h3')?.textContent).toBe('Pay')
+    expect(one('inventory-action-pane')?.textContent).toContain('Stopped working')
+  })
+
+  it('open the action a bug report links to', async () => {
+    await render('/inventory?action=n3')
+    expect(one('inventory-action-pane')?.textContent).toContain('Apply coupon')
+    expect(one('inventory-action-missing')).toBeNull()
+  })
+
+  it('say when the linked action is not on the map', async () => {
+    await render('/inventory?action=gone')
+    expect(one('inventory-action-missing')).not.toBeNull()
+  })
+
+  it('take the old Live probes link and show the probes in the action', async () => {
+    mocks.probes = { runs: [{ status: 'failed', latency_ms: 90, error_message: 'answered 500', ran_at: '2026-12-24T00:00:00Z' }, { status: 'passed', latency_ms: 80, ran_at: '2026-12-23T00:00:00Z' }] }
+    await render('/inventory?tab=synthetic')
+    expect(one('inventory-action-pane')?.textContent).toContain('1 of the last 2 passed')
+    expect(one('inventory-action-pane')?.textContent).toContain('answered 500')
+  })
+})
+
+describe('code checks', () => {
+  beforeEach(() => {
+    mocks.findings = CHECKS
+  })
+
+  it('list the map’s own open findings, worst first, and every check’s last run', async () => {
+    await render('/inventory?tab=gates')
+    const list = rows('inventory-finding-row')
+    expect(list).toHaveLength(2)
+    expect(list[0]).toContain('The answer has no order number')
+    expect(host.textContent).not.toContain('Accepted before')
+    expect(one('inventory-gate-status')?.textContent).toContain('Not run yet')
+    expect(one('inventory-other-findings')?.textContent).toContain('1 more finding')
+    // The finding leads to the action it is about.
+    expect(one('inventory-finding')?.querySelector('a[href="/inventory?tab=tree&action=n2"]')?.textContent).toBe('Pay')
+  })
+
+  it('open what the crawl found for the old Out of sync link; its page is not a file', async () => {
+    await render('/inventory?tab=drift')
+    expect(one('inventory-finding')?.textContent).toContain('On the page, not in the map')
+    expect(button('Open file')).toBeUndefined()
+  })
+
+  it('leave the open thing behind when the tab changes', async () => {
+    await render('/inventory?tab=gates&finding=f1&project=p1')
+    await press([...host.querySelectorAll('[role="tab"]')].find((t) => t.textContent === 'All actions'))
+    expect(address).toBe('/inventory?project=p1&tab=tree')
   })
 })
 

@@ -152,14 +152,8 @@ export function chunk(filePath: string, source: string): SymbolChunk[] {
 }
 
 const SKIP_PATHS = [
-  /node_modules\//,
-  /\.git\//,
-  /dist\//,
-  /build\//,
-  /\.next\//,
-  /\.turbo\//,
-  /coverage\//,
-  /__snapshots__\//,
+  // Whole folder names: `qa-coverage/` holds source like any other folder.
+  /(?:^|\/)(?:node_modules|\.git|dist|build|\.next|\.turbo|coverage|__snapshots__)\//,
   /\.min\./,
   /\.lock$/,
   /\.map$/,

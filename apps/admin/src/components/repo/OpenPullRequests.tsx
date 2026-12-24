@@ -31,6 +31,8 @@
  * "Details" link (#mushi-check-<id>) opens its row.
  */
 
+import { ReadOnlyLine } from '../ReadOnlyLine'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge, Btn, Callout, Card, ListRow, ListRows, SelectField } from '../ui'
@@ -214,6 +216,7 @@ export function OpenPullRequests({
   settings?: ReactNode
 }) {
   const [limit, setLimit] = useState(PAGE)
+  const mayMerge = useEntitlements().canEditProject
   // A longer list reads CI for more PRs: give it longer than the 15 s default.
   const list = usePageData<{ pullRequests: OpenPullRequest[]; repos: string[]; hasMore?: boolean; mushiCheckMode?: MushiCheckMode }>(
     `/v1/admin/projects/${projectId}/pull-requests?limit=${limit}`,
@@ -250,6 +253,7 @@ export function OpenPullRequests({
         {loaded ? <span className="font-normal tabular-nums text-fg-muted">{openCount}</span> : null}
         <InfoHint content="Every open PR in this app’s repositories. Merge one here once its required checks pass; your repository’s release workflow runs on the merge." />
       </h2>
+      {prs.length > 0 ? <ReadOnlyLine /> : null}
       {settings}
       {list.error && (
         <Callout tone={list.errorCode === 'GITHUB_NOT_CONNECTED' ? 'info' : 'danger'}>{list.errorMessage ?? list.error}</Callout>
@@ -272,8 +276,8 @@ export function OpenPullRequests({
                 <InfoHint content={g.hint} />
               </h3>
               <ListRows aria-label={g.title} className="mt-1">
-                {mine.map((pr) => (
-                  <OpenPullRequestRow key={`${pr.repo}#${pr.number}`} projectId={projectId} pr={pr} showRepo={multiRepo} onMerged={reload} primary={g.id === 'mergeable'} mushiMode={mushiMode} />
+                {mine.map((pr, i) => (
+                  <OpenPullRequestRow key={`${pr.repo}#${pr.number}`} projectId={projectId} mayMerge={mayMerge} pr={pr} showRepo={multiRepo} onMerged={reload} primary={g.id === 'mergeable' && i === 0} mushiMode={mushiMode} />
                 ))}
               </ListRows>
             </section>
@@ -306,6 +310,7 @@ function askForChangesFix(projectId: string, pr: OpenPullRequest, fixId: string)
 
 function OpenPullRequestRow({
   projectId,
+  mayMerge,
   pr,
   showRepo,
   onMerged,
@@ -313,6 +318,8 @@ function OpenPullRequestRow({
   mushiMode,
 }: {
   projectId: string
+  /** False for a viewer: the server refuses their merge, their check and their "Ask for changes". */
+  mayMerge: boolean
   pr: OpenPullRequest
   showRepo: boolean
   onMerged: () => void
@@ -442,7 +449,7 @@ function OpenPullRequestRow({
       actions={
         <>
           {/* A review path beside Merge (user walk 2026-12-06): the same dialog as the fix panel, for a Mushi Mushi fix PR. */}
-          {!merged && pr.review?.fixId && (
+          {mayMerge && !merged && pr.review?.fixId && (
             <AskForChanges fix={askForChangesFix(projectId, pr, pr.review.fixId)} onDone={onMerged} />
           )}
           {merged ? (
@@ -452,7 +459,7 @@ function OpenPullRequestRow({
             <span className="whitespace-nowrap text-2xs text-fg-muted" title={blocker} data-testid="open-pr-merge-off">
               Merge off<span className="sr-only"> · {blockerWord ?? 'Blocked'}</span>
             </span>
-          ) : (
+          ) : !mayMerge ? null : (
             <Btn kind="send" glyph="merge" size="sm" variant={primary ? 'primary' : 'ghost'} className="whitespace-nowrap" disabled={merging} aria-expanded={confirming} onClick={() => { setConfirming(true); setError(null); setRefusal(null); setOverride(false); setOverrideReason('') }}>
               Merge
             </Btn>
@@ -468,7 +475,7 @@ function OpenPullRequestRow({
           </p>
           {blocker && !merged ? <p className="text-sm text-fg-secondary">Merge is off. {blocker}</p> : null}
           {!merged && !pr.draft && (
-            <MushiCheckLine projectId={projectId} repo={pr.repo} number={pr.number} check={pr.mushiCheck} mode={mushiMode} onChanged={onMerged} />
+            <MushiCheckLine projectId={projectId} repo={pr.repo} number={pr.number} check={pr.mushiCheck} mode={mushiMode} canCheck={mayMerge} onChanged={onMerged} />
           )}
         </div>
       }

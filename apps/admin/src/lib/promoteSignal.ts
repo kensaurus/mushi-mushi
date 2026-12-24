@@ -19,7 +19,7 @@ interface PromoteResult {
 }
 
 /** Promote one report. `onDone` runs after the server accepted it (reload the list or the page). */
-export function usePromoteSignal(onDone: () => void) {
+export function usePromoteSignal(onDone: (reportId: string) => void) {
   const toast = useToast()
   const [busyId, setBusyId] = useState<string | null>(null)
 
@@ -34,7 +34,7 @@ export function usePromoteSignal(onDone: () => void) {
       }
       // The toast says where it went (live walk 2026-12-01: Promote showed no confirmation).
       toast.success(res.data?.outcome === 'already' ? 'Already in Bugs' : 'Now in Bugs', res.data?.message)
-      onDone()
+      onDone(reportId)
     },
     [toast, onDone],
   )

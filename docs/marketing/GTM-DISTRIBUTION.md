@@ -216,7 +216,7 @@ Marketplace bundle (separate submission — see marketplace checklist).
 
 ---
 
-## Public Connect page + keyless demo
+## Public Connect page
 
 | Surface | Path |
 | --- | --- |
@@ -224,25 +224,8 @@ Marketplace bundle (separate submission — see marketplace checklist).
 | Admin Connect | `apps/admin` ConnectStudio → `https://mushi.kensaur.us` |
 | Shared client registry | `packages/mcp/src/clients.ts` (`MCP_CLIENTS`, deeplink encoders) |
 
-### Keyless “Try the demo” (optional)
-
-Set build-time vars in `apps/docs/.env.example` so `/connect` installs against a
-seeded read-only project without signup:
-
-```bash
-NEXT_PUBLIC_MUSHI_DEMO_API_KEY=...      # mcp:read only
-NEXT_PUBLIC_MUSHI_DEMO_API_ENDPOINT=...
-NEXT_PUBLIC_MUSHI_DEMO_MCP_HTTP=...
-NEXT_PUBLIC_MUSHI_DEMO_PROJECT_ID=...
-NEXT_PUBLIC_MUSHI_DEMO_PROJECT_NAME=mushi-demo
-```
-
-Seed synthetic reports with `node scripts/marketing/seed-demo.mjs`. The demo key is
-**public by design** — bound to synthetic data only, `?read_only=1`, safe feature
-subset `['triage', 'docs']`.
-
-When vars are unset, `/connect` shows placeholder keys + “Sign in to mint” CTA
-(unchanged fallback).
+The page starts with the visitor's own app and has no demo. A key built into a public
+page is public, so none is built in.
 
 ---
 
@@ -262,7 +245,7 @@ When vars are unset, `/connect` shows placeholder keys + “Sign in to mint” C
 Package: [`packages/vscode-extension/`](../../packages/vscode-extension/).
 
 Registers an MCP server definition provider; stdio default runs
-`npx -y @mushi-mushi/mcp@latest`. Includes **Use the read-only demo** command.
+`npx -y @mushi-mushi/mcp@latest`.
 
 Publishing to VS Code Marketplace + Open VSX is documented in
 [`../marketplace/vscode-extension-publishing.md`](../marketplace/vscode-extension-publishing.md).

@@ -3,8 +3,8 @@
  *
  * The Integrations grid is the page (owner, 2026-11-18): a tile per tool with
  * its state as a shape and a word, grouped; a tile opens its settings; a tile
- * not set up has a Connect button beside it; one primary "Fix <tool>" for one
- * broken connection, an alert card each when more are broken.
+ * not set up has a Connect button beside it; a broken one has its reason and
+ * Fix in its own row.
  */
 
 import { act, createElement } from 'react'
@@ -60,6 +60,7 @@ function Harness(props: {
   onOpen: (id: GridToolId) => void
   onConnect: (id: GridToolId) => void
   onCheck?: (tile: GridTile) => void
+  canManage?: boolean
   checkingId?: GridToolId | null
   routing?: Array<{ integration_type: string; is_active: boolean }>
   alertEventsOn?: number | null
@@ -77,6 +78,7 @@ function Harness(props: {
     onOpen: props.onOpen,
     onConnect: props.onConnect,
     onCheck: props.onCheck,
+    canManage: props.canManage,
     checkingId: props.checkingId,
     alertEventsOn: props.alertEventsOn,
   })
@@ -84,7 +86,7 @@ function Harness(props: {
 
 function render(
   history: HealthRow[],
-  extra: { routing?: Array<{ integration_type: string; is_active: boolean }>; checkingId?: GridToolId | null; alertEventsOn?: number | null } = {},
+  extra: { routing?: Array<{ integration_type: string; is_active: boolean }>; checkingId?: GridToolId | null; alertEventsOn?: number | null; canManage?: boolean } = {},
 ) {
   const onOpen = vi.fn()
   const onConnect = vi.fn()
@@ -157,6 +159,14 @@ describe('ConnectionGrid', () => {
     expect(host.querySelector<HTMLButtonElement>('[data-testid="integration-check-github"]')!.disabled).toBe(true)
   })
 
+  it('offers no Connect and no Fix to someone who may not manage the tools, and still opens every tool', () => {
+    const { onOpen } = render(history, { canManage: false, alertEventsOn: 8 })
+    expect([...host.querySelectorAll('button')].map((b) => b.textContent).filter((t) => /^(Connect|Fix)/.test(t ?? ''))).toEqual([])
+    expect(host.querySelector('[data-testid="integration-tile-discord"]')?.textContent).toContain('Not connected')
+    act(() => (host.querySelector('[data-state="attention"]') as HTMLButtonElement).click())
+    expect(onOpen).toHaveBeenLastCalledWith('github')
+  })
+
   it('opens the settings when a tile or Fix is pressed', () => {
     const { onOpen } = render(history)
     act(() => (host.querySelector('[data-state="attention"]') as HTMLButtonElement).click())
@@ -177,29 +187,37 @@ describe('ConnectionGrid', () => {
     expect(host.querySelector('button[aria-label="Connect GitHub"]')).toBeNull()
   })
 
-  it('puts the tools not set up in one compact row per group, apart from the connected tiles', () => {
+  it('puts the tools not set up in a list of their own, a row each, under the connected ones', () => {
     render(history)
     const alerts = host.querySelectorAll('[data-testid="integrations-group"]')[1]
     const row = alerts.querySelector('ul[aria-label^="Not connected"]')!
     expect(row.getAttribute('aria-label')).toBe('Not connected: Slack, Discord, Teams')
-    // On a phone Connect is 40 px high: the row is too, with 8 px to the next, so no two buttons overlap.
-    expect(row.className).toContain('max-sm:gap-y-2')
-    expect(row.querySelector('li')!.className).toContain('max-sm:h-10')
     expect(row.querySelectorAll('li')).toHaveLength(3)
-    for (const li of Array.from(row.querySelectorAll('li'))) expect(li.className).toContain('whitespace-nowrap')
-    // GitHub is connected: a tile, not a chip.
     expect(host.querySelector('[data-testid="integration-tile-github"]')?.closest('ul[aria-label^="Not connected"]')).toBeNull()
   })
 
-  it('puts an alert card per broken connection when more than one is not working', () => {
+  it('gives each broken connection its reason and Fix in its own row when more than one is not working', () => {
     const { onOpen } = render([...history, failingPager], { routing: [{ integration_type: 'pagerduty', is_active: true }] })
-    const cards = host.querySelectorAll('[data-testid^="integrations-alert-"]')
-    expect(cards).toHaveLength(2)
-    expect(host.querySelector('[data-testid="integrations-alert-pagerduty"]')?.textContent).toContain('PagerDuty is not working')
-    // The sentence names them; the cards carry each Fix.
+    // Said once: no card above repeats what the row says.
+    expect(host.querySelectorAll('[data-testid^="integrations-alert-"]')).toHaveLength(0)
+    expect(host.querySelector('[aria-label="Connection status"]')?.textContent).toMatch(/PagerDuty/)
     expect(Array.from(host.querySelectorAll('[aria-label="Connection status"] button'))).toHaveLength(0)
-    act(() => Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Fix PagerDuty')!.click())
+    const row = host.querySelector('[data-testid="integration-tile-pagerduty"]')!
+    expect(row.textContent).toContain('Not working')
+    act(() => row.querySelector<HTMLButtonElement>('button[aria-label="Fix PagerDuty"]')!.click())
     expect(onOpen).toHaveBeenCalledWith('pagerduty')
+    expect(host.querySelector('button[aria-label="Fix GitHub"]')).not.toBeNull()
+  })
+
+  it('a check older than its limit reads not checked with a hollow mark, says when it was, and can be run again', () => {
+    const old = new Date(Date.now() - 21 * 86_400_000).toISOString()
+    const { onCheck } = render([{ ...history[0], status: 'ok', message: null, checked_at: old }])
+    const row = host.querySelector('[data-testid="integration-tile-github"]')!
+    expect(row.textContent).toContain('Not checked')
+    expect(row.textContent).toContain('Checked 3 weeks ago')
+    expect(row.querySelector('[data-testid="status-mark"]')?.getAttribute('data-status')).toBe('idle')
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="integration-check-github"]')!.click())
+    expect(onCheck).toHaveBeenCalledWith(expect.objectContaining({ id: 'github' }))
   })
 
   it('a paused tool keeps its tile, with the pause sign, and is no problem', () => {

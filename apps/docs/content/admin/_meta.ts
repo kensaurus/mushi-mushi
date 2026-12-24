@@ -20,7 +20,7 @@ export default {
   '-- Bugs': { type: 'separator', title: 'Bugs' },
   reports: 'Bugs',
   'acceptance-checks': 'Acceptance checks',
-  graph: 'Bug clusters',
+  graph: 'Similar bugs',
   voice: 'Voice reports',
   notifications: 'Reporter updates',
   rewards: 'Tester rewards',

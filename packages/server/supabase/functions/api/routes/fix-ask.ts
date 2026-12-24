@@ -2,7 +2,7 @@
  * FILE: packages/server/supabase/functions/api/routes/fix-ask.ts
  * PURPOSE: "Ask for changes" that continues a fix's open pull request
  *          (MB-007, ADR 0111 section 12). The owner's own apps first:
- *          release flag ask_continues_pr. Starting over stays POST .../fixes/redo.
+ *          operators' feature ask_continues_pr. Starting over stays POST .../fixes/redo.
  *
  *   GET  /v1/admin/projects/:id/fixes/:fixId/ask-options
  *   → { continues, runner, builtin, lanes: [{ id, name, ready }], laneId, startWith, repoId }

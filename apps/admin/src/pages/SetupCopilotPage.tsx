@@ -2,6 +2,7 @@
  * Setup Copilot — guided ingest + dispatch verification with copy-paste CLI blocks.
  */
 
+import { useEntitlements } from '../lib/useEntitlements'
 import { NoAppState } from '../components/NoAppState'
 import { useMemo, type ReactNode } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
@@ -25,6 +26,8 @@ import { ContainedBlock } from '../components/report-detail/ReportSurface'
 import { usePublishPageContext } from '../lib/pageContext'
 import { StatusGlyph } from '../components/signal/StatusGlyph'
 import { sdkHeardFrom } from '../lib/setupCopilotView'
+import { cliCommand } from '../lib/cliSetupCommands'
+import { ownServerAddress } from '../lib/ownServer'
 
 /**
  * One setup step. When the whole setup passes, every step is a ● row you can
@@ -86,6 +89,7 @@ interface ProjectRow {
  * path), under that page's header, so this one skips its own.
  */
 export function SetupCopilotPage({ embedded = false }: { embedded?: boolean } = {}) {
+  const { canEditProject } = useEntitlements()
   const [params] = useSearchParams()
   const activeId = useActiveProjectId()
   const projectParam = params.get('project')
@@ -114,7 +118,7 @@ export function SetupCopilotPage({ embedded = false }: { embedded?: boolean } = 
   const env = mushiEnvVarsForProject({ isSelf: isMushiSelfProject(projectId) })
 
   const connectCmd =
-    'mushi connect --api-key <key> --project-id <uuid> --endpoint <url> --wait'
+    `mushi connect --api-key <key> --project-id <uuid> --endpoint ${ownServerAddress() ?? '<url>'} --wait`
 
   const pageSummary = useMemo(() => {
     if (!projectId) return 'Choose an app'
@@ -146,6 +150,21 @@ export function SetupCopilotPage({ embedded = false }: { embedded?: boolean } = 
     summary: pageSummary,
     filters: projectId ? { project_id: projectId } : undefined,
   })
+
+  const readout = (projectRow: ProjectRow) => (
+    <SetupCopilotReadout
+      projectId={projectRow.id}
+      projectName={projectRow.name}
+      projectSlug={projectRow.slug}
+      reportCount={projectRow.report_count}
+      sdkConnected={sdkHeardFrom(projectRow.api_keys)}
+      connectCmd={connectCmd}
+      // Without these the freshness pill read "● —" (round-2 review). Embedded in Set
+      // up, the page already shows one freshness pill (Setup gaps): no second one.
+      fetchedAt={embedded ? undefined : projectsFetchedAt}
+      validating={projectsValidating}
+    />
+  )
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-setup-copilot">
@@ -224,27 +243,8 @@ export function SetupCopilotPage({ embedded = false }: { embedded?: boolean } = 
 
       {projectId && projectRow && (
         <>
-          <PagePosture
-            slots={[
-              {
-                priority: POSTURE_PRIORITY.guide,
-                children: (
-                  <SetupCopilotReadout
-                    projectId={projectRow.id}
-                    projectName={projectRow.name}
-                    projectSlug={projectRow.slug}
-                    reportCount={projectRow.report_count}
-                    sdkConnected={sdkHeardFrom(projectRow.api_keys)}
-                    connectCmd={connectCmd}
-                    // Without these the freshness pill read "● —" (round-2 review). Embedded in Set
-                    // up, the page already shows one freshness pill (Setup gaps): no second one.
-                    fetchedAt={embedded ? undefined : projectsFetchedAt}
-                    validating={projectsValidating}
-                  />
-                ),
-              },
-            ]}
-          />
+          {/* Embedded, Set up already has the page's one status block. */}
+          {embedded ? readout(projectRow) : <PagePosture slots={[{ priority: POSTURE_PRIORITY.guide, children: readout(projectRow) }]} />}
 
           <Steps collapsed={allPass}>
           <Step title="1 · Connect credentials" done={allPass}>
@@ -263,7 +263,7 @@ export function SetupCopilotPage({ embedded = false }: { embedded?: boolean } = 
                 <CodeInline>{connectCmd}</CodeInline>
               </ContainedBlock>
               <p className="text-xs text-fg-muted">
-                Or run <CodeInline>mushi init</CodeInline> / <CodeInline>mushi upgrade</CodeInline> in the consumer repo after installing the snippet.
+                Or run <CodeInline>{cliCommand('mushi init')}</CodeInline> / <CodeInline>mushi upgrade</CodeInline> in the consumer repo after installing the snippet.
               </p>
             </div>
           </Step>
@@ -272,7 +272,7 @@ export function SetupCopilotPage({ embedded = false }: { embedded?: boolean } = 
             <p className="text-xs text-fg-muted mb-3">
               Use the canonical{' '}
               <Link to={`/onboarding?tab=sdk&project=${projectId}`} className={LINK_ACCENT}>
-                Onboarding → SDK tab
+                Set up → Add the report button
               </Link>{' '}
               for the live configurator, connection status chip, and copy-paste snippet.
             </p>
@@ -340,6 +340,7 @@ export function SetupCopilotPage({ embedded = false }: { embedded?: boolean } = 
               adminHost={adminHost}
               reportCount={projectRow.report_count}
               onTestReportSent={() => void reload()}
+              hideTestCta={!canEditProject}
               bare
             />
             {projectRow.sdk_status && projectRow.sdk_version && (
@@ -357,7 +358,7 @@ export function SetupCopilotPage({ embedded = false }: { embedded?: boolean } = 
                   latestVersion={projectRow.sdk_latest_version ?? null}
                   stackLabel={env.stackLabel}
                   compact
-                  projectId={projectId}
+                  projectId={canEditProject ? projectId : null}
                 />
               </div>
             )}

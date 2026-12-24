@@ -16,6 +16,7 @@ import {
   minhash,
   ownWords,
   pageChangeCheck,
+  pageChangeState,
   routeVariants,
   similarity,
   SIG_SIZE,
@@ -285,5 +286,59 @@ describe('pageChangeCheck', () => {
     expect(pageChangeCheck(Array.from({ length: 9 }, () => visit(60, 1))).missing).toBe(false)
     // Short visits and rows without the SDK's count are not evidence.
     expect(pageChangeCheck([...Array.from({ length: 30 }, () => visit(2, 1)), ...Array.from({ length: 30 }, () => visit(60, null))])).toEqual({ longVisits: 0, longOnePage: 0, missing: false })
+  })
+})
+
+// 2026-12-24: a page opened by a full page load was not stored until the server fix. Those visits stay
+// incomplete, so the map waits for ten newer long visits and counts from the first of them.
+describe('pageChangeState', () => {
+  const now = Date.parse('2026-12-27T12:00:00Z')
+  const visit = (hoursAgo: number, pages: number | null, minutes = 30) => {
+    const start = now - hoursAgo * 3_600_000
+    return { session_id: `v${hoursAgo}-${pages}-${minutes}`, entry_route: '/', started_at: new Date(start).toISOString(), last_seen_at: new Date(start + minutes * 60_000).toISOString(), page_view_count: pages }
+  }
+  /** `n` long visits, the newest `to` hours ago, `step` hours apart; oldest first. */
+  const run = (n: number, to: number, step: number, pages: (i: number) => number) => Array.from({ length: n }, (_, i) => visit(to + (n - 1 - i) * step, pages(i)))
+  const old = run(80, 200, 5, () => 1)
+
+  it('only old visits: missing, and none of the newer ones yet', () => {
+    expect(pageChangeState(old)).toEqual({ longVisits: 80, longOnePage: 80, missing: true, newerVisits: 0, countsFrom: null })
+  })
+
+  it('nine new ones: still missing, 9 of 10', () => {
+    expect(pageChangeState([...old, ...run(9, 2, 10, () => 4)])).toMatchObject({ missing: true, newerVisits: 9, countsFrom: null })
+  })
+
+  it('ten new ones, over days or hours: counts from the first of them, in whatever order the rows come', () => {
+    for (const step of [0.5, 18]) {
+      const fresh = run(10, 1, step, () => 4)
+      expect(pageChangeState([...fresh, ...old].reverse())).toMatchObject({ missing: true, newerVisits: 10, countsFrom: fresh[0]!.started_at })
+    }
+  })
+
+  it('mixed: a new one-page visit is normal, and short or uncounted visits are no evidence', () => {
+    const fresh = run(12, 1, 2, (i) => (i % 5 === 4 ? 1 : 4))
+    expect(pageChangeState([...old, ...fresh])).toMatchObject({ newerVisits: 12, countsFrom: fresh[0]!.started_at })
+    expect(pageChangeState([...old, ...run(9, 2, 10, () => 4), visit(1, 4, 2), visit(0.9, null)])).toMatchObject({ newerVisits: 9, countsFrom: null })
+  })
+
+  it('a few long visits with several pages among many with one are not "back"', () => {
+    expect(pageChangeState(run(140, 2, 5, (i) => (i % 15 === 0 ? 3 : 1)))).toMatchObject({ missing: true, countsFrom: null })
+  })
+
+  it('missing again: the newest ten decide', () => {
+    expect(pageChangeState([...old, ...run(24, 30, 1, () => 4), ...run(11, 1, 1, () => 1)])).toMatchObject({ missing: true, newerVisits: 0, countsFrom: null })
+  })
+
+  it('keeps the old visits out when the newer ones are already the majority', () => {
+    const fresh = run(100, 1, 1, () => 4)
+    const s = pageChangeState([...old, ...fresh])
+    expect(pageChangeCheck([...old, ...fresh]).missing).toBe(false)
+    expect(s).toMatchObject({ missing: true, countsFrom: fresh[0]!.started_at })
+  })
+
+  it('an app that never had the fault, or sends no visits, hears nothing', () => {
+    expect(pageChangeState(run(200, 1, 2, (i) => (i % 2 ? 1 : 5)))).toMatchObject({ missing: false, countsFrom: null })
+    expect(pageChangeState([])).toEqual({ longVisits: 0, longOnePage: 0, missing: false, newerVisits: 0, countsFrom: null })
   })
 })

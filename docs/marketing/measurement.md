@@ -50,6 +50,36 @@ diagnostics. Append the row to [`scorecard.md`](./scorecard.md).
 >   report and localhost dev tests no longer count. Every activation counted
 >   before 2026-11-14 was one of those, so the real all-time count is 0.
 
+### What is counted, from first visit to first diagnosis
+
+| Step | Where the number comes from | Per source? |
+| --- | --- | --- |
+| Page view | the beacon on the site and docs, `landing_page_views_daily` | yes: `?src=`, else `utm_source`, else `ref=`, else the outside site as `ref:<host>`, else `unknown` |
+| Sign-up | `auth.users`, first touch (`signup_first_touch`) and the "How did you hear" answer (`signup_source`) | yes |
+| Project, key, SDK on localhost, first diagnosis opened | `company_funnel_weekly` | with its `source` filter |
+| SDK on a live site, activated | `gtm_daily_scorecard` and `company_funnel_weekly` | yes |
+
+- **It counts page views, not people.** One person reading five pages is five.
+  A share such as "15 of 100 homepage views" is a share of views.
+- **The two reports read a source differently.** The daily scorecard takes the
+  first touch before the answer in the form; the weekly funnel takes the answer
+  first. Judge one channel in the daily scorecard.
+- **Tag a link with `?src=<channel>.<asset>` and nothing else**, for example
+  `?src=dev.sdk-post`. If a link has both `src` and `utm_source`, the page view
+  goes under `src` and the sign-up under `utm_source`, and the two no longer meet.
+- **Left out of page views:** bots that say so in their user agent, referrer
+  spam, and browsers that send Do Not Track or Global Privacy Control.
+- **Our own visits are not left out.** The count keeps no visitor id, so it
+  cannot know them. Every browser profile we test with sends Do Not Track or
+  Global Privacy Control.
+- **Left out of accounts:** operators, synthetic accounts, tester-only accounts
+  and, from migration `20261225110000`, addresses on domains reserved for tests
+  (`example.com`, `.test`) and on the instance's own domains. Those are listed in
+  the setting `house_mail_domains` (table `mushi_runtime_config`, separated by
+  commas), which starts empty and is filled in once per instance. The rule is
+  `is_house_signup_domain()`, read in the `people` part of both functions. A
+  test account on a public mail provider still needs a row in `operator_users`.
+
 Then the original five (still useful as diagnostics):
 
 | # | Number | Source | How to check |
@@ -61,6 +91,24 @@ Then the original five (still useful as diagnostics):
 | 5 | **Unique visitors on the live demo** | Demo host analytics (Vercel / Cloudflare / Netlify free tier) | Trend line only. |
 
 Everything else is noise until you have 1,000 stars.
+
+### What the free plan costs us (ADR 0063)
+
+Run this once a week with the scorecard. When a month of the free plan on Mushi Mushi's own
+key comes near $50, lower the cap with a new ADR, never silently.
+
+```sql
+select coalesce(o.plan_id, 'free_cloud') as plan, i.key_source,
+       round(sum(i.cost_usd)::numeric, 2) as usd_28_days, count(*) as calls
+from llm_invocations i
+join projects p on p.id = i.project_id
+join organizations o on o.id = p.organization_id
+where i.created_at > now() - interval '28 days'
+group by 1, 2 order by 3 desc;
+```
+
+A row with `key_source = 'env'` ran on Mushi Mushi's key. On a paid plan it is a call that fell
+back from the team's own key.
 
 ---
 

@@ -6,17 +6,16 @@
  * Two limits, kept apart on purpose:
  *   - the plan CAP: how many distinct files the index may hold for the
  *     project (the coverage ceiling, set by plan tier);
- *   - the per-run BUDGET: how many files one sweep fetches. Contents are
- *     fetched one by one inside an edge function's wall-clock limit and the
- *     token's GitHub rate limit, so a large cap fills over several sweeps.
- *     Unfinished repos are swept again every hour until they are complete
- *     or capped.
+ *   - the per-run BUDGET: how much one sweep does before the computing-time
+ *     limit of an edge function would end it (index-work.ts IndexBudget), so a
+ *     large cap fills over several sweeps. A repo with files left over is
+ *     swept again every 10 minutes until none differs. Which files, and in
+ *     which order: planIndexWork.
  *
  * A sweep that stops short of the whole repo is partial: it records its
  * coverage and `index_swept_at`, never `last_indexed_at`, which means "the
  * index covered every eligible file".
  */
-import { prioritizeSweepFiles } from './sweep-file-priority.ts'
 import { shouldIndex } from './code-indexer.ts'
 import { pathMatchesAnyGlob, type CodebaseScopeSettings } from './codebase-scope.ts'
 
@@ -32,7 +31,7 @@ export const PLAN_INDEX_FILE_CAPS: Readonly<Record<string, number>> = {
 
 /** The fixed cap every project had before caps followed the plan. */
 export const DEFAULT_INDEX_FILE_CAP = 300
-/** loadIndexedPaths pages up to this many paths; a higher cap could not be measured. */
+/** The most files a plan or an operator can allow for one app. */
 export const MAX_INDEX_FILE_CAP = 20_000
 /** Files one sweep fetches, unless MUSHI_REPO_INDEX_SWEEP_RUN_FILES says otherwise. */
 export const DEFAULT_SWEEP_RUN_FILES = 300
@@ -75,58 +74,6 @@ export function indexFileCapForPlan(
   const fromTier = planId ? PLAN_INDEX_FILE_CAPS[planId] : undefined
   if (fromTier !== undefined) return { cap: fromTier, source: 'plan_tier', planId }
   return { cap: DEFAULT_INDEX_FILE_CAP, source: 'default', planId }
-}
-
-/**
- * Which files this sweep fetches: at most `runBudget` paths. Frame files
- * (known fix sites) always go first; then every file new to the index, in
- * prioritizeSweepFiles order, while the index holds fewer than `planCap`
- * eligible files; then refreshes of indexed files. New files of any tier
- * come before refreshes so a filling repo always makes progress: a repo
- * whose source is indexed but whose tests are not used to spend the whole
- * budget re-fetching source and never fill (pushes keep indexed files fresh).
- */
-export function selectSweepFiles(input: {
-  treePaths: readonly string[]
-  framePaths: readonly string[]
-  indexedPaths: ReadonlySet<string>
-  planCap: number
-  runBudget: number
-}): string[] {
-  const budget = Math.max(0, Math.floor(input.runBudget))
-  if (budget === 0) return []
-  const ordered = prioritizeSweepFiles(input.treePaths, {
-    framePaths: input.framePaths,
-    indexedPaths: input.indexedPaths,
-    cap: input.treePaths.length,
-  })
-  const frames = new Set(input.framePaths)
-  let indexedEligible = 0
-  for (const p of input.treePaths) if (input.indexedPaths.has(p)) indexedEligible++
-  let room = Math.max(0, input.planCap - indexedEligible)
-  const out: string[] = []
-  const refresh: string[] = []
-  for (const p of ordered) {
-    if (out.length >= budget) break
-    const isNew = !input.indexedPaths.has(p)
-    if (frames.has(p)) {
-      out.push(p)
-      if (isNew) room = Math.max(0, room - 1)
-      continue
-    }
-    if (!isNew) {
-      refresh.push(p)
-      continue
-    }
-    if (room === 0) continue
-    room--
-    out.push(p)
-  }
-  for (const p of refresh) {
-    if (out.length >= budget) break
-    out.push(p)
-  }
-  return out
 }
 
 /**

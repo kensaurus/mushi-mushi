@@ -23,11 +23,7 @@ import { describe, expect, it } from 'vitest'
 
 /** Pages outside the console shell: their own centred column is the whole screen. */
 const OUTSIDE_SHELL: Record<string, string> = {
-  'pages/LoginPage.tsx': 'sign-in screen, no console shell',
   'pages/PublicIntegrationsPage.tsx': 'public marketing page, no console shell',
-  'pages/SlackLinkPage.tsx': 'standalone Slack account-link screen',
-  'pages/tester/TesterLearnPage.tsx': 'tester portal (TesterLayout), not the console',
-  'pages/tester/TesterSettingsPage.tsx': 'tester portal (TesterLayout), not the console',
 }
 
 /** The console shell, the one reader of PAGE_SHELL_CLASS (the tester portal has TESTER_SHELL_CLASS). */

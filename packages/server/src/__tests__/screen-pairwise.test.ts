@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest'
 import { pairVerdict, type PairPage, type PairSide } from '../../supabase/functions/_shared/screen-pair.ts'
 import { baseFirst, pagesAwaitingLook, pairwiseOutcome, parsePairwiseAnswer, parsePairwiseRecord, voteOf, type PairVote } from '../../supabase/functions/_shared/screen-pairwise.ts'
-import { RELEASE_FLAGS } from '../../supabase/functions/_shared/rollout-flags.ts'
+import { OPERATOR_FLAGS } from '../../supabase/functions/_shared/operator-flags.ts'
 import { QUALITY_POLICY_DEFAULTS, screensCheck } from '../../supabase/functions/_shared/quality-gate.ts'
 
 const side = (judgments: number[], over: Partial<PairSide> = {}): PairSide => ({ judgments, shotHash: null, broken: false, signInNeeded: false, ...over })
@@ -86,7 +86,7 @@ describe('pairVerdict with the side-by-side check', () => {
   })
 
   it('ships in ring 0: the side-by-side check runs for apps that chose early access', () => {
-    expect(RELEASE_FLAGS.find((f) => f.name === 'pairwise_screen_hold')?.stage).toBe('ring0')
+    expect(OPERATOR_FLAGS.some((f) => f.name === 'pairwise_screen_hold')).toBe(true)
   })
 
   it('a measured signal still holds at once, without asking the judge', () => {

@@ -31,7 +31,7 @@ export function throughputShape(throughput: readonly ThroughputDay[]): Throughpu
   if (throughput.length === 0 || !throughput.some((d) => d.created > 0)) return { kind: 'none' }
   const sum = (k: 'created' | 'completed' | 'failed') => throughput.reduce((n, d) => n + d[k], 0)
   const activeDays = throughput.filter((d) => d.created > 0 || d.completed > 0 || d.failed > 0).length
-  // An empty Failed / DLQ panel is a third chart of nothing (2026-11-18): drop it.
+  // An empty Failed or gave up panel is a third chart of nothing (2026-11-18): drop it.
   const anyFailed = throughput.some((d) => d.failed > 0)
   if (activeDays < MIN_CHART_DAYS) return { kind: 'totals', created: sum('created'), completed: sum('completed'), failed: sum('failed'), activeDays }
   if (throughput.every((d) => d.created === d.completed)) return { kind: 'merged', anyFailed }
@@ -55,16 +55,16 @@ export function QueueThroughputChart({ throughput }: Props) {
   const panels = (merged ? 1 : 2) + (anyFailed ? 1 : 0)
 
   return (
-    <Card elevated className="p-3">
+    <Card>
       {/* Hyphens are wrap points, so a squeezed range splits after "2026-10-".
           nowrap keeps the whole range together; the header wraps it under
           the title when the row is narrower than both (390px). */}
       <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 mb-1">
-        <h3 className="text-2xs text-fg-secondary font-semibold">
-          Daily throughput · last 14d
-        </h3>
+        <h2 className="text-sm font-semibold text-fg">
+          Daily throughput · last 14 days
+        </h2>
         <div className="flex items-center gap-2">
-          <span className="text-2xs text-fg-faint tabular-nums whitespace-nowrap shrink-0">
+          <span className="text-xs text-fg-secondary tabular-nums whitespace-nowrap shrink-0">
             {throughput[0]?.day} → {throughput[throughput.length - 1]?.day}
           </span>
           <ChartActionsMenu
@@ -82,7 +82,7 @@ export function QueueThroughputChart({ throughput }: Props) {
       </div>
       <div className={`grid grid-cols-1 gap-4 ${panels === 3 ? 'lg:grid-cols-3' : panels === 2 ? 'lg:grid-cols-2' : ''}`}>
         <div data-testid="throughput-created">
-          <div className="text-3xs font-semibold text-fg-secondary mb-1 flex items-center gap-1.5">
+          <div className="text-xs font-semibold text-fg-secondary mb-1 flex items-center gap-1.5">
             <span className="inline-block h-1.5 w-1.5 rounded-full bg-info/70" aria-hidden="true" />
             {merged ? 'Created · every one completed the same day' : 'Created'}
           </div>
@@ -99,7 +99,7 @@ export function QueueThroughputChart({ throughput }: Props) {
         </div>
         {!merged && (
         <div data-testid="throughput-completed">
-          <div className="text-3xs font-semibold text-fg-secondary mb-1 flex items-center gap-1.5">
+          <div className="text-xs font-semibold text-fg-secondary mb-1 flex items-center gap-1.5">
             <span className="inline-block h-1.5 w-1.5 rounded-full bg-ok/70" aria-hidden="true" />
             Completed
           </div>
@@ -117,9 +117,9 @@ export function QueueThroughputChart({ throughput }: Props) {
         )}
         {anyFailed && (
         <div data-testid="throughput-failed">
-          <div className="text-3xs font-semibold text-fg-secondary mb-1 flex items-center gap-1.5">
+          <div className="text-xs font-semibold text-fg-secondary mb-1 flex items-center gap-1.5">
             <span className="inline-block h-1.5 w-1.5 rounded-full bg-danger/70" aria-hidden="true" />
-            Failed / DLQ
+            Failed or gave up
           </div>
           <BarSparkline
             values={throughput.map((d) => d.failed)}

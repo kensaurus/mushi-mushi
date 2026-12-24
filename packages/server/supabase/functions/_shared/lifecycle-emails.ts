@@ -157,6 +157,7 @@ export interface LifecycleEmailContent {
   headers: Record<string, string>
 }
 
+const INSTALL = 'npx mushi-mushi'
 const CURSOR_SETUP = 'npx mushi-mushi setup --ide cursor'
 const SNIPPET = [
   'npm install mushi-mushi',
@@ -202,38 +203,40 @@ export function buildLifecycleEmail(input: LifecycleEmailInput): LifecycleEmailC
 
   switch (input.key) {
     case 'day0_welcome':
-      subject = 'Your first diagnosis is one click away'
+      subject = 'Start with a test report'
       blocks = [
         { p: 'Hi,' },
         {
-          p: 'Thanks for signing up for Mushi Mushi. The fastest way to see what it does is to send yourself a test report:',
+          p: 'I’m Kenji, and I make Mushi Mushi. Thanks for signing up. If you want to see what an answer looks like before you touch your app, send a test report:',
         },
         { link: testReportUrl, label: 'Send a test report' },
         {
-          p: 'It pushes a realistic bug (a login button that does nothing on iPad Safari) through the same pipeline your users’ reports take. About a minute later you get a plain-English diagnosis and a paste-ready fix.',
+          p: 'It is a made-up bug: a login button that does nothing in Safari on an iPad. The answer is written in advance too, so it is there in a few seconds. Reports from your own app get a real one.',
         },
-        { p: 'To get real reports, drop the widget into your app:' },
+        { p: 'When you want the button in your own app, run this in its folder. It signs you in and sets things up:' },
+        { pre: INSTALL },
+        { p: 'Would you rather do it by hand? This is the code:' },
         { pre: SNIPPET },
-        { p: 'Both values are on the same setup page, under Configure & install the SDK.' },
-        { p: 'Prefer to work from your editor? Connect Cursor so every diagnosis lands next to your code:' },
+        { p: 'Both values are on the setup page, under Configure & install the SDK.' },
+        { p: 'If you use Cursor, this lets it read the reports itself:' },
         { pre: CURSOR_SETUP },
-        { p: 'Reply to this email if anything is unclear. A person reads it.' },
-        { p: '— Kenji, Mushi Mushi' },
+        { p: 'If you get stuck, reply to this email. I read every reply.' },
+        { p: 'Kenji, Mushi Mushi' },
       ]
       break
     case 'day2_nudge':
-      subject = 'No report yet? One click gets you a diagnosis'
+      subject = 'Did something get in the way?'
       blocks = [
         { p: 'Hi,' },
         {
-          p: 'Your Mushi Mushi project is set up but no report has come in yet. That is normal on day two; most people have not shipped the widget yet.',
+          p: 'You signed up for Mushi Mushi two days ago, and no report from your app has come in yet. That’s fine. There is no hurry.',
         },
-        { p: 'You do not have to wait. Send a test report and see a real diagnosis in about a minute:' },
+        { p: 'If you’d like to see an answer first, you can send a test report. Its answer is written in advance, so it takes a few seconds:' },
         { link: testReportUrl, label: 'Send a test report' },
         {
-          p: 'If something got in the way (a build error, an unclear step, a doubt about whether it fits your app), reply and tell me. I read every reply.',
+          p: 'If something got in the way, please tell me. Maybe there was a build error, or a step made no sense, or you’re not sure it fits your app. Reply to this email. I read every reply.',
         },
-        { p: '— Kenji, Mushi Mushi' },
+        { p: 'Kenji, Mushi Mushi' },
       ]
       break
     case 'day7_stalled':
@@ -241,29 +244,29 @@ export function buildLifecycleEmail(input: LifecycleEmailInput): LifecycleEmailC
       blocks = [
         { p: 'Hi,' },
         {
-          p: 'A week ago you created a Mushi Mushi project, and no report has come through since. No hard feelings. I would like to know why.',
+          p: 'You signed up for Mushi Mushi a week ago, and no report from your app has come in since. No hard feelings. I’d just like to know why.',
         },
         { p: 'What got in the way?' },
         {
-          p: 'Reply with one line. “Did not get to it”, “the install step was unclear”, “not sure it fits my app” are all useful answers. If it is something I can fix, I will.',
+          p: 'One line is enough. “I didn’t get to it” helps me, and so does “I didn’t understand the install step”. If it’s something I can fix, I will.',
         },
-        { p: '— Kenji, Mushi Mushi' },
+        { p: 'Kenji, Mushi Mushi' },
       ]
       break
     case 'day7_activated':
-      subject = 'Pull the fix into Cursor'
+      subject = 'Let Cursor read your bug reports'
       blocks = [
         { p: 'Hi,' },
         {
-          p: 'Your project has received its first report and Mushi Mushi has diagnosed it. The next step is to make the fix land where you work.',
+          p: 'Your app has sent its first report. You can read it in the console, and you can also let your editor read it.',
         },
-        { p: 'Connect Cursor (or Claude Code) to the Mushi Mushi MCP server:' },
+        { p: 'This connects Cursor to Mushi Mushi. For Claude Code, write claude instead of cursor:' },
         { pre: CURSOR_SETUP },
         {
-          p: 'After that, get_fix_context inside your editor pulls the diagnosis, the evidence and the suggested change for any report. No copy-paste.',
+          p: 'Then ask your editor: “Get the latest Mushi Mushi report and fix it.” It reads what your user wrote and what probably broke, and suggests a change. Look at the change before you publish it.',
         },
-        { p: 'Reply if the setup command does not work on your machine.' },
-        { p: '— Kenji, Mushi Mushi' },
+        { p: 'If the command doesn’t work on your computer, reply and tell me what it said.' },
+        { p: 'Kenji, Mushi Mushi' },
       ]
       break
   }

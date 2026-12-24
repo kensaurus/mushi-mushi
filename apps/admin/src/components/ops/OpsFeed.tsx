@@ -13,14 +13,13 @@
 import { useState } from 'react'
 import type { OpsApp, OpsEvent } from '../../lib/opsTypes'
 import { Btn, Badge } from '../ui'
-import { HelpNote } from '../ui/HelpNote'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import {
   SEVERITY_META,
   agoText,
   arrangeFeed,
   categoryCount,
-  eventEmoji,
+  eventMark,
   formatMoney,
   isRefund,
   needsAck,
@@ -36,8 +35,11 @@ import {
 } from '../../lib/opsView'
 import { codeName } from '../../lib/displayName'
 import { MoreActionsMenu } from '../signal/MoreActionsMenu'
+import { Sign } from '../signal/Sign'
 import { StatusGlyph } from '../signal/StatusGlyph'
+import { IconChevronDown } from '../icons'
 import { OpsAppIcon } from './OpsCoverage'
+import { OpsEventMark } from './OpsMarks'
 import { consoleDate } from '../../lib/format'
 
 /** "Store: Over the air" -> label + value; a fact without a short label stays whole. */
@@ -122,20 +124,20 @@ function EventRow({
   )
   return (
     <div
-      className={`flex flex-wrap items-start gap-x-3 gap-y-1 px-3 py-2 ${reply ? 'border-l-2 border-edge-subtle pl-4' : ''} ${focused ? 'outline-2 outline-accent -outline-offset-2' : ''}`}
+      className={`flex flex-wrap items-start gap-x-3 gap-y-1 py-2 ${reply ? 'pl-4' : ''} ${focused ? 'outline-2 outline-accent -outline-offset-2' : ''}`}
       data-testid={`ops-event-${e.id}`}
     >
       {!inGroup && (
-        <span className="flex w-full shrink-0 items-center gap-1.5 text-xs font-semibold text-fg sm:w-28" title={opsAppName(app)}>
+        <span className="flex w-full shrink-0 items-center gap-1.5 text-xs font-semibold text-fg sm:w-36" title={opsAppName(app)}>
           <OpsAppIcon app={app} />
           <span className="truncate">{e.project_id ? opsAppName(app) : 'team'}</span>
         </span>
       )}
       {/* Phone: the title takes the full row and the chips wrap under it (never one word per line). */}
       <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
-        <p className="text-sm font-bold text-pretty break-words text-fg" title={severityHeaded && levelFact ? `${levelFact.label}: ${levelFact.value}` : undefined}>
+        <p className="text-sm font-semibold text-pretty break-words text-fg" title={severityHeaded && levelFact ? `${levelFact.label}: ${levelFact.value}` : undefined}>
           {/* Under a severity heading the heading's mark is the one mark: no second red/amber emoji (round 3). */}
-          {!severityHeaded && <span aria-hidden="true">{eventEmoji(e)} </span>}
+          {!severityHeaded && <OpsEventMark mark={eventMark(e)} />}
           {/* An event code sent as the title reads as words; the code stays on hover (scorecard C2). */}
           {e.url ? (
             <a href={e.url} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:underline" title={codeName(e.title) !== e.title ? e.title : undefined}>
@@ -145,13 +147,13 @@ function EventRow({
             <span title={codeName(e.title) !== e.title ? e.title : undefined}>{codeName(e.title)}</span>
           )}
           {copies > 1 && (
-            <span className="ml-1 text-2xs font-semibold text-fg-secondary tabular-nums" title={`Sent ${copies} times`} data-testid={`ops-copies-${e.id}`}>
+            <span className="ml-1 text-xs font-semibold text-fg-secondary tabular-nums" title={`Sent ${copies} times`} data-testid={`ops-copies-${e.id}`}>
               ×{copies}
             </span>
           )}
         </p>
         {(body.text || body.cta) && (
-          <div className="max-w-prose text-xs break-words text-fg-secondary">
+          <div className="max-w-prose text-sm break-words text-fg-secondary">
             {/* text walls round 3: a long event body (a daily report) is one line; the whole text opens under it. */}
             {body.text && body.text.length > LONG_BODY ? (
               <details className="inline" data-testid={`ops-body-more-${e.id}`}>
@@ -173,7 +175,7 @@ function EventRow({
           </div>
         )}
         {facts.length > 0 && (
-          <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-2xs text-fg-secondary" data-testid={`ops-facts-${e.id}`}>
+          <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-fg-secondary" data-testid={`ops-facts-${e.id}`}>
             {facts.map((f) => (
               <li key={f} className="break-words">
                 {/* A fact is a label and a value ("Platform: Android"), drawn as two, not as a sentence. */}
@@ -202,17 +204,17 @@ function EventRow({
           </Badge>
         )}
         {copies > 1 && latestAt ? (
-          <time dateTime={latestAt} title={`First ${consoleDate(e.occurred_at, { time: true })}, last ${consoleDate(latestAt, { time: true })}`} className="text-2xs whitespace-nowrap text-fg-secondary tabular-nums" data-testid={`ops-latest-${e.id}`}>
+          <time dateTime={latestAt} title={`First ${consoleDate(e.occurred_at, { time: true })}, last ${consoleDate(latestAt, { time: true })}`} className="text-xs whitespace-nowrap text-fg-secondary tabular-nums" data-testid={`ops-latest-${e.id}`}>
             last {agoText(latestAt, now)}
           </time>
         ) : (
-          <time dateTime={e.occurred_at} title={consoleDate(e.occurred_at, { time: true })} className="text-2xs whitespace-nowrap text-fg-secondary tabular-nums">
+          <time dateTime={e.occurred_at} title={consoleDate(e.occurred_at, { time: true })} className="text-xs whitespace-nowrap text-fg-secondary tabular-nums">
             {agoText(e.occurred_at, now)}
           </time>
         )}
         {e.acked_at ? (
-          <span className="text-2xs font-semibold text-ok-foreground" title={`Acknowledged ${consoleDate(e.acked_at, { time: true })}`}>
-            ✓ Seen
+          <span className="text-xs font-semibold text-ok-foreground" title={`Acknowledged ${consoleDate(e.acked_at, { time: true })}`}>
+            <Sign char="✓" className="mr-1" />Seen
           </span>
         ) : (
           canAck &&
@@ -225,7 +227,7 @@ function EventRow({
               actions={[{ key: 'ack', label: 'Acknowledge', busy: acking, title: 'Mark as seen here and in Slack', onSelect: () => onAck(e.id) }]}
             />
           ) : (
-            <Btn kind="save" size="sm" variant="ghost" loading={acking} onClick={() => onAck(e.id)} aria-label={`Acknowledge: ${e.title}`} title="Mark as seen here and in Slack">
+            <Btn kind="save" size="sm" variant="link" loading={acking} onClick={() => onAck(e.id)} aria-label={`Acknowledge: ${e.title}`} title="Mark as seen here and in Slack">
               Acknowledge
             </Btn>
           ))
@@ -275,7 +277,7 @@ function GroupItem({ group, events, ctx }: { group: FeedGroupItem; events: OpsEv
   const label = `${name} · ${categoryCount(group.category, count)}`
   return (
     <div data-testid={`ops-group-${group.key}`}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
@@ -283,16 +285,14 @@ function GroupItem({ group, events, ctx }: { group: FeedGroupItem; events: OpsEv
           className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-sm font-semibold text-fg"
           data-testid={`ops-group-toggle-${group.key}`}
         >
-          <span aria-hidden="true" className="w-3 text-fg-secondary">
-            {open ? '▾' : '▸'}
-          </span>
+          <IconChevronDown size={12} className={`shrink-0 text-fg-secondary ${open ? '' : '-rotate-90'}`} />
           <OpsAppIcon app={app} />
           {/* The name may truncate on a phone; the count never does. */}
           <span className="min-w-0 truncate">{name}</span>{' '}
           <span className="shrink-0 font-normal whitespace-nowrap text-fg-secondary">· {categoryCount(group.category, count)}</span>
         </button>
         <span className="flex shrink-0 items-center gap-1.5">
-          <time dateTime={newest.occurred_at} title={consoleDate(newest.occurred_at, { time: true })} className="text-2xs whitespace-nowrap text-fg-secondary tabular-nums">
+          <time dateTime={newest.occurred_at} title={consoleDate(newest.occurred_at, { time: true })} className="text-xs whitespace-nowrap text-fg-secondary tabular-nums">
             {agoText(newest.occurred_at, ctx.now)}
           </time>
           {/* Collapsed rows are all info (the feed heading says so once); the bulk button shows with the rows it acts on. */}
@@ -304,7 +304,7 @@ function GroupItem({ group, events, ctx }: { group: FeedGroupItem; events: OpsEv
         </span>
       </div>
       {open && (
-        <ol className="ml-8 divide-y divide-edge-subtle border-l-2 border-edge-subtle pb-1" aria-label={label}>
+        <ol className="ml-8 divide-y divide-rule-subtle pb-1" aria-label={label}>
           {group.items.map((item) => (
             <li key={item.thread.event.id}>
               <ThreadItem item={item} ctx={ctx} inGroup />
@@ -322,9 +322,9 @@ export function OpsFeed({ events, apps, pinnedAbove, ...rest }: FeedProps & { pi
   // Unfiltered, the open rows are already listed under "Needs a look" at the top of the page. Under
   // a filter they stay in this list, first, so the filtered view is complete.
   const rows: Array<FeedThreadItem | FeedGroupItem> = pinnedAbove ? items : [...pinned, ...items]
-  if (rows.length === 0) return <p className="px-3 py-2 text-xs text-fg-secondary">Every event on this page is listed under Needs a look, above.</p>
+  if (rows.length === 0) return <p className="py-2 text-sm text-fg-secondary">Every event on this page is listed under Needs a look, above.</p>
   return (
-    <ol className="divide-y divide-edge-subtle rounded-md border border-edge-subtle bg-surface-raised" data-testid="ops-feed">
+    <ol className="divide-y divide-rule-subtle" data-testid="ops-feed">
       {rows.map((item) => (
         <li key={item.kind === 'group' ? `g:${item.key}` : item.thread.event.id} className="ci-rise">
           {item.kind === 'group' ? <GroupItem group={item} events={events} ctx={ctx} /> : <ThreadItem item={item} ctx={ctx} />}
@@ -348,11 +348,11 @@ export function OpsNeedsLook({ view, apps, ...rest }: Omit<FeedProps, 'events'> 
     const n = lookRowCount(items)
     return (
       <div data-testid={`ops-needs-look-${tone}`}>
-        <h3 className={`mb-1 inline-flex items-center gap-1.5 text-xs font-bold ${tone === 'danger' ? 'text-danger-foreground' : 'text-warn-foreground'}`}>
+        <h3 className={`inline-flex items-center gap-1.5 text-sm font-semibold ${tone === 'danger' ? 'text-danger-foreground' : 'text-warn-foreground'}`}>
           <StatusGlyph tone={tone} />
           <span className="tabular-nums" data-testid={`ops-needs-look-${tone}-count`}>{n}</span> {noun[n === 1 ? 0 : 1]}
         </h3>
-        <ol className={`divide-y divide-edge-subtle rounded-md border bg-surface-raised ${tone === 'danger' ? 'border-danger/40' : 'border-warn/40'}`}>
+        <ol className="divide-y divide-rule-subtle">
           {items.map((item) => (
             <li key={item.thread.event.id} className="ci-rise">
               <ThreadItem item={item} ctx={ctx} />
@@ -366,13 +366,6 @@ export function OpsNeedsLook({ view, apps, ...rest }: Omit<FeedProps, 'events'> 
     <section aria-label={`Needs a look: ${view.count}`} id="ops-needs-look" data-testid="ops-needs-look" className="space-y-3">
       {group('danger', view.failures, ['failure', 'failures'])}
       {group('warn', view.warnings, ['warning', 'warnings'])}
-      {/* Every row has Acknowledge; say once what it does (scorecard 2026-12-02). */}
-      {/* text walls round 3: behind the (i); the button itself says Acknowledge. */}
-      {rest.canAck && (
-        <HelpNote label="What Acknowledge does" data-testid="ops-needs-look-note">
-          Acknowledge marks a row as seen, here and in Slack, and takes it off this list.
-        </HelpNote>
-      )}
     </section>
   )
 }

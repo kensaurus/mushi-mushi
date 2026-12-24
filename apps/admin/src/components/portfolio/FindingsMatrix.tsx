@@ -42,7 +42,7 @@ export function FindingsMatrix({ rows, appOrder, iconFor }: { rows: readonly Fix
         <caption className="sr-only">Problems open in two or more apps, by app</caption>
         <thead>
           <tr className="border-b border-edge">
-            <th scope="col" className="w-px whitespace-nowrap px-1.5 py-1 text-left text-2xs font-semibold text-fg-secondary">
+            <th scope="col" className="w-px whitespace-nowrap px-1.5 py-1 text-left text-xs font-semibold text-fg-secondary">
               Problem
             </th>
             {apps.map((id) => (
@@ -90,7 +90,7 @@ export function FindingsMatrix({ rows, appOrder, iconFor }: { rows: readonly Fix
                         {r.title}
                       </span>
                       <SuspectedTag evidence={r.evidence} />
-                      <span className={`shrink-0 text-2xs font-bold tabular-nums ${STATUS_INK[sev.status]}`} title={`${r.projectIds.length} apps`}>
+                      <span className={`shrink-0 text-xs font-bold tabular-nums ${STATUS_INK[sev.status]}`} title={`${r.projectIds.length} apps`}>
                         {r.projectIds.length}
                         <span className="sr-only"> apps</span>
                       </span>

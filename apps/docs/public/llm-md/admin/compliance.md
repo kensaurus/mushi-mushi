@@ -23,7 +23,7 @@ Without it the Team tab is hidden, and opening the address shows which plan incl
 > 17). You need to log the request, track its status, and respond within 30 days.
 
 The Compliance view in Mushi Mushi handles both in the console. It has five tabs:
-**Overview**, **Evidence**, **Retention**, **DSARs** and **Residency**.
+**Overview**, **Evidence**, **Retention**, **Data requests** and **Residency**.
 
 ---
 
@@ -33,14 +33,14 @@ On the Overview tab, filter chips focus the page:
 
 | Chip | Shows |
 |------|-------|
-| **All** | Every section: controls, DSARs, retention, residency |
-| **Open** | Failing or warning controls, plus pending and in-progress DSARs |
-| **Failing** | Failing controls, plus open DSARs 21 days old or older |
+| **All** | Every section: controls, data requests, retention, residency |
+| **Open** | Failing or warning controls, plus open data requests |
+| **Failing** | Failing controls, plus open data requests 21 days old or older |
 | **At risk** | Controls with warnings |
 | **Legal hold** | Projects on legal hold; retention sweeps are paused |
 
-The snapshot strip shows **Controls** (passing out of total), **Open DSARs**, **Legal
-holds** and the **Cluster** region.
+The **Summary** line shows **Controls** (passing out of total), **Open data requests**,
+**Legal holds** and where the data is **Stored in**.
 
 ---
 
@@ -56,7 +56,7 @@ automatically.
 | **WARN** ⚠ | Control is partially satisfied — needs attention |
 | **FAIL** ✗ | Control is violated — action required before audit |
 
-The table shows Control, Label, Project, Status and Generated. The payload button on a
+Each row shows the control, its status, the project and when it was checked. **View** on a
 row opens the raw JSON evidence that was used to compute the status.
 
 **To generate a fresh snapshot:** click **Refresh evidence**. This triggers the
@@ -86,8 +86,8 @@ with no custom policy shows **Set a custom policy**.
 |----------|---------|---------------|
 | **Reports** | 365 days | Shorten if you have GDPR delete obligations; lengthen for longer-term trend analysis |
 | **Audit log** | 730 days | Keep at 730 (2 years) for SOC 2 CC7.2; shorten only if legally required |
-| **LLM traces** | 90 days | Shorten for cost (storage); lengthen if you need longer A/B test history |
-| **BYOK audit** | 365 days | Keep at 365 for key rotation audit trails |
+| **AI call logs** | 90 days | The record of every AI call. Lengthen it if you compare models over longer periods; at least 35 days are always kept |
+| **AI key changes** | 365 days | The log of AI keys added, replaced, tested and removed. Keep at 365 to show who changed a key |
 
 **Fix review records** (fixed windows, not configurable): Mushi records who decided each fix pull
 request (a person, a fold, Mushi itself, or someone else) and how much review it got: GitHub reviews
@@ -111,12 +111,12 @@ or similar regulations.
 
 ### Filing a DSAR
 
-1. On the DSARs tab, choose the **Request type**: Access, Export, Deletion or Rectification.
+1. On the Data requests tab, choose the **Request type**: Access, Export, Deletion or Rectification.
 2. Enter the **Subject email**, and the **Subject user ID (optional)** if you have it.
 3. Add **Notes (optional)** with any context from the user's email.
-4. Click **File DSAR**.
+4. Click **File request**.
 
-The request appears in the DSAR table with status `pending`.
+The request appears in the list as **Pending**.
 
 ### DSAR workflow
 
@@ -151,9 +151,9 @@ Open requests 21 days old or older also appear under the **Failing** chip.
 4. Click **Export PDF** and share with your auditor.
 
 ### Responding to a deletion request (GDPR Article 17)
-1. Choose **Deletion**, enter the subject email, then **File DSAR**.
+1. Choose **Deletion**, enter the subject email, then **File request**.
 2. Click **Start triage**.
-3. Click **Erase data…** and type the user ID to confirm. Filing a DSAR does not delete
+3. Click **Erase data…** and type the user ID to confirm. Filing a request does not delete
    anything by itself. Your backend can also call `POST /v1/sdk/erase-subject` for that
    end user (for example when the account is deleted in your app).
 4. **Erase data…** marks the request completed. If some model-call traces still wait to

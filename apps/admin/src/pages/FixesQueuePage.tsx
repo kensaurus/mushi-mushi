@@ -1,3 +1,4 @@
+// mushi-mushi-allowlist: a page of panes (pageFrameForPath): Layout adds no padding here, so there is no stack root; each pane pads itself with PANE_PAD
 /**
  * FILE: apps/admin/src/pages/FixesQueuePage.tsx
  * PURPOSE: The Fixes queue, the first view of /fixes (ADR 0075, batch 2):
@@ -8,47 +9,52 @@
  *            Done           merged in the last 30 days
  *
  *          Every row is one bug with its server status (bug_state): the
- *          state, the title on one line, one main button at the row's end,
- *          and one plain line under it with the proposed fix (and the agent
- *          log) behind its toggle. A section is one surface whose rows are
- *          split by hairlines (ADR 0081, owner 2026-12-02: "so much floating
- *          elements and containers"): no card per row, no box inside a row.
+ *          state, the title on one line. Where two panes fit, the row picked
+ *          (`?bug=`) opens beside the list (FixPane) with its one button, and
+ *          Supervision is a line at the foot of the list. Where one fits, the
+ *          button is on the row and the row opens in place. Rows are split by
+ *          hairlines (ADR 0081): no card per row, no box inside a row.
  *          Pipeline, pull requests,
  *          the timeline and every attempt are the other views of the page.
  *          The "needs you" number here is the server's (GET /v1/admin/fixes/queue),
  *          the same one Home and the sidebar badge show.
  */
 
-import { NoAppState } from '../components/NoAppState'
-import { appPresence } from '../lib/noAppCopy'
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { Link, useSearchParams } from 'react-router-dom'
+import { NoAppState } from '../components/NoAppState'
+import { DemoProjectHint } from '../components/DemoProjectHint'
+import { appPresence } from '../lib/noAppCopy'
+import { PANE_FROM_REM, PANE_PAD, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { usePageData } from '../lib/usePageData'
 import { useRealtimeReload } from '../lib/realtime'
 import { usePublishPageContext } from '../lib/pageContext'
+import { usePaneList, withParam } from '../lib/usePaneList'
+import { useWideBody } from '../lib/useWideBody'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { Btn, EmptySectionMessage, FreshnessPill, Badge, ListRow, ListRows, PageColumns, PageEmpty, ROW_SUB_CUT } from '../components/ui'
+import { Btn, EmptySectionMessage, FreshnessPill, ListRow, ListRows, PageEmpty } from '../components/ui'
 import { PageLoadError } from '../components/PageLoadError'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
+import { PaneBody, PaneFoot } from '../components/split/PaneBody'
+import { PaneGroup, PaneRow } from '../components/split/PaneList'
+import { FixPane } from '../components/fixes/FixPane'
+import { FixRowAction, FixRowLine } from '../components/fixes/FixRowParts'
 import { ProposedFix, proposedFixContent } from '../components/fixes/ProposedFix'
-import { AgentVerdictChoices } from '../components/fixes/AgentVerdictChoices'
 import { TitleWithId } from '../components/TitleWithId'
 import { bugTitle } from '../lib/plainTitle'
-import { agentQuestion, BUG_STATE_TONE, connectKeyHref, type BugState } from '../lib/bugState'
 import { reportDetailPath } from '../lib/reportUrl'
-import { agentSaysFixed, fixQueueHeadline, sentryQuietClose, queueRowLabel, queueRowsShown, showAllLabel, type FixQueueData, type FixQueueRow } from '../lib/fixQueue'
+import { fixQueueHeadline, queueRowLabel, queueRowsShown, showAllLabel, type FixQueueData, type FixQueueRow } from '../lib/fixQueue'
+import { factWords, shippedBeforeRead } from '../lib/facts'
 import { FIXED_NAMES, MUSHI_FIX_SCOPE } from '../lib/numberNames'
 import { InfoHint } from '../components/ui/fields'
 import { sinceOpenedLine } from '../lib/needsYouSeen'
-import { chipToneKeyOf } from '../lib/chipTone'
+import { BugStateBadge } from '../components/fixes/BugStateBadge'
 import { FixSupervisionStrip, type FixSupervision } from '../components/fixes/FixSupervisionStrip'
 import { FixStopsAndon, type HeldGroup, type OpenStopGroup } from '../components/fixes/FixStopsAndon'
 import { RepoCheckBlockNote } from '../components/fixes/RepoCheckBlockNote'
-import { repoCheckGroups, repoCheckRowLine } from '../lib/repoCheckGroups'
-import { AgentQuestion, agentQuestionParts, RepeatedAnswer, repeatedAnswerText } from '../components/fixes/AgentQuestion'
+import { repoCheckGroups } from '../lib/repoCheckGroups'
 
 const SECTIONS = [
   { id: 'needs_you', title: 'Needs you', empty: 'Nothing needs you right now.' },
@@ -84,215 +90,229 @@ export function FixesQueuePage() {
     questions: ['Which fix should I review first?', 'Why did the last fix fail?'],
   })
 
-  if (loading && !data) return <TableSkeleton rows={5} columns={3} label="Loading fixes" />
-  if (error) return <PageLoadError error={error} resource="the fixes" onRetry={reload} />
+  const [bodyRef, wide] = useWideBody<HTMLDivElement>(PANE_FROM_REM)
+  const [params, setParams] = useSearchParams()
+  const picked = params.get('bug')
+  const supervisionShown = params.get('show') === 'supervision'
+  const rowsOf = (id: SectionId) => (data ? queueRowsShown(id, data[id], doneOpen || (id === 'done' && data.done.some((r) => r.report_id === picked))) : [])
+  const drawn = SECTIONS.flatMap((s) => rowsOf(s.id))
+  const inHand = usePaneList({
+    rows: drawn,
+    idOf: (r) => r.report_id,
+    picked,
+    scopeKey: projectId,
+    onPick: (id) => setParams((now) => withParam(withParam(now, 'show', null), 'bug', id), { replace: true }),
+    wide,
+    noun: 'fix',
+  })
+  const handId = inHand.rowId ?? ''
+  const showSupervision = () => setParams((now) => withParam(now, 'show', 'supervision'), { replace: true })
 
-  return (
-    <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-fixes-queue">
-      <PageHeaderBar
-        title="Fixes"
-        projectScope={projectName}
-        purpose="Fixes that need you come first."
-        // No "Fix" section chip: the sidebar already says where you are (lead review 2026-12-06).
-        contextChip={null}
-        helpTitle="About fixes"
-        helpWhatIsIt="Every bug with a fix on the way, in one list: what needs you first, then what a coding agent is writing, then what merged."
-        helpUseCases={['Review a fix and merge it', 'Try a failed fix again', 'See what merged this month']}
-        helpHowToUse="Work down the list. Each row shows its usual next step; ⋯ holds the other ways to settle it. The other tabs hold every attempt, the pull requests, fix progress and the timeline."
-      >
-        <FreshnessPill at={lastFetchedAt} isValidating={isValidating} channel={channelState} />
-      </PageHeaderBar>
+  const none = !data || data.counts.needs_you + data.counts.working + data.counts.done === 0
+  const supervision = data?.supervision ? (
+    <FixSupervisionStrip data={data.supervision} />
+  ) : (
+    <section aria-label="Supervision" className="layout-section" data-testid="fix-supervision-unread">
+      <h2 className="mb-1 text-sm font-semibold text-fg">Supervision</h2>
+      <p className="text-xs text-fg-muted">Not checked yet.</p>
+    </section>
+  )
 
+  const unread = data?.supervision ? shippedBeforeRead(data.supervision) : null
+
+  const notices = (
+    <>
+      {inHand.missing && picked ? (
+        <p role="status" className="text-sm text-fg-secondary" data-testid="fixes-queue-not-here">
+          The fix this address names is not in the list, so the first one is shown.{' '}
+          <Link to={reportDetailPath(picked, projectId, { from: 'fixes' })} className="font-medium text-link underline-offset-2 hover:underline">Open its bug</Link>
+        </p>
+      ) : null}
       <FixStopsAndon
         stops={(data as { stops?: OpenStopGroup[] | null } | null | undefined)?.stops}
         held={(data as { held?: HeldGroup[] | null } | null | undefined)?.held}
         projectId={projectId}
         onChanged={reload}
       />
-      {appPresence(setup) === 'none' && (!data || data.counts.needs_you + data.counts.working + data.counts.done === 0) ? (
-        // No app yet: the setup step leads, not "open a bug" (Screens 2026-12-10, review r4).
-        <NoAppState purpose="get fixes for its bugs" />
-      ) : !data || data.counts.needs_you + data.counts.working + data.counts.done === 0 ? (
-        <PageEmpty
-          title="No fixes yet"
-          sentence="Open a bug and copy its fix prompt into your editor, or send it to a coding agent. Its fix shows up here."
-          action={<Btn kind="open" size="sm" variant="primary" to="/reports">Open Bugs</Btn>}
-        />
-      ) : (
-        // Desktop (2026-12-10): the queue in the main column, how fixes were supervised beside it.
-        // With no supervision read, the aside still holds its place and says so (no jump when it arrives).
-        <PageColumns
-          asideLabel="Fixes: supervision"
-          aside={
-            data.supervision ? (
-              <FixSupervisionStrip data={data.supervision} />
+      {/* One cause said once (ADR 0131 N3/N4): a repo check that refuses every fix push. */}
+      <RepoCheckBlockNote groups={repoCheckGroups(data?.needs_you ?? [])} bugPath={(id) => reportDetailPath(id, projectId)} />
+    </>
+  )
+
+  const list = data ? (
+    <>
+      {/* What the page has to say before the list: nothing, most days. */}
+      <div className="layout-nested flex flex-col gap-3 px-4 py-3 empty:hidden">{notices}</div>
+      {/* The section headings carry the same counts; the sentence is for screen readers (ADR 0081). */}
+      <p className="sr-only" data-testid="fixes-queue-headline">{headline}</p>
+      {SECTIONS.map((s) => {
+        const rows = rowsOf(s.id)
+        const count = data.counts[s.id]
+        if (count === 0 && !s.empty) return null
+        return (
+          <PaneGroup
+            key={s.id}
+            title={s.title}
+            count={count}
+            data-testid={`fixes-queue-${s.id}`}
+            after={
+              <>
+                {s.id === 'done' ? <InfoHint content={MUSHI_FIX_SCOPE} /> : null}
+                {s.id === 'needs_you' && needsYouSince && (
+                  <span className="text-2xs font-normal text-fg-muted" data-testid="fixes-needs-you-since">{needsYouSince}</span>
+                )}
+              </>
+            }
+          >
+            {/* What "done" counts, read to screen readers; on screen it is the (i) beside the heading (owner, 2026-12-15). */}
+            {s.id === 'done' && <p className="sr-only" data-testid="fixes-queue-done-scope">{MUSHI_FIX_SCOPE}</p>}
+            {count === 0 ? (
+              <div className="layout-nested px-4 py-3"><EmptySectionMessage text={s.empty ?? ''} /></div>
+            ) : wide ? (
+              <ul aria-label={s.title}>
+                {rows.map((row) => (
+                  <PaneRow
+                    key={row.report_id}
+                    id={row.report_id}
+                    data-testid="fixes-queue-row"
+                    dataState={row.bug_state.state}
+                    current={!supervisionShown && inHand.row?.report_id === row.report_id}
+                    mark={<RowMark row={row} />}
+                    title={<RowTitle row={row} />}
+                    fullTitle={row.title ?? undefined}
+                    to={{ search: withParam(withParam(params, 'show', null), 'bug', row.report_id).toString() }}
+                    at={row.at}
+                    onPick={() => inHand.pick(row.report_id)}
+                  />
+                ))}
+              </ul>
             ) : (
-              <section aria-label="Supervision" className="layout-section" data-testid="fix-supervision-unread">
-                <h2 className="mb-1 text-sm font-semibold text-fg">Supervision</h2>
-                <p className="text-xs text-fg-muted">Not checked yet.</p>
-              </section>
-            )
-          }
-        >
-          {/* The section headings carry the same counts; the sentence is for screen readers (ADR 0081). */}
-          <p className="sr-only" data-testid="fixes-queue-headline">{headline}</p>
-          {/* One cause said once (ADR 0131 N3/N4): a repo check that refuses every fix push. */}
-          <RepoCheckBlockNote groups={repoCheckGroups(data.needs_you)} bugPath={(id) => reportDetailPath(id, projectId)} />
-          {SECTIONS.map((s) => {
-            const allRows = data[s.id]
-            const rows = queueRowsShown(s.id, allRows, doneOpen)
-            const count = data.counts[s.id]
-            if (count === 0 && !s.empty) return null
-            return (
-              // ADR 0099: the section is its heading on a rule and a list of hairline rows; no card around the list.
-              <section key={s.id} aria-label={s.title} className="layout-section" data-testid={`fixes-queue-${s.id}`}>
-                <h2 className="mb-1 flex flex-wrap items-baseline gap-2 text-sm font-semibold text-fg">
-                  {s.title}
-                  <span className="text-xs font-normal tabular-nums text-fg-muted">{count}</span>
-                  {s.id === 'done' ? <InfoHint content={MUSHI_FIX_SCOPE} /> : null}
-                  {s.id === 'needs_you' && needsYouSince && (
-                    <span className="text-2xs font-normal text-fg-muted" data-testid="fixes-needs-you-since">
-                      {needsYouSince}
-                    </span>
-                  )}
-                </h2>
-                {/* What "done" counts, read to screen readers; on screen it is the (i) beside the heading (owner, 2026-12-15). */}
-                {s.id === 'done' && (
-                  <p className="sr-only" data-testid="fixes-queue-done-scope">
-                    {MUSHI_FIX_SCOPE}
-                  </p>
-                )}
-                {count === 0 ? (
-                  <EmptySectionMessage text={s.empty ?? ''} />
-                ) : (
-                  <ListRows aria-label={s.title}>
-                    {rows.map((row, i) => (
-                      <QueueRow key={row.report_id} row={row} projectId={projectId} onChanged={reload} primary={i === 0} />
-                    ))}
-                  </ListRows>
-                )}
-                {rows.length < allRows.length ? (
-                  <button
-                    type="button"
-                    onClick={() => setDoneOpen(true)}
-                    className="mt-1 inline-flex min-h-8 items-center text-xs font-medium text-link underline-offset-2 hover:underline max-sm:min-h-10"
-                    data-testid="fixes-queue-show-all"
-                  >
-                    {showAllLabel(allRows.length, count)}
-                  </button>
-                ) : allRows.length < count ? (
-                  <p className="text-xs text-fg-muted">
-                    Showing the newest {allRows.length} of {count}.{' '}
-                    <Link to="/fixes?view=attempts" className="text-link underline-offset-2 hover:underline">
-                      See every attempt
-                    </Link>
-                  </p>
-                ) : null}
-              </section>
-            )
-          })}
-        </PageColumns>
+              <div className="border-b border-rule-subtle px-4">
+                <ListRows aria-label={s.title}>
+                  {rows.map((row, i) => (
+                    <QueueRow key={row.report_id} row={row} projectId={projectId} onChanged={reload} primary={s.id === 'needs_you' && i === 0} defaultOpen={row.report_id === picked} />
+                  ))}
+                </ListRows>
+              </div>
+            )}
+            {rows.length < data[s.id].length ? (
+              <button
+                type="button"
+                onClick={() => setDoneOpen(true)}
+                className="mx-4 inline-flex min-h-9 items-center text-sm font-medium text-link underline-offset-2 hover:underline max-sm:min-h-10"
+                data-testid="fixes-queue-show-all"
+              >
+                {showAllLabel(data[s.id].length, count)}
+              </button>
+            ) : data[s.id].length < count ? (
+              <p className="px-4 py-2 text-xs text-fg-muted">
+                Showing the newest {data[s.id].length} of {count}.{' '}
+                <Link to="/fixes?view=attempts" className="text-link underline-offset-2 hover:underline">
+                  See every attempt
+                </Link>
+              </p>
+            ) : null}
+          </PaneGroup>
+        )
+      })}
+      {wide ? null : (
+        <aside aria-label="Fixes: supervision" className={`layout-nested ${PANE_PAD}`}>{supervision}</aside>
       )}
+    </>
+  ) : null
+
+  return (
+    <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col" data-testid="mushi-page-fixes-queue">
+      <div className={TOP_LINE_CLASS.panes}>
+        <PageHeaderBar
+          title="Fixes"
+          strip="hub"
+          projectScope={projectName}
+          helpTitle="About fixes"
+          helpWhatIsIt="Every bug with a fix on the way, in one list: what needs you first, then what a coding agent is writing, then what merged."
+          helpUseCases={['Review a fix and merge it', 'Try a failed fix again', 'See what merged this month']}
+          helpHowToUse="Work down the list; j and k move. The fix you pick opens beside it with its usual next step; ⋯ holds the other ways to settle it. On a small screen each row opens in place. The other tabs hold every attempt, the pull requests, fix progress and the timeline."
+        >
+          <FreshnessPill at={lastFetchedAt} isValidating={isValidating} channel={channelState} className="@max-6xl:[&>span:last-child]:sr-only" />
+        </PageHeaderBar>
+      </div>
+      <PaneBody
+        bodyRef={bodyRef}
+        wide={wide}
+        instead={
+          loading && !data ? (
+            <TableSkeleton rows={5} columns={3} label="Loading fixes" />
+          ) : error ? (
+            <PageLoadError error={error} resource="the fixes" onRetry={reload} />
+          ) : none ? (
+            <div className="flex flex-col gap-3">
+              {notices}
+              {appPresence(setup) === 'none' ? (
+                // No app yet: the setup step leads, not "open a bug" (Screens 2026-12-10, review r4).
+                <NoAppState purpose="get fixes for its bugs" />
+              ) : (
+                <PageEmpty
+                  title="No fixes yet"
+                  sentence="Open a bug and copy its fix prompt into your editor, or send it to a coding agent. Its fix shows up here."
+                  action={<Btn kind="open" size="sm" variant="primary" to="/reports">Open Bugs</Btn>}
+                />
+              )}
+              <DemoProjectHint />
+            </div>
+          ) : null
+        }
+        id="fixes"
+        listName="fix list"
+        listRef={inHand.listRef}
+        list={list}
+        listTestId="fixes-queue-list"
+        foot={<PaneFoot title="Supervision" words={unread ? `${factWords('fixes.shipped_before_read_30d', unread)} shipped before anyone read the diff` : 'Not checked yet'} shown={supervisionShown} onShow={showSupervision} data-testid="fixes-supervision-line" />}
+        label={supervisionShown ? 'Fixes: supervision' : 'The selected fix'}
+        itemId={supervisionShown ? 'supervision' : inHand.rowId}
+        paneTestId="fixes-side-pane"
+        pane={supervisionShown || !inHand.row ? supervision : (
+          <FixPane row={inHand.row} bugPath={reportDetailPath(inHand.row.report_id, projectId, { from: 'fixes' })} projectId={projectId} gone={inHand.gone} onChanged={() => { inHand.settled(handId); reload() }} />
+        )}
+      />
     </div>
   )
 }
 
-function QueueRow({ row, projectId, onChanged, primary }: { row: FixQueueRow; projectId: string | null; onChanged: () => void; primary: boolean }) {
+type SectionId = (typeof SECTIONS)[number]['id']
+
+/** One pane: a row opens in place, with its button on it. */
+function QueueRow({ row, projectId, onChanged, primary, defaultOpen }: { row: FixQueueRow; projectId: string | null; onChanged: () => void; primary: boolean; defaultOpen: boolean }) {
   const bugPath = reportDetailPath(row.report_id, projectId, { from: 'fixes' })
-  const state = row.bug_state
   const fix = row.attempt ? proposedFixContent(row.attempt) : null
-  const question = !state.repo_check ? agentQuestionParts(state) : null
   // One line a bug (2026-12-10): its state, its title, its one line, its next step at the row's right
   // edge. The proposed fix (or the agent log) opens with the row, and so does the whole line.
   return (
     <ListRow
       data-testid="fixes-queue-row"
-      dataState={state.state}
+      dataState={row.bug_state.state}
+      defaultOpen={defaultOpen}
       toggleLabel={`${fix === 'fix' ? 'Proposed fix' : fix ? 'Agent log' : 'More'}: ${row.title ?? 'this bug'}`}
-      mark={
-        <Badge tone={chipToneKeyOf(BUG_STATE_TONE[state.state] ?? BUG_STATE_TONE.new)} className="shrink-0 whitespace-nowrap font-semibold">
-          {queueRowLabel(state)}
-        </Badge>
-      }
+      mark={<RowMark row={row} />}
       title={
         // The whole title on hover; one plain line (lib/plainTitle), the bug's own long description stays in the bug.
         <Link to={bugPath} title={row.title ?? undefined} className="text-sm font-medium text-fg hover:underline">
-          {row.title ? <TitleWithId text={bugTitle(row.title, Number.POSITIVE_INFINITY)} /> : 'Untitled bug'}
+          <RowTitle row={row} />
         </Link>
       }
-      sub={
-        question ? (
-          // The agent's question, drawn: its words as a quote and a Paused mark (owner 2026-12-08, "text wall").
-          <AgentQuestion {...question} fullLine={state.line} />
-        ) : (
-          // What happened and what to do next: a sentence to read, so body size (ADR 0078).
-          <p className={`text-sm ${ROW_SUB_CUT}`} title={state.line}>
-            {/* A row a repo check stopped points at the note above it instead of repeating it (ADR 0131 N3/N4). */}
-            {state.repo_check ? (
-              repoCheckRowLine(state.repo_check)
-            ) : repeatedAnswerText(state) ? (
-              <RepeatedAnswer text={repeatedAnswerText(state)!} fullLine={state.line} />
-            ) : (
-              state.line
-            )}
-          </p>
-        )
-      }
-      actions={
-        // The agent answered: the decision sits on the row (item 28), so the bug need not be opened.
-        state.agent_verdict ? (
-          <AgentVerdictChoices reportId={row.report_id} projectId={projectId} verdict={state.agent_verdict} saysFixed={agentSaysFixed(state)} quietClose={sentryQuietClose(state)} onDone={onChanged} lead={primary} question={agentQuestion(state)} />
-        ) : (
-          <MainAction state={state} bugPath={bugPath} primary={primary} />
-        )
-      }
+      sub={<FixRowLine state={row.bug_state} repeats={row.repeats} combined={row.combined} />}
+      actions={<FixRowAction row={row} bugPath={bugPath} projectId={projectId} onChanged={onChanged} primary={primary} />}
       detail={fix && row.attempt ? <ProposedFix attempt={row.attempt} bare /> : null}
     />
   )
 }
 
-/**
- * The row's one button. A PR and a key open where they live; everything that
- * runs a coding agent or reads evidence opens the bug, whose header has the
- * same button behind its confirm and preflight (BugStateBar).
- */
-function MainAction({ state, bugPath, primary }: { state: BugState; bugPath: string; primary: boolean }) {
-  const { action } = state
-  // One primary action per section (ADR 0099): the first row's; the rest read as bordered controls.
-  const lead = primary ? ('primary' as const) : ('ghost' as const)
-  const common = { size: 'sm' as const, className: 'shrink-0', 'data-testid': 'fixes-queue-action' }
-  switch (action.kind) {
-    case 'review_pr':
-      return action.url ? (
-        <Btn kind="open" {...common} variant={lead} href={action.url}>
-          {action.label} ↗
-        </Btn>
-      ) : (
-        <Btn kind="open" {...common} variant="ghost" to={bugPath}>Open the bug</Btn>
-      )
-    case 'connect_key':
-      return (
-        <Btn kind="open" {...common} variant={lead} to={connectKeyHref(action.provider)}>
-          {action.label}
-        </Btn>
-      )
-    case 'retry':
-    case 'triage':
-    case 'retry_diagnosis':
-    // R11: "Say if #N shipped it" is answered on the bug page (its Shipped in form).
-    case 'link_shipped':
-      return (
-        <Btn kind="open" {...common} variant={action.kind === 'retry' ? lead : 'ghost'} to={bugPath}>
-          {action.label}
-        </Btn>
-      )
-    case 'fix':
-      return (
-        <Btn kind="open" {...common} variant="ghost" to={bugPath}>
-          Open the bug
-        </Btn>
-      )
-    default:
-      return null
-  }
+function RowMark({ row }: { row: FixQueueRow }) {
+  const state = row.bug_state
+  return (
+    <BugStateBadge state={state.state} label={queueRowLabel(state)} className="shrink-0 whitespace-nowrap font-semibold" />
+  )
+}
+
+function RowTitle({ row }: { row: FixQueueRow }) {
+  return row.title ? <TitleWithId text={bugTitle(row.title, Number.POSITIVE_INFINITY)} /> : 'Untitled bug'
 }

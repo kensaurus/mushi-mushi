@@ -10,7 +10,7 @@
  *          the bundle.
  */
 
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { ReactFlow, ReactFlowProvider } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import type { RecipeElementKey, RecipeElementSummary } from '../../lib/recipeTypes'
@@ -50,10 +50,11 @@ function useOverflows(ref: RefObject<HTMLDivElement | null>): boolean {
 }
 
 export function RecipeFlow({ elements, selectedKey, onSelect }: RecipeFlowProps) {
-  const nodes = useMemo(
-    () => buildRecipeNodes(elements, selectedKey, onSelect),
-    [elements, selectedKey, onSelect],
-  )
+  // One function for good: new nodes are measured again, and the cards blink out while they are.
+  const latest = useRef(onSelect)
+  latest.current = onSelect
+  const select = useCallback((key: RecipeElementKey) => latest.current(key), [])
+  const nodes = useMemo(() => buildRecipeNodes(elements, selectedKey, select), [elements, selectedKey, select])
   const edges = useMemo(() => buildRecipeEdges(elements), [elements])
   const ref = useRef<HTMLDivElement>(null)
   const overflows = useOverflows(ref)
@@ -62,12 +63,12 @@ export function RecipeFlow({ elements, selectedKey, onSelect }: RecipeFlowProps)
     <div className="flex flex-col gap-1.5">
       {overflows && (
         <p className="text-xs text-fg-muted" role="note">
-          Drag the diagram sideways to see every lane, or switch to List to see every card at once.
+          Drag the diagram sideways to see every lane, or switch to List to see every part at once.
         </p>
       )}
       <div
         ref={ref}
-        className="flow-canvas-chrome relative h-232 w-full overflow-hidden rounded-md"
+        className="flow-canvas-chrome relative h-232 w-full overflow-hidden rounded-md max-sm:-mx-4 max-sm:w-auto max-sm:rounded-none max-sm:border-x-0"
         role="region"
         aria-label="App recipe diagram: Sources, Build, Deploy and Runtime lanes. Each card is a button that opens its details."
       >

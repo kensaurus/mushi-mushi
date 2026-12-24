@@ -17,6 +17,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ apiFetch: vi.fn() }))
+vi.mock('../../lib/useEntitlements', () => ({ useEntitlements: () => ({ projectRole: 'owner', canEditProject: true, loading: false, error: null }) }))
 vi.mock('../../lib/supabase', () => ({ apiFetch: mocks.apiFetch, apiFetchMutate: vi.fn() }))
 
 import { MushiCheckLine } from './MushiCheckLine'
@@ -121,7 +122,7 @@ describe('the Merge button', () => {
     expect(mushiCheckBlocker(view({ outcome: 'not_checked', checks: [timedOut, other] }), 'block')).toContain('could not check this commit')
   })
 
-  // 9cc0544c1 (pr_check_rules_advisory): a rule still being measured fails as a Note. Never a
+  // 9cc0544c1 (ADR 0116): a rule still being measured fails as a Note. Never a
   // hold, never red, never "Needs you"; the check is not a plain green OK either.
   it('a Note never holds: OK in neutral with the count, no merge stop, even if the server said hold', () => {
     const note = { id: 'design_rules' as const, status: 'fail' as const, advisory: true, label: 'Design rules: 1 problem', detail: 'x Advisory: shown and counted, never a hold.', hits: [{ rule: 'hex', file: 'src/A.tsx', line: 3, message: 'raw colour' }] }

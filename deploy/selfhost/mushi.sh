@@ -13,6 +13,8 @@
 #   sh mushi.sh https DOMAIN           serve on https://DOMAIN with Caddy (auto TLS)
 #   sh mushi.sh llm URL MODEL [EMBED]  use any OpenAI-compatible endpoint and model
 #                                      (Ollama, vLLM, NVIDIA NIM, OpenRouter, ...)
+#   sh mushi.sh push-keys EMAIL        let this server send notices to phones and browsers
+#                                      (makes the keys once; EMAIL is for the push services)
 #   sh mushi.sh secrets                print the URLs and keys you need
 set -eu
 
@@ -23,6 +25,19 @@ env_get() { sed -n "s/^$1=//p" .env | tail -1; }
 set_env() {
   if grep -q "^$1=" .env; then sed -i.bak "s|^$1=.*|$1=$2|" .env && rm -f .env.bak; else printf '%s=%s\n' "$1" "$2" >> .env; fi
 }
+# Supabase's example settings hold a made-up OpenAI key ("sk-proj-" and only x); an install that kept it has
+# no key. With your own model server "local" takes its place: the server calls a model only with some key.
+# deploy/edge/main/settings.ts has the same rule for servers whose copy of this script is older.
+drop_example_key() {
+  env_get OPENAI_API_KEY | tr -d "\"' \r" | grep -Eq '^sk-proj-x+$' || return 0
+  if [ -n "$(env_get OPENAI_BASE_URL | tr -d "\"' \r")" ]; then
+    set_env OPENAI_API_KEY local
+    echo "OPENAI_API_KEY was Supabase's example, not a key. It is \"local\" now; your model server is used as before."
+  else
+    set_env OPENAI_API_KEY ''
+    echo "OPENAI_API_KEY was Supabase's example, not a key. This server now runs without an OpenAI key: put your own in .env, then run: sh mushi.sh up"
+  fi
+}
 gw() { printf 'http://127.0.0.1:%s' "$(env_get API_GW_HTTP_PORT | sed 's/^$/8000/')"; }
 # A small image with tar that is always present: the migrator this install runs.
 tools() { TOOLS_IMAGE="$(env_get MUSHI_IMAGE_PREFIX | sed 's|^$|ghcr.io/kensaurus/mushi-mushi|')-migrate:$(env_get MUSHI_VERSION | sed 's/^$/latest/')"; }
@@ -31,7 +46,7 @@ cmd=${1:-help}
 [ $# -gt 0 ] && shift
 
 case "$cmd" in
-  up) docker compose up -d --wait ;;
+  up) drop_example_key; docker compose up -d --wait ;;
   down) docker compose down ;;
   logs) docker compose logs -f --tail 100 "$@" ;;
 
@@ -83,6 +98,8 @@ case "$cmd" in
     docker compose down >/dev/null
     docker run --rm --user 0 --entrypoint sh -v "$(pwd):/mushi" -w /mushi "$TOOLS_IMAGE" -c \
       "rm -rf volumes/db/data volumes/storage && tar xzf '$file'"
+    # The backup brings its own .env.
+    drop_example_key
     docker compose up -d --wait
     echo "Restored from $file."
     ;;
@@ -90,6 +107,7 @@ case "$cmd" in
   update)
     version=${1:-latest}
     sh "$0" backup
+    drop_example_key
     set_env MUSHI_VERSION "$version"
     docker compose pull --quiet
     docker compose up -d --wait
@@ -118,6 +136,7 @@ case "$cmd" in
     url=${1:?usage: sh mushi.sh llm http://host.docker.internal:11434/v1 MODEL [EMBEDDING_MODEL]}
     model=${2:?usage: sh mushi.sh llm URL MODEL [EMBEDDING_MODEL]  (MODEL: a name your server serves)}
     url=${url%/}
+    drop_example_key >/dev/null
     key=$(env_get OPENAI_API_KEY)
     case "$url" in
       http://*)
@@ -154,6 +173,44 @@ case "$cmd" in
     fi
     ;;
 
+  push-keys)
+    # install.sh calls this with --no-restart, before the first start.
+    contact=${1:-}
+    have=; [ -z "$(env_get VAPID_PUBLIC_KEY)" ] || [ -z "$(env_get VAPID_PRIVATE_KEY)" ] || have=1
+    if [ -n "$have" ] && [ -n "$(env_get VAPID_SUBJECT)" ]; then
+      echo "This server has its keys already. Nothing changed."
+      exit 0
+    fi
+    case "$contact" in
+      https://*) subject=$contact ;;
+      *[!A-Za-z0-9.@_+-]*) echo "mushi.sh: not an email address: $contact" >&2; exit 1 ;;
+      ?*@?*.?*) subject="mailto:$contact" ;;
+      *) echo "usage: sh mushi.sh push-keys you@example.com  (Apple, Google and Mozilla see this address when a notice misbehaves)" >&2; exit 1 ;;
+    esac
+    # Keys that exist stay, also when only the address is missing.
+    if [ -z "$have" ]; then
+      b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+      # One P-256 key pair in the form Web Push uses: the 65-byte public point and the 32-byte private number.
+      pem=$(openssl ecparam -name prime256v1 -genkey -noout)
+      public=$(printf '%s\n' "$pem" | openssl ec -pubout -outform DER 2>/dev/null | tail -c 65 | b64url)
+      private=$(printf '%s\n' "$pem" | openssl ec -outform DER 2>/dev/null | tail -c +8 | head -c 32 | b64url)
+      [ ${#public} -eq 87 ] && [ ${#private} -eq 43 ] || { echo "mushi.sh: openssl did not make a usable key" >&2; exit 1; }
+      set_env VAPID_PUBLIC_KEY "$public"
+      set_env VAPID_PRIVATE_KEY "$private"
+    fi
+    set_env VAPID_SUBJECT "$subject"
+    grep -q VAPID_PUBLIC_KEY docker-compose.mushi.yml || {
+      echo "The keys are in .env, but this install's docker-compose.mushi.yml is older and does not pass them on." >&2
+      echo "Add these lines under functions, environment, then run: sh mushi.sh up" >&2
+      for n in PUBLIC_KEY PRIVATE_KEY SUBJECT; do printf '      VAPID_%s: ${VAPID_%s:-}\n' "$n" "$n" >&2; done
+      exit 1
+    }
+    [ "${2:-}" = --no-restart ] && exit 0
+    docker compose up -d --wait functions >/dev/null 2>&1 || { echo "mushi.sh: the functions did not restart; see: sh mushi.sh logs functions" >&2; exit 1; }
+    echo "This server can send notices now. Turn them on in the console, on each phone or browser."
+    case "$(env_get MUSHI_PUBLIC_URL)" in https://*) ;; *) echo "A phone takes them only from an https address: sh mushi.sh https <domain>" ;; esac
+    ;;
+
   secrets)
     printf 'Public URL:        %s\n' "$(env_get MUSHI_PUBLIC_URL)"
     printf 'API (SDK/CLI/MCP): %s/functions/v1/api\n' "$(env_get MUSHI_PUBLIC_URL)"
@@ -162,5 +219,5 @@ case "$cmd" in
     printf 'Studio password:   %s\n' "$(env_get DASHBOARD_PASSWORD)"
     ;;
 
-  *) sed -n '2,17p' "$0" ;;
+  *) sed -n '2,18p' "$0" ;;
 esac

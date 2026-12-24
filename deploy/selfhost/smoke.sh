@@ -19,6 +19,12 @@ printf '%s' "$cfg" | grep -qF "\"supabaseUrl\": \"${public_url%/}\"" || fail "co
 printf '%s' "$cfg" | grep -q '"supabaseAnonKey": "ey' || fail "console has no public key"
 curl -fsS "$api/health/ready" >/dev/null || fail "API not ready"
 
+# Notices on phones: the key the installer made reaches the functions, and a second call keeps it.
+vapid=$(sed -n 's/^VAPID_PUBLIC_KEY=//p' .env | tail -1)
+[ ${#vapid} -eq 87 ] || fail "no key for phone notices in .env"
+curl -fsS "$api/v1/push/vapid-public-key" | grep -qF "\"publicKey\":\"$vapid\"" || fail "the functions do not have the key for phone notices"
+sh mushi.sh push-keys other@example.com | grep -q "Nothing changed" || fail "push-keys would replace the keys"
+
 pass=$(sed -n 's/^  Password: \([^ ]*\).*/\1/p' "$log")
 anon=$(sed -n 's/^ANON_KEY=//p' .env)
 token=$(curl -fsS -X POST "$base/auth/v1/token?grant_type=password" \

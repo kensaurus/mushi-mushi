@@ -1,7 +1,6 @@
 /**
  * FILE: packages/server/src/__tests__/migration-safety.test.ts
- * PURPOSE: The Migrations item of Mushi check (release flag
- *          pr_check_migration_safety): each rule on added SQL, positive and
+ * PURPOSE: The Migrations item of Mushi check (ADR 0127): each rule on added SQL, positive and
  *          negative; removed lines, comments, case and split statements; the
  *          waiver; holds against notes. Fixtures are synthetic.
  */

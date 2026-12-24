@@ -1,0 +1,171 @@
+/**
+ * The phone's frame (ADR 0158), measured in the page at 390 and at 360: sections touch the edges of the
+ * screen, words start 16 px from it, and little stands above the first of them. Runs in the browser; nothing
+ * from outside the function.
+ *
+ * What may be wider or have a box of its own: a table, code, a chart, a picture, a field, a button, a chip,
+ * and whatever says so with `data-keep-frame`.
+ */
+
+/** @returns {{ top: number, views: boolean, left: number | null, right: number | null, boxes: string[], short: string[], deep: string[], atInset: boolean } | null} */
+export function phoneFrame() {
+  const main = document.querySelector('#main-content')
+  if (!main) return null
+  const width = document.documentElement.clientWidth
+  const bar = document.querySelector('[data-phone-bar]')?.getBoundingClientRect()
+  const views = [...document.querySelectorAll('[data-phone-views]')].map((el) => el.getBoundingClientRect()).find((r) => r.height > 0)
+  const above = Math.max(views?.bottom ?? 0, bar?.bottom ?? 0)
+  const own = 'table, pre, code, svg, canvas, img, [role="img"], video, iframe, button, input, select, textarea, [data-keep-frame], [role="dialog"], [role="tablist"], [role="radiogroup"], [data-phone-views], .sr-only'
+  const seen = (el) => el.checkVisibility({ contentVisibilityAuto: true, opacityProperty: true, visibilityProperty: true })
+  // One line cut with "…", or words only a screen reader gets.
+  const cut = (el) => { for (let p = el; p && p !== main; p = p.parentElement) { const s = getComputedStyle(p); if (s.textOverflow === 'ellipsis' && s.overflowX !== 'visible' || s.clipPath === 'inset(50%)') return true } return false }
+  const name = (el) => `${el.tagName.toLowerCase()}${el.dataset.testid ? `[${el.dataset.testid}]` : ''} "${el.textContent.trim().replace(/\s+/g, ' ').slice(0, 40)}"`
+
+  // Where words start and end. A line in a sideways strip is measured by the strip.
+  const strips = [...main.querySelectorAll('*')].filter((el) => /auto|scroll/.test(getComputedStyle(el).overflowX) && el.scrollWidth > el.clientWidth + 1 && el.clientHeight < 200)
+  let left = null
+  let top = null
+  const walk = document.createTreeWalker(main, NodeFilter.SHOW_TEXT)
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const el = n.parentElement
+    if (!n.data.trim() || el.closest('[aria-hidden="true"], .sr-only, [data-phone-views], table, pre') || strips.some((s) => s.contains(el)) || !seen(el) || cut(el)) continue
+    const range = document.createRange()
+    range.selectNodeContents(n)
+    const r = range.getClientRects()[0]
+    if (!r || r.width < 2 || r.bottom <= above) continue
+    if (getComputedStyle(el).textAlign !== 'center') left = left === null ? r.left : Math.min(left, r.left)
+    top = top === null ? r.top : Math.min(top, r.top)
+  }
+
+  // A block that starts at the screen's edge ends at the other one.
+  const short = []
+  for (const el of main.querySelectorAll('*')) {
+    const r = el.getBoundingClientRect()
+    if (Math.abs(r.left) > 1 || r.width < width * 0.6 || r.height < 20 || r.right > width - 2 || el.closest(own) || !seen(el)) continue
+    if (parseFloat(getComputedStyle(el).borderTopWidth) > 0 || getComputedStyle(el).backgroundColor !== getComputedStyle(el.parentElement).backgroundColor) short.push(name(el))
+  }
+
+  // The room on the right: of the blocks that start where the words do, the widest. Words with something beside
+  // them on the same line (a button at the right edge) end where that ends, so the room is what is left after it.
+  const lineEnd = (el, r) => {
+    let end = r.right
+    for (const next of el.parentElement.children) {
+      const n = next.getBoundingClientRect()
+      const drawn = next.textContent.trim() || next.matches('svg, img, input, select') || next.querySelector('svg, img, input, select')
+      if (next !== el && drawn && n.width > 1 && n.left >= r.right - 1 && n.top < r.bottom - 1 && n.bottom > r.top + 1 && seen(next)) end = Math.max(end, n.right)
+    }
+    return end
+  }
+  let right = null
+  if (left !== null) {
+    for (const el of main.querySelectorAll('*')) {
+      const r = el.getBoundingClientRect()
+      if (Math.abs(r.left - left) > 1 || r.width < width / 2 || el.closest(own) || strips.some((s) => s === el || s.contains(el)) || !seen(el) || cut(el.parentElement)) continue
+      // What stands beside it may reach past the words' margin; that is no empty room.
+      const room = width - r.right
+      right = Math.min(right ?? Infinity, Math.max(Math.min(room, 16), width - lineEnd(el, r)))
+    }
+  }
+
+  // A box inside a margin: an edge down both sides of a block that is most of the screen wide.
+  const boxes = []
+  for (const el of main.querySelectorAll('*')) {
+    if (el.closest(own) || !seen(el)) continue
+    const r = el.getBoundingClientRect()
+    if (r.width < width * 0.6 || r.height < 40) continue
+    const s = getComputedStyle(el)
+    const edge = (side) => parseFloat(s[`border${side}Width`]) > 0 && s[`border${side}Style`] !== 'none' && !/, 0\)$|transparent/.test(s[`border${side}Color`])
+    if (edge('Left') && edge('Right') && r.left > -1 && r.right < width + 1) boxes.push(name(el))
+  }
+
+  // Each section on its own: its first mark, word or control stands at the 16 px too.
+  const SECTION = '.layout-section, .card-flat, .panel, .page-block, .notice'
+  const deep = []
+  let atInset = false
+  for (const el of main.querySelectorAll(SECTION)) {
+    if (el.parentElement.closest(SECTION) || el.closest('[data-keep-frame], [role="dialog"]') || !seen(el)) continue
+    const box = el.getBoundingClientRect()
+    if (box.width < width * 0.6 || box.height < 20) continue
+    let at = Infinity
+    for (const c of [el, ...el.querySelectorAll('*')]) {
+      const words = [...c.childNodes].some((n) => n.nodeType === 3 && n.data.trim())
+      if (!words && !c.matches('svg, img, input, select, textarea, button') && !(c.childElementCount === 0 && c.getBoundingClientRect().width > 3)) continue
+      // A mark that beats grows past its place for a moment.
+      if (c.closest('.sr-only') || !seen(c) || c.getAnimations().length || c.parentElement.getAnimations().length) continue
+      let x = c.getBoundingClientRect().left
+      // A row that is a button from edge to edge is measured by its words.
+      const row = c.getBoundingClientRect().width > width * 0.6
+      if (row && !words) continue
+      if (words && (row || !c.matches('button, a, input'))) {
+        const range = document.createRange()
+        range.selectNodeContents(c)
+        x = range.getClientRects()[0]?.left ?? Infinity
+        // A sign with a letter in it ("!") starts where the sign does.
+        if (c.getBoundingClientRect().width <= 28) x = Math.min(x, c.getBoundingClientRect().left)
+      }
+      if (c.getBoundingClientRect().width > 1) at = Math.min(at, x)
+    }
+    if (Math.abs(at - 16) <= 2) atInset = true
+    else if (at !== Infinity) deep.push(`${Math.round(at)} px: ${name(el)}`)
+  }
+
+  // The first section's own edge, not its first word: the words keep their room inside it.
+  const first = [...main.querySelectorAll('*')].find((el) => {
+    const r = el.getBoundingClientRect()
+    return r.top >= above - 1 && r.width > width / 2 && r.height > 8 && el.textContent.trim() && !el.closest('[data-phone-views], .sr-only') && seen(el)
+  })
+  const round = (v) => (v === null || v === undefined ? null : Math.round(v))
+  return { top: round(first?.getBoundingClientRect().top ?? top), views: Boolean(views), left: round(left), right: round(right), boxes, short, deep, atInset }
+}
+
+/** Room above the first section: the line (48 + its rule), its views (44 + a rule), and one 8 px band. */
+const PHONE_TOP = { plain: 58, views: 102 }
+/** Words start and end this far from the edge. */
+const PHONE_INSET = 16
+
+/** What is wrong with one page's frame, in words. Empty when nothing is. */
+export function phoneFrameProblems(frame) {
+  if (!frame) return ['the page has no main part']
+  const out = []
+  const most = frame.views ? PHONE_TOP.views : PHONE_TOP.plain
+  if (frame.top !== null && frame.top > most) out.push(`the content starts ${frame.top} px down (at most ${most}${frame.views ? ' with views' : ''})`)
+  // Words may stand behind a mark: then the mark is at the 16 px.
+  if (frame.left !== null && (frame.left < PHONE_INSET - 1 || (frame.left > PHONE_INSET + 1 && !frame.atInset))) out.push(`words start ${frame.left} px from the left edge (${PHONE_INSET})`)
+  if (frame.right !== null && Math.abs(frame.right - PHONE_INSET) > 1) out.push(`${frame.right} px are left on the right (${PHONE_INSET})`)
+  if (frame.boxes.length) out.push(`${frame.boxes.length} box${frame.boxes.length === 1 ? '' : 'es'} inside a margin: ${frame.boxes.slice(0, 3).join('; ')}`)
+  if (frame.short.length) out.push(`stops before the right edge: ${frame.short.slice(0, 3).join('; ')}`)
+  if (frame.deep.length) out.push(`a section starts off the ${PHONE_INSET} px: ${frame.deep.slice(0, 4).join('; ')}`)
+  return out
+}
+
+const FRAME_PAGE = (body) => `<style>*{box-sizing:border-box;margin:0}body{font:14px/20px sans-serif}main{height:600px}section{padding:12px 16px;border-top:1px solid #ccc}</style><div data-phone-bar style="height:49px"></div><main id="main-content">${body}</main>`
+const SECTION = '<section class="panel">Words that start sixteen pixels in and run on for a line or two on a phone.</section>'
+/** Words on the left and what stands at the end of their line. */
+const LINE = (button, style = '') => `<section class="panel" style="display:flex;justify-content:space-between;${style}"><p style="margin:0;width:62%">Words that take more than half of the screen.</p>${button}</section>`
+/** What the rule must say: the frame as it should be, then one fault each. [html, a word of the finding or null] */
+const FRAME_CASES = [
+  [SECTION, null],
+  [`<div style="height:20px"></div>${SECTION}`, 'px down'],
+  [`<div style="padding:0 8px">${SECTION}</div>`, 'words start 24 px'],
+  [SECTION.replace('class="panel"', 'class="panel" style="padding-right:40px"').replace('Words that', '<p style="margin:0">Words that').replace('phone.', 'phone.</p>'), 'left on the right'],
+  // Words and a button on one line: the button's end counts. Without it, or with room after it, the room is empty.
+  [LINE('<button>Fix</button>'), null],
+  [LINE(''), 'left on the right'],
+  [LINE('<span style="width:60px"></span>'), 'left on the right'],
+  [LINE('<button>Fix</button>', 'padding-right:40px'), '40 px are left on the right'],
+  [SECTION.replace('class="panel"', 'class="panel" style="width:80%"'), 'before the right edge'],
+  [SECTION.replace('Words', `<div style="height:60px;border:1px solid #333">${'Words '.repeat(9)}</div>Words`), 'box'],
+  [SECTION.replace('Words', `<div data-keep-frame style="height:60px;border:1px solid #333">${'Words '.repeat(9)}</div>Words`), null],
+  [`${SECTION}<section class="panel" style="padding-left:32px">Another one, further in than the first.</section>`, 'off the 16 px'],
+]
+
+/** Runs the cases in `page`; returns what went wrong, or null. */
+export async function phoneFrameSelfTest(page) {
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const [i, [body, want]] of FRAME_CASES.entries()) {
+    await page.setContent(FRAME_PAGE(body))
+    const got = phoneFrameProblems(await page.evaluate(phoneFrame))
+    if (want ? !got.some((g) => g.includes(want)) : got.length) return `case ${i}: ${got.join(' | ') || 'nothing found'}, expected ${want ?? 'nothing'}`
+  }
+  return null
+}

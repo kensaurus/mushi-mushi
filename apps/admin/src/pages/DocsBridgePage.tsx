@@ -29,7 +29,7 @@
  *     checklist routes accept it (server: _shared/docs-sync-token.ts).
  */
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '../lib/auth'
@@ -38,11 +38,9 @@ import { RESOLVED_API_URL } from '../lib/env'
 import { getActiveProjectIdSnapshot } from '../lib/activeProject'
 import { getActiveOrgIdSnapshot } from '../lib/activeOrg'
 import { docsBridgeAllowedOrigins, normalizeOrigin } from '../lib/docsBridgeOrigins'
-import { SignalChip } from '../components/report-detail/ReportSurface'
 import { docsUrl } from '../lib/docsUrl'
-import { PageHeaderBar } from '../components/PageHeaderBar'
+import { EntryFacts, EntryFoot, EntryPage, EntryWaiting } from '../components/entry/EntryPage'
 import { Btn } from '../components/ui'
-import { HelpNote } from '../components/ui/HelpNote'
 
 type BridgeStatus =
   | 'pending'
@@ -54,6 +52,15 @@ type BridgeStatus =
   | 'no_session'
   | 'no_nonce'
   | 'mint_failed'
+
+/** The states nobody can finish here: what happened, and the way back to the docs. */
+const DEAD_END: Partial<Record<BridgeStatus, string>> = {
+  no_session: 'Sign in to your Mushi Mushi account in this browser, then open this again from the docs.',
+  no_nonce: 'This sign-in link has expired. Open it again from the docs.',
+  invalid_origin: "This sign-in came from a site Mushi Mushi doesn't recognise, so it was blocked.",
+  mint_failed: 'The docs sign-in could not be made right now. Try again from the docs in a minute.',
+  missing_opener: 'The docs window that asked for this sign-in is gone. Open it again from the docs.',
+}
 
 /* Allowed docs origins: the hosted docs, plus local docs dev servers only
  * when this console is itself running locally (see lib/docsBridgeOrigins).
@@ -159,104 +166,52 @@ export function DocsBridgePage() {
   // otherwise the hosted docs home (never an unvetted origin).
   const backToDocsHref = returnOrigin && ALLOWED_DOCS_ORIGINS.has(returnOrigin) ? returnOrigin : docsUrl()
 
-  return (
-    <div className="space-y-4">
-      <PageHeaderBar
-        title="Docs bridge"
+  // Inside the console: its sidebar carries the name.
+  const frame = { framed: true, brand: false } as const
 
-        helpTitle="About the docs bridge"
-        helpWhatIsIt="Sign-in bridge opened by the docs Migration Hub. After you press Allow, the docs site that asked gets a short pass that only syncs your migration checklist."
-        helpUseCases={[
-          'Sync migration checklist progress from docs to admin',
-          'Authenticate the docs site without re-entering credentials',
-        ]}
-        helpHowToUse="Opened from the docs. Sign in if prompted, check the docs address shown, then press Allow. The window closes once the docs are signed in."
-        showCopyLink={false}
+  if (status === 'pending') return <EntryWaiting {...frame} text="Connecting your Mushi Mushi account to the docs…" />
+  if (status === 'cancelled') {
+    return <EntryPage {...frame} announce="status" title="Cancelled" lead="The docs did not get your sign-in. You can close this window." />
+  }
+  if (status === 'sent') {
+    return (
+      <EntryPage
+        {...frame}
+        mark="ok"
+        announce="status"
+        title="Docs sync connected"
+        lead="You can close this window. Your migration checklist progress will sync automatically."
       />
-    <main className="grid place-items-center">
-      {/* One level of box (2026-11-18 sweep): the card holds plain text, not
-          tinted boxes, and every dead end offers the way back to the docs. */}
-      <div className="max-w-md rounded-xl border border-edge bg-surface p-6 text-center shadow-sm space-y-3">
-        {status === 'pending' && (
-          <>
-            <SignalChip tone="brand">Docs bridge</SignalChip>
-            <p className="text-sm text-fg-muted">Connecting your Mushi Mushi account to the docs…</p>
-          </>
-        )}
-        {status === 'awaiting_consent' && (
-          <>
-            <SignalChip tone="brand">Docs sign-in</SignalChip>
-            <p className="text-base font-medium text-fg">
-              Sign in to the docs as {session?.user?.email ?? 'your Mushi Mushi account'}?
-            </p>
-            <HelpNote>
-              <span className="text-fg">{returnOrigin}</span> is asking to use your Mushi Mushi
-              sign-in so it can sync your migration checklist. Only allow this if you opened it from
-              the Mushi Mushi docs.
-            </HelpNote>
-            <div className="flex justify-center gap-2">
-              <Btn kind="quiet" variant="ghost" size="sm" onClick={cancel}>
-                Cancel
-              </Btn>
-              <Btn kind="save" variant="primary" size="sm" onClick={() => void allow()}>
-                Allow
-              </Btn>
-            </div>
-          </>
-        )}
-        {status === 'cancelled' && (
-          <p className="text-sm text-fg">
-            Cancelled. The docs did not get your sign-in. You can close this window.
-          </p>
-        )}
-        {status === 'sent' && (
-          <>
-            <SignalChip tone="ok">Connected</SignalChip>
-            <p className="text-base font-medium text-fg">Docs sync connected</p>
-            <p className="text-sm text-fg-muted">
-              You can close this window. Your migration checklist progress will sync automatically.
-            </p>
-          </>
-        )}
-        {status === 'no_session' && (
-          <BridgeDeadEnd backHref={backToDocsHref}>
-            Sign in to your Mushi Mushi account in this browser, then open this again from the docs.
-          </BridgeDeadEnd>
-        )}
-        {status === 'no_nonce' && (
-          <BridgeDeadEnd backHref={backToDocsHref}>
-            This sign-in link has expired. Open it again from the docs.
-          </BridgeDeadEnd>
-        )}
-        {status === 'invalid_origin' && (
-          <BridgeDeadEnd backHref={backToDocsHref}>
-            This sign-in came from a site Mushi Mushi doesn't recognise, so it was blocked.
-          </BridgeDeadEnd>
-        )}
-        {status === 'mint_failed' && (
-          <BridgeDeadEnd backHref={backToDocsHref}>
-            The docs sign-in could not be made right now. Try again from the docs in a minute.
-          </BridgeDeadEnd>
-        )}
-        {status === 'missing_opener' && (
-          <BridgeDeadEnd backHref={backToDocsHref}>
-            The docs window that asked for this sign-in is gone. Open it again from the docs.
-          </BridgeDeadEnd>
-        )}
-      </div>
-    </main>
-    </div>
-  )
-}
+    )
+  }
+  if (status !== 'awaiting_consent') {
+    return (
+      <EntryPage {...frame} announce="alert" title="Not signed in to the docs" lead={DEAD_END[status]} data-testid="docs-bridge-dead-end">
+        <EntryFoot fill={false}>
+          <Btn kind="open" href={backToDocsHref} variant="primary" className="whitespace-nowrap">
+            Back to docs
+          </Btn>
+        </EntryFoot>
+      </EntryPage>
+    )
+  }
 
-/** A state the user can't finish here: one plain line and the way back. */
-function BridgeDeadEnd({ children, backHref }: { children: ReactNode; backHref: string }) {
   return (
-    <div className="space-y-3" data-testid="docs-bridge-dead-end">
-      <p className="text-sm text-fg">{children}</p>
-      <Btn kind="open" href={backHref} variant="primary" size="sm" className="whitespace-nowrap">
-        Back to docs
-      </Btn>
-    </div>
+    <EntryPage
+      {...frame}
+      title={<>Sign in to the docs as {session?.user?.email ?? 'your Mushi Mushi account'}?</>}
+      lead="The docs then get a short pass that only syncs your migration checklist."
+    >
+      <EntryFacts items={[{ label: 'Asked by', value: returnOrigin }]} />
+      <p className="text-sm font-semibold text-fg">Only allow this if you opened it from the Mushi Mushi docs.</p>
+      <EntryFoot afterText fill={false}>
+        <Btn kind="save" variant="primary" onClick={() => void allow()}>
+          Allow
+        </Btn>
+        <Btn kind="quiet" variant="ghost" onClick={cancel}>
+          Cancel
+        </Btn>
+      </EntryFoot>
+    </EntryPage>
   )
 }

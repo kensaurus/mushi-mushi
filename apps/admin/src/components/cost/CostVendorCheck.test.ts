@@ -64,7 +64,7 @@ describe('vendorCheckFrame', () => {
   })
   it('names the last day compared once a key is in', () => {
     const f = vendorCheckFrame({ providers: [{ provider: 'openai', connected: true, hasAdminKey: true }], rows: [row({ day: '2026-11-24' }), row({ day: '2026-11-25' })] })
-    expect(f).toEqual({ title: "Checked against the provider's bill", note: 'Checked daily, last on 2026-11-25. A difference above 3% raises an alert in Ops.' })
+    expect(f).toEqual({ title: "Checked against the provider's bill", note: 'Checked daily, last on 2026-11-25. With Ops turned on, a difference above 3% raises an alert there.' })
     expect(vendorCheckFrame({ providers: [{ provider: 'openai', connected: true, hasAdminKey: true }], rows: [] }).note).toMatch(/first check tomorrow/)
   })
 })

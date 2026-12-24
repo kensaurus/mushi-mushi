@@ -23,7 +23,7 @@ To bring Rollbar errors *into* Mushi Mushi, use `@mushi-mushi/adapters` instead.
 ```bash
 npm i @mushi-mushi/plugin-rollbar
 export MUSHI_PLUGIN_SECRET=...      # the signing secret set when the plugin is installed
-export ROLLBAR_ACCESS_TOKEN=...     # project access token with post_server_item (or write) scope
+export ROLLBAR_ACCESS_TOKEN=...     # project access token: post_server_item, plus read and write to resolve items
 export ROLLBAR_PROJECT_ID=...       # required by the server
 export ADMIN_BASE_URL=https://...   # optional: console URL for report links
 npx -p @mushi-mushi/plugin-rollbar mushi-plugin-rollbar
@@ -40,11 +40,11 @@ Point the plugin's webhook URL at `https://<your-host>/mushi/webhook`.
 | Event | Action |
 | --- | --- |
 | `report.classified` | Create a Rollbar item (environment `production`, level from severity, fingerprint `mushi-<projectId>-<reportId>`) |
-| `fix.applied` | Resolve the item (`PATCH /api/1/item/<id>`, `status: resolved`) |
+| `fix.applied` | Find the item by its occurrence and resolve it (`PATCH /api/1/item/<id>`, `status: resolved`) |
 
-To resolve, the plugin needs the item id from Rollbar's answer to the create
-call and keeps it in memory (pass your own cache to
-`createRollbarPlugin(cfg, cache)` to survive restarts). Rollbar documents
-that answer as returning an occurrence `uuid`; if it carries no `id`, nothing
-is stored and `fix.applied` does nothing. We have not confirmed this against
-a live Rollbar account.
+To resolve, the plugin keeps the occurrence `uuid` from Rollbar's answer to the
+create call in memory (pass your own cache to
+`createRollbarPlugin(cfg, cache)` to survive restarts). A token without the
+scopes `read` and `write` still creates items; they then stay open. The plugin
+is written from Rollbar's API reference and not yet tested against a live
+Rollbar account.

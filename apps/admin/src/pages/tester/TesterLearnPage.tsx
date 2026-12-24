@@ -1,26 +1,20 @@
 /**
- * TesterLearnPage — scannable guide with visuals + accordions (no text walls).
- * Readable before enroll; shows a compact activate strip when not a tester yet.
+ * TesterLearnPage: the guide, one folded topic after the other. Anyone signed in can read it; someone
+ * who is not a tester yet can join right here.
  */
-import { useTesterStatus } from '../../lib/useTesterStatus'
-import {
-  TesterGuideAccordion,
-  TesterGuideBullets,
-  TesterGuideLink,
-  TesterHowItWorksFlow,
-  TesterPointsEconomyStrip,
-} from '../../components/tester/TesterVisuals'
-import { TesterPageIntro, TESTER_PANEL, TesterPrimaryCta, TesterHelpBanner } from '../../components/tester/tester-ui'
-import { Btn, SelectField } from '../../components/ui'
-import { useToast } from '../../lib/toast'
-import { useMemo, useState } from 'react'
+import { useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { countryOptions } from '../../lib/countries'
+import { TesterHowItWorks, TesterPointsWorth } from '../../components/tester/TesterVisuals'
+import { TesterJoinForm } from '../../components/tester/TesterJoinForm'
+import { TesterFold, TesterPageIntro } from '../../components/tester/tester-ui'
+import { Btn, PageColumns, Section } from '../../components/ui'
+import { useTesterStatus } from '../../lib/useTesterStatus'
+import { PAGE_CONTENT_STACK } from '../../lib/pageLayout'
+import { useToast } from '../../lib/toast'
 import { pickedAppPath } from '../../lib/testerPickedApp'
 
 interface GuideItem {
   id: string
-  icon: string
   title: string
   summary: string
   bullets: string[]
@@ -33,7 +27,6 @@ const BROWSE_APPS = { label: 'Browse apps', to: '/tester/apps' }
 const GUIDE: GuideItem[] = [
   {
     id: 'the-loop',
-    icon: '🔄',
     title: 'The loop',
     summary: 'Browse → join → report → earn points.',
     defaultOpen: true,
@@ -46,7 +39,6 @@ const GUIDE: GuideItem[] = [
   },
   {
     id: 'good-report',
-    icon: '✅',
     title: 'Write reports that get accepted',
     summary: 'Repro steps, evidence, and context — not vibes.',
     bullets: [
@@ -61,7 +53,6 @@ const GUIDE: GuideItem[] = [
   },
   {
     id: 'bounty-math',
-    icon: '💰',
     title: 'Points & redemption',
     summary: '1,000 pts = $10 gift card or $13 Pro credit.',
     bullets: [
@@ -74,7 +65,6 @@ const GUIDE: GuideItem[] = [
   },
   {
     id: 'kyc',
-    icon: '📋',
     title: 'Gift-card KYC ($599/year)',
     summary: 'US tax rules — only for high gift-card volume.',
     bullets: [
@@ -86,7 +76,6 @@ const GUIDE: GuideItem[] = [
   },
   {
     id: 'ofac',
-    icon: '🌍',
     title: 'Regions & sanctions',
     summary: 'Some countries block payouts, not testing.',
     bullets: [
@@ -97,7 +86,6 @@ const GUIDE: GuideItem[] = [
   },
   {
     id: 'anti-fraud',
-    icon: '🛡️',
     title: 'Reputation & velocity',
     summary: 'Accepted reports raise your score. It decides which apps you can join.',
     bullets: [
@@ -107,7 +95,6 @@ const GUIDE: GuideItem[] = [
   },
   {
     id: 'conduct',
-    icon: '📜',
     title: 'Code of conduct',
     summary: 'Good-faith testing only — one human, one account.',
     bullets: [
@@ -120,7 +107,6 @@ const GUIDE: GuideItem[] = [
   },
   {
     id: 'penalties',
-    icon: '⚠️',
     title: 'Penalties (transparent)',
     summary: 'Know the consequences before you push limits.',
     bullets: [
@@ -132,150 +118,84 @@ const GUIDE: GuideItem[] = [
   },
 ]
 
-function LearnEnrollStrip({ picked }: { picked: string | null }) {
+export function TesterLearnPage() {
   const toast = useToast()
   const navigate = useNavigate()
-  const { enroll } = useTesterStatus()
-  const [termsAccepted, setTermsAccepted] = useState(false)
-  const [country, setCountry] = useState('')
-  const [refusal, setRefusal] = useState<string | null>(null)
-  const countries = useMemo(countryOptions, [])
-  const [busy, setBusy] = useState(false)
-
-  const handleEnroll = async () => {
-    if (!termsAccepted) {
-      toast.error('Accept the tester terms to activate.')
-      return
-    }
-    setBusy(true)
-    try {
-      const res = await enroll({ acceptedTerms: true, country })
-      if (res.ok) {
-        toast.success(picked ? 'Profile activated. Here is the app you picked.' : 'Profile activated — head to Apps to join your first program.')
-        if (picked) navigate(picked)
-      } else {
-        // The server says why: no country, or a country Bounties is not open to yet.
-        setRefusal(res.message ?? 'We could not activate your profile — check your connection and try again, or sign out and back in.')
-      }
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <div className={`${TESTER_PANEL} flex flex-col gap-3 border-brand/25 bg-brand-subtle/30 p-4 sm:flex-row sm:items-center sm:justify-between`}>
-      <div>
-        <p className="text-sm font-semibold text-fg">Ready to earn?</p>
-        <p className="text-xs text-fg-muted">Activate your free tester profile — takes one click.</p>
-        <label className="mt-2 flex cursor-pointer items-start gap-2 text-2xs text-fg-secondary">
-          <input
-            type="checkbox"
-            checked={termsAccepted}
-            onChange={(e) => setTermsAccepted(e.target.checked)}
-            className="mt-0.5 h-3.5 w-3.5 rounded-sm border-edge accent-brand"
-          />
-          <span>I agree to the Mushi Mushi Bounties tester terms</span>
-        </label>
-        <div className="mt-2 max-w-xs">
-          <SelectField
-            label="Country you live in"
-            value={country}
-            onChange={(e) => {
-              setCountry(e.target.value)
-              setRefusal(null)
-            }}
-          >
-            <option value="">Choose a country</option>
-            {countries.map((o) => (
-              <option key={o.code} value={o.code}>
-                {o.name}
-              </option>
-            ))}
-          </SelectField>
-        </div>
-        {refusal && (
-          <p role="alert" className="mt-2 text-xs text-danger">
-            {refusal}
-          </p>
-        )}
-      </div>
-      <Btn kind="save" variant="primary" loading={busy} onClick={handleEnroll} disabled={!termsAccepted || !country}>
-        Activate profile
-      </Btn>
-    </div>
-  )
-}
-
-export function TesterLearnPage() {
+  const { search, hash } = useLocation()
   const { data: status } = useTesterStatus()
-  const showEnroll = status && !status.isTester
-  const picked = pickedAppPath(useLocation().search)
+  const canJoin = Boolean(status && !status.isTester)
+  const picked = pickedAppPath(search)
   const browse = picked ? { label: 'Go to the app you picked', to: picked } : BROWSE_APPS
+  const topic = hash.slice(1)
+
+  // A link to one topic (#kyc) opens it and goes there; an in-app link does not scroll by itself.
+  useEffect(() => {
+    if (topic) document.getElementById(topic)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [topic])
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <TesterPageIntro
-        title="How Bounties works"
-        description="Short guides you can skim in minutes — expand any topic for detail."
-      />
+    <div className={PAGE_CONTENT_STACK}>
+      <TesterPageIntro title="How Bounties works" description="Open a topic to read more." />
 
-      <TesterHelpBanner title="Before you submit">
-        Accepted reports need numbered repro steps, device or browser info, and expected vs actual behavior.
-        Spam lowers your reputation, and duplicates earn no points. More under Reputation & velocity below.
-      </TesterHelpBanner>
+      <PageColumns
+        asideLabel="How it works and what points are worth"
+        aside={
+          <>
+            <TesterHowItWorks />
+            <TesterPointsWorth />
+          </>
+        }
+      >
+        {canJoin ? (
+          <Section title="Activate your tester profile">
+            <TesterJoinForm
+              onJoined={() => {
+                toast.success(picked ? 'Profile activated. Here is the app you picked.' : 'Profile activated. Open Apps to join your first one.')
+                if (picked) navigate(picked)
+              }}
+            />
+          </Section>
+        ) : null}
 
-      {showEnroll && <LearnEnrollStrip picked={picked} />}
+        <Section title="Before you submit">
+          <ul className="list-disc space-y-1 pl-5 text-sm text-fg">
+            <li>Accepted reports need numbered repro steps, device or browser info, and expected vs actual behavior.</li>
+            <li>Spam lowers your reputation, and duplicates earn no points. More under Reputation & velocity below.</li>
+          </ul>
+        </Section>
 
-      <TesterHowItWorksFlow />
+        <Section title="The guide">
+          <div className="divide-y divide-rule-subtle">
+            {GUIDE.map((s) => (s.cta === BROWSE_APPS ? { ...s, cta: browse } : s)).map((section) => (
+              <TesterFold
+                key={section.id}
+                id={section.id}
+                title={section.title}
+                summary={section.summary}
+                open={topic ? topic === section.id : section.defaultOpen}
+              >
+                <ul className="list-disc space-y-1 pl-5">
+                  {section.bullets.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+                {section.cta ? (
+                  <Btn kind="open" variant="ghost" size="sm" to={section.cta.to}>
+                    {section.cta.label}
+                  </Btn>
+                ) : null}
+              </TesterFold>
+            ))}
+          </div>
+        </Section>
 
-      <TesterPointsEconomyStrip />
-
-      <nav className={`${TESTER_PANEL} p-4`} aria-label="Guide topics">
-        <p className="mb-2 text-2xs font-semibold text-fg-secondary">Jump to</p>
-        <div className="flex flex-wrap gap-2">
-          {GUIDE.map((s) => (
-            <a
-              key={s.id}
-              href={`#${s.id}`}
-              className="rounded-full border border-edge-subtle bg-surface-overlay px-2.5 py-1 text-xs text-fg-secondary hover:border-brand/40 hover:text-brand"
-            >
-              {s.icon} {s.title}
-            </a>
-          ))}
-        </div>
-      </nav>
-
-      <div className="space-y-3">
-        {GUIDE.map((s) => (s.cta === BROWSE_APPS ? { ...s, cta: browse } : s)).map((section) => (
-          <TesterGuideAccordion
-            key={section.id}
-            id={section.id}
-            icon={section.icon}
-            title={section.title}
-            summary={section.summary}
-            defaultOpen={section.defaultOpen}
-          >
-            <TesterGuideBullets items={section.bullets} />
-            {section.cta && (
-              <p className="pt-2">
-                <TesterGuideLink to={section.cta.to}>{section.cta.label}</TesterGuideLink>
-              </p>
-            )}
-          </TesterGuideAccordion>
-        ))}
-      </div>
-
-      <div className={`${TESTER_PANEL} space-y-3 p-5 text-center sm:text-left`}>
-        <h2 className="text-base font-semibold text-fg">Your first points are one app away</h2>
-        <p className="text-sm text-fg-muted">
-          Pick something you already use, join its program, and file one clear bug report.
-        </p>
-        {showEnroll ? (
-          <LearnEnrollStrip picked={picked} />
-        ) : (
-          <TesterPrimaryCta to={browse.to}>{browse.label}</TesterPrimaryCta>
-        )}
-      </div>
+        <Section title="Your first points are one app away">
+          <p className="mb-3 text-sm text-fg">Pick an app you already use, join it, and send one clear bug report.</p>
+          <Btn kind="open" variant={canJoin ? 'ghost' : 'primary'} to={browse.to}>
+            {browse.label}
+          </Btn>
+        </Section>
+      </PageColumns>
     </div>
   )
 }

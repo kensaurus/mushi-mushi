@@ -438,6 +438,7 @@ const OUTSIDE_SNAPSHOT: Record<string, string> = {
   // Remove once the migration is live and fixtures/public-columns.json is refreshed.
   project_videos: 'new table in 20261222100000_project_videos, not live yet',
   project_video_voices: 'new table in 20261222140000_project_video_voices, not live yet',
+  ci_step_marks: 'new table in 20261224210000_ci_step_marks, not live yet',
 }
 
 describe('Edge Function selects name columns that exist', () => {

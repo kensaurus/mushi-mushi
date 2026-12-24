@@ -35,8 +35,7 @@ import { policyRefsOf, type PolicyRef } from '../rls-blast-radius.ts'
 import { unwrapUntrusted } from '../supabase-mcp-client.ts'
 import { declaredIn, driftRemoveOf, evaluateDrift, liveOnly, MAX_DRIFT_TARGETS, setDriftChoices, sqlDefinerDefs, sqlPolicyDefs, SQL_DRIFT_NAMES, type LiveDefinerDef, type LivePolicyDef } from './drift.ts'
 import type { RepoMigrations } from './drift-repo.ts'
-import { attributeDrift, attributeDriftV2, outsideGroups, type DriftOwnershipV2, type Sibling } from './drift-owner.ts'
-import { releaseFlagOn } from '../rollout.ts'
+import { attributeDrift, outsideGroups, type Sibling } from './drift-owner.ts'
 import { driftRemovalAwaitingConfirm } from './drift-confirm.ts'
 import {
   applyAuthSettings,
@@ -148,7 +147,7 @@ export interface SecurityRunSummary {
   filed: number
   reopened: number
   closed: Array<{ reportId: string; key: string; proof: string }>
-  /** v2 drift reports closed because their objects now show where they belong (not fixed). */
+  /** Drift reports closed because their objects now show where they belong (not fixed). */
   moved?: Array<{ reportId: string; key: string; proof: string }>
   mergedStillOpen: number
   capped: number
@@ -165,7 +164,7 @@ export interface SecurityRunSummary {
   /**
    * Each live policy that reads another table or calls a function, with what
    * it reads (rls-blast-radius.ts). The Mushi check on a pull request reads it
-   * to name the tables a permission change reaches (ADR 0122, rls_blast_radius).
+   * to name the tables a permission change reaches (ADR 0122 decision 8).
    */
   policyRefs?: PolicyRef[]
   /**
@@ -329,7 +328,7 @@ const TENANCY_AUTO_FIX: ReadonlySet<string> = new Set(['tenant_no_index'])
  */
 async function siblingsOf(db: Db, projectId: string, ref: string, deps: SecurityCheckDeps): Promise<Sibling[] | null> {
   const { data, error } = await db.from('project_settings').select('project_id').eq('supabase_project_ref', ref).neq('project_id', projectId)
-  if (error) return [{ name: 'another app', declared: null }]
+  if (error) return [{ name: 'another app', declared: null, elsewhere: true }]
   const ids = ((data ?? []) as Array<{ project_id: string }>).map((r) => r.project_id)
   if (!ids.length) return null
   const [mine, others] = await Promise.all([
@@ -340,7 +339,8 @@ async function siblingsOf(db: Db, projectId: string, ref: string, deps: Security
   const byId = new Map(((others.data ?? []) as Array<{ id: string; name: string | null; organization_id: string | null }>).map((p) => [p.id, p]))
   return Promise.all(ids.map(async (id) => {
     const p = byId.get(id)
-    if (!p || !org || p.organization_id !== org || !deps.repoMigrations) return { name: p && org && p.organization_id === org ? (p.name ?? 'another app') : 'an app in another workspace', declared: null }
+    if (!p || !org || p.organization_id !== org) return { name: 'another app', declared: null, elsewhere: true }
+    if (!deps.repoMigrations) return { name: p.name ?? 'another app', declared: null }
     const repo = await deps.repoMigrations(db, id).catch(() => null)
     return { name: p.name ?? 'another app', declared: repo && repo.ok ? declaredIn(repo.files) : null }
   }))
@@ -362,28 +362,25 @@ async function checkDrift(db: Db, projectId: string, ref: string, mcp: SecurityM
   )
   // A database other apps use too: only this app's own objects go in the draft (drift-owner.ts).
   const siblings = await siblingsOf(db, projectId, ref, deps)
-  // v2 (release flag drift_attribution_v2): every object has one place: this app, another connected
-  // app, or "outside" (no connected app made it), shown once on the database's holder app.
-  const v2 = siblings ? await releaseFlagOn(db, projectId, DRIFT_ATTRIBUTION_FLAG).catch(() => false) : false
-  const owner = siblings && !v2 ? attributeDrift(all, declared, siblings) : null
-  const owner2: DriftOwnershipV2 | null = siblings && v2 ? attributeDriftV2(all, declared, siblings) : null
-  const only = owner ? owner.owned : owner2 ? owner2.owned : all
-  const unclaimedObjs = owner ? owner.unclaimed : owner2 ? owner2.unclaimed : null
+  // Every object has one place: this app, another connected app, or "outside" (no connected app
+  // made it), shown once on the database's holder app.
+  const owner = siblings ? attributeDrift(all, declared, siblings) : null
+  const only = owner ? owner.owned : all
+  const unclaimedObjs = owner ? owner.unclaimed : null
   const unclaimed = unclaimedObjs ? [...unclaimedObjs.policies.map(policyKey), ...unclaimedObjs.definers.map(definerKey)] : []
-  const otherTotal = owner2 ? Object.values(owner2.otherApps).reduce((a, b) => a + b, 0) : 0
-  const outside = owner2 ? [...owner2.outside.policies.map(policyKey), ...owner2.outside.definers.map(definerKey)] : []
-  const holder = owner2 && outside.length ? await driftHolder(db, projectId, ref) : null
+  const otherTotal = owner ? Object.values(owner.otherApps).reduce((a, b) => a + b, 0) : 0
+  const outside = owner ? [...owner.outside.policies.map(policyKey), ...owner.outside.definers.map(definerKey)] : []
+  const holder = owner && outside.length ? await driftHolder(db, projectId, ref) : null
   const isHolder = !holder || holder.id === projectId
-  const shared = (owner || owner2) && siblings
-    ? { sharedWith: siblings.map((s) => s.name).slice(0, 20), owned: [...only.policies.map(policyKey), ...only.definers.map(definerKey)].slice(0, MAX_DRIFT_TARGETS), unclaimed: unclaimed.slice(0, MAX_DRIFT_TARGETS), unclaimedCount: unclaimed.length, excludedCount: owner ? owner.excludedCount : otherTotal, ownerNote: owner ? owner.failClosed : owner2!.failClosed, ...(owner2 ? { otherApps: owner2.otherApps } : {}) }
+  const shared = owner && siblings
+    ? { sharedWith: siblings.map((s) => s.name).slice(0, 20), owned: [...only.policies.map(policyKey), ...only.definers.map(definerKey)].slice(0, MAX_DRIFT_TARGETS), unclaimed: unclaimed.slice(0, MAX_DRIFT_TARGETS), unclaimedCount: unclaimed.length, excludedCount: otherTotal, ownerNote: owner.failClosed, otherApps: owner.otherApps }
     : null
   // The sentence added to this app's own finding about objects it does not list as its own.
   const extraSentence = (): string => {
-    if (!shared) return ''
-    if (!owner2) return shared.unclaimedCount ? ` ${unclaimedSentence(shared.unclaimedCount, shared.sharedWith)}` : ''
+    if (!shared || !owner) return ''
     const parts: string[] = []
-    if (shared.unclaimedCount) parts.push(ambiguousSentence(shared.unclaimedCount, owner2.failClosed))
-    if (otherTotal) parts.push(otherAppsSentence(owner2.otherApps))
+    if (shared.unclaimedCount) parts.push(ambiguousSentence(shared.unclaimedCount, owner.failClosed))
+    if (otherTotal) parts.push(otherAppsSentence(owner.otherApps))
     if (outside.length && !isHolder && holder) parts.push(`${outside.length} more that no connected app made ${outside.length === 1 ? 'is' : 'are'} listed once, on ${holder.name}.`)
     return parts.length ? ` ${parts.join(' ')}` : ''
   }
@@ -413,9 +410,9 @@ async function checkDrift(db: Db, projectId: string, ref: string, mcp: SecurityM
     f.title = 'Policies and functions made outside your migrations'
     findings.push(f)
   }
-  // v2: objects no connected app made, ONE read-only finding on the database's holder app.
-  if (owner2 && outside.length && isHolder) {
-    const groups = outsideGroups([...owner2.outside.policies.map((p) => (p.schema === 'storage' && p.table === 'objects' ? p.name : p.table)), ...owner2.outside.definers.map((d) => d.name)])
+  // Objects no connected app made: ONE read-only finding on the database's holder app.
+  if (owner && outside.length && isHolder) {
+    const groups = outsideGroups([...owner.outside.policies.map((p) => (p.schema === 'storage' && p.table === 'objects' ? p.name : p.table)), ...owner.outside.definers.map((d) => d.name)])
     const shown = groups.slice(0, 8).map((g) => `${g.prefix} ${g.count}`).join(' · ') + (groups.length > 8 ? ` · ${groups.length - 8} more name${groups.length - 8 === 1 ? '' : 's'}` : '')
     const where = holder ? `Shown on ${holder.name} because it was the first connected to this database.` : 'Shown on this app because Mushi Mushi could not tell which app was connected to this database first.'
     const n = outside.length
@@ -424,8 +421,8 @@ async function checkDrift(db: Db, projectId: string, ref: string, mcp: SecurityM
       repo: repoAt,
       targets: outside.slice(0, MAX_DRIFT_TARGETS),
       targetCount: n,
-      policyCount: owner2.outside.policies.length,
-      functionCount: owner2.outside.definers.length,
+      policyCount: owner.outside.policies.length,
+      functionCount: owner.outside.definers.length,
       sharedWith: siblings!.map((s) => s.name).slice(0, 20),
       owned: [],
       unclaimed: outside.slice(0, MAX_DRIFT_TARGETS),
@@ -438,8 +435,15 @@ async function checkDrift(db: Db, projectId: string, ref: string, mcp: SecurityM
     f.title = 'Policies and functions no connected app made'
     findings.push(f)
   }
-  const moves: DriftMoves | null = owner2
-    ? { liveOnly: new Set([...all.policies.map(policyKey), ...all.definers.map(definerKey)]), holder: holder?.name ?? null, isHolder, otherApps: owner2.otherApps }
+  const moves: DriftMoves | null = owner
+    ? {
+        liveOnly: new Set([...all.policies.map(policyKey), ...all.definers.map(definerKey)]),
+        here: new Set([...only.policies.map(policyKey), ...only.definers.map(definerKey), ...unclaimed]),
+        outside: new Set(outside),
+        cannotTell: new Set(siblings!.some((s) => s.elsewhere) ? unclaimed : []),
+        holder: isHolder ? null : holder!.name,
+        otherApps: Object.keys(owner.otherApps),
+      }
     : null
   return { ok: true, findings, moves, ownTables: declared.tables ?? new Set<string>() }
 }
@@ -474,16 +478,20 @@ async function checkTenancy(
   return { findings, run: { status: 'model', files: det.model.source === 'confirmed', reason: null, candidates: det.candidates.slice(0, 10), summary } }
 }
 
-/** v2: what a vanished drift report's objects became (run.ts close step). */
+/** On a shared database: what a vanished drift report's objects became (closeGone). */
 interface DriftMoves {
   /** Every object this app's migrations do not make that still exists live. */
   liveOnly: Set<string>
+  /** Of those, on this app's own finding. */
+  here: Set<string>
+  /** Of those, made by no connected app: on the holder app's finding. The rest are other apps'. */
+  outside: Set<string>
+  /** Of those, whose nobody can say while an app this workspace cannot see uses the database too. */
+  cannotTell: Set<string>
+  /** The holder app when it is another one; null when this app shows the outside objects. */
   holder: string | null
-  isHolder: boolean
-  otherApps: Record<string, number>
+  otherApps: string[]
 }
-
-const DRIFT_ATTRIBUTION_FLAG = 'drift_attribution_v2'
 
 function policyKey(p: { schema: string; table: string; name: string }): string {
   return `${p.schema}.${p.table}.${p.name}`
@@ -521,12 +529,6 @@ async function driftHolder(db: Db, projectId: string, ref: string): Promise<{ id
     .filter((r) => r.organization_id === me.organization_id)
     .sort((a, b) => (a.created_at ?? '9999').localeCompare(b.created_at ?? '9999') || a.id.localeCompare(b.id))[0]
   return first ? { id: first.id, name: first.name ?? 'another app' } : null
-}
-
-
-
-function unclaimedSentence(n: number, sharedWith: readonly string[]): string {
-  return `${n} more in this database ${n === 1 ? 'is' : 'are'} in no connected app's migrations. This database is shared with ${sharedWith.join(', ') || 'other apps'}, so Mushi Mushi cannot tell which app or tool made ${n === 1 ? 'it' : 'them'}: ${n === 1 ? 'it is' : 'they are'} listed, never dropped.`
 }
 
 function emptySummary(status: SecurityRunSummary['status'], runId: string | null, sentence: string): SecurityRunSummary {
@@ -625,7 +627,8 @@ type GoneOutcome = { kind: 'skip' } | { kind: 'closed'; proof: string } | { kind
  * A report whose finding this run no longer finds closes as proven (verified, resolution
  * 'security_recheck'), but only when the check that found it ran this time, a tenancy finding was
  * judged on the same model, and a live test (when it had one) no longer reproduces it. A drift report
- * gone only because its objects now show on another app's finding closes as moved.
+ * gone only because its objects now show on another app's finding closes as moved; one whose objects
+ * nobody can place any more stays open.
  */
 async function closeGone(db: Db, r: ExistingRow, ctx: GoneCtx): Promise<GoneOutcome> {
   const { readOk, tenancyModel, driftMoves, target, deps, selectOf, runId, nowIso } = ctx
@@ -640,15 +643,19 @@ async function closeGone(db: Db, r: ExistingRow, ctx: GoneCtx): Promise<GoneOutc
     const was = ((r.environment ?? {}) as { securityCheck?: { facts?: { model?: { column?: unknown; root?: unknown } } } }).securityCheck?.facts?.model
     if (!tenancyModel || !was || was.column !== tenancyModel.column || was.root !== tenancyModel.root) return { kind: 'skip' }
   }
-  // v2 (drift_attribution_v2): a drift report gone only because its objects now show where they
+  // A drift report gone only because its objects now show where they
   // belong was not fixed. Objects it listed still exist, so it closes as moved, never as verified.
   if (ruleId === 'live_only' && driftMoves) {
     const listed = ((r.environment ?? {}) as { securityCheck?: { facts?: { targets?: unknown } } }).securityCheck?.facts?.targets
     const still = (Array.isArray(listed) ? listed : []).filter((t): t is string => typeof t === 'string' && driftMoves.liveOnly.has(t))
+    const unsure = still.filter((t) => driftMoves.cannotTell.has(t)).length
+    // Nothing moved: Mushi Mushi can no longer tell. The report stays open.
+    if (unsure) return { kind: 'warning', text: `${unsure} object${unsure === 1 ? '' : 's'} an earlier report lists still exist${unsure === 1 ? 's' : ''}, and Mushi Mushi cannot tell which app made ${unsure === 1 ? 'it' : 'them'}, so that report stays open.` }
     if (still.length) {
       const to: string[] = []
-      if (driftMoves.holder) to.push(driftMoves.isHolder ? 'this app\'s finding "Policies and functions no connected app made"' : `${driftMoves.holder}'s finding of objects no connected app made`)
-      for (const name of Object.keys(driftMoves.otherApps)) to.push(`${name}'s own finding`)
+      if (still.some((t) => driftMoves.here.has(t))) to.push('this app\'s finding "Policies and functions made outside your migrations"')
+      if (still.some((t) => driftMoves.outside.has(t))) to.push(driftMoves.holder ? `${driftMoves.holder}'s finding of objects no connected app made` : 'this app\'s finding "Policies and functions no connected app made"')
+      if (still.some((t) => !driftMoves.here.has(t) && !driftMoves.outside.has(t))) for (const name of driftMoves.otherApps) to.push(`${name}'s own finding`)
       const proof = `Moved, not fixed: ${still.length} object${still.length === 1 ? '' : 's'} it listed still exist${still.length === 1 ? 's' : ''}${to.length ? `, now shown on ${to.join(' and ')}` : ''}.`
       const { data: shifted } = await db
         .from('reports')

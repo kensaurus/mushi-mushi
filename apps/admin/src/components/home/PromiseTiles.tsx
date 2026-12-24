@@ -12,8 +12,8 @@
  */
 
 import { Link } from 'react-router-dom'
-import { InfoHint, Section, TargetMeter } from '../ui'
-import { StatusGlyph, TONE_INK, type SignalTone } from '../signal/StatusGlyph'
+import { Section, TargetMeter } from '../ui'
+import { TONE_INK, TONE_MARK } from '../signal/StatusGlyph'
 import { usePageData, type PageDataState } from '../../lib/usePageData'
 import { factAttrs, FACTS, factWords, weekReading } from '../../lib/facts'
 import { waitingWords, type AttentionSummary } from '../../lib/attention'
@@ -23,8 +23,10 @@ import { PROMISE_POPULATION_SENTENCE } from '../../lib/reporterVoice'
 import { promiseOwnerPath, withOwner, type PromiseHealthData, type PromiseHealthMetric, type PromiseOwnerData, relabelWords } from '../../lib/promiseHealth'
 import { baselineLine, BUILDERS_LINE, showBuildersLine } from '../../lib/northStar'
 import { anyKeptDay, trendBar, trendPoints, type TrendPoint } from '../../lib/promiseTrend'
-import { leadNumber, numberScopeBrief, numberScopeWords, promiseHealthPath, promiseTiles, TILE_STATE_TEXT, TILE_TONE, type PromiseTile, type TileState } from '../../lib/promiseTiles'
+import { leadNumber, numberScopeBrief, numberScopeWords, promiseHealthPath, promiseTiles, TILE_CHAR, TILE_STATE_TEXT, TILE_SIGN,
+  TILE_TONE, type PromiseTile, type TileState } from '../../lib/promiseTiles'
 import { ResponsiveTable } from '../ResponsiveTable'
+import { Sign } from '../signal/Sign'
 
 export interface PromiseTileReads {
   health: PageDataState<PromiseHealthData>
@@ -77,18 +79,18 @@ export function PromiseTilesView({ data, failed = false, now, projectId = null }
     <Section
       title="Seven promises"
       id="home-promises"
+      hint={notes}
       action={
-        <span className="flex items-center gap-2">
-          {notes ? <InfoHint content={notes} /> : null}
-          <Link to="/promises" className="text-xs text-link hover:underline max-sm:leading-10">
-            Open Promises
-          </Link>
-        </span>
+        <Link to="/promises" className="text-xs text-link hover:underline max-sm:leading-10">
+          Open Promises
+        </Link>
       }
     >
       <div data-testid="home-promises">
         {failed || !data ? (
           <p className="text-sm text-fg-secondary">Could not read the promise numbers just now. Home tries again on its next refresh.</p>
+        ) : tiles.length === 0 ? (
+          <p className="text-sm text-fg-secondary">Nothing is measured yet.</p>
         ) : (
           <>
             {/* Whose rows each number counts sits on the number; Whose voice says it once (text walls round 2). */}
@@ -121,22 +123,11 @@ export function PromiseTilesView({ data, failed = false, now, projectId = null }
   )
 }
 
-/** The state's shape and colour; Promises uses the same words (lib/promiseTiles.ts). */
-const STATE_GLYPH: Record<TileState, SignalTone> = {
-  meets: 'ok',
-  partly_checked: 'ok',
-  needs_you: 'warn',
-  no_target: 'info',
-  cant_tell: 'off',
-  not_measured: 'off',
-  planned: 'off',
-  predicted: 'off',
-}
 const METER_FILL: Partial<Record<TileState, string>> = { meets: 'bg-ok', partly_checked: 'bg-ok', needs_you: 'bg-warn' }
 
 /** One promise on one line: what it is, the number that decides it, its target and its state. */
 function PromiseRow({ tile, attention, trends, metrics, now }: { tile: PromiseTile; attention: AttentionSummary | null; trends?: Record<string, TrendPoint[]> | null; metrics: ReadonlyMap<string, PromiseHealthMetric>; now: number }) {
-  const tone = STATE_GLYPH[tile.state]
+  const tone = TILE_SIGN[tile.state]
   const n = leadNumber(tile)
   const m = n ? metrics.get(n.id) : undefined
   const scope = n && n.state !== 'planned' ? numberScopeWords(n) : undefined
@@ -202,7 +193,7 @@ function PromiseRow({ tile, attention, trends, metrics, now }: { tile: PromiseTi
       </td>
       <td className="py-2.5 pr-4" data-testid="promise-tile-state">
         <span className={`inline-flex items-center gap-1.5 font-medium whitespace-nowrap ${TONE_INK[tone]}`} title={why ?? undefined}>
-          <StatusGlyph tone={tone} />
+          <Sign char={TILE_CHAR[tile.state]} textless className={`size-3! ${TONE_MARK[tone]}`} />
           {TILE_STATE_TEXT[tile.state]}
         </span>
         {why ? <span className="sr-only">: {why}</span> : null}
@@ -229,7 +220,7 @@ function AttentionLines({ a }: { a: AttentionSummary }) {
       ) : null}
       {waiting ? (
         <span className="block text-warn-foreground" data-testid="promise-tile-waiting">
-          <span aria-hidden>◷ </span>
+          <Sign char="◷" />{' '}
           {waiting}
         </span>
       ) : null}

@@ -59,9 +59,11 @@ release after 1.45.0 (the React Native SDK does not show it yet).
 
 ## Sent tab
 
-Each row shows the type, the message, whether the reporter has read it (and when), a
-short form of the reporter's key, and a link to the report. Expand a row for the full
-JSON payload. Filter by type, or show unread messages only.
+Each row shows the message, when it was sent, and whether the reporter opened it. On a
+wide window the update you pick is read beside the list: its type, when it was sent and
+opened, a short form of the reporter's key, a link to the bug, and the full JSON the
+widget received. On a narrow window the title links to the bug and **Show payload** opens
+the JSON in the row. Filter by type, or show unread messages only.
 
 **Mark read** on a row, or **Mark all read**, marks messages read once you have checked
 them.

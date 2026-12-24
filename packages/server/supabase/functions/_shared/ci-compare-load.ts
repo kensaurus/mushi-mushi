@@ -14,6 +14,7 @@
 
 import { readAllPages } from './paged-read.ts'
 import { normalizeCostSettings, type CostSettingsRow } from './ci-cost.ts'
+import { DEFAULT_BRANCH_UNREAD, markDefaultBranch } from './release-branch.ts'
 import { aggregateCiJobs, COMPARE_JOB_COLUMNS, readComparisonData, type CompareInput, type CompareJobRow, type ComparisonData } from './ci-compare.ts'
 import type { CiCompareSettings, RepoVisibility } from './ci-compare-types.ts'
 import type { RepoPermissions } from './ci-collector.ts'
@@ -49,7 +50,7 @@ export async function loadCiCompareInput(db: Db, projectIds: string[], from: Dat
   }
   const [projectsRes, reposRes, stateRes, snapsRes, runnersRes] = await Promise.all([
     db.from('projects').select('id, name, organization_id').in('id', projectIds),
-    db.from('project_repos').select('project_id, repo_url').in('project_id', projectIds),
+    db.from('project_repos').select('project_id, repo_url, default_branch').in('project_id', projectIds),
     db.from('ci_collector_state').select('project_id, permissions').in('project_id', projectIds),
     db.from('connector_snapshots').select('project_id, snapshot').in('project_id', projectIds).eq('kind', 'github').eq('is_current', true).eq('ok', true),
     db.from('ci_runners').select('repo, runner_name, status, labels').in('project_id', projectIds),
@@ -110,9 +111,9 @@ export async function loadCiCompareInput(db: Db, projectIds: string[], from: Dat
     costFacts: facts.facts,
     pullRequests,
     projects,
-    repoBindings: check<{ project_id: string; repo_url: string }>(reposRes, 'project_repos')
-      .map((r) => ({ project_id: r.project_id, repo: repoOf(r.repo_url) }))
-      .filter((r): r is { project_id: string; repo: string } => !!r.repo),
+    repoBindings: check<{ project_id: string; repo_url: string; default_branch: string | null }>(reposRes, 'project_repos')
+      .map((r) => ({ project_id: r.project_id, repo: repoOf(r.repo_url), defaultBranch: r.default_branch }))
+      .filter((r): r is { project_id: string; repo: string; defaultBranch: string | null } => !!r.repo),
     repoMeta,
     settingsByOrg,
     defaultSettings: normalizeCostSettings(orgIds[0] ?? '', null),
@@ -173,11 +174,12 @@ export async function loadComparisonData(db: Db, projectIds: string[], from: Dat
         .range(lo, hi),
     { what: 'ci_jobs', maxRows: MAX_FALLBACK_JOBS },
   )
+  const marked = await markDefaultBranch(db as never, read.rows)
   return {
-    data: aggregateCiJobs(read.rows, { from, to }),
+    data: aggregateCiJobs(marked.rows, { from, to }),
     source: 'rows',
-    sourceNote: read.truncated
+    sourceNote: `${read.truncated
       ? `Based on the newest ${read.rows.length.toLocaleString('en-US')} of ${read.total?.toLocaleString('en-US') ?? 'more'} jobs: the database update that totals the whole window is not applied yet.`
-      : 'Totalled in the API: the database update that does this in the database is not applied yet.',
+      : 'Totalled in the API: the database update that does this in the database is not applied yet.'}${marked.error ? ` ${DEFAULT_BRANCH_UNREAD}` : ''}`,
   }
 }

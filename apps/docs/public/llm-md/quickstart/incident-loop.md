@@ -9,14 +9,14 @@ description: Run npx mushi-mushi, ship, and let Mushi Mushi turn your first user
 
 # Incident loop
 
-- A user reports a bug in your live app. Mushi Mushi explains it in plain English.
-- Your editor pulls the diagnosis and a ready fix prompt over MCP.
-- Your AI applies the fix; you review and ship. No extra AI key needed.
+- A user reports a bug in your live app, and Mushi Mushi works out what probably broke.
+- Your editor reads that over MCP, with instructions for the fix.
+- Your AI makes the change. You read it before it goes live. You need no extra AI key.
 
 ## No MCP? Copy the fix prompt
 
 Open the report in the console and click **Copy fix prompt** (under **Fix it
-with your coding agent**). Paste it into Claude Code, Cursor, Codex or Windsurf.
+with your coding agent**). Paste it into Claude Code, Cursor (now Grok Build), Codex or Windsurf.
 
 What the fix prompt contains
 
@@ -28,7 +28,7 @@ agent fetch the details and close the report itself.
 ## Before you start
 
 - A Mushi Mushi project and API key ([credentials](/concepts/credentials)).
-- At least one report: from the SDK, the test report `npx mushi-mushi` offers, or a Sentry alert.
+- At least one report: from the SDK, the one `npx mushi-mushi` sends at the end, or a Sentry alert.
 - MCP connected to your editor ([MCP quickstart](/quickstart/mcp)). The agent needs write access to close the report as fixed (it then reads **Live**). Signing in through the hosted MCP (the default for Cursor and Claude Code) gives it; a key with only `mcp:read` does not.
 
 ## The loop
@@ -41,9 +41,10 @@ New project:
 npx mushi-mushi
 ```
 
-The wizard writes `.env.local` and offers a test report. At the end it offers
-to run `mushi connect`: say yes to wire Cursor's MCP config and wait for the
-first heartbeat from your app.
+The wizard writes `.env.local` and offers to run `mushi connect`: say yes to wire
+Cursor's MCP config and wait for the first heartbeat from your app. From
+version 0.54.0 of the CLI it then asks what is wrong in your app and sends your
+answer as a report.
 
 Existing report: open **Bugs** in the console and copy its ID, or ask the agent *"list recent mushi reports"*.
 

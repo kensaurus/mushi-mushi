@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/components/personas/PersonaEditor.tsx
- * PURPOSE: Add or change a persona (ADR 0073), with a live preview beside the
+ * PURPOSE: Add or change a persona (ADR 0073), with a live preview beside or under the
  *          form: the persona's picture, the browser window its visitor gets
  *          (drawn to scale), what that visitor will try, and the exact brief
  *          the visitor model reads, which the server computes the same way.
@@ -9,8 +9,8 @@
  *         PATCH …/personas/:id (only the fields that changed).
  */
 
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Btn, Card, Input, SegmentedControl, SelectField, Textarea } from '../ui'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
+import { Btn, Input, SegmentedControl, SelectField, Textarea } from '../ui'
 import { SELECTED_TONE, SELECTED_TONE_IDLE } from '../../lib/chipTone'
 import { apiFetchMutate } from '../../lib/supabase'
 import {
@@ -42,7 +42,9 @@ import {
   type PersonaNeed,
 } from '../../lib/personas'
 import { PersonaAvatar } from './PersonaAvatar'
-import { PersonaChips } from './PersonaCard'
+import { PersonaChips } from './PersonaChips'
+import { ViewportSketch } from './ViewportSketch'
+import { Sign } from '../signal/Sign'
 
 const OTHER_LOCALE = 'other'
 /** Smallest screen last, as people think of them. */
@@ -50,12 +52,19 @@ const DEVICE_ORDER: readonly PersonaDevice[] = ['desktop', 'tablet', 'mobile']
 
 type Touched = Partial<Record<'name' | 'goal' | 'locale' | 'patienceSteps' | 'costCapUsd' | 'notes', boolean>>
 
+export interface TypedPersona {
+  draft: PersonaDraft
+  costText: string
+}
+
 export function PersonaEditor({
   projectId,
   start,
   persona,
   onSaved,
   onCancel,
+  onDirty,
+  kept,
 }: {
   projectId: string
   /** The fields the form opens with: a preset's for a new persona, the persona's own when editing. */
@@ -64,18 +73,25 @@ export function PersonaEditor({
   persona?: Persona
   onSaved: (name: string) => void
   onCancel: () => void
+  /** Whether leaving now would lose something that was typed. */
+  onDirty?: (dirty: boolean) => void
+  /** What was typed, held by the page: the form moves when the window gets narrow, and nothing typed is lost. */
+  kept?: RefObject<TypedPersona | null>
 }) {
   const uid = useId()
   const fieldId = (name: string) => `persona-${persona?.id ?? 'new'}-${name}-${uid}`
-  const [draft, setDraft] = useState<PersonaDraft>(() => draftFrom(start))
-  const [costText, setCostText] = useState(() => String(start.costCapUsd))
-  const [customLocale, setCustomLocale] = useState(() => !(COMMON_LOCALES as readonly string[]).includes(start.locale))
+  const [draft, setDraft] = useState<PersonaDraft>(() => kept?.current?.draft ?? draftFrom(start))
+  const [costText, setCostText] = useState(() => kept?.current?.costText ?? String(start.costCapUsd))
+  useEffect(() => {
+    if (kept) kept.current = { draft, costText }
+  }, [kept, draft, costText])
+  const [customLocale, setCustomLocale] = useState(() => !(COMMON_LOCALES as readonly string[]).includes(kept?.current?.draft.locale ?? start.locale))
   const [touched, setTouched] = useState<Touched>({})
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const nameRef = useRef<HTMLInputElement | null>(null)
-  // The editor opens above the cards: put the keyboard where the typing starts.
+  // The editor takes the chosen persona's place: put the keyboard where the typing starts.
   useEffect(() => {
     nameRef.current?.focus({ preventScroll: true })
   }, [])
@@ -85,6 +101,11 @@ export function PersonaEditor({
   const shown = (k: keyof Touched) => (submitted || touched[k] ? errors[k] : undefined)
   const change = persona ? patchBody(persona, working) : null
   const unchanged = persona != null && change == null
+  const dirty = persona ? !unchanged : JSON.stringify([draft, costText]) !== JSON.stringify([draftFrom(start), String(start.costCapUsd)])
+  useEffect(() => {
+    onDirty?.(dirty)
+    return () => onDirty?.(false)
+  }, [dirty, onDirty])
   const set = <K extends keyof PersonaDraft>(key: K, value: PersonaDraft[K]) => setDraft((d) => ({ ...d, [key]: value }))
   const touch = (k: keyof Touched) => () => setTouched((t) => ({ ...t, [k]: true }))
 
@@ -108,8 +129,8 @@ export function PersonaEditor({
   const localeValue = customLocale ? OTHER_LOCALE : draft.locale
 
   return (
-    <Card className="ci-rise flex flex-col gap-3 p-3" data-testid="persona-editor">
-      <h2 className="text-sm font-semibold text-fg">{persona ? `Edit ${persona.name}` : 'New persona'}</h2>
+    <div className="flex min-w-0 flex-col gap-4" data-testid="persona-editor">
+      <h3 className="text-xl leading-7 font-semibold tracking-tight text-fg">{persona ? `Edit ${persona.name}` : 'New persona'}</h3>
       <div className="@container/persona-editor">
         <div className="grid gap-4 @3xl/persona-editor:grid-cols-5">
           <form className="flex min-w-0 flex-col gap-3 @3xl/persona-editor:col-span-3" onSubmit={save} noValidate aria-label={persona ? `Edit ${persona.name}` : 'New persona'}>
@@ -225,7 +246,7 @@ export function PersonaEditor({
                 aria-valuetext={`${draft.patienceSteps} steps`}
                 aria-invalid={shown('patienceSteps') ? true : undefined}
                 aria-describedby={shown('patienceSteps') ? fieldId('patience-error') : undefined}
-                className="w-full cursor-pointer accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+                className="w-full cursor-pointer accent-brand max-sm:h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
               />
               <span className="flex justify-between text-2xs text-fg-muted" aria-hidden="true">
                 <span>{PERSONA_STEPS_MIN}: leaves fast</span>
@@ -251,7 +272,7 @@ export function PersonaEditor({
             />
 
             <div className="flex flex-wrap items-center gap-2">
-              <Btn kind="save" glyph="plus" type="submit" size="sm" loading={busy} disabled={unchanged}>
+              <Btn kind="save" glyph={persona ? undefined : 'plus'} type="submit" size="sm" loading={busy} disabled={unchanged}>
                 {persona ? 'Save changes' : 'Add persona'}
               </Btn>
               <Btn kind="quiet" type="button" size="sm" variant="ghost" onClick={onCancel} disabled={busy}>
@@ -269,7 +290,7 @@ export function PersonaEditor({
           <PersonaPreview draft={working} />
         </div>
       </div>
-    </Card>
+    </div>
   )
 }
 
@@ -294,35 +315,14 @@ function NeedToggles({ value, onChange }: { value: readonly PersonaNeed[]; onCha
             type="button"
             aria-pressed={on}
             onClick={() => onChange(on ? value.filter((x) => x !== n) : [...value, n])}
-            className={`min-h-6 rounded-sm px-2 py-0.5 text-2xs font-medium pointer-coarse:min-h-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 motion-safe:transition-transform motion-safe:duration-150 motion-safe:active:scale-[0.97] ${on ? SELECTED_TONE : `border ${SELECTED_TONE_IDLE}`}`}
+            className={`min-h-8 rounded-sm px-2.5 py-1 text-xs font-medium max-sm:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 motion-safe:transition-transform motion-safe:duration-150 motion-safe:active:scale-[0.97] ${on ? SELECTED_TONE : `border ${SELECTED_TONE_IDLE}`}`}
           >
-            {on && <span aria-hidden="true">✓ </span>}
+            {on && <Sign char="✓" className="mr-1" />}
             {NEED_LABEL[n]}
           </button>
         )
       })}
     </div>
-  )
-}
-
-/** The browser window the visitor gets, drawn to scale in a 132 × 96 box. */
-function ViewportSketch({ device, accessibility }: Pick<PersonaFields, 'device' | 'accessibility'>) {
-  const v = personaViewport({ device, accessibility })
-  const scale = Math.min(124 / v.width, 88 / v.height)
-  const w = Math.round(v.width * scale)
-  const h = Math.round(v.height * scale)
-  const x = (132 - w) / 2
-  const y = (96 - h) / 2
-  const r = device === 'desktop' ? 3 : 7
-  return (
-    <svg viewBox="0 0 132 96" width={132} height={96} role="img" aria-label={`Browser window: ${v.label}`} className="shrink-0 text-fg-secondary">
-      <rect x={x} y={y} width={w} height={h} rx={r} className="fill-surface-overlay" stroke="currentColor" strokeWidth="1.5" />
-      {/* A page's first lines, at the zoom the visitor reads at. */}
-      {[0, 1, 2].map((i) => (
-        <rect key={i} x={x + 6} y={y + 8 + i * 8 * v.zoom} width={Math.max(8, (w - 12) * (i === 2 ? 0.5 : 0.85))} height={3 * v.zoom} rx={1.5} fill="currentColor" opacity={0.35} />
-      ))}
-      {device === 'desktop' && <path d={`M${x - 6} ${y + h + 3}H${x + w + 6}`} stroke="currentColor" strokeWidth="2" strokeLinecap="round" />}
-    </svg>
   )
 }
 

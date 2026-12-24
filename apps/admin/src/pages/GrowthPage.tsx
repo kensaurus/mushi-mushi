@@ -16,17 +16,18 @@
  *   (first_report_received) → fix_pulled → habit → paid.
  */
 
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { usePageData } from '../lib/usePageData'
 import { usePageCopy } from '../lib/copy'
 import { useEntitlements } from '../lib/useEntitlements'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import {
   Btn,
   Card,
   EmptyState,
   FreshnessPill,
   Loading,
+  PanelGroup,
   Section,
   SelectField,
   StatCard,
@@ -161,11 +162,14 @@ export function GrowthPage() {
   if (!ent.isOperator) {
     return (
       <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-growth">
-        <PageHeaderBar
-          title={copy?.title ?? 'Growth'}
-          description="Activated external projects per week."
-          icon={<IconGauge />}
-        />
+        <div className={TOP_LINE_CLASS.page}>
+          <PageHeaderBar
+            strip="hub"
+            title={copy?.title ?? 'Growth'}
+            description="Activated external projects per week."
+            icon={<IconGauge />}
+          />
+        </div>
         <Card className="px-4 py-10">
           <EmptyState
             title="Operators only"
@@ -191,35 +195,38 @@ export function GrowthPage() {
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-growth">
-      <PageHeaderBar
-        title={copy?.title ?? 'Growth'}
-        description={
-          copy?.description ??
-          'Activated external projects per week — the company funnel from visit to paid, by signup source.'
-        }
-        icon={<IconGauge />}
-        helpTitle={copy?.help?.title ?? 'About Growth'}
-        helpWhatIsIt={
-          copy?.help?.whatIsIt ??
-          'Weekly counts for every funnel stage across all external projects. "Activated" means a project received its first SDK-originated report.'
-        }
-        helpUseCases={
-          copy?.help?.useCases ?? [
-            'Spot the stage with the biggest week-over-week drop-off',
-            'Compare activation rate by signup source before spending on a channel',
-            'Track whether paid follows activation with a lag',
-          ]
-        }
-        helpHowToUse={
-          copy?.help?.howToUse ??
-          'Pick a source to filter the weekly table. Drop-off is measured between adjacent stages within the same week, from Signups on: page views are not people.'
-        }
-      >
-        <FreshnessPill at={lastFetchedAt} isValidating={isValidating} />
-        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reload} loading={isValidating}>
-          Refresh
-        </Btn>
-      </PageHeaderBar>
+      <div className={TOP_LINE_CLASS.page}>
+        <PageHeaderBar
+          strip="hub"
+          title={copy?.title ?? 'Growth'}
+          description={
+            copy?.description ??
+            'Activated external projects per week — the company funnel from visit to paid, by signup source.'
+          }
+          icon={<IconGauge />}
+          helpTitle={copy?.help?.title ?? 'About Growth'}
+          helpWhatIsIt={
+            copy?.help?.whatIsIt ??
+            'Weekly counts for every funnel stage across all external projects. "Activated" means a project received its first SDK-originated report.'
+          }
+          helpUseCases={
+            copy?.help?.useCases ?? [
+              'Spot the stage with the biggest week-over-week drop-off',
+              'Compare activation rate by signup source before spending on a channel',
+              'Track whether paid follows activation with a lag',
+            ]
+          }
+          helpHowToUse={
+            copy?.help?.howToUse ??
+            'Pick a source to filter the weekly table. Drop-off is measured between adjacent stages within the same week, from Signups on: page views are not people.'
+          }
+        >
+          <FreshnessPill at={lastFetchedAt} isValidating={isValidating} />
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reload} loading={isValidating}>
+            Refresh
+          </Btn>
+        </PageHeaderBar>
+      </div>
 
       <PagePosture
         slots={[
@@ -286,14 +293,14 @@ export function GrowthPage() {
           </SelectField>
         </div>
         {data?.generated_at && (
-          <p className="text-xs text-fg-faint">
+          <p className="text-xs text-fg-secondary">
             Generated {shortDateTime(data.generated_at)}
           </p>
         )}
       </div>
 
       {loading && !data && (
-        <div className="flex items-center justify-center py-16 text-sm text-fg-faint">Loading funnel…</div>
+        <div className="flex items-center justify-center py-16 text-sm text-fg-secondary">Loading funnel…</div>
       )}
       {error && (
         <PageLoadError
@@ -327,7 +334,7 @@ export function GrowthPage() {
       )}
 
       {data && weeks.length > 0 && latest && (
-        <>
+        <PanelGroup>
           <Section title={`Activated projects — last ${weeks.length} weeks`}>
             {/* No 0–0 chart: one line says nothing was activated (round-2 sweep 2026-11-18). */}
             {isAllZero(activatedSeries) ? (
@@ -363,22 +370,25 @@ export function GrowthPage() {
                   <span className="mr-2 font-medium text-fg">{shortWeek(w.week_start)}</span>
                   <span className="text-fg-muted">
                     {shownStages.map((stage, i) => (
-                      <span key={stage} className="whitespace-nowrap">
+                      // The mark stands outside the unbroken pair, so a long week wraps instead of running off the screen.
+                      <Fragment key={stage}>
                         {i === 0 ? '' : COUNTS_VIEWS.has(shownStages[i - 1]) ? ' · ' : ' → '}
-                        {STAGE_LABEL[stage]} <span className="tabular-nums text-fg">{fmt(w[stage] ?? 0)}</span>
-                      </span>
+                        <span className="whitespace-nowrap">
+                          {STAGE_LABEL[stage]} <span className="tabular-nums text-fg">{fmt(w[stage] ?? 0)}</span>
+                        </span>
+                      </Fragment>
                     ))}
                   </span>
                 </li>
               ))}
             </ul>
             <div className="hidden overflow-x-auto sm:block">
-              <table className="w-full min-w-4xl text-xs">
+              <table className="data-table data-table-flush min-w-4xl">
                 <thead>
-                  <tr className="text-left text-2xs text-fg-secondary font-semibold">
-                    <th className="py-1.5 pr-3 font-medium">Week</th>
+                  <tr>
+                    <th>Week</th>
                     {shownStages.map((stage) => (
-                      <th key={stage} className="py-1.5 px-2 text-right font-medium">
+                      <th key={stage} className="text-right">
                         {STAGE_LABEL[stage]}
                       </th>
                     ))}
@@ -386,8 +396,8 @@ export function GrowthPage() {
                 </thead>
                 <tbody>
                   {tableWeeks.map((w) => (
-                    <tr key={w.week_start} className="border-t border-edge-subtle align-top">
-                      <td className="py-2 pr-3 text-fg-muted whitespace-nowrap">{shortWeek(w.week_start)}</td>
+                    <tr key={w.week_start}>
+                      <td className="text-fg-muted whitespace-nowrap">{shortWeek(w.week_start)}</td>
                       {shownStages.map((stage) => {
                         const value = w[stage] ?? 0
                         // Drop-off from the funnel's previous stage, hidden or not.
@@ -395,10 +405,10 @@ export function GrowthPage() {
                         const prev = at > 0 && !COUNTS_VIEWS.has(STAGES[at - 1]) ? (w[STAGES[at - 1]] ?? 0) : null
                         const drop = prev == null ? null : dropOff(prev, value)
                         return (
-                          <td key={stage} className="py-2 px-2 text-right tabular-nums">
+                          <td key={stage} className="text-right tabular-nums">
                             <div className="text-fg">{fmt(value)}</div>
                             {drop != null && (
-                              <div className="text-2xs text-fg-faint">
+                              <div className="text-xs text-fg-secondary">
                                 {drop === 0 ? '±0%' : `−${drop}%`}
                               </div>
                             )}
@@ -410,7 +420,7 @@ export function GrowthPage() {
                 </tbody>
               </table>
             </div>
-            <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-faint">
+            <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-secondary">
               <span>Under each number: share lost from the stage before, same week. Page views count views, not people, so Signups has none. Newest week first.</span>
               {emptyWeeks.length > 0 && (
                 <button type="button" className="text-link hover:underline" onClick={() => setShowEmptyWeeks((v) => !v)} data-testid="growth-empty-weeks-toggle">
@@ -422,35 +432,35 @@ export function GrowthPage() {
 
           <Section title="By signup source">
             {data.by_source.length === 0 ? (
-              <p className="text-xs text-fg-faint">No attributed signups in this window.</p>
+              <p className="text-xs text-fg-secondary">No attributed signups in this window.</p>
             ) : (
-              <table className="w-full text-xs">
+              <table className="data-table data-table-flush">
                 <thead>
-                  <tr className="text-left text-2xs text-fg-secondary font-semibold">
-                    <th className="py-1.5 pr-3 font-medium">Source</th>
+                  <tr>
+                    <th>Source</th>
                     {/* The window in the header: 6 here is 8 weeks, the tile is this week, the scorecard 14 days. */}
-                    <th className="py-1.5 px-2 text-right font-medium">Signups ({weeks.length} wk)</th>
-                    <th className="py-1.5 px-2 text-right font-medium">Activated ({weeks.length} wk)</th>
-                    <th className="py-1.5 px-2 text-right font-medium">Activation rate</th>
+                    <th className="text-right">Signups ({weeks.length} wk)</th>
+                    <th className="text-right">Activated ({weeks.length} wk)</th>
+                    <th className="text-right">Activation rate</th>
                   </tr>
                 </thead>
                 <tbody>
                   {[...data.by_source]
                     .sort((a, b) => b.signups - a.signups)
                     .map((row) => (
-                      <tr key={row.source} className="border-t border-edge-subtle">
-                        <td className="py-2 pr-3 text-fg">
+                      <tr key={row.source}>
+                        <td className="text-fg">
                           <button
                             type="button"
-                            className="text-left hover:text-brand hover:underline"
+                            className="text-left hover:text-accent hover:underline"
                             onClick={() => setSource(row.source)}
                           >
                             {row.source}
                           </button>
                         </td>
-                        <td className="py-2 px-2 text-right tabular-nums text-fg">{fmt(row.signups)}</td>
-                        <td className="py-2 px-2 text-right tabular-nums text-fg">{fmt(row.activated)}</td>
-                        <td className="py-2 px-2 text-right tabular-nums text-fg-muted">
+                        <td className="text-right tabular-nums text-fg">{fmt(row.signups)}</td>
+                        <td className="text-right tabular-nums text-fg">{fmt(row.activated)}</td>
+                        <td className="text-right tabular-nums text-fg-muted">
                           {row.signups > 0 ? `${Math.round((row.activated / row.signups) * 100)}%` : '—'}
                         </td>
                       </tr>
@@ -459,7 +469,7 @@ export function GrowthPage() {
               </table>
             )}
           </Section>
-        </>
+        </PanelGroup>
       )}
     </div>
   )

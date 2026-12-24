@@ -256,6 +256,11 @@ describe('failedDeployRunsFromJobs', () => {
       ['85', null],
     ])
   })
+
+  it("a failed deploy on the repo's own default branch counts too", () => {
+    const on = (on_default_branch: boolean) => failedDeployRunsFromJobs([job(BAD, '2026-12-09T15:00:00Z', 'failure', { head_branch: 'trunk', on_default_branch })]).length
+    expect([on(true), on(false)]).toEqual([1, 0])
+  })
 })
 
 describe('repoWebUrl', () => {

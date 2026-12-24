@@ -83,7 +83,7 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | Variable | Required | Default | What it does |
 | --- | --- | --- | --- |
 | `MUSHI_REPO_INDEX_SWEEP_FILE_CAP` | Optional | — | Codebase index sweep (webhooks-github-indexer). The coverage ceiling (files a project's index may hold) follows the plan: Free 300, Builder (indie) 1,500, Studio (pro) 5,000, Enterprise 20,000, or pricing_plans.feature_flags .codebase_index_file_cap. Setting the cap pins it for EVERY project, so leave it unset on Mushi Cloud; self-hosts (no billing plans) set it here. |
-| `MUSHI_REPO_INDEX_SWEEP_RUN_FILES` | Optional | — | Files one sweep fetches (bounded by the edge function's wall clock and the GitHub token's rate limit); a larger ceiling fills over hourly runs. |
+| `MUSHI_REPO_INDEX_SWEEP_RUN_FILES` | Optional | — | The most files one sweep reads. A run also ends earlier, before the edge function's computing-time limit; the rest follows every 10 minutes. |
 
 ### Public diagram pages (optional)
 
@@ -117,7 +117,7 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | `DEFAULT_BASE_URL` | Optional | — | — |
 | `MCP_PUBLIC_BASE_URL` | Optional | — | — |
 | `TELEGRAM_WEBHOOK_BASE_URL` | Optional | — | — |
-| `MUSHI_PUBLIC_ORIGIN` | Optional | — | Origin (scheme + host, no path) of the public Mushi site: the MCP server's website and icon URLs, and the console sign-in page when no allowlist is set, live under /mushi-mushi/ on it. Not MUSHI_PUBLIC_URL (a self-host's own address). Unset or invalid: the hosted origin, https://kensaur.us |
+| `MUSHI_PUBLIC_ORIGIN` | Optional | — | Origin (scheme + host, no path) of the public Mushi site: the MCP server's website and icon URLs, and the console sign-in page when no allowlist is set, live under /mushi-mushi/ on it. Not MUSHI_PUBLIC_URL (a self-host's own address). Unset or invalid: the hosted origin, https://kensaur.us. A self-hosted server's site check mail links to its report page there; unset, the mail lists every finding instead. |
 | `MUSHI_SDK_TEMPLATE_REPO` | Optional | — | Public repo (owner/name) that SDK health fix prompts point at as a working Mushi setup to copy (src/lib/mushi.ts, mushi-env.ts, mushi-launcher.ts). Unset or malformed: the hosted template repo, kensaurus/the-wanting-mind |
 
 ### Runtime name (optional; unset is treated as production)
@@ -142,8 +142,7 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | `GITHUB_APP_CLIENT_SECRET` | Optional | — | — |
 | `GITHUB_APP_OAUTH_REDIRECT_URL` | Optional | — | — |
 | `MUSHI_GITHUB_CONNECT_SECRET` | Optional | — | — |
-| `GITHUB_TOKEN` | Optional | — | The platform GITHUB_TOKEN serves only apps whose owner is listed here. |
-| `MUSHI_OPERATOR_USER_IDS` | Optional | — | — |
+| `GITHUB_TOKEN` | Optional | — | The platform GITHUB_TOKEN serves only apps whose owner is in MUSHI_OPERATOR_USER_IDS. |
 | `MUSHI_GITHUB_APP_TRUST_UNVERIFIED_INSTALLS` | Optional | — | Single-tenant self-host only. Hosted production leaves this unset. |
 
 ### Slack OAuth (optional; operator workspace)
@@ -174,6 +173,14 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | `LIFECYCLE_UNSUB_SECRET` | Optional | — | — |
 | `MUSHI_QA_MAIL_DOMAIN` | Optional | — | QA mailbox for endpoint probes (ADR 0114): a domain where Resend receives mail for this account, e.g. its &lt;id&gt;.resend.app address or a subdomain with Resend's receiving MX record. |
 | `RESEND_RECEIVING_API_KEY` | Optional | — | A full-access Resend key for reading that mailbox, kept apart from the sending key; RESEND_API_KEY if unset. |
+
+### Notices on phones and browsers (optional; Web Push)
+
+| Variable | Required | Default | What it does |
+| --- | --- | --- | --- |
+| `VAPID_PUBLIC_KEY` | Optional | — | This server's own key pair. `npx mushi-mushi selfhost push-keys --contact you@example.com` writes all three. Keep them: with new keys every device has to turn notices on again. |
+| `VAPID_PRIVATE_KEY` | Optional | — | — |
+| `VAPID_SUBJECT` | Optional | — | How Apple, Google and Mozilla reach you when a notice misbehaves: mailto:you@example.com or an https address. |
 
 ### Tremendous tester payouts (optional; set the host explicitly)
 
@@ -211,7 +218,7 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 
 | Variable | Required | Default | What it does |
 | --- | --- | --- | --- |
-| `KENSAURUS_ROUTES_URL` | Optional | — | Which provider and model each platform-key AI call uses comes from kenji's kensaurus_ai_routes, read with KENSAURUS_ROUTES_TOKEN (read-only; never the wallet token). Without it (a self-host) nothing calls kenji and the built-in OpenAI-first list runs. An app's own keys (BYOK) are not affected. The console edits routes on the Providers &amp; AI routes page (KENSAURUS_OPS_URL / KENSAURUS_OPS_CONSOLE_TOKEN). Default: https://jghcferpoaqntpfqvayf.supabase.co/functions/v1/kensaurus-ai-routes |
+| `KENSAURUS_ROUTES_URL` | Optional | — | Which provider and model each platform-key AI call uses comes from the hosted service's routes table, read with KENSAURUS_ROUTES_TOKEN (read-only; never the wallet token). Without it (a self-host) nothing calls it and the built-in OpenAI-first list runs. An app's own keys (BYOK) are not affected. The console edits routes on the Providers &amp; AI routes page (KENSAURUS_OPS_URL / KENSAURUS_OPS_CONSOLE_TOKEN). Default: https://jghcferpoaqntpfqvayf.supabase.co/functions/v1/kensaurus-ai-routes |
 | `KENSAURUS_ROUTES_TOKEN` | Optional | — | — |
 | `KENSAURUS_LLM_DRILL` | Optional | — | Test and smoke drills only: &lt;provider&gt;:payment fails that provider's call with Anthropic's low-credit error when the call asks for a drill. Leave unset. |
 
@@ -244,7 +251,7 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 
 | Variable | Required | Default | What it does |
 | --- | --- | --- | --- |
-| `MUSHI_OPERATOR_USER_IDS` | Optional | — | — |
+| `MUSHI_OPERATOR_USER_IDS` | Optional | — | Your console user id, or several with commas. Apps these people own may use the server-wide GITHUB_TOKEN, SLACK_BOT_TOKEN and LANGFUSE_\* keys, and can try the features listed under Safety stops. Unset = nobody. |
 | `MUSHI_AI_ASK_CAP_OVERRIDE` | Optional | — | Raise the AI ask cap (2) for the operator's own apps until a time, then it lapses on its own: "&lt;n&gt; until &lt;ISO time&gt;", at most 10. Tenants keep 2. Example: 8 until 2026-12-21T10:05:00Z |
 | `MUSHI_SPEND_DOWN_WIDE_UNTIL` | Optional | — | Spend-down on the operator's own apps also takes a kind of report whose own ship rate reaches a third (not only its lower bound) until this ISO time, then lapses on its own. More than 14 days ahead holds nothing. Tenants never get it. Example: 2026-12-21T10:03:00Z |
 | `MUSHI_SEED_ACCOUNT_IDS` | Optional | — | The deployment's seed account(s), comma-separated auth.users ids. Whoever added an "All my apps" AI key owned by a seed account may move it into their own workspace. Unset: nobody but the key's owner may move it. |
@@ -264,7 +271,7 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | `MUSHI_EE_PUBLIC_KEY` | Optional | — | — |
 | `MUSHI_SELF_PROJECT_ID` | Optional | — | — |
 | `MUSHI_ALLOW_INTERNAL_PUSH` | Optional | — | — |
-| `MUSHI_ALLOW_LOCAL_SANDBOX` | Optional | — | — |
+| `MUSHI_ALLOW_LOCAL_SANDBOX` | Optional | — | 1 lets the server's fix worker draft fixes. It runs no code from a repository, so it needs no sandbox. Every way to install your own server sets it. Unset, the worker skips every fix. |
 | `MUSHI_ALLOW_PRIVATE_STORAGE_ENDPOINT` | Optional | `off` | Self-host: 1 lets an app keep its files in storage inside your own network, also over http. Everyone who can edit an app's storage settings then chooses which internal host this server calls. Default: off. |
 | `MUSHI_ALLOW_PRIVATE_APP_HOSTS` | Optional | — | Self-host: 1 lets the crawler, the synthetic checks, plugin webhooks and Jira call a host in your own network, by its https host name. Everyone who can edit an app's inventory, crawler settings, plugins or Jira address then chooses which internal host this server calls, so set it only where you trust them all. Default: off. |
 | `JIRA_DONE_TRANSITION_ID` | Optional | — | — |
@@ -282,9 +289,9 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | --- | --- | --- | --- |
 | `MUSHI_INSTANCE_MODE` | Optional | — | hosted \| self-hosted. Unset: self-hosted unless SUPABASE_URL is Mushi Mushi Cloud's project. GET /health reports it; `mushi selfhost up` and Compose set self-hosted. |
 | `MUSHI_CONSOLE_URL` | Optional | `https://mushi` | Console address in key-created and usage-alert emails. Default: https://mushi.kensaur.us |
-| `MUSHI_API_ENDPOINT` | Optional | — | API address the console shows for SDK setup. Default: &lt;SUPABASE_URL&gt;/functions/v1/api |
-| `SUPPORT_EMAIL` | Optional | — | — |
-| `SUPPORT_URL` | Optional | — | — |
+| `MUSHI_API_ENDPOINT` | Optional | `<SUPABASE_URL>/functions/v1/api` | API address the console shows for SDK setup. Default: &lt;SUPABASE_URL&gt;/functions/v1/api |
+| `SUPPORT_EMAIL` | Optional | — | Where the people who use your server write for help. Unset: messages say to ask the person who runs the server, and the console links the public GitHub discussions. |
+| `SUPPORT_URL` | Optional | — | A help page of your own, answered beside the address by /v1/admin/support/info. Unset: the Mushi Mushi docs. |
 | `OPERATOR_SLACK_WEBHOOK_URL` | Optional | — | Operator alerts (payments, platform notices) when no Ops hub key is set. |
 | `OPERATOR_DISCORD_WEBHOOK_URL` | Optional | — | — |
 
@@ -351,16 +358,21 @@ The `deploy/.env` file Compose reads. Generate it with `npx mushi-mushi selfhost
 | `MUSHI_INTERNAL_CALLER_SECRET` | Required: generated | — | — |
 | `ANTHROPIC_API_KEY` | Optional | — | Optional: one LLM key turns on the plain-English diagnosis and fix drafts. Either provider works. Without one, reports get rule-based triage only. |
 | `OPENAI_API_KEY` | Optional | — | — |
+| `VAPID_PUBLIC_KEY` | Optional | — | Optional: notices on phones and browsers (Web Push). `mushi selfhost secrets` makes the pair when it gets --push-contact you@example.com. Keep them: with new keys every device has to turn notices on again. The subject is mailto: with that address. |
+| `VAPID_PRIVATE_KEY` | Optional | — | — |
+| `VAPID_SUBJECT` | Optional | — | — |
 | `LANGFUSE_SECRET_KEY` | Optional | — | Optional: Langfuse tracing |
 | `LANGFUSE_PUBLIC_KEY` | Optional | — | — |
 | `LANGFUSE_BASE_URL` | Optional | — | — |
 | `LANGFUSE_TRACE_EMBEDDINGS` | Optional | — | on sends embedding calls to Langfuse too |
+| `SUPPORT_EMAIL` | Optional | — | Where the people who use your server write for help. Empty: they are told to ask the person who runs it. |
 | `MUSHI_INIT_OWNER_EMAIL` | Optional | — | Optional: headless bootstrap of the first team, app and reporter key (POST /v1/admin/bootstrap). The owner signs up in the console first. |
 | `MUSHI_INIT_ORG_NAME` | Optional | — | — |
 | `MUSHI_INIT_PROJECT_NAME` | Optional | — | — |
 | `MUSHI_INIT_REPORTER_KEY` | Optional | — | — |
 | `MUSHI_ALLOW_PRIVATE_APP_HOSTS` | Optional | — | 1 lets the crawler, the synthetic checks, plugin webhooks and Jira call a private address in your network. |
 | `MUSHI_ALLOW_PRIVATE_STORAGE_ENDPOINT` | Optional | — | 1 lets an app keep its files in storage inside your network. |
+| `MUSHI_ALLOW_LOCAL_SANDBOX` | Optional | — | The fix worker drafts fixes (it runs no code from a repository). 0 makes it skip every fix. |
 
 ## Console build (`VITE_*`)
 

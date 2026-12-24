@@ -4,7 +4,8 @@
 
 import { useMemo, useState } from 'react'
 import { usePageData } from '../../lib/usePageData'
-import { CATEGORY_EMOJI, CATEGORY_LABEL } from '../../lib/supportTickets'
+import { CATEGORY_LABEL } from '../../lib/supportTickets'
+import { TicketCategoryIcon } from './TicketCategoryIcon'
 import { Badge, Btn, RelativeTime } from '../ui'
 import { EmptySectionMessage } from '../report-detail/ReportClassification'
 import { ContainedBlock, InlineProof, SignalChip } from '../report-detail/ReportSurface'
@@ -112,7 +113,7 @@ export function FulfilledTicketsPicker({
                   />
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-xs" aria-hidden>{CATEGORY_EMOJI[t.category] ?? '💬'}</span>
+                      <TicketCategoryIcon category={t.category} />
                       <span className="text-xs font-medium text-fg truncate">{t.subject}</span>
                     </span>
                     <InlineProof className="truncate border-0 bg-transparent px-0 py-0 mt-0.5">

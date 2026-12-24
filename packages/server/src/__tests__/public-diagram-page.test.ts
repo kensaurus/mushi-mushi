@@ -7,7 +7,7 @@
  *          a short cache lifetime. Off when the store is not configured.
  */
 
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   diagramBadgeMarkdown,
   escapeHtml,
@@ -25,6 +25,10 @@ import {
   PAGE_MAX_AGE_SECONDS,
 } from '../../supabase/functions/_shared/public-page-store.ts'
 import type { PublicDiagramPayload } from '../../supabase/functions/_shared/repo-diagram.ts'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 const SHA = 'abcdef1234567890abcdef1234567890abcdef12'
 const PAYLOAD: PublicDiagramPayload = {
@@ -78,8 +82,17 @@ describe('renderPublicDiagramHtml', () => {
   })
 
   it('reports privately: a mailto, never a public issue', () => {
-    expect(html).toContain('mailto:kensaurus@gmail.com?subject=')
-    expect(html).not.toContain('issues/new')
+    vi.stubGlobal('Deno', { env: { get: (k: string) => (k === 'MUSHI_INSTANCE_MODE' ? 'hosted' : undefined) } })
+    const cloud = renderPublicDiagramHtml(PAYLOAD)
+    expect(cloud).toContain('mailto:kensaurus@gmail.com?subject=')
+    expect(cloud).not.toContain('issues/new')
+  })
+
+  it('a self-hosted server without an address names no inbox and no public place', () => {
+    vi.stubGlobal('Deno', { env: { get: () => undefined } })
+    const own = renderPublicDiagramHtml(PAYLOAD)
+    expect(own).toContain('Wrong or unwanted diagram? Ask the person who runs this server.')
+    expect(own).not.toMatch(/mailto:|discussions|issues\/new/)
   })
 
   it('describes the page in one sentence under 160 characters', () => {

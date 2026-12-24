@@ -130,7 +130,7 @@ function github(comments: Record<number, Array<{ body: string; author_associatio
     const content = /^\/repos\/acme\/app\/contents\/(.+)$/.exec(u.pathname)
     if (content) {
       const text = AT_MERGE[`${u.searchParams.get('ref')}:${decodeURIComponent(content[1]!)}`]
-      return text === undefined ? json({ message: 'Not Found' }, 404) : json({ encoding: 'base64', content: Buffer.from(text).toString('base64') })
+      return text === undefined ? json({ message: 'Not Found' }, 404) : new Response(text, { headers: { 'content-type': 'application/vnd.github.raw; charset=utf-8' } })
     }
     const cm = /\/issues\/(\d+)\/comments$/.exec(u.pathname)
     if (cm) return json(comments[Number(cm[1])] ?? [])
@@ -258,10 +258,12 @@ describe('linkShippedIn (a person says where it shipped)', () => {
 
   // R11 (lead, 2026-12-07): after r16's deploy the dry run must come before any tick promotes.
   it('MUSHI_RELEASE_SHIP_SWEEP=off holds only the cron sweep; the dry run still runs', () => {
+    const steps = readFileSync(new URL('../../supabase/functions/_shared/ci-steps.ts', import.meta.url), 'utf8')
     const ci = readFileSync(new URL('../../supabase/functions/ci-sync/index.ts', import.meta.url), 'utf8')
-    const held = "if (Deno.env.get('MUSHI_RELEASE_SHIP_SWEEP') === 'off') log.info('release-ship phase held (MUSHI_RELEASE_SHIP_SWEEP=off)')"
-    expect(ci).toContain(held)
-    expect(ci.indexOf(held)).toBeLessThan(ci.indexOf('else releaseShips = await reconcileReleaseShips(db, { now: new Date(), token: shipToken(db), limit: 10 })'))
+    const held = /if \(Deno\.env\.get\('MUSHI_RELEASE_SHIP_SWEEP'\) === 'off'\) \{\s*log\.info\('release-ship phase held \(MUSHI_RELEASE_SHIP_SWEEP=off\)'\)\s*return /
+    expect(steps).toMatch(held)
+    expect(steps.search(held)).toBeLessThan(steps.indexOf('await reconcileReleaseShips('))
+    expect(ci).not.toContain('MUSHI_RELEASE_SHIP_SWEEP')
     // The operator's release_ships call (dry run or apply) is a separate branch and is not held.
     expect(ci).toContain('const ships = await reconcileReleaseShips(db, {')
   })
@@ -269,5 +271,33 @@ describe('linkShippedIn (a person says where it shipped)', () => {
   it('accepts a batch named only by the fix PR\'s fold comment', async () => {
     const { gh } = github({ 1308: [{ body: 'Folded into #1346', author_association: 'OWNER' }] })
     expect(await linkShippedIn(db().db as never, gh, ATTEMPT, 1346)).toMatchObject({ linked: true })
+  })
+})
+
+describe('a file at a merge commit', () => {
+  const at = (body: BodyInit, contentType: string, status = 200) => {
+    const accepts: Array<string | undefined> = []
+    const gh = new ShipGithub((async (_url: string, init?: RequestInit) => {
+      accepts.push((init?.headers as Record<string, string> | undefined)?.Accept)
+      return new Response(body, { status, headers: { 'content-type': contentType } })
+    }) as never, 'ghs_token', 5)
+    return { gh, accepts }
+  }
+  const RAW = 'application/vnd.github.raw; charset=utf-8'
+
+  it('is asked for as text and read as it came, JSON files included', async () => {
+    const { gh, accepts } = at('{ "name": "caf\u00e9" }\n', RAW)
+    expect(await gh.fileAt(REPO, 'package.json', MERGE_A)).toBe('{ "name": "caf\u00e9" }\n')
+    expect(accepts).toEqual(['application/vnd.github.raw'])
+    expect(await at('', RAW).gh.fileAt(REPO, 'empty.ts', MERGE_A)).toBe('')
+  })
+
+  it('is unknown for a folder, a missing file and a file over 1 MB', async () => {
+    expect(await at('[{"name":"a.ts"}]', 'application/json; charset=utf-8').gh.fileAt(REPO, 'src', MERGE_A)).toBeNull()
+    expect(await at('{"message":"Not Found"}', 'application/json; charset=utf-8', 404).gh.fileAt(REPO, 'gone.ts', MERGE_A)).toBeNull()
+    expect(await at('a'.repeat(1_048_576), RAW).gh.fileAt(REPO, 'just-fits.txt', MERGE_A)).toHaveLength(1_048_576)
+    expect(await at('a'.repeat(1_048_577), RAW).gh.fileAt(REPO, 'big.txt', MERGE_A)).toBeNull()
+    // Counted in bytes, as GitHub counts them: 400,000 characters of 3 bytes are 1.2 MB.
+    expect(await at('\u6f22'.repeat(400_000), RAW).gh.fileAt(REPO, 'big-ja.txt', MERGE_A)).toBeNull()
   })
 })

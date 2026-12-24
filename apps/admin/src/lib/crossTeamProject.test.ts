@@ -4,13 +4,11 @@ const { apiFetch } = vi.hoisted(() => ({ apiFetch: vi.fn() }))
 vi.mock('./supabase', () => ({ apiFetch }))
 
 import {
-  claimStaleLinkRecovery,
   findProjectTeam,
   knownProjectTeam,
   landingTeamId,
   lastTeamProject,
   listBelongsToTeam,
-  pickRecoveryProject,
   rememberProjectTeams,
   rememberTeamProject,
   resolveTeamForProject,
@@ -94,18 +92,6 @@ describe('resolveTeamForProject', () => {
   })
 })
 
-describe('pickRecoveryProject', () => {
-  const list = [{ project_id: 'a' }, { project_id: 'b' }]
-  it('prefers the project last used in this team when it is still listed', () => {
-    expect(pickRecoveryProject(list, 'b')).toEqual({ project_id: 'b' })
-  })
-  it('falls back to the first project, and to null for an empty team', () => {
-    expect(pickRecoveryProject(list, 'gone')).toEqual({ project_id: 'a' })
-    expect(pickRecoveryProject(list, null)).toEqual({ project_id: 'a' })
-    expect(pickRecoveryProject([], 'a')).toBeNull()
-  })
-})
-
 describe('urlProjectNeedsTeamCheck', () => {
   beforeEach(() => window.localStorage.clear())
 
@@ -150,14 +136,6 @@ describe('team project memory', () => {
     expect(lastTeamProject(ORG_A)).toBeNull()
     rememberTeamProject(ORG_A, PROJECT)
     expect(lastTeamProject(ORG_A)).toBe(PROJECT)
-  })
-})
-
-describe('claimStaleLinkRecovery', () => {
-  it('lets only the first of the two header switchers recover a stale link', () => {
-    const id = '66666666-6666-4666-8666-666666666666'
-    expect(claimStaleLinkRecovery(id)).toBe(true)
-    expect(claimStaleLinkRecovery(id)).toBe(false)
   })
 })
 

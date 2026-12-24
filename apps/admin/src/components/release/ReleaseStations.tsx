@@ -93,6 +93,8 @@ export function ReleaseStations({ stations, href, stuckHref, testId = 'home-rele
 /** "Train (PR 902) with 3 fixes is running CI", or the last one, or none this week. */
 export function ReleaseTrainLine({ train, href }: { train: ReleaseTrainNow | null; href: string }) {
   if (!train) return <span className="text-fg-muted">No release batch this week.</span>
+  // An open batch nobody has put a fix in is not "0 fixes is being built".
+  if (train.members === 0) return <span className="text-fg-muted">{train.active ? 'No fix is in the release batch yet.' : 'The last release batch had no fixes.'}</span>
   return (
     <Link to={href} className="hover:underline">
       {train.active ? 'Release batch' : 'Last release batch'}

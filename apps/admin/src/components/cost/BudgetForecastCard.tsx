@@ -20,7 +20,7 @@
  * can act before the month ends.
  *
  * Budget is stored in project_settings.monthly_llm_budget_usd via
- * PATCH /v1/admin/settings (owner-only, the same field Settings → Spend edits). The user can edit inline.
+ * PATCH /v1/admin/settings (owner-only, the same field Settings → General → Spend limits edits). The user can edit inline.
  *
  * Phase E5, Round 9 (2026-05-21).
  */
@@ -37,6 +37,7 @@ import { parseBudgetInput } from './budgetInput'
 import { budgetForecast, monthSoFar } from './budgetForecast'
 import { HelpNote } from '../ui/HelpNote'
 import type { DailySpendSeries } from './dailySpendSeries'
+import { IconAlertTriangle } from '../icons'
 
 interface Props {
   projectId: string | null | undefined
@@ -169,7 +170,12 @@ export function BudgetForecastCard({ projectId, series, fmtSpend, unpricedEstima
   return (
     <Card className="p-4">
       <div className="flex items-center justify-between gap-2 mb-3">
-        <p className="text-xs font-semibold text-fg-secondary">Month-end forecast</p>
+        <div className="flex items-center gap-1.5">
+          <h3 className="text-xs font-semibold text-fg">Month-end forecast</h3>
+          <HelpNote>
+            Starts with logged UTC month-to-date spend. The 14-day average and the 7-day weighted average are each applied to the full UTC days after today.
+          </HelpNote>
+        </div>
         {projectId && !canManage && (
           <span className="text-2xs text-fg-muted" title="Only team owners and admins can change the monthly budget.">
             {budget !== null ? `Budget: ${fmtSpend(budget)} / mo` : 'No budget set'}
@@ -198,17 +204,13 @@ export function BudgetForecastCard({ projectId, series, fmtSpend, unpricedEstima
                 <Btn kind="quiet" size="sm" variant="cancel" onClick={() => { setEditing(false); setInputError(null) }}>Cancel</Btn>
               </>
             ) : (
-              <Btn kind="save" size="sm" variant="ghost" onClick={() => { setEditing(true); setTimeout(() => inputRef.current?.focus(), 50) }}>
+              <Btn kind="open" size="sm" variant="ghost" onClick={() => { setEditing(true); setTimeout(() => inputRef.current?.focus(), 50) }}>
                 {budget !== null ? `Budget: ${fmtSpend(budget)} / mo` : 'Set budget'}
               </Btn>
             )}
           </div>
         )}
       </div>
-
-      <HelpNote className="mb-3">
-        Starts with logged UTC month-to-date spend. The 14-day average and the 7-day weighted average are each applied to the full UTC days after today.
-      </HelpNote>
 
       {inputError && (
         <p id="budget-input-error" role="alert" className="mb-2 text-xs text-danger">{inputError}</p>
@@ -234,7 +236,7 @@ export function BudgetForecastCard({ projectId, series, fmtSpend, unpricedEstima
             isOverBudget100 ? CHIP_TONE.danger : CHIP_TONE.warn
           }`}
         >
-          <span aria-hidden="true">{isOverBudget100 ? '🚨' : '⚠️'}</span>
+          <IconAlertTriangle className="mt-0.5 size-3.5 shrink-0" />
           <span>{forecast.alert}</span>
         </div>
       )}
@@ -248,18 +250,18 @@ export function BudgetForecastCard({ projectId, series, fmtSpend, unpricedEstima
           hint="UTC"
         />
         <ForecastCell
-          label="Linear forecast"
+          label="At the 14-day average"
           value={fmtSpend(linearForecast)}
           hint={`${fmtSpend(avg14dDaily)}/day · last ${series.days.length}d`}
           accent={isOverBudget80 ? (isOverBudget100 ? 'text-critical' : 'text-warn') : undefined}
         />
         <ForecastCell
-          label="7d EMA forecast"
+          label="At the last week's pace"
           value={fmtSpend(emaForecast)}
           hint="Weighted towards recent days"
         />
         <ForecastCell
-          label="Peak day (14d)"
+          label="Highest day, last 14 days"
           value={fmtSpend(series.peakUsd)}
           hint={series.peakDayLabel ?? '—'}
         />

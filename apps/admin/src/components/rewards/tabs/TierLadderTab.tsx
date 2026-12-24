@@ -7,10 +7,10 @@ import { useState, useCallback } from 'react'
 import { apiFetch } from '../../../lib/supabase'
 import { usePageData } from '../../../lib/usePageData'
 import { useToast } from '../../../lib/toast'
-import { Section, Badge, Btn, Input, EmptyState, ErrorAlert } from '../../ui'
+import { Section, Btn, Input, EmptyState, ErrorAlert } from '../../ui'
 import { IconRewards } from '../../icons'
 import { TableSkeleton } from '../../skeletons/TableSkeleton'
-import { type RewardTier, TIER_BADGE } from './panelShared'
+import type { RewardTier } from './panelShared'
 
 export function TierLadderTab({ canEdit }: { canEdit: boolean }) {
   const toast = useToast()
@@ -80,14 +80,11 @@ export function TierLadderTab({ canEdit }: { canEdit: boolean }) {
             {allTiers.map((tier) => {
               const e = edited[tier.id] ?? {}
               const cur = { ...tier, ...e }
-              const badgeCls = TIER_BADGE[tier.slug.toLowerCase()] ?? 'bg-surface-overlay text-fg-secondary'
               return (
                 <div key={tier.id} className="py-3 first:pt-0 last:pb-0 flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-3">
                   <div className="flex items-center justify-between gap-3 sm:w-36 sm:shrink-0 sm:flex-col sm:items-start">
-                    <Badge className={`inline-flex items-center rounded-full px-2.5 py-1 text-2xs font-semibold capitalize ${badgeCls}`}>
-                      {cur.display_name}
-                    </Badge>
-                    <label className="flex items-center gap-1.5 text-2xs text-fg-muted">
+                    <span className="text-sm font-semibold text-fg">{cur.display_name}</span>
+                    <label className="flex items-center gap-1.5 text-xs text-fg-secondary">
                       <input
                         type="checkbox"
                         checked={Boolean(cur.enabled)}

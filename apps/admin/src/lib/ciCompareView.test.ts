@@ -1,6 +1,6 @@
 /**
  * /ci "Cost and speed" helpers: money and labels, rows per repo, the
- * "why it costs what it costs" facts, and the Settings → CI cost draft
+ * "why it costs what it costs" facts, and the Settings → General → CI cost draft
  * (bounds, the machines text with optional watts, the PUT body).
  */
 import { describe, expect, it } from 'vitest'
@@ -77,7 +77,7 @@ describe('costFacts', () => {
     expect(fact('macos')).toMatchObject({ title: 'macOS minutes cost about 10.3× Linux', applies: false })
     expect(fact('reruns').evidence).toContain('77 re-run jobs on paid GitHub runners (300 min billed); 80 on your machines.')
     expect(fact('pinned').items?.[0]).toMatchObject({ note: '“TBT budgets failed every PR on the shared machine”' })
-    expect(fact('always_hosted').items?.[0]).toMatchObject({ note: 'main and Dependabot' })
+    expect(fact('always_hosted').items?.[0]).toMatchObject({ note: 'main branch and Dependabot' })
     expect(fact('runner_size').detail).toContain('2 CPUs and 8 GB on a private repository, 4 CPUs and 16 GB on a public one')
     expect(fact('expired').evidence).toBe('202 jobs expired waiting for a runner.')
     expect(fact('platform_fee').evidence).toContain('$6.50 a month')
@@ -93,7 +93,7 @@ describe('costFacts', () => {
   })
 })
 
-describe('Settings → CI cost draft', () => {
+describe('Settings → General → CI cost draft', () => {
   it('round-trips settings, machines with their own watts included', () => {
     const s = costSettingsFixture({ machines: [{ name: 'Alienware', runners: ['aw-', 'alienware-'], wattsIdle: 40, wattsLoad: 250 }, { name: 'NUC', runners: ['kensaurus-local-'] }] })
     const d = draftFromCostSettings(s)

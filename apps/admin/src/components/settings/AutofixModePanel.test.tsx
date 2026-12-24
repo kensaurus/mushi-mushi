@@ -106,6 +106,12 @@ describe('AutofixModePanel', () => {
     state.get = { autofix_enabled: true, autofix_mode: 'confident', can_toggle: true, certified_kinds: [] }
     await render()
     expect(line()).toMatch(/^No kind of report has shipped often enough yet/)
+    expect(line()).not.toContain('on one server')
+    act(() => root.unmount())
+    root = createRoot(container)
+    state.get = { autofix_enabled: true, autofix_mode: 'confident', can_toggle: true, certified_kinds: [], certified_min_apps: 3 }
+    await render()
+    expect(line()).toContain('This counts fixes from at least 3 apps on one server; with fewer apps, nothing starts on its own.')
     act(() => root.unmount())
     root = createRoot(container)
     state.get = { autofix_enabled: true, autofix_mode: 'on_request', can_toggle: true, certified_kinds: ['x'] }

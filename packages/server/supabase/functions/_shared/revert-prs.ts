@@ -81,7 +81,8 @@ async function setRows(db: SupabaseClient, projectId: string, url: string, patch
 export async function syncRevertPrs(
   db: SupabaseClient,
   gh: RevertGithub,
-  opts: { now: Date; limit?: number },
+  /** `passOver`: reading these was cut twice in a row; they move to the back unread (ci-steps.ts). */
+  opts: { now: Date; limit?: number; passOver?: boolean },
 ): Promise<{ read: number; merged: number; closed: number; open: number; unread: number }> {
   const out = { read: 0, merged: 0, closed: 0, open: 0, unread: 0 }
   const stale = new Date(opts.now.getTime() - REVERT_RECHECK_MS).toISOString()
@@ -104,7 +105,7 @@ export async function syncRevertPrs(
       const tokenKey = `${projectId}|${pr.url.split('/pull/')[0]!.toLowerCase()}`
       if (!tokens.has(tokenKey)) tokens.set(tokenKey, await gh.token(projectId, pr.url).catch(() => null))
       const token = tokens.get(tokenKey)
-      const live = token ? await gh.pull(token, pr.url) : null
+      const live = token && !opts.passOver ? await gh.pull(token, pr.url) : null
       if (!live) {
         out.unread++
         // Stamped, so an unreadable PR moves to the back instead of refilling every tick.
@@ -166,7 +167,7 @@ export async function setRevertPrs(
     }
     const nowIso = now.toISOString()
     await setRows(db, r.project_id, url, to === 'closed' ? { revert_state: 'pr_closed', revert_closed_at: nowIso, revert_checked_at: nowIso } : { revert_state: 'pr_opened', revert_closed_at: null, revert_checked_at: nowIso }, from)
-    results.push({ id: r.id, ok: true, message: to === 'closed' ? 'Revert closed; the fix stays on main and the branch is kept.' : 'Revert PR reopened.', url })
+    results.push({ id: r.id, ok: true, message: to === 'closed' ? 'Revert closed; the fix stays on your main branch. The revert branch is kept.' : 'Revert PR reopened.', url })
   }
   return results
 }

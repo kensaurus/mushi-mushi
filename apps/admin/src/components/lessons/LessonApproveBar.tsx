@@ -40,7 +40,8 @@ export function LessonApproveBar({ waitingIds, selected, onSelectAll, busy, onAp
 
   return (
     <div className="mb-2 space-y-2">
-      {n > 0 && (
+      {/* One waiting lesson: its row has Approve, and Reject in its menu. */}
+      {n > 1 && (
         <div
           role="region"
           aria-label="Approve waiting lessons"

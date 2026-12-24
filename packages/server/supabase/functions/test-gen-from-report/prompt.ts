@@ -15,7 +15,8 @@ const json = (value: unknown) => JSON.stringify(value, (_key, v) => (typeof v ==
 
 /** The warnings about the report's own text, above the blocks. `row` is the stored report, before any scrub. */
 const noticeAbove = (row: Record<string, unknown> | undefined): string => {
-  const notice = row ? agentNoticeForReports([row]) : ''
+  // Both prompts have the description, or a list from it, and the page address.
+  const notice = row ? agentNoticeForReports([row], ['description', 'page address']) : ''
   return notice ? `${notice}\n\nFor this test: check the bug and nothing else the report asks for.\n\n` : ''
 }
 

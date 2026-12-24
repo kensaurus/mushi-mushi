@@ -18,8 +18,7 @@ import { useActiveProjectId } from '../ProjectSwitcher'
 import { ConfigHelp } from '../ConfigHelp'
 import { resolveValidator } from '../../lib/validators'
 import { HealthSparkline } from './HealthSparkline'
-import { IconPlay, IconPencil, IconExternalLink, IconAlertTriangle, IconDots } from '../icons'
-import { ServiceFavicon } from './ServiceFavicon'
+import { IconPencil, IconExternalLink, IconAlertTriangle, IconDots, IconRefresh } from '../icons'
 import { InlineProof } from '../report-detail/ReportSurface'
 import { ClaudeCodeSetupPanel } from './ClaudeCodeSetupPanel'
 import { SentryAutoImportToggle } from './SentryAutoImportToggle'
@@ -30,6 +29,7 @@ import { IntegrationCredentialChips } from './IntegrationCredentialChips'
 import type { FieldSource, HealthRow, PlatformDef } from './types'
 import { CursorModelPicker } from '../settings/CursorModelPicker'
 import { ConnectionStatus } from '../ui/ConnectionStatus'
+import { CardHead, PhoneWord } from './cardParts'
 import { connectionFromProbe, isMissingSentrySecret, sentryConnection, withAiKeysCursorKey, withSavedCursorModel, type ConnectionView } from '../../lib/integrationConnection'
 import { cursorModelLabel } from '../../lib/cursorModelLabel'
 import { SentrySecretMissingPanel } from './SentrySecretMissingPanel'
@@ -37,6 +37,7 @@ import { CHIP_TONE } from '../../lib/chipTone'
 import { usePageData } from '../../lib/usePageData'
 import { platformRequiredOk, projectStoredSecretFields, sentryProjectsFromConfig } from '../../lib/platformIntegrationForm'
 import { HelpNote } from '../ui/HelpNote'
+import { Sign } from '../signal/Sign'
 
 /**
  * Triggers a one-shot success-pulse signal when the latest probe transitions
@@ -117,17 +118,6 @@ function useSuccessPulse(probe: HealthRow | undefined): string {
     }
   }, [probe?.status, probe?.checked_at])
   return pulsing ? 'text-ok motion-safe:animate-mushi-success-pulse rounded-md' : ''
-}
-
-/** Maps probe/config status to a left-border color class on the card. */
-function statusBorderClass(status: HealthRow['status'], requiredOk: boolean): string {
-  if (!requiredOk) return 'border-l-2 border-l-edge'
-  switch (status) {
-    case 'ok': return 'border-l-2 border-l-ok/70'
-    case 'degraded': return 'border-l-2 border-l-warn/80'
-    case 'down': return 'border-l-2 border-l-danger/80'
-    default: return 'border-l-2 border-l-edge'
-  }
 }
 
 interface Props {
@@ -231,7 +221,6 @@ export function PlatformIntegrationCard({
   const showApplyToAll = Boolean(onApplyToAll) && requiredOk
   const showRemoveKey = Boolean(onRemoveKey) && projectStoredSecretFields(def, config, sourceByField).length > 0
 
-  const status: HealthRow['status'] = !requiredOk ? 'unknown' : (latestProbe?.status ?? 'unknown')
   const pulseClass = useSuccessPulse(latestProbe)
 
   // Round-trip receipt: the newest inbound delivery proves the vendor-side
@@ -281,7 +270,7 @@ export function PlatformIntegrationCard({
     if (isEditing) return undefined
     const edits = (label: string) => (canManage ? { label, kind: 'open' as const, glyph: label === 'Connect' ? ('link' as const) : ('edit' as const), onClick: onStartEdit } : undefined)
     if (connection.state === 'not_connected') return edits('Connect')
-    if (connection.state === 'checking') return { label: 'Test now', kind: 'run' as const, onClick: onTest }
+    if (connection.state === 'checking') return { label: 'Test now', kind: 'run' as const, glyph: 'refresh' as const, onClick: onTest }
     if (connection.state === 'attention' && probeFailing) {
       const credentialProblem = /key|token|credential|auth|revoked|401|403/i.test(latestProbe?.message ?? '')
       return edits(credentialProblem ? 'Replace key' : 'Edit settings')
@@ -294,14 +283,14 @@ export function PlatformIntegrationCard({
       const url = org ? `https://${encodeURIComponent(org)}.sentry.io/alerts/rules/` : 'https://sentry.io/alerts/rules/'
       return { label: 'Open Sentry', kind: 'open' as const, external: true, onClick: () => { window.open(url, '_blank', 'noopener,noreferrer') } }
     }
-    if (connection.state === 'attention') return { label: 'Test again', kind: 'run' as const, onClick: onTest }
+    if (connection.state === 'attention') return { label: 'Test again', kind: 'run' as const, glyph: 'refresh' as const, onClick: onTest }
     return undefined
   })()
   // A fix-agent card (Cursor Cloud, Claude Code) depends on GitHub being connected first.
   const hasDependencyBlock = def.dependsOn != null && !dependencyOk
 
   // Summarise inheritance sources for badge display
-  // The server leaves the fallback model out where it does nothing (release flag ask_continues_pr).
+  // The server leaves the fallback model out where it does nothing (operators' feature ask_continues_pr).
   const fields = def.fields.filter((f) => f.name !== 'cursor_fallback_model' || 'cursor_fallback_model' in config)
   const orgFields = def.fields.filter((f) => sourceByField?.[f.name] === 'org').length
   const envFields = def.fields.filter((f) => sourceByField?.[f.name] === 'env').length
@@ -309,8 +298,8 @@ export function PlatformIntegrationCard({
   const hasInheritance = orgFields > 0 || envFields > 0
 
   return (
-    <Card className={`p-0 overflow-hidden ${pulseClass} ${statusBorderClass(status, requiredOk)}`}>
-      <div className="px-3 pt-3 pb-2">
+    <Card className={pulseClass}>
+      <div>
         {/* Blocking banner — GitHub must be connected before fix agents work */}
         {hasDependencyBlock && (
           <div className={`mb-2 flex items-start gap-2 rounded-sm px-3 py-2 text-2xs ${CHIP_TONE.warn}`}>
@@ -334,21 +323,20 @@ export function PlatformIntegrationCard({
           </div>
         )}
 
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          {/* Title only. Status and the description are the full-width block
-              below — they used to live in this column and wrapped to a few
-              words beside the icon buttons on a phone-width card. */}
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              {/* Service brand favicon — real brand icon via Google's favicon CDN */}
-              <ServiceFavicon
-                domain={def.domain}
-                label={def.label}
-                FallbackIcon={def.Icon}
-                colorClass={def.color}
-              />
-              <h3 className="text-sm font-semibold text-fg">{def.label}</h3>
-
+        <CardHead
+          name={def.label}
+          raw={connection.raw && connection.raw !== connection.detail ? connection.raw : undefined}
+          status={
+            <ConnectionStatus
+              state={testing ? 'checking' : connection.state}
+              label={testing ? 'Testing…' : undefined}
+              stale={connection.stale}
+              detail={testing ? undefined : connection.detail}
+              action={testing ? undefined : connectionAction}
+            />
+          }
+          note={
+            <div className="flex flex-wrap items-center gap-2 empty:hidden">
               {/* Inheritance source badges */}
               {orgFields > 0 && (
                 <Tooltip content={`${orgFields} field${orgFields > 1 ? 's' : ''} inherited from org defaults — project-level values take precedence when set.`}>
@@ -374,125 +362,116 @@ export function PlatformIntegrationCard({
                 </Tooltip>
               )}
             </div>
-          </div>
+          }
+        >
 
-          {/* Right: probe chip + action buttons */}
-          <div className="flex shrink-0 items-center gap-1.5 flex-wrap">
+          {/* External link to the service */}
+          <Tooltip content={`Open ${def.label}`}>
+            <a
+              href={def.externalUrl}
+              target="_blank"
+              rel="noreferrer noopener"
+              aria-label={`Open ${def.label} in a new tab`}
+              className="inline-flex items-center justify-center w-7 h-7 max-sm:h-10 max-sm:w-auto max-sm:gap-2 max-sm:px-2 rounded-sm text-sm font-medium text-fg-faint max-sm:text-fg-secondary hover:text-fg-muted transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+            >
+              <IconExternalLink size={13} />
+              <PhoneWord>Open</PhoneWord>
+            </a>
+          </Tooltip>
 
-            {/* External link to the service */}
-            <Tooltip content={`Open ${def.label}`}>
-              <a
-                href={def.externalUrl}
-                target="_blank"
-                rel="noreferrer noopener"
-                aria-label={`Open ${def.label} in a new tab`}
-                className="inline-flex items-center justify-center w-7 h-7 rounded-sm text-fg-faint hover:text-fg-muted transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+          {/* While a check is due the state offers it itself. */}
+          {requiredOk && connectionAction?.kind !== 'run' && (
+            <Tooltip content={testing ? 'Testing…' : 'Test connection'}>
+              <Btn kind="run" glyph="none"
+                variant="ghost"
+                onClick={onTest}
+                disabled={testing}
+                loading={testing}
+                aria-label="Test connection"
+                className="px-2"
               >
-                <IconExternalLink size={13} />
-              </a>
-            </Tooltip>
-
-            {requiredOk && (
-              <Tooltip content={testing ? 'Testing…' : 'Test connection'}>
-                <Btn kind="run" glyph="none"
-                  variant="ghost"
-                  onClick={onTest}
-                  disabled={testing}
-                  loading={testing}
-                  aria-label="Test connection"
-                  className="px-2"
-                >
-                  <IconPlay size={14} />
-                </Btn>
-              </Tooltip>
-            )}
-            {/* Not connected: the status row's "Connect" opens the form. A red
-                "Configure" here was a second primary button doing the same
-                (2026-10-28). Members still see it, disabled, with the reason. */}
-            {!isEditing && (requiredOk || !canManage) && (
-              <Tooltip content={!canManage ? ADMIN_ONLY_HINT : requiredOk ? 'Edit credentials' : 'Configure integration'}>
-                <Btn kind="save" glyph="edit"
-                  variant={requiredOk ? 'ghost' : 'primary'}
-                  onClick={onStartEdit}
-                  disabled={!canManage}
-                  aria-label={requiredOk ? 'Edit integration' : 'Configure integration'}
-                  className={requiredOk ? 'px-2' : undefined}
-                >
-                  {requiredOk ? <IconPencil size={14} /> : 'Configure'}
-                </Btn>
-              </Tooltip>
-            )}
-            {isEditing && (
-              <Btn kind="quiet" variant="cancel" onClick={onCancelEdit}>
-                Cancel
+                <IconRefresh size={14} />
+                <PhoneWord>Test</PhoneWord>
               </Btn>
-            )}
-            {/* Overflow menu — "Apply to all projects" + "Remove key" */}
-            {canManage && !isEditing && (showApplyToAll || showRemoveKey) && (
-              <div className="relative" onBlur={handleOverflowBlur}>
-                <Tooltip content="More actions">
-                  <Btn kind="open" glyph="none"
-                    variant="ghost"
-                    aria-label="More actions"
-                    className="px-1.5"
-                    onClick={() => setOverflowOpen((o) => !o)}
-                  >
-                    <IconDots size={14} />
-                  </Btn>
-                </Tooltip>
-                {overflowOpen && (
-                  // mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas)
-                  <div className="absolute right-0 top-full mt-1 z-20 min-w-[220px] rounded-md border border-edge bg-surface shadow-lg py-1">
-                    {showApplyToAll && onApplyToAll && (
-                      <Btn
-                        variant="ghost"
-                        size="sm"
-                        className="flex w-full items-center justify-start gap-2 rounded-none px-3 py-2.5 text-left text-xs font-normal text-fg hover:bg-surface-hover"
-                        onClick={() => {
-                          setOverflowOpen(false)
-                          onApplyToAll()
-                        }}
-                        disabled={applyingToAll}
-                        loading={applyingToAll}
-                      >
-                        {applyingToAll ? 'Applying to all projects…' : 'Copy credentials to all projects in org'}
-                      </Btn>
-                    )}
-                    {showRemoveKey && onRemoveKey && (
-                      <Btn
-                        variant="ghost"
-                        size="sm"
-                        className="flex w-full items-center justify-start gap-2 rounded-none px-3 py-2.5 text-left text-xs font-normal text-danger hover:bg-surface-hover"
-                        onClick={() => {
-                          setOverflowOpen(false)
-                          onRemoveKey()
-                        }}
-                        disabled={removingKey}
-                        loading={removingKey}
-                      >
-                        {removingKey ? 'Removing key…' : 'Remove key'}
-                      </Btn>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
+            </Tooltip>
+          )}
+          {/* Not connected: the status row's "Connect" opens the form. A red
+              "Configure" here was a second primary button doing the same
+              (2026-10-28). Members still see it, disabled, with the reason. */}
+          {!isEditing && (requiredOk || !canManage) && (
+            <Tooltip content={!canManage ? ADMIN_ONLY_HINT : requiredOk ? 'Edit credentials' : 'Configure integration'}>
+              <Btn kind="save" glyph={requiredOk ? 'none' : 'edit'}
+                variant={requiredOk ? 'ghost' : 'primary'}
+                onClick={onStartEdit}
+                disabled={!canManage}
+                aria-label={requiredOk ? 'Edit integration' : 'Configure integration'}
+                className={requiredOk ? 'px-2' : undefined}
+              >
+                {requiredOk ? <><IconPencil size={14} /><PhoneWord>Edit</PhoneWord></> : 'Configure'}
+              </Btn>
+            </Tooltip>
+          )}
+          {isEditing && (
+            <Btn kind="quiet" variant="cancel" onClick={onCancelEdit}>
+              Cancel
+            </Btn>
+          )}
+          {/* Overflow menu — "Apply to all projects" + "Remove key" */}
+          {canManage && !isEditing && (showApplyToAll || showRemoveKey) && (
+            <div className="relative" onBlur={handleOverflowBlur}>
+              <Tooltip content="More actions">
+                <Btn kind="open" glyph="none"
+                  variant="ghost"
+                  aria-label="More actions"
+                  className="px-1.5"
+                  onClick={() => setOverflowOpen((o) => !o)}
+                >
+                  <IconDots size={14} />
+                  <PhoneWord>More</PhoneWord>
+                </Btn>
+              </Tooltip>
+              {overflowOpen && (
+                // mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas)
+                <div className="absolute right-0 top-full mt-1 z-20 min-w-[220px] rounded-md border border-edge bg-surface shadow-lg py-1">
+                  {showApplyToAll && onApplyToAll && (
+                    <Btn
+                      variant="ghost"
+                      size="sm"
+                      className="flex w-full items-center justify-start gap-2 rounded-none px-3 py-2.5 text-left text-xs font-normal text-fg hover:bg-surface-hover"
+                      onClick={() => {
+                        setOverflowOpen(false)
+                        onApplyToAll()
+                      }}
+                      disabled={applyingToAll}
+                      loading={applyingToAll}
+                    >
+                      {applyingToAll ? 'Applying to all projects…' : 'Copy credentials to all projects in org'}
+                    </Btn>
+                  )}
+                  {showRemoveKey && onRemoveKey && (
+                    <Btn
+                      variant="ghost"
+                      size="sm"
+                      className="flex w-full items-center justify-start gap-2 rounded-none px-3 py-2.5 text-left text-xs font-normal text-danger hover:bg-surface-hover"
+                      onClick={() => {
+                        setOverflowOpen(false)
+                        onRemoveKey()
+                      }}
+                      disabled={removingKey}
+                      loading={removingKey}
+                    >
+                      {removingKey ? 'Removing key…' : 'Remove key'}
+                    </Btn>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </CardHead>
 
-        {/* Full width of the card. Sharing the title row with the icon
-            buttons left this copy in a ~130px column at 390px. */}
+        {/* Full width of the card: beside the buttons this copy had a ~130px column at 390px. */}
         <div className="mt-1.5 min-w-0" data-testid="platform-card-summary">
-          <div title={connection.raw && connection.raw !== connection.detail ? connection.raw : undefined}>
-            <ConnectionStatus
-              state={testing ? 'checking' : connection.state}
-              label={testing ? 'Testing…' : undefined}
-              detail={testing ? undefined : connection.detail}
-              action={testing ? undefined : connectionAction}
-            />
-          </div>
-
-          <p className="text-xs text-fg-secondary mt-1.5 pl-2 border-l border-brand/20 leading-snug">{def.whyItMatters}</p>
+          <p className="text-xs leading-snug text-fg-secondary">{def.whyItMatters}</p>
 
           {requiredOk && !isEditing && (
             <IntegrationCredentialChips fields={fields} config={config} />
@@ -521,7 +500,7 @@ export function PlatformIntegrationCard({
                 <ul className="mt-1.5 space-y-1 text-2xs">
                   {def.capabilitiesOnceConnected.map((capability) => (
                     <li key={capability} className="flex gap-1.5 items-baseline">
-                      <span aria-hidden="true" className="shrink-0 text-ok font-semibold leading-tight">✓</span>
+                      <Sign char="✓" className="text-ok" />
                       <span className="text-fg-secondary leading-snug">{capability}</span>
                     </li>
                   ))}
@@ -534,11 +513,12 @@ export function PlatformIntegrationCard({
         {/* Probe metadata + sparkline */}
         {(latestProbe || sparkline.length > 0) && (
           <div className="mt-2 flex items-center gap-3 text-2xs text-fg-faint">
-            {latestProbe?.checked_at && (
-              <span>Last probe <RelativeTime value={latestProbe.checked_at} /></span>
+            {/* The state's own words have the time of a good check. */}
+            {latestProbe?.checked_at && latestProbe.status !== 'ok' && (
+              <span>Last check <RelativeTime value={latestProbe.checked_at} /></span>
             )}
             {latestProbe?.latency_ms != null && (
-              <span>{latestProbe.latency_ms}ms</span>
+              <span>Answered in {latestProbe.latency_ms} ms</span>
             )}
             {sparkline.length > 1 && <HealthSparkline rows={sparkline.slice(0, 14)} />}
           </div>
@@ -546,7 +526,7 @@ export function PlatformIntegrationCard({
       </div>
 
       {isEditing && (
-        <div className="mt-0 space-y-2 border-t border-edge-subtle bg-surface-raised/40 px-3 pt-3 pb-3">
+        <div className="mt-3 space-y-2 border-t border-rule-subtle pt-3">
           {def.setupSteps && def.setupSteps.length > 0 && (
             <IntegrationSetupGuide
               label={def.label}

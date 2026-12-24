@@ -114,9 +114,10 @@ export const BUG_STATE_TONE: Readonly<Record<BugStateName, string>> = {
   diagnosed: CHIP_TONE.info,
   needs_you: CHIP_TONE.warn,
   drafting: CHIP_TONE.info,
-  ready_to_review: CHIP_TONE.ok,
+  ready_to_review: CHIP_TONE.info,
   fix_failed: CHIP_TONE.danger,
-  merged: CHIP_TONE.ok,
+  // GitHub's own colour for a merge, as on Pull requests (PR_STATE_TONE_KEY).
+  merged: CHIP_TONE.accent,
   live: CHIP_TONE.ok,
   closed: CHIP_TONE.neutral,
 }

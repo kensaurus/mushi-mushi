@@ -598,6 +598,14 @@ export function IconFlag(p: IconProps) {
   </>)
 }
 
+// A thumb: "was this helpful?". Turned over for "no".
+export function IconThumb(p: IconProps) {
+  return wrap(p, <>
+    <path d="M2.5 7h2.5v6.5H2.5z" />
+    <path d="M5 7.4 7.7 2.2c1 0 1.7.8 1.5 1.8L8.8 6.2h3.4a1.2 1.2 0 0 1 1.2 1.5l-1.1 4.7a1.4 1.4 0 0 1-1.4 1.1H5" />
+  </>)
+}
+
 // Flag with diagonal slash — "unflag / clear suspicion".
 export function IconFlagOff(p: IconProps) {
   return wrap(p, <>

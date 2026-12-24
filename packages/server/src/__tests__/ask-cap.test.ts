@@ -1,6 +1,6 @@
 /**
  * The per-source drafting floor and the ask cap (autofix-brakes.ts §7,
- * ask-cap-db.ts; release flag ask_cap_and_source_floor; owner decision (b),
+ * ask-cap-db.ts; owner decision (b),
  * 2026-12-05): a source whose fixes rarely ship is diagnosed, not drafted
  * unasked; at most 2 fixes Mushi started on its own wait on a person across
  * the owner's apps; a person's report, a security source and a person's
@@ -70,7 +70,7 @@ describe('decideSourceDraft: the per-source floor', () => {
   it('a source whose fixes rarely ship is diagnosed, not drafted (sentry 0.11)', () => {
     const v = decideSourceDraft(machine('sentry'))
     expect(v).toMatchObject({ allowed: false, brake: 'source_floor' })
-    expect(v.allowed === false && v.reason).toContain('when you click Fix it')
+    expect(v.allowed === false && v.reason).toBe("Diagnosed, not drafted: measured across Mushi Mushi's own apps, few fixes it drafted on its own for sentry reports shipped, so it drafts one when you click Fix it.")
     expect(decideSourceDraft(machine('library_modernizer')).allowed).toBe(false)
     expect(decideSourceDraft(machine('ai_scan')).allowed).toBe(false)
   })
@@ -138,8 +138,8 @@ describe('countAiAsks and decideAskCap', () => {
   })
 })
 
-describe('dispatchFixForReport with the flag on (ring 0)', () => {
-  function db(opts: { asks?: number; source?: string; flag?: 'ring0' | 'off'; otherApp?: boolean; openedAt?: string } = {}): FakeDb {
+describe('dispatchFixForReport: the floor and the cap on every app', () => {
+  function db(opts: { asks?: number; source?: string; otherApp?: boolean; openedAt?: string } = {}): FakeDb {
     const open = Array.from({ length: opts.asks ?? 0 }, (_, i) => ({
       id: `fa-${i}`,
       project_id: opts.otherApp && i === 0 ? P2 : P,
@@ -152,8 +152,7 @@ describe('dispatchFixForReport with the flag on (ring 0)', () => {
     }))
     const d = makeFakeDb({
       projects: [{ id: P, owner_id: OWNER }, { id: P2, owner_id: OWNER }],
-      project_settings: [{ project_id: P, autofix_enabled: true, release_ring: 0 }],
-      release_flags: [{ name: 'ask_cap_and_source_floor', stage: opts.flag ?? 'ring0' }],
+      project_settings: [{ project_id: P, autofix_enabled: true, release_ring: 1 }],
       reports: [
         { id: NEW, project_id: P, status: 'classified', category: 'bug', lane: 'bug', source: opts.source ?? 'ux_scorecard' },
         ...open.map((o) => ({ id: o.report_id, project_id: o.project_id, status: 'fixing', source: 'ux_scorecard' })),
@@ -213,9 +212,26 @@ describe('dispatchFixForReport with the flag on (ring 0)', () => {
     expect(d.table('fix_dispatch_jobs')).toHaveLength(1)
   })
 
-  it('with the flag off nothing changes', async () => {
-    db({ asks: 5, source: 'sentry', flag: 'off' })
-    expect(await run('automatic')).toMatchObject({ ok: true })
+  it('writes the reason on the report once, and a later try does not move it', async () => {
+    const d = db({ asks: 0, source: 'sentry' })
+    await run('automatic')
+    const note = () => (d.table('reports').find((r) => r.id === NEW)!.custom_metadata as { kept?: string; not_drafted?: { why: string; at: string } }).not_drafted
+    expect(note()).toMatchObject({ why: 'source_floor' })
+    const first = note()
+    askDb.resetAskCountCache()
+    await run('automatic')
+    expect(note()).toEqual(first)
+  })
+
+  it('a full cap is written on the report too, beside what its metadata held; a fix that starts leaves no note', async () => {
+    const d = db({ asks: 2 })
+    d.table('reports').find((r) => r.id === NEW)!.custom_metadata = { kept: 'yes' }
+    await run('automatic')
+    expect(d.table('reports').find((r) => r.id === NEW)!.custom_metadata).toMatchObject({ kept: 'yes', not_drafted: { why: 'ask_cap' } })
+    askDb.resetAskCountCache()
+    const free = db({ asks: 0 })
+    await run('automatic')
+    expect(free.table('reports').find((r) => r.id === NEW)!.custom_metadata ?? {}).not.toHaveProperty('not_drafted')
   })
 })
 
@@ -223,8 +239,6 @@ describe('askCapForLane: a lane\'s own picks', () => {
   function db(asks: number, reads?: Record<string, number>): FakeDb {
     const d = makeFakeDb({
       projects: [{ id: P, owner_id: OWNER }],
-      project_settings: [{ project_id: P, release_ring: 0 }],
-      release_flags: [{ name: 'ask_cap_and_source_floor', stage: 'ring0' }],
       reports: Array.from({ length: asks }, (_, i) => ({ id: `r-old-${i}`, project_id: P, source: 'code_audit' })),
       fix_attempts: Array.from({ length: asks }, (_, i) => ({ id: `fa-${i}`, project_id: P, report_id: `r-old-${i}`, pr_url: `https://github.com/acme/app/pull/${i}`, pr_state: 'open', merged_at: null, status: 'completed', created_at: AFTER_START })),
     }, reads ? { readDelayMs: (t) => { reads[t] = (reads[t] ?? 0) + 1; return 0 } } : {})
@@ -264,11 +278,23 @@ describe('askCapForLane: a lane\'s own picks', () => {
     expect(r.reason).toContain('sentry')
   })
 
-  it('a lane poll reads the flag and the owner once a minute, not on every poll', async () => {
+  it('each held pick is noted on its report, once however often the lane polls', async () => {
+    const reads: Record<string, number> = {}
+    const d = db(2, reads)
+    d.table('reports').push({ id: 's', project_id: P, source: 'sentry' }, { id: 'u', project_id: P, source: 'ux_scorecard' })
+    const picks = [{ id: 's', source: 'sentry' }, { id: 'u', source: 'ux_scorecard' }]
+    await askDb.askCapForLane(state.db as never, P, picks)
+    const why = (id: string) => (d.table('reports').find((r) => r.id === id)!.custom_metadata as { not_drafted: { why: string } }).not_drafted.why
+    expect([why('s'), why('u')]).toEqual(['source_floor', 'ask_cap'])
+    const after = reads.reports
+    await askDb.askCapForLane(state.db as never, P, picks)
+    expect(reads.reports).toBe(after)
+  })
+
+  it('a lane poll reads the owner once a minute, not on every poll', async () => {
     const reads: Record<string, number> = {}
     db(0, reads)
     for (let i = 0; i < 3; i++) await askDb.askCapForLane(state.db as never, P, [{ id: 'u', source: 'ux_scorecard' }])
-    expect(reads.project_settings).toBe(1)
     // The owner once (cached), and the owner's apps on the one count read (the count is cached too).
     expect(reads.projects).toBe(2)
   })

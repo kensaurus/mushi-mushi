@@ -50,7 +50,7 @@ export function mcpAuthAccessPlan(
   const visible = all.map((p) => ({ id: p.id, name: p.name, role: p.organization_role ?? null }))
   const connectable = all.filter(canConnect).map((p) => ({ id: p.id, name: p.name }))
   if (visible.length === 0) return { visible, connectable, modes: [], defaultMode: null }
-  // Narrowest first. "All my projects" is offered, never preselected: the
+  // Narrowest first. "All my apps" is offered, never preselected: the
   // G18 incident (2026-12-02) was an approval of all projects with write.
   const modes: McpAuthAccess[] = [...(connectable.length > 0 ? (['project'] as const) : []), 'selected', 'account']
   const defaultMode: McpAuthAccess = connectable.length > 0 ? 'project' : 'selected'
@@ -69,13 +69,13 @@ export interface McpAuthConsentStart {
  * Where the consent form starts (ADR 0097, G18). Every sign-in starts on ONE
  * project, the app the person has open in the console (`currentProjectId`,
  * the header switcher's choice), and read only: write stays off until ticked.
- *   - The current app can take a project key (owner/admin): "One project", it.
- *   - The current app is visible but not manageable: "Only the projects I
+ *   - The current app can take a project key (owner/admin): "One app", it.
+ *   - The current app is visible but not manageable: "Only the apps I
  *     pick", with just it ticked (an account key limited to it, acting with
  *     the person's own role).
  *   - No current app, or one this account cannot see: nothing preselected,
  *     so the person must pick before Approve works. Never the list's first
- *     project, and never "All my projects".
+ *     project, and never "All my apps".
  */
 export function mcpAuthConsentDefaults(plan: McpAuthAccessPlan, currentProjectId: string | null): McpAuthConsentStart {
   const none: McpAuthConsentStart = { access: plan.defaultMode, projectId: '', selectedIds: [], allowWrite: false }

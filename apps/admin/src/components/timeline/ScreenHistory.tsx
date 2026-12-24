@@ -76,7 +76,7 @@ export function ScreenHistory({ projectId, surfaceKey, canEdit, isOperator }: { 
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <h3 className="truncate text-sm font-semibold text-fg">{h.surface.label}</h3>
@@ -129,7 +129,7 @@ export function ScreenHistory({ projectId, surfaceKey, canEdit, isOperator }: { 
               </label>
             )}
           </div>
-          <ol aria-label={`${h.surface.label}, one shot per release`} className="flex gap-2 overflow-x-auto pb-1">
+          <ol aria-label={`${h.surface.label}, one shot per release`} className="relative flex gap-2 overflow-x-auto pb-1">
             {at.map((f) => {
               const isRight = f.id === rightId
               const isLeft = f.id === leftId

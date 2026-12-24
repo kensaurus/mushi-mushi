@@ -98,7 +98,7 @@ Posts an admin comment visible in the reporter widget and fires a `comment_reply
 | Field | Type | Required | Notes |
 |-------|------|----------|-------|
 | `message` | string | Yes | 1–10,000 chars |
-| `author_name` | string | No | Default `"Mushi Admin"`; max 100 chars |
+| `author_name` | string | No | Default `"Mushi Mushi Admin"`; max 100 chars |
 
 **Success (201):**
 
@@ -109,7 +109,7 @@ Posts an admin comment visible in the reporter widget and fires a `comment_reply
     "comment": {
       "id": "…",
       "author_kind": "admin",
-      "author_name": "Mushi Admin",
+      "author_name": "Mushi Mushi Admin",
       "body": "We shipped a fix — please retest.",
       "visible_to_reporter": true,
       "created_at": "2026-06-24T00:00:00.000Z"

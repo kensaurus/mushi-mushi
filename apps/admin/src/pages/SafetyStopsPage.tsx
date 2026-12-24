@@ -33,6 +33,7 @@ import {
   driftRows,
   driftSummary,
   earlyChanges,
+  operatorsOnlyNote,
   openStops,
   lastChangeLine,
   parseWidgetVersions,
@@ -88,10 +89,10 @@ function RingEditor({ ring, canEdit, onSave }: { ring: ReleaseRingView; canEdit:
               <li key={f.name}>
                 <details>
                   <summary className="cursor-pointer text-fg hover:text-fg">
-                    {flagTitle(f.name)} <span className="rounded-sm border border-edge-subtle px-1 text-2xs text-fg-faint">until {f.removeBy}</span>
+                    {flagTitle(f.name)} <span className="rounded-sm border border-edge-subtle px-1 text-2xs text-fg-faint">{f.operatorsOnly ? 'operators only' : `until ${f.removeBy}`}</span>
                   </summary>
                   <p className="mt-0.5 pl-3">
-                    {f.description} <span className="text-fg-faint">(early access until {f.removeBy} at the latest)</span>
+                    {f.description} <span className="text-fg-faint">{f.operatorsOnly ? operatorsOnlyNote(f).trim() : `(early access until ${f.removeBy} at the latest)`}</span>
                   </p>
                 </details>
               </li>
@@ -134,13 +135,14 @@ function FlagRow({ flag, onSave, marks }: { flag: ReleaseFlagView; onSave: (stag
         <span className="font-medium text-fg">{flagTitle(flag.name)}</span>
         <span className="rounded-sm border border-edge-subtle px-1 text-2xs text-fg-secondary">Stage: {STAGE_WORDS[flag.stage]}</span>
         <span className="rounded-sm border border-edge-subtle px-1 text-2xs text-fg-secondary">{flag.override ? 'set by the operator' : 'from the code'}</span>
-        <span className="rounded-sm border border-edge-subtle px-1 text-2xs text-fg-faint">remove by {flag.removeBy}</span>
+        <span className="rounded-sm border border-edge-subtle px-1 text-2xs text-fg-faint">{flag.operatorsOnly ? 'operators only' : `remove by ${flag.removeBy}`}</span>
         <SettingMarkChip marks={marks} keys={[`release_flag.${flag.name}`]} />
       </div>
       <details className="text-xs text-fg-secondary">
         <summary className="cursor-pointer select-none hover:text-fg">What it changes</summary>
         <p className="mt-1">
           <code className="text-2xs">{flag.name}</code> · {flag.description}
+          {operatorsOnlyNote(flag)}
           {flag.override ? ` Set by the operator: ${flag.override.reason}` : ''}
         </p>
       </details>
@@ -148,7 +150,7 @@ function FlagRow({ flag, onSave, marks }: { flag: ReleaseFlagView; onSave: (stag
         <label className="text-xs text-fg-secondary">
           Stage{' '}
           <select className="rounded-sm border border-edge-subtle bg-surface-raised px-2 py-1 text-xs text-fg" value={stage} onChange={(e) => setStage(e.target.value as ReleaseStage)}>
-            {(Object.keys(STAGE_WORDS) as ReleaseStage[]).map((s) => (
+            {(Object.keys(STAGE_WORDS) as ReleaseStage[]).filter((s) => !(flag.operatorsOnly && s === 'everyone')).map((s) => (
               <option key={s} value={s}>{STAGE_WORDS[s]}</option>
             ))}
           </select>
@@ -214,8 +216,11 @@ function StopRow({ stop, canManage, onReset }: { stop: SafetyStop; canManage: bo
   const [busy, setBusy] = useState(false)
   const short = reason.trim().length < 5
   return (
-    <li className="space-y-2 rounded-sm border border-danger-edge bg-danger-muted/30 p-3" data-testid="safety-stop">
-      <p className="text-sm font-medium text-fg">{stop.message}</p>
+    <li className="space-y-2 bg-danger-muted/30 px-4 py-3" data-testid="safety-stop">
+      <p className="flex items-start gap-1.5 text-sm font-medium text-fg">
+        <StatusGlyph tone="danger" label="Stopped" className="mt-1" />
+        {stop.message}
+      </p>
       <p className="text-xs text-fg-secondary">
         Paused: {scopeLabel(stop.scope)} · since {when(stop.tripped_at)}
       </p>
@@ -438,22 +443,36 @@ function ThresholdEditor({ view, onSave }: { view: SafetyView; onSave: (patch: R
   const invalid = changed.some((k) => !checks[k].ok)
   return (
     <div className="space-y-3">
-      <div className="grid gap-3 sm:grid-cols-2">
+      {/* One line each, the numbers in one column: seven fields in a row were 600 px of a phone (2026-12-24). */}
+      <ul className="divide-y divide-rule-subtle border-b border-rule-subtle" data-testid="safety-thresholds">
         {keys.map((k) => {
           const c = checks[k]
           return (
-            <Input
-              key={k}
-              label={THRESHOLD_LABELS[k]}
-              inputMode="decimal"
-              value={draft[k] ?? ''}
-              disabled={!view.canManage}
-              error={c.ok ? undefined : c.message}
-              onChange={(e) => setDraft((d) => ({ ...d, [k]: e.target.value }))}
-            />
+            <li key={k} className="py-1.5">
+              <div className="flex min-h-9 items-center justify-between gap-4">
+                <span className="min-w-0 text-sm text-fg">{THRESHOLD_LABELS[k]}</span>
+                {view.canManage ? (
+                  <span className="w-24 shrink-0">
+                    <Input
+                      aria-label={THRESHOLD_LABELS[k]}
+                      inputMode="decimal"
+                      className="text-right tabular-nums"
+                      value={draft[k] ?? ''}
+                      placeholder={view.bounds[k]?.nullable ? 'off' : undefined}
+                      aria-invalid={!c.ok}
+                      aria-describedby={c.ok ? undefined : `safety-${k}-error`}
+                      onChange={(e) => setDraft((d) => ({ ...d, [k]: e.target.value }))}
+                    />
+                  </span>
+                ) : (
+                  <span className="shrink-0 text-sm font-medium tabular-nums text-fg">{draft[k] || 'off'}</span>
+                )}
+              </div>
+              {c.ok ? null : <p id={`safety-${k}-error`} role="alert" className="mt-1 text-right text-xs text-danger-foreground">{c.message}</p>}
+            </li>
           )
         })}
-      </div>
+      </ul>
       {/* text walls round 3: spend guidance stays on screen as one line (money copy never hides). */}
       <p className="text-xs text-fg-secondary" data-testid="safety-threshold-money">
         Empty monthly alert = off. It only alerts; to stop AI calls, set a monthly AI budget in Settings.
@@ -546,7 +565,7 @@ export function SafetyStopsPage() {
           {/* The status line above already says when none is on. */}
           {open.length ? (
             <Section title="Open safety stops">
-              <ul className="space-y-3">
+              <ul className="panel-bleed -mb-3 divide-y divide-rule-subtle border-t border-rule-subtle">
                 {open.map((s) => (
                   <StopRow
                     key={s.id}
@@ -675,7 +694,7 @@ export function SafetyStopsPage() {
                   <thead>
                     <tr className="border-y border-rule-subtle bg-surface-root text-2xs text-fg-secondary">
                       <th className="px-4 py-1.5 text-left font-semibold">Model</th>
-                      <th className="px-4 py-1.5 text-left font-semibold">Report from</th>
+                      <th className="hidden px-4 py-1.5 text-left font-semibold sm:table-cell">Report from</th>
                       <th className="px-4 py-1.5 text-right font-semibold">Shipped</th>
                       <th className="px-4 py-1.5 text-right font-semibold">Broke something</th>
                     </tr>
@@ -683,9 +702,15 @@ export function SafetyStopsPage() {
                   <tbody className="divide-y divide-rule-subtle">
                     {data.changeFailure.rows.map((r) => (
                       <tr key={`${r.model}|${r.source}`} className="text-fg">
-                        <td className="px-4 py-2">{r.model}</td>
-                        <td className="px-4 py-2">{cfrSourceWord(r.source)}</td>
-                        <td className="px-4 py-2 text-right tabular-nums">{r.shipped}{r.watching ? ` (${r.watching} still watched)` : ''}</td>
+                        <td className="px-4 py-2">
+                          <span className="whitespace-nowrap">{r.model}</span>
+                          <span className="block text-xs text-fg-secondary sm:hidden">{cfrSourceWord(r.source)}</span>
+                        </td>
+                        <td className="hidden whitespace-nowrap px-4 py-2 sm:table-cell">{cfrSourceWord(r.source)}</td>
+                        <td className="px-4 py-2 text-right tabular-nums">
+                          {r.shipped}
+                          {r.watching ? <span className="block whitespace-nowrap text-xs text-fg-secondary">{r.watching} still watched</span> : null}
+                        </td>
                         <td className="px-4 py-2 text-right tabular-nums">{r.failed > 0 ? <Worse>{cfrRateWords(r)}</Worse> : cfrRateWords(r)}</td>
                       </tr>
                     ))}
@@ -701,7 +726,7 @@ export function SafetyStopsPage() {
             {data.events.length ? (
               <ul className="space-y-1 text-sm">
                 {data.events.map((e, i) => (
-                  <li key={`${e.created_at}-${i}`} className="line-clamp-1 text-fg" title={e.reason ?? undefined}>
+                  <li key={`${e.created_at}-${i}`} className="text-fg wrap-break-word">
                     <span className="text-fg-secondary">{when(e.created_at)}</span> · {EVENT_WORDS[e.kind] ?? e.kind}
                     {e.reason ? `: ${e.reason}` : ''}
                   </li>

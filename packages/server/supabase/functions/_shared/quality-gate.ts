@@ -891,7 +891,7 @@ export interface QualityInput {
   aiReview?: string | null
   /** Its only objection is scope (scope-decision.ts). */
   aiReviewPersonDecides?: boolean
-  /** Release flag pairwise_screen_hold is on for the app (ADR 0122). */
+  /** Operators' feature pairwise_screen_hold is on for the app (ADR 0122). */
   pairwise?: boolean
   /** The head's capture ended over PAIRWISE_WAIT_MS ago: a missing look is no longer awaited (still a person). */
   pairwiseTimedOut?: boolean

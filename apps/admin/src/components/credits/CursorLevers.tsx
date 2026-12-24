@@ -6,6 +6,8 @@
  *          with every field stay in Settings → AI keys; this is the on/off view.
  */
 
+import { mayManageActiveOrg } from '../../lib/orgPermissions'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { Link } from 'react-router-dom'
 import { useState } from 'react'
 import { ResultChip, Toggle } from '../ui'
@@ -26,11 +28,11 @@ interface Props {
   onChanged: () => void
 }
 
-/** Who may flip a key's spend-down: its owner (universal), an org admin (shared), anyone on the app (app key). */
-export function canChangeSpendDown(k: Pick<SpendDownKeyStatus, 'scope' | 'ownedByMe'>, canManageOrg: boolean): boolean {
+/** Who may flip a key's spend-down: its owner (universal), an org admin (shared), an owner or admin of the app (app key), as byok-spend-down.ts checks. */
+export function canChangeSpendDown(k: Pick<SpendDownKeyStatus, 'scope' | 'ownedByMe'>, canManageOrg: boolean, appRole: string | null): boolean {
   if (k.scope === 'universal') return k.ownedByMe === true
   if (k.scope === 'organization') return canManageOrg
-  return true
+  return mayManageActiveOrg(appRole)
 }
 
 export function CursorLevers({ spendDown, followups, now, onChanged }: Props) {
@@ -38,6 +40,7 @@ export function CursorLevers({ spendDown, followups, now, onChanged }: Props) {
   const [notice, setNotice] = useState<{ ok: boolean; message: string } | null>(null)
   const keys = spendDown?.keys ?? []
   const canManageOrg = followups?.canManage === true
+  const { projectRole } = useEntitlements()
   const fu = followups?.available ? followups.settings : undefined
 
   async function save(id: string, request: () => Promise<ApiResult<unknown>>, done: string) {
@@ -71,7 +74,7 @@ export function CursorLevers({ spendDown, followups, now, onChanged }: Props) {
           const line = spendDownLine(k)
           const modelName = cursorModelLabel(k.model) ?? "each app's Cursor model"
           const expiry = expiryLabel(creditsEnd(k), now)
-          const editable = canChangeSpendDown(k, canManageOrg)
+          const editable = canChangeSpendDown(k, canManageOrg, projectRole)
           const unused = spendDownUnused(k)
           // Expired credits can't be spent: no switch at all, not a dead one (2026-11-19).
           const gone = spendDownSwitchLocked(k) && (k.state === 'expired' || expiry === 'expired')
@@ -143,15 +146,19 @@ export function CursorLevers({ spendDown, followups, now, onChanged }: Props) {
               }
             />
           </div>
-          <HelpNote>
-            When The AI review says &ldquo;fix first&rdquo;, a new agent fixes exactly its findings on the same pull request (two rounds at most).
+          <HelpNote
+            className="text-xs text-fg-muted"
+            lead={
+              <>
+                Models, key and daily limit:{' '}
+                <Link className="text-brand underline underline-offset-2" to="/settings?tab=byok">Settings → AI keys</Link>.
+              </>
+            }
+          >
+            When the AI review says &ldquo;fix first&rdquo;, a new agent fixes exactly its findings on the same pull request (two rounds at most).
             {' '}Rounds run on {cursorModelLabel(fu.model) ?? "each app's model"}
             {fu.escalationModel ? `; the last round on ${cursorModelLabel(fu.escalationModel)}` : ''}.
           </HelpNote>
-          <p className="text-xs text-fg-muted">
-            Models, key and daily limit:{' '}
-            <Link className="text-brand underline underline-offset-2" to="/settings?tab=byok">Settings → AI keys</Link>.
-          </p>
         </div>
       )}
       {notice && <ResultChip tone={notice.ok ? 'success' : 'error'}>{notice.message}</ResultChip>}

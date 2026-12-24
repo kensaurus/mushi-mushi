@@ -16,7 +16,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   IconMenu, IconClose,
-  IconSignOut, IconBell, IconEye, IconChevronRight, IconSidebar,
+  IconSignOut, IconBell, IconChat, IconReleases, IconEye, IconChevronRight, IconSidebar,
 } from './icons'
 import { useNavCounts, toneForBacklog } from '../lib/useNavCounts'
 import { navBadgeStatus, navSlicesForPaths, renderNavBadge, resolveNavBadge } from '../lib/navBadges'
@@ -33,12 +33,16 @@ import { useKnownSignOffCounts } from '../lib/useSignOffCounts'
 import { signOffBadgeCount } from '../lib/signOffs'
 import { UpgradePill } from './billing/UpgradeNudge'
 import { ProjectSwitcher, useActiveProjectId } from './ProjectSwitcher'
+import { AppNotOpen } from './AppNotOpen'
+import { useUnopenableApp } from '../lib/unopenableApp'
 import { useActiveGoal, useGoalFirstStepDone, useStartingPointOn } from '../lib/startingPoint'
 import { OrgSwitcher } from './OrgSwitcher'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { stageForPath, type PdcaStageId } from '../lib/pdca'
 import { NAV_ITEM_BY_PATH, buildOperatorNav, type BuiltNavItem, type BuiltNavSection } from '../lib/buildNav'
-import { BUILDER_CORE_NAV_PATHS, NAV_BAND_STARTS } from '../lib/navRegistry'
+import { BUILDER_CORE_NAV_PATHS, NAV_BAND_STARTS, routeChromeLabel } from '../lib/navRegistry'
+import { usePhone } from '../lib/phone'
+import { PhoneBar, PhoneBarProvider } from './phone/PhoneBar'
 import { useSidebarPages } from '../lib/sidebarPages'
 import { NAV_CHILDREN, activeParent, isSidebarRowCurrent, sidebarChildren, sidebarOperatorGroups } from '../lib/sidebarTree'
 import { Tooltip, Btn, Badge, CountBadge } from './ui'
@@ -65,6 +69,7 @@ import { useAskMushiPanel } from '../lib/useAskMushiPanel'
 import { useHotkeys } from '../lib/useHotkeys'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
 import { useFaviconBadge } from '../lib/favicon'
+import { isCloudMode } from '../lib/env'
 import { isConsentFocusPath, useFocusMode } from '../lib/focusMode'
 import { useSidebarCollapsed } from '../lib/sidebarCollapsed'
 import { PageHelpProvider } from '../lib/pageHelpContext'
@@ -157,6 +162,8 @@ export function Layout({ children }: { children: ReactNode }) {
   // the team and project switchers mount only in the visible one: mounted in
   // both, each ran its hooks and data reads twice on every page.
   const isDesktopHeader = useMediaQuery('(min-width: 48rem)', true)
+  const phone = usePhone()
+  const [menuTeamSlot, setMenuTeamSlot] = useState<HTMLElement | null>(null)
   const [railSignOutOpen, setRailSignOutOpen] = useState(false)
   const sidebarPages = useSidebarPages()
   // Top-level pages whose sub-pages the user opened by hand (Health › …).
@@ -166,7 +173,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const [hotkeysOpen, setHotkeysOpen] = useState(false)
   const [activityOpen, setActivityOpen] = useState(false)
   const [activityUnread, setActivityUnread] = useState(0)
-  const whatsNew = useWhatsNew()
+  const whatsNew = useWhatsNew(user?.created_at)
   const projectSnapshots = useProjectSnapshots()
   const activeProjectId = useActiveProjectId()
   const setupStatus = useSetupStatus(activeProjectId)
@@ -186,6 +193,7 @@ export function Layout({ children }: { children: ReactNode }) {
   // Open critical bugs, any age (snapshot `open_critical`, server _shared/open-bugs.ts): the count Home's Needs you uses.
   const openCriticalBugs = activeProjectSnapshot?.open_critical ?? 0
   const { isSuperAdmin, isOperator, has, projectRole } = useEntitlements()
+  const isSelfHosted = !isCloudMode()
   // Sign-offs' badge (spec §3.4): the counts Home or Sign-offs last read, never a read of its own
   // (lib/useSignOffCounts.ts). Members who can act only: a viewer never decides a held fix.
   const canDecideHeld = projectRole === 'owner' || projectRole === 'admin' || projectRole === 'member'
@@ -196,10 +204,12 @@ export function Layout({ children }: { children: ReactNode }) {
   )
   const pageShellWidth = pageLayoutWidthForPath(pathname)
   const pageSurface = pageSurfaceForPath(pathname)
-  const pageFrame = pageFrameForPath(pathname)
+  const appNotOpen = useUnopenableApp()
+  const pageFrame = appNotOpen ? 'page' : pageFrameForPath(pathname, search)
   const [focusModePreference, setFocusMode] = useFocusMode()
   /** Consent routes always hide chrome; preference still drives the toggle. */
   const focusMode = focusModePreference || isConsentFocusPath(pathname)
+  const focusChosen = focusModePreference && !isConsentFocusPath(pathname)
   const [sidebarCollapsed, setSidebarCollapsed] = useSidebarCollapsed()
 
   // UIUX-2 (2026-04-23): keep the browser tab title + favicon in sync
@@ -257,7 +267,7 @@ export function Layout({ children }: { children: ReactNode }) {
         description: 'Toggle Ask Mushi (scoped to current page)',
         handler: (e) => {
           e.preventDefault()
-          askPanel.toggle()
+          if (!appNotOpen) askPanel.toggle()
         },
         meta: true,
       },
@@ -266,7 +276,7 @@ export function Layout({ children }: { children: ReactNode }) {
         description: 'Toggle Ask Mushi (scoped to current page)',
         handler: (e) => {
           e.preventDefault()
-          askPanel.toggle()
+          if (!appNotOpen) askPanel.toggle()
         },
         ctrl: true,
       },
@@ -351,7 +361,7 @@ export function Layout({ children }: { children: ReactNode }) {
 
   // One sidebar for every account; role and plan gating still apply.
   const visibleByRole = (i: NavItem) =>
-    (!i.superAdmin || isSuperAdmin) && (!i.operatorOnly || isOperator)
+    (!i.superAdmin || isSuperAdmin) && (!i.operatorOnly || isOperator) && !(i.cloudOnly && isSelfHosted)
   // Nudge-not-hide: feature-gated items used to be filtered out for
   // unentitled users. That hid the upsell (the user couldn't *see* what
   // their plan was missing). Now we surface the item alongside an
@@ -376,7 +386,7 @@ export function Layout({ children }: { children: ReactNode }) {
     const sections: NavSection[] = [{ id: 'core', title: 'Pages', hint: 'The pages every account has.', items: core }]
     // Mushi Mushi's own machinery, for operators only (ADR 0148): empty for a builder, so no heading.
     const operatorItems = pick(
-      sidebarOperatorGroups({ isOperator, isSuperAdmin }, sidebarPages.choices).flatMap((g) => g.entries.map((e) => e.path)),
+      sidebarOperatorGroups({ isOperator, isSuperAdmin, isSelfHosted }, sidebarPages.choices).flatMap((g) => g.entries.map((e) => e.path)),
     )
     if (operatorItems.length > 0) {
       sections.push({
@@ -398,10 +408,12 @@ export function Layout({ children }: { children: ReactNode }) {
     () => navSlicesForPaths(visibleNav.filter((s) => s.id === 'core').flatMap((s) => s.items.map((i) => i.path))),
     [visibleNav],
   )
-  const navCounts = useNavCounts({ live: true, slices: navSlices })
+  const counts = useNavCounts({ live: true, slices: navSlices })
+  // The numbers are an app's: with an app that can't be opened there are none to show.
+  const navCounts = appNotOpen ? { ...counts, ready: false } : counts
 
 
-  // Sub-pages of the top-level page you are in (Health › Scheduled tests, Settings › Team, …).
+  // Sub-pages of the top-level page you are in (Health › Scheduled tests, …).
   const openParent = activeParent(pathname, search)
   const childItems = useMemo((): NavItem[] => {
     if (!openParent) return []
@@ -414,7 +426,7 @@ export function Layout({ children }: { children: ReactNode }) {
   // Every page that is not top level, under its top-level page, for this viewer (lib/sidebarTree.ts).
   const childGroupsByParent = useMemo((): Record<string, ChildGroup[]> => {
     const out: Record<string, ChildGroup[]> = {}
-    for (const [parent, groups] of Object.entries(sidebarChildren({ isOperator, isSuperAdmin }, sidebarPages.choices))) {
+    for (const [parent, groups] of Object.entries(sidebarChildren({ isOperator, isSuperAdmin, isSelfHosted }, sidebarPages.choices))) {
       const shown = groups
         .map((g) => ({
           id: g.id,
@@ -723,6 +735,8 @@ export function Layout({ children }: { children: ReactNode }) {
         )}
       </div>
 
+      {/* The phone's header line shows no team, so the menu says which one this is. */}
+      {phone && !desktop ? <div ref={setMenuTeamSlot} className="shrink-0 border-b border-edge/60 px-2 py-1" data-testid="menu-team" /> : null}
       {/* Navigation — ghost scrollbar at rest; thin bar on hover/focus only. */}
       <div className="sidebar-rail-nav-wrap relative flex min-h-0 flex-1 flex-col">
       <nav aria-label="Main navigation" className={`min-h-0 flex-1 overflow-y-auto ${compact ? 'px-1 py-2' : 'py-2 px-2'}`}>
@@ -824,6 +838,31 @@ export function Layout({ children }: { children: ReactNode }) {
             <span>Set up · {setupOpen.required_complete}/{setupOpen.required_total}</span>
           </Link>
         )}
+        {/* The desktop header's bell, chat and release notes: a phone's one line has no room for them. */}
+        {phone && !desktop ? (
+          <div className="flex justify-between gap-1 border-b border-rule-subtle pb-1.5" data-testid="menu-utilities">
+            {([
+              { word: 'Activity', name: activityUnread > 0 ? `Activity, ${activityUnread} new` : 'Activity', Icon: IconBell, open: () => setActivityOpen(true), mark: activityUnread > 0 },
+              ...(appNotOpen ? [] : [{ word: 'Ask', name: 'Ask Mushi', Icon: IconChat, open: () => askPanel.open(), mark: false }]),
+              { word: 'New', name: "New: release notes", Icon: IconReleases, open: () => whatsNew.openPanel(), mark: whatsNew.hasUnread },
+            ]).map(({ word, name, Icon, open, mark }) => (
+              <button
+                key={word}
+                type="button"
+                aria-label={name}
+                onClick={() => {
+                  setMobileOpen(false)
+                  open()
+                }}
+                className="tap relative flex flex-1 items-center justify-center gap-1.5 rounded-sm text-xs font-medium text-fg-secondary hover:bg-surface-overlay focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              >
+                <Icon className="size-4" />
+                {word}
+                {mark ? <span aria-hidden className="size-1.5 rounded-full bg-brand" /> : null}
+              </button>
+            ))}
+          </div>
+        ) : null}
         {!compact && (
           <Link
             to="/feedback"
@@ -940,7 +979,7 @@ export function Layout({ children }: { children: ReactNode }) {
           and stays away from sign-out at the bottom. Hidden entirely in
           focus mode; the floating exit pill below replaces all sidebar
           affordances when focus mode is on. */}
-      {!focusMode && (
+      {!focusMode && !phone && (
         <aside
           id="desktop-sidebar"
           // Collapsed rail is w-16 (64px): a 44px hit area (WCAG 2.5.5) plus
@@ -962,17 +1001,17 @@ export function Layout({ children }: { children: ReactNode }) {
             onClick={() => setMobileOpen(false)}
             aria-hidden="true"
           />
-          <aside className="relative z-50 w-60 h-full bg-surface-root border-r border-edge/60 flex flex-col shadow-raised motion-safe:animate-mushi-drawer-in">
-            <div className="absolute top-2.5 right-2.5">
+          <aside className="phone-menu relative z-50 w-[calc(15rem+var(--safe-left))] h-full pt-[var(--safe-top)] pb-[var(--safe-bottom)] pl-[var(--safe-left)] bg-surface-root border-r border-edge/60 flex flex-col shadow-raised motion-safe:animate-mushi-drawer-in">
+            <div className="absolute top-0.5 right-0.5">
               <Btn
                 type="button"
-                variant="ghost"
+                variant="invisible"
                 size="sm"
                 onClick={() => setMobileOpen(false)}
                 aria-label="Close navigation menu"
-                className="p-1.5 h-auto"
+                className="size-11 p-0"
               >
-                <IconClose size={14} />
+                <IconClose size={16} />
               </Btn>
             </div>
             {renderSidebarContent(false)}
@@ -987,7 +1026,14 @@ export function Layout({ children }: { children: ReactNode }) {
           ESC also exits via the hotkey wired in useHotkeys. Render outside
           the sidebar so it's not affected by either focus-mode or
           sidebar-collapse state. */}
-      {focusMode && (
+      {/* Focus mode hides the header, not its work: the switcher settles which app the address means. */}
+      {focusChosen && (
+        <div hidden>
+          <ProjectSwitcher />
+        </div>
+      )}
+      {/* An approval page is always alone, so there is nothing to leave there. */}
+      {focusChosen && (
         <div className="fixed top-3 right-3 z-50 flex items-center gap-2 rounded-sm border border-edge bg-surface-raised px-2 py-1.5 shadow-raised">
           <span aria-hidden className="inline-block h-1.5 w-1.5 rounded-full bg-brand motion-safe:animate-pulse" />
           <span className="text-2xs text-fg-secondary font-medium">Focus mode</span>
@@ -1009,16 +1055,15 @@ export function Layout({ children }: { children: ReactNode }) {
         </div>
       )}
 
+      <PhoneBarProvider>
       <div className="flex-1 flex min-h-0 flex-col overflow-hidden">
         {/* Mobile header */}
-        {/* Phone header is ONE row (B26): menu, team, project, search. The
-            two-row version with the wordmark took a third of a 390px screen
-            once the page banners stacked under it; the wordmark lives in the
-            menu drawer. The switchers truncate instead of overflowing.
-            This header paints over the drawer's brand row, so the mark
-            (the home link) sits here, beside the menu button: a 24 px mark in a
-            32 px hit area like its neighbours, no wordmark (2026-11-14).
-            Below sm every control here is at least 40 px (live walk 2026-12-01). */}
+        {/* Below 640 px the phone's one header line (ADR 0158), with the logo and the team in the menu.
+            From there to 768 px, one row: menu, mark, team, project, search. This one paints over the
+            drawer's brand row, so the mark (the home link) sits here, beside the menu button. */}
+        {phone ? (
+          <PhoneBar onMenu={() => setMobileOpen(true)} fallbackTitle={routeChromeLabel(pathname) ?? ''} menuTeamSlot={menuTeamSlot} />
+        ) : (
         <header className={`md:hidden flex items-center gap-1.5 px-3 py-1.5 border-b border-edge/60 ${appChromeHeaderClass}`}>
           <Btn
             type="button"
@@ -1030,14 +1075,17 @@ export function Layout({ children }: { children: ReactNode }) {
           >
             <IconMenu size={18} />
           </Btn>
-          <a
-            href={MUSHI_CANONICAL_URLS.home}
-            aria-label="Mushi Mushi home"
-            data-testid="brand-home-link-mobile"
-            className="flex size-8 max-sm:size-10 shrink-0 items-center justify-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-          >
-            <img src={brandMark} alt="" aria-hidden="true" width={24} height={24} className="size-6" draggable={false} />
-          </a>
+          {/* The page's main heading, as the sidebar's wordmark is on a wide screen: with the sidebar shut a phone had none. */}
+          <h1 className="shrink-0 leading-none">
+            <a
+              href={MUSHI_CANONICAL_URLS.home}
+              aria-label="Mushi Mushi home"
+              data-testid="brand-home-link-mobile"
+              className="flex size-8 max-sm:size-10 shrink-0 items-center justify-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            >
+              <img src={brandMark} alt="" aria-hidden="true" width={24} height={24} className="size-6" draggable={false} />
+            </a>
+          </h1>
           <div className="flex min-w-0 flex-1 items-center gap-1.5 [&>*]:min-w-0">
             {!isDesktopHeader && (
               <>
@@ -1050,9 +1098,10 @@ export function Layout({ children }: { children: ReactNode }) {
             <SearchButton />
           </div>
         </header>
+        )}
 
         {/* Desktop sub-header — search left; controls + switchers right */}
-        {!focusMode && <header className={`hidden md:flex chrome-top-row items-center gap-2 px-4 xl:gap-3 xl:px-5 border-b border-edge/40 ${appChromeHeaderClass}`}>
+        {!focusMode && !phone && <header className={`hidden md:flex chrome-top-row items-center gap-2 px-4 xl:gap-3 xl:px-5 border-b border-edge/40 ${appChromeHeaderClass}`}>
           <ChromeBreadcrumb />
           <div className="min-w-0 flex-1 flex justify-end xl:justify-start xl:flex-none xl:max-w-xs">
             <SearchButton />
@@ -1079,10 +1128,12 @@ export function Layout({ children }: { children: ReactNode }) {
                 )}
               </Btn>
             </Tooltip>
-            <AskMushiLauncherButton
-              panelOpen={askPanel.isOpen}
-              onClick={() => askPanel.open()}
-            />
+            {appNotOpen ? null : (
+              <AskMushiLauncherButton
+                panelOpen={askPanel.isOpen}
+                onClick={() => askPanel.open()}
+              />
+            )}
             <span className="h-5 w-px shrink-0 bg-edge-subtle" aria-hidden />
             <div className="min-w-0 shrink">
               <VersionBadge
@@ -1118,8 +1169,8 @@ export function Layout({ children }: { children: ReactNode }) {
               data-page-width={pageShellWidth}
             >
               <ScrollToHashAnchor />
-              {children}
-              {!focusMode && pageFrame === 'page' && <DemoProjectHint />}
+              {appNotOpen ? <AppNotOpen /> : children}
+              {!focusMode && !appNotOpen && pageFrame === 'page' && <DemoProjectHint />}
               {/* No page help under the content (owner 2026-12-06): it lives in the header's
                   "How this page works" panel, with the page's related pages. */}
               {/* Developer details (components/readout/ReadoutPanel) portal here, so they close every page. */}
@@ -1128,6 +1179,7 @@ export function Layout({ children }: { children: ReactNode }) {
           </main>
         </PageHelpProvider>
       </div>
+      </PhoneBarProvider>
       {/* Retired where the starting point applies (ADR 0128 decision 7): its steps guide instead. */}
       {!(startingPointOnHere || setupStatus.data?.starting_point_everyone) && <FirstRunTour />}
       <CommandPalette />
@@ -1143,7 +1195,7 @@ export function Layout({ children }: { children: ReactNode }) {
         entries={whatsNew.entries}
       />
       <AskMushiSidebar
-        open={askPanel.isOpen}
+        open={askPanel.isOpen && !appNotOpen}
         onClose={() => askPanel.close()}
         route={pathname}
         seedMessage={askPanel.seed}

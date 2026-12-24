@@ -4,7 +4,7 @@ import { runSourcemapsUpload } from '../sourcemaps.js';
 import { apiCall, die, outputIsJson, printResult, requireConfig } from '../cli-shared.js';
 import { reportsUrl, resolveConsoleUrlSync } from '../console-url.js';
 import { printErrText, printLine, printText } from '../print.js';
-import { indexedPath, repoPrefix } from '../lib/repo-prefix.js';
+import { formerIndexedPath, indexedPath, repoPrefix } from '../lib/repo-prefix.js';
 
 export function registerDiagnosticsCommands(program: Command): void {
 // ─── test ─────────────────────────────────────────────────────────────────────
@@ -61,6 +61,9 @@ repos that cannot be auto-indexed via GitHub App.
 Paths are stored from the top folder of the git repo, whichever folder you
 name: ./src gives src/app.ts. Outside a git repo they start at that folder.
 
+Folders named node_modules, .git, dist, build, .next, .turbo and coverage are
+skipped, unless the path you name is one of them or lies inside one.
+
 Examples:
   mushi index ./src
   mushi index ./src --language ts --dry-run`)
@@ -70,8 +73,8 @@ Examples:
     const { readdir, readFile, stat } = await import('node:fs/promises')
     const nodePath = await import('node:path')
 
-    // Whole folder names only, in the path that is stored: the folders above the checkout do not count.
-    const SKIP_DIR = /(?:^|\/)(?:node_modules|\.git|dist|build|\.next|\.turbo|coverage)\//
+    // Whole folder names, only inside the folder the command names: `mushi index ./build` reads build.
+    const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.next', '.turbo', 'coverage'])
     const EXTS = new Set(['.ts', '.tsx', '.js', '.jsx', '.py', '.go', '.rs'])
     const MAX_FILE_BYTES = 500_000
 
@@ -85,10 +88,9 @@ Examples:
       const entries = await readdir(dir, { withFileTypes: true })
       for (const e of entries) {
         const full = nodePath.join(dir, e.name)
-        const stored = indexedPath(prefix, nodePath.relative(root, full))
-        if (SKIP_DIR.test(e.isDirectory() ? `${stored}/` : stored)) continue
-        if (e.isDirectory()) yield* walk(full)
-        else if (EXTS.has(nodePath.extname(e.name))) yield full
+        if (e.isDirectory()) {
+          if (!SKIP_DIRS.has(e.name)) yield* walk(full)
+        } else if (EXTS.has(nodePath.extname(e.name))) yield full
       }
     }
 
@@ -108,9 +110,10 @@ Examples:
         if (!opts.json) printText(`  ${relative} (${source.length} bytes)\n`)
         continue
       }
+      const formerPath = formerIndexedPath(root, prefix, nodePath.relative(root, file))
       const result = await apiCall<{ chunks: number }>('/v1/sync/codebase/upload', config, {
         method: 'POST',
-        body: JSON.stringify({ projectId: config.projectId, filePath: relative, source }),
+        body: JSON.stringify({ projectId: config.projectId, filePath: relative, source, ...(formerPath ? { formerPath } : {}) }),
       })
       if (!result.ok) {
         errors++

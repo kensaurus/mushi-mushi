@@ -80,3 +80,38 @@ describe('mushi sentry import', () => {
     expect(run.stderr).toContain('SENTRY_NOT_CONFIGURED')
   })
 })
+
+describe('mushi sentry policy', () => {
+  const policy = {
+    verdictComments: true, archiveNotActionable: false, assignee: null, webVitalsAsSignals: true, titlePatterns: ['ResizeObserver'],
+    minLevel: 'error', minEvents: 5, minUsers: null, environments: [],
+  }
+  const path = `/v1/admin/projects/${PID}/sentry/policy`
+
+  it('shows the policy and what was not filed, and changes nothing', async () => {
+    const run = await runCli(registerSentryCommands, ['sentry', 'policy'], () => okReply({ policy, filtered: [{ reason: 'below_min_level', count: 12 }], filteredTotal: 12, days: 30 }))
+    expect(run.calls).toHaveLength(1)
+    expect(run.calls[0]).toMatchObject({ method: 'GET', path })
+    expect(run.stdout).toMatch(/Lowest level: +error/)
+    expect(run.stdout).toMatch(/Users before it is a bug: +any/)
+    expect(run.stdout).toMatch(/12 {2}below min level/)
+  })
+
+  it('sends only the settings that were named', async () => {
+    const run = await runCli(
+      registerSentryCommands,
+      ['sentry', 'policy', '--min-events', '5', '--no-archive', '--title', 'ResizeObserver', 'Load failed', '--clear', 'environment', 'min-users'],
+      () => okReply({ policy }),
+    )
+    expect(run.calls).toHaveLength(1)
+    expect(run.calls[0]).toMatchObject({ method: 'PUT', path })
+    expect(run.calls[0]!.body).toEqual({ minEvents: '5', archiveNotActionable: false, titlePatterns: ['ResizeObserver', 'Load failed'], environments: null, minUsers: null })
+    expect(run.stdout).toContain('Saved.')
+  })
+
+  it('refuses to set and clear the same setting', async () => {
+    const run = await runCli(registerSentryCommands, ['sentry', 'policy', '--min-level', 'error', '--clear', 'min-level'])
+    expect(run.calls).toHaveLength(0)
+    expect(run.error?.message).toContain('--clear min-level and --min-level')
+  })
+})

@@ -1,7 +1,7 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/ask-cap-db.ts
- * PURPOSE: The per-source drafting floor and the ask cap (autofix-brakes.ts §7,
- *          release flag ask_cap_and_source_floor) against the database:
+ * PURPOSE: The per-source drafting floor and the ask cap (autofix-brakes.ts §7)
+ *          against the database:
  *          how many fixes Mushi started on its own wait on a person now,
  *          across every app of the project's owner.
  *
@@ -15,13 +15,15 @@
  *          Reads fail closed (a count Mushi could not read is never "0
  *          waiting"), except fix_decisions missing before its migration: then
  *          no decision exists yet and every open PR counts.
+ *
+ *          A fix held back is written on its report once
+ *          (custom_metadata.not_drafted), so the bug says why it has none.
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { askCapFor, askExempt, countAiAsks, decideAskCap, decideSourceDraft, type AskRow, type BrakeVerdict, type DiagnosisReportRow } from './autofix-brakes.ts'
 import { isOperatorUser } from './operator-gate.ts'
-import { releaseFlagOn } from './rollout.ts'
-import { RELEASE_FLAGS } from './rollout-flags.ts'
+import { notDraftedOf, type NotDraftedWhy } from './not-drafted.ts'
 
 /** How long one owner's count is reused in this isolate. */
 const ASK_COUNT_TTL_MS = 60_000
@@ -29,20 +31,17 @@ const cache = new Map<string, { at: number; count: number }>()
 /** A queued or running cloud job older than this no longer counts (a stuck job never holds the cap). */
 const IN_FLIGHT_MAX_AGE_MS = 6 * 3600_000
 
-/** The release flag that turns the floor and the cap on for an app. */
-const ASK_CAP_FLAG = 'ask_cap_and_source_floor'
-
 /**
- * Only asks opened on or after the flag's start count (lead decision, option (c), 2026-12-06):
- * the cap applies going forward and never freezes an app on the backlog it had before the flag.
- * The start is the flag's own `added` date in rollout-flags.ts, so there is one date to change.
+ * Only asks opened on or after this count (lead decision, option (c), 2026-12-06): the day the cap
+ * started, so it never freezes an app on the backlog it had before.
  * @internal Exported for unit tests only.
  */
-export const ASK_CAP_COUNTS_FROM = `${RELEASE_FLAGS.find((f) => f.name === ASK_CAP_FLAG)?.added ?? '2026-12-06'}T00:00:00Z`
+export const ASK_CAP_COUNTS_FROM = '2026-12-06T00:00:00Z'
 
-/** Per app, reused for a minute: is the flag on, and whose apps share the cap. Lanes poll; this saves two reads a poll. */
-const flagCache = new Map<string, { at: number; on: boolean }>()
+/** Per app, reused for a minute: whose apps share the cap. Lanes poll; this saves a read a poll. */
 const ownerCache = new Map<string, { at: number; owner: string | null }>()
+/** Reports this isolate has already noted: lanes poll, and one note is enough. */
+const noted = new Set<string>()
 
 /** Columns of a report that askExempt and decideSourceDraft read. */
 const ASK_REPORT_COLUMNS = 'id, source, proactive_trigger, custom_metadata, platform:environment->>platform'
@@ -111,26 +110,44 @@ async function readAiAsks(db: Db, projectId: string): Promise<{ owner: string; c
   return { owner, count }
 }
 
-/** The floor, then the cap, for a report of an app that has the flag on. */
-async function verdictFor(db: Db, projectId: string, report: DiagnosisReportRow): Promise<BrakeVerdict> {
+/**
+ * Say once on each report why Mushi drafted no fix for it (not-drafted.ts). Only the metadata changes,
+ * never the status. Best effort: a note that could not be stored never changes the verdict.
+ */
+async function noteNotDrafted(db: Db, projectId: string, reportIds: readonly string[], why: NotDraftedWhy): Promise<void> {
+  const ids = reportIds.filter((id) => !noted.has(id)).slice(0, 50)
+  if (ids.length === 0) return
+  try {
+    const { data, error } = await db.from('reports').select('id, custom_metadata, reopened_at').in('id', ids).eq('project_id', projectId)
+    if (error) return
+    const at = new Date().toISOString()
+    await Promise.all(((data ?? []) as Array<{ id: string; custom_metadata?: Record<string, unknown> | null; reopened_at?: string | null }>).map(async (r) => {
+      if (!notDraftedOf(r.custom_metadata?.not_drafted, r.reopened_at)) {
+        const { error: upErr } = await db.from('reports').update({ custom_metadata: { ...(r.custom_metadata ?? {}), not_drafted: { why, at } } }).eq('id', r.id).eq('project_id', projectId)
+        if (upErr) return
+      }
+      noted.add(r.id)
+    }))
+  } catch {
+    // The verdict and its sentence stand without the note.
+  }
+}
+
+/** The floor, then the cap, for one pull request's report. */
+async function verdictFor(db: Db, projectId: string, report: DiagnosisReportRow, reportIds: readonly string[]): Promise<BrakeVerdict> {
   const floor = decideSourceDraft(report)
-  if (!floor.allowed) return floor
+  if (!floor.allowed) {
+    await noteNotDrafted(db, projectId, reportIds, 'source_floor')
+    return floor
+  }
   if (askExempt(report)) return { allowed: true }
   const asks = await readAiAsks(db, projectId)
   if (!asks) return { allowed: false, brake: 'ask_cap', reason: 'Mushi Mushi could not count the fixes waiting for your OK, so it writes no draft now; it tries again on the next run.' }
   const verdict = decideAskCap(asks.count, capNow(asks.owner))
   // Reserve this one's place, so the next draft inside the minute sees it.
   if (verdict.allowed) cache.set(asks.owner, { at: cache.get(asks.owner)?.at ?? Date.now(), count: asks.count + 1 })
+  else await noteNotDrafted(db, projectId, reportIds, 'ask_cap')
   return verdict
-}
-
-/** Is the floor and cap on for this app (release flag)? A flag that cannot be read is off. Cached a minute per app. */
-export async function askCapOn(db: Db, projectId: string): Promise<boolean> {
-  const hit = flagCache.get(projectId)
-  if (hit && Date.now() - hit.at < ASK_COUNT_TTL_MS) return hit.on
-  const on = await releaseFlagOn(db as SupabaseClient, projectId, ASK_CAP_FLAG).catch(() => false)
-  flagCache.set(projectId, { at: Date.now(), on })
-  return on
 }
 
 /** The app's owner (whose apps share one cap), cached a minute per app; null = none, undefined = unreadable. */
@@ -146,20 +163,13 @@ async function ownerOf(db: Db, projectId: string): Promise<string | null | undef
 
 /**
  * The floor and the cap for one report Mushi would draft on its own (never a
- * person's "Fix it"). Off unless the app has the release flag. An allowed
- * verdict reserves a place in the owner's cached count.
+ * person's "Fix it"). An allowed verdict reserves a place in the owner's
+ * cached count.
  */
-export async function askBrake(db: Db, projectId: string, report: DiagnosisReportRow, flagOn?: boolean): Promise<BrakeVerdict> {
-  if (!(flagOn ?? (await askCapOn(db, projectId)))) return { allowed: true }
-  return verdictFor(db, projectId, report)
-}
-
-/** The same, reading the report first (callers that hold only its id). */
 export async function askBrakeForReport(db: Db, projectId: string, reportId: string): Promise<BrakeVerdict> {
-  if (!(await askCapOn(db, projectId))) return { allowed: true }
   const { data, error } = await db.from('reports').select(ASK_REPORT_COLUMNS).eq('id', reportId).eq('project_id', projectId).maybeSingle()
   if (error || !data) return { allowed: false, brake: 'ask_cap', reason: 'Mushi Mushi could not read the report, so it writes no draft now; it tries again on the next run.' }
-  return verdictFor(db, projectId, data as DiagnosisReportRow)
+  return verdictFor(db, projectId, data as DiagnosisReportRow, [reportId])
 }
 
 /**
@@ -169,22 +179,23 @@ export async function askBrakeForReport(db: Db, projectId: string, reportId: str
  */
 export async function askBrakeForReports(db: Db, projectId: string, reportIds: readonly string[]): Promise<BrakeVerdict> {
   if (reportIds.length === 1) return askBrakeForReport(db, projectId, reportIds[0]!)
-  if (!(await askCapOn(db, projectId))) return { allowed: true }
   const { data, error } = await db.from('reports').select(ASK_REPORT_COLUMNS).in('id', reportIds as string[]).eq('project_id', projectId)
-  const reports = (data ?? []) as unknown as DiagnosisReportRow[]
+  const reports = (data ?? []) as unknown as Array<DiagnosisReportRow & { id: string }>
   if (error || reports.length < reportIds.length) return { allowed: false, brake: 'ask_cap', reason: 'Mushi Mushi could not read the reports, so it writes no draft now; it tries again on the next run.' }
   for (const r of reports) {
     const floor = decideSourceDraft(r)
-    if (!floor.allowed) return floor
+    if (floor.allowed) continue
+    await noteNotDrafted(db, projectId, [r.id], 'source_floor')
+    return floor
   }
   const capped = reports.find((r) => !askExempt(r))
-  return capped ? verdictFor(db, projectId, capped) : { allowed: true }
+  return capped ? verdictFor(db, projectId, capped, reportIds) : { allowed: true }
 }
 
 /**
  * A lane's own picks (ranked open reports, never its queue): which the floor
  * or the cap hold, and the one sentence the claim answers when nothing else is
- * free. Writes nothing: lanes poll. `started()` reserves the place once a held
+ * free. Each held report is noted once (lanes poll). `started()` reserves the place once a held
  * kind of pick (not a person's or security report) is actually claimed.
  */
 export async function askCapForLane(
@@ -193,7 +204,7 @@ export async function askCapForLane(
   picks: ReadonlyArray<DiagnosisReportRow & { id: string }>,
 ): Promise<{ held: Set<string>; reason: string | null; started: (r: DiagnosisReportRow) => void }> {
   const none = { held: new Set<string>(), reason: null, started: () => {} }
-  if (picks.length === 0 || !(await askCapOn(db, projectId))) return none
+  if (picks.length === 0) return none
   const held = new Set<string>()
   let reason: string | null = null
   const rest: Array<DiagnosisReportRow & { id: string }> = []
@@ -204,11 +215,13 @@ export async function askCapForLane(
       reason ??= floor.reason
     } else if (!askExempt(r)) rest.push(r)
   }
+  if (held.size > 0) await noteNotDrafted(db, projectId, [...held], 'source_floor')
   if (rest.length === 0) return { ...none, held, reason }
   const asks = await readAiAsks(db, projectId)
   const cap = asks ? decideAskCap(asks.count, capNow(asks.owner)) : null
   if (!asks || (cap && !cap.allowed)) {
     for (const r of rest) held.add(r.id)
+    if (cap) await noteNotDrafted(db, projectId, rest.map((r) => r.id), 'ask_cap')
     // The cap is the reason a person can act on: it comes before a floor sentence.
     reason = cap && !cap.allowed ? cap.reason : 'Mushi Mushi could not count the fixes waiting for your OK, so it writes no draft now; it tries again on the next claim.'
     return { ...none, held, reason }
@@ -224,6 +237,6 @@ export async function askCapForLane(
 /** @internal Tests only: forget cached counts. */
 export function resetAskCountCache(): void {
   cache.clear()
-  flagCache.clear()
+  noted.clear()
   ownerCache.clear()
 }

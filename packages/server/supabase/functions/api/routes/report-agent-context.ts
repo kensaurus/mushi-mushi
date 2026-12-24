@@ -21,9 +21,10 @@ import type { Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { adminOrApiKey } from '../../_shared/auth.ts';
-import { agentNoticesOf, agentNoticeText, type AgentNotices } from '../../_shared/ai-addressed-text.ts';
-import { composeFixPacket, fixPacketContextFromReport, type FixPacketFile } from '../../_shared/fix-packet.ts';
+import { agentNoticesOf, type AgentNotices } from '../../_shared/ai-addressed-text.ts';
+import { composeFixPacket, fixPacketContextFromReport, fixPacketNotice, type FixPacketFile } from '../../_shared/fix-packet.ts';
 import { nativePlaybookForReport, playbookSource } from '../../_shared/native-playbook.ts';
+import { withReadTimes } from '../../_shared/index-age.ts';
 import { getRelevantCode } from '../../_shared/rag.ts';
 import { getBlastRadius } from '../../_shared/knowledge-graph.ts';
 import { canAccessReportProject, dbError, parseUuidParam } from '../shared.ts';
@@ -59,14 +60,15 @@ export async function buildReportFixPacket(
   db: Db,
   row: Record<string, unknown>,
   anchor: InventoryAnchor | null,
-): Promise<{ fixPacket: string | null; ragFiles: FixPacketFile[]; agentNotices: AgentNotices }> {
+): Promise<{ fixPacket: string | null; ragFiles: FixPacketFile[]; agentNotices: AgentNotices; agentNotice: string }> {
   let ragFiles: FixPacketFile[] = [];
   if (typeof row.summary === 'string' && row.summary && typeof row.project_id === 'string') {
     try {
       const rag = await getRelevantCode(db, row.project_id, { symptom: row.summary });
-      ragFiles = rag.slice(0, 5).map((f) => ({
+      ragFiles = (await withReadTimes(db, row.project_id, rag.slice(0, 5))).map((f) => ({
         path: f.filePath,
         snippet: f.preview?.slice(0, 600) ?? '',
+        ...(f.readAt ? { readAt: f.readAt } : {}),
       }));
     } catch {
       // RAG is best-effort — a missing index must not break the caller.
@@ -76,13 +78,14 @@ export async function buildReportFixPacket(
   const nativePlaybook = await nativePlaybookForReport(db, playbookSource(row), { quoteEvidence: true });
   // The packet's warnings. The callers answer with them as fields too, so they are looked for once.
   const agentNotices = agentNoticesOf(row);
+  const agentNotice = fixPacketNotice(row, agentNotices);
   try {
     const fixPacket = composeFixPacket(
-      fixPacketContextFromReport(row, { ragFiles, blastRadius: inventoryBlastRadiusNote(anchor), nativePlaybook, agentNotice: agentNoticeText(agentNotices) }),
+      fixPacketContextFromReport(row, { ragFiles, blastRadius: inventoryBlastRadiusNote(anchor), nativePlaybook, agentNotice }),
     );
-    return { fixPacket, ragFiles, agentNotices };
+    return { fixPacket, ragFiles, agentNotices, agentNotice };
   } catch {
-    return { fixPacket: null, ragFiles, agentNotices };
+    return { fixPacket: null, ragFiles, agentNotices, agentNotice };
   }
 }
 

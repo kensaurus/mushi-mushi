@@ -3,8 +3,9 @@
  * PURPOSE: Load the Fixes queue (fix-queue.ts) for one project: the bugs with
  *          a fix attempt in the shared 30-day fix window (loadRecentFixTruths),
  *          the still-open bugs whose unmerged attempt is older (an undecided
- *          fix never ages out; lead 2026-12-05), and the bugs whose diagnosis
- *          stopped, each with its one status
+ *          fix never ages out; lead 2026-12-05), the bugs whose diagnosis
+ *          stopped, and the open critical and high bugs from people
+ *          (isSeriousUndecided), each with its one status
  *          from deriveBugState. GET /v1/admin/fixes/queue, the dashboard and
  *          the sidebar badge all call this, so "needs you" is one query.
  */
@@ -13,9 +14,8 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { BUG_STATE_LIST_COLUMNS, bugStateReportInput, deriveBugState } from './bug-state.ts'
 import { isAttemptMerged } from './fix-report-truth.ts'
 import { fixTruthWindowStart, loadRecentFixTruths, loadReportFixTruths, reportTitle } from './fix-report-truth-load.ts'
-import { buildFixQueue, sentryQuiet, type FixQueue, type FixQueueAttempt, type FixQueueRow, type SentryLinkState } from './fix-queue.ts'
+import { buildFixQueue, SERIOUS_SEVERITIES, sentryQuiet, type FixQueue, type FixQueueAttempt, type FixQueueRow, type SentryLinkState } from './fix-queue.ts'
 import { reportedByPerson } from './reporter-kind.ts'
-import { releaseFlagOn } from './rollout.ts'
 import { loadFixOutcomeStrata } from './fix-outcome-strata-db.ts'
 
 const ID_CHUNK = 100
@@ -27,6 +27,9 @@ const PROPOSED_FIX_COLUMNS = 'id, summary, rationale, files_changed, lines_chang
  * AI agent's account (review r7); the source columns decide only when nothing is stored.
  */
 const REPORTER_COLUMNS = ['reporter_kind', 'filed_via:custom_metadata->>filed_via']
+
+/** PostgREST filter: a critical or high report a person wrote, or whose writer is not stored. */
+const SERIOUS_READ = `and(severity.in.(${SERIOUS_SEVERITIES.join(',')}),or(reporter_kind.is.null,reporter_kind.in.(end_user,operator,tester)))`
 
 function chunk<T>(list: T[], size: number): T[][] {
   const out: T[][] = []
@@ -58,19 +61,21 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
   const now = opts.now ?? new Date()
   const since = fixTruthWindowStart(now)
   const n = Math.max(1, projectIds.length)
-  const [loaded, diagRes, olderRes, flags] = await Promise.all([
+  const [loaded, diagRes, olderRes] = await Promise.all([
     // Review verdicts only for the rows: held and ready PRs are both in Needs you, so counts never need them.
     loadRecentFixTruths(db as never, [...projectIds], now, { reviews: !opts.countsOnly, asks: true, titles: !opts.countsOnly }),
-    // A diagnosis that stopped is "Needs you" too (Diagnose again), with no fix attempt.
+    // Two kinds need you with no fix attempt: a diagnosis that stopped (Diagnose again), and a serious bug
+    // from a person that nobody has decided about. One read; the rows below decide (deriveBugState,
+    // isSeriousUndecided).
     db
       .from('reports')
       .select('id, project_id')
       .in('project_id', projectIds as string[])
-      .not('processing_error', 'is', null)
+      .or(`processing_error.not.is.null,${SERIOUS_READ}`)
       .neq('status', 'dismissed')
       .gte('created_at', since)
       .order('created_at', { ascending: false })
-      .limit(Math.min(200 * n, 2000)),
+      .limit(Math.min(400 * n, 2000)),
     // An undecided fix never ages out of the queue (lead, 2026-12-05): an unmerged attempt from before
     // the window whose bug is still open is read too. Only decided fixes keep the 30-day window
     // (buildFixQueue's doneSince). About 3 ms on the largest project (447 index rows, 2026-12-05).
@@ -82,13 +87,10 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
       .is('merged_at', null)
       .not('reports.status', 'in', `(${DECIDED_REPORT_STATUSES.join(',')})`)
       .limit(Math.min(500 * n, 3000)),
-    // Release flag (ADR 0122): a combined pull request is one Needs-you row, counted once.
-    Promise.all(projectIds.map(async (pid) => [pid, await releaseFlagOn(db, pid, 'needs_you_one_row_per_pr').catch(() => false)] as const)),
   ])
-  const oneRowPerPr = new Map<string, boolean>(flags)
   const out = new Map<string, FixQueue>()
   const empty = () => {
-    for (const pid of projectIds) out.set(pid, buildFixQueue([], { doneSince: since, limit: opts.limit, oneRowPerPr: oneRowPerPr.get(pid) ?? false }))
+    for (const pid of projectIds) out.set(pid, buildFixQueue([], { doneSince: since, limit: opts.limit }))
     return out
   }
 
@@ -124,8 +126,8 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
   const attemptRows = new Map<string, FixQueueAttempt>()
   const reportCols = (
     opts.countsOnly
-      ? ['id', 'project_id', 'created_at', ...BUG_STATE_LIST_COLUMNS]
-      : ['id', 'project_id', 'summary', 'description', 'severity', 'created_at', ...BUG_STATE_LIST_COLUMNS, ...REPORTER_COLUMNS]
+      ? ['id', 'project_id', 'severity', 'report_group_id', 'created_at', ...BUG_STATE_LIST_COLUMNS, ...REPORTER_COLUMNS]
+      : ['id', 'project_id', 'summary', 'description', 'severity', 'report_group_id', 'created_at', ...BUG_STATE_LIST_COLUMNS, ...REPORTER_COLUMNS]
   ).join(', ')
   await Promise.all([
     ...chunk(ids, ID_CHUNK).map(async (part) => {
@@ -169,6 +171,9 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
       bug_state,
       attempt,
       at: attempt?.created_at ?? (r.created_at as string | null) ?? null,
+      // A machine guess on the Signals tab is not a known cause.
+      cause_known: report.diagnosed && !report.stage1_only && r.lane !== 'signal',
+      group_id: (r.report_group_id as string | null) ?? null,
       from_person: reportedByPerson({
         reporter_kind: typeof r.reporter_kind === 'string' ? r.reporter_kind : null,
         source: report.source,
@@ -185,7 +190,7 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
   }
   if (!opts.countsOnly) await markSentryQuiet(db, [...rowsByProject.values()].flat())
   for (const pid of projectIds) {
-    out.set(pid, buildFixQueue(rowsByProject.get(pid) ?? [], { doneSince: since, limit: opts.limit, oneRowPerPr: oneRowPerPr.get(pid) ?? false }))
+    out.set(pid, buildFixQueue(rowsByProject.get(pid) ?? [], { doneSince: since, limit: opts.limit }))
   }
   return out
 }

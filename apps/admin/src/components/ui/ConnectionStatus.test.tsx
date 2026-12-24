@@ -107,6 +107,13 @@ describe('ConnectionStatus', () => {
     expect(clicked).toBe(1)
   })
 
+  it('an old check has the hollow mark and says not checked', () => {
+    const el = render(<ConnectionStatus state="attention" stale detail="Last checked 3 weeks ago." />)
+    expect(el.textContent).toContain('Not checked')
+    expect(el.textContent).not.toContain('Needs attention')
+    expect(el.querySelector('[data-status]')?.getAttribute('data-status')).toBe('idle')
+  })
+
   it('renders a link action for not connected', () => {
     const el = render(
       <MemoryRouter>

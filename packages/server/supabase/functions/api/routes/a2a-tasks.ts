@@ -257,31 +257,31 @@ export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void
         );
       }
 
-      // For classify_report and judge_fix: verify the report exists and belongs to the project.
+      // Every skill works on a report of this project.
+      // maybeSingle: "not found" is data null, so an `error` here is a real
+      // DB failure and must not be reported to the A2A caller as a 404.
+      const { data: report, error: reportErr } = await db
+        .from('reports')
+        .select('id, status, reopened_at, restricted_at')
+        .eq('id', reportId)
+        .eq('project_id', projectId)
+        .maybeSingle();
+      if (reportErr) {
+        log.error('a2a task: report lookup failed', { reportId, err: reportErr.message });
+        return c.json({ error: { code: 'DB_ERROR', message: 'Could not look up the report' } }, 500);
+      }
+      if (!report) {
+        return c.json(
+          { error: { code: 'NOT_FOUND', message: 'Report not found in this project' } },
+          404,
+        );
+      }
+
+      if (isRestricted(report)) {
+        return c.json({ error: { code: 'RESTRICTED', message: RESTRICTED_REASON } }, 409);
+      }
+
       if (skill === 'classify_report' || skill === 'judge_fix') {
-        // maybeSingle: "not found" is data null, so an `error` here is a real
-        // DB failure and must not be reported to the A2A caller as a 404.
-        const { data: report, error: reportErr } = await db
-          .from('reports')
-          .select('id, restricted_at')
-          .eq('id', reportId)
-          .eq('project_id', projectId)
-          .maybeSingle();
-        if (reportErr) {
-          log.error('a2a task: report lookup failed', { reportId, err: reportErr.message });
-          return c.json({ error: { code: 'DB_ERROR', message: 'Could not look up the report' } }, 500);
-        }
-        if (!report) {
-          return c.json(
-            { error: { code: 'NOT_FOUND', message: 'Report not found in this project' } },
-            404,
-          );
-        }
-
-        if (isRestricted(report)) {
-          return c.json({ error: { code: 'RESTRICTED', message: RESTRICTED_REASON } }, 409);
-        }
-
         // For judge_fix, a fix attempt must exist to judge against.
         if (skill === 'judge_fix') {
           const { data: attempt, error: attemptErr } = await db
@@ -396,15 +396,12 @@ export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void
 
       // Same resolved-report guard as POST /v1/admin/fixes/dispatch: a report
       // a merged PR fixed, or a human dismissed, is not dispatched again.
-      const [{ data: reportRow }, { data: mergedAttempts }] = await Promise.all([
-        db.from('reports').select('id, status, reopened_at').eq('id', reportId).eq('project_id', projectId).maybeSingle(),
-        db
-          .from('fix_attempts')
-          .select('id, report_id, pr_number, pr_state, merged_at, shipped_at, merged_via_pr_number, regressed_at, created_at')
-          .eq('report_id', reportId)
-          .limit(50),
-      ]);
-      const resolvedBlock = reportRow ? fixDispatchResolvedBlock(reportRow, mergedAttempts ?? []) : null;
+      const { data: mergedAttempts } = await db
+        .from('fix_attempts')
+        .select('id, report_id, pr_number, pr_state, merged_at, shipped_at, merged_via_pr_number, regressed_at, created_at')
+        .eq('report_id', reportId)
+        .limit(50);
+      const resolvedBlock = fixDispatchResolvedBlock(report, mergedAttempts ?? []);
       if (resolvedBlock) {
         return c.json({ error: resolvedBlock }, 409);
       }

@@ -99,6 +99,7 @@ export const zh: MushiLocale = {
     errors: {
       noResponse: '没有回应 — 请检查网络后重试。',
       notSetUp: '助手尚未设置。',
+      tooLong: '内容过长：{n} / 2,000 个字符。请缩短后重新发送。',
       generic: '无法连接助手，请稍后再试。',
     },
   },

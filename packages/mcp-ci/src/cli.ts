@@ -11,6 +11,8 @@ import {
   readGateRuns,
   type LintFinding,
 } from './gates.js'
+import { classifiedShare, parseMinCoverage } from './coverage.js'
+import { REFUSED_BY_HOST, refusedByHost, sendJson } from './encoded-body.js'
 import { insecureEndpointReason } from './endpoint-safety.js'
 
 /**
@@ -31,20 +33,20 @@ interface ApiResp<T = unknown> { ok: boolean; data?: T; error?: { code: string; 
 
 const API_TIMEOUT_MS = 30_000
 
-async function api<T>(endpoint: string, apiKey: string, projectId: string, path: string, init?: RequestInit): Promise<ApiResp<T>> {
+async function api<T>(endpoint: string, apiKey: string, projectId: string, path: string, init?: Pick<RequestInit, 'method' | 'body'>): Promise<ApiResp<T>> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS)
   try {
-    const res = await fetch(`${endpoint}${path}`, {
+    const res = await sendJson(`${endpoint}${path}`, {
       ...init,
       signal: controller.signal,
       headers: {
         'Content-Type': 'application/json',
         'X-Mushi-Api-Key': apiKey,
         'X-Mushi-Project': projectId,
-        ...(init?.headers ?? {}),
       },
     })
+    if (refusedByHost(res)) return { ok: false, error: { code: 'HOST_REFUSED', message: `The request was ${REFUSED_BY_HOST}` } }
     const text = await res.text()
     let body: ApiResp<T>
     try { body = JSON.parse(text) as ApiResp<T> } catch { body = { ok: false, error: { code: `HTTP_${res.status}`, message: text.slice(0, 500) } } }
@@ -98,13 +100,21 @@ async function main(): Promise<void> {
       break
     }
     case 'check-coverage': {
-      const minCoverage = Number(core.getInput('min-coverage') || '0.8')
-      const res = await api<{ total: number; classified: number }>(endpoint, apiKey, projectId, '/v1/admin/stats')
+      const minCoverage = parseMinCoverage(core.getInput('min-coverage'))
+      if (minCoverage === null) {
+        core.setFailed('min-coverage must be a number from 0 to 1, for example 0.8')
+        return
+      }
+      const res = await api<unknown>(endpoint, apiKey, projectId, '/v1/admin/stats')
       if (!res.ok || !res.data) {
         core.setFailed(`stats query failed: ${res.error?.message ?? 'unknown'}`)
         return
       }
-      const ratio = res.data.total === 0 ? 1 : res.data.classified / res.data.total
+      const ratio = classifiedShare(res.data)
+      if (ratio === null) {
+        core.setFailed('stats query answered without counts per status; nothing was checked.')
+        return
+      }
       core.setOutput('coverage', ratio.toFixed(3))
       core.setOutput('result', JSON.stringify(res.data))
       if (ratio < minCoverage) {

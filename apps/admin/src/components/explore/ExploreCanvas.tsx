@@ -71,10 +71,11 @@ function ExploreNodeChip({
       <Handle type="source" position={Position.Right} className="!bg-transparent !border-0 !w-2 !h-2" />
       <div className="flex items-start gap-1.5 min-w-0">
         <span className="min-w-0 flex-1 wrap-anywhere" style={{ color: textColor }}>{node.label}</span>
-        {ext && (
+        {/* A file's name ends with its kind already; a symbol's name does not. */}
+        {ext && !node.label.toLowerCase().endsWith(`.${ext}`) && (
           <span
             className="shrink-0 text-3xs px-1 py-px rounded-sm"
-            style={{ color: extColor, backgroundColor: `${extColor}20` }}
+            style={{ color: textColor, backgroundColor: `${extColor}20` }}
           >
             .{ext}
           </span>
@@ -107,7 +108,7 @@ function LayerHeaderNode({
         fontWeight: 600,
         whiteSpace: 'nowrap',
         pointerEvents: 'none',
-        color: data.color,
+        color: 'var(--color-fg)',
         letterSpacing: '0.01em',
         boxShadow: `0 0 0 1px ${data.color}18`,
       }}
@@ -124,7 +125,7 @@ function LayerHeaderNode({
         aria-hidden="true"
       />
       {data.label}
-      <span style={{ fontWeight: 400, opacity: 0.65, fontSize: 'var(--text-3xs)', marginLeft: 2 }}>
+      <span style={{ fontWeight: 400, fontSize: 'var(--text-3xs)', marginLeft: 2 }}>
         {data.count}
       </span>
     </div>

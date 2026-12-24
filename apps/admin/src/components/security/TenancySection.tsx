@@ -30,6 +30,13 @@ export function modelStatus(run: TenancyRun | null | undefined, choice?: Tenancy
   return run.files || (choice && 'confirmed' in choice) ? 'passed' : 'waiting'
 }
 
+/** The model in two words, for the line that opens it and for the row itself. */
+export function TenancyMark({ run, choice, withWord = false }: { run: TenancyRun; choice: TenancyChoice | null | undefined; withWord?: boolean }) {
+  const status = modelStatus(run, choice)
+  const word = status === 'passed' ? 'Confirmed' : status === 'waiting' ? 'Detected, not confirmed' : status === 'idle' ? 'No tenants' : 'Not checked'
+  return <span className="inline-flex items-center gap-1.5"><StatusMark status={status} label={withWord ? undefined : word} />{withWord ? word : null}</span>
+}
+
 /** The facts shown as grey chips: count and the names behind it. @internal Exported for tests. */
 export function tenancyFacts(run: TenancyRun | null | undefined): Array<{ id: string; text: string; names: string[] }> {
   const f = run?.summary?.facts
@@ -71,7 +78,6 @@ export function TenancySection({ projectId, run, choice, proposed, onSaved }: {
     } else toast.error(res.error?.message ?? 'Could not save.')
   }
 
-  const status = modelStatus(run, choice)
   const facts = tenancyFacts(run)
   const markedNone = Boolean(choice && 'none' in choice)
   // The saved choice, not the last run: a confirm shows at once, before the next scan files anything.
@@ -81,7 +87,7 @@ export function TenancySection({ projectId, run, choice, proposed, onSaved }: {
     <Section title="Tenancy" id="tenancy">
       <div className="flex flex-col gap-2 text-sm" data-testid="security-tenancy">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <StatusMark status={status} label={status === 'passed' ? 'Confirmed' : status === 'waiting' ? 'Detected, not confirmed' : status === 'idle' ? 'No tenants' : 'Not checked'} />
+          <TenancyMark run={run} choice={choice} />
           {model ? (
             <span className="font-medium text-fg" data-testid="security-tenancy-model">
               <code className="text-xs">{model.column}</code> → <code className="text-xs">{model.root}</code>
@@ -116,7 +122,7 @@ export function TenancySection({ projectId, run, choice, proposed, onSaved }: {
         </div>
 
         {run.summary && (
-          <ul className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2 lg:grid-cols-3" aria-label="Tenancy rules" data-testid="security-tenancy-marks">
+          <ul className="grid grid-cols-1 gap-x-4 gap-y-1 @2xl:grid-cols-2 @5xl:grid-cols-3" aria-label="Tenancy rules" data-testid="security-tenancy-marks">
             {run.summary.marks.map((m) => (
               <li key={m.ruleId} className="flex min-w-0 items-center gap-1.5">
                 <StatusMark status={m.bad === 0 ? 'passed' : LOW_RULES.has(m.ruleId) ? 'slow' : 'failed'} />

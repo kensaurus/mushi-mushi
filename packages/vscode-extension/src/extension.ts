@@ -22,17 +22,12 @@ const MCP_PIN_SPEC = '@mushi-mushi/mcp@^0.39'
 const DEFAULT_API = 'https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api'
 const DEFAULT_MCP = 'https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/mcp'
 
-/** Feature subset the read-only demo is locked to (excludes write-heavy groups). */
-const DEMO_FEATURES = 'triage,docs'
-
 interface MushiConfig {
   transport: 'stdio' | 'http'
   endpoint: string
   mcpHttpUrl: string
   projectId: string
   features: string
-  useDemo: boolean
-  demoApiKey: string
 }
 
 /**
@@ -54,20 +49,17 @@ function readConfig(): MushiConfig {
     mcpHttpUrl: personalSetting(cfg, 'mcpHttpUrl', DEFAULT_MCP),
     projectId: cfg.get<string>('projectId', '').trim(),
     features: cfg.get<string>('features', 'triage,fixes,inventory,setup,docs').trim(),
-    useDemo: cfg.get<boolean>('useDemo', false),
-    demoApiKey: cfg.get<string>('demoApiKey', '').trim(),
   }
 }
 
 function effectiveFeatures(config: MushiConfig): string {
-  return config.useDemo ? DEMO_FEATURES : config.features || 'triage,fixes,inventory,setup,docs'
+  return config.features || 'triage,fixes,inventory,setup,docs'
 }
 
 function buildHttpUri(config: MushiConfig): vscode.Uri {
   const base = vscode.Uri.parse(config.mcpHttpUrl)
   const params = new URLSearchParams()
   params.set('features', effectiveFeatures(config))
-  if (config.useDemo) params.set('read_only', '1')
   return base.with({ query: params.toString() })
 }
 
@@ -202,10 +194,9 @@ async function savedKeyFor(context: vscode.ExtensionContext, config: MushiConfig
   return saved && server !== '' && saved.server === server ? saved.key : ''
 }
 
-/** Resolve the API key without prompting (demo key or stored secret). */
+/** Resolve the API key without prompting (the stored one). */
 async function peekApiKey(context: vscode.ExtensionContext, config: MushiConfig): Promise<string> {
   if (!keyDestination(config)) return ''
-  if (config.useDemo) return config.demoApiKey
   return savedKeyFor(context, config)
 }
 
@@ -231,15 +222,6 @@ async function ensureApiKey(context: vscode.ExtensionContext, config: MushiConfi
     void vscode.window.showErrorMessage(`Mushi Mushi: ${NOT_KEY_SAFE}, so no key is sent.`)
     return ''
   }
-  if (config.useDemo) {
-    if (!config.demoApiKey) {
-      void vscode.window.showErrorMessage(
-        'Mushi Mushi: "Use demo" is on but no demo key is set. Set `mushiMushi.demoApiKey` or turn off the demo and add your own key.',
-      )
-    }
-    return config.demoApiKey
-  }
-
   const existing = await savedKeyFor(context, config)
   if (existing) return existing
   const other = await readSavedKey(context)
@@ -298,18 +280,6 @@ export function activate(context: vscode.ExtensionContext): void {
       await context.secrets.delete(SECRET_KEY)
       didChange.fire()
       void vscode.window.showInformationMessage('Mushi Mushi: API key cleared.')
-    }),
-  )
-
-  context.subscriptions.push(
-    vscode.commands.registerCommand('mushiMushi.useDemo', async () => {
-      await vscode.workspace
-        .getConfiguration('mushiMushi')
-        .update('useDemo', true, vscode.ConfigurationTarget.Global)
-      didChange.fire()
-      void vscode.window.showInformationMessage(
-        'Mushi Mushi: read-only demo enabled. Refresh MCP servers to try it (no signup).',
-      )
     }),
   )
 

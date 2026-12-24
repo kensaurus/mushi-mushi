@@ -103,12 +103,11 @@ export function distinctCallPhrases(
   })
 }
 
-/** Key health in one line instead of six tiles. */
-export function keyHealthLine(stats: Pick<McpStats, 'activeKeyCount' | 'mcpReadKeyCount' | 'mcpWriteKeyCount' | 'reportOnlyKeyCount' | 'neverConnectedCount'>): string {
+/** Key health in one line instead of six tiles. Unused keys are said once, in the status line, with their link. */
+export function keyHealthLine(stats: Pick<McpStats, 'activeKeyCount' | 'mcpReadKeyCount' | 'mcpWriteKeyCount' | 'reportOnlyKeyCount'>): string {
   if (stats.activeKeyCount === 0) return 'No keys yet. Connecting an editor makes one for you.'
   const write = stats.mcpWriteKeyCount > 0 ? ` (${stats.mcpWriteKeyCount} of them can also start fixes)` : ''
   const parts = [`${stats.mcpReadKeyCount} for editors${write}`]
-  if (stats.reportOnlyKeyCount > 0) parts.push(`${stats.reportOnlyKeyCount} only send bug reports from your app`)
-  const unused = stats.neverConnectedCount > 0 ? ` ${stats.neverConnectedCount} ${stats.neverConnectedCount === 1 ? "hasn't" : "haven't"} been used yet.` : ''
-  return `${stats.activeKeyCount} ${stats.activeKeyCount === 1 ? 'key' : 'keys'}: ${parts.join(', ')}.${unused}`
+  if (stats.reportOnlyKeyCount > 0) parts.push(`${stats.reportOnlyKeyCount} only ${stats.reportOnlyKeyCount === 1 ? 'sends' : 'send'} bug reports from your app`)
+  return `${stats.activeKeyCount} ${stats.activeKeyCount === 1 ? 'key' : 'keys'}: ${parts.join(', ')}.`
 }

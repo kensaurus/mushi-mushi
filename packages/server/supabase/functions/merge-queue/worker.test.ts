@@ -121,6 +121,7 @@ function deps(over: Partial<MergeQueueDeps> = {}): MergeQueueDeps {
     agentDone: () => Promise.resolve({ done: false, result: null }),
     behindBy: () => Promise.resolve(0),
     safety: () => Promise.resolve({ allowed: true, tripped: [] }),
+    noAgent: () => Promise.resolve(false),
     ...over,
   }
 }
@@ -229,6 +230,21 @@ test('a conflict waits while coding agents are paused: no key read, no agent, no
   assertEquals(asked, ['p1'])
   const last = writes.filter((w) => w.table === 'fix_merge_queue').at(-1)?.value
   assertEquals(String(last?.detail), 'Merge conflict; waits for a conflict agent. Coding agents are paused for this app.')
+  assertEquals('state' in (last ?? {}), false)
+  assertEquals('conflict_agents' in (last ?? {}), false)
+})
+
+test('a conflict in a repo a person must clean first waits with the reason: no key read, no agent, no cap slot used', async () => {
+  const { db, writes } = setup(row())
+  const out = await processRow(db, row(), deps({
+    pull: () => Promise.resolve(pull({ mergeable: false, mergeableState: 'dirty' })),
+    noAgent: () => Promise.resolve('Remove it by hand first.'),
+    cursorKey: () => Promise.reject(new Error('must not read a key')),
+    createAgent: () => Promise.reject(new Error('must not start')),
+  }))
+  assertEquals(out, 'conflict_needs_person')
+  const last = writes.filter((w) => w.table === 'fix_merge_queue').at(-1)?.value
+  assertEquals(String(last?.detail), 'Merge conflict; waits for a conflict agent. Remove it by hand first.')
   assertEquals('state' in (last ?? {}), false)
   assertEquals('conflict_agents' in (last ?? {}), false)
 })

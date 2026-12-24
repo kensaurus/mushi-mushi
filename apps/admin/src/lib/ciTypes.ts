@@ -264,6 +264,8 @@ export interface CiJobDebug {
   /** The screened excerpt around the failure (never stored server-side). */
   log: { status: CiJobLogStatus; excerpt: string | null; linesDropped: number }
   annotations: string[]
+  /** The same texts in the same order, each with GitHub's level; null when GitHub gave none. An older server leaves the list out. */
+  notes?: Array<{ text: string; level: 'failure' | 'warning' | 'notice' | null }>
   explanation: CiJobExplanation | null
   actions: {
     rerun: boolean

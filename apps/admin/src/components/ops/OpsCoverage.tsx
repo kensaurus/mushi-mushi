@@ -7,12 +7,20 @@
  *          connect them. Each cell carries a shape (● ◐ ○ –) as well as colour.
  */
 
+import { useState } from 'react'
 import { docsUrl } from '../../lib/docsUrl'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import type { OpsApp, OpsCoverageResponse } from '../../lib/opsTypes'
 import { OPS_COLUMNS, buildCoverageRows, opsAppName, paymentsToday, splitOpsColumns } from '../../lib/opsView'
 import { StatusGlyph } from '../signal/StatusGlyph'
 import { consoleDate } from '../../lib/format'
+import { Sign } from '../signal/Sign'
+import { OpsColumnIcon } from './OpsMarks'
+import { IconBan } from '../icons'
+import { Btn } from '../ui'
+
+/** A phone lists this many apps before "Show all": a team can have fifty. The table keeps every row. */
+const PHONE_ROWS = 10
 
 export function OpsAppIcon({ app, size = 'sm' }: { app: OpsApp | undefined; size?: 'sm' | 'md' }) {
   const box = size === 'md' ? 'h-6 w-6 text-xs' : 'h-4 w-4 text-3xs'
@@ -26,12 +34,12 @@ export function OpsAppIcon({ app, size = 'sm' }: { app: OpsApp | undefined; size
   )
 }
 
-const STAT = 'ci-rise px-3 py-1.5'
-const STAT_LABEL = 'text-xs font-semibold text-fg-secondary'
-const STAT_VALUE = 'text-lg font-extrabold text-fg tabular-nums'
+const STAT = 'ci-rise flex items-baseline gap-2'
+const STAT_LABEL = 'text-sm text-fg-secondary'
+const STAT_VALUE = 'text-base font-semibold text-fg tabular-nums'
 
 /**
- * One strip, split by hairlines (no card inside the Today card). The open count is the length of
+ * One line of numbers (no card inside the Today card). The open count is the length of
  * the "Needs a look" list at the top of the page (lib/opsView needsLookView), so the two always
  * agree; when that list is shown it carries its own counts and this strip leaves it out.
  */
@@ -39,17 +47,16 @@ export function OpsTodayStrip({ data, needsLook }: { data: OpsCoverageResponse; 
   // null = the feed has not loaded: say nothing rather than a calm "nothing open".
   // No app has ever sent a payment: the coverage note below says so once, so no "none yet" tile (round 3).
   const neverPaid = paymentsToday(data.today.payments) === 'none yet' && !data.coverage.some((r) => r.category === 'payments' && r.last_at)
-  const tiles = 1 + (neverPaid ? 0 : 1) + (needsLook === 0 ? 1 : 0)
   return (
-    <dl className={`grid grid-cols-1 divide-y divide-edge-subtle sm:divide-x sm:divide-y-0 ${tiles === 3 ? 'sm:grid-cols-3' : tiles === 2 ? 'sm:grid-cols-2' : ''}`} data-testid="ops-today">
+    <dl className="flex flex-wrap gap-x-8 gap-y-1" data-testid="ops-today">
       {!neverPaid && (
         <div className={STAT}>
-          <dt className={STAT_LABEL}>💳 Payments today</dt>
+          <dt className={STAT_LABEL}><OpsColumnIcon column="payments" />Payments today</dt>
           <dd className={STAT_VALUE}>{paymentsToday(data.today.payments)}</dd>
         </div>
       )}
       <div className={STAT}>
-        <dt className={STAT_LABEL}>🚀 Releases today</dt>
+        <dt className={STAT_LABEL}><OpsColumnIcon column="releases" />Releases today</dt>
         <dd className={STAT_VALUE}>{data.today.releases}</dd>
       </div>
       {needsLook === 0 && (
@@ -66,8 +73,9 @@ export function OpsTodayStrip({ data, needsLook }: { data: OpsCoverageResponse; 
 }
 
 export function OpsCoverageMatrix({ data, now }: { data: OpsCoverageResponse; now: number }) {
+  const [all, setAll] = useState(false)
   const rows = buildCoverageRows(data, now)
-  if (rows.length === 0) return <p className="text-xs text-fg-muted">This team has no apps yet.</p>
+  if (rows.length === 0) return <p className="text-sm text-fg-secondary">This team has no apps yet.</p>
   // Columns that have data first; a column no app has ever sent is named once, below, instead of
   // "– never" on every row.
   const { shown, empty } = splitOpsColumns(rows)
@@ -87,58 +95,63 @@ export function OpsCoverageMatrix({ data, now }: { data: OpsCoverageResponse; no
       {/* Phone: one card per app, each kind of event on its own labelled line (no 4-up grid of cut cells). */}
       {/* Flat rows under hairlines, not a bordered card per app inside the card; "×N" with the
           window said once in the legend (round 3: "in 7d" on every chip). */}
-      <ul className="divide-y divide-edge-subtle sm:hidden" data-testid="ops-coverage-stacked">
-        {rows.map((r) => (
+      <ul className="divide-y divide-rule-subtle sm:hidden" data-testid="ops-coverage-stacked">
+        {(all ? rows : rows.slice(0, PHONE_ROWS)).map((r) => (
           <li key={r.app.id} className="py-1.5" data-testid={`ops-coverage-card-${r.app.id}`}>
             <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-semibold text-fg">
               <OpsAppIcon app={r.app} />
               <span className="min-w-0 break-words">{opsAppName(r.app)}</span>
-              {r.mutedUntil && <span className="text-2xs font-semibold text-fg-secondary">🔕 muted</span>}
+              {r.mutedUntil && <span className="text-xs font-semibold text-fg-secondary"><IconBan className="mr-1 inline size-3 align-[-2px]" />muted</span>}
               {r.silent && (
-                <a href={docsUrl('/integrations/ops-hub#connect-an-app')} target="_blank" rel="noopener noreferrer" className={`ml-auto shrink-0 text-2xs font-semibold ${LINK_ACCENT}`}>
+                <a href={docsUrl('/integrations/ops-hub#connect-an-app')} target="_blank" rel="noopener noreferrer" className={`ml-auto shrink-0 text-xs font-semibold ${LINK_ACCENT}`}>
                   How to connect ↗
                 </a>
               )}
             </p>
-            <dl
+            {cellsOf(r).every((cell) => cell.lastAt == null) ? <p className="mt-0.5 text-xs text-fg-secondary">Has sent nothing yet</p> : <dl
               // mushi-mushi-allowlist: term / definition columns: the term sizes to its words
-              className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-2xs">
+              className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
               {cellsOf(r).map((cell, k) => (
                 <div key={cell.column} className="contents">
                   <dt className="font-semibold text-fg-secondary">
-                    <span aria-hidden="true">{columns[k].glyph}</span> {columns[k].label}
+                    <OpsColumnIcon column={columns[k].id} />{columns[k].label}
                   </dt>
                   <dd
                     className={`justify-self-start rounded-xs px-1 tabular-nums ${cell.fresh.className}`}
                     title={`${opsAppName(r.app)} · ${cell.column}: ${cell.lastAt ? `last ${cell.fresh.label}, ${cell.count7d} in 7 days` : 'never reported'}`}
                   >
-                    <span aria-hidden="true">{cell.fresh.glyph}</span> {cell.fresh.label}
+                    <Sign char={cell.fresh.glyph} /> {cell.fresh.label}
                     {cell.count7d > 0 && <span className="ml-1 font-bold">×{cell.count7d}</span>}
                   </dd>
                 </div>
               ))}
-            </dl>
+            </dl>}
           </li>
         ))}
+        {rows.length > PHONE_ROWS && (
+          <li className="list-none py-1.5">
+            <Btn kind="open" glyph="down" size="sm" variant="ghost" aria-expanded={all} onClick={() => setAll((v) => !v)}>{all ? `Show the first ${PHONE_ROWS} only` : `Show all ${rows.length} apps`}</Btn>
+          </li>
+        )}
         {/* The phone legend as keys, like the table's (text walls round 4). */}
-        <li className="flex list-none flex-wrap gap-x-3 pt-1.5 text-2xs text-fg-secondary">
-          <span>● last day</span>
-          <span>◐ this week</span>
-          <span>○ older</span>
+        <li className="flex list-none flex-wrap gap-x-3 pt-1.5 text-xs text-fg-secondary">
+          <span><Sign char="●" /> last day</span>
+          <span><Sign char="◐" /> this week</span>
+          <span><Sign char="○" /> older</span>
           <span>– never</span>
           <span>×n = 7-day events</span>
         </li>
       </ul>
       <div className="sm:hidden">{emptyNote}</div>
     <div className="hidden overflow-x-auto sm:block" data-testid="ops-coverage">
-      <table className="w-full min-w-0 border-separate border-spacing-0.5 text-xs">
+      <table className="w-full min-w-0 border-separate border-spacing-0.5 text-sm">
         <caption className="sr-only">When each app last sent each kind of event, and how many in 7 days</caption>
         <thead>
           <tr>
-            <th scope="col" className="px-2 py-1 text-left text-xs font-semibold text-fg-secondary">App</th>
+            <th scope="col" className="px-2 py-1 text-left text-xs font-normal text-fg-secondary">App</th>
             {columns.map((c) => (
-              <th key={c.id} scope="col" className="px-2 py-1 text-left text-xs font-semibold text-fg-secondary">
-                <span aria-hidden="true">{c.glyph}</span> {c.label}
+              <th key={c.id} scope="col" className="px-2 py-1 text-left text-xs font-normal text-fg-secondary">
+                <OpsColumnIcon column={c.id} />{c.label}
               </th>
             ))}
           </tr>
@@ -146,17 +159,17 @@ export function OpsCoverageMatrix({ data, now }: { data: OpsCoverageResponse; no
         <tbody>
           {rows.map((r) => (
             <tr key={r.app.id} data-testid={`ops-coverage-row-${r.app.id}`}>
-              <th scope="row" className="px-2 py-1 text-left font-semibold text-fg">
+              <th scope="row" className="px-2 py-1 text-left font-medium text-fg">
                 <span className="flex items-center gap-1.5">
                   <OpsAppIcon app={r.app} />
                   <span className="truncate">{opsAppName(r.app)}</span>
                   {r.mutedUntil && (
-                    <span className="text-2xs font-semibold text-fg-secondary" title={`Slack messages muted until ${consoleDate(r.mutedUntil, { time: true })}`}>
-                      🔕 muted
+                    <span className="text-xs font-semibold text-fg-secondary" title={`Slack messages muted until ${consoleDate(r.mutedUntil, { time: true })}`}>
+                      <IconBan className="mr-1 inline size-3 align-[-2px]" />muted
                     </span>
                   )}
                   {r.silent && (
-                    <a href={docsUrl('/integrations/ops-hub#connect-an-app')} target="_blank" rel="noopener noreferrer" className={`text-2xs font-semibold ${LINK_ACCENT}`}>
+                    <a href={docsUrl('/integrations/ops-hub#connect-an-app')} target="_blank" rel="noopener noreferrer" className={`text-xs font-semibold ${LINK_ACCENT}`}>
                       How to connect ↗
                     </a>
                   )}
@@ -168,7 +181,7 @@ export function OpsCoverageMatrix({ data, now }: { data: OpsCoverageResponse; no
                   className={`rounded-xs px-2 py-1 whitespace-nowrap tabular-nums ${cell.fresh.className}`}
                   title={`${opsAppName(r.app)} · ${cell.column}: ${cell.lastAt ? `last ${cell.fresh.label}, ${cell.count7d} in 7 days` : 'never reported'}`}
                 >
-                  <span aria-hidden="true">{cell.fresh.glyph}</span> {cell.fresh.label}
+                  <Sign char={cell.fresh.glyph} /> {cell.fresh.label}
                   {cell.count7d > 0 && <span className="ml-1 font-bold">×{cell.count7d}</span>}
                 </td>
               ))}
@@ -178,9 +191,9 @@ export function OpsCoverageMatrix({ data, now }: { data: OpsCoverageResponse; no
       </table>
       {/* text walls round 3: the legend as separate keys, not one sentence. */}
       <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-fg-secondary" data-testid="ops-coverage-legend">
-        <span>● in the last day</span>
-        <span>◐ this week</span>
-        <span>○ older</span>
+        <span><Sign char="●" /> in the last day</span>
+        <span><Sign char="◐" /> this week</span>
+        <span><Sign char="○" /> older</span>
         <span>– never (hatched)</span>
         <span>×n = events in 7 days</span>
       </p>

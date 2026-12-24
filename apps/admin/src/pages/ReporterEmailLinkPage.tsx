@@ -11,6 +11,7 @@
 
 import { useState } from 'react'
 import { useLocation } from 'react-router-dom'
+import { EntryFoot, EntryPage } from '../components/entry/EntryPage'
 import { Btn } from '../components/ui'
 import { RESOLVED_API_URL } from '../lib/env'
 import {
@@ -19,7 +20,6 @@ import {
   submitReporterEmailLink,
   type ReporterEmailOutcome,
 } from '../lib/reporterEmailLink'
-import { HelpNote } from '../components/ui/HelpNote'
 
 export function ReporterEmailLinkPage() {
   const { search } = useLocation()
@@ -27,47 +27,38 @@ export function ReporterEmailLinkPage() {
   const [busy, setBusy] = useState(false)
   const [outcome, setOutcome] = useState<ReporterEmailOutcome | null>(null)
 
-  const copy = link ? REPORTER_EMAIL_COPY[link.action] : null
-  const title = !link
-    ? 'This link is not valid'
-    : outcome?.ok
-      ? outcome.title
-      : copy?.title
+  if (!link) {
+    return (
+      <EntryPage
+        brand={false}
+        title="This link is not valid"
+        lead="Your mail client may have cut it off. Use the link in the latest email instead."
+      />
+    )
+  }
+  if (outcome?.ok) return <EntryPage brand={false} mark="ok" announce="status" title={outcome.title} lead={outcome.message} />
 
+  const copy = REPORTER_EMAIL_COPY[link.action]
   return (
-    <div className="min-h-screen flex items-center justify-center bg-surface-root p-4">
-      <main className="w-full max-w-sm rounded-lg border border-edge-subtle bg-surface p-6 space-y-3">
-        <h1 className="text-lg font-semibold text-fg">{title}</h1>
-        {!link ? (
-          <HelpNote>
-            It may have been cut off by your mail client. Open the latest email and use its link instead.
-          </HelpNote>
-        ) : outcome?.ok ? (
-          <p className="text-sm text-fg-secondary" role="status">
-            {outcome.message}
-          </p>
-        ) : (
-          <>
-            <p className="text-sm text-fg-secondary">{copy?.body}</p>
-            {outcome && !outcome.ok && (
-              <p className="text-sm text-danger" role="alert">
-                {outcome.message}
-              </p>
-            )}
-            <Btn
-              loading={busy}
-              disabled={busy}
-              onClick={async () => {
-                setBusy(true)
-                setOutcome(await submitReporterEmailLink(RESOLVED_API_URL, link))
-                setBusy(false)
-              }}
-            >
-              {copy?.button}
-            </Btn>
-          </>
-        )}
-      </main>
-    </div>
+    <EntryPage brand={false} title={copy.title} lead={copy.body}>
+      {outcome ? (
+        <p className="text-sm text-danger" role="alert">
+          {outcome.message}
+        </p>
+      ) : null}
+      <EntryFoot fill={false}>
+        <Btn
+          loading={busy}
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true)
+            setOutcome(await submitReporterEmailLink(RESOLVED_API_URL, link))
+            setBusy(false)
+          }}
+        >
+          {copy.button}
+        </Btn>
+      </EntryFoot>
+    </EntryPage>
   )
 }

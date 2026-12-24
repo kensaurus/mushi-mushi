@@ -93,6 +93,7 @@ export function ConfigHelp({ helpId, ariaLabel }: ConfigHelpProps) {
       <button
         ref={triggerRef}
         type="button"
+        data-hint
         // Trigger label includes the field label so screen readers announce
         // the context, not just "info" floating on its own.
         aria-label={ariaLabel ?? `What does "${doc.label}" do?`}

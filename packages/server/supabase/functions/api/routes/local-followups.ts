@@ -27,8 +27,7 @@ import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { adminOrApiKey } from '../../_shared/auth.ts';
 import { log } from '../../_shared/logger.ts';
-import { agentNoticeForReports } from '../../_shared/ai-addressed-text.ts';
-import { followupReport } from '../../_shared/followup-report.ts';
+import { followupNotice, followupReport } from '../../_shared/followup-report.ts';
 import { sanitizeForLLM } from '../../_shared/sanitize.ts';
 import { readFixCiInfra } from '../../_shared/ci-infra.ts';
 import { loadFixReviewRow, enqueueFixReview } from '../../_shared/fix-review-db.ts';
@@ -61,6 +60,7 @@ import {
   localFollowupGate,
   localFollowupSkipDedupe,
 } from '../../_shared/local-followup.ts';
+import { NO_AGENT_UNREADABLE, noAgentReason } from '../../_shared/ai-scan/no-agent.ts';
 import { dbError, callerCanAccessProject, parseUuidParam } from '../shared.ts';
 import { codeWorkRefusal, hostFollowupRefusal, hostRunsUnsandboxed, isHostIdHash, isSecurityWork, unsandboxedRefusal, workerFollowupRefusal, type CodeWorkRefusal } from '../../_shared/work-lanes.ts';
 import { isWorkerOnlyKey } from '../../_shared/work-claims.ts';
@@ -407,6 +407,16 @@ export function registerLocalFollowupRoutes(app: Hono<{ Variables: Variables }>)
         round: done.length + 1,
       });
     }
+    // None while the app is paused, a safety stop is open, or a person must clean the repo first
+    // (noAgentReason): the claim refuses all three, and a refused lane asks again at once. Asked only
+    // when there is something to offer; `readOnly`, because a list never opens a stop.
+    if (fixes.length === 0) return c.json({ ok: true, data: { fixes } });
+    const safety = await safetyCheck(db, projectId, 'fix', { readOnly: true, log: llog });
+    if (!safety.allowed && safety.code === 'SAFETY_UNAVAILABLE') return c.json({ ok: false, error: { code: safety.code, message: safety.reason } }, 503);
+    if (!safety.allowed) return c.json({ ok: true, data: { fixes: [] } });
+    const needsPerson = await noAgentReason(db, projectId);
+    if (needsPerson) return c.json({ ok: true, data: { fixes: [] } });
+    if (needsPerson === null) return c.json({ ok: false, error: { code: 'DB_ERROR', message: NO_AGENT_UNREADABLE } }, 503);
     // A pull request a person asked for changes to is still listed (this list is one call, polled by every
     // lane); its claim is refused while an agent makes them (MB-007).
     return c.json({ ok: true, data: { fixes } });
@@ -428,6 +438,9 @@ export function registerLocalFollowupRoutes(app: Hono<{ Variables: Variables }>)
     const safety = await safetyCheck(db, attempt.project_id, 'fix', { log: llog });
     if (!safety.allowed) return c.json({ ok: false, error: { code: safety.code, message: safety.reason } }, 409);
     if (noCode) return c.json({ ok: false, error: { code: 'SANDBOX_REQUIRED', message: noCode.reason } }, 409);
+    const needsPerson = await noAgentReason(db, attempt.project_id);
+    if (needsPerson) return c.json({ ok: false, error: { code: 'REPO_NEEDS_A_PERSON', message: needsPerson } }, 409);
+    if (needsPerson === null) return c.json({ ok: false, error: { code: 'DB_ERROR', message: NO_AGENT_UNREADABLE } }, 503);
     // C2: a follow-up on a security report runs only on a sandboxed machine.
     const sec = await securityHeld(c, db, typeof caller === 'object' ? caller : {}, [attempt.report_id]);
     if (typeof sec === 'string') return dbError(c, { message: sec });
@@ -550,7 +563,7 @@ export function registerLocalFollowupRoutes(app: Hono<{ Variables: Variables }>)
     }
     const prompt = buildFollowupPrompt({
       report: followupReport(report, attempt.report_id),
-      agentNotice: agentNoticeForReports(report ? [report] : []),
+      agentNotice: followupNotice(report),
       prUrl: attempt.pr_url!,
       branch: gate.branch,
       headSha: gate.headSha,
@@ -668,7 +681,7 @@ async function claimCiRepair(
   }
   const prompt = buildCiRepairPrompt({
     report: followupReport(report, attempt.report_id),
-    agentNotice: agentNoticeForReports(report ? [report] : []),
+    agentNotice: followupNotice(report),
     prUrl: attempt.pr_url!,
     branch: gate.branch,
     headSha: gate.headSha,

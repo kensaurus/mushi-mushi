@@ -49,8 +49,8 @@ export function approvalRequiredData(
     status: 'approval_required',
     approval,
     message:
-      `Waiting for a person's OK. Mushi will ${what} only after someone on the project approves it` +
-      (approval.url ? ` at ${approval.url}` : ' in the Mushi console (Waiting for your OK)') +
+      `Waiting for a person's OK. Mushi Mushi will ${what} only after someone on the project approves it` +
+      (approval.url ? ` at ${approval.url}` : ' in the Mushi Mushi console (Waiting for your OK)') +
       `. Nothing has run yet. Tell the user, then check it with get_approval (approvalId "${approval.id}").`,
   };
 }

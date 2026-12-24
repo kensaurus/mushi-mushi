@@ -101,11 +101,12 @@ export function SetupGapsSection({ projectId }: { projectId: string | null }) {
       title="Setup gaps"
       freshness={project ? { at: project.checkedAt, isValidating: page.isValidating } : undefined}
       action={
-        <span className="flex items-center gap-2">
+        <span className="flex items-center gap-1 sm:gap-2">
           {help}
           <Btn kind="bring" glyph="refresh"
             size="sm"
             variant="ghost"
+            className="whitespace-nowrap max-sm:px-1.5"
             onClick={() => (refresh ? page.reload() : setRefresh(true))}
             loading={page.isValidating}
             disabled={page.loading}

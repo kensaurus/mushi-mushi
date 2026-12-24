@@ -117,7 +117,7 @@ export function PipelineActionDialog({ pending, busy, closeList, onConfirm, onCa
                     {c.prUrl && (
                       <>
                         {' · '}
-                        <a href={c.prUrl} target="_blank" rel="noreferrer" className="text-brand hover:underline">
+                        <a href={c.prUrl} target="_blank" rel="noreferrer" className="text-accent-foreground hover:text-accent underline underline-offset-2">
                           {c.prNumber != null ? `#${c.prNumber}` : 'pull request'}
                         </a>
                       </>

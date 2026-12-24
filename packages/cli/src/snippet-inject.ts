@@ -34,6 +34,13 @@ export const ENTRY_CANDIDATES: Partial<Record<FrameworkId, string[]>> = {
   vanilla: ['src/main.ts', 'src/main.js', 'src/index.ts', 'src/index.js', 'main.ts', 'main.js', 'index.js'],
 }
 
+/** The init block that is in the source now, or null. */
+export function markerBlock(source: string): string | null {
+  const start = source.indexOf(MUSHI_MARKER_START)
+  const end = source.indexOf(MUSHI_MARKER_END)
+  return start !== -1 && end > start ? source.slice(start, end) : null
+}
+
 /**
  * Insert (or replace) the marker-delimited snippet in `source`.
  * - Existing marker block → replaced wholesale (idempotent re-run).
@@ -74,6 +81,14 @@ const SDK_IMPORT = /@mushi-mushi\/|['"]mushi-mushi(?:\/[\w-]+)*['"]|MushiProvide
  * files, common source dirs only) so doctor stays fast on monorepos.
  */
 export async function findSdkImport(cwd: string): Promise<{ file: string } | null> {
+  return findInSource(cwd, (content, name) => SDK_IMPORT.test(content) || (name === 'index.html' && content.includes('mushi-mushi')))
+}
+
+/** The first source file whose text matches, in the same places and with the same limits. */
+export async function findInSource(
+  cwd: string,
+  matches: (content: string, name: string) => boolean,
+): Promise<{ file: string } | null> {
   let scanned = 0
 
   async function walk(dir: string, depth: number): Promise<{ file: string } | null> {
@@ -94,7 +109,7 @@ export async function findSdkImport(cwd: string): Promise<{ file: string } | nul
         scanned += 1
         try {
           const content = await readFile(join(dir, entry.name), 'utf8')
-          if (SDK_IMPORT.test(content)) {
+          if (matches(content, entry.name)) {
             return { file: join(dir, entry.name) }
           }
         } catch {
@@ -121,7 +136,7 @@ export async function findSdkImport(cwd: string): Promise<{ file: string } | nul
     if (name !== 'index.html' && (/\.config\./.test(name) || !SOURCE_EXTS.has(name.slice(name.lastIndexOf('.'))))) continue
     try {
       const content = await readFile(join(cwd, name), 'utf8')
-      if (SDK_IMPORT.test(content) || (name === 'index.html' && content.includes('mushi-mushi'))) {
+      if (matches(content, name)) {
         return { file: join(cwd, name) }
       }
     } catch {

@@ -42,6 +42,9 @@
  *     })
  *   })
  *
+ * An answer that holds a secret shown once (a new app key) is not stored: the
+ * route passes `replay`, which gives the answer a repeat gets instead.
+ *
  * Idempotency-Key values MUST be UUIDs (RFC 4122). Non-UUID keys are
  * accepted but not validated — the client is responsible for uniqueness.
  *
@@ -82,10 +85,13 @@ async function sha256hex(text: string): Promise<string> {
  *              middleware (either `jwtAuth` or `adminOrApiKey`).
  * @param handler The async handler to call. Its response is stored on first
  *                call and replayed on retries.
+ * @param opts.replay What to store in place of a successful answer that holds a
+ *                secret. The first caller still gets the answer itself.
  */
 export async function withIdempotency(
   c: Context,
   handler: () => Promise<Response>,
+  opts: { replay?: (body: unknown) => { status: number; body: unknown } } = {},
 ): Promise<Response> {
   const idempotencyKey = c.req.header('Idempotency-Key')
   if (!idempotencyKey) {
@@ -198,6 +204,8 @@ export async function withIdempotency(
       return response
     }
 
+    const stored = opts.replay && response.ok ? opts.replay(responseBody) : { status: response.status, body: responseBody }
+
     // Best-effort store; failure must NOT block the response. Supabase JS
     // returns a builder that resolves to { data, error } — wrap in try/catch
     // for any thrown network error.
@@ -210,8 +218,8 @@ export async function withIdempotency(
             key: idempotencyKey,
             project_id: projectId,
             request_hash: requestHash,
-            response_status: response.status,
-            response_body: responseBody,
+            response_status: stored.status,
+            response_body: stored.body,
           },
           { onConflict: 'user_id,key', ignoreDuplicates: false },
         )

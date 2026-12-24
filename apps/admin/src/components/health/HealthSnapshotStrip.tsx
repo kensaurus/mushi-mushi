@@ -226,6 +226,7 @@ export function HealthSnapshotStrip({
     ) : undefined
   const errorScale = Math.max(ERROR_CRIT_PCT * 2, stats.errorRatePct)
   const noCalls = stats.totalCalls === 0
+  const noJobs = (jobs ? jobs.total : stats.cronJobCount) === 0
   const errorTone: PageStatusTone = noCalls
     ? 'neutral'
     : stats.errorRatePct > ERROR_CRIT_PCT
@@ -243,8 +244,10 @@ export function HealthSnapshotStrip({
             {/* No call in the window is nothing to judge, not "fine" (Screens check r8, run b8b5a817,
                 /health: "AI calls are called fine even though there were no calls to assess"). */}
             {noCalls
-              ? 'Mushi Mushi made no AI calls in this window, so there is nothing to judge yet. Its own jobs are fine.'
-              : 'Mushi Mushi’s own AI calls and jobs are fine.'}{' '}
+              ? `Mushi Mushi made no AI calls in this window, so there is nothing to judge yet.${noJobs ? '' : ' Its own jobs are fine.'}`
+              : noJobs
+                ? 'Mushi Mushi’s own AI calls are fine.'
+                : 'Mushi Mushi’s own AI calls and jobs are fine.'}{' '}
             Your app’s uptime and errors are on{' '}
             <Link to="/dashboard" className="underline underline-offset-2 hover:text-fg">
               Home
@@ -284,10 +287,13 @@ export function HealthSnapshotStrip({
         },
         {
           label: statLabels?.cron ?? 'Background jobs on time',
-          value: jobs ? `${jobs.ok}/${jobs.total}` : `${stats.cronHealthyCount}/${stats.cronJobCount}`,
+          value: noJobs ? '—' : jobs ? `${jobs.ok}/${jobs.total}` : `${stats.cronHealthyCount}/${stats.cronJobCount}`,
           // A job that never ran is neither late nor fine: "2/3" in green beside it read as all OK (round 3).
-          tone: jobsFailed(stats, jobs) > 0 ? 'danger' : jobsLate(stats, lateJobs, jobs) ? 'warn' : jobs && jobs.ok < jobs.total ? 'neutral' : 'ok',
-          hint: 'Mushi Mushi’s scheduled jobs (grading, clean-up, reports, syncs) whose last run is OK, out of every job it runs. A mark for each one that is not OK.',
+          // No job on record is nothing to judge: 0/0 stood there in green.
+          tone: noJobs ? 'neutral' : jobsFailed(stats, jobs) > 0 ? 'danger' : jobsLate(stats, lateJobs, jobs) ? 'warn' : jobs && jobs.ok < jobs.total ? 'neutral' : 'ok',
+          hint: noJobs
+            ? 'The server listed no scheduled jobs, so there is nothing to judge.'
+            : 'Mushi Mushi’s scheduled jobs (grading, clean-up, reports, syncs) whose last run is OK, out of every job it runs. A mark for each one that is not OK.',
           to: healthLinks.cron,
           visual:
             jobMarks.length > 0 ? (

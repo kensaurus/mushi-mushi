@@ -16,10 +16,11 @@ import { adminOrApiKey } from '../../_shared/auth.ts'
 import { dbError, resolveOwnedProject } from '../shared.ts'
 import { buildDeployTimeline, DEPLOY_TIMELINE_DAYS, type DeployObservationRow, type TimelineAttemptRow, type TimelineReportRow, type TimelineTrainRow } from '../../_shared/deploy-timeline.ts'
 import type { CiJobRow } from '../../_shared/fix-live.ts'
+import { markDefaultBranch } from '../../_shared/release-branch.ts'
 
 const OBSERVATION_COLUMNS = 'observed_at, observed_commit, observed_version, source, environment, ok, target_id'
 const ATTEMPT_COLUMNS = 'id, report_id, pr_number, pr_url, merged_at, shipped_at, live_at, live_commit, merge_commit_sha, merged_via_pr_number, merged_via_pr_url'
-const CI_JOB_COLUMNS = 'project_id, run_id, run_attempt, workflow_name, job_name, event, head_branch, head_sha, status, conclusion, completed_at, html_url'
+const CI_JOB_COLUMNS = 'project_id, repo, run_id, run_attempt, workflow_name, job_name, event, head_branch, head_sha, status, conclusion, completed_at, html_url'
 /** Report ids per `in` filter: keeps the request URL short. */
 const ID_CHUNK = 150
 
@@ -71,9 +72,11 @@ export function registerReleaseDeploysRoutes(app: Hono<{ Variables: Variables }>
     const reports = await readReports(db, reportIds)
     if (reports.error) return dbError(c, reports.error)
 
+    const runs = await markDefaultBranch(db, (ciJobs.error ? [] : ciJobs.data ?? []) as Array<CiJobRow & { repo: string; html_url?: string | null }>)
+
     // A read the page can do without is named, never shown as "nothing there".
     const unread: string[] = []
-    if (ciJobs.error) unread.push('failed deploy runs')
+    if (ciJobs.error || runs.error) unread.push('failed deploy runs')
     if (trains.error) unread.push('release batches')
     if (versionReports.error) unread.push('versions seen in the app')
     if (site.error) unread.push('whether the app has a live site')
@@ -81,7 +84,7 @@ export function registerReleaseDeploysRoutes(app: Hono<{ Variables: Variables }>
     const timeline = buildDeployTimeline({
       now,
       observations: [...((observations.data ?? []) as DeployObservationRow[]), ...((newestLive.error ? [] : newestLive.data ?? []) as DeployObservationRow[])],
-      ciJobs: (ciJobs.error ? [] : ciJobs.data ?? []) as Array<CiJobRow & { html_url?: string | null }>,
+      ciJobs: runs.rows,
       attempts: attemptRows,
       reports: reports.data ?? [],
       trains: (trains.error ? [] : trains.data ?? []) as TimelineTrainRow[],

@@ -147,6 +147,17 @@ describe('row layout (2026-11-22 design pass)', () => {
     expect(phoneBox!.closest('label')!.parentElement).toBe(host.querySelector('[data-testid="status-pill"]')!.parentElement)
   })
 
+  // At 390 the agent's icon lay over every state ("Fai▨"): the state now shares its line with the buttons only,
+  // and a long one wraps instead of being cut.
+  it('on a phone no agent stands beside the state, and a state is never cut', () => {
+    renderRow({ phone: true })
+    const pill = host.querySelector('[data-testid="status-pill"]')!
+    const line = pill.parentElement!.parentElement!
+    expect(line.querySelector('[data-testid="fix-row-payer"], [data-testid="fix-row-started-phone"]')).toBeNull()
+    expect(pill.className).toContain('whitespace-normal!')
+    expect(pill.className).not.toContain('truncate')
+  })
+
   it('on a phone is one stacked row with no table cells, and the time beside the agent', () => {
     renderRow({})
     expect(host.querySelectorAll('td')).toHaveLength(5)

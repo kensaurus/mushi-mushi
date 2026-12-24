@@ -13,15 +13,15 @@ export const CODE_HEALTH_METRIC_DEFINITIONS: CodeHealthMetricDefinition[] = [
   {
     id: 'bundle',
     label: 'Bundle size (KB)',
-    plain: 'Gzip size of your mobile/web JS bundle on each CI push — trending up means users download more code.',
-    source: 'Host repo CI → POST /v1/ingest/metrics (bundle.* metrics)',
+    plain: 'How much code a user downloads, compressed, after each push.',
+    source: 'your CI sends it to /v1/ingest/metrics',
   },
   {
     id: 'god_file',
-    label: 'God file (2,000+ LOC)',
+    label: 'Very large files (2,000+ lines)',
     plain:
-      'A single source file grew past the maintainability budget. Large files slow reviews and hide bugs — split by feature domain.',
-    source: 'scan-god-files.mjs in bundle-budget.yml → code_health gate findings',
+      'One file with too much in it is hard to change safely, for you and for AI agents. Split it by what each part does.',
+    source: 'your CI sends the files over the limit to /v1/ingest/metrics',
   },
   {
     id: 'ingest',
@@ -32,7 +32,7 @@ export const CODE_HEALTH_METRIC_DEFINITIONS: CodeHealthMetricDefinition[] = [
 ]
 
 export const CODE_HEALTH_EXPLAINER_SUMMARY =
-  'Code Health tracks bundle KB trends and oversized source files pushed from your repo CI. It is read-only here — fixes happen in your codebase, then the next green CI push updates the chart.'
+  'Your CI sends these numbers after each push to main. Fix the code; the next push updates this page.'
 
 /**
  * Round 3 (2026-11-19): not open on "no data": the empty state above it carries the one step

@@ -72,7 +72,7 @@ export interface Release {
 
 const STATUS_LABEL: Record<Release['status'], string> = { draft: 'Draft', published: 'Published' }
 
-export function ReleaseStatusBadge({ status }: { status: Release['status'] }) {
+function ReleaseStatusBadge({ status }: { status: Release['status'] }) {
   return <Badge className={runStatusChipTone(status)}>{STATUS_LABEL[status]}</Badge>
 }
 

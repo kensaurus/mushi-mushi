@@ -10,6 +10,10 @@
  *          reads it. So a caller without a key costs nothing, and the key
  *          check, body-limit.ts, the cleaning and the secret scan work as for a
  *          plain body. A request without that type is not touched.
+ *
+ *          decodeBody also answers for a JSON body that is not valid JSON
+ *          (BL-301): many routes take an optional body and would go on as if
+ *          none was sent.
  */
 import type { MiddlewareHandler } from 'npm:hono@4'
 import { BODY_LIMITS, bodyTooLarge } from './body-limit.ts'
@@ -150,17 +154,29 @@ export function unpackOnRead(req: Request, onRefusal?: (err: UnreadableBody, res
   return markOverBody(plain)
 }
 
+const notJson = () => refuse('INVALID_JSON', 'The request body is not valid JSON.')
+
 /**
  * Lets every route and forwarder of this function take an encoded body. One that cannot be
- * decoded is answered here while the route still waits for it, so the route does nothing.
+ * decoded is answered here while the route still waits for it, so the route does nothing. The same
+ * goes for a body sent as JSON that `c.req.json()` cannot parse. An empty body, another type and a
+ * route that reads the text or the bytes itself are left to the route.
  */
 export function decodeBody(): MiddlewareHandler {
   return async (c, next) => {
     let refuse!: (err: UnreadableBody, rest: Promise<void>) => void
     const refused = new Promise<{ err: UnreadableBody; rest: Promise<void> }>((resolve) => (refuse = (err, rest) => resolve({ err, rest })))
-    const plain = unpackOnRead(c.req.raw, refuse)
-    if (plain === c.req.raw) return next()
-    c.req.raw = plain
+    c.req.raw = unpackOnRead(c.req.raw, refuse)
+    const parse = c.req.json.bind(c.req)
+    c.req.json = async () => {
+      try {
+        return await parse()
+      } catch (err) {
+        if (!(err instanceof SyntaxError) || !/\bjson\b/i.test(c.req.header('content-type') ?? '') || !(await c.req.text()).trim()) throw err
+        refuse(notJson(), Promise.resolve())
+        return new Promise<never>(() => {})
+      }
+    }
     const refusal = await Promise.race([next().then(() => undefined), refused])
     if (!refusal) return
     await refusal.rest

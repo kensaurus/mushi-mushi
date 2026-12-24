@@ -1,6 +1,6 @@
 /**
  * "moved_to_other_app": a Security drift report whose objects now show on the app that
- * made them closes as moved, never as fixed (security-check/run.ts, flag drift_attribution_v2).
+ * made them closes as moved, never as fixed (security-check/run.ts).
  * Only the scan sets it; it tells nobody. Migration 20261211100000 adds it to
  * reports_closed_reason_check on real Postgres (PGlite), keeps every older value,
  * runs twice, and refuses to guess when the CHECK is missing.

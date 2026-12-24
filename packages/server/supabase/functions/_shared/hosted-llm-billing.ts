@@ -31,6 +31,7 @@
  *   with no email cannot be billed: the call proceeds unmetered and is logged.
  */
 
+import { cleanText } from './clean-text.ts';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { getServiceClient } from './db.ts';
 import { log as rootLog } from './logger.ts';
@@ -527,7 +528,7 @@ export async function chargeHostedLlm(args: ChargeHostedLlmArgs): Promise<void> 
           metadata: { ...debitArgs.metadata, retry: true },
         });
       } catch {
-        console.error('[hosted-llm-billing] debit lost after retry:', (err as Error).message, {
+        console.error('[hosted-llm-billing] debit lost after retry:', cleanText(err), {
           projectId: args.projectId,
           feature: args.feature,
           model: args.model,
@@ -537,7 +538,7 @@ export async function chargeHostedLlm(args: ChargeHostedLlmArgs): Promise<void> 
       }
     }
   } catch (err) {
-    console.error('[hosted-llm-billing] metering failed:', (err as Error).message, {
+    console.error('[hosted-llm-billing] metering failed:', cleanText(err), {
       projectId: args.projectId,
       feature: args.feature,
     });
@@ -554,7 +555,7 @@ export function scheduleHostedLlmCharge(args: ChargeHostedLlmArgs): void {
   const work = chargeHostedLlm(args).catch((err: unknown) => {
     console.error(
       '[hosted-llm-billing] scheduled charge threw:',
-      err instanceof Error ? err.message : String(err),
+      cleanText(err),
     );
   });
   const runtime = (globalThis as {

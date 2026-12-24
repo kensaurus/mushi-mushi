@@ -153,3 +153,13 @@ way or none; the earlier fix shows as "Shipped in #N on <day>, then reopened", a
 ## Addendum 2026-12-23: only a person sets `verified` by hand
 
 Decided by the lead (Claude); not yet accepted by the owner. An API key (the CLI, MCP, CI) can no longer set `verified` on a report (403 `PERSON_ONLY`), and neither can an AI agent's own console account (403 `AGENT_ACCOUNT`); a person in the console or the reporter can, as do Mushi Mushi's own checks above, and a status changed on the bug page is in the audit log.
+
+## Amendment 2026-12-24: which branch ships
+
+A deploy workflow run can prove a fix live when it ran on `main`, on `master`, or on the repo's own
+default branch, whatever its name (`_shared/release-branch.ts`). Before, an app that ships from
+another branch never had a fix seen live. The same rule reads the commit of a phone update and the
+failed deploys on Releases. A default branch where work is gathered first (`develop`, `staging` and
+the like) does not count: its deploys go to a test environment in most repos, and "live" said too
+early is worse than not said. Such an app is seen through `main` or `master`, or through the deploy
+targets in its recipe.

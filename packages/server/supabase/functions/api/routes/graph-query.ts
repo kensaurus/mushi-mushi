@@ -455,6 +455,7 @@ export function registerGraphQueryRoutes(app: Hono<{ Variables: Variables }>): v
       const { data: newNodes } = await db
         .from('graph_nodes')
         .select('id, node_type, label')
+        .in('project_id', projectIds)
         .in('id', Array.from(nextIds).slice(0, 500 - visitedNodes.size));
       for (const n of newNodes ?? []) visitedNodes.set(n.id, n);
       frontier = newNodes?.map((n) => n.id) ?? [];

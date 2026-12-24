@@ -39,7 +39,7 @@ export interface VisitEntryRow {
 /** A visit at least this long that recorded one page is a sign page changes are not arriving. */
 const LONG_VISIT_MS = 5 * 60_000
 /** Long visits needed before the check says anything. */
-const MIN_LONG_VISITS = 10
+export const MIN_LONG_VISITS = 10
 /** Share of long visits with one page that means page changes are not arriving. */
 const ONE_PAGE_SHARE_MISSING = 0.8
 
@@ -61,6 +61,56 @@ export function pageChangeCheck(entries: readonly VisitEntryRow[]): { longVisits
     if (e.page_view_count <= 1) longOnePage++
   }
   return { longVisits, longOnePage, missing: longVisits >= MIN_LONG_VISITS && longOnePage / longVisits >= ONE_PAGE_SHARE_MISSING }
+}
+
+/** Long visits that mostly hold one page, before the newer ones: enough of them to say they were a fault, not chance. */
+const OLD_VISITS_MIN = 20
+const OLD_VISITS_SHARE = 0.9
+
+export interface PageChangeState {
+  /** Visits of 5 minutes or more, and how many of them recorded one page. */
+  longVisits: number
+  longOnePage: number
+  /** Page changes are missing, or were for the older visits of this window. */
+  missing: boolean
+  /** Long visits since page changes are recorded again; the map waits for MIN_LONG_VISITS of them. */
+  newerVisits: number
+  /** Start of those newer visits, once there are enough: the map and its numbers count from here. */
+  countsFrom: string | null
+}
+
+/**
+ * Are page changes missing, and do they arrive again? Before the server fix of December 2026 a page opened
+ * by a full page load was not stored, and those visits are not repaired: without this the map would say
+ * "not measured", or mix them into the numbers, until the last of them left the window.
+ *
+ * The newer visits begin where the long visits up to the newest are furthest from "missing" (the largest
+ * sum when a visit with several pages counts the threshold's share for, and a one-page visit the rest
+ * against). They count once there are MIN_LONG_VISITS of them and the newest MIN_LONG_VISITS are not
+ * "missing" themselves, however many days that takes: a busy app needs hours, the console about four days
+ * (lead agent, 2026-12-24; judging by the last 24 hours would never have found ten visits there).
+ */
+export function pageChangeState(entries: readonly VisitEntryRow[]): PageChangeState {
+  const all = pageChangeCheck(entries)
+  const long = entries
+    .filter((e) => pageChangeCheck([e]).longVisits === 1)
+    .sort((a, b) => Date.parse(a.started_at) - Date.parse(b.started_at))
+  let sum = 0
+  let best = 0
+  let from = long.length
+  for (let i = long.length - 1; i >= 0; i--) {
+    sum += (long[i]!.page_view_count ?? 0) <= 1 ? ONE_PAGE_SHARE_MISSING - 1 : ONE_PAGE_SHARE_MISSING
+    if (sum > best) {
+      best = sum
+      from = i
+    }
+  }
+  const older = pageChangeCheck(long.slice(0, from))
+  const olderMissing = older.longVisits >= OLD_VISITS_MIN && older.longOnePage / older.longVisits >= OLD_VISITS_SHARE
+  if (!all.missing && !olderMissing) return { ...all, newerVisits: 0, countsFrom: null }
+  const newestMissing = pageChangeCheck(long.slice(-MIN_LONG_VISITS)).missing
+  const newerVisits = newestMissing ? 0 : long.length - from
+  return { ...all, missing: true, newerVisits, countsFrom: newerVisits >= MIN_LONG_VISITS ? long[from]!.started_at : null }
 }
 
 /**

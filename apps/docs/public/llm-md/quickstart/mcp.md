@@ -9,7 +9,7 @@ description: Set up the Mushi Mushi MCP server with npx mushi-mushi setup. Read 
 
 # MCP server
 
-- MCP is how your AI editor (Cursor, Claude Code, VS Code) talks to Mushi Mushi.
+- MCP is how your AI editor (Claude Code, VS Code or Cursor, now called Grok Build) talks to Mushi Mushi.
 - Add the server in one click, sign in once in your browser. No key to paste.
 - Then ask your editor about bugs: it gets the report, the diagnosis and a fix brief.
 
@@ -20,7 +20,7 @@ description: Set up the Mushi Mushi MCP server with npx mushi-mushi setup. Read 
 One click:
 
 Other editors: pick yours on the [Connect page](https://kensaur.us/mushi-mushi/docs/connect).
-No signup needed for the read-only demo. Or run one command:
+Or run one command:
 
 ```bash
 # Claude Code
@@ -62,8 +62,8 @@ the hosted transport for headless agents, and the tool list.
 ## How sign-in works (OAuth, no keys to copy)
 
 The hosted MCP endpoint speaks the standard MCP OAuth flow (authorization
-code + PKCE), so clients that support MCP login connect with **zero manual
-credentials**:
+code + PKCE), so in clients that support MCP login you sign in and
+**never copy a key**:
 
 ```bash
 # Claude Code
@@ -76,9 +76,9 @@ connection reaches, and click **Approve**:
 
 | Choice | What the client gets | Revoke it from |
 | --- | --- | --- |
-| **One project** (the default: the app open in the console) | A project key (label `mcp-oauth`); needs owner or admin | **Manage apps** (the app's key list) |
-| **Only the projects I pick** | An account key limited to the ticked projects | **Editor agents → Account keys** |
-| **All my projects** (never preselected) | An account key that reaches every project you can reach, now and later | **Editor agents → Account keys** |
+| **One app** (the default: the app open in the console) | A project key (label `mcp-oauth`); needs owner or admin | **Manage apps** (the app's key list) |
+| **Only the apps I pick** | An account key limited to the ticked apps | **Editor agents → Account keys** |
+| **All my apps** (never preselected) | An account key that reaches every app you can reach, now and later | **Editor agents → Account keys** |
 
 The connection is read only unless you tick **Also allow changes**. With no
 app open in the console, nothing is preselected: pick one before you approve.
@@ -290,8 +290,7 @@ npx mushi-mushi setup --ide cursor --with-rules
 ```
 
 This writes a `.cursorrules` file that tells Cursor to call `get_fix_context`
-before writing a fix and `submit_fix_result` after, closing the loop from
-inside the editor. Download the template:
+before writing a fix and `submit_fix_result` after. Download the template:
 [cursor.cursorrules](/integrations/cursor.cursorrules)
 
 ## Troubleshooting

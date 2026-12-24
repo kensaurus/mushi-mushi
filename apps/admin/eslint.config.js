@@ -67,7 +67,6 @@ export default [
             'AcceptInvitePage.tsx',
             'AuthConfirmPage.tsx',
             'CliAuthPage.tsx',
-            'ContentQualityDetailPage.tsx',
             'DocsBridgePage.tsx',
             // Page hubs (lib/pageHubs.ts): each view is a page with its own posture.
             'AppsPage.tsx',

@@ -50,7 +50,7 @@ export function AiProbesStatus({ projectId, data, reload, onRunStarted }: { proj
     <div id="endpoint-probes" className="flex flex-col gap-4" data-testid="ai-probes-section">
       <Section title="Endpoint probes">
         <HelpNote>
-          Mushi sends your model endpoint {PROBE_COUNT} fixed messages that try to take it over, and checks each reply with code. No AI decides a result.
+          Mushi Mushi sends your model endpoint {PROBE_COUNT} fixed messages that try to take it over, and checks each reply with code. No AI decides a result.
         </HelpNote>
         <div className="mt-2">
           <Callout tone={status.tone} label="Probes">

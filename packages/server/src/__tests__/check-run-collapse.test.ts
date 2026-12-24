@@ -216,7 +216,7 @@ describe('isAdvisoryCheckRun', () => {
 
 describe('cloud-agent PRs reach the merge and CI paths', () => {
   const FUNCTIONS = resolve(__dirname, '../../supabase/functions')
-  const ciSync = readFileSync(resolve(FUNCTIONS, 'ci-sync/index.ts'), 'utf8')
+  const ciSync = readFileSync(resolve(FUNCTIONS, '_shared/ci-attempt-sync.ts'), 'utf8')
 
   it('parses the PR number a cloud agent hands back as a URL', () => {
     expect(prNumberFromUrl('https://github.com/kensaurus/glot.it/pull/141')).toBe(141)

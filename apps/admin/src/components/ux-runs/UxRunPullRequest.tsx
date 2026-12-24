@@ -146,7 +146,7 @@ export function UxRunPullRequest({ projectId, runId, run, onMerged }: Props) {
                   ) : (
                     <span className="text-fg">{c.name}</span>
                   )}
-                  <span className="text-2xs text-fg-muted">{CHECK_META[c.result].label}</span>
+                  <span className="text-xs text-fg-muted">{CHECK_META[c.result].label}</span>
                 </li>
               ))}
             </ul>
@@ -165,7 +165,7 @@ export function UxRunPullRequest({ projectId, runId, run, onMerged }: Props) {
           <Btn kind="send" glyph="merge" size="sm" variant="success" disabled={blocker != null || merging} aria-expanded={confirming} onClick={() => { setConfirming(true); setMergeError(null); setRefusal(null); setOverride(false); setOverrideReason('') }}>
             Merge to {baseRef}
           </Btn>
-          {blocker && <span className="text-2xs text-fg-secondary">{blocker}</span>}
+          {blocker && <span className="text-xs text-fg-secondary">{blocker}</span>}
           {/* GitHub hiccups clear on their own; a missing PR or connection does not. */}
           {!data && pr.error && pr.errorCode !== 'NO_PR' && pr.errorCode !== 'GITHUB_NOT_CONNECTED' && (
             <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => asUserRetry(reload)}>Try again</Btn>

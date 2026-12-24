@@ -186,13 +186,13 @@ export function Drawer({
             exit="hidden"
             variants={drawerPanel}
             transition={overlayTransition}
-            className={`relative h-full ${WIDTH_CLASS[width]} bg-surface-root border-l border-edge/60 shadow-raised flex flex-col focus-visible:outline-none${panelClassName ? ` ${panelClassName}` : ''}`}
+            className={`relative h-full ${WIDTH_CLASS[width]} bg-surface-root border-l border-edge/60 pr-[var(--safe-right)] pb-[var(--safe-bottom)] shadow-raised flex flex-col focus-visible:outline-none${panelClassName ? ` ${panelClassName}` : ''}`}
           >
         {(title || headerAction) && (
           <header className="flex items-center gap-3 px-4 py-2.5 border-b border-edge/60">
             <div className="min-w-0 flex-1">
               {typeof title === 'string' ? (
-                <h2 className="text-sm font-semibold text-fg truncate">{title}</h2>
+                <h2 className="text-base font-semibold text-fg truncate">{title}</h2>
               ) : (
                 title
               )}
@@ -202,9 +202,9 @@ export function Drawer({
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="ml-1 inline-flex h-6 w-6 items-center justify-center rounded-sm text-fg-muted hover:text-fg hover:bg-surface-overlay motion-safe:transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+              className="-mr-1.5 inline-flex size-8 shrink-0 items-center justify-center rounded-sm text-fg-muted hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus phone:-mr-3 phone:-my-1 phone:size-11"
             >
-              <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
+              <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
                 <path d="M6 6l12 12M18 6l-12 12" strokeLinecap="round" />
               </svg>
             </button>

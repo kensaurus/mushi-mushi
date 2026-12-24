@@ -8,14 +8,16 @@
  *          For one sentence on a number, use InfoHint (a tooltip). For a step the person must take,
  *          keep one visible line instead: that is an instruction, not an explanation. `lead` is that
  *          line: it stays on screen with the (i) beside it, and the rest opens under both (text walls
- *          round 5: helpers had built "one visible line + (i)" by hand about 15 times).
+ *          round 5: helpers had built "one visible line + (i)" by hand about 15 times). Without a lead
+ *          the sign says its `label` in words: on a line of its own a bare (i) explained nothing
+ *          (2026-12-24).
  */
 
 import { useId, useState, type ReactNode } from 'react'
 import { IconInfo } from '../icons'
 
 const TRIGGER =
-  'inline-flex cursor-pointer list-none items-center gap-1 rounded-sm text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 [&::-webkit-details-marker]:hidden'
+  'tap inline-flex cursor-pointer list-none items-center gap-1 rounded-sm text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 [&::-webkit-details-marker]:hidden'
 
 export function HelpNote({
   children,
@@ -32,7 +34,7 @@ export function HelpNote({
    * wrapper then takes `className` for its text size and colour; the explanation opens under it.
    */
   lead?: ReactNode
-  /** What the (i) opens, for screen readers and the hover title. */
+  /** What the (i) opens. Said beside it, unless a `lead` stands there; then for screen readers and the hover title. */
   label?: string
   className?: string
   id?: string
@@ -51,6 +53,7 @@ export function HelpNote({
           <span className="min-w-0">{lead}</span>
           <button
             type="button"
+            data-hint
             className={`${TRIGGER} mt-0.5 shrink-0`}
             aria-label={label}
             title={label}
@@ -70,8 +73,9 @@ export function HelpNote({
   return (
     // On a phone the 40 px switch above a note reaches into it: 4 px keeps the two apart.
     <details className={`group text-2xs text-fg-secondary max-sm:mt-1 ${className}`} id={id} data-testid={testId} data-help-note="">
-      <summary className={TRIGGER} aria-label={label} title={label}>
+      <summary data-hint className={TRIGGER} >
         <IconInfo size={13} aria-hidden className="shrink-0" />
+        <span className="text-xs underline decoration-dotted underline-offset-2">{label}</span>
       </summary>
       <div className="mt-1 max-w-prose leading-relaxed">{children}</div>
     </details>

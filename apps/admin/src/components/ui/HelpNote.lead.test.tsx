@@ -56,10 +56,10 @@ describe('HelpNote with a lead line', () => {
     expect(visibleText(note)).toContain('It can only send reports.')
   })
 
-  it('without a lead is the closed <details> it always was', () => {
+  it('without a lead is a closed <details> that says in words what it opens', () => {
     act(() => root.render(createElement(HelpNote, { 'data-testid': 'plain', children: 'Words' })))
     const plain = host.querySelector('[data-testid="plain"]')!
     expect(plain.tagName).toBe('DETAILS')
-    expect(plain.querySelector('summary')!.getAttribute('aria-label')).toBe('About this')
+    expect(plain.querySelector('summary')!.textContent).toBe('About this')
   })
 })

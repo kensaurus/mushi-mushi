@@ -33,6 +33,7 @@ import { auditLinks } from '../lib/statCardLinks'
 import { useToast } from '../lib/toast'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { PageState } from '../components/PageState'
 import {
   Card,
   Badge,
@@ -50,6 +51,8 @@ import {
   InlineProof,
   SignalChip,
 } from '../components/report-detail/ReportSurface'
+import { PanelGroup } from '../components/ui/page-layout'
+import { IconChevronRight } from '../components/icons'
 import { EmptySectionMessage } from '../components/report-detail/ReportClassification'
 import { ActiveFiltersRail, type ActiveFilter } from '../components/ActiveFiltersRail'
 import { DataTable, type ColumnDef } from '../components/DataTable'
@@ -207,8 +210,14 @@ function actionTone(action: string): string {
   return 'bg-surface-overlay text-fg-secondary'
 }
 
+/** A row opens when it holds more than it shows: a run, details, or an id the resource cell leaves out. */
 function isExpandable(g: AuditGroup<AuditEntry>): boolean {
-  return g.entries.length > 1 || Boolean(g.first.metadata && Object.keys(g.first.metadata).length > 0)
+  const id = g.first.resource_id
+  return (
+    g.entries.length > 1 ||
+    Boolean(g.first.metadata && Object.keys(g.first.metadata).length > 0) ||
+    Boolean(id && !auditResourceView(g.first).label.includes(id))
+  )
 }
 
 /** Newest time; a run of several shows its span ("30 Oct 11:33–16:09"), in the console's format. */
@@ -448,14 +457,27 @@ export function AuditPage() {
       },
       {
         id: 'expand',
-        header: '',
+        header: () => <span className="sr-only">Details</span>,
         enableSorting: false,
         cell: ({ row }) => {
           if (!isExpandable(row.original)) return null
+          const open = expanded === row.original.id
           return (
-            <span aria-hidden className="text-2xs text-fg-faint block text-center w-3">
-              {expanded === row.original.id ? '▾' : '▸'}
-            </span>
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-label={`Details: ${auditActionLabel(row.original.first.action, row.original.first.metadata)}`}
+              onClick={(e) => {
+                // The row itself toggles on a click too.
+                e.stopPropagation()
+                setExpanded(open ? null : row.original.id)
+              }}
+              className="ml-auto flex size-6 items-center justify-center rounded-sm text-fg-secondary hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+            >
+              <span aria-hidden="true" className={`inline-flex motion-safe:transition-transform ${open ? 'rotate-90' : ''}`}>
+                <IconChevronRight size={14} />
+              </span>
+            </button>
           )
         },
       },
@@ -523,7 +545,7 @@ export function AuditPage() {
     </Btn>
     <Card id="audit-filters" className={`p-3 space-y-2 ${filtersOpen ? '' : 'hidden md:block'}`}>
       <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-2 items-end" data-dav-anchor="audit:decide">
-        <SelectField label="Action" value={action} onChange={(e) => updateParam('action', e.currentTarget.value)}>
+        <SelectField className="min-h-9" label="Action" value={action} onChange={(e) => updateParam('action', e.currentTarget.value)}>
           <option value="">All actions</option>
           {ACTION_OPTIONS.filter(Boolean).map((o) => (
             <option key={o} value={o}>
@@ -531,7 +553,7 @@ export function AuditPage() {
             </option>
           ))}
         </SelectField>
-        <SelectField
+        <SelectField className="min-h-9"
           label="Resource"
           value={resourceType}
           onChange={(e) => updateParam('resource_type', e.currentTarget.value)}
@@ -543,7 +565,7 @@ export function AuditPage() {
             </option>
           ))}
         </SelectField>
-        <SelectField
+        <SelectField className="min-h-9"
           label="Actor type"
           value={actorType}
           onChange={(e) => updateParam('actor_type', e.currentTarget.value)}
@@ -554,7 +576,7 @@ export function AuditPage() {
             </option>
           ))}
         </SelectField>
-        <SelectField label="When" value={since} onChange={(e) => updateParam('since', e.currentTarget.value)}>
+        <SelectField className="min-h-9" label="When" value={since} onChange={(e) => updateParam('since', e.currentTarget.value)}>
           {SINCE_OPTIONS.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
@@ -686,6 +708,8 @@ export function AuditPage() {
           columns={columns}
           getRowId={(g) => g.id}
           density="compact"
+          // Inside the page's panel: rows and rules, no frame of its own.
+          className="border-0!"
           ariaLabel="Audit log entries"
           expandedIds={expandedIds}
           onRowClick={(group) => {
@@ -696,13 +720,11 @@ export function AuditPage() {
         />
       </div>
       {/* Phone: one stacked card per row, so Actor and Resource never hide behind a sideways scroll. */}
-      <ul className="space-y-2 md:hidden" aria-label="Audit log entries" data-testid="audit-log-cards">
+      <ul className="divide-y divide-edge-subtle md:hidden" aria-label="Audit log entries" data-testid="audit-log-cards">
         {shownGroups.map((group) => {
           const open = expanded === group.id
           return (
-            <li key={group.id}
-              // mushi-mushi-allowlist: a list row in a grouped list, not a card
-              className="rounded-md border border-edge-subtle bg-surface-raised px-3 py-2 text-xs">
+            <li key={group.id} className="py-2 text-xs">
               <button
                 type="button"
                 className="flex w-full min-w-0 flex-col items-start gap-1 text-left"
@@ -713,7 +735,10 @@ export function AuditPage() {
               >
                 <span className="flex w-full min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
                   <AuditGroupAction group={group} />
-                  <AuditGroupTime group={group} />
+                  <span className="inline-flex items-center gap-1 text-fg-secondary">
+                    <AuditGroupTime group={group} />
+                    {isExpandable(group) ? <IconChevronRight size={14} className={open ? 'rotate-90' : ''} aria-hidden /> : null}
+                  </span>
                 </span>
                 <span className="w-full truncate text-fg-muted">{auditActorLabel(group.first)}</span>
               </button>
@@ -795,10 +820,10 @@ export function AuditPage() {
   }
 
   if (statsLoading && !statsData) {
-    return <TableSkeleton rows={6} columns={5} showFilters={false} label="Loading audit console" />
+    return <PageState><TableSkeleton rows={6} columns={5} showFilters={false} label="Loading audit console" /></PageState>
   }
   if (statsError) {
-    return <PageLoadError error={statsError} code={statsErrorCode} onRetry={reloadAll} />
+    return <PageState><PageLoadError error={statsError} code={statsErrorCode} onRetry={reloadAll} /></PageState>
   }
   // ADR 0090: only owners and admins read the log. Everyone else is told who
   // can, and sees the MCP calls made with their own keys.
@@ -833,14 +858,9 @@ export function AuditPage() {
           copy?.help?.howToUse ??
           'Stack filters on the Log tab; expand any row for metadata JSON. Export CSV for the current view, or download the full log with its chain seal for compliance bundles.'
         }
-      >
-        <AuditIntegrityBadge />
-        <AuditExportButton />
-        <Btn kind="bring" glyph="download" variant="ghost" size="sm" onClick={exportCsv} disabled={logs.length === 0} data-dav-anchor="audit:act">
-          Export CSV
-        </Btn>
-      </PageHeaderBar>
+      />
 
+      <PanelGroup>
       <PagePosture
         slots={[
           {
@@ -869,13 +889,23 @@ export function AuditPage() {
         ]}
       />
 
-      <SegmentedControl appearance="tabs"
-        value={activeTab}
-        onChange={setActiveTab}
-        options={tabOptions}
-        ariaLabel="Audit sections"
-        size="sm"
-      />
+      {/* The log's own line: its views, its seal and its downloads. The page's line holds the team's seven tabs. */}
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <SegmentedControl appearance="tabs"
+          value={activeTab}
+          onChange={setActiveTab}
+          options={tabOptions}
+          ariaLabel="Audit sections"
+          size="sm"
+        />
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <AuditIntegrityBadge />
+          <AuditExportButton />
+          <Btn kind="bring" glyph="download" variant="ghost" size="sm" onClick={exportCsv} disabled={logs.length === 0} data-dav-anchor="audit:act">
+            Export CSV
+          </Btn>
+        </div>
+      </div>
 
       {activeTab === 'overview' && (
         <>
@@ -966,6 +996,7 @@ export function AuditPage() {
           </ActionPillRow>
         </Card>
       )}
+      </PanelGroup>
     </div>
   )
 }

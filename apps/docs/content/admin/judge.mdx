@@ -32,8 +32,10 @@ disagreements that ask a person, in the last 14 days: a wrong category, an overc
 diagnosis, noise, or a severity off by 2 or more steps (low against high). Nits (a vague
 repro, a wrong or missing component, a severity one step off) stay in the weekly grade only.
 
-Under it, **How often the grader agrees** draws one bar per week for 12 weeks against a
-dashed 80% target line (green at or over it, amber under, red under 60%). **Worst
+Under it, **How often the grader agrees** draws one bar per graded week against a
+dashed 80% target line, with its share, how many were graded and the week under it. Green
+means surely over the target, red surely under it, grey too few grades to tell. Weeks
+without grades are a gap marked **no grades**. **Worst
 disagreements, last 14 days** lists the 3 lowest-graded disagreements as review rows.
 
 ### Reviewing a disagreement
@@ -60,10 +62,11 @@ auto-fix. A row with no correction to offer, a report filed under a reporter's o
 ## Promise health
 
 On the **Overview** tab, **Promise health** checks Mushi Mushi against its own
-[experience promise](/concepts/experience-promise). It has one row for each of the seven
-promises (N1 Intent first to N7 Join what was felt with what was seen), with a status word
-and, right beside it, how many of its numbers were checked ("1 of 2 checked") or are planned
-("1 planned"). Under each row are the numbers that check it, for example "Reports with a
+[experience promise](/concepts/experience-promise). It is a list of the seven promises
+(N1 Intent first to N7 Join what was felt with what was seen), what needs you first. Each
+says in one line what it means, its status and its most telling number. Pick one to see all
+of its numbers beside it, or under it on a phone. Numbers with no value stand together under
+the reason they share. Examples: "Reports with a
 breakdown", "Reporters told "fixed" before the fix was live", "High-risk fixes merged with
 nobody reading the diff" or "Shipped past a hold, unsigned (held only)".
 
@@ -105,12 +108,6 @@ When the grader agrees with fewer than 80% of at least 10 diagnoses in 14 days, 
 
 `GET /v1/admin/projects/:id/promise-health` returns the same rows (console session of a
 project member).
-
-## Label blind
-
-Also on **Overview**: one report at a time, you pick how the experience broke without seeing
-any AI's answer. See [blind labels](/admin/acceptance-checks#blind-labels) for what you see
-and why it is blind.
 
 ---
 

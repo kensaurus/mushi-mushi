@@ -41,10 +41,14 @@ describe('SegmentedControl scroll strip', () => {
     expect(out.match(/whitespace-nowrap/g)?.length).toBe(OPTIONS.length)
   })
 
-  it('does not pin segment widths when the control is allowed to wrap', () => {
+  // A choice on Personas stuck out of its card (2026-12-24): an option longer than the card may take two lines.
+  it('lets an option wider than the whole track take two lines when the control wraps', () => {
     const out = html({ wrap: true })
     expect(out).not.toContain('shrink-0')
-    expect(out).toContain('whitespace-nowrap')
+    expect(out).not.toMatch(/(?<!:)whitespace-nowrap/)
+    expect(out.match(/(?<!:)max-w-full text-left/g)?.length).toBe(OPTIONS.length)
+    // The default track wraps on a phone only.
+    expect(html().match(/max-sm:whitespace-normal/g)?.length).toBe(OPTIONS.length)
   })
 })
 

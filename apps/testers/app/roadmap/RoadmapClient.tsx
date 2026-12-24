@@ -73,14 +73,14 @@ function AppPickList() {
   if (apps === 'loading') {
     return (
       <div className="space-y-3" aria-busy="true">
-        <div className="testers-skeleton h-14 border border-[var(--mushi-rule)]" />
-        <div className="testers-skeleton h-14 border border-[var(--mushi-rule)]" />
+        <div className="testers-skeleton h-14" />
+        <div className="testers-skeleton h-14" />
       </div>
     )
   }
   if (apps === null) {
     return (
-      <div className="testers-panel p-4" data-testid="roadmap-pick-error">
+      <div className="testers-section py-5" data-testid="roadmap-pick-error">
         <p className="text-sm">Couldn&apos;t load the list of apps.</p>
         <button type="button" onClick={load} className="testers-brand-mark mt-2 text-sm underline underline-offset-2 hover:opacity-90">
           Try again
@@ -90,7 +90,7 @@ function AppPickList() {
   }
   if (apps.length === 0) {
     return (
-      <div className="testers-panel p-4" data-testid="roadmap-pick-empty">
+      <div className="testers-section py-5" data-testid="roadmap-pick-empty">
         <p className="text-sm">No apps have a public roadmap yet.</p>
         <Link href="/apps/" className="testers-brand-mark mt-2 inline-block text-sm underline underline-offset-2 hover:opacity-90">
           Browse apps
@@ -99,10 +99,10 @@ function AppPickList() {
     )
   }
   return (
-    <ul className="space-y-3" data-testid="roadmap-pick-list">
+    <ul className="testers-section testers-rows" data-testid="roadmap-pick-list">
       {apps.map((a) => (
         <li key={a.slug}>
-          <Link href={roadmapHref(a.slug)} className="testers-panel testers-panel-hover block p-4">
+          <Link href={roadmapHref(a.slug)} className="testers-row block py-4">
             <span className="font-medium">{a.name}</span>
             {a.tagline && <span className="testers-muted mt-1 block line-clamp-2 text-sm">{a.tagline}</span>}
             <span className="testers-brand-mark mt-2 block text-sm">See its roadmap →</span>
@@ -151,7 +151,7 @@ function AppRoadmap({ slug }: { slug: string }) {
   return (
     <TestersPageShell>
       <div className="mx-auto max-w-3xl space-y-6 px-4 py-10">
-        <Link href="/roadmap/" className="testers-faint text-sm hover:text-[var(--mushi-ink-muted)] motion-safe:transition-colors">
+        <Link href="/roadmap/" className="testers-faint block w-fit text-sm hover:text-[var(--mushi-ink-muted)] motion-safe:transition-colors">
           ← All roadmaps
         </Link>
         <header>
@@ -161,8 +161,8 @@ function AppRoadmap({ slug }: { slug: string }) {
         </header>
         {data === 'loading' ? (
           <div className="space-y-3">
-            <div className="testers-skeleton h-16 border border-[var(--mushi-rule)]" />
-            <div className="testers-skeleton h-16 border border-[var(--mushi-rule)]" />
+            <div className="testers-skeleton h-16" />
+            <div className="testers-skeleton h-16" />
           </div>
         ) : !project ? (
           <div className="space-y-4" data-testid="roadmap-not-found">
@@ -170,9 +170,9 @@ function AppRoadmap({ slug }: { slug: string }) {
             <AppPickList />
           </div>
         ) : (
-          <ul className="space-y-3">
+          <ul className="testers-section testers-rows">
             {tickets.map((t) => (
-              <li key={t.id} className="testers-panel p-4">
+              <li key={t.id} className="py-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <h2 className="font-medium">{t.subject}</h2>
@@ -191,7 +191,7 @@ function AppRoadmap({ slug }: { slug: string }) {
               </li>
             ))}
             {tickets.length === 0 && (
-              <p className="testers-muted text-sm">No public feature requests yet.</p>
+              <li className="testers-muted py-5 text-sm">No public feature requests yet.</li>
             )}
           </ul>
         )}

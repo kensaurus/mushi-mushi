@@ -403,6 +403,21 @@ describe('runPlacementWatches (ADR 0037)', () => {
     expect(w.w3.status).toBe('ok')
   })
 
+  it("a run on the repo's own default branch raises no alert, and an unread branch waits for the next round", async () => {
+    const { runPlacementWatches } = await import('../../supabase/functions/_shared/ci-collector.ts')
+    const started = new Date(NOW.getTime() - 60 * 60_000).toISOString()
+    const tables = () => ({
+      ci_placement_watches: [{ id: 'w1', project_id: P1, repo: 'acme/shop', jobs: [{ workflow: 'CI', job: 'Lint' }], expected_labels: ['own-runner'], started_at: started, status: 'watching' }],
+      ci_jobs: [{ project_id: P1, repo: 'acme/shop', workflow_name: 'CI', job_name: 'Lint', runner_labels: ['ubuntu-24.04'], queue_seconds: 20, head_branch: 'trunk', html_url: null, gh_created_at: NOW.toISOString() }],
+      project_repos: [{ project_id: P1, repo_url: 'https://github.com/acme/shop', default_branch: 'trunk' }],
+    })
+    const db = makeFakeDb(tables())
+    expect(await runPlacementWatches(db as never, NOW)).toBe(1)
+    expect(db.table('ci_placement_watches')[0]).toMatchObject({ status: 'watching', jobs_seen: 0 })
+    const unread = makeFakeDb(tables(), { failRead: (t) => (t === 'project_repos' ? { code: '57014', message: 'timeout' } : null) })
+    expect(await runPlacementWatches(unread as never, NOW)).toBe(0)
+  })
+
   it('does nothing before the table exists', async () => {
     const { runPlacementWatches } = await import('../../supabase/functions/_shared/ci-collector.ts')
     const db = makeFakeDb({}, { failRead: (t) => (t === 'ci_placement_watches' ? { code: '42P01', message: 'missing' } : null) })

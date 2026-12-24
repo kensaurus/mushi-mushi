@@ -28,6 +28,7 @@ const { apiFetch, toast, pageData } = vi.hoisted(() => ({
     heat: null as unknown,
   },
 }))
+vi.mock('../../lib/useEntitlements', () => ({ useEntitlements: () => ({ projectRole: 'owner', canEditProject: true, loading: false, error: null }) }))
 vi.mock('../../lib/supabase', () => ({ apiFetch }))
 vi.mock('../../lib/toast', () => ({ useToast: () => toast }))
 vi.mock('../../lib/usePageData', () => ({

@@ -21,9 +21,12 @@ grant for the Mushi Mushi CLI:
 2. Sign in to the console if needed (`ProtectedRoute` returns you here).
 3. Check that the code matches what your terminal printed. **Do not paste or type this
    code into your terminal.**
-4. Click **Approve CLI connection** → `POST /v1/cli/auth/device/approve`. **Deny**
+4. Read what the terminal gets. For 10 minutes from the start of the request it can see the
+   apps in teams where you are owner or admin, add an app, and create and remove keys for
+   those apps. A key works until you remove it under **Manage apps**.
+5. Click **Approve CLI connection** → `POST /v1/cli/auth/device/approve`. **Deny**
    rejects the code (`POST /v1/cli/auth/device/reject`).
-5. The page polls `GET /v1/cli/auth/device/status` until the CLI claims the token
+6. The page polls `GET /v1/cli/auth/device/status` until the CLI claims the token
    (`cli_token_claimed_at`), then shows **CLI connected!**. The terminal wizard waits up
    to 10 minutes; if it does not continue, the tab may belong to an older run, so run
    `mushi login` again.
@@ -35,7 +38,7 @@ Check that both show the same code and press **Approve Lazycow**. Lazycow sees t
 apps you own or manage, and can add, play and delete videos in the apps you then choose. It
 cannot read reports or change settings. See [App videos](/admin/release-kits#videos-in-the-console).
 
-Operator deep-dive: [SDK reliability overhaul](https://github.com/kensaurus/mushi-mushi/blob/master/docs/operators/sdk-reliability-overhaul.md) · public guide: [CLI ↔ console loop](/quickstart/cli-console-loop).
+Operator deep-dive: [SDK reliability overhaul](https://github.com/kensaurus/mushi-mushi/blob/master/docs/operators/sdk-reliability-overhaul.md) · public guide: [Setup from the terminal](/quickstart/cli-console-loop).
 
 ## Related pages
 

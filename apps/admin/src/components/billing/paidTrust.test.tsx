@@ -17,8 +17,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../../lib/track', () => ({ trackSelf: vi.fn(), trackAdHoc: vi.fn() }))
 vi.mock('../../lib/env', async (original) => ({ ...(await original<object>()), isCloudMode: () => true }))
 
-import { PlanPicker, planBadgePrice, planStatusWord, purchasablePlans } from './ProjectBillingCard'
-import { supportPromise } from './BillingSupportPanel'
+import { PlanPicker, planBadgePrice, planStatusWord, purchasablePlans } from './TeamBillingPanel'
+import { replyWait, supportPromise } from './BillingSupportPanel'
 import { planGlyph } from '../PlanBadge'
 import type { PlanCatalog } from './types'
 
@@ -126,6 +126,10 @@ describe('support promise', () => {
   })
 
   it('gives Free the public promise: community support, no reply-time target', () => {
+    // A waiting ticket names its own plan's target; it promised "one business day" to every paid plan and two on Free.
+    expect(replyWait({ display_name: 'Studio', feature_flags: { sla_hours: 8 } })).toContain('within 8 hours')
+    expect(replyWait({ display_name: 'Free', feature_flags: { sla_hours: null } })).toBe("No reply yet. You'll see the response here and in the original email thread.")
+    expect(replyWait(undefined)).toBe("No reply yet. You'll see the response here and in the original email thread.")
     const free = supportPromise({ display_name: 'Free', feature_flags: { sla_hours: null } })
     expect(free.community).toBe(true)
     expect(free.text).toContain('GitHub Discussions')

@@ -18,10 +18,10 @@
 
 import { useState, type ReactNode } from 'react'
 import { Badge, Btn, Card, InfoHint, SegmentedControl } from '../ui'
-import { ContainedBlock } from '../report-detail/ReportSurface'
 import { useMediaQuery } from '../../lib/useMediaQuery'
-import { ENTERPRISE_MAILTO, isSalesLedPlan } from '../../lib/salesContact'
+import { ENTERPRISE_CONTACT, isSalesLedPlan } from '../../lib/salesContact'
 import { ADD_FIRST_APP_TO } from '../../lib/noAppCopy'
+import { Sign } from '../signal/Sign'
 
 const isFreePlan = (id: string) => id === 'hobby' || id === 'free_cloud'
 
@@ -242,6 +242,8 @@ interface Props {
   currentInterval?: BillingInterval
   /** Opens Stripe's page where a paid plan is cancelled; shown in the Free column of a paying team. */
   onCancelPlan?: () => void
+  /** Said over the plans to somebody who may look but not buy. */
+  lockedHint?: string
   /** The team has no app yet, and a plan is bought for a team's app: says so where the buttons would be. */
   needsApp?: boolean
   /** When provided, each plan column shows a "your usage" annotation under the
@@ -307,6 +309,7 @@ export function PlanComparisonTable({
   onSelectPlan,
   currentInterval = 'monthly',
   onCancelPlan,
+  lockedHint,
   needsApp = false,
   currentUsage,
   footer,
@@ -329,7 +332,7 @@ export function PlanComparisonTable({
           <h3 id="plans-heading" className="text-sm font-semibold text-fg">
             Plans at a glance
           </h3>
-          <ContainedBlock tone="muted" className="mt-1">
+          <div className="mt-1">
             {/* Paid-screen rule (docs/DESIGN-SYSTEM.md): the billing terms are body text beside the
                 plans, not muted fine print. */}
             <p className="flex flex-wrap gap-x-1 text-sm text-fg-secondary" data-testid="plan-billing-terms">
@@ -350,11 +353,10 @@ export function PlanComparisonTable({
                 diagnos{currentUsage.diagnoses === 1 ? 'is' : 'es'} this period would fit
               </p>
             )}
-          </ContainedBlock>
+          </div>
         </div>
-        <span className="text-3xs text-fg-secondary font-semibold">
-          Your plan is highlighted
-        </span>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {currentPlanId ? <span className="text-xs text-fg-secondary">Your plan is highlighted</span> : null}
         {onSelectPlan && yearlyOffered ? (
           <SegmentedControl
             value={interval}
@@ -367,7 +369,9 @@ export function PlanComparisonTable({
             ]}
           />
         ) : null}
+        </div>
       </header>
+      {lockedHint ? <p className="mb-3 text-xs text-fg-secondary">{lockedHint}</p> : null}
       {needsApp ? (
         <p className="mb-3 flex flex-wrap items-center gap-2 text-sm text-fg-secondary" data-testid="plans-need-app">
           A plan starts from an app, and this team has none yet.
@@ -385,11 +389,12 @@ export function PlanComparisonTable({
       <div
         role="table"
         aria-label="Plan comparison"
-        className="grid gap-2"
+        className="grid gap-y-1"
         style={{ gridTemplateColumns: `minmax(10rem, 1.4fr) repeat(${sorted.length}, minmax(8rem, 1fr))` }}
       >
-        {/* Header row */}
-        <div role="rowheader" className="text-2xs text-fg-secondary self-end pb-1 font-semibold">
+        {/* Rows are `contents`: they give a screen reader the table's rows and leave the grid alone. */}
+        <div role="row" className="contents">
+        <div role="columnheader" className="text-2xs text-fg-secondary self-end pb-1 font-semibold">
           Feature
         </div>
         {sorted.map(p => {
@@ -399,12 +404,13 @@ export function PlanComparisonTable({
               key={`hdr-${p.id}`}
               role="columnheader"
               // Only the caller's plan is ringed, as the "Your plan is highlighted" line says.
-              className={`rounded-md bg-surface p-2 text-center ${isCurrent ? 'ring-2 ring-brand/40' : ''}`}
+              className={`rounded-md bg-surface p-2 text-center ${isCurrent ? 'relative ring-2 ring-brand/40' : ''}`}
             >
               <PlanHead p={p} {...headProps} />
             </div>
           )
         })}
+        </div>
 
         {/* Feature rows, grouped */}
         {GROUPS.map((group, gi) => (
@@ -471,7 +477,7 @@ function PlanHead({ p, currentPlanId, plans, busy, interval, onSelectPlan, onCan
               {currentUsage.diagnoses.toLocaleString()} / {diagLimit}
             </span>
             <span className="text-xs font-semibold">
-              <span aria-hidden="true" className="mr-0.5">{fit.verdict.glyph}</span>
+              <Sign char={fit.verdict.glyph} className="mr-0.5" />
               {fit.verdict.label}
             </span>
           </div>
@@ -498,7 +504,7 @@ function PlanHead({ p, currentPlanId, plans, busy, interval, onSelectPlan, onCan
       )}
       {isSalesLedPlan(p) && !isCurrent && (
         <a
-          href={ENTERPRISE_MAILTO}
+          href={ENTERPRISE_CONTACT}
           className="mt-2 block text-xs text-accent-foreground hover:text-accent"
         >
           Contact us →
@@ -554,11 +560,14 @@ function FeatureGroupRows({
 }) {
   return (
     <>
-      <div
-        role="rowheader"
-        className="col-span-full mt-3 text-3xs text-fg-secondary border-b border-edge-subtle pb-1 font-semibold"
-      >
-        {group.title}
+      <div role="row" className="contents">
+        <div
+          role="rowheader"
+          aria-colspan={plans.length + 1}
+          className="col-span-full mt-3 text-3xs text-fg-secondary border-b border-edge-subtle pb-1 font-semibold"
+        >
+          {group.title}
+        </div>
       </div>
       {group.rows.map((row, ri) => (
         <RowCells key={row.key} row={row} plans={plans} currentPlanId={currentPlanId} isLastRow={isLast && ri === group.rows.length - 1} />
@@ -579,7 +588,7 @@ function RowCells({
   isLastRow: boolean
 }) {
   return (
-    <>
+    <div role="row" className="contents">
       <div
         role="rowheader"
         className={`py-1.5 text-xs text-fg-muted ${isLastRow ? '' : 'border-b border-edge-subtle/60'}`}
@@ -603,12 +612,12 @@ function RowCells({
           >
             {typeof value === 'boolean'
               ? value
-                ? <span className="text-ok" aria-hidden="true">✓</span>
+                ? <Sign char="✓" className="text-ok" />
                 : <span className="text-fg-faint" aria-hidden="true">—</span>
               : <span className="text-fg">{value}</span>}
           </div>
         )
       })}
-    </>
+    </div>
   )
 }

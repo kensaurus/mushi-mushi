@@ -625,7 +625,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         return new MushiApiError(
           504,
           'MUSHI_TIMEOUT',
-          `Timed out after ${effectiveTimeoutMs}ms waiting for ${path}. The Mushi API accepted ` +
+          `Timed out after ${effectiveTimeoutMs}ms waiting for ${path}. The Mushi Mushi API accepted ` +
             'the connection but did not answer in time — retry, or raise the budget ' +
             'with MUSHI_MCP_TIMEOUT_MS (ms) in your MCP env block if you self-host ' +
             `and cold starts are slow. Endpoint: ${apiEndpoint}`,
@@ -649,7 +649,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       return new MushiApiError(
         503,
         'NETWORK_ERROR',
-        `Could not reach the Mushi API at ${apiEndpoint}${path} — ${bareMessage(err)}. ` +
+        `Could not reach the Mushi Mushi API at ${apiEndpoint}${path} — ${bareMessage(err)}. ` +
           'This is a connectivity failure, not an API rejection: check that you are ' +
           'online, that MUSHI_API_ENDPOINT points at your `.../functions/v1/api` URL, ' +
           'and that no proxy/VPN is blocking it.',
@@ -846,7 +846,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           throw new MushiApiError(
             err.status,
             err.code,
-            `Could not resolve which project to use because the Mushi API is unreachable: ` +
+            `Could not resolve which project to use because the Mushi Mushi API is unreachable: ` +
               `${bareMessage(err)} This is a connectivity problem — setting MUSHI_PROJECT_ID ` +
               'would only skip the lookup, not fix the tool call that follows it.',
           );
@@ -2332,7 +2332,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         bySku: z.array(z.looseObject({})).optional(),
         byDay: z.array(z.looseObject({})).optional(),
         dataThrough: z.string().nullable().optional(),
-        agentShare: z.looseObject({}).nullable().optional().describe('Paid minutes on Mushi agent branches (estimated)'),
+        agentShare: z.looseObject({}).nullable().optional().describe('Paid minutes on Mushi Mushi agent branches (estimated)'),
       }),
     },
     async (args) => {
@@ -3147,7 +3147,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
               ? fixFirstAction(rootCause)
               : 'All setup checks pass — submit a test report to confirm end-to-end.';
       const summary = ready
-        ? 'Mushi connection, ingest, and dispatch setup look healthy.'
+        ? 'Mushi Mushi connection, ingest, and dispatch setup look healthy.'
         : !connOk
           ? `Connection issue — ${connIssues[0]?.check}: ${connIssues[0]?.detail}`
           : !ingest.ready
@@ -3252,7 +3252,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       inputSchema: z.object({
         query: z
           .string()
-          .describe('Keywords to search official Mushi docs (guides, MCP, inventory, QA).'),
+          .describe('Keywords to search official Mushi Mushi docs (guides, MCP, inventory, QA).'),
         limit: z.number().int().min(1).max(20).optional().describe('Max results (default 8).'),
       }),
       outputSchema: z.object({
@@ -3418,8 +3418,8 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       return jsonResult({
         ...data,
         _multi_project_hint:
-          'Each Mushi project uses a separate API key. To connect another project, ' +
-          'open the Mushi console → Editor agents → Setup, pick the project from the switcher, ' +
+          'Each Mushi Mushi project uses a separate API key. To connect another project, ' +
+          'open the Mushi Mushi console → Editor agents → Setup, pick the project from the switcher, ' +
           'and click "⚡ Add to Cursor". Each deeplink adds a uniquely-named server entry ' +
           '(mushi-{project-name}-{id-prefix}) so all your projects appear in your IDE simultaneously.',
       });
@@ -3461,8 +3461,8 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         promptCount: data?.promptCount,
         multi_project_hint:
           projects.length <= 1
-            ? 'You are currently connected to one project. To connect additional Mushi projects, ' +
-              'open the Mushi console → switch to each project → Editor agents → Setup → "⚡ Add to Cursor". ' +
+            ? 'You are currently connected to one project. To connect additional Mushi Mushi projects, ' +
+              'open the Mushi Mushi console → switch to each project → Editor agents → Setup → "⚡ Add to Cursor". ' +
               'Each click adds a uniquely-named entry (mushi-{name}-{id}) to your global ~/.cursor/mcp.json ' +
               'so you can triage reports across all your apps from a single Cursor session.'
             : `You have access to ${projects.length} projects, and this one server works for all of them. ` +
@@ -3786,7 +3786,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           .describe(
             'Set when you ended WITHOUT a pull request: already_fixed (the bug is gone), wrong_repo (the code is in ' +
               'another repository), not_actionable (nothing in the code explains it) or needs_human (a person must ' +
-              'decide). Mushi records the attempt as that verdict and acts on it (resolve, or tell the linked Sentry issue).',
+              'decide). Mushi Mushi records the attempt as that verdict and acts on it (resolve, or tell the linked Sentry issue).',
           ),
         idempotencyKey: z
           .string()
@@ -4127,7 +4127,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
               progressToken: ctx.mcpReq._meta.progressToken,
               progress: 0,
               total: 100,
-              message: 'Dispatching Mushi fix orchestrator…',
+              message: 'Dispatching Mushi Mushi fix orchestrator…',
             },
           });
         } catch {
@@ -5274,7 +5274,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           content: {
             type: 'text',
             text:
-              `You are a senior engineer preparing a fix plan. Use the Mushi MCP tools to:\n` +
+              `You are a senior engineer preparing a fix plan. Use the Mushi Mushi MCP tools to:\n` +
               `1. Call get_fix_context for reportId "${reportId}".\n` +
               `2. Call get_blast_radius if the report has a component node id.\n` +
               `3. Call get_similar_bugs with the component or summary as the query.\n\n` +
@@ -5305,7 +5305,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           content: {
             type: 'text',
             text:
-              `You are a release engineer. Use the Mushi MCP tools:\n` +
+              `You are a release engineer. Use the Mushi Mushi MCP tools:\n` +
               `1. Call get_fix_timeline for fixId "${fixId}" to see the full PDCA journey.\n\n` +
               `Then write a short verdict in this format:\n` +
               `- **Recommendation:** ship / iterate / dismiss\n` +
@@ -5332,7 +5332,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           content: {
             type: 'text',
             text:
-              `You are a tech lead looking at the Mushi cockpit. Use the MCP tools:\n` +
+              `You are a tech lead looking at the Mushi Mushi cockpit. Use the MCP tools:\n` +
               `1. Read the project://dashboard resource for the PDCA snapshot.\n` +
               `2. Call get_recent_reports with status="classified", limit=10.\n\n` +
               `Then output exactly 5 bullets, in priority order, each formatted as:\n` +
@@ -5348,7 +5348,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
     'mushi_setup',
     {
       description:
-        'Diagnose why Mushi setup is stuck and return the single next command or console step to unblock it.',
+        'Diagnose why Mushi Mushi setup is stuck and return the single next command or console step to unblock it.',
       argsSchema: z.object({}),
     },
     () => ({
@@ -5358,7 +5358,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           content: {
             type: 'text',
             text:
-              `You are a Mushi onboarding copilot. Use the MCP tools:\n` +
+              `You are a Mushi Mushi onboarding copilot. Use the MCP tools:\n` +
               `1. Read mushi://activation for unified setup posture.\n` +
               `2. Read project://integration-health if GitHub or Sentry looks blocked.\n` +
               `3. Call diagnose_setup if the resource is unavailable.\n\n` +
@@ -5755,7 +5755,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         authorName: z
           .string()
           .optional()
-          .describe('Display name for the admin sender (default: "Mushi Admin")'),
+          .describe('Display name for the admin sender (default: "Mushi Mushi Admin")'),
       }),
     },
     async ({ reportId, message, authorName }) => {
@@ -6514,8 +6514,8 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           .string()
           .optional()
           .describe(
-            'What you are trying to accomplish with Mushi, e.g. "fix the top bug", ' +
-              '"check project health", "run QA tests", "set up Mushi". ' +
+            'What you are trying to accomplish with Mushi Mushi, e.g. "fix the top bug", ' +
+              '"check project health", "run QA tests", "set up Mushi Mushi". ' +
               'Leave blank for a general orientation.',
           ),
       }),
@@ -6540,7 +6540,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         ...new Set(route.hidden.map((t) => TOOL_FEATURE_MAP[t]).filter((g): g is NonNullable<typeof g> => !!g)),
       ];
       const orientation = [
-        `## Mushi — ${route.label}`,
+        `## Mushi Mushi — ${route.label}`,
         '',
         projectLine + route.hint,
         '',
@@ -6995,10 +6995,10 @@ export function createSetupModeServer(config: SetupModeServerConfig): McpServer 
     ...(config.timeoutMs ? { timeoutMs: config.timeoutMs } : {}),
     instructions:
       config.reason === 'sdk-key'
-        ? 'Mushi is running in setup mode: the configured API key is an SDK key (report:write). It can send bug ' +
+        ? 'Mushi Mushi is running in setup mode: the configured API key is an SDK key (report:write). It can send bug ' +
           'reports but not read them, so only search_mushi_docs, get_mushi_doc and diagnose_setup work. Fix: ' +
           sdkKeyNextAction(MUSHI_CONSOLE_URL, config.sdkKeyFix)
-        : 'Mushi is running in setup mode: no API key is configured, so only search_mushi_docs, get_mushi_doc and ' +
+        : 'Mushi Mushi is running in setup mode: no API key is configured, so only search_mushi_docs, get_mushi_doc and ' +
           'diagnose_setup work. Call diagnose_setup for the exact steps to connect (run `npx mushi-mushi` or ' +
           '`mushi login`, or put MUSHI_API_KEY in this server\'s env block), then restart the MCP server.',
   });

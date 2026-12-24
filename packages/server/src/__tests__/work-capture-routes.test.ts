@@ -185,6 +185,22 @@ describe('a lane under a safety stop', () => {
   })
 })
 
+describe('a lane whose app has a finding only a person may clean (NO_AGENT_RULES)', () => {
+  it('still takes a queued capture, then gets no code work and says why', async () => {
+    const s = setup({
+      ux_runs: [queued()],
+      reports: [{ id: 'f1', project_id: GLOT, source: 'ai_scan', pattern_key: 'ai_scan:skill_packed_code:.claude/skills/x/run.mjs:packed code', status: 'classified' }],
+    })
+    const { laneId } = await register(s.app, ['screens_capture'])
+    s.db.tables.work_hosts![0]!.status = { sandbox: { state: 'bwrap' } }
+    const first = await s.app.call('POST', '/v1/worker/claim', { body: { laneId } })
+    expect(first.body.data.claim).toMatchObject({ kind: 'capture' })
+    s.db.tables.work_claims![0]!.status = 'done'
+    const next = await s.app.call('POST', '/v1/worker/claim', { body: { laneId } })
+    expect(next.body.data).toMatchObject({ claim: null, reason: expect.stringContaining('no agent may open the repo') })
+  })
+})
+
 describe('claim', () => {
   it('takes the ready capture before its own work, with a fresh APK address, never cached', async () => {
     const { db, res, apk } = await claimed()

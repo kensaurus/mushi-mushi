@@ -37,6 +37,7 @@ import {
   unionSeconds,
   mergeIntervals,
 } from './ci-cost.ts'
+import { isMainOrMaster } from './release-branch.ts'
 import { isHostedLabel, parseRepoWorkflows, runsOnJobMatches, type ParsedWorkflow, type RunsOnJob } from './ci-runs-on.ts'
 import type {
   CiCompare,
@@ -136,6 +137,8 @@ export interface ComparisonWorkflow {
   billed_minutes: number
   raw_seconds: number
   main_billed_minutes: number
+  /** On the repo's own default branch, when it is not main or master. */
+  default_billed_minutes: number
   dependabot_billed_minutes: number
 }
 
@@ -170,6 +173,8 @@ export interface CompareJobRow {
   started_at: string | null
   completed_at: string | null
   gh_created_at: string
+  /** Set by markDefaultBranch. */
+  on_default_branch?: boolean
 }
 
 export const COMPARE_JOB_COLUMNS =
@@ -183,10 +188,6 @@ export function classOfJob(j: Pick<CompareJobRow, 'runner_kind' | 'runner_labels
 
 function ran(j: CompareJobRow): boolean {
   return j.status === 'completed' && j.started_at != null && typeof j.duration_seconds === 'number'
-}
-
-function isMain(branch: string | null): boolean {
-  return branch === 'main' || branch === 'master'
 }
 
 function isDependabot(branch: string | null): boolean {
@@ -259,14 +260,15 @@ export function aggregateCiJobs(rows: readonly CompareJobRow[], window?: { from:
       const wk = `${j.project_id}|${j.repo}|${wfName}|${j.job_name}|${cls}|${os}|${base ?? ''}`
       let we = workflows.get(wk)
       if (!we) {
-        we = { w: { project_id: j.project_id, repo: j.repo, workflow_name: wfName, job_name: j.job_name, runner_class: cls, os, runner_base: base, labels: [], jobs: 0, billed_minutes: 0, raw_seconds: 0, main_billed_minutes: 0, dependabot_billed_minutes: 0 }, labels: new Set() }
+        we = { w: { project_id: j.project_id, repo: j.repo, workflow_name: wfName, job_name: j.job_name, runner_class: cls, os, runner_base: base, labels: [], jobs: 0, billed_minutes: 0, raw_seconds: 0, main_billed_minutes: 0, default_billed_minutes: 0, dependabot_billed_minutes: 0 }, labels: new Set() }
         workflows.set(wk, we)
       }
       labels.forEach((l) => we!.labels.add(l))
       we.w.jobs++
       we.w.billed_minutes += billed
       we.w.raw_seconds += dur
-      if (isMain(j.head_branch)) we.w.main_billed_minutes += billed
+      if (isMainOrMaster(j.head_branch)) we.w.main_billed_minutes += billed
+      else if (j.on_default_branch) we.w.default_billed_minutes += billed
       if (isDependabot(j.head_branch)) we.w.dependabot_billed_minutes += billed
     }
 
@@ -370,6 +372,7 @@ export function readComparisonData(value: unknown): ComparisonData | null {
       billed_minutes: num0(w.billed_minutes),
       raw_seconds: num0(w.raw_seconds),
       main_billed_minutes: num0(w.main_billed_minutes),
+      default_billed_minutes: num0(w.default_billed_minutes),
       dependabot_billed_minutes: num0(w.dependabot_billed_minutes),
     })),
     intervals: arr(v.intervals)
@@ -457,7 +460,7 @@ export interface CompareInput {
   source: 'sql' | 'rows'
   sourceNote: string | null
   projects: Array<{ id: string; name: string | null; organization_id: string | null }>
-  repoBindings: Array<{ project_id: string; repo: string }>
+  repoBindings: Array<{ project_id: string; repo: string; defaultBranch?: string | null }>
   /** Per repo full name, from ci_collector_state.permissions. */
   repoMeta: Record<string, { visibility?: RepoVisibility; owner?: string }>
   settingsByOrg: Map<string, CiCompareSettings>
@@ -740,7 +743,8 @@ export function buildCiCompare(input: CompareInput): CiCompare {
   const parsedByRepo = new Map<string, ParsedWorkflow[]>()
   for (const w of input.workflows) {
     const list = parsedByRepo.get(w.repo) ?? []
-    list.push(...parseRepoWorkflows([{ path: w.path, text: w.text }]))
+    const bound = input.repoBindings.find((b) => b.project_id === w.projectId && b.repo.toLowerCase() === w.repo.toLowerCase())
+    list.push(...parseRepoWorkflows([{ path: w.path, text: w.text }], bound?.defaultBranch))
     parsedByRepo.set(w.repo, list)
   }
   const yamlJobFor = (repo: string, workflow: string, job: string): RunsOnJob | null | undefined => {
@@ -799,9 +803,11 @@ export function buildCiCompare(input: CompareInput): CiCompare {
             stays.push({ job: w.job_name, reason: 'Its runs-on does not read a repo variable; only a workflow change moves it.' })
             continue
           }
-          if (y?.hostedOnMain && w.main_billed_minutes > 0) {
-            billed -= w.main_billed_minutes
-            stays.push({ job: `${w.job_name} (main)`, reason: 'Runs on main always use GitHub (the workflow checks github.ref).' })
+          // Only the branch the guard names stays: with a guard on main, runs on a default branch named develop do move.
+          const stayMinutes = (y?.hostedOnMain ? w.main_billed_minutes : 0) + (y?.hostedOnDefaultBranch ? w.default_billed_minutes : 0)
+          if (stayMinutes > 0) {
+            billed -= stayMinutes
+            stays.push({ job: `${w.job_name} (main branch)`, reason: 'Runs on the main branch always use GitHub (the workflow checks github.ref).' })
           }
           if (y?.hostedForDependabot && w.dependabot_billed_minutes > 0) {
             billed -= w.dependabot_billed_minutes
@@ -912,11 +918,12 @@ export function buildCiCompare(input: CompareInput): CiCompare {
         monthCost: money(toMonth(w.billed_minutes, spanDays) * usdPerMinuteFor({ labels: y.labels }) * s.fxPerUsd),
       })
     }
-    if (y.kind === 'follows_variable' && (y.hostedOnMain || y.hostedForDependabot) && vis !== 'public') {
+    const mainHosted = y.hostedOnMain || y.hostedOnDefaultBranch
+    if (y.kind === 'follows_variable' && (mainHosted || y.hostedForDependabot) && vis !== 'public') {
       const key = `${w.repo}|${y.workflowPath}|${y.jobId}`
       if (seenAlways.has(key)) continue
       seenAlways.add(key)
-      alwaysHosted.push({ repo: w.repo, workflow: w.workflow_name, job: w.job_name, why: y.hostedOnMain && y.hostedForDependabot ? 'main_and_dependabot' : y.hostedOnMain ? 'main' : 'dependabot' })
+      alwaysHosted.push({ repo: w.repo, workflow: w.workflow_name, job: w.job_name, why: mainHosted && y.hostedForDependabot ? 'main_and_dependabot' : mainHosted ? 'main' : 'dependabot' })
     }
   }
   const explain: CiCompareExplain = {

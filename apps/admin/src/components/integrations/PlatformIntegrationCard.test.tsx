@@ -156,9 +156,8 @@ describe('PlatformIntegrationCard — Remove key', () => {
   // G4 (2026-12-06, kensaur.us): a model saved without a key read only "Not connected".
   it('says the saved model and the missing key on a Cursor card with no key', async () => {
     await render({ config: { cursor_default_model: 'grok-4.7?reasoning_effort=xhigh&context=500k' }, sourceByField: {} })
-    const summary = container.querySelector('[data-testid="platform-card-summary"]')!.textContent ?? ''
-    expect(summary).toContain('Not connected')
-    expect(summary).toContain('Model saved: Grok 4.7 (Extra high, 500K). This app has no Cursor key yet, so no Cursor agent starts.')
+    expect(container.querySelector('[data-connection-state="not_connected"]')).not.toBeNull()
+    expect(container.textContent).toContain('Model saved: Grok 4.7 (Extra high, 500K). This app has no Cursor key yet, so no Cursor agent starts.')
   })
 
   // GitHub read "Via environment" beside "Not connected": Mushi's server held
@@ -168,6 +167,14 @@ describe('PlatformIntegrationCard — Remove key', () => {
     await render({ def: github, config: { github_webhook_secret: 'set' }, sourceByField: { github_webhook_secret: 'env' } })
     expect(container.textContent).not.toContain('Via environment')
     expect(container.textContent).not.toContain("Mushi's default")
+  })
+
+  it('on a phone each icon button shows its word, which starts its spoken name', async () => {
+    const checked = { id: 'c', kind: 'cursor_cloud', status: 'ok' as const, latency_ms: 9, message: null, source: 'cron', checked_at: new Date().toISOString() }
+    await render({ latestProbe: checked, onRemoveKey: vi.fn() })
+    const words = [...container.querySelectorAll('.sm\\:hidden')]
+    expect(words.map((w) => w.textContent)).toEqual(['Open', 'Test', 'Edit', 'More'])
+    for (const w of words) expect(w.closest('button, a')?.getAttribute('aria-label')).toMatch(new RegExp(`^${w.textContent}`))
   })
 
   it('hides the menu from members, who cannot change credentials', async () => {
@@ -224,10 +231,10 @@ describe('PlatformIntegrationCard — Sentry summary width', () => {
 
     const summary = container.querySelector('[data-testid="platform-card-summary"]')
     expect(summary).not.toBeNull()
-    const openSentry = Array.from(summary!.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Open Sentry')
+    const state = container.querySelector('[data-connection-state="attention"]')!
+    const openSentry = Array.from(state.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Open Sentry')
     expect(openSentry).toBeDefined()
     expect(summary!.textContent).toContain(sentry.whyItMatters)
-    expect(summary!.querySelector('[data-connection-state="attention"]')).not.toBeNull()
     const actions = container.querySelector('[aria-label="Test connection"]')?.parentElement?.parentElement
     expect(actions?.contains(openSentry!)).toBe(false)
     expect(actions?.contains(summary)).toBe(false)

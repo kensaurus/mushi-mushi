@@ -61,7 +61,7 @@ describe('AuditSnapshotStrip', () => {
       )
     })
     const labels = Array.from(host.querySelectorAll('dt')).map((d) => d.textContent)
-    expect(labels).toEqual(['24h changes', '24h failures'])
+    expect(labels).toEqual(['Changes, last 24 hours', 'Failures, last 24 hours'])
     expect(host.textContent).not.toContain('18/0/0')
     expect(host.textContent).not.toContain('65')
     expect(host.querySelectorAll('dd a')).toHaveLength(2)

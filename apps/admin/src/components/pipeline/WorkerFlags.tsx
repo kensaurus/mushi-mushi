@@ -87,7 +87,7 @@ function FlagAction({ flag, action, onChanged }: { flag: WorkerFlag; action: Wor
           {asking && (
             <ConfirmDialog confirmKind="destructive"
               title="Stop this run"
-              body={`The report is free again: the next lane or a cloud agent can take it. ${flag.hostname ?? 'The machine'} stops the agent at its next heartbeat, within a minute, and commits and pushes nothing more; a git hook already running ends at git's own time limit. The change so far stays in the worktree on the machine.`}
+              body={`The report is free again: the next lane or a cloud agent can take it. ${flag.hostname ?? 'The machine'} stops the agent and any git hook at its next heartbeat, within a minute, and commits and pushes nothing more. With a mushi older than 0.54, a hook already running ends at git's own time limit. The change so far stays in the worktree on the machine.`}
               confirmLabel="Stop the run"
               tone="danger"
               loading={busy}
@@ -132,7 +132,7 @@ function FlagAction({ flag, action, onChanged }: { flag: WorkerFlag; action: Wor
       )
     case 'open_pr':
       return (
-        <a href={action.prUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-xs text-brand hover:underline" data-testid={testId}>
+        <a href={action.prUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-xs text-accent-foreground hover:text-accent underline underline-offset-2" data-testid={testId}>
           {action.label} <IconExternalLink size={10} />
         </a>
       )

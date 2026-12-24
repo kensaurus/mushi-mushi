@@ -105,7 +105,9 @@ export async function findReleaseForClosedFix(
   const pool = merged.filter((r) => r.number !== fix.number && !r.fromFork && r.baseRef === base && !!r.mergedAt && Date.parse(r.mergedAt) >= since)
   // "Folded into #N" on the fix PR, by someone with write access, names N as the PR that ships it.
   const foldedInto = foldedIntoFromComments((await gh.comments(repo, fix.number)) ?? [])
-  const refOf = (r: (typeof pool)[number]) => prReference(r.title, r.body, fix.number, fix.reportId)
+  // Each PR's text is read once: the three lists below ask for it.
+  const refs = new Map(pool.map((r) => [r, prReference(r.title, r.body, fix.number, fix.reportId)] as const))
+  const refOf = (r: (typeof pool)[number]) => refs.get(r)
   const listed = pool.filter((r) => r.number === foldedInto || r.number === recordedFold || refOf(r) === 'listed')
   // "Closes #N": read it, but only its commit or 90% of the fix's lines ship the fix (findShippingRelease).
   const closing = pool.filter((r) => !listed.includes(r) && refOf(r) === 'closed')
@@ -446,13 +448,17 @@ export interface ReleaseShipSummary {
   /** No token, unreadable PR, or the GitHub budget ran out first. */
   skipped: number
   dryRun: boolean
+  /** Steps of the pass only: more is due, and the fix that needs a step of its own. */
+  more?: boolean
+  alone?: string
 }
 
 /**
  * The sweep phase and the backfill: closed, unmerged fixes created in the
  * last `days`, not visited for `revisitMs`, oldest visit first. A visit
  * stamps updated_at so the next tick moves on. Stops when a token's GitHub
- * budget runs out (those rows are not stamped and come first next time).
+ * budget runs out (those rows are not stamped and come first next time). A visit that ran out in the
+ * middle found nothing because it did not look, so it does not count as one either.
  */
 export async function reconcileReleaseShips(
   db: Db,
@@ -467,6 +473,12 @@ export async function reconcileReleaseShips(
     revisitMs?: number
     /** GitHub calls per token per run. */
     budget?: number
+    /**
+     * One step of the pass (ci-steps.ts, ADR 0157): at most `visits` fixes of one repo, whose reads they
+     * share. A fix that spent a whole budget comes back as `alone` and is then read with `only`.
+     * `passOver`: reading the first was cut twice in a row; it moves to the back unread.
+     */
+    step?: { visits: number; only?: string; passOver?: boolean }
   },
 ): Promise<ReleaseShipSummary> {
   const days = deps.days ?? SHIP_WINDOW_DAYS
@@ -475,8 +487,8 @@ export async function reconcileReleaseShips(
   const nowMs = deps.now.getTime()
   const limit = deps.limit ?? 10
   const windowStart = nowMs - days * DAY_MS
-  const due = (openedSince: number, n: number) =>
-    db
+  const due = (openedSince: number, n: number) => {
+    const q = db
       .from('fix_attempts')
       .select(SHIP_ATTEMPT_COLUMNS)
       .eq('pr_state', 'closed')
@@ -489,6 +501,8 @@ export async function reconcileReleaseShips(
       .lt('updated_at', new Date(nowMs - (deps.revisitMs ?? SHIP_REVISIT_MS)).toISOString())
       .order('updated_at', { ascending: true })
       .limit(n)
+    return deps.step?.only ? q.eq('id', deps.step.only) : q
+  }
   const [recent, { data, error }] = await Promise.all([due(Math.max(windowStart, nowMs - RECENT_FIX_MS), Math.min(RECENT_FIX_SHARE, limit)), due(windowStart, limit)])
   if (error) {
     log.warn('closed-fix scan failed', { err: error.message })
@@ -504,8 +518,18 @@ export async function reconcileReleaseShips(
     rows.push(r)
   }
   const clients = new Map<string, ShipGithub | null>()
+  let stepKey: string | null = null
   for (const attempt of rows) {
     const key = `${attempt.project_id}|${repoOfPrUrl(attempt.pr_url) ?? ''}`
+    if (deps.step && ((stepKey !== null && stepKey !== key) || summary.scanned >= deps.step.visits)) {
+      summary.more = true
+      continue
+    }
+    if (deps.step?.passOver) {
+      summary.scanned++
+      await db.from('fix_attempts').update({ updated_at: deps.now.toISOString() }).eq('id', attempt.id)
+      continue
+    }
     if (!clients.has(key)) {
       const token = await deps.token(attempt).catch(() => null)
       clients.set(key, token ? new ShipGithub(deps.fetch ?? ((u, i) => fetch(u, i)), token, deps.budget ?? 60) : null)
@@ -513,13 +537,31 @@ export async function reconcileReleaseShips(
     const gh = clients.get(key) ?? null
     if (gh?.exhausted) {
       summary.skipped++
+      if (!gh.low) summary.more = true
       continue
     }
+    stepKey = key
     summary.scanned++
     if (!gh) summary.skipped++
     const r = gh ? await shipCheckClosedFix(db, gh, attempt, { now: deps.now, windowDays: Math.max(days, SHIP_WINDOW_DAYS), dryRun }) : { match: null, promoted: false }
     if (r.match) {
       summary.shipped.push({ fixAttemptId: attempt.id, prNumber: prNumberOfAttempt(attempt), releaseNumber: r.match.release.number, releaseUrl: r.match.release.url, evidence: r.match.evidence, promoted: r.promoted })
+    }
+    if (gh?.starved && !r.match && !dryRun) {
+      if (gh.low || !deps.step?.only) {
+        summary.skipped++
+        if (gh.low) {
+          // Not a visit: another app's fixes, on a quota of their own, take its place in this step.
+          summary.scanned--
+          stepKey = null
+        } else {
+          summary.more = true
+          // Its first reads were its own: a fresh budget of this size would end the same way.
+          if (summary.scanned === 1) summary.alone = attempt.id
+        }
+        continue
+      }
+      log.warn('release search needed more GitHub reads than one step has', { fixAttemptId: attempt.id, calls: gh.calls })
     }
     // A dry run writes nothing. A promoted row was written; any other visit is stamped.
     if (!dryRun && !r.promoted) await db.from('fix_attempts').update({ updated_at: deps.now.toISOString() }).eq('id', attempt.id)

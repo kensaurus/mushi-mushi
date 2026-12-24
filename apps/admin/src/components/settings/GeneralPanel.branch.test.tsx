@@ -140,21 +140,14 @@ describe('GeneralPanel with a legacy branch pattern', () => {
     expect(container.querySelector('#web-address')!.textContent).toContain('Screens and acceptance checks use it.')
   })
 
-  // Release flag self_close_account: only those the server lets close an account see the card.
-  it('shows Close account in Advanced only when the account may close', async () => {
+  // It cannot be undone, so it is never in the open part of the page.
+  it('shows Close account only once Advanced is open', async () => {
     mocks.settings = { fix_branch_template: DEFAULT }
     await render()
-    await openAdvanced()
     expect(container.querySelector('#close-account')).toBeNull()
-    // Advanced's contents are tags now (text walls round 3): the Close account tag shows only when it may close.
-    expect(container.querySelector('#settings-advanced')!.textContent).not.toContain('Close account')
-    act(() => root.unmount())
-    root = createRoot(container)
-    mocks.entitlements = { planId: 'free_cloud', planName: 'Free', closeAccount: true }
-    await render()
+    expect(container.querySelector('#settings-advanced')!.textContent).toContain('Close account')
     await openAdvanced()
     expect(container.querySelector('#close-account')).not.toBeNull()
-    expect(container.querySelector('#settings-advanced')!.textContent).toContain('Close account')
   })
 
   it('opens Advanced when a link points into it', async () => {

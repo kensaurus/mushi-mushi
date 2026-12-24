@@ -99,6 +99,7 @@ export function registerCodebaseRoutes(app: Hono<{ Variables: Variables }>): voi
     const { createEmbedding } = await import('../../_shared/embeddings.ts');
     const { upsertCodebaseChunks } = await import('../../_shared/codebase-chunk-upsert.ts');
     const { extractImportSpecifiers } = await import('../../_shared/import-resolve.ts');
+    const { noteUploadedFile } = await import('../../_shared/codebase-index-run.ts');
 
     if (!shouldIndex(normalizedPath)) {
       return c.json({ ok: true, chunks: 0, skipped: 'unsupported_extension' });
@@ -142,6 +143,7 @@ export function registerCodebaseRoutes(app: Hono<{ Variables: Variables }>): voi
         log.warn('chunk upload failed', { err: String(err) });
       }
     }
+    if (inserted > 0) await noteUploadedFile(db, projectId, body.filePath);
     return c.json({ ok: true, chunks: inserted });
   });
 }

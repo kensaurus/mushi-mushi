@@ -1,6 +1,6 @@
 /**
  * FILE: packages/server/src/__tests__/test-weakening.test.ts
- * PURPOSE: The Tests item of Mushi check (release flag pr_check_test_weakening):
+ * PURPOSE: The Tests item of Mushi check (ADR 0127):
  *          a Mushi fix's pull request that deletes, skips or thins out tests
  *          holds; a person's is a note. Fixtures are synthetic.
  */
@@ -122,6 +122,12 @@ describe('the item', () => {
 
   it('a test file GitHub sent no diff for is not checked, never a pass', () => {
     expect(testWeakeningItem([src, { filename: 'src/cart.test.ts', patch: null, status: 'modified' }], true).status).toBe('not_checked')
+    // On a person's pull request a weakened test is only a note, so an unread one never stops the merge.
+    expect(testWeakeningItem([src, { filename: 'src/cart.test.ts', patch: null, status: 'modified' }], false)).toMatchObject({ status: 'not_checked', advisory: true })
+    expect(testWeakeningItem([src, { filename: 'src/cart.test.ts', patch: null, status: 'modified' }], true).advisory).toBeUndefined()
+    // A test file that only moved: GitHub sends no diff because nothing in it changed.
+    expect(testWeakeningItem([src, { filename: 'tests/cart.test.ts', patch: null, status: 'renamed', changes: 0 }], true).status).toBe('pass')
+    expect(testWeakeningItem([src, { filename: 'tests/cart.test.ts', patch: null, status: 'renamed', changes: 6 }], true).status).toBe('not_checked')
   })
 
   it('adding tests passes', () => {

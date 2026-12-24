@@ -5,6 +5,7 @@
  *          cron URL that still points at Mushi Mushi Cloud fails, and no
  *          line ever echoes a URL path or a secret.
  */
+import { createECDH } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import {
   consoleUrlCheck,
@@ -13,6 +14,7 @@ import {
   doctorWorst,
   llmKeyCheck,
   observabilityCheck,
+  phoneNoticesCheck,
   runtimeUrlCheck,
   scheduledJobsCheck,
   screenshotsBucketCheck,
@@ -96,6 +98,30 @@ describe('consoleUrlCheck and observabilityCheck', () => {
     expect(sentryDsnSet((n) => (n === 'SENTRY_DSN_SERVER' ? 'x' : undefined))).toBe(true)
     expect(sentryDsnSet((n) => (n === 'SENTRY_DSN' ? 'x' : undefined))).toBe(true)
     expect(sentryDsnSet(() => undefined)).toBe(false)
+  })
+})
+
+describe('phoneNoticesCheck', () => {
+  const pair = createECDH('prime256v1')
+  const publicKey = pair.generateKeys('base64url')
+  const privateKey = Buffer.concat([Buffer.alloc(32), pair.getPrivateKey()]).subarray(-32).toString('base64url')
+  const config = { publicKey, privateKey, subject: 'mailto:you@example.com' }
+
+  it('no keys is info with the command that makes them; a good pair passes', () => {
+    expect(phoneNoticesCheck({ config: null, adminBaseUrl: 'https://m.example.com' })).toMatchObject({ status: 'info', hint: expect.stringContaining('push-keys') })
+    expect(phoneNoticesCheck({ config, adminBaseUrl: 'https://m.example.com' }).status).toBe('pass')
+    expect(phoneNoticesCheck({ config, adminBaseUrl: 'http://localhost:3000' }).status).toBe('pass')
+  })
+
+  it('keys or a contact the push services refuse are a failure, and never show the key', () => {
+    const bad = phoneNoticesCheck({ config: { ...config, privateKey: 'c2hvcnQ' }, adminBaseUrl: null })
+    expect(bad.status).toBe('fail')
+    expect(JSON.stringify(bad)).not.toContain('c2hvcnQ')
+    expect(phoneNoticesCheck({ config: { ...config, subject: 'you@example.com' }, adminBaseUrl: null }).status).toBe('fail')
+  })
+
+  it('says that a plain http address gets no notices', () => {
+    expect(phoneNoticesCheck({ config, adminBaseUrl: 'http://10.0.0.5:3000' })).toMatchObject({ status: 'info', summary: expect.stringContaining('https') })
   })
 })
 

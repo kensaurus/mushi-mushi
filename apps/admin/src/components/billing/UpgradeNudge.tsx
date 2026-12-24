@@ -7,25 +7,20 @@
  *          primitives slot inside otherwise-functional pages and
  *          *guide* users to billing instead of blocking them.
  *
- * Three primitives, all reading the same `FeatureFlag` vocabulary as
+ * Two primitives, both reading the same `FeatureFlag` vocabulary as
  * the full prompt so feature-gating stays single-sourced:
  *
- *   1. <UpgradeBanner flag>     — compact horizontal strip with
- *      icon + tagline + Upgrade CTA. Render above a locked form
- *      (e.g. invite-teammate, install-plugin) so the user sees the
- *      plan signal *before* they click into a disabled control.
- *
- *   2. <UpgradePill flag>       — tiny inline badge with the plan name ("Studio")
+ *   1. <UpgradePill flag>       — tiny inline badge with the plan name ("Studio")
  *      meant to attach to a label, menu item, or form field that's
  *      gated. No CTA — just a recognition cue.
  *
- *   3. <UpgradeLockOverlay flag> — wraps an existing form/control;
+ *   2. <UpgradeLockOverlay flag> — wraps an existing form/control;
  *      renders the children dimmed + un-pointer-eventable with a
  *      centred lock + Upgrade CTA. The shape that the children would
  *      have rendered is preserved so the page doesn't "jump" between
  *      free and paid views.
  *
- * All three:
+ * Both:
  *   - Resolve their own copy from `FEATURE_COPY` in UpgradePrompt
  *     (so we have a single dictionary of titles/taglines/bullets).
  *   - Deep-link to `/billing?focus=<flag>` so the billing page can
@@ -125,72 +120,6 @@ interface CommonProps {
    *  Most callers should leave this false — flashing a banner before
    *  we know whether the user has access reads as anxious. */
   showWhileLoading?: boolean
-}
-
-/* ── <UpgradeBanner> ─────────────────────────────────────────────── */
-
-interface BannerProps extends CommonProps {
-  /** Optional alternate verb for the CTA (defaults to "Upgrade"). */
-  ctaLabel?: string
-  /** Visual density. `compact` is one row, `comfy` adds a sub-line. */
-  density?: 'compact' | 'comfy'
-}
-
-export function UpgradeBanner({
-  flag,
-  taglineOverride,
-  upgradeTo,
-  showWhileLoading,
-  density = 'compact',
-}: BannerProps) {
-  const ent = useEntitlements()
-  // Render only when the plan actually lacks the feature. Safe-noop
-  // when called above an unlocked form — the parent doesn't have to
-  // gate-check the call.
-  if (ent.has(flag)) return null
-  if (ent.loading && !showWhileLoading) return null
-
-  const copy = NUDGE_COPY[flag]
-  const tagline = taglineOverride ?? copy.tagline
-
-  return (
-    <div
-      role="note"
-      aria-label={`${flag} requires a plan upgrade`}
-      className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-brand/30 bg-brand/5 px-3 py-2 shadow-sm"
-    >
-      <div className="flex items-start gap-2 min-w-0">
-        <span aria-hidden className="mt-0.5 text-brand shrink-0">
-          {/* Tiny key/lock glyph — "this is gated" without yelling. */}
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
-            <rect x="3.5" y="7" width="9" height="6.5" rx="1" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </span>
-        <div className="min-w-0">
-          <p className="text-xs font-medium text-fg leading-snug">
-            <span className="text-brand font-semibold">
-              {copy.pillLabel}
-            </span>{' '}
-            <span aria-hidden className="text-fg-faint">·</span> {tagline}
-          </p>
-          {density === 'comfy' && ent.planName && (
-            <p className="text-xs text-fg-muted mt-0.5">
-              You're on{' '}
-              <span className="font-medium text-fg">{ent.planName}</span>.
-            </p>
-          )}
-        </div>
-      </div>
-      <Link
-        to={billingHref(flag)}
-        className={BILLING_CTA_LINK_CLASS}
-        onClick={() => trackUpgradeClicked(upgradeTo, flag, 'upgrade_banner')}
-      >
-        {upgradeCtaCopy(upgradeTo)}
-      </Link>
-    </div>
-  )
 }
 
 /* ── <UpgradePill> ───────────────────────────────────────────────── */

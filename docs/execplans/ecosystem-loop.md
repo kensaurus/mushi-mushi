@@ -63,7 +63,7 @@ tenant differently. Each bucket, with why it stays:
 | Other | 33 / 24 | JSX comment continuations, generated console-help text that repeats the skills-catalog suggestion, operator-only routes under `/v1/admin/kensaurus/ops`, and `packages/mcp/scripts/test-all-tools-yenyen.py` (a maintainer's dev script, not shipped). |
 
 Owned by the P2/P3 branch and excluded here by agreement:
-`packages/ux/src/fresh-eyes.ts` (`presetFor`) and `apps/admin/src/components/ux-runs/FreshEyesPanel.tsx`.
+`packages/ux/src/fresh-eyes.ts` (`presetFor`) and `apps/admin/src/components/first-user-test/`.
 
 ## Why
 

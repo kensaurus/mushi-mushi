@@ -22,7 +22,7 @@
  *          confident root cause from a guess.
  */
 
-import { STAGE1_ONLY_DETAIL, type DiagnosisGraph, type DiagnosisNode } from './reportDiagnosisModel'
+import { LOW_CONFIDENCE, STAGE1_ONLY_DETAIL, type DiagnosisGraph, type DiagnosisNode } from './reportDiagnosisModel'
 import { causeNotDiagnosed, reportDiagnosisView } from './reportDiagnosis'
 import { isConfirmedLive } from './assessment'
 import { checkNodes, diagnosisNodes, evidenceNodes, fixNodes, signalNodes } from './reportDiagnosisNodes'
@@ -59,7 +59,9 @@ function verdictFor(report: ReportDetail, byId: Map<string, DiagnosisNode>): Dia
   // ADR 0134: confident means the cause needs no look (not ambiguous, evidence of two kinds), never a model number.
   const confident = cause?.state === 'ok'
   if (confident && judge?.state === 'ok') return { tone: 'ok', label: 'Diagnosis confirmed by Review' }
-  if (confident) return { tone: 'info', label: 'Confident diagnosis, not reviewed yet' }
+  // The number never makes it confident; below the bar the header says "low confidence", so this word stays away. A Review that agreed stands.
+  const saidLow = report.confidence != null && report.confidence < LOW_CONFIDENCE
+  if (confident && !saidLow) return { tone: 'info', label: 'Confident diagnosis, not reviewed yet' }
   return { tone: 'warn', label: 'Likely cause, not confirmed' }
 }
 

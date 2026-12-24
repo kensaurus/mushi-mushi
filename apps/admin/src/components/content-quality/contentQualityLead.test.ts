@@ -11,15 +11,10 @@ describe('contentLead', () => {
 
   it('names what is open, what users flagged and failed regenerations, and offers the flagged list', () => {
     const lead = contentLead(stats({ openCount: 12, userFlagOpenCount: 4, failedRegenCount: 1 }))!
-    expect(lead.sentence).toBe('12 pieces of content need a look, 4 flagged by your users, 1 regeneration failed. Open one to regenerate it, or dismiss the noise in bulk.')
-    expect(lead.tone).toBe('danger')
-    expect(lead.metrics.map((m) => [m.label, m.value])).toEqual([
-      ['Open', 12],
-      ['Flagged by users', 4],
-      ['Regeneration failed', 1],
-    ])
+    expect(lead.sentence).toBe('12 pieces of content need a look, 4 flagged by your users, 1 regeneration failed.')
     expect(lead.next).toBe('flags')
-    expect(contentLead(stats({ openCount: 1 }))).toMatchObject({ tone: 'warn', next: null, sentence: expect.stringContaining('1 piece of content needs a look.') })
+    expect(contentLead(stats({ openCount: 1 }))).toEqual({ next: null, sentence: '1 piece of content needs a look.' })
+    expect(contentLead(stats({ openCount: 6081 }))!.sentence).toContain('6,081 pieces')
   })
 })
 

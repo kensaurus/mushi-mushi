@@ -160,6 +160,12 @@ verify_jwt = false
 [functions.ci-sync]
 verify_jwt = false
 
+# ci-step does one step of the ci-sync pass in a worker of its own (ADR 0157).
+# Only ci-sync calls it, with the internal caller token; requireServiceRoleAuth
+# inside, and it takes a step's name and a call id, nothing else.
+[functions.ci-step]
+verify_jwt = false
+
 # retention-sweep is invoked daily by pg_cron with the internal-caller
 # bearer. It walks every project, resolves the effective retention window
 # from project_retention_policies → pricing_plans.retention_days → hobby

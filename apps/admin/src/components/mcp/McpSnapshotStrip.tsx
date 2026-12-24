@@ -4,20 +4,21 @@
  *          it last call (PageStatus, P1). Key scopes stay on the Setup tab.
  */
 
+import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { PageStatus } from '../ui'
-import { toMetrics, type PageStatusMetric, type PageStatusMetrics } from '../ui/page-status'
 import type { McpStats } from './types'
 import { formatRelative } from '../ui'
 import { pluralizeWithCount } from '../../lib/format'
-import { mcpLinks } from '../../lib/statCardLinks'
 import { mcpToolCountLine } from '../../lib/mcpPageHelpers'
+import { appKeysHref } from '../../lib/projectKeys'
+import { LINK_ACCENT } from '../../lib/chipTone'
 import { editorCallIsConnected } from './connectedEditors'
 
 interface Props {
   stats: McpStats
   statsFetchedAt: string | null
   statsValidating?: boolean
-  statLabels?: Record<string, string>
 }
 
 function liveConnectedCount(stats: McpStats, now = Date.now()): number {
@@ -26,7 +27,7 @@ function liveConnectedCount(stats: McpStats, now = Date.now()): number {
   return stats.connectedKeyCount
 }
 
-function mcpSentence(stats: McpStats, now = Date.now()): string {
+function mcpSentence(stats: McpStats, now = Date.now()): ReactNode {
   const connected = liveConnectedCount(stats, now)
   if (connected === 0) {
     if (stats.lastSeenAt && !editorCallIsConnected(stats.lastSeenAt, now)) {
@@ -40,36 +41,21 @@ function mcpSentence(stats: McpStats, now = Date.now()): string {
   const mismatch = stats.endpointMismatch ? ' Your editor is calling a different Mushi Mushi address than this console.' : ''
   // "147 tools available" while an editor gets the 12 core tools (live walk 2026-12-01).
   const tools = mcpToolCountLine(stats)
-  return `${pluralizeWithCount(connected, 'editor')} connected${last}${tools ? `; tools: ${tools}` : ''}.${mismatch}`
+  const start = `${pluralizeWithCount(connected, 'editor')} connected${last}`
+  const end = `${tools ? `; tools: ${tools}` : ''}.${mismatch}`
+  if (stats.neverConnectedCount === 0) return start + end
+  // The keys no editor has called with open this app's key list, where one can be revoked.
+  const idle = `${pluralizeWithCount(stats.neverConnectedCount, 'key')} not used yet`
+  return (
+    <>
+      {start}; {stats.projectId ? <Link to={appKeysHref(stats.projectId)} className={LINK_ACCENT}>{idle}</Link> : idle}
+      {end}
+    </>
+  )
 }
 
-/** @internal Exported for tests: the tiles, without any that would read 0. */
-export function mcpSnapshotMetrics(...tiles: Array<PageStatusMetric | null>): PageStatusMetrics {
-  return toMetrics(tiles.filter((t): t is PageStatusMetric => t !== null))
-}
-
-export function McpSnapshotStrip({ stats, statsFetchedAt, statsValidating, statLabels }: Props) {
+export function McpSnapshotStrip({ stats, statsFetchedAt, statsValidating }: Props) {
   const connectedCount = liveConnectedCount(stats)
-  const idle: PageStatusMetric = {
-    label: 'Keys idle',
-    value: stats.neverConnectedCount,
-    hint: 'Editor keys you created that no editor has called with.',
-    to: mcpLinks.activeKeys,
-  }
-  // At 0 the sentence already says no editor has called: no "0 Connected",
-  // and no "0 Keys idle" tile either (round-2 review 2026-11-18).
-  const connected: PageStatusMetric | null =
-    connectedCount > 0
-      ? {
-          label: statLabels?.connected ?? 'Editors connected',
-          value: connectedCount,
-          tone: 'ok',
-          hint: 'Editor keys that called Mushi Mushi in the last 7 days.',
-          to: mcpLinks.connected,
-        }
-      : null
-  // No "133 Tools" tile: the Catalog tab carries that count (round-3 review 2026-11-19).
-  const metrics = mcpSnapshotMetrics(connected, stats.neverConnectedCount > 0 ? idle : null)
   // Zero-only strips hide until there is data (owner's sieve rule, ADR 0081 amended 2026-12-06):
   // the page's empty state comes first.
   if (!(stats.activeKeyCount > 0 || stats.connectedKeyCount > 0 || stats.lastSeenAt != null || stats.endpointMismatch)) return null
@@ -79,7 +65,6 @@ export function McpSnapshotStrip({ stats, statsFetchedAt, statsValidating, statL
       tone={stats.endpointMismatch ? 'warn' : connectedCount > 0 ? 'ok' : 'neutral'}
       sentence={mcpSentence(stats)}
       freshness={{ at: statsFetchedAt, isValidating: statsValidating }}
-      metrics={metrics}
     />
   )
 }

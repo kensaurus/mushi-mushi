@@ -16,6 +16,7 @@
 
 import { aiNamedField, type AiPart } from './ai-text-mark.ts'
 import { log } from './logger.ts'
+import { noAnswer } from './no-answer.ts'
 import { textOnly } from './outbound-text.ts'
 
 const teamsLog = log.child('teams')
@@ -104,7 +105,8 @@ export async function sendTeamsNotification(
     teamsLog.warn('teams webhook error', { status: res.status, body: body.slice(0, 200) })
     return { ok: false, error: `HTTP ${res.status}` }
   } catch (err) {
-    return { ok: false, error: String(err) }
+    teamsLog.warn('teams webhook got no answer', { err: String(err) })
+    return { ok: false, error: noAnswer('Microsoft Teams', err, { address: true }) }
   }
 }
 
@@ -140,7 +142,8 @@ export async function sendTeamsText(
     teamsLog.warn('teams webhook error', { status: res.status })
     return { ok: false, error: `HTTP ${res.status}` }
   } catch (err) {
-    return { ok: false, error: String(err) }
+    teamsLog.warn('teams webhook got no answer', { err: String(err) })
+    return { ok: false, error: noAnswer('Microsoft Teams', err, { address: true }) }
   }
 }
 
@@ -178,6 +181,7 @@ export async function sendTeamsTestMessage(
     await res.body?.cancel().catch(() => {})
     return { ok: false, error: `HTTP ${res.status}` }
   } catch (err) {
-    return { ok: false, error: String(err) }
+    teamsLog.warn('teams webhook got no answer', { err: String(err) })
+    return { ok: false, error: noAnswer('Microsoft Teams', err, { address: true }) }
   }
 }

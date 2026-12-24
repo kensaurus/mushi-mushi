@@ -26,22 +26,12 @@ to start a fix, without you leaving the editor.
    Mint a key with the `mcp:read` scope on the **Manage apps** page of the
    [Mushi Mushi console](https://mushi.kensaur.us) (API keys).
 
-## Read-only demo mode
-
-**`Mushi Mushi: Use the read-only demo (no signup)`** switches the extension
-to a read-only demo project, locked to `?read_only=1` and a safe feature
-subset, so it can read nothing of real users and write nothing. It needs a
-demo key in `mushiMushi.demoApiKey`; the extension does not ship one, so
-until a public demo key is published this mode shows a "no demo key is set"
-message.
-
 ## Commands
 
 | Command | Description |
 | --- | --- |
 | `Mushi Mushi: Set API key` | Store your key securely in VS Code SecretStorage. |
 | `Mushi Mushi: Clear API key` | Remove the stored key. |
-| `Mushi Mushi: Use the read-only demo (no signup)` | Switch to the public demo project. |
 
 ## Settings
 
@@ -52,8 +42,6 @@ message.
 | `mushiMushi.mcpHttpUrl` | `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/mcp` | Hosted Streamable HTTP MCP URL for the `http` transport. |
 | `mushiMushi.projectId` | (empty) | Optional Mushi Mushi project UUID. |
 | `mushiMushi.features` | `triage,fixes,inventory,setup,docs` | Comma-separated MCP feature groups to expose. Use `all` for every tool. |
-| `mushiMushi.useDemo` | `false` | Use the public read-only demo project. |
-| `mushiMushi.demoApiKey` | (empty) | `mcp:read` demo key used when **Use demo** is on. None ships with the extension. |
 
 ## Self-hosting
 

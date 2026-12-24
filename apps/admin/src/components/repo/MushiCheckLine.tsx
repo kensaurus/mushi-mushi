@@ -9,6 +9,8 @@
  *          words). The row is the target of GitHub's "Details" link.
  */
 
+import { mayManageActiveOrg } from '../../lib/orgPermissions'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { useState } from 'react'
 import { Badge, Btn, Input } from '../ui'
 import { SeeTheScreens } from './CheckScreens'
@@ -28,6 +30,8 @@ interface Props {
   number: number
   check: MushiCheckView | undefined
   mode: MushiCheckMode | null
+  /** False for a viewer, whose check the server refuses. */
+  canCheck?: boolean
   onChanged: () => void
 }
 
@@ -74,7 +78,8 @@ export function shortReason(line: string, check: Pick<MushiCheckView, 'status' |
   return loc ? `${short} · ${loc.split('/').pop()}` : short
 }
 
-export function MushiCheckLine({ projectId, repo, number, check, mode, onChanged }: Props) {
+export function MushiCheckLine({ projectId, repo, number, check, mode, canCheck = true, onChanged }: Props) {
+  const maySettle = mayManageActiveOrg(useEntitlements().projectRole)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [overriding, setOverriding] = useState(false)
@@ -102,9 +107,11 @@ export function MushiCheckLine({ projectId, repo, number, check, mode, onChanged
       <div className="flex flex-wrap items-center gap-2 text-2xs" data-testid="mushi-check-none">
         <Badge tone="neutral">Mushi check: Not checked</Badge>
         <span className="text-fg-muted">This pull request was open before Mushi check was on.</span>
-        <Btn kind="run" glyph="refresh" size="sm" variant="ghost" loading={busy} onClick={() => void act(() => runMushiCheck(projectId, repo, number))} data-testid="mushi-check-run">
-          Check this pull request now
-        </Btn>
+        {canCheck ? (
+          <Btn kind="run" glyph="refresh" size="sm" variant="ghost" loading={busy} onClick={() => void act(() => runMushiCheck(projectId, repo, number))} data-testid="mushi-check-run">
+            Check this pull request now
+          </Btn>
+        ) : null}
         {error && <span role="alert" className="text-danger">{error}</span>}
       </div>
     )
@@ -118,7 +125,7 @@ export function MushiCheckLine({ projectId, repo, number, check, mode, onChanged
   // What a pass would hide: the links that only got new words (ADR 0152). An older commit's are not this one's.
   const renamed = check.status === 'done' && !check.stale ? check.checks.find((c) => c.id === 'screens')?.evidence?.renamed : null
   const shown = hits.length + facts.length + noteHits.length
-  const canOverride = !check.override && !check.stale && check.outcome !== 'pass' && s.word !== 'OK'
+  const canOverride = maySettle && !check.override && !check.stale && check.outcome !== 'pass' && s.word !== 'OK'
   return (
     <div id={`mushi-check-${check.id}`} className="flex flex-col gap-1 text-2xs" data-testid="mushi-check">
       <div className="flex flex-wrap items-center gap-2">
@@ -134,12 +141,14 @@ export function MushiCheckLine({ projectId, repo, number, check, mode, onChanged
               : showHits ? 'Hide' : `${shown} problem${shown === 1 ? '' : 's'}`}
           </Btn>
         )}
-        {more ? (
+        {more || !canCheck ? (
           <>
             {check.hasScreens && <SeeTheScreens projectId={projectId} number={number} checkId={check.id} />}
-            <Btn kind="run" size="sm" variant="ghost" loading={busy && !overriding} disabled={busy} onClick={() => void act(() => (check.stale ? runMushiCheck(projectId, repo, number) : recheckMushiCheck(check.id)))} data-testid="mushi-check-again">
-              Check again
-            </Btn>
+            {canCheck ? (
+              <Btn kind="run" size="sm" variant="ghost" loading={busy && !overriding} disabled={busy} onClick={() => void act(() => (check.stale ? runMushiCheck(projectId, repo, number) : recheckMushiCheck(check.id)))} data-testid="mushi-check-again">
+                Check again
+              </Btn>
+            ) : null}
             {canOverride && !overriding && (
               <Btn kind="send" size="sm" variant="ghost" disabled={busy} onClick={() => { setOverriding(true); setError(null) }} data-testid="mushi-check-override">
                 Override…

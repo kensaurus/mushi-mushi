@@ -259,7 +259,7 @@ function RepoGroup({ repo, selected, onToggle }: { repo: CiRolloutRepo; selected
                 <>
                   <span className="text-fg-muted"> · already open: </span>
                   {i.prUrl ? (
-                    <a href={i.prUrl} target="_blank" rel="noopener noreferrer" className="text-brand hover:underline">
+                    <a href={i.prUrl} target="_blank" rel="noopener noreferrer" className="text-accent-foreground hover:text-accent underline underline-offset-2">
                       pull request
                     </a>
                   ) : (
@@ -318,7 +318,7 @@ function RolloutResults({ results }: { results: CiBundleResult[] }) {
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="font-medium text-fg wrap-break-word">{r.repo}</span>
               {bundle?.prUrl && (
-                <a href={bundle.prUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-brand hover:underline">
+                <a href={bundle.prUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-accent-foreground hover:text-accent underline underline-offset-2">
                   {bundle.prNumber ? `PR #${bundle.prNumber}` : 'Pull request'}
                   <IconExternalLink size={11} />
                 </a>
@@ -342,7 +342,7 @@ function RolloutResults({ results }: { results: CiBundleResult[] }) {
                   <li key={`${s.workflowPath}:${s.kind}`} className="wrap-break-word">
                     {KIND_LABEL[s.kind] ?? s.kind} in <code className="font-mono">{fileOf(s.workflowPath)}</code>: {s.message}{' '}
                     {s.prUrl && (
-                      <a href={s.prUrl} target="_blank" rel="noopener noreferrer" className="text-brand hover:underline">
+                      <a href={s.prUrl} target="_blank" rel="noopener noreferrer" className="text-accent-foreground hover:text-accent underline underline-offset-2">
                         Open it
                       </a>
                     )}

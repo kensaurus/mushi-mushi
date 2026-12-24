@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * Settings → CI policy (ADR 0037): nothing is filled in for you; the form
+ * Settings → General → CI policy (ADR 0037): nothing is filled in for you; the form
  * imports your CI agreement line by line and PUTs it; bad lines block Save;
  * an admin cannot turn the no-spend rule off (only an owner); members read
  * it; before the database update nothing can be saved.

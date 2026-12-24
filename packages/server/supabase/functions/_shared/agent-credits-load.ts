@@ -12,6 +12,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { resolveLlmKey, resolveLlmKeys } from './byok.ts'
 import { aiProviderForProject } from './ai-provider.ts'
 import { ownerUserColumnReady, withOwnerUserColumn } from './byok-scope.ts'
+import { keyProjectLimit } from './key-project-scope.ts'
 import {
   agentCreditsState,
   fixAgentCheck,
@@ -80,7 +81,8 @@ async function visibleCursorKeys(db: SupabaseClient, userId: string | null, proj
   if (error) return []
   return ((data ?? []) as unknown as KeyRowDb[])
     .filter((k) => (k.project_id && apps.has(k.project_id)) || (k.organization_id && orgs.has(k.organization_id)) || (!!userId && k.owner_user_id === userId))
-    .map(toKey)
+    // An API key limited to some apps learns when a shared key's credits return, not what the team calls it.
+    .map((k) => toKey(userId && keyProjectLimit(userId) && !k.project_id ? { ...k, label: null } : k))
 }
 
 /** Do the agents that open fixes on their own have credits, across these apps? */

@@ -19,6 +19,7 @@ import type { Approval } from '../lib/approvals'
 const state = vi.hoisted(() => ({ approvals: [] as unknown[], paths: [] as string[], reload: vi.fn() }))
 const mocks = vi.hoisted(() => ({ apiFetchMutate: vi.fn(), toastSuccess: vi.fn() }))
 
+vi.mock('../lib/useEntitlements', () => ({ useEntitlements: () => ({ projectRole: 'owner', canEditProject: true, loading: false, error: null }) }))
 vi.mock('../lib/usePageData', () => ({
   usePageData: (path: string | null) => {
     if (path) state.paths.push(path)

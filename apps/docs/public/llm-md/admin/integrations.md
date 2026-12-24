@@ -57,7 +57,7 @@ For a repo connected with a Personal Access Token, it shows the webhook URL that
 
 | Field | Description |
 |-------|-------------|
-| **API Key** | Your Cursor API key (`crsr_…`), stored encrypted in Supabase Vault; never shown again in the UI |
+| **API Key** | Your Cursor (now Grok Build) API key (`crsr_…`), stored encrypted in Supabase Vault; never shown again in the UI |
 | **Default model** | The Cursor model id every Cursor agent runs (for example `grok-4.7`). Required: with none, no Cursor agent starts and the fix says why |
 | **Auto-create PRs** | On by default: Cursor opens a signed draft PR when the agent finishes. Turn off to review the branch first. |
 

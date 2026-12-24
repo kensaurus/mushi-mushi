@@ -15,6 +15,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { applyCloudAgentOutcome, buildCloudAgentPrompt } from './agent-adapters.ts'
+import { noAgentStart } from './ai-scan/no-agent.ts'
 import { startCloudWriter } from './cloud-writer-start.ts'
 import { cancelCursorRun } from './cursor-cloud.ts'
 import { cursorKeyById } from './cursor-key-by-id.ts'
@@ -90,8 +91,10 @@ async function startWriterAfterPlan(db: SupabaseClient, row: PlanRow, ended: Fix
   const target = { attemptId: row.id, projectId: row.project_id, reportId: row.report_id, agent: 'cursor_cloud' }
   try {
     // The plan step can take minutes: the app's safety stops (ADR 0121) are asked again before the writer.
-    const safety = await safetyCheck(db, w.projectId, 'fix')
+    const safety = await safetyCheck(db, w.projectId, 'fix', { tryAgain: true })
     if (!safety.allowed) throw new Error(safety.reason)
+    const noAgent = await noAgentStart(db, w.projectId)
+    if (noAgent) throw new Error(noAgent.reason)
     const { result } = await startCloudWriter(db, {
       projectId: w.projectId,
       reportId: w.reportId,

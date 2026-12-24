@@ -9,11 +9,14 @@ import type * as CliShared from '../cli-shared.js'
 import { indexedPath } from '../lib/repo-prefix.js'
 
 const sent = vi.hoisted(() => [] as string[])
+const former = vi.hoisted(() => ({}) as Record<string, string | undefined>)
 vi.mock('../cli-shared.js', async (original) => ({
   ...(await original<typeof CliShared>()),
   requireConfig: () => ({ projectId: 'p1', apiKey: 'k', endpoint: 'http://127.0.0.1:1' }),
   apiCall: async (_path: string, _config: unknown, init: { body: string }) => {
-    sent.push((JSON.parse(init.body) as { filePath: string }).filePath)
+    const body = JSON.parse(init.body) as { filePath: string; formerPath?: string }
+    sent.push(body.filePath)
+    former[body.filePath] = body.formerPath
     return { ok: true, data: { chunks: 1 } }
   },
 }))
@@ -63,6 +66,19 @@ describe('in a git repo', () => {
     expect(notes).toBe('')
   })
 
+  it('names the path an older version stored, unless the repo has a file there', async () => {
+    writeFileSync(join(dir, 'app.ts'), 'export const b = 2\n')
+    await index(dir, './src')
+    expect(former).toMatchObject({ 'src/app.ts': undefined, 'src/lib/a.ts': 'lib/a.ts' })
+    await index(join(dir, 'src'), './lib')
+    expect(former['src/lib/a.ts']).toBe('a.ts')
+    symlinkSync(join(dir, 'src'), join(dir, 'lib'), 'junction')
+    await index(dir, './lib')
+    expect(former['src/app.ts']).toBeUndefined()
+    await index(dir, '.')
+    expect(former['tool.ts']).toBeUndefined()
+  })
+
   it('. at the top stores the paths of the repo', async () => {
     expect(await index(dir, '.')).toEqual(['src/app.ts', 'src/lib/a.ts', 'tool.ts'])
   })
@@ -81,8 +97,16 @@ describe('in a git repo', () => {
       writeFileSync(join(dir, f), 'export const a = 1\n')
     }
     expect(await index(dir, '.')).toEqual(['src/app.ts', 'src/buildPlan.ts', 'src/distance/km.ts', 'src/lib/a.ts', 'src/qa-coverage/list.ts', 'tool.ts'])
+  })
+
+  it('reads a build folder that the command names, but not the ones inside it', async () => {
+    for (const f of ['packages/x/dist/a.js', 'packages/x/dist/sub/b.js', 'packages/x/dist/node_modules/m/i.js']) {
+      mkdirSync(join(dir, f, '..'), { recursive: true })
+      writeFileSync(join(dir, f), 'export const a = 1\n')
+    }
+    expect(await index(dir, './packages/x/dist')).toEqual(['packages/x/dist/a.js', 'packages/x/dist/sub/b.js'])
     sent.length = 0
-    expect(await index(dir, './packages/x/dist')).toEqual([])
+    expect(await index(dir, './packages/x/dist/sub')).toEqual(['packages/x/dist/sub/b.js'])
   })
 
   it('a link to the folder gives the paths of the repo', async () => {

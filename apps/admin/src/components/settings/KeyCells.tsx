@@ -102,7 +102,7 @@ export function UsedCell({ keyRow, counted, spend, provider, first, credits, say
     return (
       <>
         {balance ?? (
-          <span className="text-fg-faint max-sm:hidden" title="Mushi Mushi does not count this service's calls.">
+          <span data-nothing="" className="text-fg-faint" title="Mushi Mushi does not count this service's calls.">
             —
           </span>
         )}
@@ -115,7 +115,7 @@ export function UsedCell({ keyRow, counted, spend, provider, first, credits, say
       {!first ? (
         <span className="text-2xs text-fg-faint">Counted above</span>
       ) : spend === undefined ? (
-        <span className="text-fg-faint">—</span>
+        <span data-nothing="" className="text-fg-faint">—</span>
       ) : spend === null ? (
         <span className="text-2xs text-fg-faint">Could not be read</span>
       ) : (

@@ -147,6 +147,25 @@ describe('an audit step starts read-only', () => {
     expect(mocks.dispatchPluginEvent).not.toHaveBeenCalled()
   })
 
+  it('a repo a person must clean first: no agent, and the step says why', async () => {
+    const db = seed([{ id: 'step-0', step_index: 0, skill_slug: 'audit-security', status: 'pending', read_only: true }])
+    await db.from('reports').insert({ id: 'ai1', project_id: PROJECT, source: 'ai_scan', pattern_key: 'ai_scan:agent_autorun_planted:x', status: 'new' })
+    await stepsDb.advanceAuditSteps(db as never, { deps: testDeps() })
+    expect(agentCalls.filter((c) => c.url.endsWith('/v1/agents'))).toEqual([])
+    expect(db.table('skill_pipeline_step_runs')[0]).toMatchObject({ status: 'failed', notes: expect.stringContaining('Remove it by hand first') })
+  })
+
+  it.each([
+    ['a paused app', 'automation_switches', { project_id: PROJECT, fix_paused: true }, 'Paused for this app.'],
+    ['an open safety stop', 'safety_stops', { id: 'stop-1', project_id: PROJECT, scope: 'project', reset_at: null, message: 'Too many failed fixes.' }, 'Too many failed fixes.'],
+  ])('%s: no agent, and the step says why', async (_name, table, row, why) => {
+    const db = seed([{ id: 'step-0', step_index: 0, skill_slug: 'audit-security', status: 'pending', read_only: true }])
+    await db.from(table).insert(row)
+    await stepsDb.advanceAuditSteps(db as never, { deps: testDeps() })
+    expect(agentCalls.filter((c) => c.url.endsWith('/v1/agents'))).toEqual([])
+    expect(db.table('skill_pipeline_step_runs')[0]).toMatchObject({ status: 'failed', notes: expect.stringContaining(why) })
+  })
+
   it("takes the app's next pool account when the run names none", async () => {
     const db = seed([{ id: 'step-0', step_index: 0, skill_slug: 'audit-security', status: 'pending', read_only: true }], { cursor_key_id: null })
     mocks.pick.mockResolvedValue({ ...PICK, keyId: 'next-key', apiKey: 'crsr_next' })

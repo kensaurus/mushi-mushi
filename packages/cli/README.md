@@ -19,13 +19,13 @@ npx mushi-mushi setup --ide cursor   # connect your editor: cursor, claude, cont
 npm install -g @mushi-mushi/cli      # optional: a global `mushi` command
 ```
 
-The wizard detects your framework and package manager, checks your credentials, installs the right SDK, writes framework-prefixed env vars (`NEXT_PUBLIC_`, `VITE_`, `EXPO_PUBLIC_`…) to `.env.local`, prints the snippet to paste, and offers to send a test report. A Node server gets plain `MUSHI_` names in `.env`.
+The wizard detects your framework and package manager, checks your credentials, installs the right SDK, writes framework-prefixed env vars (`NEXT_PUBLIC_`, `VITE_`, `EXPO_PUBLIC_`…) to `.env.local`, prints the snippet to paste, and asks what is wrong in your app right now. Your sentence goes in as a report, and the wizard prints the likely cause. Press Enter to send a test report instead. A Node server gets plain `MUSHI_` names in `.env`.
 
 **What it changes without asking.** In a terminal it asks before it replaces Mushi Mushi settings already in your env file, and before it adds the snippet to a plain JavaScript app. With `--yes`, and in any terminal that cannot answer questions (CI, an AI editor), it does both without asking and says so. It never edits a React, Vue or other framework app's code. `--dry-run` with the same flags lists every change first.
 
-It ends with a checklist: dependencies installed, settings written, SDK in your code, app connected, test report received. A line is ticked only when that was seen to happen, and "Setup complete." needs all five. If the install fails, it still writes your settings, prints the command to run and exits with status 1.
+It ends with a checklist: dependencies installed, settings written, SDK in your code, app connected, report received. A line is ticked only when that was seen to happen, and "Setup complete." needs all five. If the install fails, it still writes your settings, prints the command to run and exits with status 1.
 
-**Credentials** come from the [console](https://mushi.kensaur.us): the **project ID** is on the **Manage apps** page; the **API key** is under **Set up → Test it → Generate API key** (`report:write`), not the AI keys in Settings. No project yet? The wizard can open the console for you.
+**Credentials** come from the [console](https://mushi.kensaur.us): the **project ID** is on the **Manage apps** page; the **API key** is under **Set up → Make an app key** (`report:write`), not the AI keys in Settings. No project yet? The wizard can open the console for you.
 
 For your editor, `mushi setup` writes the hosted MCP entry by default: the editor opens a browser sign-in on first use and no key is stored on disk. Add `--stdio` for a local server instead.
 
@@ -34,7 +34,7 @@ For your editor, `mushi setup` writes the hosted MCP entry by default: the edito
 | Group | Commands |
 | --- | --- |
 | Set up | `init`, `login`, `setup`, `connect`, `doctor`, `test` (send a test report), `upgrade`, `nudge`, `completion`, `profile` |
-| Bugs | `reports list/show/search/triage`, `lessons list/show`, `sentry import` |
+| Bugs | `reports list/show/search/triage`, `lessons list/show`, `sentry import/policy` |
 | Fixes | `fix <reportId>`, `fixes tail/merge/refresh-ci/review/verify`, `verify workflow` |
 | Local agent | `work` (the Cursor CLI or Claude Code on your own computer fixes a report; `mushi work` pushes and opens the draft PR with your `git` and `gh`), `worker install/status/revoke` (keeps it running, steered from the console) |
 | Ship | `sourcemaps upload`, `deploy check`, `migrate`, `audit`, `releases` |

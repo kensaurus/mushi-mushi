@@ -11,7 +11,7 @@ describe('describeBillingError', () => {
     const text = describeBillingError({ code: 'NO_STRIPE_CUSTOMER', message: 'NO_STRIPE_CUSTOMER' })
     expect(text).toMatch(/no billing account yet/)
     expect(text).not.toContain('NO_STRIPE_CUSTOMER')
-    expect(describeBillingError({ code: 'FORBIDDEN', message: 'FORBIDDEN' })).toMatch(/Ask an owner/)
+    expect(describeBillingError({ code: 'FORBIDDEN', message: 'FORBIDDEN' })).toMatch(/owners and admins/)
   })
 
   it('keeps a real server sentence', () => {

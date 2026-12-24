@@ -267,7 +267,7 @@ describe('finalizeFixMerge on a cloud agent PR merged before the agent finished'
 
 describe('every PR-lifecycle path uses the shared close bookkeeping', () => {
   it('ci-sync reads the PR, finalizes merged and closed PRs, and drops ended PRs from the sweep', () => {
-    const src = read('ci-sync/index.ts')
+    const src = read('_shared/ci-attempt-sync.ts') + read('_shared/ci-steps.ts')
     expect(src).toMatch(/fetchPullRequest\(/)
     expect(src).toMatch(/finalizeFixClosedUnmerged\(/)
     expect(src).toMatch(/finalizeFixMerge\(/)

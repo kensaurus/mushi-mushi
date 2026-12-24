@@ -44,19 +44,27 @@ export function JudgeSnapshotStrip({ stats, statsValidating, statLabels, onSeeDi
   const judged = lead.agreementPct != null ? judgeShare(lead.graded - lead.disagreed, lead.graded, AGREEMENT_TARGET_PCT / 100) : null
   const agreement: PageStatusMetric = {
     label: recent ? `Agreed · ${JUDGE_POPULATION} · ${days} days` : `Agreed · ${JUDGE_POPULATION}, all time`,
-    value: lead.agreementPct != null ? `${lead.agreementPct}%${judged?.verdict === 'cant_tell' ? ` · ${SHARE_VERDICT_WORDS.cant_tell.toLowerCase()}` : ''}` : '—',
+    value: lead.agreementPct != null ? `${lead.agreementPct}%` : '—',
     tone: !judged ? 'neutral' : judged.verdict === 'meets' ? 'ok' : judged.verdict === 'needs_you' ? 'danger' : 'neutral',
     hint: `How often the grader agreed with the diagnosis, over every graded report (your users', your team's and checks'). The tick is the ${AGREEMENT_TARGET_PCT}% target.${judged ? ` On ${lead.graded} grades it ${judged.reason}.` : ''}`,
     to: judgeLinks.disagree,
     visual:
       lead.agreementPct != null ? (
-        <ThresholdBar
-          fill={lead.agreementPct / 100}
-          warn={AGREEMENT_TARGET_PCT / 100}
-          crit={null}
-          level={!judged || judged.verdict === 'cant_tell' ? 'unsure' : judged.verdict === 'meets' ? 'ok' : 'crit'}
-          label={`${lead.graded - lead.disagreed}/${lead.graded}`}
-        />
+        // The number stands alone; what it rests on, and that it can't tell yet, is one small line under it.
+        <span className="flex flex-col gap-1">
+          <ThresholdBar
+            fill={lead.agreementPct / 100}
+            warn={AGREEMENT_TARGET_PCT / 100}
+            crit={null}
+            level={!judged || judged.verdict === 'cant_tell' ? 'unsure' : judged.verdict === 'meets' ? 'ok' : 'crit'}
+            label={`${lead.graded - lead.disagreed} of ${lead.graded}`}
+          />
+          {judged?.verdict === 'cant_tell' && (
+            <span className="text-xs text-fg-secondary" data-testid="judge-agreed-unsure">
+              {SHARE_VERDICT_WORDS.cant_tell}: {judged.reason}
+            </span>
+          )}
+        </span>
       ) : undefined,
   }
   const disagreements: PageStatusMetric = {

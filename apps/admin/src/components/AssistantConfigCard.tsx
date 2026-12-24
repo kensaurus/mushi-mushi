@@ -22,6 +22,7 @@ import { useToast } from '../lib/toast'
 import { describeActionError } from '../lib/actionError'
 import { HelpNote } from './ui/HelpNote'
 import { Btn, Input, Textarea, Toggle, Callout } from './ui'
+import { IconChat, IconUser } from './icons'
 
 /**
  * "How do I pay, Where is my order" → ['How do I pay', 'Where is my order'].
@@ -264,7 +265,8 @@ export function AssistantConfigCard({ projectId }: { projectId: string }) {
                     <div key={m.id} className="text-3xs border border-edge-subtle rounded-sm px-2 py-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className={m.role === 'user' ? 'text-fg-muted' : 'text-fg'}>
-                          {m.role === 'user' ? '🙋 user' : '🤖 assistant'}
+                          {m.role === 'user' ? <IconUser className="mr-1 inline size-3 align-[-2px]" /> : <IconChat className="mr-1 inline size-3 align-[-2px]" />}
+                          {m.role === 'user' ? 'user' : 'assistant'}
                           {m.route ? ` · ${m.route}` : ''}
                         </span>
                         <span className="text-fg-faint">

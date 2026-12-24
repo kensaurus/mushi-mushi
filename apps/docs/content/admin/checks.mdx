@@ -9,18 +9,22 @@ description: The Health page in the Mushi Mushi console shows every automatic ch
 
 <AdminDocHero page="checks" />
 
-Is my app OK, and which check is red? Every automatic check Mushi Mushi runs on this app, in one grid, failing checks first. A sentence at the top names the checks that need you, with one button to open the first.
+Is my app OK, and which check is red? Every automatic check Mushi Mushi runs on this app, in one list, failing checks first. The line at the top counts the checks that need you. Click anywhere on a row to open its check.
 
-Each card has a dot and a state:
+Each row has a mark, what the check covers, when it last ran and a state:
 
-| Dot | State | Meaning |
+| Mark | State | Meaning |
 | --- | --- | --- |
 | Red | Failed | The last run failed or could not finish. |
 | Amber | N findings | The check ran and found something to fix. |
+| Amber | Run too old | The last run passed, but more than a week ago. Run it again to trust it. |
 | Green | Pass | A finished run was read and found nothing. Shown with when it last ran. |
-| Grey | Not run yet, Not set up, Status unavailable | Never a pass. Not set up comes with a Set up link. |
+| Blue | Watching | It has no single run to pass or fail; it looks at new data as it comes in. |
+| Grey | Not run yet, Not set up, Status unavailable | Never a pass. A check that is not set up says so and leads to its setup. |
 
-An Upgrade pill means the check needs a higher plan. AI prompts and CI runners are Operator pages: their cards show only to Mushi Mushi operators. In the sidebar, Health lists every check under **Tests** and **Scans** while you are on one of them.
+Passing and watching checks fold into one line at the bottom.
+
+An Upgrade pill means the check needs a higher plan. AI prompts and CI runners are Operator pages: their rows show only to Mushi Mushi operators. In the sidebar, Health lists every check under **Tests** and **Scans** while you are on one of them.
 
 ## The checks
 
@@ -28,7 +32,7 @@ An Upgrade pill means the check needs a higher plan. AI prompts and CI runners a
 
 Is the app itself sound: scheduled tests, user stories, audits, its blueprint, design tokens and content, a first-time user test, plus Mushi Mushi’s own health.
 
-| Card | Route | What it covers |
+| Check | Route | What it covers |
 | --- | --- | --- |
 | [Scheduled tests](/admin/qa-coverage) | `/qa-coverage` | Browser tests of your user stories that run on a schedule and alert when one breaks. |
 | [Mushi Mushi health](/admin/health) | `/health` | Is Mushi Mushi itself working: its AI calls and background jobs. Also your code size, schema changes and unusual spikes. |
@@ -44,7 +48,7 @@ Is the app itself sound: scheduled tests, user stories, audits, its blueprint, d
 
 How good the AI's triage is: grading, lessons learned and the prompts behind it.
 
-| Card | Route | What it covers |
+| Check | Route | What it covers |
 | --- | --- | --- |
 | [Triage grading](/admin/judge) | `/judge` | A second AI grades how well each bug was triaged and flags where it disagrees with the first. |
 | [Lessons](/admin/lessons) | `/lessons` | Patterns learned from past bugs and fixes. |

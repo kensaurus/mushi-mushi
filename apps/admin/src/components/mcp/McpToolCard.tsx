@@ -81,10 +81,10 @@ export function McpToolCard({ tool }: { tool: ToolSpec }) {
   const chips = toolCardChips(tool)
   return (
     <details className="group border-b border-edge-subtle last:border-b-0" data-testid="mcp-tool-row">
-      <summary className="flex min-w-0 cursor-pointer list-none items-center gap-2 py-1 pr-1 hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-w-0 cursor-pointer list-none items-center gap-x-2 gap-y-0.5 py-1 pr-1 max-sm:flex-wrap hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 [&::-webkit-details-marker]:hidden">
         <span className={`h-3.5 w-0.5 shrink-0 rounded-sm ${writes ? 'bg-warn' : 'bg-info'}`} aria-hidden="true" />
-        <code className="shrink-0 font-mono text-xs font-semibold text-fg">{tool.name}</code>
-        <span className="line-clamp-1 min-w-0 flex-1 text-xs text-fg-muted" title={tool.description}>
+        <code className="min-w-0 font-mono text-xs font-semibold text-fg wrap-break-word sm:shrink-0">{tool.name}</code>
+        <span className="line-clamp-1 min-w-0 flex-1 text-xs text-fg-muted max-sm:order-last max-sm:basis-full" title={tool.description}>
           {toolLeadClause(tool.description)}
         </span>
         {writes ? (

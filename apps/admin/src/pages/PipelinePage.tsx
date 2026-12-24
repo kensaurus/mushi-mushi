@@ -34,16 +34,19 @@ import { agentCreditsTitle, useAgentCredits } from '../lib/agentCredits'
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { PhoneLead } from '../components/phone/PhoneBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { PageLoadError } from '../components/PageLoadError'
 import { ConfirmDialog } from '../components/ConfirmDialog'
-import { Btn, Callout, PageColumns, PageStatus, Section, SegmentedControl, type PageStatusMetrics } from '../components/ui'
+import { Btn, Callout, PageColumns, PageStatus, Section, SegmentedControl, SelectField, type PageStatusMetrics } from '../components/ui'
 import { StackedShareBar } from '../components/charts/StackedShareBar'
 import { IconBolt, IconChevronRight, IconNetwork, IconReleases, IconShieldCheck } from '../components/icons'
 import { deployAge } from '../lib/deployAge'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useProjectScope, useSetProjectScopeMode } from '../lib/projectScope'
 import { usePageData } from '../lib/usePageData'
+import { useEntitlements } from '../lib/useEntitlements'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { usePublishPageContext } from '../lib/pageContext'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { useNow } from '../lib/useNow'
@@ -82,6 +85,7 @@ import {
 import { useVerifyItsYou } from '../components/security/VerifyItsYouDialog'
 import { COUNT_HINTS } from '../lib/countDefinitions'
 import { consoleDate } from '../lib/format'
+import { usePhone } from '../lib/phone'
 
 type Scope = 'project' | 'all'
 const SCOPE_OPTIONS = [
@@ -101,6 +105,7 @@ export function PipelinePage() {
   const setScopeChoice = useSetProjectScopeMode()
   const scope: Scope = projectId ? scopeChoice : 'all'
   const [searchParams, setSearchParams] = useSearchParams()
+  const phone = usePhone()
   const navigate = useNavigate()
   const tab: Tab = searchParams.get('tab') === 'workers' ? 'workers' : 'pipeline'
   const setTab = useCallback(
@@ -189,8 +194,11 @@ export function PipelinePage() {
   // button runs that whole section, so its count is the section's and the section drops its own
   // button ("Re-run CI (67)" above "Re-run CI (68)", 2026-11-22). A closing action (Not a code
   // bug, Close PR) is never this button: one click must not close dozens of reports.
+  // Only for the app in view: with every app on the page the server decides per app.
+  const { canEditProject } = useEntitlements()
+  const readOnly = scope === 'project' && !canEditProject
   const heroRun = useMemo(() => {
-    if (!top?.action || isClosingAction(top.action)) return null
+    if (readOnly || !top?.action || isClosingAction(top.action)) return null
     const stuckGroups = stages.flatMap((s) => s.groups.filter((g) => g.tone === 'stuck')).sort((a, b) => b.count - a.count)
     const sec = sectionOf(stuckGroups, top.group.id)
     if (sec && sec.action === top.action) {
@@ -207,7 +215,7 @@ export function PipelinePage() {
       key: `${top.action}:${top.group.id}`,
       section: false,
     }
-  }, [top, stages])
+  }, [top, stages, readOnly])
   // All apps: which apps the group to start with is in ("in yen-yen, glot.it +2"), so the lead says where.
   const topApps = useMemo(() => {
     if (!top || !showApp) return null
@@ -329,7 +337,7 @@ export function PipelinePage() {
       })
       if (all) {
         const left = out.filter((r) => r.ok).length
-        ;(left > 0 ? toast.success : toast.info)(`${left} of ${out.length} queues sent a train; each row says why the others did not.`)
+        ;(left > 0 ? toast.success : toast.info)(`${left} of ${out.length} queues sent a batch; each row says why the others did not.`)
       } else {
         const mine = out.find((r) => r.id === trainAsk.repo) ?? out[0]
         if (mine) (mine.ok ? toast.success : toast.info)(mine.message)
@@ -352,12 +360,12 @@ export function PipelinePage() {
         {data.intake &&
           (rej && rej.rejected > 0 ? (
             <span className="font-medium text-danger-foreground" data-testid={`pipeline-intake-${p.id}-rejected`}>
-              {rej.rejected} rejected ({rej.byReason.slice(0, 3).map((r) => `${r.reason} ×${r.count}`).join(', ')}
+              {rej.rejected} refused ({rej.byReason.slice(0, 3).map((r) => `${r.reason} ×${r.count}`).join(', ')}
               {rej.sdkPackages.length > 0 && `; sent by ${rej.sdkPackages.join(', ')}`}) ·
             </span>
           ) : (
             <span className="text-ok-foreground" data-testid={`pipeline-intake-${p.id}-rejected`}>
-              0 rejected since {sinceLabel(data.intake.since)} ·
+              0 refused since {sinceLabel(data.intake.since)} ·
             </span>
           ))}
         {p.lastDeploy ? (
@@ -381,7 +389,8 @@ export function PipelinePage() {
     busyKey,
     results,
     onAction: (action, key) => setPending({ action, key }),
-    workerLanes,
+    workerLanes: readOnly ? [] : workerLanes,
+    readOnly,
     focusGroupId: searchParams.get('group'),
     topGroupId: top?.group.id ?? null,
   })
@@ -410,13 +419,23 @@ export function PipelinePage() {
             Refresh
           </Btn>
         )}
-        {projectId && <SegmentedControl<Scope> value={scope} options={SCOPE_OPTIONS} onChange={setScopeChoice} ariaLabel="Which apps" size="sm" />}
+        {/* On a phone both switches share one line: one above the other they took a fifth of the screen. */}
+        {phone ? (
+          <PhoneLead>
+            {projectId && (
+              <SelectField aria-label="Which apps" value={scope} onChange={(e) => setScopeChoice(e.currentTarget.value as Scope)} className="w-28">
+                {SCOPE_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+              </SelectField>
+            )}
+            <SegmentedControl<Tab> value={tab} options={tabOptions} onChange={setTab} ariaLabel="Fix progress or workers" size="sm" />
+          </PhoneLead>
+        ) : projectId ? <SegmentedControl<Scope> value={scope} options={SCOPE_OPTIONS} onChange={setScopeChoice} ariaLabel="Which apps" size="sm" /> : null}
       </PageHeaderBar>
 
       {/* A local worker that stopped doing useful work is loud here too: the Workers tab is not the default. */}
       {tab === 'pipeline' && <WorkerFlagsStrip flags={workerFlags} workersHref={workersHref} />}
 
-      <SegmentedControl<Tab> appearance="tabs" value={tab} options={tabOptions} onChange={setTab} ariaLabel="Fix progress or workers" size="md" className="self-start" />
+      {phone ? null : <SegmentedControl<Tab> appearance="tabs" value={tab} options={tabOptions} onChange={setTab} ariaLabel="Fix progress or workers" size="sm" className="self-start" />}
 
       {tab === 'workers' && <WorkersPanel projectId={scope === 'project' ? projectId : null} now={now} />}
 
@@ -496,7 +515,7 @@ export function PipelinePage() {
                           {heroRun.ids.length > 1 ? ` (${heroRun.ids.length})` : ''}
                         </Btn>
                       ) : top ? (
-                        <a href="#pipeline-stuck" className="text-xs font-medium text-brand hover:underline" data-testid="pipeline-top-why">
+                        <a href="#pipeline-stuck" className="text-xs font-medium text-accent-foreground hover:text-accent underline underline-offset-2" data-testid="pipeline-top-why">
                           See why →
                         </a>
                       ) : nothingOpens ? (
@@ -514,6 +533,7 @@ export function PipelinePage() {
             ]}
           />
           {/* Every stuck group as one cause with one button (Home's and All apps' "Stuck N" open here). */}
+          {readOnly && <ReadOnlyLine />}
           <div id="pipeline-stuck" className="scroll-mt-20">
             <StuckCausesPanel causes={causes} now={now} workerLanes={workerLanes} showApps={showApp} onChanged={reload} groupHref={groupHref} heroGroupIds={heroGroupIds} leadInStatus={Boolean(top && !heroRun) || (!top && needYou > 0 && stuckReasons > 0)} startGroupId={top && !heroRun ? top.group.id : null} list={groupList(stuckGroups)} />
           </div>
@@ -586,7 +606,7 @@ export function PipelinePage() {
                       )}
                       <p className="mb-2 text-xs text-fg-muted">
                         The server opens fixes on its own only with an active Cursor key that has spend-down on. Local lanes are your own <code>mushi work</code> runs; set them up on the{' '}
-                        <Link to="/pipeline?tab=workers" className="text-brand hover:underline max-sm:py-3">
+                        <Link to="/pipeline?tab=workers" className="text-accent-foreground hover:text-accent underline underline-offset-2 max-sm:py-3">
                           Workers
                         </Link>{' '}
                         tab.
@@ -605,7 +625,7 @@ export function PipelinePage() {
                       {!data.intake && (
                         <span className="text-fg-muted" data-testid="pipeline-intake-not-recorded">not recorded yet</span>
                       )}
-                      <Link to="/connect#connect-sdk-health" className="text-2xs font-medium text-brand hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
+                      <Link to="/connect#connect-sdk-health" className="text-2xs font-medium text-accent-foreground hover:text-accent underline underline-offset-2 max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
                         SDK health →
                       </Link>
                     </li>
@@ -623,7 +643,7 @@ export function PipelinePage() {
                             <details className="group" data-testid="pipeline-intake-quiet">
                               <summary className="cursor-pointer list-none text-fg-secondary hover:text-fg">
                                 <span className="inline-block transition-transform group-open:rotate-90" aria-hidden="true">▸</span>{' '}
-                                {quiet.length} apps: 0 rejected since {sinceLabel(data.intake!.since)}
+                                {quiet.length} apps: 0 refused since {sinceLabel(data.intake!.since)}
                                 <span className="text-fg-muted"> · {seen === 0 ? 'no deploy recorded in 14 days' : `${seen} with a deploy seen`}</span>
                               </summary>
                               <ul className="mt-1 space-y-1.5 pl-4">{quiet.map(intakeRow)}</ul>
@@ -642,7 +662,7 @@ export function PipelinePage() {
             id="pipeline-trains"
             icon={<IconReleases />}
             action={
-              data.trains.length > 1 ? (
+              data.trains.length > 1 && !readOnly ? (
                 <Btn kind="send" glyph="merge"
                   size="sm"
                   variant="ghost"
@@ -663,7 +683,7 @@ export function PipelinePage() {
               now={now}
               busyProjectId={trainBusy}
               results={trainResults}
-              onRetry={(pid, repo) => setTrainAsk({ projectIds: [pid], repo })}
+              onRetry={readOnly ? undefined : (pid, repo) => setTrainAsk({ projectIds: [pid], repo })}
             />
           </Section>
           </PageColumns>

@@ -172,8 +172,6 @@ const PAGE_COPY: Record<string, PageCopy> = {
       stories: 'User stories',
       tree: 'All actions',
       gates: 'Code checks',
-      synthetic: 'Live probes',
-      drift: 'Out of sync',
       discovery: 'Discovery',
       yaml: 'Map file',
     },
@@ -182,12 +180,12 @@ const PAGE_COPY: Record<string, PageCopy> = {
       whatIsIt:
         "Your app's map: each page, what users do on it, and whether each action still works, from code checks, the crawler and live probes.",
       useCases: [
-        'No map yet: click Turn on discovery',
+        'No map yet: press Map my live site',
         'Red actions: they stopped working or have no code behind them yet',
         'Open code findings: review them on the Code checks tab',
       ],
       howToUse:
-        'User stories leads with each page and its actions. Code checks lists findings. Discovery drafts the map from what the SDK sees.',
+        'User stories lists each story with its broken actions first. Code checks lists findings. Discovery drafts the map from a crawl or from what the SDK sees.',
     },
   },
   '/query': {
@@ -213,7 +211,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
       sessions: 'Sessions',
       snippets: 'Snippets',
       attached: 'Attached',
-      unattached: 'Unattached',
+      unattached: 'Not attached',
       firecrawl: 'Firecrawl',
       domains: 'Domains',
     },
@@ -369,30 +367,30 @@ const PAGE_COPY: Record<string, PageCopy> = {
   },
   '/compliance': {
     title: 'Compliance',
-    description: 'SOC 2 evidence vault, retention windows, DSAR queue, and data residency — scoped to the active project.',
+    description: 'SOC 2 evidence, how long data is kept, data requests, and where your data is stored.',
     help: {
       title: 'About compliance',
-      whatIsIt: 'SOC 2 Type 1 readiness — nightly control evidence, per-project retention, legal hold, GDPR/CCPA DSAR audit trail, and regional pinning.',
+      whatIsIt: 'SOC 2 Type 1 readiness: nightly control evidence, retention and legal hold per project, and the audit trail of GDPR/CCPA data requests.',
       useCases: [
         'Show auditors the latest pass/warn/fail snapshot per control',
         'Place a project on legal hold before litigation or discovery',
         'File and fulfil data-subject requests within the 30-day SLA',
       ],
-      howToUse: 'Start on Overview for posture + severity filters. Evidence tab expands payload JSON. Retention tab tunes day windows. DSARs tab files requests. Residency pins US/EU/JP before data lands.',
+      howToUse: 'Overview shows everything, with filters for what is open or failing. Evidence shows the data behind each control. Retention sets how many days data is kept. Data requests is where you file and answer them. Residency says where your data is stored.',
     },
   },
   '/storage': {
-    title: 'BYO storage',
-    description: 'Per-project bucket configuration for screenshots and attachments — Supabase default or your own S3, R2, GCS, or MinIO.',
+    title: 'Storage',
+    description: 'Where each project keeps its screenshots and attachments: the built-in storage, or your own S3, R2, GCS or MinIO bucket.',
     help: {
-      title: 'About BYO storage',
-      whatIsIt: 'Each project can pin uploads to your own object store. Defaults to the cluster Supabase bucket until you save an override.',
+      title: 'About storage',
+      whatIsIt: 'Each project can keep its uploads in your own bucket. Until you save one, the built-in storage is used.',
       useCases: [
         'Route screenshots to AWS for invoice consolidation',
         'Use Cloudflare R2 to cut egress on heavy report volumes',
         'Self-host with MinIO inside an air-gapped network',
       ],
-      howToUse: 'Overview shows bucket health. Configure saves provider + Vault refs. Usage lists screenshot counts. Health check runs a write probe with step-by-step debug output.',
+      howToUse: 'Overview lists the screenshots of each app. Configure is where you choose the provider and bucket. Health check writes a test file and shows each step.',
     },
   },
   '/mcp': {
@@ -728,7 +726,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
         'Confirm your own keys vs platform key usage before your billing cycle',
       ],
       howToUse:
-        'Summary shows health + trend. Breakdown groups by operation/model. Raw log searches individual calls. Add your Anthropic key in Settings → LLM keys to bill your own account.',
+        'Summary shows health + trend. Breakdown groups by operation/model. Raw log searches individual calls. Add your Anthropic key in Settings → AI keys to bill your own account.',
     },
   },
   '/notifications': {
@@ -827,7 +825,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
         'Give a designer read-only access so they can see bugs without changing anything',
         'Filter inactive seats before renewing a capped plan',
       ],
-      howToUse: 'Roster shows activity and roles. Invites sends email and surfaces pending accept links. Setup renames the team and shows plan limits.',
+      howToUse: 'Members shows who is on the team, their role and when they were last here. Invites sends the email and shows who has not joined yet. Team rules holds the name and how people sign in.',
     },
   },
   '/explore': {
@@ -901,12 +899,12 @@ const PAGE_COPY: Record<string, PageCopy> = {
   },
   '/content': {
     title: 'Content checks',
-    description: 'Review AI-generated or imported content before it ships to learners.',
+    description: 'AI-written content your app says scored low, was flagged or got bad ratings.',
     help: {
       title: 'About content checks',
-      whatIsIt: 'A review queue for generated copy, thumbnails, and lesson content awaiting approval.',
-      useCases: ['Approve safe content before publish', 'Reject off-brand or incorrect generated text'],
-      howToUse: 'Filter by status, open a row, approve or reject with a note.',
+      whatIsIt: 'The pieces of AI-written content your app says need a look: a low score, user flags or bad ratings.',
+      useCases: ['Find the texts your users complain about', 'Have your app write a better version, kept only if it scores better'],
+      howToUse: 'Pick one to read why it is here, then regenerate it, resolve it or dismiss it.',
     },
   },
   '/fullstack-audit': {
@@ -983,7 +981,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
       whatIsIt:
         'One page per app: is it up, erroring or slow; what needs you; what is shipping and what is waiting; which pages have bugs; and who can reach it.',
       useCases: [
-        'Check the four lights: site up, errors today, SDK sending, CI on main',
+        'Check the four lights: site up, errors today, SDK sending, CI on your main branch',
         'Clear the few things that need you, most costly first',
         'See how far fixes have got toward a release, and how many bugs wait by severity',
         'Compare this week with last week',
@@ -1038,41 +1036,22 @@ const PAGE_COPY: Record<string, PageCopy> = {
     },
   },
   '/graph': {
-    title: 'Bug clusters',
-    description: 'See where bugs cluster — red banner means a hotspot needs attention.',
-    sections: { snapshot: 'Summary' },
-    statLabels: {
-      nodes: 'Spots',
-      edges: 'Links',
-      fragile: 'Hotspots',
-      inventory: 'Screens',
-    },
+    title: 'Similar bugs',
+    description: 'Reports that read alike, so you read one bug once.',
     actionLabels: {
-      setup: 'Go to Setup',
       verify: 'Send test bug',
       reports: 'Open bugs',
-      explore: 'Open map',
-      regressions: 'See regressions',
-      refresh: 'Refresh',
-    },
-    tabLabels: {
-      overview: 'Summary',
-      explore: 'Map',
-      // Plain words for what the tab holds: every group (with merge), plus sync and tag details.
-      // Bug clusters' "N more on the … tab" reads this same label (Screens check r8, /graph).
-      backend: 'All groups',
     },
     help: {
-      title: 'About bug clusters',
-      whatIsIt:
-        'Every bug points at a component, page, or release. This map joins those dots so you can see where breakage clusters.',
+      title: 'About Similar bugs',
+      whatIsIt: 'Reports that read alike stand together here. A group is a likeness of words, not a proven cause.',
       useCases: [
-        'Red banner = fragile components (≥3 incoming affects edges)',
-        'Explore tab: canvas, table, or inventory surface — click nodes for blast radius',
-        'All groups tab: every group, with merge, plus graph sync status and tags',
+        'See which groups still have something open',
+        'Read the main report instead of every copy',
+        'See the parts and pages of your app a group names',
       ],
       howToUse:
-        'Overview for posture. Explore for quick views (Fragile, Regressions, Fixes). All groups to merge groups or check graph sync.',
+        'Pick a group and open its main report. If two groups are one bug, merge them. "Came back" counts reports that were opened again after they were closed. The map shows the places several groups name.',
     },
   },
   '/fixes': {
@@ -1293,8 +1272,6 @@ const PAGE_COPY: Record<string, PageCopy> = {
       reports: 'Reports',
       optional: 'Optional',
     },
-    // No tabLabels: the page's own plain names apply ("More to connect", "Test it",
-    // "Install"); "Steps / Verify / SDK" here overrode them (2026-10-28).
     help: {
       title: 'About setup',
       whatIsIt:
@@ -1304,7 +1281,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
         'Add a second project (e.g. staging vs production)',
         'Re-install the widget on a new app',
       ],
-      howToUse: 'Follow the steps in order. The checklist tracks your progress automatically.',
+      howToUse: 'Do the open step; it ticks by itself. A finished step opens again when you need it.',
     },
   },
 }

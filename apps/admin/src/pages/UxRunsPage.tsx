@@ -21,7 +21,7 @@ import { useMemo, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { Badge, Loading, SegmentedControl, StatCard } from '../components/ui'
+import { Badge, Loading, SegmentedControl, StatCard, StatGrid, PanelGroup } from '../components/ui'
 import { formatRelative } from '../components/ui/metrics'
 import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
@@ -32,7 +32,7 @@ import { UxSurfaceDetail } from '../components/ux-runs/UxSurfaceDetail'
 import { UxScorecardView } from '../components/ux-runs/UxScorecardView'
 import { usePageData } from '../lib/usePageData'
 import { useRealtimeReload } from '../lib/realtime'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { sortSurfaces, UX_RUN_STATUS_LABEL, UX_STATUS_META, uxKeptEdits, type UxRunDetail, type UxRunListItem } from '../lib/uxRuns'
 import { HelpNote } from '../components/ui/HelpNote'
 
@@ -80,14 +80,17 @@ function ProjectUxScorecard({ projectId }: { projectId: string }) {
   const [params, setParams] = useSearchParams()
   return (
     <div className={PAGE_CONTENT_STACK}>
+      <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
+        strip={<UxViewSwitch view="scorecard" />}
         title="UX runs"
         helpTitle="What is the UX scorecard?"
         helpWhatIsIt="Every page of your app, scored 1 to 10 on a written rubric: clarity, hierarchy, consistency, loading/empty/error states, truthfulness, copy, accessibility and speed. A page's score follows its worst problem. Problems that repeat across pages are grouped into one root cause, so one fix lifts many pages."
         helpHowToUse="Run mushi-ux scorecard --url <your app> --profile-dir <your signed-in browser profile> --sync on your computer. Read the root causes first; each says where to fix it. Add --file to file the top ones as bugs (one per cause, at most five a run). Run it again after a fix to see each page's trend."
         helpFlowPath="/ux-runs"
       />
-      <UxViewSwitch view="scorecard" />
+      </div>
+      <PanelGroup>
       <UxScorecardView
         projectId={projectId}
         runId={params.get('run')}
@@ -97,6 +100,7 @@ function ProjectUxScorecard({ projectId }: { projectId: string }) {
           setParams(next, { replace: true })
         }}
       />
+      </PanelGroup>
     </div>
   )
 }
@@ -141,14 +145,17 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
 
   return (
     <div className={PAGE_CONTENT_STACK}>
+      <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
+        strip={<UxViewSwitch view="runs" />}
         title="UX runs"
         helpTitle="What is a UX run?"
         helpWhatIsIt="Your coding agent (Claude Code, Cursor, Codex) works through every page, tab and dialog of your app on your machine, or on your repo's GitHub Actions with a Cursor Cloud agent, one screen at a time, in a separate git branch. An edit is kept only if accessibility, layout and console measurements did not get worse. Screens a kept change moved elsewhere are flagged."
         helpHowToUse="Start a run from the card at the top: the studio (mushi ux ui) runs on your own computer, or start a cloud run. This page mirrors the run and merges its PR; it cannot open the studio for you. Start with screens marked Moved by another fix or Rolled back. File anything you want fixed as a bug. Review the branch, open it as a draft PR from the studio, and merge it here once its required checks pass. Nothing merges until you confirm."
         helpFlowPath="/ux-runs"
       />
-      <UxViewSwitch view="runs" />
+      </div>
+      <PanelGroup>
 
         <PagePosture
           slots={[
@@ -156,7 +163,7 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
               priority: POSTURE_PRIORITY.status,
               show: detail.data != null,
               children: (
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <StatGrid>
                   <StatCard
                     label="Edits kept"
                     value={keptEdits}
@@ -165,7 +172,7 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
                   <StatCard label={UX_STATUS_META.regressed.label} value={counts.regressed ?? 0} detail="check these first" />
                   <StatCard label={UX_STATUS_META.reverted.label} value={counts.reverted ?? 0} detail="made something worse" />
                   <StatCard label={UX_STATUS_META.blocked.label} value={counts.blocked ?? 0} detail="the screen note says why" />
-                </div>
+                </StatGrid>
               ),
             },
           ]}
@@ -201,11 +208,11 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
                       {UX_RUN_STATUS_LABEL[r.status] ?? r.status}
                     </Badge>
                   </span>
-                  <span className="mt-0.5 block text-2xs text-fg-secondary">{runSummary(r)}</span>
+                  <span className="mt-0.5 block text-xs text-fg-secondary">{runSummary(r)}</span>
                 </button>
               ))}
               {runs.length > RUN_LIST_LIMIT && (
-                <button type="button" onClick={() => setShowOlder((v) => !v)} className="px-3 py-1 text-left text-2xs text-fg-muted underline">
+                <button type="button" onClick={() => setShowOlder((v) => !v)} className="px-3 py-1 text-left text-xs text-fg-muted underline">
                   {showOlder ? 'Show fewer' : `Show ${runs.length - RUN_LIST_LIMIT} older`}
                 </button>
               )}
@@ -227,8 +234,8 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
                 />
               ) : (
                 run?.branch && (
-                  <HelpNote>
-                    Kept changes are on <code className="font-mono">{run.branch}</code>. When you are happy with them, open a draft PR with the Open draft PR button in the studio (<code className="font-mono">mushi ux ui</code>).
+                  <HelpNote className="text-sm text-fg-secondary" label="How to open a draft PR" lead={<>Kept changes are on <code className="font-mono">{run.branch}</code>.</>}>
+                    When you are happy with them, open a draft PR with the Open draft PR button in the studio (<code className="font-mono">mushi ux ui</code>).
                   </HelpNote>
                 )
               )}
@@ -252,7 +259,7 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
                               )}
                               <span className="truncate">{s.label}</span>
                             </span>
-                            <span className="block truncate text-2xs text-fg-muted">{s.path}</span>
+                            <span className="block truncate text-xs text-fg-muted">{s.path}</span>
                           </span>
                           <Badge tone={meta.tone} title={meta.hint} className="shrink-0">{meta.label}</Badge>
                         </button>
@@ -280,6 +287,7 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
       <p className="text-sm text-fg-secondary">
         Want to know if a new user gets through your app? That is the <Link className="text-brand underline underline-offset-2" to="/first-user-test">first-time user test</Link>.
       </p>
+      </PanelGroup>
     </div>
   )
 }

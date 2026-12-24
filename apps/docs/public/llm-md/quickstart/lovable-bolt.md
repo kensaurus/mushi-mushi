@@ -14,7 +14,7 @@ a prompt. There is nothing to download. It takes about five minutes.
 
 - Sign up free and copy one line.
 - Ask Lovable or Bolt to add it to your app.
-- Your app gets a report button. When a user reports a bug, Mushi Mushi tells you why it broke and gives you a prompt that fixes it.
+- Your app gets a report button. When a user reports a bug, Mushi Mushi tells you what probably broke and gives you a prompt for the fix.
 
 ### Copy your line
 
@@ -28,8 +28,8 @@ a prompt. There is nothing to download. It takes about five minutes.
 
 ### Paste it into Lovable or Bolt
 
-Send this prompt in your project's chat. Put your own line from step 1 in
-place of the example line.
+Send this prompt in your project's chat. Put the line you just copied in place
+of the example line.
 
 ```text
 Add this script tag inside the <head> of index.html exactly as written, and change nothing else:
@@ -60,8 +60,8 @@ The prompt says what broke, why, where, and how to check the fix.
 
 **You'll see:** Lovable or Bolt make a change aimed at the cause. Check it in the preview before you publish.
 
-Not sure what a diagnosis looks like? [Read a sample](/demo/diagnosis): a
-user's complaint, what the report button captured, the cause and the fix prompt.
+Want to see one first? [Read a sample](/demo/diagnosis): what a user wrote, what
+came with it, the cause and the fix prompt.
 
 ## What your users will see
 
@@ -87,9 +87,10 @@ details in its own error messages, those lines can be in a report.
 
 When someone only visits and sends nothing, the script tag still counts the
 visit: which pages were opened and when, with a random ID. It skips browsers
-that ask not to be tracked (Do Not Track or Global Privacy Control). The
-button also checks in with Mushi Mushi when a page loads, which records your
-site's address (not the page) and the browser type.
+that ask not to be tracked (Do Not Track or Global Privacy Control).
+
+The button also asks Mushi Mushi for its settings when a page loads, in every
+browser. That records your site's address (not the page) and the browser type.
 
 **How long it is kept.** On the free plan, reports and everything attached to
 them are deleted after 30 days. Paid plans keep them longer:
@@ -127,13 +128,14 @@ in your page, like the key of any chat or analytics tool.
 
 ## Change how the button looks
 
-Change it in the Mushi console: **Connect → Report button → Customize the report button**, then Save. Your
-app picks up the corner, theme, label and colour at its next start, so you do
-not paste a new line or redeploy. You can also ask your editor's agent (MCP
+Change it in the Mushi Mushi console: **Connect → Report button → Customize the report button**, then Save. Your
+app picks up the corner, theme, label and colour the next time someone opens or
+reloads it, so you do not paste a new line or redeploy. You can also ask your editor's agent (MCP
 `set_widget_settings`) or run `mushi widget set`.
 
-The line also takes settings, such as `data-position` and `data-theme`, but a
-setting on the line wins over the console for good, so add one only to lock it.
+The line also takes settings, such as `data-position` and `data-theme`. A setting
+written there always beats the one in the console, so add one only if you want it
+fixed.
 The full list is on the [script-tag reference](/quickstart/web#no-bundler-script-tag).
 
 ## If nothing shows up
@@ -141,7 +143,8 @@ The full list is on the [script-tag reference](/quickstart/web#no-bundler-script
 - **Your line says `YOUR_SDK_KEY`:** the key is not filled in yet. On the
   **Script tag** tab, click **Generate API key** in the **Mint your API key**
   box above the line. If there is no such box, click **Rotate** next to your
-  key in the same card. The real key fills in. Copy the line again.
+  key in the same card. The real key fills in. Copy the line again, and replace it
+  everywhere you pasted the old one: **Rotate** turns the old key off.
 - **No button:** ask Lovable or Bolt to show you the `<head>` of
   `index.html` and check the line is there, unchanged. Then publish again.
 - **Your project has no `index.html`** (a Next.js app, for example): ask it to

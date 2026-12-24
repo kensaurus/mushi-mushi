@@ -81,6 +81,7 @@ Checked before deciding (2026-11-30, in code):
 - Why: anyone who loads an app holds its public SDK key, and a report's words reach the agent's prompt. A confident diagnosis says the cause is clear, not that the request is the owner's. GitHub's coding agent likewise never presents comments from people without write access to the agent.
 - The console's own test sample counts as public: it is stored as a widget report, and waiting for a click costs its owner nothing. Only the console's server-side test route may mark a report as that sample; the mark is dropped from reports sent with an SDK key.
 - It ships behind the release flag `public_reports_wait` (stage `ring0`, `_shared/rollout-flags.ts`), so it reaches apps in early access first and everyone after at least 24 hours and a reviewed PR. The brake is named `public_report`.
+- **2026-12-24:** it is on for every app and the flag is gone. The rule only holds, so it needs no switch of its own: a member's click still starts the fix.
 
 ### 2026-12-08 amendment (§10, A1 means your own app; lead, owner delegation)
 

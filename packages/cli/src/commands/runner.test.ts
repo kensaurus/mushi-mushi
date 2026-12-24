@@ -2,12 +2,18 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as Os from 'node:os'
 import type * as ConfigModule from '../config.js'
 import { errorReply, okReply, runCli, TEST_API_KEY, TEST_PROJECT_ID } from '../test-harness.js'
 import type { GhExec } from '../runner/github.js'
 import type { HostIO } from '../runner/host.js'
 import { __setRunnerDeps, registerRunnerCommands } from './runner.js'
 
+// `runner add` refuses root, and a CI container often runs its tests as root.
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof Os>()
+  return { ...actual, userInfo: () => ({ ...actual.userInfo(), username: 'dev' }) }
+})
 vi.mock('../config.js', async (importOriginal) => {
   const actual = await importOriginal<typeof ConfigModule>()
   return {

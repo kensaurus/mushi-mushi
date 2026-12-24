@@ -3,6 +3,7 @@
  * PURPOSE: Codebase atlas posture — indexing, errors, ready, stale.
  */
 
+import type { ReactNode } from 'react'
 import { NoAppState } from '../NoAppState'
 import { Btn, RelativeTime } from '../ui'
 import { usePageCopy } from '../../lib/copy'
@@ -38,10 +39,23 @@ function partialCoverageLine(label: string | null | undefined): string | null {
   return first > 0 ? label.slice(0, first + 1) : label
 }
 
+/** The banner's line, with the server's index note under it. */
+function withNote(line: ReactNode, note: string | null | undefined): ReactNode {
+  if (!note) return line
+  return (
+    <>
+      {line}
+      <span className="block">{note}</span>
+    </>
+  )
+}
+
 export function ExploreStatusBanner({ stats, onTab, onRefresh, refreshing, plainBanner = false, hideCounts = false, compact = false }: Props) {
   const copy = usePageCopy('/explore')
   const actions = copy?.actionLabels ?? {}
   const projectLabel = stats.projectName ?? 'workspace'
+  // On a phone's map view the note goes, the title still says the map is not up to date.
+  const note = compact ? null : stats.indexNote
 
   if (!stats.hasAnyProject) {
     return (
@@ -124,7 +138,7 @@ export function ExploreStatusBanner({ stats, onTab, onRefresh, refreshing, plain
       <StatusBannerShell
         tone="warn"
         title={plainBanner ? 'Code map is partial' : `Atlas partly indexed on ${projectLabel}`}
-        subtitle={stats.topPriorityLabel}
+        subtitle={withNote(stats.topPriorityLabel, note)}
         action={
           stats.topPriorityTo ? (
             <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{exploreActionLabelFor(stats.topPriorityTo)}</Btn>
@@ -139,14 +153,15 @@ export function ExploreStatusBanner({ stats, onTab, onRefresh, refreshing, plain
       <StatusBannerShell
         tone="warn"
         title={plainBanner ? 'Code map may be outdated' : 'Index may be stale'}
-        subtitle={
+        subtitle={withNote(
           <>
             {stats.topPriorityLabel}
             {stats.lastIndexedAt ? (
               <> · last indexed <RelativeTime value={stats.lastIndexedAt} /></>
             ) : null}
-          </>
-        }
+          </>,
+          note,
+        )}
         action={
           stats.topPriorityTo ? (
             <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{exploreActionLabelFor(stats.topPriorityTo)}</Btn>
@@ -162,9 +177,13 @@ export function ExploreStatusBanner({ stats, onTab, onRefresh, refreshing, plain
 
   return (
     <StatusBannerShell
-      tone="ok"
-      title={plainBanner ? 'Code map is ready' : `Atlas ready on ${projectLabel}`}
-      subtitle={
+      tone={stats.indexNote ? 'warn' : 'ok'}
+      title={
+        stats.indexNote
+          ? plainBanner ? 'Code map is not fully up to date' : `Atlas not fully up to date on ${projectLabel}`
+          : plainBanner ? 'Code map is ready' : `Atlas ready on ${projectLabel}`
+      }
+      subtitle={withNote(
         compact && partialCoverageLine(stats.topPriorityLabel) ? (
           partialCoverageLine(stats.topPriorityLabel)
         ) : hideCounts || compact ? (
@@ -175,11 +194,12 @@ export function ExploreStatusBanner({ stats, onTab, onRefresh, refreshing, plain
           <>
             {stats.topPriorityLabel}
             {stats.lastIndexedAt ? (
-              <> · indexed <RelativeTime value={stats.lastIndexedAt} /></>
+              <>{stats.topPriorityLabel ? ' · indexed ' : 'Indexed '}<RelativeTime value={stats.lastIndexedAt} /></>
             ) : null}
           </>
-        )
-      }
+        ),
+        note,
+      )}
       action={
         onRefresh ? (
           <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={onRefresh} loading={refreshing} disabled={refreshing}>

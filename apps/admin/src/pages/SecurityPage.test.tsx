@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SecFindingView, SecurityCheckResponse } from '../lib/securityCheckView'
 import { dayAfter, fixAllPlan, statusLine, withDecisions } from '../lib/securityCheckView'
 import { comprehensionProblems } from '../lib/comprehension'
+import { ToastProvider } from '../lib/toast'
 
 const state = vi.hoisted(() => ({
   data: null as unknown,
@@ -43,13 +44,19 @@ vi.mock('../lib/usePageData', () => ({
     return { data, loading: false, error: data === null && kind !== 'none' && kind !== 'ai' && kind !== 'sec' ? 'Not found' : null, errorCode: null, isValidating: false, reload: () => { if (kind === 'ai' || kind === 'sec') state.reloads.push(kind) }, lastFetchedAt: null }
   },
 }))
+// Room for the list and the finding beside each other; a phone shows one of the two (FindingsView's own test).
+vi.mock('../lib/useWideBody', async () => {
+  const { useRef } = await import('react')
+  return { useWideBody: () => [useRef(null), wideBody.on] }
+})
+const wideBody = vi.hoisted(() => ({ on: true }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
 // The AI and agents section (ADR 0101) reads its own route; its own test covers it (AiScanSection.test.tsx).
 vi.mock('../components/security/AiScanSection', () => ({ AiScanSection: (p: { primary?: boolean }) => { state.aiPrimary = p.primary ?? null; return null } }))
 vi.mock('../components/PageHeaderBar', async () => {
   const { createElement: h } = await import('react')
   return {
-    PageHeaderBar: ({ title, children }: { title: string; children?: unknown }) => h('header', null, h('h1', null, title), children as never),
+    PageHeaderBar: ({ title, strip, children }: { title: string; strip?: unknown; children?: unknown }) => h('header', null, h('h1', null, title), strip as never, children as never),
   }
 })
 
@@ -114,16 +121,25 @@ function render(view?: 'findings' | 'ai' | 'probes' | 'history') {
   })
 }
 
-/** A finding's detail and its decisions open in its drawer (r13: list, then drawer). The drawer renders into document.body. */
+/** A finding's detail and its decisions stand in the pane beside the list. */
 async function openFinding(row: Element = host.querySelector('[data-testid="security-finding"]')!): Promise<HTMLElement> {
-  await act(async () => (row.querySelector('[data-testid="security-finding-review"]') as HTMLButtonElement).click())
-  return document.body.querySelector('[data-testid="security-finding-detail"]') as HTMLElement
+  await act(async () => (row.querySelector('[data-testid="security-finding-review"]') as HTMLElement).click())
+  return host.querySelector('[data-testid="security-pane"] [data-testid="security-finding-detail"]') as HTMLElement
+}
+
+/** "Meant to be this way?" on the open finding: its form is a drawer in document.body (a status page holds no form). */
+async function openDecide(): Promise<HTMLElement> {
+  const detail = await openFinding()
+  await act(async () => (detail.querySelector('[data-testid="security-accept"]') as HTMLElement).click())
+  return document.body.querySelector('[data-testid="security-accept-drawer"]') as HTMLElement
 }
 
 describe('SecurityPage', () => {
-  it('a fix PR with failing checks says which, and that nothing merges until they pass', () => {
+  it('a fix PR with failing checks says which, and that nothing merges until they pass', async () => {
     state.data = response({ findings: [finding({ state: 'fixing', fixPrUrl: 'https://github.com/acme/app/pull/7', prChecks: { prNumber: 7, failing: ['Build & Test'] } })] })
     render()
+    expect(host.querySelector('[data-testid="security-finding"]')!.textContent).toContain('Checks failing')
+    await openFinding()
     const line = host.querySelector('[data-testid="security-pr-checks"]')!
     expect(line.textContent).toContain('Checks failing on PR #7: Build & Test. Mushi merges nothing until they pass.')
     expect(line.querySelector('a')!.getAttribute('href')).toBe('https://github.com/acme/app/pull/7')
@@ -132,11 +148,13 @@ describe('SecurityPage', () => {
     expect(host.querySelector('[data-testid="security-pr-checks"]')).toBeNull()
   })
 
-  it('says when the last fix of an open finding stopped, why in words, and links to it', () => {
+  it('says when the last fix of an open finding stopped, why in words, and links to it', async () => {
     // The live text (2026-12-05): the worker's raw error with its verdict token and a cut marker.
     const raw = 'Agent says this needs a person: Mushi verdict: needs_human The report is Mushi\'s "Made outside your migrations" check: a live row-level security policy that no SQL file creates. E [cut]'
     state.data = response({ findings: [finding({ lastFix: { attemptId: 'fa1', why: raw, at: '2026-12-05T04:23:28Z' } })] })
     render()
+    expect(host.querySelector('[data-testid="security-finding"]')!.textContent).toContain('Fix stopped')
+    await openFinding()
     const line = host.querySelector('[data-testid="security-fix-stopped"]')!
     expect(line.textContent).toBe('The last fix stopped. The agent needs a decision from you. See the attempt')
     expect(line.textContent).not.toMatch(/needs_human|\[cut\]|Mushi verdict/)
@@ -158,14 +176,17 @@ describe('SecurityPage', () => {
     state.ai = { available: true, githubConnected: true, running: false, lastRun: null, findings: [{ reportId: 'a1', key: 'k', ruleId: null, title: 't', why: null, fix: null, severity: 'medium', scanner: 'mcp_config', file: '.mcp.json', line: 1, owasp: [], state: 'open', proof: null, updatedAt: null }] }
     render()
     const primaries = [...host.querySelectorAll('button')].filter(isPrimary)
-    // Only r1 has a migration to apply, so there is no Fix all: its Fix it is the one primary.
-    expect(primaries.map((b) => b.textContent?.trim())).toEqual(['Fix it'])
-    expect(primaries[0]!.closest('[data-testid="security-finding"]')!.textContent).toContain(finding({}).title)
+    // Only r1 has a migration to apply, so there is no Fix all: the one primary leads to it, and then is its Fix it.
+    expect(primaries.map((b) => b.textContent?.trim())).toEqual(['Review and fix'])
+    await act(async () => (primaries[0] as HTMLElement).click())
+    const opened = [...host.querySelectorAll('button')].filter(isPrimary)
+    expect(opened.map((b) => b.textContent?.trim())).toEqual(['Fix it'])
+    expect(opened[0]!.closest('[data-testid="security-finding-detail"]')!.textContent).toContain(finding({}).title)
     expect(isPrimary(btn('Scan now'))).toBe(false)
     render('ai')
     expect(state.aiPrimary).toBe(false)
 
-    // Two to fix: Fix all is the one primary; each row's Fix it is not.
+    // Two to fix: Fix all is the one primary; the open finding's Fix it is not.
     state.data = response({ findings: [finding({}), finding({ reportId: 'r2', title: 'Anyone can read rows: notes' })] })
     render()
     expect([...host.querySelectorAll('button')].filter(isPrimary).map((b) => b.textContent?.trim())).toEqual(['Fix all (2)'])
@@ -198,12 +219,14 @@ describe('SecurityPage', () => {
     const rows = [...host.querySelectorAll('[data-testid="security-finding"]')]
     expect(rows).toHaveLength(2)
     expect(rows[0]!.textContent).toContain('Critical')
-    expect(rows[0]!.textContent).toContain('Mushi kept no row data')
+    const first = await openFinding(rows[0])
+    expect(first.textContent).toContain('Mushi kept no row data')
     // A write policy has no live test at all; the old copy said one "ran" for none. Plain words, said
     // once (2026-12-05: "There is no live test for this kind of finding" read as jargon).
-    expect(rows[1]!.textContent).toContain('From your database settings.')
-    expect(rows[1]!.textContent).not.toContain('live test')
-    const fix = [...rows[0]!.querySelectorAll('button')].find((b) => b.textContent === 'Fix it')!
+    const second = await openFinding(rows[1])
+    expect(second.textContent).toContain('From your database settings.')
+    expect(second.textContent).not.toContain('live test')
+    const fix = [...(await openFinding(rows[0])).querySelectorAll('button')].find((b) => b.textContent === 'Fix it')!
     await act(async () => fix.click())
     expect(state.mutations).toEqual([{ path: '/v1/admin/fixes/dispatch', body: JSON.stringify({ reportId: 'r1', projectId: 'p1' }) }])
   })
@@ -213,8 +236,9 @@ describe('SecurityPage', () => {
     render()
     const row = host.querySelector('[data-testid="security-finding"]')!
     expect(row.textContent).toContain('Merged, not live yet')
-    expect(row.textContent).toContain('Apply the migration, then re-test')
-    const retest = [...row.querySelectorAll('button')].find((b) => b.textContent === 'Re-test')!
+    const detail = await openFinding(row)
+    expect(detail.textContent).toContain('Apply the migration, then re-test')
+    const retest = [...detail.querySelectorAll('button')].find((b) => b.textContent === 'Re-test')!
     await act(async () => retest.click())
     expect(state.mutations).toEqual([{ path: '/v1/admin/projects/p1/security-check/verify', body: JSON.stringify({ reportId: 'r1' }) }])
   })
@@ -292,6 +316,35 @@ describe('SecurityPage', () => {
     const scan = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Scan now')!
     await act(async () => scan.click())
     expect(state.mutations.map((m) => m.path)).toEqual(['/v1/admin/projects/p1/ai-scan/scan'])
+  })
+})
+
+describe('the list beside the finding', () => {
+  afterEach(() => { wideBody.on = true })
+
+  it('a link to a finding opens it; one that is not on the list says so and shows Ready to ship?', () => {
+    state.data = response({ findings: [finding({}), finding({ reportId: 'r2', title: 'Table open: posts' })] })
+    const open = (id: string) => act(() => root.render(createElement(MemoryRouter, { key: id, initialEntries: [`/security?finding=${id}`] }, createElement(SecurityPage))))
+    open('r2')
+    expect(host.querySelector('[data-testid="security-finding-detail"] h3')!.textContent).toBe('Table open: posts')
+    open('gone')
+    expect(host.querySelector('[data-testid="security-finding-missing"]')).not.toBeNull()
+    expect(host.querySelector('[data-testid="security-pane"] [data-testid="ready-to-ship-headline"]')).not.toBeNull()
+  })
+
+  it('on a phone the finding takes the list\u2019s place, and Back brings the list again', async () => {
+    wideBody.on = false
+    state.data = response({ findings: [finding({ state: 'merged_not_live' })] })
+    render()
+    expect(host.querySelector('[data-testid="security-pane"]')).toBeNull()
+    await act(async () => (host.querySelector('[data-testid="security-finding"]') as HTMLElement).click())
+    expect(host.querySelector('[data-testid="security-finding-detail"]')!.textContent).toContain('Re-test')
+    // The list stays in the page, hidden, so its place is kept.
+    const hidden = () => host.querySelector('[data-testid="security-list"]')!.closest('[hidden], .hidden, [inert]') !== null
+    expect(hidden()).toBe(true)
+    await act(async () => (host.querySelector('[data-testid="pane-back"]') as HTMLElement).click())
+    expect(host.querySelector('[data-testid="security-finding-detail"]')).toBeNull()
+    expect(hidden()).toBe(false)
   })
 })
 
@@ -419,24 +472,22 @@ describe('live tests and where a finding came from', () => {
     expect(host.querySelector('[data-testid="security-key-problem"]')).toBeNull()
   })
 
-  it("an advisor finding says it came from Supabase's advisor and links its steps; a settings finding says its test did not run", () => {
+  it("an advisor finding says it came from Supabase's advisor and links its steps; a settings finding says its test did not run", async () => {
     state.data = noKeyRun({ on: true, publicKey: null, problem: 'x' })
     render()
-    const rows = [...host.querySelectorAll('[data-testid="security-finding"]')]
-    const text = (i: number) => rows[i]!.textContent!
-    expect(text(0)).toContain('The live test did not run this time')
-    expect(text(1)).toContain("From Supabase's security advisor.")
-    expect(text(1)).not.toContain('There is no live test')
+    const text = async (i: number) => (await openFinding([...host.querySelectorAll('[data-testid="security-finding"]')][i]!)).textContent!
+    expect(await text(0)).toContain('The live test did not run this time')
+    expect(await text(1)).toContain("From Supabase's security advisor.")
+    expect(await text(1)).not.toContain('There is no live test')
   })
 
-  it("an advisor finding's drawer links Supabase's steps for it", async () => {
+  it("an advisor finding links Supabase's steps for it", async () => {
     state.data = noKeyRun({ on: true, publicKey: null, problem: 'x' })
     render()
     const rows = [...host.querySelectorAll('[data-testid="security-finding"]')]
-    const text = (i: number) => rows[i]!.textContent!
     const drawer = await openFinding(rows[1]!)
     expect(drawer.querySelector('a[href^="https://supabase.com/docs/"]')).not.toBeNull()
-    for (const i of [0, 1, 2]) expect(text(i)).not.toContain('No live test ran for this one')
+    for (const row of rows) expect((await openFinding(row)).textContent).not.toContain('No live test ran for this one')
   })
 
   it('an INFO lint offers "Meant to be this way?" but no "Fix it"', async () => {
@@ -469,12 +520,14 @@ function decideAnswers(outcome: string, detail = 'done') {
 }
 
 describe('accepting a finding', () => {
-  it('a finding back open because new objects appeared since its acceptance names them', () => {
+  it('a finding back open because new objects appeared since its acceptance names them', async () => {
     state.data = response({ findings: [finding({ ruleId: 'supabase_advisor', probe: null, evidence: null, migration: null, target: { kind: 'advisor', name: 'rls_enabled_no_policy' }, newSinceAccepted: ['ai_scan_runs', 'ai_scan_settings'] })] })
     render()
+    expect(host.querySelector('[data-testid="security-finding"]')!.textContent).toContain('Back open')
+    await openFinding()
     // Walk r9 #38: the names are database objects, said so and shown as code, not as words.
     const line = host.querySelector('[data-testid="security-new-since-accepted"]')!
-    expect(line.textContent).toBe('Back open: you accepted it for the database objects it named then. It now also names 2 more: ai_scan_runs, ai_scan_settings. Accept it again if these are meant to be this way too.')
+    expect(line.textContent).toBe('Why it is open againBack open: you accepted it for the database objects it named then. It now also names 2 more: ai_scan_runs, ai_scan_settings. Accept it again if these are meant to be this way too.')
     expect([...line.querySelectorAll('code')].map((c) => c.textContent)).toEqual(['ai_scan_runs', 'ai_scan_settings'])
   })
 
@@ -482,7 +535,7 @@ describe('accepting a finding', () => {
     state.data = response({ findings: [finding({ target: { kind: 'table', name: 'catalog' } })] })
     decideAnswers('accepted', 'Accepted. Its report is closed as works as intended.')
     render()
-    const box = (await openFinding()).querySelector('[data-testid="security-accept"]')!
+    const box = await openDecide()
     const accept = button(box, 'Accept for this app')!
     expect(accept.disabled).toBe(true)
     await type(box.querySelector('input')!, 'A public product catalog')
@@ -502,9 +555,10 @@ describe('accepting a finding', () => {
     state.data = response({ findings: [finding({ target: { kind: 'table', name: 'catalog' } })] })
     decideAnswers('accepted', 'Accepted. Its report is closed as works as intended.')
     render()
+    // "Ready to ship?" shows it before the finding is opened, and again once the finding is gone.
     const status = () => host.querySelector('[data-testid="security-status"]')!.textContent
     expect(status()).toContain('1 open finding')
-    const box = (await openFinding()).querySelector('[data-testid="security-accept"]')!
+    const box = await openDecide()
     await type(box.querySelector('input')!, 'A public product catalog')
     await act(async () => button(box, 'Accept for this app')!.click())
     expect(status()).not.toContain('open finding')
@@ -574,6 +628,24 @@ describe('accepting a finding', () => {
     expect(body.until).toBe(dayAfter(90))
   })
 
+  // 2026-12-24: the second hundred failing said only "Nothing changed." and cleared every tick.
+  it('a second hundred that fails: says how far it came and keeps the rest ticked', async () => {
+    state.data = response({ findings: Array.from({ length: 103 }, (_, i) => finding({ reportId: `f${i}` })) })
+    decideAnswers('later')
+    const firstHundred = state.respond
+    state.respond = (path, body) => (state.mutations.length > 1 ? { ok: false, error: { code: 'INTERNAL', message: 'The database did not answer.' } } : firstHundred!(path, body))
+    act(() => root.render(createElement(MemoryRouter, { initialEntries: ['/security'] }, createElement(ToastProvider, null, createElement(SecurityPage)))))
+    for (const p of host.querySelectorAll<HTMLInputElement>('[data-testid="security-pick"]')) await act(async () => p.click())
+    await act(async () => button(host.querySelector('[data-testid="security-bulk"]')!, 'Decide…')!.click())
+    const decideDrawer = document.body.querySelector('[data-testid="security-bulk-drawer"]')!
+    await type(decideDrawer.querySelector('input')!, 'After users move to the new version')
+    await act(async () => button(decideDrawer, 'Fix 103 later')!.click())
+    expect(state.mutations.map((m) => JSON.parse(m.body!).reportIds.length)).toEqual([100, 3])
+    expect(document.body.textContent).toContain('Stopped after 100 of 103')
+    expect(document.body.textContent).toContain('The database did not answer. 3 more are still ticked.')
+    expect(host.querySelector('[data-testid="security-bulk"]')!.textContent).toContain('3 selected')
+  })
+
   it('an accepted finding can be reopened from Closed', async () => {
     state.data = response({ findings: [finding({ state: 'accepted', accepted: { reason: 'Public catalog', at: '2026-12-02' } })] })
     decideAnswers('reopened')
@@ -591,8 +663,9 @@ describe('accepting a finding', () => {
     expect(host.querySelector('[data-testid="security-findings"]')).toBeNull()
     const later = host.querySelector('[data-testid="security-later"]')!
     expect(later.textContent).toContain('Back on 2027-03-01')
-    expect(later.textContent).toContain('After adoption')
-    await act(async () => button(later, 'Bring back now')!.click())
+    const detail = await openFinding(later.querySelector('[data-testid="security-finding"]')!)
+    expect(detail.textContent).toContain('After adoption')
+    await act(async () => button(detail, 'Bring back now')!.click())
     expect(JSON.parse(state.mutations[0]!.body!)).toEqual({ action: 'reopen', reportIds: ['r1'] })
   })
 
@@ -635,7 +708,7 @@ describe('Fix all', () => {
     // What the scan left out is on the result too, by count: why is said once, under What this run checked.
     expect(result.textContent).toContain('The last scan did not run 1 check: see What this run checked.')
     // What this run checked is in History (r13); the result stays on screen across views.
-    const history = [...host.querySelectorAll('a')].find((a) => a.textContent === 'History')!
+    const history = [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find((a) => a.textContent === 'History')!
     await act(async () => history.click())
     expect(host.querySelector('[data-testid="security-not-checked"]')!.textContent).toContain('Live test: one user reads another')
     expect(host.querySelector('[data-testid="security-result"]')).not.toBeNull()
@@ -645,7 +718,6 @@ describe('Fix all', () => {
     state.data = response({ findings: [findings()[2]!] })
     render()
     const row = host.querySelector('[data-testid="security-finding"]')!
-    expect(button(row, 'Fix it')).toBeUndefined()
     const drawer = await openFinding(row)
     expect(button(drawer, 'Fix it')).toBeUndefined()
     expect(drawer.querySelector('[data-testid="security-advice-only"]')!.textContent).toContain('options only, copy the lines you want or accept it')
@@ -662,10 +734,11 @@ describe('Fix all', () => {
   it('while Fix all runs, every other action waits, so nothing starts twice', async () => {
     state.data = response({ findings: findings() })
     render()
+    await openFinding()
     await act(async () => (host.querySelector('[data-testid="security-fix-all"]') as HTMLButtonElement).click())
     // Start it, and look before its dispatches settle.
     act(() => { button(document.body, 'Start the fix')!.click() })
-    const fixButtons = [...host.querySelectorAll('[data-testid="security-finding"] button')].filter((b) => b.textContent === 'Fix it') as HTMLButtonElement[]
+    const fixButtons = [...host.querySelectorAll('[data-testid="security-finding-detail"] button')].filter((b) => b.textContent === 'Fix it') as HTMLButtonElement[]
     expect(fixButtons.length).toBeGreaterThan(0)
     expect(fixButtons.every((b) => b.disabled)).toBe(true)
     await act(async () => { await Promise.resolve() })
@@ -809,7 +882,7 @@ describe('made outside your migrations', () => {
     expect(un.textContent).toContain("Not in any connected app's migrations (25): listed, never removed")
     expect(un.textContent).toContain('public.hear_hear_x')
     expect(un.textContent).toContain('and 5 more')
-    expect(un.textContent).toContain("4 more are in yen-yen's migrations, so they are theirs and left out here.")
+    expect(un.textContent).toContain("4 more belong to yen-yen, so they are left out here.")
     // A plan saved before this page asked again is named as waiting, and its box is not ticked.
     expect(row.querySelector('[data-testid="security-drift-saved"]')!.textContent).toBe('Waiting for your confirmation: 1 object was saved to remove before this page asked again, marked in the list below. Nothing drops it until you set it to Remove there and press Fix it.')
     // The name is marked in the folded list, not printed in the sentence (2026-12-05: no raw names in view).
@@ -973,26 +1046,13 @@ describe('test logins (Settings › Security since r13)', () => {
   })
 })
 
-// ADR 0136: Security › Encryption shows only while release flag pq_readiness is on for the app,
-// and it is never a "Ready to ship?" row (a layer that is not checked never blocks Ready).
+// ADR 0136: Security › Encryption is never a "Ready to ship?" row (a layer that is not checked never blocks Ready).
 describe('SecurityPage › Encryption', () => {
-  const pqData = { available: true, checkedAt: '2026-12-09T05:40:00Z', status: 'pass', layers: [{ ruleId: 'pq_https_kex', title: '', state: 'ok', reason: "Visitors' browsers already use the new key exchange.", findings: [] }] }
-  const tabs = () => [...host.querySelectorAll('nav a, [role="tablist"] a')].map((a) => a.textContent)
+  const pqData = { checkedAt: '2026-12-09T05:40:00Z', status: 'pass', layers: [{ ruleId: 'pq_https_kex', title: '', state: 'ok', reason: "Visitors' browsers already use the new key exchange.", findings: [] }] }
+  const tabs = () => [...host.querySelectorAll('[role="tablist"] [role="tab"]')].map((a) => a.textContent)
 
-  it('no Encryption tab when the check is off, and ?view=encryption opens Findings', () => {
-    state.data = response({ encryptionAvailable: false })
-    state.extra = { '/pq-readiness': { available: false } }
-    act(() => {
-      root.render(createElement(MemoryRouter, { initialEntries: ['/security?view=encryption'] }, createElement(SecurityPage)))
-    })
-    expect(tabs()).not.toContain('Encryption')
-    expect(host.querySelector('[data-testid="encryption-section"]')).toBeNull()
-    expect(host.querySelector('[data-testid="security-no-open"]')).not.toBeNull()
-  })
-
-  it('with the check on: an Encryption tab and its rows, and Ready to ship? does not count it', () => {
-    // The security check's own answer says whether the view exists (one call fewer on first load).
-    state.data = response({ encryptionAvailable: true })
+  it('an Encryption tab and its rows, and Ready to ship? does not count it', () => {
+    state.data = response()
     state.extra = { '/pq-readiness': pqData }
     act(() => {
       root.render(createElement(MemoryRouter, { initialEntries: ['/security?view=encryption'] }, createElement(SecurityPage)))
@@ -1005,7 +1065,7 @@ describe('SecurityPage › Encryption', () => {
   })
 
   it('loads the Encryption data only while that view is open', () => {
-    state.data = response({ encryptionAvailable: true })
+    state.data = response()
     state.extra = { '/pq-readiness': pqData }
     state.paths = []
     act(() => {

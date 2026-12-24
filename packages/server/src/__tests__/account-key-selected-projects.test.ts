@@ -145,7 +145,7 @@ describe('routes inherit the limit through the shared helpers', () => {
   })
 })
 
-describe('adminOrApiKey runs a limited key inside its limit', () => {
+describe('adminOrApiKey runs a key inside its limit', () => {
   const RAW = 'mushi_limitedkey0123456789abcdef'
   const hash = createHash('sha256').update(RAW).digest('hex')
 
@@ -162,12 +162,12 @@ describe('adminOrApiKey runs a limited key inside its limit', () => {
     }
   }
 
-  async function seenInsideRequest(allowed: string[] | null): Promise<{ status?: number; seen: string[] | null }> {
+  async function seenInsideRequest(allowed: string[] | null, ownApp: string | null = null): Promise<{ status?: number; seen: string[] | null }> {
     state.db = makeFakeDb({
       ...db().tables,
       project_api_keys: [
         {
-          id: 'k1', key_hash: hash, key_prefix: RAW.slice(0, 12), project_id: null, is_org_scoped: true,
+          id: 'k1', key_hash: hash, key_prefix: RAW.slice(0, 12), project_id: ownApp, is_org_scoped: !ownApp,
           allowed_project_ids: allowed, is_active: true, scopes: ['mcp:read'], owner_user_id: OWNER, projects: null,
         },
       ],
@@ -184,6 +184,12 @@ describe('adminOrApiKey runs a limited key inside its limit', () => {
     const limited = await seenInsideRequest([P_MEMBER])
     expect(limited.status).toBeUndefined()
     expect(limited.seen).toEqual([P_MEMBER])
+  })
+
+  it('narrows them to the one app of a key made for that app', async () => {
+    const one = await seenInsideRequest(null, P_MEMBER)
+    expect(one.status).toBeUndefined()
+    expect(one.seen).toEqual([P_MEMBER])
   })
 
   it('leaves an unlimited account key reaching every project', async () => {

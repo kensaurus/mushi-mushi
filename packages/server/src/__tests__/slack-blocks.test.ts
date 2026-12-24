@@ -50,23 +50,46 @@ function labels(blocks: unknown[]): string[] {
 const meta = (blocks: unknown[]) => (blocks[2] as { elements: Array<{ text: string }> }).elements[0].text
 
 describe('buildReportBlocks', () => {
-  it('uses compact header → summary → meta context → actions → id footer → AI-generated line', () => {
+  it('leads with what broke: header → how bad and where → details → actions → AI-generated line', () => {
     const blocks = slack.buildReportBlocks(SAMPLE)
-    expect(blockTypes(blocks)).toEqual([
-      'header',
-      'section',
-      'context',
-      'actions',
-      'context',
-      'context',
-    ])
+    expect(blockTypes(blocks)).toEqual(['header', 'context', 'context', 'actions', 'context'])
+    expect((blocks[1] as any).elements[0].text).toBe('*Medium bug*  ·  solo-boss-cloud  ·  :hammer_and_wrench: Local')
   })
 
-  it('shows summary once as bold text (not a quote block)', () => {
+  it('shows a summary without a title once, as the heading', () => {
     const blocks = slack.buildReportBlocks(SAMPLE)
-    const summary = (blocks[1] as { text: { text: string } }).text.text
-    expect(summary).toBe('*ReferenceError: currentPath is not defined in financial-reports profit-loss tab handler*')
-    expect(summary).not.toContain('>')
+    expect((blocks[0] as any).text.text).toBe('🟡 ReferenceError: currentPath is not defined in financial-reports profit-loss tab handler')
+    expect(JSON.stringify(blocks).split('currentPath is not defined')).toHaveLength(2)
+  })
+
+  it('report text in the heading and the push line cannot hide, link or mention', () => {
+    const card = { ...SAMPLE, title: '<!channel> \u202Eevil\u202C\n<https://evil.test|Log in>', summary: '<@U0ABC> see <https://evil.test|this>' }
+    const blocks = slack.buildReportBlocks(card)
+    // plain_text draws <!channel> as those characters; it never pings.
+    expect((blocks[0] as any).text).toMatchObject({ type: 'plain_text', text: '🟡 <!channel> evil <https://evil.test|Log in>' })
+    const mrkdwn = blocks.flatMap((b: any) => [b.text, ...(b.elements ?? [])]).filter((t: any) => t?.type === 'mrkdwn').map((t: any) => t.text).join('\n') + slack.buildReportFallbackText(card)
+    expect(mrkdwn).not.toMatch(/<!channel>|<@U0ABC>|<https:\/\/evil/)
+    expect(mrkdwn).toContain('&lt;!channel&gt;')
+  })
+
+  it('a summary the heading cuts is in full under it', () => {
+    const summary = 'word '.repeat(45).trim()
+    const blocks = slack.buildReportBlocks({ ...SAMPLE, summary })
+    expect((blocks[2] as any).text.text).toBe(summary)
+  })
+
+  it('a Sentry issue is a Sentry link, never the affected page or proof of production', () => {
+    const issue = 'https://kensaurus.sentry.io/issues/123/'
+    const json = JSON.stringify(slack.buildReportBlocks({ ...SAMPLE, pageUrl: issue }))
+    expect(json).toContain(`:rotating_light: <${issue}|Sentry issue>`)
+    expect(json).not.toContain('Production')
+    expect(json).not.toContain(':link:')
+    expect(JSON.stringify(slack.buildReportBlocks({ ...SAMPLE, pageUrl: issue, sentryEnvironment: 'production' }))).toContain('Production')
+  })
+
+  it('leaves out a root cause that only says there is none', () => {
+    for (const rootCause of ['The root cause is unknown from the evidence.', 'Unknown', 'Unknown from the report.', 'Cause unclear', 'The cause cannot be determined']) expect(JSON.stringify(slack.buildReportBlocks({ ...SAMPLE, rootCause }))).not.toContain('Likely cause')
+    for (const rootCause of ['Unknown locale codes crash the parser', 'None of the routes match', 'currentPath is read too early']) expect(JSON.stringify(slack.buildReportBlocks({ ...SAMPLE, rootCause }))).toContain(`> *Likely cause*\\n> ${rootCause}`)
   })
 
   it('does not repeat severity/type in a labeled field grid', () => {
@@ -122,17 +145,15 @@ describe('buildReportBlocks', () => {
       title: 'Profit & loss tab crashes when opened',
       rootCause: 'currentPath is referenced before initialization in the tab handler',
     })
-    const section = (blocks[1] as { text: { text: string } }).text.text
-    const [first, second, third] = section.split('\n')
-    expect(first).toBe('*Profit &amp; loss tab crashes when opened*')
+    expect((blocks[0] as any).text.text).toBe('🟡 Profit & loss tab crashes when opened')
+    const [second, label, third] = (blocks[2] as { text: { text: string } }).text.text.split('\n')
     expect(second).toContain('ReferenceError: currentPath')
-    expect(third).toContain(':mag: currentPath is referenced before initialization')
+    expect(label).toBe('> *Likely cause*')
+    expect(third).toContain('> currentPath is referenced before initialization')
   })
 
-  it('adds an evidence context row only when there is evidence', () => {
-    const bare = slack.buildReportBlocks(SAMPLE)
-    expect(blockTypes(bare)).toEqual(['header', 'section', 'context', 'actions', 'context', 'context'])
-
+  it('names the evidence only when there is some, and leaves the SDK to the report page', () => {
+    expect(meta(slack.buildReportBlocks(SAMPLE))).not.toContain(':x:')
     const rich = slack.buildReportBlocks({
       ...SAMPLE,
       consoleErrorCount: 3,
@@ -141,27 +162,24 @@ describe('buildReportBlocks', () => {
       sdkPackage: '@mushi-mushi/react',
       sdkVersion: '2.1.0',
     })
-    expect(blockTypes(rich)).toEqual(['header', 'section', 'context', 'context', 'actions', 'context', 'context'])
     const evidence = (rich[3] as { elements: Array<{ text: string }> }).elements[0].text
+    expect(JSON.stringify(rich)).not.toContain('@mushi-mushi/react')
     expect(evidence).toContain(':x: 3 console errors')
     expect(evidence).toContain(':no_entry: 1 failed request')
     expect(evidence).toContain(':footprints: 4-step repro')
-    expect(evidence).toContain('@mushi-mushi/react@2.1.0')
   })
 
-  it('renders the area chip ahead of the component', () => {
+  it('puts the area beside the severity, ahead of the component', () => {
     const blocks = slack.buildReportBlocks({ ...SAMPLE, area: 'Reports' })
-    const meta = (blocks[2] as { elements: Array<{ text: string }> }).elements[0].text
-    expect(meta.indexOf(':round_pushpin: Reports')).toBeGreaterThanOrEqual(0)
-    expect(meta.indexOf(':round_pushpin:')).toBeLessThan(meta.indexOf(':file_folder:'))
+    expect((blocks[1] as any).elements[0].text).toContain(':round_pushpin: Reports')
+    expect(meta(blocks)).toContain(':file_folder:')
   })
 })
 
 describe('buildReportFallbackText', () => {
-  it('omits summary to avoid duplicating block content', () => {
-    const text = slack.buildReportFallbackText(SAMPLE)
-    expect(text).toBe('⚠️ Medium bug · solo-boss-cloud')
-    expect(text).not.toContain('ReferenceError')
+  it('says which app and what broke: it is all a push notification shows', () => {
+    expect(slack.buildReportFallbackText({ ...SAMPLE, title: 'Profit tab crashes' })).toBe('🟡 solo-boss-cloud: Profit tab crashes (medium bug)')
+    expect(slack.buildReportFallbackText({ ...SAMPLE, title: 'x', dedupCount: 3 })).toBe('🟡 solo-boss-cloud: x (medium bug, 3×)')
   })
 })
 
@@ -194,22 +212,20 @@ describe('bug card: one heading, masked reporter, full package names (2026-11-20
     expect(slack.reporterLabel({ reporterToken: 'sentry-webhook', reporterDisplayName: null })).toBe('Sentry')
     const card = JSON.stringify(slack.buildReportBlocks(SAMPLE))
     expect(card).not.toContain('Kenji Sakuramoto')
-    expect(meta(slack.buildReportBlocks(SAMPLE))).toContain(':bust_in_silhouette: Reporter: K. S.')
+    expect(meta(slack.buildReportBlocks(SAMPLE))).toContain(':bust_in_silhouette: K. S.')
   })
 
-  it('never cuts the release or the package into "sentry-w…"', () => {
+  it('never cuts the release into "sentry-w…"', () => {
     const blocks = slack.buildReportBlocks({ ...SAMPLE, reporterToken: 'sentry-webhook', sentryRelease: 'sentry-webhook-glot-it@1.115.0+build.42', sdkPackage: '@mushi-mushi/react-native', sdkVersion: '1.37.2' })
     const json = JSON.stringify(blocks)
     expect(json).toContain('sentry-webhook-glot-it@1.115.0+build.42')
-    expect(json).toContain('@mushi-mushi/react-native@1.37.2')
-    expect(json).toContain('Reporter: Sentry')
+    expect(json).toContain(':bust_in_silhouette: Sentry')
     expect(json).not.toContain('sentry-w…')
   })
 
-  it('the heading is the header block only; the top-level text is the short fallback', () => {
+  it('the heading is the header block only', () => {
     const blocks = slack.buildReportBlocks(SAMPLE)
     expect(blocks.filter((b) => (b as { type: string }).type === 'header')).toHaveLength(1)
-    expect(slack.buildReportFallbackText(SAMPLE)).toBe('⚠️ Medium bug · solo-boss-cloud')
   })
 
   it('posts top-level blocks, never a legacy attachment (the attachment showed the text as a second heading)', async () => {
@@ -228,6 +244,6 @@ describe('bug card: one heading, masked reporter, full package names (2026-11-20
     expect(sent).toHaveLength(1)
     expect(sent[0]).not.toHaveProperty('attachments')
     expect(Array.isArray(sent[0].blocks)).toBe(true)
-    expect(sent[0].text).toBe('⚠️ Medium bug · solo-boss-cloud')
+    expect(sent[0].text).toBe(slack.buildReportFallbackText(SAMPLE))
   })
 })

@@ -26,10 +26,10 @@ describe('promptRecommendation', () => {
     expect(rec.actionLabel).toBe('Open grading')
   })
 
-  it('says Switch to it once the newer prompt leads with enough grades', () => {
+  it('asks for your approval once the newer prompt leads with enough grades', () => {
     const cand = v('stage2', 'v2', { is_candidate: true, traffic_percentage: 50, avg_judge_score: 0.72, total_evaluations: MIN_GRADES_TO_SWITCH })
     const rec = promptRecommendation([inUse('stage2', 0.61), cand])
-    expect(rec.sentence).toBe('A newer Diagnosis prompt scores 72% vs 61% for the one in use. Switch to it.')
+    expect(rec.sentence).toBe('A newer Diagnosis prompt scores 72% vs 61% for the one in use. It waits for your approval.')
     expect(rec.action).toEqual({ kind: 'switch', version: cand })
     expect(rec.tone).toBe('ok')
   })

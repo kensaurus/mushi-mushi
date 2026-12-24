@@ -57,7 +57,7 @@ describe('buildUsageForecast', () => {
     expect(forecast).not.toBeNull()
     expect(forecast!.etaDays).toBeGreaterThan(0)
     expect(forecast!.projectedCostUsd).toBeGreaterThanOrEqual(15)
-    expect(forecast!.projectedCostLabel).toMatch(/Projected ~\$/)
+    expect(forecast!.projectedCostLabel).toMatch(/^About \$\d+ this month at this pace$/)
   })
 
   it('names a date that agrees with the day count when the limit falls inside the period', () => {

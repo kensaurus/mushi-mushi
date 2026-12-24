@@ -14,6 +14,11 @@ describe('reportPhonePlatform', () => {
     [{ platform: 'android', url: '/account' }, 'android'],
     [{ platform: 'iPhone', url: 'capacitor://localhost/settings' }, 'ios'],
     [{ platform: 'Linux aarch64', url: 'https://localhost/settings', userAgent: 'Mozilla/5.0 (Linux; Android 15)' }, 'android'],
+    // A browser that says nothing about itself: the phone's rule, so nobody is told too early.
+    [{ platform: 'Linux aarch64', url: 'https://localhost/settings' }, 'android'],
+    // A website open at localhost without a port, in a desktop browser.
+    [{ platform: 'Win32', url: 'http://localhost/shop', userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/143.0' }, null],
+    [{ platform: 'MacIntel', url: 'https://127.0.0.1/', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1' }, null],
     // The website, on a phone and with the native bridge in its bundle.
     [{ platform: 'iPhone', url: 'https://app.example.com/', native: { capacitor: true } }, null],
     // A dev server, an import, a script, nothing.
@@ -43,6 +48,19 @@ describe('phoneUpdates', () => {
       { projectId: 'p1', at: '2026-12-22T00:00:00Z', runId: '41', platforms: ['android'], commit: null },
       { projectId: 'p1', at: '2026-12-23T14:31:20Z', runId: '42', platforms: ['ios', 'android'], commit: null },
     ])
+  })
+
+  it('without a GitHub run, takes the commit the event names', () => {
+    const commit = 'A1b2c3d4e5f60718293a4b5c6d7e8f9012345678'
+    const named = (value: string, url: string | null) => phoneUpdates([event([['Platform', 'Android'], ['Commit', value]], { url })])
+    const update = { projectId: 'p1', at: '2026-12-23T14:31:20Z', runId: null, platforms: ['android'], commit: commit.toLowerCase() }
+    expect(named(commit, null)).toEqual([update])
+    expect(named(`${commit} (main)`, 'https://gitlab.com/acme/app/-/pipelines/9')).toEqual([update])
+    // Not a commit.
+    expect(named('v1.4.2', null)).toEqual([])
+    expect(named('latest', null)).toEqual([])
+    // With a GitHub run, the run says what went out.
+    expect(named(commit, 'https://github.com/acme/app/actions/runs/42')).toMatchObject([{ runId: '42', commit: null }])
   })
 
   it('leaves out a web deploy, another channel, a partial rollout, and an event with no run or app', () => {

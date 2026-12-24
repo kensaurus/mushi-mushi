@@ -31,7 +31,7 @@ export function slackCardConnection(input: {
         : 'Add Mushi Mushi to a Slack workspace to get alerts.',
     }
   }
-  if (!input.canPost && !input.channelId) return { state: 'attention', detail: 'Pick a channel below so Mushi Mushi knows where to post.' }
+  if (!input.canPost && !input.channelId) return { state: 'attention', detail: 'Pick a channel so Mushi Mushi knows where to post.' }
   if (!input.canPost) return { state: 'attention', detail: 'No Slack bot can post to this channel yet.' }
   const probed = connectionFromProbe({ configured: true, probe: input.probe, now: input.now, staleAfterMs: SLACK_VERIFIED_FRESH_MS })
   if (probed.state === 'checking') return { state: 'checking', detail: 'Connected, but no test message sent yet.' }

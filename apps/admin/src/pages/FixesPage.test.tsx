@@ -111,6 +111,8 @@ import { FixesPage } from './FixesPage'
 import { ToastProvider } from '../lib/toast'
 import { comprehensionProblems } from '../lib/comprehension'
 
+Element.prototype.scrollIntoView ??= () => {}
+
 let host: HTMLDivElement
 let root: Root
 let currentSearch = ''
@@ -323,6 +325,35 @@ describe('FixesPage', () => {
     await act(async () => { release(null) })
     await flush()
     expect(box().disabled).toBe(false)
+  })
+
+  it('a selection sent again says how many went and why the rest did not, and tries only those again', async () => {
+    mocks.fixes = [fix({ id: 'a', report_id: 'r1' }), fix({ id: 'b', report_id: 'r2', report_title: 'Login loops' })]
+    mocks.total = 2
+    const sent: string[] = []
+    let refuse = true
+    const base = mocks.apiFetch.getMockImplementation()!
+    mocks.apiFetch.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path !== '/v1/admin/fixes/dispatch') return base(path, init)
+      const { reportId } = JSON.parse(init!.body as string) as { reportId: string }
+      sent.push(reportId)
+      return refuse && reportId === 'r2' ? { ok: false, error: { code: 'BUSY', message: 'A fix is already running for this report.' } } : { ok: true, data: { dispatchId: 'd1' } }
+    })
+    await render('/fixes')
+    for (const box of document.querySelectorAll<HTMLInputElement>('input[aria-label^="Select the fix for"]')) click(box)
+    click(buttons('Retry 2').find((b) => b.closest('[data-testid="fixes-bulk-action-bar"]')))
+    await flush()
+    click([...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent?.trim().startsWith('Retry')))
+    await flush()
+    expect(sent.sort()).toEqual(['r1', 'r2'])
+    expect(document.body.textContent).toContain('Sent 1 of 2 fixes again')
+    expect(document.body.textContent).toContain('1 was not sent. A fix is already running for this report.')
+    refuse = false
+    sent.length = 0
+    click(buttons('Try again→')[0])
+    await flush()
+    expect(sent).toEqual(['r2'])
+    expect(document.body.textContent).toContain('Sent 1 fix again')
   })
 
   it('the tab title counts every attempt, not the loaded page (2026-11-20)', async () => {
@@ -632,6 +663,48 @@ describe('FixesPage', () => {
       expect(document.querySelector('section[aria-label="Merge queue"]')).not.toBeNull()
       expect(document.body.textContent).toContain('Decide for me')
       expect(document.querySelector('[data-testid="fixes-stopped-sandbox_timeout"]')).not.toBeNull()
+    })
+
+    // BL-324: "Set how your app is served" led to a Fixes page without the setting while no fix existed.
+    describe('the quality gate, by its link', () => {
+      beforeEach(() => {
+        const base = mocks.apiFetch.getMockImplementation()!
+        mocks.apiFetch.mockImplementation(async (path: string, init?: RequestInit) =>
+          path.includes('/quality-policy')
+            ? { ok: true, data: { policy: { mode: 'block', uiModels: [], scoreDrop: 2 }, installed: true, rollbackWorkflow: null } }
+            : base(path, init),
+        )
+      })
+      const gate = () => document.querySelector('[data-testid="quality-gate-settings"]')
+      const row = () => [...document.querySelectorAll('button[aria-expanded]')].find((b) => b.textContent?.includes('Quality gate'))
+
+      it('is there before the first fix, closed until it is asked for', async () => {
+        mocks.fixes = []
+        mocks.total = 0
+        await render('/fixes')
+        expect(row()?.getAttribute('aria-expanded')).toBe('false')
+        expect(gate()).toBeNull()
+      })
+
+      it('opens before the first fix', async () => {
+        mocks.fixes = []
+        mocks.total = 0
+        await render('/fixes?view=attempts#quality-gate')
+        await flush()
+        expect(row()?.getAttribute('aria-expanded')).toBe('true')
+        expect(gate()).not.toBeNull()
+      })
+
+      it('opens inside Automation once there are fixes, and only there', async () => {
+        queueWithDecide()
+        mocks.fixes = [fix({})]
+        mocks.total = 1
+        await render('/fixes?view=attempts#quality-gate')
+        await flush()
+        expect(automationToggle()?.getAttribute('aria-expanded')).toBe('true')
+        expect(document.querySelectorAll('[data-testid="quality-gate-settings"]')).toHaveLength(1)
+        expect(row()).toBeUndefined()
+      })
     })
 
     it('the collapsed row counts PRs the merge queue holds for a person', async () => {

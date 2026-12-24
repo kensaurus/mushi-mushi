@@ -9,6 +9,7 @@ import { apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { useToast } from '../../lib/toast'
 import { guardPolicyWords, guardsHeadline, type GuardPolicy, type GuardsResponse } from '../../lib/bugGuards'
+import { Sign } from '../signal/Sign'
 
 export function BugGuardsTile({ projectId }: { projectId: string | null }) {
   const path = projectId ? `/v1/admin/projects/${projectId}/guards` : null
@@ -50,8 +51,8 @@ export function BugGuardsTile({ projectId }: { projectId: string | null }) {
             <span className="bg-warn" style={{ width: `${(c.exitCodeOnly / c.shipped) * 100}%` }} />
           </div>
           <p className="mt-1 flex flex-wrap gap-x-2 text-2xs tabular-nums text-fg-muted">
-            <span aria-hidden>● {c.byAssertion} assertion</span>
-            <span aria-hidden>◆ {c.exitCodeOnly} exit code</span>
+            <span aria-hidden><Sign char="●" /> {c.byAssertion} assertion</span>
+            <span aria-hidden><Sign char="◆" /> {c.exitCodeOnly} exit code</span>
             <span aria-hidden>○ {c.unguarded} no test</span>
             <span className="sr-only">
               {c.byAssertion} proven by an assertion · {c.exitCodeOnly} by exit code only · {c.unguarded} with no test

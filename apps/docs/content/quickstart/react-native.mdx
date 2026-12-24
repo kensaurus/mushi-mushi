@@ -8,16 +8,16 @@ import { QUICKSTART_ONE_KEY_CALLOUT } from '@/lib/public-copy'
 
 # Bug report widget for React Native and Expo
 
-This quickstart adds Mushi Mushi's shake-to-report and floating bug button to
-your iOS or Android app.
+This page adds a bug button to your iOS or Android app. Your users tap it or shake
+the phone and write one sentence.
 
 <Callout type="info">
   {QUICKSTART_ONE_KEY_CALLOUT}
 </Callout>
 
-Works for **bare React Native CLI** apps and **Expo** apps (managed-with-dev-client
-or bare). Peer dependency is React Native **≥ 0.72**; this quickstart targets
-**0.82+** with the New Architecture as the recommended baseline.
+It works with **Expo** (with a dev client, or bare) and with the **React Native
+CLI**. You need React Native **0.72** or newer. We recommend **0.82** or newer with
+the New Architecture.
 
 ## Get your project ID and API key
 
@@ -29,9 +29,9 @@ The SDK needs two values from a Mushi Mushi project.
 - **By hand:** [create a free account](https://mushi.kensaur.us/signup?src=quickstart-react-native)
   (no card) and create a project. The panel that opens shows the **project ID**
   and an **API key** that starts with `mushi_`. Copy the key now: it is shown
-  once. You can mint another under **Set up → Test it → Generate API key**.
-- **Self-hosting?** Your own console gives you the same two values. See
-  [Self-hosting](/self-hosting).
+  once. You can mint another under **Set up → Make an app key**.
+- **Self-hosting?** Your own console gives you the same two values, and your
+  app needs [your server's address](/concepts/credentials#api-endpoint) too.
 
 They replace `YOUR_PROJECT_ID` and `YOUR_PUBLIC_API_KEY` in step 2. On Expo the
 wizard names them `EXPO_PUBLIC_MUSHI_PROJECT_ID` and `EXPO_PUBLIC_MUSHI_API_KEY`.

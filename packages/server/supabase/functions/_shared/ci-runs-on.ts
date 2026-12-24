@@ -25,6 +25,7 @@
  */
 
 import { isMap, isScalar, isSeq, parseDocument } from 'npm:yaml@2'
+import { isMainOrMaster } from './release-branch.ts'
 
 export type RunsOnKind = 'follows_variable' | 'pinned_hosted' | 'pinned_self_hosted' | 'expression'
 
@@ -48,8 +49,10 @@ export interface RunsOnJob {
   labels: string[]
   /** The YAML comment that explains a pin, or null. */
   pinnedReason: string | null
-  /** The expression keeps runs on main on the fallback (GitHub). */
+  /** The expression keeps runs on main or master on the fallback (GitHub). */
   hostedOnMain: boolean
+  /** The same for the repo's own default branch, when it has another name. */
+  hostedOnDefaultBranch: boolean
   /** The expression keeps Dependabot's runs on the fallback (GitHub). */
   hostedForDependabot: boolean
   /** The job only runs on pull requests (its `if:` checks the event name). */
@@ -71,7 +74,7 @@ export interface ParsedWorkflow {
 const HOSTED_LABEL_RE = /^(?:ubuntu|windows|macos)-[\w.-]+$/i
 const VAR_RE = /\bvars\.([A-Za-z_][A-Za-z0-9_]*)/g
 const FALLBACK_RE = /\|\|\s*'([^']+)'\s*\)?\s*\}\}\s*$/
-const MAIN_GUARD_RE = /github\.ref\s*!=\s*'refs\/heads\/(?:main|master)'/
+const BRANCH_GUARD_RE = /github\.ref\s*!=\s*'refs\/heads\/([^']+)'/g
 const DEPENDABOT_GUARD_RE = /github\.actor\s*!=\s*'dependabot\[bot\]'/
 const PR_ONLY_RE = /github\.event_name\s*==\s*'pull_request(?:_target)?'/
 
@@ -121,24 +124,26 @@ function reasonFor(text: string, offset: number): string | null {
 }
 
 /** Classify one `runs-on` value (already flattened to a string or a label list). */
-export function classifyRunsOn(value: string | string[]): Pick<RunsOnJob, 'kind' | 'variables' | 'fallbackLabel' | 'labels' | 'hostedOnMain' | 'hostedForDependabot'> {
+export function classifyRunsOn(value: string | string[], defaultBranch?: string | null): Pick<RunsOnJob, 'kind' | 'variables' | 'fallbackLabel' | 'labels' | 'hostedOnMain' | 'hostedOnDefaultBranch' | 'hostedForDependabot'> {
   if (Array.isArray(value)) {
     const labels = value.map((l) => l.trim()).filter(Boolean)
     const exprs = labels.filter((l) => l.includes('${{'))
-    if (exprs.length > 0) return classifyRunsOn(exprs.join(' '))
+    if (exprs.length > 0) return classifyRunsOn(exprs.join(' '), defaultBranch)
     const hosted = labels.length > 0 && labels.every(isHostedLabel)
-    return { kind: hosted ? 'pinned_hosted' : 'pinned_self_hosted', variables: [], fallbackLabel: null, labels, hostedOnMain: false, hostedForDependabot: false }
+    return { kind: hosted ? 'pinned_hosted' : 'pinned_self_hosted', variables: [], fallbackLabel: null, labels, hostedOnMain: false, hostedOnDefaultBranch: false, hostedForDependabot: false }
   }
   const v = value.trim()
   if (!v.includes('${{')) return classifyRunsOn([v])
   const variables = [...new Set([...v.matchAll(VAR_RE)].map((m) => m[1]))]
   const fallbackLabel = FALLBACK_RE.exec(v)?.[1] ?? null
+  const guarded = variables.length > 0 ? [...v.matchAll(BRANCH_GUARD_RE)].map((m) => m[1]) : []
   return {
     kind: variables.length > 0 ? 'follows_variable' : 'expression',
     variables,
     fallbackLabel,
     labels: [],
-    hostedOnMain: variables.length > 0 && MAIN_GUARD_RE.test(v),
+    hostedOnMain: guarded.some(isMainOrMaster),
+    hostedOnDefaultBranch: guarded.some((b) => b === defaultBranch && !isMainOrMaster(b)),
     hostedForDependabot: variables.length > 0 && DEPENDABOT_GUARD_RE.test(v),
   }
 }
@@ -149,7 +154,7 @@ function scalarString(node: unknown): string | null {
 }
 
 /** Parse one workflow file. Never throws: a bad file comes back with `error` and no jobs. */
-export function parseWorkflowRunsOn(path: string, text: string): ParsedWorkflow {
+export function parseWorkflowRunsOn(path: string, text: string, defaultBranch?: string | null): ParsedWorkflow {
   let doc
   try {
     doc = parseDocument(text, { prettyErrors: false })
@@ -186,7 +191,7 @@ export function parseWorkflowRunsOn(path: string, text: string): ParsedWorkflow 
         const group = scalarString(node.get('group', true))
         flat = isSeq(labels) ? labels.items.map((x) => scalarString(x) ?? '').filter(Boolean) : scalarString(labels) ? [scalarString(labels) as string] : group ? [group] : []
       } else flat = scalarString(node) ?? ''
-      const cls = classifyRunsOn(flat)
+      const cls = classifyRunsOn(flat, defaultBranch)
       const keyOffset = isScalar(runsOnPair.key) && runsOnPair.key.range ? runsOnPair.key.range[0] : 0
       const ifText = scalarString(job.get('if', true)) ?? ''
       jobs.push({
@@ -236,6 +241,6 @@ export function workflowsRead(parsed: readonly ParsedWorkflow[], name: string): 
   return parsed.some((w) => (w.vars ?? []).includes(name))
 }
 
-export function parseRepoWorkflows(files: ReadonlyArray<{ path: string; text: string }>): ParsedWorkflow[] {
-  return files.map((f) => parseWorkflowRunsOn(f.path, f.text))
+export function parseRepoWorkflows(files: ReadonlyArray<{ path: string; text: string }>, defaultBranch?: string | null): ParsedWorkflow[] {
+  return files.map((f) => parseWorkflowRunsOn(f.path, f.text, defaultBranch))
 }

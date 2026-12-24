@@ -1,19 +1,18 @@
 /**
- * TesterSubmissionsPage — view and submit bug reports against joined apps.
+ * TesterSubmissionsPage: a tester's own reports with the answer to each, and the form for a new one.
  */
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import {
-  TesterEmptyPanel,
-  TesterPageIntro,
-  TesterPanel,
-  TesterPrimaryCta,
-} from '../../components/tester/tester-ui'
+import { useSearchParams } from 'react-router-dom'
+import { TesterPageIntro } from '../../components/tester/tester-ui'
+import { usePhone } from '../../lib/phone'
 import { usePageData } from '../../lib/usePageData'
 import { TESTER_API_OPTS, normalizeListItems } from '../../lib/tester-page-data'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
-import { Btn, Badge } from '../../components/ui'
+import { Badge, Btn, Input, ListRow, ListRows, PageEmpty, Section, SelectField, Textarea, type BadgeTone } from '../../components/ui'
+import { PageLoadError } from '../../components/PageLoadError'
+import { PanelSkeleton } from '../../components/skeletons/PanelSkeleton'
+import { PAGE_CONTENT_STACK } from '../../lib/pageLayout'
 import { consoleDate } from '../../lib/format'
 
 interface TesterSubmission {
@@ -36,15 +35,16 @@ interface JoinedAppOption {
   joined: boolean
 }
 
-const STATUS_LABELS: Record<TesterSubmission['status'], { label: string; tone: string }> = {
-  pending:     { label: 'Pending review', tone: 'text-fg-muted' },
-  accepted:    { label: 'Accepted',       tone: 'text-ok' },
-  informative: { label: 'Informative',    tone: 'text-brand' },
-  duplicate:   { label: 'Duplicate',      tone: 'text-fg-faint' },
-  spam:        { label: 'Spam',           tone: 'text-danger' },
+const STATUS_LABELS: Record<TesterSubmission['status'], { label: string; tone: BadgeTone }> = {
+  pending: { label: 'Pending review', tone: 'warn' },
+  accepted: { label: 'Accepted', tone: 'ok' },
+  informative: { label: 'Informative', tone: 'info' },
+  duplicate: { label: 'Duplicate', tone: 'neutral' },
+  spam: { label: 'Spam', tone: 'danger' },
 }
 
 export function TesterSubmissionsPage() {
+  const phone = usePhone()
   const toast = useToast()
   const [searchParams] = useSearchParams()
   const prefillAppId = searchParams.get('appId') ?? ''
@@ -54,7 +54,7 @@ export function TesterSubmissionsPage() {
     '/v1/tester/submissions',
     TESTER_API_OPTS,
   )
-  const { data: appsRaw, error: appsError } = usePageData<JoinedAppOption[] | { data: JoinedAppOption[] }>(
+  const { data: appsRaw, loading: appsLoading, error: appsError, reload: reloadApps } = usePageData<JoinedAppOption[] | { data: JoinedAppOption[] }>(
     '/v1/tester/apps',
     TESTER_API_OPTS,
   )
@@ -65,7 +65,6 @@ export function TesterSubmissionsPage() {
     return apps.filter((a) => a.joined)
   }, [appsRaw])
 
-  const [expandedId, setExpandedId] = useState<string | null>(null)
   const [showForm, setShowForm] = useState(openNew)
   const [submitting, setSubmitting] = useState(false)
   const [form, setForm] = useState({
@@ -98,7 +97,7 @@ export function TesterSubmissionsPage() {
         }),
       })
       if (res.ok) {
-        toast.success('Bug report submitted — the developer will review it soon.')
+        toast.success('Report sent. The developer reads it next.')
         setForm({ appId: joinedApps[0]?.id ?? '', title: '', description: '', screenshotUrl: '' })
         setShowForm(false)
         reload()
@@ -117,179 +116,153 @@ export function TesterSubmissionsPage() {
   }
 
   const pendingCount = submissions.filter((s) => s.status === 'pending').length
-
-  const loadError = subsError ?? appsError
+  // What did not load is not known: neither "No reports yet" nor "Join an app first" is said then.
+  const reportsKnown = !loading && !subsError
+  const appsKnown = !appsLoading && !appsError
+  const canReport = joinedApps.length > 0
+  const formOpen = showForm && canReport
 
   return (
-    <div className="space-y-6">
+    <div className={PAGE_CONTENT_STACK}>
       <TesterPageIntro
         title="My reports"
-        description="Track submissions and file new bug reports for apps you've joined."
-        meta={
-          pendingCount > 0 ? (
-            <Badge tone="warn">
-              {pendingCount} pending review
-            </Badge>
-          ) : undefined
-        }
+        description="What you reported, and what the developers said."
+        meta={pendingCount > 0 ? <Badge tone="warn">{pendingCount} pending review</Badge> : undefined}
         actions={
-          joinedApps.length > 0 ? (
-            <Btn kind="open" glyph="down" onClick={() => setShowForm((v) => !v)}>
-              {showForm ? 'Cancel' : '+ Report a bug'}
+          formOpen ? undefined : canReport ? (
+            <Btn kind="open" glyph="plus" variant="primary" onClick={() => setShowForm(true)}>
+              Report a bug
             </Btn>
-          ) : (
-            <TesterPrimaryCta to="/tester/apps">Join an app first →</TesterPrimaryCta>
-          )
+          ) : appsKnown && submissions.length > 0 ? (
+            <Btn kind="open" variant="primary" to="/tester/apps">
+              Join an app first
+            </Btn>
+          ) : undefined
         }
       />
 
-      {loadError && (
-        <div className="rounded-md border border-danger/30 bg-danger-muted/30 p-4 space-y-2">
-          <p className="text-sm text-danger">Could not load submissions: {loadError}</p>
-          <Btn kind="bring" glyph="refresh" variant="ghost" size="sm" onClick={() => void reload()}>
-            Retry
-          </Btn>
-        </div>
-      )}
+      {subsError || appsError ? (
+        <PageLoadError
+          error={subsError ?? appsError}
+          resource={subsError ? 'your reports' : 'the apps you joined'}
+          onRetry={() => {
+            reload()
+            reloadApps()
+          }}
+        />
+      ) : null}
 
-      {showForm && joinedApps.length > 0 && (
-        <TesterPanel className="space-y-3">
-          <p className="text-sm font-medium text-fg">Submit a bug report</p>
-          <div className="space-y-2">
-            <label className="block text-2xs text-fg-muted" htmlFor="submission-app">
-              App
-            </label>
-            <select
-              id="submission-app"
-              value={form.appId}
-              onChange={(e) => setForm((f) => ({ ...f, appId: e.target.value }))}
-              className="w-full rounded-md border border-edge bg-surface-root px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-            >
-              <option value="">Select a joined app…</option>
+      {formOpen ? (
+        <Section title="Report a bug">
+          <div className="max-w-2xl space-y-4">
+            <SelectField label="App" value={form.appId} onChange={(e) => setForm((f) => ({ ...f, appId: e.target.value }))}>
+              <option value="">Choose an app you joined</option>
               {joinedApps.map((app) => (
                 <option key={app.id} value={app.id}>
                   {app.name}
                 </option>
               ))}
-            </select>
-            <label className="block text-2xs text-fg-muted" htmlFor="submission-title">
-              Title
-            </label>
-            <input
+            </SelectField>
+            <Input
               id="submission-title"
-              placeholder="One-line summary of the bug"
+              label="What is wrong, in one line"
               value={form.title}
               onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
-              className="w-full rounded-md border border-edge bg-surface-root px-3 py-2 text-sm placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
             />
-            <label className="block text-2xs text-fg-muted" htmlFor="submission-description">
-              Steps & details
-            </label>
-            <textarea
+            <Textarea
               id="submission-description"
-              placeholder="Steps to reproduce, expected vs actual behavior…"
-              rows={4}
+              label="How to see it: the steps, what you expected, what happened"
+              rows={5}
               value={form.description}
               onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-              className="w-full resize-y rounded-md border border-edge bg-surface-root px-3 py-2 text-sm placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
             />
-            <label className="block text-2xs text-fg-muted" htmlFor="submission-screenshot">
-              Screenshot URL (optional)
-            </label>
-            <input
+            <Input
               id="submission-screenshot"
+              label="Address of a screenshot (optional)"
               placeholder="https://…"
               value={form.screenshotUrl}
               onChange={(e) => setForm((f) => ({ ...f, screenshotUrl: e.target.value }))}
-              className="w-full rounded-md border border-edge bg-surface-root px-3 py-2 text-sm placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
             />
+            <div className="flex flex-wrap items-center gap-2">
+              <Btn
+                kind="send"
+                variant="primary"
+                loading={submitting}
+                disabled={!form.appId || !form.title.trim() || !form.description.trim()}
+                onClick={handleSubmit}
+                className="max-sm:flex-1"
+              >
+                Send report
+              </Btn>
+              <Btn kind="quiet" variant="ghost" onClick={() => setShowForm(false)}>
+                Cancel
+              </Btn>
+            </div>
+            <p className="text-sm text-fg-secondary">The developer reads it and answers here. An accepted report earns points.</p>
           </div>
-          <Btn kind="send"
-            disabled={!form.appId || !form.title.trim() || !form.description.trim() || submitting}
-            onClick={handleSubmit}
-          >
-            {submitting ? 'Submitting…' : 'Submit bug report'}
-          </Btn>
-        </TesterPanel>
-      )}
+        </Section>
+      ) : null}
 
-      {loading && (
-        <div className="space-y-3">
-          {[...Array(4)].map((_, i) => (
-            <div key={i} className="h-16 animate-pulse rounded-md bg-surface-overlay" />
-          ))}
-        </div>
-      )}
+      {loading ? <PanelSkeleton rows={4} label="Loading your reports" /> : null}
 
-      {!loading && submissions.length === 0 && (
-        <TesterEmptyPanel
+      {reportsKnown && submissions.length === 0 ? (
+        <PageEmpty
           title="No reports yet"
-          description="Join an app, test it like a real user, then submit your first bug report to start earning mushi-points."
-          action={<TesterPrimaryCta to="/tester/apps">Browse apps →</TesterPrimaryCta>}
-        />
-      )}
-
-      {!loading && submissions.length > 0 && (
-        <div className="space-y-2">
-          {submissions.map((sub) => {
-            const statusMeta = STATUS_LABELS[sub.status] ?? STATUS_LABELS.pending
-            const isExpanded = expandedId === sub.id
-            return (
-              <div key={sub.id} className="overflow-hidden rounded-md border border-edge-subtle bg-surface-raised">
-                <Btn
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setExpandedId(isExpanded ? null : sub.id)}
-                  className="w-full items-start justify-between gap-3 p-4 text-left hover:bg-surface-overlay !rounded-none !border-transparent shadow-none focus-visible:ring-inset"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-fg">{sub.title}</p>
-                    <p className="mt-0.5 text-2xs text-fg-muted">
-                      {sub.appName} · {consoleDate(sub.submittedAt)}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    {sub.pointsAwarded != null && sub.pointsAwarded > 0 && (
-                      <span className="text-2xs font-medium tabular-nums text-ok">
-                        +{sub.pointsAwarded.toLocaleString()} pts
-                      </span>
-                    )}
-                    <span className={`text-2xs font-medium ${statusMeta.tone}`}>{statusMeta.label}</span>
-                  </div>
-                </Btn>
-
-                {isExpanded && (
-                  <div className="space-y-2 border-t border-edge-subtle px-4 pb-4 pt-0">
-                    <p className="pt-3 text-xs whitespace-pre-wrap text-fg-secondary">{sub.description}</p>
-                    {sub.reviewerNote && (
-                      <div className="rounded-md bg-surface-root px-3 py-2">
-                        <p className="text-2xs text-fg-muted">
-                          <span className="font-medium text-fg">Reviewer note:</span> {sub.reviewerNote}
-                        </p>
-                      </div>
-                    )}
-                    {sub.reviewedAt && (
-                      <p className="text-2xs text-fg-faint">
-                        Reviewed {consoleDate(sub.reviewedAt)}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
+          sentence={
+            canReport
+              ? 'Use an app you joined as you normally would, and report the first thing that breaks.'
+              : 'Join an app, use it as you normally would, and report the first thing that breaks.'
+          }
+          action={
+            canReport ? undefined : (
+              <Btn kind="open" variant="primary" to="/tester/apps">
+                Browse apps
+              </Btn>
             )
-          })}
-        </div>
-      )}
+          }
+        />
+      ) : null}
 
-      {!loading && joinedApps.length === 0 && (
-        <p className="text-xs text-fg-muted">
-          Need another app?{' '}
-          <Link to="/tester/apps" className="font-medium text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
-            Browse the catalog →
-          </Link>
-        </p>
-      )}
+      {submissions.length > 0 ? (
+        <Section title="Sent so far">
+          <ListRows aria-label="My reports">
+            {submissions.map((sub) => {
+              const status = STATUS_LABELS[sub.status] ?? STATUS_LABELS.pending
+              const points =
+                sub.pointsAwarded != null && sub.pointsAwarded > 0 ? (
+                  <span className="text-xs font-medium tabular-nums text-fg">+{sub.pointsAwarded.toLocaleString()} pts</span>
+                ) : undefined
+              return (
+                <ListRow
+                  key={sub.id}
+                  mark={
+                    <>
+                      <Badge tone={status.tone}>{status.label}</Badge>
+                      {phone ? points : null}
+                    </>
+                  }
+                  title={<span title={sub.title}>{sub.title}</span>}
+                  sub={`${sub.appName} · sent ${consoleDate(sub.submittedAt)}`}
+                  // On a phone beside the state: as a line of its own it left an empty strip in the row.
+                  meta={phone ? undefined : points}
+                  toggleLabel={`More on ${sub.title}`}
+                  detail={
+                    <div className="space-y-2">
+                      {sub.reviewerNote ? (
+                        <p className="text-fg">
+                          <span className="font-medium">Reviewer note:</span> {sub.reviewerNote}
+                        </p>
+                      ) : null}
+                      <p className="whitespace-pre-wrap wrap-break-word text-fg-secondary">{sub.description}</p>
+                      {sub.reviewedAt ? <p className="text-fg-secondary">Reviewed {consoleDate(sub.reviewedAt)}</p> : null}
+                    </div>
+                  }
+                />
+              )
+            })}
+          </ListRows>
+        </Section>
+      ) : null}
     </div>
   )
 }

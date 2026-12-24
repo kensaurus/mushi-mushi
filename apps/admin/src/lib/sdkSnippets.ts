@@ -4,7 +4,7 @@
  *          snippet shown by the bug-capture web SDK install affordance and
  *          the live configurator. Lives in lib/ (not in any one page) because
  *          the same snippets render in four places — Onboarding Card 4,
- *          ProjectsPage per-project, Settings → Health, and McpPage — and we
+ *          ProjectsPage per-project, Settings → SDK & connection, and McpPage — and we
  *          want copy/version drift between them to be impossible by
  *          construction.
  *
@@ -15,6 +15,7 @@
 
 import type { ProjectMushiEnvVars } from './projectMushiEnv'
 import { mushiEnvVarsForProject } from './projectMushiEnv'
+import { ownServerAddress } from './ownServer'
 import { parseAccentColour } from './widgetAccent'
 
 /** Escape text for a double-quoted HTML attribute in a pasted snippet. */
@@ -188,10 +189,8 @@ function isExpoBuildTimeEnv(env: ProjectMushiEnvVars): boolean {
   return env.projectIdVar.startsWith('EXPO_PUBLIC_')
 }
 
-function mobileEnvBlock(env: ProjectMushiEnvVars, projectId: string, apiKey: string): string {
-  const endpointLine = env.endpointVar
-    ? `# ${env.endpointVar}=https://your-mushi-api/functions/v1/api\n`
-    : ''
+function mobileEnvBlock(env: ProjectMushiEnvVars, projectId: string, apiKey: string, own: string | null): string {
+  const endpointLine = own && env.endpointVar ? `${env.endpointVar}=${own}\n` : ''
   return `# Paste into ${env.envFileHint ?? 'apps/mobile/.env.local'} (gitignored).
 # EXPO_PUBLIC_* is compile-time — OTA cannot inject it; rebuild store apps after changing.
 ${env.projectIdVar}=${projectId}
@@ -204,22 +203,23 @@ function mobileProviderProps(
   projectId: string,
   key: string,
   configProp: string,
+  own: string | null,
 ): { header: string; props: string } {
   if (isExpoBuildTimeEnv(env)) {
     return {
-      header: `${mobileEnvBlock(env, projectId, key)}
+      header: `${mobileEnvBlock(env, projectId, key, own)}
 import { MushiProvider } from '@mushi-mushi/react-native'
 
 const PROJECT_ID = process.env.${env.projectIdVar} ?? ''
 const API_KEY = process.env.${env.apiKeyVar} ?? ''`,
       props: `      projectId={PROJECT_ID}
-      apiKey={API_KEY}${configProp}`,
+      apiKey={API_KEY}${own ? `\n      apiEndpoint={process.env.${env.endpointVar}}` : ''}${configProp}`,
     }
   }
   return {
     header: `import { MushiProvider } from '@mushi-mushi/react-native'`,
     props: `      projectId="${projectId}"
-      apiKey="${key}"${configProp}`,
+      apiKey="${key}"${own ? `\n      apiEndpoint="${own}"` : ''}${configProp}`,
   }
 }
 
@@ -370,11 +370,14 @@ export interface RenderSnippetOptions {
    * read the console's runtime config.
    */
   lockInCode?: boolean
+  /** The API this console talks to; the snippet names it unless the SDK sends there by itself. */
+  endpoint?: string
 }
 
 /** Build the per-framework init snippet. Web snippets carry only the project
  *  id and key unless `options.lockInCode` bakes the chosen config in; mobile
- *  snippets always carry their native options. */
+ *  snippets always carry their native options. On an own server every snippet
+ *  also names that server (lib/ownServer). */
 export function renderSnippet(
   fw: Framework,
   projectId: string,
@@ -395,6 +398,9 @@ export function renderSnippet(
   // An Expo app reads EXPO_PUBLIC_* at build time (ADR 0072: by framework, for every Expo app).
   const env = mushiEnvVarsForProject({ framework: fw === 'expo' ? 'expo' : null })
   const lock = options.lockInCode === true
+  const own = ownServerAddress(options.endpoint)
+  /** The address next to the key, for snippets that hold their values inline. */
+  const ownLine = (indent: string) => (own ? `${indent}apiEndpoint: '${own}',\n` : '')
   /** Web config lines: the chosen settings when locked, else the console note. */
   const webExtras = (indent: string) =>
     lock ? `${widgetLines(cfg, indent)}${captureLines(cfg.capture, indent)}` : `${indent}  // ${LOOK_FROM_CONSOLE_NOTE}\n`
@@ -409,6 +415,8 @@ export function renderSnippet(
       `  data-project="${projectId}"`,
       `  data-key="${key}"`,
     ]
+    if (own) attrs.push(`  data-endpoint="${escapeHtmlAttr(own)}"`)
+    const required = attrs.length
     if (!lock) {
       return `<!-- Paste into your <head>. No build step, no npm install. -->
 <!-- ${LOOK_FROM_CONSOLE_NOTE.replace('set them here', 'add data-* attributes')} -->
@@ -431,7 +439,7 @@ ${attrs.join('\n')}
     if (accent) attrs.push(`  data-accent="${accent}"`)
     // Attributes are code: they win over the console's widget settings (ADR 0068).
     const pinNote =
-      attrs.length > 3
+      attrs.length > required
         ? `\n<!-- These data-* settings win over the console. Delete one to let the console decide it. -->`
         : ''
     return `<!-- Paste into your <head>. No build step, no npm install. -->${pinNote}
@@ -469,7 +477,7 @@ ${attrs.join('\n')}
       const read = (name: string) => `${['process', 'env'].join('.')}.NEXT_PUBLIC_MUSHI_${name}!`
       return `// .env.local (keep it out of git):
 // NEXT_PUBLIC_MUSHI_PROJECT_ID=${projectId}
-// NEXT_PUBLIC_MUSHI_API_KEY=${key}
+// NEXT_PUBLIC_MUSHI_API_KEY=${key}${own ? `\n// NEXT_PUBLIC_MUSHI_API_ENDPOINT=${own}` : ''}
 
 // app/providers.tsx
 'use client'
@@ -494,7 +502,7 @@ ${extras}    }}>${triggerUsage}
       const read = (name: string) => `${['import', 'meta', 'env'].join('.')}.VITE_MUSHI_${name}`
       return `// .env.local (keep it out of git):
 // VITE_MUSHI_PROJECT_ID=${projectId}
-// VITE_MUSHI_API_KEY=${key}
+// VITE_MUSHI_API_KEY=${key}${own ? `\n// VITE_MUSHI_API_ENDPOINT=${own}` : ''}
 import { MushiProvider } from 'mushi-mushi/react'${triggerImport}
 
 function App() {
@@ -515,7 +523,7 @@ function App() {
     <MushiProvider config={{
       projectId: '${projectId}',
       apiKey: '${key}',
-${extras}    }}>${triggerUsage}
+${ownLine('      ')}${extras}    }}>${triggerUsage}
       <YourApp />
     </MushiProvider>
   )
@@ -530,7 +538,7 @@ ${extras}    }}>${triggerUsage}
 Mushi.init({
   projectId: '${projectId}',
   apiKey: '${key}',
-${extras}})`
+${ownLine('  ')}${extras}})`
   }
 
   /* Vue / Svelte — TWO init calls, both required.
@@ -573,7 +581,7 @@ ${extras}}`
     return `import { MushiPlugin } from 'mushi-mushi/vue'
 import { Mushi } from 'mushi-mushi'
 
-const credentials = { projectId: '${projectId}', apiKey: '${key}' }
+const credentials = { projectId: '${projectId}', apiKey: '${key}'${own ? `, apiEndpoint: '${own}'` : ''} }
 
 // Vue plugin: provides useMushi() composable + global Vue errorHandler.
 app.use(MushiPlugin, credentials)
@@ -587,7 +595,7 @@ Mushi.init(${mushiInitBody})`
     return `import { initMushi } from 'mushi-mushi/svelte'
 import { Mushi } from 'mushi-mushi'
 
-const credentials = { projectId: '${projectId}', apiKey: '${key}' }
+const credentials = { projectId: '${projectId}', apiKey: '${key}'${own ? `, apiEndpoint: '${own}'` : ''} }
 
 // Svelte adapter: getMushi() / createMushiErrorHandler() for SvelteKit.
 initMushi(credentials)
@@ -637,7 +645,7 @@ Mushi.init(${mushiInitBody})`
     }
     const configProp = blocks.length > 0 ? `\n      config={{\n${blocks.join('\n')}\n      }}` : ''
 
-    const { header, props } = mobileProviderProps(env, projectId, key, configProp)
+    const { header, props } = mobileProviderProps(env, projectId, key, configProp, own)
 
     const expoNote =
       fw === 'expo'
@@ -683,7 +691,7 @@ import { MushiNodeClient, attachUnhandledHook } from 'mushi-mushi/node'
 export const mushi = new MushiNodeClient({
   projectId: '${projectId}',
   apiKey: '${key}',
-  environment: process.env.NODE_ENV ?? 'production',
+${ownLine('  ')}  environment: process.env.NODE_ENV ?? 'production',
 })
 
 // Capture unhandledRejection + uncaughtException as Mushi Mushi reports.
@@ -699,7 +707,7 @@ import { MushiNodeClient, attachUnhandledHook } from 'mushi-mushi/node'
 export const mushi = new MushiNodeClient({
   projectId: '${projectId}',
   apiKey: '${key}',
-  environment: process.env.NODE_ENV ?? 'production',
+${ownLine('  ')}  environment: process.env.NODE_ENV ?? 'production',
 })
 
 attachUnhandledHook({ client: mushi })
@@ -722,7 +730,7 @@ import { MushiNodeClient, attachUnhandledHook } from 'mushi-mushi/node'
 export const mushi = new MushiNodeClient({
   projectId: '${projectId}',
   apiKey: '${key}',
-  environment: process.env.NODE_ENV ?? 'production',
+${ownLine('  ')}  environment: process.env.NODE_ENV ?? 'production',
 })
 
 attachUnhandledHook({ client: mushi })
@@ -744,7 +752,7 @@ import { MushiNodeClient, attachUnhandledHook } from 'mushi-mushi/node'
 export const mushi = new MushiNodeClient({
   projectId: '${projectId}',
   apiKey: '${key}',
-  environment: process.env.NODE_ENV ?? 'production',
+${ownLine('  ')}  environment: process.env.NODE_ENV ?? 'production',
 })
 
 attachUnhandledHook({ client: mushi })
@@ -777,6 +785,8 @@ app.onError(
     `  projectId: '${projectId}',`,
     `  apiKey: '${key}',`,
   ]
+  // The plugin calls it `endpoint`.
+  if (own) capLines.push(`  endpoint: '${own}',`)
   if (triggerMode !== 'shake') capLines.push(`  triggerMode: '${triggerMode}',`)
   if (!capScreenshot) capLines.push(`  captureScreenshot: false,`)
   if (cfg.native.minDescriptionLength !== DEFAULT_SDK_CONFIG.native.minDescriptionLength) {

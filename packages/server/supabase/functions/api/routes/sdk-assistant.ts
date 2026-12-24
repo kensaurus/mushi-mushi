@@ -132,7 +132,7 @@ export function registerSdkAssistantRoutes(app: Hono<{ Variables: Variables }>):
     } catch {
       return c.json({ ok: false, error: { code: 'INVALID_JSON', message: 'The request body is not valid JSON.' } }, 400)
     }
-    const message = (body?.message ?? '').toString().trim().slice(0, MESSAGE_CAP)
+    const message = (body?.message ?? '').toString().trim()
     if (!message) return c.json({ ok: false, error: { code: 'EMPTY_MESSAGE', message: 'Write a message first.' } }, 400)
 
     // Load assistant config + app name in one pass.
@@ -143,6 +143,13 @@ export function registerSdkAssistantRoutes(app: Hono<{ Variables: Variables }>):
 
     if (!settings?.assistant_enabled) {
       return c.json({ ok: false, error: { code: 'ASSISTANT_DISABLED', message: 'The assistant is not enabled for this project.' } }, 403)
+    }
+
+    // As an ordinary answer, not an error: widgets before 1.50 show "No response" for every refusal.
+    // No model reads the message, and nothing is stored or marked as AI output.
+    if (message.length > MESSAGE_CAP) {
+      const text = `This message is too long: ${message.length.toLocaleString('en-US')} characters, and the limit is ${MESSAGE_CAP.toLocaleString('en-US')}. Shorten it and send it again.`
+      return c.json({ ok: true, data: { kind: 'answer', text, threadId: typeof body?.threadId === 'string' ? body.threadId : null, too_long: true } })
     }
 
     const rate = await claimRateLimit(db, projectId)

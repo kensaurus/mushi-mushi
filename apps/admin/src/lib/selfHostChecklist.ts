@@ -18,6 +18,7 @@
  */
 
 import type { ServerInstance } from './buildInfo'
+import { cliCommand } from './cliSetupCommands'
 import { doctorAction, type DoctorAction, type DoctorCheck, type DoctorReport, type DoctorStatus } from './doctorView'
 
 export type ChecklistStatus = DoctorStatus | 'unknown'
@@ -64,7 +65,7 @@ export function selfHostChecklist(input: ChecklistInput): ChecklistItem[] {
           title: 'API answers',
           status: 'fail',
           detail: `${input.apiUrl}/health did not answer.`,
-          hint: 'Deploy the functions: npx mushi-mushi selfhost up (it deploys every function).',
+          hint: `Deploy the functions: ${cliCommand('npx mushi-mushi selfhost up')} (it deploys every function).`,
           action: null,
         },
   )
@@ -79,7 +80,7 @@ export function selfHostChecklist(input: ChecklistInput): ChecklistItem[] {
             title: 'Deploy stamped',
             status: 'info',
             detail: 'The server reports "dev", so you cannot tell which commit runs.',
-            hint: 'Supabase: re-run npx mushi-mushi selfhost up, which stamps the commit. Compose builds are unstamped.',
+            hint: `Supabase: re-run ${cliCommand('npx mushi-mushi selfhost up')}, which stamps the commit. Compose builds are unstamped.`,
             action: null,
           },
     )

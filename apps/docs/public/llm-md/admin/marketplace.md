@@ -108,7 +108,7 @@ The **Cursor Cloud Agent** plugin (`cursor-cloud-agent`) is a first-party plugin
 
 For `report.classified`, only reports at or above the plugin's severity threshold start an
 agent (critical when no threshold is set). A `fix.requested` event that the fix worker
-already sent to Cursor does not start a second agent.
+already sent to Cursor (now Grok Build) does not start a second agent.
 
 **Configure after installing:**
 | Field | Description |

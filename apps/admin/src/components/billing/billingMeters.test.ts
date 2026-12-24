@@ -43,8 +43,11 @@ describe('billingMeters', () => {
     expect(meters[3]).toMatchObject({ label: 'Spend cap', value: '$50 / month' })
   })
 
-  it('a complimentary account has no charges tile: the banner says it once (review 2026-11-18)', () => {
-    const meters = billingMeters(stats({ diagnosesUsed: 24, diagnosesLimit: 3000, isComplimentary: true }), { used: 3, limit: 5 }, NOW)
+  it.each([
+    ['complimentary', { isComplimentary: true }],
+    ['given to a team with no subscription', { planId: 'pro', billingInterval: null, overageRateDiagnoses: 0.03, monthlySpendCapUsd: 200 }],
+  ])('a plan that is %s has no charges tile', (_, over) => {
+    const meters = billingMeters(stats({ diagnosesUsed: 24, diagnosesLimit: 3000, ...over }), { used: 3, limit: 5 }, NOW)
     expect(meters.map((m) => m.id)).toEqual(['diagnoses', 'seats', 'fixes'])
     expect(meters.some((m) => /charge/i.test(`${m.label} ${m.detail}`))).toBe(false)
   })

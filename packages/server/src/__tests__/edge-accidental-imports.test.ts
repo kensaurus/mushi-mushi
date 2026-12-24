@@ -130,3 +130,20 @@ describe('the risk rules apart from the quality gate', () => {
     for (const name of ['changeRisk', 'isUiPath', 'pathRisk', 'riskSeverity', 'STARTS_PROGRAMS'] as const) expect(gate[name], name).toBe(risk[name])
   })
 })
+
+// 2026-12-24 (BL-322): `api` and `api-ext` took four small functions from agent-adapters.ts, so they uploaded the
+// module that starts cloud agents and what it imports (about 105,000 bytes), which none of their routes use.
+describe('stopping an agent apart from starting one', () => {
+  it('no api function uploads agent-adapters.ts', () => {
+    for (const fn of ['api', 'api-ext', 'api-loop', 'api-more', 'api-repo']) expect(uploads(`${fn}/index.ts`), fn).not.toContain('_shared/agent-adapters.ts')
+    expect(uploads('api/index.ts')).toContain('_shared/cloud-agent-stop.ts')
+    expect(uploads('api-ext/index.ts')).toContain('_shared/cloud-agent-stop.ts')
+  })
+
+  it('agent-adapters.ts passes them on, so its readers are unchanged', async () => {
+    ;(globalThis as { Deno?: unknown }).Deno ??= { env: { get: () => undefined } }
+    const small = await import('../../supabase/functions/_shared/cloud-agent-stop.ts')
+    const adapters = await import('../../supabase/functions/_shared/agent-adapters.ts')
+    for (const name of ['ALLOWED_AGENT_OVERRIDES', 'cancelCloudAgentAttempt', 'cursorKeyForRun', 'stopCursorAgentLatestRun', 'validateAgentOverride'] as const) expect(adapters[name], name).toBe(small[name])
+  })
+})

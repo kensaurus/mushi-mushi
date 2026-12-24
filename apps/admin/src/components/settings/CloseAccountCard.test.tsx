@@ -88,4 +88,34 @@ describe('CloseAccountCard', () => {
     expect(button('Close account')).toBeUndefined()
     expect(document.querySelector('#close-account-email')).toBeNull()
   })
+
+  const closeWith = async (data: Record<string, unknown>, preview: Record<string, unknown> = PREVIEW) => {
+    api.fetch.mockResolvedValueOnce({ ok: true, data: preview })
+    await press('Close account…')
+    const dialog = document.body.textContent ?? ''
+    await type('me@example.com')
+    api.fetch.mockResolvedValueOnce({ ok: true, data })
+    await press('Close account')
+    return dialog
+  }
+
+  it('says that a confirmation email was sent only when the server sent one', async () => {
+    await closeWith({ closed: true, email_sent: true })
+    expect(api.success).toHaveBeenLastCalledWith('Your account is closed', 'We sent you a confirmation email.')
+    await closeWith({ closed: true, email_sent: false })
+    expect(api.success).toHaveBeenLastCalledWith('Your account is closed', 'This server could not send a confirmation email. This message is your only confirmation.')
+    // A server from before the field: nothing is claimed.
+    await closeWith({ closed: true })
+    expect(api.success).toHaveBeenLastCalledWith('Your account is closed', undefined)
+  })
+
+  it('leaves out invoices and the email to owners where the server has neither', async () => {
+    const losing = { ...PREVIEW, teams_losing: [{ name: 'Crew', lines: ['The worker "abc" stops.'] }] }
+    const own = await closeWith({ closed: true }, { ...losing, hosted: false, sends_email: false })
+    expect(own).not.toContain('Invoices')
+    expect(own).toContain('Crew: The worker "abc" stops. This server sends no email, so tell its owners yourself.')
+    const hosted = await closeWith({ closed: true }, { ...losing, hosted: true, sends_email: true })
+    expect(hosted).toContain('Invoices are kept as tax law requires.')
+    expect(hosted).toContain('Its owners get one email about it.')
+  })
 })

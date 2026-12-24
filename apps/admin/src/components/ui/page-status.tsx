@@ -41,6 +41,8 @@ export interface PageStatusMetric {
   /** One plain sentence on what is counted; shown from an (i) beside the label. */
   hint?: string
   tone?: PageStatusTone
+  /** A few words on the number, small beside it ("can't tell yet"). */
+  note?: string
   /** Optional picture of the number (a bar, marks), drawn under it. */
   visual?: ReactNode
 }
@@ -128,7 +130,7 @@ export function PageStatus({
       aria-label={ariaLabel}
       data-testid={testId}
       data-tone={tone}
-      className="@container/status layout-section relative w-full min-w-0"
+      className="@container/status layout-section relative w-full min-w-0 phone:w-auto"
     >
       <div className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 ${restates ? 'empty:hidden' : ''}`}>
         {sentence == null ? null : restates ? (
@@ -151,9 +153,10 @@ export function PageStatus({
       {shown.length > 0 ? (
         // The numbers share the panel's width in fixed places, split by hairlines (ADR 0147): each one says
         // its own state with a mark and its colour.
-        <dl className={`grid grid-cols-3 gap-x-4 gap-y-2 sm:gap-x-0 sm:divide-x sm:divide-rule-subtle ${sentence != null && !restates ? 'mt-3 border-t border-rule-subtle pt-3' : ''}`}>
+        // A column is never narrower than its longest word: at 360 px "Working" broke into "Workin" and "g".
+        <dl className={`grid ${shown.length === 2 ? 'grid-cols-[repeat(2,minmax(min-content,1fr))]' : 'grid-cols-[repeat(3,minmax(min-content,1fr))]'} gap-x-2 gap-y-2 sm:gap-x-0 sm:divide-x sm:divide-rule-subtle ${sentence != null && !restates ? 'mt-3 border-t border-rule-subtle pt-3' : ''}`}>
           {shown.map((m) => (
-            <MetricItem key={m.label} metric={m} />
+            <MetricItem key={m.label} metric={m} rows={shown.some((s) => s.visual) ? 'max-sm:row-span-3' : 'max-sm:row-span-2'} />
           ))}
         </dl>
       ) : null}
@@ -161,22 +164,25 @@ export function PageStatus({
   )
 }
 
-function MetricItem({ metric }: { metric: PageStatusMetric }) {
+function MetricItem({ metric, rows }: { metric: PageStatusMetric; rows: string }) {
   // One box for every figure, linked or not, so a row of them stays level. It ends where the figure
   // does: a link's spare hit area goes up, never over the (i) of the label below (2.5.8 spacing).
   const valueClass = `inline-block text-2xl font-semibold leading-none tracking-tight tabular-nums ${TONE_VALUE[metric.tone ?? 'neutral']}`
   const mark = METRIC_MARK[metric.tone ?? 'neutral']
   return (
-    <div className="flex min-w-0 flex-col gap-1.5 sm:px-4 sm:first:pl-0">
-      <dt className="flex items-center gap-1.5 text-sm text-fg-secondary">
+    // On a phone names of one and of three lines stand side by side: the rows are shared, so the numbers keep one line.
+    <div className={`flex min-w-0 flex-col gap-1.5 max-sm:grid max-sm:grid-rows-subgrid sm:px-4 sm:first:pl-0 ${rows}`}>
+      <dt className="flex items-center max-sm:self-end gap-1 text-sm sm:gap-1.5 text-fg-secondary">
         {mark ? <StatusGlyph tone={mark} /> : null}
-        <span className="leading-tight wrap-break-word">{metric.label}</span>
+        <span className="min-w-0 leading-tight wrap-break-word">{metric.label}</span>
         {metric.hint ? <InfoHint content={metric.hint} /> : null}
       </dt>
-      <dd className="m-0">
+      <dd className="m-0 flex flex-wrap items-baseline gap-x-2 gap-y-1">
         {metric.to ? <MetricLink metric={metric} to={metric.to} className={valueClass} /> : <span className={valueClass}>{metric.value}</span>}
+        {metric.note ? <span className="text-sm text-fg-secondary">{metric.note}</span> : null}
       </dd>
-      {metric.visual ? <dd className="m-0 py-0.5">{metric.visual}</dd> : null}
+      {/* On a phone a bar never widens its column: it wraps under itself instead. */}
+      {metric.visual ? <dd className="m-0 py-0.5 max-sm:contain-inline-size max-sm:[&>*]:max-w-full max-sm:[&>*]:flex-wrap">{metric.visual}</dd> : null}
     </div>
   )
 }

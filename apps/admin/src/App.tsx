@@ -51,7 +51,6 @@ const SentryRoutes = Routes
 const envStatus = checkEnv()
 
 const ContentQualityPage = lazy(() => import('./pages/ContentQualityPage').then(m => ({ default: m.ContentQualityPage })))
-const ContentQualityDetailPage = lazy(() => import('./pages/ContentQualityDetailPage').then(m => ({ default: m.ContentQualityDetailPage })))
 const ReportsPage = lazy(() => import('./pages/ReportsPage').then(m => ({ default: m.ReportsPage })))
 const SignalsPage = lazy(() => import('./pages/SignalsPage').then(m => ({ default: m.SignalsPage })))
 const ReportDetailPage = lazy(() => import('./pages/ReportDetailPage').then(m => ({ default: m.ReportDetailPage })))
@@ -92,6 +91,7 @@ const AppsPage = lazy(() => import('./pages/AppsPage').then(m => ({ default: m.A
 const PromptLabPage = lazy(() => import('./pages/PromptLabPage').then(m => ({ default: m.PromptLabPage })))
 const IntegrationsPage = lazy(() => import('./pages/IntegrationsPage').then(m => ({ default: m.IntegrationsPage })))
 import { IntegrationsRouteGate } from './pages/IntegrationsRouteGate'
+import { IconRewards } from './components/icons'
 const ConnectPage = lazy(() => import('./pages/ConnectPage').then(m => ({ default: m.ConnectPage })))
 const McpPage = lazy(() => import('./pages/McpPage').then(m => ({ default: m.McpPage })))
 const OnboardingPage = lazy(() => import('./pages/OnboardingPage').then(m => ({ default: m.OnboardingPage })))
@@ -171,11 +171,11 @@ function NotFoundPage() {
       }
       lead={
         session
-          ? "The route you typed doesn't match any page in the console. It may have moved, been renamed, or never existed — head back to the dashboard or check the docs for the canonical name."
-          : "The link you followed doesn't match any page on this site. It may have been moved or renamed — head home, or check the docs for what you're looking for."
+          ? "No page of the console has this address. It may have moved or been renamed."
+          : "No page here has this address. It may have moved or been renamed."
       }
       detail={
-        <code className="break-all rounded bg-editorial-paper-wash px-2 py-0.5">
+        <code className="break-all rounded bg-surface-overlay px-1.5 py-0.5">
           {pathname}
         </code>
       }
@@ -224,6 +224,15 @@ function QaCoverageRedirect() {
   )
 }
 
+/** A content check had a page of its own until 2026-12-24: old links open it beside its list. */
+function ContentIssueRedirect() {
+  const { id = '' } = useParams<{ id: string }>()
+  const { search } = useLocation()
+  const query = new URLSearchParams(search)
+  query.set('issue', id)
+  return <Navigate to={`/content?${query}`} replace />
+}
+
 /** The marketplace's "Join to test" comes back here after sign-in: the Apps page, at that app. */
 function TesterAppRedirect() {
   const { slug = '' } = useParams<{ slug: string }>()
@@ -268,7 +277,7 @@ function TesterRoute({ children }: { children: ReactNode }) {
     return (
       <div className="flex h-full min-h-0 items-center-safe justify-center overflow-y-auto p-8">
         <div className="max-w-md text-center space-y-4">
-          <p className="text-2xl">🪲</p>
+          <IconRewards className="mx-auto size-6 text-fg-secondary" />
           <h1 className="text-lg font-semibold">Mushi Mushi Bounties requires Mushi Mushi Cloud</h1>
           <p className="text-sm text-fg-muted">Needs a Mushi Mushi Cloud account on Studio or higher.</p>
           <a
@@ -460,7 +469,7 @@ export function App() {
                   {/* Review r4 P2-11b: Signals is a page of its own, not the Bugs page's ?view=signals. */}
                   <Route path="/signals" element={<FirstRunGate><SignalsPage /></FirstRunGate>} />
                   <Route path="/content" element={<ContentQualityPage />} />
-                  <Route path="/content/:id" element={<ContentQualityDetailPage />} />
+                  <Route path="/content/:id" element={<ContentIssueRedirect />} />
                   <Route path="/projects" element={<ProjectsPage />} />
                   <Route path="/settings" element={<SettingsPage />} />
                   <Route path="/queue" element={<OperatorRoute><DLQPage /></OperatorRoute>} />

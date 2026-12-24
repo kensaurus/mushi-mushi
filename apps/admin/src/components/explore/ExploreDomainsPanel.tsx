@@ -71,7 +71,7 @@ export function ExploreDomainsPanel({ projectId, onFileClick }: Props) {
   return (
     <div className="space-y-3">
       {errorText ? (
-        <p className="text-2xs text-danger" role="alert">
+        <p className="text-xs text-danger" role="alert">
           Refresh failed: {errorText} The previous domains are shown below.
         </p>
       ) : null}
@@ -108,7 +108,7 @@ export function ExploreDomainsPanel({ projectId, onFileClick }: Props) {
             ].join(' ')}
           >
             <p className="text-sm font-medium text-fg truncate">{d.name}</p>
-            <p className="text-2xs text-fg-muted line-clamp-2 mt-0.5">{d.description}</p>
+            <p className="text-xs text-fg-muted line-clamp-2 mt-0.5">{d.description}</p>
           </button>
         ))}
       </div>
@@ -125,7 +125,7 @@ export function ExploreDomainsPanel({ projectId, onFileClick }: Props) {
               {domain.flows.map((flow) => (
                 <div key={flow.id} className="border border-edge-subtle rounded-md p-3 bg-surface-overlay/20">
                   <p className="text-sm font-medium text-fg">{flow.name}</p>
-                  <p className="text-2xs text-fg-muted mt-0.5">{flow.description}</p>
+                  <p className="text-xs text-fg-muted mt-0.5">{flow.description}</p>
                   <ol className="mt-2 space-y-2">
                     {flow.steps.map((step, si) => (
                       <li key={step.id} className="flex gap-2 items-start">
@@ -134,7 +134,7 @@ export function ExploreDomainsPanel({ projectId, onFileClick }: Props) {
                         </span>
                         <div className="min-w-0 flex-1">
                           <p className="text-xs font-medium text-fg">{step.name}</p>
-                          <p className="text-2xs text-fg-muted">{step.description}</p>
+                          <p className="text-xs text-fg-muted">{step.description}</p>
                           {step.file_paths.length > 0 && (
                             <div className="mt-1 flex flex-wrap gap-1">
                               {step.file_paths.slice(0, 4).map((fp) => (
@@ -142,7 +142,7 @@ export function ExploreDomainsPanel({ projectId, onFileClick }: Props) {
                                   key={fp}
                                   type="button"
                                   onClick={() => onFileClick?.(fp)}
-                                  className="text-2xs px-1 py-px rounded truncate max-w-full"
+                                  className="text-xs px-1 py-px rounded truncate max-w-full"
                                 >
                                   {fp.split('/').pop() ?? fp}
                                 </button>

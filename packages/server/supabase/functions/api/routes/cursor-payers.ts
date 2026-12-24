@@ -3,7 +3,7 @@
 /**
  * FILE: packages/server/supabase/functions/api/routes/cursor-payers.ts
  * PURPOSE: What a fix dialog needs for "Who pays" (#1417), in one read when it
- *          opens. A console session only. Served by api-loop since release 16 (api-more budget).
+ *          opens. A console session only. Served by api-repo since 2026-12-24 (api-loop's upload budget).
  *
  *   GET /v1/admin/projects/:id/cursor-payers?agent=project|cursor_cloud&targetRepoId=
  *
