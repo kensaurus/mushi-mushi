@@ -151,7 +151,7 @@ function seed() {
       // Team data a guest must not read (security review r5, finding 6).
       billing_subscriptions: [{ project_id: P2, organization_id: T, status: 'active', plan_id: 'pro', stripe_subscription_id: 'sub_team_secret' }],
       billing_customers: [{ project_id: P2, organization_id: T, stripe_customer_id: 'cus_team_secret', email: 'billing@acme.example', default_payment_ok: true }],
-      llm_cost_reconciliations: [{ organization_id: T, provider: 'openai', day: '2026-12-09', status: 'ok', vendor_usd: 12.5, ledger_usd: 12.5 }],
+      llm_cost_reconciliations: [{ organization_id: T, provider: 'openai', day: new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10), status: 'ok', vendor_usd: 12.5, ledger_usd: 12.5 }],
       connector_instances: [{ id: 'ci-1', organization_id: T, kind: 'llm_usage', config: { provider: 'openai' }, read_credential_ref: 'vault://team-admin-key' }],
       project_api_keys: [],
       project_repos: [{ id: 'pr-2', project_id: P2, repo_url: 'https://github.com/acme/team-secret-repo', is_primary: true }],
