@@ -322,6 +322,15 @@ export interface AwardActivityResult {
   tierChanged: boolean
 }
 
+/**
+ * Whether an event also moves a quest: when it was accepted. Not when a daily or lifetime cap was reached,
+ * the person was not verified or has not said yes. A rule that is off refuses nobody: the action was done,
+ * it only gives no points of its own.
+ */
+export function countsAsQuestStep(award: Pick<AwardActivityResult, 'rejectedReason'>): boolean {
+  return award.rejectedReason === null || award.rejectedReason === 'rule_off'
+}
+
 /** Where an app puts a report's or a comment's own words. */
 const OWN_TEXT_KEYS = /^(title|summary|description|body|text|message|comment|content|note|feedback|steps|url|email|name)$/i
 /** An id, a category or a severity is shorter than this; a sentence can be longer. */

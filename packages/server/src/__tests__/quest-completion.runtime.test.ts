@@ -88,6 +88,9 @@ const act = async (actions: string, projectId = APP) => {
 }
 const bonuses = async () => (await pg.query<{ p: number }>(`select points_awarded p from end_user_activity order by created_at`)).rows.map((r) => r.p)
 const total = async () => (await pg.query<{ t: number }>('select total_points t from end_user_points')).rows[0]?.t ?? 0
+/** Moves every completion to this distance from the start of today, UTC. */
+const finishedAt = (offset: string) =>
+  pg.exec(`update quest_progress set completed_at = (date_trunc('day', now() at time zone 'UTC') + ${offset}) at time zone 'UTC' where status = 'completed'`)
 const states = async () => (await pg.query<{ s: string }>('select status s from quest_progress order by created_at, id')).rows.map((r) => r.s)
 
 beforeAll(async () => {
@@ -136,10 +139,31 @@ describe('a completed quest', () => {
     expect([await bonuses(), await states(), webhooks.length]).toEqual([[150], ['completed'], 1])
   })
 
-  it('gives it again each time when it is repeatable, and only for a whole round', async () => {
+  it('gives it again when it is repeatable: only for a whole round, and once a day', async () => {
     await quest({ repeatable: true, points: 100 })
-    await act('abbab')
+    await act('abbabb')
+    expect([await bonuses(), await states(), webhooks.length, warnings]).toEqual([[100], ['completed', 'in_progress'], 1, []])
+    await finishedAt("interval '-1 second'")
+    await act('bb')
     expect([await bonuses(), await total(), await states()]).toEqual([[100, 100], 200, ['completed', 'completed']])
+  })
+
+  it('goes by the UTC day, whatever the time zone of the session', async () => {
+    try {
+      for (const zone of ['Pacific/Kiritimati', 'Etc/GMT+12']) {
+        await pg.exec(`truncate reward_quests, end_user_activity cascade; set time zone '${zone}'`)
+        await quest({ repeatable: true, steps: ['a'], points: 100 })
+        await act('a')
+        await finishedAt("interval '0'") // The first moment of today.
+        await act('a')
+        expect([zone, await bonuses(), await states()]).toEqual([zone, [100], ['completed', 'in_progress']])
+        await finishedAt("interval '-1 second'") // The last second of yesterday.
+        await act('a')
+        expect([zone, await bonuses(), await states()]).toEqual([zone, [100, 100], ['completed', 'completed']])
+      }
+    } finally {
+      await pg.exec("set time zone 'UTC'")
+    }
   })
 
   it('works with one step, and without a bonus', async () => {

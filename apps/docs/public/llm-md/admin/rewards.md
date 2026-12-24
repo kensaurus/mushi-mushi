@@ -188,10 +188,19 @@ not console buttons.
 Quests are multi-step goals. A user completes a quest by performing a defined
 sequence of actions.
 
-**Example quest**, "First Feedback" (each step is one action with a label):
+**Example quest**, "First steps" (each step is one action with a label):
 1. `screen_view_unique_per_day`, label "Look around the app"
-2. `report_submit`, label "Send your first bug report"
-3. `comment_posted`, label "Reply to the team"
+2. `profile_completed`, label "Fill in your profile"
+3. `lesson_completed`, label "Finish your first lesson"
+
+The web SDK records the first one when `trackActivity` is on. The other two are your
+app's own: it sends them with `Mushi.recordActivity('profile_completed')`. A step can't use
+an action that only Mushi Mushi records, such as `report_submit` or `report.triaged`; the
+quest is then not saved.
+
+A step counts only when its event was accepted: not when a daily or lifetime cap was
+reached, when the rule needs proof of who the person is and there is none, or without the
+person's yes to rewards. An action without a point rule, or whose rule is off, still counts.
 
 Completing a quest awards bonus points in addition to the per-action awards, and
 fires a `reward.quest_completed` webhook.
@@ -204,7 +213,9 @@ Click **New quest** to open the editor:
 - **Bonus points on completion**
 - **Expires after (days, optional)**
 - **Steps (in order)**: each step has an action and a label (for example "Visit /pricing")
-- **Repeatable**: whether a user can complete the same quest more than once
+- **Repeatable**: whether a user can complete the same quest more than once. A repeatable
+  quest pays at most once per person and day (UTC). If the last step comes too early, the
+  quest waits there and can be finished the next day
 
 Quest progress is evaluated server-side in `evaluateQuestProgress` after each
 activity flush, so no client-side code is needed to track completion state.

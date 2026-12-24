@@ -2,7 +2,8 @@
 // quest-tracker.ts — P3 multi-step goal tracking
 //
 // Called by the activity ingest route (POST /v1/sdk/activity)
-// after points are awarded, for one event after the other. For each
+// after points are awarded, for one event after the other, and only for
+// events that countsAsQuestStep (reputation.ts) lets through. For each
 // event, advances any in-progress quest_progress rows where the next
 // step matches the action (and optionally the metadata). An app moves
 // its own quests and the team-wide ones (no project_id).
@@ -10,7 +11,8 @@
 // The last step is one database step, complete_quest_once (migration
 // 20261224192000): the bonus set on the quest goes into
 // end_user_activity in the same transaction that completes it, once per
-// completion, and never without a yes to rewards. After that:
+// completion, and never without a yes to rewards. A repeatable quest is
+// completed at most once per person and UTC day. After that:
 //   - the person's tier is looked at again;
 //   - a `reward.quest_completed` host webhook goes out via
 //     dispatchRewardWebhook (_shared/reward-webhooks.ts) when the project

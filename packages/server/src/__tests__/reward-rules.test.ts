@@ -133,6 +133,27 @@ describe('POST /v1/admin/rewards/quests', () => {
     }
     expect(saved()).toEqual([[TEAM, APP, 50]])
   })
+
+  it('refuses new steps that only the server records, and still lets an older quest be changed otherwise', async () => {
+    const id = '00000000-0000-4000-8000-0000000000c1'
+    const reported = { action: 'report.submitted', label: 'Send a report', metadata_match: { b: 1, a: 2 } }
+    const sent = async (body: Record<string, unknown>) => {
+      const res = await send('POST', '/v1/admin/rewards/quests', { ...quest, ...body })
+      return [res.status, ((await res.json()) as { error?: { message: string } }).error?.message]
+    }
+    const refused = [422, expect.stringMatching(/“Send a report” uses report\.submitted.*recordActivity/)]
+    expect(await sent({ steps: [quest.steps[0], reported] })).toEqual(refused)
+    expect(saved()).toEqual([])
+
+    db.table('reward_quests').push({ id, organization_id: TEAM, project_id: APP, ...quest, steps: [reported] })
+    const same = { ...reported, metadata_match: { a: 2, b: 1 } }
+    expect(await sent({ id, steps: [same], enabled: false, name: 'Renamed', completion_points: 7 })).toEqual([201, undefined])
+    expect(db.table('reward_quests')[0]).toMatchObject({ enabled: false, name: 'Renamed', completion_points: 7 })
+    expect(await sent({ id, steps: [same, quest.steps[0]] })).toEqual(refused)
+    const list = (await (await send('GET', '/v1/admin/rewards/quests')).json()) as { data: Array<Record<string, unknown>> }
+    expect(list.data.map((q) => q.server_only_steps)).toEqual([['Send a report']])
+    expect(await sent({ id, steps: quest.steps })).toEqual([201, undefined])
+  })
 })
 
 describe('PUT /v1/admin/rewards/rules', () => {

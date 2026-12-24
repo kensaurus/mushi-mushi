@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-24-quests-of-the-app-and-the-team",
+      "date": "2026-12-24",
+      "title": "An app moves its own quests and the team-wide ones",
+      "summary": "What a person does in one app moves only that app's quests and the quests for all apps, not the quests of your other apps."
+    },
+    {
       "id": "2026-12-24-source-maps-stay-on-your-machine",
       "date": "2026-12-24",
       "title": "Source maps stay on your machine",

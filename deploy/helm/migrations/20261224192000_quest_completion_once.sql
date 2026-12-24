@@ -8,8 +8,10 @@
 --   complete_quest_once   does the last step in ONE transaction: the progress row becomes completed
 --                         and the bonus goes into the activity log. If one fails, neither is kept and
 --                         the person can do the last step again. A quest that is not repeatable is
---                         completed once per person, for good. Without a yes to rewards nothing is
---                         completed and nothing is given.
+--                         completed once per person, for good. A repeatable one is completed at most
+--                         once per person and UTC day; if it is too early, the progress stays at its
+--                         last step and can be finished the next day. Without a yes to rewards nothing
+--                         is completed and nothing is given.
 --
 -- quest_progress_one_completed is dropped: it allowed one completed row per person and quest, so a
 -- repeatable quest could not be completed twice. quest_progress_one_in_progress stays.
@@ -24,7 +26,7 @@
 -- Verification (after apply):
 --   select proacl from pg_proc where proname = 'complete_quest_once';  -- service_role only
 -- =============================================================================
-set lock_timeout = '3s';
+set local lock_timeout = '3s';
 
 drop index if exists public.quest_progress_one_completed;
 
@@ -79,6 +81,15 @@ begin
   ) then
     update public.quest_progress set status = 'abandoned' where id = p_progress_id;
     return jsonb_build_object('completed', false, 'points', 0, 'reason', 'already_completed');
+  end if;
+
+  -- The day is the UTC day, whatever time zone the session has.
+  if v_quest.repeatable and exists (
+    select 1 from public.quest_progress qp
+    where qp.quest_id = v_quest.id and qp.end_user_id = v_person and qp.status = 'completed'
+      and (qp.completed_at at time zone 'UTC')::date = (now() at time zone 'UTC')::date
+  ) then
+    return jsonb_build_object('completed', false, 'points', 0, 'reason', 'already_today');
   end if;
 
   if v_quest.completion_points > 0 then

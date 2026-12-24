@@ -7,7 +7,7 @@ import { useState, useCallback } from 'react'
 import { apiFetch } from '../../../lib/supabase'
 import { usePageData } from '../../../lib/usePageData'
 import { useToast } from '../../../lib/toast'
-import { Section, Badge, Btn, Input, EmptyState, ErrorAlert, Tooltip } from '../../ui'
+import { Section, Badge, Btn, Checkbox, Input, EmptyState, ErrorAlert, Tooltip } from '../../ui'
 import { IconRewards, IconTrash } from '../../icons'
 import { TableSkeleton } from '../../skeletons/TableSkeleton'
 import { questRowState, questsForApp } from '../rewardsView'
@@ -22,6 +22,8 @@ interface QuestRow {
   id: string; name: string; description: string | null; steps: QuestStep[]
   completion_points: number; expires_after_days: number | null; enabled: boolean
   repeatable: boolean; project_id: string | null; created_at: string
+  /** Labels of steps only the server records: with one of them nobody can complete the quest. */
+  server_only_steps?: string[]
 }
 
 /** `paused`: the app's rewards are off, so an enabled quest awards nothing right now. */
@@ -137,11 +139,17 @@ export function QuestsTab({ canEdit, paused = false, projectId = null }: { canEd
             onChange={(ev) => setForm((f) => ({ ...f, expires_after_days: ev.target.value }))}
           />
           <div>
+            <Checkbox label="Repeatable" checked={form.repeatable} onChange={(repeatable) => setForm((f) => ({ ...f, repeatable }))} />
+            <p className="mt-0.5 text-xs text-fg-muted">
+              A repeatable quest pays at most once per person and day (UTC). A step counts only when its event was accepted, so not after a daily cap.
+            </p>
+          </div>
+          <div>
             <div className="text-2xs font-medium text-fg-secondary mb-1.5">Steps (in order)</div>
             {form.steps.map((step, i) => (
               <div key={i} className="flex gap-2 items-end mb-1.5">
                 <div className="flex-1">
-                  <Input label={`Step ${i + 1} action`} placeholder="screen_view" value={step.action} onChange={(ev) => patchStep(i, 'action', ev.target.value)} />
+                  <Input label={`Step ${i + 1} action`} placeholder="screen_view_unique_per_day" value={step.action} onChange={(ev) => patchStep(i, 'action', ev.target.value)} />
                 </div>
                 <div className="flex-1">
                   <Input label="Label" placeholder="Visit /pricing" value={step.label} onChange={(ev) => patchStep(i, 'label', ev.target.value)} />
@@ -197,6 +205,11 @@ export function QuestsTab({ canEdit, paused = false, projectId = null }: { canEd
                       </Badge>
                     ))}
                   </div>
+                  {(q.server_only_steps ?? []).length > 0 && (
+                    <p className="text-xs text-warn-foreground mt-1.5" data-testid="rewards-quest-impossible">
+                      Nobody can complete this quest: only Mushi Mushi records “{q.server_only_steps!.join('”, “')}”. Make a new quest with steps your app sends.
+                    </p>
+                  )}
                   {q.expires_after_days && (
                     <p className="text-xs text-fg-faint mt-0.5">Expires {q.expires_after_days}d after start</p>
                   )}

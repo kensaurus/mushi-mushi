@@ -21,6 +21,9 @@ let rateLimitError: { code: string; message: string } | null
 let hostJwtValid: boolean
 let userTokenFor: string | null
 const awards: Array<{ action: string; identityVerified?: boolean }> = []
+/** Why an action is refused, by action; the rest is accepted. */
+let refusals: Record<string, string> = {}
+const questSteps: string[] = []
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => db }))
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
@@ -39,15 +42,16 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => {
     adminOrApiKey: () => pass,
   }
 })
-vi.mock('../../supabase/functions/_shared/reputation.ts', () => ({
+vi.mock('../../supabase/functions/_shared/reputation.ts', async (original) => ({
+  countsAsQuestStep: (await original<typeof import('../../supabase/functions/_shared/reputation.ts')>()).countsAsQuestStep,
   awardPointsForEndUser: async (_db: unknown, opts: { action: string; identityVerified?: boolean }) => {
     awards.push({ action: opts.action, identityVerified: opts.identityVerified })
-    return { pointsAwarded: 1, totalPoints: 1, rejectedReason: null, tierChanged: false }
+    return { pointsAwarded: 1, totalPoints: 1, rejectedReason: refusals[opts.action] ?? null, tierChanged: false }
   },
   basePointsFor: async () => null,
   invalidateRuleCache: () => {},
 }))
-vi.mock('../../supabase/functions/_shared/quest-tracker.ts', () => ({ evaluateQuestProgress: async () => {} }))
+vi.mock('../../supabase/functions/_shared/quest-tracker.ts', () => ({ evaluateQuestProgress: async (o: { action: string }) => void questSteps.push(o.action) }))
 vi.mock('../../supabase/functions/_shared/verify-host-jwt.ts', () => ({
   verifyHostJwt: async (o: { expectedSub: string }) => {
     if (!hostJwtValid) throw new Error('bad signature')
@@ -108,6 +112,8 @@ beforeEach(() => {
   hostJwtValid = true
   userTokenFor = null
   awards.length = 0
+  questSteps.length = 0
+  refusals = {}
   seed()
 })
 
@@ -131,6 +137,14 @@ describe('POST /v1/sdk/activity — what the public key may send', () => {
     expect(res.status).toBe(201)
     expect(awards.map((a) => a.action)).toEqual(['session_minute', 'lesson_complete'])
     expect(awards.every((a) => a.identityVerified === false)).toBe(true)
+  })
+
+  it('moves quests only by events that were accepted; an action whose rule is off still counts', async () => {
+    seed({ existing: { external: 'u1', opted: true } })
+    refusals = { daily: 'daily_cap:3', lifetime: 'lifetime_cap:1', proof: 'identity_unverified', no: 'not_opted_in', unread: 'consent_unread', lost: 'insert_error', off: 'rule_off' }
+    const res = await post('/v1/sdk/activity', { user_id: 'u1', events: [...Object.keys(refusals), 'free'].map((action) => ({ action })) })
+    expect(await res.json()).toMatchObject({ data: { accepted: 8, total: 8 } })
+    await vi.waitFor(() => expect(questSteps).toEqual(['off', 'free']))
   })
 
   it('claims per-person, per-IP and per-app budgets', async () => {

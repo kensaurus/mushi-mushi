@@ -41,7 +41,7 @@ import { resolveOrgPlan } from '../../_shared/org-billing.ts'
 import { tallyAwards, type AwardTally, leaderboardSearchTerm, plainIssues, rewardsWriteDenial } from '../../_shared/rewards-admin.ts'
 import { readAllPages } from '../../_shared/paged-read.ts'
 import { resolveEndUser } from '../../_shared/end-user-resolver.ts'
-import { awardPointsForEndUser, basePointsFor, invalidateRuleCache, readRewardRules } from '../../_shared/reputation.ts'
+import { awardPointsForEndUser, basePointsFor, countsAsQuestStep, invalidateRuleCache, readRewardRules } from '../../_shared/reputation.ts'
 import { dispatchRewardWebhook } from '../../_shared/reward-webhooks.ts'
 import { markJwtVerified, verifyHostJwt } from '../../_shared/verify-host-jwt.ts'
 import { projectHasSeenEndUser } from '../../_shared/end-user-footprint.ts'
@@ -510,6 +510,15 @@ async function refuseOtherTeamsApp(
   return jsonError(c, 'PROJECT_NOT_FOUND', 'That project is not in this team. Pick one of this team’s projects.', 404)
 }
 
+interface QuestStep { action: string; label: string; metadata_match?: Record<string, unknown> | null }
+
+/** Steps nobody can do: only the server records their action, and quests move on what the app sends. */
+const serverOnlySteps = (steps: QuestStep[] | null) => (steps ?? []).filter((s) => isServerAwardedAction(s.action))
+
+/** The same steps read the same here, in whatever order the database keeps the keys. */
+const stepsKey = (steps: QuestStep[] | null) =>
+  JSON.stringify((steps ?? []).map((s) => [s.action, s.label, Object.entries(s.metadata_match ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))]))
+
 async function loadAwardWindow(
   db: ReturnType<typeof getServiceClient>,
   orgId: string,
@@ -702,10 +711,10 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
 
     // Award points for each event (in sequence to avoid race on velocity caps)
     let accepted = 0
-    const recorded: typeof events = []
+    const steps: typeof events = []
     for (const event of events) {
       try {
-        await awardPointsForEndUser(db, {
+        const award = await awardPointsForEndUser(db, {
           projectId,
           organizationId,
           endUserId: endUser.id,
@@ -715,7 +724,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
           identityVerified: proof.verified,
         })
         accepted++
-        recorded.push(event)
+        if (countsAsQuestStep(award)) steps.push(event)
       } catch (err) {
         rlog.warn('award_failed', { action: event.action, error: String(err) })
       }
@@ -723,7 +732,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
 
     // P3: advance quests after the answer, one event after the other: a batch can hold several steps.
     runInBackground((async () => {
-      for (const event of recorded) {
+      for (const event of steps) {
         await evaluateQuestProgress({
           endUserId: endUser.id,
           organizationId,
@@ -2097,12 +2106,14 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .order('created_at', { ascending: false })
 
     if (error) return dbError(c, error)
-    return c.json({ ok: true, data: data ?? [] })
+    // `server_only_steps`: labels of steps that keep the quest from ever being completed.
+    return c.json({ ok: true, data: (data ?? []).map((q) => ({ ...q, server_only_steps: serverOnlySteps(q.steps).map((s) => s.label) })) })
   })
 
   // ===========================================================
   // P3 ADMIN: POST /v1/admin/rewards/quests
-  // Create or update a quest.
+  // Create or update a quest. New or changed steps have to be ones the app can send;
+  // a quest saved before that check can still be renamed or switched off.
   // ===========================================================
   const questUpsertSchema = z.object({
     id: z.string().uuid().optional(),
@@ -2144,16 +2155,26 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       ...parsed.data,
     }
 
+    const impossible = serverOnlySteps(parsed.data.steps)[0]
+    const refuseStep = () => jsonError(
+      c,
+      'INVALID_QUEST',
+      `The step “${impossible!.label}” uses ${impossible!.action}, which only Mushi Mushi records, so nobody could complete this quest. Use an action your app sends, such as screen_view_unique_per_day, or one of your own that it sends with recordActivity().`,
+      422,
+    )
+
     let result
     if (parsed.data.id) {
       // Update — verify ownership
-      const { data: existing } = await db.from('reward_quests').select('id').eq('id', parsed.data.id).eq('organization_id', orgId).single()
+      const { data: existing } = await db.from('reward_quests').select('id, steps').eq('id', parsed.data.id).eq('organization_id', orgId).single()
       if (!existing) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404)
+      if (impossible && stepsKey(existing.steps) !== stepsKey(parsed.data.steps)) return refuseStep()
 
       const { data, error } = await db.from('reward_quests').update({ ...questData, updated_at: new Date().toISOString() }).eq('id', parsed.data.id).select('*').single()
       if (error) return dbError(c, error)
       result = data
     } else {
+      if (impossible) return refuseStep()
       const { data, error } = await db.from('reward_quests').insert(questData).select('*').single()
       if (error) return dbError(c, error)
       result = data
