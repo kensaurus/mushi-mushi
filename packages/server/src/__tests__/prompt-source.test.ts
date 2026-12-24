@@ -10,7 +10,8 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
 import { buildFixPrompt, buildUrlFixPrompt } from '../../../../apps/admin/src/components/report-detail/fixPrompt.ts'
 import { makeFakeDb, type FakeDb, type Row } from './__stubs__/fake-supabase.ts'
-import { longestConsole, NOTICE_LIMIT_MS } from './__stubs__/longest-console.ts'
+import { expectSteadyGrowth } from './__stubs__/growth.ts'
+import { growingConsole, longestConsole } from './__stubs__/longest-console.ts'
 import { expectNoPerson, withPerson } from './__stubs__/person-in-text.ts'
 import { promptSourceOf } from '../../supabase/functions/_shared/prompt-source.ts'
 import { reportForModel, textForModel } from '../../supabase/functions/_shared/report-for-model.ts'
@@ -143,11 +144,11 @@ describe('GET /v1/admin/reports/:id', () => {
   })
 
   it.each(['a', 'ai ', '1 '])('stays quick on the longest console log a report can hold (%j)', async (unit) => {
-    const stored = row({ console_logs: longestConsole(unit) })
-    const start = performance.now()
-    const data = await get(stored, 'jwt')
-    const ms = performance.now() - start
+    const data = await get(row({ console_logs: longestConsole(unit) }), 'jwt')
     expect(data.prompt_source.console_logs).toHaveLength(100)
-    expect(ms).toBeLessThan(2 * NOTICE_LIMIT_MS)
+    await expectSteadyGrowth((times) => {
+      const stored = row({ console_logs: growingConsole(unit, times) })
+      return () => get(stored, 'jwt')
+    })
   })
 })

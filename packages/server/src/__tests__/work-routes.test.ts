@@ -20,7 +20,8 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { enqueueReports } from '../../supabase/functions/_shared/work-claims.ts'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
-import { longestConsole, NOTICE_LIMIT_MS } from './__stubs__/longest-console.ts'
+import { expectSteadyGrowth } from './__stubs__/growth.ts'
+import { growingConsole, longestConsole } from './__stubs__/longest-console.ts'
 import { expectNoPerson, withPerson } from './__stubs__/person-in-text.ts'
 import { CERTIFIED_KINDS } from './__stubs__/certified-strata.ts'
 import { strataMap } from '../../supabase/functions/_shared/fix-outcome-strata.ts'
@@ -1480,13 +1481,14 @@ describe('a combined fix on a local worker', () => {
   })
 
   it.each(['a', '< ', 'ai ', '.claude/', '1 '])('stays quick on two reports with the longest console log each (%j)', async (unit) => {
-    const s = await withTakes(['fix_together'], { reports: [report(1, { console_logs: longestConsole(unit) }), report(2, { console_logs: longestConsole(unit) })] })
-    s.db.table('work_queue').push({ id: 'q1', lane_id: s.laneA, project_id: P1, report_id: R(1), position: 0, source: 'console', created_at: '2026-10-27T00:00:00Z', combined_report_ids: [R(2)] })
-    const start = performance.now()
-    const claim = (await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })).body.data.claim
-    const ms = performance.now() - start
+    const claimOf = async (console_logs: ReturnType<typeof longestConsole>) => {
+      const s = await withTakes(['fix_together'], { reports: [report(1, { console_logs }), report(2, { console_logs })] })
+      s.db.table('work_queue').push({ id: 'q1', lane_id: s.laneA, project_id: P1, report_id: R(1), position: 0, source: 'console', created_at: '2026-10-27T00:00:00Z', combined_report_ids: [R(2)] })
+      return async () => (await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })).body.data.claim
+    }
+    const claim = await (await claimOf(longestConsole(unit)))()
     expect(claim.report.agent_notice.split('**Warning:**')).toHaveLength(7)
-    expect(ms).toBeLessThan(NOTICE_LIMIT_MS)
+    await expectSteadyGrowth((times) => claimOf(growingConsole(unit, times)))
   })
 
   // The worker writes its own prompt from the report's fields when there is no packet: they are cleaned too.
