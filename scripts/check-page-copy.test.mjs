@@ -47,13 +47,14 @@ const tabs = readFileSync(resolve(ROOT, 'apps/admin/src/lib/settingsTabExplainer
 const SETTINGS_PATH_SOURCES = [
   'packages/server/supabase/functions', 'packages/server/console-knowledge', 'apps/docs/content',
   'docs/operators', 'docs/REWARDS.md', 'docs/cursor-cloud-agent.md', 'docs/kenji-table-registry.md',
-  'docs/quickstart-0-to-first-fix.md', 'docs/SDK_SCREENSHOT_PREVIEW.md', 'docs/migrations', 'README.md', 'AGENTS.md',
+  'docs/quickstart-0-to-first-fix.md', 'docs/SDK_SCREENSHOT_PREVIEW.md', 'docs/migrations', 'README.md', 'AGENTS.md', 'skills',
+  ...['agents', 'capacitor', 'cli', 'core', 'cursor-plugin', 'launcher', 'mcp', 'react', 'react-native', 'vscode-extension', 'web'].map((name) => `packages/${name}`),
 ]
 
 test('every "Settings → X" in the server texts and the docs is a tab of the console', () => {
   const files = execFileSync('git', ['ls-files', ...SETTINGS_PATH_SOURCES], { cwd: ROOT, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 })
     .split('\n')
-    .filter((path) => /\.(?:ts|json|mdx?)$/.test(path) && !/\.test\.ts$|\/prompt-golden\//.test(path))
+    .filter((path) => /\.(?:tsx?|json|mdx?)$/.test(path) && !/\.test\.tsx?$|CHANGELOG\.md$|\/prompt-golden\//.test(path))
     .map((path) => ({ path, text: readFileSync(resolve(ROOT, path), 'utf8') }))
   assert.ok(files.length > 500, `read ${files.length} files`)
   const r = checkSettingsPaths(files, tabs, nav)
@@ -71,7 +72,7 @@ test('finds an old name in every spelling, and leaves the real ones and other pr
 
 test('finds a page by its old name, until the sidebar has that name again', () => {
   const read = (text, navSrc = nav) => checkSettingsPaths([{ path: 'x.ts', text }], tabs, navSrc, []).wrong.length
-  for (const old of ['(console → Projects → SDK ingest key)', '**Projects** → New', '**Projects →** your project', 'Revoke it from Projects.', 'on under Projects, SDK settings', 'open\n**Projects**, then', 'UUID from Projects page', 'MCP → Setup → "Add to Cursor"', '**MCP →\nSetup → Account keys**', 'Connect → MCP → account key', 'the MCP page'])
+  for (const old of ['(console → Projects → SDK ingest key)', '**Projects** → New', '**Projects →** your project', 'Revoke it from Projects.', 'on under Projects, SDK settings', 'open\n**Projects**, then', 'UUID from Projects page', "from the console's Projects page", 'the Connect & Update hub', 'Connect &amp; Update', 'MCP → Setup → "Add to Cursor"', '**MCP →\nSetup → Account keys**', 'Connect → MCP → account key', 'the MCP page'])
     assert.equal(read(old), 1, old)
   for (const fine of ['Manage apps → New key', 'Editor agents → Setup', 'Your projects → all', 'All my projects', 'Under **Projects this connection can reach**', 'agent → hosted MCP → api function', 'Supabase → Projects → New', '| **Projects** | Number of projects |', 'over MCP -- see', '**MCP** — five tools'])
     assert.equal(read(fine), 0, fine)

@@ -146,4 +146,4 @@ floating stamp (FAB), edge tab, attach-to-your-button, and headless/manual. The
 full configuration (including the rich banner layout and the headless
 `MushiTrigger` / `MushiAttach` primitives) is documented in
 [`packages/web`](../../packages/web) and previewable live in the admin console
-under **Connect & Update → SDK Install → Launcher**.
+under **Connect → SDK Install → Launcher**.

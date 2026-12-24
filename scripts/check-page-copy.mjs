@@ -77,13 +77,14 @@ const RENAMED_PAGES = [
   {
     was: 'Projects',
     now: 'Manage apps',
-    old: /\bProjects["'`*]{0,3} ?(?:→|›|»|>|->|=>)["'`* ]{0,4}[A-Za-z][\w&/ -]{0,40}|\b(?:[Ii]n|[Uu]nder|[Ff]rom|[Oo]n|[Oo]pen|or|console) (?:the )?["'`*]{0,3}Projects\b(?! (?!page\b)[a-z])["'`*]{0,3}/g,
+    old: /\bProjects["'`*]{0,3} ?(?:→|›|»|>|->|=>)["'`* ]{0,4}[A-Za-z][\w&/ -]{0,40}|\b(?:[Ii]n|[Uu]nder|[Ff]rom|[Oo]n|[Oo]pen|or|console) (?:the )?["'`*]{0,3}Projects\b(?! (?!page\b)[a-z])["'`*]{0,3}|\bProjects page\b/g,
   },
   {
     was: 'MCP',
     now: 'Editor agents',
     old: /\bMCP["'`*]{0,3} ?(?:→|›|»|>|->|=>)["'`* ]{0,4}(?:[A-Z]|account)[\w&/ -]{0,40}|\bMCP page\b/g,
   },
+  { was: 'Connect & Update', now: 'Connect', old: /\bConnect (?:&|and) Update\b/g },
 ]
 
 /** Pages only another product's Settings has: GitHub's and Sentry's. */

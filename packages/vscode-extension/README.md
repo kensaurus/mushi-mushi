@@ -23,7 +23,7 @@ to start a fix, without you leaving the editor.
 2. Open the **Chat** view → **Agent** mode. Mushi Mushi registers itself as an MCP
    server automatically.
 3. The first time the agent uses a Mushi Mushi tool you'll be prompted for an API key.
-   Mint a key with the `mcp:read` scope on the **Projects** page of the
+   Mint a key with the `mcp:read` scope on the **Manage apps** page of the
    [Mushi Mushi console](https://mushi.kensaur.us) (API keys).
 
 ## Read-only demo mode

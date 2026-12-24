@@ -105,7 +105,7 @@ export async function resolveImpactChangedPaths(
 
   const token = await resolveProjectGithubToken(db, projectId)
   if (!token) {
-    return { ok: false, code: 'NO_GITHUB', message: 'GitHub not connected — connect in Connect & Update' }
+    return { ok: false, code: 'NO_GITHUB', message: 'GitHub not connected — open Connect to add it' }
   }
 
   const headSha = repoRow.commit_sha as string | null

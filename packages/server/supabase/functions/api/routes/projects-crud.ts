@@ -169,7 +169,7 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
     // inline so the FE help-copy ("last 30 days") and the SQL filter
     // can never drift.
     const thirtyDaysAgo = new Date(Date.now() - 30 * 86_400_000).toISOString();
-    // ?view=switcher: what the console shell shows (switcher, header, SDK chip), not the Projects
+    // ?view=switcher: what the console shell shows (switcher, header, SDK chip), not the Manage apps
     // page's counts, members, trends and fix rollups (MB-089). Access is enumerated the same way.
     const switcher = c.req.query('view') === 'switcher';
     const none = Promise.resolve({ data: [] as never[], error: null });
