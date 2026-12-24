@@ -192,6 +192,7 @@ output (`_shared/prose-tells.ts`). Add a word there, not in a script.
 **Canonical name:** "Mushi Bounties" (full), "Bounties" (inside the console).
 **Never say:** "earn Amazon gift cards" (Amazon's terms forbid framing cards as cash-equivalent).
 **Always say:** "100+ rewards including Amazon" or "earn points, redeem for rewards".
+**Until redeeming opens:** say only "earn points". Redeeming is switched off in the hosted service; what has to exist first is BL-326 in `docs/BACKLOG.md`.
 **Legal posture note:** rewards are closed-loop mushi-points redeemable at a 1.3× premium for
 Mushi Pro, or at base rate for third-party gift cards via Tremendous ($599/yr cap per tester;
 Tremendous holds the money-transmitter licenses). No crypto. No cash from Mushi directly.
