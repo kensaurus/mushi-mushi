@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-24-sign-out-on-this-device",
+      "date": "2026-12-24",
+      "title": "Sign out always ends the session on this device",
+      "summary": "Sign out ends the session in this browser and in its other tabs, also when the network is down or the server does not answer. When the server can be reached, your other devices are signed out too, as before."
+    },
+    {
       "id": "2026-12-24-visits-keep-every-page",
       "date": "2026-12-24",
       "title": "Visits keep every page, also after a full page load",

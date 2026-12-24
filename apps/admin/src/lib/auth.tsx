@@ -7,6 +7,7 @@ import { notifySignOut, subscribeAuthBroadcast } from './authBroadcast'
 import { signInWithPasskey as signInWithPasskeyApi } from './passkeys'
 import { getMushiSelf } from './mushi-self'
 import { clearRecentEntities } from './recentEntities'
+import { endSessionOnThisDevice } from './endSession'
 import { upsertAccount } from './accountSessions'
 import { syncSignedInHint } from './signedInHint'
 import { syncSidebarPagesFromAccount } from './sidebarPages'
@@ -258,7 +259,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const clearPasswordRecovery = () => setIsPasswordRecovery(false)
 
   const signOut = async () => {
-    await supabase.auth.signOut()
+    await endSessionOnThisDevice()
     clearRecentEntities()
     // The console's own report widget too: its "Your reports" are this person's.
     getMushiSelf()?.reset()
