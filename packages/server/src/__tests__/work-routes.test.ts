@@ -1646,3 +1646,109 @@ describe('POST /v1/admin/work/hosts/:id/unsandboxed', () => {
     expect(m.host.unsandboxed_decision ?? null).toBeNull()
   })
 })
+
+describe('a machine that comes back with another worker key', () => {
+  const NEW_KEY = '9000000b-0000-4000-8000-000000000000'
+  const OTHER = 'b'.repeat(64)
+  const key = (id: string, over: Record<string, unknown> = {}) => ({ id, key_prefix: `mushi_${id.slice(6, 8)}`, owner_user_id: 'u1', created_by: 'u1', scopes: ['worker:run'], allowed_project_ids: [P1, P2], is_active: true, ...over })
+  const hostRow = (over: Record<string, unknown> = {}) => ({
+    id: 'h1', owner_user_id: 'u1', api_key_id: KEY, host_id: HOST_HASH, hostname: 'alienware', platform: 'wsl2', takes: [], status: {}, revoked_at: null,
+    last_heartbeat_at: '2026-10-27T11:59:00Z', guards: { max_agents: 2, min_free_mem_gb: 9, gh_floor: 500 }, ...over,
+  })
+  const laneRow = { id: 'l1', host_id: 'h1', project_id: P1, name: 'glot-a', model: 'claude-opus-5-5-medium', mode: 'fix', concurrency: 3, paused: true, stop_at: null, drain: false, prune_own: true, review_model: null, min_severity: 'captures', repo: null, status: {}, last_seen_at: '2026-10-27T11:59:00Z' }
+  const LANES = [{ name: 'glot-a', projectId: P1, status: {}, initial: { paused: false, concurrency: 1 } }]
+  const seed = (over: Record<string, Array<Record<string, unknown>>> = {}) => ({ project_api_keys: [key(KEY), key(NEW_KEY)], work_hosts: [hostRow()], work_lanes: [{ ...laneRow }], ...over })
+  const beat = (s: ReturnType<typeof setup>, apiKeyId = NEW_KEY, over: { lanes?: Array<Record<string, unknown>>; userId?: string } = {}) =>
+    s.app.call('POST', '/v1/worker/heartbeat', { body: heartbeatBody(over.lanes ?? LANES), vars: { apiKeyId, ...(over.userId ? { userId: over.userId } : {}) } })
+  /** The machine came as a new one: the old row is as it was, and the new row has default settings. */
+  const expectNewMachine = (s: ReturnType<typeof setup>, res: Res) => {
+    expect(res.status).toBe(200)
+    expect(res.body.data.hostId).not.toBe('h1')
+    expect(s.db.table('work_hosts').find((h) => h.id === 'h1')!.api_key_id).toBe(KEY)
+    expect(s.db.table('work_hosts').filter((h) => h.api_key_id === NEW_KEY)).toHaveLength(1)
+  }
+
+  it('keeps its row, lanes, limits and models, and says so once in the activity log', async () => {
+    const audits: unknown[][] = []
+    const s = setup(seed(), undefined, { audits })
+    const res = await beat(s)
+    expect(res.status).toBe(200)
+    expect(res.body.data).toMatchObject({ hostId: 'h1', guards: { max_agents: 2, min_free_mem_gb: 9, gh_floor: 500 }, lanes: [{ id: 'l1', capturesOnly: true, config: { model: 'claude-opus-5-5-medium', concurrency: 3, paused: true, prune_own: true } }] })
+    expect(s.db.table('work_hosts')).toEqual([expect.objectContaining({ id: 'h1', api_key_id: NEW_KEY, last_heartbeat_at: NOW.toISOString() })])
+    expect(s.db.table('work_lanes')).toHaveLength(1)
+    expect(s.db.table('work_lanes')[0]).toMatchObject({ min_severity: 'captures', concurrency: 3, paused: true })
+    await beat(s)
+    expect(audits).toEqual([[P1, 'u1', 'worker.key_changed', 'work_host', 'h1', { host: 'alienware', from_key: 'mushi_0a', to_key: 'mushi_0b' }, { actorType: 'api_key' }]])
+  })
+
+  it('goes back to the old key the same way', async () => {
+    const s = setup(seed())
+    await beat(s)
+    expect((await beat(s, KEY)).body.data.hostId).toBe('h1')
+    expect(s.db.table('work_hosts')).toEqual([expect.objectContaining({ id: 'h1', api_key_id: KEY })])
+  })
+
+  it('two first beats at once leave one row', async () => {
+    const audits: unknown[][] = []
+    const s = setup(seed(), undefined, { audits })
+    const both = await Promise.all([beat(s), beat(s)])
+    expect(both.map((r) => [r.status, r.body.data.hostId])).toEqual([[200, 'h1'], [200, 'h1']])
+    expect(s.db.table('work_hosts')).toHaveLength(1)
+    expect(audits).toHaveLength(1)
+  })
+
+  it.each([
+    ['the key belongs to another person', { project_api_keys: [key(KEY), key(NEW_KEY, { owner_user_id: 'u2', created_by: 'u2' })] }, 'u2'],
+    ['someone else made the new key for the same owner', { project_api_keys: [key(KEY), key(NEW_KEY, { created_by: 'u2' })] }, undefined],
+    ['nobody knows who made the old key', { project_api_keys: [key(KEY, { created_by: null }), key(NEW_KEY)] }, undefined],
+    ['nobody knows who made either key', { project_api_keys: [key(KEY, { created_by: null }), key(NEW_KEY, { created_by: null })] }, undefined],
+    ['the old key is not a worker key', { project_api_keys: [key(KEY, { scopes: ['mcp:write'] }), key(NEW_KEY)] }, undefined],
+    ['it is another machine', { work_hosts: [hostRow({ host_id: OTHER })] }, undefined],
+    ['the row was revoked', { work_hosts: [hostRow({ revoked_at: '2026-10-27T11:59:30Z' })] }, undefined],
+  ])('registers as a new machine when %s', async (_why, over, userId) => {
+    const s = setup(seed(over))
+    expectNewMachine(s, await beat(s, NEW_KEY, { userId }))
+  })
+
+  it('a revoked row also stops an older row of the machine from coming back', async () => {
+    const s = setup(seed({ work_hosts: [hostRow({ last_heartbeat_at: '2026-10-20T00:00:00Z' }), hostRow({ id: 'h2', api_key_id: 'k2', revoked_at: '2026-10-27T11:59:30Z' })] }))
+    expectNewMachine(s, await beat(s))
+  })
+
+  it('of several rows it takes the one that reported last, and leaves the others', async () => {
+    const K3 = '9000000c-0000-4000-8000-000000000000'
+    const s = setup(seed({ project_api_keys: [key(KEY), key(NEW_KEY), key(K3)], work_hosts: [hostRow({ id: 'h0', api_key_id: K3, last_heartbeat_at: '2026-10-20T00:00:00Z' }), hostRow()] }))
+    expect((await beat(s)).body.data.hostId).toBe('h1')
+    expect(s.db.table('work_hosts').map((h) => [h.id, h.api_key_id])).toEqual([['h0', K3], ['h1', NEW_KEY]])
+  })
+
+  it('still refuses a lane for an app the new key cannot reach', async () => {
+    const s = setup(seed(), { [P1]: null, [P2]: 'member' })
+    const res = await beat(s)
+    expect(res.body.data).toMatchObject({ hostId: 'h1', lanes: [], refused: [{ name: 'glot-a', reason: 'This key cannot reach that app.' }] })
+  })
+
+  it('a machine that is already known reads nothing more than before', async () => {
+    const s = setup(seed())
+    const from = vi.spyOn(s.db, 'from')
+    expect((await beat(s, KEY)).body.data.hostId).toBe('h1')
+    const tables = from.mock.calls.map(([t]) => t)
+    expect(tables.filter((t) => t === 'work_hosts')).toHaveLength(1)
+    expect(tables).not.toContain('project_api_keys')
+  })
+
+  it('makes no new row when the old one could not be read', async () => {
+    const s = setup(seed())
+    const from = s.db.from.bind(s.db)
+    vi.spyOn(s.db, 'from').mockImplementation(((t: string) => (t === 'project_api_keys' ? { select: () => ({ in: async () => ({ data: null, error: { code: 'XX000', message: 'down' } }) }) } : from(t))) as never)
+    expect((await beat(s)).status).toBe(500)
+    expect(s.db.table('work_hosts')).toHaveLength(1)
+  })
+
+  it('a worker key made with an app key is recorded as made by the person who made that app key', async () => {
+    const s = setup({ project_api_keys: [key(KEY, { scopes: ['mcp:write'], created_by: 'u2' })] })
+    const made = await s.app.call('POST', '/v1/admin/work/key', { body: { projectIds: [P1] }, vars: { apiKeyScopes: ['mcp:write'] } })
+    expect(made.status).toBe(201)
+    expect(s.db.table('project_api_keys').find((k) => k.id === made.body.data!.id)).toMatchObject({ owner_user_id: 'u1', created_by: 'u2' })
+  })
+})

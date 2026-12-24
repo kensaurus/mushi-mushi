@@ -20,6 +20,7 @@ import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey } from '../../_shared/auth.ts'
+import { logAudit } from '../../_shared/audit.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { WORK_LEASE_MS } from '../../_shared/work-claims.ts'
 import { lanesToWake } from './work-fresh-eyes-wake.ts'
@@ -154,6 +155,7 @@ export interface WorkerHeartbeatDeps {
   /** Access to each app the beat names, in one read (callerCanAccessProjects). */
   accessMany: (c: Ctx, db: Db, userId: string, projectIds: string[]) => Promise<Map<string, { allowed: boolean; role: Role }>>
   claimRateLimit: (db: Db, key: string, limit: number, windowSec: number) => Promise<{ allowed: boolean; retryAfterSec?: number }>
+  logAudit: typeof logAudit
   now: () => Date
 }
 
@@ -162,6 +164,7 @@ export const defaultWorkerHeartbeatDeps: WorkerHeartbeatDeps = {
   workerAuth: adminOrApiKey({ scope: 'worker:run' }) as MiddlewareHandler,
   accessMany: (c, db, userId, projectIds) => callerCanAccessProjects(c, db, userId, projectIds),
   claimRateLimit: (db, key, limit, windowSec) => claimTenantRateLimit(db, key, limit, windowSec),
+  logAudit,
   now: () => new Date(),
 }
 
@@ -223,14 +226,28 @@ async function heartbeat(c: Ctx, deps: WorkerHeartbeatDeps): Promise<Response> {
   if (won) {
     host = won
   } else {
-    const { data: existing, error: readErr } = await db.from('work_hosts').select(BEAT_HOST_COLUMNS).eq('api_key_id', keyId).eq('host_id', hb.host.hostId).maybeSingle()
+    const readOwn = () => db.from('work_hosts').select(BEAT_HOST_COLUMNS).eq('api_key_id', keyId).eq('host_id', hb.host.hostId).maybeSingle()
+    const revoked = () => err(c, 'HOST_REVOKED', 'This worker was revoked in the console. Stop, and set it up again with `mushi worker install`.', 403)
+    let { data: existing, error: readErr } = await readOwn()
     if (readErr) return err(c, 'DB_ERROR', 'Could not read this worker.', 500)
-    if ((existing as HostRow | null)?.revoked_at) {
-      return err(c, 'HOST_REVOKED', 'This worker was revoked in the console. Stop, and set it up again with `mushi worker install`.', 403)
-    }
+    if ((existing as HostRow | null)?.revoked_at) return revoked()
     const limited = await claimRate()
     if (limited) return limited
-    if (existing) {
+    let taken: BeatHostRow | null = null
+    if (!existing) {
+      const res = await takeOverHost(deps, db, { userId, keyId, machineId: hb.host.hostId }, hostFields)
+      // Never go on to a new row here: this key would then have one, and the machine's settings stay behind for good.
+      if (res === 'failed') return err(c, 'DB_ERROR', 'Could not read this worker.', 500)
+      if (res === 'raced') {
+        // Another beat of this key was first: its row is this machine's row.
+        ;({ data: existing, error: readErr } = await readOwn())
+        if (readErr) return err(c, 'DB_ERROR', 'Could not read this worker.', 500)
+        if ((existing as HostRow | null)?.revoked_at) return revoked()
+      } else taken = res
+    }
+    if (taken) {
+      host = taken
+    } else if (existing) {
       const { data, error } = await storeHost(hostFields, (f) => db.from('work_hosts').update(f).eq('id', (existing as HostRow).id).select(BEAT_HOST_COLUMNS).single())
       if (error || !data) return err(c, 'DB_ERROR', 'The heartbeat could not be stored.', 500)
       host = data as BeatHostRow
@@ -320,6 +337,74 @@ async function heartbeat(c: Ctx, deps: WorkerHeartbeatDeps): Promise<Response> {
     // recheckAccount, cursorAccount, cursorLogin and accountRouting are new top-level fields: daemons that predate them ignore them (worker/protocol.ts).
     data: { hostId: host.id, heartbeatSeconds: 60, guards: hostGuardsFrom(host.guards), lanes, refused, renewed, lost, wake, recheckAccount, ...account, accountRouting },
   })
+}
+
+/**
+ * A machine that comes back with another worker key keeps its row, and with it its lanes, limits
+ * and models: the row's key is changed, nothing else a person set. Runs only when the key has no
+ * row for this machine yet. Null = register the machine as a new one, which is also the answer
+ * whenever the two keys are not surely the same person's: the same owner AND the same maker (an
+ * app's key acts as the app's owner, whoever made it), both worker keys. A row that was revoked is
+ * never taken, and neither is an older one behind it: someone stopped this machine since.
+ * 'raced' = another beat changed the row first; 'failed' = a read or the write failed.
+ */
+async function takeOverHost<F extends { takes: HostTake[] }>(
+  deps: WorkerHeartbeatDeps,
+  db: Db,
+  who: { userId: string; keyId: string; machineId: string },
+  fields: F,
+): Promise<BeatHostRow | null | 'raced' | 'failed'> {
+  const hosts = await db
+    .from('work_hosts')
+    .select('id, api_key_id, revoked_at')
+    .eq('host_id', who.machineId)
+    .eq('owner_user_id', who.userId)
+    .order('last_heartbeat_at', { ascending: false })
+    .limit(20)
+  if (hosts.error) return 'failed'
+  const rows = (hosts.data ?? []) as Array<{ id: string; api_key_id: string; revoked_at: string | null }>
+  if (rows.some((r) => r.api_key_id === who.keyId)) return 'raced'
+  const stopped = rows.findIndex((r) => r.revoked_at)
+  const open = stopped === -1 ? rows : rows.slice(0, stopped)
+  if (open.length === 0) return null
+  const keyRead = await db
+    .from('project_api_keys')
+    .select('id, key_prefix, owner_user_id, created_by, scopes, allowed_project_ids')
+    .in('id', [who.keyId, ...open.map((r) => r.api_key_id)])
+  if (keyRead.error) return 'failed'
+  const keys = new Map(
+    ((keyRead.data ?? []) as Array<{ id: string; key_prefix: string | null; owner_user_id: string | null; created_by: string | null; scopes: string[] | null; allowed_project_ids: string[] | null }>).map((k) => [k.id, k]),
+  )
+  const mine = keys.get(who.keyId)
+  if (!mine?.created_by) return null
+  const from = open.find((r) => {
+    const k = keys.get(r.api_key_id)
+    return !!k && k.owner_user_id === who.userId && k.created_by === mine.created_by && (k.scopes ?? []).includes('worker:run')
+  })
+  if (!from) return null
+  const oldKey = keys.get(from.api_key_id)!
+  // One guarded write: only while the row still has the key read above, so of two beats one wins.
+  const { data, error } = await storeHost(fields, (f) =>
+    db
+      .from('work_hosts')
+      .update({ ...f, api_key_id: who.keyId })
+      .eq('id', from.id)
+      .eq('api_key_id', oldKey.id)
+      .is('revoked_at', null)
+      .select(BEAT_HOST_COLUMNS)
+      .maybeSingle())
+  // 23505: this key registered the machine in the meantime.
+  if (error) return error.code === '23505' ? 'raced' : 'failed'
+  if (!data) return 'raced'
+  const host = data as BeatHostRow
+  const { data: lane } = await db.from('work_lanes').select('project_id').eq('host_id', host.id).limit(1).maybeSingle()
+  const projectId = (lane as { project_id: string } | null)?.project_id ?? mine.allowed_project_ids?.[0]
+  if (projectId) {
+    await deps
+      .logAudit(db, projectId, mine.created_by, 'worker.key_changed', 'work_host', host.id, { host: host.hostname, from_key: oldKey.key_prefix, to_key: mine.key_prefix }, { actorType: 'api_key' })
+      .catch(() => {})
+  }
+  return host
 }
 
 /**

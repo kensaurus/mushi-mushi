@@ -77,6 +77,8 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'ux_timeline.pinned'
   | 'ux_timeline.retention'
   | 'worker.cursor_account_switch'
+  // A machine came back with another key of the same person and kept its row (work-heartbeat.ts)
+  | 'worker.key_changed'
   // ADR 0109: who pays on a worker (order, caps, stops of its Cursor accounts)
   | 'worker.account_routing_change'
   // ADR 0109: a Cursor key's usage meter turned on or off (opt-in, with a reason), or its caps changed

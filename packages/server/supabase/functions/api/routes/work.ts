@@ -129,6 +129,7 @@ import { callerCanAccessProject, callerCanAccessProjects, callerReachableProject
 import { readKeyEnds } from '../../_shared/worker-key-end.ts'
 import { flagClaim, flagHost, flagsFor, registerWorkStatusRoutes } from './work-status.ts'
 import { cursorLoginView, parseStoredCursorLogin } from '../../_shared/cursor-login.ts'
+import { plaintextHolder } from '../../_shared/key-holder.ts'
 import { err, HOST_COLUMNS, LANE_COLUMNS, laneAgentOf, readLanesWithAgent, registerWorkerHeartbeatRoute, workerOnly, type HostRow, type LaneRow } from './work-heartbeat.ts'
 import { maskEmail } from '../../_shared/work-telemetry.ts'
 import { signalDispatchBlock } from '../../_shared/report-signal.ts'
@@ -2196,6 +2197,7 @@ async function mintWorkerKey(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
       is_active: true,
       is_org_scoped: true,
       owner_user_id: userId,
+      created_by: await plaintextHolder(c, db, userId),
       allowed_project_ids: projectIds,
       // Only when chosen: a key without expiry is written as before.
       ...(expiresAt ? { expires_at: expiresAt } : {}),

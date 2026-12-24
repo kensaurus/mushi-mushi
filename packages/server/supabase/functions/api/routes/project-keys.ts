@@ -11,6 +11,7 @@ import { dbError, callerCanAccessProject } from '../shared.ts';
 import { parseRotateBody, pickRotationTarget, type RotatableKeyRow } from '../../_shared/api-key-rotation.ts';
 import { mintProjectApiKey, prepareApiKey } from '../../_shared/api-key-mint.ts';
 import { applyKeyScopeChange, parseKeyScopeChange, withDispatchScope } from '../../_shared/key-action-scopes.ts';
+import { plaintextHolder } from '../../_shared/key-holder.ts';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -650,22 +651,6 @@ export interface KeyMintRefusal {
   /** Owners and admins who can promote the caller (at most 3). */
   canPromote: string[]
   teamUrl: string
-}
-
-/**
- * Who holds a new key's plaintext (MB-106): the signed-in person, or, when an API key asks, that
- * key's own maker (null when it was never recorded, which lists the new key as maker unknown).
- */
-async function plaintextHolder(
-  c: { get: (k: string) => unknown },
-  db: ReturnType<typeof getServiceClient>,
-  userId: string | undefined,
-): Promise<string | null> {
-  if (c.get('authMethod') !== 'apiKey') return userId ?? null;
-  const callerKeyId = c.get('apiKeyId') as string | undefined;
-  if (!callerKeyId) return null;
-  const { data } = await db.from('project_api_keys').select('created_by').eq('id', callerKeyId).maybeSingle();
-  return ((data as { created_by?: string | null } | null)?.created_by) ?? null;
 }
 
 async function keyMintRefusalDetails(

@@ -270,7 +270,7 @@ function keyEndFlag(host: FlagHost, laneCount: number, stage: 'soon' | 'ended', 
     cause:
       `${stage === 'ended' ? `Its worker key was made with that end date, so ${lanes} nothing now.` : `It was made with that end date. After it, ${lanes} nothing.`} ` +
       `Make a new key for the same apps and put it on the machine${file ? ', as the user the worker runs as' : ''}, then restart the worker. ` +
-      'With a new key the machine shows up here again as a new row with default settings: set its lanes and limits again, then revoke the old row.',
+      'The machine keeps its row, lanes and limits. Then revoke the old key under Worker keys no machine uses.',
     sinceSec: stage === 'ended' ? ageSince(host.key!.expiresAt, now) : null,
     actions: [
       { kind: 'open_page' as const, label: 'Make a new key', to: '/pipeline?tab=workers' },
