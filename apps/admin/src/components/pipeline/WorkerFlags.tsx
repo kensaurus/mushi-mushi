@@ -24,6 +24,7 @@ import { useToast } from '../../lib/toast'
 import { durationLabel, patchLane, recheckAccount, STAGE_LABEL, stopRun, type WorkerFlag, type WorkerFlagAction, type WriteResult } from '../../lib/workers'
 
 const KIND_LABEL: Record<string, string> = {
+  key_ending: 'Worker key',
   host_offline: 'Machine offline',
   machine_not_ready: 'Lane cannot start',
   run_stuck: 'Stuck run',
@@ -125,7 +126,7 @@ function FlagAction({ flag, action, onChanged }: { flag: WorkerFlag; action: Wor
       )
     case 'open_page':
       return (
-        <Btn kind="open" size="sm" variant="ghost" to={action.to} data-testid={testId}>
+        <Btn kind="open" size="sm" variant="ghost" {...(/^https:/.test(action.to) ? { href: action.to } : { to: action.to })} data-testid={testId}>
           {action.label}
         </Btn>
       )

@@ -43,6 +43,7 @@ import { escapeMrkdwn } from '../../_shared/chat-text.ts'
 import { buildOpsMessage, stripLeadingMark, type OpsEventInput, type OpsEventRow } from '../../_shared/ops-format.ts'
 import { humanSpan, inQuietHours, localParts, rulesFrom, type OpsRules } from '../../_shared/ops-rules.ts'
 import { slackApi, type SlackCallDeps } from '../../_shared/ops-slack.ts'
+import { noticeEndingKeys } from '../../_shared/worker-key-end.ts'
 import { checkDbMemory, readProjectMetrics, type DbMemoryLevel } from '../../_shared/db-memory-alert.ts'
 
 const log = rootLog.child('ops-sweep')
@@ -374,12 +375,13 @@ export interface SweepResult {
   weekly: number
   stuckCrons: number
   staleDrift: number
+  endingKeys: number
   dbMemory: DbMemoryLevel | 'skipped'
 }
 
 export async function runOpsSweep(db: Db, deps: SweepDeps = {}): Promise<SweepResult> {
   const now = (deps.now ?? (() => new Date()))()
-  const out: SweepResult = { orgs: 0, escalated: 0, digested: 0, weekly: 0, stuckCrons: 0, staleDrift: 0, dbMemory: 'skipped' }
+  const out: SweepResult = { orgs: 0, escalated: 0, digested: 0, weekly: 0, stuckCrons: 0, staleDrift: 0, endingKeys: 0, dbMemory: 'skipped' }
   // Database host memory, every run (the 2026-12-05 outage gave ~13 minutes of warning).
   // Each reading is logged once, so memory can be followed over days; `level` in that line is the memory level.
   out.dbMemory = await checkDbMemory(now, deps.readMetrics ?? (() => readProjectMetrics()), deps.notify ?? notifyOperator, (s) =>
@@ -389,6 +391,7 @@ export async function runOpsSweep(db: Db, deps: SweepDeps = {}): Promise<SweepRe
   if (now.getUTCMinutes() < 5 || deps.everyRun) {
     out.stuckCrons = await alertStuckCrons(db, now, deps.notify ?? notifyOperator).catch(() => 0)
     out.staleDrift = await alertStaleDrift(db, now, (projectId, input) => emitOpsEvent(db, { projectId, input }, deps)).catch(() => 0)
+    out.endingKeys = await noticeEndingKeys(db, now, adminBase(deps), (projectId, input) => emitOpsEvent(db, { projectId, input }, deps)).catch(() => 0)
   }
   const { data, error } = await db.from('ops_slack_settings').select('*').eq('enabled', true).limit(500)
   if (error) {

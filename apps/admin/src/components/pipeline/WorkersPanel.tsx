@@ -37,6 +37,7 @@ import { StatusPill, type RunStatus } from '../signal/StatusMark'
 import { hostRunStatus, signInRunStatus } from './pipelineRunStatus'
 import { usePageData } from '../../lib/usePageData'
 import { useToast } from '../../lib/toast'
+import { consoleDate } from '../../lib/format'
 import {
   durationLabel,
   groupLanesByMachine,
@@ -247,6 +248,16 @@ export function lanesSandboxLine(status: unknown, unsandboxed?: WorkerHost['unsa
   return `Sandbox ${state === 'none' ? 'missing' : 'not reported'}: this machine can only take captures. Its lanes take no code fixes or review changes.`
 }
 
+/** When the machine's worker key stops working. A machine whose key ended is not just "offline". */
+function KeyEnd({ iso, now, testId }: { iso: string; now: number; testId: string }) {
+  const ended = Date.parse(iso) <= now
+  return (
+    <span className={`text-2xs ${ended ? 'font-semibold text-danger-foreground' : 'text-fg-muted'}`} data-testid={testId}>
+      {ended ? 'Access ended on' : 'worker key ends on'} {consoleDate(iso, { time: true })}
+    </span>
+  )
+}
+
 /** Seconds since the machine's last heartbeat. */
 const heartbeatAgeSec = (host: Pick<WorkerHost, 'lastHeartbeatAt'>, now: number) => Math.max(0, Math.round((now - Date.parse(host.lastHeartbeatAt)) / 1000))
 
@@ -444,6 +455,7 @@ function HostCard({ host, label, now, onChanged }: { host: WorkerHost; label: st
               nothing to a person (live walk 2026-12-05). */}
           last heartbeat {sinceLabel(host.lastHeartbeatAt, now)}
         </span>
+        {!host.revoked && host.keyExpiresAt && <KeyEnd iso={host.keyExpiresAt} now={now} testId={`${testId}-key-end`} />}
       </div>
       {/* A revoked machine takes nothing: its last checks, sandbox, meters and limits are stale facts.
           In the "N revoked machines" fold each card repeated them word for word (live walk 2026-12-05). */}

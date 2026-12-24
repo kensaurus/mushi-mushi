@@ -464,6 +464,14 @@ describe('buildNeedsYou', () => {
     expect(both[0]!.text).toContain('(1 more worker problem on Workers)')
   })
 
+  it('a worker key near its end has a row of its own beside a louder worker problem', () => {
+    const stuck = { id: 'run_stuck:c1', severity: 'danger' as const, title: 'a run has held an agent space for 4 h' }
+    const soon = { id: 'key_ending:h1', severity: 'warn' as const, title: 'The worker key of host-a ends on 3 January 2027, 09:38 UTC' }
+    const items = buildNeedsYou({ projectId: 'p1', health: [], criticalWaiting: 0, pipeline: null, sdk: null, workers: [stuck, soon] })
+    expect(items.map((i) => i.text)).toEqual(['Local worker: a run has held an agent space for 4 h.', 'Local worker: The worker key of host-a ends on 3 January 2027, 09:38 UTC.'])
+    expect(items[1]!.action.to).toBe('/pipeline?tab=workers&project=p1')
+  })
+
   // ADR 0075 batch 2: "things that need you" read 52 / 76 / 4 / 39 on Home, Fixes and To-do.
   it('with the Fixes queue, shows its one count instead of the per-bug pipeline groups', () => {
     const pipeline = [

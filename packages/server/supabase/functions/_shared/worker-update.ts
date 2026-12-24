@@ -23,6 +23,8 @@ export const WORKER_UPDATE_NPM = 'npm i -g @mushi-mushi/cli@latest'
 /** The docs section, as a path under the docs site (the console builds its own origin). */
 export const WORKER_UPDATE_DOCS_PATH = '/sdks/cli#updating-a-worker'
 export const WORKER_UPDATE_DOCS_URL = `https://kensaur.us/mushi-mushi/docs${WORKER_UPDATE_DOCS_PATH}`
+/** How a machine gets a new worker key. */
+export const WORKER_KEY_DOCS_URL = 'https://kensaur.us/mushi-mushi/docs/admin/pipeline#when-a-worker-key-ends'
 export const WORKER_UPDATE_DOCS_LABEL = 'How to update a worker'
 
 /** True for the platforms whose worker runs as a systemd user service. */

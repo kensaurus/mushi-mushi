@@ -171,6 +171,21 @@ describe('WorkersPanel', () => {
     expect(comprehensionProblems(host)).toEqual([])
   })
 
+  it("shows when the machine's key ends, and that its access ended", async () => {
+    const at = async (keyExpiresAt: string | null) => {
+      const data = fixture()
+      data.hosts[0]!.keyExpiresAt = keyExpiresAt
+      state.data = data
+      act(() => root.unmount())
+      root = createRoot(host)
+      await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+      return q('worker-host-h1-key-end')?.textContent ?? null
+    }
+    expect(await at(null)).toBeNull()
+    expect(await at('2026-10-30T12:00:00Z')).toMatch(/^worker key ends on 30 Oct/)
+    expect(await at('2026-10-26T12:00:00Z')).toMatch(/^Access ended on 26 Oct/)
+  })
+
   it('lists worker keys no machine uses and revokes one through the account-key route', async () => {
     const data = fixture()
     data.idleKeys = [{ id: 'k1', prefix: 'mushi_1ecd55', label: 'worker:spare', createdAt: '2026-10-27T09:00:00Z', lastSeenAt: null, expiresAt: null }]

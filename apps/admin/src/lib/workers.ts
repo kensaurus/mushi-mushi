@@ -60,6 +60,8 @@ export interface WorkerHost {
   status: Record<string, unknown>
   guards: HostGuards
   revoked: boolean
+  /** When its worker key stops working; null = no end date, or not known. */
+  keyExpiresAt?: string | null
   mine: boolean
   /** The Cursor account its lanes may spend, set in the console: in full for its owner, masked otherwise. Null until set. */
   cursorAccount?: string | null

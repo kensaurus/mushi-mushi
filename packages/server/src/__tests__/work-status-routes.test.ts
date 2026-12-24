@@ -162,6 +162,21 @@ describe('GET /v1/admin/work/lanes and /stats carry the same flags', () => {
   })
 })
 
+describe('the end date of the key a machine runs on', () => {
+  it('is on the machine, and in the same flag for the tab and the badge; other keys say nothing', async () => {
+    const s = setup()
+    await s.app.call('POST', '/v1/worker/heartbeat', { body: hb([], []) })
+    const read = async () => (await s.app.call('GET', '/v1/admin/work/lanes', console_('u1'))).body.data
+    s.db.table('project_api_keys').push({ id: KEY, owner_user_id: 'u1', scopes: ['worker:run'], is_active: true, is_org_scoped: true, created_at: '2026-09-01T00:00:00Z', expires_at: null })
+    expect((await read()).hosts[0].keyExpiresAt).toBeNull()
+    s.db.table('project_api_keys')[0]!.expires_at = '2026-10-31T00:00:00Z'
+    const data = await read()
+    expect(data.hosts[0].keyExpiresAt).toBe('2026-10-31T00:00:00Z')
+    expect(data.flags.filter((f: { kind: string }) => f.kind === 'key_ending').map((f: { title: string }) => f.title)).toEqual(['The worker key of alienware ends on 31 October 2026, 00:00 UTC'])
+    expect((await s.app.call('GET', '/v1/admin/work/stats', console_('u1'))).body.data.flags).toBe(data.flags.length)
+  })
+})
+
 describe('POST /v1/admin/work/claims/:id/stop', () => {
   it('refuses a member who does not own the machine', async () => {
     const s = await withStuckRun()

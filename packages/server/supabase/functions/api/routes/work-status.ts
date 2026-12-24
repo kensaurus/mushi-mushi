@@ -41,6 +41,7 @@ import { WORKER_UPDATE_DOCS_LABEL, WORKER_UPDATE_DOCS_URL } from '../../_shared/
 import { loadAgentCredits } from '../../_shared/agent-credits-load.ts'
 import type { AgentCreditsState } from '../../_shared/agent-credits.ts'
 import { dbErrorAs } from '../shared.ts'
+import { readKeyEnds, type KeyEnd } from '../../_shared/worker-key-end.ts'
 import { deriveWorkerFlags, durationText, flagSummary, type FlagClaim, type FlagCreditExpiry, type FlagHost, type FlagLane, type FlagLocalRun, type WorkerFlag } from '../../_shared/work-flags.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -151,11 +152,18 @@ export async function flagsFor(db: Db, userId: string, projectIds: readonly stri
 interface HostRowLite {
   id: string
   owner_user_id: string
+  api_key_id: string
+  host_id: string
   hostname: string
   platform: string
   last_heartbeat_at: string
   status: Record<string, unknown> | null
   revoked_at: string | null
+}
+
+/** A machine row as the flags read it. */
+export function flagHost(h: HostRowLite, keyEnds: ReadonlyMap<string, KeyEnd>): FlagHost {
+  return { id: h.id, hostname: h.hostname, platform: h.platform, lastHeartbeatAt: h.last_heartbeat_at, revoked: !!h.revoked_at, status: h.status ?? {}, ownerUserId: h.owner_user_id, machineId: h.host_id, key: keyEnds.get(h.api_key_id) ?? null }
 }
 
 /** The rows a claim becomes in a flag (GET /v1/admin/work/lanes maps its own the same way). */
@@ -181,8 +189,8 @@ export async function readWorkerFlags(db: Db, userId: string, projectIds: readon
   }
   const hostIds = [...new Set(laneRows.map((l) => l.host_id as string))]
   const [byId, mine] = await Promise.all([
-    hostIds.length ? db.from('work_hosts').select('id, owner_user_id, hostname, platform, last_heartbeat_at, status, revoked_at').in('id', hostIds) : Promise.resolve({ data: [], error: null }),
-    db.from('work_hosts').select('id, owner_user_id, hostname, platform, last_heartbeat_at, status, revoked_at').eq('owner_user_id', userId),
+    hostIds.length ? db.from('work_hosts').select('id, owner_user_id, api_key_id, host_id, hostname, platform, last_heartbeat_at, status, revoked_at').in('id', hostIds) : Promise.resolve({ data: [], error: null }),
+    db.from('work_hosts').select('id, owner_user_id, api_key_id, host_id, hostname, platform, last_heartbeat_at, status, revoked_at').eq('owner_user_id', userId),
   ])
   if (byId.error || mine.error) throw new Error('Could not read the workers.')
   const hosts = new Map<string, HostRowLite>()
@@ -209,7 +217,8 @@ export async function readWorkerFlags(db: Db, userId: string, projectIds: readon
     status: (l.status as Record<string, unknown> | null) ?? {},
     queued: queued.get(l.id as string) ?? 0,
   }))
-  const flagHosts: FlagHost[] = [...hosts.values()].map((h) => ({ id: h.id, hostname: h.hostname, platform: h.platform, lastHeartbeatAt: h.last_heartbeat_at, revoked: !!h.revoked_at, status: h.status ?? {} }))
+  const keyEnds = await readKeyEnds(db, [...hosts.values()].filter((h) => !h.revoked_at).map((h) => h.api_key_id))
+  const flagHosts: FlagHost[] = [...hosts.values()].map((h) => flagHost(h, keyEnds))
   const flags = await flagsFor(db, userId, projectIds, { hosts: flagHosts, lanes, claims }, now, agentCredits)
   return { flags, lanes }
 }

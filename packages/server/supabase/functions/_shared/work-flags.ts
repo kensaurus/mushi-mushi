@@ -16,6 +16,7 @@
  *
  *            host_offline     no heartbeat for 3 minutes, with lanes on it
  *            machine_not_ready a lane could not start (its clone is not a git clone)
+ *            key_ending       the worker key stops working within 7 days, or already did
  *            run_stuck        a run has held an agent space over 45 minutes (with its stage)
  *            lanes_waiting    lanes waited over 15 minutes for an agent space (one per host,
  *                             naming the runs that hold the spaces)
@@ -43,6 +44,8 @@
  *          not failing. The console says "update the CLI on that machine".
  */
 
+import { keyEndDate, keyEndStage, replacedByNewerKey, type KeyEnd } from './worker-key-end.ts'
+import { WORKER_KEY_DOCS_URL } from './worker-update.ts'
 import { HOST_ONLINE_MS, type LaneConfig } from './work-lanes.ts'
 import { agentCreditsSummary, agentCreditsTitle, CLAUDE_FOLLOWUPS_COMMAND, CLAUDE_WORK_COMMAND, type AgentCreditsState } from './agent-credits.ts'
 import type { HostChecks, RunStage, RunTelemetry, SlotTelemetry } from './work-telemetry.ts'
@@ -63,6 +66,7 @@ export const CAPTURE_BROWSER_INSTALL_COMMAND = 'npx --yes --package @mushi-mushi
 const CLAIM_SLACK_MS = 60_000
 
 export type WorkerFlagKind =
+  | 'key_ending'
   | 'host_offline'
   | 'machine_not_ready'
   | 'run_stuck'
@@ -116,6 +120,11 @@ export interface FlagHost {
   lastHeartbeatAt: string
   revoked: boolean
   status: Record<string, unknown>
+  ownerUserId: string
+  /** work_hosts.host_id: the same machine keeps it when it gets a new key (and with it a new row). */
+  machineId: string
+  /** The end date of the key it runs on; null = none, or not known. */
+  key: KeyEnd | null
 }
 
 export interface FlagLane {
@@ -240,6 +249,38 @@ function restartCommand(platform: string): string | null {
   return platform === 'wsl2' ? `wsl -u root -- systemctl restart ${SYSTEMD}` : both
 }
 
+/**
+ * Puts a new key where the worker reads it, without the key in the shell history. Linux and WSL2
+ * only: elsewhere the key is in the OS keychain, which is read before the file. Never `mushi worker
+ * install`: it writes the lanes file anew from its options.
+ */
+export const REPLACE_KEY_COMMAND = `read -rsp 'New worker key: ' K && (umask 077; printf '%s\\n' "$K" > "\${XDG_CONFIG_HOME:-$HOME/.config}/mushi/worker.key"); unset K`
+
+/** A key near its end, or past it: what to do is the same. */
+function keyEndFlag(host: FlagHost, laneCount: number, stage: 'soon' | 'ended', now: Date) {
+  const date = keyEndDate(host.key!.expiresAt)
+  const lanes = laneCount === 1 ? 'its lane takes' : `its ${laneCount} lanes take`
+  const file = host.platform === 'linux' || host.platform === 'wsl2'
+  const restart = restartCommand(host.platform)
+  return {
+    id: `key_ending:${host.id}`,
+    kind: 'key_ending' as const,
+    severity: stage === 'ended' ? ('danger' as const) : ('warn' as const),
+    title: stage === 'ended' ? `Access of ${host.hostname} ended on ${date}` : `The worker key of ${host.hostname} ends on ${date}`,
+    cause:
+      `${stage === 'ended' ? `Its worker key was made with that end date, so ${lanes} nothing now.` : `It was made with that end date. After it, ${lanes} nothing.`} ` +
+      `Make a new key for the same apps and put it on the machine${file ? ', as the user the worker runs as' : ''}, then restart the worker. ` +
+      'With a new key the machine shows up here again as a new row with default settings: set its lanes and limits again, then revoke the old row.',
+    sinceSec: stage === 'ended' ? ageSince(host.key!.expiresAt, now) : null,
+    actions: [
+      { kind: 'open_page' as const, label: 'Make a new key', to: '/pipeline?tab=workers' },
+      ...(file ? [{ kind: 'copy_command' as const, label: 'Put the new key in place (asks for it)', command: REPLACE_KEY_COMMAND }] : []),
+      ...(file && restart ? [{ kind: 'copy_command' as const, label: 'Then restart the worker', command: restart }] : []),
+      { kind: 'open_page' as const, label: 'How to replace the key', to: WORKER_KEY_DOCS_URL },
+    ],
+  }
+}
+
 function stuckCommand(platform: string): string {
   return posix(platform)
     ? "ps -eo pid,etime,stat,args | grep -E 'git (commit|push)|cursor-agent|tsc|eslint|pnpm' | grep -v grep"
@@ -285,6 +326,16 @@ export function deriveWorkerFlags(input: FlagInput): WorkerFlag[] {
     const lanes = lanesByHost.get(host.id) ?? []
     const heartbeatAge = ageSince(host.lastHeartbeatAt, now)
     const online = heartbeatAge !== null && heartbeatAge * 1000 <= HOST_ONLINE_MS
+    const keyStage = lanes.length > 0 && !replacedByNewerKey(host, input.hosts) ? keyEndStage(host.key, now) : null
+    if (keyStage) {
+      const flag = { ...base(host, null), ...keyEndFlag(host, lanes.length, keyStage, now) }
+      flags.push(flag)
+      if (keyStage === 'ended') {
+        // The reason it is silent: "offline, restart it" would send a person the wrong way.
+        blockers.push(flag.title)
+        continue
+      }
+    }
     if (!online) {
       if (lanes.length === 0) continue
       const queued = lanes.reduce((n, l) => n + l.queued, 0)

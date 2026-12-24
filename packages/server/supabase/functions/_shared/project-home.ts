@@ -717,8 +717,11 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
   }
   // A local worker that stopped doing useful work (ADR 0048 amendment 2026-10-28): never hidden.
   // The row shown is the one that costs most; the list comes worst first, and sort keeps that order on a tie.
-  const workers = [...(input.workers ?? [])].sort((a, b) => workerImpact(b) - workerImpact(a))
   const workersHref = `/pipeline?tab=workers&project=${encodeURIComponent(input.projectId)}`
+  // A worker key near its end has a row of its own: only a person can make the next one, and a louder worker problem hid it.
+  const keyEnding = (input.workers ?? []).find((f) => f.id.startsWith('key_ending:'))
+  if (keyEnding) items.push({ id: `worker_${keyEnding.id}`, impact: keyEnding.severity === 'danger' ? 70 : 66, text: `Local worker: ${keyEnding.title}.`, action: { label: 'Open Workers', to: workersHref } })
+  const workers = (input.workers ?? []).filter((f) => !f.id.startsWith('key_ending:')).sort((a, b) => workerImpact(b) - workerImpact(a))
   for (const [i, f] of workers.slice(0, WORKER_ITEMS_MAX).entries()) {
     const more = i === WORKER_ITEMS_MAX - 1 && workers.length > WORKER_ITEMS_MAX ? ` (${plural(workers.length - WORKER_ITEMS_MAX, 'more worker problem')} on Workers)` : ''
     items.push({ id: `worker_${f.id}`, impact: workerImpact(f), text: `Local worker: ${f.title}.${more}`, action: { label: 'Open Workers', to: workersHref } })
