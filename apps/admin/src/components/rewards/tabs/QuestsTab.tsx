@@ -141,7 +141,7 @@ export function QuestsTab({ canEdit, paused = false, projectId = null }: { canEd
           <div>
             <Checkbox label="Repeatable" checked={form.repeatable} onChange={(repeatable) => setForm((f) => ({ ...f, repeatable }))} />
             <p className="mt-0.5 text-xs text-fg-muted">
-              A repeatable quest pays at most once per person and day (UTC). A step counts only when its event was accepted, so not after a daily cap.
+              Pays at most once per person and day (UTC). Only accepted events count as steps.
             </p>
           </div>
           <div>
@@ -207,7 +207,7 @@ export function QuestsTab({ canEdit, paused = false, projectId = null }: { canEd
                   </div>
                   {(q.server_only_steps ?? []).length > 0 && (
                     <p className="text-xs text-warn-foreground mt-1.5" data-testid="rewards-quest-impossible">
-                      Nobody can complete this quest: only Mushi Mushi records “{q.server_only_steps!.join('”, “')}”. Make a new quest with steps your app sends.
+                      Nobody can complete this: only Mushi Mushi records “{q.server_only_steps!.join('”, “')}”. Use steps your app sends.
                     </p>
                   )}
                   {q.expires_after_days && (
