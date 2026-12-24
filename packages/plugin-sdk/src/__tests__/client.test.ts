@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { refusalOf } from '../../../../scripts/lib/caller-routes.mjs'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { apiRoutes, refusalOf } from '../../../../scripts/lib/caller-routes.mjs'
 import { createMushiClient, MushiPluginApiError } from '../client.js'
 
 const REPORT = '44444444-5555-4666-8777-888888888888'
@@ -29,6 +29,9 @@ function client(scopes: string[]) {
   })
   return { mushi, sent }
 }
+
+// Reading the route table takes seconds on a busy machine: not in the first test's time.
+beforeAll(() => void apiRoutes(), 30_000)
 
 describe('createMushiClient', () => {
   it('reads a report with a key that may read', async () => {
