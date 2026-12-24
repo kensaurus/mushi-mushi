@@ -189,6 +189,12 @@ function isoDay(v: string | null | undefined): string | null {
   return Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 10) : null
 }
 
+/** Sentry's "culprit" when it names code a person can open, else null ("?(at async mapped (ext:runtime/http.js:246:20))" names the runtime). */
+function readableCulprit(raw: string | null | undefined): string | null {
+  const c = (raw ?? '').trim()
+  return c && !/^\?|^<anonymous>|\b(ext|node):/.test(c) ? c : null
+}
+
 /**
  * A Sentry issue's title for Slack, never empty: the cleaned error message,
  * else the culprit, else "Sentry issue <id>". The JSON it carried, if any,
@@ -197,7 +203,7 @@ function isoDay(v: string | null | undefined): string | null {
 function sentryTitle(s: Pick<SentryOpsInput, 'title' | 'culprit' | 'issueId'>): { title: string; snippet: string | null } {
   const cleaned = cleanErrorTitle(s.title)
   if (cleaned.title) return cleaned
-  const culprit = cutAtWord((s.culprit ?? '').trim(), OPS_ERROR_TITLE_MAX)
+  const culprit = cutAtWord(readableCulprit(s.culprit) ?? '', OPS_ERROR_TITLE_MAX)
   return { title: culprit ? `Error in ${culprit}` : `Sentry issue ${s.issueId ?? ''}`.trim(), snippet: cleaned.snippet }
 }
 
@@ -219,11 +225,13 @@ export function opsEventFromSentry(s: SentryOpsInput): OpsEventInput | null {
   const facts = [
     // The event's own environment, or "not set": an unset one is never shown as production.
     { label: 'Environment', value: env || 'not set' },
-    { label: 'Level', value: level },
+    // Every alert here is an error; only a crash is worth a field.
+    ...(level === 'fatal' ? [{ label: 'Level', value: level }] : []),
     ...(s.release ? [{ label: 'Release', value: s.release.slice(0, 80) }] : []),
     ...(regression && firstSeen ? [{ label: 'First seen', value: firstSeen }] : []),
   ]
-  const body = [s.culprit ? `in ${s.culprit}` : null, snippet ? `\`\`\`${snippet.replace(/```/g, "'''")}\`\`\`` : null].filter(Boolean).join('\n')
+  const culprit = readableCulprit(s.culprit)
+  const body = [culprit ? `in ${culprit}` : null, snippet ? `\`\`\`${snippet.replace(/```/g, "'''")}\`\`\`` : null].filter(Boolean).join('\n')
   return {
     category: 'alerts',
     severity: regression || level === 'fatal' ? 'urgent' : 'warn',

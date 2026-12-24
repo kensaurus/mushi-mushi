@@ -18053,7 +18053,7 @@ edge canaries (down / up) ─┘                                                
 Why a bot and not an incoming webhook: a webhook cannot thread, edit its own message,
 take a button click or answer a command, because Slack returns no message id for it.
 The bot can. A failed deploy and the next good one sit in one thread, and the fix edits
-the original message's mark to ✅ with a "Resolved: …" line.
+the original message to ✅ and says what fixed it.
 
 Slack is the alert; Mushi Mushi is the record. Slack's free plan shows 90 days of history,
 and the Ops page keeps everything.
@@ -18065,8 +18065,11 @@ and the Ops page keeps everything.
   feed, with follow-ups nested under the event that opened their thread.
 - **Slack messages**, one format for every kind: a line with the app's icon, name,
   category, environment (only when the sender stated it) and time; the title once, with an
-  emoji (💳 payment, ↩️ refund, 🚀 release, ⚠️ warning, 🔴 urgent, ✅ resolved); the summary;
-  up to four facts as fields (the rest on one line); and at most three buttons. An alert
+  emoji (💳 payment, ↩️ refund, 🚀 release, ⚠️ warning, 🔴 urgent, ✅ resolved); for an alert,
+  its status (new, open, escalated, flapping or resolved); the summary; up to four facts as
+  fields (the rest on one line); and at most three buttons. A report such as a daily sales
+  summary shows up to eight facts and can carry a table and a chart; its text is then small
+  print at the end. A payment's amount is in its title. An alert
   gets **Acknowledge**, **Open** and a ⋯ menu with **Open in Mushi Mushi** and **Mute this
   alert for 24 h**. A release, a payment or a resolve gets **Open** and **Open in Mushi
   Mushi**: nothing to acknowledge or mute.
@@ -18176,6 +18179,8 @@ curl -X POST "$MUSHI_API_URL/v1/ops/events" \
 | `title` | yes | The plain headline, without the app name; at most 150 characters |
 | `body` | no | At most 600 characters |
 | `facts` | no | Up to 8 `{ label, value }` pairs |
+| `chart` | no | A small chart: `{ type, title, unit, labels, series }`. `type` is `bar` or `line`, `labels` holds 1 to 20 different names of at most 20 characters, and `series` holds up to 4 `{ name, values }` with one number per label. If Slack cannot draw it, the message posts without it |
+| `table` | no | A small table: `{ columns, rows }`. 2 to 5 columns, 1 to 12 rows, one text of at most 60 characters per column in every row. The first column names the row; columns of numbers line up on the right. If Slack cannot draw it, the rows post as lines |
 | `url` | no | `https://` only: the **Open** button |
 | `amount_minor`, `currency` | together | The amount in the currency's smallest unit (yen, cents) and its ISO code. A `kind` with `refund` in it counts as money out. |
 | `thread_key` | no | Groups an incident with its follow-ups within this app, for example `invoice:in_123` or `deploy:<repo>:production` |
@@ -18194,7 +18199,7 @@ Events with the same `thread_key` in the same category share one Slack thread fo
 the first one is the message, the rest reply under it. An alert with no `thread_key`
 threads with the same `kind` and title, so a release that fails three times in an hour is
 one message and two replies. A `resolved` event replies in the thread and edits the first
-message (✅ and "Resolved: …"), however old it is, so a failed payment followed by a
+message (✅ and what fixed it), however old it is, so a failed payment followed by a
 recovered one, or a failed deploy followed by a good one, reads as one story. A release is
 its own message unless the alert rules group the day's releases (below).
 
@@ -18209,13 +18214,13 @@ one problem is one Slack message:
 
 | Rule | Default | What it does |
 |---|---|---|
-| Repeats | always | A repeat of an open alert edits its message. The status line counts it ("Still open · seen 5 times"). Nothing new posts |
+| Repeats | always | A repeat of an open alert edits its message. The status line counts it ("seen 5 times"). Nothing new posts |
 | Flapping | 6 h window for new teams; teams set up before it keep "new message" | A failure soon after its own fix reopens the same message ("Flapping · failed 12 times"). Nothing new posts. Change it with **When a resolved alert happens again**: a new message, or reopen within 1 hour, 6 hours or 1 day |
 | Failed deploys | always | The app's next successful deploy turns the failed-deploy message ✅ and names what fixed it |
-| Releases | one message per app per day | Later releases that day edit the day's message and add to its list. Or choose one message per release |
-| Warnings and info alerts | daily digest | They wait for one digest at the hour you pick, grouped by app, each line with its count and whether it is still open. Urgent alerts always post |
-| Quiet hours | off | Non-urgent alerts wait until the quiet hours end, then go out as one message |
-| Escalation | off | An urgent alert that nobody acknowledged and that is still open gets one reply: after the time you pick, after two failed runs in a row, or after an hour of flapping. The reply mentions a person, @here or @channel |
+| Releases | one message per app per day | Later releases that day edit the day's message. It lists each change once, with where it went (web, app update, store), under New and Fixed, with upkeep in a part you open. Or choose one message per release |
+| Warnings and info alerts | daily digest | They wait for one digest at the hour you pick: a table of what is still open (with its app and how often it was seen), then a part you open with what cleared by itself. Urgent alerts always post |
+| Quiet hours | off | Non-urgent alerts wait until the quiet hours end, then go out as one message. Escalations about errors, deploys, payments and drift wait too; a stopped service or a site that is down still escalates |
+| Escalation | off | An urgent alert that nobody acknowledged and that is still open gets one reply: after the time you pick, after two failed runs in a row, or after an hour of flapping. The reply mentions a person, @here or @channel. It is updated when somebody acknowledges the alert or it resolves |
 
 Every alert message has a status line, a line on why it matters, and one main button:
 **Open in Mushi Mushi**. **Run a test incident** sends a marked test alert through open,

@@ -52,6 +52,13 @@ import {
   opsMuteScope,
   OPS_BODY_MAX,
   OPS_CATEGORIES,
+  OPS_CHART_NAME_MAX,
+  OPS_CHART_POINTS_MAX,
+  OPS_CHART_SERIES_MAX,
+  OPS_CHART_TITLE_MAX,
+  OPS_TABLE_CELL_MAX,
+  OPS_TABLE_COLUMNS_MAX,
+  OPS_TABLE_ROWS_MAX,
   OPS_FACT_LABEL_MAX,
   OPS_FACT_VALUE_MAX,
   OPS_FACTS_MAX,
@@ -175,6 +182,26 @@ export const defaultOpsRouteDeps: OpsRouteDeps = {
 
 const httpsUrl = z.string().max(2000).url().refine((u) => /^https:\/\//i.test(u), 'must be an https URL')
 
+const chartName = z.string().trim().min(1).max(OPS_CHART_NAME_MAX)
+const distinct = (names: string[]) => new Set(names).size === names.length
+const opsChartSchema = z
+  .object({
+    type: z.enum(['bar', 'line']).default('bar'),
+    title: z.string().trim().min(1).max(OPS_CHART_TITLE_MAX),
+    unit: z.string().trim().max(OPS_CHART_TITLE_MAX).optional(),
+    labels: boundedArray(chartName, OPS_CHART_POINTS_MAX).refine((v) => v.length > 0 && distinct(v), 'at least one label, each once'),
+    series: boundedArray(z.object({ name: chartName, values: boundedArray(z.number().finite(), OPS_CHART_POINTS_MAX) }).strict(), OPS_CHART_SERIES_MAX)
+      .refine((v) => v.length > 0 && distinct(v.map((s) => s.name)), 'at least one series, each name once'),
+  })
+  .strict()
+  .refine((c) => c.series.every((s) => s.values.length === c.labels.length), { message: 'one value per label in every series', path: ['series'] })
+
+const tableRow = boundedArray(z.string().trim().min(1).max(OPS_TABLE_CELL_MAX), OPS_TABLE_COLUMNS_MAX)
+const opsTableSchema = z
+  .object({ columns: tableRow.refine((v) => v.length >= 2, 'at least two columns'), rows: boundedArray(tableRow, OPS_TABLE_ROWS_MAX).refine((v) => v.length > 0, 'at least one row') })
+  .strict()
+  .refine((t) => t.rows.every((r) => r.length === t.columns.length), { message: 'one cell per column in every row', path: ['rows'] })
+
 /** @internal Exported for tests. */
 export const opsEventSchema = z
   .object({
@@ -185,6 +212,10 @@ export const opsEventSchema = z
     body: z.string().trim().max(OPS_BODY_MAX).optional(),
     facts: boundedArray(z.object({ label: z.string().trim().min(1).max(OPS_FACT_LABEL_MAX), value: z.string().trim().min(1).max(OPS_FACT_VALUE_MAX) }).strict(), OPS_FACTS_MAX)
       .optional(),
+    /** A small chart for a report, within the limits Slack sets for its own chart block. */
+    chart: opsChartSchema.optional(),
+    /** A small table for a report; the first column names the row. */
+    table: opsTableSchema.optional(),
     url: httpsUrl.optional(),
     amount_minor: z.number().int().safe().optional(),
     currency: z.string().regex(/^[A-Z]{3}$/, 'an ISO 4217 code such as JPY').optional(),
@@ -300,7 +331,15 @@ async function ingestEvent(c: Ctx, deps: OpsRouteDeps): Promise<Response> {
   const b = parsed.data
   // Never a test purchase in #payments, nor in the sales sums that read ops_events.
   if (b.sandbox === true) return c.json({ ok: true, data: { status: 'dropped', reason: 'sandbox' } }, 202)
-  const pii = findEventPii({ title: b.title, body: b.body, facts: b.facts })
+  // The words in a chart and a table are read like facts.
+  const wordsPii = (field: string, words: string[]) => {
+    const found = findEventPii({ title: '', facts: words.map((value) => ({ label: field, value })) })
+    return found && { ...found, field }
+  }
+  const pii =
+    findEventPii({ title: b.title, body: b.body, facts: b.facts }) ??
+    wordsPii('chart', b.chart ? [b.chart.title, b.chart.unit ?? '', ...b.chart.labels, ...b.chart.series.map((s) => s.name)] : []) ??
+    wordsPii('table', b.table ? [b.table.columns, ...b.table.rows].flat() : [])
   if (pii) {
     return jsonError(c, 'PII_REJECTED', `${pii.field} looks like it carries ${pii.kind === 'email' ? 'an email address' : 'a phone number'}. Ops events must not carry personal data: send the email's domain or an id instead.`, 422, { field: pii.field })
   }
@@ -329,6 +368,8 @@ async function ingestEvent(c: Ctx, deps: OpsRouteDeps): Promise<Response> {
         title: b.title,
         body: b.body ?? null,
         facts: b.facts,
+        chart: b.chart ?? null,
+        table: b.table ?? null,
         url: b.url ?? null,
         amountMinor: b.amount_minor ?? null,
         currency: b.currency ?? null,

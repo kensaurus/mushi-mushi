@@ -40,8 +40,9 @@ import {
   type OpsSettingsRow,
 } from '../../_shared/ops-events.ts'
 import { escapeMrkdwn } from '../../_shared/chat-text.ts'
-import { buildOpsMessage, stripLeadingMark, type OpsEventInput, type OpsEventRow } from '../../_shared/ops-format.ts'
-import { humanSpan, inQuietHours, localParts, rulesFrom, type OpsRules } from '../../_shared/ops-rules.ts'
+import { buildOpsMessage, cutAtWord, stripLeadingMark, type OpsEventInput, type OpsEventRow } from '../../_shared/ops-format.ts'
+import { collapsed, contextLine, linked, mrkdwn, plain, richList, tableBlock } from '../../_shared/slack-rich.ts'
+import { escalationWaits, humanSpan, inQuietHours, localParts, rulesFrom, type OpsRules } from '../../_shared/ops-rules.ts'
 import { slackApi, type SlackCallDeps } from '../../_shared/ops-slack.ts'
 import { checkDbMemory, readProjectMetrics, type DbMemoryLevel } from '../../_shared/db-memory-alert.ts'
 
@@ -122,6 +123,8 @@ export async function escalateOpen(db: Db, settings: OpsSettingsRow, rules: OpsR
   }
   let sent = 0
   for (const root of (data as OpsEventRow[] | null) ?? []) {
+    // Not a reason to wake anyone: the first sweep after the quiet hours escalates it.
+    if (escalationWaits(root.kind, rules, now)) continue
     if (!root.slack_ts || !root.slack_channel || root.slack_channel === 'webhook') continue
     const why = escalationReason(root, rules, now)
     if (!why) continue
@@ -135,12 +138,14 @@ export async function escalateOpen(db: Db, settings: OpsSettingsRow, rules: OpsR
     const ctx = messageContext(await projectLook(db, root.project_id), settings, opsConsoleUrl(adminBase(deps), root))
     const link = ctx.consoleUrl ? `  <${ctx.consoleUrl}|Open in Mushi Mushi>` : ''
     const text = `${escalationMention(rules.escalateTo)} 🔺 ${why} and nobody has acknowledged it: ${escapeMrkdwn(stripLeadingMark(root.title))}.${link}`
-    const reply = await slackApi(token, 'chat.postMessage', { channel: root.slack_channel, thread_ts: root.slack_ts, reply_broadcast: true, text, unfurl_links: false }, deps)
+    const reply = await slackApi<{ ts?: string }>(token, 'chat.postMessage', { channel: root.slack_channel, thread_ts: root.slack_ts, reply_broadcast: true, text, unfurl_links: false }, deps)
     if (!reply.ok) {
       log.warn('escalation reply failed', { id: root.id, err: reply.error })
       await db.from('ops_events').update({ escalated_at: null }).eq('id', root.id)
       continue
     }
+    // Kept so the reply can be brought up to date when the incident closes (a separate write: the column may not exist yet).
+    if (typeof reply.ts === 'string') await db.from('ops_events').update({ escalation_ts: reply.ts }).eq('id', root.id)
     const edit = buildOpsMessage({ ...root, escalated_at: stamp }, ctx)
     const updated = await slackApi(token, 'chat.update', { channel: root.slack_channel, ts: root.slack_ts, text: edit.text, blocks: edit.blocks }, deps)
     if (!updated.ok) log.warn('escalation status edit failed', { id: root.id, err: updated.error })
@@ -160,40 +165,43 @@ export interface DigestLine {
   severity: string
 }
 
-const DIGEST_APPS_MAX = 10
-const DIGEST_LINES_PER_APP = 8
+/** Rows of the digest's table, and lines in its closed part. */
+const DIGEST_OPEN_MAX = 20
+const DIGEST_CLEARED_MAX = 15
 
 /**
- * ONE message for the held alerts, grouped by app: a header with the totals,
- * one section per app (each line its mark, title, count and state), and ONE
- * primary button to the console's Ops feed.
+ * ONE message for the held alerts: how many need a look in the title, a table
+ * of those (what, which app, how often), then a closed part with what cleared
+ * by itself, because there is nothing to do about it. ONE primary button.
  */
-export function buildOpsDigest(lines: DigestLine[], opts: { heading: string; consoleUrl: string | null }): { text: string; blocks: unknown[] } {
-  const open = lines.filter((l) => l.open).length
-  const apps = new Map<string, DigestLine[]>()
-  for (const l of lines) apps.set(l.app, [...(apps.get(l.app) ?? []), l])
-  const summary = `${lines.length} ${lines.length === 1 ? 'alert' : 'alerts'} across ${apps.size} ${apps.size === 1 ? 'app' : 'apps'}, ${open} still open`
-  const blocks: unknown[] = [
-    { type: 'header', text: { type: 'plain_text', text: `🗞️ ${opts.heading}`.slice(0, 150), emoji: true } },
-    { type: 'context', elements: [{ type: 'mrkdwn', text: `${summary}. Low-priority alerts wait here instead of posting one by one.` }] },
-  ]
-  const sorted = [...apps.entries()].sort((a, b) => b[1].filter((l) => l.open).length - a[1].filter((l) => l.open).length || b[1].length - a[1].length)
-  for (const [app, list] of sorted.slice(0, DIGEST_APPS_MAX)) {
-    const rows = [...list].sort((a, b) => Number(b.open) - Number(a.open) || b.count - a.count)
-    const text = rows.slice(0, DIGEST_LINES_PER_APP).map((l) => {
-      const mark = l.open ? (l.severity === 'warn' ? '⚠️' : '🔔') : '✅'
-      const t = escapeMrkdwn(stripLeadingMark(l.title)).slice(0, 120)
-      const name = l.url ? `<${l.url}|${t}>` : t
-      return `${mark} ${name}${l.count > 1 ? `  ×${l.count}` : ''}  ·  ${l.open ? 'still open' : 'resolved'}`
-    })
-    if (rows.length > DIGEST_LINES_PER_APP) text.push(`…and ${rows.length - DIGEST_LINES_PER_APP} more`)
-    blocks.push({ type: 'section', text: { type: 'mrkdwn', text: `*${escapeMrkdwn(app)}*  (${list.length})\n${text.join('\n')}`.slice(0, 2900) } })
+export function buildOpsDigest(input: DigestLine[], opts: { heading: string; consoleUrl: string | null }): { text: string; blocks: unknown[] } {
+  // The same alert under several fingerprints is one line with its total.
+  const merged = new Map<string, DigestLine>()
+  for (const l of input) {
+    const title = stripLeadingMark(l.title)
+    const key = JSON.stringify([l.app, l.open, title])
+    merged.set(key, { ...l, title, count: l.count + (merged.get(key)?.count ?? 0) })
   }
-  if (sorted.length > DIGEST_APPS_MAX) blocks.push({ type: 'context', elements: [{ type: 'mrkdwn', text: `…and ${sorted.length - DIGEST_APPS_MAX} more apps` }] })
+  const lines = [...merged.values()].sort((a, b) => b.count - a.count)
+  const todo = lines.filter((l) => l.open)
+  const done = lines.filter((l) => !l.open)
+  const totals = [todo.length ? `${todo.length} to look at` : 'nothing to look at', done.length ? `${done.length} cleared` : null].filter(Boolean).join(', ')
+  const blocks: unknown[] = [{ type: 'header', text: { type: 'plain_text', text: `🗞️ ${opts.heading}: ${totals}`.slice(0, 150), emoji: true } }]
+  if (todo.length) {
+    blocks.push(tableBlock(['To look at', 'App', 'Seen'], todo.slice(0, DIGEST_OPEN_MAX).map((l) => [linked(cutAtWord(l.title, 90), l.url), l.app, `${l.count}×`])))
+    if (todo.length > DIGEST_OPEN_MAX) blocks.push(contextLine(`…and ${todo.length - DIGEST_OPEN_MAX} more to look at`))
+  }
+  if (done.length) {
+    const items = done.slice(0, DIGEST_CLEARED_MAX).map((l) => [linked(cutAtWord(l.title, 90), l.url), plain(`  ${l.app}${l.count > 1 ? `, ${l.count}×` : ''}`)])
+    if (done.length > DIGEST_CLEARED_MAX) items.push([plain(`and ${done.length - DIGEST_CLEARED_MAX} more`)])
+    blocks.push(collapsed(`Cleared by themselves (${done.length})`, [richList(null, items)]))
+  }
+  const apps = new Set(lines.map((l) => l.app)).size
+  blocks.push(contextLine(`Low-priority alerts from ${apps} ${apps === 1 ? 'app' : 'apps'}, in one message instead of one each.`))
   if (opts.consoleUrl) {
     blocks.push({ type: 'actions', elements: [{ type: 'button', action_id: 'ops_open_console', style: 'primary', text: { type: 'plain_text', text: 'Review in Mushi Mushi', emoji: true }, url: opts.consoleUrl }] })
   }
-  return { text: `🗞️ ${escapeMrkdwn(opts.heading)}: ${summary}`, blocks }
+  return { text: `🗞️ ${escapeMrkdwn(opts.heading)}: ${totals}`, blocks }
 }
 
 /** True when the daily digest is due: the digest hour has come and today's has not gone out. */
@@ -285,7 +293,7 @@ export async function sendWeeklyFindings(db: Db, settings: OpsSettingsRow, token
   for (const r of rows) byApp.set(r.project_id, [...(byApp.get(r.project_id) ?? []), r])
   const blocks: unknown[] = [
     { type: 'header', text: { type: 'plain_text', text: `🖼️ This week: ${rows.length} findings from automated checks`, emoji: true } },
-    { type: 'context', elements: [{ type: 'mrkdwn', text: 'Screen reviews, code and site audits, Sentry, below high severity. They wait in the console instead of one card each.' }] },
+    contextLine('Screen reviews, code and site audits, Sentry, below high severity. They wait in the console instead of one card each.'),
   ]
   for (const [pid, list] of [...byApp.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, 10)) {
     const open = list.filter((r) => !['fixed', 'dismissed', 'resolved', 'verified'].includes(String(r.status))).length
@@ -293,7 +301,7 @@ export async function sendWeeklyFindings(db: Db, settings: OpsSettingsRow, token
       const t = escapeMrkdwn((r.title ?? r.summary ?? 'Finding').trim()).slice(0, 110)
       return `• ${base ? `<${base}/reports/${r.id}?project=${pid}|${t}>` : t}`
     })
-    blocks.push({ type: 'section', text: { type: 'mrkdwn', text: `*${escapeMrkdwn(names.get(pid) ?? 'app')}*  ${list.length} found, ${open} still open\n${top.join('\n')}`.slice(0, 2900) } })
+    blocks.push({ type: 'section', text: mrkdwn(`*${escapeMrkdwn(names.get(pid) ?? 'app')}*  ${list.length} found, ${open} still open\n${top.join('\n')}`.slice(0, 2900)) })
   }
   if (base) blocks.push({ type: 'actions', elements: [{ type: 'button', action_id: 'ops_open_console', style: 'primary', text: { type: 'plain_text', text: 'Review in Mushi Mushi', emoji: true }, url: `${base}/reports` }] })
   const posted = await slackApi(token, 'chat.postMessage', { channel: settings.channel_alerts, text: `🖼️ This week: ${rows.length} findings from automated checks`, blocks, unfurl_links: false }, deps)

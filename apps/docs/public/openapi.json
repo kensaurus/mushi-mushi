@@ -20169,6 +20169,107 @@
                     },
                     "maxItems": 8
                   },
+                  "chart": {
+                    "type": "object",
+                    "required": [
+                      "title",
+                      "labels",
+                      "series"
+                    ],
+                    "properties": {
+                      "title": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 50
+                      },
+                      "labels": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 20
+                        },
+                        "minItems": 1,
+                        "maxItems": 20
+                      },
+                      "series": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "values"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 20
+                            },
+                            "values": {
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              },
+                              "maxItems": 20
+                            }
+                          }
+                        },
+                        "minItems": 1,
+                        "maxItems": 4
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "bar",
+                          "line"
+                        ],
+                        "default": "bar"
+                      },
+                      "unit": {
+                        "type": "string",
+                        "maxLength": 50
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "A small chart for a report, drawn in Slack. Labels and series names are distinct, with one value per label in every series."
+                  },
+                  "table": {
+                    "type": "object",
+                    "required": [
+                      "columns",
+                      "rows"
+                    ],
+                    "properties": {
+                      "columns": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 60
+                        },
+                        "minItems": 2,
+                        "maxItems": 5
+                      },
+                      "rows": {
+                        "type": "array",
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60
+                          },
+                          "minItems": 2,
+                          "maxItems": 5
+                        },
+                        "minItems": 1,
+                        "maxItems": 12
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "A small table for a report. The first column names the row, and every row has one cell per column."
+                  },
                   "url": {
                     "type": "string",
                     "format": "uri",

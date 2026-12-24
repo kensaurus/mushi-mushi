@@ -3898,6 +3898,29 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
                 severity: { ...oneOfText('info', 'warn', 'urgent', 'resolved'), default: 'info' },
                 body: { type: 'string', maxLength: 600 },
                 facts: list(obj({ label: { type: 'string', maxLength: 40 }, value: { type: 'string', maxLength: 200 } }), { maxItems: 8 }),
+                chart: {
+                  ...obj(
+                    {
+                      title: { type: 'string', minLength: 1, maxLength: 50 },
+                      labels: list({ type: 'string', minLength: 1, maxLength: 20 }, { minItems: 1, maxItems: 20 }),
+                      series: list(obj({ name: { type: 'string', minLength: 1, maxLength: 20 }, values: list({ type: 'number' }, { maxItems: 20 }) }), { minItems: 1, maxItems: 4 }),
+                    },
+                    { type: { ...oneOfText('bar', 'line'), default: 'bar' }, unit: { type: 'string', maxLength: 50 } },
+                    { additionalProperties: false },
+                  ),
+                  description: 'A small chart for a report, drawn in Slack. Labels and series names are distinct, with one value per label in every series.',
+                },
+                table: {
+                  ...obj(
+                    {
+                      columns: list({ type: 'string', minLength: 1, maxLength: 60 }, { minItems: 2, maxItems: 5 }),
+                      rows: list(list({ type: 'string', minLength: 1, maxLength: 60 }, { minItems: 2, maxItems: 5 }), { minItems: 1, maxItems: 12 }),
+                    },
+                    {},
+                    { additionalProperties: false },
+                  ),
+                  description: 'A small table for a report. The first column names the row, and every row has one cell per column.',
+                },
                 url: { type: 'string', format: 'uri', maxLength: 2000, description: 'https only.' },
                 amount_minor: about(INT, 'In the currency’s smallest unit, so 1999 is $19.99. Send it with currency.'),
                 currency: { type: 'string', pattern: '^[A-Z]{3}$' },

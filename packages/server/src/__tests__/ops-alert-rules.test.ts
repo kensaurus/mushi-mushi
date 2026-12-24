@@ -27,7 +27,7 @@ vi.mock('../../supabase/functions/_shared/operator-notify.ts', () => ({ notifyOp
 
 const { deliverOpsEvent, recordOpsEvent } = await import('../../supabase/functions/_shared/ops-events.ts')
 const { buildOpsMessage } = await import('../../supabase/functions/_shared/ops-format.ts')
-const { holdFor, inQuietHours, localParts, opsStatusLine, rulesFrom, startOfLocalDay, LEGACY_RULES } = await import('../../supabase/functions/_shared/ops-rules.ts')
+const { escalationWaits, holdFor, inQuietHours, localParts, opsStatusLine, rulesFrom, startOfLocalDay, LEGACY_RULES } = await import('../../supabase/functions/_shared/ops-rules.ts')
 const { buildOpsDigest, digestDue, escalationMention, escalationReason, runOpsSweep, weeklyDue } = await import('../../supabase/functions/api/routes/ops-sweep.ts')
 const { teamCardHeldForSource } = await import('../../supabase/functions/_shared/team-card-gate.ts')
 const { makeFakeDb } = await import('./__stubs__/fake-supabase.ts')
@@ -183,8 +183,8 @@ describe('releases: one message per app per day', () => {
     expect(t.edits()).toHaveLength(2)
     expect(third.res).toMatchObject({ delivered: true, edited: true })
     const last = t.edits().at(-1)!.body
-    expect(last.text).toContain('(3 today)')
-    expect(JSON.stringify(last.blocks)).toContain('3 releases today')
+    expect(last.text).toBe('🚀 tsumagoi: 3 changes shipped, latest: v1.3 is live')
+    expect(JSON.stringify(last.blocks)).toContain('🚀 3 changes shipped')
     await t.send(rel(4, 'ddddddd'), 24 * 60 + 60)
     expect(t.topPosts()).toHaveLength(2)
   })
@@ -195,7 +195,7 @@ describe('releases: one message per app per day', () => {
     await t.send({ ...rel(1, 'aaaaaaa', 'app'), title: 'Android 1.1 sent to Play' }, 61)
     await t.send(rel(2, 'bbbbbbb'), 90)
     const blocks = JSON.stringify(t.edits().at(-1)!.body.blocks)
-    expect(blocks).toContain('2 releases today')
+    expect(blocks).toContain('2 changes shipped')
     expect(blocks).toContain('Android 1.1 sent to Play')
     expect(blocks).not.toContain('v1.1 is live')
   })
@@ -246,11 +246,11 @@ describe('the digest and quiet hours', () => {
     expect(t.posts()).toHaveLength(1)
     const digest = t.posts()[0].body
     expect(digest.channel).toBe('C0ALR')
-    expect(digest.text).toContain('2 alerts across 1 app, 1 still open')
+    expect(digest.text).toBe('🗞️ Daily digest: 1 to look at, 1 cleared')
     const blocks = JSON.stringify(digest.blocks)
     expect(blocks).toContain('TypeError 1')
-    expect(blocks).toContain('×2')
-    expect(blocks).toContain('resolved')
+    expect(blocks).toContain('2×')
+    expect(blocks).toContain('Cleared by themselves (1)')
     expect(digest.blocks.filter((b: any) => b.type === 'actions')[0].elements).toHaveLength(1)
     t.setClock(at(9 * 60 + 7))
     await runOpsSweep(t.db as never, t.deps)
@@ -304,6 +304,27 @@ describe('escalation', () => {
     expect(t.posts().filter((p) => p.body.reply_broadcast)).toHaveLength(1)
   })
 
+  it('a resolve brings the escalation reply up to date, so "Still open" does not stay in the channel', async () => {
+    const t = setup({ escalate_after_min: 30, escalate_to: 'U0OWNER' })
+    const inc = await t.send({ ...down, dedupeKey: 'e1' }, 0)
+    t.setClock(at(31))
+    await runOpsSweep(t.db as never, t.deps)
+    const replyTs = inc.row().escalation_ts
+    expect(replyTs).toBeTruthy()
+    await t.send({ ...up, dedupeKey: 'e1:up' }, 45)
+    const edit = t.edits().find((c) => c.body.ts === replyTs)
+    expect(edit?.body.text).toBe('✅ Resolved: campjo-availability-sync stopped on the NUC')
+  })
+
+  it('a regression at night escalates in the morning', async () => {
+    const t = setup({ escalate_after_min: 30, quiet_start_hour: 0, quiet_end_hour: 7 })
+    await t.send({ ...down, kind: 'sentry.regression', dedupeKey: 'n1' }, 60)
+    t.setClock(at(3 * 60))
+    expect((await runOpsSweep(t.db as never, t.deps)).escalated).toBe(0)
+    t.setClock(at(7 * 60 + 1))
+    expect((await runOpsSweep(t.db as never, t.deps)).escalated).toBe(1)
+  })
+
   it('never for an acknowledged, a resolved, or a non-urgent incident, and never when off', async () => {
     const t = setup({ escalate_after_min: 15 })
     const acked = await t.send({ ...down, threadKey: 'a', dedupeKey: 'a' }, 0)
@@ -324,6 +345,16 @@ describe('escalation', () => {
 })
 
 describe('flapping and repeat escalation (lead, 2026-12-05)', () => {
+  it('an escalation reply that said "Resolved" says so no longer when the incident comes back', async () => {
+    const t = setup()
+    const root = await t.send(down, 0)
+    root.row().escalation_ts = '55.5'
+    const reply = () => t.edits().filter((c) => c.body.ts === '55.5').map((c) => c.body.text)
+    await t.send(up, 5)
+    await t.send(down, 20)
+    expect(reply()).toEqual([`✅ Resolved: ${down.title}`, `🔁 Open again: ${down.title}`])
+  })
+
   it('flapping for over an hour escalates once; two failed runs in a row escalate', () => {
     const rules = { escalateAfterMin: 240 }
     expect(escalationReason({ occurred_at: iso(0), repeat_count: 3, reopen_count: 3 }, rules, at(50))).toBeNull()
@@ -441,7 +472,10 @@ describe('the message: status line and ONE primary call to action', () => {
     expect(opsStatusLine({ occurred_at: iso(0), severity: 'urgent', resolved_at: iso(20), repeat_count: 4 })).toContain('Resolved* after 20 min  ·  seen 5 times')
     expect(opsStatusLine({ occurred_at: iso(0), severity: 'urgent', resolved_at: iso(20), repeat_count: 4, reopen_count: 1 })).not.toContain('seen')
     expect(opsStatusLine({ occurred_at: iso(0), severity: 'urgent', acked_at: iso(2), acked_by: 'slack:U0ABC' })).toContain('acknowledged by <@U0ABC>')
-    expect(opsStatusLine({ occurred_at: iso(0), severity: 'urgent', escalated_at: iso(31) })).toContain('escalated')
+    expect(opsStatusLine({ occurred_at: iso(0), severity: 'urgent', escalated_at: iso(31) })).toBe('🔺 *Open, escalated*')
+    // Only an alert nobody has touched is "New".
+    expect(opsStatusLine({ occurred_at: iso(0), severity: 'urgent', escalated_at: iso(31), acked_at: iso(40), acked_by: 'slack:U0ABC' })).toBe('👀 *Open*  ·  acknowledged by <@U0ABC>  ·  escalated')
+    expect(opsStatusLine({ occurred_at: iso(0), severity: 'urgent', escalated_at: iso(31), repeat_count: 1 })).toContain('escalated')
   })
 })
 
@@ -475,14 +509,38 @@ describe('pure rules', () => {
     expect(digestDue(r, '2026-12-04T00:01:00Z', new Date('2026-12-04T05:00:00Z'))).toBe(false)
   })
 
-  it('the digest groups by app, open first, capped, with one button', () => {
-    const lines = Array.from({ length: 12 }, (_, i) => ({ app: i < 10 ? 'glot.it' : 'yen-yen', title: `E${i}`, url: null, count: i === 0 ? 3 : 1, open: i % 2 === 0, severity: 'warn' }))
-    const msg = buildOpsDigest(lines, { heading: 'Daily digest', consoleUrl: 'https://mushi.test/ops' })
-    const sections = (msg.blocks as any[]).filter((b) => b.type === 'section')
-    expect(sections).toHaveLength(2)
-    expect(sections[0].text.text).toContain('*glot.it*  (10)')
-    expect(sections[0].text.text).toContain('…and 2 more')
-    expect((msg.blocks as any[]).filter((b) => b.type === 'actions')).toHaveLength(1)
+  it('the digest is a table of what needs a look, most seen first, and a closed list of what cleared', () => {
+    const line = (app: string, title: string, over = {}) => ({ app, title, url: 'https://s.test/1', count: 1, open: true, severity: 'warn', ...over })
+    const msg = buildOpsDigest([line('yen-yen', 'Boom <b> & co'), line('glot.it', 'Slow'), line('glot.it', '⚠️ Slow', { count: 4 }), line('tsumagoi', 'Gone', { open: false, url: null, count: 2 })], { heading: 'Daily digest', consoleUrl: 'https://mushi.test/ops' })
+    expect(msg.text).toBe('🗞️ Daily digest: 2 to look at, 1 cleared')
+    expect((msg.blocks as any[]).map((b) => b.type)).toEqual(['header', 'table', 'container', 'context', 'actions'])
+    const [, table, closed, about] = msg.blocks as any[]
+    const read = (c: any) => c.text ?? c.elements[0].elements[0].text
+    // The same alert twice is one row; text in a cell is never escaped.
+    expect(table.rows.map((r: any[]) => r.map(read))).toEqual([['To look at', 'App', 'Seen'], ['Slow', 'glot.it', '5×'], ['Boom <b> & co', 'yen-yen', '1×']])
+    expect(table.rows[1][0].elements[0].elements[0]).toMatchObject({ type: 'link', url: 'https://s.test/1' })
+    expect(closed).toMatchObject({ title: { type: 'plain_text', text: 'Cleared by themselves (1)' }, default_collapsed: true })
+    expect(JSON.stringify(closed.child_blocks)).toContain('tsumagoi, 2×')
+    expect(about.elements[0].text).toContain('from 3 apps')
+  })
+
+  it('a long digest is capped and says so; an all-clear one has no table', () => {
+    const many = (n: number, open: boolean) => Array.from({ length: n }, (_, i) => ({ app: 'glot.it', title: `E${i}`, url: null, count: 1, open, severity: 'warn' }))
+    const msg = buildOpsDigest([...many(30, true), ...many(20, false)], { heading: 'Daily digest', consoleUrl: null })
+    expect((msg.blocks as any[]).find((b) => b.type === 'table').rows).toHaveLength(1 + 20)
+    expect(JSON.stringify(msg.blocks)).toContain('…and 10 more to look at')
+    expect(JSON.stringify(msg.blocks)).toContain('and 5 more')
+    const clear = buildOpsDigest(many(2, false), { heading: 'Daily digest', consoleUrl: null })
+    expect(clear.text).toBe('🗞️ Daily digest: nothing to look at, 2 cleared')
+    expect((clear.blocks as any[]).some((b) => b.type === 'table')).toBe(false)
+  })
+
+  it('an escalation about a fixable-tomorrow alert waits out the quiet hours; a stopped service does not', () => {
+    const quiet = rulesFrom(settings({ quiet_start_hour: 23, quiet_end_hour: 7, timezone: 'Asia/Tokyo' }))
+    const night = new Date('2026-12-03T17:00:00Z') // 02:00 in Tokyo
+    for (const kind of ['sentry.regression', 'deploy.failed', 'payment.uncredited']) expect(escalationWaits(kind, quiet, night)).toBe(true)
+    for (const kind of ['service.down', 'uptime.down', 'provider.incident', 'db.memory.critical', 'alerts.notice']) expect(escalationWaits(kind, quiet, night)).toBe(false)
+    expect(escalationWaits('sentry.regression', quiet, new Date('2026-12-03T23:00:00Z'))).toBe(false)
   })
 
   it('team cards: findings from automated checks wait unless the project opts in; people still post', () => {
