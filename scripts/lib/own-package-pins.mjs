@@ -9,7 +9,8 @@
 /** Shipped text: sources, templates and MCP configs under packages/, without tests and changelogs. */
 export function holdsPins(file) {
   if (!/^packages\/[^/]+\/(?:src\/.+|templates\/.+|mcp\.json|README\.md)$/.test(file)) return false
-  return !/(?:^|\/)__(?:tests|fixtures)__\/|\.test\.[cm]?[jt]sx?$/.test(file) && /\.(?:[cm]?[jt]sx?|json|md)$/.test(file)
+  if (/(?:^|\/)__(?:tests|fixtures)__\//.test(file) || /\.test\.[cm]?[jt]sx?$/.test(file)) return false
+  return /\.(?:[cm]?[jt]sx?|json|md)$/.test(file)
 }
 
 /** Pure. Does npm take `version` for this spec (`^1.2.3`, `^0.39`, `1.2.3`)? */
