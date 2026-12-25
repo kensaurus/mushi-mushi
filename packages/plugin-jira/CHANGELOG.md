@@ -1,5 +1,16 @@
 # @mushi-mushi/plugin-jira
 
+## 0.3.0
+
+### Minor Changes
+
+- 9b16f0a: New: `createJiraWebhookReceiver` brings changes from Jira back. When Jira says that the issue of a bug report was fixed, the report is marked fixed. Any other end, such as "Won't do", leaves a team note and the report stays open. A new Jira comment is kept as a team note too.
+
+### Patch Changes
+
+- Updated dependencies [9b16f0a]
+  - @mushi-mushi/plugin-sdk@0.9.5
+
 ## 0.2.13
 
 ### Patch Changes

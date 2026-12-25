@@ -1,5 +1,50 @@
 # @mushi-mushi/react-native
 
+## 0.29.0
+
+### Minor Changes
+
+- 88e8778: `MushiRN.getInstance()` gives code outside React components, such as an auth listener or a navigation handler, the same SDK that `useMushi()` returns. It is `null` while no `MushiProvider` is mounted.
+- 41a9abf: The rewards question remembers a no. "No thanks" used to be forgotten, so people were asked again on every visit. Nothing is recorded and no points are read before a yes. The question now speaks every language of the widget, sits by the launcher without covering your page's buttons, has 44 px buttons and closes with Escape. New: `setRewardsConsent('granted' | 'denied' | 'ask')` for a switch on your own settings page.
+
+  A yes now names the text it answers. The question sends its own version, and now says what is recorded: pages, time, buttons and other steps, and that reports earn points unless the person says no. If your app asks by itself, pass yours: `setRewardsConsent('granted', { textVersion: 'terms-2026-12' })`; without it the yes does not count. When your app proves who the person is, the answer reaches the server and counts on every device.
+
+  **What changes for your app**
+
+  - `consentMode: 'auto'` no longer counts as a yes. Activity and points stay off until you pass one.
+  - People who answered before, also with "No thanks", are asked once more, and see no points or tier until they say yes: an old yes does not say which text they saw, and an old no was not kept.
+  - React Native has `setRewardsConsent` too, and `recordActivity()` records nothing before a yes. Before, it recorded for everybody.
+  - Points for a report a person sends need no yes. After a no there are none. If your app proves who the person is (`verifyUserToken` or `identifyWithToken()`), a no counts everywhere. Without proof, a known person's no stays on their device: activity stops there, and each report they send from it carries the no and earns nothing.
+
+- 88e8778: The setup wizard asks a new app once whether to count visits, says in one line what a yes sends, and writes the answer into your snippet as `trackSessions`. After a no, nothing is sent until you start a recording on the Journeys page. Apps that already use the SDK are not asked and not changed, and a second run keeps the `trackSessions` and `analytics` settings of the init block it refreshes. With `--yes` nothing is asked: visits are counted as before, and the wizard ends by saying so and how to turn it off.
+
+  React Native has `trackSessions: 'on-demand'` like the web SDK: visits are sent only while the console has a recording window open, for its share of devices.
+
+### Patch Changes
+
+- 88e8778: The Ask tab says when a question is longer than 2,000 characters, before it is sent, and keeps the text in the box so you can shorten it.
+- 59d6c70: The report form fits rotated phones, foldables and tablets: it opens in landscape on iPhone, takes its height from the room it has instead of the height at app start, stays above the keyboard, and is no longer stretched across a tablet. The floating button keeps its edge after a rotation and is announced to screen readers as a button. A draggable button opens the form again when tapped, and snaps to the edge when let go.
+- 427a786: Reports arrive more reliably: one that does not get through is sent once more in another form, then kept and tried again for 24 hours.
+- 41a9abf: The SDK follows the console's "Count visits" switch. When it is off, no visits, page views, product events or found pages leave the page; bug reports still do. The web SDK remembers the answer, so the next visit sends nothing from its first moment.
+- Updated dependencies [88e8778]
+- Updated dependencies [88e8778]
+- Updated dependencies [88e8778]
+- Updated dependencies [88e8778]
+- Updated dependencies [59d6c70]
+- Updated dependencies [9b16f0a]
+- Updated dependencies [427a786]
+- Updated dependencies [41a9abf]
+- Updated dependencies [9b16f0a]
+- Updated dependencies [6940369]
+- Updated dependencies [427a786]
+- Updated dependencies [41a9abf]
+- Updated dependencies [41a9abf]
+- Updated dependencies [59d6c70]
+- Updated dependencies [59d6c70]
+- Updated dependencies [8c411d2]
+  - @mushi-mushi/core@1.50.0
+  - @mushi-mushi/web@1.50.0
+
 ## 0.28.1
 
 ### Patch Changes

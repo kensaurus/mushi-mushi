@@ -1,5 +1,13 @@
 # @mushi-mushi/plugin-slack-app
 
+## 0.2.16
+
+### Patch Changes
+
+- 8c411d2: A pull request that Mushi Mushi writes shows a picture found in a report or in a model's answer as words, for example "[Picture not shown: a chart]". The Slack app no longer adds link previews under its messages.
+- Updated dependencies [9b16f0a]
+  - @mushi-mushi/plugin-sdk@0.9.5
+
 ## 0.2.15
 
 ### Patch Changes

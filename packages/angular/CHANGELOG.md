@@ -1,5 +1,29 @@
 # @mushi-mushi/angular
 
+## 1.0.8
+
+### Patch Changes
+
+- 88e8778: In an Angular app the setup writes your project ID and key to `src/environments/mushi.ts`, with the address of your own server if you use one, and prints the `app.config.ts` code that reads it. The Angular CLI reads no `.env.local` and has no `import.meta.env`. `mushi connect` writes the same file and `mushi doctor` finds it.
+- Updated dependencies [88e8778]
+- Updated dependencies [88e8778]
+- Updated dependencies [88e8778]
+- Updated dependencies [88e8778]
+- Updated dependencies [59d6c70]
+- Updated dependencies [9b16f0a]
+- Updated dependencies [427a786]
+- Updated dependencies [41a9abf]
+- Updated dependencies [9b16f0a]
+- Updated dependencies [6940369]
+- Updated dependencies [427a786]
+- Updated dependencies [41a9abf]
+- Updated dependencies [41a9abf]
+- Updated dependencies [59d6c70]
+- Updated dependencies [59d6c70]
+- Updated dependencies [8c411d2]
+  - @mushi-mushi/core@1.50.0
+  - @mushi-mushi/web@1.50.0
+
 ## 1.0.7
 
 ### Patch Changes

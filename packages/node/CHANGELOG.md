@@ -1,5 +1,23 @@
 # @mushi-mushi/node
 
+## 1.3.10
+
+### Patch Changes
+
+- 427a786: Reports arrive more reliably: one that does not get through is sent once more in another form, then kept and tried again for 24 hours.
+- Updated dependencies [88e8778]
+- Updated dependencies [88e8778]
+- Updated dependencies [9b16f0a]
+- Updated dependencies [427a786]
+- Updated dependencies [41a9abf]
+- Updated dependencies [9b16f0a]
+- Updated dependencies [427a786]
+- Updated dependencies [41a9abf]
+- Updated dependencies [41a9abf]
+- Updated dependencies [59d6c70]
+- Updated dependencies [8c411d2]
+  - @mushi-mushi/core@1.50.0
+
 ## 1.3.9
 
 ### Patch Changes

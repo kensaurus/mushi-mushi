@@ -14,7 +14,7 @@ import { printErrText } from '../print.js'
 // (MUSHI_UX_BIN runs a local build). ux.test.ts fails when the workspace's ux leaves this range.
 /** @internal Exported for tests. */
 // The explorer (ADR 0137) ships as a 0.7 patch so this range reaches it; an older 0.7 under MUSHI_UX_BIN is caught by the worker (web-capture.ts).
-export const UX_PACKAGE = '@mushi-mushi/ux@^0.7.0'
+export const UX_PACKAGE = '@mushi-mushi/ux@^0.8.0'
 
 interface UxSpawn {
   cmd: string

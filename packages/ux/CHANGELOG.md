@@ -1,5 +1,24 @@
 # @mushi-mushi/ux
 
+## 0.8.0
+
+### Minor Changes
+
+- 41a9abf: A fix's or a pull request's pages are opened once before the first picture and then loaded twice on each side, so a page that was still being built or a request that failed once is no longer taken for a difference. The capture stops starting loads when its time is used up, and each page keeps the commit it was taken from.
+
+### Patch Changes
+
+- 41a9abf: A capture waits for loading placeholders that are marked only by their running skeleton or shimmer animation. A page of grey boxes was taken for a finished page without buttons. Small pulsing dots, such as a "live" mark, no longer keep any scorecard capture waiting.
+- 41a9abf: The pictures of a fix or a pull request are taken after a page has held still for 5 seconds, so an in-between stage such as "You are offline" is not compared with the finished page. Other captures wait as before. A compared capture also keeps two facts of each load: that the page still showed a placeholder or a spinner when the wait ended, and the status of an address that did not open (404).
+- 41a9abf: A capture no longer waits for an element that says it is busy but is not visible. A hidden button that stayed busy made every page of an app count as still loading after 15 seconds.
+- 8c411d2: A pull request that Mushi Mushi writes shows a picture found in a report or in a model's answer as words, for example "[Picture not shown: a chart]". The Slack app no longer adds link previews under its messages.
+- bd315f2: A fix's screen capture keeps a keyed fingerprint of the address behind each link, so Mushi check can tell a renamed link from one that is gone. The address itself is not kept, and the key is made for one capture and then forgotten.
+- 8fcb3f0: A screen check no longer counts a request its own sandbox refused (a font or picture on another site) as an error of the page. Those counts changed from load to load and held pull requests that changed nothing there.
+- b77e564: `mushi-ux scorecard` now also says when a public page looks plain, for example no picture or the same box repeated, and names one change to make first. It asks only about pages opened without a sign-in, and the answer never changes a score.
+- 07d7380: A screen check no longer counts the development server's live reload (Next.js and Vite) as errors of the page, and keeps the words of each error. A pull request is held for a new error, not for the same one printed once more.
+- 427a786: A fix's screen check scores a page once when it shows the same before and after the change. The "after" waits for its "before" and reuses that score. Pages that differ are scored side by side as before.
+- 41a9abf: `mushi-ux upload` keeps the words of a page's console errors and its link fingerprints. It dropped both, so two captures were compared by the number of errors, and a renamed link counted as gone. Error words go without the query of an address, at most 20 of 200 characters each.
+
 ## 0.7.6
 
 ### Patch Changes

@@ -1,5 +1,54 @@
 # create-mushi-mushi
 
+## 0.6.31
+
+### Patch Changes
+
+- Updated dependencies [9b16f0a]
+- Updated dependencies [1d5f90c]
+- Updated dependencies [88e8778]
+- Updated dependencies [6940369]
+- Updated dependencies [39ae4d1]
+- Updated dependencies [41a9abf]
+- Updated dependencies [9b16f0a]
+- Updated dependencies [9b16f0a]
+- Updated dependencies [9b16f0a]
+- Updated dependencies [6940369]
+- Updated dependencies [88e8778]
+- Updated dependencies [6940369]
+- Updated dependencies [d352ea7]
+- Updated dependencies [9b16f0a]
+- Updated dependencies [d352ea7]
+- Updated dependencies [36078cf]
+- Updated dependencies [88e8778]
+- Updated dependencies [88e8778]
+- Updated dependencies [88e8778]
+- Updated dependencies [8c411d2]
+- Updated dependencies [bd315f2]
+- Updated dependencies [427a786]
+- Updated dependencies [9b16f0a]
+- Updated dependencies [41a9abf]
+- Updated dependencies [88e8778]
+- Updated dependencies [39ae4d1]
+- Updated dependencies [8fcb3f0]
+- Updated dependencies [07d7380]
+- Updated dependencies [88e8778]
+- Updated dependencies [88e8778]
+- Updated dependencies [88e8778]
+- Updated dependencies [427a786]
+- Updated dependencies [88e8778]
+- Updated dependencies [88e8778]
+- Updated dependencies [d352ea7]
+- Updated dependencies [9b16f0a]
+- Updated dependencies [6940369]
+- Updated dependencies [88e8778]
+- Updated dependencies [9b16f0a]
+- Updated dependencies [427a786]
+- Updated dependencies [205aa8f]
+- Updated dependencies [9b16f0a]
+- Updated dependencies [41a9abf]
+  - @mushi-mushi/cli@0.54.0
+
 ## 0.6.30
 
 ### Patch Changes
