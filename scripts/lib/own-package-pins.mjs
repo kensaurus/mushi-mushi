@@ -25,9 +25,9 @@ export function takes(spec, version) {
 }
 
 const VERSION = String.raw`(\^?\d+\.\d+(?:\.\d+(?:-[\w.]+)?)?)`
-// '@mushi-mushi/ux@^0.7.0' (an npx spec), and "mushi-mushi": "^1.35.0" (a template's dependency).
+// '@mushi-mushi/ux@^0.7.0' (an npx spec; one in backticks is prose about an old version), and "mushi-mushi": "^1.35.0" (a template's dependency).
 const PINS = [
-  new RegExp(String.raw`['"\`](@mushi-mushi\/[a-z0-9-]+|mushi-mushi)@${VERSION}['"\`]`, 'g'),
+  new RegExp(String.raw`['"](@mushi-mushi\/[a-z0-9-]+|mushi-mushi)@${VERSION}['"]`, 'g'),
   new RegExp(String.raw`"(@mushi-mushi\/[a-z0-9-]+|mushi-mushi)"\s*:\s*"${VERSION}"`, 'g'),
 ]
 
