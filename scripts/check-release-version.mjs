@@ -19,6 +19,9 @@
  * was broken was after master had already shipped. This closes that gap: the
  * same command now runs on every PR that carries a changeset.
  *
+ * It also asks whether our own versions written as text still fit the versions the release makes
+ * (lib/own-package-pins.mjs): on 2026-12-25 that showed only on the version PR.
+ *
  * SAFETY
  * ------
  * `changeset version` rewrites package.json files, CHANGELOGs, and consumes
@@ -36,6 +39,8 @@ import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { holdsPins, stalePins } from './lib/own-package-pins.mjs'
+import { publishablePackages } from './npm-soak.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
@@ -156,6 +161,22 @@ if (run.error) console.error(`✗  \`changeset version\` did not finish: ${run.e
 if (run.error || run.status !== 0) printGitTrace()
 rmSync(GIT_TRACE_FILE, { force: true })
 
+// The pin steps of `pnpm version-packages`, then every pin against the new versions.
+let pinError = null
+if (!run.error && run.status === 0) {
+  try {
+    for (const step of ['sync-mcp-pin.mjs', 'sync-ux-pin.mjs']) {
+      execFileSync(process.execPath, [path.join(__dirname, step)], { cwd: ROOT, encoding: 'utf8', stdio: 'pipe', timeout: GIT_TIMEOUT_MS })
+    }
+    const files = git(['ls-files', 'packages']).split('\n').filter((f) => holdsPins(f) && existsSync(path.join(ROOT, f)))
+    const versions = Object.fromEntries(publishablePackages(ROOT).map((p) => [p.name, p.version]))
+    const stale = stalePins(files.map((file) => ({ file, text: readFileSync(path.join(ROOT, file), 'utf8') })), versions)
+    if (stale.length > 0) pinError = stale.join('\n   ')
+  } catch (err) {
+    pinError = `${err.message}${err.stderr ?? ''}`
+  }
+}
+
 let restoreError = null
 try {
   git(['checkout', '--', '.'])
@@ -192,10 +213,16 @@ if (/\berror\b/i.test(output) && !/0 errors/i.test(output)) {
   process.exit(1)
 }
 
+if (pinError) {
+  console.error(`✗  after the version step, a version of ours written as text no longer fits:\n   ${pinError}`)
+  console.error('\n   Write it from the package version in a step of `version-packages`, as scripts/sync-ux-pin.mjs does.')
+  process.exit(1)
+}
+
 const after = git(['status', '--porcelain'])
 if (after) {
   console.error(`✗  tree not fully restored after the check:\n${after}`)
   process.exit(1)
 }
 
-console.log('✓  check-release-version: `changeset version` succeeds and the tree is restored.')
+console.log('✓  check-release-version: `changeset version` succeeds, our own version pins follow it, and the tree is restored.')

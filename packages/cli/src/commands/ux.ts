@@ -9,10 +9,9 @@ import { printErrText } from '../print.js'
 /** `mushi ux …` runs the `mushi-ux` bin of @mushi-mushi/ux (kept out of this CLI: it ships Playwright). MUSHI_UX_BIN = local build. */
 // The ux minor this CLI is released with. On 0.x a caret range stays in one minor, so ^0.5.0
 // never reached 0.6/0.7: a worker's branch capture ran `mushi-ux capture` on 0.5.2 and failed
-// with "unknown command 'capture'" (N14, 2026-12-05). 0.7.0 is on npm (`capture`, `upload`,
-// personas, build.json). Raise it with the ux minor, and only once that minor is on npm: an
-// unpublished floor breaks every `mushi ux` run (MUSHI_UX_BIN runs a local build meanwhile).
-// ux.test.ts fails when the workspace's ux leaves this range.
+// with "unknown command 'capture'" (N14, 2026-12-05). scripts/sync-ux-pin.mjs writes it with each
+// release, so do not raise it by hand: an unpublished floor breaks every `mushi ux` run
+// (MUSHI_UX_BIN runs a local build). ux.test.ts fails when the workspace's ux leaves this range.
 /** @internal Exported for tests. */
 // The explorer (ADR 0137) ships as a 0.7 patch so this range reaches it; an older 0.7 under MUSHI_UX_BIN is caught by the worker (web-capture.ts).
 export const UX_PACKAGE = '@mushi-mushi/ux@^0.7.0'

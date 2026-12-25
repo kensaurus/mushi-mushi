@@ -55,7 +55,7 @@ jobs:
   deno-check:
     name: deno check (edge functions)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20 # 10 was reached twice on 2026-12-25; one check of all functions took over 9.
 
     steps:
       - name: Harden Runner

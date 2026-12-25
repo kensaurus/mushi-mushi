@@ -165,6 +165,9 @@ test('isVersionPinOnlyPatch accepts the version PR pin bump', () => {
     isVersionPinOnlyPatch("-  a: '@mushi-mushi/mcp@0.21.9', b: '@mushi-mushi/mcp@0.21.9',\r\n+  a: '@mushi-mushi/mcp@0.22.0', b: '@mushi-mushi/mcp@0.22.0',\r\n"),
     true,
   )
+  // scripts/sync-ux-pin.mjs: the ux the CLI runs through npx.
+  assert.equal(isVersionPinOnlyPatch("-export const UX_PACKAGE = '@mushi-mushi/ux@^0.7.0'\n+export const UX_PACKAGE = '@mushi-mushi/ux@^0.8.0'"), true)
+  assert.equal(isVersionPinOnlyPatch("-'@mushi-mushi/ux@^0.7.0'\n+'@mushi-mushi/mcp@^0.7.0'"), false)
   assert.equal(isVersionPinOnlyPatch("-x('@mushi-mushi/mcp@1.0.0-rc.1')\n+x('@mushi-mushi/mcp@1.0.0')"), true)
   // The caret minor range sync-mcp-pin writes since 2026-11-30: a minor release moves it.
   assert.equal(
