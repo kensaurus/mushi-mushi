@@ -1,3 +1,4 @@
+import type * as Fs from 'node:fs'
 import { Command } from 'commander'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -7,6 +8,11 @@ vi.mock('../config.js', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   loadConfig: () => login.config,
 }))
+// npm sits beside the Node of a normal install, but not beside every Node (a distribution's own, a container's).
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof Fs>()
+  return { ...actual, existsSync: (p: string) => /npx-cli\.js$/.test(p) || actual.existsSync(p) }
+})
 vi.mock('node:child_process', () => ({
   spawn: (cmd: string, argv: string[], opts: { shell?: unknown; env?: NodeJS.ProcessEnv }) => {
     spawned.push({ cmd, argv, shell: opts.shell, env: opts.env })

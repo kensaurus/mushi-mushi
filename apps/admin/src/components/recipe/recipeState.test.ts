@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { RECIPE_ELEMENT_KEYS } from '../../lib/recipeTypes'
+import { RECIPE_ELEMENT_KEYS, type RecipeElementSummary } from '../../lib/recipeTypes'
 import {
   cardReason,
   cardStatusLines,
@@ -19,6 +19,8 @@ import {
   problemCountText,
   reasonAfterState,
   uncheckedFact,
+  partStatus,
+  worstFirst,
   worstState,
 } from './recipeState'
 
@@ -192,13 +194,26 @@ describe('classifyLinkTarget', () => {
   })
 })
 
+describe('worstFirst and partStatus', () => {
+  it('puts errors, then what needs the person, then the unjudged, then OK; only OK is green', () => {
+    const el = (key: string, state: string) => ({ key, state }) as unknown as RecipeElementSummary
+    expect(worstFirst([el('a', 'ok'), el('b', 'unknown'), el('c', 'drift'), el('d', 'error'), el('e', 'not_connected'), el('f', 'drift')]).map((e) => e.key)).toEqual(['d', 'c', 'f', 'b', 'e', 'a'])
+    expect((['ok', 'drift', 'error', 'unknown', 'not_connected'] as const).map(partStatus)).toEqual(['passed', 'waiting', 'failed', 'idle', 'idle'])
+  })
+
+  it('a diagram card reads red, amber or green at a glance, and not checked is never green', () => {
+    expect(elementStateMeta('error').cardEdge).toContain('border-danger')
+    expect(elementStateMeta('drift').cardEdge).toContain('border-warn')
+    expect(elementStateMeta('ok').cardEdge).toContain('border-ok')
+    expect(elementStateMeta('unknown').cardEdge).not.toContain('border-ok')
+  })
+})
+
 describe('the next step said once (2026-11-18)', () => {
-  it('the header takes the first sentence; the card keeps the rest', async () => {
-    const { firstSentence, recipeReasonText } = await import('./recipeState')
+  it("the reason points at this page, and has the product's whole name", async () => {
+    const { recipeReasonText } = await import('./recipeState')
     const reason = '2 problems to fix: Mushi setup check (2). They and their fixes are under Risk checks at the end of the App blueprint page.'
-    expect(firstSentence(reason)).toBe('2 problems to fix: Mushi setup check (2).')
-    expect(firstSentence('No period here')).toBe('No period here')
-    expect(recipeReasonText(reason)).toContain('under Risk checks at the top of this page.')
+    expect(recipeReasonText(reason)).toContain('under Risk checks on this page.')
     expect(recipeReasonText('Link Supabase so Mushi can read the schema. Mushi Mushi knows it.')).toBe('Link Supabase so Mushi Mushi can read the schema. Mushi Mushi knows it.')
   })
 })

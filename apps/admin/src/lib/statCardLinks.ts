@@ -31,15 +31,6 @@ export const healthLinks = {
   lastCall: '/health?tab=activity',
 } as const
 
-/* ── Graph ─────────────────────────────────────────────────────────────── */
-
-export const graphLinks = {
-  nodes: '/graph?tab=explore',
-  edges: '/graph?tab=explore',
-  fragile: '/graph?tab=explore',
-  inventory: '/graph?tab=explore',
-} as const
-
 /* ── Cost ──────────────────────────────────────────────────────────────── */
 
 export const costLinks = {
@@ -95,17 +86,6 @@ export const settingsLinks = {
   classifier: '/settings?tab=general',
 } as const
 
-// Every target below must be a real route / tab / element id:
-// statCardLinks.test.ts checks them (QA bugs 130, 131).
-export const mcpLinks = {
-  activeKeys: '/mcp?tab=setup',
-  mcpRead: '/mcp?tab=setup',
-  connected: '/mcp?tab=setup',
-  sdkOnly: '/mcp?tab=setup',
-  tools: '/mcp?tab=catalog',
-  endpoint: '/mcp?tab=setup',
-} as const
-
 export const rewardsLinks = {
   contributors30d: '/rewards?tab=contributors',
   points30d: '/rewards?tab=overview',
@@ -149,6 +129,7 @@ export const feedbackLinks = {
   mix: '/feedback?tab=all',
 } as const
 
+/** @internal Exported for tests. */
 export const qaCoverageLinks = {
   stories: '/qa-coverage?tab=stories',
   passing: '/qa-coverage?tab=passing',

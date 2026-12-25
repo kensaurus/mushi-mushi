@@ -7,12 +7,6 @@ their bug reports: hand one report to an agent that opens a fix PR, ask
 questions about your reports, or run Mushi Mushi's pre-release checks on a
 commit.
 
-> **Status: the `uses:` line below does not run today.** `action.yml` starts
-> `dist/cli.js`, and the built `dist/` folder is not in the repository
-> (checked 2026-10-29 on `master` and on the `@mushi-mushi/mcp-ci@0.6.8` tag),
-> so the step fails before any command starts. The commands below describe
-> what the code does once that is fixed.
-
 ```yaml
 - uses: kensaurus/mushi-mushi/packages/mcp-ci@master
   with:
@@ -24,6 +18,10 @@ commit.
 
 **What you need**
 
+- Node.js 20.19 or newer on the runner. GitHub's own runners have it; on a
+  self-hosted one, add `actions/setup-node` first. The step runs the npm
+  package `@mushi-mushi/mcp-ci` in the version of the action you name after
+  `@`, so the runner needs to reach your npm registry.
 - A Mushi Mushi project and a project API key with MCP access, saved as a
   repo secret. An SDK key (`report:write`) is refused. `check-coverage`,
   `query` and `discovery-status` need `mcp:read`; every other command needs
@@ -210,4 +208,4 @@ MIT
 <!-- mushi-readme-stats-footer -->
 ---
 
-<sub>Monorepo scale (July 2026): 84 edge functions · 805 SQL migrations · 13 outbound plugins · 11 inbound adapters · 19 pipeline agents. Canonical counts: <a href="https://github.com/kensaurus/mushi-mushi/blob/master/docs/stats.md">docs/stats.md</a> · <code>pnpm docs-stats</code></sub>
+<sub>Monorepo scale (July 2026): 85 edge functions · 810 SQL migrations · 13 outbound plugins · 11 inbound adapters · 19 pipeline agents. Canonical counts: <a href="https://github.com/kensaurus/mushi-mushi/blob/master/docs/stats.md">docs/stats.md</a> · <code>pnpm docs-stats</code></sub>

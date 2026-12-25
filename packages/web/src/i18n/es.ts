@@ -98,6 +98,7 @@ export const es: MushiLocale = {
     errors: {
       noResponse: 'Sin respuesta — revisa tu conexión e inténtalo de nuevo.',
       notSetUp: 'El asistente aún no está configurado.',
+      tooLong: 'Demasiado largo: {n} de 2000 caracteres. Acórtalo y envíalo de nuevo.',
       generic: 'No se pudo contactar al asistente. Inténtalo en un momento.',
     },
   },

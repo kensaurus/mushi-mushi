@@ -1,7 +1,6 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/migration-safety.ts
- * PURPOSE: The "Migrations" item of Mushi check (release flag
- *          pr_check_migration_safety, ADR 0122): rules for SQL a pull
+ * PURPOSE: The "Migrations" item of Mushi check (ADR 0127): rules for SQL a pull
  *          request adds to a migration file, in the spirit of Squawk
  *          (squawkhq.com). A migration that drops a policy, turns row level
  *          security off, drops a column or a table, adds a NOT NULL column

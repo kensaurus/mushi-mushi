@@ -40,7 +40,6 @@ export const KNOWN = new Map([
   ['components/AskMushiSidebar.tsx', 4],
   ['components/ci/CiPlacementSection.tsx', 1],
   ['components/integrations/PlatformIntegrationCard.tsx', 2],
-  ['components/inventory/UserStoryMap.tsx', 1],
   ['components/mcp/McpSetupPanel.tsx', 1],
   ['components/onboarding/FirstDiagnosisScreen.tsx', 1],
   ['components/prompt-lab/PromptLabSnapshotStrip.tsx', 1],
@@ -49,14 +48,11 @@ export const KNOWN = new Map([
   ['components/timeline/TimelineControls.tsx', 1],
   ['components/ui/page-first-step.tsx', 1],
   ['components/voice/VoiceRecorderCard.tsx', 1],
-  ['pages/AntiGamingPage.tsx', 2],
-  ['pages/ContentQualityPage.tsx', 1],
   ['pages/ExplorePage.tsx', 2],
-  ['pages/FeedbackPage.tsx', 1],
   ['pages/JudgePage.tsx', 5],
-  ['pages/LoginPage.tsx', 5],
-  ['pages/OnboardingPage.tsx', 4],
-  ['pages/OrganizationSettingsPage.tsx', 2],
+  ['pages/LoginPage.tsx', 3],
+  ['pages/OnboardingPage.tsx', 3],
+  ['pages/OrganizationSettingsPage.tsx', 1],
   ['pages/PublicIntegrationsPage.tsx', 2],
   ['pages/QueryPage.tsx', 4],
   ['pages/RepoPage.tsx', 1],
@@ -64,9 +60,6 @@ export const KNOWN = new Map([
   ['pages/SetupCopilotPage.tsx', 1],
   ['pages/SkillPipelinesPage.tsx', 3],
   ['pages/StoragePage.tsx', 1],
-  ['pages/tester/TesterAppsPage.tsx', 1],
-  ['pages/tester/TesterSettingsPage.tsx', 1],
-  ['pages/tester/TesterSubmissionsPage.tsx', 1],
 ])
 
 const KINDS = ['save', 'fix', 'triage', 'run', 'send', 'bring', 'open', 'destructive', 'quiet']
@@ -84,7 +77,10 @@ function ownAttrs(attrs) {
 }
 
 /** Comments blanked, offsets kept: `<Btn>` in prose is not a button. */
-const stripComments = (src) => src.replace(/\/\*[^]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')).replace(/^\s*\/\/.*$/gm, (m) => m.replace(/[^\n]/g, ' '))
+const blank = (m) => m.replace(/[^\n]/g, ' ')
+// Line comments first, and "/*" opens a comment only where one can start: "/org/:slug/settings/*" in a
+// comment or a route hid every button down to the next "*/".
+const stripComments = (src) => src.replace(/^\s*\/\/.*$/gm, blank).replace(/(?<![\w/:*'"`-])\/\*[^]*?\*\//g, blank)
 
 /** Buttons with no kind, and links with a kind that does something, in one file. */
 export function scanFile(source) {

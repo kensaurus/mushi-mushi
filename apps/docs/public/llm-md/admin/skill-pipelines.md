@@ -14,7 +14,7 @@ robots:
 
 **Route:** `/skills` (sidebar: **Operator › Agent skills**, operators only; the page was called Skill Pipelines before)
 
-Agent skills bring the [kenji skills / skills.sh](https://github.com/kensaurus/skills) agent-skill ecosystem into Mushi Mushi bug review. When a bug report is classified, Mushi Mushi recommends the most relevant Cursor agent skills — and you can attach a skill chain to any report, visualize it as a live React Flow pipeline, and execute it either as a handoff to your local Cursor agent or automatically via Cursor Cloud.
+Agent skills bring the [kenji skills / skills.sh](https://github.com/kensaurus/skills) agent-skill ecosystem into Mushi Mushi bug review. When a bug report is classified, Mushi Mushi recommends the most relevant Cursor agent skills — and you can attach a skill chain to any report, visualize it as a live React Flow pipeline, and execute it either as a handoff to your local Cursor (now Grok Build) agent or automatically via Cursor Cloud.
 
 ---
 

@@ -125,6 +125,8 @@ const orNull = (s: Schema): Schema =>
     : { oneOf: [s, { type: 'null' }] }
 const oneOfText = (...values: string[]): Schema => ({ type: 'string', enum: values })
 const list = (items: Schema, extra: Schema = {}): Schema => ({ type: 'array', items, ...extra })
+const upTo = (maxLength: number): Schema => ({ type: 'string', maxLength })
+const text = (maxLength: number): Schema => ({ type: 'string', minLength: 1, maxLength })
 const about = (s: Schema, description: string): Schema => ({ ...s, description })
 /** `always` keys are on every answer (or required in a body); `sometimes` keys may be missing. */
 const obj = (always: Record<string, Schema>, sometimes: Record<string, Schema> = {}, extra: Schema = {}): Schema => ({
@@ -205,17 +207,17 @@ const APP_VIDEO_EXAMPLE = {
 }
 // Compare voices (project-video-voices.ts): one line of a video, read by several voices.
 const VIDEO_REF: Schema = { type: 'string', minLength: 1, maxLength: 120, description: 'The video’s `ref`.' }
-const VOICE_ID: Schema = { type: 'string', minLength: 1, maxLength: 300 }
+const VOICE_ID: Schema = text(300)
 const VOICE_SET = {
   ref: VIDEO_REF,
-  app: { type: 'string', maxLength: 80 },
+  app: upTo(80),
   lang: oneOfText('ja', 'en'),
   line: { type: 'string', maxLength: 300, description: 'What every sample says.' },
   current: about(orNull(VOICE_ID), 'The voice the video has now.'),
   options: list(
     obj({
       id: VOICE_ID,
-      name: { type: 'string', maxLength: 80 },
+      name: upTo(80),
       group: { type: 'string', maxLength: 60, description: 'The engine’s name.' },
       paid: BOOL,
       audio: { type: 'string', contentEncoding: 'base64', contentMediaType: 'audio/mpeg', maxLength: 120000, description: 'An MP3 of at most 90,000 bytes.' },
@@ -342,7 +344,7 @@ const PROOF_403 = `HOST_JWT_INVALID, HOST_JWT_SUBJECT_MISMATCH or IDENTITY_SUBJE
 const PRIVACY_429 = fail('RATE_LIMITED: 30 a minute per project, shared by the consent, export and deletion routes. Try again after a minute.')
 /** The proof of a yes: which text the person answered, and who asked. */
 const CONSENT_PROOF = about(
-  obj({ text_version: { type: 'string', minLength: 1, maxLength: 64 }, how: oneOfText('question', 'app') }),
+  obj({ text_version: text(64), how: oneOfText('question', 'app') }),
   'Needed for a yes: the version of the text this person answered, and whether the SDK’s question or your app asked.',
 )
 const TIER_EXAMPLE = { slug: 'contributor', display_name: 'Contributor', points_threshold: 100, perks: { badge: 'contributor' } }
@@ -816,7 +818,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             host: obj(
               {
                 host_id: about({ type: 'string', pattern: '^[0-9a-f]{64}$' }, 'The sha256 of the machine id, hashed on the machine. Never send the raw id.'),
-                hostname: { type: 'string', minLength: 1, maxLength: 80 },
+                hostname: text(80),
                 platform: oneOfText('linux', 'wsl2', 'macos', 'windows'),
               },
               {
@@ -840,7 +842,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             ),
             runners: list(
               obj(
-                { name: { type: 'string', minLength: 1, maxLength: 200 }, active: BOOL },
+                { name: text(200), active: BOOL },
                 {
                   repo: { type: ['string', 'null'], maxLength: 200, description: 'owner/name' },
                   service: { type: ['string', 'null'], maxLength: 200 },
@@ -861,11 +863,11 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           {
             kind: { type: 'string', const: 'job' },
             host_id: { type: 'string', pattern: '^[0-9a-f]{64}$' },
-            runner_name: { type: 'string', minLength: 1, maxLength: 200 },
+            runner_name: text(200),
             repo: { type: 'string', maxLength: 200, description: 'owner/name' },
             run_id: { type: 'integer', minimum: 1 },
             run_attempt: { type: 'integer', minimum: 1, maximum: 1000 },
-            job_key: { type: 'string', minLength: 1, maxLength: 200 },
+            job_key: text(200),
             phase: oneOfText('started', 'completed'),
             at: about(TIME, 'Within the last 7 days, and at most 10 minutes in the future.'),
           },
@@ -1036,7 +1038,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             timestamp: { type: 'string', description: 'ISO 8601 time the report was made.' },
             timezone: { type: 'string', example: 'UTC' },
             route: { type: 'string', maxLength: 500, description: 'Optional app route (helps the diagnosis find the screen).' },
-            nearestTestid: { type: 'string', maxLength: 120 },
+            nearestTestid: upTo(120),
           },
         },
         ReportSubmission: {
@@ -1072,7 +1074,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             createdAt: { type: 'string', format: 'date-time', description: 'ISO 8601 with a time zone offset, e.g. 2026-11-18T09:00:00Z.' },
             environment: { $ref: '#/components/schemas/ReportEnvironment' },
             severity: { type: 'string', enum: ['low', 'medium', 'high', 'critical'] },
-            userCategory: { type: 'string', maxLength: 128 },
+            userCategory: upTo(128),
             userIntent: { type: 'string', description: 'What the user was trying to do.' },
             feeling: {
               type: 'string',
@@ -1297,7 +1299,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           tags: ['reporter'],
           security: SDK_KEY,
           parameters: [P('ReportId'), ...REPORTER],
-          requestBody: body(obj({}, { body: { type: 'string', maxLength: 2000 }, feedback_signal: FEEDBACK_SIGNAL }), { body: 'It works again, thank you.', feedback_signal: 'confirms' }),
+          requestBody: body(obj({}, { body: upTo(2000), feedback_signal: FEEDBACK_SIGNAL }), { body: 'It works again, thank you.', feedback_signal: 'confirms' }),
           responses: {
             '201': ok(
               'Stored',
@@ -1582,7 +1584,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
                 ),
               },
               {
-                user_traits: obj({}, { email: { type: 'string', format: 'email' }, name: { type: 'string', maxLength: 120 }, provider: { type: 'string', maxLength: 32 } }),
+                user_traits: obj({}, { email: { type: 'string', format: 'email' }, name: upTo(120), provider: upTo(32) }),
                 opted_in: about(BOOL, 'The person’s answer to rewards. Changing the answer of someone already known needs their proof. A no always stops this batch.'),
                 consent: CONSENT_PROOF,
                 reporter_token_hash: about(STR, 'The reporter token the SDK keeps on this device. Only a digest of it is stored.'),
@@ -1631,7 +1633,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           tags: ['person'],
           security: SDK_KEY,
           parameters: PERSON_PROOF,
-          requestBody: body(obj({ user_id: { type: 'string', minLength: 1, maxLength: 512 }, opted_in: BOOL }, { consent: CONSENT_PROOF }), { user_id: 'user-42', opted_in: true, consent: { text_version: '2026-12-23', how: 'question' } }),
+          requestBody: body(obj({ user_id: text(512), opted_in: BOOL }, { consent: CONSENT_PROOF }), { user_id: 'user-42', opted_in: true, consent: { text_version: '2026-12-23', how: 'question' } }),
           responses: {
             '200': ok('Saved', obj({ opted_in: BOOL }), { opted_in: true }),
             '400': fail('INVALID_JSON.'),
@@ -1850,12 +1852,12 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
               { kind: oneOfText('session_start', 'session_heartbeat', 'session_end', 'page_view'), session_id: { type: 'string', minLength: 1, maxLength: 128, description: 'Made up by the app, one per visit.' } },
               {
                 ts: about(TIME, 'Now, when left out or more than 5 minutes ahead.'),
-                route: orNull({ type: 'string', maxLength: 1024 }),
-                referrer: orNull({ type: 'string', maxLength: 1024 }),
+                route: orNull(upTo(1024)),
+                referrer: orNull(upTo(1024)),
                 page_view_count: { type: 'integer', minimum: 0, maximum: 100000, description: 'Not used any more: the pages of a visit are counted from the ones it sends.' },
                 reporter_token_hash: orNull({ type: 'string', maxLength: 128, description: 'The reporter token the SDK keeps on this device. Only a digest of it is stored.' }),
-                user_agent: orNull({ type: 'string', maxLength: 512 }),
-                sdk_version: { type: 'string', maxLength: 32 },
+                user_agent: orNull(upTo(512)),
+                sdk_version: upTo(32),
                 rage_clicks: { type: 'integer', minimum: 0, maximum: 10000, description: 'The total of this visit so far.' },
                 lcp_ms: { type: 'integer', minimum: 0, maximum: 600000, description: 'Largest Contentful Paint.' },
                 cls: { type: 'number', minimum: 0, maximum: 100, description: 'Cumulative Layout Shift.' },
@@ -1903,9 +1905,9 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
               {
                 anon_id: orNull({ type: 'string', maxLength: 128, description: 'The reporter token of this device. Only a digest of it is stored.' }),
                 user_id: orNull({ type: 'string', maxLength: 256, description: 'Your own id for the signed-in person.' }),
-                user_traits: orNull(obj({}, { email: orNull({ type: 'string', maxLength: 320 }), name: orNull({ type: 'string', maxLength: 120 }) }, { additionalProperties: true })),
-                session_id: orNull({ type: 'string', maxLength: 128 }),
-                sdk_version: orNull({ type: 'string', maxLength: 32 }),
+                user_traits: orNull(obj({}, { email: orNull(upTo(320)), name: orNull(upTo(120)) }, { additionalProperties: true })),
+                session_id: orNull(upTo(128)),
+                sdk_version: orNull(upTo(32)),
                 surface: about(oneOfText('web', 'console', 'docs', 'cli', 'mobile'), 'web, when left out.'),
               },
             ),
@@ -1942,13 +1944,13 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             obj(
               { route: { type: 'string', minLength: 1, maxLength: 400, pattern: '^/', description: 'The path. A query is dropped.' } },
               {
-                page_title: orNull({ type: 'string', maxLength: 300 }),
-                dom_summary: orNull({ type: 'string', maxLength: 240 }),
-                testids: list({ type: 'string', minLength: 1, maxLength: 120 }, { maxItems: 200, description: 'The data-testid values on the page.' }),
-                network_paths: list({ type: 'string', minLength: 1, maxLength: 200 }, { maxItems: 200, description: 'Paths the page called.' }),
-                query_param_keys: list({ type: 'string', minLength: 1, maxLength: 80 }, { maxItems: 50, description: 'Names only, never the values.' }),
+                page_title: orNull(upTo(300)),
+                dom_summary: orNull(upTo(240)),
+                testids: list(text(120), { maxItems: 200, description: 'The data-testid values on the page.' }),
+                network_paths: list(text(200), { maxItems: 200, description: 'Paths the page called.' }),
+                query_param_keys: list(text(80), { maxItems: 50, description: 'Names only, never the values.' }),
                 user_id_hash: orNull({ type: 'string', pattern: '^[0-9a-f]{64}$', description: 'SHA-256 of your id for the person.' }),
-                sdk_version: orNull({ type: 'string', maxLength: 40 }),
+                sdk_version: orNull(upTo(40)),
               },
             ),
             { route: '/settings', page_title: 'Settings', testids: ['save-button'], network_paths: ['/api/settings'], query_param_keys: ['tab'], sdk_version: '1.4.0' },
@@ -2027,15 +2029,15 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
                     oneOf: [
                       obj(
                         { type: { type: 'string', const: 'build.completed' }, id: { type: 'string', minLength: 1, maxLength: 100, description: 'Your id of the build. The same id updates the same build.' }, conclusion: oneOfText('success', 'failure', 'cancelled'), completedAt: about(TIME, 'In UTC, with a Z at the end.') },
-                        { workflow: { type: 'string', maxLength: 200 }, branch: { type: 'string', maxLength: 200 }, commit: { type: 'string', maxLength: 64 }, startedAt: about(TIME, 'In UTC, with a Z at the end.'), minutes: { type: 'number', minimum: 0, maximum: 100000, description: 'Billed minutes.' } },
+                        { workflow: upTo(200), branch: upTo(200), commit: upTo(64), startedAt: about(TIME, 'In UTC, with a Z at the end.'), minutes: { type: 'number', minimum: 0, maximum: 100000, description: 'Billed minutes.' } },
                       ),
                       obj(
                         { type: { type: 'string', const: 'deploy.completed' }, targetId: { type: 'string', minLength: 1, maxLength: 80, description: 'Which target of your recipe.' }, ok: BOOL },
-                        { environment: { type: 'string', maxLength: 60 }, version: { type: 'string', maxLength: 100 }, commit: { type: 'string', maxLength: 64 }, error: { type: 'string', maxLength: 300 } },
+                        { environment: upTo(60), version: upTo(100), commit: upTo(64), error: upTo(300) },
                       ),
                       obj(
-                        { type: { type: 'string', const: 'release.published' }, targetId: { type: 'string', minLength: 1, maxLength: 80 }, version: { type: 'string', minLength: 1, maxLength: 100 } },
-                        { commit: { type: 'string', maxLength: 64 } },
+                        { type: { type: 'string', const: 'release.published' }, targetId: text(80), version: text(100) },
+                        { commit: upTo(64) },
                       ),
                     ],
                   },
@@ -2082,14 +2084,14 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
               {
                 report: about({ type: ['object', 'array', 'string'], additionalProperties: true }, 'The scanner’s own output: SARIF for osv-scanner and gitleaks, JSON for claude-code-security-review and zap-baseline, JSON lines as one text for nuclei. Leave it out only with `status`.'),
                 status: about(orNull(oneOfText('error', 'skipped')), 'When the scan did not run to its end.'),
-                skip_reason: orNull({ type: 'string', maxLength: 300 }),
+                skip_reason: orNull(upTo(300)),
                 commit_sha: orNull({ type: 'string', pattern: '^[0-9a-fA-F]{7,40}$' }),
-                ref: orNull({ type: 'string', maxLength: 200 }),
+                ref: orNull(upTo(200)),
                 event: about(oneOfText('pull_request', 'push', 'schedule', 'workflow_dispatch', 'manual'), 'manual, when left out.'),
                 pr_number: orNull({ type: 'integer', minimum: 1 }),
                 run_url: orNull({ type: 'string', format: 'uri', maxLength: 500 }),
                 target_url: orNull({ type: 'string', format: 'uri', maxLength: 500, description: 'The site that was scanned.' }),
-                tool_version: orNull({ type: 'string', maxLength: 60 }),
+                tool_version: orNull(upTo(60)),
                 started_at: about(orNull(TIME), 'In UTC, with a Z at the end.'),
               },
             ),
@@ -2261,11 +2263,11 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
                 findings: list(
                   obj(
                     {
-                      rule_id: { type: 'string', minLength: 1, maxLength: 80 },
+                      rule_id: text(80),
                       severity: oneOfText('error', 'warn', 'info'),
-                      message: { type: 'string', maxLength: 500 },
+                      message: upTo(500),
                     },
-                    { file_path: { type: 'string', maxLength: 500 }, line: { type: 'integer', minimum: 0 }, suggested_fix: OPEN },
+                    { file_path: upTo(500), line: { type: 'integer', minimum: 0 }, suggested_fix: OPEN },
                   ),
                   { maxItems: 200 },
                 ),
@@ -2976,13 +2978,13 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           requestBody: body(
             obj(
               {
-                title: { type: 'string', maxLength: 120 },
-                app: { type: 'string', maxLength: 80 },
+                title: upTo(120),
+                app: upTo(80),
                 format: oneOfText('tall', 'wide', 'square', 'store'),
                 source: oneOfText('lazycow', 'upload'),
                 ref: { type: 'string', maxLength: 120, description: 'Groups the takes of one video.' },
                 file: obj({
-                  name: { type: 'string', maxLength: 120 },
+                  name: upTo(120),
                   mime: oneOfText('video/mp4'),
                   bytes: { type: 'integer', maximum: 104857600 },
                   sha256: { type: 'string', pattern: '^[0-9a-f]{64}$' },
@@ -3690,11 +3692,11 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
               {
                 source: { ...oneOfText('ios_shortcut', 'slack', 'telegram', 'pwa', 'api'), default: 'api' },
                 external_id: { type: 'string', minLength: 1, maxLength: 200, description: 'Idempotency key (defaults to the Idempotency-Key header or a uuid)' },
-                transcript: { type: 'string', minLength: 1, maxLength: 4000 },
+                transcript: text(4000),
                 audio_path: { type: 'string', maxLength: 512, description: 'Object path returned by /upload-url' },
                 audio_base64: STR,
                 mime: { type: 'string', maxLength: 64, description: 'audio/ogg, audio/mp4, audio/mpeg, audio/webm or audio/wav. Required with audio_base64.' },
-                filename: { type: 'string', maxLength: 200 },
+                filename: upTo(200),
                 duration_sec: { type: 'number', exclusiveMinimum: 0, maximum: 3600 },
                 languages: { type: 'array', maxItems: 4, items: { type: 'string', minLength: 2, maxLength: 8 }, description: 'BCP-47 hints for speech-to-text' },
               },
@@ -3736,7 +3738,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           tags: ['voice'],
           security: VOICE_WRITE,
           parameters: [P('ProjectHeader')],
-          requestBody: body(obj({ mime: { type: 'string', minLength: 1, maxLength: 64 } }, {}, { additionalProperties: false }), { mime: 'audio/webm' }),
+          requestBody: body(obj({ mime: text(64) }, {}, { additionalProperties: false }), { mime: 'audio/webm' }),
           responses: {
             '200': ok('Where to upload', obj({ bucket: STR, path: STR, signedUrl: STR, token: STR, mime: STR, expires_in: about(INT, 'Seconds.') }), {
               bucket: 'voice-intake',
@@ -3872,7 +3874,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           tags: ['ci'],
           security: MCP_WRITE,
           parameters: [P('ProjectId')],
-          requestBody: body(obj({}, { label: { type: 'string', maxLength: 56 } }), { label: 'ci-host-1' }, false),
+          requestBody: body(obj({}, { label: upTo(56) }), { label: 'ci-host-1' }, false),
           responses: {
             '201': ok('The key', S('MintedKey'), { id: OTHER, key: 'YOUR_RUNNER_KEY', prefix: 'YOUR_RUNNER', scopes: ['runner:write'], label: 'ci-host-1' }),
             '400': R('BadRequest'),
@@ -3896,17 +3898,40 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
               {
                 category: oneOfText('payments', 'releases', 'alerts'),
                 kind: { type: 'string', maxLength: 60, pattern: '^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){0,3}$', description: 'Your own name for it, for example payment.succeeded.' },
-                title: { type: 'string', minLength: 1, maxLength: 150 },
+                title: text(150),
               },
               {
                 severity: { ...oneOfText('info', 'warn', 'urgent', 'resolved'), default: 'info' },
-                body: { type: 'string', maxLength: 600 },
-                facts: list(obj({ label: { type: 'string', maxLength: 40 }, value: { type: 'string', maxLength: 200 } }), { maxItems: 8 }),
+                body: upTo(600),
+                facts: list(obj({ label: upTo(40), value: upTo(200) }), { maxItems: 8 }),
+                chart: {
+                  ...obj(
+                    {
+                      title: text(50),
+                      labels: list(text(20), { minItems: 1, maxItems: 20 }),
+                      series: list(obj({ name: text(20), values: list({ type: 'number' }, { maxItems: 20 }) }), { minItems: 1, maxItems: 4 }),
+                    },
+                    { type: { ...oneOfText('bar', 'line'), default: 'bar' }, unit: upTo(50) },
+                    { additionalProperties: false },
+                  ),
+                  description: 'A small chart for a report, drawn in Slack. Labels and series names are distinct, with one value per label in every series.',
+                },
+                table: {
+                  ...obj(
+                    {
+                      columns: list(text(60), { minItems: 2, maxItems: 5 }),
+                      rows: list(list(text(60), { minItems: 2, maxItems: 5 }), { minItems: 1, maxItems: 12 }),
+                    },
+                    {},
+                    { additionalProperties: false },
+                  ),
+                  description: 'A small table for a report. The first column names the row, and every row has one cell per column.',
+                },
                 url: { type: 'string', format: 'uri', maxLength: 2000, description: 'https only.' },
                 amount_minor: about(INT, 'In the currency’s smallest unit, so 1999 is $19.99. Send it with currency.'),
                 currency: { type: 'string', pattern: '^[A-Z]{3}$' },
                 thread_key: { type: 'string', maxLength: 200, description: 'Events with the same key go in one Slack thread.' },
-                dedupe_key: { type: 'string', maxLength: 200 },
+                dedupe_key: upTo(200),
                 occurred_at: about(TIME, 'Within the last 30 days. Now, when left out.'),
                 sandbox: about(BOOL, 'A test event: accepted, but not stored or posted.'),
               },
@@ -4033,7 +4058,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
               {
                 expirationTime: about({}, 'As the browser gives it; may be null.'),
                 project_id: about(UUID, 'Optional context only; the subscription belongs to the user.'),
-                user_agent: { type: 'string', maxLength: 512 },
+                user_agent: upTo(512),
                 projectId: { type: 'string', format: 'uuid', deprecated: true, description: 'Not read. Send project_id.' },
                 userAgent: { type: 'string', deprecated: true, description: 'Not read. Send user_agent.' },
               },

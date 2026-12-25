@@ -25,7 +25,7 @@ vi.mock('../../lib/usePageData', () => ({
   },
 }))
 
-import { JudgeAgreementOverview, agreementPoints, agreementStatus } from './JudgeAgreementOverview'
+import { JudgeAgreementOverview, agreementPoints, agreementRuns, agreementStatus } from './JudgeAgreementOverview'
 import { judgeStatusSentence } from './JudgeSnapshotStrip'
 import { EMPTY_JUDGE_STATS, type JudgeStats } from './JudgeStatsTypes'
 import type { PeopleAgreement } from '../../lib/judgeReview'
@@ -56,6 +56,18 @@ describe('agreementPoints', () => {
       { ts: '2026-10-05T00:00:00Z', value: 75 },
       { ts: '2026-10-19T00:00:00Z', value: 50 },
     ])
+  })
+})
+
+describe('agreementRuns', () => {
+  const week = (weekStart: string, graded = 4) => ({ weekStart, graded, agreed: graded })
+  it('puts one gap, with its number of weeks, where weeks have no grades', () => {
+    const runs = agreementRuns([week('2026-12-14'), week('2026-11-02'), week('2026-11-30'), week('2026-10-26'), week('2026-11-09', 0)])
+    expect(runs.map((r) => ('missing' in r ? r.missing : r.weekStart))).toEqual(['2026-10-26', '2026-11-02', 3, '2026-11-30', 1, '2026-12-14'])
+  })
+  it('adds nothing to weeks that follow each other', () => {
+    expect(agreementRuns([week('2026-11-02'), week('2026-11-09')])).toHaveLength(2)
+    expect(agreementRuns([])).toEqual([])
   })
 })
 

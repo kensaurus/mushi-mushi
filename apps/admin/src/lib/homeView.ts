@@ -160,8 +160,11 @@ export type GroupedKey = HomeKey & { count: number }
  * One row per key name and kind, newest use first: every `mushi login` mints a
  * "cli-login" key, so Home listed five identical rows (2026-11-16). Keys that
  * were never used go to one line ("3 never used: …") instead of a row each.
+ *
+ * Only an app's check-in is recorded as a use. A key for an editor or the command
+ * line without one may be in use every day, so it is `unrecorded`, not `unused`.
  */
-export function groupHomeKeys(keys: readonly HomeKey[]): { used: GroupedKey[]; unused: GroupedKey[] } {
+export function groupHomeKeys(keys: readonly HomeKey[]): { used: GroupedKey[]; unused: GroupedKey[]; unrecorded: GroupedKey[] } {
   const out = new Map<string, GroupedKey>()
   for (const k of keys) {
     const id = `${k.label}\u0000${k.kind}`
@@ -174,6 +177,7 @@ export function groupHomeKeys(keys: readonly HomeKey[]): { used: GroupedKey[]; u
   }
   const all = [...out.values()]
   const used = all.filter((k) => k.lastUsedAt).sort((a, b) => (b.lastUsedAt ?? '').localeCompare(a.lastUsedAt ?? ''))
-  const unused = all.filter((k) => !k.lastUsedAt)
-  return { used, unused }
+  const unused = all.filter((k) => !k.lastUsedAt && k.kind === 'sdk')
+  const unrecorded = all.filter((k) => !k.lastUsedAt && k.kind !== 'sdk')
+  return { used, unused, unrecorded }
 }

@@ -180,6 +180,17 @@ export const PROMISE_NAME: Record<PromiseHealthRow['promise'], string> = {
   N7: 'Join what was felt with what was seen',
 }
 
+/** What each promise means, in the homepage's own words (apps/docs/lib/landing-copy.ts; promiseLines.test.ts keeps them the same). */
+export const PROMISE_LINE: Record<PromiseHealthRow['promise'], string> = {
+  N1: 'Start from what the person was trying to do.',
+  N2: 'A sign at once, progress when it’s slow, nothing typed is lost.',
+  N3: 'Every error says what happened and the next step.',
+  N4: '“Fixed” only once it’s live for them.',
+  N5: 'Easy to reach and read. Learned spots don’t move.',
+  N6: 'Every AI change can be seen, explained and undone.',
+  N7: 'Their words next to the logs and the code.',
+}
+
 const codeReports = (code: string) => `Reports of "${ebLabel(code) ?? code}"`
 
 // Whether a first read may be named by its full breakdown words (review r7 S4, lead, on the owner's

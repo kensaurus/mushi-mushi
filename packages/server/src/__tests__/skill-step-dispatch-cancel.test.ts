@@ -59,6 +59,41 @@ describe('skill pipeline step dispatch after Cancel', () => {
     expect(db.tables.skill_pipeline_step_runs[0]).toMatchObject({ status: 'running', agent_ref: 'bc-new' })
   })
 
+  it('a repo a person must clean first: no agent, the step says why, and one line in the delivery log', async () => {
+    seed('running')
+    await db.from('reports').insert({ id: 'ai1', project_id: P, source: 'ai_scan', pattern_key: 'ai_scan:agent_autorun_planted:x', status: 'new' })
+    await dispatchPluginEvent(db as never, P, 'skill_pipeline.step.dispatched', payload)
+    expect(calls.filter((c) => c.url.includes('api.cursor.com'))).toEqual([])
+    expect(db.tables.skill_pipeline_step_runs[0]).toMatchObject({ status: 'failed', notes: expect.stringContaining('Remove it by hand first') })
+    expect(db.tables.plugin_dispatch_log).toEqual([
+      expect.objectContaining({ event: 'skill_pipeline.step.dispatched', status: 'error', next_retry_at: null, response_excerpt: expect.stringMatching(/^Not started: .*Remove it by hand first/) }),
+    ])
+  })
+
+  it('one lost read does not lose the step; a lasting outage starts nothing and says so', async () => {
+    const quickRetries = () => {
+      const real = globalThis.setTimeout
+      vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) => (ms === 1_000 || ms === 3_000 ? (fn(), 0) : real(fn, ms))) as never)
+    }
+    let failures = 1
+    const failRead = (t: string) => (t === 'reports' && failures-- > 0 ? { code: '', message: 'TypeError: fetch failed' } : null)
+    quickRetries()
+    seed('running')
+    db.options.failRead = failRead
+    await dispatchPluginEvent(db as never, P, 'skill_pipeline.step.dispatched', payload)
+    expect(db.tables.skill_pipeline_step_runs[0]).toMatchObject({ status: 'running', agent_ref: 'bc-new' })
+
+    calls.length = 0
+    seed('running')
+    failures = Infinity
+    db.options.failRead = failRead
+    await dispatchPluginEvent(db as never, P, 'skill_pipeline.step.dispatched', payload)
+    expect(calls.filter((c) => c.url.includes('api.cursor.com'))).toEqual([])
+    expect(db.tables.skill_pipeline_step_runs[0]).toMatchObject({ status: 'failed', notes: expect.stringContaining('could not read') })
+    expect(db.tables.plugin_dispatch_log).toHaveLength(1)
+    vi.restoreAllMocks()
+  })
+
   it('stops an agent created while the cancel landed, and keeps the step closed', async () => {
     seed('running')
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {

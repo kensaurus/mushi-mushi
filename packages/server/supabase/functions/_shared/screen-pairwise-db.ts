@@ -22,9 +22,9 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
 import { releaseFlagOn } from './rollout.ts'
 import { loadQualityPolicy } from './quality-gate-db.ts'
-import { BRANCH_CAPTURE_KIND, screenPairOfRun, sidePageKey, type RunRow } from './screen-pair-db.ts'
-import { pairVerdict } from './screen-pair.ts'
-import { baseFirst, pairwisePrompt, parsePairwiseAnswer, PAIRWISE_ROUNDS, voteOf, type PairVote, type PairwiseRecord } from './screen-pairwise.ts'
+import { BRANCH_CAPTURE_KIND, screenPairOfRun, sidePageKey, splitSidePageKey, type RunRow } from './screen-pair-db.ts'
+import { mayNeedPairwise, pairVerdict } from './screen-pair.ts'
+import { baseFirst, pairwisePrompt, parsePairwiseAnswer, parsePairwiseRecord, PAIRWISE_ROUNDS, voteOf, type PairVote, type PairwiseRecord } from './screen-pairwise.ts'
 import { scorecardShotPath, uploadShotNames } from './ux-scorecard-io.ts'
 import { UX_CAPTURES_BUCKET } from './ux-runs.ts'
 import { toPublicSupabaseUrl } from './public-url.ts'
@@ -35,6 +35,9 @@ const plog = log.child('screen-pairwise')
 export const PAIRWISE_PAGES_PER_TICK = 2
 const RECENT_MS = 48 * 3600_000
 const READ_URL_TTL_SEC = 3600
+/** Captures whose scores are read in one query (at most 16 page rows each, 1,000 rows a read). */
+const RUNS_PER_READ = 25
+const SCORE_ROWS_MAX = 1000
 
 /** One round: the two screenshots in the order shown (A, B). Answers the judge's text and its model. */
 export type PairJudge = (input: { projectId: string; images: [string, string]; system: string; user: string }) => Promise<{ text: string; model: string }>
@@ -55,11 +58,11 @@ export async function pairwiseSweep(db: SupabaseClient, judge: PairJudge, now: D
   if (error) throw new Error(`pairwise: captures unreadable: ${error.message}`)
   const flags = new Map<string, boolean>()
   const seen = new Set<string>()
+  const due: Array<{ run: SweepRun; line: { scoreDrop: number; floor: number } }> = []
   let runs = 0
   let compared = 0
   let failed = 0
   for (const run of (data ?? []) as SweepRun[]) {
-    if (compared + failed >= limitPages) break
     const cp = run.current_progress ?? {}
     const subject = cp.fix_attempt_id ? `fix ${cp.fix_attempt_id}` : cp.pr_check_id ? `pr ${cp.pr_check_id}` : null
     if (!subject || !cp.head_sha) continue
@@ -70,10 +73,17 @@ export async function pairwiseSweep(db: SupabaseClient, judge: PairJudge, now: D
     if (!flags.has(run.project_id)) flags.set(run.project_id, await releaseFlagOn(db, run.project_id, 'pairwise_screen_hold', now.getTime()))
     if (!flags.get(run.project_id)) continue
     const policy = await loadQualityPolicy(db, run.project_id)
-    if (!policy) continue
+    if (policy) due.push({ run, line: { scoreDrop: policy.scoreDrop, floor: policy.screensFloor } })
+  }
+  // Most captures have no page that fell past the line: their scores say so, without loading their pages.
+  let mayAsk = new Set<string>()
+  for (const [i, { run, line }] of due.entries()) {
+    if (compared + failed >= limitPages) break
+    if (i % RUNS_PER_READ === 0) mayAsk = await runsPastTheLine(db, due.slice(i, i + RUNS_PER_READ))
+    if (!mayAsk.has(run.id)) continue
     const pages = await screenPairOfRun(db, run.project_id, run)
     if (!pages) continue
-    const wanted = pairVerdict(pages, { scoreDrop: policy.scoreDrop, floor: policy.screensFloor, pairwise: true }).needsPairwise
+    const wanted = pairVerdict(pages, { ...line, pairwise: true }).needsPairwise
     if (!wanted.length) continue
     runs++
     for (const path of wanted) {
@@ -85,6 +95,23 @@ export async function pairwiseSweep(db: SupabaseClient, judge: PairJudge, now: D
     }
   }
   return { runs, compared, failed }
+}
+
+/** The captures (of these) with a page whose confirmed score fell past its app's line and has no look yet. All of them when the scores cannot be read whole. */
+async function runsPastTheLine(db: SupabaseClient, due: ReadonlyArray<{ run: SweepRun; line: { scoreDrop: number; floor: number } }>): Promise<Set<string>> {
+  const all = new Set(due.map((d) => d.run.id))
+  const { data, error } = await db.from('ux_surfaces').select('run_id, path, score, score_confirm, pairwise').in('run_id', [...all]).limit(SCORE_ROWS_MAX)
+  if (error || !data || data.length >= SCORE_ROWS_MAX) return all
+  const judged = new Map<string, number[]>()
+  const heads: Array<{ runId: string; path: string }> = []
+  for (const r of data as Array<{ run_id: string; path: string; score: number | null; score_confirm: number | null; pairwise?: unknown }>) {
+    const k = splitSidePageKey(r.path)
+    if (!k) continue
+    judged.set(`${r.run_id} ${k.side} ${k.path}`, [r.score, r.score_confirm].filter((v): v is number => typeof v === 'number').map(Number))
+    if (k.side === 'head' && !parsePairwiseRecord(r.pairwise)) heads.push({ runId: r.run_id, path: k.path })
+  }
+  const lineOf = new Map(due.map((d) => [d.run.id, d.line]))
+  return new Set(heads.filter((h) => mayNeedPairwise(judged.get(`${h.runId} base ${h.path}`) ?? [], judged.get(`${h.runId} head ${h.path}`) ?? [], lineOf.get(h.runId) ?? {})).map((h) => h.runId))
 }
 
 /**

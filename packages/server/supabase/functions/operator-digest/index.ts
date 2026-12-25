@@ -28,6 +28,8 @@ declare const Deno: {
 const dlog = log.child('operator-digest')
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const MAX_ORGS = 50
+/** Shown in the console. Why it failed is in the log. */
+const DIGEST_NOT_BUILT = 'The summary could not be put together. The next one goes out at the usual time.'
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -74,7 +76,7 @@ async function handler(req: Request): Promise<Response> {
     } catch (err) {
       const message = String((err as Error)?.message ?? err).slice(0, 300)
       dlog.error('digest failed', { organizationId: row.organization_id, err: message })
-      await db.from('operator_digest_settings').update({ last_status: 'failed', last_error: message, last_sent_at: now.toISOString() }).eq('organization_id', row.organization_id)
+      await db.from('operator_digest_settings').update({ last_status: 'failed', last_error: DIGEST_NOT_BUILT, last_sent_at: now.toISOString() }).eq('organization_id', row.organization_id)
       results.push({ organizationId: row.organization_id, status: 'failed' })
     }
   }

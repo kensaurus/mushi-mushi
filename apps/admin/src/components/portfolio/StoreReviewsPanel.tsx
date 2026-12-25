@@ -106,7 +106,7 @@ export function StoreReviewsPanel({ projectId }: { projectId: string }) {
         // text walls round 3: the setup step is one visible line again (regression from #1498).
         <p className="text-xs text-fg-secondary" data-testid="store-reviews-blocker" title="No App Store Connect or Google Play source is bound to this app.">
           No store source is bound: connect one under{' '}
-          <Link to="/portfolio?tab=spend#portfolio-connectors" className="font-medium text-brand hover:underline">
+          <Link to="/portfolio?tab=spend#portfolio-connectors" className="font-medium text-accent-foreground hover:text-accent underline underline-offset-2">
             Apps → Spend → Connected sources
           </Link>{' '}
           then bind its Apple id or Android package.
@@ -150,7 +150,7 @@ export function StoreReviewsPanel({ projectId }: { projectId: string }) {
                     {r.reviewCreatedAt ? ` · ${r.reviewCreatedAt.slice(0, 10)}` : ''}
                   </span>
                   {r.reportId ? (
-                    <Link to={`/reports/${r.reportId}`} className="text-brand hover:underline">Open report</Link>
+                    <Link to={`/reports/${r.reportId}`} className="text-accent-foreground hover:text-accent underline underline-offset-2">Open report</Link>
                   ) : (
                     <span className="text-fg-faint">Seen, not filed</span>
                   )}

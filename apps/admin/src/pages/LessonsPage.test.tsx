@@ -9,7 +9,7 @@
  * rule, and Promote only where promoting can succeed.
  */
 
-import { act, createElement } from 'react'
+import { act, createElement, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -39,7 +39,7 @@ vi.mock('../lib/useSetupStatus', () => ({ useSetupStatus: () => ({ activeProject
 vi.mock('../lib/useEntitlements', () => ({ useEntitlements: () => ({ canEditProject: true, projectRole: mocks.role }) }))
 vi.mock('../lib/pageContext', () => ({ usePublishPageContext: () => undefined }))
 vi.mock('../lib/useNavCounts', () => ({ refreshNavCounts: vi.fn() }))
-vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: () => null }))
+vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: ({ strip }: { strip?: ReactNode }) => strip ?? null }))
 
 import { LessonsPage } from './LessonsPage'
 import { ToastProvider } from '../lib/toast'
@@ -281,5 +281,48 @@ describe('LessonsPage All apps', () => {
     await act(async () => (document.body.querySelector('button[data-primary]') as HTMLButtonElement).click())
     expect(fetchMock).toHaveBeenCalledWith('/v1/admin/lessons/reject-many', { method: 'POST', body: JSON.stringify({ ids: ['b1', 'b2'] }) })
     expect(document.body.textContent).toContain('Rejected 2 lessons.')
+
+    // Undo that brings back only one of the two says so, and tries only the other again.
+    fetchMock.mockResolvedValueOnce({ ok: true } as never).mockResolvedValueOnce({ ok: false, error: { code: 'X', message: 'The lesson is locked.' } } as never)
+    const button = (label: string) => [...document.body.querySelectorAll('button')].find((b) => b.textContent?.startsWith(label)) as HTMLButtonElement
+    await act(async () => button('Undo').click())
+    expect(document.body.textContent).toContain('Brought back 1 of 2')
+    expect(document.body.textContent).toContain('1 could not be brought back and is still rejected.')
+    fetchMock.mockClear()
+    await act(async () => button('Try again').click())
+    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual(['/v1/admin/lessons/b2'])
+  })
+})
+
+describe('the button in the top line, on the tab it names', () => {
+  const lesson = (id: string, extra: Record<string, unknown> = {}) => ({
+    id, project_id: 'p1', cluster_id: null, rule_text: `Rule ${id}`, anti_pattern: null, severity: 'warn', frequency: 3, first_seen_at: '2026-10-01T00:00:00Z',
+    last_reinforced_at: '2026-10-20T00:00:00Z', retired_at: null, promoted_by: 'auto', approved_at: '2026-10-02T00:00:00Z', ...extra,
+  })
+  const lead = () => host.querySelector<HTMLButtonElement>('[data-testid="lessons-lead-action"]')!
+
+  it('goes to the waiting lesson, also when the list shows the retired ones', async () => {
+    mocks.role = 'owner'
+    mocks.stats = { ...EMPTY_LESSONS_STATS, hasAnyProject: true, activeLessons: 2, waitingApproval: 1, topPriority: 'lessons_waiting' }
+    mocks.lessons = [lesson('a'), lesson('b', { approved_at: null })]
+    await render('/lessons?tab=lessons')
+    await act(async () => lead().click())
+    expect(document.activeElement?.textContent).toContain('Approve')
+
+    const retired = [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Retired')!
+    await act(async () => retired.click())
+    expect(host.textContent).not.toContain('Rule b')
+    await act(async () => lead().click())
+    expect(host.textContent).toContain('Rule b')
+    expect((document.activeElement as HTMLElement).dataset.testid).toBe('lessons-tab-body')
+    mocks.role = undefined
+  })
+
+  it('with nothing waiting it goes to the list itself', async () => {
+    mocks.stats = { ...EMPTY_LESSONS_STATS, hasAnyProject: true, activeLessons: 1, criticalLessons: 1, topPriority: 'critical_lessons' }
+    mocks.lessons = [lesson('a', { severity: 'critical' })]
+    await render('/lessons?tab=lessons')
+    await act(async () => lead().click())
+    expect((document.activeElement as HTMLElement).dataset.testid).toBe('lessons-tab-body')
   })
 })

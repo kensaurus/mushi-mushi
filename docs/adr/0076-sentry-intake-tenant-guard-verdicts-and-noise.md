@@ -143,6 +143,8 @@ the code was in another repository, and that answer closed the reports.
   as `routed_repo_id`, so the job still meets every automatic gate.
 - **Answered "another repository".** The same job goes once to an untried linked repository, with the
   same instructions and payer. After that, or when none is left, the report goes back in line with the
-  reason. This answer never closes a report; `not_actionable` still does (flag `verdict_auto_close`).
+  reason. This answer never closes a report; `not_actionable` still does, on the operators' apps
+  only (`verdict_auto_close`, ADR 0122), and since 2026-12-24 only when the answer gives evidence: "I
+  changed nothing" alone leaves the report open with that note.
 - **A local worker's answer** starts no cloud agent: the report goes back in line and names the
   repository to try.

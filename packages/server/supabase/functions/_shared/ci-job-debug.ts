@@ -15,6 +15,7 @@
  */
 
 import { z } from 'npm:zod@3'
+import { scrubPii } from './pii-scrubber.ts'
 import { extractCiLogExcerpt } from './review-followup.ts'
 import type { CiJobNote } from './ci-jobs.ts'
 
@@ -294,11 +295,11 @@ export interface CiExplainInput {
 }
 
 /**
- * The user turn. Every untrusted part is scrubbed (sanitizeForLLM in the route) and fenced, and
- * the whole turn is capped: the excerpt is at most 3,000 characters already.
+ * The user turn. Every untrusted part is scrubbed (sanitizeForLLM in the route) and fenced, log and
+ * annotations go through the PII scrubber as report text does, and the whole turn is capped: the excerpt is at most 3,000 characters already.
  */
 export function buildCiExplainPrompt(input: CiExplainInput, scrub: (text: string) => string): string {
-  const fence = (label: string, text: string) => `<${label}>\n${scrub(text)}\n</${label}>`
+  const fence = (label: string, text: string) => `<${label}>\n${scrub(scrubPii(text))}\n</${label}>`
   const parts = [
     `Job: ${scrub(input.jobName).slice(0, 200)}${input.workflowName ? ` (workflow: ${scrub(input.workflowName).slice(0, 120)})` : ''}`,
     `Conclusion: ${input.conclusion ?? 'failure'}`,

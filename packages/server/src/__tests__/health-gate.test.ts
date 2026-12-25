@@ -238,6 +238,7 @@ async function tick(gate: HealthGate | undefined): Promise<Recorded> {
     },
     agentDone: async () => ({ done: false, result: null }),
     safety: async () => ({ allowed: true, tripped: [] }),
+    noAgent: async () => false,
     requeueReview: (async () => {}) as never,
     ...(gate ? { healthGate: gate } : {}),
   }

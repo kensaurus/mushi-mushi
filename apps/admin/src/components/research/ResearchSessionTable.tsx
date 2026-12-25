@@ -75,7 +75,7 @@ export function ResearchSessionTable({
             <button
               type="button"
               onClick={onSearch}
-              className="text-2xs font-medium text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity"
+              className="text-xs font-medium text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity"
             >
               Open Search
             </button>
@@ -110,7 +110,7 @@ export function ResearchSessionTable({
           ]}
           onChange={onAgeFilterChange}
         />
-        <span className="text-3xs text-fg-faint">
+        <span className="text-xs text-fg-secondary">
           {filtered.length}/{sessions.length} shown
         </span>
       </div>
@@ -126,7 +126,7 @@ export function ResearchSessionTable({
                 onModeFilterChange('all')
                 onAgeFilterChange('all')
               }}
-              className="text-2xs font-medium text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity"
+              className="text-xs font-medium text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity"
             >
               Clear filters
             </button>
@@ -134,14 +134,14 @@ export function ResearchSessionTable({
         />
       ) : (
         <div className="overflow-hidden rounded-md border border-edge">
-          <table className="w-full text-xs">
+          <table className="data-table">
             <thead>
-              <tr className="border-b border-edge bg-surface-raised text-left text-fg-muted">
-                <th className="px-3 py-2 font-medium">Query</th>
-                <th className="px-3 py-2 font-medium">Mode</th>
-                <th className="px-3 py-2 font-medium">Results</th>
-                <th className="px-3 py-2 font-medium">When</th>
-                <th className="px-3 py-2 font-medium" />
+              <tr>
+                <th>Query</th>
+                <th>Mode</th>
+                <th>Results</th>
+                <th>When</th>
+                <th />
               </tr>
             </thead>
             <tbody>
@@ -150,26 +150,24 @@ export function ResearchSessionTable({
                 return (
                   <tr
                     key={s.id}
-                    className={`border-b border-edge/60 transition-opacity hover:bg-surface-raised/40 ${
-                      isActive ? 'bg-brand/5' : ''
-                    }`}
+                    className={isActive ? 'bg-brand/5' : ''}
                   >
                     {/* mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas) */}
-                    <td className="max-w-[32ch] truncate px-3 py-2 font-medium text-fg" title={withoutAddresses(s.query)}>
+                    <td className="max-w-[32ch] truncate font-medium text-fg" title={withoutAddresses(s.query)}>
                       {withoutAddresses(s.query)}
                     </td>
-                    <td className="px-3 py-2">
+                    <td>
                       <Badge className={MODE_TONE[s.mode]}>{s.mode}</Badge>
                     </td>
-                    <td className="px-3 py-2 text-2xs">{s.result_count}</td>
-                    <td className="px-3 py-2 text-2xs text-fg-muted">
+                    <td>{s.result_count}</td>
+                    <td className="text-fg-muted">
                       <RelativeTime value={s.created_at} />
                     </td>
-                    <td className="px-3 py-2 text-right">
+                    <td className="text-right">
                       <button
                         type="button"
                         onClick={() => onOpenSession(s.id)}
-                        className={`text-2xs font-medium hover:underline ${
+                        className={`text-xs font-medium hover:underline ${
                           isActive ? 'text-brand' : 'text-accent'
                         }`}
                       >

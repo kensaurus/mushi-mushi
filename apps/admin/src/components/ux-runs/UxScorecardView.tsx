@@ -122,6 +122,7 @@ export function UxScorecardView({ projectId, runId, onPickRun }: { projectId: st
         label="This scorecard in numbers"
         data-testid="ux-scorecard-numbers"
         spread
+        pairs
         items={[
           {
             key: 'scored',
@@ -256,14 +257,14 @@ export function UxScorecardView({ projectId, runId, onPickRun }: { projectId: st
           Pages, worst first
         </h2>
         <div className="overflow-x-auto border-y border-rule-subtle">
-          <table className="w-full text-left text-xs">
-            <thead className="text-2xs text-fg-muted">
+          <table className="data-table data-table-flush">
+            <thead>
               <tr>
-                <th scope="col" className="px-3 py-1.5 font-medium">Score</th>
-                <th scope="col" className="px-3 py-1.5 font-medium">Page</th>
-                <th scope="col" className="px-3 py-1.5 font-medium">Trend</th>
-                <th scope="col" className="px-3 py-1.5 font-medium">Weakest</th>
-                <th scope="col" className="px-3 py-1.5 font-medium">Top problem</th>
+                <th scope="col">Score</th>
+                <th scope="col">Page</th>
+                <th scope="col">Trend</th>
+                <th scope="col">Weakest</th>
+                <th scope="col">Top problem</th>
               </tr>
             </thead>
             <tbody>
@@ -285,26 +286,26 @@ function PageRow({ row, open, onToggle }: { row: UxScorecardRow; open: boolean; 
   const top = row.issues[0]
   return (
     <>
-      <tr className="border-t border-edge-subtle align-top">
-        <td className="px-3 py-2">
+      <tr>
+        <td>
           <ScoreBadge score={row.overall} showMax={false} />
-          {delta && <span className={`ml-1 text-2xs ${row.delta! > 0 ? 'text-ok' : 'text-danger'}`}>{delta}</span>}
+          {delta && <span className={`ml-1 text-xs ${row.delta! > 0 ? 'text-ok' : 'text-danger'}`}>{delta}</span>}
         </td>
-        <td className="px-3 py-2">
+        <td>
           <button type="button" onClick={onToggle} aria-expanded={open} className="text-left">
             <span className="block font-medium text-fg">{row.label}</span>
-            <span className="block text-2xs text-fg-muted">{row.key}</span>
+            <span className="block text-xs text-fg-muted">{row.key}</span>
           </button>
         </td>
-        <td className="px-3 py-2">
-          {row.history.length ? <Sparkline values={[...row.history, row.overall]} ariaLabel={`Scores across runs: ${[...row.history, row.overall].join(', ')}`} width={64} height={16} /> : <span className="text-2xs text-fg-muted">first run</span>}
+        <td>
+          {row.history.length ? <Sparkline values={[...row.history, row.overall]} ariaLabel={`Scores across runs: ${[...row.history, row.overall].join(', ')}`} width={64} height={16} /> : <span className="text-xs text-fg-muted">first run</span>}
         </td>
-        <td className="px-3 py-2 text-2xs text-fg-secondary">{weakest.map((dim) => `${UX_DIMENSION_LABEL[dim]} ${row.scores[dim]}`).join(' · ')}</td>
-        <td className="px-3 py-2 text-fg-secondary">{top ? top.title : 'Nothing a user would trip on'}</td>
+        <td className="text-fg-secondary">{weakest.map((dim) => `${UX_DIMENSION_LABEL[dim]} ${row.scores[dim]}`).join(' · ')}</td>
+        <td className="text-fg-secondary">{top ? top.title : 'Nothing a user would trip on'}</td>
       </tr>
       {open && (
-        <tr className="border-t border-edge-subtle bg-surface-raised/40">
-          <td colSpan={5} className="px-3 py-2">
+        <tr className="bg-surface-raised/40">
+          <td colSpan={5}>
             <p className="text-xs text-fg-muted">{UX_DIMENSIONS.map((dim) => `${UX_DIMENSION_LABEL[dim]} ${row.scores[dim]}`).join(' · ')}</p>
             <ol className="mt-2 flex flex-col gap-2">
               {row.issues.map((i, n) => (
@@ -314,7 +315,7 @@ function PageRow({ row, open, onToggle }: { row: UxScorecardRow; open: boolean; 
                     <span className="font-medium text-fg">{i.title}</span>
                   </span>
                   <span className="mt-0.5 block text-fg-secondary">{i.problem}</span>
-                  <span className="mt-0.5 block text-2xs text-fg-muted">
+                  <span className="mt-0.5 block text-xs text-fg-muted">
                     Evidence: “{i.evidence}”{i.evidenceSeen ? '' : ' (seen on the screenshot, not in the page text)'}
                   </span>
                   <span className="mt-0.5 block text-fg">

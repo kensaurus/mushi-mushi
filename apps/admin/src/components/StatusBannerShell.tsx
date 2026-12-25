@@ -4,18 +4,21 @@
 
 import type { ReactNode } from 'react'
 import { SpringChromeEnter } from './motion/SpringChromeEnter'
+import { StatusGlyph, type SignalTone } from './signal/StatusGlyph'
 import { useHandOffBannerAction, usePageStatusShown } from '../lib/pageStatusPresence'
 
-export type StatusBannerTone = 'info' | 'brand' | 'danger' | 'warn' | 'ok'
+export type StatusBannerTone = 'info' | 'brand' | 'danger' | 'warn' | 'ok' | 'neutral'
 
 // A 2 px rule in its tone inside a section (ADR 0099); on the page itself, a panel tinted only when it
 // needs someone (`.notice`, ADR 0147).
-const BANNER_SHELL: Record<StatusBannerTone, { rule: string; dot: string; title: string }> = {
-  info: { rule: 'border-info', dot: 'bg-info', title: 'text-fg' },
-  brand: { rule: 'border-brand', dot: 'bg-brand', title: 'text-fg' },
-  danger: { rule: 'border-danger', dot: 'bg-danger', title: 'text-danger-foreground' },
-  warn: { rule: 'border-warn', dot: 'bg-warn', title: 'text-warn-foreground' },
-  ok: { rule: 'border-ok', dot: 'bg-ok', title: 'text-fg' },
+const BANNER_SHELL: Record<StatusBannerTone, { rule: string; sign: SignalTone; title: string }> = {
+  info: { rule: 'border-info', sign: 'info', title: 'text-fg' },
+  brand: { rule: 'border-brand', sign: 'info', title: 'text-fg' },
+  danger: { rule: 'border-danger', sign: 'danger', title: 'text-danger-foreground' },
+  warn: { rule: 'border-warn', sign: 'warn', title: 'text-warn-foreground' },
+  ok: { rule: 'border-ok', sign: 'ok', title: 'text-fg' },
+  // Nothing known yet, or no longer: neither good nor bad.
+  neutral: { rule: 'border-edge', sign: 'off', title: 'text-fg' },
 }
 
 export function StatusBannerShell({
@@ -43,13 +46,10 @@ export function StatusBannerShell({
     <SpringChromeEnter>
     <div
       data-tone={tone}
-      className={`notice flex flex-col gap-3 border-l-2 py-1.5 pl-3 sm:flex-row sm:items-center sm:justify-between ${shell.rule}`}
+      className={`notice flex flex-col gap-3 border-l-2 py-1.5 pl-3 phone:pl-4 sm:flex-row sm:items-center sm:justify-between ${shell.rule}`}
     >
       <div className="flex min-w-0 items-start gap-2">
-        <span
-          className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${shell.dot} ${pulseDot ? 'motion-safe:animate-pulse' : ''}`}
-          aria-hidden
-        />
+        <StatusGlyph tone={shell.sign} className={`mt-1 ${pulseDot ? 'motion-safe:animate-pulse' : ''}`} />
         <div className="min-w-0">
           <p className={`text-sm font-medium ${shell.title}`}>{title}</p>
           {/* A sentence, not a chip: InlineProof's grey pill sat behind every banner subtitle. */}

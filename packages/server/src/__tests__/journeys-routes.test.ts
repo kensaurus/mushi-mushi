@@ -193,17 +193,48 @@ describe('GET /v1/admin/projects/:id/journeys', () => {
   // Review r9 NEW 5 (2026-12-11): the console's own Journeys read "Leave after one page 98%" while 66
   // visits of about three hours each counted one page on the SDK's own counter: page changes were not
   // arriving. The map says not measured, and lists no exit finding, instead of a leave rate.
-  it('says page changes are not arriving when long visits recorded one page, and counts no exits', async () => {
+  it('says page changes are missing when long visits recorded one page, and counts no exits', async () => {
     const long = Array.from({ length: 12 }, (_, i) => ({ id: `l${i}`, project_id: P, session_id: `long${i}`, entry_route: '/login', started_at: ago(200), last_seen_at: ago(20), page_view_count: 1, is_bot: false }))
     db.table('end_user_sessions').push(...long)
     const res = await app.call('GET', '/v1/admin/projects/:id/journeys', { query: { days: '7' } })
-    expect(res.body.data.pageChanges).toEqual({ longVisits: 12, longOnePage: 12, missing: true })
+    expect(res.body.data.pageChanges).toEqual({ longVisits: 12, longOnePage: 12, missing: true, newerVisits: 0, countsFrom: null })
     const map = res.body.data.map
     expect(map.stats.pageChangesMissing).toBe(true)
     expect(map.stats.bounceRate).toBeNull()
     expect(map.stats.avgPagesPerSession).toBeNull()
     expect(map.nodes.every((n: { exitRate: number | null }) => n.exitRate === null)).toBe(true)
     expect(map.findings.some((f: { kind: string }) => f.kind === 'high_exit' || f.kind === 'dead_end')).toBe(false)
+  })
+
+  // The console has 2.5 long visits a day: 7 days alone could not say what 30 days say.
+  it('with fewer than ten long visits in the window, judges by the newest ten of the last 90 days', async () => {
+    const DAY = 24 * 60
+    const visit = (id: string, minAgo: number, pages: number) => ({ id, project_id: P, session_id: id, entry_route: '/login', started_at: ago(minAgo), last_seen_at: ago(minAgo - 30), page_view_count: pages, is_bot: false })
+    db.table('end_user_sessions').push(...Array.from({ length: 4 }, (_, i) => visit(`in${i}`, (i + 1) * DAY, 1)), ...Array.from({ length: 30 }, (_, i) => visit(`before${i}`, (10 + i) * DAY, 1)))
+    const res = await app.call('GET', '/v1/admin/projects/:id/journeys', { query: { days: '7' } })
+    expect(res.body.data.pageChanges).toEqual({ longVisits: 34, longOnePage: 34, missing: true, newerVisits: 0, countsFrom: null })
+    expect(res.body.data.map.stats.pageChangesMissing).toBe(true)
+  })
+
+  // 2026-12-24: pages opened by a full page load were not stored until the server fix. Visits from before
+  // it stay incomplete, so the map leaves them out as soon as enough complete ones have come in.
+  it('counts from the first complete visit once page changes are recorded again', async () => {
+    const DAY = 24 * 60
+    const visit = (id: string, minAgo: number, pages: number) => ({ id, project_id: P, session_id: id, entry_route: '/before-the-fix', started_at: ago(minAgo), last_seen_at: ago(minAgo - 30), page_view_count: pages, is_bot: false })
+    db.table('end_user_sessions').push(
+      ...Array.from({ length: 80 }, (_, i) => visit(`old${i}`, 3 * DAY + i * 20, 1)),
+      ...Array.from({ length: 12 }, (_, i) => ({ ...visit(`new${i}`, 20 * 60 - i * 60, 3), entry_route: '/after-the-fix' })),
+    )
+    const res = await app.call('GET', '/v1/admin/projects/:id/journeys', { query: { days: '7' } })
+    expect(res.body.data.pageChanges).toEqual({ longVisits: 92, longOnePage: 80, missing: true, newerVisits: 12, countsFrom: ago(20 * 60) })
+    const { map, visits } = res.body.data
+    expect(map.stats.pageChangesMissing).toBeUndefined()
+    expect(map.stats.bounceRate).not.toBeNull()
+    expect(map.nodes.some((n: { path: string }) => n.path === '/after-the-fix')).toBe(true)
+    expect(map.nodes.some((n: { path: string }) => n.path === '/before-the-fix')).toBe(false)
+    // Every visit of the window is still counted beside it.
+    expect(visits).toBeGreaterThanOrEqual(92)
+    expect(map.stats.sessions).toBeLessThan(visits)
   })
 
   it('reads past the 1,000-row server cap', async () => {

@@ -30,6 +30,7 @@
  */
 
 import { PERSON_DECIDES_WHY, scopeIsOnlyObjection } from './scope-decision.ts'
+import { scrubCode } from './pii-scrubber.ts'
 import { PLAIN_WRITING_RULES } from './plain-writing.ts'
 import { parseCursorModelSpec, type CreateCursorAgentV1Input, type CursorModelInfo } from './cursor-cloud.ts'
 
@@ -120,6 +121,8 @@ export const FOLLOWUP_REASONS = {
   cursor_unavailable: 'Cursor is unavailable or rate limited; trying again later.',
   platform_key: 'Only the platform Cursor key is available, and review changes never spend it.',
   paused: 'Coding agents are paused for this app, or a safety stop is open; waiting until it is lifted (Health > Safety stops).',
+  repo_needs_a_person: "No agent may open this app's repo right now; waiting until that is cleared under Security, AI and agents.",
+  findings_unread: "Mushi Mushi could not read this app's AI and agents findings, so no agent starts yet; it asks again by itself.",
   no_model: 'No model is chosen for review changes or for this app, and Mushi Mushi never lets Cursor pick one. Choose one in Settings > AI keys or Integrations > Cursor Cloud.',
 } as const
 export type FollowupReason = keyof typeof FOLLOWUP_REASONS
@@ -421,7 +424,7 @@ export interface LivePr {
 }
 
 export interface DispatchGateInput {
-  row: { id: string; head_sha_before: string; queued_at: string; created_at?: string | null }
+  row: { id: string; head_sha_before: string; queued_at: string; created_at?: string | null; cursor_failures?: number | null }
   review: TriggerReview | null
   attempt: TriggerAttempt | null
   /** The PR as GitHub sees it now; null when it could not be read. */
@@ -450,7 +453,8 @@ export type DispatchGate =
 /**
  * Terminal reasons first (the row is skipped for good), then reasons to wait
  * (the row stays queued and the reason is stored). A row that has waited a
- * day is skipped as expired, keeping the last reason in the detail.
+ * day is skipped as expired, keeping the last reason in the detail; the worker
+ * keeps it while the app is paused, stopped or its repo needs a person.
  */
 export function followupDispatchGate(input: DispatchGateInput): DispatchGate {
   const review = input.review
@@ -507,14 +511,26 @@ export function cursorBackoffMs(tries: number): number {
   return Math.min(FOLLOWUP_BACKOFF_BASE_MS * 2 ** n, FOLLOWUP_BACKOFF_MAX_MS)
 }
 
-/** A waiting row older than a day is skipped as expired, with the last wait reason as detail. */
+/**
+ * Since when a row waits: from its creation, or later. A pause, a safety stop or a repo a person must
+ * clean moves `queued_at` along, so the waits after it get their own day. A Cursor back-off moves it
+ * too: taking the back-offs off again gives the time Cursor began to fail.
+ */
+function waitingSince(row: { queued_at: string; created_at?: string | null; cursor_failures?: number | null }): number {
+  let queued = Date.parse(row.queued_at)
+  for (let n = row.cursor_failures ?? 0; n > 0; n--) queued -= cursorBackoffMs(n)
+  const created = row.created_at ? Date.parse(row.created_at) : NaN
+  return Number.isFinite(created) ? Math.max(created, Number.isFinite(queued) ? queued : created) : queued
+}
+
+/** A row that waited a day is skipped as expired, with the last wait reason as detail. */
 export function expireIfStale(
-  row: { queued_at: string; created_at?: string | null },
+  row: { queued_at: string; created_at?: string | null; cursor_failures?: number | null },
   wait: DispatchGate,
   now: Date,
 ): DispatchGate {
   if (wait.action !== 'wait') return wait
-  const since = Date.parse(row.created_at ?? row.queued_at)
+  const since = waitingSince(row)
   if (Number.isFinite(since) && now.getTime() - since >= FOLLOWUP_QUEUE_EXPIRY_MS) {
     return { action: 'skip', reason: 'expired', detail: FOLLOWUP_REASONS[wait.reason] + (wait.detail ? ` (${wait.detail})` : '') }
   }
@@ -1079,7 +1095,8 @@ export function buildCiRepairPrompt(input: CiRepairPromptInput): { text: string;
       `Check: ${clean(c.workflow ? `${c.workflow} / ${c.name}` : c.name, 300)}`,
       ...(c.failedSteps.length > 0 ? [`Failed steps: ${clean(c.failedSteps.slice(0, 5).join('; '), 600)}`] : []),
     ]
-    const log = c.excerpt ? ['<ci_log>', clean(c.excerpt, CI_LOG_EXCERPT_MAX_CHARS + 20), '</ci_log>'] : ['(log not available; run the check locally to see the failure)']
+    // scrubCode: the agent needs the numbers of an error line (positions, times, versions).
+    const log = c.excerpt ? ['<ci_log>', clean(scrubCode(c.excerpt), CI_LOG_EXCERPT_MAX_CHARS + 20), '</ci_log>'] : ['(log not available; run the check locally to see the failure)']
     let block = [...named, ...log, '</ci_check>'].join('\n')
     if (used + block.length + 1 > budget) block = [...named, '(log left out to keep this prompt short)', '</ci_check>'].join('\n')
     if (used + block.length + 1 > budget) break

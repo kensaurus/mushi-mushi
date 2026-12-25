@@ -4,7 +4,7 @@
  *          GitHub workflows that strangers can start (ADR 0101, amended 2026-12-23).
  */
 import { describe, expect, it } from 'vitest'
-import { aiPathKind, scanAiFiles } from '../../supabase/functions/_shared/ai-scan/core.ts'
+import { AI_RULES, aiPathKind, scanAiFiles } from '../../supabase/functions/_shared/ai-scan/core.ts'
 
 const rules = (path: string, text: string) => scanAiFiles([{ path, text }]).findings.map((f) => f.ruleId)
 const chars = (n: number) => Array.from({ length: n }, (_, i) => 'aZ3kQ9xT7mB2vR8nL5wY1cD6'[(i * 7 + 3) % 24]).join('')
@@ -99,12 +99,65 @@ ${o.step ?? "      - uses: anthropics/claude-code-action@v1\n        with:\n    
   it.each([
     ['Claude, open to all', flow({})],
     ['Claude, on comments', flow({ on: 'issue_comment:\n    types: [created]' })],
-    ['a list that ends in a star', flow({ step: "      - uses: anthropics/claude-code-action@abc123\n        with:\n          allowed_non_write_users: 'kenji,*'\n          key: ${{ secrets.KEY }}\n" })],
+    ['Claude, a star with spaces around it and a comment behind it', flow({ step: "      - uses: anthropics/claude-code-action@abc123\n        with:\n          allowed_non_write_users: ' * ' # everyone\n          key: ${{ secrets.KEY }}\n" })],
     ['Codex, open to all', flow({ step: '      - uses: openai/codex-action@v1\n        with:\n          allow-users: "*"\n          openai-api-key: ${{ secrets.OPENAI_API_KEY }}\n' })],
   ])('%s is filed', (_what, text) => {
     const [f] = scanAiFiles([{ path: W, text }]).findings
     expect(f).toMatchObject({ ruleId: 'workflow_agent_open', severity: 'high', subject: 'triage' })
     expect(text.split('\n')[f.line - 1]).toMatch(/uses: (anthropics|openai)/)
+  })
+
+  const bots = (value: string, o: Parameters<typeof flow>[0] = {}) =>
+    flow({ step: `      - uses: anthropics/claude-code-action@v1\n        with:\n          anthropic_api_key: \${{ secrets.ANTHROPIC_API_KEY }}\n          allowed_bots: ${value}\n`, ...o })
+
+  it.each([['with a key', bots('"*"', { perms: 'permissions:\n  contents: read' })], ['with write rights only', bots("'*'").replace(/ +anthropic_api_key.*\n/, '')]])(
+    'every bot may start the agent, %s: filed',
+    (_what, text) => {
+      const [f, ...more] = scanAiFiles([{ path: W, text }]).findings
+      expect(more).toEqual([])
+      expect(f).toMatchObject({ ruleId: 'workflow_agent_open', severity: 'high', subject: 'triage' })
+      expect(f.message).toContain('any GitHub App or bot')
+    },
+  )
+
+  it.each([
+    ['a named list of bots', bots('"dependabot[bot],renovate[bot]"')],
+    ['a star inside a list, which the action reads as a name', bots('"dependabot[bot],*"')],
+    ['no bots', bots('""')],
+    ['no key and nothing it may write', bots('"*"', { perms: 'permissions:\n  contents: read' }).replace(/ +anthropic_api_key.*\n/, '')],
+    ['the job leaves bots out', bots('"*"', { job: "    if: github.event.sender.type != 'Bot'\n" })],
+    ['a check on the author in the job', bots('"*"', { job: "    if: contains(fromJSON('[\"OWNER\",\"MEMBER\"]'), github.event.issue.author_association)\n" })],
+    ['only pushes start it', bots('"*"', { on: 'push:\n    branches: [main]' })],
+  ])('allowed_bots, %s: nothing is said', (_what, text) => {
+    expect(rules(W, text)).toEqual([])
+  })
+
+  const calls = (uses: string, o: { on?: string; secrets?: string; job?: string } = {}) => `name: t
+on:
+  ${o.on ?? 'issues:\n    types: [opened]'}
+jobs:
+  triage:
+${o.job ?? ''}    uses: ${uses}
+    ${o.secrets ?? 'secrets: inherit'}
+`
+  it.each([
+    ['a branch', 'some-org/shared/.github/workflows/ai.yml@main'],
+    ['a pinned commit: it fixes the file, but nobody has read it here', `some-org/shared/.github/workflows/ai.yml@${'a1'.repeat(20)} # v1`],
+  ])('all secrets go to a workflow in another repository, %s: only listed', (_what, uses) => {
+    const text = calls(uses)
+    const found = scanAiFiles([{ path: W, text }]).findings
+    expect(found.map((f) => [f.ruleId, f.severity, f.subject])).toEqual([['workflow_secrets_elsewhere', 'low', 'triage']])
+    expect(AI_RULES.workflow_secrets_elsewhere.guess).toBe(true)
+    expect(text.split('\n')[found[0].line - 1]).toContain('uses: some-org/')
+  })
+
+  it.each([
+    ['a workflow in the same repository', calls('./.github/workflows/ai.yml')],
+    ['secrets passed by name', calls('some-org/shared/.github/workflows/ai.yml@main', { secrets: 'secrets:\n      KEY: ${{ secrets.KEY }}' })],
+    ['strangers cannot start it', calls('some-org/shared/.github/workflows/ai.yml@main', { on: 'push:\n    branches: [main]' })],
+    ['a check on the author', calls('some-org/shared/.github/workflows/ai.yml@main', { job: "    if: github.event.issue.author_association == 'OWNER'\n" })],
+  ])('a called workflow, %s: nothing is said', (_what, text) => {
+    expect(rules(W, text)).toEqual([])
   })
 
   it('an agent with no check of its own and none in the job is only listed', () => {
@@ -120,6 +173,8 @@ ${o.step ?? "      - uses: anthropics/claude-code-action@v1\n        with:\n    
     ['a check in the job it waits for', flow({ pre: "  gate:\n    runs-on: ubuntu-latest\n    if: github.event.issue.author_association == 'OWNER'\n    steps:\n      - run: echo ok\n", job: '    needs: gate\n' })],
     ['only pushes and own pull requests start it', flow({ on: 'pull_request:\n    branches: [main]' })],
     ['no secret and nothing it may write', flow({ perms: 'permissions:\n  contents: read', step: "      - uses: anthropics/claude-code-action@v1\n        with:\n          allowed_non_write_users: '*'\n" })],
+    ['a star inside a list, which Claude reads as a name', flow({ step: "      - uses: anthropics/claude-code-action@v1\n        with:\n          allowed_non_write_users: 'kenji,*'\n          key: ${{ secrets.KEY }}\n" })],
+    ['a star inside a list, which Codex reads as a name', flow({ step: '      - uses: openai/codex-action@v1\n        with:\n          allow-users: "*,kenji"\n          openai-api-key: ${{ secrets.OPENAI_API_KEY }}\n' })],
     ['the star is in a comment', flow({ step: "      - uses: anthropics/claude-code-action@v1\n        with:\n          # allowed_non_write_users: '*'\n          key: ${{ secrets.KEY }}\n" })],
     ['no agent at all', flow({ step: '      - run: npm test\n' })],
   ])('%s: nothing is said', (_what, text) => {

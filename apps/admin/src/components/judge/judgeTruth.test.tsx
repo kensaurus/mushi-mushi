@@ -30,14 +30,6 @@ import { PromiseHealthView } from './PromiseHealthSection'
 import { EMPTY_JUDGE_STATS, type JudgeStats } from './JudgeStatsTypes'
 import { breakdownAgreement, judgeStaleness } from '../../lib/judgeReview'
 import type { PromiseHealthData, PromiseHealthMetric } from '../../lib/promiseHealth'
-
-/**
- * What a row says on screen plus its tooltips: a metric's short name and a compact reason chip carry
- * the full words in `title` (text walls round 3), so the full name and reason are still checked here.
- */
-function withTooltips(el: Element): string {
-  return [el.textContent ?? '', ...[...el.querySelectorAll('[title]')].map((n) => n.getAttribute('title') ?? '')].join(' ')
-}
 import { populationWords } from '../../lib/population'
 
 const POPULATION_WORDS = { your_users: populationWords('your_users'), everyone: populationWords('everyone') }
@@ -131,9 +123,9 @@ describe('M1 (T2): one number, two populations, never unlabelled on one screen',
     const users = host.querySelector('[data-metric="breakdown_agreement"]')!
     expect(users.getAttribute('data-population')).toBe('your_users')
     expect(users.textContent).toContain(POPULATION_WORDS.your_users)
-    // The chip shows "Not measured: no graded user reports in 14 days"; the full reason is its tooltip (text walls round 3).
-    expect(users.textContent).toContain('Not measured: no graded user reports in 14 days')
-    expect(withTooltips(users)).toContain('Not measured: no graded reports from your users in 14 days')
+    // Numbers without a value stand under the short reason they share; the full one is read out with each.
+    expect(users.closest('[data-testid="promise-health-unmeasured"]')!.textContent).toContain('Not measured: no graded user reports in 14 days')
+    expect(users.textContent).toContain('Not measured: no graded reports from your users in 14 days')
     // The header's own number in Promise health: every grade, labelled so, whichever switch is on.
     expect(host.querySelector('[data-metric="diagnosis_agreement"]')!.getAttribute('data-population')).toBe('everyone')
   })

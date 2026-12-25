@@ -104,7 +104,7 @@ export function LessonRuleRows<T extends LessonRuleRow>({
         const open = expanded.has(r.id)
         const waiting = lessonWaitsForApproval(r)
         return (
-          <li key={r.id} className="flex min-w-0 items-start gap-3 px-4 py-2 hover:bg-surface-hover" data-testid="lesson-rule-row" data-severity={r.severity} data-waiting={waiting ? 'true' : undefined}>
+          <li key={r.id} className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1 px-4 sm:flex-nowrap py-2 hover:bg-surface-hover" data-testid="lesson-rule-row" data-severity={r.severity} data-waiting={waiting ? 'true' : undefined}>
             {selected && onToggleSelect && canApprove ? (
               waiting ? (
                 <input
@@ -122,7 +122,7 @@ export function LessonRuleRows<T extends LessonRuleRow>({
             <span className="mt-0.5 shrink-0" title={sev.word}>
               <StatusGlyph tone={r.retired_at ? 'off' : sev.tone} label={sev.word} />
             </span>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 basis-40 sm:basis-auto">
               {appOf && appOf(r) ? (
                 <p className="text-xs font-semibold text-fg-secondary" data-testid="lesson-app">
                   {appOf(r)}
@@ -148,6 +148,8 @@ export function LessonRuleRows<T extends LessonRuleRow>({
                 </button>
               ) : null}
             </div>
+            {/* On a phone the facts and the buttons take a line of their own: beside the rule they pushed the page 52 px sideways. */}
+            <div className="flex shrink-0 items-start gap-3 max-sm:w-full max-sm:flex-wrap max-sm:items-center max-sm:justify-end">
             <span className="mt-0.5 hidden shrink-0 sm:inline-flex" title={`Seen ${r.frequency} ${r.frequency === 1 ? 'time' : 'times'}. A longer bar was seen more often.`}>
               <BarCell value={r.frequency} max={max} text={`Seen ${r.frequency}×`} tone="info" widthClass="w-14" />
             </span>
@@ -161,6 +163,7 @@ export function LessonRuleRows<T extends LessonRuleRow>({
                 // The bar's "Approve all" is the page's main action; one row's Approve is secondary.
                 variant="ghost"
                 className="shrink-0"
+                data-next-step="lessons"
                 disabled={approving === r.id || !canApprove}
                 loading={approving === r.id}
                 title={canApprove ? 'Let agents read this lesson.' : 'Only project owners and admins can approve lessons.'}
@@ -193,12 +196,13 @@ export function LessonRuleRows<T extends LessonRuleRow>({
             />
             <button
               type="button"
-              className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm border border-edge-subtle bg-surface-raised text-fg-secondary hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 max-sm:size-10"
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm border border-edge-subtle bg-surface-raised text-fg-secondary hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 phone:size-11 phone:border-0 phone:bg-transparent"
               aria-label="Open rule details"
               onClick={() => onOpen(r)}
             >
               <IconChevronRight size={16} />
             </button>
+            </div>
           </li>
         )
       })}

@@ -24,7 +24,7 @@ agent pulls it over MCP. Open source, self-hostable, Sentry optional.
 ## Gallery (3–5 images, from real screens only)
 
 1. The landing's real diagnosis card (report on the left, diagnosis on the right).
-2. Cursor or Claude Code answering "what's broken in mushi-demo?" through the `/connect` demo.
+2. Cursor or Claude Code answering "what's broken in my app?" from our own project.
 3. The widget on a real app (the glot.it capture already on the landing).
 4. The mediator map: where bugs come in and where fixes go out.
 
@@ -39,7 +39,7 @@ and hands your editor the fix prompt over MCP.
 Last week's Show HN: [N visitors, N signups, N activated projects — from the
 results table, unrounded].
 
-Try it with no signup at /connect (read-only demo project), or run
+Read a real diagnosis with no signup at /docs/demo/diagnosis, or run
 npx mushi-mushi in your own app. SDKs are MIT, the server AGPLv3.
 
 I'd most like to hear where a diagnosis was wrong on your app.

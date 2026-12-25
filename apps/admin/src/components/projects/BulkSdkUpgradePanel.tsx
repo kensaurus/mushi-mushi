@@ -489,7 +489,7 @@ export function SdkUpgradeCell({ project, bulk }: { project: BulkUpgradeProject;
             // The name starts with the words on the button (WCAG 2.5.3): "Open SDK bump PR for …"
             // did not hold "Open PR" (Screens run 20261212-061113-ffvp).
             aria-label={`${openPrWord}: SDK bump for ${project.name}`}
-            className="whitespace-nowrap"
+            className="whitespace-nowrap max-sm:ml-auto"
           >
             {openPrWord}
           </Btn>

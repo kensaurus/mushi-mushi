@@ -74,7 +74,6 @@ export function normalizeNavSlices(raw: Partial<NavStatSlices> | undefined): Nav
     explore: (s.explore as NavStatSlices['explore']) ?? null,
     promptLab: (s.promptLab as NavStatSlices['promptLab']) ?? null,
     research: (s.research as NavStatSlices['research']) ?? null,
-    graph: (s.graph as NavStatSlices['graph']) ?? null,
     inventory: (s.inventory as NavStatSlices['inventory']) ?? null,
     health: (s.health as NavStatSlices['health']) ?? null,
     judge: (s.judge as NavStatSlices['judge']) ?? null,

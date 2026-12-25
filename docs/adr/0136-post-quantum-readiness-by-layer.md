@@ -113,7 +113,7 @@ setting on, change a connection string, move to signing keys, ship an app update
 - **The flag moved to everyone** after 13 days on our own apps. The new outbound traffic is one daily
   run per app: two TLS handshakes for each site address the app itself declares (at most 3) and for
   its Supabase host, and up to 80 repo files through the GitHub access it already gave. The flag and
-  its off branch are deleted by 2027-01-08 (ADR 0122).
+  its off branch are deleted by 2027-01-08 (ADR 0122). *2026-12-24: done; decision 7 no longer applies.*
 - **A workflow's `node-version` counts only when nothing else in the repo names a version.** Our own
   repo read "Needs you" because CI also smoke-tests Node 20.19.0, the lowest version our packages
   support; `.nvmrc` and the Dockerfile say 22.

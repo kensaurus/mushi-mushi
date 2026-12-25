@@ -1,5 +1,5 @@
 /**
- * The Policies item of the Mushi check (ADR 0122, release flag rls_blast_radius):
+ * The Policies item of the Mushi check (ADR 0122 decision 8):
  * a pull request that changes database permissions names the policies on other
  * tables that read what changed, from the app's last Security scan. Static only.
  */
@@ -122,27 +122,22 @@ describe('blastRadiusItem', () => {
 
 describe('the Policies item in the Mushi check', () => {
   const policy = { ...QUALITY_POLICY_DEFAULTS, prCheckMode: 'block' as const }
-  const files = [sql('supabase/migrations/20261203_revoke.sql', ['revoke select (email) on public.profiles from authenticated;'])]
+  // Waived for the Migrations item, which would hold the revoke itself: these tests are about Policies.
+  const files = [sql('supabase/migrations/20261203_revoke.sql', ['-- mushi:allow revoke the app no longer reads it', 'revoke select (email) on public.profiles from authenticated;'])]
   const none = { state: 'none' as const, why: 'unused' }
 
-  it('with the flag off there is no Policies item, so nothing changes', () => {
-    const r = evaluatePrCheck({ files, filesComplete: true, screens: none, policy })
-    expect(r.checks.some((c) => c.id === 'policies')).toBe(false)
-  })
-
-  it('with the flag on, a dependent policy holds the pull request; no scan leaves it not checked', () => {
-    expect(evaluatePrCheck({ files, filesComplete: true, screens: none, policy }).outcome).toBe('pass')
+  it('a dependent policy holds the pull request; no scan leaves it not checked', () => {
     const held = evaluatePrCheck({ files, filesComplete: true, screens: none, policy, policyScan: { scan }, now: NOW })
     expect(held.outcome).toBe('hold')
     expect(held.checks.find((c) => c.id === 'policies')).toMatchObject({ status: 'fail' })
     const unread = evaluatePrCheck({ files, filesComplete: true, screens: none, policy, policyScan: { scan: null }, now: NOW })
     expect(unread.outcome).toBe('not_checked')
-    // Without a setup link (setup_gap_off_pr off) it stays a blocking Not checked.
+    // Without a setup link (Mushi could not read the scan) it stays a blocking Not checked.
     expect(unread.checks.find((c) => c.id === 'policies')!.advisory).toBeUndefined()
     expect(checkRunOutput(unread, { mode: 'block', override: null, detailsUrl: 'https://mushi.example/fixes' }).conclusion).toBe('action_required')
   })
 
-  // Lead 2026-12-06: no Security scan is a setup gap, not a finding (setup_gap_off_pr).
+  // Lead 2026-12-06: no Security scan is a setup gap, not a finding.
   it('with a setup link, no Security scan is an advisory Not checked that links to the scan; a dependent policy still holds', () => {
     const setupUrl = 'https://mushi.example/security?project=p1'
     const gap = evaluatePrCheck({ files, filesComplete: true, screens: none, policy, policyScan: { scan: null, setupUrl }, now: NOW })

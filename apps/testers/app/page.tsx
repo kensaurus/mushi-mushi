@@ -74,13 +74,13 @@ export default async function MarketplacePage() {
           </Link>
         </div>
 
-        <div className="mt-16 grid grid-cols-1 gap-4 text-left sm:grid-cols-3">
+        <div className="testers-section testers-rows mt-16 text-left sm:grid sm:grid-cols-3 sm:gap-8 sm:py-6 sm:[&>*]:border-t-0">
           {[
             { icon: '🐛', title: 'Find bugs', body: "Use apps as a real user — then report what's broken. Your report goes straight to the developer's Mushi Mushi inbox." },
             { icon: '💰', title: 'Earn points', body: 'Every accepted bug earns mushi-points. The more critical, the more points. No spam, no filler.' },
             { icon: '🎁', title: 'What points are worth', body: "1,000 points are worth $13 of Mushi Mushi plan credit or a $10 gift card. Redeeming isn't open yet. Your points stay in your wallet." },
           ].map(({ icon, title, body }) => (
-            <div key={title} className="testers-panel p-5">
+            <div key={title} className="py-5 sm:py-0">
               <p className="mb-2 text-2xl">{icon}</p>
               <p className="mb-1 font-semibold">{title}</p>
               <p className="testers-muted text-sm">{body}</p>
@@ -98,7 +98,7 @@ export default async function MarketplacePage() {
         </h2>
 
         {apps.length === 0 ? (
-          <div className="testers-panel p-12 text-center">
+          <div className="testers-section py-12 text-center">
             <p className="mb-3 text-3xl">📭</p>
             <p className="text-lg font-medium">No apps published yet</p>
             <p className="testers-muted mt-1 text-sm">
@@ -112,12 +112,12 @@ export default async function MarketplacePage() {
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="testers-section testers-rows">
             {apps.map(app => (
               <Link
                 key={app.id}
                 href={`/apps/${app.slug}/`}
-                className="testers-panel testers-panel-hover group flex gap-4 p-5"
+                className="testers-row group flex gap-4 py-4"
               >
                 <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[var(--mushi-paper-wash)] text-2xl">
                   📱

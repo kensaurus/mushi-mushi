@@ -124,3 +124,25 @@ describe('load freeze', () => {
     expect((container.textContent?.match(/Pause: /g) ?? []).length).toBe(4)
   })
 })
+
+describe('when Mushi Mushi stops on its own', () => {
+  const limits = { thresholds: { windowHours: 24, monthlyAlertUsd: null }, bounds: { windowHours: { min: 1, max: 168, integer: true }, monthlyAlertUsd: { min: 0, max: 10000, nullable: true } } }
+  const list = () => container.querySelector('[data-testid="safety-thresholds"]')!
+
+  it('names each field, says what is refused beside it, and lets an owner change it', () => {
+    state.data = view(limits)
+    render()
+    const hours = list().querySelector<HTMLInputElement>('input[aria-label="Within (hours)"]')!
+    expect(hours.value).toBe('24')
+    expect(list().querySelector<HTMLInputElement>('input[aria-label^="Monthly AI spend alert"]')!.placeholder).toBe('off')
+    act(() => setInput(hours, '900'))
+    expect(document.getElementById(hours.getAttribute('aria-describedby')!)!.textContent).toBe('Use a whole number from 1 to 168.')
+  })
+
+  it('shows a viewer the limits as text', () => {
+    state.data = view({ ...limits, canManage: false, canManagePlatform: false })
+    render()
+    expect(list().querySelector('input')).toBeNull()
+    expect(list().textContent).toContain('Within (hours)24')
+  })
+})

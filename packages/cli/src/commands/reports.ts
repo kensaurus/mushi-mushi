@@ -330,7 +330,7 @@ reports
 reports
   .command('reply <id> <message>')
   .description('Send a visible reply to the reporter widget for a report')
-  .option('--author <name>', 'Display name for the sender (default: "Mushi Admin")')
+  .option('--author <name>', 'Display name for the sender (default: "Mushi Mushi Admin")')
   .option('--json', 'Output as JSON (alias for -o json)')
   .addHelpText('after', `
 Examples:

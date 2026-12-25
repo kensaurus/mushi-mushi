@@ -47,7 +47,7 @@ const layers: PqLayer[] = [
   { ruleId: 'pq_pinning', title: '', state: 'unknown', reason: REPO, findings: [] },
   { ruleId: 'pq_own_keys', title: '', state: 'unknown', reason: REPO, findings: [] },
 ]
-const DATA: PqReadinessResponse = { available: true, checkedAt: '2026-12-09T05:40:00Z', status: 'warn', layers }
+const DATA: PqReadinessResponse = { checkedAt: '2026-12-09T05:40:00Z', status: 'warn', layers }
 
 let root: Root
 let host: HTMLDivElement
@@ -69,9 +69,16 @@ const rows = () => [...host.querySelectorAll('[data-testid="encryption-row"]')]
 const words = () => rows().map((r) => r.querySelector('[data-status-word]')!.getAttribute('data-status-word'))
 
 describe('EncryptionSection', () => {
-  it('shows nothing while the check is off for the app', () => {
-    render({ available: false })
+  it('shows nothing before its data has arrived', () => {
+    render(null)
     expect(host.textContent).toBe('')
+  })
+
+  it('an older server answers without layers: one line, no rows, no button, no crash', () => {
+    render({ available: false } as unknown as PqReadinessResponse)
+    expect(host.textContent).toContain("This server doesn't have this check yet. Update it to see the result.")
+    expect(rows()).toEqual([])
+    expect(host.querySelector('[data-testid="encryption-check-now"]')).toBeNull()
   })
 
   it('one row per layer, Needs you first; the five repo layers share one Not checked row', () => {

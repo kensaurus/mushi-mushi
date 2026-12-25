@@ -350,4 +350,22 @@ describe('Connect control budget (ADR 0069)', () => {
     await click(Array.from(ok.querySelectorAll('button')).find((b) => b.textContent === 'Details')!)
     expect(container.querySelector('#connect-update')).not.toBeNull()
   })
+
+  it('the phone builds step has its section on a Capacitor app, which reports as the web SDK (ADR 0128)', async () => {
+    const { resetStartingPointCache } = await import('../lib/startingPoint')
+    const native = () => container.querySelector('#connect-native-ci')
+    await mountConnect(ESTABLISHED)
+    expect(native()).toBeNull()
+    act(() => root.unmount())
+
+    localStorage.setItem('mushi:starting-point', 'mobile')
+    localStorage.setItem('mushi:starting-point-apps', JSON.stringify({ [PROJECT]: true }))
+    resetStartingPointCache()
+    root = createRoot(container)
+    await mountConnect(ESTABLISHED, '/connect#connect-native-ci')
+    expect(native()?.textContent).toContain('Native app CI secrets')
+
+    localStorage.clear()
+    resetStartingPointCache()
+  })
 })

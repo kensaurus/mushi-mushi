@@ -193,7 +193,13 @@ export async function awardReportPointsOnce(db: SupabaseClient, projectId: strin
 //
 // `reportId`: the report the points are for. Its sender may have said no to
 // rewards; then nothing is written and `declined` is set.
+//
+// One report gives up to three awards at the same moment (sent, screenshot,
+// element), so the row is written only when it still holds what was read, and
+// read again when it does not. One of the awards wins each round.
 // ──────────────────────────────────────────────────────────────
+const AWARD_TRIES = 10
+
 export async function awardPoints(
   db: SupabaseClient,
   projectId: string,
@@ -222,12 +228,29 @@ export async function awardPoints(
     return { points: 0, totalPoints: 0, reputation: 1.0 }
   }
 
-  const { data: existing } = await db
+  for (let left = AWARD_TRIES; left > 0; left--) {
+    const written = await addToReporterRow(db, projectId, reporterTokenHash, action.action, base, useMultiplier)
+    if (written) return written
+  }
+  throw new Error(`The reporter's points changed ${AWARD_TRIES} times while they were being added`)
+}
+
+/** One try: null when somebody else wrote the row between the read and the write. */
+async function addToReporterRow(
+  db: SupabaseClient,
+  projectId: string,
+  reporterTokenHash: string,
+  action: string,
+  base: number,
+  useMultiplier: boolean,
+): Promise<{ points: number; totalPoints: number; reputation: number } | null> {
+  const { data: existing, error: readError } = await db
     .from('reporter_reputation')
     .select('*')
     .eq('project_id', projectId)
     .eq('reporter_token_hash', reporterTokenHash)
-    .single()
+    .maybeSingle()
+  if (readError) throw new Error(dbDiagnosticMessage(readError.message))
 
   const current = existing ?? {
     reputation_score: 1.0,
@@ -245,24 +268,37 @@ export async function awardPoints(
     reputation_score: current.reputation_score,
   }
 
-  if (action.action === 'submit' || action.action === 'report_submit') {
+  if (action === 'submit' || action === 'report_submit') {
     updates.total_reports = current.total_reports + 1
-  } else if (action.action === 'report_confirmed') {
+  } else if (action === 'report_confirmed') {
     updates.confirmed_bugs = current.confirmed_bugs + 1
     updates.reputation_score = computeReputation(current.confirmed_bugs + 1, current.dismissed_reports)
-  } else if (action.action === 'report_dismissed') {
+  } else if (action === 'report_dismissed') {
     updates.dismissed_reports = current.dismissed_reports + 1
     updates.reputation_score = computeReputation(current.confirmed_bugs, current.dismissed_reports + 1)
   }
 
   if (existing) {
-    await db.from('reporter_reputation').update(updates).eq('id', existing.id)
+    const { data: written, error } = await db
+      .from('reporter_reputation')
+      .update(updates)
+      .eq('id', existing.id)
+      .eq('total_points', existing.total_points)
+      .eq('total_reports', existing.total_reports)
+      .eq('confirmed_bugs', existing.confirmed_bugs)
+      .eq('dismissed_reports', existing.dismissed_reports)
+      .select('id')
+    if (error) throw new Error(dbDiagnosticMessage(error.message))
+    if (!written?.length) return null
   } else {
-    await db.from('reporter_reputation').insert({
+    const { error } = await db.from('reporter_reputation').insert({
       project_id: projectId,
       reporter_token_hash: reporterTokenHash,
       ...updates,
     })
+    // 23505: somebody else made the row first.
+    if (error?.code === '23505') return null
+    if (error) throw new Error(dbDiagnosticMessage(error.message))
   }
 
   return {

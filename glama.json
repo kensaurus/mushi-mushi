@@ -17,7 +17,7 @@
     },
     {
       "name": "search_reports",
-      "description": "Search reports by meaning and keyword (pgvector similarity server-side; falls back to summary/description substring if embeddings are unavailable). Returns ranked { results: [{ id, summary, similarity }] }. Read-only. Use to find reports by free text (\"checkout flakiness\"); use get_similar_bugs to dedupe a known component/bug, or get_recent_reports to list without a query."
+      "description": "Search reports by meaning (embedding similarity, server-side). Returns ranked { results: [{ reportId, similarity, description, category, createdAt, reportGroupId }] }. projectId narrows the search to one project; without it the configured project is searched, or on an account connection every project the key reaches. Read-only. Use to find reports by free text (\"checkout flakiness\"); use get_similar_bugs to dedupe a known component/bug, or get_recent_reports to list without a query."
     },
     {
       "name": "get_fix_context",
@@ -25,15 +25,15 @@
     },
     {
       "name": "diagnose_setup",
-      "description": "Diagnose Mushi setup health and return the single best next action. mode=full (default) runs both SDK-ingest and fix-dispatch preflight checks; mode=ingest runs ingest checks only (project exists, active API key, SDK heartbeat, at least one report); mode=dispatch runs dispatch readiness only (GitHub connected, codebase indexed, LLM key present, autofix enabled). Returns { ready, steps: [{ label, complete, required, hint }], nextAction }. Read-only. The one setup-diagnosis entry point — use this instead of separate connection/ingest checks."
+      "description": "Diagnose Mushi Mushi setup health and return the single best next action. mode=full (default) runs both SDK-ingest and fix-dispatch preflight checks; mode=ingest runs ingest checks only (project exists, active API key, SDK heartbeat, at least one report); mode=dispatch runs dispatch readiness only (GitHub connected, codebase indexed, LLM key present, autofix enabled). Returns { ready, steps: [{ label, complete, required, hint }], nextAction }. Read-only. The one setup-diagnosis entry point — use this instead of separate connection/ingest checks."
     },
     {
       "name": "submit_fix_result",
-      "description": "Record a fix outcome from an external agent (e.g. your own Cursor/Claude run): branch, PR URL, files changed, lines added/removed. Creates a fix_attempt row then patches it to completed and links it to the report. Returns { fixAttemptId }. Write; NOT idempotent — each call creates a new fix_attempt, so call once per PR. Use after you opened a PR outside Mushi; use dispatch_fix to have Mushi open the PR instead, or merge_fix once CI is green. Ended WITHOUT a PR? Set verdict (already_fixed, wrong_repo, not_actionable, needs_human) and put the reason in summary: Mushi records the attempt as that verdict, resolves an already-fixed report, and tells the linked Sentry issue."
+      "description": "Record a fix outcome from an external agent (e.g. your own Cursor/Claude run): branch, PR URL, files changed, lines added/removed. Creates a fix_attempt row then patches it to completed and links it to the report. Returns { fixAttemptId }. Write; NOT idempotent — each call creates a new fix_attempt, so call once per PR. Use after you opened a PR outside Mushi Mushi; use dispatch_fix to have Mushi Mushi open the PR instead, or merge_fix once CI is green. Ended WITHOUT a PR? Set verdict (already_fixed, wrong_repo, not_actionable, needs_human) and put the reason in summary: Mushi Mushi records the attempt as that verdict, resolves an already-fixed report, and tells the linked Sentry issue."
     },
     {
       "name": "transition_status",
-      "description": "Move a report to a new workflow state, enforcing the same transition rules as the admin UI. Valid targets: classified, grouped, fixing, fixed, verified, reopened, dismissed. When dismissing, closedReason (duplicate, not_reproducible, wont_fix, working_as_intended, spam) sets what the reporter is told — spam closes silently, and duplicate needs the report grouped under another one first; reporterMessage posts your note to the reporter verbatim. Returns { ok }. Write; idempotent (setting the current status is a no-op); rejects illegal transitions. Use to dismiss a duplicate or mark fixed; use merge_fix to mark fixed via a merged PR, or reopen_report for the reopened path."
+      "description": "Move a report to a new workflow state, enforcing the same transition rules as the admin UI. Valid targets: classified, grouped, fixing, fixed, reopened, dismissed (verified is not one: a person confirms that a fix works, in the app or in the console). When dismissing, closedReason (duplicate, not_reproducible, wont_fix, working_as_intended, spam) sets what the reporter is told — spam closes silently, and duplicate needs the report grouped under another one first; reporterMessage posts your note to the reporter verbatim. Returns { ok }. Write; idempotent (setting the current status is a no-op); rejects illegal transitions. Marking it fixed also resolves its linked Sentry issue and completes its linked Linear issue (unless another report linked to that one is open); wont_fix and working_as_intended archive the Sentry issue; closing it stops a fix still running on it. Use to dismiss a duplicate or mark fixed; use merge_fix to mark fixed via a merged PR, or reopen_report for the reopened path."
     },
     {
       "name": "file_report",
@@ -45,15 +45,15 @@
     },
     {
       "name": "use_mushi",
-      "description": "CALL THIS FIRST if you are new to this Mushi project or unsure which tool to use. Pass your intent as a short natural-language phrase (\"fix the top bug\", \"check what I should work on\", \"run QA tests\", \"set up Mushi\", …). Returns: (1) a curated list of the 5–12 tool names most relevant to that intent, (2) a one-paragraph orientation to the Mushi project and dashboard state, and (3) the single recommended first tool to call. Only tools this connection exposes are recommended; relevant tools hidden by the active feature groups are named with how to enable them. Avoids loading the full tool catalog into context when only a small subset is needed. Read-only; does not call any downstream tools itself."
+      "description": "CALL THIS FIRST if you are new to this Mushi Mushi project or unsure which tool to use. Pass your intent as a short natural-language phrase (\"fix the top bug\", \"check what I should work on\", \"run QA tests\", \"set up Mushi Mushi\", …). Returns: (1) a curated list of the 5–12 tool names most relevant to that intent, (2) a one-paragraph orientation to the Mushi Mushi project and dashboard state, and (3) the single recommended first tool to call. Only tools this connection exposes are recommended; relevant tools hidden by the active feature groups are named with how to enable them. Avoids loading the full tool catalog into context when only a small subset is needed. Read-only; does not call any downstream tools itself."
     },
     {
       "name": "find_tools",
-      "description": "Search every Mushi tool by keyword, including the ones not turned on for this connection. Returns { tools: [{ name, description, toolset, enabled }] }: one line per tool, best match first. Read-only; makes no API call. Use when the core tools do not cover the task, then enable_toolset to turn on the toolset a result names."
+      "description": "Search every Mushi Mushi tool by keyword, including the ones not turned on for this connection. Returns { tools: [{ name, description, toolset, enabled }] }: one line per tool, best match first. Read-only; makes no API call. Use when the core tools do not cover the task, then enable_toolset to turn on the toolset a result names."
     },
     {
       "name": "enable_toolset",
-      "description": "Turn on a named group of Mushi tools for this session (triage, fixes, inventory, setup, qa, skills, rewards, admin, audit, docs, usage, codebase, or all). Returns { toolset, enabled: [names] }. The local server tells your client its tool list changed; the hosted server cannot change a session, so it returns the ?features= server URL to use instead. Find the toolset for a task with find_tools first."
+      "description": "Turn on a named group of Mushi Mushi tools for this session (triage, fixes, inventory, setup, qa, skills, rewards, admin, audit, docs, usage, codebase, or all). Returns { toolset, enabled: [names] }. The local server tells your client its tool list changed; the hosted server cannot change a session, so it returns the ?features= server URL to use instead. Find the toolset for a task with find_tools first."
     }
   ]
 }

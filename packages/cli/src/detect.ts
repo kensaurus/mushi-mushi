@@ -8,6 +8,7 @@
 
 import { readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { isOwnServer } from './endpoint.js'
 
 export type FrameworkId =
   | 'next'
@@ -38,11 +39,17 @@ export interface Framework {
   /** Where the snippet imports from, e.g. `mushi-mushi/react`. */
   importPath: string
   needsWebPackage: boolean
-  snippet: () => string
+  /**
+   * The code to add. With `ownServer`, also the address of that server, where
+   * the SDK does not read it from the env file by itself. The browser SDK does,
+   * for the names in core's `resolveEnvConfig`: that is Next.js and the VITE_ ones.
+   */
+  snippet: (ownServer?: boolean) => string
 }
 
 export interface PackageJson {
   name?: string
+  version?: string
   dependencies?: Record<string, string>
   devDependencies?: Record<string, string>
   peerDependencies?: Record<string, string>
@@ -125,13 +132,13 @@ createRoot(document.getElementById('root')!).render(
     importPath: 'mushi-mushi/react',
     needsWebPackage: false,
     // CRA inlines only REACT_APP_*-prefixed vars into process.env at build time.
-    snippet: () => `// src/index.tsx
+    snippet: (ownServer) => `// src/index.tsx
 import { MushiProvider } from 'mushi-mushi/react'
 
 root.render(
   <MushiProvider config={{
     projectId: process.env.REACT_APP_MUSHI_PROJECT_ID,
-    apiKey: process.env.REACT_APP_MUSHI_API_KEY,
+    apiKey: process.env.REACT_APP_MUSHI_API_KEY,${ownServer ? `\n    apiEndpoint: process.env.REACT_APP_MUSHI_API_ENDPOINT,` : ''}
   }}>
     <App />
   </MushiProvider>
@@ -145,14 +152,14 @@ root.render(
     needsWebPackage: false,
     // Remix doesn't inline client env. Expose public values at runtime via the
     // root loader + window.ENV (works on both the classic compiler and Vite).
-    snippet: () => `// app/root.tsx
+    snippet: (ownServer) => `// app/root.tsx
 import { MushiProvider } from 'mushi-mushi/react'
 import { useLoaderData } from '@remix-run/react'
 
 export async function loader() {
   return { ENV: {
     MUSHI_PROJECT_ID: process.env.MUSHI_PROJECT_ID,
-    MUSHI_API_KEY: process.env.MUSHI_API_KEY,
+    MUSHI_API_KEY: process.env.MUSHI_API_KEY,${ownServer ? `\n    MUSHI_API_ENDPOINT: process.env.MUSHI_API_ENDPOINT,` : ''}
   } }
 }
 
@@ -161,7 +168,7 @@ export default function App() {
   return (
     <html>
       <body>
-        <MushiProvider config={{ projectId: ENV.MUSHI_PROJECT_ID, apiKey: ENV.MUSHI_API_KEY }}>
+        <MushiProvider config={{ projectId: ENV.MUSHI_PROJECT_ID, ${ownServer ? 'apiEndpoint: ENV.MUSHI_API_ENDPOINT, ' : ''}apiKey: ENV.MUSHI_API_KEY }}>
           <Outlet />
         </MushiProvider>
         <Scripts />
@@ -177,14 +184,14 @@ export default function App() {
     importPath: 'mushi-mushi',
     needsWebPackage: false,
     // Astro exposes only PUBLIC_*-prefixed vars to client code (Vite-based).
-    snippet: () => `---
+    snippet: (ownServer) => `---
 // src/layouts/Layout.astro (add this <script> once, e.g. in your base layout)
 ---
 <script>
   import { Mushi } from 'mushi-mushi'
   Mushi.init({
     projectId: import.meta.env.PUBLIC_MUSHI_PROJECT_ID,
-    apiKey: import.meta.env.PUBLIC_MUSHI_API_KEY,
+    apiKey: import.meta.env.PUBLIC_MUSHI_API_KEY,${ownServer ? `\n    apiEndpoint: import.meta.env.PUBLIC_MUSHI_API_ENDPOINT,` : ''}
   })
 </script>`,
   },
@@ -226,15 +233,20 @@ app.use(MushiPlugin, {
     packageName: 'mushi-mushi',
     importPath: 'mushi-mushi/vue',
     needsWebPackage: false,
-    snippet: () => `// plugins/mushi.client.ts
+    snippet: (ownServer) => `// plugins/mushi.client.ts
 import { MushiPlugin } from 'mushi-mushi/vue'
 
 export default defineNuxtPlugin((nuxtApp) => {
+  const config = useRuntimeConfig().public
   nuxtApp.vueApp.use(MushiPlugin, {
-    projectId: import.meta.env.NUXT_PUBLIC_MUSHI_PROJECT_ID,
-    apiKey: import.meta.env.NUXT_PUBLIC_MUSHI_API_KEY,
+    projectId: config.mushiProjectId,
+    apiKey: config.mushiApiKey,${ownServer ? `\n    apiEndpoint: config.mushiApiEndpoint,` : ''}
   })
-})`,
+})
+
+// nuxt.config.ts: add these ${ownServer ? 'three' : 'two'} names. NUXT_PUBLIC_MUSHI_PROJECT_ID${ownServer ? ',' : ' and'}
+// NUXT_PUBLIC_MUSHI_API_KEY${ownServer ? ' and NUXT_PUBLIC_MUSHI_API_ENDPOINT' : ''} from .env fill them.
+//   runtimeConfig: { public: { mushiProjectId: '', mushiApiKey: ''${ownServer ? ", mushiApiEndpoint: ''" : ''} } },`,
   },
   svelte: {
     id: 'svelte',
@@ -275,17 +287,19 @@ initMushi({
     packageName: 'mushi-mushi',
     importPath: 'mushi-mushi/angular',
     needsWebPackage: false,
-    snippet: () => `// src/main.ts
+    // No import.meta.env in an Angular CLI app: the values come from the file in angular-settings.ts.
+    snippet: () => `// src/app/app.config.ts
+import { type ApplicationConfig } from '@angular/core'
 import { provideMushi } from 'mushi-mushi/angular'
+import { mushi } from '../environments/mushi'
 
-bootstrapApplication(AppComponent, {
+export const appConfig: ApplicationConfig = {
   providers: [
     provideMushi({
-      projectId: import.meta.env.VITE_MUSHI_PROJECT_ID,
-      apiKey: import.meta.env.VITE_MUSHI_API_KEY,
+      ...mushi,
     }),
   ],
-})`,
+}`,
   },
   expo: {
     id: 'expo',
@@ -293,14 +307,14 @@ bootstrapApplication(AppComponent, {
     packageName: '@mushi-mushi/react-native',
     importPath: '@mushi-mushi/react-native',
     needsWebPackage: false,
-    snippet: () => `// App.tsx
+    snippet: (ownServer) => `// App.tsx
 import { MushiProvider } from '@mushi-mushi/react-native'
 
 export default function App() {
   return (
     <MushiProvider
       projectId={process.env.EXPO_PUBLIC_MUSHI_PROJECT_ID!}
-      apiKey={process.env.EXPO_PUBLIC_MUSHI_API_KEY!}
+      apiKey={process.env.EXPO_PUBLIC_MUSHI_API_KEY!}${ownServer ? `\n      apiEndpoint={process.env.EXPO_PUBLIC_MUSHI_API_ENDPOINT}` : ''}
     >
       <YourApp />
     </MushiProvider>
@@ -313,14 +327,14 @@ export default function App() {
     packageName: '@mushi-mushi/react-native',
     importPath: '@mushi-mushi/react-native',
     needsWebPackage: false,
-    snippet: () => `// App.tsx
+    snippet: (ownServer) => `// App.tsx
 import { MushiProvider } from '@mushi-mushi/react-native'
 
 export default function App() {
   return (
     <MushiProvider
       projectId={process.env.MUSHI_PROJECT_ID!}
-      apiKey={process.env.MUSHI_API_KEY!}
+      apiKey={process.env.MUSHI_API_KEY!}${ownServer ? `\n      apiEndpoint={process.env.MUSHI_API_ENDPOINT}` : ''}
     >
       <YourApp />
     </MushiProvider>
@@ -339,12 +353,12 @@ export default function App() {
      * `TypeError: Mushi.init is not a function`. The accompanying admin
      * console snippet (apps/admin/src/lib/sdkSnippets.ts) emits the same
      * `Mushi.configure(...)` shape; both are pinned by tests. */
-    snippet: () => `// src/main.ts — after install, run \`npx cap sync\`
+    snippet: (ownServer) => `// src/main.ts — after install, run \`npx cap sync\`
 import { Mushi } from '@mushi-mushi/capacitor'
 
 await Mushi.configure({
   projectId: import.meta.env.VITE_MUSHI_PROJECT_ID,
-  apiKey: import.meta.env.VITE_MUSHI_API_KEY,
+  apiKey: import.meta.env.VITE_MUSHI_API_KEY,${ownServer ? `\n  endpoint: import.meta.env.VITE_MUSHI_API_ENDPOINT,` : ''}
 })`,
   },
   express: {
@@ -353,14 +367,14 @@ await Mushi.configure({
     packageName: 'mushi-mushi',
     importPath: 'mushi-mushi/node',
     needsWebPackage: false,
-    snippet: () => `// src/instrument.ts — load with: node --import ./dist/instrument.js
+    snippet: (ownServer) => `// src/instrument.ts — load with: node --import ./dist/instrument.js
 import { MushiNodeClient, attachUnhandledHook } from 'mushi-mushi/node'
 import { mushiExpressErrorHandler } from 'mushi-mushi/node/express'
 import type { Express } from 'express'
 
 export const mushi = new MushiNodeClient({
   projectId: process.env.MUSHI_PROJECT_ID!,
-  apiKey: process.env.MUSHI_API_KEY!,
+  apiKey: process.env.MUSHI_API_KEY!,${ownServer ? `\n  apiEndpoint: process.env.MUSHI_API_ENDPOINT,` : ''}
   environment: process.env.NODE_ENV ?? 'production',
 })
 attachUnhandledHook({ client: mushi })
@@ -375,14 +389,14 @@ export function attachMushi(app: Express) {
     packageName: 'mushi-mushi',
     importPath: 'mushi-mushi/node',
     needsWebPackage: false,
-    snippet: () => `// src/instrument.ts — load with: node --import ./dist/instrument.js
+    snippet: (ownServer) => `// src/instrument.ts — load with: node --import ./dist/instrument.js
 import { MushiNodeClient, attachUnhandledHook } from 'mushi-mushi/node'
 import { mushiFastifyPlugin } from 'mushi-mushi/node/fastify'
 import Fastify from 'fastify'
 
 export const mushi = new MushiNodeClient({
   projectId: process.env.MUSHI_PROJECT_ID!,
-  apiKey: process.env.MUSHI_API_KEY!,
+  apiKey: process.env.MUSHI_API_KEY!,${ownServer ? `\n  apiEndpoint: process.env.MUSHI_API_ENDPOINT,` : ''}
   environment: process.env.NODE_ENV ?? 'production',
 })
 attachUnhandledHook({ client: mushi })
@@ -396,14 +410,14 @@ mushiFastifyPlugin(app, { client: mushi })`,
     packageName: 'mushi-mushi',
     importPath: 'mushi-mushi/node',
     needsWebPackage: false,
-    snippet: () => `// src/instrument.ts — load with: node --import ./dist/instrument.js
+    snippet: (ownServer) => `// src/instrument.ts — load with: node --import ./dist/instrument.js
 import { MushiNodeClient, attachUnhandledHook } from 'mushi-mushi/node'
 import { mushiHonoErrorHandler } from 'mushi-mushi/node/hono'
 import { Hono } from 'hono'
 
 export const mushi = new MushiNodeClient({
   projectId: process.env.MUSHI_PROJECT_ID!,
-  apiKey: process.env.MUSHI_API_KEY!,
+  apiKey: process.env.MUSHI_API_KEY!,${ownServer ? `\n  apiEndpoint: process.env.MUSHI_API_ENDPOINT,` : ''}
   environment: process.env.NODE_ENV ?? 'production',
 })
 attachUnhandledHook({ client: mushi })
@@ -422,12 +436,12 @@ app.onError(
     importPath: 'mushi-mushi/node',
     needsWebPackage: false,
     // Plain JavaScript: a plain Node project may have no TypeScript build.
-    snippet: () => `// src/instrument.mjs — load with: node --env-file=.env --import ./src/instrument.mjs <your start file>
+    snippet: (ownServer) => `// src/instrument.mjs — load with: node --env-file=.env --import ./src/instrument.mjs <your start file>
 import { MushiNodeClient, attachUnhandledHook } from 'mushi-mushi/node'
 
 export const mushi = new MushiNodeClient({
   projectId: process.env.MUSHI_PROJECT_ID,
-  apiKey: process.env.MUSHI_API_KEY,
+  apiKey: process.env.MUSHI_API_KEY,${ownServer ? `\n  apiEndpoint: process.env.MUSHI_API_ENDPOINT,` : ''}
   environment: process.env.NODE_ENV ?? 'production',
 })
 attachUnhandledHook({ client: mushi })`,
@@ -608,10 +622,7 @@ export function envVarsToWrite(
   framework: Framework,
   endpoint?: string,
 ): string {
-  const CLOUD_ENDPOINT = 'https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api'
-  const endpointLine = endpoint && endpoint !== CLOUD_ENDPOINT
-    ? `MUSHI_API_ENDPOINT=${endpoint}`
-    : null
+  const endpointLine = isOwnServer(endpoint) ? `MUSHI_API_ENDPOINT=${endpoint}` : null
 
   // Server frameworks don't bundle env at build time — use bare names with
   // no VITE_ / NEXT_PUBLIC_ prefix so they work in dotenv or cloud secret
@@ -643,7 +654,7 @@ export function envVarsToWrite(
   }
   // Build-time inlined client env. CRA only exposes REACT_APP_*; Astro only
   // exposes PUBLIC_* (Vite); Next/Nuxt use their framework prefixes; everything
-  // else Vite-based (React, Vue, Svelte(Kit), Angular, Capacitor, Solid,
+  // else Vite-based (React, Vue, Svelte(Kit), Capacitor, Solid,
   // vanilla) uses VITE_.
   const prefix =
     framework.id === 'next' ? 'NEXT_PUBLIC_'

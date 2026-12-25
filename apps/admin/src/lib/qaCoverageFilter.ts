@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/lib/qaCoverageFilter.ts
- * PURPOSE: The /qa-coverage story-grid filter, driven by the URL. Stat cards,
+ * PURPOSE: The /qa-coverage list filter, driven by the URL. Stat cards,
  *          banner CTAs and the server's `topPriorityTo` link to
  *          `/qa-coverage?tab=failing|passing|no_data|disabled|stories`; the
  *          page used to ignore `tab`, so "Failing" changed nothing.
@@ -9,10 +9,11 @@
  * that says "2 failing" opens a grid with exactly those 2 stories.
  */
 
-export type QaCoverageFilter = 'all' | 'failing' | 'passing' | 'no_data' | 'disabled'
+export type QaCoverageFilter = 'all' | 'review' | 'failing' | 'passing' | 'no_data' | 'disabled'
 
 export const QA_COVERAGE_FILTERS: ReadonlyArray<{ id: QaCoverageFilter; label: string }> = [
   { id: 'all', label: 'All' },
+  { id: 'review', label: 'To review' },
   { id: 'failing', label: 'Failing' },
   { id: 'passing', label: 'Passing' },
   { id: 'no_data', label: 'Nothing checked in 24h' },
@@ -46,6 +47,9 @@ export function matchesQaCoverageFilter(row: QaCoverageFilterRow, filter: QaCove
   switch (filter) {
     case 'all':
       return true
+    // Tests Mushi Mushi wrote that wait for a person: another list, never one of these rows.
+    case 'review':
+      return false
     case 'disabled':
       return !row.enabled
     case 'no_data':

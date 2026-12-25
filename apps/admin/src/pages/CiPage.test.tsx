@@ -71,8 +71,8 @@ vi.mock('../lib/pageContext', () => ({
 vi.mock('../components/PageHeaderBar', async () => {
   const { createElement: h } = await import('react')
   return {
-    PageHeaderBar: ({ title, description, children }: { title: string; description?: string; children?: unknown }) =>
-      h('header', null, h('h1', null, title), h('p', null, description), children as never),
+    PageHeaderBar: ({ title, description, strip, children }: { title: string; description?: string; strip?: unknown; children?: unknown }) =>
+      h('header', null, h('h1', null, title), h('p', null, description), strip as never, children as never),
   }
 })
 vi.mock('../components/ci/CiRunnerMap', async () => {
@@ -325,20 +325,22 @@ describe('CiPage', () => {
     }
   })
 
+  const jobDebug = {
+    job: {
+      id: 'j7', projectId: 'p1', repo: 'kensaurus/mushi-mushi', runId: 1000, runAttempt: 1, jobId: 7, jobName: 'test', workflowName: 'CI', prNumber: null,
+      headBranch: 'mushi/fix', status: 'completed', conclusion: 'failure', ciKind: 'code_failure', infra: false, infraDetail: null,
+      htmlUrl: 'https://github.com/kensaurus/mushi-mushi/actions/runs/1000/job/j7', runUrl: 'https://github.com/kensaurus/mushi-mushi/actions/runs/1000', completedAt: null, durationSeconds: 600,
+    },
+    steps: [{ name: 'Set up job', conclusion: 'success', seconds: 2 }, { name: 'Run unit tests', conclusion: 'failure', seconds: 40 }],
+    failedStep: 'Run unit tests',
+    log: { status: 'ok', excerpt: 'AssertionError: expected 2 to be 3', linesDropped: 1 },
+    annotations: ['cart.test.ts: expected 2 to be 3'],
+    explanation: null,
+    actions: { rerun: true, cancel: false, explain: true, ciRepair: { fixId: 'f9', reportId: 'r9' } },
+  }
+
   it('opens a failed job in the debug drawer: the failing step, the screened log, the cause and the actions', async () => {
-    state.debug = {
-      job: {
-        id: 'j7', projectId: 'p1', repo: 'kensaurus/mushi-mushi', runId: 1000, runAttempt: 1, jobId: 7, jobName: 'test', workflowName: 'CI', prNumber: null,
-        headBranch: 'mushi/fix', status: 'completed', conclusion: 'failure', ciKind: 'code_failure', infra: false, infraDetail: null,
-        htmlUrl: 'https://github.com/kensaurus/mushi-mushi/actions/runs/1000/job/j7', runUrl: 'https://github.com/kensaurus/mushi-mushi/actions/runs/1000', completedAt: null, durationSeconds: 600,
-      },
-      steps: [{ name: 'Set up job', conclusion: 'success', seconds: 2 }, { name: 'Run unit tests', conclusion: 'failure', seconds: 40 }],
-      failedStep: 'Run unit tests',
-      log: { status: 'ok', excerpt: 'AssertionError: expected 2 to be 3', linesDropped: 1 },
-      annotations: ['cart.test.ts: expected 2 to be 3'],
-      explanation: null,
-      actions: { rerun: true, cancel: false, explain: true, ciRepair: { fixId: 'f9', reportId: 'r9' } },
-    }
+    state.debug = jobDebug
     await render()
     const why = q('ci-broke-kensaurus/mushi-mushi|mushi/fix')?.querySelector('[data-testid="ci-why"]') ?? host.querySelector('[data-testid="ci-why"]')
     expect(why).not.toBeNull()
@@ -357,6 +359,28 @@ describe('CiPage', () => {
     expect(panel.querySelector('[data-testid="ci-debug-rerun"]')).not.toBeNull()
     expect(panel.querySelector('[data-testid="ci-debug-repair"]')).not.toBeNull()
     expect(panel.querySelector('[data-testid="ci-debug-cancel"]')).toBeNull()
+  })
+
+  it("marks each of GitHub's notes with its level by sign and word, and guesses none", async () => {
+    const texts = ['cart.test.ts: expected 2 to be 3', 'Node 20 is deprecated', 'A new image is rolled out', 'Unknown to us']
+    const levels = ['failure', 'warning', 'notice', null]
+    state.debug = { ...jobDebug, annotations: texts, notes: texts.map((text, i) => ({ text, level: levels[i] })) }
+    await render()
+    await act(async () => (host.querySelector('[data-testid="ci-why"]') as HTMLButtonElement).click())
+    const rows = [...document.querySelectorAll('[data-testid="ci-debug-annotations"] li')]
+    expect(rows.map((li) => [li.querySelector('[data-sign]')?.getAttribute('data-sign') ?? '·', li.textContent])).toEqual([
+      ['✕', expect.stringContaining('Error')],
+      ['◆', expect.stringContaining('Warning')],
+      ['■', expect.stringContaining('Notice')],
+      ['·', '·Unknown to us'],
+    ])
+  })
+
+  it("a server that does not send the levels yet: GitHub's notes keep the neutral mark", async () => {
+    state.debug = { ...jobDebug, annotations: ['Node 20 is deprecated'] }
+    await render()
+    await act(async () => (host.querySelector('[data-testid="ci-why"]') as HTMLButtonElement).click())
+    expect(document.querySelector('[data-testid="ci-debug-annotations"]')!.textContent).toBe('·Node 20 is deprecated')
   })
 
   it('groups the Now view by app with All apps and two apps: worst app first, healthy ones collapsed', async () => {

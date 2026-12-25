@@ -43,8 +43,22 @@ it.each([
   ['pages/McpPage.tsx', /useForApp<\{ key: string; scopes: string\[\] \}>\(activeProjectId\)/],
   ['components/ClientConnectButton.tsx', /useForApp<McpBuildResult>/],
   ['components/rewards/tabs/SettingsTab.tsx', /useForApp<RevealedWebhookSecret>/],
-  ['pages/OnboardingPage.tsx', /madeKey\?\.madeFor === project\.project_id/],
   ['pages/ConnectPage.tsx', /<SdkInstallCard key=\{project\.id\}/],
 ])('%s keeps its key with its app', (rel, rule) => {
   expect(readFileSync(resolve(__dirname, '..', rel), 'utf8')).toMatch(rule)
+})
+
+// Set up keeps the key, the test report and their errors in one list by app. OnboardingPage.cliTabs.test.tsx
+// shows it with two apps; this holds every place that reads or writes the list, also one added later.
+it('pages/OnboardingPage.tsx keeps its key with its app', () => {
+  const page = readFileSync(resolve(__dirname, '..', 'pages/OnboardingPage.tsx'), 'utf8')
+  const all = (rule: RegExp) => [...page.matchAll(rule)].map((m) => m[1])
+  // Read under the open app's id, and nowhere without one.
+  expect(all(/\bworkByApp\b(?!, set)(.{0,20})/g)).toEqual([expect.stringMatching(/^\[project\.project_id\]/)])
+  // Written in one place, under the id it is given.
+  expect(all(/\bsetWorkByApp\((.{0,60})/g)).toEqual([expect.stringMatching(/^\(all\) => \(\{ \.\.\.all, \[projectId\]: \{/)])
+  // The id is the app the work was started for, taken before the server answers.
+  expect(new Set(all(/\bnoteWork\(([^,)]*)/g))).toEqual(new Set(['madeFor', 'sentFor']))
+  expect(page).toMatch(/const madeFor = project\.project_id\n/)
+  expect(page).toMatch(/const sentFor = project\.project_id\n/)
 })

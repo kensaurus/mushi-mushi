@@ -153,9 +153,8 @@ export function subscribeActiveProject(listener: () => void): () => void {
 // ── Project data epoch ──────────────────────────────────────────────────────
 //
 // API calls take the project from `?project=` before localStorage
-// (getActiveProjectIdForApi). When only the URL changes, e.g. a stale link is
-// replaced by a project the user can open while storage already held that
-// project, the stored value does not change, no ACTIVE_PROJECT_EVENT fires,
+// (getActiveProjectIdForApi). When only the URL changes, e.g. from an app the
+// user can't open back to the one storage already held, the stored value does not change, no ACTIVE_PROJECT_EVENT fires,
 // and every panel keeps the error from the stale id. Bumping this epoch makes
 // the data hooks refetch.
 const PROJECT_DATA_EPOCH_EVENT = 'mushi:project-data-epoch'

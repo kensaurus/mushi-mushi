@@ -9,7 +9,7 @@ description: Reference for @mushi-mushi/mcp, the Mushi Mushi MCP server for Curs
 
 # `@mushi-mushi/mcp`
 
-The Mushi Mushi MCP server for Cursor, VS Code, Windsurf, Cline, Claude, Zed,
+The Mushi Mushi MCP server for Cursor (now Grok Build), VS Code, Windsurf, Cline, Claude, Zed,
 and other MCP clients: reports, plain-English reads, and fix briefs in the editor.
 **[→ Connect](/connect)** for a one-click install. Full walkthrough:
 [Quickstart → MCP](/quickstart/mcp).

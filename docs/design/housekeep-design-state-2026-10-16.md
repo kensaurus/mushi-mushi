@@ -1,7 +1,7 @@
 # Design housekeep — admin console (2026-10-16)
 
 Executor log for `housekeep-design` on `apps/admin`. The previous burndown,
-[`docs/plan-uiux-unification.md`](../plan-uiux-unification.md), is fully checked,
+[`docs/plan-uiux-unification.md`](../archive/plans-2026-07/plan-uiux-unification.md), is fully checked,
 so this pass ran a fresh inventory. Scope: token and component de-duplication
 only. Anything that would visibly change the UI was listed for the owner at the
 end, with one exception the gate forced (next section). The owner then had all

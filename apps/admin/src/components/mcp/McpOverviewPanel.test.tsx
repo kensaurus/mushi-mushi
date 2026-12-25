@@ -78,9 +78,10 @@ describe('distinctCallPhrases', () => {
 describe('keyHealthLine', () => {
   it('says the key mix in one sentence', () => {
     expect(
-      keyHealthLine({ activeKeyCount: 8, mcpReadKeyCount: 5, mcpWriteKeyCount: 3, reportOnlyKeyCount: 3, neverConnectedCount: 3 }),
-    ).toBe("8 keys: 5 for editors (3 of them can also start fixes), 3 only send bug reports from your app. 3 haven't been used yet.")
-    expect(keyHealthLine({ activeKeyCount: 0, mcpReadKeyCount: 0, mcpWriteKeyCount: 0, reportOnlyKeyCount: 0, neverConnectedCount: 0 })).toMatch(/^No keys yet/)
+      keyHealthLine({ activeKeyCount: 8, mcpReadKeyCount: 5, mcpWriteKeyCount: 3, reportOnlyKeyCount: 3 }),
+    ).toBe("8 keys: 5 for editors (3 of them can also start fixes), 3 only send bug reports from your app.")
+    expect(keyHealthLine({ activeKeyCount: 1, mcpReadKeyCount: 0, mcpWriteKeyCount: 0, reportOnlyKeyCount: 1 })).toContain('1 only sends bug reports from your app.')
+    expect(keyHealthLine({ activeKeyCount: 0, mcpReadKeyCount: 0, mcpWriteKeyCount: 0, reportOnlyKeyCount: 0 })).toMatch(/^No keys yet/)
   })
 })
 
@@ -151,6 +152,23 @@ describe('McpOverviewPanel', () => {
     const text = host.textContent ?? ''
     expect(text).not.toMatch(/editors connected/i)
     expect(text).toMatch(/last 7 days|Last call/i)
+  })
+
+  it.each([[0, null], [2, '2 keys not used yet']])('with %i unused keys the status line says: %s', (unused, words) => {
+    act(() => {
+      root.render(
+        createElement(MemoryRouter, null, createElement(McpSnapshotStrip, {
+          stats: { ...EMPTY_MCP_STATS, projectId: 'app-1', activeKeyCount: 3, connectedKeyCount: 1, neverConnectedCount: unused, lastSeenAt: new Date().toISOString() },
+          statsFetchedAt: null,
+        })),
+      )
+    })
+    const line = host.querySelector('[data-testid="page-status-sentence"]')!
+    const link = line.querySelector('a')
+    expect(link?.textContent ?? null).toBe(words)
+    // The app's own key list, open: the place where a key nobody uses can be revoked.
+    if (words) expect(link!.getAttribute('href')).toBe('/projects?tab=list#keys-app-1')
+    expect(line.textContent).toBe(`1 editor connected, last call now${words ? `; ${words}` : ''}.`)
   })
 
   it('labels an editor connected when it called in the last 7 days', () => {

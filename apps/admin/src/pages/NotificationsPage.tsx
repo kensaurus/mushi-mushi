@@ -4,8 +4,8 @@
  */
 
 import { NoAppState } from '../components/NoAppState'
-import { useCallback, useMemo, useState } from 'react'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS, type PageFrame } from '../lib/pageLayout'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useRealtimeReload } from '../lib/realtime'
 import { usePageData } from '../lib/usePageData'
@@ -18,32 +18,28 @@ import { useToast } from '../lib/toast'
 import { usePageCopy } from '../lib/copy'
 import { ReporterNotificationsToggle } from '../components/notifications/ReporterNotificationsToggle'
 import { ReporterFixLinkToggle } from '../components/notifications/ReporterFixLinkToggle'
-import { Section, Badge, Btn, EmptyState, FilterSelect, LogBlock, RelativeTime, SegmentedControl } from '../components/ui'
-import { ActionPill } from '../components/report-detail/ReportSurface'
+import { Section, Badge, Btn, EmptyState, SegmentedControl, StatLine } from '../components/ui'
 import { StatusPill } from '../components/signal/StatusMark'
-import { reporterLabel, reporterSetupChecks, sentRowTitle, sentCount } from '../lib/notificationsView'
-import { TableSkeleton } from '../components/skeletons/TableSkeleton'
+import { reporterSetupChecks, sentCount, sentTypeWord } from '../lib/notificationsView'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { NextStep } from '../components/NextStep'
 import { HeroSearch } from '../components/illustrations/HeroIllustrations'
-import { ConfigHelp } from '../components/ConfigHelp'
 import { NotificationsStatusBanner } from '../components/notifications/NotificationsStatusBanner'
 import { NotificationsSnapshotStrip } from '../components/notifications/NotificationsSnapshotStrip'
 import { ReporterUpdateFunnel } from '../components/notifications/ReporterUpdateFunnel'
 import { NotificationsReadout } from '../components/notifications/NotificationsReadout'
 import { ReporterOutboxPanel } from '../components/notifications/ReporterOutboxPanel'
+import { SentUpdates } from '../components/notifications/SentUpdates'
 import { ReporterChannelsCard } from '../components/notifications/ReporterChannelsCard'
 import {
   EMPTY_NOTIFICATIONS_STATS,
   TYPE_BADGE,
-  TYPE_OPTIONS,
   type NotificationStats,
   type NotificationTabId,
   type ReporterNotification,
 } from '../components/notifications/types'
 import { chipToneKeyOf } from '../lib/chipTone'
-import { PageLoadError } from '../components/PageLoadError'
 import { pageSaysNoApp } from '../lib/noAppCopy'
 
 const TABS: Array<{ id: NotificationTabId; label: string; description: string }> = [
@@ -132,7 +128,6 @@ export function NotificationsPage() {
 
   useRealtimeReload(['reporter_notifications', 'project_settings'], reloadAll, { projectId: activeProjectId })
 
-  const notifications = data?.notifications ?? []
   const unreadCount = stats.unread
 
   const setTab = useCallback(
@@ -152,7 +147,6 @@ export function NotificationsPage() {
     setSearchParams(next, { replace: true })
   }
 
-  const [expanded, setExpanded] = useState<string | null>(null)
   const [bulking, setBulking] = useState(false)
 
   usePublishPageContext({
@@ -178,8 +172,10 @@ export function NotificationsPage() {
       const res = await apiFetch(`/v1/admin/notifications/${id}/read`, { method: 'POST' })
       if (!res.ok) throw new Error(res.error?.message ?? 'Failed to mark as read')
       reloadAll()
+      return true
     } catch (err) {
       toast.error('Could not mark as read', err instanceof Error ? err.message : String(err))
+      return false
     }
   }
 
@@ -200,47 +196,12 @@ export function NotificationsPage() {
     }
   }
 
-  if (!activeProjectId) {
-    return (
-      <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-notifications">
-        <PageHeaderBar
-          title={copy?.title ?? 'Reporter updates'}
-
-          helpTitle={copy?.help?.title ?? 'About reporter updates'}
-          helpWhatIsIt={
-            copy?.help?.whatIsIt ??
-            'Outbound messages for end users who submitted bug reports. The SDK polls this list and shows classification, fix-shipped, or reward updates in the reporter widget.'
-          }
-          helpUseCases={
-            copy?.help?.useCases ?? [
-              'Verify the SDK side of the loop — reporters see when their bug was classified or fixed',
-              'Audit which reporter tokens received messages for a given report',
-              'See which updates reporters have not opened yet',
-            ]
-          }
-          helpHowToUse={
-            copy?.help?.howToUse ??
-            'Filter by type or unread on Inbox, expand a row for the JSON payload, and mark read once verified. Reporter updates must be on (Setup tab).'
-          }
-        />
-        <NoAppState purpose="see the updates sent to the people who report bugs" />
-      </div>
-    )
-  }
-
-  if (loading) {
-    return <TableSkeleton rows={6} columns={4} showFilters label="Loading notifications" />
-  }
-  if (error) {
-    return <PageLoadError error={error} resource="notifications" onRetry={reloadAll} />
-  }
-
-  return (
-    <div className="space-y-4" data-testid="mushi-page-notifications">
+  const header = (frame: PageFrame, strip: ReactNode, actions: ReactNode = null) => (
+    <div className={TOP_LINE_CLASS[frame]}>
       <PageHeaderBar
         title={copy?.title ?? 'Reporter updates'}
-        projectScope={stats.projectName ?? projectName ?? undefined}
-
+        projectScope={activeProjectId ? (stats.projectName ?? projectName ?? undefined) : undefined}
+        strip={strip}
         helpTitle={copy?.help?.title ?? 'About reporter updates'}
         helpWhatIsIt={
           copy?.help?.whatIsIt ??
@@ -258,13 +219,109 @@ export function NotificationsPage() {
           'Filter by type or unread on Inbox, expand a row for the JSON payload, and mark read once verified. Reporter updates must be on (Setup tab).'
         }
       >
-
-        {/* Refresh, filters and Mark all read work in every mode: the page
-            help tells everyone to filter the Inbox. */}
-        <Btn kind="bring" glyph="refresh" variant="ghost" size="sm" onClick={reloadAll} loading={validating}>
-          Refresh
-        </Btn>
+        {actions}
       </PageHeaderBar>
+    </div>
+  )
+
+  if (!activeProjectId) {
+    return (
+      <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-notifications">
+        {header('page', null)}
+        <NoAppState purpose="see the updates sent to the people who report bugs" />
+      </div>
+    )
+  }
+
+  const tabs = (
+    <SegmentedControl appearance="tabs" value={activeTab} onChange={setTab} options={tabOptions} ariaLabel="Notification sections" size="sm" scrollable />
+  )
+  const refresh = (
+    <Btn kind="bring" glyph="refresh" variant="ghost" size="sm" onClick={reloadAll} loading={validating}>
+      Refresh
+    </Btn>
+  )
+  const strip = <NotificationsSnapshotStrip stats={stats} fetchedAt={fetchedAt} isValidating={validating} statLabels={copy?.statLabels} onTab={setTab} />
+
+  if (activeTab === 'inbox') {
+    return (
+      <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col" data-testid="mushi-page-notifications">
+        {header('panes', tabs, refresh)}
+        <SentUpdates
+          projectId={activeProjectId}
+          updates={data?.notifications ?? null}
+          loading={loading}
+          error={error}
+          onRetry={reloadAll}
+          show={filter}
+          type={type}
+          onFilter={updateParam}
+          unread={unreadCount}
+          bulking={bulking}
+          onMarkRead={markRead}
+          onMarkAllRead={() => void markAllRead()}
+          status={
+            statsData == null ? null : stats.notificationsEnabled ? (
+              <section aria-label="Reporter updates status">
+                <StatLine
+                  className="-mx-1.5"
+                  label="Updates"
+                  items={[
+                    { key: 'sent', label: copy?.statLabels?.total ?? 'Sent', value: sentCount(stats), detail: 'Updates sent to the people who reported bugs: diagnosed, fixed, shipped.' },
+                    { key: 'unread', label: copy?.statLabels?.unread ?? 'Not opened', value: stats.unread, detail: 'Updates the reporter has not opened yet. Normal: they see them the next time they open the widget.' },
+                    { key: 'today', label: copy?.statLabels?.last24h ?? 'Sent today', value: stats.last24h, detail: 'Updates sent in the last 24 hours.' },
+                  ]}
+                />
+              </section>
+            ) : strip
+          }
+          empty={
+            filter === 'unread' || type ? (
+              <EmptyState
+                icon={<HeroSearch accent="text-fg-faint" />}
+                title="No notifications match these filters"
+                description="Clear filters to see the full list for this project."
+                action={
+                  <Btn kind="open" glyph="none"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      const next = new URLSearchParams(searchParams)
+                      next.delete('show')
+                      next.delete('type')
+                      setSearchParams(next, { replace: true })
+                    }}
+                  >
+                    Clear filters
+                  </Btn>
+                }
+              />
+            ) : (
+              <NextStep
+                variant="inline"
+                requires={['first_report_received']}
+                emptyTitle={
+                  projectName
+                    ? `No notifications for ${projectName} yet`
+                    : 'No notifications yet'
+                }
+                emptyDescription="Messages fire when a report is classified, fixed, or rewarded. If reports exist but nothing shows here, check that reporter updates are on in Setup."
+                emptyAction={
+                  <Btn kind="open" variant="ghost" size="sm" onClick={() => setTab('setup')}>
+                    Open Setup tab
+                  </Btn>
+                }
+              />
+            )
+          }
+        />
+      </div>
+    )
+  }
+
+  return (
+    <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-notifications">
+      {header('page', tabs, refresh)}
 
       <PagePosture
         slots={[
@@ -282,28 +339,10 @@ export function NotificationsPage() {
           },
           {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
-            children: (
-              <NotificationsSnapshotStrip
-                stats={stats}
-                fetchedAt={fetchedAt}
-                isValidating={validating}
-                statLabels={copy?.statLabels}
-                onTab={setTab}
-              />
-            ),
+            children: strip,
           },
         ]}
       />
-
-      {/* Tabs above the summary: they sat under the funnel, so the page read as content first, then its own tabs. */}
-      <SegmentedControl appearance="tabs"
-      value={activeTab}
-      onChange={setTab}
-      options={tabOptions}
-      ariaLabel="Notification sections"
-      size="sm"
-      scrollable
-    />
 
       {stats.notificationsEnabled && stats.funnel && stats.funnel.told > 0 && activeTab === 'overview' ? (
         <ReporterUpdateFunnel
@@ -318,149 +357,6 @@ export function NotificationsPage() {
       {activeTab === 'overview' && stats.projectId ? (
         <NotificationsReadout stats={stats} fetchedAt={fetchedAt} isValidating={validating} />
       ) : null}
-
-      {activeTab === 'inbox' && (
-        // Filters ride in the inbox card's header at its size: in the page header they added two
-        // rows of larger chrome above the status at 390 (2026-11-19). One row of same-height
-        // filters, each named inside its select; the unread count is the status row's number.
-        <Section
-          title="Reporter inbox"
-          action={
-            <div className="flex flex-wrap items-center gap-1.5" data-testid="notifications-inbox-filters">
-              <FilterSelect
-                id="filter-show"
-                label="updates"
-                value={filter === 'unread' ? 'unread' : ''}
-                options={['unread']}
-                optionLabel={() => 'Unread only'}
-                onChange={(e) => updateParam('show', e.currentTarget.value)}
-              />
-              <FilterSelect
-                id="filter-type"
-                label="types"
-                value={type}
-                options={TYPE_OPTIONS}
-                onChange={(e) => updateParam('type', e.currentTarget.value)}
-              />
-              <ConfigHelp helpId="notifications.type_filter" />
-              <Btn kind="save"
-                variant="ghost"
-                size="sm"
-                onClick={markAllRead}
-                disabled={bulking || unreadCount === 0}
-                loading={bulking}
-              >
-                Mark all read
-              </Btn>
-            </div>
-          }
-        >
-          <div data-dav-anchor="notifications:decide">
-            {notifications.length === 0 ? (
-              filter === 'unread' || type ? (
-                <EmptyState
-                  icon={<HeroSearch accent="text-fg-faint" />}
-                  title="No notifications match these filters"
-                  description="Clear filters to see the full list for this project."
-                  action={
-                    <Btn kind="open" glyph="none"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        const next = new URLSearchParams(searchParams)
-                        next.delete('show')
-                        next.delete('type')
-                        setSearchParams(next, { replace: true })
-                      }}
-                    >
-                      Clear filters
-                    </Btn>
-                  }
-                />
-              ) : (
-                <NextStep
-                  variant="inline"
-                  requires={['first_report_received']}
-                  emptyTitle={
-                    projectName
-                      ? `No notifications for ${projectName} yet`
-                      : 'No notifications yet'
-                  }
-                  emptyDescription="Messages fire when a report is classified, fixed, or rewarded. If reports exist but nothing shows here, check that reporter updates are on in Setup."
-                  emptyAction={
-                    <Btn kind="open" variant="ghost" size="sm" onClick={() => setTab('setup')}>
-                      Open Setup tab
-                    </Btn>
-                  }
-                />
-              )
-            ) : (
-              // Rows in the section's card, not a card per row (card in card).
-              <ul className="divide-y divide-edge-subtle" data-testid="notifications-sent-rows">
-                {notifications.map((n) => {
-                  const isExpanded = expanded === n.id
-                  const hasPayload = n.payload && Object.keys(n.payload).length > 0
-                  return (
-                    <li key={n.id} className={`py-2.5 ${n.read_at ? 'opacity-70' : ''}`} data-testid="notifications-sent-row">
-                      {/* Actions wrap under the text on a phone, so the meta line keeps its width
-                          (it stacked one clipped chip per line at 390: "11… / un… / to…"). */}
-                      <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
-                        {/* No "classified" chip: the title already says "Bug diagnosed" (2026-11-19). */}
-                        <div className="min-w-0 flex-1 basis-48">
-                          <p className="text-xs font-medium text-fg">{sentRowTitle(n)}</p>
-                          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-fg-secondary">
-                            <span className="whitespace-nowrap">
-                              <RelativeTime value={n.created_at} />
-                            </span>
-                            {n.read_at ? (
-                              <span className="whitespace-nowrap">
-                                opened <RelativeTime value={n.read_at} />
-                              </span>
-                            ) : null}
-                            <span className="whitespace-nowrap" title={n.reporter_token_hash}>reporter · {reporterLabel(n.reporter_token_hash)}</span>
-                            {n.report_id ? (
-                              <ActionPill to={`/reports/${n.report_id}`} tone="brand">
-                                report {n.report_id.slice(0, 8)}
-                              </ActionPill>
-                            ) : null}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-1 shrink-0">
-                          {hasPayload && (
-                            <Btn kind="open" glyph="down"
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => setExpanded(isExpanded ? null : n.id)}
-                              aria-expanded={isExpanded}
-                            >
-                              {isExpanded ? 'Hide payload' : 'Show payload'}
-                            </Btn>
-                          )}
-                          {!n.read_at && (
-                            <Btn kind="save" variant="ghost" size="sm" onClick={() => void markRead(n.id)}>
-                              Mark read
-                            </Btn>
-                          )}
-                        </div>
-                      </div>
-                      {isExpanded && hasPayload && (
-                        <div className="mt-2 pt-2 border-t border-edge-subtle">
-                          <LogBlock
-                            value={JSON.stringify(n.payload, null, 2)}
-                            label="Payload"
-                            tone="neutral"
-                            maxHeightClass="max-h-64"
-                          />
-                        </div>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </div>
-        </Section>
-      )}
 
       {activeTab === 'outbox' && activeProjectId && (
         <Section title="How reporters hear back">
@@ -509,7 +405,7 @@ export function NotificationsPage() {
                 <div className="flex flex-wrap gap-2">
                   {Object.entries(stats.byType).map(([t, count]) => (
                     <Badge key={t} tone={chipToneKeyOf(TYPE_BADGE[t])}>
-                      {t}: {count}
+                      {sentTypeWord(t)}: {count}
                     </Badge>
                   ))}
                 </div>

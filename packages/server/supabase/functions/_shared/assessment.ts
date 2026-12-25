@@ -424,6 +424,6 @@ export function personRelabel(
     { ...exp, primary: update.primary, secondary: update.secondary, p_raw: null, p_method: null, relabels: [...normalizeRelabels(exp.relabels), relabel] },
     'person',
   )
-  // Keys this module does not own (the System One shadow answer under `sys1`) are kept as they were.
+  // Keys this module does not own (such as `sys1`, an old shadow answer) are kept as they were.
   return { eb_primary: update.primary, eb_secondary: n.secondary, experience: { ...exp, ...n.experience } as Experience }
 }

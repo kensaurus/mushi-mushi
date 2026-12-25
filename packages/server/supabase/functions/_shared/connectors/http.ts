@@ -11,6 +11,7 @@
  */
 
 import { publicFetch } from '../safe-fetch.ts'
+import { noAnswer } from '../no-answer.ts'
 import { hmacSha256Hex } from './jwt.ts'
 import { validateSnapshot } from './schema.ts'
 import { ConnectorError, notConnected, type ConnectorSnapshot, type DriftFinding, type RecipeConnector } from './types.ts'
@@ -54,7 +55,7 @@ export const httpConnector: RecipeConnector = {
       if (res.status === 401 || res.status === 403) return { ok: false, status: 'error', granted: [], missing: ['snapshot'], reason: 'Your endpoint refused the signature. Check it uses the same secret.' }
       return { ok: false, status: 'error', granted: [], missing: [], reason: `Your endpoint answered ${res.status}.` }
     } catch (err) {
-      return { ok: false, status: 'error', granted: [], missing: [], reason: `Could not reach your endpoint: ${(err as Error).message.slice(0, 160)}` }
+      return { ok: false, status: 'error', granted: [], missing: [], reason: noAnswer('Your endpoint', err, { address: true }) }
     }
   },
   async snapshot(ctx, bindings) {

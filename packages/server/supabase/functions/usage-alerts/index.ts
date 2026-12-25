@@ -62,15 +62,14 @@ const CONSOLE_URL = (Deno.env.get('MUSHI_CONSOLE_URL') ?? consolePageUrl('')).re
  * missing RESEND_FROM_EMAIL / RESEND_API_KEY or a Resend error is logged and
  * the alert is skipped. The caller still stamps the once-per-month dedup
  * column (unchanged behavior), so the warning is the only signal — keep the
- * sender configured. The layout is the KENSAURUS email kit
- * (_shared/usage-alert-email.ts).
+ * sender configured. The layout is in _shared/usage-alert-email.ts.
  */
 async function sendEmail(to: string, build: () => AlertEmail): Promise<void> {
   let mail: AlertEmail
   try {
     mail = build()
   } catch (err) {
-    // The kit refuses a non-https link (a self-hosted http console URL).
+    // The kit refuses a non-https link.
     aLog.warn('usage alert email not built', { error: err instanceof Error ? err.message : String(err) })
     return
   }
@@ -286,6 +285,8 @@ Deno.serve(withSentry('usage-alerts', async (req) => {
 
     // Build and send email.
     if (toEmail) {
+      // The gate's own test for "stops at the limit" (_shared/quota.ts).
+      const stops = !plan.overage_unit_amount_decimal_diagnoses || !diagnosisOverageBillable(sub)
       await sendEmail(toEmail, () => buildQuotaAlertEmail({
         consoleUrl: CONSOLE_URL,
         projectName: teamName,
@@ -296,7 +297,8 @@ Deno.serve(withSentry('usage-alerts', async (req) => {
         spendCapUsd: spendCap,
         projectId,
         alertTier,
-        noOverage: !!sub && !diagnosisOverageBillable(sub),
+        isFree: stops && !sub,
+        noOverage: stops && !!sub,
       }))
       aLog.info('usage alert sent', { orgId, pct, toEmail })
       sent++

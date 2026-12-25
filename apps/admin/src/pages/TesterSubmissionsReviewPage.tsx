@@ -18,14 +18,17 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
+import { panelIcon } from '../components/ui/titleIcons'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { usePublishPageContext } from '../lib/pageContext'
 import { plainApiError } from '../lib/humanizeApiError'
-import { EmptyState, ErrorAlert, Badge, Btn, SegmentedControl } from '../components/ui'
+import { EmptyState, ErrorAlert, Btn, PanelGroup, RelativeTime, Section, SegmentedControl, SeverityPill } from '../components/ui'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
-import { TesterSubmissionCard } from '../components/report-detail/TesterSubmissionCard'
+import { GRADE_RULES, TesterStatusChip, TesterSubmissionCard } from '../components/report-detail/TesterSubmissionCard'
 import { usePageData } from '../lib/usePageData'
 import { listingState, reviewEmptyCopy } from '../components/rewards/rewardsView'
+import { Sign } from '../components/signal/Sign'
 
 interface QueueItem {
   id: string
@@ -113,6 +116,8 @@ export function TesterSubmissionsReviewPage() {
   // second "once your listing is published" line (2026-11-19).
   const quietUnpublished = listing === 'unpublished' && status === 'pending' && total === 0 && !loading && !error
 
+  const countLabel = `${total} submission${total === 1 ? '' : 's'}`
+
   usePublishPageContext({
     route: '/rewards/tester-review',
     title: 'Review submissions',
@@ -127,13 +132,32 @@ export function TesterSubmissionsReviewPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className={PAGE_CONTENT_STACK}>
       {/* Named like the Bounties button that opens it; the crumb's "Tester rewards" is its parent. */}
+      <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
         title="Review submissions"
-
+        strip={
+          quietUnpublished ? null : (
+            <SegmentedControl
+              appearance="tabs"
+              size="sm"
+              ariaLabel="Submissions to show"
+              value={status}
+              onChange={(v) => {
+                setStatus(v)
+                setPage(1)
+              }}
+              options={[
+                { id: 'pending', label: 'Pending' },
+                { id: 'accepted', label: 'Accepted' },
+                { id: 'all', label: 'All' },
+              ]}
+            />
+          )
+        }
         helpTitle="About tester submissions"
-        helpWhatIsIt="Org-scoped reviewer queue for bug reports submitted via Mushi Mushi Bounties — accept, mark informative, duplicate, or spam, and award points."
+        helpWhatIsIt="Org-scoped reviewer queue for bug reports submitted via Mushi Mushi Bounties: accept, mark informative, duplicate, or spam, and award points."
         helpUseCases={[
           'Review pending tester bug reports before points are awarded',
           'Filter by pending, accepted, or all submissions',
@@ -145,15 +169,16 @@ export function TesterSubmissionsReviewPage() {
           to="/rewards?tab=publishing"
           className="text-xs font-medium text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity shrink-0"
         >
-          ← Tester rewards · Bounties
+          Tester rewards · Bounties
         </Link>
       </PageHeaderBar>
+      </div>
 
       {listing === 'unpublished' && (
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-secondary" role="status" data-testid="tester-review-unpublished">
           {/* The mark stays on the sentence's first line at 390. */}
           <span>
-            <span aria-hidden="true" className="mr-1.5 text-fg-faint">○</span>
+            <Sign char="○" className="mr-1.5 text-fg-secondary" />
             Your listing is not published, so testers cannot send submissions yet.
           </span>
           <Link
@@ -165,26 +190,6 @@ export function TesterSubmissionsReviewPage() {
         </p>
       )}
 
-      {!quietUnpublished && (
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <SegmentedControl
-          value={status}
-          onChange={(v) => {
-            setStatus(v)
-            setPage(1)
-          }}
-          options={[
-            { id: 'pending', label: 'Pending' },
-            { id: 'accepted', label: 'Accepted' },
-            { id: 'all', label: 'All' },
-          ]}
-        />
-        <Badge>
-          {total} submission{total === 1 ? '' : 's'}
-        </Badge>
-      </div>
-      )}
-
       {loading && <TableSkeleton rows={4} />}
       {!loading && error && <ErrorAlert message={error} onRetry={load} />}
 
@@ -193,51 +198,59 @@ export function TesterSubmissionsReviewPage() {
       )}
 
       {!loading && !error && items.length > 0 && (
-        <ul className="space-y-4">
-          {items.map((item) => (
-            <li
-              key={item.id}
-              className="rounded-lg border border-edge-subtle bg-surface p-4 space-y-3"
-            >
-              <div>
-                <h3 className="text-sm font-semibold text-fg">{item.title}</h3>
-                {item.description && (
-                  <p className="mt-1 text-xs text-fg-secondary line-clamp-4">{item.description}</p>
-                )}
-                <p className="mt-2 text-xs text-fg-muted">
-                  {item.severity && <span className="mr-2 capitalize">{item.severity}</span>}
-                  {item.points_awarded > 0 && (
-                    <span>{item.points_awarded.toLocaleString()} pts if accepted</span>
-                  )}
-                </p>
-              </div>
-              <TesterSubmissionCard
-                submission={{
-                  id: item.id,
-                  status: item.status,
-                  points_awarded: item.points_awarded,
-                  tester_handle: item.tester_handle,
-                  app_name: item.app_name,
-                  reviewer_note: item.reviewer_note,
-                }}
-                onReviewed={handleReviewed}
-              />
-            </li>
-          ))}
-        </ul>
+        <PanelGroup>
+          <Section title={countLabel} icon={panelIcon('Submissions')}>
+            <ul className="flex flex-col divide-y divide-rule-subtle">
+              {items.map((item) => (
+                <li key={item.id} className="flex flex-col gap-1.5 py-2.5" data-testid="tester-review-row">
+                  <div className="flex items-start justify-between gap-3">
+                    <h3 className="min-w-0 text-sm font-medium text-fg wrap-break-word">{item.title}</h3>
+                    <span className="shrink-0"><TesterStatusChip status={item.status} /></span>
+                  </div>
+                  {item.description && <p className="max-w-prose text-xs text-fg-secondary line-clamp-4">{item.description}</p>}
+                  <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-secondary">
+                    {item.severity && <SeverityPill severity={item.severity} />}
+                    {item.status === 'pending'
+                      ? item.points_awarded > 0 && <span>{item.points_awarded.toLocaleString()} points if accepted</span>
+                      : <span>{item.points_awarded.toLocaleString()} points</span>}
+                    {item.tester_handle && <span>Tester {item.tester_handle}</span>}
+                    {item.app_name && <span>App {item.app_name}</span>}
+                    <RelativeTime value={item.submitted_at} />
+                  </p>
+                  {item.reviewer_note && <p className="text-xs text-fg-secondary">Reviewer note: {item.reviewer_note}</p>}
+                  <TesterSubmissionCard
+                    inQueue
+                    submission={{
+                      id: item.id,
+                      status: item.status,
+                      points_awarded: item.points_awarded,
+                      tester_handle: item.tester_handle,
+                      app_name: item.app_name,
+                      reviewer_note: item.reviewer_note,
+                    }}
+                    onReviewed={handleReviewed}
+                  />
+                </li>
+              ))}
+            </ul>
+            {items.some((i) => i.status === 'pending') && (
+              <p className="text-xs text-fg-secondary">Points and reputation are credited at once. {GRADE_RULES}</p>
+            )}
+          </Section>
+        </PanelGroup>
       )}
 
       {!loading && !error && pageCount > 1 && (
         <nav aria-label="Submission pages" className="flex items-center justify-between gap-3 text-xs">
-          <span className="text-fg-muted">
+          <span className="text-fg-secondary tabular-nums">
             Showing {(page - 1) * REVIEW_PAGE_SIZE + 1}–{Math.min(page * REVIEW_PAGE_SIZE, total)} of {total}
           </span>
           <div className="flex gap-1.5">
             <Btn kind="open" glyph="none" variant="ghost" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-              ← Previous
+              Previous
             </Btn>
             <Btn kind="open" glyph="none" variant="ghost" size="sm" disabled={page >= pageCount} onClick={() => setPage((p) => p + 1)}>
-              Next →
+              Next
             </Btn>
           </div>
         </nav>

@@ -47,6 +47,12 @@ describe('connectionFromProbe', () => {
     expect(v.detail).toBe('API key invalid or revoked.')
   })
 
+  it('a passing check older than its limit is stale, not a failure', () => {
+    const v = connectionFromProbe({ configured: true, probe: { ...ok, checked_at: new Date(NOW - 21 * 86_400_000).toISOString() }, now: NOW })
+    expect(v).toMatchObject({ state: 'attention', stale: true, detail: expect.stringMatching(/^Last checked .+ ago\.$/) })
+    expect(connectionFromProbe({ configured: true, probe: ok, now: NOW }).stale).toBeUndefined()
+  })
+
   it('not configured is not connected', () => {
     expect(connectionFromProbe({ configured: false, probe: ok, now: NOW }).state).toBe('not_connected')
   })

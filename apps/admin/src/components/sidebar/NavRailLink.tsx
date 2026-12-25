@@ -15,7 +15,6 @@
 
 import type { ComponentPropsWithRef, ComponentType } from 'react'
 import { Link } from 'react-router-dom'
-import { IntegrationHealthDot } from '../IntegrationHealthDot'
 import { CHIP_TONE } from '../../lib/chipTone'
 import { navBadgeStatus, type NavBadgeSpec } from '../../lib/navBadges'
 import type { HealthTone } from '../../lib/useNavCounts'
@@ -83,11 +82,7 @@ export function NavRailTile({ to, label, description, icon: Icon, active, gated 
     >
       <span className="nav-rail-glyph">
         <Icon className="nav-rail-icon" />
-        {badge?.kind === 'integration' ? (
-          <span className="nav-rail-badge-slot">
-            <IntegrationHealthDot />
-          </span>
-        ) : status ? (
+        {status ? (
           <span
             aria-hidden="true"
             className={

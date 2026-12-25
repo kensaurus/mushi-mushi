@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cliRunCommand, cloudCanRunScript, providerWords, qaPageStatus, skipReason, storyRunStatus, stripDayStatus, type QaCoverageRow } from './qaSkipReason'
+import { cliRunCommand, cloudCanRunScript, providerWords, qaPageStatus, scheduleWords, skipReason, storyRunStatus, stripDayStatus, type QaCoverageRow } from './qaSkipReason'
 
 const row = (over: Partial<QaCoverageRow> = {}): QaCoverageRow => ({
   story_id: 's1',
@@ -133,6 +133,21 @@ describe('qaPageStatus', () => {
     expect(qaPageStatus([row()], { pendingRuns: 2 }).tone).toBe('info')
     expect(qaPageStatus([row({ runs_24h: 0, pass_rate_pct: null, passed_24h: 0, last_run_status: null })], { pendingRuns: 1 }).sentence).toBe('1 run in progress.')
   })
+})
+
+describe('scheduleWords', () => {
+  it.each([
+    ['0 * * * *', 'every hour'],
+    ['0 */6 * * *', 'every 6 hours'],
+    ['0 9 * * *', 'every day at 09:00 UTC'],
+    ['30 6 * * 1', 'every Monday at 06:30 UTC'],
+    ['0 9 * * 7', 'every Sunday at 09:00 UTC'],
+    ['*/30 * * * *', 'every 30 minutes'],
+    [null, 'every 15 minutes'],
+    ['0 9 1 * *', 'on the schedule 0 9 1 * *'],
+    ['*/5 9 * * *', 'on the schedule */5 9 * * *'],
+    ['0 */6 * * 1', 'on the schedule 0 */6 * * 1'],
+  ])('says %s as "%s"', (cron, words) => expect(scheduleWords(cron)).toBe(words))
 })
 
 describe('cloudCanRunScript', () => {

@@ -5,6 +5,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { ghFetch } from './github-pr.ts'
+import { lookupBranchHeadSha } from './github-branch.ts'
 import { parseGithubRepoUrl, resolveProjectGithubToken } from './github.ts'
 
 export type ImpactSource = 'paths' | 'last_push' | 'compare' | 'fix'
@@ -108,11 +109,6 @@ export async function resolveImpactChangedPaths(
     return { ok: false, code: 'NO_GITHUB', message: 'GitHub not connected — open Connect to add it' }
   }
 
-  const headSha = repoRow.commit_sha as string | null
-  if (!headSha) {
-    return { ok: false, code: 'NO_SHA', message: 'No indexed commit yet — push to main or run a sweep' }
-  }
-
   if (opts.compare) {
     const parts = opts.compare.split('...')
     if (parts.length !== 2 || !parts[0] || !parts[1]) {
@@ -127,6 +123,17 @@ export async function resolveImpactChangedPaths(
         meta: { base: parts[0], head: parts[1] },
       },
     }
+  }
+
+  // The last push is what GitHub has at the head of the branch. The stored
+  // commit is the version the index holds, which can be older while a large
+  // push is still being indexed; it only answers when GitHub does not.
+  const headSha =
+    (repoRow.default_branch
+      ? await lookupBranchHeadSha(token, parsed.owner, parsed.repo, repoRow.default_branch as string).catch(() => null)
+      : null) ?? (repoRow.commit_sha as string | null)
+  if (!headSha) {
+    return { ok: false, code: 'NO_SHA', message: 'No indexed commit yet — push to main or run a sweep' }
   }
 
   // last_push / ref=HEAD~1 default

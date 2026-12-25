@@ -346,7 +346,7 @@ export function humanizeApiError(
     case 'NO_LLM_KEY':
       return {
         title: 'Add an AI key to use this.',
-        hint: 'This feature calls an AI model. Add an Anthropic or OpenAI key under Settings → API keys, then retry.',
+        hint: 'This feature calls an AI model. Add an Anthropic or OpenAI key under Settings → AI keys, then retry.',
         severity: 'hard',
         action: { label: 'Open API keys', target: { kind: 'route', to: '/settings?tab=byok' } },
         code,
@@ -355,7 +355,7 @@ export function humanizeApiError(
     case 'LLM_ERROR':
       return {
         title: 'The AI model did not answer.',
-        hint: 'The model call failed or timed out. Retry in a moment; if it keeps failing, check the key under Settings → API keys.',
+        hint: 'The model call failed or timed out. Retry in a moment; if it keeps failing, check the key under Settings → AI keys.',
         severity: 'soft',
         action: { label: 'Retry', target: { kind: 'retry' } },
         code,
@@ -443,7 +443,7 @@ export function humanizeApiError(
     case 'NOT_RETRYABLE':
       return {
         title: 'Only failed jobs can be retried.',
-        hint: 'Completed, waiting and running jobs are left alone. Open the failed or dead-letter lane.',
+        hint: 'Completed, waiting and running jobs are left alone. Pick Failed or Gave up above the list.',
         severity: 'hard',
         code,
         raw,

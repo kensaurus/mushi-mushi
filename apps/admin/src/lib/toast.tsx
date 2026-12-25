@@ -22,6 +22,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { Sign } from '../components/signal/Sign'
 
 type ToastTone = 'success' | 'error' | 'info' | 'warn'
 // `warning` is accepted as an alias for `warn` so existing call sites that
@@ -88,13 +89,6 @@ const TONE_ICON: Record<ToastTone, string> = {
 }
 
 /** Description copy on tinted toast surfaces — *-foreground tokens for AA contrast. */
-const TONE_DESC_CLS: Record<ToastTone, string> = {
-  success: 'text-ok-foreground',
-  error: 'text-danger-foreground',
-  info: 'text-info-foreground',
-  warn: 'text-warn-foreground',
-}
-
 const TOAST_ACTION_CLASS =
   'mt-1.5 inline-flex items-center gap-1 rounded-sm bg-brand px-2.5 py-1 text-2xs font-medium text-brand-fg hover:bg-brand-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-1 focus-visible:ring-offset-surface-raised motion-safe:transition-opacity'
 
@@ -230,8 +224,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {toasts.length > 0 ? (
       <div
         // mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas)
-        // On a page of panes the foot of the list is a line you press ("Fix first"): stay above it.
-        className="pointer-events-none fixed bottom-4 [:root:has([data-page-frame=panes])_&]:bottom-14 right-4 z-(--z-toast) flex flex-col gap-2 w-[min(22rem,calc(100vw-2rem))]"
+        // A list beside a pane may end in a line you press ("Fix first", "Supervision"): stay above it.
+        className="pointer-events-none fixed bottom-[var(--float-4-bottom)] [:root:has([data-pane-foot])_&]:bottom-[var(--float-14-bottom)] right-[var(--float-4-right)] z-(--z-toast) flex flex-col gap-2 w-[min(22rem,calc(100vw-2rem))]"
         role="region"
         aria-label="Notifications"
         data-launcher-clear="toast"
@@ -254,9 +248,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               {TONE_ICON[t.tone]}
             </span>
             <div className="flex-1 min-w-0">
-              <div className="text-xs font-medium text-fg leading-tight">{t.title}</div>
+              <div className="text-sm font-medium text-fg">{t.title}</div>
               {t.description && (
-                <div className={`text-2xs mt-0.5 break-words ${TONE_DESC_CLS[t.tone]}`}>
+                <div className="mt-0.5 text-xs break-words text-fg-secondary">
                   {t.description}
                 </div>
               )}
@@ -277,10 +271,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={() => dismiss(t.id)}
-              className="shrink-0 inline-flex h-5 w-5 items-center justify-center rounded-sm text-danger-foreground hover:bg-danger-muted/50 text-xs leading-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/50 focus-visible:ring-offset-1 focus-visible:ring-offset-surface-raised motion-safe:transition-opacity"
+              className="-my-1.5 -mr-1.5 inline-flex size-8 shrink-0 items-center justify-center rounded-sm text-xs leading-none text-fg-muted hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus phone:-my-3 phone:-mr-3 phone:size-11"
               aria-label="Dismiss notification"
             >
-              <span aria-hidden="true">✕</span>
+              <Sign char="✕" />
             </button>
             {!t.closing && (
               <span

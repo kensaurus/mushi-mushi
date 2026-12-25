@@ -83,7 +83,9 @@ describe('anomaliesExplainer', () => {
 
 describe('codeHealthExplainer', () => {
   it('defines god-file metric', () => {
-    expect(CODE_HEALTH_METRIC_DEFINITIONS.find((m) => m.id === 'god_file')?.label).toMatch(/God file/)
+    expect(CODE_HEALTH_METRIC_DEFINITIONS.find((m) => m.id === 'god_file')?.label).toMatch(/2,000\+ lines/)
+    // Mushi Mushi ships no scan script: a source names what your CI sends, not a file you do not have.
+    for (const m of CODE_HEALTH_METRIC_DEFINITIONS) expect(m.source).not.toMatch(/\.(mjs|yml)\b/)
     // Round 3: closed with no data; the empty state carries the one step.
     expect(isCodeHealthGuideExpanded('no_data')).toBe(false)
     expect(isCodeHealthGuideExpanded('errors')).toBe(true)
@@ -106,8 +108,8 @@ describe('projectsExplainer', () => {
 })
 
 describe('healthExplainer', () => {
-  it('defines LLM tab', () => {
-    expect(HEALTH_PROBE_TABS.find((t) => t.id === 'llm')?.label).toMatch(/LLM/)
+  it('names the AI calls tab as the tab bar does', () => {
+    expect(HEALTH_PROBE_TABS.find((t) => t.id === 'llm')?.label).toBe('AI calls')
     expect(isHealthGuideExpanded('llm_errors')).toBe(true)
   })
 })

@@ -28,6 +28,8 @@ import type { McpProjectRow, McpStats } from './types'
 import { HelpNote } from '../ui/HelpNote'
 import { CURSOR_CLIENT, VSCODE_CLIENT } from './mcp-clients'
 import { consoleClock } from '../../lib/format'
+import { cliCommand } from '../../lib/cliSetupCommands'
+import { Sign } from '../signal/Sign'
 
 export interface McpSetupPanelProps {
   stats: McpStats
@@ -257,7 +259,7 @@ export function McpSetupPanel({
           >
             <span className="font-medium text-fg">Detect monorepo / workspace (optional)</span>
             <SignalChip tone="neutral" className="text-2xs" aria-hidden>
-              {detectOpen ? '▲ Hide' : '▼ Show'}
+              {detectOpen ? 'Hide' : 'Show'}<Sign char={detectOpen ? '▲' : '▼'} className="ml-1" />
             </SignalChip>
           </Btn>
           {detectOpen && (
@@ -319,7 +321,7 @@ export function McpSetupPanel({
               )}
               {monoWarnings.map((w, i) => (
                 <p key={i} className="text-2xs text-warn flex gap-1">
-                  <span aria-hidden>⚠</span>
+                  <Sign char="⚠" />
                   <span>{w}</span>
                 </p>
               ))}
@@ -370,7 +372,7 @@ export function McpSetupPanel({
               rel="noopener noreferrer"
               className={`text-xs ${LINK_ACCENT}`}
             >
-              CLI: mushi setup --ide cursor
+              CLI: {cliCommand('mushi setup --ide cursor')}
             </a>
           </div>
           {connectionTestResult && (
@@ -383,7 +385,7 @@ export function McpSetupPanel({
               }`}
             >
               <span className="shrink-0 text-sm leading-none mt-0.5" aria-hidden>
-                {connectionTestResult.ok ? '✓' : '✕'}
+                <Sign char={connectionTestResult.ok ? '✓' : '✕'} />
               </span>
               <div className="min-w-0 space-y-0.5">
                 <p className="font-medium">{connectionTestResult.message}</p>

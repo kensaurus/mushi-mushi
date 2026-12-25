@@ -47,7 +47,7 @@ const LEAD_ONLY: Array<[file: string, anchor: string, nth?: number]> = [
   ['_shared/agent-adapters.ts', ".neq('id', target.attemptId)"],
   ['_shared/fix-review-db.ts', ".eq('pr_number', input.number)"],
   ['api/routes/ci-job-debug.ts', ".eq('pr_number', row.pr_number)"],
-  ['ci-sync/index.ts', '.or(sweepDueFilter(nowMs))'],
+  ['_shared/ci-steps.ts', '.or(sweepDueFilter(nowMs))'],
   ['_shared/fix-release-ship.ts', '.gte(\'created_at\', new Date(openedSince).toISOString())'],
   ['_shared/fix-release-ship.ts', 'BACKFILL_WINDOW_DAYS * DAY_MS).toISOString())'],
   ['agent-pr-review/index.ts', '.in(\'agent\', [...DISPATCHABLE_CLOUD_AGENTS, ...FIX_WORKER_AGENTS])'],

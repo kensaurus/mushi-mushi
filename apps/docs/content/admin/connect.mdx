@@ -27,7 +27,7 @@ can still open. Links into the page open their step: `#connect-sdk`,
 | # | Step | What it does |
 |---|------|--------------|
 | 1 | **Report button** | The install snippet: the **Script tag** leads, the framework the app's repo uses sits beside it, and every other framework is in **Other frameworks**. **Make a key and fill it in** fills in the key; **Where does your app run?** says where it goes on Lovable, Bolt, Vercel, Netlify or EAS. **Customize the report button** opens the widget settings. Done once the app checks in. |
-| 2 | **Editor** | Cursor, Claude Code and VS Code lead; **Other editors** lists the rest. The MCP one-click comes first, **Use the CLI or skills instead** opens the other two ways, and **Set it up by hand** shows the MCP endpoint. Done once your editor calls Mushi Mushi. |
+| 2 | **Editor** | Cursor (now Grok Build), Claude Code and VS Code lead; **Other editors** lists the rest. The MCP one-click comes first, **Use the CLI or skills instead** opens the other two ways, and **Set it up by hand** shows the MCP endpoint. Done once your editor calls Mushi Mushi. |
 | 3 | **GitHub** | Link the repo so upgrade PRs, autofix and CI secret sync can use its token. |
 
 If your only key is an SDK key, a note under the editor step offers **Add an MCP
@@ -112,7 +112,8 @@ it first.
 
 ### Wire CLI (SDK + env + MCP)
 `mushi connect` saves credentials, writes the SDK env vars to `.env.local` and wires
-Cursor MCP. The Set up page's CLI strip and the project success panel give you this
+Cursor MCP. With your own server it writes that address too, and prints the line
+your code needs if [your SDK does not read it](/concepts/credentials#api-endpoint). The Set up page's CLI strip and the project success panel give you this
 command with your project ID filled in:
 
 ```bash
@@ -135,7 +136,7 @@ submit a report from your app.
 ## Related pages
 
 - [Set up](/admin/onboarding): guided wizard (same outcome, more hand-holding)
-- [CLI ↔ console loop](/quickstart/cli-console-loop): end-to-end setup narrative
+- [Setup from the terminal](/quickstart/cli-console-loop): end-to-end setup narrative
 - [Manage apps](/admin/projects): API keys and assistant config
 - [Editor agents (MCP)](/admin/mcp): full tool catalogue
 - [SDK health](/admin/sdk-health): version and heartbeat diagnostics

@@ -117,6 +117,12 @@ const RULE_LABELS: Record<string, string> = {
   index_branch_mismatch: 'The code index is on another branch',
   contrast_below_aa: 'Text contrast below WCAG AA',
   off_token_color: 'Colour off the design tokens',
+  'mushi-mushi/no-dead-handler': 'Its handler does nothing',
+  'mushi-mushi/no-mock-leak': 'Fake data left in',
+  'crawl-missing-in-app': 'In the map, not on the page',
+  'crawl-missing-in-inventory': 'On the page, not in the map',
+  'crawl-unverified': 'The page could not be checked',
+  'crawl-fetch-failed': 'The page did not load',
 }
 
 const RULE_ACRONYMS = new Set(['ai', 'api', 'aa', 'ci', 'ios', 'pitr', 'rls', 'sdk', 'sql', 'url', 'byok'])

@@ -157,6 +157,18 @@ function reportIdOf(metadata: Record<string, unknown> | null | undefined): strin
   return typeof value === 'string' && UUID_RE.test(value.trim()) ? value.trim() : null
 }
 
+/** The name the change itself recorded: a persona, a key's label, a worker lane, an invited address. */
+function recordedName(metadata: Record<string, unknown> | null | undefined): string | null {
+  for (const field of ['name', 'label', 'lane', 'email']) {
+    const value = metadata?.[field]
+    if (typeof value === 'string' && value.trim() && !UUID_RE.test(value.trim())) {
+      const name = value.trim()
+      return name.length > 64 ? `${name.slice(0, 61)}…` : name
+    }
+  }
+  return null
+}
+
 export interface AuditResourceView {
   /** Noun, plus the pull request, and the report's title (or its short id when there is none to show). */
   label: string
@@ -170,8 +182,9 @@ export interface AuditResourceView {
  * The resource column. The report's title says what the row is about (report
  * 0dd17364); the server sends it only for a report the reader may open. Without
  * one, the pull-request number or the report's short id says which fix, and the
- * link opens that report. With neither, the uuid's first 8 characters tell two
- * rows apart. The full ids are in the hover text.
+ * link opens that report. With neither, the name the change recorded, else only
+ * the kind: a cut-off uuid told nobody anything (2026-12-24). The full ids are
+ * in the hover text and in the opened row.
  * A readable id (a repository, a provider slug) is kept as written.
  */
 export function auditResourceView(entry: {
@@ -191,8 +204,7 @@ export function auditResourceView(entry: {
   else if (pr) detail = `PR #${pr}`
   else if (reportId) detail = entry.resource_type === 'report' ? reportShortId(reportId) : `report ${reportShortId(reportId)}`
   else if (ownId && !UUID_RE.test(ownId)) detail = ownId.length > 64 ? `${ownId.slice(0, 61)}…` : ownId
-  // Nothing names it: two rows about two fixes must not read the same.
-  else if (ownId) detail = reportShortId(ownId)
+  else detail = recordedName(entry.metadata)
   const stored = ownId ? `${entry.resource_type} ${ownId}` : entry.resource_type
   const reportLine = fullTitle && reportId !== ownId ? `report ${reportId}` : null
   return {

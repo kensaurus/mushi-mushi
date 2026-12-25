@@ -24,7 +24,7 @@ import { jwtAuth } from '../../_shared/auth.ts';
 import { log } from '../../_shared/logger.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { withIdempotency } from '../../_shared/idempotency.ts';
-import { SUPPORT_EMAIL } from '../../_shared/support.ts';
+import { askSupport } from '../../_shared/support.ts';
 import {
   applyPlanChange,
   migrateSubscriptionToFlexible,
@@ -63,7 +63,9 @@ const REFUSAL_COPY: Record<PlanChangeRefusal, { status: 400 | 404 | 409; message
   },
   PLAN_NOT_SELF_SERVE: {
     status: 400,
-    message: `Only Builder and Studio can be chosen here. For Enterprise, email ${SUPPORT_EMAIL}.`,
+    get message() {
+      return `Only Builder and Studio can be chosen here. For Enterprise, ${askSupport()}.`;
+    },
   },
   NO_CHANGE: {
     status: 400,
@@ -211,7 +213,7 @@ function stripeFailure(c: Ctx, err: unknown, step: string) {
     return c.json({ ok: false, error: { code: 'PAYMENT_FAILED', message: 'Your card was declined for the prorated charge, so the plan did not change. Update the card in Manage billing and try again.' } }, 402);
   }
   clog.error('stripe_failed', { step, err: msg.slice(0, 300) });
-  return c.json({ ok: false, error: { code: 'PLAN_CHANGE_UNAVAILABLE', message: `Stripe could not change the plan. Nothing was changed or charged. Try again in a minute, or email ${SUPPORT_EMAIL}.` } }, 502);
+  return c.json({ ok: false, error: { code: 'PLAN_CHANGE_UNAVAILABLE', message: `Stripe could not change the plan. Nothing was changed or charged. Try again in a minute, or ${askSupport()}.` } }, 502);
 }
 
 export function registerBillingChangePlanRoutes(app: Hono<{ Variables: Variables }>): void {

@@ -7,7 +7,7 @@ description: The consent page the hosted Mushi Mushi MCP server opens when your 
 
 **Route:** `/mcp-auth?txn=<uuid>`
 
-> **Scenario:** You ran `claude mcp login mushi` (or Cursor / VS Code MCP auth).
+> **Scenario:** You ran `claude mcp login mushi` (or Cursor (now Grok Build) / VS Code MCP auth).
 > The hosted MCP redirected your browser here to approve access.
 
 The page is titled **Connect an MCP client**. It is the OAuth consent step for MCP
@@ -15,12 +15,12 @@ clients of the hosted Mushi Mushi MCP server (MCP auth spec):
 
 1. Hosted MCP `/oauth/authorize` records a pending transaction and 302s here.
 2. Page loads `GET /v1/mcp-oauth/request?txn=…`: client name + requested access.
-3. Under **Projects this connection can reach**, pick **One project** (one you own or
-   administer), **Only the projects I pick**, or **All my projects**. The page starts on
-   **One project** with the app you have open in the console. If you can't administer
-   that app, it starts on **Only the projects I pick** with that app ticked. With no app
+3. Under **Apps this connection can reach**, pick **One app** (one you own or
+   administer), **Only the apps I pick**, or **All my apps**. The page starts on
+   **One app** with the app you have open in the console. If you can't administer
+   that app, it starts on **Only the apps I pick** with that app ticked. With no app
    open, nothing is picked and **Approve connection** waits until you choose.
-   **All my projects** is never picked for you.
+   **All my apps** is never picked for you.
 4. Write access is off until you tick **Also allow changes**. Without the tick the
    connection can only read.
 5. **Approve connection** → `POST /v1/mcp-oauth/approve` mints a revocable key and
@@ -29,10 +29,10 @@ clients of the hosted Mushi Mushi MCP server (MCP auth spec):
 
 What the key is:
 
-- **One project**: a project API key labelled `mcp-oauth`; revoke it from the project's
+- **One app**: an API key for that app, labelled `mcp-oauth`; revoke it from the app's
   keys.
-- **All my projects / Only the projects I pick**: an account key labelled
-  `mcp-oauth-<access>`; revoke it from **Editor agents → Setup → Account keys**. In each project it can do
+- **All my apps / Only the apps I pick**: an account key labelled
+  `mcp-oauth-<access>`; revoke it from **Editor agents → Setup → Account keys**. In each app it can do
   only what your role there allows.
 
 To end every key one app got at once, remove the app under **Editor agents → Connected

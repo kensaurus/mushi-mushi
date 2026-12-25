@@ -122,7 +122,7 @@ describe('CiPlacementSection', () => {
     const preview = q('ci-placement-preview').textContent!
     expect(preview).toContain('GitHub-hosted (ubuntu-24.04) → Self-hosted: kensaurus-local')
     expect(preview).toContain('Moves (1)')
-    expect(preview).toContain('main and Dependabot runs stay on GitHub')
+    expect(preview).toContain('main branch and Dependabot runs stay on GitHub')
     expect(preview).toContain('Visual — Pinned to GitHub: pixel baselines')
     expect(preview).toContain('−$4.20')
     expect(preview).toContain('(estimated)')

@@ -60,7 +60,7 @@ export function StatusStepper({ status, className = '' }: { status: string; clas
       <div className="flex w-full min-w-0 gap-1" role="img" aria-label={`Status: ${STEP_LABELS[STATUS_STEPS[at]!]}, step ${at + 1} of ${STATUS_STEPS.length}`}>
         {STATUS_STEPS.map((step, i) => (
           <Tooltip key={step} portal content={STEP_LABELS[step]} className="min-w-0 flex-1">
-            <span aria-hidden="true" className={`h-1 w-full rounded-xs ${i < at || done ? 'bg-ok' : i === at ? 'bg-accent' : 'bg-edge-subtle'}`} />
+            <span aria-hidden="true" className={`h-1 w-full rounded-xs ${i < at || done ? 'bg-ok forced-colors:bg-[CanvasText]' : i === at ? 'bg-accent forced-colors:bg-[Highlight]' : 'bg-edge-subtle forced-colors:bg-[GrayText]'}`} />
           </Tooltip>
         ))}
       </div>

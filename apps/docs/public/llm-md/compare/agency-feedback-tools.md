@@ -48,7 +48,7 @@ If collecting client feedback during a build is the job, pick one of them.
 ## What Mushi Mushi has that they do not
 
 - **A written cause for each bug.** Every report comes with a plain-English
-  diagnosis and a fix prompt for Cursor, Claude Code, Lovable or Bolt. The
+  diagnosis and a fix prompt for Cursor (now Grok Build), Claude Code, Lovable or Bolt. The
   other three hand an AI agent the feedback over MCP; none of their pricing
   pages lists a written diagnosis. A diagnosis is an AI's reading and can be
   wrong, so check it before you ship.

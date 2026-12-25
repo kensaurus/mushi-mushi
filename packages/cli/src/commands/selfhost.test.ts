@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto'
+import { createECDH, createHmac } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -18,7 +18,9 @@ import {
   serverHealthCheck,
   stampDeployInfo,
   llmProviderOfKey,
+  mintPushKeys,
   mintSupabaseJwt,
+  pushSubject,
   SELFHOST_PLAN_SQL,
   selfhostConfigPatch,
   selfhostStepCommand,
@@ -60,6 +62,8 @@ describe('buildSelfhostSteps', () => {
     expect(secrets.files?.[0]?.content.split('\n')).toEqual([
       `MUSHI_INTERNAL_CALLER_SECRET=${TOKEN}`,
       'MUSHI_INSTANCE_MODE=self-hosted',
+      // Without it the server's fix worker drafts no fix at all.
+      'MUSHI_ALLOW_LOCAL_SANDBOX=1',
       'ANTHROPIC_API_KEY=sk-ant-api03-Key_value',
       'OPENAI_API_KEY=sk-proj-Other_key',
       'ADMIN_BASE_URL=https://admin.example.com/console',
@@ -230,6 +234,33 @@ describe('selfhost secrets', () => {
     expect(vars.SUPABASE_SERVICE_ROLE_KEY).toBe(mintSupabaseJwt('service_role', vars.JWT_SECRET!, 1_700_000_000))
     expect(vars.ANTHROPIC_API_KEY).toBe('')
     expect(vars.MUSHI_PUBLIC_URL).toBe('http://localhost')
+    // Phone notices are off until somebody gives a contact address.
+    expect([vars.VAPID_PUBLIC_KEY, vars.VAPID_PRIVATE_KEY, vars.VAPID_SUBJECT]).toEqual(['', '', ''])
+  })
+})
+
+describe('keys for phone notices', () => {
+  it('makes a pair that belongs together, in the lengths Web Push asks for', () => {
+    const keys = mintPushKeys('mailto:you@example.com')
+    const pub = Buffer.from(keys.publicKey, 'base64url')
+    const priv = Buffer.from(keys.privateKey, 'base64url')
+    expect([pub.length, pub[0], priv.length]).toEqual([65, 4, 32])
+    const again = createECDH('prime256v1')
+    again.setPrivateKey(priv)
+    expect(again.getPublicKey('base64url')).toBe(keys.publicKey)
+    expect(mintPushKeys('mailto:you@example.com').publicKey).not.toBe(keys.publicKey)
+  })
+
+  it('takes an email or an https address as the contact, nothing else', () => {
+    expect(pushSubject('you@example.com')).toBe('mailto:you@example.com')
+    expect(pushSubject(' mailto:you+mushi@example.co.jp ')).toBe('mailto:you+mushi@example.co.jp')
+    expect(pushSubject('https://mushi.example.com')).toBe('https://mushi.example.com')
+    for (const bad of ['', 'you', 'you@localhost', 'http://mushi.example.com', 'a b@example.com']) expect(pushSubject(bad)).toBeNull()
+  })
+
+  it('go into the Compose file when they are given', () => {
+    const env = buildComposeEnv((n) => 'f'.repeat(n * 2), 1_700_000_000, undefined, { publicKey: 'PUB', privateKey: 'PRIV', subject: 'mailto:you@example.com' })
+    expect(env).toContain('VAPID_PUBLIC_KEY=PUB\nVAPID_PRIVATE_KEY=PRIV\nVAPID_SUBJECT=mailto:you@example.com')
   })
 })
 

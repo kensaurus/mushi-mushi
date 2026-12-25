@@ -136,6 +136,7 @@ const LONG_EMAIL = 'very.long.teammate.address@example.com'
 
 let host: HTMLDivElement
 let root: Root
+let scrolledTo: string[] = []
 
 beforeEach(() => {
   vi.stubGlobal('matchMedia', (query: string) => ({
@@ -153,6 +154,9 @@ beforeEach(() => {
     unobserve() {}
     disconnect() {}
   })
+  // jsdom has no scrollIntoView; a `?tab=` link scrolls to its part.
+  scrolledTo = []
+  Element.prototype.scrollIntoView = function (this: Element) { scrolledTo.push(this.id) }
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
@@ -191,7 +195,7 @@ describe('the plan label and the gate (report 9db915d0)', () => {
     plan.statsTeams = undefined
     plan.entitlementTeams = true
   })
-  const locked = () => /preview the roster on/i.test(host.textContent ?? '')
+  const locked = () => /Inviting people needs Studio or Enterprise/.test(host.textContent ?? '')
 
   it("follow this team's plan when the open app belongs to a Free team", () => {
     plan.statsTeams = true
@@ -205,6 +209,22 @@ describe('the plan label and the gate (report 9db915d0)', () => {
     plan.statsTeams = false
     render()
     expect(locked()).toBe(true)
+  })
+})
+
+describe('one page instead of four tabs (2026-12-24)', () => {
+  it.each([['invites', 'invites'], ['setup', 'team-rules']])('a saved ?tab=%s link opens #%s', (tab, id) => {
+    render(tab)
+    expect(host.querySelector(`#${id}`)).toBeTruthy()
+    expect(scrolledTo).toContain(id)
+  })
+
+  it('shows the people, the invites, the rules and the roles together', () => {
+    render()
+    const titles = [...host.querySelectorAll('h2, summary')].map((h) => h.textContent)
+    expect(titles).toEqual(expect.arrayContaining(['Members', 'Invites', 'Team rules']))
+    expect(titles.some((x) => x?.startsWith('What each role can do'))).toBe(true)
+    expect(scrolledTo).toEqual([])
   })
 })
 

@@ -26,10 +26,18 @@
  * saw; under the list, the last 30 days per screen (SignalHeatStrip), where a
  * day nobody watched never looks like a quiet one and a signal that left the
  * list keeps its day.
+ *
+ * Panes (ADR 0153, 2026-12-23): one line per signal, and the one in hand beside it with its two
+ * buttons (`?signal=`). What is collected, the days per screen and what keeps coming back are one line
+ * at the foot of the list, and open in the pane (`?show=collected`); with no signal they are the pane.
+ * Where one pane fits, the buttons are on the rows and all of it follows the list.
  */
 
-import { useCallback, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { ReadOnlyLine } from '../ReadOnlyLine'
+import { useEntitlements } from '../../lib/useEntitlements'
+import { fixGateFor } from '../../lib/fixGate'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { usePageData } from '../../lib/usePageData'
 import { signalTrailLines, type SignalTrailHour } from '../../lib/signalTrail'
 import { comingBack, emptyCopy, sourceCards, type CollectionSource, type SignalPersistence, type SourceTone } from '../../lib/signalHistory'
@@ -37,14 +45,23 @@ import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { usePromoteSignal } from '../../lib/promoteSignal'
 import { reportDetailPath } from '../../lib/reportUrl'
-import { Btn, Card, EmptyState } from '../ui'
+import { PANE_FROM_REM, PANE_PAD } from '../../lib/pageLayout'
+import { useWideBody } from '../../lib/useWideBody'
+import { usePaneList, withParam } from '../../lib/usePaneList'
+import { Btn, EmptyState } from '../ui'
+import { BrandIcon } from '../ui/BrandIcon'
+import { PaneBody, PaneFoot } from '../split/PaneBody'
+import { PaneGroup, PaneRow } from '../split/PaneList'
 import { TableSkeleton } from '../skeletons/TableSkeleton'
 import { PageLoadError } from '../PageLoadError'
 import type { ReportRow } from './types'
+import { SignalPane } from './SignalPane'
 import { SignalHeatStrip } from './SignalHeatStrip'
 import { CountVisitsLink } from '../CountVisitsOffNotice'
 import { useActiveProjectId } from '../ProjectSwitcher'
-import { HelpNote } from '../ui/HelpNote'
+import { InfoHint } from '../ui/fields'
+import { IconAudit } from '../icons'
+import { Sign } from '../signal/Sign'
 
 const SIGNALS_PAGE_SIZE = 50
 
@@ -91,6 +108,20 @@ export function signalOrigin(row: Pick<ReportRow, 'source' | 'description' | 'si
   if (head.startsWith('rage')) return 'Rage clicks (Sentry)'
   if (head.startsWith('dead')) return 'Dead clicks (Sentry)'
   return 'Guess'
+}
+
+/** The same in one or two words, for the list's own column; the pane says it whole. */
+function shortOrigin(row: Pick<ReportRow, 'source' | 'description' | 'signal_kind'>): string {
+  if (row.source === 'code_audit') return 'Code audit'
+  if (row.signal_kind === 'web_vital') return 'Slow page'
+  if (row.signal_kind === 'title_pattern') return 'Noise title'
+  if (row.signal_kind === 'below_threshold') return 'Under minimum'
+  return signalOrigin(row).replace(' (Sentry)', '')
+}
+
+function OriginIcon({ row }: { row: Pick<ReportRow, 'source'> }) {
+  if (row.source === 'sentry') return <BrandIcon brand="sentry" size={14} decorative className="shrink-0" />
+  return row.source === 'code_audit' ? <IconAudit className="h-3.5 w-3.5 shrink-0" /> : null
 }
 
 /** "Leaves in 3 days", "Leaves today". @internal Exported for tests. */
@@ -186,6 +217,7 @@ interface Props {
 export function SignalsList({ scope, enabled, onChanged }: Props) {
   const toast = useToast()
   const activeProjectId = useActiveProjectId()
+  const role = useEntitlements()
   const path = `/v1/admin/reports?kind=signals&status=open&sort=created_at&dir=desc&limit=${SIGNALS_PAGE_SIZE}`
   const { data, loading, error, reload } = usePageData<{ reports: ReportRow[]; total: number }>(enabled ? path : null, {
     deps: [scope],
@@ -200,156 +232,116 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
   const back = comingBack(trail.data?.persistence)
   // Loaded, but the 30-day sum could not be read (or an older API): say so instead of showing nothing.
   const persistenceUnread = !trail.loading && trail.data != null && !trail.data.persistence
-  const reloadTrail = trail.reload
-  const changed = useCallback(() => {
-    reload()
-    reloadTrail()
-    onChanged()
-  }, [reload, onChanged, reloadTrail])
-  const { promote, busyId } = usePromoteSignal(changed)
-  const [dismissingId, setDismissingId] = useState<string | null>(null)
-
-  const dismiss = useCallback(
-    async (rows: readonly ReportRow[]) => {
-      const lead = rows[0]
-      if (!lead) return
-      setDismissingId(lead.id)
-      // A guess has no reporter to tell. A check's wrong guess is a false alarm (a silent close).
-      // One row is one cause: dismissing it dismisses every report of that cause.
-      const results = await Promise.all(
-        rows.map((row) =>
-          apiFetch(`/v1/admin/reports/${encodeURIComponent(row.id)}`, {
-            method: 'PATCH',
-            body: JSON.stringify({ status: 'dismissed', ...(row.source === 'code_audit' ? { closed_reason: 'false_alarm' } : {}) }),
-          }),
-        ),
-      )
-      setDismissingId(null)
-      if (results.every((r) => r.ok)) {
-        toast.success(rows.length > 1 ? `Dismissed ${rows.length}` : 'Dismissed', 'To undo it, open it and change its status.')
-        changed()
-      } else {
-        toast.error('Could not dismiss it', 'Nothing was changed. Try again in a moment.')
-      }
-    },
-    [toast, changed],
-  )
-
-  if (loading) return <TableSkeleton rows={5} columns={3} showFilters={false} label="Loading signals" />
-  if (error) return <PageLoadError error={error} resource="signals" onRetry={reload} />
-
   const rows = data?.reports ?? []
   const total = data?.total ?? 0
   const groups = groupSignals(rows)
+  const [bodyRef, wide] = useWideBody<HTMLDivElement>(PANE_FROM_REM)
+  const [params, setParams] = useSearchParams()
+  const inHand = usePaneList({
+    rows: groups,
+    idOf: (g) => g.lead.id,
+    // The newest report of a cause leads it, so a new one changes the lead. Every one of its reports names it.
+    has: (g, id) => g.members.some((m) => m.id === id),
+    picked: params.get('signal'),
+    scopeKey: `${scope}:${activeProjectId ?? ''}`,
+    onPick: (id) => setParams((now) => withParam(withParam(now, 'show', null), 'signal', id), { replace: true }),
+    wide,
+    noun: 'signal',
+  })
+  // An answer can come after the person moved on: it looks at the row in hand then, not at the click.
+  const inHandNow = useRef(inHand)
+  useEffect(() => {
+    inHandNow.current = inHand
+  })
+  /** A decision on this cause was saved: the next one takes its place in the pane. */
+  const changed = (id: string) => {
+    inHand.settled(id)
+    reload()
+    trail.reload()
+    onChanged()
+  }
+  const { promote, busyId } = usePromoteSignal(changed)
+  const [dismissingId, setDismissingId] = useState<string | null>(null)
 
-  return (
-    <section aria-label="Signals" className="flex min-w-0 flex-col gap-[var(--page-gap,1.5rem)]" data-testid="mushi-signals">
-      {/* What you can act on first: the guesses on the list now (ADR 0147). */}
-      <Card>
-      <HelpNote className="mb-1" lead={<h2 className="text-sm font-semibold text-fg">On the list now</h2>}>
-        Nobody reported these. They are code-audit findings, rage clicks, and the Sentry issues your Sentry settings
-        keep out of Bugs (web vitals, noise titles, issues under your minimum). A new one is not diagnosed or counted
-        until you promote it. Each leaves after 14 days.
-      </HelpNote>
-      {rows.length === 0 ? (
-        <EmptyState
-          {...(trail.loading
-            ? { title: 'No signals.', description: 'Checking what is collected.' }
-            : trail.error
-              ? emptyCopy(null)
-              : emptyCopy(sources, { comingBack: back.rows.length > 0 }))}
-        />
-      ) : (
-        <ul className="panel-bleed divide-y divide-rule-subtle border-t border-rule-subtle">
-          {groups.map(({ lead: row, members }) => {
-            const leaves = leavesIn(row.signal_expires_at)
-            const evidence = signalEvidence(members)
-            return (
-              <li key={row.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 hover:bg-surface-hover" data-testid="mushi-signal-row">
-                <div className="min-w-0 flex-1">
-                  <Link
-                    to={reportDetailPath(row.id, row.project_id)}
-                    className="block truncate text-sm font-medium text-fg hover:underline"
-                  >
-                    {headline(row)}
-                    {members.length > 1 ? (
-                      <span className="ml-1.5 font-normal text-fg-muted" data-testid="mushi-signal-count">
-                        · {members.length} reports
-                      </span>
-                    ) : null}
-                  </Link>
-                  {evidence.length > 0 || row.sentry_issue_url ? (
-                    <p className="text-xs text-fg-secondary" data-testid="mushi-signal-evidence">
-                      {evidence.join(' · ')}
-                      {row.sentry_issue_url ? (
-                        <>
-                          {evidence.length > 0 ? ' · ' : ''}
-                          <a href={row.sentry_issue_url} target="_blank" rel="noreferrer" className="font-medium text-brand hover:underline">
-                            Sentry issue ↗
-                          </a>
-                        </>
-                      ) : null}
-                    </p>
-                  ) : null}
-                  <p className="text-xs text-fg-muted">
-                    {[signalOrigin(row), row.project_name, leaves].filter(Boolean).join(' · ')}
-                  </p>
-                </div>
-                <Btn kind="triage" variant="ghost"
-                  size="sm"
-                  loading={busyId === row.id}
-                  disabled={busyId != null}
-                  onClick={() => void promote(row.id)}
-                  // One bug per cause: the newest report becomes the bug; its twins stay here and leave in 14 days.
-                  title={members.length > 1 ? `Promotes the newest of these ${members.length} reports to a bug.` : undefined}
-                  data-testid="mushi-signal-promote"
-                >
-                  Promote to bug
-                </Btn>
-                <Btn kind="save" glyph="cross" variant="ghost"
-                  size="sm"
-                  loading={dismissingId === row.id}
-                  disabled={dismissingId != null}
-                  onClick={() => void dismiss(members)}
-                  data-testid="mushi-signal-dismiss"
-                >
-                  Dismiss
-                </Btn>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-      {/* Rows are causes now, so the line names both numbers. */}
-      {total > rows.length || groups.length < rows.length ? (
-        <p className="mt-2 text-xs text-fg-muted" data-testid="mushi-signals-footer">
-          {total > rows.length ? `Showing the newest ${rows.length} of ${total} guesses` : `${rows.length} guesses`}
-          {groups.length < rows.length ? `, as ${groups.length} rows (one per cause).` : '.'}
-        </p>
-      ) : null}
-      {trail.data?.trailError && (
-        <p className="mt-2 text-xs text-fg-secondary" data-testid="mushi-signals-trail-unread">
-          Could not read which signals left the list and how. Try again in a moment.
-        </p>
-      )}
-      {trailLines.length > 0 && (
-        <ul className="mt-2 space-y-0.5 text-xs text-fg-secondary" aria-label="Signals that left" data-testid="mushi-signals-trail">
-          {trailLines.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      )}
-      </Card>
+  const dismiss = async (rows: readonly ReportRow[]) => {
+    const lead = rows[0]
+    if (!lead) return
+    setDismissingId(lead.id)
+    // A guess has no reporter to tell. A check's wrong guess is a false alarm (a silent close).
+    // One row is one cause: dismissing it dismisses every report of that cause.
+    const results = await Promise.all(
+      rows.map((row) =>
+        apiFetch(`/v1/admin/reports/${encodeURIComponent(row.id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: 'dismissed', ...(row.source === 'code_audit' ? { closed_reason: 'false_alarm' } : {}) }),
+        }),
+      ),
+    )
+    setDismissingId(null)
+    const left = rows.filter((_, i) => !results[i]!.ok)
+    const next = left[0]
+    if (!next) {
+      toast.success(rows.length > 1 ? `Dismissed ${rows.length}` : 'Dismissed', 'To undo it, open it and change its status.')
+      changed(lead.id)
+    } else if (left.length === rows.length) {
+      toast.error('Could not dismiss it', 'Nothing was changed. Try again in a moment.')
+    } else {
+      // Some reports of the cause left the list and some did not: the pane stays on the cause, by a report that is still there.
+      const { pick, row } = inHandNow.current
+      if (row?.members.some((m) => m.id === lead.id)) pick(next.id)
+      reload()
+      trail.reload()
+      onChanged()
+      toast.warn(`Dismissed ${rows.length - left.length} of ${rows.length}`, `${left.length} could not be dismissed and ${left.length === 1 ? 'is' : 'are'} still on the list.`, {
+        label: 'Try again',
+        onClick: () => void dismiss(left),
+      })
+    }
+  }
+
+  const collectedShown = params.get('show') === 'collected' || !inHand.row
+  const decide = ({ lead, members }: SignalGroup, primary: boolean) => fixGateFor(lead.project_id, activeProjectId, role) !== 'can' ? null : (
+    <>
+      <Btn
+        kind="triage"
+        variant={primary ? 'primary' : 'ghost'}
+        size="sm"
+        loading={busyId === lead.id}
+        disabled={busyId != null}
+        onClick={() => void promote(lead.id)}
+        // One bug per cause: the newest report becomes the bug; its twins stay here and leave in 14 days.
+        title={members.length > 1 ? `Promotes the newest of these ${members.length} reports to a bug.` : undefined}
+        data-testid="mushi-signal-promote"
+      >
+        Promote to bug
+      </Btn>
+      <Btn
+        kind="save"
+        glyph="cross"
+        variant="ghost"
+        size="sm"
+        loading={dismissingId === lead.id}
+        disabled={dismissingId != null}
+        onClick={() => void dismiss(members)}
+        data-testid="mushi-signal-dismiss"
+      >
+        Dismiss
+      </Btn>
+    </>
+  )
+
+  const collected = (
+    <div className="flex min-w-0 flex-col gap-[var(--page-gap,1.5rem)]" data-testid="mushi-signals-collected">
       {cards.length > 0 && (
         // Every source in one row: Collecting, or Not run yet, never "Failed" (North Star spec 2026-12-14, §3.5).
-        <Card>
+        <section aria-label="Where signals come from">
           <h2 className="mb-2 text-sm font-semibold text-fg">Where signals come from</h2>
-          <ul className="grid gap-x-4 gap-y-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="What is collected" data-testid="mushi-signals-sources">
+          <ul className="grid gap-x-4 gap-y-3 @md:grid-cols-2 @4xl:grid-cols-4" aria-label="What is collected" data-testid="mushi-signals-sources">
             {cards.map((card) => (
               <li key={card.id} className="flex min-w-0 flex-col gap-0.5 text-sm" data-testid="mushi-signal-source" data-state={card.tone} data-outcome={card.outcome}>
                 <span className="font-medium text-fg">{card.label}</span>
                 <span className={`font-medium ${TONE_CLASS[card.tone]}`} data-testid="mushi-signal-source-state">
-                  <span aria-hidden="true">{card.glyph}</span> {card.state}
+                  <Sign char={card.glyph} /> {card.state}
                 </span>
                 <span className="text-fg-secondary">
                   {card.note}
@@ -358,7 +350,7 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
               </li>
             ))}
           </ul>
-        </Card>
+        </section>
       )}
       <SignalHeatStrip scope={scope} enabled={enabled} visitsOff={cards.some((c) => c.visitsOff)} />
       {back.rows.length > 0 ? (
@@ -396,6 +388,187 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
           Could not add up the signals of the last 30 days. Try again in a moment.
         </p>
       ) : null}
+      {trail.data?.trailError || trailLines.length > 0 ? (
+        <section aria-label="Signals that left" className="layout-section">
+          <h2 className="mb-2 text-sm font-semibold text-fg">Signals that left</h2>
+          {trail.data?.trailError && (
+            <p className="text-sm text-fg-secondary" data-testid="mushi-signals-trail-unread">
+              Could not read which signals left the list and how. Try again in a moment.
+            </p>
+          )}
+          {trailLines.length > 0 && (
+            <ul className="space-y-1 text-sm text-fg-secondary" aria-label="Signals that left" data-testid="mushi-signals-trail">
+              {trailLines.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
+    </div>
+  )
+
+  const list = (
+    <>
+      {scope === 'project' ? <div className="layout-nested px-4 py-2 empty:hidden"><ReadOnlyLine /></div> : null}
+      <PaneGroup
+        title="On the list now"
+        count={groups.length}
+        after={
+          <InfoHint content="Nobody reported these. They are code-audit findings, rage clicks, and the Sentry issues your Sentry settings keep out of Bugs (web vitals, noise titles, issues under your minimum). A new one is not diagnosed or counted until you promote it. Each leaves after 14 days." />
+        }
+      >
+        {rows.length === 0 ? (
+          <div className="layout-nested px-4 py-3">
+            <EmptyState
+              {...(trail.loading
+                ? { title: 'No signals.', description: 'Checking what is collected.' }
+                : trail.error
+                  ? emptyCopy(null)
+                  : emptyCopy(sources, { comingBack: back.rows.length > 0 }))}
+            />
+          </div>
+        ) : (
+          <ul aria-label="On the list now">
+            {groups.map((group) => {
+              const { lead: row, members } = group
+              const leaves = leavesIn(row.signal_expires_at)
+              if (wide) {
+                return (
+                  <PaneRow
+                    key={row.id}
+                    id={row.id}
+                    data-testid="mushi-signal-row"
+                    current={!collectedShown && inHand.rowId === row.id}
+                    mark={
+                      <span className="inline-flex max-w-full items-center gap-1.5 text-sm text-fg-secondary" title={signalOrigin(row)}>
+                        <OriginIcon row={row} />
+                        <span className="truncate">{shortOrigin(row)}</span>
+                      </span>
+                    }
+                    title={headline(row)}
+                    fullTitle={headline(row)}
+                    note={members.length > 1 ? <span data-testid="mushi-signal-count">{members.length} reports</span> : undefined}
+                    to={{ search: withParam(withParam(params, 'show', null), 'signal', row.id).toString() }}
+                    end={leaves ? <span title={leaves}>{shortLeaves(leaves)}</span> : <span />}
+                    onPick={() => inHand.pick(row.id)}
+                  />
+                )
+              }
+              const evidence = signalEvidence(members)
+              return (
+                <li key={row.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-rule-subtle px-4 py-2 hover:bg-surface-overlay/60" data-testid="mushi-signal-row">
+                <div className="min-w-0 flex-1">
+                  <Link
+                    to={reportDetailPath(row.id, row.project_id)}
+                    className="block truncate text-sm font-medium text-fg hover:underline"
+                  >
+                    {headline(row)}
+                    {members.length > 1 ? (
+                      <span className="ml-1.5 font-normal text-fg-muted" data-testid="mushi-signal-count">
+                        · {members.length} reports
+                      </span>
+                    ) : null}
+                  </Link>
+                  {evidence.length > 0 || row.sentry_issue_url ? (
+                    <p className="text-xs text-fg-secondary" data-testid="mushi-signal-evidence">
+                      {evidence.join(' · ')}
+                      {row.sentry_issue_url ? (
+                        <>
+                          {evidence.length > 0 ? ' · ' : ''}
+                          <a href={row.sentry_issue_url} target="_blank" rel="noreferrer" className="font-medium text-accent-foreground hover:text-accent underline underline-offset-2">
+                            Sentry issue ↗
+                          </a>
+                        </>
+                      ) : null}
+                    </p>
+                  ) : null}
+                  <p className="text-xs text-fg-muted">
+                    {[signalOrigin(row), row.project_name, leaves].filter(Boolean).join(' · ')}
+                  </p>
+                </div>
+                <span className="flex flex-wrap items-center gap-2 max-sm:basis-full">{decide(group, false)}</span>
+              </li>
+              )
+            })}
+          </ul>
+        )}
+      {/* Rows are causes now, so the line names both numbers. */}
+      {total > rows.length || groups.length < rows.length ? (
+        <p className="px-4 py-2 text-xs text-fg-muted" data-testid="mushi-signals-footer">
+          {total > rows.length ? `Showing the newest ${rows.length} of ${total} guesses` : `${rows.length} guesses`}
+          {groups.length < rows.length ? `, as ${groups.length} rows (one per cause).` : '.'}
+        </p>
+      ) : null}
+      </PaneGroup>
+      {wide ? null : <div className={`layout-nested @container ${PANE_PAD}`}>{collected}</div>}
+    </>
+  )
+
+  return (
+    <section aria-label="Signals" className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="mushi-signals">
+      <PaneBody
+        bodyRef={bodyRef}
+        wide={wide}
+        instead={
+          loading && !data ? (
+            <TableSkeleton rows={5} columns={3} showFilters={false} label="Loading signals" />
+          ) : error ? (
+            <PageLoadError error={error} resource="signals" onRetry={reload} />
+          ) : null
+        }
+        id="signals"
+        listName="signal list"
+        listRef={inHand.listRef}
+        list={list}
+        foot={
+          inHand.row ? (
+            <PaneFoot
+              title="What is collected"
+              words={collectedWords(cards.filter((c) => c.outcome === 'collecting').length, cards.length, back.rows.length)}
+              shown={collectedShown}
+              onShow={() => setParams((now) => withParam(now, 'show', 'collected'), { replace: true })}
+              data-testid="mushi-signals-collected-line"
+            />
+          ) : null
+        }
+        label={collectedShown ? 'Signals: what is collected' : 'The selected signal'}
+        itemId={collectedShown ? 'collected' : inHand.rowId}
+        paneTestId="signals-side-pane"
+        pane={
+          collectedShown || !inHand.row ? (
+            collected
+          ) : (
+            <SignalPane
+              members={inHand.row.members}
+              title={headline(inHand.row.lead)}
+              origin={
+                <>
+                  <OriginIcon row={inHand.row.lead} />
+                  {signalOrigin(inHand.row.lead)}
+                </>
+              }
+              evidence={signalEvidence(inHand.row.members)}
+              leaves={leavesIn(inHand.row.lead.signal_expires_at)}
+              gone={inHand.gone}
+              actions={decide(inHand.row, true)}
+            />
+          )
+        }
+      />
     </section>
   )
+}
+
+/** "2 of 4 sources collecting · 3 keep coming back". */
+function collectedWords(on: number, all: number, back: number): string {
+  if (all === 0) return 'Not checked yet'
+  return [`${on} of ${all} sources collecting`, back > 0 ? `${back} ${back === 1 ? 'keeps' : 'keep'} coming back` : null].filter(Boolean).join(' · ')
+}
+
+/** "Leaves in 3 days" in a narrow column: "3 days left". */
+function shortLeaves(leaves: string): string {
+  if (leaves === 'Leaves tomorrow') return '1 day left'
+  const m = /^Leaves in (\d+) days$/.exec(leaves)
+  return m ? `${m[1]} days left` : leaves
 }

@@ -1,3 +1,4 @@
+import { cleanText } from '../_shared/clean-text.ts';
 import type { Context } from 'npm:hono@4';
 import type { ContentfulStatusCode } from 'npm:hono@4/utils/http-status';
 // `getServiceClient` is only referenced in `ReturnType<typeof
@@ -20,6 +21,7 @@ import { fanoutMemo } from '../_shared/request-memo.ts';
 import { NEW_BUCKET_STATUSES } from '../_shared/report-list-filters.ts';
 import { boundKeyTargetsOtherProject } from '../_shared/bound-key.ts';
 import { keyAllowsProject } from '../_shared/key-project-scope.ts';
+import { isOneAppKey } from '../_shared/one-app-key.ts';
 import { inWriteRequest, isWriteMethod } from '../_shared/request-write-scope.ts';
 import { denyViewerWrite } from './viewer-gate.ts';
 import { mayUseKeptAccess, sharedAccess } from '../_shared/request-access-scope.ts';
@@ -29,6 +31,7 @@ import {
   SAFE_DB_MESSAGE,
   SAFE_INTERNAL_MESSAGE,
   annotateEmptyGatewayError,
+  dbDetail,
   dbDiagnosticMessage,
   isHtmlGatewayDbMessage,
   dbErrorFingerprint,
@@ -89,7 +92,7 @@ export function dbError(
         scope: 'mushi:api:db',
         event: 'db_transient_error',
         msg: 'transient DB connectivity failure — not an app bug, not reported to Sentry',
-        path: c.req.path,
+        path: cleanText(c.req.path),
         method: c.req.method,
         // Same id jsonError puts in the body, so a client-reported
         // requestId can be matched to this log line.
@@ -117,11 +120,11 @@ export function dbError(
       scope: 'mushi:api:db',
       event: 'db_error',
       msg: 'database error',
-      path: c.req.path,
+      path: cleanText(c.req.path),
       method: c.req.method,
       ...(requestId ? { requestId } : {}),
       db_code: seen?.code ?? 'unknown',
-      err_message: diagnostic.slice(0, 500),
+      err_message: cleanText(diagnostic).slice(0, 500),
     }),
   );
   const captured =
@@ -137,8 +140,8 @@ export function dbError(
     },
     extra: {
       pg_code: seen?.code ?? null,
-      pg_details: dbErrorDetail(seen?.details),
-      pg_hint: dbErrorDetail(seen?.hint),
+      pg_details: dbDetail(seen?.details),
+      pg_hint: dbDetail(seen?.hint),
     },
     fingerprint: dbErrorFingerprint(seen?.code, c.req.path),
   });
@@ -163,7 +166,7 @@ function refusedIdIsInUrl(c: Context, message: string | undefined): boolean {
 function logRefusedValue(c: Context, err: Parameters<typeof dbError>[1]): void {
   console.warn(JSON.stringify({
     ts: new Date().toISOString(), level: 'warn', scope: 'mushi:api:db', event: 'db_value_refused',
-    path: c.req.path, method: c.req.method, db_code: err?.code, err_message: dbDiagnosticMessage(err?.message),
+    path: cleanText(c.req.path), method: c.req.method, db_code: err?.code, err_message: dbDiagnosticMessage(err?.message),
   }));
 }
 
@@ -175,11 +178,6 @@ export function dbWriteError(c: Context, err: Parameters<typeof dbError>[1]): Re
   if (!REFUSED_VALUE.has(err?.code ?? '')) return dbError(c, err);
   logRefusedValue(c, err);
   return jsonValidationError(c, 'One of the values is not allowed here. Check them and try again.');
-}
-
-function dbErrorDetail(value: string | null | undefined): string | null {
-  if (value == null) return null;
-  return isHtmlGatewayDbMessage(value) ? dbDiagnosticMessage(value) : value;
 }
 
 /** Canonical success envelope for admin routes. */
@@ -232,8 +230,8 @@ export function rpcError(
     },
     extra: {
       pg_code: err?.code ?? null,
-      pg_details: err?.details ?? null,
-      pg_hint: err?.hint ?? null,
+      pg_details: dbDetail(err?.details),
+      pg_hint: dbDetail(err?.hint),
     },
   });
   return jsonError(c, 'RPC_ERROR', SAFE_DB_MESSAGE, 500);
@@ -684,6 +682,30 @@ function isAccountKey(c: Context): boolean {
   return c.get('authMethod') === 'apiKey' && Boolean(c.get('isOrgScopedKey'));
 }
 
+export { isOneAppKey };
+
+/**
+ * For an answer that covers a whole team: refuses a key made for one app, unless that app is the
+ * team's only one. Null when the caller may go on. A failed read refuses.
+ */
+export async function refuseOneAppKey(
+  c: Context,
+  db: ReturnType<typeof getServiceClient>,
+  organizationId: string,
+): Promise<Response | null> {
+  if (!isOneAppKey(c)) return null;
+  const { data, error } = await db.from('projects').select('id').eq('organization_id', organizationId).limit(2);
+  if (error) return dbError(c, error);
+  const apps = (data ?? []) as Array<{ id: string }>;
+  if (apps.length === 1 && apps[0]!.id === c.get('projectId')) return null;
+  return jsonError(
+    c,
+    'KEY_IS_FOR_ONE_APP',
+    'This key is for one app, and this covers every app of the team. Use the console or an account key.',
+    403,
+  );
+}
+
 /**
  * {@link resolveOwnedProject} for an account-level key. The project must be
  * named (project_id / X-Mushi-Project-Id, or the route's URL id) or already
@@ -1043,7 +1065,7 @@ export async function reportNotFoundResponse(
     const n = limit.length;
     return notFound(
       'NOT_FOUND',
-      `Report not found in the ${n} ${n === 1 ? 'project' : 'projects'} this connection was given. If it is in another of your projects, connect again and include that project, or choose All my projects.`,
+      `Report not found in the ${n} ${n === 1 ? 'project' : 'projects'} this connection was given. If it is in another of your projects, connect again and include that project, or choose All my apps.`,
     );
   }
   return notFound('NOT_FOUND', 'Report not found');
@@ -1189,8 +1211,8 @@ async function resolveAccountKeyOrg(
 
 /**
  * Validates `X-Mushi-Org-Id` for JWT callers (membership gate, fail closed).
- * Project-bound keys resolve the org from the bound project and reject header
- * mismatches; account-level keys use their owner's membership
+ * A key of one app acts for the team only when that app is the team's only one
+ * ({@link refuseOneAppKey}); account-level keys use their owner's membership
  * ({@link resolveAccountKeyOrg}).
  */
 export async function resolveAccessibleOrg(
@@ -1221,6 +1243,8 @@ export async function resolveAccessibleOrg(
     if (requested && requested !== orgFromProject) {
       return { ok: false, response: jsonForbidden(c, 'Organization scope mismatch for API key') };
     }
+    const refused = await refuseOneAppKey(c, db, orgFromProject);
+    if (refused) return { ok: false, response: refused };
     c.set('organizationId', orgFromProject);
     return { ok: true, organizationId: orgFromProject, role: 'owner' };
   }
@@ -1335,6 +1359,8 @@ export async function requireTeamAdmin(
   userId: string,
   organizationId: string | null,
 ): Promise<Response | null> {
+  const oneApp = organizationId ? await refuseOneAppKey(c, db, organizationId) : null;
+  if (oneApp) return oneApp;
   const role = organizationId ? (await memberTeams(db, userId)).get(organizationId) : null;
   return role === 'owner' || role === 'admin' ? null : jsonForbidden(c, "Only the team's owners and admins can change its billing.");
 }

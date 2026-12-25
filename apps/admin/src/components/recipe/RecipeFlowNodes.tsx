@@ -22,7 +22,6 @@ function RecipeElementNodeInner({ data }: NodeProps) {
         element={node.element}
         selected={node.selected}
         onSelect={node.onSelect}
-        layout="canvas"
       />
       <Handle id="r" type="source" position={Position.Right} className={HANDLE_CLS} isConnectable={false} />
       <Handle id="b" type="source" position={Position.Bottom} className={HANDLE_CLS} isConnectable={false} />
@@ -37,7 +36,7 @@ function RecipeLaneNodeInner({ data }: NodeProps) {
   return (
     <div className="pointer-events-none flex flex-col gap-0.5 border-b border-edge-subtle pb-1.5">
       <span className="text-xs font-semibold text-fg-secondary">{lane.label}</span>
-      <span className="text-2xs text-fg-faint">{lane.hint}</span>
+      <span className="text-xs text-fg-secondary">{lane.hint}</span>
     </div>
   )
 }

@@ -10,13 +10,6 @@
 
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  confidenceBarTone,
-  confidencePercent,
-  confidenceTextTone,
-  CONFIDENCE_SEGMENT_COUNT,
-  confidenceSegmentFilled,
-} from '../reports/reportMetricViz'
 import { BADGE_DOT, BADGE_DOT_LABEL, BADGE_TAG, CHIP_TONE, DOT_TONE, isDotTone } from '../../lib/chipTone'
 
 // ─── ContainedBlock ───────────────────────────────────────────
@@ -187,39 +180,3 @@ export function ActionPillRow({ children, className = '', ...rest }: ActionPillR
     </div>
   )
 }
-
-// ─── ConfidenceMeter ──────────────────────────────────────────
-// Compact bar visualising a 0–1 confidence score.
-// Used in report preview drawers alongside classification signals.
-
-export interface ConfidenceMeterProps {
-  confidence?: number | null
-  className?: string
-}
-
-export function ConfidenceMeter({ confidence, className = '' }: ConfidenceMeterProps) {
-  const pct = confidencePercent(confidence)
-  if (pct == null || confidence == null) {
-    return <span className={`text-2xs text-fg-faint ${className}`}>—</span>
-  }
-
-  const barTone = confidenceBarTone(confidence)
-  const textTone = confidenceTextTone(pct)
-
-  return (
-    <div className={`flex items-center gap-1.5 ${className}`}>
-      <div className="flex h-1.5 w-16 gap-px overflow-hidden rounded-full bg-surface-raised p-px">
-        {Array.from({ length: CONFIDENCE_SEGMENT_COUNT }, (_, i) => (
-          <span
-            key={i}
-            className={`flex-1 rounded-hairline motion-safe:transition-opacity ${
-              confidenceSegmentFilled(pct, i) ? barTone : 'bg-edge-subtle/80'
-            }`}
-          />
-        ))}
-      </div>
-      <span className={`text-2xs tabular-nums font-medium ${textTone}`}>{pct}%</span>
-    </div>
-  )
-}
-

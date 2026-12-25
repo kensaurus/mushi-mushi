@@ -5,7 +5,6 @@
  *          with the one next step. Pure: init.ts gathers the evidence.
  */
 
-import { isServerFramework, type FrameworkId } from './detect.js'
 import { checkInSource, type IngestSetupPayload } from './heartbeat-wait.js'
 
 /** What this run found out. A missing or false value means "not proven", never "fine". */
@@ -53,18 +52,12 @@ export function wizardMilestones(e: WizardEvidence): Milestone[] {
         ? `last check-in ${e.appCheckIn.seenAt}${e.appCheckIn.from ? ` from ${e.appCheckIn.from}` : ''}`
         : `${e.startApp}, then run \`npx mushi-mushi doctor\``,
     },
-    { label: 'Test report received', done: e.report.received, detail: e.report.detail },
+    { label: 'Report received', done: e.report.received, detail: e.report.detail },
   ]
 }
 
 export function milestoneLines(milestones: readonly Milestone[]): string[] {
   return milestones.map((m) => `[${m.done ? 'x' : ' '}] ${m.label}${m.detail ? `: ${m.detail}` : ''}`)
-}
-
-/** Frameworks whose SDK counts visits by itself: not the server ones, and not the Capacitor plugin. */
-export function visitsNote(framework: FrameworkId): string | null {
-  if (isServerFramework(framework) || framework === 'capacitor') return null
-  return 'Mushi Mushi counts visits. Say so in your privacy page, or turn it off with analytics: { enabled: false } next to your project ID.'
 }
 
 /** The wizard's last line. "Setup complete." needs every milestone done. */

@@ -58,6 +58,7 @@ import { registerReportDeleteRoute } from './routes/report-delete.ts';
 import { registerAccountCloseRoutes } from './routes/account-close.ts';
 import { registerRunnerIngestRoute } from './routes/ci-runner-ingest.ts';
 import { registerWorkerHeartbeatRoute } from './routes/work-heartbeat.ts';
+import { cleanText } from '../_shared/clean-text.ts';
 
 ensureSentry('api');
 
@@ -1145,8 +1146,9 @@ forwardToApiLoop([
   '/v1/admin/projects/:pid/github/share-from',
   '/v1/admin/connections',
 ]);
-// Ops alert rules sweep (ops-sweep.ts, ADR 0120): pg_cron calls api-loop directly; kept forwarded for parity.
-forwardToApiLoop(['/v1/internal/ops/sweep']);
+// Ops alert rules sweep (ops-sweep.ts, ADR 0120): api-more since 2026-12-24. pg_cron posts to api-loop, which
+// passes it on; kept forwarded here for parity.
+forwardToApiMore(['/v1/internal/ops/sweep']);
 // The iteration timeline (ux-timeline.ts, ADR 0072).
 forwardToApiLoop([
   '/v1/admin/projects/:pid/timeline',
@@ -1193,10 +1195,12 @@ forwardToApiExt([
 ]);
 registerLifecycleEmailRoutes(app);
 registerSlackEventsRoutes(app);
-// needs-you-counts.ts: the app switcher's per-app Needs-you counts (r9), served by api-more.
-forwardToApiMore(['/v1/admin/needs-you/counts']);
-// fix-agent.ts (who writes an app's fixes, r9) and Who pays: api-loop since release 16 (api-more upload budget).
-forwardToApiLoop(['/v1/admin/projects/:id/fix-agent', '/v1/admin/projects/:id/cursor-payers']);
+// needs-you-counts.ts: the app switcher's per-app Needs-you counts (r9): api-ext since 2026-12-24 (api-more upload budget).
+forwardToApiExt(['/v1/admin/needs-you/counts']);
+// fix-agent.ts (who writes an app's fixes, r9): api-loop since release 16 (api-more upload budget).
+forwardToApiLoop(['/v1/admin/projects/:id/fix-agent']);
+// cursor-payers.ts (Who pays): api-repo since 2026-12-24 (api-loop upload budget).
+forwardToApiRepo(['/v1/admin/projects/:id/cursor-payers']);
 // fix-roles.ts (ADR 0140: the models that plan, write and review each fix): api-repo, the overflow with room.
 forwardToApiRepo(['/v1/admin/projects/:id/fix-roles']);
 // audit-pipelines.ts (read-only audit steps on the pool, routed like a plan step): api-repo, beside fix-roles.
@@ -1309,11 +1313,8 @@ forwardToApiExt(['/v1/admin/signals/heat']);
 forwardToApiMore(['/v1/admin/projects/:id/held-fixes', '/v1/admin/projects/:id/held-fixes/:attemptId/decide', '/v1/admin/projects/:id/held-fixes/decide-batch', '/v1/admin/projects/:id/held-fixes/sample', '/v1/admin/projects/:id/held-fixes/sample/:runId/accept']);
 // person-proof.ts: a person's passkeys and their new-factor alerts (R4-2); api's upload budget.
 forwardToApiMore(['/v1/admin/me/person-proof', '/v1/admin/me/person-proof/confirm', '/v1/admin/me/person-proof/batch', '/v1/admin/me/decisions', '/v1/admin/me/decisions/:id/confirm']);
-// breakdown-labels.ts (ADR 0138: the Judge page's blind labels) and acceptance-checks.ts (D20: the
-// bug page's acceptance check); api's and api-loop's upload budgets, 2026-12-09.
+// acceptance-checks.ts (D20: the bug page's acceptance check); api's and api-loop's upload budgets, 2026-12-09.
 forwardToApiMore([
-  '/v1/admin/projects/:id/breakdown-labels',
-  '/v1/admin/projects/:id/breakdown-labels/next',
   '/v1/admin/projects/:id/reports/:reportId/acceptance-check',
   '/v1/admin/projects/:id/reports/:reportId/acceptance-check/approve',
   '/v1/admin/projects/:id/acceptance-checks/settings',
@@ -1399,7 +1400,7 @@ function logClientAbort(req: Request, extra?: Record<string, unknown>): void {
       scope: 'mushi:api-fetch-boundary',
       event: 'client_aborted_response',
       msg: 'client disconnected before response could be written',
-      path: url.pathname,
+      path: cleanText(url.pathname),
       method: req.method,
       client_abort: true,
       boundary: 'api-fetch',

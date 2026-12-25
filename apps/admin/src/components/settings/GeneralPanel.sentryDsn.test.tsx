@@ -4,7 +4,7 @@
 
 /**
  * FILE: apps/admin/src/components/settings/GeneralPanel.sentryDsn.test.tsx
- * PURPOSE: Console polish 2026-11-22. Settings → Error tracking showed an empty "Sentry DSN"
+ * PURPOSE: Console polish 2026-11-22. Settings → General → Sentry showed an empty "Sentry DSN"
  *          field while the row said Working. Sentry connects with the org slug and auth token
  *          (Integrations, an organization default or the server environment); the DSN is an
  *          optional sign of crash reporting. The field is labelled optional and says why it can stay empty.

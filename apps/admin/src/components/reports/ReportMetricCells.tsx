@@ -16,6 +16,7 @@ import {
 import { gradedHappenedEvidence } from '../../lib/assessment'
 import type { ReportRow } from './types'
 import type { BugState } from '../../lib/bugState'
+import { Sign } from '../signal/Sign'
 
 interface LookFirstChipProps {
   /** The row's one status (server bug-state.ts): the chip shows when it leads with "look first". */
@@ -57,7 +58,7 @@ export function LookFirstChip({ bugState, row, className = '' }: LookFirstChipPr
 
 /**
  * The row's severity, drawn once: its shape and its word. A finding read in code that nobody checked
- * keeps the shape in grey, never its colour (ADR 0143). A setup task or a test is not a bug, so it
+ * keeps the shape in grey, never its colour (ADR 0143), and a question mark after the word. A setup task or a test is not a bug, so it
  * says what it is instead.
  */
 export function RowSeverity({ row }: { row: ReportRow }) {
@@ -66,9 +67,11 @@ export function RowSeverity({ row }: { row: ReportRow }) {
   if (mayBeRed(row)) return <SeverityPill severity={row.severity} />
   const s = severityTone(row.severity)
   return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-medium text-fg-muted" title="Not checked yet, so not shown in colour" data-testid="severity-unchecked">
-      <span aria-hidden="true" className="leading-none">{s.glyph}</span>
+    <span className="relative inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-medium text-fg-muted" title="Not checked yet, so not shown in colour" data-testid="severity-unchecked">
+      <Sign char={s.glyph} />
       {s.label}
+      <span aria-hidden="true" className="-ml-1.5">?</span>
+      <span className="sr-only">, not checked yet</span>
     </span>
   )
 }

@@ -112,6 +112,9 @@ function rowLabels(actionLabels: ActionLabels | undefined) {
   }
 }
 
+/** A long state ("Skipped (unsupported agent)") wraps: cut, it could not be read, and the agent's icon lay over it. */
+const STATE_PILL = 'w-fit max-w-full min-w-0 shrink! whitespace-normal!'
+
 /** The checkbox beside the state it selects, and the state itself. */
 function FixRowState({
   fix,
@@ -146,15 +149,15 @@ function FixRowState({
         </label>
       ) : null}
       {model.superseded ? (
-        <StatusPill status="idle" label="Superseded" className="w-fit max-w-full min-w-0 truncate" />
+        <StatusPill status="idle" label="Superseded" className={STATE_PILL} />
       ) : fix.changes?.state === 'making' ? (
         // An agent is making the changes a person asked for: the Queue's word, never the attempt's old "Completed".
-        <StatusPill status="running" label="Changing" className="w-fit max-w-full min-w-0 truncate" />
+        <StatusPill status="running" label="Changing" className={STATE_PILL} />
       ) : (
         <StatusPill
           status={fixRunStatus(fix.status)}
           label={pipelineStatusLabel(fix.status)}
-          className="w-fit max-w-full min-w-0 truncate"
+          className={STATE_PILL}
         />
       )}
     </div>
@@ -430,9 +433,8 @@ function FixRowViewInner({
 export const FixRowView = memo(FixRowViewInner)
 
 /**
- * A fix attempt on a phone: one stacked row with no sideways scroll. Line 1 is the state, the
- * agent, when it started and the row's one action; then the report and its one line; then the
- * steps and CI. The opened detail (`children`) sits inside the row at the screen's width.
+ * A fix attempt on a phone: one stacked row with no sideways scroll. Line 1 is the state and the
+ * row's one action; then the report and its one line; then the agent and when it started. The opened detail (`children`) sits inside the row at the screen's width.
  */
 function FixRowCardInner({
   fix,
@@ -471,11 +473,6 @@ function FixRowCardInner({
               onSelectChange={onSelectChange}
               selectionDisabled={selectionDisabled}
             />
-            <span className="flex min-w-0 items-baseline gap-1 text-2xs text-fg-muted" data-testid="fix-row-started-phone">
-              <FixRowAgent model={model} payer={fix.payer_label} />
-              <span aria-hidden>·</span>
-              <RelativeTime value={fix.started_at} className="text-2xs text-fg-muted whitespace-nowrap" />
-            </span>
             <div className="ml-auto shrink-0">
               <FixRowActions
                 fix={fix}
@@ -489,7 +486,11 @@ function FixRowCardInner({
             </div>
           </div>
           <FixRowReport fix={fix} model={model} isExpanded={isExpanded} onToggle={onToggle} wrapTitle repeatsAbove={repeatsAbove} />
-
+          <p className="flex min-w-0 items-baseline gap-1 text-2xs text-fg-muted" data-testid="fix-row-started-phone">
+            <FixRowAgent model={model} payer={fix.payer_label} />
+            <span aria-hidden>·</span>
+            <RelativeTime value={fix.started_at} className="text-2xs text-fg-muted whitespace-nowrap" />
+          </p>
         </div>
       </div>
       {isExpanded && children ? <div className="min-w-0">{children}</div> : null}

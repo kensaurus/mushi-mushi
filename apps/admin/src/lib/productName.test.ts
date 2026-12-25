@@ -25,7 +25,6 @@ const SKIP: Readonly<Record<string, string>> = {
   'lib/sdkSnippets.ts': 'code to paste (import { Mushi })',
   'components/inventory/inventoryView.ts': 'code to paste',
   'lib/sdkLockfileHelper.ts': "a workflow file written into the customer's repository",
-  'pages/LoginPage.tsx': 'the two-word logo, one word per element',
   'lib/mushi-self.ts': "the console's own SDK set-up",
 }
 

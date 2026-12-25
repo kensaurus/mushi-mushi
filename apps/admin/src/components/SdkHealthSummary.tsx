@@ -45,11 +45,13 @@
  *   - BillingPage current-plan card (when this-period reports = 0)
  */
 
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Card, Btn, Badge, DetailRows } from './ui'
-import { ContainedBlock, SignalChip } from './report-detail/ReportSurface'
+import { SignalChip } from './report-detail/ReportSurface'
 import { IconHealth, IconNetwork, IconGlobe, IconKey } from './icons'
+import { Sign } from './signal/Sign'
+import { usePhone } from '../lib/phone'
 import { useSendTestReport } from '../lib/useSendTestReport'
 import type { SetupStep } from '../lib/useSetupStatus'
 import {
@@ -285,7 +287,7 @@ const STATUS_TONE: Record<CardStatus, { dot: string; chip: string; headline: str
     dot: 'bg-ok',
     chip: CHIP_TONE.ok,
     headline: 'Feedback widget is connected',
-    subtitle: 'Your app is checking in — new bug reports should appear within seconds.',
+    subtitle: 'Your app is checking in. New bug reports should appear within seconds.',
   },
   'endpoint-mismatch': {
     dot: 'bg-danger',
@@ -334,18 +336,6 @@ const KEY_STATUS_CHIP: Record<
   inactive: 'neutral',
 }
 
-const CARD_BLOCK_TONE: Record<
-  CardStatus,
-  'muted' | 'ok' | 'warn' | 'danger'
-> = {
-  healthy: 'ok',
-  'endpoint-mismatch': 'danger',
-  stale: 'muted',
-  cold: 'warn',
-  never: 'muted',
-  'no-key': 'muted',
-}
-
 function humanOriginLabel(origin: string | null | undefined): string | null {
   if (!origin?.trim()) return null
   const kind = sdkOriginKind(origin)
@@ -386,7 +376,10 @@ function SdkKeyHumanRow({
   apiKey: k,
   adminHost,
   envVars,
+  technical = false,
 }: {
+  /** On a phone the four-column table does not fit: the same facts, one under the other. */
+  technical?: boolean
   apiKey: SdkHealthApiKey
   adminHost: string | null
   envVars: ProjectMushiEnvVars
@@ -397,7 +390,7 @@ function SdkKeyHumanRow({
     d.status === 'endpoint-mismatch' && k.last_seen_endpoint_host && adminHost
 
   return (
-    <div className="border-t border-edge-subtle/40 px-3 py-2.5">
+    <div className="border-t border-rule-subtle py-2.5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
@@ -413,7 +406,16 @@ function SdkKeyHumanRow({
             )}
           </div>
           <p className="mt-1 text-xs leading-relaxed text-fg-secondary">{summary}</p>
-          {showMismatch ? (
+          {technical ? (
+            <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-xs">
+              {([['Key', k.label?.trim() ? `${k.key_prefix}…` : null], ['Backend called', k.last_seen_endpoint_host], ['App source', k.last_seen_origin]] as const).map(([name, value]) => value ? (
+                <Fragment key={name}>
+                  <dt className="text-fg-secondary">{name}</dt>
+                  <dd className="break-all text-fg"><code>{value}</code></dd>
+                </Fragment>
+              ) : null)}
+            </dl>
+          ) : showMismatch ? (
             <p className="mt-1 text-xs text-danger">
               Expected backend: <code>{adminHost}</code>
             </p>
@@ -450,7 +452,7 @@ function SdkKeyCompactTableRow({
 
   return (
     <tr className="border-t border-edge-subtle/40">
-      <td className="px-3 py-2.5 align-middle">
+      <td className="py-2.5 pr-3 align-middle">
         <div className="flex min-w-0 items-center gap-2">
           <IconKey className="h-4 w-4 shrink-0 text-warn" aria-hidden />
           <div className="min-w-0">
@@ -502,7 +504,7 @@ function SdkKeyCompactTableRow({
           )}
         </div>
       </td>
-      <td className="border-l border-edge-subtle/45 px-3 py-2.5 align-middle text-right">
+      <td className="border-l border-edge-subtle/45 py-2.5 pl-3 align-middle text-right">
         <span
           title={k.last_seen_at ? keyHeartbeatTitle(k, d) : d.description}
         >
@@ -565,7 +567,7 @@ function SdkKeyTableRow({
                 : `MISMATCH — this admin reads from ${adminHost ?? 'unknown'}`
             }
           >
-            {endpointMatches ? '✓ ' : '⚠ '}
+            <Sign char={endpointMatches ? '✓' : '⚠'} className="mr-1" />
             {k.last_seen_endpoint_host}
           </code>
         ) : (
@@ -688,9 +690,8 @@ export function SdkHealthSummary({
   const envVars = mushiEnvVarsForProject({ isSelf: isMushiSelfProject(projectId) })
   const status = summarizeCardStatus(apiKeys, adminHost, envVars)
   const [open, setOpen] = useState(status !== 'healthy' && status !== 'no-key')
-  const [showTechnical, setShowTechnical] = useState(
-    status === 'endpoint-mismatch',
-  )
+  // "How to fix" opens by itself and names both addresses; the details wait for a click.
+  const [showTechnical, setShowTechnical] = useState(false)
 
   // Re-open the diagnostics when a refetch degrades the status while the card
   // stays mounted (e.g. endpoint-mismatch detected after a test report).
@@ -703,6 +704,9 @@ export function SdkHealthSummary({
     }
   }, [status])
 
+  const phone = usePhone()
+  // Inside a card already: no frame and no inset of its own.
+  const inset = compact ? '' : 'px-3'
   const tone = STATUS_TONE[status]
   const playbook = buildPlaybook(envVars)[status]
   const activeKeys = activeSdkKeys(apiKeys)
@@ -728,13 +732,9 @@ export function SdkHealthSummary({
   const inner = (
     <>
       <div
-        className={`flex min-w-0 items-start gap-3 border-b border-edge-subtle/40 px-3 py-2.5 ${
-          compact ? '' : 'space-y-2'
-        }`}
+        className={`flex min-w-0 items-start gap-2 py-2.5 ${inset}`}
       >
-        <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-sm bg-surface-overlay/80 text-fg-faint">
-          <IconHealth className="h-4 w-4" />
-        </span>
+        <IconHealth className="mt-0.5 h-4 w-4 shrink-0 text-fg-muted" />
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-sm font-semibold leading-snug text-fg">{tone.headline}</p>
@@ -763,7 +763,8 @@ export function SdkHealthSummary({
               {freshest?.last_seen_at && ` · last heard from app ${relTime(freshest.last_seen_at)}`}
             </p>
           )}
-          {adminHost && (showTechnical || status === 'endpoint-mismatch') && (
+          {/* With the fix steps open, both addresses stand there with a copy button each. */}
+          {adminHost && (showTechnical || status === 'endpoint-mismatch') && !(open && status === 'endpoint-mismatch') && (
             <div className="flex min-w-0 items-center gap-1.5 text-xs text-fg-secondary">
               <IconGlobe className="h-4 w-4 shrink-0 text-info" />
               <span className="shrink-0 font-medium text-fg-muted">This project reads from</span>
@@ -780,7 +781,7 @@ export function SdkHealthSummary({
 
       {activeKeys.length > 0 && (
         compact ? (
-          showTechnical ? (
+          showTechnical && !phone ? (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[40rem] table-fixed border-collapse text-xs">
                 <colgroup>
@@ -789,16 +790,16 @@ export function SdkHealthSummary({
                   <col className="w-[26%]" />
                   <col className="w-[16%]" />
                 </colgroup>
-                <thead className="hidden border-b border-edge-subtle/40 bg-surface-overlay/30 lg:table-header-group">
+                <thead className="hidden border-b border-edge-subtle/40 lg:table-header-group">
                   <tr>
-                    <th className="px-3 py-2 text-left text-2xs font-semibold text-fg-muted">API key</th>
+                    <th className="py-2 pr-3 text-left text-2xs font-semibold text-fg-muted">API key</th>
                     <th className="border-l border-edge-subtle/45 px-3 py-2 text-left text-2xs font-semibold text-fg-muted">
                       Backend called
                     </th>
                     <th className="border-l border-edge-subtle/45 px-3 py-2 text-left text-2xs font-semibold text-fg-muted">
                       App source
                     </th>
-                    <th className="border-l border-edge-subtle/45 px-3 py-2 text-right text-2xs font-semibold text-fg-muted">
+                    <th className="border-l border-edge-subtle/45 py-2 pl-3 text-right text-2xs font-semibold text-fg-muted">
                       Status
                     </th>
                   </tr>
@@ -823,6 +824,7 @@ export function SdkHealthSummary({
                   apiKey={k}
                   adminHost={adminHost}
                   envVars={envVars}
+                  technical={showTechnical}
                 />
               ))}
             </div>
@@ -854,12 +856,12 @@ export function SdkHealthSummary({
         )
       )}
       {otherKeyCount > 0 && (
-        <p className="px-3 pt-1.5 text-xs text-fg-muted" data-testid="sdk-health-other-keys">
+        <p className={`py-1.5 text-xs text-fg-muted ${inset}`} data-testid="sdk-health-other-keys">
           {otherKeyCount} other {otherKeyCount === 1 ? 'key is' : 'keys are'} not listed: editor, CI or ops keys, not the app&apos;s SDK.
         </p>
       )}
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-edge-subtle/40 px-3 py-2.5">
+      <div className={`flex flex-wrap items-center gap-2 border-t border-rule-subtle py-2.5 ${inset}`}>
         {playbook.cta && !hideTestCta && (
           <Btn kind="run" glyph="plane"
             size="sm"
@@ -877,9 +879,9 @@ export function SdkHealthSummary({
             variant="ghost"
             onClick={() => setShowTechnical((v) => !v)}
             aria-expanded={showTechnical}
+            className="aria-expanded:[&_svg]:rotate-180"
           >
-            {showTechnical ? 'Hide technical details' : 'Show technical details'}
-            <span aria-hidden="true" className="ml-1.5">{showTechnical ? '▴' : '▾'}</span>
+            Technical details
           </Btn>
         )}
         <Btn kind="open" glyph="down"
@@ -887,10 +889,10 @@ export function SdkHealthSummary({
           variant="ghost"
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
+            className="aria-expanded:[&_svg]:rotate-180"
           aria-controls={`sdk-health-playbook-${projectId}`}
         >
-          {open ? 'Hide fix steps' : 'How to fix'}
-          <span aria-hidden="true" className="ml-1.5">{open ? '▴' : '▾'}</span>
+          How to fix
         </Btn>
         <Link
           to={isExpoEnv(envVars) ? '/onboarding?tab=diagnose' : '/onboarding'}
@@ -903,11 +905,10 @@ export function SdkHealthSummary({
       {open && (
         <div
           id={`sdk-health-playbook-${projectId}`}
-          // mushi-mushi-allowlist: hand-rolled surface (cn/template; not Card tile)
-          className="mx-3 mb-3 space-y-2 rounded-sm border border-edge-subtle/60 bg-surface-overlay/40 p-3"
+          className={`space-y-2 border-t border-rule-subtle py-3 ${inset}`}
         >
-          <p className="font-medium text-fg-secondary text-xs">{playbook.title}</p>
-          <ol className="space-y-1.5 text-xs text-fg-muted">
+          <p className="text-sm font-semibold text-fg">{playbook.title}</p>
+          <ol className="space-y-1.5 text-sm text-fg-secondary">
             {playbook.checks.map((check, i) => (
               <li key={check} className="flex items-start gap-2">
                 <span aria-hidden="true" className="tabular-nums text-fg-faint shrink-0 mt-0.5">
@@ -952,11 +953,7 @@ export function SdkHealthSummary({
   )
 
   if (compact) {
-    return (
-      <ContainedBlock tone={CARD_BLOCK_TONE[status]} className="!p-0 overflow-hidden">
-        {inner}
-      </ContainedBlock>
-    )
+    return <div className="overflow-hidden">{inner}</div>
   }
 
   if (bare) return <div className="overflow-hidden">{inner}</div>
@@ -1046,11 +1043,10 @@ export function SdkConnectivityEmptyState({
         onTestReportSent={onTestReportSent}
         hideTestCta={hideTestCta}
       />
-      <HelpNote>
-        For per-key detail (which API key is active, when each was last seen, where it was last
-        reaching us from), see{' '}
+      <HelpNote label="About the keys">
+        Which key is active, and when and where each was last seen, is on{' '}
         <Link to="/projects" className="underline underline-offset-2 hover:text-fg">
-          Projects
+          Manage apps
         </Link>
         .
       </HelpNote>

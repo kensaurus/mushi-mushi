@@ -1,8 +1,8 @@
 /**
  * _shared/kensaurus-wallet.ts — wallet metering for AI edge functions.
  *
- * SYNC: verbatim twin lives at glot.it/supabase/functions/_shared/
- * kensaurus-wallet.ts — edit both or extract a package at the third copy.
+ * This is Mushi's own copy. The other apps take theirs from
+ * kensaurus-spine/edge/wallet.ts in yen-yen, which has gone its own way since.
  *
  * Flow per AI call:
  *   1. BYOK key present -> skip the wallet entirely (user pays their own
@@ -28,6 +28,8 @@
  * (records a $0 ledger row so per-user cost analysis runs on Langfuse +
  * metadata while charging nothing).
  */
+import { cleanText } from './clean-text.ts'
+
 /**
  * Structural subset of the supabase-js client this module touches. Typing
  * it here rather than taking `any` keeps the file lintable in the repos
@@ -307,7 +309,7 @@ export async function meteredCall<T>(
           payload: { traceId: opts.traceId ?? null, usage, shadowMode: false, metadata: opts.metadata ?? {} },
         })
       } catch (sinkErr) {
-        console.error('[kensaurus-wallet] dead-letter sink failed:', (sinkErr as Error).message)
+        console.error('[kensaurus-wallet] dead-letter sink failed:', cleanText(sinkErr))
       }
     }
     return { result, debitMicro: 0, balanceMicro: null }
@@ -348,7 +350,7 @@ export async function meteredCall<T>(
         metadata: { ...(opts.metadata ?? {}), usage, retry: true },
       })
     } catch (retryErr) {
-      console.error('[kensaurus-wallet] debit lost after retry:', (err as Error).message, {
+      console.error('[kensaurus-wallet] debit lost after retry:', cleanText(err), {
         app: opts.app,
         feature: opts.feature,
         requestId,
@@ -362,7 +364,7 @@ export async function meteredCall<T>(
             feature: opts.feature,
             model: opts.model,
             providerCostMicro: opts.shadowMode ? 0 : providerCostMicro,
-            error: `${(err as Error).message} | retry: ${(retryErr as Error).message}`,
+            error: `${cleanText(err)} | retry: ${cleanText(retryErr)}`,
             payload: {
               traceId: opts.traceId ?? null,
               usage,
@@ -371,7 +373,7 @@ export async function meteredCall<T>(
             },
           })
         } catch (sinkErr) {
-          console.error('[kensaurus-wallet] dead-letter sink failed:', (sinkErr as Error).message)
+          console.error('[kensaurus-wallet] dead-letter sink failed:', cleanText(sinkErr))
         }
       }
     }
@@ -394,9 +396,8 @@ export interface WalletDebitDeadLetter {
 let walletDeadLetterSink: ((entry: WalletDebitDeadLetter) => Promise<void>) | null = null
 
 /**
- * Register where lost debits go. This module is deliberately import-free
- * (verbatim twin in glot.it), so persistence + Sentry are injected by the
- * host — see hosted-llm-billing.ts for the mushi wiring.
+ * Register where lost debits go. This module knows no table and no Sentry:
+ * hosted-llm-billing.ts does the wiring.
  */
 export function setWalletDeadLetterSink(
   sink: (entry: WalletDebitDeadLetter) => Promise<void>,

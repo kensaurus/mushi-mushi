@@ -302,7 +302,7 @@ function fromContent(content: CheckCardsInput['content']): CheckCardView {
   if ((content.failedRegenCount ?? 0) > 0) return FAILED
   const open = content.needsAttentionCount ?? content.openCount ?? 0
   if (open > 0) return findings(open, null, 0)
-  return watching('No issues', 'Checks new content every 15 minutes')
+  return watching('No issues', 'Waits for what your app sends')
 }
 
 function fromLessons(lessons: CheckCardsInput['lessons']): CheckCardView {

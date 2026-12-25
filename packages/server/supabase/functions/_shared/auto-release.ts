@@ -33,6 +33,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { isProductionDeployment } from './production-deploy.ts'
 import { publishRelease, type PublishReleaseResult } from './release-publish.ts'
 import type { ReleaseDelivery } from './release-reporters.ts'
 import { declaredProductionTargets } from './report-deploy-live.ts'
@@ -115,12 +116,6 @@ export function triggerFromGithubRelease(payload: {
 const VERSION_REF_RE = /^v?\d+(\.\d+){1,3}([-+][0-9A-Za-z.-]+)?$/
 
 /**
- * The names that mean production without GitHub's flag. Vercel calls it "Production – <project>" in a
- * repo with several projects, and leaves the flag false.
- */
-const PRODUCTION_NAME_RE = /^(?:prod(?:uction)?|production [\u2013-] \S.*)$/i
-
-/**
  * `deployment_status` webhook → trigger, for a `success` in a production
  * environment only (preview and staging deploys are not a release). The
  * version is the deployed ref when it is a version tag, else the short sha.
@@ -132,9 +127,7 @@ export function triggerFromGithubDeploymentStatus(payload: {
   if (payload.deployment_status?.state !== 'success') return null
   const dep = payload.deployment
   if (!dep) return null
-  const environment = (payload.deployment_status?.environment ?? dep.environment ?? '').trim()
-  const production = dep.production_environment === true || PRODUCTION_NAME_RE.test(environment)
-  if (!production) return null
+  if (!isProductionDeployment(payload)) return null
   const sha = (dep.sha ?? '').trim()
   const ref = (dep.ref ?? '').trim()
   if (VERSION_REF_RE.test(ref)) return { source: 'github_deployment', version: ref, commit: sha || null }

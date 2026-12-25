@@ -1,5 +1,5 @@
 /**
- * Landing "More than bug reports": three checks from /what-it-does that a
+ * Landing "It can look for bugs too": three checks from /what-it-does that a
  * non-coder cares about. Since 2026-12-09 each one shows a small product
  * picture of what it finds (LandingFeatureMock) instead of an icon in a card,
  * then its name, the pain it answers and a plain tag saying what it needs.
@@ -28,12 +28,12 @@ export function LandingFeatures({ lang = 'en' }: { lang?: LandingLang } = {}) {
   return (
     <section className="landing-pricing landing-features not-prose" aria-labelledby="landing-features-heading">
       <h2 id="landing-features-heading" className="landing-section-title">
-        {ja ? LANDING_FEATURES_JA.heading : 'More than bug reports'}
+        {ja ? LANDING_FEATURES_JA.heading : 'It can look for bugs too'}
       </h2>
       <p className="landing-section-lead">
         {ja
           ? LANDING_FEATURES_JA.lead
-          : 'Most people who hit a bug just leave. These checks look for bugs before anyone reports them. Turn them on when you want them; each one says what it needs.'}
+          : 'Not everyone who hits a bug tells you. These checks look for bugs without waiting for a report. Each one says what it needs before it can start.'}
       </p>
       <ul className="landing-features__list">
         {shown.map((f) => (

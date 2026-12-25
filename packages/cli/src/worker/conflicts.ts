@@ -27,7 +27,7 @@
 
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
-import { blockedNote, commitIdentity, commitWithHooks, failureTail, git, hostGitRun, installDeps, pushChecked, runProc, type WorkStage, classifyFailure } from '../commands/work.js'
+import { blockedNote, commitIdentity, commitWithHooks, failureTail, git, hostGitRun, installDeps, pushChecked, runProc, stoppable, type WorkStage, classifyFailure } from '../commands/work.js'
 import { agentRun, agentSpec, type LocalAgent } from '../commands/work-agents.js'
 import { ensureMirror, verifyCommit } from '../commands/work-push.js'
 import { agentAuthorArg } from '../commands/agent-identity.js'
@@ -197,7 +197,8 @@ export async function resolveConflict(t: ConflictTarget, o: ConflictRunOptions):
     target = await openRun({ source, repoDir: o.repoDir, wt, sha: t.headSha, base, identity: await commitIdentity(o.repoDir), fullConfig: o.sandbox.state === 'off' })
     const box = o.sandbox.repo(target)
     // The commit hooks (lint, types, tests) need the dependencies.
-    await installDeps(wt, o.log, box)
+    const live = stoppable(box, o.signal)
+    await installDeps(wt, o.log, live)
 
     stage = 'agent'
     const merge = await box('git', ['merge', '--no-ff', '--no-commit', `refs/remotes/origin/${base}`], { cwd: wt, timeoutMs: 5 * 60_000 })
@@ -244,7 +245,7 @@ export async function resolveConflict(t: ConflictTarget, o: ConflictRunOptions):
     stage = 'commit'
     // The merge keeps git's own message; the agent identity is its author (ADR 0093).
     const author = agentAuthorArg(agentSpec(o.agent ?? 'cursor').label)
-    await commitWithHooks(wt, ['--no-edit', '--quiet', ...(author ? [author] : [])], o.log, box)
+    await commitWithHooks(wt, ['--no-edit', '--quiet', ...(author ? [author] : [])], o.log, live)
     // The host has only the commit, and checks its parents in Mushi's own mirror.
     const mirror = await ensureMirror({ source, noHooksDir: emptyDir(), run: runProc })
     const sha = await takeCommit({ box, target, mirror, bases: [t.headSha, baseSha] })
@@ -260,12 +261,13 @@ export async function resolveConflict(t: ConflictTarget, o: ConflictRunOptions):
     const remoteSha = remote.stdout.split(/\s/)[0] ?? ''
     if (remote.code !== 0) return { result: 'failed', failureKind: 'infra', detail: `git ls-remote failed: ${failureTail(remote, 200)}` }
     if (remoteSha !== t.headSha) return { result: 'skipped', detail: `the branch moved to ${remoteSha.slice(0, 7) || 'nothing'} while the agent worked; nothing pushed` }
-    await pushChecked({ box, target, mirror, url: origin, sha, branch: t.headRef, localRef: 'HEAD', remoteSha: t.headSha, log: o.log })
+    await pushChecked({ box: live, target, mirror, url: origin, sha, branch: t.headRef, localRef: 'HEAD', remoteSha: t.headSha, log: o.log, run: stoppable(runProc, o.signal) })
     await forgetCommit(mirror, target)
     return { result: 'pushed', headAfter: sha, detail: `merged ${base} (${baseSha.slice(0, 7)}) into the PR and pushed ${sha.slice(0, 7)}: ${agentNote}` }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     keep = stage !== 'prepare'
+    if (o.signal?.aborted) return { result: 'stopped', detail: `stopped (lost the lease)${keep ? `; the worktree is kept in ${wt}` : ''}` }
     return { result: 'failed', failureKind: classifyFailure(message, stage), detail: `${message.slice(0, 600)}${keep ? ` (the worktree is kept in ${wt})` : ''}` }
   } finally {
     if (keep && target) await sealRun(target, t.headSha)

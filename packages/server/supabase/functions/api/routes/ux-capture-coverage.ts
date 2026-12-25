@@ -19,7 +19,7 @@
  *        rows }. `signedIn` is whether the claim made a test account (a run
  *        with none explored signed out). The summary line never names the
  *        persona: the console says it once, before the line.
- *        `available` is the release flag screens_explore for this app; the
+ *        `available` is the operators' feature screens_explore for this app; the
  *        console shows nothing while it is false.
  *
  * Rows are written by the service role only (screen_coverage RLS); the

@@ -20,7 +20,8 @@ export function escapeMrkdwn(s: string): string {
 /** Control characters except tab and newline, and the ones that turn the reading direction. */
 const INVISIBLE = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g
 
-const oneLine = (value: string): string => value.replace(/\s+/g, ' ').replace(INVISIBLE, '').trim()
+/** One line without invisible characters, not escaped: for a `plain_text` object. */
+export const oneLine = (value: string): string => value.replace(/\s+/g, ' ').replace(INVISIBLE, '').trim()
 
 /** Escaped, at most `max` characters, cut between characters and never inside `&amp;`. */
 function escapeWithin(value: string, max: number): string {

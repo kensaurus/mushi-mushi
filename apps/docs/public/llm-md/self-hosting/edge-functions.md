@@ -40,7 +40,7 @@ curl -s "https://<your-ref>.supabase.co/functions/v1/api/v1/health"
 | `api` | HTTP (Hono gateway) | All admin console + SDK API calls — routes under `/v1/`. Some route groups are served by `api-ext`, `api-loop`, `api-more` and `api-repo` (below); `api` forwards them, so public URLs never change |
 | `fast-filter` | Invoked by `api` | Stage-1 cheap triage before full classification |
 | `classify-report` | `reports` INSERT | LLM triage: severity, category, blast-radius |
-| `mcp` | HTTP | Hosted MCP transport for Cursor / Claude |
+| `mcp` | HTTP | Hosted MCP transport for Cursor (now Grok Build) / Claude |
 | `fix-worker` | Fix dispatch (`POST /v1/admin/fixes/dispatch`, autofix) | Drafts a fix and opens a draft PR, or dispatches a Cursor / GitHub cloud agent |
 | `judge-batch` | cron (nightly) | Grades recent classifications; writes `classification_evaluations` and `reports.judge_score` |
 | `intelligence-report` | cron / manual | Weekly LLM narrative from KPI trends |
@@ -61,6 +61,8 @@ curl -s "https://<your-ref>.supabase.co/functions/v1/api/v1/health"
 | `review-followup` | cron (`6-56/10`) | Sends "fix first" findings back to a cloud agent on the same PR (off by default) |
 | `fix-verifier` | cron (`4-54/10`) + verify route | Checks the merge gates for a PR's head; merges only when verified auto-merge is on. Each tick also marks a bug confirmed (`verified`) when its fix went live in the last 30 days and an acceptance check or a quiet Sentry signal proves it works (ADR 0139); the reporter gets no "thanks for confirming" notice and no points for it |
 | `merge-queue` | cron (`1-56/5`) + queue route | "Merge when ready" and release trains |
+| `ci-sync` | cron (`2-52/10`) + refresh route | Hands the work of one pass to `ci-step`, one step at a time: open fix PRs, fixes shipped in a release, "Mushi check" runs |
+| `ci-step` | `ci-sync` only | Does one step of that pass in a worker of its own. Deploy it before `ci-sync` |
 
 ### The API's overflow functions
 

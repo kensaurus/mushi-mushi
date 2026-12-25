@@ -21,6 +21,9 @@ import { useRealtimeReload } from '../lib/realtime'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { StorageSnapshotStrip } from '../components/storage/StorageSnapshotStrip'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
+import { StatusBannerShell } from '../components/StatusBannerShell'
+import { PanelGroup } from '../components/ui/page-layout'
+import { IconChevronRight } from '../components/icons'
 import { storageVerdict } from '../components/storage/storageVerdict'
 import { StorageReadout } from '../components/storage/StorageReadout'
 import { EMPTY_STORAGE_STATS, type StorageStats, type StorageTabId } from '../components/storage/types'
@@ -31,11 +34,13 @@ import { currentHealth, isStaleCheck, plainStorageError, sortStorageCards, sortU
 import { SettingDefaultActions } from '../components/settings/SettingDefaultActions'
 import { describeApiFailure } from '../lib/humanizeApiError'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { PageState } from '../components/PageState'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { useToast } from '../lib/toast'
 import { CHIP_TONE, chipToneKeyOf } from '../lib/chipTone'
 import { PageLoadError } from '../components/PageLoadError'
 import { consoleDate } from '../lib/format'
+import { Sign } from '../components/signal/Sign'
 
 type Provider = 'supabase' | 's3' | 'r2' | 'gcs' | 'minio'
 
@@ -382,9 +387,9 @@ export function StoragePage() {
   )
 
   const usageTable = (
-    <Card className="p-3">
-      <div className="text-xs font-semibold mb-2 flex items-center gap-1" data-dav-anchor="storage:verify">
-        Screenshots per app
+    <Card>
+      <div className="mb-2 flex items-center gap-1" data-dav-anchor="storage:verify">
+        <h3 className="text-sm font-semibold text-fg">Screenshots per app</h3>
         <InfoHint content="Uploaded screenshots and the most recent write, per app. Use it to spot an app burning through storage, or to confirm a quiet app before changing its provider." />
       </div>
       {usageRows.length === 0 ? (
@@ -443,40 +448,35 @@ export function StoragePage() {
   /** Failing buckets lead the page, worst first, each with a Fix button. */
   const problemRows =
     problems.length > 0 ? (
-      <ul className="space-y-1.5" aria-label="Storage problems" data-testid="storage-problems">
+      <ul className="space-y-2" aria-label="Storage problems" data-testid="storage-problems">
         {problems.map((pr) => {
           // A failure from a check over a week old reads "Not checked yet", with its age first
           // (lib/storageView currentHealth, walk r9 #36).
           const shown = HEALTH_STATUS[pr.stale ? 'unknown' : pr.status]
           return (
-          <li
-            key={pr.projectId}
-            data-stale={pr.stale ? 'yes' : 'no'}
-            className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border px-3 py-2 text-xs ${
-              pr.stale ? 'border-edge-subtle' : pr.status === 'failing' ? 'border-st-failed/55 bg-st-failed-soft' : 'border-st-waiting/50 bg-st-waiting-soft'
-            }`}
-          >
-            <StatusPill status={shown.status} label={shown.label} />
-            <span className="min-w-0 flex-1 basis-48 text-fg">
-              <span className="font-semibold">{pr.name}</span> bucket
-              {pr.stale && pr.checkedAt ? (
-                <span className="text-fg-secondary">
-                  {' '}— its last check, {relativeTime(pr.checkedAt) ?? consoleDate(pr.checkedAt)}, had a problem. Check it again.
-                  {pr.error ? <span className="block text-2xs text-fg-muted">That check said: {pr.error}</span> : null}
-                </span>
-              ) : (
-                <>
-                  {pr.error ? <span className="text-fg-secondary"> — {pr.error}</span> : null}
-                  {pr.checkedAt ? (
-                    // Wraps: a nowrap run here pushed under the Fix button at 390 (2026-11-19).
-                    <span className="ml-1 text-2xs text-fg-muted">· checked {relativeTime(pr.checkedAt) ?? consoleDate(pr.checkedAt)}</span>
-                  ) : null}
-                </>
-              )}
-            </span>
-            <Btn kind="open" size="sm" variant="primary" className="shrink-0" onClick={() => setOpenApp(pr.projectId, 'configure')}>
-              Fix
-            </Btn>
+          <li key={pr.projectId} data-stale={pr.stale ? 'yes' : 'no'}>
+            <StatusBannerShell
+              tone={pr.stale ? 'neutral' : pr.status === 'failing' ? 'danger' : 'warn'}
+              title={`${pr.name}: ${shown.label.toLowerCase()}`}
+              subtitle={
+                pr.stale && pr.checkedAt ? (
+                  <>
+                    The last check, {relativeTime(pr.checkedAt) ?? consoleDate(pr.checkedAt)}, had a problem. Check it again.
+                    {pr.error ? <span className="block">That check said: {pr.error}</span> : null}
+                  </>
+                ) : (
+                  <>
+                    {pr.error}
+                    {pr.checkedAt ? <> Checked {relativeTime(pr.checkedAt) ?? consoleDate(pr.checkedAt)}.</> : null}
+                  </>
+                )
+              }
+              action={
+                <Btn kind="open" size="sm" variant="ghost" onClick={() => setOpenApp(pr.projectId, 'configure')}>
+                  Fix
+                </Btn>
+              }
+            />
           </li>
           )
         })}
@@ -496,12 +496,12 @@ export function StoragePage() {
         const fields = storageFieldsFor(m)
 
         return (
-          <div key={s.project_id} className="px-3 pb-3 pt-2" aria-label={`Storage settings for ${projectName}`}>
+          <div key={s.project_id} className="pb-3 pt-2 md:pl-5" role="group" aria-label={`Storage settings for ${projectName}`}>
             <div className="mb-2 text-3xs text-fg-muted">
               App ID <code className="font-mono wrap-anywhere">{s.project_id}</code>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <SelectField
+              <SelectField className="min-h-9"
                 label="Provider"
                 helpId="storage.provider"
                 value={m.provider}
@@ -569,14 +569,14 @@ export function StoragePage() {
                     label="Access key ID"
                     helpId="storage.access_key_ref"
                     value={m.access_key ?? ''}
-                    placeholder={m.access_key_vault_ref ? 'Saved — paste a new key to replace it' : 'AKIA…'}
+                    placeholder={m.access_key_vault_ref ? 'Saved. Paste to replace' : 'AKIA…'}
                     onChange={(e) => updateDraft(s.project_id, { access_key: e.target.value })}
                   />
                   <SecretInput
                     label="Secret access key"
                     helpId="storage.secret_key_ref"
                     value={m.secret_key ?? ''}
-                    placeholder={m.secret_key_vault_ref ? 'Saved — paste a new key to replace it' : 'Your secret access key'}
+                    placeholder={m.secret_key_vault_ref ? 'Saved. Paste to replace' : 'Your secret access key'}
                     onChange={(e) => updateDraft(s.project_id, { secret_key: e.target.value })}
                   />
                 </>
@@ -585,7 +585,7 @@ export function StoragePage() {
                 <SecretInput
                   label="GCS service-account key (JSON)"
                   value={m.service_account_json ?? ''}
-                  placeholder={m.service_account_vault_ref ? 'Saved — paste a new key to replace it' : '{"type": "service_account", …}'}
+                  placeholder={m.service_account_vault_ref ? 'Saved. Paste to replace' : '{"type": "service_account", …}'}
                   onChange={(e) => updateDraft(s.project_id, { service_account_json: e.target.value })}
                 />
               ) : null}
@@ -597,37 +597,39 @@ export function StoragePage() {
                   onChange={(e) => updateDraft(s.project_id, { kms_key_id: e.target.value || null as unknown as string })}
                 />
               ) : null}
-              <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={m.use_signed_urls}
-                  onChange={(e) => updateDraft(s.project_id, { use_signed_urls: e.target.checked })}
-                  className="h-3.5 w-3.5 rounded border-edge-subtle accent-brand"
-                />
-                <span>
-                  Use signed URLs
-                  <span className="ml-1 text-fg-muted text-2xs">(serve uploads via short-lived links)</span>
-                </span>
-              </label>
-              <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={m.encryption_required}
-                  onChange={(e) => updateDraft(s.project_id, { encryption_required: e.target.checked })}
-                  className="h-3.5 w-3.5 rounded border-edge-subtle accent-brand"
-                />
-                <span>
-                  Require encryption
-                  <span className="ml-1 text-fg-muted text-2xs">(reject uploads without server-side encryption)</span>
-                </span>
-              </label>
+              <div className="flex flex-wrap gap-x-6 gap-y-2 md:col-span-2">
+                <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={m.use_signed_urls}
+                    onChange={(e) => updateDraft(s.project_id, { use_signed_urls: e.target.checked })}
+                    className="h-3.5 w-3.5 rounded border-edge-subtle accent-brand"
+                  />
+                  <span>
+                    Use signed URLs
+                    <span className="ml-1 text-fg-muted text-2xs">(serve uploads via short-lived links)</span>
+                  </span>
+                </label>
+                <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={m.encryption_required}
+                    onChange={(e) => updateDraft(s.project_id, { encryption_required: e.target.checked })}
+                    className="h-3.5 w-3.5 rounded border-edge-subtle accent-brand"
+                  />
+                  <span>
+                    Require encryption
+                    <span className="ml-1 text-fg-muted text-2xs">(reject uploads without server-side encryption)</span>
+                  </span>
+                </label>
+              </div>
             </div>
 
             {(blockingHints.length > 0 || warnHints.length > 0) && (
               <div className="mt-3 space-y-1">
                 {blockingHints.map((h) => (
                   <p key={h.field} className="text-2xs text-danger flex items-start gap-1">
-                    <span className="shrink-0 font-bold">✕</span>
+                    <Sign char="✕" className="mt-0.5" />
                     {h.message}
                   </p>
                 ))}
@@ -653,35 +655,23 @@ export function StoragePage() {
                   className="text-2xs text-fg-muted hover:text-fg flex items-center gap-1 !px-0 !py-0 !border-0 !bg-transparent hover:!bg-transparent shadow-none hover:-translate-y-0"
                   onClick={() => setDebugOpen((prev) => ({ ...prev, [s.project_id]: !prev[s.project_id] }))}
                 >
-                  <span className={`inline-block transition-transform duration-150 ${isDebugOpen ? 'rotate-90' : ''}`}>▶</span>
+                  <span aria-hidden="true" className={`inline-flex motion-safe:transition-transform ${isDebugOpen ? 'rotate-90' : ''}`}>
+                    <IconChevronRight size={12} />
+                  </span>
                   <span>{isDebugOpen ? 'Hide' : 'Show'} debug log</span>
-                  <span className="opacity-50">({debugSteps.length} steps)</span>
+                  <span>({debugSteps.length} steps)</span>
                 </Btn>
                 {isDebugOpen && (
-                  <div className="mt-1 overflow-x-auto rounded border border-edge-subtle bg-surface-overlay">
-                    <table className="w-full text-2xs">
-                      <thead className="text-fg-secondary text-3xs border-b border-edge-subtle font-semibold">
-                        <tr>
-                          <th className="py-1 px-2 text-left">Step</th>
-                          <th className="px-2">Result</th>
-                          <th className="px-2 text-right">ms</th>
-                          <th className="px-2 text-left">Detail</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {debugSteps.map((step, i) => (
-                          <tr key={i} className="border-b border-edge-subtle/40">
-                            <td className="py-1 px-2">{step.step}</td>
-                            <td className={`px-2 text-center font-semibold ${step.ok ? 'text-ok' : 'text-danger'}`}>
-                              {step.ok ? '✓' : '✕'}
-                            </td>
-                            <td className="px-2 text-right text-fg-muted">{step.ms}</td>
-                            <td className="px-2 text-fg-muted truncate max-w-xs" title={step.detail}>{step.detail ?? '—'}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <ul className="mt-1 divide-y divide-edge-subtle" aria-label="Steps of the last health check">
+                    {debugSteps.map((step, i) => (
+                      <li key={i} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-1.5 text-xs">
+                        <Badge tone={step.ok ? 'ok' : 'danger'}>{step.ok ? 'Passed' : 'Failed'}</Badge>
+                        <span className="font-medium text-fg">{step.step}</span>
+                        <span className="tabular-nums text-fg-secondary">{step.ms} ms</span>
+                        {step.detail ? <span className="basis-full text-fg-secondary wrap-anywhere">{step.detail}</span> : null}
+                      </li>
+                    ))}
+                  </ul>
                 )}
               </div>
             )}
@@ -717,7 +707,7 @@ export function StoragePage() {
   /** One compact row per app (provider, bucket, status); the form opens on click. */
   const storageList = (
     <div data-dav-anchor="storage:decide">
-    <Card className="p-0 overflow-hidden">
+    <Card>
       <ul className="divide-y divide-edge-subtle" aria-label="Storage per app" data-testid="storage-app-list">
         {sortedCards.map((card) => {
           const st = card.setting
@@ -728,28 +718,31 @@ export function StoragePage() {
           const health = HEALTH_STATUS[currentHealth(st.health_status, st.last_health_check_at)]
           const stale = isStaleCheck(st.last_health_check_at)
           return (
-            <li key={st.project_id} className={open ? 'bg-surface-overlay/40' : ''}>
+            <li key={st.project_id}>
               <button
                 type="button"
                 aria-expanded={open}
                 onClick={() => setOpenApp(open ? null : st.project_id)}
                 // mushi-mushi-allowlist: row columns line up with the table header
-                className="grid w-full min-w-0 grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 px-3 py-2 text-left text-xs hover:bg-surface-overlay focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 md:grid-cols-[minmax(8rem,1.2fr)_minmax(8rem,1fr)_minmax(8rem,1fr)_auto]"
+                className="grid w-full min-w-0 grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 py-2 text-left text-sm hover:bg-surface-overlay focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 md:grid-cols-[minmax(8rem,1.2fr)_minmax(8rem,1fr)_minmax(8rem,1fr)_8rem]"
               >
-                <span className="min-w-0 truncate font-semibold text-fg">
-                  <span aria-hidden className="mr-1.5 inline-block w-3 text-fg-faint">{open ? '▾' : '▸'}</span>
-                  {name}
-                  {isActive ? <span className="ml-1.5 text-3xs font-semibold text-fg-secondary">This app</span> : null}
+                <span className="flex min-w-0 items-center gap-1.5 font-medium text-fg">
+                  <span aria-hidden="true" className={`inline-flex shrink-0 text-fg-secondary motion-safe:transition-transform ${open ? 'rotate-90' : ''}`}>
+                    <IconChevronRight size={14} />
+                  </span>
+                  <span className="min-w-0 truncate max-md:whitespace-normal max-md:wrap-break-word">{name}</span>
+                  {isActive ? <span className="shrink-0 text-xs font-normal text-fg-secondary">This app</span> : null}
                 </span>
                 <span className="justify-self-end md:order-last">
                   {card.existing ? (
                     <StatusPill status={health.status} label={health.label} />
                   ) : (
-                    <span className="text-2xs text-fg-muted whitespace-nowrap">Built-in</span>
+                    <span className="text-xs text-fg-secondary whitespace-nowrap">Built-in</span>
                   )}
                 </span>
-                <span className="min-w-0 truncate text-fg-secondary">{PROVIDER_LABEL[m.provider]}</span>
-                <span className="min-w-0 truncate text-2xs text-fg-muted">
+                <span className="min-w-0 truncate text-xs text-fg-secondary max-md:col-span-full max-md:pl-5">{PROVIDER_LABEL[m.provider]}</span>
+                {/* On a phone the built-in bucket's name is no news; the row stays two lines. */}
+                <span className={`min-w-0 truncate text-xs text-fg-secondary max-md:col-span-full max-md:pl-5 ${card.existing ? '' : 'max-md:hidden'}`}>
                   {m.bucket}
                   {card.existing && st.last_health_check_at ? (
                     <span className={`ml-2 font-sans whitespace-nowrap ${stale ? 'text-warn-foreground' : ''}`}>
@@ -774,7 +767,7 @@ export function StoragePage() {
         <PageHeaderBar
           title={copy?.title ?? 'Storage'}
 
-          helpTitle={copy?.help?.title ?? 'About BYO Storage'}
+          helpTitle={copy?.help?.title ?? 'About storage'}
           helpWhatIsIt={
             copy?.help?.whatIsIt ??
             "Per-project storage backend for screenshots and attachments. Defaults to the cluster's Supabase Storage."
@@ -797,10 +790,10 @@ export function StoragePage() {
   }
 
   if ((statsLoading && !statsData) || loading) {
-    return <TableSkeleton rows={5} columns={4} showFilters label="Loading storage" />
+    return <PageState><TableSkeleton rows={5} columns={4} showFilters label="Loading storage" /></PageState>
   }
   if (statsError) {
-    return <PageLoadError error={statsError} resource="storage stats" onRetry={reloadAll} />
+    return <PageState><PageLoadError error={statsError} resource="storage stats" onRetry={reloadAll} /></PageState>
   }
   if (error) {
     return <ErrorAlert message={error} onRetry={reloadAll} />
@@ -812,7 +805,7 @@ export function StoragePage() {
         title={copy?.title ?? 'Storage'}
         projectScope={stats.projectName ?? undefined}
 
-        helpTitle={copy?.help?.title ?? 'About BYO Storage'}
+        helpTitle={copy?.help?.title ?? 'About storage'}
         helpWhatIsIt={
           copy?.help?.whatIsIt ??
           "Per-project storage backend for screenshots and attachments. Defaults to the cluster's Supabase Storage."
@@ -837,7 +830,8 @@ export function StoragePage() {
         )}
       </PageHeaderBar>
 
-      {problemRows}
+      <PanelGroup>
+      {problemRows ? <Card>{problemRows}</Card> : null}
 
       <PagePosture
         slots={[
@@ -891,6 +885,7 @@ export function StoragePage() {
           )}
         </>
       )}
+      </PanelGroup>
     </div>
   )
 }

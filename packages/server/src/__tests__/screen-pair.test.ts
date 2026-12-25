@@ -13,7 +13,7 @@ import { DEFAULT_QUALITY_POLICY, screensCheck } from '../../supabase/functions/_
 import { pageSignals } from '../../supabase/functions/_shared/screen-pair-db.ts'
 import { UxScorecardFacts } from '../../supabase/functions/_shared/ux-scorecard-io.ts'
 import { compareLoads, type PageSignals } from '../../supabase/functions/_shared/screen-loads.ts'
-import { DEFAULT_SCREEN_DROP, fmtScore, notCheckedSummary, pairVerdict, type PairPage, type PairSide } from '../../supabase/functions/_shared/screen-pair.ts'
+import { DEFAULT_SCREEN_DROP, fmtScore, notCheckedSummary, mayNeedPairwise, pairVerdict, type PairPage, type PairSide } from '../../supabase/functions/_shared/screen-pair.ts'
 
 const side = (judgments: number[], over: Partial<PairSide> = {}): PairSide => ({ judgments, shotHash: null, broken: false, signInNeeded: false, ...over })
 const page = (path: string, base: PairSide | null, head: PairSide | null): PairPage => ({ path, base, head })
@@ -443,5 +443,22 @@ describe('helpers', () => {
     expect(fmtScore(7)).toBe('7')
     expect(fmtScore(6.25)).toBe('6.3')
     expect(notCheckedSummary([{ why: 'sign_in' }, { why: 'broken' }, { why: 'sign_in' }])).toBe('2 need a sign-in, 1 did not load without secrets')
+  })
+})
+
+describe('mayNeedPairwise', () => {
+  it('says yes to every page pairVerdict asks a side-by-side look for, over all scores, lines and floors', () => {
+    const scores = [2, 4, 5, 6, 7, 9]
+    const pairs = [[], ...scores.map((a) => [a]), ...scores.flatMap((a) => scores.map((b) => [a, b]))]
+    let asked = 0
+    for (const base of pairs) for (const head of pairs) for (const scoreDrop of [1, 2, 5]) for (const floor of [0, 6]) {
+      const r = pairVerdict([page('/a', side(base, { shotHash: 'a' }), side(head, { shotHash: 'b' }))], { scoreDrop, floor, pairwise: true })
+      if (r.needsPairwise.length === 0) continue
+      asked++
+      expect(mayNeedPairwise(base, head, { scoreDrop, floor }), JSON.stringify({ base, head, scoreDrop, floor })).toBe(true)
+    }
+    expect(asked).toBeGreaterThan(100)
+    expect(mayNeedPairwise([7, 7], [7, 7], { scoreDrop: 2, floor: 0 })).toBe(false)
+    expect(mayNeedPairwise([7], [2, 2], { scoreDrop: 2, floor: 0 })).toBe(false)
   })
 })

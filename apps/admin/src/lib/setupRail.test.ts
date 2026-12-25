@@ -7,7 +7,6 @@
 
 import { describe, expect, it } from 'vitest'
 import { buildSetupRail, formatDiagnosisDuration, heartbeatSentence, setupProgressLabel } from './setupRail'
-import { ONBOARDING_TAB_IDS } from '../components/onboarding/types'
 import { plainSetupSteps, SETUP_STEP_NAMES } from './setupStepWords'
 import type { SetupProject } from './useSetupStatus'
 
@@ -101,11 +100,6 @@ describe('buildSetupRail', () => {
     expect(rail.firstReportId).toBe('r1')
     // A real report makes the test-only note irrelevant.
     expect(rail.testDiagnosedAt).toBeNull()
-  })
-
-  it('every step opens a real Set up tab', () => {
-    const rail = buildSetupRail({ project: project(), ttfd: null, now: NOW })
-    for (const step of rail.steps) expect(ONBOARDING_TAB_IDS as readonly string[]).toContain(step.tab)
   })
 
   // Owner's walk, 2026-12-01: the flow ended on "Mushi Mushi has not heard from your app yet".

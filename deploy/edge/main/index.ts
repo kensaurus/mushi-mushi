@@ -14,6 +14,8 @@
 // jwtAuth), matching the production deploy where config.toml sets
 // verify_jwt = false for nearly every function.
 
+import { realSettings } from './settings.ts'
+
 declare const EdgeRuntime: {
   userWorkers: {
     create(opts: {
@@ -39,6 +41,11 @@ function json(status: number, body: unknown): Response {
 
 const PLATFORM_PREFIX = '/functions/v1'
 
+// Read once, when the server starts.
+const { settings, note } = realSettings(Deno.env.toObject())
+if (note) console.warn(note)
+const ENV_VARS = Object.entries(settings)
+
 Deno.serve(async (incoming: Request) => {
   // A gateway that keeps the platform prefix (the Helm ingress) sends
   // /functions/v1/<fn>/...; the functions expect /<fn>/... (api uses
@@ -58,7 +65,6 @@ Deno.serve(async (incoming: Request) => {
     return json(404, { ok: false, error: { code: 'NOT_FOUND', message: `No function named ${name}` } })
   }
 
-  const env = Deno.env.toObject()
   try {
     const worker = await EdgeRuntime.userWorkers.create({
       servicePath: `${FUNCTIONS_DIR}/${name}`,
@@ -68,7 +74,7 @@ Deno.serve(async (incoming: Request) => {
       workerTimeoutMs: 400_000,
       noModuleCache: false,
       importMapPath: null,
-      envVars: Object.entries(env),
+      envVars: ENV_VARS,
     })
     return await worker.fetch(req)
   } catch (err) {

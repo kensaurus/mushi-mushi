@@ -33,6 +33,8 @@ interface Props {
   allSelected: boolean
   someSelected: boolean
   showStatus: boolean
+  /** The "How it broke" column; off where this list has none to show, and the title takes its room. */
+  showBroke: boolean
   onToggleGroup: (groupId: string) => void
   /** Absent for a viewer: a tick is only for changing bugs. */
   onToggleSelectAll?: () => void
@@ -60,7 +62,7 @@ function sortWords(sort: SortField, dir: SortDir): string {
   return `by ${sort}`
 }
 
-export function ReportsTable({ blocks, total, page, totalPages, sort, dir, selected, cursor, currentId, allSelected, someSelected, showStatus, onToggleGroup, onToggleSelectAll, onToggleSelect, onSetSort, onSetCursor, onSetPage, onOpen, onSelect, onPreview, onCopyLink, hrefOf, onDismiss, footNote }: Props) {
+export function ReportsTable({ blocks, total, page, totalPages, sort, dir, selected, cursor, currentId, allSelected, someSelected, showStatus, showBroke, onToggleGroup, onToggleSelectAll, onToggleSelect, onSetSort, onSetCursor, onSetPage, onOpen, onSelect, onPreview, onCopyLink, hrefOf, onDismiss, footNote }: Props) {
   const [tbodyParent] = useAutoAnimate({ duration: 220, easing: 'ease-out' })
 
   const shared = (d: DisplayRow): ReportRowProps => {
@@ -69,6 +71,7 @@ export function ReportsTable({ blocks, total, page, totalPages, sort, dir, selec
       row: d.row,
       isSelected: selected.has(d.row.id),
       showStatus,
+      showBroke,
       isVariant: Boolean(d.isVariantOf),
       similar: more > 0 ? { label: `${d.expanded ? 'Hide' : 'Show'} ${more} similar`, onToggle: () => onToggleGroup(d.groupKey!) } : undefined,
       onToggleSelect: onToggleSelect ? () => onToggleSelect(d.row.id) : undefined,
@@ -86,7 +89,7 @@ export function ReportsTable({ blocks, total, page, totalPages, sort, dir, selec
     <div className="@container hidden sm:block">
       <ResponsiveTable ariaLabel={label}>
         <table className="w-full min-w-120 table-fixed border-separate border-spacing-0 text-sm" aria-label={label}>
-          <ReportsTableHead srOnly={srOnlyHead} showStatus={showStatus} sort={sort} dir={dir} onSetSort={onSetSort} select={onToggleSelectAll ? { allSelected, someSelected, onToggle: onToggleSelectAll } : undefined} />
+          <ReportsTableHead srOnly={srOnlyHead} showStatus={showStatus} showBroke={showBroke} sort={sort} dir={dir} onSetSort={onSetSort} select={onToggleSelectAll ? { allSelected, someSelected, onToggle: onToggleSelectAll } : undefined} />
           <tbody ref={animated ? tbodyParent : undefined}>
             {rows.map((d, j) => (
               <ReportRowView
@@ -164,6 +167,7 @@ export function ReportsTable({ blocks, total, page, totalPages, sort, dir, selec
 interface HeadProps {
   srOnly?: boolean
   showStatus: boolean
+  showBroke: boolean
   sort: SortField
   dir: SortDir
   /** Absent on the loading header: names only, nothing to press. */
@@ -172,7 +176,7 @@ interface HeadProps {
 }
 
 /** The column names. A later app's block keeps them for screen readers only. */
-function ReportsTableHead({ srOnly = false, showStatus, sort, dir, onSetSort, select }: HeadProps) {
+function ReportsTableHead({ srOnly = false, showStatus, showBroke, sort, dir, onSetSort, select }: HeadProps) {
   const broke = showStatus ? REPORTS_TABLE_COL.brokeBesideStatus : REPORTS_TABLE_COL.broke
   const name = 'pl-2 text-left text-2xs font-semibold text-fg-secondary'
   const column = (label: string, field: SortField, align: 'left' | 'right' = 'left') =>
@@ -187,7 +191,7 @@ function ReportsTableHead({ srOnly = false, showStatus, sort, dir, onSetSort, se
         <col className={REPORTS_TABLE_COL.checkbox} />
         <col className={REPORTS_TABLE_COL.severity} />
         <col className={REPORTS_TABLE_COL.title} />
-        <col className={broke} />
+        {showBroke ? <col className={broke} /> : null}
         {showStatus ? <col className={REPORTS_TABLE_COL.status} /> : null}
         <col className={REPORTS_TABLE_COL.age} />
         <col className={REPORTS_TABLE_COL.more} />
@@ -212,7 +216,7 @@ function ReportsTableHead({ srOnly = false, showStatus, sort, dir, onSetSort, se
           </th>
           {column('Severity', 'severity')}
           <th scope="col" className={name}>Bug</th>
-          <th scope="col" className={`${name} pl-3 ${broke}`}>How it broke</th>
+          {showBroke ? <th scope="col" className={`${name} pl-3 ${broke}`}>How it broke</th> : null}
           {showStatus ? column('Status', 'status') : null}
           {column('Age', 'created_at', 'right')}
           <th scope="col" className={name}><span className="sr-only">More</span></th>
@@ -223,18 +227,18 @@ function ReportsTableHead({ srOnly = false, showStatus, sort, dir, onSetSort, se
 }
 
 /** The list while it loads: the same header, and enough rows to fill the screen, so nothing moves when it lands. */
-export function ReportsTableSkeleton({ showStatus, sort, dir }: { showStatus: boolean; sort: SortField; dir: SortDir }) {
+export function ReportsTableSkeleton({ showStatus, showBroke, sort, dir }: { showStatus: boolean; showBroke: boolean; sort: SortField; dir: SortDir }) {
   return (
     <div role="status" aria-busy="true" aria-label="Loading reports" className="@container overflow-hidden">
       <table className="w-full table-fixed border-separate border-spacing-0 text-sm" aria-hidden="true">
-        <ReportsTableHead showStatus={showStatus} sort={sort} dir={dir} />
+        <ReportsTableHead showStatus={showStatus} showBroke={showBroke} sort={sort} dir={dir} />
         <tbody>
           {Array.from({ length: 18 }, (_, i) => (
             <tr key={i} className="h-9.75">
               <td className={REPORTS_CELL} />
               <td className={REPORTS_CELL}><Skeleton className="h-3 w-16" /></td>
               <td className={REPORTS_CELL}><Skeleton className={`h-3 ${['w-11/12', 'w-3/4', 'w-5/6', 'w-2/3'][i % 4]}`} /></td>
-              <td className={`${REPORTS_CELL} ${showStatus ? REPORTS_TABLE_COL.brokeBesideStatus : REPORTS_TABLE_COL.broke}`}><Skeleton className="h-3 w-28" /></td>
+              {showBroke ? <td className={`${REPORTS_CELL} ${showStatus ? REPORTS_TABLE_COL.brokeBesideStatus : REPORTS_TABLE_COL.broke}`}><Skeleton className="h-3 w-28" /></td> : null}
               {showStatus ? <td className={REPORTS_CELL}><Skeleton className="h-3 w-16" /></td> : null}
               <td className={REPORTS_CELL}><Skeleton className="ml-auto h-3 w-6" /></td>
               <td className={REPORTS_CELL} />

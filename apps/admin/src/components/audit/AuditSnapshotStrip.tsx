@@ -45,9 +45,9 @@ export function AuditSnapshotStrip({ stats, statsFetchedAt, statsValidating, lat
       freshness={{ at: statsFetchedAt, isValidating: statsValidating }}
       // Two numbers: the all-time total is the Log tab's count, shown once.
       metrics={[
-        { label: '24h changes', value: stats.events24h, to: auditLinks.events24h, hint: 'Every recorded change in the last 24 hours.' },
+        { label: 'Changes, last 24 hours', value: stats.events24h, to: auditLinks.events24h, hint: 'Every recorded change in the last 24 hours.' },
         {
-          label: '24h failures',
+          label: 'Failures, last 24 hours',
           value: stats.failCount24h,
           to: auditLinks.failures,
           tone: stats.failCount24h > 0 ? 'danger' : 'neutral',

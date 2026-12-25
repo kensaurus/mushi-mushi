@@ -83,8 +83,13 @@ export function detectPushSupportInBrowser(): PushSupport {
   })
 }
 
+/** What this device is told. Each part has code that sends it: reporter-reply-signals.ts, voice-return.ts and
+ *  operator-digest-delivery.ts. Name nothing here that no code sends. */
+export const PUSH_SENDS =
+  'When a reporter writes back, when a fix you started by voice is ready, failed or merged, and the daily summary if your team turned it on.'
+
 export const PUSH_UNSUPPORTED_COPY: Record<Exclude<PushSupport, { supported: true }>['reason'], string> = {
-  insecure: 'Push needs an https origin.',
+  insecure: 'Notices need an https address, and this console is on plain http.',
   no_service_worker: 'This browser has no service-worker support, so it cannot receive push.',
   no_push: 'This browser does not support Web Push.',
   no_notification: 'This browser does not support notifications.',
@@ -107,6 +112,16 @@ export function urlBase64ToUint8Array(base64Url: string): Uint8Array<ArrayBuffer
   return out
 }
 
+/**
+ * Was the subscription made with this key? A browser that does not say counts as yes.
+ * @internal Exported for tests only.
+ */
+export function sameKey(used: ArrayBuffer | null | undefined, key: Uint8Array): boolean {
+  if (!used) return true
+  const bytes = new Uint8Array(used)
+  return bytes.length === key.length && bytes.every((b, i) => b === key[i])
+}
+
 // ── service worker ──────────────────────────────────────────────────────────
 
 const SW_READY_TIMEOUT_MS = 8_000
@@ -125,7 +140,7 @@ export interface PushSubscriptionSummary {
   host: string
 }
 
-export async function getCurrentPushSubscription(): Promise<PushSubscription | null> {
+async function getCurrentPushSubscription(): Promise<PushSubscription | null> {
   const reg = await serviceWorkerReady(2_000)
   if (!reg || !('pushManager' in reg)) return null
   try {
@@ -133,6 +148,21 @@ export async function getCurrentPushSubscription(): Promise<PushSubscription | n
   } catch {
     return null
   }
+}
+
+/**
+ * This device's subscription while the server can still use it. With other keys on the server (a restored or
+ * rebuilt install), or none, every notice would be lost, so the switch offers "Notify this device" again.
+ */
+export async function getWorkingPushSubscription(): Promise<PushSubscription | null> {
+  const current = await getCurrentPushSubscription()
+  if (!current) return null
+  const res = await apiFetch<{ publicKey: string }>('/v1/push/vapid-public-key', { scope: 'none', cache: 'no-store' })
+  if (res.ok && res.data?.publicKey) {
+    return sameKey(current.options?.applicationServerKey, urlBase64ToUint8Array(res.data.publicKey)) ? current : null
+  }
+  // No answer says nothing about the keys; only "this server has none" does.
+  return res.error?.code === 'SERVER_MISCONFIGURED' ? null : current
 }
 
 export type SubscribeResult =
@@ -159,7 +189,7 @@ export async function subscribeToPush(): Promise<SubscribeResult> {
       code: 'server_not_configured',
       message:
         keyRes.error?.code === 'SERVER_MISCONFIGURED'
-          ? 'Push is not configured on the server yet (VAPID keys missing).'
+          ? 'This server sends no notices yet. The person who runs it can turn them on (docs: Self-hosting, Notices on phones).'
           : (keyRes.error?.message ?? 'Could not fetch the push key.'),
     }
   }
@@ -174,12 +204,14 @@ export async function subscribeToPush(): Promise<SubscribeResult> {
 
   let subscription: PushSubscription
   try {
-    subscription =
-      (await reg.pushManager.getSubscription()) ??
-      (await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(keyRes.data.publicKey),
-      }))
+    const key = urlBase64ToUint8Array(keyRes.data.publicKey)
+    let current = await reg.pushManager.getSubscription()
+    // The server got new keys since: the push service refuses notices for the old ones.
+    if (current && !sameKey(current.options?.applicationServerKey, key)) {
+      await current.unsubscribe()
+      current = null
+    }
+    subscription = current ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }))
   } catch (err) {
     return { ok: false, code: 'subscribe_failed', message: err instanceof Error ? err.message : String(err) }
   }

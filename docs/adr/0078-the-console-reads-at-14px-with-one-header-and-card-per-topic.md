@@ -75,6 +75,9 @@ read as a dense developer tool. Their three screenshots of Screens showed why:
    text is decoration, hidden from assistive tech.
 6. **Targets.** Buttons and tabs are at least 40 px tall on a phone (`max-sm:` and
    a coarse pointer), 28–36 px on a desktop.
+   Amended 2026-12-24 after the owner's phone review: on a phone they take a tap 44 px
+   wide and tall around their centre, without a bigger look (`.tap`). Fields are 44 px
+   tall. Chips in a row keep 32 px. `tap.phone.browser.test.tsx` measures it.
 7. **Screens.**
    - The overview is four big-number tiles.
    - "Fix these first" lists each cause as one row: a severity dot, a short bold

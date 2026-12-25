@@ -196,7 +196,7 @@ function AddPriceForm({ row, projectId, onDone }: { row: UnpricedModelRow; proje
         Save price
       </Btn>
       {error ? <p role="alert" className="w-full text-xs text-st-failed-ink">{error}</p> : null}
-      <p className="w-full text-xs text-fg-muted">Applies to every KENSAURUS app, from the next price refresh (about ten minutes). Calls already logged stay unpriced.</p>
+      <p className="w-full text-xs text-fg-muted">Applies to every app, from the next price refresh (about ten minutes). Calls already logged stay unpriced.</p>
     </form>
   )
 }

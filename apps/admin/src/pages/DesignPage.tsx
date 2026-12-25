@@ -19,6 +19,8 @@
  * "Directions" (every art direction side by side, DirectionsBoard).
  */
 
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
+import { useEntitlements } from '../lib/useEntitlements'
 import { NoAppState } from '../components/NoAppState'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -101,6 +103,7 @@ export function DesignPage() {
 }
 
 function ProjectDesign({ projectId }: { projectId: string }) {
+  const { canEditProject } = useEntitlements()
   const [params, setParams] = useSearchParams()
   const view: DesignView = params.get('view') === 'directions' ? 'directions' : 'tokens'
   const setView = useCallback(
@@ -266,6 +269,8 @@ function ProjectDesign({ projectId }: { projectId: string }) {
         {/* No "App blueprint" button here: the Related links at the foot already open it (2026-11-18). */}
       </PageHeaderBar>
 
+      <ReadOnlyLine />
+
       <PagePosture
         slots={[
           {
@@ -280,7 +285,7 @@ function ProjectDesign({ projectId }: { projectId: string }) {
                 action={
                   lead.next === 'fix-all' ? (
                     <CopyPromptButton variant="primary" text={allFilesFixPrompt(fileGroups)} label="Copy fix prompt for all files" testId="design-lead-fix-all" />
-                  ) : lead.next === 'run' ? (
+                  ) : lead.next === 'run' && canEditProject ? (
                     <Btn kind="run" size="sm" variant="primary" onClick={() => void runDeviance()} loading={running} disabled={running}>
                       Check for drift
                     </Btn>
@@ -373,7 +378,7 @@ function ProjectDesign({ projectId }: { projectId: string }) {
               running={running}
               runningSince={backgroundRun?.startedAt ?? null}
               notice={runNotice}
-              onRun={() => void runDeviance()}
+              onRun={canEditProject ? () => void runDeviance() : undefined}
               compact
             />
 

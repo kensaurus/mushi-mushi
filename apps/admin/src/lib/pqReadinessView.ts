@@ -49,8 +49,8 @@ export interface PqLayer {
   findings: PqFinding[]
 }
 
-/** GET /v1/admin/projects/:id/pq-readiness */
-export type PqReadinessResponse = { available: false } | { available: true; checkedAt: string | null; status: string | null; layers: PqLayer[] }
+/** GET /v1/admin/projects/:id/pq-readiness. A server without this check answers `{ available: false }` and no layers. */
+export type PqReadinessResponse = { checkedAt: string | null; status: string | null; layers?: PqLayer[] }
 
 /** The layer as a person names it. */
 const PQ_LAYER_LABEL: Record<PqLayerId, string> = {
@@ -134,7 +134,7 @@ function isStale(checkedAt: string | null, now: Date): boolean {
  * Not checked. Not-checked rows with the same sentence share one row.
  */
 export function pqRows(data: PqReadinessResponse | null, opts: { now: Date; running?: boolean }): PqRow[] {
-  if (!data || !data.available) return []
+  if (!Array.isArray(data?.layers)) return []
   const stale = isStale(data.checkedAt, opts.now)
   const rows: PqRow[] = []
   for (const layer of data.layers) {

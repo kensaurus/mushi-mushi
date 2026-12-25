@@ -5,7 +5,7 @@
  *            - a core page is one crumb: "Bugs", "Settings";
  *            - a page listed under a core page is "Parent › Page":
  *              "Apps › Overview", "Checks › Scheduled tests";
- *            - a page under a top-level row names it: "Bugs › Bug clusters" (spec P3, 2026-12-14).
+ *            - a page under a top-level row names it: "Bugs › Similar bugs" (spec P3, 2026-12-14).
  *          A URL that is not a page reads "Page not found". A redirect that
  *          is still a real address keeps "Console".
  *
@@ -93,7 +93,7 @@ function breadcrumbTrail(pathname: string, search: string, cameFrom: string | nu
       const view = parent === pathname ? hubViewEntry(pathname, search) : null
       return view ? { parent: { label: parentLabel, to: parent }, current: view.label } : { parent: null, current: parentLabel }
     }
-    // A sub-page that is a hub (Apps, Team) names its view under itself: "Team › Billing", not "Settings › Team".
+    // A sub-page that is a hub (Apps, Team) names its view under itself: "Team › Billing", without "Settings" before it.
     const childView = child.split('?')[0] === pathname ? hubViewEntry(pathname, search) : null
     if (childView) return { parent: { label: registryLabel(child) ?? routeFallbackTitle(pathname) ?? 'Console', to: child }, current: childView.label }
     return { parent: { label: parentLabel, to: parent }, current: registryLabel(child) ?? routeFallbackTitle(pathname) ?? 'Console' }

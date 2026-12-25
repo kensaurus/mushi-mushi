@@ -41,6 +41,8 @@ export interface VoiceSession {
   dispatch_id?: string | null
   pr_url?: string | null
   message?: string | null
+  /** Why it was refused or failed, one finished sentence; null for every other status. An older server leaves it out. */
+  reason?: string | null
   language?: string | null
   created_at?: string | null
   updated_at?: string | null

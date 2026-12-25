@@ -15,10 +15,10 @@ const API = 'https://jghcferpoaqntpfqvayf.supabase.co/functions/v1/api'
 const PHONE = /070|\+81|\+65|8459/
 
 const SUBJECTS: Record<string, string> = {
-  day0_welcome: 'Your first diagnosis is one click away',
-  day2_nudge: 'No report yet? One click gets you a diagnosis',
+  day0_welcome: 'Start with a test report',
+  day2_nudge: 'Did something get in the way?',
   day7_stalled: 'One question about Mushi Mushi',
-  day7_activated: 'Pull the fix into Cursor',
+  day7_activated: 'Let Cursor read your bug reports',
 }
 
 function assertFooter(name: string, mail: { html: string; text: string }) {
@@ -64,12 +64,12 @@ Deno.test('usage alerts: same subjects, the billing link, footer', () => {
     projectId: 'p_123',
   }
   const cases: Array<[50 | 80 | 100, string]> = [
-    [50, 'Early heads-up: Acme is at 50% of monthly diagnoses'],
-    [80, 'Heads up: Acme is at 80% of monthly diagnoses'],
-    [100, '⚠️ Diagnosis quota reached — Acme'],
+    [50, 'Acme has used 50% of this month\'s diagnoses'],
+    [80, 'Acme has used 80% of this month\'s diagnoses'],
+    [100, 'Acme has used all of this month\'s diagnoses'],
   ]
   for (const [alertTier, subject] of cases) {
-    const mail = buildQuotaAlertEmail({ ...base, alertTier })
+    const mail = buildQuotaAlertEmail({ ...base, pct: alertTier, alertTier })
     assertEquals(mail.subject, subject)
     assert(mail.html.includes(`href="${ADMIN}/billing?project=p_123&amp;utm_source=email&amp;utm_medium=transactional`))
     assert(mail.text.includes(`${ADMIN}/billing?project=p_123`))

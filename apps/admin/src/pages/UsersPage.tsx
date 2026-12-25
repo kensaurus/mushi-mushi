@@ -17,34 +17,41 @@
  *          the rest of the operator surfaces (BillingPage, AuditPage).
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
+import { statusLabel, categoryLabel } from '../lib/tokens'
 import { useEntitlements } from '../lib/useEntitlements'
 import { apiFetch } from '../lib/supabase'
 import { usePageData } from '../lib/usePageData'
 import {
   Section,
-  Card,
+  PanelGroup,
   Badge,
   Btn,
   Input,
-  SelectField,
+  FilterSelect,
   ErrorAlert,
   EmptyState,
   Loading,
   RelativeTime,
   IdField,
+  SeverityPill,
 } from '../components/ui'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { Drawer } from '../components/Drawer'
+import { IconChevronRight } from '../components/icons'
+import { useMediaQuery } from '../lib/useMediaQuery'
 import { usePageCopy } from '../lib/copy'
 import { usePublishPageContext } from '../lib/pageContext'
+import { NOT_FOUND_GUIDE } from '../lib/fieldGuide'
 import { EditorialErrorState } from '../components/EditorialErrorState'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { UsersReadout } from '../components/users/UsersReadout'
 import { UsersSnapshotStrip } from '../components/users/UsersSnapshotStrip'
-import { CHIP_TONE } from '../lib/chipTone'
+import { StatusPill } from '../components/signal/StatusMark'
+import { reportRunStatus } from '../components/reports/reportRunStatus'
+
 interface SuperAdminUser {
   user_id: string
   email: string | null
@@ -102,24 +109,24 @@ interface UserDetail {
   }>
 }
 
-const PLAN_FILTER_OPTIONS = [
-  { value: '', label: 'All plans' },
-  { value: 'paid', label: 'Paid (Builder+)' },
-  { value: 'hobby', label: 'Free (no sub)' },
-  { value: 'indie', label: 'Builder' },
-  { value: 'pro', label: 'Studio' },
-  { value: 'enterprise', label: 'Enterprise' },
-]
+/** The plan ids the API filters by, with the names people buy ('' = all plans). */
+const PLAN_FILTER_LABEL = {
+  paid: 'Paid (Builder+)',
+  hobby: 'Free (no sub)',
+  indie: 'Builder',
+  pro: 'Studio',
+  enterprise: 'Enterprise',
+}
+type PlanFilter = keyof typeof PLAN_FILTER_LABEL
+const PLAN_FILTERS = Object.keys(PLAN_FILTER_LABEL) as PlanFilter[]
 
-function planBadgeTone(plan: string | null): {
-  chipClass: string
-  label: string
-} {
-  if (!plan || plan === 'hobby' || plan === 'free_cloud') return { chipClass: CHIP_TONE.neutral, label: 'Free' }
-  if (plan === 'indie' || plan === 'starter') return { chipClass: CHIP_TONE.info, label: 'Builder' }
-  if (plan === 'pro') return { chipClass: CHIP_TONE.brand, label: 'Studio' }
-  if (plan === 'enterprise') return { chipClass: 'bg-editorial-vermillion-wash text-editorial-vermillion border border-editorial-vermillion/30', label: 'Enterprise' }
-  return { chipClass: CHIP_TONE.neutral, label: plan }
+/** A plan is a name, not a state: plain words, no colour and no box. */
+function planLabel(plan: string | null): string {
+  if (!plan || plan === 'hobby' || plan === 'free_cloud') return 'Free'
+  if (plan === 'indie' || plan === 'starter') return 'Builder'
+  if (plan === 'pro') return 'Studio'
+  if (plan === 'enterprise') return 'Enterprise'
+  return plan
 }
 
 const USERS_PAGE_SIZE = 100
@@ -135,6 +142,7 @@ export function UsersPage() {
   const [planFilter, setPlanFilter] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null)
+  const phone = useMediaQuery('(max-width: 639.98px)')
 
   // Debounce the search box → query string. 250ms feels responsive but
   // keeps per-keystroke server hits down on a wide directory.
@@ -185,13 +193,14 @@ export function UsersPage() {
     // surfaces are indistinguishable to a probing visitor.
     return (
       <EditorialErrorState
-        eyebrow="404 · users"
+        eyebrow="404 · not found"
+        mascot={NOT_FOUND_GUIDE}
         headline={
           <>
             We can't find <em>that page</em>.
           </>
         }
-        lead="The route you typed doesn't match any page in the console. It may have moved, been renamed, or never existed — head back to the dashboard or check the docs for the canonical name."
+        lead="No page of the console has this address. It may have moved or been renamed."
         primary={{ href: '/dashboard', label: 'Back to dashboard' }}
         secondary={{
           href: 'https://kensaur.us/mushi-mushi/docs/',
@@ -208,9 +217,10 @@ export function UsersPage() {
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-users">
+      <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
+        strip={null}
         title="All users"
-
         helpTitle={copy?.help?.title ?? 'About all users'}
         helpWhatIsIt={copy?.help?.whatIsIt ?? 'A full list of every Mushi Mushi account — visible only to operators — showing signup date, plan, and recent activity.'}
         helpUseCases={copy?.help?.useCases ?? [
@@ -219,8 +229,14 @@ export function UsersPage() {
           'Find accounts that signed up but never submitted a report',
         ]}
         helpHowToUse={copy?.help?.howToUse ?? 'Search by email or filter by plan. Click any row for the full user detail. This page is only visible to super-admins.'}
-      />
+      >
+        <Btn kind="bring" glyph="refresh" variant="ghost" size="sm" onClick={reloadUsers}>
+          Refresh
+        </Btn>
+      </PageHeaderBar>
+      </div>
 
+      <PanelGroup>
       <PagePosture
         slots={[
           {
@@ -250,32 +266,24 @@ export function UsersPage() {
 
       <Section
         title="Directory"
-        action={
-          <Btn kind="bring" glyph="refresh" variant="ghost" size="sm" onClick={reloadUsers}>
-            Refresh
-          </Btn>
-        }
       >
-        <div className="flex flex-col md:flex-row gap-3 mb-4">
+        <div className="mb-3 flex min-w-0 flex-wrap items-center gap-2">
           <Input
-            label="Search by email"
-            placeholder="alice@…"
+            placeholder="Search by email…"
+            aria-label="Search by email"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            containerClassName="md:flex-1"
+            className="h-8 text-sm! max-sm:min-h-10"
+            containerClassName="min-w-36 flex-1 sm:max-w-80"
           />
-          <SelectField
-            label="Plan"
+          <FilterSelect
+            label="plans"
+            aria-label="Plan"
             value={planFilter}
+            options={PLAN_FILTERS}
+            optionLabel={(o) => PLAN_FILTER_LABEL[o as PlanFilter]}
             onChange={(e) => setPlanFilter(e.target.value)}
-            className="md:w-56"
-          >
-            {PLAN_FILTER_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </SelectField>
+          />
         </div>
 
         {usersError ? (
@@ -287,54 +295,77 @@ export function UsersPage() {
             title="No matching users"
             description="Try clearing the search or switching the plan filter."
           />
+        ) : phone ? (
+          // Seven columns do not fit a phone: who it is, their plan and their last visit; the row opens the rest.
+          <ul className="list-none divide-y divide-rule-subtle p-0" aria-label="Users">
+            {users.map((u) => (
+              <li key={u.user_id}>
+                <button
+                  type="button"
+                  onClick={() => setSelectedUserId(u.user_id)}
+                  className="flex min-h-11 w-full min-w-0 items-center gap-3 rounded-sm py-2 text-left hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+                >
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="flex flex-wrap items-center gap-x-2 text-sm font-medium text-fg">
+                      <span className="min-w-0 wrap-anywhere">{u.email ?? <em className="font-normal text-fg-secondary">no email</em>}</span>
+                      {u.role === 'super_admin' ? <Badge>operator</Badge> : null}
+                    </span>
+                    <span className="flex flex-wrap gap-x-3 text-xs text-fg-secondary">
+                      <span>{planLabel(u.current_plan)}</span>
+                      <span>{u.last_sign_in_at ? <>Signed in <RelativeTime value={u.last_sign_in_at} /></> : 'Never signed in'}</span>
+                    </span>
+                  </span>
+                  <IconChevronRight className="h-4 w-4 shrink-0 text-fg-secondary" />
+                </button>
+              </li>
+            ))}
+          </ul>
         ) : (
           <div className="overflow-x-auto -mx-4 md:mx-0">
-            <table className="w-full text-sm">
-              <thead className="text-xs text-fg-muted text-left">
-                <tr className="border-b border-edge/60">
-                  <th className="px-3 py-2 font-medium">Email</th>
-                  <th className="px-3 py-2 font-medium">Signed up</th>
-                  <th className="px-3 py-2 font-medium">Plan</th>
-                  <th className="px-3 py-2 font-medium text-right">Projects</th>
-                  <th className="px-3 py-2 font-medium text-right">Reports · 30d</th>
-                  <th className="px-3 py-2 font-medium">Last report</th>
-                  <th className="px-3 py-2 font-medium">Last sign-in</th>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Email</th>
+                  <th>Signed up</th>
+                  <th>Plan</th>
+                  <th className="text-right">Apps</th>
+                  <th className="text-right">Reports · 30d</th>
+                  <th>Last report</th>
+                  <th>Last sign-in</th>
                 </tr>
               </thead>
               <tbody>
                 {users.map((u) => {
-                  const tone = planBadgeTone(u.current_plan)
                   return (
                     <tr
                       key={u.user_id}
-                      className="group border-b border-edge/40 hover:bg-surface-raised cursor-pointer transition-opacity"
+                      className="cursor-pointer"
                       onClick={() => setSelectedUserId(u.user_id)}
-                      aria-label={`View details for ${u.email ?? u.user_id}`}
                     >
-                      <td className="px-3 py-2.5">
-                        <div className="flex items-center gap-2">
-                          <span className="text-fg">{u.email ?? <em className="text-fg-faint">no email</em>}</span>
+                      <td className="min-w-44">
+                        <div className="flex flex-wrap items-center gap-x-2">
+                          {/* The row opened by mouse only. This button bubbles to the row, so a keyboard opens it too. */}
+                          <button type="button" className="-my-0.5 min-h-6 rounded-sm text-left text-fg hover:underline wrap-anywhere" aria-label={`View details for ${u.email ?? u.user_id}`}>
+                            {u.email ?? <em className="text-fg-secondary">no email</em>}
+                          </button>
                           {u.role === 'super_admin' && (
                             <Badge>operator</Badge>
                           )}
                         </div>
                       </td>
-                      <td className="px-3 py-2.5 text-fg-muted">
+                      <td className="whitespace-nowrap text-fg-secondary">
                         <RelativeTime value={u.signed_up_at} />
                       </td>
-                      <td className="px-3 py-2.5">
-                        <Badge className={tone.chipClass}>{tone.label}</Badge>
+                      <td>
+                        {planLabel(u.current_plan)}
                       </td>
-                      <td className="px-3 py-2.5 text-right tabular-nums">{u.project_count ?? 0}</td>
-                      <td className="px-3 py-2.5 text-right tabular-nums">{u.reports_last_30d ?? 0}</td>
-                      <td className="px-3 py-2.5 text-fg-muted">
-                        {u.last_report_at ? <RelativeTime value={u.last_report_at} /> : <span className="text-fg-faint">—</span>}
+                      <td className="text-right tabular-nums">{u.project_count ?? 0}</td>
+                      <td className="text-right tabular-nums">{u.reports_last_30d ?? 0}</td>
+                      <td className="whitespace-nowrap text-fg-secondary">
+                        {u.last_report_at ? <RelativeTime value={u.last_report_at} /> : <span className="text-fg-secondary">—</span>}
                       </td>
-                      <td className="px-3 py-2.5 text-fg-muted">
-                        {u.last_sign_in_at ? <RelativeTime value={u.last_sign_in_at} /> : <span className="text-fg-faint">never</span>}
-                      </td>
-                      <td className="px-2 py-2.5 w-6">
-                        <span className="text-fg-faint opacity-0 group-hover:opacity-100 transition-opacity text-xs" aria-hidden>→</span>
+                      <td className="whitespace-nowrap text-fg-secondary">
+                        {u.last_sign_in_at ? <RelativeTime value={u.last_sign_in_at} /> : <span className="text-fg-secondary">never</span>}
                       </td>
                     </tr>
                   )
@@ -345,7 +376,7 @@ export function UsersPage() {
         )}
 
         {users.length > 0 && (cursorStack.length > 0 || nextCursor) && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-2xs text-fg-muted">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-fg-secondary">
             <span className="tabular-nums">
               Showing users {pageStart}–{pageStart + users.length - 1}
               {nextCursor ? ', newest first. Older signups are on the next page.' : ', newest first. This is the last page.'}
@@ -373,6 +404,7 @@ export function UsersPage() {
           </div>
         )}
       </Section>
+      </PanelGroup>
 
       {selectedUserId && (
         <UserDetailDrawer
@@ -437,103 +469,79 @@ function UserDetailDrawer({ userId, onClose }: { userId: string; onClose: () => 
             <ErrorAlert message={error} />
           ) : detail ? (
             <>
-              <Card className="space-y-3">
-                <div>
-                  <div className="text-2xs text-fg-secondary font-semibold">Email</div>
-                  <div className="text-base text-fg">{detail.user.email ?? '—'}</div>
-                </div>
-                <IdField label="User ID" value={detail.user.user_id} full tone="id" />
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <div className="text-2xs text-fg-secondary font-semibold">Signed up</div>
-                    <div className="text-sm text-fg"><RelativeTime value={detail.user.signed_up_at} /></div>
-                  </div>
-                  <div>
-                    <div className="text-2xs text-fg-secondary font-semibold">Last sign-in</div>
-                    <div className="text-sm text-fg">
-                      {detail.user.last_sign_in_at ? <RelativeTime value={detail.user.last_sign_in_at} /> : '—'}
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+                <Fact label="Email" wide>{detail.user.email ?? '—'}</Fact>
+                <div className="col-span-2 min-w-0"><IdField label="User ID" value={detail.user.user_id} full tone="id" /></div>
+                <Fact label="Signed up"><RelativeTime value={detail.user.signed_up_at} /></Fact>
+                <Fact label="Last sign-in">{detail.user.last_sign_in_at ? <RelativeTime value={detail.user.last_sign_in_at} /> : 'never'}</Fact>
+                <Fact label="Current plan">{planLabel(detail.user.current_plan)}</Fact>
+                <Fact label="Signup plan">{detail.user.signup_plan ?? '—'}</Fact>
+              </dl>
+
+              <DetailList title="Apps" count={detail.projects.length} empty="No apps yet.">
+                {detail.projects.map((p) => (
+                  <li key={p.id} className="flex items-baseline justify-between gap-3 py-2">
+                    <div className="min-w-0">
+                      <div className="font-medium text-fg wrap-anywhere">{p.name}</div>
+                      <code className="font-mono text-xs text-fg-secondary wrap-anywhere">{p.slug}</code>
                     </div>
-                  </div>
-                  <div>
-                    <div className="text-2xs text-fg-secondary font-semibold">Current plan</div>
-                    <div className="text-sm text-fg">{planBadgeTone(detail.user.current_plan).label}</div>
-                  </div>
-                  <div>
-                    <div className="text-2xs text-fg-secondary font-semibold">Signup plan</div>
-                    <div className="text-sm text-fg">{detail.user.signup_plan ?? '—'}</div>
-                  </div>
-                </div>
-              </Card>
+                    <div className="shrink-0 text-right">
+                      <div>{planLabel(p.plan_tier)}</div>
+                      <div className="text-xs text-fg-secondary"><RelativeTime value={p.created_at} /></div>
+                    </div>
+                  </li>
+                ))}
+              </DetailList>
 
-              <Section title={`Apps (${detail.projects.length})`}>
-                {detail.projects.length === 0 ? (
-                  <p className="text-sm text-fg-muted">No apps yet.</p>
-                ) : (
-                  <div className="space-y-2">
-                    {detail.projects.map((p) => (
-                      <Card key={p.id} className="text-sm">
-                        <div className="flex justify-between gap-3">
-                          <div>
-                            <div className="font-medium text-fg">{p.name}</div>
-                            <div className="text-2xs text-fg-muted font-mono">{p.slug}</div>
-                          </div>
-                          <div className="text-right">
-                            <Badge>{p.plan_tier ?? 'free'}</Badge>
-                            <div className="text-2xs text-fg-muted mt-1">
-                              <RelativeTime value={p.created_at} />
-                            </div>
-                          </div>
-                        </div>
-                      </Card>
-                    ))}
-                  </div>
-                )}
-              </Section>
+              <DetailList title="Subscriptions" count={detail.subscriptions.length} empty="No paid subscriptions.">
+                {detail.subscriptions.map((s) => (
+                  <li key={s.id} className="flex items-baseline justify-between gap-3 py-2">
+                    <div>
+                      <span className="font-medium text-fg">{planLabel(s.plan_id)}</span>
+                      <span className="ml-2 text-xs text-fg-secondary">{s.status}</span>
+                    </div>
+                    <div className="text-right text-xs text-fg-secondary">
+                      {s.cancel_at_period_end ? 'ends' : 'renews'} <RelativeTime value={s.current_period_end} />
+                      {s.cancel_at_period_end && <div className="text-warn">cancel scheduled</div>}
+                    </div>
+                  </li>
+                ))}
+              </DetailList>
 
-              <Section title={`Subscriptions (${detail.subscriptions.length})`}>
-                {detail.subscriptions.length === 0 ? (
-                  <p className="text-sm text-fg-muted">No paid subscriptions.</p>
-                ) : (
-                  <div className="space-y-2">
-                    {detail.subscriptions.map((s) => (
-                      <Card key={s.id} className="text-sm flex justify-between">
-                        <div>
-                          <Badge className={planBadgeTone(s.plan_id).chipClass}>
-                            {planBadgeTone(s.plan_id).label}
-                          </Badge>
-                          <span className="ml-2 text-fg-muted text-2xs">{s.status}</span>
-                        </div>
-                        <div className="text-2xs text-fg-muted text-right">
-                          renews <RelativeTime value={s.current_period_end} />
-                          {s.cancel_at_period_end && <div className="text-warn">cancel scheduled</div>}
-                        </div>
-                      </Card>
-                    ))}
-                  </div>
-                )}
-              </Section>
-
-              <Section title={`Recent reports (${detail.recent_reports.length})`}>
-                {detail.recent_reports.length === 0 ? (
-                  <p className="text-sm text-fg-muted">No reports filed yet.</p>
-                ) : (
-                  <ul className="space-y-1.5">
-                    {detail.recent_reports.map((r) => (
-                      <li key={r.id} className="text-2xs flex justify-between border-b border-edge/30 pb-1.5">
-                        <div className="flex items-center gap-2">
-                          <Badge>{r.category}</Badge>
-                          {r.severity && <Badge tone="warn">{r.severity}</Badge>}
-                          <span className="text-fg-muted">{r.status}</span>
-                        </div>
-                        <RelativeTime value={r.created_at} />
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Section>
+              <DetailList title="Recent reports" count={detail.recent_reports.length} empty="No reports filed yet.">
+                {detail.recent_reports.map((r) => (
+                  <li key={r.id} className="flex items-baseline justify-between gap-3 py-2">
+                    <span className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 text-fg">
+                      {categoryLabel(r.category)}
+                      {r.severity ? <SeverityPill severity={r.severity} /> : null}
+                      <StatusPill status={reportRunStatus(r.status)} label={statusLabel(r.status)} strike={false} />
+                    </span>
+                    <span className="shrink-0 text-xs text-fg-secondary"><RelativeTime value={r.created_at} /></span>
+                  </li>
+                ))}
+              </DetailList>
             </>
           ) : null}
       </div>
     </Drawer>
+  )
+}
+
+function Fact({ label, wide = false, children }: { label: string; wide?: boolean; children: ReactNode }) {
+  return (
+    <div className={`min-w-0 ${wide ? 'col-span-2' : ''}`}>
+      <dt className="text-xs font-semibold text-fg-secondary">{label}</dt>
+      <dd className="text-fg wrap-anywhere">{children}</dd>
+    </div>
+  )
+}
+
+/** One list in the drawer: a title with its count and plain rows, not a box per item. */
+function DetailList({ title, count, empty, children }: { title: string; count: number; empty: string; children: ReactNode }) {
+  return (
+    <section className="border-t border-edge-subtle pt-4 text-sm">
+      <h3 className="font-semibold text-fg">{title} ({count})</h3>
+      {count === 0 ? <p className="mt-1 text-fg-secondary">{empty}</p> : <ul className="divide-y divide-edge-subtle">{children}</ul>}
+    </section>
   )
 }

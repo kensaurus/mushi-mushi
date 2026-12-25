@@ -197,11 +197,11 @@ export interface RadarRunDeps {
   now: () => Date
   /**
    * Post-quantum readiness (ADR 0136), run after the radar is recorded and stored on its own gate.
-   * Absent (tests, the CI push) = not run. `flagOn` is release flag pq_readiness for the app.
+   * Absent (tests, the CI push) = not run.
    * Injected (radar/default-deps.ts), never imported here: run.ts is reachable from other functions
    * through connectors/public-probe.ts, and the pq modules must not ride their uploads.
    */
-  pq?: { flagOn: (db: Db, projectId: string) => Promise<boolean>; run: (db: Db, projectId: string, triggeredBy: string) => Promise<unknown> }
+  pq?: { run: (db: Db, projectId: string, triggeredBy: string) => Promise<unknown> }
 }
 
 function errMessage(err: unknown): string {
@@ -285,7 +285,7 @@ export async function runRadar(db: Db, projectId: string, deps: RadarRunDeps, tr
   // (any member, or an mcp:write key) does not start it: its own route is owner or admin, 6/h.
   if (deps.pq && triggeredBy === 'cron') {
     try {
-      if (await deps.pq.flagOn(db, projectId)) await deps.pq.run(db, projectId, triggeredBy)
+      await deps.pq.run(db, projectId, triggeredBy)
     } catch (err) {
       log.child('radar').warn('pq readiness run failed', { projectId, err: errMessage(err) })
     }

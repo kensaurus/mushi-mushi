@@ -65,15 +65,15 @@ export function CopyRepoDigestButton({
   }
 
   return (
-    <span className={`${fill ? 'flex w-full sm:inline-flex sm:w-auto' : 'inline-flex'} items-center gap-1.5`} data-testid="copy-repo-digest">
+    <span className={`${fill ? 'flex @max-4xl:order-1 @max-4xl:basis-full @4xl:inline-flex' : 'inline-flex'} items-center gap-1.5`} data-testid="copy-repo-digest">
       {showBudgetPicker && (
-        <label className={fill ? 'flex min-w-0 flex-1 sm:inline-flex sm:flex-none' : 'inline-flex'}>
+        <label className={fill ? 'flex min-w-0 flex-1 @4xl:inline-flex @4xl:flex-none' : 'inline-flex'}>
           <span className="sr-only">Digest size</span>
           <select
             aria-label="Digest size"
             value={budget}
             onChange={(e) => setBudget(Number(e.target.value))}
-            className={`${FILTER_SELECT_CLASS}${fill ? ' w-full sm:w-auto' : ''}`}
+            className={`${FILTER_SELECT_CLASS}${fill ? ' w-full @4xl:w-auto' : ''}`}
             disabled={busy}
           >
             {DIGEST_BUDGET_OPTIONS.map((o) => (

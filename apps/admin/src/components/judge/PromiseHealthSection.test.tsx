@@ -67,7 +67,15 @@ const DATA: PromiseHealthData = {
 function render(data: PromiseHealthData | null, failed = false) {
   act(() => root.render(createElement(PromiseHealthView, { data, failed })))
 }
-const rows = () => Array.from(container.querySelectorAll('[data-testid="promise-health-row"]'))
+/** In promise order; the list itself puts what needs you first (2026-12-24). */
+const rows = () => Array.from(container.querySelectorAll('[data-testid="promise-health-row"]')).sort((a, b) => a.getAttribute('data-promise')!.localeCompare(b.getAttribute('data-promise')!))
+/** What is on screen with each promise picked in turn: the others' numbers are folded. */
+function textOfEveryPromise(): string {
+  return DATA.promises.map(({ promise }) => {
+    act(() => (container.querySelector(`[data-promise="${promise}"] [data-testid="promise-health-pick"]`) as HTMLButtonElement).click())
+    return visibleText(container)
+  }).join('\n')
+}
 
 // "body" is left out: N5 is "Respect body and habit" in plain words.
 const CODES = /\b(ack|wait|con|reg|dup|exp|mis|dead|void|lang|hab|none|intent_share|breakdown_coverage|not_checked|needs_you)\b/
@@ -78,7 +86,8 @@ describe('PromiseHealthView', () => {
     expect(rows().map((r) => r.getAttribute('data-promise'))).toEqual(['N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'N7'])
     for (const r of rows()) expect(r.querySelectorAll('[data-testid="promise-health-state"]').length).toBe(1)
     const n7 = rows()[6]
-    expect(n7.textContent).toContain('N7 Join what was felt with what was seen')
+    expect(n7.textContent).toContain('Join what was felt with what was seen')
+    expect(n7.textContent).toContain('N7')
     expect(n7.textContent).toContain('Reports with a breakdown')
     expect(n7.textContent).toContain('5% of 56')
     expect(n7.querySelector('[data-testid="promise-health-state"]')!.textContent).toContain('Needs you')
@@ -90,8 +99,10 @@ describe('PromiseHealthView', () => {
     expect(notComputed.length).toBe(9)
     for (const li of notComputed) {
       expect(li.getAttribute('data-planned')).toBe('yes')
-      expect(li.querySelector('[data-testid="promise-health-planned"]')!.textContent).toBe('Planned')
       expect(li.querySelector('[data-status-word]')).toBeNull()
+      // Its name alone, under the one line that says why: no value beside it.
+      expect(li.children).toHaveLength(1)
+      expect(li.closest('[data-testid="promise-health-unmeasured"]')!.textContent).toMatch(/^○?Planned: nothing counts these yet/)
     }
     expect(container.textContent).not.toContain('Not computed yet')
     // A computed number with no value lately says so, never "0".
@@ -102,7 +113,7 @@ describe('PromiseHealthView', () => {
 
   it('names breakdowns in plain words and keeps codes and ids off the screen', () => {
     render(DATA)
-    const text = visibleText(container)
+    const text = textOfEveryPromise()
     expect(text).toContain(`Reports of "Numbers don't agree"`)
     expect(text.match(new RegExp(CODES.source, "g")) ?? []).toEqual([])
     expect(text).toContain('AI 20% of 20 · hand no fixes watched')
@@ -301,7 +312,7 @@ describe('PromiseHealthView', () => {
     expect(container.querySelector('[data-testid="promise-health-no-user-reports"]')!.textContent).toContain(
       'No reports from your users in the last 7 days, so 8 numbers that count reports are not measured. Choose Everyone to count reports from your team, agents and checks too.',
     )
-    for (const id of ids) expect(container.querySelector(`[data-metric="${id}"]`)!.textContent).toContain('Not measured: no user reports')
+    for (const id of ids) expect(container.querySelector(`[data-promise="N1"] [data-metric="${id}"]`)!.closest('[data-testid="promise-health-unmeasured"]')!.textContent).toContain('Not measured: no user reports')
     expect(noUserReportsLine(DATA.promises)).toBeNull()
     // No switch on screen (an older server): no "Choose Everyone".
     expect(noUserReportsLine(promises, { canSwitch: false })).toBe('No reports from your users in the last 7 days, so 8 numbers that count reports are not measured.')
@@ -338,5 +349,26 @@ describe('PromiseHealthView', () => {
     render(null, true)
     expect(container.querySelector('[data-testid="promise-health-failed"]')!.textContent).toContain('Not checked')
     expect(comprehensionProblems(container)).toEqual([])
+  })
+})
+
+describe('the list of promises (2026-12-24)', () => {
+  it('puts what needs you first and opens the first one; a press shows another', () => {
+    render({ ...DATA, promises: DATA.promises.map((p) => (p.promise === 'N1' ? { ...p, state: 'not_checked', measured: 0, metrics: [none('journey_completion')] } : p)) })
+    const list = () => Array.from(container.querySelectorAll('[data-testid="promise-health-row"]'))
+    const states = list().map((r) => r.getAttribute('data-state'))
+    expect(states[0]).toBe('needs_you')
+    expect(list().at(-1)!.getAttribute('data-promise')).toBe('N1')
+    expect(states.at(-1)).toBe('planned')
+    const shown = () => list().filter((r) => !r.querySelector('[data-testid="promise-health-state"]')!.closest('[hidden]')).map((r) => r.getAttribute('data-promise'))
+    expect(shown()).toEqual([list()[0]!.getAttribute('data-promise')])
+    act(() => (container.querySelector('[data-promise="N5"] [data-testid="promise-health-pick"]') as HTMLButtonElement).click())
+    expect(shown()).toEqual(['N5'])
+  })
+
+  it('says each promise in one plain line under its name', () => {
+    render(DATA)
+    expect(container.querySelector('[data-promise="N3"] [data-testid="promise-health-line"]')!.textContent).toBe('Every error says what happened and the next step.')
+    expect(container.querySelectorAll('[data-testid="promise-health-line"]')).toHaveLength(7)
   })
 })

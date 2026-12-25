@@ -14,7 +14,15 @@ describe('parseAuthProviderAvailability', () => {
       external: { google: true, github: false },
       passkeys_enabled: true,
     })
-    expect(result).toEqual({ google: true, github: false, passkeys: true })
+    expect(result).toEqual({ google: true, github: false, passkeys: true, signupClosed: false, sso: false })
+  })
+
+  it('knows a server that takes no new accounts', () => {
+    expect(parseAuthProviderAvailability({ disable_signup: true }).signupClosed).toBe(true)
+  })
+
+  it('knows whether the server has single sign-on', () => {
+    expect(parseAuthProviderAvailability({ saml_enabled: true }).sso).toBe(true)
   })
 
   it('mirrors the live mushi payload where only email is enabled', () => {
@@ -67,6 +75,8 @@ describe('fetchEnabledAuthProviders', () => {
       google: true,
       github: true,
       passkeys: false,
+      signupClosed: false,
+      sso: false,
     })
   })
 
@@ -94,6 +104,8 @@ describe('fetchEnabledAuthProviders', () => {
       google: true,
       github: false,
       passkeys: false,
+      signupClosed: false,
+      sso: false,
     })
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })

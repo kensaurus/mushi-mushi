@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/components/recipe/RecipeChangeForms.tsx
- * PURPOSE: The three edit forms of the recipe side panel's Change tab:
+ * PURPOSE: The three edit forms of the Change drawer (RecipeChangeDrawer):
  *            • GatesForm  — budgets (metric → number) and cadence (gate → P1D)
  *            • EnvForm    — declared env NAMES and where each must be set;
  *                           there is no value input anywhere
@@ -32,7 +32,7 @@ import {
 import { HelpNote } from '../ui/HelpNote'
 
 const FIELD_BASE =
-  'min-w-0 rounded-sm border border-edge-subtle bg-surface px-2 py-1 text-xs text-fg placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:opacity-60'
+  'min-w-0 rounded-sm border border-edge-subtle bg-surface px-2 py-1 text-sm text-fg placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:opacity-60'
 const FIELD_CLS = `${FIELD_BASE} w-full`
 
 export interface ChangeFormProps {
@@ -75,12 +75,12 @@ function PreviewBar({ built, blocked, locked, previewing, onPreview }: { built: 
           Preview diff
         </Btn>
         {built.ok && built.edits.length > 0 && (
-          <span className="text-2xs text-fg-muted">
+          <span className="text-sm text-fg-muted">
             {built.edits.length} file{built.edits.length === 1 ? '' : 's'} would change
           </span>
         )}
       </div>
-      {blocked && <p className="text-xs text-fg-muted">Read-only: {blocked}</p>}
+      {blocked && <p className="text-sm text-fg-muted">Read-only: {blocked}</p>}
     </div>
   )
 }
@@ -114,8 +114,8 @@ export function GatesForm({ files, locked, previewing, onPreview, onEdit }: Chan
         gate must run before Mushi Mushi calls it stale.
       </HelpNote>
       <fieldset className="flex flex-col gap-1.5" disabled={off}>
-        <legend className="text-xs font-medium text-fg-secondary">Budgets</legend>
-        {draft.budgets.length === 0 && <p className="text-xs text-fg-muted">No budgets yet.</p>}
+        <legend className="text-sm font-medium text-fg-secondary">Budgets</legend>
+        {draft.budgets.length === 0 && <p className="text-sm text-fg-muted">No budgets yet.</p>}
         {draft.budgets.map((row, i) => (
           <div key={i} className="flex items-center gap-1.5">
             <input
@@ -143,8 +143,8 @@ export function GatesForm({ files, locked, previewing, onPreview, onEdit }: Chan
         </div>
       </fieldset>
       <fieldset className="flex flex-col gap-1.5" disabled={off}>
-        <legend className="text-xs font-medium text-fg-secondary">Cadence</legend>
-        {draft.cadence.length === 0 && <p className="text-xs text-fg-muted">No cadence set; gates count as stale after 7 days.</p>}
+        <legend className="text-sm font-medium text-fg-secondary">Cadence</legend>
+        {draft.cadence.length === 0 && <p className="text-sm text-fg-muted">No cadence set; gates count as stale after 7 days.</p>}
         {draft.cadence.map((row, i) => (
           <div key={i} className="flex items-center gap-1.5">
             <input
@@ -201,7 +201,7 @@ export function EnvForm({ files, locked, previewing, onPreview, onEdit }: Change
       </HelpNote>
       <fieldset className="flex flex-col gap-2" disabled={off}>
         <legend className="sr-only">Declared env names</legend>
-        {rows.length === 0 && <p className="text-xs text-fg-muted">No env names declared yet.</p>}
+        {rows.length === 0 && <p className="text-sm text-fg-muted">No env names declared yet.</p>}
         {rows.map((row, i) => (
           <div key={i} className="flex flex-col gap-1.5 rounded-sm border border-edge-subtle/60 p-2">
             <div className="flex items-center gap-1.5">
@@ -245,7 +245,7 @@ export function EnvForm({ files, locked, previewing, onPreview, onEdit }: Change
             onEdit()
           }}
         />
-        {exampleBlocked && <p className="text-xs text-fg-muted">{exampleBlocked}</p>}
+        {exampleBlocked && <p className="text-sm text-fg-muted">{exampleBlocked}</p>}
       </div>
       <PreviewBar built={built} blocked={blocked} locked={locked} previewing={previewing} onPreview={onPreview} />
     </div>

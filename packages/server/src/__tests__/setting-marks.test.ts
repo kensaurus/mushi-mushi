@@ -7,7 +7,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 import type { SettingChange, SettingKey, SettingValue } from '../../supabase/functions/_shared/setting-guard.ts'
 import { changeItem, HOLDING_FLAGS, loosens, parseChanges } from '../../supabase/functions/_shared/setting-marks.ts'
-import { RELEASE_FLAGS } from '../../supabase/functions/_shared/rollout-flags.ts'
+import { KNOWN_FLAGS } from '../../supabase/functions/_shared/rollout.ts'
 
 const state = vi.hoisted(() => ({ agents: new Set<string>() }))
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
@@ -60,7 +60,7 @@ describe('which way loosens', () => {
   })
 
   it('every flag listed as holding fixes back is a real flag', () => {
-    const names = new Set(RELEASE_FLAGS.map((f) => f.name))
+    const names = new Set(KNOWN_FLAGS.map((f) => f.name))
     expect([...HOLDING_FLAGS].filter((f) => !names.has(f))).toEqual([])
   })
 })

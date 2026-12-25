@@ -37,3 +37,9 @@ test('public /email/reporter is not flagged as an undocumented console page', ()
   assert.equal(stdout.includes('/email/reporter'), false, stdout)
   assert.equal(stderr.includes('/email/reporter'), false, stderr)
 })
+
+test('every console page is documented, the operator-only ones in docs/operators', () => {
+  const { stdout, stderr } = runCoverage()
+  assert.match(stdout, /routes are documented/, stderr)
+  assert.equal(stderr.includes('gap(s)'), false, stderr)
+})

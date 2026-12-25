@@ -73,7 +73,7 @@ describe('first_diagnosis_ready fires for the R2 / R3 shapes', () => {
   it('the earlier-diagnosis lookup ignores precomputed test diagnoses, test reports and hand-filed reports', () => {
     const src = read('classify-report/index.ts')
     expect(src).toContain("stage2_model.is.null,stage2_model.neq.precomputed")
-    expect(src).toMatch(/hadEarlierDiagnosis = \(\(prior \?\? \[\]\) as OldestReportRow\[\]\)\.some\(\s*\(row\) => !isNotFirstReportSource\(row\.custom_metadata\)/)
+    expect(src).toMatch(/hadEarlierDiagnosis = \(\(prior \?\? \[\]\) as OldestReportRow\[\]\)\.some\(\s*\(row\) => canBeFirstReport\(row\.custom_metadata\)/)
   })
 
   it('diagnosis_viewed is a console event a browser may send (not server-owned)', () => {

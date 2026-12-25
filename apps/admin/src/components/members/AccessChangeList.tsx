@@ -43,7 +43,8 @@ function keyUse(k: PlanKey): string {
 
 function KeyLine({ k, appNames }: { k: PlanKey; appNames: Record<string, string> }) {
   const app = k.app ? appNames[k.app] ?? 'an app' : 'every app it was limited to'
-  const used = k.last_used ? `last used ${consoleDate(k.last_used)}` : 'never used'
+  // Only an app's check-in is recorded as a use, and these keys are for editors, the CLI and CI.
+  const used = k.last_used ? `last used by an app ${consoleDate(k.last_used)}` : 'use not recorded'
   return (
     <span>
       <span className="text-fg">{k.label}</span> on {app}, {used}. It {keyUse(k)}.
@@ -122,7 +123,7 @@ export function AccessChangeList({
             {narrowed.map((k) => (
               <li key={k.id}>
                 <span className="text-fg">{k.label}</span> on {k.app ? names[k.app] ?? 'an app' : 'an app'},{' '}
-                {k.last_used ? `last used ${consoleDate(k.last_used)}` : 'never used'}.
+                {k.last_used ? `last used by an app ${consoleDate(k.last_used)}` : 'not used by an app yet'}.
               </li>
             ))}
           </ul>

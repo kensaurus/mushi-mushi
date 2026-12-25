@@ -27,6 +27,7 @@ import { headerDropdownPanelClass } from '../lib/appChrome'
 import { HeaderContextChip, HeaderContextChipSkeleton, headerChipName } from './ui/chrome'
 import { IconMembers } from './icons'
 import { asUserRetry } from '../lib/userRetry'
+import { Sign } from './signal/Sign'
 
 export interface OrganizationSummary {
   id: string
@@ -345,7 +346,7 @@ export function OrgSwitcher() {
         // ordinary muted text, the footer links are not a tinted band.
         <div
           // mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas)
-          className={`${headerDropdownPanelClass} w-72 max-h-[min(30rem,calc(100vh-5rem))] overflow-y-auto`}
+          className={`${headerDropdownPanelClass} w-72 max-h-[min(30rem,calc(100dvh-5rem))] overflow-y-auto max-sm:static max-sm:w-full max-sm:max-h-none max-sm:border-0 max-sm:shadow-none`}
           data-testid="org-switcher-panel"
         >
           <ul role="listbox" aria-label="Your teams">
@@ -366,7 +367,7 @@ export function OrgSwitcher() {
                       {orgMetaLine(org)}
                     </span>
                   </span>
-                  {org.id === active.id && <span className="text-2xs text-brand">✓</span>}
+                  {org.id === active.id && <Sign char="✓" label="Selected" className="text-brand" />}
                 </button>
               </li>
             ))}

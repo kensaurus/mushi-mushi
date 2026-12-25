@@ -66,7 +66,7 @@ What we followed:
    - A flag lives at most 30 days. `scripts/check-ring-flags.mjs` fails CI once a flag is past
      its `removeBy` date.
    - The first flags:
-     - `public_reports_wait` (ADR 0075, 2026-12-06 amendment);
+     - `public_reports_wait` (ADR 0075, 2026-12-06 amendment; for everyone since 2026-12-24);
      - `pairwise_screen_hold` (decision 7).
 3. **Widget switch.** An owner or admin can turn the SDK widget off on the app's sites
    (Health > Safety stops > Widget on your sites), for every SDK version or for listed
@@ -122,13 +122,16 @@ What we followed:
      that failed or did not agree says so in the same plain words. It stays in Needs you until
      someone decides; the sweep's 48 hour window does not take it out of the queue.
 
-8. **A permission change names the tables it reaches.** Behind `rls_blast_radius`, the Mushi
-   check on a pull request (ADR 0116) reads its SQL files for grants, revokes, policies, row
+8. **A permission change names the tables it reaches.** The Mushi check
+   on a pull request (ADR 0116; for every app since 2026-12-24, before that behind
+   `rls_blast_radius`) reads its SQL files for grants, revokes, policies, row
    level security, functions, views, dropped columns and tables. It lists the policies on
    *other* tables that read what changed, and holds until a person checks them and overrides.
    - The policies come from the app's last Security scan (`summary.policyRefs`, read-only
      catalog). Mushi never switches roles or runs a probe on a customer's database.
-   - No scan from the last 14 days: Not checked, never a pass.
+   - No scan from the last 14 days: Not checked, never a pass. It is a setup gap (ADR 0116,
+     decision 3): the check links to Security and the pull request does not wait. A scan that
+     could not be read still blocks.
    - Limits: policy expressions are read up to 400 characters, and only the public schema.
 
 9. **Change failure rate per model.** Health > Safety shows, per model and report source, the
@@ -190,7 +193,33 @@ Mushi owner's own apps. On 2026-12-07 one of 10 ring-0 apps belonged to another 
 - A flag with `ownerOnly: true` reaches, in ring 0, only apps a Mushi operator owns
   (`isOperatorProject`, which fails closed). `releaseFlagOn` enforces it for every reader.
 - Use it for a change that can spend Mushi's money, send data somewhere new, or merge, close or push
-  by itself. Today: `ask_continues_pr`, `outside_fix_pr_adopt`, `pairwise_screen_hold` and
+  by itself. At the time: `ask_continues_pr`, `outside_fix_pr_adopt`, `pairwise_screen_hold` and
   `scan_closes_advisory` (the dependency scan closes and reopens known-hole reports; R11, 2026-12-07).
 - Safety stops does not list such a flag on another account's app until it is for everyone.
 - Next: every flag states its audience, and a test requires it.
+
+## Amendment (2026-12-24): a second list for features that stay with the operators
+
+Decision 2 gives a flag two ways out in 30 days: to everyone, or deleted. Some features fit
+neither. They work, but nothing yet shows that they act rightly on live work. A date that turns CI
+red forces a guess about them.
+
+- **The rule.** What only holds, shows or protects may go to everyone. What lets something through,
+  spends money, writes or closes by itself stays with the operators until it has done so rightly on
+  live work.
+- **The list.** Such a feature moves from `_shared/rollout-flags.ts` to `_shared/operator-flags.ts`.
+  Each entry says why it stays and what would open it to everyone. It has no end date, and
+  `scripts/check-ring-flags.mjs` checks only that both texts are there and that no name is on both
+  lists.
+- **Reach.** Ring 0 and an operator's app, both. Being on the list is the rule, so there is no field
+  to forget.
+- **The switch.** The operator turns one off, or back on, without a deploy, as before
+  (`release_flags`, Health > Safety stops). A row can not open one to everyone: the route refuses it
+  and `releaseFlagOn` ignores it. That step is a reviewed PR that deletes the entry and its branch.
+- **The first list** (17): `ask_continues_pr`, `attention_budget`, `bug_guard_registry`, `fix_guard_gate`,
+  `fix_role_router`, `guard_recurrence_link`, `held_prs_do_not_count`, `low_risk_holds_to_agent`,
+  `outside_fix_pr_adopt`, `override_carry_forward`, `pairwise_screen_hold`, `pr_check_api_contract`,
+  `pr_check_bug_guards`, `scan_closes_advisory`, `screens_explore`, `starting_point` and
+  `verdict_auto_close`. `ebt_v1` joined it the same day.
+- A release flag is unchanged: ring 0 first, everyone within 30 days, then flag and old branch are
+  deleted.

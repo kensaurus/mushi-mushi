@@ -45,7 +45,7 @@ export function RunResult({ summary, finishedAt, onGetMarker, markerBusy, onNoTo
       <div className="text-sm" data-testid="ai-probes-result-summary">
         {/* The run's sentence is the section's status line above; this block gives its counts (2026-12-05).
             The endpoint address has no spaces, so the line may break inside it on a phone. */}
-        <HelpNote>{testedLine(summary, finishedAt)}</HelpNote>
+        <HelpNote label="What was sent and answered">{testedLine(summary, finishedAt)}</HelpNote>
         {summary.closed.length > 0 && <p className="mt-1 text-fg-secondary">Closed, proven: {summary.closed.length} finding{summary.closed.length === 1 ? '' : 's'} every probe of its kind held against.</p>}
         {formsLine && <p className="mt-1 text-fg-secondary" data-testid="ai-probes-forms">{formsLine}</p>}
         {filed.length > 0 && (

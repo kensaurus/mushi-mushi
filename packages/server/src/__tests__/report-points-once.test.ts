@@ -79,3 +79,30 @@ it('the way without a report gives nothing for a rule that is off, and still cou
   expect(await awardPoints(db as never, 'p-8', 'rk1_a', { action: 'submit' })).toMatchObject({ points: 0 })
   expect(db.tables.reporter_reputation).toMatchObject([{ total_points: 0, total_reports: 1 }])
 })
+
+describe('awards written at the same moment', () => {
+  const three = ['submit', 'screenshot', 'element_select']
+  const start = (rows: Array<Record<string, unknown>>) => makeFakeDb(
+    { projects: [{ id: 'p-9', organization_id: 'team-1' }], reward_rules: [], reporter_reputation: rows },
+    { uniques: { reporter_reputation: ['project_id', 'reporter_token_hash'] } },
+  )
+  const pay = (db: unknown) => Promise.all(three.map((action) => awardPoints(db as never, 'p-9', 'rk1_a', { action })))
+  const alone = async () => {
+    const db = start([])
+    for (const action of three) await awardPoints(db as never, 'p-9', 'rk1_a', { action })
+    return db.table('reporter_reputation')[0]!.total_points as number
+  }
+
+  it('all count for a new reporter, in one row', async () => {
+    const db = start([])
+    await pay(db)
+    expect(db.table('reporter_reputation')).toHaveLength(1)
+    expect(db.table('reporter_reputation')[0]).toMatchObject({ total_points: await alone(), total_reports: 1 })
+  })
+
+  it('all count for a known reporter, also over two reports', async () => {
+    const db = start([{ id: 'row', project_id: 'p-9', reporter_token_hash: 'rk1_a', reputation_score: 1, total_points: 100, confirmed_bugs: 0, dismissed_reports: 0, total_reports: 4 }])
+    await Promise.all([pay(db), pay(db)])
+    expect(db.table('reporter_reputation')).toMatchObject([{ total_points: 100 + 2 * (await alone()), total_reports: 6 }])
+  })
+})

@@ -24,10 +24,11 @@ import {
   type ConnectLane,
 } from '@mushi-mushi/marketing-ui'
 import { ClientConnectButton } from '../ClientConnectButton'
-import { CopyButton, Panel, RelativeTime, SegmentedControl } from '../ui'
+import { CopyButton, SegmentedControl } from '../ui'
 import { StatusPill } from '../signal/StatusMark'
 import { BrandIcon, resolveBrand } from '../ui/BrandIcon'
 import { LINK_ACCENT } from '../../lib/chipTone'
+import { cliCommand } from '../../lib/cliSetupCommands'
 import { IconTerminal } from '../icons'
 import { RESOLVED_EXTERNAL_API_URL, RESOLVED_MCP_HTTP_URL, RESOLVED_MCP_OAUTH_URL } from '../../lib/env'
 import { CONNECT_SKILLS } from '../../lib/public-copy-shared'
@@ -64,10 +65,10 @@ function CliCommandBlock({
 
 function CliLane({ client }: { client: McpClientDef }) {
   const cliInstall = 'npm install -g @mushi-mushi/cli@latest'
-  const cliLogin = 'mushi login'
+  const cliLogin = cliCommand('mushi login')
   const cliSetup = client.cliIde
-    ? `mushi setup --ide ${client.cliIde}`
-    : 'mushi setup'
+    ? cliCommand(`mushi setup --ide ${client.cliIde}`)
+    : cliCommand('mushi setup')
 
   return (
     <div className="space-y-4">
@@ -136,7 +137,7 @@ function SkillsLane({ client }: { client: McpClientDef }) {
           to {client.label}.
         </p>
       </div>
-      <div className="rounded-md border border-edge-subtle bg-surface-hover/30 p-3 text-xs text-fg-muted space-y-1">
+      <div className="border-l-2 border-rule pl-3 text-xs text-fg-muted space-y-1">
         <p className="font-medium text-fg">{CONNECT_SKILLS.whatAreSkillsTitle}</p>
         <p>{CONNECT_SKILLS.whatAreSkillsBody}</p>
         <a
@@ -216,7 +217,7 @@ export function ConnectStudio({ projectId, projectName, connectedEditor }: Conne
             accessChoice
           />
         ) : (
-          <div className="rounded-md border border-edge-subtle bg-surface-hover/30 px-3 py-2 text-xs text-fg-muted">
+          <div className="border-l-2 border-rule pl-3 text-xs text-fg-muted">
             Pick an app above to make a key and install.
           </div>
         )}
@@ -231,7 +232,7 @@ export function ConnectStudio({ projectId, projectName, connectedEditor }: Conne
           {byHand ? 'Hide the manual setup' : 'Set it up by hand'}
         </button>
         {byHand && (
-        <div id="connect-mcp-by-hand" className="rounded-md border border-edge-subtle bg-surface-hover/30 px-3 py-2">
+        <div id="connect-mcp-by-hand" className="border-l-2 border-rule pl-3">
           <p className="text-xs font-medium text-fg-muted mb-1">MCP endpoint for OAuth sign-in (manual setup)</p>
           <div className="flex items-center gap-2">
             {/* One line that scrolls: wrapping broke the URL at its hyphen ("mushi-/mushi") on a phone. */}
@@ -261,15 +262,10 @@ export function ConnectStudio({ projectId, projectName, connectedEditor }: Conne
     <div className="space-y-4">
       {connectedEditor && (
         <div
-          className="ci-rise flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-ok/45 bg-ok-muted px-3 py-2"
+          className="flex flex-wrap items-center gap-x-2 gap-y-1"
           data-testid="connect-editor-connected"
         >
           <StatusPill status="passed" label="Editor connected" />
-          {connectedEditor.lastSeenAt ? (
-            <span className="text-xs text-fg-secondary">
-              Last check-in <RelativeTime value={connectedEditor.lastSeenAt} />
-            </span>
-          ) : null}
           <button
             type="button"
             className={`${FOLD_TOGGLE} ml-auto`}
@@ -282,8 +278,8 @@ export function ConnectStudio({ projectId, projectName, connectedEditor }: Conne
         </div>
       )}
       {!folded && (
-      <Panel>
-        <div className="p-4 sm:p-5" id="connect-client-picker">
+        // No box: the step it opens in is the frame.
+        <div id="connect-client-picker">
           <ConnectLanePicker
             bordered={false}
             surface="operator"
@@ -342,7 +338,6 @@ export function ConnectStudio({ projectId, projectName, connectedEditor }: Conne
             )}
           </div>
         </div>
-      </Panel>
       )}
     </div>
   )

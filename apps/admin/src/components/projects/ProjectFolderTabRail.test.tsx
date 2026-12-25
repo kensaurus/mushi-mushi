@@ -74,10 +74,10 @@ describe('stuckSummary', () => {
     // The state in words beside the dot (Screens check 2026-12-05: "App-list status relies on colored dots").
     expect(visible.querySelector('[data-testid="project-rail-stuck"]')!.textContent).toBe('fix stopped')
     expect(host.querySelector('[data-testid="projects-rail-stuck-summary"]')?.textContent).toBe('Auto-fix stopped on 1 app')
-    // On the reports line, never alone on a line of its own (a stray dot, 2026-12-04).
+    // One line says what needs you: "fix stopped" beside "Not connected", not each on its own line.
     for (const mark of host.querySelectorAll('[data-testid="project-rail-stuck"]')) {
       const line = (mark.parentElement?.textContent ?? '').replace(mark.textContent ?? '', '')
-      expect(line).toMatch(/\d+ reports/)
+      expect(line).toBe('Not connected')
     }
   })
 })

@@ -15,6 +15,8 @@
  *   - a week that cannot be read waits, and says why; a debt that cannot be read keeps the share.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+// An operators' feature (operator-flags.ts): the app in these tests is an operator's own (rollout-owner-only.test.ts has the rest).
+vi.mock('../../supabase/functions/_shared/operator-gate.ts', async (original) => ({ ...(await original<Record<string, unknown>>()), isOperatorProject: async () => true }))
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 import {
   attentionVerdict,
@@ -38,6 +40,8 @@ vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () 
 vi.mock('../../supabase/functions/_shared/team-notify.ts', () => ({ notifyTeamFixEvent: async () => {} }))
 vi.mock('../../supabase/functions/_shared/funnel-steps.ts', () => ({ emitFirstFixDispatched: () => {} }))
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: () => {} }))
+// The floor and the ask cap run first and have their own tests (ask-cap.test.ts).
+vi.mock('../../supabase/functions/_shared/ask-cap-db.ts', async (orig) => ({ ...(await orig<object>()), askBrakeForReport: async () => ({ allowed: true }) }))
 
 type Dispatch = typeof import('../../supabase/functions/_shared/dispatch.ts')
 type AttnDb = typeof import('../../supabase/functions/_shared/attention-budget-db.ts')
@@ -193,8 +197,6 @@ function db(opts: { budget?: number | null; held?: number; record?: 'held' | 'cl
       project_settings: [{ project_id: P, autofix_enabled: true, release_ring: 0 }],
       release_flags: [
         { name: 'attention_budget', stage: opts.flag ?? 'ring0' },
-        // The ask cap is not under test here.
-        { name: 'ask_cap_and_source_floor', stage: 'off' },
       ],
       owner_attention_budgets: opts.budget === undefined ? [] : [{ user_id: OWNER, weekly_minutes: opts.budget }],
       reports: [

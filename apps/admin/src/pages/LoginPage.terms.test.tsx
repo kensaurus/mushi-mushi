@@ -10,9 +10,9 @@ import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const mode = vi.hoisted(() => ({ cloud: true }))
+const mode = vi.hoisted(() => ({ cloud: true, signUpError: '' }))
 vi.mock('../lib/env', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), isCloudMode: () => mode.cloud }))
-vi.mock('../lib/auth', () => ({ useAuth: () => ({ session: null, user: null, loading: false }) }))
+vi.mock('../lib/auth', () => ({ useAuth: () => ({ session: null, user: null, loading: false, signUp: async () => ({ error: mode.signUpError }) }) }))
 vi.mock('../lib/authProviders', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useEnabledAuthProviders: () => ({ providers: { google: true, github: true, passkeys: false }, loading: false }),
@@ -57,6 +57,38 @@ describe('the Terms line on the sign-in page', () => {
   it('is not shown on a self-hosted console, which has its own operator', async () => {
     mode.cloud = false
     expect((await show('/signup')).querySelector('[data-testid="terms-notice"]')).toBeNull()
+  })
+})
+
+describe('a confirmation mail the server could not send', () => {
+  async function signUp(refusal: string): Promise<HTMLElement> {
+    mode.signUpError = refusal
+    const host = await show('/signup')
+    const type = (id: string, value: string) => {
+      const input = host.querySelector<HTMLInputElement>(id)!
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    await act(async () => { type('#email', 'sakura@example.com'); type('#password', 'long enough 1') })
+    await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
+    return host
+  }
+  const setup = (host: HTMLElement) => host.querySelector('[data-testid="login-mail-setup"]')
+
+  it('names the missing mail server on a self-hosted console, with the setup page', async () => {
+    mode.cloud = false
+    const host = await signUp('Error sending confirmation email')
+    expect(host.textContent).toContain('This server may not send mail')
+    expect(setup(host)?.getAttribute('href')).toMatch(/\/self-hosting\/docker-compose#security-defaults$/)
+  })
+
+  it('says nothing about mail servers on the hosted console, or for an address the server refused', async () => {
+    const hosted = await signUp('Error sending confirmation email')
+    expect(hosted.textContent).toContain('We could not send the confirmation email')
+    expect(setup(hosted)).toBeNull()
+    document.body.replaceChildren()
+    mode.cloud = false
+    expect(setup(await signUp('Unable to validate email address: invalid format'))).toBeNull()
   })
 })
 

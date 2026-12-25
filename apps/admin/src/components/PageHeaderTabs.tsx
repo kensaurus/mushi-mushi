@@ -14,22 +14,26 @@ import { createContext, useCallback, useContext, useId, useLayoutEffect, useMemo
 
 interface HeaderTabsSlot {
   tabs: ReactNode
+  /** Set when the tabs are the page's top line and the title is for screen readers (pageHubs `viewsOnTop`): that line's class. */
+  topLine?: string
   claimant: string | null
   claim: (id: string) => void
   release: (id: string) => void
 }
 
+const NONE = { tabs: null }
+
 const HeaderTabsContext = createContext<HeaderTabsSlot | null>(null)
 
 /** Wrap a hub's view: `tabs` render under that view's page title, or above it until a title claims them. */
-export function PageHeaderTabsProvider({ tabs, children }: { tabs: ReactNode; children: ReactNode }) {
+export function PageHeaderTabsProvider({ tabs, topLine, children }: { tabs: ReactNode; topLine?: string; children: ReactNode }) {
   const [claimant, setClaimant] = useState<string | null>(null)
   const claim = useCallback((id: string) => setClaimant((cur) => cur ?? id), [])
   const release = useCallback((id: string) => setClaimant((cur) => (cur === id ? null : cur)), [])
-  const slot = useMemo(() => ({ tabs, claimant, claim, release }), [tabs, claimant, claim, release])
+  const slot = useMemo(() => ({ tabs, topLine, claimant, claim, release }), [tabs, topLine, claimant, claim, release])
   return (
     <HeaderTabsContext.Provider value={slot}>
-      {tabs && claimant === null ? <div data-testid="page-header-tabs-fallback">{tabs}</div> : null}
+      {tabs && claimant === null ? <div className={topLine} data-testid="page-header-tabs-fallback">{topLine ? <div className="flex min-h-10 items-center px-4 [&_[data-tabbed-sub-nav]]:border-b-0 [&_[role=tablist]]:border-b-0">{tabs}</div> : tabs}</div> : null}
       {children}
     </HeaderTabsContext.Provider>
   )
@@ -40,7 +44,7 @@ export function PageHeaderTabsProvider({ tabs, children }: { tabs: ReactNode; ch
  * shows them, else null. Only the first header under a hub claims them, so a
  * second header inside the page (a drawer, a panel) never repeats them.
  */
-export function useClaimedHeaderTabs(): ReactNode {
+export function useClaimedHeaderTabs(): { tabs: ReactNode; topLine?: string } {
   const slot = useContext(HeaderTabsContext)
   const id = useId()
   const claim = slot?.claim
@@ -51,5 +55,5 @@ export function useClaimedHeaderTabs(): ReactNode {
     claim(id)
     return () => release(id)
   }, [claim, release, id])
-  return slot && slot.claimant === id ? slot.tabs : null
+  return slot && slot.claimant === id ? { tabs: slot.tabs, topLine: slot.topLine } : NONE
 }

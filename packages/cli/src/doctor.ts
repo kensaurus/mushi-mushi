@@ -7,6 +7,8 @@
  * logic can be unit-tested without spawning a child process.
  */
 
+import { addressProblem } from './server-address.js';
+import { ANGULAR_SETTINGS_FILE, hasAngularSettings, readAngularSettings } from './angular-settings.js';
 import { isLauncherOnly, isMushiSdkPackage } from './detect.js';
 import { CLOUD_API_ENDPOINT, CLOUD_MCP_OAUTH_URL } from './endpoint.js';
 import { checkInSource, fetchIngestSetup } from './heartbeat-wait.js';
@@ -577,16 +579,18 @@ async function checkHostAppWiring(cwd: string): Promise<DoctorCheck[]> {
         /* try next */
       }
     }
+    const inAngular = hasAngularSettings(readAngularSettings(root));
     const hasProjectId =
-      /VITE_MUSHI_PROJECT_ID=|NEXT_PUBLIC_MUSHI_PROJECT_ID=|MUSHI_PROJECT_ID=/.test(envContent);
-    const hasApiKey = /VITE_MUSHI_API_KEY=|NEXT_PUBLIC_MUSHI_API_KEY=|MUSHI_API_KEY=/.test(
+      inAngular || /VITE_MUSHI_PROJECT_ID=|NEXT_PUBLIC_MUSHI_PROJECT_ID=|MUSHI_PROJECT_ID=/.test(envContent);
+    const hasApiKey = inAngular || /VITE_MUSHI_API_KEY=|NEXT_PUBLIC_MUSHI_API_KEY=|MUSHI_API_KEY=/.test(
       envContent,
     );
     checks.push({
       name: '[host] Mushi env vars in .env.local',
       ok: hasProjectId && hasApiKey,
-      detail:
-        hasProjectId && hasApiKey
+      detail: inAngular
+        ? `Project id + API key found in ${ANGULAR_SETTINGS_FILE}`
+        : hasProjectId && hasApiKey
           ? 'VITE_/MUSHI_ project id + API key found'
           : 'Run `mushi connect --write-env` or add VITE_MUSHI_PROJECT_ID + VITE_MUSHI_API_KEY',
     });
@@ -1085,7 +1089,7 @@ export async function checkOnboardingStatus(
     const hasEnvVars = /(?:VITE_|NEXT_PUBLIC_|EXPO_PUBLIC_|NUXT_PUBLIC_)?MUSHI_PROJECT_ID=/.test(
       envContent,
     );
-    if (!hasEnvVars) {
+    if (!hasEnvVars && !hasAngularSettings(readAngularSettings(root))) {
       return {
         nextAction:
           'Write env vars to your app: run `npx mushi-mushi` or `mushi connect --write-env`',
@@ -1430,6 +1434,8 @@ export async function runDoctor(
               'Package installed but no @mushi-mushi import found in src/app — paste the init snippet from `mushi init` into your entry file.',
           },
     );
+    const address = await addressProblem(options.cwd ?? process.cwd(), config.endpoint);
+    if (address) checks.push({ name: 'App sends to your server', ok: true, warn: true, detail: address });
   }
 
   // 4. Server preflight (on by default, gracefully skipped for ingest-only keys)

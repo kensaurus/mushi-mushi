@@ -268,7 +268,6 @@
     "GET /v1/admin/costs/stats": {"allow": "jwt-only"},
     "GET /v1/admin/costs/stages": {"allow": "jwt-only"},
     "GET /v1/admin/costs/summary": {"allow": "jwt-only"},
-    "PUT /v1/admin/costs/ai-task-policies": {"allow": "jwt-only"},
     "GET /v1/admin/dashboard": {"mcp": ["project_dashboard"]},
     "GET /v1/admin/dashboard/stats": {"allow": "jwt-only"},
     "GET /v1/admin/drift": {"allow": "jwt-only"},
@@ -299,10 +298,7 @@
     "GET /v1/admin/fixes/summary": {"allow": "jwt-only"},
     "GET /v1/admin/fullstack-audit/stats": {"allow": "console-ui"},
     "GET /v1/admin/graph-backend/status": {"allow": "jwt-only"},
-    "GET /v1/admin/graph/blast-radius/:nodeId": {"mcp": ["get_blast_radius", "triage_issue"]},
-    "GET /v1/admin/graph/edges": {"allow": "jwt-only"},
     "GET /v1/admin/graph/node/:nodeId": {"mcp": ["get_graph_node"]},
-    "GET /v1/admin/graph/nodes": {"allow": "jwt-only"},
     "GET /v1/admin/graph/stats": {"allow": "jwt-only"},
     "GET /v1/admin/groups": {"allow": "jwt-only"},
     "GET /v1/admin/growth/daily": {"cli": ["funnel daily"]},
@@ -412,7 +408,7 @@
     "GET /v1/admin/projects/:id/journeys": {"mcp": ["get_journeys"], "cli": ["journeys"]},
     "GET /v1/admin/projects/:id/preflight": {"mcp": ["diagnose_setup", "get_project_context"]},
     "GET /v1/admin/projects/:id/radar": {"mcp": ["get_radar"], "cli": ["radar show"]},
-    "GET /v1/admin/projects/:id/pq-readiness": {"allow": "jwt-only", "note": "ADR 0136: Security › Encryption, post-quantum readiness by layer, in early access behind release flag pq_readiness (ring 0, owner only). Each row's fix prompt is the editor surface; an MCP tool waits until the flag reaches everyone."},
+    "GET /v1/admin/projects/:id/pq-readiness": {"allow": "jwt-only", "note": "ADR 0136: Security › Encryption, post-quantum readiness by layer. Each row's fix prompt is the editor surface; no MCP tool yet."},
     "GET /v1/admin/projects/:id/vulnerabilities": {"allow": "editor-equivalent", "note": "Known holes (ADR 0038). The same findings reach the editor as the known_vulnerable_dependency and runtime_end_of_life rules through get_radar and `mushi radar show`, and as gate portfolio_radar_vulns through list_gate_findings; the filed reports through get_recent_reports."},
     "GET /v1/admin/projects/:id/recipe": {"mcp": ["get_app_recipe"], "cli": ["recipe show"]},
     "GET /v1/admin/projects/:id/recipe/changes/:jobId": {"mcp": ["get_recipe_change"], "cli": ["recipe change"]},
@@ -444,7 +440,7 @@
     "GET /v1/admin/projects/:id/home": {"allow": "jwt-only", "note": "Console Home (Today): one call for the app card, health lights, what needs you, release, pages, week and access. The editor reads the same facts with get_recent_reports, get_fix_timeline and the CI and SDK tools."},
     "POST /v1/admin/projects/:id/home/live-site": {"allow": "jwt-only", "note": "Home's \"No live site\" switch (J7, 2026-12-06): one flag on the app, set by a non-viewer and audited. The editor has no Home to show it on."},
     "GET /v1/admin/projects/:id/search-ranks": {"allow": "jwt-only"},
-    "GET /v1/admin/projects/:id/sentry/policy": {"allow": "parity-debt", "note": "ADR 0076: the Sentry card's intake settings and its 30-day counts of issues not filed as bugs. Console-only for now; an MCP tool or `mushi sentry policy` replaces this entry."},
+    "GET /v1/admin/projects/:id/sentry/policy": {"cli": ["sentry policy"]},
     "GET /v1/admin/projects/:id/site-audit": {"allow": "jwt-only"},
     "GET /v1/admin/projects/:id/site-watch": {"allow": "jwt-only"},
     "GET /v1/admin/projects/:id/store": {"mcp": ["get_store_status"]},
@@ -731,7 +727,7 @@
     "POST /v1/admin/projects/:id/keys": {"allow": "jwt-only"},
     "POST /v1/admin/projects/:id/keys/rotate": {"allow": "jwt-only"},
     "POST /v1/admin/projects/:id/radar/run": {"mcp": ["run_radar"]},
-    "POST /v1/admin/projects/:id/pq-readiness/run": {"allow": "jwt-only", "note": "ADR 0136: an owner or admin starts it from the console (6/h); it opens TLS connections from Mushi Mushi's servers, so no API key starts it. The daily radar run (cron) also runs it for apps with release flag pq_readiness."},
+    "POST /v1/admin/projects/:id/pq-readiness/run": {"allow": "jwt-only", "note": "ADR 0136: an owner or admin starts it from the console (6/h); it opens TLS connections from Mushi Mushi's servers, so no API key starts it. The daily radar run (cron) also runs it."},
     "POST /v1/admin/projects/:id/vulnerabilities/scan": {"mcp": ["run_radar"], "note": "POST /radar/run (run_radar) starts vuln-watch too."},
     "POST /v1/admin/projects/:id/recipe/changes": {"mcp": ["propose_recipe_change"]},
     "POST /v1/admin/projects/:id/recipe/refresh": {"mcp": ["refresh_recipe"]},
@@ -882,7 +878,7 @@
     "PUT /v1/admin/projects/:id/reporter-settings": {"allow": "jwt-only"},
     "PUT /v1/admin/projects/:id/sdk-config": {"mcp": ["set_widget_settings"], "cli": ["widget set"]},
     "PUT /v1/admin/projects/:id/search-ranks": {"allow": "jwt-only"},
-    "PUT /v1/admin/projects/:id/sentry/policy": {"allow": "parity-debt", "note": "ADR 0076: noise filters and what a no-PR agent verdict does in Sentry. Console-only for now."},
+    "PUT /v1/admin/projects/:id/sentry/policy": {"cli": ["sentry policy"]},
     "PUT /v1/admin/projects/:id/site-audit": {"allow": "jwt-only"},
     "PUT /v1/admin/projects/:id/site-watch": {"allow": "jwt-only"},
     "PUT /v1/admin/projects/:id/store/reviews/settings": {"mcp": ["set_store_review_intake"], "cli": ["store reviews-set"]},
@@ -907,11 +903,15 @@
     "PUT /v1/admin/projects/:id/acceptance-checks/settings": {"allow": "jwt-only", "note": "Owner or admin choose Off / Review / Auto for acceptance checks made at triage (D20); a setting that spends the app's AI budget stays a console decision."},
     "GET /v1/admin/projects/:id/reports/:reportId/acceptance-check": {"allow": "jwt-only", "note": "The bug page's acceptance check line (D20)."},
     "POST /v1/admin/projects/:id/reports/:reportId/acceptance-check": {"allow": "jwt-only", "note": "Make an acceptance check from the bug page; the person who asks is its approver (D20), so it needs a person's session."},
-    "POST /v1/admin/projects/:id/reports/:reportId/acceptance-check/approve": {"allow": "jwt-only", "note": "A person's approval is what lets a check count for E4 (D20); an API key must never stand in for it."},
-    "GET /v1/admin/projects/:id/breakdown-labels/next": {"allow": "jwt-only", "note": "Blind labels (ADR 0138) are a person's own reading; the queue is served only to a signed-in labeller."},
-    "POST /v1/admin/projects/:id/breakdown-labels": {"allow": "jwt-only", "note": "Blind labels (ADR 0138): the labeller is the session user, never a key, so agents cannot label."}
+    "POST /v1/admin/projects/:id/reports/:reportId/acceptance-check/approve": {"allow": "jwt-only", "note": "A person's approval is what lets a check count for E4 (D20); an API key must never stand in for it."}
   },
   "dynamicCalls": {
+    "apps/admin/src/components/inventory/CrawlerSettingsDrawer.tsx": {
+      "path": "CrawlerSettingsCard hands down its own path, /v1/admin/inventory/:projectId/settings; the drawer calls it with PATCH (mapped in routes)."
+    },
+    "apps/admin/src/components/inventory/ProposalReviewModal.tsx": {
+      "url": "send(what, url, …) is called with /v1/admin/inventory/:projectId/proposals/:id (PATCH) and with it + /accept and + /discard (POST), all three mapped in routes."
+    },
     "apps/admin/src/pages/SafetyStopsPage.tsx": {
       "url": "send(label, url, …) is called with base + /stops/:id/reset (POST), base + /switches (PUT) and base + /settings (PATCH), where base is /v1/admin/projects/:pid/safety, and with /v1/admin/safety/platform (PUT); the widget switch calls base + /widget (PUT) and /v1/admin/safety/platform/widget (PUT), and the release ring base + /ring (PUT) and /v1/admin/safety/flags/:name (PUT) (ADR 0122); all are mapped in routes."
     },
@@ -934,6 +934,9 @@
     }
   },
   "computedPaths": {
+    "apps/admin/src/components/anti-gaming/WithheldRedemptionRow.tsx": {
+      "/v1/admin/tester-redemptions/${}/${}": "action is typed 'approve' | 'deny', exactly the two POST routes under /tester-redemptions/:id; both are mapped."
+    },
     "apps/admin/src/components/notifications/ReporterOutboxPanel.tsx": {
       "/v1/admin/reporter-outbox/${}/${}": "action is typed 'release' | 'discard', exactly the two POST routes under /reporter-outbox/:id; both are mapped."
     },
@@ -942,9 +945,6 @@
     },
     "apps/admin/src/lib/reporterEmailLink.ts": {
       "/v1/public/reporter/email/${}?t=${}": "link.action is ReporterEmailAction ('verify' | 'unsubscribe'), checked by parseReporterEmailLink before the call; both paths (GET and POST each) are mapped as public."
-    },
-    "apps/admin/src/pages/AntiGamingPage.tsx": {
-      "/v1/admin/tester-redemptions/${}/${}": "action is typed 'approve' | 'deny', exactly the two POST routes under /tester-redemptions/:id; both are mapped."
     }
   }
 }

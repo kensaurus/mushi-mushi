@@ -616,10 +616,10 @@ describe('a hold cannot be unlinked, re-rolled or merged before the review (seco
     expect(meta).toMatchObject({ merged_before_review: true, override_reason: 'Outage, merging now' })
   })
 
-  it('a review skipped for no key does not count as reviewed: an API key is refused, an owner merges anyway with a reason (ADR 0088)', async () => {
+  it.each(['no_anthropic_key', 'repo_needs_a_person', 'agents_paused'])('a review skipped (%s) does not count as reviewed: an API key is refused, an owner merges anyway with a reason (ADR 0088)', async (skip_reason) => {
     db = makeDb({
       fix_attempts: [attempt()],
-      fix_reviews: [review({ status: 'skipped', verdict: null, head_sha: null, reviewed_at: null, skip_reason: 'no_anthropic_key' })],
+      fix_reviews: [review({ status: 'skipped', verdict: null, head_sha: null, reviewed_at: null, skip_reason })],
     })
     mocks.auth.method = 'apiKey'
     const key = await call('POST', MERGE, {})

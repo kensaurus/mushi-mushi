@@ -26,7 +26,9 @@
  *      guarded on it. It is skipped for good when the review changed, the PR
  *      moved, closed or merged, the per-PR limit is used, follow-ups are off
  *      for the organization or auto-fix is off for the app. It waits (stays
- *      queued with the reason, skipped as expired after a day) while another
+ *      queued with the reason, skipped as expired after a day; a pause, a
+ *      safety stop or a repo a person must clean first never expires a round,
+ *      and the waits after it get their own day) while another
  *      follow-up on the PR runs, the organization's daily limit or the app's
  *      auto-fix caps are reached (`checkAutofixBudget`, trigger automatic:
  *      the same caps every automatic dispatch obeys), no Cursor key resolves,
@@ -60,13 +62,13 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { getServiceClient } from '../_shared/db.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { NO_AGENT_UNREADABLE, noAgentReason } from '../_shared/ai-scan/no-agent.ts'
 import { safetyCheck, type SafetyVerdict } from '../_shared/safety-stops.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { startCronRun } from '../_shared/telemetry.ts'
 import { createHealthGate, OFF_GATE, pauseReason, type HealthGate } from '../_shared/health-gate.ts'
-import { agentNoticeForReports } from '../_shared/ai-addressed-text.ts'
-import { followupReport } from '../_shared/followup-report.ts'
+import { followupNotice, followupReport } from '../_shared/followup-report.ts'
 import { sanitizeForLLM } from '../_shared/sanitize.ts'
 import { checkAutofixBudget, type AutofixBudgetCheck, type AutofixBudgetSettings } from '../_shared/autofix-budget.ts'
 import {
@@ -157,6 +159,7 @@ const log = rootLog.child('review-followup')
 
 /** Follow-ups dispatched per tick, and per app per tick. */
 export const FOLLOWUP_BATCH = 5
+const NO_AGENT_RETRY_MS = 15 * 60_000
 export const FOLLOWUP_PER_PROJECT_PER_TICK = 2
 /** Queued rows read per tick to fill the batch fairly. */
 const QUEUE_SCAN = 40
@@ -548,8 +551,24 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
     })
     return { outcome: gate.action === 'skip' ? 'skipped' : 'waiting', reason: gate.reason }
   }
+  // What a person lifts: the pause, a safety stop, a repo they must clean first. However long that
+  // takes, the round stays open, and the waits after it start a new day (`queued_at`).
+  const held = async (): Promise<FollowupOutcome | null> => {
+    const hold = (reason: FollowupReason, detail: string, retryMs: number) =>
+      finish({ action: 'wait', reason, detail }, { queued_at: new Date(now.getTime() + retryMs).toISOString(), cursor_failures: 0 })
+    const safety = await d.safety(db, row.project_id)
+    // Next tick again, behind the rows of other apps.
+    if (!safety.allowed) return hold('paused', safety.reason, 0)
+    const noAgent = await noAgentReason(db, row.project_id)
+    if (noAgent === false) return null
+    // Every 15 minutes, so it takes no place in every tick.
+    return noAgent === null ? hold('findings_unread', NO_AGENT_UNREADABLE, NO_AGENT_RETRY_MS) : hold('repo_needs_a_person', noAgent, NO_AGENT_RETRY_MS)
+  }
+  // A round is only given up as expired when no person holds it.
+  const settle = async (gate: Exclude<DispatchGate, { action: 'dispatch' }>, extra: Record<string, unknown> = {}): Promise<FollowupOutcome> =>
+    (gate.reason === 'expired' ? await held() : null) ?? finish(gate, extra)
   const wait = (reason: FollowupReason, detail?: string, extra: Record<string, unknown> = {}) =>
-    finish(expireIfStale(row, { action: 'wait', reason, detail }, now) as Exclude<DispatchGate, { action: 'dispatch' }>, extra)
+    settle(expireIfStale(row, { action: 'wait', reason, detail }, now) as Exclude<DispatchGate, { action: 'dispatch' }>, extra)
 
   const [{ data: reviewData }, attempt, { data: priorData }, ctx] = await Promise.all([
     db.from('fix_reviews').select('id, status, verdict, risk, head_sha, findings, needs_human_decision').eq('id', row.fix_review_id).maybeSingle(),
@@ -656,12 +675,12 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
     noReviewLeft,
     now,
   })
-  if (gate.action !== 'dispatch') return finish(gate)
+  if (gate.action !== 'dispatch') return settle(gate)
   const isCiRepair = gate.kind === 'ci_repair'
-  // Paused, or a safety stop is open: wait (the row stays queued) before any
-  // key, model or GitHub call is spent. Both findings rounds and CI repairs.
-  const safety = await d.safety(db, row.project_id)
-  if (!safety.allowed) return wait('paused', safety.reason)
+  // Asked after the pull request was read again (closed, merged or a newer commit ended the round
+  // above) and before any key or model call is spent. Both findings rounds and CI repairs.
+  const onHold = await held()
+  if (onHold) return onHold
   // A person's ask is being worked on (MB-007): two agents never push to one branch.
   try {
     if ((await fixesWithActiveAsk(db, [row.fix_attempt_id], now)).size > 0) return wait('another_running')
@@ -728,7 +747,7 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
     const { data } = await db.from('reports').select('id, summary, component, stage2_analysis, description, environment, breadcrumbs, console_logs, network_logs').eq('id', row.report_id).maybeSingle()
     report = (data as Record<string, unknown> | null) ?? null
   }
-  const agentNotice = agentNoticeForReports(report ? [report] : [])
+  const agentNotice = followupNotice(report)
   const forPrompt = followupReport(report, row.report_id)
   let promptText: string
   let sentCount: number

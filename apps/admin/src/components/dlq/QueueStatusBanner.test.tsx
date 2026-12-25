@@ -46,7 +46,7 @@ describe('healthy pages without a green banner', () => {
     show(QueueStatusBanner, { stats: healthy, onRefresh: () => {} })
     expect(container.textContent).toBe('')
     show(QueueStatusBanner, { stats: { ...healthy, topPriority: 'dead_letter', deadLetter: 2 }, onRefresh: () => {} })
-    expect(container.textContent).toContain('stuck after retries')
+    expect(container.textContent).toContain('2 jobs gave up after every try')
   })
 
   it('Manage apps shows no banner when every app is ingesting', () => {

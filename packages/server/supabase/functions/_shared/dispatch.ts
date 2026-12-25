@@ -12,8 +12,7 @@
  *              - automatic safety stops and kill switches (ADR 0092,
  *                safety-stops.ts): no new fix while one is on
  *              - for a fix Mushi starts on its own, the per-source floor
- *                and the ask cap (ask-cap-db.ts, release flag
- *                ask_cap_and_source_floor), then the owner's attention
+ *                and the ask cap (ask-cap-db.ts), then the owner's attention
  *                budget (attention-gate.ts, release flag
  *                attention_budget): no job row is written
  *              - inserting the fix_dispatch_jobs row
@@ -228,7 +227,7 @@ export async function dispatchFixForReport(input: DispatchInput): Promise<Dispat
   if (input.trigger === 'automatic') {
     const asks = await askBrakeForReport(db, input.projectId, input.reportId)
     if (!asks.allowed) return { ok: false, code: 'READY_TO_DRAFT', message: asks.reason, brake: asks.brake === 'source_floor' ? 'source_floor' : 'ask_cap' }
-    // The owner's attention budget (release flag attention_budget, attention-gate.ts): a fix likely
+    // The owner's attention budget (operators' feature attention_budget, attention-gate.ts): a fix likely
     // to need a person waits while what already waits for them, plus it, is over their weekly time.
     const wait = await attentionWait(db, input.projectId, input.reportId)
     if (wait) return { ok: false, code: 'WAITING_FOR_TIME', message: wait, brake: 'attention_budget' }

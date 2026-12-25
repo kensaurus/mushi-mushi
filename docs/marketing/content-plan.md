@@ -79,11 +79,10 @@ per post with a real `scheduled_for`.
 
 ## Backlog (kept from the June plan)
 
-- **"From 'this is broken' to a draft PR: building Mushi Mushi"** — written
+- **"607 open fix PRs, and the bottleneck was me"** — written
   (`posts/01-auto-fix-loop.md`, docs mirror `blog/auto-fix-loop.mdx`);
-  re-checked against the code on 2026-11-03. The dev.to copy (2026-10-15)
-  still has the old text: re-sync it from `posts/01-auto-fix-loop.md` with the
-  canonical URL set; not a launch post.
+  rewritten and checked against the code on 2026-12-24. Keep the dev.to copy the
+  same as `posts/01-auto-fix-loop.md`; not a launch post.
 - **"Sentry + Mushi: the 2-tool stack"** — the alongside story with the
   `sentryEventId` correlation and one real merged fix Sentry missed. Write
   after there is one real example from an external project; until then the

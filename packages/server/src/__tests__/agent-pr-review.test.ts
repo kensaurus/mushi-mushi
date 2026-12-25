@@ -220,6 +220,7 @@ function deps(over: Partial<ReviewDeps> = {}): ReviewDeps & { calls: { model: nu
     },
     now: () => NOW,
     newRunId: () => RUN,
+    reviewerHold: async () => null,
     consoleBaseUrl: () => 'https://console.example',
     resolveAnthropicKey: async () => ({ key: 'sk-ant-test', source: 'byok', hint: 'test' }),
     resolveGithubToken: async () => 'gh-token',
@@ -645,6 +646,90 @@ describe('no review possible: a fix-worker draft falls back to its model\'s own 
     expect(ev).toMatchObject({ status: 'ok', dedupe_key: 'review-ready-noreview:rev-1:abcdef1234567' })
   })
 
+  // A review that did not start never reads as a pass, whatever the model said about its own fix.
+  it.each([
+    ['no agent may open the repo', 'repo', 'repo_needs_a_person'],
+    ['the app is paused', 'paused', 'agents_paused'],
+  ] as const)('stays a draft and not reviewed when %s and there is no key', async (_when, kind, reason) => {
+    const { db, queries } = scripted({ attempt: FIX_WORKER })
+    const d = deps({
+      resolveAnthropicKey: async () => null,
+      fetchPr: async () => PR as never,
+      cursorReview: async () => ({ kind: 'fallback', why: 'no Cursor reviewer: x', state: null, hold: { kind, reason: 'The reason.' } }),
+    })
+    const summary = await runAgentPrReview(db, {}, d)
+    expect(summary.results[0]).toMatchObject({ outcome: 'skipped', reason })
+    expect(d.calls.model).toBe(0)
+    expect(d.calls.ready).toEqual([])
+    const saved = payloads(queries).find((u) => u.status === 'skipped')!
+    expect(saved).toMatchObject({ skip_reason: reason })
+    expect(saved).not.toHaveProperty('verdict')
+    const events = findQueries(queries, 'fix_events', 'insert').map((q) => q.payload as Record<string, unknown>)
+    expect(events).toHaveLength(1)
+    expect(events[0]).toMatchObject({ status: 'pending', label: 'AI review skipped', detail: 'The reason. No review ran. Check this fix yourself, or add an AI key (Settings, AI keys) and press Re-run review.' })
+  })
+
+  it.each([
+    ['the AI budget is used up', 'llm_budget_exceeded'],
+    ['reviews are off', 'review_off'],
+  ])('a paused app keeps its draft when %s too, and says why; a pause that could not be read is asked again first', async (_when, reason) => {
+    for (const [kind, attempts] of [['paused', 0], ['unread', 0], ['unread', REVIEW_MAX_TRIES - 1]] as const) {
+      const { db, queries } = scripted({ attempt: FIX_WORKER, queue: [{ ...QUEUE_ROW, attempts }], ...(reason === 'review_off' ? { settings: { agent_pr_review_enabled: false } } : {}) })
+      const budget = Object.assign(new Error('over budget'), { name: 'LlmBudgetExceededError' })
+      const d = deps({ fetchPr: async () => PR as never, reviewerHold: async () => ({ kind, reason: 'The reason.' }), ...(reason === 'review_off' ? {} : { resolveAnthropicKey: async () => { throw budget } }) })
+      const result = (await runAgentPrReview(db, {}, d)).results[0]
+      expect(d.calls.ready).toEqual([])
+      if (kind === 'unread' && attempts === 0) {
+        expect(result).toMatchObject({ outcome: 'retry', error: 'The reason.' })
+        continue
+      }
+      expect(result).toMatchObject({ outcome: 'skipped', reason })
+      const event = findQueries(queries, 'fix_events', 'insert').map((q) => q.payload as Record<string, unknown>).find((e) => e.label === LEFT_DRAFT_LABEL)
+      expect(event).toMatchObject({ status: 'pending', detail: expect.stringMatching(/ The reason\.$/) })
+    }
+  })
+
+  // An app with no Cursor account at all (a self-hosted server): the pause counts there too.
+  it('a paused app stays a draft with Cursor reviews off as well', async () => {
+    const { db } = scripted({ attempt: FIX_WORKER })
+    const d = deps({ resolveAnthropicKey: async () => null, fetchPr: async () => PR as never, cursorReview: async () => ({ kind: 'off' }), reviewerHold: async () => ({ kind: 'paused', reason: 'Paused.' }) })
+    expect((await runAgentPrReview(db, {}, d)).results[0]).toMatchObject({ outcome: 'skipped', reason: 'agents_paused' })
+    expect(d.calls.ready).toEqual([])
+  })
+
+  it('a check that could not be read never parks the review: it is tried again, then failed, never ready', async () => {
+    const unread = { kind: 'unread', reason: 'Could not read it.' } as const
+    const run = async (attempts: number, hold: typeof unread | null) => {
+      const s = scripted({ attempt: FIX_WORKER, queue: [{ ...QUEUE_ROW, attempts }] })
+      const d = deps({ resolveAnthropicKey: async () => null, fetchPr: async () => PR as never, cursorReview: async () => ({ kind: 'off' }), reviewerHold: async () => hold })
+      const summary = await runAgentPrReview(s.db, {}, d)
+      return { result: summary.results[0], ready: d.calls.ready, writes: payloads(s.queries), events: findQueries(s.queries, 'fix_events', 'insert').map((q) => (q.payload as Record<string, unknown>).label) }
+    }
+    const first = await run(0, unread)
+    expect(first.result).toMatchObject({ outcome: 'retry', error: 'Could not read it.' })
+    expect(first.writes.find((w) => w.status === 'queued' && w.error === unread.reason)!.queued_at).toBe(new Date(NOW.getTime() + REVIEW_RETRY_BACKOFF_MS).toISOString())
+    expect(first.events).toEqual([])
+    const last = await run(REVIEW_MAX_TRIES - 1, unread)
+    expect(last.result).toMatchObject({ outcome: 'failed', error: 'Could not read it.' })
+    expect(last.events).toEqual(['AI review failed'])
+    expect([...first.ready, ...last.ready]).toEqual([])
+    // The next read works: the review goes on as if nothing had happened.
+    expect((await run(1, null)).result).toMatchObject({ outcome: 'skipped', reason: 'no_anthropic_key' })
+  })
+
+  it('with a key, the review that needs no agent in the repo still runs, and says why', async () => {
+    const { db, queries } = scripted({ attempt: FIX_WORKER })
+    const d = deps({
+      fetchPr: async () => PR as never,
+      cursorReview: async () => ({ kind: 'fallback', why: 'no Cursor reviewer: x', state: null, hold: { kind: 'repo', reason: 'Remove it by hand first.' } }),
+    })
+    const summary = await runAgentPrReview(db, {}, d)
+    expect(summary.results[0]).toMatchObject({ outcome: 'completed' })
+    expect(d.calls.model).toBe(1)
+    const event = findQueries(queries, 'fix_events', 'insert').map((q) => q.payload as Record<string, unknown>).find((e) => String(e.label).includes(' review: '))!
+    expect(event.detail).toMatch(/Reviewed without an agent in the repo\. Remove it by hand first\.$/)
+  })
+
   it('and when review is off or the AI budget is used up', async () => {
     const off = scripted({ attempt: FIX_WORKER, settings: { agent_pr_review_enabled: false } })
     const a = deps({ fetchPr: async () => PR as never })
@@ -830,13 +915,13 @@ describe('reviews a missing or spent key stopped resume on their own (2026-10-28
   it('queues a no-key skip and a usage-limit failure again once a key added after they stopped works', async () => {
     const { db, queries } = scripted({
       queue: [],
-      stopped: [skippedNoKey, failedSpent, ordinaryFailure],
+      stopped: [skippedNoKey, failedSpent, ordinaryFailure, { ...skippedNoKey, id: 'rv-held', skip_reason: 'repo_needs_a_person' }, { ...skippedNoKey, id: 'rv-paused', skip_reason: 'agents_paused' }],
       stillOpen: [{ id: 'fa-1' }, { id: 'fa-2' }, { id: 'fa-3' }],
       keyRow: { status: 'active', created_at: '2026-10-28T06:58:37Z', rotated_at: null },
     })
     const summary = await runAgentPrReview(db, {}, withKey())
-    expect(summary.resumed).toBe(2)
-    expect(resumedIds(queries)).toEqual(['rv-skip', 'rv-spent'])
+    expect(summary.resumed).toBe(4)
+    expect(resumedIds(queries)).toEqual(['rv-skip', 'rv-spent', 'rv-held', 'rv-paused'])
     const write = findQueries(queries, 'fix_reviews', 'update').find((q) => hasFilter(q, 'in', 'id'))!
     expect(write.payload).toMatchObject({ status: 'queued', attempts: 0, error: null, skip_reason: null, completed_at: null })
   })

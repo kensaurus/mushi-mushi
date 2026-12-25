@@ -154,6 +154,37 @@ describe('a body that cannot be read', () => {
   })
 })
 
+describe('a body sent as JSON that is not JSON', () => {
+  const JSON_ = 'application/json; charset=utf-8'
+  const NOT_JSON = { status: 400, code: 'INVALID_JSON', message: 'The request body is not valid JSON.' }
+  it.each(['/json', '/swallows', '/limited'])('is a 400 at %s, also with an own limit, and the route writes nothing', async (path) => {
+    wrote.mockClear()
+    for (const body of ['{"a":1', "{'a':1}", 'a=1']) {
+      const res = await at(path, body, { 'content-type': JSON_, origin: 'https://app.test' })
+      expect(res.headers.get('access-control-allow-origin')).toBe('https://app.test')
+      expect(await error(res)).toEqual(NOT_JSON)
+    }
+    expect(await error(await at(path, wrap('{"a":1')))).toEqual(NOT_JSON)
+    expect(wrote).not.toHaveBeenCalled()
+  })
+
+  it('the key check comes first', async () => {
+    expect((await at('/swallows', '{', { 'content-type': JSON_, 'x-key': 'no' })).status).toBe(401)
+  })
+
+  it('leaves to the route: no body, spaces only, valid JSON and another type', async () => {
+    for (const [body, type, got] of [['', JSON_, {}], [' \n', JSON_, {}], ['{"a":1}', JSON_, { a: 1 }], ['null', JSON_, null], ['a=1', 'application/x-www-form-urlencoded', {}], ['{"a":1}', 'text/plain', { a: 1 }]] as const) {
+      const res = await at('/swallows', body, { 'content-type': type })
+      expect([res.status, await res.json()]).toEqual([200, { got }])
+    }
+  })
+
+  it('leaves the text to a route that reads it itself, such as a signed webhook', async () => {
+    const res = await app().request(new Request(URL_, { method: 'POST', headers: { 'content-type': JSON_, 'x-key': 'mushi_test' }, body: '{"a":1' }))
+    expect(await res.json()).toMatchObject({ text: '{"a":1' })
+  })
+})
+
 describe('the size', () => {
   const json = (bytes: number) => JSON.stringify({ t: 'a'.repeat(bytes - 8) })
 

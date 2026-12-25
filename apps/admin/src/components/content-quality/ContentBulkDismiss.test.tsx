@@ -15,7 +15,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const P1 = '1000000a-0000-4000-8000-000000000000'
-const mocks = vi.hoisted(() => ({ apiFetch: vi.fn(), onDismissed: vi.fn() }))
+const mocks = vi.hoisted(() => ({ apiFetch: vi.fn(), onDismissed: vi.fn(), onSelectAll: vi.fn() }))
 
 vi.mock('../../lib/supabase', () => ({ apiFetch: mocks.apiFetch, apiFetchMutate: mocks.apiFetch }))
 
@@ -29,8 +29,8 @@ async function flush(): Promise<void> {
 }
 
 const bodyOf = (call: unknown[]) => JSON.parse(String((call[1] as RequestInit).body))
-const button = (text: string) =>
-  Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent?.trim().startsWith(text))!
+const button = (text: string, within: ParentNode = document.body) =>
+  Array.from(within.querySelectorAll('button')).find((b) => b.textContent?.trim().startsWith(text))!
 
 function typeReason(value: string): void {
   const el = document.body.querySelector('textarea')!
@@ -66,6 +66,8 @@ describe('ContentBulkDismissBar', () => {
         createElement(ContentBulkDismissBar, {
           projectId: P1,
           selectedIds,
+          allSelected: false,
+          onSelectAll: mocks.onSelectAll,
           matchingTotal,
           filter: FILTER,
           onDismissed: mocks.onDismissed,
@@ -82,11 +84,15 @@ describe('ContentBulkDismissBar', () => {
     })
   }
 
-  it('"Dismiss selected" is off until a row is ticked', async () => {
+  it('acts on every match until a row is ticked, then on the ticked rows only', async () => {
     await render([])
-    expect(button('Dismiss selected').disabled).toBe(true)
+    expect(container.textContent).not.toContain('selected')
+    expect(button('Dismiss all 6,081 matching').disabled).toBe(false)
     await render(['a'])
-    expect(button('Dismiss selected').disabled).toBe(false)
+    expect(button('Dismiss 1 selected').disabled).toBe(false)
+    expect(button('Dismiss all')).toBeUndefined()
+    await click(container.querySelector('input[type="checkbox"]')!)
+    expect(mocks.onSelectAll).toHaveBeenCalledWith(true)
   })
 
   it('states the exact count from a dry run, requires a reason, then sends the confirmed count', async () => {
@@ -133,13 +139,13 @@ describe('ContentBulkDismissBar', () => {
       .mockResolvedValueOnce({ ok: false, error: { code: 'COUNT_CHANGED', message: 'changed' } })
       .mockResolvedValueOnce({ ok: true, data: { matched: 3, will_dismiss: 3, max_rows: 10000 } })
     await render(['a', 'b'])
-    await click(button('Dismiss selected'))
+    await click(button('Dismiss 2 selected'))
     expect(bodyOf(mocks.apiFetch.mock.calls[0])).toEqual({ ids: ['a', 'b'], dry_run: true })
     await act(async () => {
       typeReason('seed rows')
       await flush()
     })
-    await click(button('Dismiss 2'))
+    await click(button('Dismiss 2', document.body.querySelector('textarea')!.closest('[role="dialog"], [role="alertdialog"]')!))
     expect(bodyOf(mocks.apiFetch.mock.calls[1])).toMatchObject({ ids: ['a', 'b'], expected_count: 2 })
     expect(mocks.apiFetch).toHaveBeenCalledTimes(3)
     expect(document.body.textContent).toContain('The number of matching rows changed')

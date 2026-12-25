@@ -11,11 +11,11 @@ import { isPublicDemo } from './publicDemo'
 
 export type OpsColumn = OpsCategory | 'bugs'
 
-export const OPS_COLUMNS: ReadonlyArray<{ id: OpsColumn; label: string; glyph: string }> = [
-  { id: 'payments', label: 'Payments', glyph: '💳' },
-  { id: 'releases', label: 'Releases', glyph: '🚀' },
-  { id: 'alerts', label: 'Alerts', glyph: '🔔' },
-  { id: 'bugs', label: 'Bugs', glyph: '🐞' },
+export const OPS_COLUMNS: ReadonlyArray<{ id: OpsColumn; label: string }> = [
+  { id: 'payments', label: 'Payments' },
+  { id: 'releases', label: 'Releases' },
+  { id: 'alerts', label: 'Alerts' },
+  { id: 'bugs', label: 'Bugs' },
 ]
 
 const HOUR = 3_600_000
@@ -142,14 +142,14 @@ export const SEVERITY_META: Record<OpsSeverity, { label: string; glyph: string; 
   resolved: { label: 'Resolved', glyph: '✓', tone: 'ok' },
 }
 
-/** 💳 ↩️ ⚠️ 🔴 🚀 ✅ 🔔: the same marks the Slack message uses. */
-export function eventEmoji(e: Pick<OpsEvent, 'category' | 'severity' | 'kind'>): string {
-  if (e.severity === 'resolved') return '✅'
-  if (e.severity === 'urgent') return '🔴'
-  if (e.severity === 'warn') return '⚠️'
-  if (e.category === 'releases') return '🚀'
-  if (e.category === 'payments') return isRefund(e.kind) ? '↩️' : '💳'
-  return '🔔'
+export type OpsEventMark = 'resolved' | 'urgent' | 'warn' | 'releases' | 'refund' | 'payments' | 'alerts'
+
+/** Which one mark an event gets (OpsMarks.tsx draws it), in the order the Slack message picks its emoji: how bad, then what kind. */
+export function eventMark(e: Pick<OpsEvent, 'category' | 'severity' | 'kind'>): OpsEventMark {
+  if (e.severity === 'resolved' || e.severity === 'urgent' || e.severity === 'warn') return e.severity
+  if (e.category === 'releases') return 'releases'
+  if (e.category === 'payments') return isRefund(e.kind) ? 'refund' : 'payments'
+  return 'alerts'
 }
 
 export interface SlackState {

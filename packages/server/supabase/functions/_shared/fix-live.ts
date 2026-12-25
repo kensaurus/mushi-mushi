@@ -21,8 +21,9 @@
  *     (`github_deployment`), a version.json probe, a recipe deploy webhook;
  *   - successful deploy workflow runs on the default branch (ci_jobs, every
  *     10 minutes), mirrored here as `workflow_run` observations. A run counts
- *     when its name says deploy, it ran on main or master from a push (or a
- *     dispatch, a schedule, a workflow_run), and every job that ran passed.
+ *     when its name says deploy, it ran on main, master or the repo's own
+ *     default branch (release-branch.ts) from a push (or a dispatch, a
+ *     schedule, a workflow_run), and every job that ran passed.
  *     Docs, preview, staging and edge-function-only deploys are left out:
  *     they do not ship the app a bug was seen in.
  *
@@ -42,6 +43,7 @@
  */
 
 import { isLiveObservation, LIVE_LOOKBACK_DAYS } from './live-observation.ts'
+import { shipsFrom } from './release-branch.ts'
 
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
@@ -79,7 +81,6 @@ export function sameCommit(a: string, b: string): boolean {
 const DEPLOY_NAME = /deploy/i
 /** Deploys that do not ship the app a bug was seen in. */
 const NOT_APP_DEPLOY = /\b(docs?|documentation|preview|staging|storybook|edge[- ]functions?|functions?)\b/i
-const DEFAULT_BRANCHES: ReadonlySet<string> = new Set(['main', 'master'])
 const DEPLOY_EVENTS: ReadonlySet<string> = new Set(['push', 'workflow_run', 'workflow_dispatch', 'schedule', 'release'])
 /** A job that ships: its success is the deploy, whatever else the run did. */
 const DEPLOY_JOB = /deploy|publish|release|upload|sync|ship/i
@@ -94,6 +95,8 @@ export interface CiJobRow {
   job_name?: string | null
   event: string | null
   head_branch: string | null
+  /** The run was on its repo's own default branch (release-branch.ts markDefaultBranch). */
+  on_default_branch?: boolean
   head_sha: string | null
   status: string | null
   conclusion: string | null
@@ -117,8 +120,8 @@ export function isAppDeployWorkflow(name: string | null | undefined): boolean {
 }
 
 /**
- * Successful app deploy runs from their jobs: a run on main or master from a
- * push (or a dispatch, a schedule, a workflow_run) with no failed job. When a
+ * Successful app deploy runs from their jobs: a run on a branch that ships
+ * (release-branch.ts) from a push (or a dispatch, a schedule, a workflow_run) with no failed job. When a
  * job is named for shipping ("Build & Deploy", "Publish"), one of those must
  * have succeeded and the deploy is when it finished: a run whose deploy job
  * was skipped, or not stored yet, is no deploy. Otherwise every job must have
@@ -132,7 +135,7 @@ export function deployRunsFromJobs(jobs: readonly CiJobRow[]): DeployRun[] {
   const runs = new Map<string, CiJobRow[]>()
   for (const j of jobs) {
     if (!isAppDeployWorkflow(j.workflow_name)) continue
-    if (!DEFAULT_BRANCHES.has((j.head_branch ?? '').toLowerCase())) continue
+    if (!shipsFrom(j)) continue
     if (!DEPLOY_EVENTS.has((j.event ?? '').toLowerCase())) continue
     const key = `${j.project_id}:${j.run_id}:${j.run_attempt ?? 1}`
     const list = runs.get(key) ?? []
@@ -173,7 +176,7 @@ const FAILED_CONCLUSIONS: ReadonlySet<string> = new Set(['failure', 'timed_out',
 
 /**
  * App deploy runs that failed, by the rules `deployRunsFromJobs` uses for a deploy (an app deploy
- * workflow on main or master from a push, dispatch, schedule or workflow_run): a finished run with a
+ * workflow on a branch that ships, from a push, dispatch, schedule or workflow_run): a finished run with a
  * job that failed or timed out. A cancelled run is neither: it never tried to ship. The Releases
  * timeline shows these beside the deploys, because deploy_observations only holds the ones that worked.
  * @internal Exported for unit tests.
@@ -182,7 +185,7 @@ export function failedDeployRunsFromJobs(jobs: ReadonlyArray<CiJobRow & { html_u
   const runs = new Map<string, Array<CiJobRow & { html_url?: string | null }>>()
   for (const j of jobs) {
     if (!isAppDeployWorkflow(j.workflow_name)) continue
-    if (!DEFAULT_BRANCHES.has((j.head_branch ?? '').toLowerCase())) continue
+    if (!shipsFrom(j)) continue
     if (!DEPLOY_EVENTS.has((j.event ?? '').toLowerCase())) continue
     const key = `${j.project_id}:${j.run_id}:${j.run_attempt ?? 1}`
     const list = runs.get(key) ?? []

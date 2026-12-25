@@ -20,6 +20,7 @@
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb, type Row } from './__stubs__/fake-supabase.ts'
+import { deployRunsFromJobs } from '../../supabase/functions/_shared/fix-live.ts'
 
 const mocks = vi.hoisted(() => ({
   resolveLlmKey: vi.fn(),
@@ -749,5 +750,54 @@ describe('runLiveConfirmations', () => {
     // A second tick: nothing left to confirm, nothing run again.
     await worker.runLiveConfirmations(db as never)
     expect(mocks.runStatusTransitionSideEffects).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("deploys and phone updates from the repo's own default branch", () => {
+  const seedRuns = (head_branch: string, default_branch: string | null) =>
+    makeFakeDb({
+      project_repos: [
+        { project_id: P, repo_url: 'https://github.com/Acme/app.git', default_branch },
+        { project_id: P, repo_url: 'https://github.com/acme/other', default_branch: 'elsewhere' },
+      ],
+      ci_jobs: [{ project_id: P, repo: 'acme/App', run_id: 77, run_attempt: 1, workflow_name: 'Deploy', job_name: 'Deploy', event: 'push', head_branch, head_sha: HEAD, status: 'completed', conclusion: 'success', completed_at: NOW.toISOString(), run_updated_at: NOW.toISOString() }],
+      ops_events: [{ project_id: P, kind: 'deploy.succeeded', source: 'app', url: 'https://github.com/acme/app/actions/runs/77', occurred_at: NOW.toISOString(), facts: [{ label: 'Platform', value: 'iOS' }] }],
+    })
+  const since = '2026-10-20T00:00:00Z'
+  const deploys = async (db: FakeDb) => deployRunsFromJobs(await worker.liveDeps(db as never, NOW).readDeployJobs(since)).length
+  const commit = async (db: FakeDb) => (await worker.fixNoticeDeps(db as never, NOW).readPhoneUpdates(since)).map((u) => u.commit)
+
+  it('counts trunk where trunk is the default branch, and only in that repo', async () => {
+    expect(await deploys(seedRuns('trunk', 'trunk'))).toBe(1)
+    expect(await commit(seedRuns('trunk', 'trunk'))).toEqual([HEAD])
+    expect(await deploys(seedRuns('elsewhere', 'trunk'))).toBe(0)
+    expect(await commit(seedRuns('elsewhere', 'trunk'))).toEqual([null])
+  })
+
+  it('main and master count as before, also with no repo row and when the row cannot be read', async () => {
+    for (const branch of ['main', 'master']) {
+      const db = seedRuns(branch, 'trunk')
+      db.options.failRead = (t) => (t === 'project_repos' ? 'connection reset' : null)
+      expect(await deploys(db)).toBe(1)
+      expect(await commit(db)).toEqual([HEAD])
+    }
+    const lost = seedRuns('trunk', 'trunk')
+    lost.options.failRead = (t) => (t === 'project_repos' ? 'connection reset' : null)
+    expect(await deploys(lost)).toBe(0)
+    expect(await commit(lost)).toEqual([null])
+  })
+
+  it('an update sent without a GitHub run brings its own commit', async () => {
+    const db = seedRuns('trunk', 'trunk')
+    db.table('ops_events').push({ project_id: P, kind: 'deploy.succeeded', source: 'app', url: null, occurred_at: '2026-10-21T00:00:00Z', facts: [{ label: 'Platform', value: 'iOS' }, { label: 'Commit', value: 'c'.repeat(40) }] })
+    expect(await commit(db)).toEqual(['c'.repeat(40), HEAD])
+    db.table('ops_events').shift()
+    expect(await commit(db)).toEqual(['c'.repeat(40)])
+  })
+
+  it('a feature branch and develop never count', async () => {
+    expect(await commit(seedRuns('feat/x', 'trunk'))).toEqual([null])
+    expect(await deploys(seedRuns('develop', 'develop'))).toBe(0)
+    expect(await commit(seedRuns('develop', 'develop'))).toEqual([null])
   })
 })

@@ -40,6 +40,25 @@ export async function applyNoPrVerdict(
   if (verdict.category === 'wrong_repo') await rerouteWrongRepo(db, target, verdict.reason, deps);
 }
 
+/** A file, a path, a name from the code, a number: something the agent looked at. */
+const CONCRETE = /`[^`]+`|\w\.[a-z]{1,5}\b|\/\w|\w_\w|[a-z][A-Z]|\d/;
+/** Only says that nothing was changed, or that all is well. */
+const NOTHING_DONE = /\b(nothing|no|not|none|without|never|didn't|don't|doesn't|isn't)\b.*\b(chang\w*|edit\w*|modif\w*|fix\w*|commit\w*|pull request|pr|to do|action\w*|needed|necessary|required|wrong)\b|\b(looks?|is|are|works?|seems?)\s+(good|fine|ok|okay|correct|right|as (intended|expected|designed))\b/i;
+
+/**
+ * Pure: does this answer say anything about the bug, or only "I changed nothing"? One sentence that
+ * names something concrete, or that says more than that nothing was done, counts. A language without
+ * spaces between words counts only when it names something concrete: in doubt the report stays open.
+ * @internal Exported for unit tests.
+ */
+export function hasEvidence(reason: string | null | undefined): boolean {
+  const { notes } = splitAgentAnswer(agentAnswerText(null, String(reason ?? '')));
+  return notes
+    .split(/[.!?;](?=\s|$)|\n+/)
+    .map((x) => x.trim())
+    .some((x) => CONCRETE.test(x) || (!NOTHING_DONE.test(x) && x.split(/\s+/).length >= 4));
+}
+
 /** The agent found nothing in the code to change: the r8 ledger counts it as a false finding. */
 const NOT_ACTIONABLE_CLOSED_REASON = 'not_reproducible';
 
@@ -145,8 +164,8 @@ async function rerouteWrongRepo(
 }
 
 /**
- * Signal audit #9 (2026-12-06), release flag `verdict_auto_close` (ring 0
- * first): a `not_actionable` verdict closes the report, with
+ * Signal audit #9 (2026-12-06), operators' feature `verdict_auto_close`
+ * (operator-flags.ts): a `not_actionable` verdict with evidence closes the report, with
  * the agent's notes kept as a fix event, instead of waiting in Needs you. On
  * 2026-12-05 eight such rows sat there with nothing for a person to decide.
  * `needs_human` never closes, and `already_fixed` keeps ADR 0082 (proof
@@ -161,9 +180,23 @@ async function closeOnVerdict(
   target: VerdictTarget,
   verdict: { category: 'not_actionable'; reason: string | null },
   deps: VerdictDeps = {},
-): Promise<'closed' | 'flag_off' | 'open_work' | 'not_open' | 'error'> {
+): Promise<'closed' | 'flag_off' | 'no_evidence' | 'open_work' | 'not_open' | 'error'> {
   try {
     if (!(await releaseFlagOn(db, target.projectId, 'verdict_auto_close'))) return 'flag_off';
+    if (!hasEvidence(verdict.reason)) {
+      const said = verdictReasonText(verdict.reason);
+      await fixEvent(db, {
+        attemptId: target.attemptId,
+        projectId: target.projectId,
+        kind: 'completed',
+        status: 'ok',
+        label: 'Left open: no evidence with the answer',
+        detail: `The coding agent changed nothing and gave no evidence that nothing is wrong${said ? `. It said: "${said}"` : ''}.`.slice(0, 500),
+        dedupeKey: `verdict-no-evidence:${target.attemptId}`,
+        payload: { agent: target.agent, verdict: verdict.category, flag: 'verdict_auto_close' },
+      });
+      return 'no_evidence';
+    }
     const { count, error: openErr } = await db
       .from('fix_attempts')
       .select('id', { count: 'exact', head: true })

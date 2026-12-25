@@ -18,6 +18,9 @@ vi.mock('../../lib/supabase', async (importOriginal) => ({
     return { ok: true, data: {} }
   },
 }))
+// The report line offers "Feature removed" to an owner or admin of the bug's app (BugGuardLine.test.tsx).
+vi.mock('../../lib/useEntitlements', () => ({ useEntitlements: () => ({ projectRole: 'owner' }) }))
+vi.mock('../ProjectSwitcher', () => ({ useActiveProjectId: () => P }))
 
 import { BugGuardsTile } from './BugGuardsTile'
 import { BugGuardLine } from '../report-detail/BugGuardLine'

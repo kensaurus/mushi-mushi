@@ -13,6 +13,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const ent = vi.hoisted(() => ({ isSuperAdmin: false }))
+const server = vi.hoisted(() => ({ cloud: true }))
+vi.mock('../../lib/env', async (original) => ({ ...(await original<object>()), isCloudMode: () => server.cloud }))
 vi.mock('../../lib/useEntitlements', () => ({ useEntitlements: () => ent }))
 vi.mock('../ops/SlackBotCard', () => ({ SlackBotCard: ({ id }: { id?: string }) => createElement('p', { id }, 'slack-bot-card') }))
 vi.mock('./LifecycleEmailsToggle', () => ({ LifecycleEmailsToggle: () => createElement('p', null, 'onboarding-emails') }))
@@ -35,6 +37,7 @@ afterEach(() => {
   act(() => root.unmount())
   host.remove()
   ent.isSuperAdmin = false
+  server.cloud = true
 })
 
 describe('AccountWideSettings', () => {
@@ -46,6 +49,14 @@ describe('AccountWideSettings', () => {
     expect(host.textContent).toContain('slack-bot-card')
     // ADR 0093: your own two-step sign-in lives with the account-wide tools.
     expect(host.querySelector('#two-step-sign-in')?.textContent).toBe('two-step-card')
+  })
+
+  // Only Mushi Mushi Cloud sends them (lifecycle-emails/index.ts), so elsewhere the switch would do nothing.
+  it('shows no onboarding emails switch on your own server', () => {
+    server.cloud = false
+    act(() => root.render(createElement(AccountWideSettings)))
+    expect(host.textContent).not.toContain('onboarding-emails')
+    expect(host.textContent).toContain('slack-bot-card')
   })
 
   // Re-check 2026-12-01 (U13): the help index serves every workspace, so it left one app's Settings.

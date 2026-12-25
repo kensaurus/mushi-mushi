@@ -31,33 +31,8 @@ import { describeApiFailure } from '../../lib/humanizeApiError'
 import { ConfirmDialog } from '../ConfirmDialog'
 import type { HealthRow } from './types'
 import { ConnectionStatus } from '../ui/ConnectionStatus'
+import { CardHead } from './cardParts'
 import { connectionFromProbe, newestProbe, probeFromTestSend, type ProbeLike } from '../../lib/integrationConnection'
-
-// ─── Teams brand SVG ──────────────────────────────────────────────────────────
-// mushi-mushi-allowlist: Microsoft Teams trademark SVG uses exact brand purple hex.
-
-function TeamsIcon({ size = 20 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path
-        d="M20.625 5.848c0 1.518-1.231 2.749-2.75 2.749s-2.748-1.231-2.748-2.749C15.127 4.33 16.358 3.1 17.876 3.1s2.75 1.231 2.75 2.748z"
-        fill="var(--color-brand-teams-primary)"
-      />
-      <path
-        d="M22.5 10.25h-4.74a.386.386 0 0 0-.385.385V15.5a4.625 4.625 0 0 1-3.124 4.376 5.25 5.25 0 0 0 4.874-5.226v-2.023a2.376 2.376 0 0 1 2.375-2.376H22.5z"
-        fill="var(--color-brand-teams-primary)"
-      />
-      <path
-        d="M13.875 5.598a3.125 3.125 0 1 1-6.25 0 3.125 3.125 0 0 1 6.25 0z"
-        fill="var(--color-brand-teams-accent)"
-      />
-      <path
-        d="M16.5 10.25H4.875A.875.875 0 0 0 4 11.125v5.5a5.875 5.875 0 1 0 11.75 0v-5.5a.875.875 0 0 0-.75-.875z"
-        fill="var(--color-brand-teams-accent)"
-      />
-    </svg>
-  )
-}
 
 // ─── Simple HTTPS URL validator ───────────────────────────────────────────────
 
@@ -86,7 +61,7 @@ function translateTeamsTestError(raw: string): string {
   if (/\b404\b/.test(raw)) return 'Webhook not found in Teams — the connector may have been deleted. Create a new incoming webhook and update the URL.'
   if (/\b410\b/.test(raw)) return 'This webhook URL has been retired by Teams. Create a new Power Automate flow or Incoming Webhook connector and replace the URL.'
   if (/\b5\d\d\b/.test(raw)) return 'Teams returned a server error — try again in a moment.'
-  if (/fetch|network|ENOTFOUND|ETIMEDOUT|ECONNREFUSED/i.test(raw)) return 'Could not reach Teams — check your internet connection and try again.'
+  if (/did not answer|fetch|network|ENOTFOUND|ETIMEDOUT|ECONNREFUSED/i.test(raw)) return 'Teams did not answer. Check the webhook URL, then try again.'
   return 'Teams returned an error — check the webhook URL is valid and still active, then try again.'
 }
 
@@ -227,49 +202,38 @@ export function TeamsIntegrationCard({ projectId, teamsConfigured, latestProbe, 
   return (
     <div
       id="integrations-teams"
-      // mushi-mushi-allowlist: anchored card (#integrations-teams links land here); Card takes no id
-      className="rounded-xl border border-edge-subtle bg-surface-raised p-5 space-y-4 scroll-mt-chrome"
+      className="layout-section space-y-4 scroll-mt-chrome"
     >
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div className="flex min-w-0 flex-1 basis-40 items-center gap-3">
-          {/* mushi-mushi-allowlist: Teams brand purple tint behind the trademark icon chip. */}
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-teams-accent/10">
-            <TeamsIcon size={20} />
-          </div>
-          <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-fg">Microsoft Teams</h3>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          {connected && connectionAction?.label !== 'Send test' && (
-            <Btn kind="send"
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => void handleTest()}
-              disabled={!projectId}
-              loading={testing}
-            >
-              {testing ? 'Sending…' : 'Send test'}
-            </Btn>
-          )}
-        </div>
-      </div>
-
-      <div title={probed.raw && probed.raw !== connection.detail ? probed.raw : undefined}>
-        <ConnectionStatus
-          state={testing ? 'checking' : connection.state}
-          label={testing ? 'Sending a test…' : undefined}
-          detail={testing ? undefined : connection.detail}
-          action={testing ? undefined : connectionAction}
-        />
-      </div>
+      <CardHead
+        name="Microsoft Teams"
+        raw={probed.raw && probed.raw !== connection.detail ? probed.raw : undefined}
+        status={
+          <ConnectionStatus
+            state={testing ? 'checking' : connection.state}
+            label={testing ? 'Sending a test…' : undefined}
+            stale={connection.stale}
+            detail={testing ? undefined : connection.detail}
+            action={testing ? undefined : connectionAction}
+          />
+        }
+      >
+        {connected && connectionAction?.label !== 'Send test' && (
+          <Btn kind="send"
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => void handleTest()}
+            disabled={!projectId}
+            loading={testing}
+          >
+            {testing ? 'Sending…' : 'Send test'}
+          </Btn>
+        )}
+      </CardHead>
 
       {/* Saved webhook — remove control */}
       {connected && (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-edge-subtle px-3 py-2">
+        <div className="flex items-center justify-between gap-3 border-t border-rule-subtle pt-3">
           <p className="text-xs text-fg-secondary min-w-0">An incoming webhook URL is saved.</p>
           <Btn kind="destructive"
             type="button"

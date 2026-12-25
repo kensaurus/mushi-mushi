@@ -173,6 +173,15 @@ export function reviewRefusal(
       requeueReview: false,
     }
   }
+  // No agent may start here and there is no AI key: another automatic review would be skipped again.
+  if ((review?.skipReason === 'repo_needs_a_person' || review?.skipReason === 'agents_paused') && !review.rerunning) {
+    const why = review.skipReason === 'agents_paused' ? 'coding agents are paused or stopped for this app (Health, Safety stops)' : 'no agent may open this repo right now (Security, AI and agents)'
+    return {
+      state: 'blocked',
+      detail: `The newest commits are not reviewed: ${why}. Once that is cleared, open the fix and press Re-run review; it merges once the review says merge.`,
+      requeueReview: false,
+    }
+  }
   // The report's review budget (review r3 P1-2): a person asks for the next review.
   if (review?.skipReason === 'report_review_cap' && !review.rerunning) {
     return {

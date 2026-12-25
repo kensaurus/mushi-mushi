@@ -23,9 +23,8 @@
  *   5. Content, not code (content-claim.ts): a report that says a fact, a
  *      price, hours, legal or tax wording, a translation or a plan's contents
  *      is wrong never goes to an agent on its own, in any position.
- *   6. Public reports wait for the team (ADR 0075 amendment, 2026-12-06;
- *      release flag public_reports_wait): a report that came through the
- *      app's public widget or SDK key, which anyone can use, goes to an agent
+ *   6. Public reports wait for the team (ADR 0075 amendment, 2026-12-06):
+ *      a report that came through the app's public widget or SDK key, which anyone can use, goes to an agent
  *      only when a member clicks Fix it or queues it.
  *
  *          Pure: fix-worker reads the rows and calls these. The vitest suite
@@ -104,8 +103,8 @@ type BrakeName = 'open_pr_cap' | 'base_branch_red' | 'autonomy' | 'uncertified_k
 export type BrakeVerdict = { allowed: true } | { allowed: false; brake: BrakeName; reason: string; pause?: AutoPauseWhy }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 7. Per-source drafting floor and the ask cap (release flag
-//    ask_cap_and_source_floor; owner decision (b), 2026-12-05). Tighten-only
+// 7. Per-source drafting floor and the ask cap (owner decision (b),
+//    2026-12-05; every app since 2026-12-24). Tighten-only
 //    until ADR 0124's two-week baseline: a source whose fix PRs rarely ship
 //    is diagnosed but not drafted unasked, and at most AI_ASK_CAP fixes Mushi
 //    started on its own wait on a person at once, across the owner's apps.
@@ -153,7 +152,7 @@ export function decideSourceDraft(r: DiagnosisReportRow, yields: Readonly<Record
   return {
     allowed: false,
     brake: 'source_floor',
-    reason: `Diagnosed, not drafted: few fixes Mushi Mushi drafted on its own for ${r.source} reports shipped (at most ${Math.round(lb * 100)}% in the last 30 days), so Mushi Mushi drafts one when you click Fix it.`,
+    reason: `Diagnosed, not drafted: measured across Mushi Mushi's own apps, few fixes it drafted on its own for ${r.source} reports shipped, so it drafts one when you click Fix it.`,
   }
 }
 
@@ -432,11 +431,11 @@ export function uncertifiedFor(
  */
 export function selfPickBlock(
   r: DiagnosisReportRow,
-  opts: { publicReportsWait?: boolean; strata?: FixOutcomeStrata | null } = {},
+  opts: { strata?: FixOutcomeStrata | null } = {},
 ): string | null {
   const claim = contentClaimOf(r)
   if (claim) return contentClaimReason(claim)
-  if (opts.publicReportsWait && fromPublicChannel(r)) return PUBLIC_REPORT_REASON
+  if (fromPublicChannel(r)) return PUBLIC_REPORT_REASON
   if (uncertifiedFor(r, opts.strata)) return UNCERTIFIED_LANE_REASON
   return null
 }
@@ -488,8 +487,6 @@ export function decideAutomaticFixGate(input: {
   report: DiagnosisReportRow
   attempts: readonly PriorFixAttemptRow[]
   now?: Date
-  /** The app has release flag public_reports_wait on (rollout.ts). */
-  publicReportsWait?: boolean
   /** How often fixes for each kind of report shipped (fix-outcome-strata-db.ts). Missing = not certified. */
   strata?: FixOutcomeStrata | null
   /** spend_down: a spend-down dispatch, certified at its own bound (ADR 0134 §4, prepaid credits). */
@@ -511,7 +508,7 @@ export function decideAutomaticFixGate(input: {
   // Content, not code (a price, a translation, opening hours…): a person checks it, in every position of the dial.
   const claim = contentClaimOf(input.report)
   if (claim) return { allowed: false, brake: 'content_claim', reason: contentClaimReason(claim) }
-  if (input.publicReportsWait && fromPublicChannel(input.report)) return { allowed: false, brake: 'public_report', reason: PUBLIC_REPORT_REASON }
+  if (fromPublicChannel(input.report)) return { allowed: false, brake: 'public_report', reason: PUBLIC_REPORT_REASON }
   // The coding agent gave the same no-PR answer twice in a row (repeated-verdict.ts).
   if (repeatedAgentVerdict(input.attempts)) {
     return { allowed: false, brake: 'needs_you', reason: `Needs you: the coding agent opened no pull request, twice in a row, with the same answer. ${REPEATED_VERDICT_NOTE} Read its notes, then fix it yourself or close it.` }

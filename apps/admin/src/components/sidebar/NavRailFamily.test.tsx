@@ -28,7 +28,7 @@ beforeEach(() => {
     <MemoryRouter>
       <NavRailFamily
         to="/reports" label="Bugs" description="Every bug." icon={Icon} active={false} badge={null}
-        groups={[{ id: 'g', title: 'Reporters', pages: [{ path: '/clusters', label: 'Bug clusters', icon: Icon, current: false }, { path: '/spam', label: 'Spam & abuse', icon: Icon, current: true }] }]}
+        groups={[{ id: 'g', title: 'Reporters', pages: [{ path: '/clusters', label: 'Similar bugs', icon: Icon, current: false }, { path: '/spam', label: 'Spam & abuse', icon: Icon, current: true }] }]}
       />
     </MemoryRouter>,
   ))
@@ -50,7 +50,7 @@ describe('NavRailFamily', () => {
     act(() => row().focus())
     press('ArrowRight')
     expect(row().getAttribute('aria-expanded')).toBe('true')
-    expect(document.activeElement?.textContent).toBe('Bug clusters')
+    expect(document.activeElement?.textContent).toBe('Similar bugs')
     press('ArrowDown')
     expect(document.activeElement?.textContent).toBe('Spam & abuse')
     expect(document.activeElement?.getAttribute('aria-current')).toBe('page')

@@ -45,8 +45,8 @@ export function RewardsStatusBanner({ stats, rewardsEntitlement, planName, onTab
     return (
       <StatusBannerShell
         tone="warn"
-        title="No organization selected"
-        subtitle="Rewards is org-scoped — pick a team from the header org switcher before configuring rules or tiers."
+        title="Pick a team first"
+        subtitle="Rewards belong to a team. Pick one in the header, then set its rules and tiers."
       />
     )
   }
@@ -56,7 +56,7 @@ export function RewardsStatusBanner({ stats, rewardsEntitlement, planName, onTab
       <StatusBannerShell
         tone="warn"
         title="Rewards program needs Builder or higher"
-        subtitle={`Preview tabs below are read-only on ${planName || 'your plan'} — upgrade to edit rules, tiers, and webhooks for ${orgLabel}.`}
+        subtitle={`Preview tabs below are read-only on ${planName || 'your plan'}. Upgrade to edit rules, tiers, and webhooks for ${orgLabel}.`}
         action={
           <Btn kind="open" to="/billing" size="sm" variant="ghost">View plans</Btn>
         }
@@ -137,7 +137,7 @@ export function RewardsStatusBanner({ stats, rewardsEntitlement, planName, onTab
     return (
       <StatusBannerShell
         tone="warn"
-        title={`High rejection rate — ${stats.rejectionRatePct24h}% in 24h`}
+        title={`High rejection rate: ${stats.rejectionRatePct24h}% in 24h`}
         subtitle={label}
         action={onTab ? <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('overview')}>Debug feed</Btn> : null}
       />
@@ -148,7 +148,7 @@ export function RewardsStatusBanner({ stats, rewardsEntitlement, planName, onTab
     return (
       <StatusBannerShell
         tone="brand"
-        title="Program configured — no contributor activity yet"
+        title="Set up, but nobody has earned points yet"
         subtitle={label}
         action={onTab ? <Btn kind="open" size="sm" variant="primary" onClick={() => onTab('sandbox')}>Run simulator</Btn> : null}
       />

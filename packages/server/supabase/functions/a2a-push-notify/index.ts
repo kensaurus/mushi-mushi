@@ -44,6 +44,7 @@
 
 import { getServiceClient } from '../_shared/db.ts';
 import { log } from '../_shared/logger.ts';
+import { noAnswer } from '../_shared/no-answer.ts';
 import { withSentry } from '../_shared/sentry.ts';
 import { requireServiceRoleAuth } from '../_shared/auth.ts';
 import { assertSafeOutboundUrl } from '../_shared/inventory-guards.ts';
@@ -359,7 +360,10 @@ export async function handle(req: Request): Promise<Response> {
     status = sent.status >= 200 && sent.status < 300 ? 'ok' : 'error';
   } catch (err) {
     if (err instanceof Error && err.name === 'AbortError') status = 'timeout';
-    excerpt = String(err).slice(0, RESPONSE_EXCERPT_MAX);
+    plog.warn('Push got no answer', { taskId, err: String(err) });
+    // A refusal of ours names its rule and no address.
+    const refused = err instanceof Error && err.message.startsWith('outbound-blocked: ');
+    excerpt = refused ? err.message : noAnswer('The callback address', err, { address: true });
   }
   const durationMs = Date.now() - startedAt;
 

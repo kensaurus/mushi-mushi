@@ -29,6 +29,7 @@ import { claudeGenerateText } from '../_shared/claude-messages.ts'
 import { withLlmUsage } from '../_shared/llm-usage.ts'
 import { createTrace } from '../_shared/observability.ts'
 import { fenceUntrustedText } from '../_shared/untrusted-fence.ts'
+import { refineBaseRef } from './base-ref.ts'
 import { refineInventoryPrompt, storyMapPrompt, type CrawledPage } from './prompt.ts'
 import { tagLangfuseTrace } from '../_shared/sentry.ts'
 
@@ -323,24 +324,33 @@ Deno.serve(
 
       // === Step C: Cursor Cloud agent (opt-in) ===
       let cursorPrUrl: string | null = null
+      // Why the refinement was left out; the map itself is still made (crawl_summary, Recent crawls).
+      let refineSkipped: string | null = null
       if (cursor_cloud_refine) {
         try {
           const { resolveLlmKey } = await import('../_shared/byok.ts')
           const cursorKey = await resolveLlmKey(db, project_id, 'cursor')
 
           if (cursorKey) {
-            const { data: settings } = await db.from('project_settings').select('github_repo_url, cursor_default_model').eq('project_id', project_id).maybeSingle()
+            const { data: settings } = await db.from('project_settings').select('github_repo_url, github_default_branch, cursor_default_model').eq('project_id', project_id).maybeSingle()
             const repoUrl = settings?.github_repo_url as string | undefined
             // The app's chosen model only (never 'default', which lets Cursor pick), and no
             // agent while coding agents are paused or a safety stop is open (ADR 0092).
             const model = typeof settings?.cursor_default_model === 'string' ? settings.cursor_default_model.trim() : ''
             const { safetyCheck } = await import('../_shared/safety-stops.ts')
-            const safety = repoUrl && model ? await safetyCheck(db, project_id, 'fix', { log }) : null
+            const safety = repoUrl && model ? await safetyCheck(db, project_id, 'fix', { log, tryAgain: true }) : null
             if (repoUrl && !model) log.warn('Cursor Cloud refinement skipped: no Cursor model is chosen for this app', { run_id })
-            if (safety && !safety.allowed) log.info('Cursor Cloud refinement skipped: coding agents are paused', { run_id, reason: safety.reason })
+            const { noAgentStart } = await import('../_shared/ai-scan/no-agent.ts')
+            if (safety) refineSkipped = safety.allowed ? (await noAgentStart(db, project_id))?.reason ?? null : safety.reason
+            if (refineSkipped) log.info('Cursor Cloud refinement skipped', { run_id, reason: refineSkipped })
 
-            if (repoUrl && model && safety?.allowed) {
+            if (repoUrl && model && safety?.allowed && !refineSkipped) {
               const prompt = refineInventoryPrompt(proposerOutput.inventory)
+              const { resolveProjectGithubToken } = await import('../_shared/github.ts')
+              const ref = await refineBaseRef(db, project_id, repoUrl, {
+                saved: (settings?.github_default_branch as string | null | undefined)?.trim() || null,
+                token: await resolveProjectGithubToken(db, project_id).catch(() => null),
+              })
 
               const agentRes = await fetch('https://api.cursor.com/v0/agents', {
                 method: 'POST',
@@ -348,7 +358,7 @@ Deno.serve(
                 body: JSON.stringify({
                   prompt: { text: prompt },
                   model,
-                  source: { repository: repoUrl, ref: 'main' },
+                  source: { repository: repoUrl, ref },
                   target: { autoCreatePr: true, branchName: `mushi/story-map-${Date.now()}`, skipReviewerRequest: true },
                 }),
               })
@@ -375,6 +385,7 @@ Deno.serve(
           pages_crawled: pages.length,
           stories_proposed: (proposerOutput.inventory as { user_stories?: unknown[] }).user_stories?.length ?? 0,
           pages_proposed: (proposerOutput.inventory as { pages?: unknown[] }).pages?.length ?? 0,
+          ...(refineSkipped ? { refinement_skipped: refineSkipped } : {}),
         },
       }).eq('id', run_id)
 

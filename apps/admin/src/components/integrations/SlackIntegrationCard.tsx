@@ -16,11 +16,13 @@ import { useToast } from '../../lib/toast'
 import { describeApiFailure } from '../../lib/humanizeApiError'
 import { isNotificationWebhookHost } from '../../lib/notificationWebhookHosts'
 import { HealthSparkline } from './HealthSparkline'
+import { CardHead } from './cardParts'
 import type { HealthRow } from './types'
 import { CHIP_TONE } from '../../lib/chipTone'
 import { ConnectionStatus } from '../ui/ConnectionStatus'
 import { newestProbe, probeFromTestSend, type ProbeLike } from '../../lib/integrationConnection'
 import { slackCardConnection } from './slackConnection'
+import { IconLock } from '../icons'
 
 
 /** Remembered for the tab's session so "Add to Slack" isn't offered again after it said no. */
@@ -299,78 +301,56 @@ export function SlackIntegrationCard({
   return (
     <div
       id="integrations-slack"
-      // mushi-mushi-allowlist: anchored card (#integrations-slack links land here); Card takes no id
-      className="rounded-xl border border-edge-subtle bg-surface-raised p-5 space-y-4 scroll-mt-chrome"
+      className="layout-section space-y-4 scroll-mt-chrome"
     >
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div className="flex min-w-0 flex-1 basis-40 items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-accent-muted flex items-center justify-center flex-shrink-0">
-            {/* mushi-mushi-allowlist: Slack trademark SVG requires exact brand hex fills */}
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-              <path d="M5.042 15.165a2.528 2.528 0 0 1-2.52 2.523A2.528 2.528 0 0 1 0 15.165a2.527 2.527 0 0 1 2.522-2.52h2.52v2.52zM6.313 15.165a2.527 2.527 0 0 1 2.521-2.52 2.527 2.527 0 0 1 2.521 2.52v6.313A2.528 2.528 0 0 1 8.834 24a2.528 2.528 0 0 1-2.521-2.522v-6.313z" fill="var(--color-brand-slack-pink)"/>
-              <path d="M8.834 5.042a2.528 2.528 0 0 1-2.521-2.52A2.528 2.528 0 0 1 8.834 0a2.528 2.528 0 0 1 2.521 2.522v2.52H8.834zM8.834 6.313a2.528 2.528 0 0 1 2.521 2.521 2.528 2.528 0 0 1-2.521 2.521H2.522A2.528 2.528 0 0 1 0 8.834a2.528 2.528 0 0 1 2.522-2.521h6.312z" fill="var(--color-brand-slack-blue)"/>
-              <path d="M18.956 8.834a2.528 2.528 0 0 1 2.522-2.521A2.528 2.528 0 0 1 24 8.834a2.528 2.528 0 0 1-2.522 2.521h-2.522V8.834zM17.688 8.834a2.528 2.528 0 0 1-2.523 2.521 2.527 2.527 0 0 1-2.52-2.521V2.522A2.527 2.527 0 0 1 15.165 0a2.528 2.528 0 0 1 2.523 2.522v6.312z" fill="var(--color-brand-slack-green)"/>
-              <path d="M15.165 18.956a2.528 2.528 0 0 1 2.523 2.522A2.528 2.528 0 0 1 15.165 24a2.527 2.527 0 0 1-2.52-2.522v-2.522h2.52zM15.165 17.688a2.527 2.527 0 0 1-2.52-2.523 2.526 2.526 0 0 1 2.52-2.52h6.313A2.527 2.527 0 0 1 24 15.165a2.528 2.528 0 0 1-2.522 2.523h-6.313z" fill="var(--color-brand-slack-yellow)"/>
-            </svg>
-          </div>
-          <div className="min-w-0">
-            <h3 className="font-semibold text-sm text-fg truncate">Slack</h3>
-            {slackConfigured && teamName ? (
-              <p className="text-xs text-fg-secondary truncate">Workspace: {teamName}</p>
-            ) : null}
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          {sparkline.length > 0 && (
-            <span
-              className="hidden sm:flex"
-              title={probeStatus ? `Slack health: ${probeStatus}` : undefined}
-            >
-              <HealthSparkline rows={sparkline} />
-            </span>
-          )}
-          {/* Header buttons stay for the always-available actions; when the
-              status line already offers the same one, it is not repeated. */}
-          {slackConfigured && connectionAction?.label !== 'Send test' && (
-            <Btn kind="send"
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={handleTest}
-              loading={testingSlack}
-            >
-              {testingSlack ? 'Sending…' : 'Send test'}
-            </Btn>
-          )}
-          {connectionAction?.label !== 'Add to Slack' && !installUnavailable && (
-          <Btn external kind="send" glyph="link"
-            type="button"
-            variant={slackConfigured ? 'ghost' : 'accent'}
-            size="sm"
-            onClick={() => void handleAddToSlack()}
-            disabled={!projectId || connectingSlack}
-            title={slackConfigured ? 'Reinstall Mushi Mushi Slack bot to refresh scopes or reconnect' : 'Install Mushi Mushi Slack bot'}
-            leadingIcon={(
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" className={slackConfigured ? 'opacity-60' : 'opacity-90'}>
-                <path d="M5.042 15.165a2.528 2.528 0 0 1-2.52 2.523A2.528 2.528 0 0 1 0 15.165a2.527 2.527 0 0 1 2.522-2.52h2.52v2.52zM6.313 15.165a2.527 2.527 0 0 1 2.521-2.52 2.527 2.527 0 0 1 2.521 2.52v6.313A2.528 2.528 0 0 1 8.834 24a2.528 2.528 0 0 1-2.521-2.522v-6.313z"/>
-              </svg>
-            )}
+      <CardHead
+        name="Slack"
+        raw={connection.raw && connection.raw !== connection.detail ? connection.raw : undefined}
+        note={slackConfigured && teamName ? <p className="text-xs text-fg-secondary wrap-anywhere">Workspace: {teamName}</p> : null}
+        status={
+          <ConnectionStatus
+            state={testingSlack ? 'checking' : connection.state}
+            label={testingSlack ? 'Sending a test…' : undefined}
+            stale={connection.stale}
+            detail={testingSlack ? undefined : connection.detail}
+            action={testingSlack ? undefined : connectionAction}
+          />
+        }
+      >
+        {sparkline.length > 0 && (
+          <span
+            className="hidden sm:flex"
+            title={probeStatus ? `Slack health: ${probeStatus}` : undefined}
           >
-            {slackConfigured ? 'Re-add to Slack' : 'Add to Slack'}
+            <HealthSparkline rows={sparkline} />
+          </span>
+        )}
+        {/* Header buttons stay for the always-available actions; when the
+            status line already offers the same one, it is not repeated. */}
+        {slackConfigured && connectionAction?.label !== 'Send test' && (
+          <Btn kind="send"
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={handleTest}
+            loading={testingSlack}
+          >
+            {testingSlack ? 'Sending…' : 'Send test'}
           </Btn>
-          )}
-        </div>
-      </div>
-
-      <div title={connection.raw && connection.raw !== connection.detail ? connection.raw : undefined}>
-        <ConnectionStatus
-          state={testingSlack ? 'checking' : connection.state}
-          label={testingSlack ? 'Sending a test…' : undefined}
-          detail={testingSlack ? undefined : connection.detail}
-          action={testingSlack ? undefined : connectionAction}
-        />
-      </div>
+        )}
+        {connectionAction?.label !== 'Add to Slack' && !installUnavailable && (
+        <Btn external kind="send" glyph="link"
+          type="button"
+          variant={slackConfigured ? 'ghost' : 'accent'}
+          size="sm"
+          onClick={() => void handleAddToSlack()}
+          disabled={!projectId || connectingSlack}
+          title={slackConfigured ? 'Reinstall Mushi Mushi Slack bot to refresh scopes or reconnect' : 'Install Mushi Mushi Slack bot'}
+        >
+          {slackConfigured ? 'Re-add to Slack' : 'Add to Slack'}
+        </Btn>
+        )}
+      </CardHead>
 
       {/* Channel picker (shown when connected) */}
       {slackConfigured && (
@@ -380,7 +360,7 @@ export function SlackIntegrationCard({
               Posts to{' '}
               {channelName ? (
                 <strong className="font-medium text-fg" title={`Channel ID ${channelId}`}>
-                  {channelPrivate ? '🔒 ' : '#'}
+                  {channelPrivate ? <IconLock className="mr-1 inline size-3.5 align-[-2px]" /> : '#'}
                   {channelName}
                 </strong>
               ) : loadingChannels ? (
@@ -467,7 +447,7 @@ export function SlackIntegrationCard({
                     <option value="">Pick a channel…</option>
                     {channels.map((ch) => (
                       <option key={ch.id} value={ch.id}>
-                        {ch.private ? '🔒 ' : '#'}{ch.name}
+                        {ch.private ? `${ch.name} (private)` : `#${ch.name}`}
                       </option>
                     ))}
                   </SelectField>

@@ -72,7 +72,7 @@ export function ExploreTourPanel({ projectId, activeStopOrder, onSelectStop, onS
   return (
     <div className="space-y-3">
       {errorText ? (
-        <p className="text-2xs text-danger" role="alert">
+        <p className="text-xs text-danger" role="alert">
           Regenerate failed: {errorText} The previous tour is shown below.
         </p>
       ) : null}
@@ -108,14 +108,14 @@ export function ExploreTourPanel({ projectId, activeStopOrder, onSelectStop, onS
                 ].join(' ')}
               >
                 <div className="flex items-baseline gap-2">
-                  <span className="text-3xs text-brand tabular-nums shrink-0">
+                  <span className="text-2xs text-brand tabular-nums shrink-0">
                     {String(stop.order).padStart(2, '0')}
                   </span>
                   <span className="text-sm font-medium text-fg">{stop.title}</span>
-                  <span className="text-3xs text-fg-faint ml-auto uppercase">{stop.layer}</span>
+                  <span className="text-xs text-fg-secondary ml-auto uppercase">{stop.layer}</span>
                 </div>
                 <p className="mt-1 text-xs text-fg-muted line-clamp-3">{stop.rationale}</p>
-                <p className="mt-1 text-3xs text-fg-faint truncate">
+                <p className="mt-1 text-xs text-fg-secondary truncate">
                   {stop.file_paths.slice(0, 3).join(' · ')}
                   {stop.file_paths.length > 3 ? ` +${stop.file_paths.length - 3}` : ''}
                 </p>

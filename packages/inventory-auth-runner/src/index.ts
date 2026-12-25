@@ -42,6 +42,7 @@
 import { dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium, type BrowserContext, type Page } from '@playwright/test'
+import { REFUSED_BY_HOST, refusedByHost, sendJson } from './encoded-body.js'
 
 export interface RunnerOptions {
   apiEndpoint: string
@@ -83,17 +84,17 @@ async function api<T>(opts: {
   apiKey: string
   projectId: string
   path: string
-  init?: RequestInit
+  init?: Pick<RequestInit, 'method' | 'body'>
 }): Promise<{ ok: boolean; data?: T; error?: { code: string; message: string } }> {
-  const res = await fetch(`${opts.endpoint}${opts.path}`, {
+  const res = await sendJson(`${opts.endpoint}${opts.path}`, {
     ...opts.init,
     headers: {
       'Content-Type': 'application/json',
       'X-Mushi-Api-Key': opts.apiKey,
       'X-Mushi-Project': opts.projectId,
-      ...(opts.init?.headers ?? {}),
     },
   })
+  if (refusedByHost(res)) return { ok: false, error: { code: 'HOST_REFUSED', message: `The request was ${REFUSED_BY_HOST}` } }
   const text = await res.text()
   let body: { ok: boolean; data?: T; error?: { code: string; message: string } }
   try {

@@ -154,7 +154,20 @@ describe('cursorReviewTurn', () => {
   it("asks the app's safety stops before it starts a reviewer: a paused app gets the API review", async () => {
     const start = vi.fn()
     const t = await cursorReviewTurn(turnDb(null).db, input, { flagOn: async () => true, pick: pickOk as never, start, safety: async () => ({ allowed: false, reason: 'Coding agents are paused for this app.' }) })
-    expect(t).toEqual({ kind: 'fallback', why: 'no Cursor reviewer: Coding agents are paused for this app.', state: null })
+    expect(t).toEqual({ kind: 'fallback', why: 'no Cursor reviewer: Coding agents are paused for this app.', state: null, hold: { kind: 'paused', reason: 'Coding agents are paused for this app.' } })
+    expect(start).not.toHaveBeenCalled()
+  })
+
+  it('starts no reviewer in a repo a person must clean first, and says so apart from other fallbacks', async () => {
+    const start = vi.fn()
+    const at = (reports: { data?: unknown; error?: { message: string } }) =>
+      createFakeDb((q) => (q.table === 'reports' ? (reports as never) : { data: q.table === 'fix_reviews' ? { cursor_review: null } : null })).db
+    const found = await cursorReviewTurn(at({ data: [{ id: 'ai1', pattern_key: 'ai_scan:agent_autorun_planted:x' }] }), input, { flagOn: async () => true, pick: pickOk as never, start })
+    expect(found).toMatchObject({ kind: 'fallback', state: null, hold: { kind: 'repo', reason: expect.stringContaining('Remove it by hand first') } })
+    const unread = await cursorReviewTurn(at({ error: { message: 'timeout' } }), input, { flagOn: async () => true, pick: pickOk as never, start })
+    expect(unread).toMatchObject({ kind: 'fallback', hold: { kind: 'unread', reason: expect.stringContaining('could not read') } })
+    const unchecked = await cursorReviewTurn(turnDb(null).db, input, { flagOn: async () => true, pick: pickOk as never, start, safety: async () => ({ allowed: false, code: 'SAFETY_UNAVAILABLE', reason: 'could not check' }) })
+    expect(unchecked).toMatchObject({ kind: 'fallback', hold: { kind: 'unread', reason: 'could not check' } })
     expect(start).not.toHaveBeenCalled()
   })
 

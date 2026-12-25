@@ -163,12 +163,12 @@ export function ExploreKnowledgePanel({ projectId }: Props) {
         <HelpNote>
           Mushi Mushi reads the Markdown and text files in that folder of your connected GitHub repo. It needs GitHub access to that repo.
         </HelpNote>
-        {addError ? <p className="text-2xs text-danger" role="alert">{addError}</p> : null}
+        {addError ? <p className="text-xs text-danger" role="alert">{addError}</p> : null}
       </Card>
 
       {sources.length > 0 && (
         <Card className="p-4 space-y-2">
-          <p className="text-3xs text-fg-secondary font-semibold">Wiki sources</p>
+          <p className="text-xs text-fg-secondary font-semibold">Wiki sources</p>
           <ul className="space-y-2">
             {sources.map((s) => {
               const stale = isStale(s, now)
@@ -180,13 +180,13 @@ export function ExploreKnowledgePanel({ projectId }: Props) {
                 s.status === 'ready' && ingest?.files_found != null && ingest.files_read != null && ingest.files_found > ingest.files_read
               return (
                 <li key={s.id} className="space-y-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-2xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="text-fg-secondary">
                       {s.label ? `${s.label} · ` : ''}
                       {s.root_path}
                     </span>
                     <span className="flex items-center gap-2">
-                      <Badge className={`rounded-full px-1.5 py-0.5 text-3xs ${status.tone}`}>{status.label}</Badge>
+                      <Badge className={`rounded-full px-1.5 py-0.5 text-2xs ${status.tone}`}>{status.label}</Badge>
                       {s.status === 'failed' || s.status === 'ready' || stale ? (
                         <Btn kind="run" glyph="refresh"
                           size="sm"
@@ -199,12 +199,12 @@ export function ExploreKnowledgePanel({ projectId }: Props) {
                       ) : null}
                     </span>
                   </div>
-                  {s.status === 'failed' && s.error ? <p className="text-2xs text-danger">{s.error}</p> : null}
+                  {s.status === 'failed' && s.error ? <p className="text-xs text-danger">{s.error}</p> : null}
                   {stale ? (
-                    <p className="text-2xs text-warn">This source has not moved for over 10 minutes. Retry to read it again.</p>
+                    <p className="text-xs text-warn">This source has not moved for over 10 minutes. Retry to read it again.</p>
                   ) : null}
                   {capped ? (
-                    <p className="text-2xs text-fg-muted">
+                    <p className="text-xs text-fg-muted">
                       Read the first {ingest!.files_read} of {ingest!.files_found} files. Point a source at a smaller folder to cover the rest.
                     </p>
                   ) : null}
@@ -217,19 +217,19 @@ export function ExploreKnowledgePanel({ projectId }: Props) {
 
       {nodes.length > 0 ? (
         <Card className="p-4 space-y-2">
-          <p className="text-3xs text-fg-secondary font-semibold">Knowledge entities</p>
+          <p className="text-xs text-fg-secondary font-semibold">Knowledge entities</p>
           <ul className="grid gap-2 sm:grid-cols-2">
             {nodes.map((n) => (
               <li key={n.id} className="rounded border border-edge-subtle bg-surface-overlay/30 p-2">
                 <p className="text-sm font-medium text-fg">{n.name}</p>
-                <p className="text-3xs text-fg-faint uppercase">{n.type}</p>
-                {n.summary && <p className="text-2xs text-fg-muted mt-1 line-clamp-3">{n.summary}</p>}
+                <p className="text-xs text-fg-secondary uppercase">{n.type}</p>
+                {n.summary && <p className="text-xs text-fg-muted mt-1 line-clamp-3">{n.summary}</p>}
               </li>
             ))}
           </ul>
         </Card>
       ) : (
-        <p className="text-2xs text-fg-muted">
+        <p className="text-xs text-fg-muted">
           {busy
             ? 'Reading your docs. Entities appear here when it finishes.'
             : sources.length > 0

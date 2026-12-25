@@ -7,7 +7,7 @@
  * switch per app.
  */
 
-import { act, createElement } from 'react'
+import { act, createElement, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -153,7 +153,8 @@ vi.mock('../lib/usePageData', () => ({
 vi.mock('../lib/pageContext', () => ({ usePublishPageContext: () => {} }))
 vi.mock('../components/PageHeaderBar', async () => {
   const { createElement: h } = await import('react')
-  return { PageHeaderBar: ({ title }: { title: string }) => h('h1', null, title) }
+  // The tabs sit in the header's top line.
+  return { PageHeaderBar: ({ title, strip }: { title: string; strip?: ReactNode }) => h('div', null, h('h1', null, title), strip) }
 })
 
 import { CreditsPage, firecrawlBalance } from './CreditsPage'

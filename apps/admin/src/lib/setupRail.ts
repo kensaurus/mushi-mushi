@@ -20,7 +20,6 @@
  */
 
 import type { SetupProject } from './useSetupStatus'
-import type { OnboardingTabId } from '../components/onboarding/types'
 import { relativeTime } from './setupGuideSteps'
 import { SETUP_STEP_NAMES, type RequiredSetupStepId } from './setupStepWords'
 import { inOrder } from './stepOrder'
@@ -34,17 +33,15 @@ export interface TimeToFirstDiagnosis {
   testDiagnosisAt?: string | null
 }
 
-type SetupRailStepId = 'project' | 'key' | 'sdk' | 'report'
+export type SetupRailStepId = 'project' | 'key' | 'sdk' | 'report'
 type SetupRailState = 'done' | 'current' | 'todo'
 
-export interface SetupRailStep {
+interface SetupRailStep {
   id: SetupRailStepId
   label: string
   state: SetupRailState
   /** One short line under the label: when it happened, or what is missing. */
   detail: string
-  /** The Set up tab that finishes or shows this step. */
-  tab: OnboardingTabId
   /** What to do, for "Next: …": "make a key". */
   action: string
 }
@@ -80,13 +77,6 @@ const SERVER_STEP: Record<SetupRailStepId, RequiredSetupStepId> = {
   key: 'api_key_generated',
   sdk: 'sdk_installed',
   report: 'first_report_received',
-}
-
-const TABS: Record<SetupRailStepId, OnboardingTabId> = {
-  project: 'steps',
-  key: 'sdk',
-  sdk: 'sdk',
-  report: 'verify',
 }
 
 function stepComplete(project: SetupProject | null, id: string): boolean {
@@ -162,7 +152,6 @@ export function buildSetupRail(input: {
     label: SETUP_STEP_NAMES[SERVER_STEP[id]],
     state: done[id] ? 'done' : id === firstOpen ? 'current' : 'todo',
     detail: detail[id],
-    tab: TABS[id],
     action: ACTIONS[id],
   }))
 

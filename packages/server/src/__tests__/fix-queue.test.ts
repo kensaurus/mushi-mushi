@@ -59,6 +59,24 @@ describe('buildFixQueue', () => {
     expect(q.counts.needs_you).toBe(3)
   })
 
+  it('a serious bug with a known cause stands with the pull requests, the more severe one first', () => {
+    const at = '2026-11-20T00:00:00Z'
+    const bug = { ...row('serious', 'diagnosed', at), attempt: null, severity: 'critical', from_person: true, cause_known: true }
+    const pr = { ...row('pr', 'ready_to_review', at), severity: 'medium', from_person: true }
+    const failed = { ...row('failed', 'fix_failed', at), severity: 'critical', from_person: true }
+    expect(buildFixQueue([failed, pr, bug], { doneSince: SINCE }).needs_you.map((r) => r.report_id)).toEqual(['serious', 'pr', 'failed'])
+    // Thirty reports of one bug are one decision, and none while its fix is under way.
+    const again = (id: string, at2: string) => ({ ...bug, report_id: id, at: at2, group_id: 'g' })
+    const repeats = [again('r1', at), again('r2', '2026-11-21T00:00:00Z'), again('r3', at)]
+    const one = buildFixQueue(repeats, { doneSince: SINCE })
+    expect(one.needs_you.map((r) => [r.report_id, r.repeats])).toEqual([['r2', 3]])
+    expect(one.counts.needs_you).toBe(1)
+    expect(buildFixQueue([...repeats, { ...row('w', 'drafting', at), group_id: 'g' }], { doneSince: SINCE }).counts).toMatchObject({ needs_you: 0, working: 1 })
+    // Without a fix to offer (a sample, or a look that comes first) it waits on Bugs.
+    const noOffer = { ...bug, bug_state: { ...bug.bug_state, fix_offered: false } }
+    expect(buildFixQueue([noOffer], { doneSince: SINCE }).counts.needs_you).toBe(0)
+  })
+
   // ADR 0122 (lead 2026-12-05): a fix the side-by-side look could not settle waits for a person, however
   // long: the side-by-side sweep stops after 48 h, the queue does not.
   it('keeps a fix waiting on a person in Needs you days later; only Done has a window', () => {
@@ -100,7 +118,7 @@ describe('buildFixQueue', () => {
     expect(q.needs_you.map((r) => r.report_id)).toEqual(['older-critical', 'newer-low', 'failed-critical'])
   })
 
-  describe('one row per combined pull request (needs_you_one_row_per_pr)', () => {
+  describe('one row per combined pull request', () => {
     const at = '2026-11-20T00:00:00Z'
     const lead = { ...row('lead', 'ready_to_review', at), severity: 'medium', attempt: { id: 'a-lead', created_at: at, combined_into: null } }
     const members = ['m1', 'm2', 'm3', 'm4'].map((id, i) => ({
@@ -112,7 +130,7 @@ describe('buildFixQueue', () => {
     const single = { ...row('single', 'ready_to_review', '2026-11-25T00:00:00Z'), severity: 'medium' }
 
     it('5 reports in one PR are 1 Needs-you row with "5 fixes in this PR", counted once', () => {
-      const q = buildFixQueue([lead, ...members, single], { doneSince: SINCE, oneRowPerPr: true })
+      const q = buildFixQueue([lead, ...members, single], { doneSince: SINCE })
       expect(q.needs_you.map((r) => r.report_id)).toEqual(['lead', 'single'])
       expect(q.counts.needs_you).toBe(2)
       const pr = q.needs_you[0]!
@@ -124,15 +142,9 @@ describe('buildFixQueue', () => {
     })
 
     it('stands for the PR even when the lead report is not in the queue', () => {
-      const q = buildFixQueue(members, { doneSince: SINCE, oneRowPerPr: true })
+      const q = buildFixQueue(members, { doneSince: SINCE })
       expect(q.counts.needs_you).toBe(1)
       expect(q.needs_you[0]!.combined?.count).toBe(4)
-    })
-
-    it('flag off: one row per report, as before', () => {
-      const q = buildFixQueue([lead, ...members, single], { doneSince: SINCE })
-      expect(q.counts.needs_you).toBe(6)
-      expect(q.needs_you.every((r) => !r.combined)).toBe(true)
     })
   })
 

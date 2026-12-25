@@ -198,7 +198,7 @@ pull requests**:
 
 - **Economy** (recommended, and the default when the variable is unset): your
   workflows may skip slow, billed checks on Mushi Mushi fix pull requests. Those
-  checks still run on the release train and on main before a deploy.
+  checks still run on the release train and on your main branch before a deploy.
 - **Thorough**: every check on every pull request, fix pull requests
   included. More GitHub-hosted minutes on a private repo.
 

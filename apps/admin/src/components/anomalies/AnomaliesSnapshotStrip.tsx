@@ -5,6 +5,7 @@
  *          first step (PageFirstStep, P3).
  */
 
+import { useEntitlements } from '../../lib/useEntitlements'
 import { Btn, PageStatus } from '../ui'
 import type { AnomaliesStats } from './AnomaliesStatsTypes'
 import { pluralizeWithCount } from '../../lib/format'
@@ -30,6 +31,7 @@ function spikesSentence(stats: AnomaliesStats): string {
 }
 
 export function AnomaliesSnapshotStrip({ stats, statsFetchedAt, statsValidating, statLabels, onAddMetrics, onReview }: Props) {
+  const { canEditProject } = useEntitlements()
   return (
     <PageStatus
       ariaLabel="Unusual spikes status"
@@ -39,7 +41,7 @@ export function AnomaliesSnapshotStrip({ stats, statsFetchedAt, statsValidating,
       action={
         onReview && stats.openAnomalies > 0 ? (
           <Btn kind="open" size="sm" variant="primary" onClick={onReview}>
-            Confirm or dismiss
+            {canEditProject ? 'Confirm or dismiss' : 'See them'}
           </Btn>
         ) : undefined
       }

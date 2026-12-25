@@ -12,9 +12,10 @@ import { ResultChip, type ResultChipTone } from '../ui'
 import { InlineProof, SignalChip } from '../report-detail/ReportSurface'
 import { IconBell } from '../icons'
 import {
+  PUSH_SENDS,
   PUSH_UNSUPPORTED_COPY,
   detectPushSupportInBrowser,
-  getCurrentPushSubscription,
+  getWorkingPushSubscription,
   isIos,
   isStandalone,
   pushServiceLabel,
@@ -40,7 +41,7 @@ export function PushNotifyCard({ compact }: PushNotifyCardProps) {
 
   useEffect(() => {
     let cancelled = false
-    void getCurrentPushSubscription().then((sub) => {
+    void getWorkingPushSubscription().then((sub) => {
       if (cancelled) return
       setCurrent(sub ? summarise(sub.endpoint) : null)
       setChecking(false)
@@ -96,9 +97,7 @@ export function PushNotifyCard({ compact }: PushNotifyCardProps) {
     <div className="space-y-2.5">
       {/* Compact sits in a settings row, whose own line says this. */}
       {compact ? null : (
-        <HelpNote>
-          Get a push on this device when the transcript needs a confirmation, when the draft PR opens, or when a fix fails.
-        </HelpNote>
+        <HelpNote>{PUSH_SENDS}</HelpNote>
       )}
 
       {unsupportedCopy && (

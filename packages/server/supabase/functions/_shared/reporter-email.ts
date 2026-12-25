@@ -169,13 +169,13 @@ const SUBJECTS: Partial<Record<NotificationType, string>> = {
   fixed: 'A fix for your report is ready',
   released: 'The fix for your report has shipped',
   verified: 'Thanks for confirming the fix',
-  reopened: 'Your report was reopened',
+  reopened: 'Your report is open again',
   dismissed: 'Your report was closed',
   closed: 'Your report was closed',
 }
 
 const FOOTER = (app: string, unsub: string) =>
-  `You get this because you asked ${app} for updates on a report you sent.\n` +
+  `You asked ${app} to tell you what happens with a report you sent.\n` +
   `Stop these emails: ${unsub}`
 
 /**
@@ -250,8 +250,8 @@ export function buildVerifyEmail(input: { appName: string | null; confirmUrl: st
     text:
       `You asked ${app} to email you when a report you sent gets an update.\n\n` +
       `Confirm this address: ${input.confirmUrl}\n\n` +
-      `The link works for 7 days. If you did not ask for this, ignore this email — ` +
-      `nothing is sent until you confirm.\n`,
+      `The link works for 7 days. If you did not ask for this, ignore this email. ` +
+      `You get nothing more unless you confirm.\n`,
   }
 }
 

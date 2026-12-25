@@ -109,6 +109,6 @@ describe('list route wiring', () => {
     expect(src).toContain("query = query.in('custom_metadata->>source', [...NON_REAL_REPORT_SOURCES]);")
     expect(src).toContain('{ status: true, severity: true, nonReal: true }')
     expect(src).toContain('const fb = (await applyFilters(listQuery(), { nonReal: true })) as ListResult;')
-    expect(src).toContain('...(wantFacets ? { facets, testFallback } : {})')
+    expect(src).toContain('...(wantFacets ? { facets, testFallback, breakdownsShown: showBreakdowns } : {})')
   })
 })

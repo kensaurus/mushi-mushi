@@ -8,28 +8,6 @@ export const SEVERITY: Record<string, string> = {
   low: CHIP_TONE.ok,
 }
 
-export const PIPELINE_STATUS: Record<string, string> = {
-  pending: CHIP_TONE.warn,
-  running: CHIP_TONE.info,
-  exporting: CHIP_TONE.info,
-  exported: CHIP_TONE.info,
-  training: CHIP_TONE.accent,
-  trained: CHIP_TONE.accent,
-  validating: CHIP_TONE.info,
-  validated: CHIP_TONE.ok,
-  promoted: CHIP_TONE.ok,
-  rejected: CHIP_TONE.danger,
-  completed: CHIP_TONE.ok,
-  merged: CHIP_TONE.ok,
-  failed: CHIP_TONE.danger,
-  error: CHIP_TONE.danger,
-  dead_letter: CHIP_TONE.danger,
-  skipped: CHIP_TONE.warn,
-  skipped_no_context: CHIP_TONE.warn,
-  skipped_no_sandbox: CHIP_TONE.warn,
-  skipped_unsupported_agent: CHIP_TONE.warn,
-}
-
 export const CATEGORY_LABELS: Record<string, string> = {
   bug: 'Bug',
   slow: 'Slow',
@@ -202,19 +180,3 @@ export const BILLING_CTA_LINK_CLASS =
 
 export const BILLING_CTA_LINK_CLASS_MD =
   'inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-sm font-semibold text-brand-fg shadow-sm hover:bg-brand-hover motion-safe:transition-opacity'
-
-export const NODE_COLORS: Record<string, string> = {
-  report_group: 'oklch(0.65 0.22 25)',
-  component:    'oklch(0.68 0.16 240)',
-  page:         'oklch(0.72 0.19 155)',
-  version:      'oklch(0.80 0.15 80)',
-  app:          'oklch(0.62 0.18 310)',
-  page_v2:      'oklch(0.72 0.14 190)',
-  element:      'oklch(0.68 0.15 50)',
-  action:       'oklch(0.72 0.2 25)',
-  api_dep:      'oklch(0.65 0.14 240)',
-  db_dep:       'oklch(0.7 0.12 300)',
-  test:         'oklch(0.75 0.16 145)',
-  user_story:   'oklch(0.78 0.12 85)',
-}
-

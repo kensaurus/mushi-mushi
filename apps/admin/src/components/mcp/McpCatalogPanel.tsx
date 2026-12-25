@@ -12,7 +12,6 @@ import { CODEBASE_TOOL_CATALOG, TDD_TOOL_CATALOG } from '@mushi-mushi/mcp/catalo
 import { DEFAULT_FEATURE_GROUPS, FEATURE_GROUPS, PRESET_TOOLS, TOOL_FEATURE_MAP } from '@mushi-mushi/mcp/feature-groups'
 import { MCP_USE_CASE_GROUPS, mcpToolCountLine } from '../../lib/mcpPageHelpers'
 import type { CatalogTabId } from './types'
-import { HelpNote } from '../ui/HelpNote'
 import { CHIP_TONE } from '../../lib/chipTone'
 
 /**
@@ -60,9 +59,9 @@ export function groupToolsByToolset<T extends { name: string }>(tools: readonly 
 function CatalogRow({ head, description, extra }: { head: ReactNode; description: string; extra?: ReactNode }) {
   return (
     <details className="group border-b border-edge-subtle last:border-b-0">
-      <summary className="flex min-w-0 cursor-pointer list-none items-center gap-2 py-1 pr-1 hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-w-0 cursor-pointer list-none items-center gap-x-2 gap-y-0.5 py-1 pr-1 max-sm:flex-wrap hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 [&::-webkit-details-marker]:hidden">
         {head}
-        <span className="line-clamp-1 min-w-0 flex-1 text-xs text-fg-muted" title={description}>
+        <span className="line-clamp-1 min-w-0 flex-1 text-xs text-fg-muted max-sm:order-last max-sm:basis-full" title={description}>
           {toolLeadClause(description)}
         </span>
         {extra}
@@ -107,7 +106,7 @@ export function McpCatalogPanel({
       />
 
       {catalogTab === 'tools' && (
-        <div className="space-y-6">
+        <div className="space-y-4">
           <div className="max-w-sm">
             <Input
               type="search"
@@ -122,11 +121,11 @@ export function McpCatalogPanel({
             <p className="text-sm text-fg-muted">No tool matches “{query.trim()}”.</p>
           )}
           {!searching && countLine && (
-            <Card className="p-3" data-testid="mcp-catalog-default-tools">
-              <p className="text-xs font-semibold text-fg mb-0.5">Tools: {countLine}</p>
-              <HelpNote className="mb-2">
-                These are on when your editor connects. Ask it to find or turn on the others when you need them.
-              </HelpNote>
+            <Card data-testid="mcp-catalog-default-tools">
+              <p className="mb-2 flex items-center gap-1 text-xs font-semibold text-fg">
+                Tools: {countLine}
+                <InfoHint content="These are on when your editor connects. Ask it to find or turn on the others when you need them." />
+              </p>
               <div className="flex flex-wrap gap-1">
                 {ON_BY_DEFAULT_TOOLS.map((name) => (
                   <Badge tone="neutral" key={name}>
@@ -137,18 +136,15 @@ export function McpCatalogPanel({
             </Card>
           )}
           {!searching && (
-          <div className="space-y-3">
-            <div className="flex items-center gap-2">
-              <p className="text-xs font-semibold text-fg">By use-case</p>
-              <span className="text-2xs text-fg-faint">(quick orientation)</span>
-            </div>
+          <Card className="space-y-2">
+            <p className="text-xs font-semibold text-fg">By use-case</p>
             {MCP_USE_CASE_GROUPS.map((group) => {
               const groupTools = ALL_CATALOG_TOOLS.filter((t) => group.tools.includes(t.name))
               if (groupTools.length === 0) return null
               return (
-                <Card key={group.label}  className="p-3">
+                <div key={group.label} className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   {/* Text walls round 3: the group's one sentence is a tooltip on its name. */}
-                  <p className="mb-2 flex items-center gap-1 text-xs font-semibold text-fg">
+                  <p className="flex items-center gap-1 text-xs text-fg-secondary max-sm:basis-full sm:w-44">
                     {group.label}
                     <InfoHint content={group.description} />
                   </p>
@@ -163,10 +159,10 @@ export function McpCatalogPanel({
                       </span>
                     ))}
                   </div>
-                </Card>
+                </div>
               )
             })}
-          </div>
+          </Card>
           )}
 
           {matches.length > 0 && (
@@ -205,7 +201,7 @@ export function McpCatalogPanel({
           {RESOURCE_CATALOG.map((r) => (
             <CatalogRow
               key={r.name}
-              head={<code className="shrink-0 font-mono text-xs font-semibold text-fg">{r.uri}</code>}
+              head={<code className="min-w-0 font-mono text-xs font-semibold text-fg wrap-break-word sm:shrink-0">{r.uri}</code>}
               description={r.description}
               extra={<Badge className={scopeBadgeTone(r.scope)}>{r.scope}</Badge>}
             />

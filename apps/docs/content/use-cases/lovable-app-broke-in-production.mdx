@@ -8,7 +8,7 @@ import { LOVABLE_FAQ, FACTS_REVIEWED_AT, NEXT_REVIEW_DUE, signupUrl } from '../c
 
 # Your Lovable app broke in production. Now what?
 
-You shipped an app with Lovable, Bolt, Cursor or Claude Code. It works for
+You shipped an app with Lovable, Bolt, Cursor (now Grok Build) or Claude Code. It works for
 you. A user messages "it's broken". You open the code and it is a few
 thousand lines you have read once, if that.
 
@@ -60,14 +60,14 @@ emails, tokens and keys from anything you paste.
 
 ## 6. Ship, then tell the user
 
-Deploy, reproduce once more in the private window, and reply to the user with
-what you changed. People who hear back report the next bug too.
+Deploy, try it once more in the private window, and tell the user what you
+changed. They took the time to write to you.
 
 ## 7. Write the cause down where the agent will read it
 
-Add a one-line comment at the site, a rule to your editor's rules file, or an
-entry in a lessons file the agent loads. The bug you fix today is the bug the
-agent reintroduces next month unless the reason is in its context.
+Add a one-line comment next to the fix, a rule to your editor's rules file, or an
+entry in a lessons file the agent loads. Otherwise the agent doesn't know why the
+code looks like that, and may undo it later.
 
 ## 8. Make the next report arrive with all of this attached
 
@@ -89,6 +89,14 @@ it:
 ```bash
 npx mushi-mushi
 ```
+
+**On a paid Lovable plan, turn on Lovable's own check too.**
+[Project monitoring](https://docs.lovable.dev/features/project-monitoring) (beta,
+Pro plan and up, read on 24 December 2026) looks at your code and at the errors
+your visitors hit, and lists what it finds in the editor. Each check uses Lovable
+credits. It starts from code and errors, so it does not hear a visitor who says
+"the total is wrong" when nothing crashed. The report button covers that part, and
+the two work side by side.
 
 Free is three apps and 300 diagnoses a month with no card; self-hosting is free. Other
 tools that solve parts of this are compared on

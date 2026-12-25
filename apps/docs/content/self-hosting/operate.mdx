@@ -13,7 +13,7 @@ import { Callout } from 'nextra/components'
 
 | Where | What it checks |
 | --- | --- |
-| `npx mushi-mushi selfhost doctor` | The server deploy, the console address, cron URL, screenshots bucket, AI key, background jobs, stuck reports. Exit 0 healthy (`INFO` = optional, not set up), 2 warnings, 1 failure. `--json` for scripts |
+| `npx mushi-mushi selfhost doctor` | The server deploy, the console address, cron URL, screenshots bucket, AI key, background jobs, notices on phones, stuck reports. Exit 0 healthy (`INFO` = optional, not set up), 2 warnings, 1 failure. `--json` for scripts |
 | Console → Settings → SDK & connection | The **Self-host setup** checklist: the same checks, each with its fix |
 | `GET /functions/v1/api/health` | Process up, deployed commit, `mode` |
 | `GET /functions/v1/api/health/ready` | Database reachable (503 when not) |
@@ -77,6 +77,34 @@ It is idempotent: it skips what already exists and lists what it created and ski
 
 The server-wide `GITHUB_TOKEN`, `SLACK_BOT_TOKEN` and `LANGFUSE_*` keys belong to the operator's own accounts, so they serve as an app's own GitHub, Slack or Langfuse connection only for apps owned by a user in `MUSHI_OPERATOR_USER_IDS` (comma-separated user ids). On a single-team self-host, put your own user id there, or the server-wide token serves no app. Every other app connects its own GitHub (the GitHub App, or a token on its Integrations page) and its own Slack. The pipeline's own Langfuse tracing uses the keys for every app.
 
+The same list is the first of two switches for the features that Mushi Mushi keeps to the operator's own apps, such as a second try by a coding agent on a held low-risk fix. The second is **Get Mushi Mushi changes first**, per app, under **Safety stops**. With both on, every such feature starts on that app at once, also the ones that start paid agents. Read [what each one does and how to leave one off](/admin/safety-stops#features-that-stay-with-the-operator) first.
+
+## Features you turn on yourself
+
+An install lifts the plan limits and turns on most plan features. These two stay off, and the console then says that the page needs a higher plan:
+
+| Feature | What it opens |
+| --- | --- |
+| `inventory_v2` | **User stories** in the console, its API and the MCP tools that say "Requires inventory_v2" |
+| `soc2` | **Compliance** in the console, under **Team**. The nightly `soc2-evidence` job runs on every install, with or without it |
+
+Turn them on in your database, with the SQL editor of your Supabase project or `psql`:
+
+```sql
+update public.pricing_plans
+set feature_flags = coalesce(feature_flags, '{}'::jsonb) || '{"inventory_v2": true, "soc2": true}'::jsonb;
+```
+
+Leave out the one you don't want. The server reads the plans again within a minute; then reload the console. To turn one off, run it again with `false`. An upgrade keeps your choice, unless a new migration sets the features of a plan; then run it again.
+
+User stories has one more switch, per app. The job that works out the status of each story every 5 minutes runs only for apps that have it, and the console has no control for it:
+
+```sql
+update public.project_settings set inventory_v2_enabled = true where project_id = '<app id>';
+```
+
+Once an app has an accepted inventory, an hourly job compares it with the pages people visit. When 5 or more pages are missing from it, the job asks the AI model for a new draft, on your key. It makes at most one draft an hour for the whole server, and none for an app whose last draft is still open and under 7 days old.
+
 ## Extra cron jobs
 
 The migrations schedule the core jobs. These are extra. Use the `mushi.edge_function_post` helper (it reads the runtime config `selfhost up` writes); never `current_setting('app.settings.…')`, which is NULL on hosted Supabase, so the job fails silently every tick.
@@ -99,16 +127,41 @@ SELECT cron.schedule('mushi-anomaly-detector', '0 * * * *',
 - **Slack**: install the app from `packages/plugin-slack-app/manifest.json` after deploying `api`; Slack verifies the Events URL on save. The OAuth secrets are on [Environment variables](/self-hosting/environment#slack-oauth-optional-operator-workspace).
 - **Cursor Cloud**: `autofix_agent = 'cursor_cloud'` or `mushi fix --agent cursor_cloud`, with the app's Cursor key. `agent-status-poll` polls completion; `CURSOR_USE_V0_WEBHOOK=1` uses the v0 callback into `cursor-webhook` instead.
 - **GitHub cloud agent**: `autofix_agent = 'github_cloud_agent'` needs a user-to-server token (a fine-grained PAT with Agent tasks, Contents and Pull requests, or a GitHub App user token) and a Copilot plan with the coding agent on. Installation tokens are rejected by GitHub.
-- **Web Push**: set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (`mailto:`); the installed console subscribes devices.
+- **Notices on phones**: this server's own keys, from `npx mushi-mushi selfhost push-keys` (the one-command install makes them itself); see [Notices on phones](/self-hosting/docker-compose#notices-on-phones).
 
 ## Security notes
 
 - **Only `api` should face the internet.** Internal functions (`fast-filter`, `classify-report`, `judge-batch`, …) accept only `MUSHI_INTERNAL_CALLER_SECRET` or the service-role key ([JWT verification](/self-hosting/edge-functions#jwt-verification)).
 - **Screenshots** go to the private `screenshots` bucket (service role only). Never make it public; the doctor fails if it is.
-- **Fix agent sandbox**: `packages/agents/src/sandbox.ts` describes container limits but does not enforce them. The fix agent runs with the host process's permissions; isolate it yourself (Docker, gVisor, Firecracker) before running it in production.
+- **Fix agent sandbox**: see [What runs your fixes](#what-runs-your-fixes).
 - **PII scrubbing** (`_shared/pii-scrubber.ts`) redacts emails, SSNs, phone and card numbers by pattern. It is not a full DLP tool.
 - **Database linter warnings** you can leave: `vector` and `pg_net` live in `public` on managed Supabase (moving them would drop every embedding column). Turn on leaked-password protection (Authentication → Sign In / Providers → Password security) and a second factor such as TOTP (Authentication → Providers) to clear the two auth warnings.
 - **Screenshot capture** uses canvas/SVG serialization: cross-origin iframes, tainted canvases and strict CSPs are not captured.
+
+## What runs your fixes
+
+**The server's own fix worker** (`fix-worker`) runs no code from your repository and no commands. The model answers with file edits, and the worker opens a draft pull request with them through the GitHub API. So it needs no sandbox, and it drafts when `MUSHI_ALLOW_LOCAL_SANDBOX=1` is set on the functions. `selfhost up`, both Docker setups and the Helm chart set it. Without it, a fix ends as **Skipped (no sandbox)**; on a server from before that, set it once:
+
+- Your own Supabase project: `supabase secrets set MUSHI_ALLOW_LOCAL_SANDBOX=1`, or run `selfhost up` again.
+- Docker: update the Compose file, or add the line under the functions' `environment`.
+
+Set it to `0` if this server should draft no fixes. Nothing else reads this setting.
+
+**Cursor and GitHub cloud agents** run on the vendor's machines, under the vendor's limits. This setting doesn't apply to them.
+
+**A coding agent on your own computer** (`mushi work`) has its own sandbox: [How local agents are isolated](/security/local-agents).
+
+**The Node orchestrator** in `packages/agents` is for people who run fix agents in their own process. With `enableSandbox` it creates a sandbox at the app's `sandbox_provider` and records it, but the agent itself doesn't run inside it. The agent has the permissions of the process that starts it, so isolate that process yourself (Docker, gVisor, Firecracker) before you use it in production.
+
+What the providers in `packages/agents/src/sandbox/` do with a sandbox your own code works in:
+
+| | `e2b`, `modal`, `cloudflare` | `local-noop` |
+| --- | --- | --- |
+| Commands | Run at the provider. The sandbox is asked to end after 10 minutes at most | Not run: it answers as if they had worked |
+| Network | A list of allowed hosts goes to the provider, with everything else to be blocked. The provider has to enforce it | None used |
+| CPU, memory, disk | `modal` and `cloudflare` get 2 CPUs, 4 GB and 10 GB as a request. `e2b` uses what its template has | No limits |
+| Files | Reading and writing files through the adapter is limited to `/workspace` (reading also `/usr/local/bin`). A command can reach whatever the provider's machine allows | Kept in memory, no path check |
+| Production | Allowed | Refused when `NODE_ENV` is `production` |
 
 ## Multi-region (Helm, not yet proven end to end)
 

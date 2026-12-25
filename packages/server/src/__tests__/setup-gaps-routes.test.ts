@@ -55,6 +55,8 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => ({
 vi.mock('../../supabase/functions/_shared/super-admin.ts', () => ({ SUPER_ADMIN_ROLE: 'super_admin', getUserRole: async () => state.role }))
 vi.mock('../../supabase/functions/api/shared.ts', () => ({
   enumerateAccessibleProjectIds: async () => state.accessible,
+  isOneAppKey: () => false,
+  callerProjectIds: async () => state.accessible,
   ownedProjectIds: async () => [],
   userCanAccessProject: async (_db: unknown, _u: string, id: string) => ({ allowed: state.accessible.includes(id), role: state.accessible.includes(id) ? 'owner' : null }),
 }))

@@ -10,7 +10,7 @@
 
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { CheckCardView } from './checkCardStatus'
-import { baselineSnapshot, checkAlerts, countChange, readBaseline, signalCount, staleAlertCount, staleness, STALE_DAYS, writeBaseline } from './checkSignals'
+import { baselineSnapshot, checkAlerts, countChange, readBaseline, signalCount, staleness, STALE_DAYS, writeBaseline } from './checkSignals'
 
 const NOW = Date.parse('2026-11-18T12:00:00Z')
 const ago = (h: number) => new Date(NOW - h * 3_600_000).toISOString()
@@ -70,28 +70,34 @@ describe('change since the last visit', () => {
 })
 
 describe('checkAlerts', () => {
-  const card = (path: string, v: CheckCardView | null) => ({ path, label: path.slice(1).toUpperCase(), description: 'desc', view: v })
+  const card = (path: string, v: CheckCardView | null) => ({ path, view: v })
 
   it('ranks failed, then findings biggest first, then stale passes oldest first', () => {
     const alerts = checkAlerts(
       [
         card('/stale', view('pass', { lastRunAt: ago(9 * 24) })),
         card('/older', view('pass', { lastRunAt: ago(20 * 24) })),
-        card('/two', view('findings', { count: 2, lastRunAt: ago(1) })),
-        card('/five', view('findings', { count: 5, lastRunAt: ago(1) })),
-        card('/red', view('failed', { lastRunAt: ago(2) })),
+        card('/two', view('findings', { chip: '2 findings', count: 2, lastRunAt: ago(1) })),
+        card('/five', view('findings', { chip: '5 findings', count: 5, lastRunAt: ago(1) })),
+        card('/red', view('failed', { chip: 'Failed', detail: 'Could not open the page', lastRunAt: ago(2) })),
         card('/fresh', view('pass', { lastRunAt: ago(1) })),
       ],
       { '/five': 2 },
       NOW,
     )
-    expect(alerts.map((a) => a.id)).toEqual(['red', 'five', 'two', 'older', 'stale'])
-    expect(alerts[0]).toMatchObject({ severity: 'critical', label: 'Failed', title: 'RED', action: { to: '/red' } })
-    expect(alerts[1]).toMatchObject({ severity: 'serious', label: 'Getting worse', metric: { value: '5', unit: 'findings · ▲ +3' } })
-    expect(alerts[2]?.metric).toEqual({ value: '2', unit: 'findings' })
-    expect(alerts[3]).toMatchObject({ label: 'Stale 20d', metric: { value: '20d', unit: 'since last run' } })
-    // Scorecard 2026-12-02: the status line counted failed and findings only, one fewer than the cards.
-    expect(staleAlertCount(alerts)).toBe(2)
+    expect(alerts.map((a) => a.path)).toEqual(['/red', '/five', '/two', '/older', '/stale'])
+    expect(alerts[0]).toEqual({ path: '/red', severity: 'critical', word: 'Failed', note: 'Could not open the page', stale: false })
+    expect(alerts[1]).toEqual({ path: '/five', severity: 'serious', word: '5 findings', note: '▲ +3 since your last visit', stale: false })
+    expect(alerts[2]).toMatchObject({ word: '2 findings', note: null })
+    expect(alerts[3]).toMatchObject({ word: 'Run too old', stale: true })
+    expect(alerts[3]?.note).toContain('Its last run passed')
+    // Scorecard 2026-12-02: the status line counted failed and findings only, one fewer than the list.
+    expect(alerts.filter((a) => a.stale)).toHaveLength(2)
+  })
+
+  it("leaves the run's time to the age chip", () => {
+    const [alert] = checkAlerts([card('/two', view('findings', { count: 2, detail: 'Last run 5h ago', lastRunAt: ago(5) }))], null, NOW)
+    expect(alert?.note).toBeNull()
   })
 
   it('never alerts on a check that was not read, has not run, is not set up, or only watches', () => {

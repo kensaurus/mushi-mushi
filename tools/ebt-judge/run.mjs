@@ -19,7 +19,7 @@
  *   ... --dry-run   # print one prompt and its size, call nothing
  *   ... --input extract|raw   # what each rater reads (default: the item's one-line `summary`)
  *
- * --input (P1-7 of the 2026-12-09 review): Stage 2 and the System One shadow classify from Stage
+ * --input (P1-7 of the 2026-12-09 review): Stage 2 classifies from Stage
  * 1's extract (symptom, action, expected, actual), never the raw report text (the air gap). To
  * measure what that costs, score the same items both ways: `--input extract` sends each item's
  * `extract` object, `--input raw` its `raw` text. An item missing the field stops the run before

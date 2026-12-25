@@ -164,6 +164,7 @@ It changes nothing until the owner accepts it or lets it lapse.
   stage2 Sentry (0.28) stays out.
 - **What gets through the later brakes:** the floor and cap of `ask_cap_and_source_floor` and
   `public_reports_wait` still apply. Both are at stage ring0, and every operator app is ring 0.
+  (2026-12-24: both are on for every app.)
   - **Admitted:** security findings (`security_check`, `security_advisory`). They are exempt from
     the floor and the cap, so these are what this rule adds: 8 never tried and up to 10 retries on
     the operator's apps that day.

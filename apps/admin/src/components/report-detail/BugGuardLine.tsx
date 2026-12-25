@@ -9,7 +9,8 @@ import { Btn } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { useToast } from '../../lib/toast'
-import { useMayChangeReport } from '../../lib/reportWrite'
+import { useEntitlements } from '../../lib/useEntitlements'
+import { useActiveProjectId } from '../ProjectSwitcher'
 import { guardLine, type GuardRow } from '../../lib/bugGuards'
 
 interface GuardsRead {
@@ -24,12 +25,16 @@ export function BugGuardLine({ projectId, reportId, read }: { projectId: string 
   const toast = useToast()
   const [retiring, setRetiring] = useState<string | null>(null)
   const [reason, setReason] = useState('')
-  const mayChange = useMayChangeReport()
+  const activeProjectId = useActiveProjectId()
+  const { projectRole } = useEntitlements()
+  // The server's own rule (bug-guards.ts), stricter than the rest of the page: a member may change the bug, not
+  // remove its guard. The role is known for the active app only; unknown, the button is not drawn.
+  const mayRemove = projectId === activeProjectId && (projectRole === 'owner' || projectRole === 'admin')
   if (!projectId || !Array.isArray(data?.guards) || data.guards.length === 0) return null
   const retire = async (guardId: string) => {
     const res = await apiFetchMutate(`/v1/admin/projects/${projectId}/guards/${guardId}/retire`, { method: 'POST', body: JSON.stringify({ reason, featureRemoved: true }) })
     if (!res.ok) {
-      toast.error('The guard was not removed. Only an owner or admin can remove one, with a reason.')
+      toast.error('The guard was not removed', res.error?.message ?? 'Try again in a moment.')
       return
     }
     setRetiring(null)
@@ -42,7 +47,7 @@ export function BugGuardLine({ projectId, reportId, read }: { projectId: string 
       {data.guards.map((g) => (
         <div key={g.id} className="flex flex-wrap items-center gap-2">
           <span>{guardLine(g)}</span>
-          {mayChange && g.state !== 'retired' && retiring !== g.id && (
+          {mayRemove && g.state !== 'retired' && retiring !== g.id && (
             <Btn kind="destructive" size="sm" variant="ghost" onClick={() => setRetiring(g.id)}>
               Feature removed
             </Btn>

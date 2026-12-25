@@ -1,12 +1,12 @@
 /**
  * FILE: apps/admin/src/components/billing/PlanBenefitsList.tsx
- * PURPOSE: Per-project "what you get on <plan>" checklist shown under the
- *          usage bar on each ProjectBillingCard. Turns opaque feature flags
+ * PURPOSE: "What you get on <plan>" in the team's billing panel. Turns opaque feature flags
  *          (`sso: true`, `byok: true`) into plain-language, scannable rows so
  *          a paid customer can answer "am I actually getting what I paid for?"
  *          without opening the plan comparison.
  */
 
+import { Sign } from '../signal/Sign'
 import { seatEntitlementLabel, upgradeHintText, type UpgradePlanHint } from '../../lib/billingView'
 
 interface FeatureFlags {
@@ -95,31 +95,26 @@ export function PlanBenefitsList({ planId, planName, upgradePlan, flags, retenti
     },
   ]
 
+  const included = entitlements.filter((e) => e.included)
+  const without = entitlements.filter((e) => !e.included)
+
   return (
-    <section
-      aria-label={`Entitlements on ${planName}`}
-      className="border-t border-edge-subtle pt-2"
-    >
+    <section aria-label={`Entitlements on ${planName}`}>
       <h4 className="mb-1.5 text-xs font-semibold text-fg">What you get on {planName}</h4>
-      <ul className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
-        {entitlements.map(e => (
-          <li
-            key={e.label}
-            className="flex items-baseline gap-1.5 text-xs"
-          >
-            <span
-              aria-hidden="true"
-              className={e.included ? 'text-ok' : 'text-fg-faint'}
-            >
-              {e.included ? '✓' : '—'}
-            </span>
-            <span className={e.included ? 'text-fg-secondary' : 'text-fg-faint line-through decoration-fg-faint/40'}>
-              {e.label}
-            </span>
-            {e.meta && <span className="text-2xs text-fg-muted tabular-nums">· {e.meta}</span>}
+      <ul className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+        {included.map((e) => (
+          <li key={e.label} className="flex items-baseline gap-1.5 text-xs">
+            <Sign char="✓" className="text-ok" />
+            <span className="text-fg">{e.label}</span>
+            {e.meta && <span className="text-fg-secondary tabular-nums">· {e.meta}</span>}
           </li>
         ))}
       </ul>
+      {without.length > 0 && (
+        <p className="mt-1.5 text-xs text-fg-secondary">
+          Not included: {without.map((e) => (e.meta ? `${e.label} (${e.meta})` : e.label)).join(', ')}
+        </p>
+      )}
       {(planId === 'hobby' || planId === 'free_cloud') && upgradePlan && (
         <p className="mt-2 text-xs text-fg-secondary">
           {upgradeHintText(upgradePlan)}{' '}

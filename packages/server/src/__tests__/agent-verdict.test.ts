@@ -12,6 +12,8 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
+// An operators' feature (operator-flags.ts): the app in these tests is an operator's own (rollout-owner-only.test.ts has the rest).
+vi.mock('../../supabase/functions/_shared/operator-gate.ts', async (original) => ({ ...(await original<Record<string, unknown>>()), isOperatorProject: async () => true }))
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createFakeDb, eqValue, findQueries, type FakeQuery } from './__stubs__/fake-query-recorder.ts'
@@ -25,7 +27,7 @@ vi.mock('../../supabase/functions/_shared/logger.ts', () => {
 }
 
 const v = await import('../../supabase/functions/_shared/agent-verdict.ts')
-const { applyNoPrVerdict } = await import('../../supabase/functions/_shared/no-pr-verdict.ts')
+const { applyNoPrVerdict, hasEvidence } = await import('../../supabase/functions/_shared/no-pr-verdict.ts')
 
 const GLOT = '11111111-1111-4111-8111-111111111111'
 const TWM = '22222222-2222-4222-8222-222222222222'
@@ -458,7 +460,7 @@ describe('already_fixed needs proof before it closes anything (ADR 0082)', () =>
 })
 
 // Signal audit #9 (r7.2, 2026-12-06): eight not_actionable / wrong_repo rows waited in Needs you with nothing to decide.
-describe('a machine-closeable verdict closes the bug, ring 0 first (verdict_auto_close)', () => {
+describe("a machine-closeable verdict with evidence closes the bug, on the operators' apps (verdict_auto_close)", () => {
   function closeWorld(opts: { ring?: 0 | 1 | null; openAttempts?: number } = {}) {
     return createFakeDb((q: FakeQuery) => {
       if (q.table === 'project_settings' && q.op === 'select') {
@@ -481,6 +483,21 @@ describe('a machine-closeable verdict closes the bug, ring 0 first (verdict_auto
     const ev = findQueries(queries, 'fix_events', 'insert').map((q) => q.payload as { dedupe_key: string; detail: string })
     const close = ev.find((e) => e.dedupe_key === 'verdict-auto-close:fa-1')!
     expect(close.detail).toContain('nothing in the code to change')
+  })
+
+  // 2026-12-24: an answer that only says "I changed nothing" had closed bugs that were still there.
+  it('without evidence nothing is closed, and the bug keeps that note', async () => {
+    for (const reason of [null, '', 'I changed nothing.', 'No code changes were needed.', 'I reviewed the code and found nothing to change. Everything looks good.', 'Nothing to do']) {
+      const { db, queries } = closeWorld({ ring: 0 })
+      await applyNoPrVerdict(db, TARGET, { category: 'not_actionable', reason }, { credentials: async () => null })
+      expect(closes(queries), String(reason)).toHaveLength(0)
+      const ev = findQueries(queries, 'fix_events', 'insert').map((q) => q.payload as { label: string; detail: string })
+      expect(ev).toContainEqual(expect.objectContaining({ label: 'Left open: no evidence with the answer' }))
+      if (reason) expect(ev.at(-1)!.detail).toContain(reason)
+    }
+    for (const reason of ['No stack in the event.', 'src/cart.ts already guards the empty cart; nothing to change.', 'The API answers 200 and nothing needs to change', 'The element the click lands on is a decorative image.']) {
+      expect(hasEvidence(reason), reason).toBe(true)
+    }
   })
 
   // 2026-12-22: the contract lets a not_actionable answer ask for something; closing dropped the question.

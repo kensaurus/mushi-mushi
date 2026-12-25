@@ -140,8 +140,8 @@ export interface TeamAutoSwitchDetail {
  * then the project, so no request can pair the new project with the old
  * team. `retry` means the user is signed out and the check should run again
  * after sign-in. `unreachable` means the directory was read and no team of
- * the user has this project (deleted, or a stale bookmark): the caller picks
- * another project instead of leaving every panel on PROJECT_NOT_FOUND.
+ * the user has this project (deleted, or a stale bookmark): the console says
+ * so in place of the page (lib/unopenableApp.ts).
  * `unknown` means the read failed, so nothing can be concluded.
  */
 export async function resolveTeamForProject(
@@ -305,27 +305,4 @@ export function listBelongsToTeam(projectIds: readonly string[], teamId: string 
   if (!teamId) return true
   const map = readMap(PROJECT_TEAM_KEY)
   return projectIds.every((id) => !map[id] || map[id] === teamId)
-}
-
-/**
- * The project to show when a link names one the user cannot open: the one
- * last used in this team if it is still listed, else the team's first.
- * null when the team has no projects.
- */
-export function pickRecoveryProject<T extends { project_id: string }>(
-  projects: readonly T[],
-  rememberedId: string | null,
-): T | null {
-  return projects.find((p) => p.project_id === rememberedId) ?? projects[0] ?? null
-}
-
-// The header renders a project switcher for desktop and one for mobile; both
-// see the same stale link. Only the first recovers and speaks.
-const recoveredStaleLinks = new Set<string>()
-
-/** True the first time `projectId` is claimed for recovery in this tab. */
-export function claimStaleLinkRecovery(projectId: string): boolean {
-  if (recoveredStaleLinks.has(projectId)) return false
-  recoveredStaleLinks.add(projectId)
-  return true
 }

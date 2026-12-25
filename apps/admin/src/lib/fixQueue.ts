@@ -6,7 +6,7 @@
  *
  * One number, one name (ADR 0075 batch 2, review §4.11):
  *   - "N bugs need you"  counts.needs_you: bugs whose status is Needs you, Ready to
- *                 review or Fix failed. Home, the Fixes queue and the sidebar
+ *                 review or Fix failed, and serious bugs a person reported that wait for a decision. Home, the Fixes queue and the sidebar
  *                 badge all show this number.
  *   - "bugs fixed by a Mushi Mushi fix in the last 30 days"  counts.done: bugs whose
  *                 Mushi Mushi fix PR merged in the shared 30-day fix window. Not
@@ -27,7 +27,9 @@ export interface FixQueueRow {
   at: string | null
   /** A person wrote the report (an end user or the team), not a check or an agent. */
   from_person?: boolean
-  /** On the one row that stands for a combined pull request (release flag needs_you_one_row_per_pr). */
+  /** On a serious bug that several reports describe: how many. */
+  repeats?: number
+  /** On the one row that stands for a combined pull request. */
   combined?: { count: number; report_ids: string[]; line: string } | null
 }
 
@@ -102,6 +104,8 @@ export function agentSaysFixed(state: Pick<BugState, 'agent_verdict' | 'close_of
  * found no code bug. Other rows keep the server's state label.
  */
 export function queueRowLabel(state: Pick<BugState, 'state' | 'label' | 'line' | 'agent_verdict' | 'agent_reason' | 'agent_repeated' | 'close_offered' | 'sentry_quiet'>): string {
+  // The server puts a Diagnosed bug here only when it is critical or high and nobody has decided.
+  if (state.state === 'diagnosed') return 'Serious bug'
   if (state.state !== 'needs_you' || !state.agent_verdict) return state.label
   // Sentry settled it and has not seen it since (F8): a close to confirm.
   if (state.sentry_quiet) return state.sentry_quiet.state === 'resolved' ? 'Resolved in Sentry' : 'Archived in Sentry'

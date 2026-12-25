@@ -58,10 +58,11 @@ export function must<T extends { error: { message: string } | null }>(res: T, wh
   return res
 }
 
-/** A1-A3 for one organization (its projects and members). Throws on a failed read. */
-export async function loadActivationSteps(db: Db, organizationId: string): Promise<ActivationSteps> {
+/** A1-A3 for one organization (its projects and members), or for `onlyProjectId` alone. Throws on a failed read. */
+export async function loadActivationSteps(db: Db, organizationId: string, onlyProjectId?: string): Promise<ActivationSteps> {
+  const teamApps = db.from('projects').select('id').eq('organization_id', organizationId)
   const [projectsRes, membersRes] = await Promise.all([
-    db.from('projects').select('id').eq('organization_id', organizationId),
+    onlyProjectId ? teamApps.eq('id', onlyProjectId) : teamApps,
     db.from('organization_members').select('user_id').eq('organization_id', organizationId),
   ])
   must(projectsRes, 'projects')

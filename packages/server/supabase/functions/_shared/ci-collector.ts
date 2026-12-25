@@ -60,6 +60,7 @@ import {
   type GhRun,
 } from './ci-jobs.ts'
 import { evaluateWatch, type WatchJob } from './ci-placement.ts'
+import { markDefaultBranch } from './release-branch.ts'
 import type { TimeboxSummary } from './ci-placement-timebox.ts'
 import { billingRowsFromUsage, fetchBillingUsage, isGithubLogin, monthsToSync, nextCoveredFrom, type BillingOwnerType } from './ci-billing.ts'
 
@@ -734,7 +735,7 @@ export async function runPlacementWatches(db: Db, now: Date): Promise<number> {
   for (const w of data as Array<{ id: string; project_id: string | null; repo: string; jobs: Array<{ workflow: string; job: string }> | null; expected_labels: string[] | null; started_at: string }>) {
     let q = db
       .from('ci_jobs')
-      .select('workflow_name, job_name, runner_labels, queue_seconds, gh_created_at, head_branch, html_url')
+      .select('project_id, repo, workflow_name, job_name, runner_labels, queue_seconds, gh_created_at, head_branch, html_url')
       .eq('repo', w.repo)
       .gte('gh_created_at', w.started_at)
       .order('gh_created_at', { ascending: true })
@@ -742,7 +743,10 @@ export async function runPlacementWatches(db: Db, now: Date): Promise<number> {
     if (w.project_id) q = q.eq('project_id', w.project_id)
     const { data: jobs, error: jobsErr } = await q
     if (jobsErr) continue
-    const r = evaluateWatch({ jobs: w.jobs ?? [], expectedLabels: w.expected_labels ?? [], startedAt: w.started_at }, (jobs ?? []) as WatchJob[], now)
+    const marked = await markDefaultBranch(db as never, (jobs ?? []) as Array<WatchJob & { project_id: string; repo: string }>)
+    // Main-branch runs never move: unread, they would raise a false alert. The next round tries again.
+    if (marked.error) continue
+    const r = evaluateWatch({ jobs: w.jobs ?? [], expectedLabels: w.expected_labels ?? [], startedAt: w.started_at }, marked.rows, now)
     await db
       .from('ci_placement_watches')
       .update({

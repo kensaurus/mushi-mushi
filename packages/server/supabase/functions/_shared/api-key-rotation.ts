@@ -103,6 +103,28 @@ export function pickRotationTarget(activeRows: RotatableKeyRow[], target: Rotate
 }
 
 /**
+ * What a repeat of a rotation gets (same Idempotency-Key): that it already ran, and how to get a
+ * key that can be used. The new key is shown once, in the first answer, and stored nowhere.
+ */
+export function alreadyRotated(first: unknown): { status: number; body: unknown } {
+  const { id = null, prefix = null } = ((first as { data?: { id?: string | null; prefix?: string | null } } | null)?.data ?? {})
+  return {
+    status: 409,
+    body: {
+      ok: false,
+      error: {
+        code: 'KEY_ALREADY_ROTATED',
+        message:
+          `This key was already rotated, and the new key${prefix ? ` (${prefix}…)` : ''} was shown once, in the first answer. ` +
+          'If you did not keep it, rotate the new key: from Manage apps in the console, or send its id as key_id with a new Idempotency-Key.',
+        new_key_id: id,
+        new_key_prefix: prefix,
+      },
+    },
+  }
+}
+
+/**
  * Whether the sync may revoke the previous `ci-auto:*` keys: only when the
  * secret that carries the NEW key was written to GitHub. Writing only the
  * project-id or endpoint variables leaves CI on the old key, and revoking it

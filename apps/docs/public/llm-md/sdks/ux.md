@@ -180,7 +180,8 @@ the viewport, up to 25 pages and, with test accounts on, one account that is
 never an argument, logged or written to the page facts), signs in, and takes
 each page. `mushi-ux upload` then sends the folder.
 
-In early access, `"mode": "explore"` explores the app as a persona instead:
+On [the operator's own apps](/admin/safety-stops#features-that-stay-with-the-operator),
+`"mode": "explore"` explores the app as a persona instead:
 
 - A budget of 150 states, 3 clicks deep and 15 minutes by default (at most
   200, 4 and 18).

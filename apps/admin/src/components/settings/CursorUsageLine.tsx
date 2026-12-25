@@ -112,7 +112,7 @@ function meterFill(used: number, cap: number): string {
  */
 export function CursorMeter({ keyRow, now }: { keyRow: PoolKey; now: number }) {
   const line = cursorUsageLine(keyRow, now)
-  if (!line) return <span className="text-fg-faint">—</span>
+  if (!line) return <span data-nothing="" className="text-fg-faint">—</span>
   const u = keyRow.usage
   const unread = !line.meterOn
     ? 'Usage meter off'

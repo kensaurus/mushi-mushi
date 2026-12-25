@@ -218,6 +218,18 @@ describe('deploy workflow runs (glot.it: GitHub Actions to S3 and CloudFront)', 
     expect(runs.map((r) => r.run_id)).toEqual(['1'])
   })
 
+  it("the repo's own default branch counts like main, under any name; a branch where work is gathered does not", () => {
+    const on = (head_branch: string, on_default_branch: boolean) => deployRunsFromJobs([job({ head_branch, on_default_branch })]).length
+    expect(on('trunk', true)).toBe(1)
+    expect(on('release/app', true)).toBe(1)
+    // The same name in a repo that ships from another branch.
+    expect(on('trunk', false)).toBe(0)
+    // Main keeps counting where the default branch has another name.
+    expect(on('main', false)).toBe(1)
+    // A deploy from develop is a test environment in most repos: it must not say that a fix is live.
+    for (const name of ['develop', 'dev', 'development', 'Staging', 'integration']) expect(on(name, true)).toBe(0)
+  })
+
   it('a run whose deploy job was skipped is no deploy, and the deploy is when that job finished', () => {
     const build = (over: Partial<CiJobRow>) => job({ run_id: 9, job_name: 'Build', completed_at: '2026-12-01T03:30:00Z', ...over })
     const ship = (over: Partial<CiJobRow>) => job({ run_id: 9, job_name: 'Deploy to S3', completed_at: '2026-12-01T03:40:00Z', ...over })

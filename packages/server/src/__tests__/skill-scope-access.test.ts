@@ -27,7 +27,7 @@ vi.mock('../../supabase/functions/_shared/project-access.ts', () => ({ accessibl
 vi.mock('../../supabase/functions/_shared/tenant-observability.ts', () => ({ claimTenantRateLimit: async () => ({ allowed: true }), logTenantContext() {}, tenantContextFromHono: () => ({}) }))
 vi.mock('../../supabase/functions/_shared/rag.ts', () => ({ getRelevantCode: async () => [] }))
 vi.mock('../../supabase/functions/_shared/plugins.ts', () => ({ dispatchPluginEvent: async () => {} }))
-vi.mock('../../supabase/functions/_shared/agent-adapters.ts', () => ({ stopCursorAgentLatestRun: async () => 'stopped' }))
+vi.mock('../../supabase/functions/_shared/cloud-agent-stop.ts', () => ({ stopCursorAgentLatestRun: async () => 'stopped' }))
 vi.mock('../../supabase/functions/api/shared.ts', () => ({ assertCallerProjectScope: () => null, assertTargetProjectAccess: async () => ({ ok: true }), enumerateAccessibleProjectIds: async () => [MINE] }))
 
 ;(globalThis as { Deno?: unknown }).Deno = { env: { get: () => undefined } }

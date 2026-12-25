@@ -166,7 +166,9 @@ describe('SkillsRunningNow', () => {
     expect(host.textContent).toContain('Accessibility (WCAG 2.2 AA)')
     expect(host.textContent).toContain('audit-accessibility')
     expect(host.textContent).toContain('Checkout button does nothing')
-    expect(host.textContent).toContain('11111111')
+    // The id is no use beside the bug's name (review 2026-12-23): it is in the hover text.
+    expect(host.textContent).not.toContain('11111111')
+    expect(host.querySelector('a[href^="/reports/"]')?.getAttribute('title')).toContain('11111111')
     expect(host.textContent).not.toContain('the handler is missing')
   })
 

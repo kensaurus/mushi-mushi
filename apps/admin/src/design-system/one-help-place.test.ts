@@ -7,7 +7,7 @@
  * use it / the page's longer guide / Related pages). Read from the source:
  *
  *  1. Layout draws no page help under the content (the old RoutePageHelp is gone).
- *  2. The help body pieces (HelpSection, PageHelpBanner, relatedPageLinks) are used only by the
+ *  2. The help body pieces (HelpSection, relatedPageLinks) are used only by the
  *     help modules, plus the standalone reset-password screen, which has no console header.
  *  3. Every page guide (a component built on FeatureExplainPanel) is placed one of three ways:
  *     in the help panel (`helpExtra=`), as a top-of-page posture slot that shows only when the page
@@ -36,14 +36,12 @@ const read = (path: string) => files.find((f) => f.path === path)!.source
 const HELP_MODULES = new Set(['components/ui/help-popover.tsx', 'components/ui/page-help.tsx', 'components/HelpSection.tsx'])
 
 /** Outside the console shell: no page header, so its help stays on the screen. */
-const STANDALONE: Record<string, string> = {
-  'pages/ResetPasswordPage.tsx': 'the reset-password screen has no console header to open help from',
-}
+const STANDALONE: Record<string, string> = {}
 
 /** Guides kept beside the control they explain, with the reason. The list only shrinks. */
 const IN_CONTEXT: Record<string, string> = {
-  BillingSeatFaqCallout: 'on the Plans tab, under the seat meter it explains',
-  OrgRoleGuideCard: 'on the Roster tab, above the member list whose roles it explains',
+  BillingSeatFaqCallout: 'on the Plans tab, under the plans whose seats it explains',
+  OrgRoleGuideCard: 'on Team members, under the list whose roles it explains',
   QaProviderGuideCard: 'under "+ New test" on an empty Scheduled tests page: which runner to pick',
   FixesPipelineGuide: "inside the Fixes start card, beside the autofix choice it explains",
 }

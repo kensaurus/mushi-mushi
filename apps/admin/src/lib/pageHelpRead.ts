@@ -1,5 +1,5 @@
 /**
- * Per-route PageHelp read receipts — yellow banner until opened once.
+ * Per-route page help read receipts, written when "How this page works" is opened.
  */
 
 const READ_PREFIX = 'mushi:pagehelp:read:'
@@ -8,6 +8,7 @@ function pageHelpReadKey(routeKey: string): string {
   return READ_PREFIX + routeKey
 }
 
+/** @internal Exported for tests. */
 export function isPageHelpRead(routeKey: string): boolean {
   if (typeof window === 'undefined') return false
   try {

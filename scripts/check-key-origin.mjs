@@ -44,7 +44,6 @@ export const SITES = {
   'packages/cli/src/device-auth.ts': { count: 1, mustCall: ['insecureEndpointReason'], from: 'the CLI sign-in token, sent back to the server that issued it' },
   'packages/cli/src/commands/work.ts': { count: 1, mustCall: [], from: 'a Cursor API key, to api.cursor.com (not a Mushi Mushi key)' },
   'packages/cli/src/worker/cursor-accounts.ts': { count: 2, mustCall: [], from: 'Cursor API keys and tokens, to Cursor (not a Mushi Mushi key)' },
-  'packages/cli/src/worker/infer.ts': { count: 1, mustCall: [], from: "the local model server's key from worker.json (not a Mushi Mushi key)" },
   'packages/cli/src/runner/bill.ts': { count: 1, mustCall: [], from: 'a GitHub token, to api.github.com (not a Mushi Mushi key)' },
   'packages/cli/src/store/pull.ts': { count: 2, mustCall: [], from: 'App Store Connect and Google Play tokens (not a Mushi Mushi key)' },
   'packages/mcp/src/server.ts': { count: 3, mustCall: [], from: `${MUSHI} that index.ts resolved with resolveStdioCredentials (gate below)` },

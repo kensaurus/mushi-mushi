@@ -14,6 +14,7 @@ import { useCallback, useState } from 'react'
 import { FilterChip } from './ui'
 import { useSavedViews, type SavedView } from '../lib/useSavedViews'
 import { ConfirmDialog } from './ConfirmDialog'
+import { Sign } from './signal/Sign'
 
 interface Props {
   /** Opaque key for localStorage, e.g. `reports`, `fixes`. */
@@ -112,7 +113,7 @@ export function SavedViewsRow({ scope, currentQuery, onApply, isActive }: Props)
                 aria-label={`Remove saved view ${v.name}`}
                 className="ml-0.5 action-reveal inline-flex h-4 w-4 items-center justify-center rounded-full text-fg-faint focus:opacity-100 hover:text-danger focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-danger/60"
               >
-                <span aria-hidden className="text-2xs leading-none">×</span>
+                <Sign char="×" />
               </button>
             </span>
           )

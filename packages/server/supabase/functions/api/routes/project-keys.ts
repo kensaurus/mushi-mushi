@@ -8,7 +8,7 @@ import { requireAudit, logAuditRequired, AuditWriteError, AUDIT_UNAVAILABLE_MESS
 import { emitProductEvent } from '../../_shared/product-events.ts';
 import { withIdempotency } from '../../_shared/idempotency.ts';
 import { dbError, callerCanAccessProject } from '../shared.ts';
-import { parseRotateBody, pickRotationTarget, type RotatableKeyRow } from '../../_shared/api-key-rotation.ts';
+import { alreadyRotated, parseRotateBody, pickRotationTarget, type RotatableKeyRow } from '../../_shared/api-key-rotation.ts';
 import { mintProjectApiKey, prepareApiKey } from '../../_shared/api-key-mint.ts';
 import { applyKeyScopeChange, parseKeyScopeChange, withDispatchScope } from '../../_shared/key-action-scopes.ts';
 import { plaintextHolder } from '../../_shared/key-holder.ts';
@@ -293,9 +293,9 @@ export function registerProjectKeysRoutes(app: Hono<{ Variables: Variables }>): 
     // Set explicitly (rather than relying on withIdempotency's body-based
     // extraction) because this route takes projectId from the URL path,
     // not the request body — the cache-store step needs a project_id to
-    // persist the response, or a dropped-connection retry would mint a
-    // second key and immediately revoke the first (which the client never
-    // saw), locking it out.
+    // persist the response, or a dropped-connection retry would rotate a
+    // second time. A repeat never gets the key again: it is not stored, and
+    // the answer says which key to rotate (alreadyRotated).
     c.set('projectId', projectId);
     return withIdempotency(c, async () => {
     const userId = c.get('userId') as string;
@@ -476,7 +476,7 @@ export function registerProjectKeysRoutes(app: Hono<{ Variables: Variables }>): 
       },
       201,
     );
-    }); // withIdempotency
+    }, { replay: alreadyRotated }); // withIdempotency
   });
 
   // PATCH /v1/admin/projects/:id/keys/:keyId/scopes { add?, remove? }

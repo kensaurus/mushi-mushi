@@ -9,7 +9,7 @@ import {
   editorConnectGuide,
   firstDiagnosisGuide,
   loginGuide,
-  onboardingTabGuide,
+  setupGuide,
   type GuideLine,
 } from './fieldGuide'
 
@@ -17,7 +17,6 @@ import {
 const GUIDE_LINE_MAX = 90
 type EditorConnectState = Parameters<typeof editorConnectGuide>[0]
 import type { FirstDiagnosisState } from './firstDiagnosis'
-import { ONBOARDING_TAB_IDS } from '../components/onboarding/types'
 import type { LoginFormMode } from './loginSubmit'
 
 const DIAGNOSIS: FirstDiagnosisState['phase'][] = [
@@ -57,14 +56,12 @@ function everyLine(): Array<[string, GuideLine]> {
     ]),
     ['first-run', FIRST_RUN_NAME_PROJECT],
     ...DIAGNOSIS.map((p) => [`diagnosis:${p}`, firstDiagnosisGuide(stateFor(p))] as [string, GuideLine]),
-    ...ONBOARDING_TAB_IDS.flatMap((t) => [
-      [`tab:${t}:new`, onboardingTabGuide(t, { hasProject: false, complete: false })] as [string, GuideLine],
-      [`tab:${t}`, onboardingTabGuide(t, { hasProject: true, complete: false })] as [string, GuideLine],
-      [`tab:${t}:done`, onboardingTabGuide(t, { hasProject: true, complete: true })] as [string, GuideLine],
-    ]),
+    ['set-up:new', setupGuide({ hasProject: false })],
+    ['set-up', setupGuide({ hasProject: true })],
     ['home-all-clear', HOME_ALL_CLEAR],
     ...EDITOR_STATES.map((s) => [`editor:${s}`, editorConnectGuide(s)] as [string, GuideLine]),
     ['editor:app-not-checked-in', editorConnectGuide('report_only_keys', { appCheckedIn: false })],
+    ['editor:app-silent', editorConnectGuide('healthy', { appCheckedIn: true, appSilent: true })],
     ['not-found', NOT_FOUND_GUIDE],
     ['crash', CRASH_GUIDE],
   ]
@@ -76,6 +73,9 @@ describe('editorConnectGuide', () => {
     expect(editorConnectGuide('report_only_keys', { appCheckedIn: false }).line).toMatch(/report button/)
     expect(editorConnectGuide('report_only_keys', { appCheckedIn: true }).line).toMatch(/Bug reports are coming in/)
     expect(editorConnectGuide('no_project', { appCheckedIn: false }).line).toMatch(/Pick or create an app/)
+    // A connected editor does not hide an app that went quiet; an editor problem still comes first.
+    expect(editorConnectGuide('healthy', { appCheckedIn: true, appSilent: true }).line).toMatch(/gone quiet/)
+    expect(editorConnectGuide('never_connected', { appCheckedIn: true, appSilent: true }).line).toMatch(/hasn't called in/)
   })
 })
 
@@ -110,9 +110,9 @@ describe('field guide lines', () => {
     }
   })
 
-  it('never points at the progress rail before a project exists', () => {
-    expect(onboardingTabGuide('overview', { hasProject: false, complete: false }).line).not.toMatch(/rail/)
-    expect(onboardingTabGuide('overview', { hasProject: true, complete: false }).line).toMatch(/rail/)
+  it('greets a person with no app and points at the open step after that', () => {
+    expect(setupGuide({ hasProject: false }).line).toMatch(/Start with the first/)
+    expect(setupGuide({ hasProject: true }).line).toMatch(/open step/)
   })
 
   it('looks closely (magnify) while the report is moving through the pipeline', () => {

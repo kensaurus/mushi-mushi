@@ -30,7 +30,7 @@ import { BILLING_CTA_LINK_CLASS_MD } from '../../lib/tokens'
 import { useToast } from '../../lib/toast'
 import { trackSelf } from '../../lib/track'
 import type { FeatureFlag, UpgradeTarget } from '../../lib/useEntitlements'
-import { ENTERPRISE_MAILTO, isSalesLedPlan, SALES_EMAIL } from '../../lib/salesContact'
+import { ENTERPRISE_CONTACT, isSalesLedPlan, SALES_EMAIL } from '../../lib/salesContact'
 import { needsPlanLine } from '../../lib/upgradeTarget'
 
 /** Funnel: `upgrade_clicked { plan }` — `plan` is the target plan id, or
@@ -266,7 +266,7 @@ export function UpgradePromptHost() {
         title: `${copy?.title ?? detail.flag} requires a plan upgrade`,
         description: detail.upgradeTo
           ? salesLed
-            ? `${detail.upgradeTo.display_name} unlocks this. It is arranged with our team: email ${SALES_EMAIL}.`
+            ? `${detail.upgradeTo.display_name} unlocks this. ${SALES_EMAIL ? `It is arranged with our team: email ${SALES_EMAIL}.` : 'Ask the person who runs this server.'}`
             : `${detail.upgradeTo.display_name} ($${detail.upgradeTo.monthly_price_usd}/mo, plus tax where it applies) unlocks this.`
           : 'Pick a plan that includes this feature.',
         duration: 12_000,
@@ -274,7 +274,7 @@ export function UpgradePromptHost() {
           label: salesLed ? 'Contact us' : 'View plans',
           onClick: () => {
             trackUpgradeClicked(detail.upgradeTo, detail.flag, 'entitlement_blocked_toast')
-            if (salesLed) window.location.href = ENTERPRISE_MAILTO
+            if (salesLed) window.location.href = ENTERPRISE_CONTACT
             else navigate('/billing')
           },
         },

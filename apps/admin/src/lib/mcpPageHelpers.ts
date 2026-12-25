@@ -9,6 +9,7 @@ import {
 } from './cursorDeeplink'
 import { RESOLVED_EXTERNAL_API_URL, RESOLVED_MCP_HTTP_URL } from './env'
 import { describeActionError } from './actionError'
+import { cliCommand } from './cliSetupCommands'
 import type { CatalogTabId, McpTabId } from '../components/mcp/types'
 
 export const MCP_PAGE_TABS: Array<{ id: McpTabId; label: string; description: string }> = [
@@ -307,7 +308,7 @@ export function validateMcpJsonSyntax(raw: string): McpJsonCheck {
       details.push(`${name}: no MUSHI_PROJECT_ID, so Mushi Mushi picks the app from this folder's git remote (or the key's own app). Add it only if it picks the wrong app.`)
     }
     if (Array.isArray(server.args) && server.args.includes('@mushi-mushi/mcp@latest')) {
-      details.push(`${name}: uses npm @latest — re-pin it (run "npx mushi-mushi setup" or replace with ${MCP_PIN_SPEC}) to avoid supply-chain and cold-start surprises.`)
+      details.push(`${name}: uses npm @latest — re-pin it (run "${cliCommand('npx mushi-mushi setup')}" or replace with ${MCP_PIN_SPEC}) to avoid supply-chain and cold-start surprises.`)
     }
   }
 

@@ -32,6 +32,7 @@ import { isCursorKeyLimitError } from '../_shared/spend-down.ts'
 import { conflictRowAfterRun, conflictSlotBack } from '../_shared/work-modes.ts'
 import { OFF_GATE, pauseReason, type HealthGate } from '../_shared/health-gate.ts'
 import { dbReadFailure, retryTransientRead } from '../_shared/error-codes.ts'
+import { NO_AGENT_UNREADABLE, type noAgentReason } from '../_shared/ai-scan/no-agent.ts'
 import type { SafetyVerdict } from '../_shared/safety-stops.ts'
 import { settleClosedQueueRows } from '../_shared/merge-queue-settle.ts'
 import { OWNER_MERGES_MESSAGE, ownerMergesOnly } from '../_shared/owner-merges.ts'
@@ -99,6 +100,8 @@ export interface MergeQueueDeps {
    * trigger stands behind this path. index.ts: safetyCheck(db, p, 'fix').
    */
   safety: (db: SupabaseClient, projectId: string) => Promise<SafetyVerdict>
+  /** Whether a person must clean the repo before an agent opens it (ADR 0101). Required, like `safety`. */
+  noAgent: typeof noAgentReason
 }
 
 export interface AttemptRow {
@@ -410,6 +413,12 @@ async function resolve(
   if (!safety.allowed) {
     await set({ detail: `Merge conflict; waits for a conflict agent. ${safety.reason}`.slice(0, 500), head_sha: head })
     return 'conflict_paused'
+  }
+  // A repo a person must clean first: the row waits the same way.
+  const noAgent = await deps.noAgent(db, row.project_id)
+  if (noAgent !== false) {
+    await set({ detail: `Merge conflict; waits for a conflict agent. ${noAgent ?? NO_AGENT_UNREADABLE}`.slice(0, 500), head_sha: head })
+    return 'conflict_needs_person'
   }
   // A person's ask for changes is being made on the PR (MB-007): the conflict agent waits, no slot used.
   const asked = await activeAskRefusal(db, [row.fix_attempt_id], null, now())

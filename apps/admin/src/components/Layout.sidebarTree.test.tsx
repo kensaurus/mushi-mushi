@@ -24,6 +24,7 @@ const state = vi.hoisted(() => ({
   // The owner's account; a builder test sets false. Both see the same five pages (ADR 0069).
   isOperator: true,
   collapsed: false,
+  phone: false,
   choices: {} as Record<string, boolean>,
   sliceCalls: [] as Array<readonly string[] | null | undefined>,
   // Loaded nav counts for a test that needs badges; null = still loading.
@@ -70,7 +71,7 @@ vi.mock('./ProjectSwitcher', () => ({
 vi.mock('../lib/sidebarCollapsed', () => ({ useSidebarCollapsed: () => [state.collapsed, () => {}] }))
 vi.mock('../lib/useDocumentTitle', () => ({ useDocumentTitle: () => {} }))
 vi.mock('../lib/favicon', () => ({ useFaviconBadge: () => {} }))
-vi.mock('../lib/useMediaQuery', () => ({ useMediaQuery: () => true }))
+vi.mock('../lib/useMediaQuery', () => ({ useMediaQuery: (q: string) => !q.includes('max-width') || state.phone }))
 vi.mock('./WhatsNew', () => ({
   useWhatsNew: () => ({ open: false, closePanel: () => {}, entries: [] }),
   WhatsNewModal: () => null,
@@ -112,6 +113,7 @@ beforeEach(() => {
   window.matchMedia ??= ((query: string) =>
     ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList)
   state.collapsed = false
+  state.phone = false
   state.choices = {}
   state.sliceCalls = []
   state.counts = null
@@ -293,7 +295,17 @@ describe('the brand mark links home', () => {
     expect(link.contains(beta)).toBe(false)
   })
 
-  it('puts the face link in the phone header, which covers the drawer brand row', () => {
+  it('leaves the mark to the menu on a phone, whose one header line has the page title (ADR 0158)', () => {
+    state.phone = true
+    renderAt('/reports')
+    expect(container!.querySelector('[data-phone-bar] [data-testid^="brand-home-link"]')).toBeNull()
+    expect(container!.querySelector('[data-testid="phone-title"]')?.textContent).toBe('Bugs')
+    act(() => container!.querySelector<HTMLButtonElement>('[data-phone-bar] [aria-label="Open navigation menu"]')!.click())
+    const menu = container!.querySelector('[aria-label="Close navigation menu"]')!.closest('aside')!
+    expect(menu.querySelector('[data-testid="brand-home-link"]')?.getAttribute('href')).toBe('https://kensaur.us/mushi-mushi')
+  })
+
+  it('puts the face link in the header between a phone and a wide window, where it covers the menu\'s first row', () => {
     renderAt('/reports')
     const link = container!.querySelector<HTMLAnchorElement>('header [data-testid="brand-home-link-mobile"]')
     expect(link?.getAttribute('href')).toBe('https://kensaur.us/mushi-mushi')
@@ -455,5 +467,26 @@ describe('a folded row still says when something under it needs you', () => {
     state.counts = { ...ZERO_COUNTS, notificationsUnread: 400 }
     renderAt('/dashboard')
     expect(nav().querySelector('[data-testid="nav-folded-attention"]')).toBeNull()
+  })
+})
+
+describe('a page that asks for an approval stands alone', () => {
+  it('has no "Focus mode / Exit" box: there is nothing to leave there, and the box covered the page\'s own words', () => {
+    for (const path of ['/cli-auth', '/mcp-auth']) {
+      renderAt(path)
+      expect(container!.querySelector('nav[aria-label="Main navigation"]'), path).toBeNull()
+      expect(container!.querySelector('[aria-label="Exit focus mode"]'), path).toBeNull()
+      act(() => root!.unmount())
+      root = createRoot(container!)
+    }
+  })
+
+  it('keeps the box where the person chose focus mode', () => {
+    renderAt('/reports')
+    act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: '.', ctrlKey: true, bubbles: true })))
+    const exit = container!.querySelector<HTMLButtonElement>('[aria-label="Exit focus mode"]')!
+    expect(exit).not.toBeNull()
+    act(() => exit.click())
+    expect(container!.querySelector('[aria-label="Exit focus mode"]')).toBeNull()
   })
 })

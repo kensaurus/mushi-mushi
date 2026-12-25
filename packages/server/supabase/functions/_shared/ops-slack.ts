@@ -15,6 +15,9 @@
  * Fetch and sleep are injected so the vitest suite never touches Slack.
  */
 
+import { simplerBlocks } from './slack-rich.ts'
+import { cleanText } from './clean-text.ts'
+
 export const SLACK_API_BASE = 'https://slack.com/api'
 export const OPS_SLACK_TIMEOUT_MS = 5_000
 export const OPS_SLACK_MAX_RETRY_WAIT_MS = 3_000
@@ -29,15 +32,28 @@ export interface SlackCallDeps {
 
 export type SlackCallResult<T = Record<string, unknown>> = ({ ok: true } & T) | { ok: false; error: string }
 
+/** The message without tables, charts and collapsed parts, or null when it has none: the news still has to post. */
+function simplerBody(body: Record<string, unknown>): Record<string, unknown> | null {
+  const blocks = Array.isArray(body.blocks) ? simplerBlocks(body.blocks) : null
+  return blocks && { ...body, blocks }
+}
+
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
-/** One Web API call with a JSON body; a 429 waits (capped) and retries once. */
+/** One Web API call with a JSON body; a 429 waits (capped) and retries once, and a card Slack refuses goes out in plain blocks. */
 export async function slackApi<T = Record<string, unknown>>(
   token: string,
   method: string,
   body: Record<string, unknown>,
   deps: SlackCallDeps = {},
 ): Promise<SlackCallResult<T>> {
+  const res = await slackCall<T>(token, method, body, deps)
+  if (res.ok || !/^invalid_blocks/.test(res.error)) return res
+  const plain = simplerBody(body)
+  return plain ? await slackCall<T>(token, method, plain, deps) : res
+}
+
+async function slackCall<T>(token: string, method: string, body: Record<string, unknown>, deps: SlackCallDeps): Promise<SlackCallResult<T>> {
   const fetchImpl = deps.fetchImpl ?? fetch
   const sleep = deps.sleep ?? defaultSleep
   // chat.update takes no preview switch, so only a new message gets it.
@@ -52,7 +68,7 @@ export async function slackApi<T = Record<string, unknown>>(
         signal: AbortSignal.timeout(OPS_SLACK_TIMEOUT_MS),
       })
     } catch (err) {
-      return { ok: false, error: `network: ${String(err instanceof Error ? err.message : err).slice(0, 120)}` }
+      return { ok: false, error: `network: ${cleanText(err).slice(0, 120)}` }
     }
     if (res.status === 429) {
       if (attempt === 0) {
@@ -104,9 +120,12 @@ export async function postSlackWebhook(url: string, payload: Record<string, unkn
       signal: AbortSignal.timeout(OPS_SLACK_TIMEOUT_MS),
     })
     if (res.ok) return { ok: true }
+    // A webhook answers 400 for blocks it does not take: post the same news in plain ones.
+    const plain = res.status === 400 ? simplerBody(payload) : null
+    if (plain) return await postSlackWebhook(url, plain, deps)
     return { ok: false, error: `webhook_http_${res.status}` }
   } catch (err) {
-    return { ok: false, error: `network: ${String(err instanceof Error ? err.message : err).slice(0, 120)}` }
+    return { ok: false, error: `network: ${cleanText(err).slice(0, 120)}` }
   }
 }
 

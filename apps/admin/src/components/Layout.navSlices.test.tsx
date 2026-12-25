@@ -52,7 +52,7 @@ vi.mock('./ProjectSwitcher', () => ({
 }))
 vi.mock('../lib/useDocumentTitle', () => ({ useDocumentTitle: () => {} }))
 vi.mock('../lib/favicon', () => ({ useFaviconBadge: () => {} }))
-vi.mock('../lib/useMediaQuery', () => ({ useMediaQuery: () => true }))
+vi.mock('../lib/useMediaQuery', () => ({ useMediaQuery: (q: string) => !q.includes('max-width') }))
 vi.mock('./WhatsNew', () => ({
   useWhatsNew: () => ({ open: false, closePanel: () => {}, entries: [] }),
   WhatsNewModal: () => null,
@@ -71,11 +71,12 @@ vi.mock('./ActivityDrawer', () => ({ ActivityDrawer: () => null }))
 vi.mock('./SidebarUserCard', () => ({ SidebarUserCard: () => null, SignOutAllDialog: () => null }))
 vi.mock('./PrivacyPostureBadge', () => ({ PrivacyPostureBadge: () => null }))
 vi.mock('./VersionBadge', () => ({ VersionBadge: () => null }))
-vi.mock('./AskMushiLauncherButton', () => ({ AskMushiLauncherButton: () => null }))
+vi.mock('./AskMushiLauncherButton', () => ({ AskMushiLauncherButton: () => createElement('span', { 'data-testid': 'ask-launcher' }) }))
 vi.mock('./AskMushiSidebar', () => ({ AskMushiSidebar: () => null }))
 vi.mock('./RouteProgress', () => ({ RouteProgress: () => null }))
 vi.mock('./SidebarFooterControls', () => ({ SidebarFooterControls: () => null }))
 
+import { markOpenable, markUnopenable } from '../lib/unopenableApp'
 import { Layout } from './Layout'
 
 let root: Root | null = null
@@ -145,5 +146,23 @@ describe('Layout nav-meta slices', () => {
     expect(container!.querySelector('#nav-section-operator a[href="/queue"]')).not.toBeNull()
     expectSlices(navSlicesForPaths(BUILDER_CORE_NAV_PATHS))
     expect(state.sliceCalls.at(-1)).toEqual(['dashboard', 'fixes', 'settings'])
+  })
+})
+
+describe('Layout with an app that can\'t be opened', () => {
+  it('shows that in place of the page', () => {
+    const id = '99999999-9999-4999-8999-999999999999'
+    const draw = () =>
+      act(() => {
+        root!.render(createElement(MemoryRouter, { initialEntries: [`/reports?project=${id}`] }, createElement(Layout, null, createElement('button', { type: 'button' }, 'Report an issue'))))
+      })
+    draw()
+    expect(container!.textContent).toContain('Report an issue')
+    act(() => markUnopenable(id))
+    expect(container!.querySelector('main [data-testid="app-not-open"]')).not.toBeNull()
+    expect(container!.textContent).not.toContain('Report an issue')
+    expect(container!.querySelector('[data-testid="ask-launcher"]')).toBeNull()
+    act(() => markOpenable(id))
+    expect(container!.querySelector('[data-testid="ask-launcher"]')).not.toBeNull()
   })
 })

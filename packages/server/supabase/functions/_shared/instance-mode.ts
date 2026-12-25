@@ -31,3 +31,13 @@ export function instanceModeFrom(explicit: string | undefined | null, supabaseUr
 export function instanceMode(): InstanceMode {
   return instanceModeFrom(Deno.env.get('MUSHI_INSTANCE_MODE'), Deno.env.get('SUPABASE_URL'))
 }
+
+/** Which server a mail comes from. A test that cannot read the env builds the hosted one; no server is in that
+ *  place, because the key that sends the mail is in the env too. */
+export function mailServer(): InstanceMode {
+  try {
+    return instanceMode()
+  } catch {
+    return 'hosted'
+  }
+}

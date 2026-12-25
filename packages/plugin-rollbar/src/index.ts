@@ -9,14 +9,16 @@
  * Events handled:
  *   - `report.classified` → POST https://api.rollbar.com/api/1/item/
  *       Creates a Rollbar item (occurrence) for the classified report.
- *       The returned item ID is cached by Mushi report ID so the resolve
- *       step can close it.  In production, swap the default in-memory cache
+ *       Rollbar answers with the UUID of the occurrence, not with an item ID.
+ *       It is cached by Mushi report ID so the resolve step can find the
+ *       item.  In production, swap the default in-memory cache
  *       for a durable store.
- *   - `fix.applied` → PATCH https://api.rollbar.com/api/1/item/{id}
+ *   - `fix.applied` → GET https://api.rollbar.com/api/1/item/?uuid={uuid},
+ *       then PATCH https://api.rollbar.com/api/1/item/{id}
  *       Sets the Rollbar item status to `resolved`.
  *
- * Auth: `X-Rollbar-Access-Token: {accessToken}` header (write-level project
- * token).
+ * Auth: `X-Rollbar-Access-Token: {accessToken}` header. Creating needs the
+ * scope `post_server_item`; resolving needs `read` and `write` too.
  */
 
 import {
@@ -29,7 +31,7 @@ import {
 const ROLLBAR_API = 'https://api.rollbar.com'
 
 export interface RollbarPluginConfig {
-  /** Rollbar write-level project access token. */
+  /** Rollbar project access token with the scopes `post_server_item`, `read` and `write`. */
   accessToken: string
   /** Rollbar project ID (visible in Project Settings). */
   projectId: string
@@ -42,13 +44,14 @@ export interface RollbarPluginConfig {
 }
 
 /**
- * Pluggable cache mapping Mushi report IDs to Rollbar item IDs.
+ * Pluggable cache mapping Mushi report IDs to Rollbar occurrence UUIDs. A
+ * Rollbar item ID (digits only) works as well.
  * Default is an in-memory Map; replace with a database-backed store for
  * multi-process / serverless deployments.
  */
 export interface RollbarItemCache {
   get(reportId: string): string | null | Promise<string | null>
-  set(reportId: string, itemId: string): void | Promise<void>
+  set(reportId: string, occurrenceUuid: string): void | Promise<void>
 }
 
 const SEVERITY_TO_ROLLBAR: Record<string, string> = {
@@ -100,16 +103,36 @@ export function createRollbarPlugin(cfg: RollbarPluginConfig, cache: RollbarItem
     })
     if (!res.ok) throw new Error(`Rollbar create item ${res.status}: ${await res.text()}`)
 
-    const json = (await res.json()) as { result?: { id?: number | string } }
-    const itemId = String(json.result?.id ?? '')
-    if (itemId) {
-      await cache.set(report.id, itemId)
+    const json = (await res.json()) as { result?: { uuid?: string | null } }
+    if (json.result?.uuid) {
+      await cache.set(report.id, json.result.uuid)
     }
+  }
+
+  /** True when the token may not do it: sending again would not help, so it is said once. */
+  function refused(res: Response): boolean {
+    if (res.status !== 401 && res.status !== 403) return false
+    console.warn(`[mushi-plugin-rollbar] Rollbar ${res.status}: the item stays open. To resolve items, the access token needs the scopes read and write.`)
+    return true
+  }
+
+  /** The item an occurrence belongs to; null when Rollbar has none or does not let us look. */
+  async function findItem(uuid: string): Promise<string | null> {
+    const res = await f(`${ROLLBAR_API}/api/1/item/?uuid=${encodeURIComponent(uuid)}`, {
+      method: 'GET',
+      headers: { 'X-Rollbar-Access-Token': cfg.accessToken },
+    })
+    if (res.status === 404 || refused(res)) return null
+    if (!res.ok) throw new Error(`Rollbar find item ${res.status}: ${await res.text()}`)
+    const json = (await res.json()) as { result?: { id?: number | null } }
+    return json.result?.id ? String(json.result.id) : null
   }
 
   async function resolveItem(envelope: MushiEventEnvelope): Promise<void> {
     const data = envelope.data as MushiFixEvent
-    const itemId = await cache.get(data.report.id)
+    const kept = await cache.get(data.report.id)
+    if (!kept) return
+    const itemId = /^\d{1,18}$/.test(kept) ? kept : await findItem(kept)
     if (!itemId) return
 
     const res = await f(`${ROLLBAR_API}/api/1/item/${encodeURIComponent(itemId)}`, {
@@ -120,7 +143,7 @@ export function createRollbarPlugin(cfg: RollbarPluginConfig, cache: RollbarItem
       },
       body: JSON.stringify({ status: 'resolved' }),
     })
-    if (!res.ok && res.status !== 404) {
+    if (!res.ok && res.status !== 404 && !refused(res)) {
       throw new Error(`Rollbar resolve item ${res.status}: ${await res.text()}`)
     }
   }
@@ -147,8 +170,8 @@ function createInMemoryCache(): RollbarItemCache {
   const map = new Map<string, string>()
   return {
     get: (id) => map.get(id) ?? null,
-    set: (id, itemId) => {
-      map.set(id, itemId)
+    set: (id, occurrenceUuid) => {
+      map.set(id, occurrenceUuid)
     },
   }
 }

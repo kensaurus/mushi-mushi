@@ -26,7 +26,7 @@ describe('prConflictColumns', () => {
   })
 
   it('ci-sync writes it apart from the CI columns, and the migration is additive with a byte-identical helm copy', () => {
-    const src = readFileSync(resolve(FUNCTIONS, 'ci-sync/index.ts'), 'utf8')
+    const src = readFileSync(resolve(FUNCTIONS, '_shared/ci-attempt-sync.ts'), 'utf8')
     expect(src).toMatch(/const conflict = prConflictColumns\(state, pr\)/)
     expect(src).not.toMatch(/check_run_conclusion: snapshot\.conclusion,[^}]*pr_mergeable_state/)
     const sql = readFileSync(resolve(FUNCTIONS, '../migrations', NAME), 'utf8')

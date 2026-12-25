@@ -55,11 +55,11 @@ Mushi Mushi setting that is already there, except with `--yes`
   **`.env.local` stays on your computer.** Before you deploy, add the same two
   settings where your site is built (Vercel, Netlify), then redeploy. Without
   them the report button does not show on your live site. The
-  [quickstart](/quickstart#add-your-keys-where-your-site-is-hosted) has the names for each framework.
+  names for each framework are [here](/concepts/credentials#environment-variable-names).
 
 ## Let your AI editor run it
 
-Paste this into Cursor, Claude Code or any AI editor that can run commands:
+Paste this into Cursor (now Grok Build), Claude Code or any AI editor that can run commands:
 
 ```text
 Add Mushi Mushi to this app. In the project folder, first run

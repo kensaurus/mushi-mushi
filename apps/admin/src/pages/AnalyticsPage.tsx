@@ -30,7 +30,7 @@ import { useSetupStatus } from '../lib/useSetupStatus'
 import { useCountVisitsOff } from '../lib/countVisits'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { CountVisitsOffNotice } from '../components/CountVisitsOffNotice'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import {
   Badge,
   Btn,
@@ -39,6 +39,7 @@ import {
   DataTableCell,
   DataTableHead,
   FreshnessPill,
+  PanelGroup,
   RelativeTime,
   Section,
   SegmentedControl,
@@ -163,36 +164,39 @@ export function AnalyticsPage() {
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-analytics">
-      <PageHeaderBar
-        title={copy?.title ?? 'Users & funnels'}
-        description={
-          copy?.description ??
-          'Product events from Mushi.track() — who does what, in which order, and who comes back.'
-        }
-        projectScope={projectName ?? undefined}
-        icon={<IconGauge />}
-        helpTitle={copy?.help?.title ?? 'About Users & funnels'}
-        helpWhatIsIt={
-          copy?.help?.whatIsIt ??
-          'Every Mushi.track() call from your app lands here as an event tied to a person (identified or anonymous). Build funnels from those events, see where people go next, browse people, and read weekly retention.'
-        }
-        helpUseCases={
-          copy?.help?.useCases ?? [
-            'Measure signup → activation for your own product',
-            'Find the step where people drop before they file a bug',
-            'Check whether a release changed week-over-week retention',
-          ]
-        }
-        helpHowToUse={
-          copy?.help?.howToUse ??
-          'Start on Funnels: pick events in order, choose a window, run. Save the ones you check weekly. Paths answers "what happens after X"; Retention groups people by first-seen week.'
-        }
-      >
-        <FreshnessPill at={summary.lastFetchedAt} isValidating={summary.isValidating} />
-        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={summary.reload} loading={summary.isValidating}>
-          Refresh
-        </Btn>
-      </PageHeaderBar>
+      <div className={TOP_LINE_CLASS.page}>
+        <PageHeaderBar
+          strip="hub"
+          title={copy?.title ?? 'Users & funnels'}
+          description={
+            copy?.description ??
+            'Product events from Mushi.track() — who does what, in which order, and who comes back.'
+          }
+          projectScope={projectName ?? undefined}
+          icon={<IconGauge />}
+          helpTitle={copy?.help?.title ?? 'About Users & funnels'}
+          helpWhatIsIt={
+            copy?.help?.whatIsIt ??
+            'Every Mushi.track() call from your app lands here as an event tied to a person (identified or anonymous). Build funnels from those events, see where people go next, browse people, and read weekly retention.'
+          }
+          helpUseCases={
+            copy?.help?.useCases ?? [
+              'Measure signup → activation for your own product',
+              'Find the step where people drop before they file a bug',
+              'Check whether a release changed week-over-week retention',
+            ]
+          }
+          helpHowToUse={
+            copy?.help?.howToUse ??
+            'Start on Funnels: pick events in order, choose a window, run. Save the ones you check weekly. Paths answers "what happens after X"; Retention groups people by first-seen week.'
+          }
+        >
+          <FreshnessPill at={summary.lastFetchedAt} isValidating={summary.isValidating} />
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={summary.reload} loading={summary.isValidating}>
+            Refresh
+          </Btn>
+        </PageHeaderBar>
+      </div>
 
       <PagePosture
         slots={[
@@ -230,7 +234,7 @@ export function AnalyticsPage() {
       />
 
       {summary.loading && !summary.data && (
-        <div className="flex items-center justify-center py-16 text-fg-faint text-sm">Loading events…</div>
+        <div className="flex items-center justify-center py-16 text-fg-secondary text-sm">Loading events…</div>
       )}
       {summary.error && (
         <PageLoadError
@@ -277,7 +281,7 @@ function NoEventsYet() {
         Call <code>track()</code> once from your app to fill in volume, funnels, paths, people and retention.
       </p>
       <CodeValue value={TRACK_SNIPPET} copyable />
-      <p className="text-xs text-fg-faint">
+      <p className="text-xs text-fg-secondary">
         Do Not Track and Global Privacy Control browsers send nothing.{' '}
         <a href={DOCS_URL} target="_blank" rel="noopener noreferrer" className="whitespace-nowrap text-link underline underline-offset-2">
           Analytics SDK docs →
@@ -295,7 +299,7 @@ function OverviewTab({ data }: { data: EventsSummary }) {
   const timestamps = series.map((p) => p.day)
   const maxCount = data.top_events[0]?.count ?? 0
   return (
-    <div className="space-y-4">
+    <PanelGroup>
       {values.length > 0 && (
         <Section title={`Events per day — last ${data.window_days}d`}>
           <LineSparkline values={values} timestamps={timestamps} height={64} showAxes showPeakLabel ariaLabel="Events per day" />
@@ -303,12 +307,12 @@ function OverviewTab({ data }: { data: EventsSummary }) {
       )}
       <Section title="Top events">
         {data.top_events.length === 0 ? (
-          <p className="text-xs text-fg-faint">No named events in this window.</p>
+          <p className="text-xs text-fg-secondary">No named events in this window.</p>
         ) : (
           <ol className="space-y-1.5">
             {data.top_events.map((e, i) => (
               <li key={e.name} className="flex items-center gap-3 text-xs">
-                <span className="w-4 shrink-0 text-right text-fg-faint">{i + 1}</span>
+                <span className="w-4 shrink-0 text-right text-fg-secondary">{i + 1}</span>
                 <span className="w-44 min-w-0 truncate text-fg-secondary" title={e.name}>
                   {eventLabel(e.name)}
                 </span>
@@ -316,13 +320,13 @@ function OverviewTab({ data }: { data: EventsSummary }) {
                   <div className="h-full rounded-full bg-brand/60" style={{ width: `${maxCount > 0 ? (e.count / maxCount) * 100 : 0}%` }} />
                 </div>
                 <span className="w-14 shrink-0 text-right tabular-nums text-fg-muted">{fmt(e.count)}</span>
-                <span className="w-16 shrink-0 text-right tabular-nums text-fg-faint">{fmt(e.persons)} ppl</span>
+                <span className="w-16 shrink-0 text-right tabular-nums text-fg-secondary">{fmt(e.persons)} ppl</span>
               </li>
             ))}
           </ol>
         )}
       </Section>
-    </div>
+    </PanelGroup>
   )
 }
 
@@ -347,7 +351,7 @@ function FunnelsTab({ projectKey, availableEvents }: { projectKey: string; avail
   }
 
   return (
-    <div className="space-y-4">
+    <PanelGroup>
       <FunnelBuilder
         value={def}
         onChange={setDef}
@@ -365,7 +369,7 @@ function FunnelsTab({ projectKey, availableEvents }: { projectKey: string; avail
       />
 
       {query && result.loading && !result.data && (
-        <div className="flex items-center justify-center py-10 text-fg-faint text-sm">Running funnel…</div>
+        <div className="flex items-center justify-center py-10 text-fg-secondary text-sm">Running funnel…</div>
       )}
       {query && result.error && (
         <PageLoadError
@@ -383,7 +387,7 @@ function FunnelsTab({ projectKey, availableEvents }: { projectKey: string; avail
           freshness={{ at: result.lastFetchedAt, isValidating: result.isValidating }}
         >
           {result.data.steps.length === 0 ? (
-            <p className="text-xs text-fg-faint">No one entered the first step in this range.</p>
+            <p className="text-xs text-fg-secondary">No one entered the first step in this range.</p>
           ) : (
             <FunnelBars steps={result.data.steps} />
           )}
@@ -399,7 +403,7 @@ function FunnelsTab({ projectKey, availableEvents }: { projectKey: string; avail
           )}
         </Section>
       )}
-    </div>
+    </PanelGroup>
   )
 }
 
@@ -415,8 +419,8 @@ function PathsTab({ availableEvents }: { availableEvents: string[] }) {
   const paths = usePageData<PathsResult>(path)
 
   return (
-    <div className="space-y-4">
-      <Card className="p-4">
+    <PanelGroup>
+      <Card>
         <SelectField label="What happens after…" id="paths-from-event" value={fromEvent} onChange={(e) => setFromEvent(e.target.value)}>
           {availableEvents.map((name) => (
             <option key={name} value={name}>
@@ -426,7 +430,7 @@ function PathsTab({ availableEvents }: { availableEvents: string[] }) {
         </SelectField>
       </Card>
       {paths.loading && !paths.data && (
-        <div className="flex items-center justify-center py-10 text-fg-faint text-sm">Tracing paths…</div>
+        <div className="flex items-center justify-center py-10 text-fg-secondary text-sm">Tracing paths…</div>
       )}
       {paths.error && (
         <PageLoadError error={paths.error} code={paths.errorCode} resource="paths" endpoint={paths.errorEndpoint} requestId={paths.requestId} onRetry={paths.reload} />
@@ -437,7 +441,7 @@ function PathsTab({ availableEvents }: { availableEvents: string[] }) {
           freshness={{ at: paths.lastFetchedAt, isValidating: paths.isValidating }}
         >
           {paths.data.next.length === 0 ? (
-            <p className="text-xs text-fg-faint">Nothing follows this event within a session yet.</p>
+            <p className="text-xs text-fg-secondary">Nothing follows this event within a session yet.</p>
           ) : (
             <>
               <BarSparkline
@@ -452,21 +456,21 @@ function PathsTab({ availableEvents }: { availableEvents: string[] }) {
               <ol className="mt-3 space-y-1">
                 {paths.data.next.map((n, i) => (
                   <li key={n.name} className="flex items-center gap-3 text-xs">
-                    <span className="w-4 shrink-0 text-right text-fg-faint">{i + 1}</span>
+                    <span className="w-4 shrink-0 text-right text-fg-secondary">{i + 1}</span>
                     <span className="flex-1 truncate text-fg-secondary" title={n.name}>{eventLabel(n.name)}</span>
                     <span className="w-14 text-right tabular-nums text-fg">{fmt(n.count)}</span>
-                    <span className="w-14 text-right tabular-nums text-fg-faint">{n.pct.toFixed(1)}%</span>
+                    <span className="w-14 text-right tabular-nums text-fg-secondary">{n.pct.toFixed(1)}%</span>
                   </li>
                 ))}
               </ol>
-              <p className="mt-2 text-xs text-fg-faint">
+              <p className="mt-2 text-xs text-fg-secondary">
                 {fmt(paths.data.total)} sessions had {eventLabel(paths.data.from_event)}.
               </p>
             </>
           )}
         </Section>
       )}
-    </div>
+    </PanelGroup>
   )
 }
 
@@ -493,9 +497,9 @@ function PeopleTab() {
   const rows = before ? pages : (people.data?.people ?? [])
 
   return (
-    <div className="space-y-4">
+    <PanelGroup>
       {people.loading && !people.data && (
-        <div className="flex items-center justify-center py-10 text-fg-faint text-sm">Loading people…</div>
+        <div className="flex items-center justify-center py-10 text-fg-secondary text-sm">Loading people…</div>
       )}
       {people.error && (
         <PageLoadError error={people.error} code={people.errorCode} resource="people" endpoint={people.errorEndpoint} requestId={people.requestId} onRetry={people.reload} />
@@ -503,12 +507,12 @@ function PeopleTab() {
       {people.data && (
         <Section title={peopleListTitle(rows.length, Boolean(people.data.next_before))} freshness={{ at: people.lastFetchedAt, isValidating: people.isValidating }}>
           {rows.length === 0 ? (
-            <p className="text-xs text-fg-faint">Nobody seen yet.</p>
+            <p className="text-xs text-fg-secondary">Nobody seen yet.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-xs">
+              <table className="data-table">
                 <thead>
-                  <tr className="border-b border-edge-subtle">
+                  <tr>
                     <DataTableHead>Person</DataTableHead>
                     <DataTableHead>Last event</DataTableHead>
                     <DataTableHead align="right">Events</DataTableHead>
@@ -520,7 +524,7 @@ function PeopleTab() {
                   {rows.map((p) => {
                     const label = p.display_name ?? p.external_user_id ?? p.end_user_id ?? 'anonymous'
                     return (
-                      <tr key={`${p.end_user_id ?? 'anon'}:${p.first_seen_at}:${label}`} className="border-b border-edge-subtle/60">
+                      <tr key={`${p.end_user_id ?? 'anon'}:${p.first_seen_at}:${label}`}>
                         <DataTableCell>
                           <span className="flex items-center gap-2">
                             <span className="truncate text-fg" title={label}>
@@ -557,7 +561,7 @@ function PeopleTab() {
           )}
         </Section>
       )}
-    </div>
+    </PanelGroup>
   )
 }
 
@@ -570,8 +574,8 @@ function RetentionTab({ availableEvents }: { availableEvents: string[] }) {
   const weekCount = Math.max(0, ...(retention.data?.cohorts ?? []).map((c) => c.weeks.length))
 
   return (
-    <div className="space-y-4">
-      <Card className="p-4">
+    <PanelGroup>
+      <Card>
         <SelectField
           label="Counts as “came back”"
           id="retention-return-event"
@@ -587,7 +591,7 @@ function RetentionTab({ availableEvents }: { availableEvents: string[] }) {
         </SelectField>
       </Card>
       {retention.loading && !retention.data && (
-        <div className="flex items-center justify-center py-10 text-fg-faint text-sm">Building cohorts…</div>
+        <div className="flex items-center justify-center py-10 text-fg-secondary text-sm">Building cohorts…</div>
       )}
       {retention.error && (
         <PageLoadError error={retention.error} code={retention.errorCode} resource="retention" endpoint={retention.errorEndpoint} requestId={retention.requestId} onRetry={retention.reload} />
@@ -595,12 +599,12 @@ function RetentionTab({ availableEvents }: { availableEvents: string[] }) {
       {retention.data && (
         <Section title={retentionTitle(retention.data.cohorts.length, RETENTION_WEEKS)} freshness={{ at: retention.lastFetchedAt, isValidating: retention.isValidating }}>
           {retention.data.cohorts.length === 0 ? (
-            <p className="text-xs text-fg-faint">No cohorts yet — people appear here the week after they are first seen.</p>
+            <p className="text-xs text-fg-secondary">No cohorts yet — people appear here the week after they are first seen.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-xs">
+              <table className="data-table">
                 <thead>
-                  <tr className="border-b border-edge-subtle">
+                  <tr>
                     <DataTableHead>Cohort</DataTableHead>
                     <DataTableHead align="right">People</DataTableHead>
                     {Array.from({ length: weekCount }, (_, i) => (
@@ -612,7 +616,7 @@ function RetentionTab({ availableEvents }: { availableEvents: string[] }) {
                 </thead>
                 <tbody>
                   {retention.data.cohorts.map((c) => (
-                    <tr key={c.week_start} className="border-b border-edge-subtle/60">
+                    <tr key={c.week_start}>
                       <DataTableCell>
                         <span className="text-fg">{c.week_start}</span>
                       </DataTableCell>
@@ -635,7 +639,7 @@ function RetentionTab({ availableEvents }: { availableEvents: string[] }) {
           )}
         </Section>
       )}
-    </div>
+    </PanelGroup>
   )
 }
 

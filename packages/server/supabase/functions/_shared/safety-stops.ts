@@ -27,6 +27,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { TWO_MORE_TRIES_MS, retryTransientRead } from './error-codes.ts'
 
 export type SafetyAction = 'dispatch' | 'fix' | 'lane' | 'merge' | 'merge_auto' | 'llm'
 export type SafetyCode = 'SAFETY_STOP' | 'PROJECT_PAUSED' | 'PLATFORM_PAUSED' | 'SAFETY_UNAVAILABLE'
@@ -84,6 +85,8 @@ export interface SafetyCheckOptions {
   laneId?: string | null
   /** Read only (`safety_gate`): never opens a stop. The default evaluates first. */
   readOnly?: boolean
+  /** For a start nobody repeats (a skill step, a plugin event): ask again shortly when the database was not reached. */
+  tryAgain?: boolean
   /** Sends Slack, email and the operator ping for stops this call opened. Defaults to safety-notify.ts. */
   notify?: (db: SupabaseClient, projectId: string, stops: TrippedStop[]) => Promise<void>
   log?: { error: (msg: string, meta?: Record<string, unknown>) => void }
@@ -102,11 +105,12 @@ export async function safetyCheck(
   let data: unknown = null
   let error: { code?: string | null; message?: string | null } | null = null
   try {
-    const res = await db.rpc(opts.readOnly ? 'safety_gate' : 'safety_check', {
+    const ask = () => db.rpc(opts.readOnly ? 'safety_gate' : 'safety_check', {
       p_project: projectId,
       p_action: action,
       p_lane: opts.laneId ?? null,
     })
+    const res = opts.tryAgain ? await retryTransientRead(ask, TWO_MORE_TRIES_MS) : await ask()
     data = res.data
     error = res.error
   } catch (e) {

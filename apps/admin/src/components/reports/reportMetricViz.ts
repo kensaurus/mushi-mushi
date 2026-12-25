@@ -1,43 +1,6 @@
 /**
- * Pure helpers for heatmap / meter visuals in the triage table.
- * Keeps color thresholds aligned with `confidenceBadgeClass` + severity traffic.
+ * Pure helpers for the blast radius blocks in the triage table.
  */
-
-const CONFIDENCE_SEGMENTS = 5
-
-export function confidencePercent(confidence: number | null | undefined): number | null {
-  if (confidence == null || Number.isNaN(confidence)) return null
-  return Math.round(Math.max(0, Math.min(1, confidence)) * 100)
-}
-
-/*
- * A 0–1 score a check gave (the Content quality page's scores). A report's
- * diagnosis confidence is never drawn with these (ADR 0133, 0134). A score is
- * not a failure: a red "55%" read as an error on a healthy row (R2 sweep
- * 2026-11-18). High and medium are ink; only a low score is amber, the
- * warning colour. Never red.
- */
-
-/** Bar + segment fill tone for a 0–1 confidence score. */
-export function confidenceBarTone(confidence: number): string {
-  if (confidence >= 0.85) return 'bg-fg-secondary'
-  if (confidence >= 0.65) return 'bg-fg-muted'
-  return 'bg-warn'
-}
-
-export function confidenceTextTone(pct: number): string {
-  if (pct >= 85) return 'text-fg'
-  if (pct >= 65) return 'text-fg-secondary'
-  return 'text-warn-foreground'
-}
-
-/** Whether segment `index` (0..4) should render filled at `pct` (0–100). */
-export function confidenceSegmentFilled(pct: number, index: number): boolean {
-  const threshold = ((index + 1) / CONFIDENCE_SEGMENTS) * 100
-  return pct >= threshold - 100 / CONFIDENCE_SEGMENTS + 1
-}
-
-export const CONFIDENCE_SEGMENT_COUNT = CONFIDENCE_SEGMENTS
 
 export type BlastIntensity = 'idle' | 'low' | 'medium' | 'high' | 'critical'
 

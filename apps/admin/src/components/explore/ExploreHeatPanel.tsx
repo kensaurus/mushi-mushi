@@ -122,7 +122,7 @@ export function ExploreHeatPanel({ projectId, repoUrl = null }: Props) {
 
   return (
     <div className="space-y-1.5" data-testid="explore-heat">
-      <div className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-2xs text-fg-secondary">
+      <div className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-secondary">
         <nav className="flex min-w-0 flex-wrap items-center gap-1" aria-label="Folder">
           <button
             type="button"
@@ -139,7 +139,7 @@ export function ExploreHeatPanel({ projectId, repoUrl = null }: Props) {
             const last = i === crumbs.length - 1
             return (
               <span key={path} className="flex items-center gap-1">
-                <span className="text-fg-faint" aria-hidden="true">/</span>
+                <span className="text-fg-secondary" aria-hidden="true">/</span>
                 {last ? (
                   <span className="font-semibold text-fg">{seg}</span>
                 ) : (
@@ -159,13 +159,13 @@ export function ExploreHeatPanel({ projectId, repoUrl = null }: Props) {
           })}
         </nav>
         {heat && (
-          <span className="text-fg-faint tabular-nums">
+          <span className="text-fg-secondary tabular-nums">
             · {plural(placed, 'open report')} on files
             {heat.unplaced_reports > 0 ? `, ${heat.unplaced_reports} not on any file` : ''} · area = lines
             {heat.partial ? ' · some files missing until the next Analyze' : ''}
           </span>
         )}
-        <span className="ml-auto flex items-center gap-1 text-fg-faint" aria-hidden="true">
+        <span className="ml-auto flex items-center gap-1 text-fg-secondary" aria-hidden="true">
           0
           <span className="ci-cell-0 inline-block h-2.5 w-3 rounded-xs" />
           {[1, 2, 3, 4, 5].map((s) => (
@@ -181,7 +181,7 @@ export function ExploreHeatPanel({ projectId, repoUrl = null }: Props) {
           className="relative h-[420px] w-full overflow-hidden rounded-md border border-edge-subtle bg-surface sm:h-[560px]"
           data-testid="explore-heat-map"
         >
-          {loading && !heat && <p className="p-3 text-2xs text-fg-faint">Loading where the bugs are…</p>}
+          {loading && !heat && <p className="p-3 text-xs text-fg-secondary">Loading where the bugs are…</p>}
           {view?.tiles.map((t, i) => {
             const r = rects[i]
             if (!r || r.w < 1 || r.h < 1) return null
@@ -189,7 +189,7 @@ export function ExploreHeatPanel({ projectId, repoUrl = null }: Props) {
             const tone = badnessClass(t.reports, top)
             const label = r.w >= LABEL_MIN_W && r.h >= LABEL_MIN_H
             const body = label ? (
-              <span className="block truncate px-1 py-0.5 text-left text-3xs leading-tight">
+              <span className="block truncate px-1 py-0.5 text-left text-xs leading-tight">
                 <span className={t.kind === 'folder' ? 'font-semibold' : ''}>
                   {t.name}
                   {t.kind === 'folder' ? '/' : ''}
@@ -231,7 +231,7 @@ export function ExploreHeatPanel({ projectId, repoUrl = null }: Props) {
           })}
         </div>
 
-        <aside className="min-w-0 space-y-2 text-2xs" aria-label="Hottest files">
+        <aside className="min-w-0 space-y-2 text-xs" aria-label="Hottest files">
           {selected ? (
             <section className="space-y-1" data-testid="explore-heat-file">
               <div className="flex items-center gap-2">
@@ -248,7 +248,7 @@ export function ExploreHeatPanel({ projectId, repoUrl = null }: Props) {
                 </a>
               )}
               {fileReports.length === 0 ? (
-                <p className="text-fg-faint">No open bug reports point at this file.</p>
+                <p className="text-fg-secondary">No open bug reports point at this file.</p>
               ) : (
                 <ul className="divide-y divide-edge-subtle border-y border-edge-subtle">
                   {fileReports.map((r) => (
@@ -256,7 +256,7 @@ export function ExploreHeatPanel({ projectId, repoUrl = null }: Props) {
                       <Link to={`/reports/${r.id}`} className="block truncate text-fg hover:underline" title={r.summary ?? r.id}>
                         {r.summary || 'Untitled report'}
                       </Link>
-                      <span className="text-fg-faint">{[r.severity, r.status].filter(Boolean).join(' · ')}</span>
+                      <span className="text-fg-secondary">{[r.severity, r.status].filter(Boolean).join(' · ')}</span>
                     </li>
                   ))}
                 </ul>
@@ -266,7 +266,7 @@ export function ExploreHeatPanel({ projectId, repoUrl = null }: Props) {
             <section className="space-y-1">
               <h3 className="font-semibold text-fg-secondary">Hottest files here</h3>
               {hot.length === 0 ? (
-                <p className="text-fg-faint">
+                <p className="text-fg-secondary">
                   {heat ? 'No open reports, fixes or findings point at a file in this folder.' : '…'}
                 </p>
               ) : (
@@ -280,7 +280,7 @@ export function ExploreHeatPanel({ projectId, repoUrl = null }: Props) {
                         title={f.path}
                       >
                         <span className="min-w-0 flex-1 truncate text-fg">{f.path.slice(f.path.lastIndexOf('/') + 1)}</span>
-                        <span className="shrink-0 tabular-nums text-fg-faint">
+                        <span className="shrink-0 tabular-nums text-fg-secondary">
                           {f.reports > 0 && <span className="text-danger">{plural(f.reports, 'bug')}</span>}
                           {f.fixes > 0 && <span className="ml-1">{plural(f.fixes, 'fix', 'fixes')}</span>}
                           {f.findings > 0 && <span className="ml-1">{plural(f.findings, 'finding')}</span>}
@@ -291,7 +291,7 @@ export function ExploreHeatPanel({ projectId, repoUrl = null }: Props) {
                 </ol>
               )}
               {heat && (
-                <p className="text-fg-faint">
+                <p className="text-fg-secondary">
                   Fixes and findings from the last {heat.window_days} days.
                 </p>
               )}

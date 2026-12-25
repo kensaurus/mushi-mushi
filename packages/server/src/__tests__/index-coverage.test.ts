@@ -26,7 +26,6 @@ import {
   measureIndexCoverage,
   MAX_INDEX_FILE_CAP,
   pushCoverageUpdate,
-  selectSweepFiles,
   sweepBookkeeping,
   sweepOutcome,
   codebaseIndexDoctorCheck,
@@ -62,52 +61,6 @@ describe('indexFileCapForPlan', () => {
   })
   it('an unknown plan gets the old fixed default', () => {
     expect(indexFileCapForPlan({ id: 'mystery' }, undefined)).toEqual({ cap: DEFAULT_INDEX_FILE_CAP, source: 'default', planId: 'mystery' })
-  })
-})
-
-describe('selectSweepFiles', () => {
-  const tree = Array.from({ length: 50 }, (_, i) => `src/file${String(i).padStart(2, '0')}.ts`)
-
-  it('fetches at most the run budget, new files first', () => {
-    const indexed = new Set(tree.slice(0, 10))
-    const out = selectSweepFiles({ treePaths: tree, framePaths: [], indexedPaths: indexed, planCap: 1000, runBudget: 20 })
-    expect(out).toHaveLength(20)
-    expect(out.every((p) => !indexed.has(p))).toBe(true)
-  })
-
-  it('admits new files only up to the plan ceiling, then refreshes indexed ones', () => {
-    const indexed = new Set(tree.slice(0, 28))
-    const out = selectSweepFiles({ treePaths: tree, framePaths: [], indexedPaths: indexed, planCap: 30, runBudget: 10 })
-    const fresh = out.filter((p) => !indexed.has(p))
-    expect(fresh).toHaveLength(2)
-    expect(out).toHaveLength(10)
-  })
-
-  it('at the ceiling it never grows the index', () => {
-    const indexed = new Set(tree.slice(0, 30))
-    const out = selectSweepFiles({ treePaths: tree, framePaths: [], indexedPaths: indexed, planCap: 30, runBudget: 50 })
-    expect(out.filter((p) => !indexed.has(p))).toEqual([])
-    expect(out).toHaveLength(30)
-  })
-
-  it('stack-frame files of open reports always go first, even past the ceiling', () => {
-    const indexed = new Set(tree.slice(0, 30))
-    const out = selectSweepFiles({ treePaths: tree, framePaths: ['src/file45.ts'], indexedPaths: indexed, planCap: 30, runBudget: 5 })
-    expect(out[0]).toBe('src/file45.ts')
-  })
-
-  it('new files of any tier come before refreshes, so a filling repo always progresses', () => {
-    // Source fully indexed (more files than the budget), tests not yet: the
-    // old order spent the whole budget re-fetching source every hour.
-    const source = Array.from({ length: 40 }, (_, i) => `src/s${String(i).padStart(2, '0')}.ts`)
-    const tests = Array.from({ length: 10 }, (_, i) => `tests/t${i}.test.ts`)
-    const out = selectSweepFiles({ treePaths: [...source, ...tests], framePaths: [], indexedPaths: new Set(source), planCap: 1000, runBudget: 20 })
-    expect(out.slice(0, 10).sort()).toEqual([...tests].sort())
-    expect(out).toHaveLength(20)
-  })
-
-  it('a zero budget fetches nothing', () => {
-    expect(selectSweepFiles({ treePaths: tree, framePaths: [], indexedPaths: new Set(), planCap: 300, runBudget: 0 })).toEqual([])
   })
 })
 
@@ -251,33 +204,10 @@ describe('wiring', () => {
     expect(tryBlock.match(/\.from\('project_repos'\)/g)).toHaveLength(1)
   })
 
-  it('the sweep tombstones indexed files the filter now excludes, before fetching', () => {
-    const repoSweep = indexer.slice(indexer.indexOf('async function sweepIndexRepo('), indexer.indexOf('interface PushPayload'))
-    expect(repoSweep).toContain('tombstonedOutOfFilter = await tombstonePaths(')
-    expect(repoSweep).toContain('pathsOutsideFilter({')
-    expect(repoSweep.indexOf('tombstonePaths(')).toBeLessThan(repoSweep.indexOf('fetchFileForIndex('))
-    expect(repoSweep.indexOf('if (filteredAway')).toBeLessThan(repoSweep.indexOf('tombstonePaths('))
-    expect(indexer).toContain('if (error) throw new Error(`tombstoning files outside the path filter failed: ${error.message}`);')
-    // The multi-repo guard reads the repo count strictly.
-    expect(repoSweep).toContain('indexingRepos: await countIndexingRepos(db, projectId),')
-    const count = indexer.slice(indexer.indexOf('async function countIndexingRepos('), indexer.indexOf('async function countIndexingRepos(') + 700)
-    expect(count).toContain(".eq('indexing_enabled', true)")
-    expect(count).toContain('if (error) throw new Error(`indexing repo count failed: ${error.message}`);')
-  })
-
-  it('the sweep counts only storable blobs and reports unstorable fetches to the coverage measure', () => {
-    expect(indexer).toContain("filter((t) => t.type === 'blob' && isStorableBlob(t))")
-    expect(indexer).toContain('const files = blobs.filter((t) => eligible(t.path));')
-    expect(indexer).toContain("if (got.skip === 'unstorable') {")
-    expect(indexer).toMatch(/indexedPaths: new Set\(\[\.\.\.indexedBefore, \.\.\.writtenPaths\]\),\s*unstorablePaths,/)
-  })
-
   it('the hourly batch re-picks filling repos (not stalled ones), oldest attempt first', () => {
     expect(indexer).toContain('index_coverage_state.eq.filling')
     expect(indexer).not.toContain('index_coverage_state.eq.stalled')
     expect(indexer).toContain(".order('last_index_attempt_at', { ascending: true, nullsFirst: true })")
-    // The progress check needs the pre-sweep count.
-    expect(indexer).toContain('indexedBefore: indexedEligibleBefore,')
   })
 
   it("the sweep applies the repo's path filter and the project scope, read strictly", () => {
@@ -288,17 +218,6 @@ describe('wiring', () => {
     // …and fails the run when they match nothing.
     expect(indexer).toContain('if (filteredAway && !(opts.targetFramePaths?.length)) throw new Error(filteredAway);')
     expect(indexer).toContain("if (error) throw new Error(`codebase scope read failed: ${error.message}`);")
-  })
-
-  it('the push path checks the plan ceiling and writes coverage', () => {
-    const push = indexer.slice(indexer.indexOf('async function indexPushForProject('), indexer.indexOf('async function loadIndexedAmong('))
-    expect(push).toContain('admitPushPaths({')
-    expect(push).toContain('for (const path of admission.admit)')
-    expect(push).toContain('pushCoverageUpdate({')
-    expect(push).toContain('...(coverageUpdate ?? {}),')
-    expect(push).toContain('indexPathFilter({')
-    // A failed membership read throws rather than indexing past the cap.
-    expect(indexer).toContain('if (error) throw new Error(`indexed-path lookup failed: ${error.message}`);')
   })
 
   it('the cap comes from the plan, and one run fetches a bounded batch', () => {
@@ -336,6 +255,13 @@ describe('path filter (gap 16b: the remediation the coverage callout gives)', ()
     expect(pathMatchesAnyGlob('anything.ts', null)).toBe(true)
   })
 
+  it('leaves build folders out by their whole name only', () => {
+    const f = indexPathFilter({ scope: null, pathGlobs: null })
+    const taken = ['src/buildPlan.ts', 'src/qa-coverage/list.ts', 'functions/knowledge-build/index.ts', 'src/distance/km.ts']
+    expect(taken.filter(f)).toEqual(taken)
+    expect(['build/b.js', 'packages/x/dist/a.js', 'node_modules/m/i.js', 'src/coverage/c.js', '.next/s.js', 'src/a.min.js'].filter(f)).toEqual([])
+  })
+
   it('indexPathFilter combines the indexable check, the project scope and the globs', () => {
     const f = indexPathFilter({ scope: { scope_paths: ['apps'], exclude_globs: ['**/*.test.ts'] }, pathGlobs: ['apps/*/src/**'] })
     expect(f('apps/web/src/a.ts')).toBe(true)
@@ -368,9 +294,6 @@ describe('path filter (gap 16b: the remediation the coverage callout gives)', ()
     const onlySrc = tree.filter(indexPathFilter({ scope: null, pathGlobs: ['src/**'] }))
     const filtered = measureIndexCoverage({ eligiblePaths: onlySrc, indexedPaths: indexed, cap: 300, truncated: false })
     expect(filtered).toMatchObject({ indexed: 300, eligible: 300, state: 'complete' })
-    // And the sweep would fetch only filtered files.
-    expect(selectSweepFiles({ treePaths: onlySrc, framePaths: [], indexedPaths: new Set(), planCap: 300, runBudget: 50 })
-      .every((p) => p.startsWith('src/'))).toBe(true)
   })
 })
 

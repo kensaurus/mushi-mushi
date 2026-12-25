@@ -31,11 +31,12 @@ import { BarCell } from '../signal/BarCell'
 import { ProjectFavicon } from '../ProjectFavicon'
 import { HelpNote } from '../ui/HelpNote'
 import type { IconFor } from './AppIconChips'
+import { Sign } from '../signal/Sign'
 
 const VENDORS: BillVendor[] = ['vercel', 'aws', 'supabase', 'other']
 const SELECT = 'rounded-sm border border-edge bg-surface-root px-2 py-1 text-xs'
 
-const TD = 'px-2 py-1 text-right tabular-nums'
+const TD = 'text-right tabular-nums'
 
 function Cell({ source, title }: { source: LedgerSource; title?: string }) {
   const c = ledgerCell(source)
@@ -76,7 +77,7 @@ function SplitBar({ name, parts }: { name: string; parts: readonly SpendPart[] }
 /** A column header with, when some app has nothing connected there, ONE action to connect it. */
 function ConnectHeader({ label, title, missing, action }: { label: string; title?: string; missing: number; action: { text: string; onClick?: () => void; to?: string } }) {
   return (
-    <th scope="col" className="px-2 py-1 text-right align-bottom text-2xs font-semibold text-fg-secondary" title={title}>
+    <th scope="col" className="text-right" title={title}>
       <span className="block">{label}</span>
       {missing > 0 && (
         <Btn kind="open" size="sm" variant="ghost" className="mt-0.5 whitespace-nowrap" to={action.to} onClick={action.onClick} title={`${missing} app${missing === 1 ? '' : 's'} with nothing connected here`}>
@@ -186,22 +187,22 @@ export function SpendLedgerCard({
             <p className="text-sm text-fg-muted">No apps to show.</p>
           ) : (
             <div className="flex flex-col gap-1.5">
-              <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-2xs text-fg-secondary" aria-hidden="true" data-testid="spend-legend">
+              <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-fg-secondary" aria-hidden="true" data-testid="spend-legend">
                 {SPEND_PARTS.map((p) => (
                   <li key={p.key} className="inline-flex items-center gap-1">
-                    <span className={`leading-none ${PART_STYLE[p.key].ink}`}>{PART_STYLE[p.key].glyph}</span>
+                    <Sign char={PART_STYLE[p.key].glyph} className={PART_STYLE[p.key].ink} />
                     {p.label}
                   </li>
                 ))}
               </ul>
               {/* Scrolls in its own box at 390 px; `relative` keeps the sr-only text inside it too. */}
               <div className="relative min-w-0 overflow-x-auto" data-testid="spend-ledger-scroll">
-                <table className="w-full min-w-160 text-xs" data-testid="spend-ledger-table">
+                <table className="data-table data-table-flush min-w-160" data-testid="spend-ledger-table">
                   <caption className="sr-only">Spend per app over 30 days, most first</caption>
                   <thead>
-                    <tr className="border-b border-edge">
-                      <th scope="col" className="px-2 py-1 text-left align-bottom text-2xs font-semibold text-fg-secondary">App</th>
-                      <th scope="col" className="px-2 py-1 text-right align-bottom text-2xs font-semibold text-fg-secondary">Mushi Mushi AI</th>
+                    <tr>
+                      <th scope="col">App</th>
+                      <th scope="col" className="text-right">Mushi Mushi AI</th>
                       <ConnectHeader label="AI provider" missing={notConnectedCount(apps, 'providerLlm')} action={{ text: 'Connect AI provider', onClick: openConnectors }} />
                       <ConnectHeader
                         label="CI (est.)"
@@ -212,16 +213,16 @@ export function SpendLedgerCard({
                       {/* Both lead to the bill import, which only owners and admins see. */}
                       <ConnectHeader label="Supabase" missing={canManage === false ? 0 : notConnectedCount(apps, 'supabase')} action={{ text: 'Connect Supabase', onClick: () => openImport('supabase') }} />
                       <ConnectHeader label="Other bills" missing={canManage === false ? 0 : notConnectedCount(apps, 'bills')} action={{ text: 'Import bills', onClick: () => openImport('vercel') }} />
-                      <th scope="col" className="px-2 py-1 text-right align-bottom text-2xs font-semibold text-fg-secondary">Total</th>
-                      <th scope="col" className="px-2 py-1 text-left align-bottom text-2xs font-semibold text-fg-secondary">Where it goes</th>
+                      <th scope="col" className="text-right">Total</th>
+                      <th scope="col">Where it goes</th>
                     </tr>
                   </thead>
                   <tbody>
                     {apps.map((a) => {
                       const total = ledgerTotal(a)
                       return (
-                        <tr key={a.projectId} className="ci-rise border-b border-edge-subtle hover:bg-surface-overlay/60">
-                          <td className="max-w-48 px-2 py-1 font-semibold text-fg">
+                        <tr key={a.projectId} className="ci-rise">
+                          <td className="max-w-48 font-semibold text-fg">
                             <span className="flex min-w-0 items-center gap-1.5">
                               {iconFor && <ProjectFavicon {...iconFor(a.projectId)} size={12} />}
                               <span className="truncate">{a.name}</span>
@@ -232,7 +233,7 @@ export function SpendLedgerCard({
                           <Cell source={a.ci} title={a.ci.state === 'ok' ? `${a.ci.minutes ?? 0} billable minutes over ${a.ci.runs} runs. ${a.ci.detail ?? ''}` : undefined} />
                           <Cell source={a.supabase} title={supabaseUsage(a)} />
                           <Cell source={a.bills} title={billsBreakdown(a)} />
-                          <td className="px-2 py-1 text-right" title={total.title} data-testid="spend-total">
+                          <td className="text-right" title={total.title} data-testid="spend-total">
                             <BarCell
                               value={a.totalUsd}
                               max={maxTotal}
@@ -241,7 +242,7 @@ export function SpendLedgerCard({
                               className="justify-end"
                             />
                           </td>
-                          <td className="px-2 py-1">
+                          <td>
                             <SplitBar name={a.name} parts={spendSplit(a)} />
                           </td>
                         </tr>
@@ -250,14 +251,14 @@ export function SpendLedgerCard({
                   </tbody>
                   <tfoot>
                     <tr className="text-fg-secondary">
-                      <td className="px-2 py-1 font-sans font-semibold">All apps</td>
+                      <td className="font-sans font-semibold">All apps</td>
                       <td className={TD}>{formatUsd(data.totals.mushiLlmUsd)}</td>
                       <td className={TD}>{formatUsd(data.totals.providerLlmUsd)}</td>
                       <td className={TD}>{formatUsd(data.totals.ciUsd)}</td>
                       <td className={TD}>{formatUsd(data.totals.supabaseUsd)}</td>
                       <td className={TD}>{formatUsd(data.totals.billsUsd)}</td>
                       <td className={`${TD} font-bold text-fg`}>{formatUsd(data.totals.totalUsd)}{data.complete ? '' : '+'}</td>
-                      <td className="px-2 py-1">
+                      <td>
                         <SplitBar
                           name="All apps"
                           parts={SPEND_PARTS.map((p) => ({
@@ -280,10 +281,10 @@ export function SpendLedgerCard({
           {canManage === false ? (
             <p className="text-xs text-fg-muted">Importing a bill: {ORG_ADMIN_ONLY_HINT}</p>
           ) : (
-          <fieldset ref={importRef} id="spend-import" className="flex flex-col gap-2 rounded-md border border-edge-subtle p-3 text-xs" disabled={busy}>
+          <fieldset ref={importRef} id="spend-import" className="flex min-w-0 flex-col gap-2 rounded-md border border-edge-subtle p-3 text-xs" disabled={busy}>
             <legend className="px-1 text-xs font-medium text-fg">Import a bill</legend>
             {/* text walls round 3: the destructive + money line is on screen again (regression from #1498); the formats stay in the (i). */}
-            <HelpNote lead={<>Importing the same bill again replaces those days.</>} className="text-2xs text-fg-secondary" data-testid="spend-import-replaces">
+            <HelpNote lead={<>Importing the same bill again replaces those days.</>} className="text-xs text-fg-secondary" data-testid="spend-import-replaces">
                 A FOCUS export from Vercel or AWS, an AWS Cost and Usage Report, or any CSV with date, service and cost columns. Importing the same bill again replaces those days. Owners and admins only.
               </HelpNote>
             <div className="flex flex-wrap items-center gap-2">
@@ -308,8 +309,7 @@ export function SpendLedgerCard({
 
           {data.imports.length > 0 && (
             <div className="flex flex-col gap-1">
-              <p className="text-xs font-medium text-fg">Recent imports</p>
-              <HelpNote>
+              <HelpNote lead={<span className="font-medium text-fg">Recent imports</span>} label="How imports replace each other" className="text-xs">
                 A newer import of the same days replaces the older figures. Removing it puts the older import's figures back.
               </HelpNote>
               <ul className="flex flex-col divide-y divide-edge-subtle text-xs">

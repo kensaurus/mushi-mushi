@@ -15,13 +15,13 @@ export function InventoryYamlDropzone({ onParsed, onCleared, disabled }: Props) 
   const [fileName, setFileName] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
   return (
-    <div className="rounded-md border border-dashed border-edge-subtle p-4 space-y-2">
-      <p className="text-xs text-fg-muted">
-        Pick a local <code>inventory.yaml</code> to preview it; the server checks it when you save.
+    <div className="flex flex-col gap-2 text-sm">
+      <p className="text-fg-secondary">
+        Pick a file to read it first; it is checked when you save.
       </p>
       <div className="flex flex-wrap items-center gap-2">
       {/* A labelled picker, not the browser's "Choose File No file chosen". */}
-      <label className={`relative inline-flex items-center rounded-sm border border-edge-subtle px-2 py-1 text-2xs font-medium text-fg-secondary focus-within:ring-2 focus-within:ring-brand/60 ${disabled ? 'opacity-50' : 'cursor-pointer hover:bg-surface-overlay'}`}>
+      <label className={`relative inline-flex items-center min-h-8 rounded-sm border border-edge px-2.5 text-xs font-medium text-fg max-sm:min-h-11 focus-within:ring-2 focus-within:ring-brand/60 ${disabled ? 'opacity-50' : 'cursor-pointer hover:bg-surface-overlay'}`}>
       <input
         ref={inputRef}
         type="file"
@@ -52,7 +52,7 @@ export function InventoryYamlDropzone({ onParsed, onCleared, disabled }: Props) 
           // inventory file before we hand it to the server.
           if (!/(^|\n)\s*schema_version\s*:/.test(text)) {
             setErr(
-              'No `schema_version:` key found — this does not look like an inventory.yaml. The server validator will give a precise error if you proceed anyway.',
+              'This file has no schema_version, so it does not look like an inventory.yaml.',
             )
             return
           }
@@ -61,7 +61,7 @@ export function InventoryYamlDropzone({ onParsed, onCleared, disabled }: Props) 
       />
         {fileName ? 'Choose another file' : 'Choose inventory.yaml'}
       </label>
-      <span className="min-w-0 text-2xs text-fg-muted wrap-break-word" data-testid="inventory-yaml-file">{fileName ?? 'No file picked yet.'}</span>
+      <span className="min-w-0 text-fg-secondary wrap-anywhere" data-testid="inventory-yaml-file">{fileName ?? 'No file picked yet.'}</span>
       <Btn kind="open" glyph="none"
         size="sm"
         variant="ghost"

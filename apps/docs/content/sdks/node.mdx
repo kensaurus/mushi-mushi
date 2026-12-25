@@ -32,6 +32,9 @@ export const client = new MushiNodeClient({
 })
 ```
 
+With your own server, add `apiEndpoint: process.env.MUSHI_API_ENDPOINT`. The
+client reads no environment variables by itself.
+
 ## Express
 
 ```ts

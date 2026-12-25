@@ -310,7 +310,7 @@ export function CodebaseIndexCard({ projectId, canManage = true, githubAccess = 
 
   return (
     <Card className="p-3 space-y-2.5">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <h4 className="text-xs font-semibold text-fg">Codebase indexing</h4>
           {enabled
@@ -625,7 +625,7 @@ function WebhookSecretReveal({ secret, onDismiss }: { secret: string; onDismiss:
     }
   }
   return (
-    <div className="mt-2 pt-2 border-t border-edge-subtle bg-warn-muted/20 -mx-3 px-3 py-2">
+    <div className="mt-2 pt-2 border-t border-edge-subtle bg-warn-muted/20 rounded-sm px-3 pb-2">
       <div className="text-2xs text-warn font-semibold mb-2">
         {WARNING_EMOJI} One-time webhook secret {EM_DASH} copy now, will not be shown again
       </div>

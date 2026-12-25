@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/components/screens/ScreensCoverage.tsx
- * PURPOSE: Screens' coverage map (ADR 0137, release flag screens_explore).
+ * PURPOSE: Screens' coverage map (ADR 0137, operators' feature screens_explore).
  *          After an explore run (a computer of yours signs in as a persona
  *          and opens every page it can reach, and the tabs, dialogs, menus
  *          and sections each one opens), one line says how much of the app it

@@ -110,6 +110,7 @@ export const en: MushiLocale = {
     errors: {
       noResponse: 'No response — check your connection and try again.',
       notSetUp: "The assistant isn't set up yet.",
+      tooLong: 'Too long: {n} of 2,000 characters. Shorten it and send it again.',
       generic: 'Could not reach the assistant. Try again in a moment.',
     },
   },

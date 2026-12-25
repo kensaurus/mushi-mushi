@@ -8,21 +8,20 @@
  *
  * Write: PUT /v1/admin/projects/:pid/test-accounts { mode, hookUrl?, rotateSecret? }
  *        The signing secret comes back once, when the hook is first set or the
- *        secret is replaced; this card keeps it in its own state until it is
- *        dismissed, so a reload of the page data does not hide it before it is copied.
+ *        secret is replaced; the page keeps it until it is dismissed, so neither a reload
+ *        of its data nor another persona hides it before it is copied.
  */
 
 import { useId, useState } from 'react'
-import { Btn, Callout, Card, CodeValue, DisclosurePanel, Input, SegmentedControl } from '../ui'
-import { StatusPill } from '../signal/StatusMark'
+import { Btn, Callout, CodeValue, DisclosurePanel, Input } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
 import { HelpNote } from '../ui/HelpNote'
 import type { TestAccountMode, TestAccountsSetting } from '../../lib/personas'
 
-const MODE_WORD: Record<TestAccountMode, string> = {
-  off: 'Off',
-  hook: "Your app's test-account hook",
-  mushi: "This Mushi Mushi's own sign-in (operators)",
+const MODE: Record<TestAccountMode, { word: string; meaning: string; now: string }> = {
+  off: { word: 'Off', meaning: 'A test stops at your sign-up page.', now: 'Off: tests stop at sign-up' },
+  hook: { word: "Your app's hook", meaning: 'Your app makes a throwaway account for each visitor and deletes it after the test.', now: "On: through your app's hook" },
+  mushi: { word: "This Mushi Mushi's own sign-in", meaning: 'Operators only, for an app that signs in on this Mushi Mushi itself. Accounts are deleted after a day.', now: "On: Mushi Mushi's sign-in" },
 }
 
 const CREATE_EXAMPLE = `POST <your hook>
@@ -41,16 +40,25 @@ X-Mushi-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<body>")>
 { "event": "mushi.test_account.expire", "project_id": "…", "run_id": "…",
   "accounts": ["<id or email>", …] }`
 
-export function TestAccountsCard({ projectId, setting, onSaved }: { projectId: string; setting: TestAccountsSetting; onSaved: () => void }) {
+/** What the setting does now, in the line that opens it. */
+export const testAccountsNow = (setting: TestAccountsSetting) => MODE[setting.mode].now
+
+export function TestAccountsCard({ projectId, setting, secret, onSecret, onSaved }: {
+  projectId: string
+  setting: TestAccountsSetting
+  /** A signing secret that is shown once. The page holds it until it is copied, so opening a persona does not lose it. */
+  secret: string | null
+  onSecret: (secret: string | null) => void
+  onSaved: () => void
+}) {
   const uid = useId()
   const [mode, setMode] = useState<TestAccountMode>(setting.mode)
   const [hookUrl, setHookUrl] = useState(setting.hookUrl ?? '')
   const [busy, setBusy] = useState<'save' | 'rotate' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState<string | null>(null)
-  const [secret, setSecret] = useState<string | null>(null)
 
-  const options = (['off', 'hook', ...(setting.canUseMushi || setting.mode === 'mushi' ? (['mushi'] as const) : [])] as TestAccountMode[]).map((m) => ({ id: m, label: MODE_WORD[m] }))
+  const options = (['off', 'hook', ...(setting.canUseMushi || setting.mode === 'mushi' ? (['mushi'] as const) : [])] as TestAccountMode[])
   const urlTrim = hookUrl.trim()
   const urlOk = urlTrim === '' || /^https:\/\/[^\s/]+/i.test(urlTrim)
   const dirty = mode !== setting.mode || (mode === 'hook' && urlTrim !== (setting.hookUrl ?? ''))
@@ -72,26 +80,32 @@ export function TestAccountsCard({ projectId, setting, onSaved }: { projectId: s
       setError(res.error?.message ?? 'Nothing changed. Try again in a minute.')
       return
     }
-    if (res.data?.secret) setSecret(res.data.secret)
+    if (res.data?.secret) onSecret(res.data.secret)
     setSaved(rotate ? 'A new signing secret is set. The old one stops working now.' : res.data?.mode === 'off' ? 'Test accounts are off.' : 'Saved.')
     onSaved()
   }
 
-  const status = setting.mode === 'off' ? ({ status: 'idle', label: 'Off' } as const) : ({ status: 'passed', label: setting.mode === 'hook' ? 'Hook on' : "Mushi Mushi's sign-in" } as const)
-
   return (
-    <Card id="test-accounts" className="flex scroll-mt-4 flex-col gap-3 p-3" data-testid="test-accounts">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-sm font-semibold text-fg">Test accounts</h2>
-        <StatusPill status={status.status} label={status.label} />
-      </div>
-      <HelpNote>
-        A first-time user test stops at your sign-up page unless each visitor can get its own throwaway account. Your app makes them through a small hook you add, and deletes them after the test. Off by default.
-      </HelpNote>
+    <section aria-labelledby={`${uid}-title`} className="flex min-w-0 flex-col gap-4" data-testid="test-accounts">
+      <h3 id={`${uid}-title`} className="text-xl leading-7 font-semibold tracking-tight text-fg">
+        Test accounts
+      </h3>
+      <p className="max-w-prose text-sm text-fg-secondary">Each visitor needs an account of its own to get past your sign-up page. Who makes it?</p>
 
       {setting.canChange ? (
         <div className="flex flex-col gap-3">
-          <SegmentedControl<TestAccountMode> size="sm" wrap ariaLabel="How test accounts are made" value={mode} options={options} onChange={setMode} className="self-start" />
+          <fieldset className="flex max-w-prose flex-col gap-1">
+            <legend className="sr-only">How test accounts are made</legend>
+            {options.map((m) => (
+              <label key={m} className="flex min-h-11 cursor-pointer items-start gap-2.5 py-1.5 sm:min-h-0">
+                <input type="radio" name={`${uid}-mode`} value={m} checked={mode === m} onChange={() => setMode(m)} className="mt-1 h-4 w-4 shrink-0 accent-brand" />
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium text-fg">{MODE[m].word}</span>
+                  <span className="block text-sm text-fg-secondary">{MODE[m].meaning}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
           {mode === 'hook' && (
             <Input
               id={`test-account-hook-${uid}`}
@@ -106,7 +120,6 @@ export function TestAccountsCard({ projectId, setting, onSaved }: { projectId: s
               error={!urlOk ? 'Use an address that starts with https://' : undefined}
             />
           )}
-          {mode === 'mushi' && <HelpNote>Only for an app that signs in on this Mushi Mushi itself. Visitors get accounts in Mushi Mushi’s own sign-in, deleted after a day.</HelpNote>}
           <div className="flex flex-wrap items-center gap-2">
             <Btn kind="save" size="sm" onClick={() => void put(false)} loading={busy === 'save'} disabled={!dirty || !urlOk || needsUrl || busy != null}>
               Save
@@ -127,7 +140,7 @@ export function TestAccountsCard({ projectId, setting, onSaved }: { projectId: s
         </div>
       ) : (
         <p className="text-xs text-fg-muted">
-          Now: {MODE_WORD[setting.mode]}
+          Now: {MODE[setting.mode].word}
           {setting.mode === 'hook' && setting.hookUrl ? ` (${setting.hookUrl})` : ''}. Only an owner or admin of this app can change it.
         </p>
       )}
@@ -138,7 +151,7 @@ export function TestAccountsCard({ projectId, setting, onSaved }: { projectId: s
             {/* Text walls round 3 regression: a secret shown once; the warning stays on screen. */}
             <p className="text-xs">Copy it into your hook now. You won’t see it again; make a new one if lost.</p>
             <CodeValue value={secret} tone="hash" />
-            <Btn kind="quiet" size="sm" variant="ghost" className="self-start" onClick={() => setSecret(null)}>
+            <Btn kind="quiet" size="sm" variant="ghost" className="self-start" onClick={() => onSecret(null)}>
               I copied it
             </Btn>
           </div>
@@ -163,6 +176,6 @@ export function TestAccountsCard({ projectId, setting, onSaved }: { projectId: s
           </ul>
         </div>
       </DisclosurePanel>
-    </Card>
+    </section>
   )
 }

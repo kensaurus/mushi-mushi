@@ -14,8 +14,8 @@
 
 import { useEffect, useState, type ReactNode } from 'react'
 import { SegmentedControl, SelectField } from '../ui'
-import { DOT_TONE } from '../../lib/chipTone'
-import { groupHeldNote, groupHolds, overviewGroups, screenGroupHeadingId, screenGroupIdFromHash, type OverviewScreen, type ScreenGroupId, type ScreenLayout, type ScreenSort } from '../../lib/screensOverview'
+import { StatusGlyph } from '../signal/StatusGlyph'
+import { groupHeldNote, groupHolds, groupSign, overviewGroups, screenGroupHeadingId, screenGroupIdFromHash, type OverviewScreen, type ScreenGroupId, type ScreenLayout, type ScreenSort } from '../../lib/screensOverview'
 import { ScreensGroupSection } from './ScreensGroupSection'
 
 const SORTS: Array<{ id: ScreenSort; label: string }> = [
@@ -104,7 +104,7 @@ export function ScreensGrid<T extends OverviewScreen>({
               onClick={() => pickFilter(g.id)}
               className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-edge-subtle bg-surface-raised px-2.5 text-sm text-fg hover:bg-surface-overlay max-sm:min-h-10"
             >
-              <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${DOT_TONE[g.tone]}`} />
+              <StatusGlyph tone={groupSign(g.tone)} />
               {g.label}
               <span className="tabular-nums text-fg-muted">{g.count}</span>
             </button>

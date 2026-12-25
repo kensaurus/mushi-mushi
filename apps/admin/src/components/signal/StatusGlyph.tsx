@@ -9,7 +9,8 @@
 
 export type SignalTone = 'danger' | 'warn' | 'ok' | 'info' | 'off'
 
-const TONE_FILL: Record<SignalTone, string> = {
+/** The mark's own colour, where the shape is drawn by `Sign`. */
+export const TONE_MARK: Record<SignalTone, string> = {
   danger: 'text-danger',
   warn: 'text-warn',
   ok: 'text-ok',
@@ -60,7 +61,7 @@ export function StatusGlyph({
   const svg = (
     <svg
       viewBox="0 0 12 12"
-      className={`relative h-3 w-3 shrink-0 ${TONE_FILL[tone]} ${pulse ? '' : className}`}
+      className={`relative h-3 w-3 shrink-0 ${TONE_MARK[tone]} ${pulse ? '' : className}`}
       fill={tone === 'off' ? 'none' : 'currentColor'}
       stroke={tone === 'off' ? 'currentColor' : undefined}
       strokeWidth={tone === 'off' ? 1.5 : undefined}

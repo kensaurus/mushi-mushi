@@ -65,12 +65,32 @@ describe('pageChangesNote', () => {
   const stats = (missing: boolean): JourneyMap['stats'] => ({ sessions: 1132, pageViews: 1200, pages: 40, avgPagesPerSession: missing ? null : 1.06, bounceRate: missing ? null : 0.98, sampled: false, ...(missing ? { pageChangesMissing: true } : {}) })
   const map = (missing: boolean) => ({ stats: stats(missing), score: 0, rootPath: '/', nodes: [], edges: [], flows: [], findings: [] })
 
-  it('says not measured, with the walk numbers and a next step, when page changes are not arriving', () => {
-    const note = pageChangesNote({ map: map(true), pageChanges: { longVisits: 70, longOnePage: 66, missing: true } })!
-    expect(note.tile).toBe('Not measured')
-    expect(note.sentence).toContain('66 of the 70 visits that lasted 5 minutes or more recorded only their first page')
-    expect(note.sentence).toContain('Next step')
-    expect(note.sentence).not.toMatch(/98%|1\.06/)
+  const missing = { longVisits: 70, longOnePage: 66, missing: true }
+
+  it('says not measured yet, why, and how many newer visits it still waits for', () => {
+    const note = pageChangesNote({ map: map(true), pageChanges: { ...missing, countsFrom: null, newerVisits: 6 } })!
+    expect(note.kind).toBe('missing')
+    expect(note.label).toBe('Ways between pages: not measured yet')
+    expect(note.sentence).toBe('66 of the 70 longer visits show only their first page. Mushi Mushi missed pages opened by a full page load; new visits count them. Pages per visit and the map follow once 10 newer ones are in (6 of 10).')
+    expect(note.hint).toContain('5 minutes or more')
+    // Never the app's fault, and no call to send a bug report about it.
+    expect(note.sentence).not.toMatch(/98%|1\.06|your app|SDK|report/i)
+    // Visits switched off: no new visit will come, so nothing is promised.
+    expect(pageChangesNote({ map: map(true), pageChanges: missing }, true)!.sentence).toBe('66 of the 70 longer visits show only their first page.')
+  })
+
+  it('once enough newer visits are in, says the day the numbers count from', () => {
+    const note = pageChangesNote({ map: map(false), pageChanges: { ...missing, countsFrom: '2026-12-26T05:02:00Z' } })!
+    expect(note.kind).toBe('counted')
+    expect(note.label).toMatch(/^Counted since 26 Dec( 2026)?$/)
+    expect(note.sentence).toContain('Older visits recorded only their first page.')
+  })
+
+  it('with fewer than ten long visits, most with one page, says that it cannot tell yet', () => {
+    const few = (longVisits: number, longOnePage: number) => pageChangesNote({ map: map(false), pageChanges: { longVisits, longOnePage, missing: false } })
+    expect(few(6, 6)).toMatchObject({ kind: 'few', label: 'Not enough longer visits yet to tell (6 of 10)' })
+    expect(few(6, 2)).toBeNull()
+    expect(few(0, 0)).toBeNull()
   })
 
   it('stays out of the way when page changes arrive, or an older server did not check', () => {

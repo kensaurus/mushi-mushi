@@ -48,7 +48,8 @@ vi.mock('../../supabase/functions/_shared/entitlements.ts', async (importOrigina
 })
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
 vi.mock('../../supabase/functions/_shared/github-branch.ts', () => ({
-  resolveBranchForConnect: async (o: { requested?: string }) => ({ branch: o.requested || 'main' }),
+  // GitHub has every branch but "gone"; its default is trunk.
+  resolveBranchForConnect: async (o: { requested?: string | null }) => ({ branch: o.requested === 'gone' ? 'trunk' : o.requested || 'trunk' }),
 }))
 vi.mock('../../supabase/functions/api/shared.ts', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
@@ -126,6 +127,36 @@ describe('#20 moving the primary repo', () => {
     expect(res.status).toBe(200)
     const primaries = db.tables.project_repos.filter((r) => r.is_primary).map((r) => r.repo_url)
     expect(primaries).toEqual(['https://github.com/o/mobile'])
+  })
+})
+
+describe('changing the default branch of a linked repo', () => {
+  const edit = (body: Record<string, unknown>) => call('PUT', `/v1/admin/repo/repos/${R1}`, { projectId: P, ...body })
+  const row = () => db.tables.project_repos.find((r) => r.id === R1)!
+  beforeEach(() => {
+    db = makeFakeDb({ project_repos: [{ ...repo(R1, 'https://github.com/o/web', true), default_branch: 'main' }] }, { autoId: true })
+  })
+
+  it('refuses a branch GitHub does not have, names the real one, and saves nothing', async () => {
+    const res = await edit({ defaultBranch: 'gone', role: 'infra' })
+    expect(res.status).toBe(400)
+    expect(res.json.error.message).toBe('GitHub has no branch "gone" in o/web. Its default branch is "trunk".')
+    expect(row()).toMatchObject({ default_branch: 'main', role: 'frontend' })
+  })
+
+  it('saves one it has, and the real default when the field is empty', async () => {
+    expect((await edit({ defaultBranch: ' release ' })).status).toBe(200)
+    expect(row().default_branch).toBe('release')
+    expect((await edit({ defaultBranch: '' })).status).toBe(200)
+    expect(row().default_branch).toBe('trunk')
+  })
+
+  it('an edit that leaves branch and repo alone is not held up by an old wrong branch', async () => {
+    row().default_branch = 'gone'
+    expect((await edit({ defaultBranch: 'gone', role: 'infra' })).status).toBe(200)
+    expect(row().role).toBe('infra')
+    // Another repo: the branch must exist there.
+    expect((await edit({ defaultBranch: 'gone', repoUrl: 'https://github.com/o/new' })).status).toBe(400)
   })
 })
 

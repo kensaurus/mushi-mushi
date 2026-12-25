@@ -26,13 +26,13 @@ with a thin rule between each band. Every other page is folded under one of them
 | Row | What it holds |
 |---|---|
 | Home | [All apps](/admin/portfolio), [Ops](/admin/ops) |
-| Bugs | **Sort & file**: Bug clusters, Voice reports. **Reporters**: Reporter updates, Tester rewards, Spam & abuse |
+| Bugs | **Sort & file**: Similar bugs, Voice reports. **Reporters**: Reporter updates, Tester rewards, Spam & abuse |
 | Fixes | Code map, Lessons, Releases, and for operators Research, UX runs and Improvement runs |
 | Health | **Tests**: Scheduled tests, User stories, First-time user test, Personas. **Scans**: Security, Journey optimizer, Content checks, App blueprint, and for operators Full-stack audit and Design system |
 | Settings | **Set up & connect**: Set up, Connect, Integrations, Editor agents. **Account**: Team, Manage apps, Spend credits, then **Choose sidebar pages** |
 
 A row opens while you are on one of its pages, and a dot on a folded row means something under it needs you.
-Some pages are optional: Ops, Bug clusters, Voice reports, Reporter updates, Tester rewards, Spam & abuse,
+Some pages are optional: Ops, Similar bugs, Voice reports, Reporter updates, Tester rewards, Spam & abuse,
 Code map, Releases, Research, UX runs, Improvement runs and Journey optimizer. Under **Settings → Display &
 sidebar → Choose sidebar pages**, a switch shows or hides each one in its own group. All are shown by default
 except Voice reports and Improvement runs. A hidden page still opens from ⌘K and by link.
@@ -46,7 +46,7 @@ Home, Bugs, Fixes, Health, Settings, Operator.
 
 [Agent skills](/admin/skill-pipelines) ·
 [Tester rewards](/admin/rewards) ·
-[Bug clusters](/admin/graph) ·
+[Similar bugs](/admin/graph) ·
 [Triage grading](/admin/judge) ·
 [Weekly insights](/admin/intelligence) ·
 [Fine-tuning](/admin/fine-tuning) ·

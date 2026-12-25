@@ -14,6 +14,7 @@
  *          every run of the team with where it is.
  */
 
+import { useMayChangeApp } from '../../lib/fixGate'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ACTIVE_PROJECT_QUERY_PARAM, getActiveProjectIdSnapshot, isValidProjectId } from '../../lib/activeProject'
@@ -58,6 +59,8 @@ export function SkillRunsCard({ projects }: Props) {
     (activeProjectId && projects?.some((p) => p.id === activeProjectId) ? activeProjectId : null) ??
     projects?.[0]?.id ??
     ''
+  const mayChange = useMayChangeApp()
+  const canStart = !projectId || mayChange(projectId)
   const [skillSlug, setSkillSlug] = useState('audit-accessibility')
   const [scope, setScope] = useState('')
   const [rounds, setRounds] = useState(3)
@@ -117,27 +120,52 @@ export function SkillRunsCard({ projects }: Props) {
 
   return (
     <div className="space-y-3">
-      <HelpNote>
-        Improve an app with one skill at a time, on the app&apos;s own Cursor key. Each round is a pull request: the agent measures first, changes only the part you name, and
+      <HelpNote className="text-xs text-fg-secondary" lead="Improve an app with one skill at a time, on the app's own Cursor key.">
+        Each round is a pull request: the agent measures first, changes only the part you name, and
         AI reviews it. The next round builds on the last; the run ends when the agent finds nothing left.
       </HelpNote>
-      <div className="grid gap-2 sm:grid-cols-2">
-        <SelectField label="App" value={projectId} onChange={(e) => setChosenId(e.target.value)} disabled={!projects?.length}>
-          {(projects ?? []).map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </SelectField>
-        <SelectField label="Skill" value={skillSlug} onChange={(e) => setSkillSlug(e.target.value)}>
-          {(skills.length ? skills : [{ slug: 'audit-accessibility', label: 'Accessibility (WCAG 2.2 AA)', measure: '', inCatalog: true }]).map((s) => (
-            <option key={s.slug} value={s.slug}>
-              {s.label}
-              {s.inCatalog ? '' : ' (not synced yet)'}
-            </option>
-          ))}
-        </SelectField>
-        <div className="sm:col-span-2">
+      <div className="grid gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-8">
+        <div className="lg:col-span-2">
+          <SelectField label="App" value={projectId} onChange={(e) => setChosenId(e.target.value)} disabled={!projects?.length}>
+            {(projects ?? []).map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </SelectField>
+        </div>
+        <div className="lg:col-span-2">
+          <SelectField label="Skill" value={skillSlug} onChange={(e) => setSkillSlug(e.target.value)}>
+            {(skills.length ? skills : [{ slug: 'audit-accessibility', label: 'Accessibility (WCAG 2.2 AA)', measure: '', inCatalog: true }]).map((s) => (
+              <option key={s.slug} value={s.slug}>
+                {s.label}
+                {s.inCatalog ? '' : ' (not synced yet)'}
+              </option>
+            ))}
+          </SelectField>
+        </div>
+        <div className="lg:col-span-1">
+          <SelectField label="Rounds at most" value={String(rounds)} onChange={(e) => setRounds(Number(e.target.value))}>
+            {[1, 2, 3, 4, 5].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </SelectField>
+        </div>
+        {lanes.length > 0 && (
+          <div className="lg:col-span-3">
+            <SelectField label="Run on" value={laneId} onChange={(e) => setChosenLane(e.target.value)} data-testid="skill-run-on">
+              <option value="">Cursor in the cloud (the app&apos;s key)</option>
+              {lanes.map((l) => (
+                <option key={l.id} value={l.id}>
+                  My machine: lane {l.name}
+                </option>
+              ))}
+            </SelectField>
+          </div>
+        )}
+        <div className="sm:col-span-2 lg:col-span-4">
           <Input
             label="What to work on"
             placeholder="e.g. the /settings pages, the checkout flow, src/components/cards"
@@ -146,35 +174,20 @@ export function SkillRunsCard({ projects }: Props) {
             onChange={(e) => setScope(e.target.value)}
           />
         </div>
-        <SelectField label="Rounds at most" value={String(rounds)} onChange={(e) => setRounds(Number(e.target.value))}>
-          {[1, 2, 3, 4, 5].map((n) => (
-            <option key={n} value={n}>
-              {n}
-            </option>
-          ))}
-        </SelectField>
-        <div className="flex items-end">
-          <Toggle label="Merge each round when the AI review approves and CI passes" checked={autoMerge} onChange={setAutoMerge} />
+        <div className="flex items-end pb-2 sm:col-span-2 lg:col-span-4">
+          <Toggle label="Merge each round when the AI review approves and CI passes" checked={autoMerge} disabled={!canStart} onChange={setAutoMerge} />
         </div>
-        {lanes.length > 0 && (
-          <SelectField label="Run on" value={laneId} onChange={(e) => setChosenLane(e.target.value)} data-testid="skill-run-on">
-            <option value="">Cursor in the cloud (the app&apos;s key)</option>
-            {lanes.map((l) => (
-              <option key={l.id} value={l.id}>
-                My machine: lane {l.name}
-              </option>
-            ))}
-          </SelectField>
-        )}
       </div>
       {skill?.measure && <p className="text-xs text-fg-muted">Each round measures {skill.measure}, before and after, in its pull request.</p>}
       <div className="flex flex-wrap items-center gap-2">
-        <Btn kind="run" size="sm" type="button" loading={busy} disabled={!projectId || scope.trim().length < 3} onClick={() => void start()}>
+        <Btn kind="run" size="sm" type="button" loading={busy} disabled={!projectId || !canStart || scope.trim().length < 3} onClick={() => void start()}>
           Start skill run
         </Btn>
         {/* A greyed button says why (round-2 review). */}
         {!projectId ? (
           <span className="text-2xs text-fg-secondary" data-testid="skill-run-disabled-reason">Pick an app first.</span>
+        ) : !canStart ? (
+          <span className="text-xs text-fg-secondary" data-testid="skill-run-disabled-reason">You can look at this app, not change it.</span>
         ) : scope.trim().length < 3 ? (
           <span className="text-2xs text-fg-secondary" data-testid="skill-run-disabled-reason">Say what to work on first.</span>
         ) : null}
@@ -200,7 +213,7 @@ export function SkillRunsCard({ projects }: Props) {
                 )}
               </span>
             </span>
-            {r.status === 'active' && (
+            {r.status === 'active' && mayChange(r.project_id) && (
               <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" type="button" onClick={() => void stop(r)}>
                 Stop
               </Btn>

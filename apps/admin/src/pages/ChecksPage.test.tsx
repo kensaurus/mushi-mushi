@@ -13,9 +13,9 @@
  *   - a plan-gated check stays visible with an upgrade pill;
  *   - a Lab page the user has not turned on is not offered;
  *   - a nav-meta read that failed is "Status unavailable", never a pass;
- *   - signals (2026-11-18): alert cards for failed / findings / stale checks with their
- *     number and change since the last visit, a graded age chip, and the passing
- *     checks folded into one line.
+ *   - signals (2026-11-18): failed / findings / stale checks lead, with their number and
+ *     change since the last visit, a graded age chip, and the passing checks folded into
+ *     one line; every check once, the same row in every list (2026-12-24).
  */
 
 import { act, createElement } from 'react'
@@ -57,7 +57,7 @@ vi.mock('../components/billing/UpgradeNudge', () => ({
   UpgradePill: ({ flag }: { flag: string }) => createElement('span', { 'data-testid': `upgrade-${flag}` }, 'Pro'),
 }))
 
-import { ChecksPage, checksStatus, idleSection, sortCheckCards } from './ChecksPage'
+import { ChecksPage, checksStatus, sortCheckCards } from './ChecksPage'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -114,21 +114,17 @@ describe('ChecksPage', () => {
       const entry = NAV_REGISTRY.find((e) => e.path === path)!
       const li = container.querySelector(`[data-testid="checks-card-${path.slice(1)}"]`)
       const alert = container.querySelector(`[data-testid="checks-alert-${path.slice(1)}"]`)
-      // Each check shows once: as an alert card when it needs you, otherwise in the grid (2026-11-18).
+      // Each check shows once: on top when it needs you, otherwise under its state (2026-11-18).
       expect(Boolean(li) !== Boolean(alert), path).toBe(true)
-      if (alert) {
-        expect(alert.querySelector(`a[href="${path}"]`), path).not.toBeNull()
-        expect(alert.textContent).toContain(entry.label)
-        continue
-      }
-      expect(li!.querySelector(`a[href="${path}"]`)?.textContent).toBe(entry.label)
-      expect(li!.textContent).toContain(entry.paletteDescription)
+      const row = (li ?? alert)!
+      expect(row.querySelector(`a[href="${path}"]`)?.textContent).toBe(entry.label)
+      expect(row.textContent).toContain(entry.paletteDescription)
     }
   })
 
   it('gives every card a state and puts the failing check first', () => {
     render()
-    // The check with findings leads as an alert card and is not repeated in the grid.
+    // The check with findings leads and is not repeated below.
     expect(container.querySelector('[data-testid="checks-alert-qa-coverage"]')).not.toBeNull()
     expect(cardOrder()).not.toContain('/qa-coverage')
     expect(container.querySelector('[data-testid="checks-card-fullstack-audit"]')?.getAttribute('data-state')).toBe('pass')
@@ -140,16 +136,20 @@ describe('ChecksPage', () => {
     // A card whose read is still running says so instead of leaving its corner blank (2026-10-30).
     const waiting = container.querySelector('[data-testid="checks-card-recipe"]')!
     if (waiting.getAttribute('data-state') === 'loading') expect(waiting.textContent).toContain('Checking…')
-    // Each state is a status pill (colour plus glyph): findings are slow, a pass passes (2026-11-18).
-    const pill = (id: string) => container.querySelector(`[data-testid="checks-card-${id}"] [data-testid="status-pill"]`)?.getAttribute('data-status')
-    expect(pill('fullstack-audit')).toBe('passed')
+    // Each state is a mark (colour plus shape) and its word, never colour alone (2026-11-18).
+    const row = container.querySelector('[data-testid="checks-card-fullstack-audit"]')!
+    expect(row.querySelector('[data-status]')?.getAttribute('data-status')).toBe('passed')
+    expect(row.querySelector('[data-testid="checks-state"]')?.textContent).toBe('Pass')
   })
 
-  it('lets a card head wrap so a phone never cuts the check name for its pill (2026-11-22)', () => {
+  it('never cuts a check name: it wraps beside its state, and what it covers takes the line below on a phone (2026-11-22)', () => {
     render()
-    const heads = [...container.querySelectorAll('[data-testid="checks-card-head"]')]
-    expect(heads.length).toBeGreaterThan(0)
-    for (const head of heads) expect(head.className).toContain('flex-wrap')
+    const rows = [...container.querySelectorAll('li[data-testid^="checks-"]')]
+    expect(rows.length).toBeGreaterThan(0)
+    for (const row of rows) {
+      expect(row.querySelector('a')!.className).not.toMatch(/truncate|line-clamp/)
+      expect(row.querySelector('[data-testid="checks-about"]')!.className).toContain('row-start-2')
+    }
   })
 
   it('leads with counts as marks, not a sentence naming the cards below', () => {
@@ -159,14 +159,15 @@ describe('ChecksPage', () => {
     // Passing is counted once, on its fold, not again in the banner (2026-11-18 round 2).
     expect(status.querySelector('[data-testid="checks-count-pass"]')).toBeNull()
     expect(status.querySelector('[data-testid="checks-count-watching"]')).toBeNull()
-    // The names and the Open button live on the alert card only.
+    // The names live on the rows only.
     expect(status.textContent).not.toContain('Scheduled tests')
     expect(status.querySelector('a')).toBeNull()
   })
 
   it('counts every state from one source, each count shown once: banner, idle list and fold agree with the cards', () => {
+    state.slices = slices({ inventory: { hasInventory: false } as never })
     render()
-    const shown = (state: string) => container.querySelectorAll(`li[data-state="${state}"]`).length + (state === 'findings' || state === 'failed' ? container.querySelectorAll(`[data-testid^="checks-alert-"][data-severity="${state === 'failed' ? 'critical' : 'serious'}"]`).length : 0)
+    const shown = (state: string) => container.querySelectorAll(`li[data-state="${state}"]`).length
     for (const state of ['failed', 'findings', 'unavailable']) {
       const mark = container.querySelector(`[data-testid="checks-count-${state}"]`)
       const n = mark ? Number(mark.textContent!.match(/^\d+/)![0]) : 0
@@ -175,42 +176,36 @@ describe('ChecksPage', () => {
     for (const state of ['not_checked', 'not_set_up', 'pass', 'watching']) {
       expect(container.querySelector(`[data-testid="checks-status"] [data-testid="checks-count-${state}"]`), state).toBeNull()
     }
-    const idle = shown('not_checked') + shown('not_set_up')
-    expect(idle).toBeGreaterThan(0)
-    expect(container.querySelector('[data-testid="checks-idle-count"]')!.textContent).toBe(`(${idle})`)
+    for (const state of ['not_checked', 'not_set_up']) {
+      expect(shown(state), state).toBeGreaterThan(0)
+      expect(container.querySelector(`#checks-idle-${state} [data-testid="checks-idle-count"]`)!.textContent, state).toBe(String(shown(state)))
+    }
     expect(container.querySelector('[data-testid="checks-passing"] summary')!.textContent).toContain(`${shown('pass')}passing`)
   })
 
-  it('lists the checks that are not running yet in one compact list, without a group footer per card', () => {
+  it('lists the checks that are not running yet under their state, named once in the heading', () => {
+    state.slices = slices({ inventory: { hasInventory: false } as never })
     render()
-    const list = container.querySelector('[data-testid="checks-idle"]')!
-    const rows = [...list.querySelectorAll('li[data-testid^="checks-card-"]')]
-    expect(rows.length).toBeGreaterThan(0)
-    for (const row of rows) expect(['not_checked', 'not_set_up']).toContain(row.getAttribute('data-state'))
-    // Round 3: each state is named once as a group, not as a pill on every row.
-    expect(list.querySelectorAll('[data-testid="status-pill"]')).toHaveLength(0)
-    // No card in the grid is idle any more; the idle ones live in the list only.
-    const grid = container.querySelector('ul[aria-label="Checks, failing first"]')
-    for (const li of grid?.querySelectorAll('li') ?? []) expect(['not_checked', 'not_set_up']).not.toContain(li.getAttribute('data-state'))
-    expect(container.textContent).not.toContain('App checks')
+    const lists = [...container.querySelectorAll('[data-testid="checks-idle"]')]
+    expect(lists.map((l) => l.querySelector('h2')!.textContent!.replace(/\d+$/, '').trim())).toEqual(['Not set up', 'Not run yet'])
+    for (const [i, state] of ['not_set_up', 'not_checked'].entries()) {
+      const rows = [...lists[i]!.querySelectorAll('li[data-testid^="checks-card-"]')]
+      expect(rows.length).toBeGreaterThan(0)
+      for (const row of rows) expect(row.getAttribute('data-state')).toBe(state)
+      // Round 3: the heading names the state, so no row says it again.
+      expect(lists[i]!.querySelectorAll('[data-testid="checks-state"]')).toHaveLength(0)
+      expect((container.textContent!.match(new RegExp(state === 'not_set_up' ? 'Not set up' : 'Not run yet', 'g')) ?? []).length).toBe(1)
+    }
+    // No idle check among those that need a look; the idle ones live in their lists only.
+    const top = container.querySelector('[data-testid="checks-open"]')!
+    for (const li of top.querySelectorAll('li')) expect(['not_checked', 'not_set_up']).not.toContain(li.getAttribute('data-state'))
   })
 
-  // Console polish 2026-11-22: one kind of idle check read "Not running yet (2)" over "Not run yet 2".
-  it('names the idle list once: one heading, and group labels only when there are two kinds', () => {
+  it('has no heading for an idle state that no check is in', () => {
     render()
-    const list = container.querySelector('[data-testid="checks-idle"]')!
-    const title = list.querySelector('h2')!.textContent!.replace(/\(\d+\)$/, '').trim()
-    const labels = [...list.querySelectorAll('[data-testid="checks-idle-group-label"]')].map((p) => p.textContent!.replace(/\d+$/, '').trim())
-    const groups = list.querySelectorAll('[data-testid^="checks-idle-not_"]').length
-    if (groups > 1) {
-      expect(title).toBe('Not running yet')
-      expect(labels).toEqual(['Not set up', 'Not run yet'])
-    } else {
-      expect(['Not set up', 'Not run yet']).toContain(title)
-      expect(labels).toEqual([])
-      // "Not run…" names the list once, never as a heading and again as a label just under it.
-      expect((list.textContent!.match(/Not run(ning)? yet/g) ?? []).length).toBeLessThanOrEqual(1)
-    }
+    expect(container.querySelector('li[data-state="not_set_up"]')).toBeNull()
+    expect(container.querySelector('#checks-idle-not_set_up')).toBeNull()
+    expect(container.textContent).not.toContain('Not set up')
   })
 
   it('never spins: a read with no answer after 20 s reads as not checked, with Retry', () => {
@@ -265,15 +260,18 @@ describe('ChecksPage signals (2026-11-18)', () => {
   const DAYS = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString()
   const q = (id: string) => container.querySelector(`[data-testid="${id}"]`)
 
-  it('leads with an alert card for the check with findings, with its number', () => {
+  it('leads with the check with findings, with its number', () => {
     render()
     const alert = q('checks-alert-qa-coverage')!
     expect(alert.getAttribute('data-severity')).toBe('serious')
     expect(alert.textContent).toContain('Scheduled tests')
     expect(alert.textContent).toContain('1 finding')
-    // The number is the metric; the title does not repeat it (2026-11-18 round 2: "2 to fix" beside "2 findings").
-    expect(alert.textContent).not.toContain('to fix')
-    expect(alert.querySelector('a[href="/qa-coverage"]')?.textContent).toBe('Open')
+    // The count is said once (2026-11-18 round 2: "2 to fix" beside "2 findings").
+    expect(alert.textContent!.match(/finding/g)).toHaveLength(1)
+    expect(container.querySelector('li')).toBe(alert)
+    // The whole row opens the check: one link, laid over the row.
+    expect(alert.querySelectorAll('a')).toHaveLength(1)
+    expect(alert.querySelector('a[href="/qa-coverage"]')?.className).toContain('after:inset-0')
     // A passing check is not an alert.
     expect(q('checks-alert-fullstack-audit')).toBeNull()
   })
@@ -281,8 +279,7 @@ describe('ChecksPage signals (2026-11-18)', () => {
   it('shows the change since the last visit against the remembered count, and keeps it while a check is unread', () => {
     window.localStorage.setItem('mushi:checks-baseline:p1', JSON.stringify({ '/qa-coverage': 0 }))
     render()
-    expect(q('checks-alert-qa-coverage')!.textContent).toContain('▲ +1')
-    // Shown on the alert card; the grid does not repeat the check.
+    expect(q('checks-alert-qa-coverage')!.textContent).toContain('▲ +1 since your last visit')
     // Several slices are unread in this fixture, so the remembered count is not overwritten.
     expect(window.localStorage.getItem('mushi:checks-baseline:p1')).toBe(JSON.stringify({ '/qa-coverage': 0 }))
   })
@@ -305,7 +302,7 @@ describe('ChecksPage signals (2026-11-18)', () => {
     expect(mid.textContent).toMatch(/^●\dd$/)
     state.slices = slices({ fullstackAudit: { errorCount: 0, warnCount: 0, failedGateCount: 0, lastRunAt: DAYS(14), topPriority: 'healthy' } })
     render()
-    const old = q('checks-card-fullstack-audit')!.querySelector('[data-testid="checks-age"]')!
+    const old = q('checks-alert-fullstack-audit')!.querySelector('[data-testid="checks-age"]')!
     expect(old.getAttribute('data-tone')).toBe('danger')
     expect(old.className).toContain('ci-fail-5')
     expect(old.textContent).toMatch(/^▲1[34]d$/) // the page clock is set at mount
@@ -315,8 +312,12 @@ describe('ChecksPage signals (2026-11-18)', () => {
     state.slices = slices({ fullstackAudit: { errorCount: 0, warnCount: 0, failedGateCount: 0, lastRunAt: DAYS(10), topPriority: 'healthy' } })
     render()
     const alert = q('checks-alert-fullstack-audit')!
-    expect(alert.textContent).toContain('Stale 10d')
-    expect(alert.textContent).toContain('since last run')
+    expect(alert.textContent).toContain('Run too old')
+    expect(alert.textContent).toContain('10d')
+    expect(alert.textContent).toContain('Run it again to trust it')
+    // Said once: not among the passing checks as well, and counted in the status line.
+    expect(q('checks-card-fullstack-audit')).toBeNull()
+    expect(q('checks-count-stale')!.textContent).toBe('1run too old')
   })
 
   it('folds passing checks into one line, keeping the checks that need you open', () => {
@@ -329,27 +330,6 @@ describe('ChecksPage signals (2026-11-18)', () => {
     expect(fold.querySelector('[data-testid="checks-card-qa-coverage"]')).toBeNull()
     // The summary itself never claims a state.
     expect(fold.querySelector('summary')!.hasAttribute('data-state')).toBe(false)
-  })
-})
-
-describe('idleSection', () => {
-  const card = (state: string) => ({ view: { state } }) as never
-  it('names one kind of idle check in the heading, with no group label under it', () => {
-    const one = idleSection([card('not_checked'), card('not_checked')])
-    expect(one.title).toBe('Not run yet')
-    expect(one.labelGroups).toBe(false)
-    expect(one.groups.map((g) => g.id)).toEqual(['not_checked'])
-    expect(idleSection([card('not_set_up')]).title).toBe('Not set up')
-  })
-
-  it('keeps the umbrella heading and labels each group when both kinds are idle', () => {
-    const both = idleSection([card('not_checked'), card('not_set_up'), card('not_set_up')])
-    expect(both.title).toBe('Not running yet')
-    expect(both.labelGroups).toBe(true)
-    expect(both.groups.map((g) => [g.word, g.cards.length])).toEqual([
-      ['Not set up', 2],
-      ['Not run yet', 1],
-    ])
   })
 })
 

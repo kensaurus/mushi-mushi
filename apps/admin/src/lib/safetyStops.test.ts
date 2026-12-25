@@ -4,7 +4,7 @@
  * threshold inputs refuse what the server would refuse.
  */
 import { describe, expect, it } from 'vitest'
-import { cfrRateWords, cfrSourceWord, changeFailureSummary, checkThreshold, driftRows, driftSummary, earlyChanges, lastChangeLine, openStops, parseWidgetVersions, ringStatusLine, safetyStatusLine, scopeLabel, widgetStatusLine, type SafetyView, type SwitchState } from './safetyStops'
+import { cfrRateWords, cfrSourceWord, changeFailureSummary, checkThreshold, driftRows, driftSummary, earlyChanges, operatorsOnlyNote, lastChangeLine, openStops, parseWidgetVersions, ringStatusLine, safetyStatusLine, scopeLabel, widgetStatusLine, type ReleaseFlagView, type SafetyView, type SwitchState } from './safetyStops'
 
 const off: SwitchState = { fix: false, dispatch: false, merge: false, llm: false, reason: null, updatedAt: null }
 const stop = (over: Record<string, unknown> = {}) => ({ id: 's1', scope: 'project', cause: 'regressions', message: 'm', tripped_at: '2026-12-01T00:00:00Z', reset_at: null, reset_reason: null, ...over })
@@ -84,10 +84,15 @@ describe('widget switch (ADR 0122)', () => {
 })
 
 describe('release ring (ADR 0122)', () => {
-  const flag = (stage: 'off' | 'ring0' | 'everyone') => ({ name: 'f', description: 'd', stage, codeStage: stage, removeBy: '2026-12-31', override: null })
+  const flag = (stage: 'off' | 'ring0' | 'everyone'): ReleaseFlagView => ({ name: 'f', description: 'd', stage, codeStage: stage, removeBy: '2026-12-31', override: null })
   it('lists only the changes in early access', () => {
     expect(earlyChanges({ value: 1, flags: [flag('ring0'), flag('everyone'), flag('off')] })).toHaveLength(1)
     expect(earlyChanges(null)).toEqual([])
+  })
+  it('a feature that stays with the operators says why and what would open it; a dated flag says nothing extra', () => {
+    expect(operatorsOnlyNote({ ...flag('ring0'), operatorsOnly: true, why: 'It closes reports by itself.', opensWhen: 'It has closed real reports rightly.' })).toBe(" Only on operators' apps: It closes reports by itself. It opens to everyone when: It has closed real reports rightly.")
+    expect(operatorsOnlyNote({ operatorsOnly: true })).toBe(" Only on operators' apps.")
+    expect(operatorsOnlyNote(flag('ring0'))).toBe('')
   })
   it('says which ring the app is in and how many changes are early', () => {
     expect(ringStatusLine(null)).toBeNull()
@@ -100,7 +105,7 @@ describe('fixes that broke something (ADR 0122)', () => {
   const row = { model: 'grok-4.7', source: 'sentry', shipped: 9, failed: 2, watching: 1, rate: 0.25 }
   it('says how many finished their watch and broke something, and never a rate from nothing', () => {
     expect(cfrRateWords(row)).toBe('2 of 8 (25%)')
-    expect(cfrRateWords({ ...row, failed: 0, watching: 9, rate: null })).toBe('None finished their watch yet')
+    expect(cfrRateWords({ ...row, failed: 0, watching: 9, rate: null })).toBe('Too early to say')
   })
   it('names the source in plain words and sums the window', () => {
     expect(cfrSourceWord('sentry')).toBe('Sentry')

@@ -15,7 +15,7 @@
 
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Badge, Btn, Callout, InfoHint, Loading, Section, formatRelative, type BadgeTone } from '../ui'
+import { Badge, Btn, Callout, Loading, Section, formatRelative, type BadgeTone } from '../ui'
 import { PageLoadError } from '../PageLoadError'
 import { usePageData } from '../../lib/usePageData'
 import { apiFetchMutate } from '../../lib/supabase'
@@ -151,15 +151,13 @@ export function KnownHolesCard({ projectId }: { projectId: string }) {
   return (
     <Section
       title="Known holes in your dependencies"
+      hint="Published security advisories that match the exact versions in your lockfiles and pinned runtimes. Each one with a fix in production code becomes a bug report with the upgrade to make."
       action={
-        <>
-          <InfoHint content="Published security advisories that match the exact versions in your lockfiles and pinned runtimes. Each one with a fix in production code becomes a bug report with the upgrade to make." />
-          {data?.available !== false ? (
-            <Btn kind="run" size="sm" variant="ghost" onClick={scan} loading={busy === 'scan'} disabled={busy != null} title="Check the lockfiles and runtime pins against OSV.dev now">
-              Check now
-            </Btn>
-          ) : null}
-        </>
+        data?.available !== false ? (
+          <Btn kind="run" size="sm" variant="ghost" onClick={scan} loading={busy === 'scan'} disabled={busy != null} title="Check the lockfiles and runtime pins against OSV.dev now">
+            Check now
+          </Btn>
+        ) : null
       }
     >
       {notice && (
@@ -214,7 +212,7 @@ export function KnownHolesCard({ projectId }: { projectId: string }) {
               </select>
               <span className="text-fg-faint">{data.filedToday} filed today</span>
             </label>
-            <HelpNote>
+            <HelpNote label="Where the data comes from">
               Data: <a className={LINK_ACCENT} href="https://osv.dev" target="_blank" rel="noreferrer">OSV.dev</a> (GitHub, PyPI and Go advisories, CC-BY 4.0), CISA KEV, FIRST EPSS, endoflife.date.
               Only package names and versions are sent.
             </HelpNote>
@@ -240,7 +238,7 @@ function RunLine({ view, pkgReason, eolReason }: { view: KnownHolesView; pkgReas
       </p>
       {run.error && <Callout tone="danger">The last check failed: {run.error}</Callout>}
       {pkgReason && (pkgReason.state === 'unknown' || pkgReason.state === 'error') && <Callout tone={pkgReason.state === 'error' ? 'danger' : 'warn'}>{pkgReason.reason}</Callout>}
-      {eolReason?.state === 'finding' && <Callout tone="warn">{eolReason.reason} Risk checks at the end of the <Link to="/recipe" className={LINK_ACCENT}>App blueprint</Link> page list which pins.</Callout>}
+      {eolReason?.state === 'finding' && <Callout tone="warn">{eolReason.reason} The risk checks on the <Link to="/recipe" className={LINK_ACCENT}>App blueprint</Link> page list which pins.</Callout>}
       {run.warnings.length > 0 && (
         <details className="text-2xs text-fg-faint">
           <summary className="cursor-pointer hover:text-fg-secondary">{run.warnings.length} note{run.warnings.length === 1 ? '' : 's'} from the check</summary>

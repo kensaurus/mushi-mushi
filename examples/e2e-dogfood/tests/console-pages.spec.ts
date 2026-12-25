@@ -41,6 +41,8 @@ interface PageCase {
    * are matched as a prefix, since a switcher option may carry a count badge.
    */
   checked: Array<[string, string]>
+  /** Query names the redirect leaves out on purpose. */
+  drops?: string[]
   /** The page's status banner region, where it has one. */
   status?: string
   /** What the view shows (a heading, labelled control, text, test id or a filter's value). */
@@ -49,10 +51,8 @@ interface PageCase {
 
 const PAGES: PageCase[] = [
   { url: "/anti-gaming?tab=devices", path: "/anti-gaming", view: null, heading: "Spam & abuse", checked: [] },
-  { url: "/checks", path: "/checks", view: null, heading: "Checks", checked: [], status: "Checks status" },
+  { url: "/checks", path: "/checks", view: null, heading: "Health", checked: [], status: "Checks status" },
   { url: "/dashboard", path: "/dashboard", view: null, heading: "Home", checked: [] },
-  { url: "/experiments", path: "/experiments", view: null, heading: "Experiments", checked: [["Experiments sections","Experiments"]], status: "Experiments status" },
-  { url: "/experiments?tab=new", path: "/experiments", view: null, heading: "Experiments", checked: [["Experiments sections","New"]], status: "Experiments status", shows: [{ heading: 'New experiment' }] },
   { url: "/explore", path: "/explore", view: null, heading: "Code map", checked: [["Explore sections","Understand"]] },
   { url: "/explore?tab=index", path: "/explore", view: null, heading: "Code map", checked: [["Explore sections","Index"]] },
   { url: "/explore?tab=overview", path: "/explore", view: null, heading: "Code map", checked: [["Explore sections","Summary"]] },
@@ -61,9 +61,9 @@ const PAGES: PageCase[] = [
   { url: "/fixes?tab=attempts", path: "/fixes", view: "attempts", heading: "Fixes", checked: [["Fixes view","All attempts"]], status: "Fixes status" },
   { url: "/fixes?view=pipeline", path: "/fixes", view: "pipeline", heading: "Fix progress", checked: [["Fixes view","Progress"]], status: "Fix progress status" },
   { url: "/fixes?view=prs", path: "/fixes", view: "prs", heading: "Pull requests", checked: [["Fixes view","Pull requests"],["Repo sections","Pull requests"]], status: "Pull requests status" },
-  { url: "/graph", path: "/graph", view: null, heading: "Bug clusters", checked: [["Graph sections","Map"]] },
-  { url: "/graph?tab=backend", path: "/graph", view: null, heading: "Bug clusters", checked: [["Graph sections","Sync debug"]] },
-  { url: "/graph?tab=overview", path: "/graph", view: null, heading: "Bug clusters", checked: [["Graph sections","Summary"]] },
+  { url: "/graph", path: "/graph", view: null, heading: "Similar bugs", checked: [["Similar bugs","Groups"]] },
+  { url: "/graph?tab=map", path: "/graph", view: null, heading: "Similar bugs", checked: [["Similar bugs","Map"]] },
+  { url: "/graph?view=regressions", path: "/graph", view: "regressions", heading: "Similar bugs", checked: [["Similar bugs","Groups"]] },
   { url: "/health", path: "/health", view: null, heading: "Mushi Mushi health", checked: [["Mushi Mushi health view","Overview"]], status: "Mushi Mushi health status" },
   { url: "/health?tab=cron", path: "/health", view: null, heading: "Mushi Mushi health", checked: [["Mushi Mushi health view","Scheduled jobs"]], status: "Mushi Mushi health status" },
   { url: "/health?tab=llm", path: "/health", view: null, heading: "Mushi Mushi health", checked: [["Mushi Mushi health view","AI calls"]], status: "Mushi Mushi health status" },
@@ -79,18 +79,17 @@ const PAGES: PageCase[] = [
   { url: "/judge?tab=trend", path: "/judge", view: null, heading: "Triage grading", checked: [["Judge sections","Trend"]], status: "Triage grading status" },
   { url: "/lessons", path: "/lessons", view: null, heading: "Lessons", checked: [["Lessons sections","Rules in use"]], status: "Lessons status" },
   { url: "/lessons?tab=clusters", path: "/lessons", view: null, heading: "Lessons", checked: [["Lessons sections","Recurring patterns"]], status: "Lessons status" },
-  { url: "/marketplace", path: "/marketplace", view: null, heading: "Plugins", checked: [] },
   { url: "/mcp", path: "/mcp", view: null, heading: "Editor agents", checked: [["MCP sections","Summary"]], status: "Editor agents status" },
-  { url: "/mcp?tab=catalog", path: "/mcp", view: null, heading: "Editor agents", checked: [["MCP sections","Catalog"],["MCP catalog sections","Tools"]], status: "Editor agents status", shows: [{ testId: 'mcp-tool-catalog-read' }] },
+  { url: "/mcp?tab=catalog", path: "/mcp", view: null, heading: "Editor agents", checked: [["MCP sections","Catalog"],["MCP catalog sections","Tools"]], status: "Editor agents status", shows: [{ testId: 'mcp-tool-catalog' }] },
   { url: "/mcp?tab=setup", path: "/mcp", view: null, heading: "Editor agents", checked: [["MCP sections","Setup"]], status: "Editor agents status", shows: [{ heading: 'Get an agent talking in 60 seconds' }] },
   { url: "/notifications", path: "/notifications", view: null, heading: "Reporter updates", checked: [["Notification sections","Summary"]], status: "Reporter updates status" },
   { url: "/notifications?tab=inbox", path: "/notifications", view: null, heading: "Reporter updates", checked: [["Notification sections","Sent"]], status: "Reporter updates status" },
   { url: "/notifications?tab=setup", path: "/notifications", view: null, heading: "Reporter updates", checked: [["Notification sections","Setup"]], status: "Reporter updates status", shows: [{ heading: 'Pipeline checklist' }, { text: 'Reporter loop prerequisites' }] },
-  { url: "/onboarding", path: "/onboarding", view: null, heading: "Set up", checked: [["Setup sections","Overview"]] },
-  { url: "/onboarding?tab=sdk", path: "/onboarding", view: null, heading: "Set up", checked: [["Setup sections","Install"]] },
-  { url: "/onboarding?tab=steps", path: "/onboarding", view: null, heading: "Set up", checked: [["Setup sections","More to connect"]] },
-  { url: "/onboarding?tab=verify", path: "/onboarding", view: null, heading: "Set up", checked: [["Setup sections","Test it"]] },
-  { url: "/portfolio", path: "/portfolio", view: null, heading: "Apps", checked: [["Apps view","Apps"]], status: "Apps status" },
+  { url: "/onboarding", path: "/onboarding", view: null, heading: "Set up", checked: [] },
+  { url: "/onboarding?tab=sdk", path: "/onboarding", view: null, heading: "Set up", checked: [] },
+  { url: "/onboarding?tab=steps", path: "/onboarding", view: null, heading: "Set up", checked: [] },
+  { url: "/onboarding?tab=verify", path: "/onboarding", view: null, heading: "Set up", checked: [] },
+  { url: "/portfolio", path: "/portfolio", view: null, heading: "All apps", checked: [["Apps view","All apps"]], status: "Apps status" },
   { url: "/portfolio?view=insights", path: "/portfolio", view: "insights", heading: "Weekly insights", checked: [["Apps view","Weekly insights"],["Intelligence sections","Summary"]], status: "Weekly insights status" },
   { url: "/projects", path: "/projects", view: null, heading: "Manage apps", checked: [["Manage apps sections","Overview"]] },
   { url: "/projects?tab=create", path: "/projects", view: null, heading: "Manage apps", checked: [["Manage apps sections","New app"]] },
@@ -101,7 +100,7 @@ const PAGES: PageCase[] = [
   { url: "/query?tab=history", path: "/query", view: null, heading: "SQL query", checked: [["Query sections","History"]], status: "SQL query status", shows: [{ label: 'Switch between saved, recent, and team queries' }] },
   { url: "/query?tab=schema", path: "/query", view: null, heading: "SQL query", checked: [["Query sections","Schema"]], status: "SQL query status", shows: [{ text: 'Approved tables' }] },
   { url: "/queue?tab=backlog", path: "/queue", view: null, heading: "Processing jobs", checked: [] },
-  { url: "/releases", path: "/releases", view: null, heading: "Releases", checked: [["Releases sections","New draft"]], status: "Releases status" },
+  { url: "/releases", path: "/releases", view: null, heading: "Releases", checked: [["Releases sections","Drafts"]], status: "Releases status" },
   { url: "/releases?tab=published", path: "/releases", view: null, heading: "Releases", checked: [["Releases sections","Published"]], status: "Releases status" },
   { url: "/reports", path: "/reports", view: null, heading: "Bugs", checked: [] },
   { url: "/research", path: "/research", view: null, heading: "Research", checked: [["Research sections","History"]], status: "Research status" },
@@ -109,20 +108,25 @@ const PAGES: PageCase[] = [
   { url: "/rewards", path: "/rewards", view: null, heading: "Tester rewards", checked: [["Rewards sections","Overview"]], status: "Tester rewards status" },
   { url: "/rewards?tab=rules", path: "/rewards", view: null, heading: "Tester rewards", checked: [["Rewards sections","Activity rules"]], status: "Tester rewards status" },
   { url: "/rewards?tab=settings", path: "/rewards", view: null, heading: "Tester rewards", checked: [["Rewards sections","Settings"]], status: "Tester rewards status" },
-  { url: "/screens", path: "/screens", view: null, heading: "Screens", checked: [["Screens view","Overview"]] },
+  { url: "/screens", path: "/screens", view: null, heading: "Screens", checked: [["Screens sections","Screens"]] },
   { url: "/security", path: "/security", view: null, heading: "Security", checked: [] },
   { url: "/settings", path: "/settings", view: null, heading: "Settings", checked: [["Settings sections","General"]] },
   { url: "/settings?tab=byok", path: "/settings", view: null, heading: "Settings", checked: [["Settings sections","AI keys"]] },
-  { url: "/team", path: "/team", view: null, heading: "Team members", checked: [["Team view","Members"],["Members sections","Roster"]], status: "Team status" },
+  { url: "/team", path: "/team", view: null, heading: "Team members", checked: [["Team view","Members"]], status: "Team status" },
   { url: "/team?view=audit", path: "/team", view: "audit", heading: "Activity log", checked: [["Team view","Activity log"],["Audit sections","Overview"]], status: "Audit log status" },
   { url: "/team?view=billing", path: "/team", view: "billing", heading: "Your plan & usage", checked: [["Team view","Billing"],["Billing sections","Summary"]] },
   { url: "/team?view=compliance", path: "/team", view: "compliance", heading: null, checked: [["Team view","Compliance"]] },
   { url: "/team?view=spend", path: "/team", view: "spend", heading: "What AI calls cost", checked: [["Team view","AI spend"],["LLM cost sections","Summary"]] },
-  { url: "/team?view=storage", path: "/team", view: "storage", heading: "BYO storage", checked: [["Team view","Storage"],["Storage sections","Overview"]], status: "Storage status" },
+  { url: "/team?view=storage", path: "/team", view: "storage", heading: "Storage", checked: [["Team view","Storage"],["Storage sections","Overview"]], status: "Storage status" },
 ]
 
 /** Retired routes: each redirects to a hub view with its query kept (lib/pageHubs.ts). */
 const REDIRECTS: PageCase[] = [
+  // Pages that are gone (lib/retiredPages.tsx): the old page's own `tab` is dropped.
+  { url: "/experiments", path: "/settings", view: null, heading: "Settings", checked: [["Settings sections","General"]] },
+  { url: "/experiments?tab=new", path: "/settings", view: null, heading: "Settings", checked: [["Settings sections","General"]], drops: ["tab"] },
+  { url: "/feature-board", path: "/feedback", view: null, heading: "Help & support", checked: [] },
+  { url: "/marketplace", path: "/settings", view: null, heading: "Settings", checked: [["Settings sections","General"]] },
   { url: "/anomalies", path: "/health", view: "spikes", heading: "Unusual spikes", checked: [["Mushi Mushi health view","Unusual spikes"],["Anomalies sections","Summary"]] },
   { url: "/anomalies?tab=anomalies", path: "/health", view: "spikes", heading: "Unusual spikes", checked: [["Mushi Mushi health view","Unusual spikes"],["Anomalies sections","Spikes"]] },
   { url: "/anomalies?tab=detect", path: "/health", view: "spikes", heading: "Unusual spikes", checked: [["Mushi Mushi health view","Unusual spikes"],["Anomalies sections","Spikes"]] },
@@ -153,9 +157,9 @@ const REDIRECTS: PageCase[] = [
   { url: "/repo?tab=activity", path: "/fixes", view: "prs", heading: "Pull requests", checked: [["Fixes view","Pull requests"],["Repo sections","Activity"]] },
   { url: "/repo?tab=branches", path: "/fixes", view: "prs", heading: "Pull requests", checked: [["Fixes view","Pull requests"],["Repo sections","Pull requests"]] },
   { url: "/repo?tab=overview", path: "/fixes", view: "prs", heading: "Pull requests", checked: [["Fixes view","Pull requests"],["Repo sections","Pull requests"]] },
-  { url: "/storage", path: "/team", view: "storage", heading: "BYO storage", checked: [["Team view","Storage"],["Storage sections","Overview"]] },
-  { url: "/storage?tab=configure", path: "/team", view: "storage", heading: "BYO storage", checked: [["Team view","Storage"],["Storage sections","Configure"]], shows: [{ label: 'Storage per app' }] },
-  { url: "/storage?tab=usage", path: "/team", view: "storage", heading: "BYO storage", checked: [["Team view","Storage"],["Storage sections","Overview"]] },
+  { url: "/storage", path: "/team", view: "storage", heading: "Storage", checked: [["Team view","Storage"],["Storage sections","Overview"]] },
+  { url: "/storage?tab=configure", path: "/team", view: "storage", heading: "Storage", checked: [["Team view","Storage"],["Storage sections","Configure"]], shows: [{ label: 'Storage per app' }] },
+  { url: "/storage?tab=usage", path: "/team", view: "storage", heading: "Storage", checked: [["Team view","Storage"],["Storage sections","Overview"]] },
 ]
 
 function escapeRegExp(s: string): string {
@@ -186,14 +190,18 @@ async function openAndCheck(page: Page, c: PageCase) {
   expect(final.searchParams.get('view'), `${c.url} should open view ${c.view ?? '(default)'}`).toBe(c.view)
   // The query survives the redirect.
   for (const [k, v] of new URL(c.url, 'https://x').searchParams) {
-    if (k !== 'view') expect(final.searchParams.get(k), `${c.url} keeps ?${k}`).toBe(v)
+    if (k === 'view') continue
+    if (c.drops?.includes(k)) expect(final.searchParams.has(k), `${c.url} drops ?${k}`).toBe(false)
+    else expect(final.searchParams.get(k), `${c.url} keeps ?${k}`).toBe(v)
   }
 
   const explicit = asksForView(c.url)
   for (const [group, option] of c.checked) {
-    const radiogroup = main.getByRole('radiogroup', { name: group, exact: true })
-    await expect(radiogroup, `${c.url}: switcher "${group}"`).toBeVisible()
-    const selected = radiogroup.getByRole('radio', { checked: true })
+    // Underlined tabs are a tab list; the small switchers inside a page are radio buttons.
+    const tabs = main.getByRole('tablist', { name: group, exact: true })
+    const radios = main.getByRole('radiogroup', { name: group, exact: true })
+    await expect(tabs.or(radios), `${c.url}: switcher "${group}"`).toBeVisible()
+    const selected = tabs.getByRole('tab', { selected: true }).or(radios.getByRole('radio', { checked: true }))
     await expect(selected, `${c.url}: one option selected in "${group}"`).toHaveCount(1)
     // A default the URL did not ask for can follow the project's data (History vs Search), so only
     // a view the URL asked for, or a hub's own switcher, is pinned.

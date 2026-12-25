@@ -30,7 +30,8 @@ export function copyLinkLabel(search: string): string {
   return 'Copy link to this page'
 }
 
-export function CopyViewLinkButton() {
+/** `worded`: a row with its words, in the phone's "…". */
+export function CopyViewLinkButton({ worded = false }: { worded?: boolean } = {}) {
   const toast = useToast()
   const [copied, setCopied] = useState(false)
   const label = copyLinkLabel(typeof window === 'undefined' ? '' : window.location.search)
@@ -47,14 +48,13 @@ export function CopyViewLinkButton() {
     }
   }
 
-  return (
-    <Tooltip content={copied ? 'View link copied' : label}>
+  const button = (
       <button
         type="button"
         onClick={copy}
         aria-label={copied ? 'View link copied' : label}
         data-testid="copy-view-link"
-        className={`inline-flex h-7 w-7 shrink-0 max-sm:h-10 max-sm:w-10 items-center justify-center rounded-md motion-safe:transition-opacity hover:bg-surface-overlay focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${
+        className={`inline-flex shrink-0 items-center rounded-md ${worded ? 'gap-2 text-sm' : 'h-7 w-7 justify-center max-sm:h-10 max-sm:w-10'} motion-safe:transition-opacity hover:bg-surface-overlay focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${
           copied ? 'text-ok hover:text-ok' : 'text-fg-muted hover:text-fg'
         }`}
       >
@@ -88,7 +88,8 @@ export function CopyViewLinkButton() {
             </>
           )}
         </svg>
+        {worded ? (copied ? 'View link copied' : label) : null}
       </button>
-    </Tooltip>
   )
+  return worded ? button : <Tooltip content={copied ? 'View link copied' : label}>{button}</Tooltip>
 }

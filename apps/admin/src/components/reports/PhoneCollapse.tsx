@@ -11,6 +11,7 @@ import { useId, useState, type ReactNode } from 'react'
 export function PhoneCollapse({
   label,
   hint,
+  lead,
   children,
   testId,
 }: {
@@ -18,6 +19,8 @@ export function PhoneCollapse({
   label: string
   /** Short state beside the label, e.g. "2 on". */
   hint?: string | null
+  /** Stands before the toggle on the same line, on a phone. */
+  lead?: ReactNode
   children: ReactNode
   testId?: string
 }) {
@@ -25,12 +28,14 @@ export function PhoneCollapse({
   const id = useId()
   return (
     <div data-testid={testId}>
+      <div className={lead ? 'flex flex-wrap items-center gap-x-2 sm:contents phone:flex' : 'contents'}>
+      {lead}
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-controls={id}
-        className="inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-sm border border-edge-subtle px-2 py-1 text-xs font-medium text-fg-secondary hover:text-fg sm:hidden"
+        className="tap ml-auto inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-sm py-1 pl-2 text-sm font-medium text-fg-secondary hover:text-fg sm:hidden phone:inline-flex"
         data-testid={testId ? `${testId}-toggle` : undefined}
       >
         <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden className={`motion-safe:transition-transform ${open ? 'rotate-90' : ''}`}>
@@ -39,7 +44,8 @@ export function PhoneCollapse({
         {label}
         {hint ? <span className="font-normal text-fg-muted">· {hint}</span> : null}
       </button>
-      <div id={id} className={open ? 'max-sm:mt-2' : 'hidden sm:block'}>
+      </div>
+      <div id={id} className={open ? 'phone:mt-2' : 'hidden sm:block phone:hidden'}>
         {children}
       </div>
     </div>

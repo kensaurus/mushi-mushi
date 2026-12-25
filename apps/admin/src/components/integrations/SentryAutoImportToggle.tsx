@@ -39,7 +39,7 @@ export function SentryAutoImportToggle({ enabled, lastRunAt }: Props) {
   }
 
   return (
-    <div className="border-t border-edge-subtle px-3 py-2 space-y-1">
+    <div className="border-t border-rule-subtle mt-3 pt-3 space-y-1">
       <Toggle
         label="Import new Sentry issues automatically"
         checked={on}

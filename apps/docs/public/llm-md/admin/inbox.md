@@ -17,7 +17,8 @@ now in the **Needs you** section of [Fixes](/admin/fixes):
 
 - a pull request to review,
 - a fix that failed,
-- a bug that needs your decision.
+- a bug that needs your decision,
+- a serious bug that nobody has decided about.
 
 Home shows the same number in its **Needs you** card, and the sidebar shows it on
 **Fixes**. Setup steps stay on Home. Problems with Mushi Mushi's own jobs are for

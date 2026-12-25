@@ -925,8 +925,7 @@ export interface MushiRewardsConfig {
    */
   showInWidget?: boolean;
   /**
-   * Whether to show a "+X pts" toast notification on each award.
-   * Default true when enabled.
+   * @deprecated Not used: the widget shows no toast. The receipt after a report says what it earned.
    */
   showNotifications?: boolean;
   /**

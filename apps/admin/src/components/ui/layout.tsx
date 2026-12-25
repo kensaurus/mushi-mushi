@@ -8,7 +8,7 @@ import {
   BADGE_SCORE,
   BADGE_TAG,
   COUNT_TONE,
-  DOT_TONE,
+  DOT_SHAPE, DOT_TONE,
   GLYPH_TONE,
   badgeVariantTone,
   isDotTone,
@@ -26,6 +26,7 @@ import { panelIcon } from './titleIcons';
 import { RelativeTime, formatRelative } from './metrics';
 import { noteUserInput, useIdleState } from '../../lib/userIdle';
 import { consoleDate } from '../../lib/format';
+import { Sign } from '../signal/Sign'
 
 
 /* ── LabelHelp ──────────────────────────────────────────────────────────────
@@ -109,7 +110,7 @@ export function Badge({ children, className = '', title, variant, tone, icon, do
       {typeof icon === 'string' ? ' ' : null}
     </span>
   ) : shape === 'tag' || (shape === 'score' && !isDotTone(resolved)) ? null : (
-    <span aria-hidden="true" data-testid="badge-dot" className={`${BADGE_DOT} ${DOT_TONE[resolved]}`} />
+    <span aria-hidden="true" data-testid="badge-dot" className={`${BADGE_DOT} ${DOT_TONE[resolved]} ${DOT_SHAPE[resolved] ?? ''}`} />
   )
   return (
     <span
@@ -200,7 +201,7 @@ export function SeverityPill({
       data-testid="severity-pill"
       className={`${BADGE_DOT_LABEL} shrink-0 whitespace-nowrap ${className}`.trim()}
     >
-      <span aria-hidden="true" className={`leading-none ${GLYPH_TONE[s.tone]}`}>{s.glyph}</span>
+      <Sign char={s.glyph} className={GLYPH_TONE[s.tone]} />
       {short ? s.short : s.label}
     </span>
   )
@@ -306,6 +307,8 @@ const PANEL_HEADER_SEPARATOR = ''
 
 interface PanelHeaderProps {
   title: ReactNode
+  /** One sentence behind an (i) right after the title. */
+  hint?: string
   action?: ReactNode
   icon?: ReactNode
   className?: string
@@ -318,6 +321,7 @@ interface PanelHeaderProps {
 
 function PanelHeader({
   title,
+  hint,
   action,
   icon,
   className = '',
@@ -342,11 +346,12 @@ function PanelHeader({
             <span className="shrink-0 text-fg-muted [&>svg]:h-4 [&>svg]:w-4">{icon}</span>
           )}
           <span className="truncate">{title}</span>
+          {hint ? <InfoHint content={hint} /> : null}
         </TitleTag>
         {/* Header links ("All reports →") were 16px-tall text; give a bare
             link child a 24px target without restyling every caller. */}
         {action != null && (
-          <div className="ml-auto flex max-w-full shrink-0 items-center gap-2 [&>a]:inline-flex [&>a]:min-h-6 [&>a]:items-center max-sm:[&>a]:min-h-10">
+          <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2 [&>a]:inline-flex [&>a]:min-h-6 [&>a]:items-center max-sm:[&>a]:min-h-10">
             {action}
           </div>
         )}
@@ -434,6 +439,8 @@ export interface SectionFreshness {
 
 interface SectionProps {
   title: string
+  /** One sentence behind an (i) right after the title, never in the far corner. */
+  hint?: string
   children: ReactNode
   className?: string
   action?: ReactNode
@@ -447,11 +454,12 @@ interface SectionProps {
   id?: string
 }
 
-export function Section({ title, children, className = '', action, icon, freshness, id }: SectionProps) {
+export function Section({ title, hint, children, className = '', action, icon, freshness, id }: SectionProps) {
   return (
     <Card id={id} className={`scroll-mt-6 ${className}`}>
       <PanelHeader
         title={title}
+        hint={hint}
         icon={icon === undefined ? panelIcon(title) : icon}
         uppercase={false}
         level="section"
@@ -544,6 +552,8 @@ export function PageScopeHint({
 
 interface FreshnessPillProps extends SectionFreshness {
   className?: string
+  /** The page itself says that live updates stopped, so "…" on a phone has nothing to add. */
+  saidOnPage?: boolean
 }
 
 /**
@@ -563,8 +573,9 @@ interface FreshnessPillProps extends SectionFreshness {
  */
 /* ── StatGrid — responsive metric tile row ────────────────────────────────
  *
- * auto-fit grid so stat cards grow on wide viewports instead of leaving
- * dead gutters. Used on Explore, Dashboard KPI strips, and any 3–6 tile row.
+ * The page's numbers in one panel, a hairline between them, not a box each (ADR 0147, one level of
+ * panel). Auto-fit, so the cells share the width whatever their number. Each cell draws its left and
+ * top line and is pulled 1 px over the panel's edge, so no line shows at the start of a row.
  */
 
 interface StatGridProps {
@@ -576,12 +587,14 @@ interface StatGridProps {
 
 export function StatGrid({ children, className = '', minCol = '10.5rem' }: StatGridProps) {
   return (
-    <div
-      className={`grid gap-2 sm:gap-3 min-w-0 ${className}`}
-      style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${minCol}), 1fr))` }}
-    >
-      {children}
-    </div>
+    <Card className={`overflow-hidden p-0 ${className}`}>
+      <div
+        className="panel-bleed grid min-w-0 [&>*]:-ml-px [&>*]:-mt-px [&>*]:min-w-0 [&>*]:border-l [&>*]:border-t [&>*]:border-rule-subtle"
+        style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${minCol}), 1fr))` }}
+      >
+        {children}
+      </div>
+    </Card>
   )
 }
 
@@ -599,6 +612,8 @@ const WORKBENCH_SIDEBAR_WIDTH = {
 
 interface WorkbenchSplitProps {
   sidebar: ReactNode
+  /** What the side column holds, for screen readers: the console's own sidebar is a landmark too. */
+  sidebarLabel: string
   children: ReactNode
   className?: string
   sidebarWidth?: keyof typeof WORKBENCH_SIDEBAR_WIDTH
@@ -608,6 +623,7 @@ interface WorkbenchSplitProps {
 
 export function WorkbenchSplit({
   sidebar,
+  sidebarLabel,
   children,
   className = '',
   sidebarWidth = 'md',
@@ -619,7 +635,7 @@ export function WorkbenchSplit({
       className={`grid min-h-0 min-w-0 grid-cols-1 gap-3 xl:grid-cols-[var(--workbench-sidebar)_minmax(0,1fr)] xl:items-stretch ${minHeightClass} ${className}`}
       style={{ ['--workbench-sidebar' as string]: sidebarTrack }}
     >
-      <aside className="min-w-0 shrink-0 xl:flex xl:max-h-full xl:flex-col">{sidebar}</aside>
+      <aside aria-label={sidebarLabel} className="min-w-0 shrink-0 xl:flex xl:max-h-full xl:flex-col">{sidebar}</aside>
       <div className="flex min-h-0 min-w-0 flex-col">{children}</div>
     </div>
   )
@@ -631,7 +647,7 @@ function freshWithinMinute(at: string | Date, now: number = Date.now()): boolean
   return Number.isFinite(t) && now - t < 60_000
 }
 
-export function FreshnessPill({ at, isValidating, channel, verb = 'Updated', className = '' }: FreshnessPillProps) {
+export function FreshnessPill({ at, isValidating, channel, verb = 'Updated', className = '', saidOnPage = false }: FreshnessPillProps) {
   // Nobody has used the console for 15 minutes: live updates are paused (lib/userIdle.ts). Say so,
   // quietly, with one way back; any click or key also resumes and refreshes.
   const idle = useIdleState()
@@ -679,9 +695,11 @@ export function FreshnessPill({ at, isValidating, channel, verb = 'Updated', cla
       aria-live={dropped ? 'assertive' : 'polite'}
       aria-label={label}
       title={label}
+      data-notice={dropped && !saidOnPage ? 'live updates stopped' : undefined}
       className={`inline-flex items-center gap-1.5 whitespace-nowrap py-px text-3xs leading-tight ${wordClass} ${className}`}
     >
       <span aria-hidden="true" className={`inline-block h-1.5 w-1.5 rounded-full ${dotClass}`} />
+      {dropped ? <span className="hidden in-[.phone-more-panel]:inline">Not live.</span> : null}
       {/* The box is sized for a settled "x minutes ago" from the first paint:
           the pill sits in a wrapping header actions row, so growing from "—"
           to the timestamp used to re-wrap the row and drop the page by a

@@ -19,7 +19,7 @@ import { Callout } from 'nextra/components'
 <AdminDocHero page="ux-runs" />
 
 `mushi ux run` (from the Mushi Mushi `@mushi-mushi/ux` package) runs on your machine. It maps your running app, gives one screen at a
-time to the agent you choose (Claude Code, Cursor, Codex) in a separate git branch, and
+time to the agent you choose (Claude Code, Cursor (now Grok Build), Codex) in a separate git branch, and
 keeps an edit only when accessibility, layout and console measurements did not get
 worse. With `--sync` it mirrors the run here as it goes.
 
@@ -131,13 +131,13 @@ decides everything else:
   shows them again; opinions such as "confusing" only when two sessions agree. Reports
   come in as source `fresh_eyes`, at most 15 a run.
 
-**Run now** starts it from the console. The start page comes from your app (its last
+**New test** opens the form, and **Run now** in it starts the test. The start page comes from your app (its last
 test, its live-site watch or site audit address) and the goal is plain words you can
 change. The test runs on your own computer, where its browser and AI run: if Mushi Mushi runs
 there for this app (`mushi worker install`, shown on Pipeline → Workers), it picks the
-test up within a minute and the page follows it live. The status at the top of the page
-shows your computer's state (online, busy, offline, paused, out of date) and, when it
-cannot run a test, the one command that fixes it with a copy button: `mushi work --daemon`
+test up within a minute and the page follows it live. The line above the tests shows your
+computer's state (online, busy, offline, paused, out of date) and, when it cannot run a
+test, the one command that fixes it with a copy button: `mushi work --daemon`
 to start an offline worker, `mushi worker install` the first time, or
 `npm i -g @mushi-mushi/cli@latest` (then restart the worker; see [Updating a worker](/sdks/cli#updating-a-worker)) when it is too old. A paused
 computer gets **Open Workers**, where you turn a lane back on. Pick **Look around, file nothing** to see where a visitor gets
@@ -157,12 +157,14 @@ The run is signed out in a clean browser. It may only write to your app's own or
 forms and anything labelled delete or revoke are refused. Without an account it stops at
 your sign-up page and says so; `--dry-run` never writes to your app.
 
-The status also gives the last test's time to first value, how many visitors reached the
-goal, and the number of tests. The history lists each test with a state mark (reached ✓,
-stalled ✕, running, waiting, stopped) and the time-to-goal trend. A visitor's steps are a
-strip of screenshots, each with a bar for how long the app made them wait and read on one
-scale; the step where the visitor stalled is marked red. A waiting test can be
-cancelled; a failed one says why. Once an app has a finished test, Home shows a
+The line above the tests says how the last one went: how many visitors reached the goal,
+the time to first value, and its trend over 90 days. The newest 30 tests are a list, each
+with a state mark (reached ✓, stalled ✕, running, waiting, stopped) and its goal. Pick one to
+read what it found, the bugs filed for it, and each visitor's steps: a screenshot, what the
+visitor did, and a bar for how long the app made them wait and read, on one scale. A visitor
+who got stuck opens first, with the step that stopped them marked red and its screen shown
+large. A waiting test can be cancelled; a failed one says why. The address keeps the open
+test (`?run=…`), so you can send the link. Once an app has a finished test, Home shows a
 **First-time setup** light with the minutes and steps.
 
 ## Where the changes are

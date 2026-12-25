@@ -125,31 +125,31 @@ export function ExploreIndexScopePanel({ projectId, onScopeChange }: Props) {
   return (
     <Card className="p-4 space-y-3">
       <p className="text-sm font-medium text-fg">Index scope &amp; analyze</p>
-      <p className="text-2xs text-fg-muted">
+      <p className="text-xs text-fg-muted">
         Limit indexing and RAG to specific folders. Leave scope empty for the whole repo.
       </p>
       <label className="block space-y-1">
-        <span className="text-2xs text-fg-secondary font-semibold">Scope paths</span>
+        <span className="text-xs text-fg-secondary font-semibold">Scope paths</span>
         <textarea
           value={scopePaths}
           onChange={(e) => setScopePaths(e.target.value)}
           placeholder="packages/web&#10;apps/admin"
           rows={3}
-          className="w-full text-2xs font-mono rounded border border-edge-subtle bg-surface-raised px-2 py-1.5"
+          className="w-full text-xs font-mono rounded border border-edge-subtle bg-surface-raised px-2 py-1.5"
         />
       </label>
       <label className="block space-y-1">
-        <span className="text-2xs text-fg-secondary font-semibold">Exclude globs</span>
+        <span className="text-xs text-fg-secondary font-semibold">Exclude globs</span>
         <textarea
           value={excludeGlobs}
           onChange={(e) => setExcludeGlobs(e.target.value)}
           placeholder="**/generated/**&#10;**/*.test.ts"
           rows={2}
-          className="w-full text-2xs font-mono rounded border border-edge-subtle bg-surface-raised px-2 py-1.5"
+          className="w-full text-xs font-mono rounded border border-edge-subtle bg-surface-raised px-2 py-1.5"
         />
       </label>
       <label className="block space-y-1">
-        <span className="text-2xs text-fg-secondary font-semibold">LLM output language</span>
+        <span className="text-xs text-fg-secondary font-semibold">LLM output language</span>
         <input
           value={outputLanguage}
           onChange={(e) => setOutputLanguage(e.target.value)}
@@ -164,15 +164,15 @@ export function ExploreIndexScopePanel({ projectId, onScopeChange }: Props) {
         <Btn kind="run" size="sm" variant="ghost" loading={analyzing} onClick={() => void reanalyze()}>
           Re-analyze graph
         </Btn>
-        {saved && <span className="text-2xs text-ok self-center">Saved</span>}
+        {saved && <span className="text-xs text-ok self-center">Saved</span>}
       </div>
       {notice && (
-        <p className={`text-2xs ${notice.tone === 'danger' ? 'text-danger' : 'text-fg-muted'}`} role="status">
+        <p className={`text-xs ${notice.tone === 'danger' ? 'text-danger' : 'text-fg-muted'}`} role="status">
           {notice.text}
         </p>
       )}
       {job && (
-        <p className="text-2xs text-fg-muted">
+        <p className="text-xs text-fg-muted">
           Job {job.status}
           {job.plan?.node_count != null ? ` · ${job.plan.node_count} nodes` : ''}
           {job.error ? ` · ${job.error}` : ''}

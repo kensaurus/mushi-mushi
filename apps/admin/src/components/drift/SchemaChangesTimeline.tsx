@@ -72,6 +72,7 @@ export function SchemaChangesTimeline({ projectId }: { projectId: string }) {
       </h2>
       <MetricTimeline
         title="Changes found per day"
+        openWord="Serious change to review"
         points={days.map((d) => ({ ts: d.ts, value: d.value }))}
         markers={markers}
         dots={days

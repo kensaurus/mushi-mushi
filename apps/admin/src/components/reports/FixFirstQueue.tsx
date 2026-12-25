@@ -14,9 +14,11 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { InfoHint, RelativeTime, SeverityPill, Skeleton } from '../ui'
 import { usePageData } from '../../lib/usePageData'
+import { usePhone } from '../../lib/phone'
 import { fixFirstGroups, fixGateReason, machineFindingLabel, peopleHit, type FixFirstGroup } from '../../lib/fixFirst'
 import { pluralize, reportHeadline } from '../../lib/format'
 import type { ReportRow } from './types'
+import { Sign } from '../signal/Sign'
 
 const OPEN_PATH = '/v1/admin/reports?status=open&sort=created_at&dir=desc&limit=200'
 
@@ -48,7 +50,7 @@ function FixFirstItem({ group: { lead: r, members, apps }, rank, to }: { group: 
       </Link>
       {gate ? (
         <span className="shrink-0 whitespace-nowrap text-2xs font-semibold text-danger @max-lg:hidden" data-testid="reports-fix-first-gate">
-          <span aria-hidden="true">◆ </span>
+          <Sign char="◆" />{' '}
           {gate}
         </span>
       ) : null}
@@ -62,6 +64,7 @@ function FixFirstItem({ group: { lead: r, members, apps }, rank, to }: { group: 
 }
 
 export function FixFirstQueue({ scope, narrative, hrefOf }: { scope: 'project' | 'enumeration'; narrative?: ReactNode; /** A bug's address with the list's filters in it. */ hrefOf: (row: ReportRow) => string }) {
+  const phone = usePhone()
   const { data, loading } = usePageData<{ reports: ReportRow[]; total: number }>(OPEN_PATH, { deps: [scope], scope })
   const [nextOpen, setNextOpen] = useState(false)
   const nextId = useId()
@@ -86,7 +89,7 @@ export function FixFirstQueue({ scope, narrative, hrefOf }: { scope: 'project' |
       document.removeEventListener('pointerdown', onPress, true)
     }
   }, [nextOpen])
-  const line = '@container relative shrink-0 border-t border-edge bg-surface-raised'
+  const line = '@container relative shrink-0 border-t border-edge bg-surface-raised pb-[var(--safe-bottom)]'
   // Its place while it loads, so the list above it does not move.
   if (loading) return <div className={line}><div className="flex h-10 items-center px-4"><Skeleton className="h-3 w-2/3" /></div></div>
   const reports = data?.reports ?? []
@@ -99,7 +102,7 @@ export function FixFirstQueue({ scope, narrative, hrefOf }: { scope: 'project' |
   const hasMore = rest.length > 0 || Boolean(narrative)
 
   return (
-    <section ref={boxRef} aria-label="Fix first" id="reports-fix-first" className={line} data-testid="reports-fix-first">
+    <section ref={boxRef} aria-label="Fix first" id="reports-fix-first" className={line} data-pane-foot="" data-launcher-clear={phone ? 'bar' : undefined} data-testid="reports-fix-first">
       {hasMore ? (
         // Opens upward, over the end of the list, so the line itself stays where the hand is.
         <div id={nextId} hidden={!nextOpen} className="absolute inset-x-0 bottom-full z-20 max-h-72 overflow-y-auto border-t border-edge bg-surface-raised px-4 py-2 shadow-raised">
@@ -114,8 +117,7 @@ export function FixFirstQueue({ scope, narrative, hrefOf }: { scope: 'project' |
           {nextOpen ? narrative : null}
         </div>
       ) : null}
-      {/* Clear of the report launcher on a phone, where the list runs to the screen's corner. */}
-      <div className="flex min-h-10 min-w-0 items-center gap-x-3 px-4 max-sm:min-h-11 max-sm:pr-20">
+      <div className="flex min-h-10 min-w-0 items-center gap-x-3 px-4 phone:min-h-11">
         <h3 className="inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold text-fg">
           Fix first
           <InfoHint content={WHY} />

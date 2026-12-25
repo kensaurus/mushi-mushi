@@ -17,6 +17,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { noAgentStart, type AgentHold } from './ai-scan/no-agent.ts'
 import { cursorKeyById } from './cursor-key-by-id.ts'
 import { markCursorKeyPaid } from './cursor-keys.ts'
 import { cancelCursorRun } from './cursor-cloud.ts'
@@ -37,7 +38,8 @@ export type CursorReviewTurn =
   | { kind: 'off' }
   | { kind: 'pending'; state: CursorReviewState }
   | { kind: 'answered'; object: AgentPrReviewRaw; state: CursorReviewState; durationMs: number | null }
-  | { kind: 'fallback'; why: string; state: CursorReviewState | null }
+  /** `hold`: no agent may start here now (reviewerHold); without an API review the fix counts as not reviewed. */
+  | { kind: 'fallback'; why: string; state: CursorReviewState | null; hold?: AgentHold }
 
 export interface CursorReviewTurnInput {
   reviewId: string
@@ -65,7 +67,14 @@ export interface CursorReviewDeps {
   /** Stops a superseded run (tests). Defaults to Cursor's cancel. */
   cancel?: (apiKey: string, agentId: string, runId: string) => Promise<unknown>
   /** The app's safety stops (ADR 0121): a paused app starts no Cursor reviewer; the API review answers. */
-  safety?: (db: SupabaseClient, projectId: string) => Promise<{ allowed: boolean; reason?: string }>
+  safety?: (db: SupabaseClient, projectId: string) => Promise<{ allowed: boolean; code?: string; reason?: string }>
+}
+
+/** Why no reviewer agent may start for this app now, or null: paused or stopped, a repo a person must clean, or neither could be read. */
+export async function reviewerHold(db: SupabaseClient, projectId: string, ask?: CursorReviewDeps['safety']): Promise<AgentHold | null> {
+  const safety = await (ask ?? ((d, p) => safetyCheck(d, p, 'fix', { log: clog, tryAgain: true })))(db, projectId)
+  if (!safety.allowed) return { kind: safety.code === 'SAFETY_UNAVAILABLE' ? 'unread' : 'paused', reason: safety.reason ?? 'Coding agents are paused for this app.' }
+  return noAgentStart(db, projectId)
 }
 
 async function keyForProject(db: SupabaseClient, projectId: string, keyId: string): Promise<string | null> {
@@ -110,8 +119,8 @@ export async function cursorReviewTurn(db: SupabaseClient, input: CursorReviewTu
   }
 
   // A new Cursor review on this head: an agent start, so the app's safety stops are asked first.
-  const safety = await (deps.safety ?? ((d, p) => safetyCheck(d, p, 'fix')))(db, input.projectId)
-  if (!safety.allowed) return { kind: 'fallback', why: `no Cursor reviewer: ${safety.reason ?? 'coding agents are paused for this app'}`, state: null }
+  const hold = await reviewerHold(db, input.projectId, deps.safety)
+  if (hold) return { kind: 'fallback', why: `no Cursor reviewer: ${hold.reason}`, state: null, hold }
   const { data: att } = await db.from('fix_attempts').select('llm_model, external_agent_ref').eq('id', input.attemptId).maybeSingle()
   const a = (att ?? null) as { llm_model?: string | null; external_agent_ref?: { key_id?: string | null } | null } | null
   const tier = input.tier ?? 3

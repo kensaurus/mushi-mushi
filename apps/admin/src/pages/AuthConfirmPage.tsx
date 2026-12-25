@@ -7,13 +7,15 @@
  */
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { EntryPage, EntryWaiting } from '../components/entry/EntryPage'
 import { MailOnItsWay } from '../components/MailOnItsWay'
-import { Btn, Card, Input, Loading } from '../components/ui'
+import { Btn, Input } from '../components/ui'
 import { supabase } from '../lib/supabase'
 import { authRedirectUrl } from '../lib/authRedirect'
 import { confirmErrorMessage, confirmLandingPath, readConfirmParams } from '../lib/authConfirm'
 import { emailFormatProblem, mailRequestError } from '../lib/loginSubmit'
+import { noteMailFailure } from '../lib/mailFailure'
 
 type State =
   | { kind: 'verifying' }
@@ -63,46 +65,41 @@ export function AuthConfirmPage() {
       options: { emailRedirectTo: authRedirectUrl(landing) },
     })
     setSending(false)
+    noteMailFailure('confirmation', error)
     const failed = mailRequestError(error?.message)
     if (failed) return setResendError(failed)
     setState({ kind: 'resent', email: email.trim() })
   }
 
+  if (state.kind === 'verifying') return <EntryWaiting text="Confirming your email…" />
+
+  if (state.kind === 'resent') {
+    return (
+      <EntryPage
+        announce="status"
+        title="Check your inbox"
+        lead={<MailOnItsWay email={state.email} link="a new link" />}
+        actions={<Btn kind="open" to={loginTo} variant="ghost">Already confirmed? Sign in</Btn>}
+      />
+    )
+  }
+
   return (
-    <div className="min-h-screen flex items-center justify-center bg-surface-root p-4">
-      <div className="w-full max-w-sm space-y-4">
-        <p className="text-center text-lg font-semibold text-fg">Mushi Mushi</p>
-        {state.kind === 'verifying' && <Loading text="Confirming your email…" />}
-        {state.kind === 'failed' && (
-          <Card className="p-5 space-y-4">
-            <div role="alert" className="space-y-4">
-            <p className="text-sm text-fg">{state.message}</p>
-            <Btn kind="open" to={loginTo} variant="primary" size="sm">Sign in</Btn>
-            <form onSubmit={resend} className="space-y-2 border-t border-edge-subtle pt-4">
-              <Input
-                label="Send a new link to"
-                id="resend-email"
-                type="email"
-                autoComplete="email"
-                placeholder="you@example.com"
-                value={email}
-                onChange={(ev) => setEmail(ev.target.value)}
-                error={resendError ?? undefined}
-              />
-              <Btn kind="send" type="submit" variant="ghost" size="sm" loading={sending} disabled={sending}>Send a new link</Btn>
-            </form>
-            </div>
-          </Card>
-        )}
-        {state.kind === 'resent' && (
-          <Card className="p-5 space-y-2">
-            <div role="status" className="space-y-2">
-            <MailOnItsWay email={state.email} link="a new link" />
-            <Link to={loginTo} className="text-xs underline underline-offset-2">Already confirmed? Sign in</Link>
-            </div>
-          </Card>
-        )}
-      </div>
-    </div>
+    <EntryPage announce="alert" title="We could not confirm your email" lead={state.message}>
+      <Btn kind="open" to={loginTo} variant="primary" className="w-full">Sign in</Btn>
+      <form onSubmit={resend} className="space-y-3 border-t border-rule-subtle pt-4">
+        <Input
+          label="Send a new link to"
+          id="resend-email"
+          type="email"
+          autoComplete="email"
+          placeholder="you@example.com"
+          value={email}
+          onChange={(ev) => setEmail(ev.target.value)}
+          error={resendError ?? undefined}
+        />
+        <Btn kind="send" type="submit" variant="ghost" loading={sending} disabled={sending} className="w-full">Send a new link</Btn>
+      </form>
+    </EntryPage>
   )
 }

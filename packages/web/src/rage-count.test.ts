@@ -1,5 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRageCounter } from './rage-count'
+
+let sessionId = 'ms_1'
+vi.mock('@mushi-mushi/core', () => ({ getSessionId: () => sessionId }))
+
+beforeEach(() => {
+  sessionStorage.clear()
+  sessionId = 'ms_1'
+})
 
 // Rage clicks per session (review r3 P2-1, decision D26): a number in memory, sent only with the
 // session tracker's own requests.
@@ -39,8 +47,21 @@ describe('createRageCounter', () => {
     expect(c.extra('session_start')).toEqual({ rage_clicks: 0 })
     expect(c.extra('session_end')).toBeUndefined()
     c.note()
-    c.extra('session_start')
+    sessionId = 'ms_2'
+    expect(c.extra('session_start')).toEqual({ rage_clicks: 0 })
     expect(c.extra('session_end')).toBeUndefined()
+  })
+
+  it('a page load in the same session goes on with the total', () => {
+    const first = createRageCounter()
+    first.extra('session_start')
+    first.note()
+    first.note()
+    const second = createRageCounter()
+    expect(second.extra('session_start')).toEqual({ rage_clicks: 2 })
+    expect(second.extra('session_heartbeat')).toBeUndefined()
+    second.note()
+    expect(second.extra('session_end')).toEqual({ rage_clicks: 3 })
   })
 
   it('counts nothing while paused (consent denied), and keeps the total it had', () => {

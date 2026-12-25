@@ -85,6 +85,13 @@ describe('what happened and why, in the title card', () => {
     expect(host.querySelector('[data-testid="bug-cause-why"]')!.textContent).not.toContain('low confidence')
   })
 
+  it('draws `code` instead of its backticks, and two sentences without the dash that joined them', () => {
+    page(r({ stage2_analysis: null, summary: 'After `mushi login` the saved key goes to a project folder. — The project setting replaces the address.' }))
+    const story = host.querySelector('[data-testid="bug-cause-story"] p')!
+    expect(story.textContent).toBe('After mushi login the saved key goes to a project folder. The project setting replaces the address.')
+    expect(story.querySelector('code')!.textContent).toBe('mushi login')
+  })
+
   it('without a full diagnosis the summary still shows once, and a bug with neither draws no empty block', () => {
     page(r({ stage2_analysis: null }))
     expect(times(STORY)).toBe(1)

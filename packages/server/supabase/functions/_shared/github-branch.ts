@@ -151,8 +151,8 @@ export async function confirmBaseRef(opts: {
 const TREE_TIMEOUT_MS = 30_000
 
 export interface RepoTree {
-  /** `size` (bytes) is set by GitHub for blobs. */
-  tree?: Array<{ path: string; type: string; size?: number }>
+  /** `size` (bytes) is set by GitHub for blobs; `sha` is the blob id, which changes with the text. */
+  tree?: Array<{ path: string; type: string; size?: number; sha?: string }>
   truncated?: boolean
 }
 
@@ -170,15 +170,23 @@ export async function fetchRepoTreeWithBranchFallback(opts: {
   owner: string
   repo: string
   branch: string
+  /**
+   * Ask for the branch's head commit first and read the tree of that commit,
+   * so `headSha` and the tree are the same version even while someone pushes.
+   */
+  pinToHead?: boolean
   fetchImpl?: FetchLike
-}): Promise<{ tree: RepoTree; branch: string; correctedFrom: string | null }> {
+}): Promise<{ tree: RepoTree; branch: string; correctedFrom: string | null; headSha: string | null }> {
   const fetchImpl = opts.fetchImpl ?? fetch
+  const headOf = (b: string) =>
+    opts.pinToHead ? lookupBranchHeadSha(opts.token, opts.owner, opts.repo, b, fetchImpl).catch(() => null) : Promise.resolve(null)
   const treeUrl = (b: string) =>
     `https://api.github.com/repos/${opts.owner}/${opts.repo}/git/trees/${encodeURIComponent(b)}?recursive=1`
 
-  const first = await fetchImpl(treeUrl(opts.branch), ghInit(opts.token, TREE_TIMEOUT_MS))
+  const head = await headOf(opts.branch)
+  const first = await fetchImpl(treeUrl(head ?? opts.branch), ghInit(opts.token, TREE_TIMEOUT_MS))
   if (first.ok) {
-    return { tree: (await first.json()) as RepoTree, branch: opts.branch, correctedFrom: null }
+    return { tree: (await first.json()) as RepoTree, branch: opts.branch, correctedFrom: null, headSha: head }
   }
   if (first.status !== 404) throw new Error(`tree fetch ${first.status}`)
 
@@ -194,12 +202,29 @@ export async function fetchRepoTreeWithBranchFallback(opts: {
     throw new Error(`tree fetch 404 for branch '${opts.branch}' (the repo's GitHub default)`)
   }
 
-  const retry = await fetchImpl(treeUrl(lookup.branch), ghInit(opts.token, TREE_TIMEOUT_MS))
+  const defaultHead = await headOf(lookup.branch)
+  const retry = await fetchImpl(treeUrl(defaultHead ?? lookup.branch), ghInit(opts.token, TREE_TIMEOUT_MS))
   if (!retry.ok) {
     throw new Error(
       `tree fetch ${retry.status} for GitHub default branch '${lookup.branch}' ` +
         `(configured branch '${opts.branch}' returned 404)`,
     )
   }
-  return { tree: (await retry.json()) as RepoTree, branch: lookup.branch, correctedFrom: opts.branch }
+  return { tree: (await retry.json()) as RepoTree, branch: lookup.branch, correctedFrom: opts.branch, headSha: defaultHead }
+}
+
+/** The recursive tree of one commit. Throws with the `tree fetch <status>` prefix the callers classify. */
+export async function fetchRepoTreeAt(opts: {
+  token: string
+  owner: string
+  repo: string
+  commit: string
+  fetchImpl?: FetchLike
+}): Promise<RepoTree> {
+  const res = await (opts.fetchImpl ?? fetch)(
+    `https://api.github.com/repos/${opts.owner}/${opts.repo}/git/trees/${encodeURIComponent(opts.commit)}?recursive=1`,
+    ghInit(opts.token, TREE_TIMEOUT_MS),
+  )
+  if (!res.ok) throw new Error(`tree fetch ${res.status}`)
+  return (await res.json()) as RepoTree
 }

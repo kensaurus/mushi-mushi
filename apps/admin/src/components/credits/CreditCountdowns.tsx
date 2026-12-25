@@ -1,7 +1,7 @@
 /**
  * FILE: apps/admin/src/components/credits/CreditCountdowns.tsx
  * PURPOSE: The top of /credits (console journeys 2026-10-27): "are my
- *          expiring credits being used?" answered with one countdown card per
+ *          expiring credits being used?" answered with one row per
  *          key, soonest first: days left, the date, a used-vs-left bar and
  *          one line each. Cursor shares no balance (ADR 0028), so its card
  *          counts fixes; Firecrawl's card shows its real balance.
@@ -14,8 +14,10 @@
  *          whose credits have ended, is not being spent.
  */
 
+import { useEntitlements } from '../../lib/useEntitlements'
 import { useState } from 'react'
 import { Card, PageStatus, ResultChip, Btn } from '../ui'
+import { PanelGroup } from '../ui/page-layout'
 import { apiFetch } from '../../lib/supabase'
 import { describeByokError } from '../../lib/byokErrors'
 import { creditCountdowns, cursorCreditsEndedNote, type CreditCountdown, type FirecrawlPace } from '../../lib/creditPlan'
@@ -47,8 +49,8 @@ const BAR_TONE: Record<CreditCountdown['tone'], string> = {
 
 const DAYS_TONE: Record<CreditCountdown['tone'], string> = {
   ok: 'text-fg',
-  warn: 'text-warn',
-  danger: 'text-danger',
+  warn: 'text-warn-foreground',
+  danger: 'text-danger-foreground',
   neutral: 'text-fg-muted',
 }
 
@@ -73,6 +75,7 @@ function whoCanTurnOn(idle: ReadonlyArray<SpendDownKeyStatus | undefined>): stri
 }
 
 export function CreditCountdowns({ keys, balance, canManageOrg, now, onChanged, outOfCredits = null, firecrawlPace = null }: Props) {
+  const { projectRole } = useEntitlements()
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<{ ok: boolean; message: string } | null>(null)
   if (keys == null) return <p className="text-xs text-fg-muted">Reading your keys…</p>
@@ -82,7 +85,7 @@ export function CreditCountdowns({ keys, balance, canManageOrg, now, onChanged, 
   const idle = cards.filter((c) => c.idle)
   const turnOn = idle
     .map((c) => keys.find((k) => k.id === c.id))
-    .find((k): k is SpendDownKeyStatus => k != null && canChangeSpendDown(k, canManageOrg))
+    .find((k): k is SpendDownKeyStatus => k != null && canChangeSpendDown(k, canManageOrg, projectRole))
 
   async function enable(k: SpendDownKeyStatus) {
     setBusy(true)
@@ -137,7 +140,7 @@ export function CreditCountdowns({ keys, balance, canManageOrg, now, onChanged, 
   const firecrawlShort = cards.some((c) => c.provider === 'firecrawl' && c.runsOut)
 
   return (
-    <div className="space-y-3" data-testid="credit-countdowns">
+    <PanelGroup data-testid="credit-countdowns">
       <PageStatus
         // Spend-down off is a nudge (amber); only out of credits is a failure (red). Round-2 review.
         tone={status.tone}
@@ -157,11 +160,11 @@ export function CreditCountdowns({ keys, balance, canManageOrg, now, onChanged, 
         }
       />
       {notice && <ResultChip tone={notice.ok ? 'success' : 'error'}>{notice.message}</ResultChip>}
-      <Card className="flex flex-col gap-2.5">
-      <ul aria-label="Credits by expiry date" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <Card className="flex flex-col gap-1.5">
+      <ul aria-label="Credits by expiry date" className="divide-y divide-rule-subtle">
         {liveFirst(cards).map((c) => (
           <li key={c.id} className="min-w-0">
-            <CountdownCard card={c} />
+            <CountdownRow card={c} />
           </li>
         ))}
       </ul>
@@ -171,10 +174,10 @@ export function CreditCountdowns({ keys, balance, canManageOrg, now, onChanged, 
         </p>
       ) : null}
       {cards.some((c) => c.provider === 'cursor') && (
-        <p className="text-xs text-fg-muted">Cursor doesn&apos;t report a balance, so its cards count fixes instead of credits.</p>
+        <p className="text-xs text-fg-muted">Cursor doesn&apos;t report a balance, so its rows count fixes instead of credits.</p>
       )}
       </Card>
-    </div>
+    </PanelGroup>
   )
 }
 
@@ -191,62 +194,59 @@ function liveFirst<T extends CreditCountdown>(cards: readonly T[]): T[] {
   return [...cards.filter((c) => !isExpired(c)), ...cards.filter(isExpired)]
 }
 
-function CountdownCard({ card }: { card: CreditCountdown }) {
+/** One row a key: whose it is, when it ends, how much of today is used, and the days left at the end of the line. */
+const ROW = 'grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 py-2 sm:grid-cols-[minmax(0,1.3fr)_8rem_minmax(0,1.6fr)_5rem]'
+
+function CountdownRow({ card }: { card: CreditCountdown }) {
   const tone = countdownDisplayTone(card)
   const pct = card.of && card.of > 0 ? Math.min(100, Math.round((card.used / card.of) * 100)) : 0
   if (isExpired(card)) {
     // Expired: say so, hatch the bar (nothing left to measure), no "0 of 100 fixes sent today".
     return (
-      <Card className="h-full p-3" data-testid="credit-countdown-expired">
-        <div className="flex min-w-0 items-start justify-between gap-3">
-          <p className="min-w-0 text-sm font-medium text-fg-secondary [overflow-wrap:anywhere]" title={card.name}>
-            <BrandName brand={card.provider}>{card.name}</BrandName>
-          </p>
-          {/* "Credits ended", never "Expired": the key itself may still work (Integrations says Working). */}
-          <p className="shrink-0 text-sm font-semibold text-fg-secondary">Credits ended</p>
-        </div>
-        <div aria-hidden="true" className="ci-nodata mt-2 h-1.5 w-full rounded-full border border-edge-subtle" />
-        <p className="mt-1.5 text-xs text-fg-muted">{card.leftLine}</p>
-      </Card>
-    )
-  }
-  return (
-    <Card className="h-full p-3">
-      <div className="flex min-w-0 items-start justify-between gap-3">
-        {/* Wraps instead of cutting the key hint ("kenji.sakuramoto (crsr_8821bf7...24…"). */}
-        <p className="min-w-0 text-sm font-medium text-fg [overflow-wrap:anywhere]" title={card.name}>
+      <div className={ROW} data-testid="credit-countdown-expired">
+        <p className="min-w-0 text-sm font-medium text-fg-secondary [overflow-wrap:anywhere]" title={card.name}>
           <BrandName brand={card.provider}>{card.name}</BrandName>
         </p>
-        {/* Under two days it counts hours, as the worker flag above it does. */}
-        <p className="shrink-0 text-right leading-none">
-          {card.hoursLeft != null && card.hoursLeft < 48 && card.daysLeft > 0 ? (
-            <>
-              <span className={`text-2xl font-semibold tabular-nums ${DAYS_TONE[tone]}`} data-tone={tone}>{card.hoursLeft}</span>
-              <span className="ml-1 text-2xs text-fg-muted">h</span>
-            </>
-          ) : (
-            <>
-              <span className={`text-2xl font-semibold tabular-nums ${DAYS_TONE[tone]}`} data-tone={tone}>{card.daysLeft}</span>
-              <span className="ml-1 text-2xs text-fg-muted">{card.daysLeft === 1 ? 'day' : 'days'}</span>
-            </>
-          )}
-        </p>
+        {/* "Credits ended", never "Expired": the key itself may still work (Integrations says Working). */}
+        <p className="text-xs font-semibold text-fg-secondary max-sm:text-right">Credits ended</p>
+        <div className="min-w-0 max-sm:col-span-2">
+          <div aria-hidden="true" className="ci-nodata h-1.5 w-full rounded-full border border-edge-subtle" />
+          <p className="mt-1 text-xs text-fg-muted">{card.leftLine}</p>
+        </div>
       </div>
-      <p className="mt-0.5 text-xs text-fg-muted">
+    )
+  }
+  // Under two days it counts hours, as the worker flag above it does.
+  const hours = card.hoursLeft != null && card.hoursLeft < 48 && card.daysLeft > 0
+  return (
+    <div className={ROW}>
+      {/* Wraps instead of cutting the key hint (an account name and the first characters of its key). */}
+      <p className="min-w-0 text-sm font-medium text-fg [overflow-wrap:anywhere]" title={card.name}>
+        <BrandName brand={card.provider}>{card.name}</BrandName>
+      </p>
+      <p className="shrink-0 text-right leading-none sm:order-last">
+        <span className={`text-lg font-semibold tabular-nums ${DAYS_TONE[tone]}`} data-tone={tone}>{hours ? card.hoursLeft : card.daysLeft}</span>
+        <span className="ml-1 text-2xs text-fg-muted">{hours ? 'h' : card.daysLeft === 1 ? 'day' : 'days'}</span>
+      </p>
+      <p className="text-xs text-fg-muted max-sm:col-span-2">
         {card.daysLeft === 0 ? (card.verb === 'expires' ? 'Credits ended' : 'Resets today') : `${card.verb === 'expires' ? 'Expires' : 'Resets'} ${card.date}`}
       </p>
-      <div
-        role="meter"
-        aria-label={card.meterLabel ?? card.usedLine}
-        aria-valuemin={0}
-        aria-valuemax={card.of ?? 0}
-        aria-valuenow={card.used}
-        className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-overlay"
-      >
-        <div className={`h-full rounded-full ${BAR_TONE[tone]}`} style={{ width: `${pct}%` }} />
+      <div className="min-w-0 max-sm:col-span-2">
+        <div
+          role="meter"
+          aria-label={card.meterLabel ?? card.usedLine}
+          aria-valuemin={0}
+          aria-valuemax={card.of ?? 0}
+          aria-valuenow={card.used}
+          className="h-1.5 w-full overflow-hidden rounded-full bg-surface-overlay"
+        >
+          <div className={`h-full rounded-full ${BAR_TONE[tone]}`} style={{ width: `${pct}%` }} />
+        </div>
+        <p className="mt-1 text-xs text-fg-secondary">
+          {card.usedLine}
+          {card.leftLine ? <span className="text-fg-muted"> · {card.leftLine}</span> : null}
+        </p>
       </div>
-      <p className="mt-1.5 text-xs text-fg-secondary">{card.usedLine}</p>
-      {card.leftLine ? <p className="mt-0.5 text-xs text-fg-muted">{card.leftLine}</p> : null}
-    </Card>
+    </div>
   )
 }

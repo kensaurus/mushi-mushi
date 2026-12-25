@@ -120,10 +120,10 @@ test.describe('Admin UI guidelines (authenticated)', () => {
 
           if (route.path === '/reports') {
             await expect(page.getByRole('searchbox', { name: /^Search reports/ })).toBeVisible({ timeout: 15_000 })
-            // Status is a chip row on the list's own header (ADR 0081), not a select.
-            const status = page.getByRole('group', { name: 'Status filters' })
+            // The states are the page's tabs.
+            const status = page.getByRole('tablist', { name: 'Bugs by state' })
             await expect(status).toBeVisible()
-            await expect(status.getByRole('button', { pressed: true })).toHaveCount(1)
+            await expect(status.getByRole('tab', { selected: true })).toHaveCount(1)
           }
 
           if (route.path === '/connect') {

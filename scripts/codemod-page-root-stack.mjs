@@ -33,7 +33,6 @@ const CLUSTER = new Set([
 const SKIP = new Set([
   'AcceptInvitePage.tsx',
   'CliAuthPage.tsx',
-  'ContentQualityDetailPage.tsx',
   'ContentQualityPage.tsx',
   'DocsBridgePage.tsx',
   'IntegrationsRouteGate.tsx',

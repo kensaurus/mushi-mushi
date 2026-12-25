@@ -359,7 +359,7 @@
     }
    ]
   },
-  "GET /v1/admin/releases?limit=8&credits=1": {
+  "GET /v1/admin/releases?limit=100&credits=1": {
    "ok": true,
    "data": [
     {

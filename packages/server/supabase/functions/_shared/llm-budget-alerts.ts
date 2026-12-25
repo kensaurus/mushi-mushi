@@ -10,6 +10,7 @@
  * `usage-alerts`. The tier already sent is kept in
  * `project_settings.llm_budget_alert_state` = `{ month: 'YYYY-MM', tier }`.
  */
+import { cleanText } from './clean-text.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { escapeMrkdwn } from './chat-text.ts'
 import { readLlmBudgetState, unpricedEstimateNote } from './llm-budget.ts'
@@ -122,7 +123,7 @@ export async function runLlmBudgetAlerts(
       sent++
     } catch (err) {
       errors++
-      console.warn(JSON.stringify({ scope: 'llm-budget-alerts', projectId: row.project_id, err: err instanceof Error ? err.message : String(err) }))
+      console.warn(JSON.stringify({ scope: 'llm-budget-alerts', projectId: row.project_id, err: cleanText(err) }))
     }
   }
   return { checked: rows.length, sent, errors }
@@ -200,7 +201,7 @@ export async function runLlmSpendAlerts(
       sent++
     } catch (err) {
       errors++
-      console.warn(JSON.stringify({ scope: 'llm-spend-alerts', projectId: row.project_id, err: err instanceof Error ? err.message : String(err) }))
+      console.warn(JSON.stringify({ scope: 'llm-spend-alerts', projectId: row.project_id, err: cleanText(err) }))
     }
   }
   return { checked: rows.length, sent, errors }

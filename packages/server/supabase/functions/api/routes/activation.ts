@@ -8,6 +8,7 @@ import type { Context, Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { adminOrApiKey } from '../../_shared/auth.ts';
+import { isOneAppKey } from '../../_shared/one-app-key.ts';
 import {
   callerProjectIds,
   enumerateAccessibleProjectIds,
@@ -89,10 +90,10 @@ export function registerActivationRoutes(app: Hono<{ Variables: Variables }>): v
       buildSetupResponse(db, userId, adminHost, allAccessibleIds),
       buildOnboardingStatsForProject(db, userId, pid, adminHost),
       buildPreflightSummary(c, db, userId, pid),
-      // A1-A3 for the project's account (ADR 0075 §10). Additive: null when it
+      // A1-A3 for the project's account, or for the app alone with that app's key (ADR 0075 §10). Additive: null when it
       // cannot be read, and every other field is unchanged.
       orgId
-        ? loadActivationSteps(db, orgId).catch((err) => {
+        ? loadActivationSteps(db, orgId, isOneAppKey(c) ? pid : undefined).catch((err) => {
             log.warn('activation: A1-A3 read failed', { projectId: pid, err: err instanceof Error ? err.message : String(err) });
             return null;
           })

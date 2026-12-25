@@ -21,7 +21,6 @@ import type { FullstackAuditStats } from '../components/fullstack-audit/Fullstac
 import type { DashboardStats } from '../components/dashboard/DashboardStatsTypes'
 import type { ExploreStats } from '../components/explore/ExploreStatsTypes'
 import type { FixesStats } from '../components/fixes/FixesStatsTypes'
-import type { GraphStats } from '../components/graph/GraphStatsTypes'
 import type { HealthStats } from '../components/health/HealthStatsTypes'
 import type { InventoryStats } from '../components/inventory/InventoryStatsTypes'
 import type { JudgeStats } from '../components/judge/JudgeStatsTypes'
@@ -67,7 +66,6 @@ export async function fetchNavSlicesFallback(projectId: string | null): Promise<
     exploreStatsRes,
     promptLabStatsRes,
     researchStatsRes,
-    graphStatsRes,
     inventoryStatsRes,
     healthStatsRes,
     judgeStatsRes,
@@ -104,7 +102,6 @@ export async function fetchNavSlicesFallback(projectId: string | null): Promise<
     apiFetch<ExploreStats>('/v1/admin/explore/stats'),
     apiFetch<PromptLabStats>('/v1/admin/prompt-lab/stats'),
     apiFetch<ResearchStats>('/v1/admin/research/stats'),
-    apiFetch<GraphStats>('/v1/admin/graph/stats'),
     apiFetch<InventoryStats>('/v1/admin/inventory/stats'),
     apiFetch<HealthStats>('/v1/admin/health/stats'),
     apiFetch<JudgeStats>('/v1/admin/judge/stats'),
@@ -142,7 +139,6 @@ export async function fetchNavSlicesFallback(projectId: string | null): Promise<
   const exploreStats = exploreStatsRes.ok ? exploreStatsRes.data : null
   const promptLabStats = promptLabStatsRes.ok ? promptLabStatsRes.data : null
   const researchStats = researchStatsRes.ok ? researchStatsRes.data : null
-  const graphStats = graphStatsRes.ok ? graphStatsRes.data : null
   const inventoryStats = inventoryStatsRes.ok ? inventoryStatsRes.data : null
   const healthStats = healthStatsRes.ok ? healthStatsRes.data : null
   const judgeStats = judgeStatsRes.ok ? judgeStatsRes.data : null
@@ -309,14 +305,6 @@ export async function fetchNavSlicesFallback(projectId: string | null): Promise<
           firecrawlTestStatus: researchStats.firecrawlTestStatus,
           sessions: researchStats.sessions,
           topPriority: researchStats.topPriority,
-        }
-      : null,
-    graph: graphStats
-      ? {
-          regressionEdges: graphStats.regressionEdges,
-          fragileComponents: graphStats.fragileComponents,
-          nodeCount: graphStats.nodeCount,
-          topPriority: graphStats.topPriority,
         }
       : null,
     inventory: inventoryStats

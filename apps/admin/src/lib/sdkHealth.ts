@@ -46,7 +46,7 @@ export function presentSdkHealthProblems(
   const asked = problems.some((p) => p.id === 'ci_secrets_missing')
   return problems.map((p) => {
     if (p.id === 'ci_secrets_missing') {
-      const names = view.bundler ? webEnvNames(view.bundler).join(' and ') : 'your project id and SDK key'
+      const names = view.bundler ? webEnvNames(view.bundler).join(', ').replace(/, (?=[^,]*$)/, ' and ') : 'your project id and SDK key'
       return {
         ...p,
         severity: 'info' as const,

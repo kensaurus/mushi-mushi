@@ -60,7 +60,7 @@ This page is the single-source citation for the privacy claims made on the Mushi
 There are two fix paths, and they treat code differently:
 
 - **Mushi Mushi's own `fix-worker` model call** reads your codebase through a vector index (`project_codebase_files`) built by `mushi index` or the GitHub indexer. Indexed chunks keep a short `content_preview` for the console plus an embedding for search, are RLS-isolated by `project_id`, and are deleted with the project (`ON DELETE CASCADE`). Only the retrieved snippets go into the prompt, not whole files.
-- **Cloud coding agents** (Cursor, GitHub's agent) work directly in your repository under your own key or account, the same as when you run them yourself. Mushi Mushi sends them the report and its diagnosis.
+- **Cloud coding agents** (Cursor (now Grok Build), GitHub's agent) work directly in your repository under your own key or account, the same as when you run them yourself. Mushi Mushi sends them the report and its diagnosis.
 
 ---
 

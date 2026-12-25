@@ -13,7 +13,9 @@
  */
 
 import type { getServiceClient } from './db.ts'
+import { cleanText } from './clean-text.ts'
 import { mapWithConcurrency } from './concurrency.ts'
+import { noAnswer } from './no-answer.ts'
 import { PagedReadError, readAllPages, type PageCount, type PageResult } from './paged-read.ts'
 import { mapBounded } from './portfolio.ts'
 import { isAutomatedReportSource } from './report-sources.ts'
@@ -371,21 +373,21 @@ export async function deliverDigest(db: Db, settings: DigestSettings, digest: Co
   if (!digest.hasContent) return { status: 'nothing_to_send', channels: [] }
   const channels: DeliveryResult['channels'] = []
   if (settings.slack_project_id) {
-    const r = await deps.sendSlack(db, settings.slack_project_id, digest.text).catch((e) => ({ ok: false, error: String(e) }))
+    const r = await deps.sendSlack(db, settings.slack_project_id, digest.text).catch((e) => ({ ok: false, error: noAnswer('Slack', e, { address: false }) }))
     channels.push({ channel: 'slack', ok: r.ok, detail: r.ok ? 'posted' : (r.error ?? 'failed').slice(0, 200) })
   }
   // Discord and Teams get the title separately; the body is the rest of the text.
   const body = digest.text.split('\n').slice(1).join('\n')
   if (settings.discord_project_id) {
-    const r = await deps.sendDiscord(db, settings.discord_project_id, digest.title, body).catch((e) => ({ ok: false, error: String(e) }))
+    const r = await deps.sendDiscord(db, settings.discord_project_id, digest.title, body).catch((e) => ({ ok: false, error: noAnswer('Discord', e, { address: false }) }))
     channels.push({ channel: 'discord', ok: r.ok, detail: r.ok ? 'posted' : (r.error ?? 'failed').slice(0, 200) })
   }
   if (settings.teams_project_id) {
-    const r = await deps.sendTeams(db, settings.teams_project_id, digest.title, body).catch((e) => ({ ok: false, error: String(e) }))
+    const r = await deps.sendTeams(db, settings.teams_project_id, digest.title, body).catch((e) => ({ ok: false, error: noAnswer('Microsoft Teams', e, { address: false }) }))
     channels.push({ channel: 'teams', ok: r.ok, detail: r.ok ? 'posted' : (r.error ?? 'failed').slice(0, 200) })
   }
   if (settings.telegram_project_id) {
-    const r = await deps.sendTelegram(db, settings.telegram_project_id, digest.text).catch((e) => ({ sent: 0, error: String(e) }))
+    const r = await deps.sendTelegram(db, settings.telegram_project_id, digest.text).catch((e) => ({ sent: 0, error: noAnswer('Telegram', e, { address: false }) }))
     channels.push({ channel: 'telegram', ok: r.sent > 0, detail: r.sent > 0 ? `${r.sent} chat${r.sent === 1 ? '' : 's'}` : (r.error ?? 'no chat is bound to that project').slice(0, 200) })
   }
   if (settings.email || settings.web_push) {
@@ -394,7 +396,7 @@ export async function deliverDigest(db: Db, settings: DigestSettings, digest: Co
     try {
       people = await deps.adminRecipients(db, settings.organization_id)
     } catch (e) {
-      peopleError = `the owners and admins could not be read: ${String((e as Error)?.message ?? e).slice(0, 120)}`
+      peopleError = `the owners and admins could not be read: ${cleanText((e as Error)?.message ?? e).slice(0, 120)}`
     }
     if (peopleError) {
       if (settings.email) channels.push({ channel: 'email', ok: false, detail: peopleError })
@@ -406,7 +408,7 @@ export async function deliverDigest(db: Db, settings: DigestSettings, digest: Co
       let ok = 0
       let lastErr = ''
       for (const p of withEmail) {
-        const r = await deps.sendEmail(p.email!, digest.title, digest.text).catch((e) => ({ ok: false, error: String(e) }))
+        const r = await deps.sendEmail(p.email!, digest.title, digest.text).catch((e) => ({ ok: false, error: noAnswer('The mail service', e, { address: false }) }))
         if (r.ok) ok++
         else lastErr = r.error ?? 'failed'
       }
@@ -422,7 +424,7 @@ export async function deliverDigest(db: Db, settings: DigestSettings, digest: Co
       let sent = 0
       let lastErr = ''
       for (const p of people) {
-        const r = await deps.sendPush(db, p.userId, digest.title, digest.lines.slice(0, 3).join('\n') || 'Open the portfolio for today\'s summary.').catch((e) => ({ sent: 0, error: String(e) }))
+        const r = await deps.sendPush(db, p.userId, digest.title, digest.lines.slice(0, 3).join('\n') || 'Open the portfolio for today\'s summary.').catch((e) => ({ sent: 0, error: noAnswer('The push service', e, { address: false }) }))
         sent += r.sent
         if (r.error) lastErr = r.error
       }

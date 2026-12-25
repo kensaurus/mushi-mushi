@@ -63,6 +63,7 @@ import { createHealthGate } from '../_shared/health-gate.ts'
 import { runAutoDecide } from './auto-decide.ts'
 import { runAutoExpire } from '../_shared/report-expiry.ts'
 import { log } from '../_shared/logger.ts'
+import { noAgentReason } from '../_shared/ai-scan/no-agent.ts'
 import { safetyCheck } from '../_shared/safety-stops.ts'
 
 const GH_HEADERS = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }
@@ -329,6 +330,7 @@ const liveDeps: MergeQueueDeps = {
   train: trainDeps,
   cursorKey: followupCursorKey,
   safety: (db, projectId) => safetyCheck(db as never, projectId, 'fix', { log }),
+  noAgent: noAgentReason,
   createAgent: async (apiKey, input) => ({ agentId: (await createCursorAgentV1({ apiKey }, input)).agent.id }),
   agentDone: async (apiKey, agentId) => {
     const agent = await getCursorAgent({ apiKey }, agentId)

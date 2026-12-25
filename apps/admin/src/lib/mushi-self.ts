@@ -31,7 +31,7 @@ import type { MushiConfig, MushiSDKInstance } from '@mushi-mushi/core'
 import { CONSOLE_MODAL_SELECTOR, LAUNCHER_CLEAR_SELECTORS, watchConsoleModals } from './consoleDialogLauncher'
 import { RESOLVED_API_URL } from './env'
 import { Sentry } from './sentry'
-import { SUPPORT_EMAIL } from './supportContact'
+import { supportEmail } from './supportContact'
 
 let _sdk: MushiSDKInstance | null = null;
 let _initPromise: Promise<MushiSDKInstance | null> | null = null;
@@ -124,7 +124,7 @@ export async function initMushiSelf(options?: {
             enabled: true,
             appName: 'Mushi Admin',
             message: 'This is the Mushi Mushi admin console. Found a bug? Report it here and it goes straight to the team.',
-            contactEmail: SUPPORT_EMAIL,
+            contactEmail: supportEmail() ?? undefined,
           },
           minDescriptionLength: 12,
           // Console feature requests have ONE home: the Feature board, which

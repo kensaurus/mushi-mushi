@@ -31,6 +31,6 @@ describe('humanPageHints', () => {
   })
 
   it('anomalies no metrics hint', () => {
-    expect(anomaliesNoMetricsHint()).toMatch(/Send error rate/)
+    expect(anomaliesNoMetricsHint()).toMatch(/Send your error rate/)
   })
 })

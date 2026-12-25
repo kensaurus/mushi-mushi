@@ -56,7 +56,7 @@ vi.mock('../components/PagePosture', () => ({
   POSTURE_PRIORITY: { status: 0, heroOrSnapshot: 1 },
 }))
 vi.mock('../components/PageHeaderBar', () => ({
-  PageHeaderBar: ({ children }: { children?: unknown }) => createElement('div', null, children as never),
+  PageHeaderBar: ({ children, strip }: { children?: unknown; strip?: unknown }) => createElement('div', null, children as never, strip as never),
 }))
 
 import { ResearchPage } from './ResearchPage'

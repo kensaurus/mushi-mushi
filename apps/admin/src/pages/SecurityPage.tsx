@@ -22,8 +22,8 @@
  *
  * One job per view (console IA r13, owner 2026-12-07: "everything stacked on top of each other"):
  * "Ready to ship?" is the navigation, and each row links to its view (?view=): Findings, AI and
- * agents, Endpoint probes, History. A finding is one line and one action; its detail and its
- * decisions open in FindingDrawer. Setup (probe endpoint, live-test logins) is in
+ * agents, Endpoint probes, History. The findings stand beside the one being read (FindingsView,
+ * ?finding=); every other view is one panel with a line of "Ready to ship?" on top. Setup (probe endpoint, live-test logins) is in
  * Settings › Security. Guards: check:status-forms, check:long-code, check:page-layout.
  *
  * Data: GET  /v1/admin/projects/:id/security-check
@@ -35,46 +35,42 @@
  *       GET  /v1/admin/projects/:id/ai-probes                 (endpoint probes, ADR 0107)
  *       GET  /v1/admin/projects/:id/security-proof            (CI proof lanes, ADR 0074)
  *       GET  /v1/admin/quality/fixes?projectId=, /v1/admin/projects/:id/quality-policy (ADR 0102)
- *       GET  /v1/admin/projects/:id/pq-readiness          (Encryption view, ADR 0136; flag pq_readiness)
+ *       GET  /v1/admin/projects/:id/pq-readiness          (Encryption view, ADR 0136)
  */
 
 import { NoAppState } from '../components/NoAppState'
-import { Fragment, useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
+import { PhoneLead } from '../components/phone/PhoneBar'
 import { PageLoadError } from '../components/PageLoadError'
 import { ConfirmDialog } from '../components/ConfirmDialog'
-import { Badge, Btn, EmptyState, ListRow, ListRows, Loading, PageColumns, PageEmpty, Section } from '../components/ui'
-import { IconShieldCheck } from '../components/icons'
+import { Badge, Btn, EmptyState, Loading, PageColumns, PageEmpty, PanelGroup, Section, SegmentedControl } from '../components/ui'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageData } from '../lib/usePageData'
 import { apiFetchMutate } from '../lib/supabase'
 import { fixTogetherHeadline, fixTogetherNext, fixTogetherRows, startFixTogether } from '../lib/fixTogether'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
+import { withParam } from '../lib/usePaneList'
 import { LINK_ACCENT } from '../lib/chipTone'
 import { useToast } from '../lib/toast'
 import { AiScanSection } from '../components/security/AiScanSection'
 import { AiProbesStatus } from '../components/security/AiProbesStatus'
-import { BulkDecideBar } from '../components/security/BulkDecideDrawer'
-import { FindingDrawer, lastFixReason, type SecurityDecision } from '../components/security/FindingDrawer'
-import { TabbedSubNav } from '../components/TabbedSubNav'
-import { SECURITY_SETTINGS_HREF, effectiveSecurityView, resolveSecurityView, securityViewHref, visibleSecurityViews } from '../lib/securityViews'
+import type { SecurityDecision } from '../components/security/FindingPane'
+import { FindingsView } from '../components/security/FindingsView'
+import { SECURITY_SETTINGS_HREF, SECURITY_VIEWS, resolveSecurityView, securityViewHref, type SecurityView } from '../lib/securityViews'
 import { EncryptionSection } from '../components/security/EncryptionSection'
 import type { PqReadinessResponse } from '../lib/pqReadinessView'
-import { ReadyToShipCard } from '../components/security/ReadyToShipCard'
-import { TenancySection } from '../components/security/TenancySection'
+import { ShipLine } from '../components/security/ReadyToShipCard'
+import { TenancyMark, TenancySection } from '../components/security/TenancySection'
 import { activeAiFindings, aiStatusLine, scanPlan, type AiScanResponse } from '../lib/aiScanView'
 import type { AiProbesResponse } from '../lib/aiProbesView'
-import { readyToShip, type QualityFixRow } from '../lib/readyToShip'
+import { readyToShip, type QualityFixRow, type ShipRowId } from '../lib/readyToShip'
 import type { SecurityProofData } from '../lib/releaseShipView'
 import {
   activeFindings,
-  canBulkPick,
   CHECK_LABEL,
   driftObjects,
-  evidenceLine,
-  findingAction,
   fixAllPlan,
   laterFindings,
   lastRunStopped,
@@ -83,7 +79,6 @@ import {
   notCheckedGroups,
   RESULT_LABEL,
   resultSentence,
-  SEVERITY_LABEL,
   STATE_LABEL,
   statusLine,
   type SecFindingView,
@@ -92,7 +87,6 @@ import {
   withDecisions,
   type SecurityCheckResponse,
 } from '../lib/securityCheckView'
-import { HelpNote } from '../components/ui/HelpNote'
 import { LIVE_RUN_POLL_MS } from '../lib/useFocusRefresh'
 
 /** While a check runs, the page refreshes itself until the result lands. */
@@ -101,6 +95,9 @@ const SCAN_POLL_MS = LIVE_RUN_POLL_MS
 const SCAN_WATCH_MS = 90_000
 
 type Decision = SecurityDecision
+
+/** The "Ready to ship?" row a view of its own shows; the others are no part of the answer or the list's. */
+const VIEW_ROW: Partial<Record<SecurityView, ShipRowId>> = { ai: 'ai_scan', probes: 'probes', history: 'supabase' }
 
 interface ActionResult {
   title: string
@@ -123,10 +120,6 @@ export function SecurityPage() {
   const proof = usePageData<SecurityProofData>(projectId ? `/v1/admin/projects/${projectId}/security-proof` : null)
   const qFixes = usePageData<{ rows: QualityFixRow[] }>(projectId ? `/v1/admin/quality/fixes?projectId=${projectId}` : null)
   const qPolicy = usePageData<{ installed: boolean; freezes: Array<{ message?: string | null }> }>(projectId ? `/v1/admin/projects/${projectId}/quality-policy` : null)
-  // ADR 0136: post-quantum readiness by layer (release flag pq_readiness). Not a "Ready to ship?" row.
-  // Whether to show the tab comes with the security check's own answer; the view's data loads only
-  // while the view is open (page budget: one job per view).
-  const pqAvailable = Boolean(data?.encryptionAvailable)
   const toast = useToast()
   const [busy, setBusy] = useState<string | null>(null)
   const [showClosed, setShowClosed] = useState(false)
@@ -139,11 +132,11 @@ export function SecurityPage() {
   const [confirmFixAll, setConfirmFixAll] = useState(false)
   // One job per view (r13): ?view= picks Findings, AI and agents, Endpoint probes or History.
   const location = useLocation()
-  const [searchParams] = useSearchParams()
-  const pageView = effectiveSecurityView(resolveSecurityView(searchParams.get('view'), location.hash), { available: pqAvailable, loading: loading && !data })
+  const [searchParams, setSearchParams] = useSearchParams()
+  const pageView = resolveSecurityView(searchParams.get('view'), location.hash)
+  // ADR 0136: post-quantum readiness by layer, not a "Ready to ship?" row. Its data loads only while
+  // the view is open (page budget: one job per view).
   const pq = usePageData<PqReadinessResponse>(projectId && pageView === 'encryption' ? `/v1/admin/projects/${projectId}/pq-readiness` : null)
-  // A finding opens in a drawer from its row; its decisions live there.
-  const [openId, setOpenId] = useState<string | null>(null)
 
   // A scan's result lands without a reload: refresh while either check runs,
   // and for a short window after one starts (the first read can come back
@@ -294,23 +287,28 @@ export function SecurityPage() {
     setBusy(ids.length === 1 ? ids[0]! : 'bulk')
     const rows: SecResultRow[] = []
     let failed: string | null = null
+    let answered = 0
     try {
       // The server takes 100 at a time.
       for (let i = 0; i < ids.length && !failed; i += 100) {
         const res = await apiFetchMutate<{ results: SecResultRow[] }>(`${path}/decide`, { method: 'POST', body: JSON.stringify({ action, reportIds: ids.slice(i, i + 100), ...(reason ? { reason } : {}), ...(until ? { until } : {}) }) })
-        if (res.ok) rows.push(...((res.data?.results ?? []) as SecResultRow[]))
-        else failed = res.error?.message ?? 'Nothing changed.'
+        if (res.ok) {
+          rows.push(...((res.data?.results ?? []) as SecResultRow[]))
+          answered = Math.min(i + 100, ids.length)
+        } else failed = res.error?.message ?? 'The request failed.'
       }
     } finally {
       setBusy(null)
     }
-    if (failed && rows.length === 0) {
+    if (failed && answered === 0) {
       setResult(null)
       toast.error(failed)
       reload()
       return
     }
-    if (failed) toast.error(failed)
+    // An earlier hundred was answered: say how far it came, and keep the rest ticked for another try.
+    const left = failed ? ids.slice(answered) : []
+    if (failed) toast.warn(`Stopped after ${answered} of ${ids.length}`, `${failed} ${left.length} more ${left.length === 1 ? 'is' : 'are'} still ticked.`)
     const title = action === 'accept' ? 'Meant to be this way' : action === 'later' ? 'Fix later' : 'Reopen'
     const next = action === 'accept'
       ? 'Accepted findings are listed under Closed and never filed again. Reopen one there to undo it.'
@@ -318,7 +316,7 @@ export function SecurityPage() {
         ? `They stay on this page under Set for later, and come back open on ${until}.`
         : 'Reopened findings count as open again. The next scan re-tests them.'
     setResult({ title, rows, next: rows.some((r) => r.outcome !== 'skipped') ? next : null })
-    setSelected(new Set())
+    setSelected(new Set(left))
     // Show what the server confirmed now; the reload replaces it with the fresh page data.
     setDecided(rows.filter((r) => r.outcome === 'accepted' || r.outcome === 'later' || r.outcome === 'reopened').map((r) => ({ reportId: r.reportId, outcome: r.outcome, reason, until })))
     reload()
@@ -348,11 +346,7 @@ export function SecurityPage() {
   // AI and agents ones; with nothing to fix, Scan now.
   const aiFixable = activeAiFindings(ai.data?.findings ?? []).filter((f) => f.state === 'open' || f.state === 'reopened').length
   const primary: 'supabase' | 'ai' | 'scan' = plan.fix.length ? 'supabase' : aiFixable ? 'ai' : 'scan'
-  // A shared database's drift finding is never in a bulk action, even if it was ticked before a reload.
   const sharedDb = data?.sharedDatabase ?? null
-  const selectable = active.filter((f) => canBulkPick(f, sharedDb))
-  const picked = selectable.filter((f) => selected.has(f.reportId))
-  const openFinding = openId ? findings.find((f) => f.reportId === openId) ?? null : null
   const toggle = (id: string, on: boolean) => setSelected((cur) => {
     const next = new Set(cur)
     if (on) next.add(id)
@@ -360,226 +354,232 @@ export function SecurityPage() {
     return next
   })
 
-  return (
-    <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-security">
+  // An address that names a view another way, or one this app does not have, goes to the one it means:
+  // the page's frame is read from `view` alone (pageFrameForPath).
+  if (pageView !== (searchParams.get('view') ?? 'findings')) return <Navigate to={{ search: withParam(searchParams, 'view', pageView).toString() }} replace />
+
+  const panes = pageView === 'findings'
+  const header = (
+    <div className={TOP_LINE_CLASS[panes ? 'panes' : 'page']}>
       <PageHeaderBar
         title="Security"
-        icon={<IconShieldCheck />}
-        purpose="Find what your data and AI setup leave open, fix it, prove it's closed."
+        strip={
+          data ? (
+            <SegmentedControl<SecurityView>
+              appearance="tabs"
+              size="sm"
+              scrollable
+              ariaLabel="Security views"
+              value={pageView}
+              options={SECURITY_VIEWS.map((v) => (v.id === 'findings' ? { ...v, count: active.length || undefined } : v))}
+              onChange={(v) => setSearchParams((now) => withParam(withParam(now, 'finding', null), 'view', v), { preventScrollReset: true })}
+            />
+          ) : null
+        }
         helpTitle="About Security"
         helpWhatIsIt="Mushi Mushi reads your connected Supabase project's settings (read-only), then tests them live with your public key: can anyone read a table, list a bucket, or, with two test logins, read another user's rows. Critical means a live test proved it. It also scans your repo's agent setup and model calls, and, if you agree, sends fixed prompt-injection probes to your own model endpoint. A finding closes only when a re-test proves it closed."
         helpHowToUse="Read Ready to ship? first: one row per check, and where to go for any that blocks or did not run. Scan now runs every check your connections allow. Fix the open findings from the top, or Fix all. Tick the ones that are meant to be this way and accept them with one reason, or set them for later. After a fix merges and the migration is applied, Mushi Mushi re-tests it."
       >
+        <PhoneLead>
         {scanSteps.supabase || scanSteps.ai ? (
           <Btn kind="run" size="sm" variant={primary === 'scan' ? 'primary' : 'ghost'} onClick={scan} disabled={busy === 'scan' || scanSteps.running} aria-busy={busy === 'scan' || undefined}>
             Scan now
           </Btn>
         ) : null}
+        </PhoneLead>
       </PageHeaderBar>
+    </div>
+  )
 
-      {!projectId && <NoAppState purpose="run the security check on it" />}
-      {projectId && loading && !data && <Loading text="Loading the security check" />}
-      {projectId && error && !data && <PageLoadError resource="security check" error={error} onRetry={reload} />}
+  const waiting = !projectId ? (
+    <NoAppState purpose="run the security check on it" />
+  ) : loading && !data ? (
+    <Loading text="Loading the security check" />
+  ) : error && !data ? (
+    <PageLoadError resource="security check" error={error} onRetry={reload} />
+  ) : null
 
-      <PagePosture
-        slots={[
-          {
-            id: 'ready-to-ship',
-            priority: POSTURE_PRIORITY.status,
-            show: Boolean(data),
-            children: (
-              <ReadyToShipCard
-                verdict={verdict}
-                details={{
-                  supabase: <span data-testid="security-status">{status.text}</span>,
-                  ...(aiStatus ? { ai_scan: <span data-testid="security-status-ai">{aiStatus.text}</span> } : {}),
-                }}
+  const details: Partial<Record<ShipRowId, ReactNode>> = {
+    supabase: <span data-testid="security-status">{status.text}</span>,
+    ...(aiStatus ? { ai_scan: <span data-testid="security-status-ai">{aiStatus.text}</span> } : {}),
+  }
+  const outcome = result ? <ResultPanel result={result} notChecked={notChecked} onClose={() => setResult(null)} /> : null
+  const connect = data?.available && !data.supabaseConnected ? (
+    <EmptyState
+      title="Connect Supabase first"
+      description="Mushi Mushi tests only a project you connect with your own access token. That proves the project is yours."
+      action={
+        <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <Link to="/connect" className={`text-sm font-medium ${LINK_ACCENT}`}>Connect Supabase</Link>
+          {/* ADR 0115: a token another app in the workspace already saved can be reused there. */}
+          <Link to="/settings?tab=byok#key-supabase" className={`text-sm ${LINK_ACCENT}`}>Use a token another app saved</Link>
+        </span>
+      }
+    />
+  ) : null
+
+  const dialog = confirmFixAll ? (
+    <ConfirmDialog confirmKind="fix"
+      title={`Fix ${plan.fix.length} findings together?`}
+      body={`Mushi Mushi fixes every open finding that has a proposed migration in one pull request for you to review before it merges (more than 6 make a second one).${plan.skip.length ? ` ${plan.skip.length} other finding${plan.skip.length === 1 ? ' is' : 's are'} left as ${plan.skip.length === 1 ? 'it is' : 'they are'}; the result says why.` : ''}`}
+      confirmLabel="Start the fix"
+      onConfirm={fixAll}
+      onCancel={() => setConfirmFixAll(false)}
+    />
+  ) : null
+
+  if (panes) {
+    const tenancyRun = data?.supabaseConnected ? data.lastRun?.summary?.tenancy : null
+    const tenancyChoice = data?.settings?.tenancy ?? null
+    return (
+      <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col" data-testid="mushi-page-security">
+        {header}
+        <FindingsView
+          scopeKey={projectId}
+          instead={waiting}
+          verdict={verdict}
+          details={details}
+          result={outcome}
+          active={active}
+          later={later}
+          nothing={
+            connect ?? (empty && active.length === 0 && later.length === 0 ? (
+              <PageEmpty
+                title={empty.title}
+                sentence={empty.sentence}
+                action={data?.lastRun ? <Link to={securityViewHref('history', location.search)} className={`text-sm font-medium ${LINK_ACCENT}`}>Open History</Link> : undefined}
+                data-testid={empty.ran ? 'security-no-open' : 'security-not-checked-yet'}
               />
-            ),
-          },
-        ]}
-      />
-
-      {result && <ResultPanel result={result} notChecked={notChecked} onClose={() => setResult(null)} />}
-
-      {/* One job per view (r13): "Ready to ship?" above links each check to its view. */}
-      {data && <TabbedSubNav flush ariaLabel="Security views" tabs={visibleSecurityViews(pqAvailable).map((v) => ({ to: securityViewHref(v.id, location.search), label: v.label, match: () => pageView === v.id }))} />}
-
-      {data?.available && !data.supabaseConnected && (
-        <EmptyState
-          title="Connect Supabase first"
-          description="Mushi Mushi tests only a project you connect with your own access token. That proves the project is yours."
-          action={
-            <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <Link to="/connect" className={`font-medium ${LINK_ACCENT}`}>Connect Supabase</Link>
-              {/* ADR 0115: a token another app in the workspace already saved can be reused there. */}
-              <Link to="/settings?tab=byok#key-supabase" className={`text-sm ${LINK_ACCENT}`}>Use a token another app saved</Link>
-            </span>
+            ) : null)
           }
+          // Tenancy (ADR 0095 amendment 2026-12-16): the model, one mark per rule, and the confirm step.
+          tenancy={
+            projectId && tenancyRun ? {
+              words: <TenancyMark run={tenancyRun} choice={tenancyChoice} withWord />,
+              pane: (
+                <TenancySection
+                  projectId={projectId}
+                  run={tenancyRun}
+                  choice={tenancyChoice}
+                  proposed={(data?.lastRun?.summary?.findings ?? []).filter((f) => f.state === 'proposed').length}
+                  onSaved={reload}
+                />
+              ),
+            } : null
+          }
+          sharedDb={sharedDb}
+          busy={busy !== null}
+          fixable={plan.fix.map((f) => f.reportId)}
+          fixIsNext={primary === 'supabase'}
+          fixingAll={busy === 'fix-all'}
+          onFixAll={() => setConfirmFixAll(true)}
+          selected={selected}
+          onSelect={toggle}
+          onClear={() => setSelected(new Set())}
+          onFixTogether={(fs) => void fixTogether(fs, 'Fix selected together')}
+          onFix={(f) => void fix(f)}
+          onChooseFix={(f, remove, reason) => void chooseAndFix(f, remove, reason)}
+          onRetest={(f) => void retest(f)}
+          onDecide={(action, ids, reason, until) => void decide(action, ids, reason, until)}
         />
-      )}
+        {dialog}
+      </div>
+    )
+  }
 
-      <PageColumns
-        asideLabel="Security: set for later and live tests"
-        aside={
-          pageView === 'findings' && later.length > 0 ? (
-            <LaterSection later={later} busy={busy !== null} onReopen={(id) => void decide('reopen', [id], null, null)} />
-          ) : pageView === 'history' && data?.available && data.supabaseConnected && data.settings ? (
-            <LiveTestsSection settings={data.settings} summary={data.lastRun?.summary ?? null} />
-          ) : null
-        }
-      >
-      {pageView === 'findings' && active.length > 0 && (
-        <Section
-          title="Open findings"
-          action={plan.fix.length > 1 ? (
-            <Btn kind="fix" size="sm" variant={primary === 'supabase' ? 'primary' : 'ghost'} onClick={() => setConfirmFixAll(true)} disabled={busy !== null} aria-busy={busy === 'fix-all' || undefined} data-testid="security-fix-all">
-              Fix all ({plan.fix.length})
-            </Btn>
-          ) : null}
-        >
-          {picked.length > 0 && (
-            <BulkDecideBar count={picked.length} busy={busy !== null} onClear={() => setSelected(new Set())} onDecide={(action, reason, until) => decide(action, picked.map((f) => f.reportId), reason, until)} onFixTogether={picked.length > 1 ? () => void fixTogether(picked, 'Fix selected together') : null} />
-          )}
-          <ListRows aria-label="Open findings" data-testid="security-findings">
-            {active.map((f) => (
-              <FindingListRow
-                key={f.reportId}
-                f={f}
-                primary={primary === 'supabase' && plan.fix.length === 1 && plan.fix[0]?.reportId === f.reportId}
-                busy={busy !== null}
-                picked={selected.has(f.reportId)}
-                onPick={canBulkPick(f, sharedDb) ? (on) => toggle(f.reportId, on) : null}
-                pickColumn={active.some((x) => canBulkPick(x, sharedDb))}
-                onFix={() => fix(f)}
-                onRetest={() => retest(f)}
-                onOpen={() => setOpenId(f.reportId)}
-                sharedDb={sharedDb}
-              />
-            ))}
-          </ListRows>
-        </Section>
-      )}
+  return (
+    <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-security">
+      {header}
+      {waiting ?? (
+        <PanelGroup>
+          {outcome}
+          <ShipLine verdict={verdict} details={details} row={VIEW_ROW[pageView] ?? null} />
 
-      {pageView === 'findings' && empty && active.length === 0 && later.length === 0 && (
-        <PageEmpty
-          title={empty.title}
-          sentence={empty.sentence}
-          action={data?.lastRun ? <Link to={securityViewHref('history', location.search)} className={`text-sm font-medium ${LINK_ACCENT}`}>Open History</Link> : undefined}
-          data-testid={empty.ran ? 'security-no-open' : 'security-not-checked-yet'}
-        />
-      )}
+          {/* ADR 0101: agent skills, MCP servers and model calls. */}
+          {pageView === 'ai' && <AiScanSection projectId={projectId} data={ai.data ?? null} reload={ai.reload} onScanStarted={watchScan} primary={primary === 'ai'} />}
 
-      {/* Tenancy (ADR 0095 amendment 2026-12-16): the model, one mark per rule, and the confirm step. */}
-      {pageView === 'findings' && projectId && data?.supabaseConnected && data.lastRun?.summary?.tenancy && (
-        <TenancySection
-          projectId={projectId}
-          run={data.lastRun.summary.tenancy}
-          choice={data.settings?.tenancy ?? null}
-          proposed={(data.lastRun.summary.findings ?? []).filter((f) => f.state === 'proposed').length}
-          onSaved={reload}
-        />
-      )}
+          {/* ADR 0107: prompt-injection probes against the app's own model endpoint. Setup is in Settings › Security. */}
+          {pageView === 'probes' && <AiProbesStatus projectId={projectId} data={probes.data ?? null} reload={probes.reload} onRunStarted={watchScan} />}
 
-      {/* ADR 0101: agent skills, MCP servers and model calls. */}
-      {pageView === 'ai' && <AiScanSection projectId={projectId} data={ai.data ?? null} reload={ai.reload} onScanStarted={watchScan} primary={primary === 'ai'} />}
+          {/* ADR 0136: post-quantum readiness, one row per layer. It checks and explains; it changes nothing. */}
+          {pageView === 'encryption' && <EncryptionSection projectId={projectId} data={pq.data ?? null} reload={pq.reload} />}
 
-      {/* ADR 0107: prompt-injection probes against the app's own model endpoint. Setup is in Settings › Security. */}
-      {pageView === 'probes' && <AiProbesStatus projectId={projectId} data={probes.data ?? null} reload={probes.reload} onRunStarted={watchScan} />}
-
-      {/* ADR 0136: post-quantum readiness, one row per layer. It checks and explains; it changes nothing. */}
-      {pageView === 'encryption' && <EncryptionSection projectId={projectId} data={pq.data ?? null} reload={pq.reload} />}
-
-      {pageView === 'history' && data?.lastRun && (
-        <Section title="What this run checked">
-          {data.running || data.lastRun.status === 'error' ? (
-            <p className="text-sm text-fg-secondary">
-              {data.running ? 'A check is running. What it checked appears here when it finishes.' : lastRunStopped(data.lastRun)}
-            </p>
-          ) : (
-            // Text walls round 3: what ran is a row of chips, not a 40-word list sentence.
-            <p className="flex flex-wrap items-center gap-1 text-sm text-fg-secondary" data-testid="security-checked">
-              <span className="font-medium text-fg">Checked:</span>
-              {(data.lastRun.summary?.checked ?? []).length === 0 ? (
-                <span>nothing</span>
-              ) : (
-                (data.lastRun.summary?.checked ?? []).map((c) => (
-                  <span key={c} className="rounded-sm border border-edge-subtle px-1 text-2xs text-fg-secondary">{CHECK_LABEL[c] ?? c}</span>
-                ))
-              )}
-            </p>
-          )}
-          {notChecked.length > 0 && (
-            <ul className="mt-2 list-disc pl-5 text-sm text-fg-secondary" data-testid="security-not-checked">
-              {/* Checks skipped for the same reason share one line: the live walk (2026-12-05) found one
-                  "no public key" reason printed once per live test. */}
-              {notCheckedGroups(notChecked, Boolean(data.settings?.publicKeySet)).map((g) => (
-                <li key={g.checks.join('|')}>
-                  <span className="font-medium text-fg">Not checked: {g.checks.map((c) => CHECK_LABEL[c] ?? c).join(', ')}.</span> {g.reason}
-                </li>
-              ))}
-            </ul>
-          )}
-          {accepted.length > 0 && (
-            <p className="mt-2 text-sm text-fg-secondary" data-testid="security-accepted">
-              Turned off or accepted for this app, so not filed: {accepted.map((a) => (a.accepted?.at ? `${a.title} (since ${a.accepted.at})` : a.title)).join('; ')}.
-            </p>
-          )}
-        </Section>
-      )}
-
-      {pageView === 'history' && closed.length > 0 && (
-        <Section title="Closed">
-          <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setShowClosed((v) => !v)}>
-            {showClosed ? 'Hide' : 'Show'} {closed.length} closed
-          </Btn>
-          {showClosed && (
-            <ul className="mt-2 flex flex-col gap-2" data-testid="security-closed">
-              {closed.map((f) => (
-                <li key={f.reportId} className="text-sm">
-                  <Badge tone={STATE_LABEL[f.state].tone}>{STATE_LABEL[f.state].label}</Badge>{' '}
-                  <Link to={`/reports/${f.reportId}`} className={LINK_ACCENT}>{f.title}</Link>
-                  {f.proof ? <span className="text-fg-secondary"> — {f.proof}</span> : null}
-                  {f.state === 'accepted' && f.accepted?.reason ? <span className="text-fg-secondary"> — {f.accepted.reason}</span> : null}
-                  {f.state === 'accepted' && (
-                    <>
-                      {' '}
-                      <Btn kind="save" glyph="undo" size="sm" variant="ghost" disabled={busy !== null} onClick={() => decide('reopen', [f.reportId], null, null)}>
-                        Reopen
-                      </Btn>
-                    </>
+          {pageView === 'history' && connect}
+          {pageView === 'history' && (
+            <PageColumns
+              asideLabel="Live tests"
+              aside={data?.available && data.supabaseConnected && data.settings ? <LiveTestsSection settings={data.settings} summary={data.lastRun?.summary ?? null} /> : null}
+            >
+              {data?.lastRun && (
+                <Section title="What this run checked">
+                  {data.running || data.lastRun.status === 'error' ? (
+                    <p className="text-sm text-fg-secondary">
+                      {data.running ? 'A check is running. What it checked appears here when it finishes.' : lastRunStopped(data.lastRun)}
+                    </p>
+                  ) : (
+                    // Text walls round 3: what ran is a row of chips, not a 40-word list sentence.
+                    <p className="flex flex-wrap items-center gap-1 text-sm text-fg-secondary" data-testid="security-checked">
+                      <span className="font-medium text-fg">Checked:</span>
+                      {(data.lastRun.summary?.checked ?? []).length === 0 ? (
+                        <span>nothing</span>
+                      ) : (
+                        (data.lastRun.summary?.checked ?? []).map((c) => (
+                          <span key={c} className="rounded-sm border border-edge-subtle px-1 text-2xs text-fg-secondary">{CHECK_LABEL[c] ?? c}</span>
+                        ))
+                      )}
+                    </p>
                   )}
-                </li>
-              ))}
-            </ul>
+                  {notChecked.length > 0 && (
+                    <ul className="mt-2 list-disc pl-5 text-sm text-fg-secondary" data-testid="security-not-checked">
+                      {/* Checks skipped for the same reason share one line: the live walk (2026-12-05) found one
+                          "no public key" reason printed once per live test. */}
+                      {notCheckedGroups(notChecked, Boolean(data.settings?.publicKeySet)).map((g) => (
+                        <li key={g.checks.join('|')}>
+                          <span className="font-medium text-fg">Not checked: {g.checks.map((c) => CHECK_LABEL[c] ?? c).join(', ')}.</span> {g.reason}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {accepted.length > 0 && (
+                    <p className="mt-2 text-sm text-fg-secondary" data-testid="security-accepted">
+                      Turned off or accepted for this app, so not filed: {accepted.map((a) => (a.accepted?.at ? `${a.title} (since ${a.accepted.at})` : a.title)).join('; ')}.
+                    </p>
+                  )}
+                </Section>
+              )}
+
+              {closed.length > 0 && (
+                <Section title="Closed">
+                  <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setShowClosed((v) => !v)}>
+                    {showClosed ? 'Hide' : 'Show'} {closed.length} closed
+                  </Btn>
+                  {showClosed && (
+                    <ul className="mt-2 flex flex-col gap-2" data-testid="security-closed">
+                      {closed.map((f) => (
+                        <li key={f.reportId} className="text-sm">
+                          <Badge tone={STATE_LABEL[f.state].tone}>{STATE_LABEL[f.state].label}</Badge>{' '}
+                          <Link to={`/reports/${f.reportId}`} className={LINK_ACCENT}>{f.title}</Link>
+                          {f.proof ? <span className="text-fg-secondary"> — {f.proof}</span> : null}
+                          {f.state === 'accepted' && f.accepted?.reason ? <span className="text-fg-secondary"> — {f.accepted.reason}</span> : null}
+                          {f.state === 'accepted' && (
+                            <>
+                              {' '}
+                              <Btn kind="save" glyph="undo" size="sm" variant="ghost" disabled={busy !== null} onClick={() => decide('reopen', [f.reportId], null, null)}>
+                                Reopen
+                              </Btn>
+                            </>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Section>
+              )}
+            </PageColumns>
           )}
-        </Section>
+        </PanelGroup>
       )}
-
-      </PageColumns>
-
-      {confirmFixAll && (
-        <ConfirmDialog confirmKind="fix"
-          title={`Fix ${plan.fix.length} findings together?`}
-          body={`Mushi Mushi fixes every open finding that has a proposed migration in one pull request for you to review before it merges (more than 6 make a second one).${plan.skip.length ? ` ${plan.skip.length} other finding${plan.skip.length === 1 ? ' is' : 's are'} left as ${plan.skip.length === 1 ? 'it is' : 'they are'}; the result says why.` : ''}`}
-          confirmLabel="Start the fix"
-          onConfirm={fixAll}
-          onCancel={() => setConfirmFixAll(false)}
-        />
-      )}
-
-      <FindingDrawer
-        f={openFinding}
-        open={openFinding != null}
-        onClose={() => setOpenId(null)}
-        primary={openFinding != null && primary === 'supabase' && plan.fix.length === 1 && plan.fix[0]?.reportId === openFinding.reportId}
-        busy={busy !== null}
-        onFix={() => { if (openFinding) void fix(openFinding) }}
-        onChooseFix={(remove, reason) => { if (openFinding) void chooseAndFix(openFinding, remove, reason) }}
-        onRetest={() => { if (openFinding) void retest(openFinding) }}
-        onDecide={(action, reason, until) => { if (openFinding) { setOpenId(null); void decide(action, [openFinding.reportId], reason, until) } }}
-        sharedDb={sharedDb}
-      />
+      {dialog}
     </div>
   )
 }
@@ -591,8 +591,8 @@ function ResultPanel({ result, notChecked, onClose }: { result: ActionResult; no
       <div data-testid="security-result" className="flex flex-col gap-2 text-sm">
         <p className="font-medium text-fg" data-testid="security-result-sentence">{result.headline ?? resultSentence(result.rows)}</p>
         <ul className="flex flex-col gap-1.5">
-          {result.rows.map((r) => (
-            <li key={r.reportId} data-testid="security-result-row">
+          {result.rows.map((r, i) => (
+            <li key={`${r.reportId}:${i}`} data-testid="security-result-row">
               <Badge tone={RESULT_LABEL[r.outcome].tone}>{RESULT_LABEL[r.outcome].label}</Badge>{' '}
               <Link to={`/reports/${r.reportId}`} className={LINK_ACCENT}>{r.title}</Link>
               <span className="text-fg-secondary"> — {r.detail}</span>
@@ -608,135 +608,6 @@ function ResultPanel({ result, notChecked, onClose }: { result: ActionResult; no
           </p>
         )}
       </div>
-    </Section>
-  )
-}
-
-
-/**
- * One finding in the Findings view (r13: list, then drawer; 2026-12-10: one line). Its columns are
- * shared by every row (ListRows): severity, then the title with its evidence on one muted line, then
- * any warning as a chip, then the action at the right edge. A warning's full sentence and link sit in
- * the row's detail, open from the start, so it is never hidden; a row with no warning opens on click.
- */
-function FindingListRow({ f, primary, busy, picked, onPick, pickColumn, onFix, onRetest, onOpen, sharedDb = null }: { f: SecFindingView; primary: boolean; busy: boolean; picked: boolean; onPick: ((on: boolean) => void) | null; /** Some row can be picked: every row keeps the box's place, so severities line up. */ pickColumn: boolean; onFix: () => void; onRetest: () => void; onOpen: () => void; sharedDb?: { apps: string[]; elsewhere: number } | null }) {
-  const attributed = f.ruleId === 'live_only' && f.drift != null
-  const driftReadOnly = f.ruleId === 'live_only' && sharedDb !== null && !attributed
-  // Objects to keep or remove are decided in the drawer, so Fix it lives there.
-  const decideFirst = f.ruleId === 'live_only' && f.state === 'open'
-  const action = driftReadOnly || decideFirst || (attributed && !f.migration) ? null : findingAction(f)
-  const sev = f.severity ? SEVERITY_LABEL[f.severity] : null
-  const backOpen = f.newSinceAccepted != null && f.newSinceAccepted.length > 0
-  const lastFix = f.state === 'open' ? f.lastFix : null
-  const notLive = f.state === 'merged_not_live'
-  const warned = backOpen || f.prChecks != null || notLive || lastFix != null
-  return (
-    <ListRow
-      data-testid="security-finding"
-      toggleLabel={`More on ${f.title}`}
-      defaultOpen={warned}
-      mark={
-        <>
-          {!onPick && pickColumn ? <span aria-hidden="true" className="w-5 shrink-0 max-sm:hidden" /> : null}
-          {onPick && (
-            // A 44px tap area around the box.
-            <label className="-m-3 inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center">
-              <input
-                type="checkbox"
-                aria-label={`Select: ${f.title}`}
-                checked={picked}
-                onChange={(e) => onPick(e.target.checked)}
-                data-testid="security-pick"
-                className="h-3.5 w-3.5 rounded-sm border-edge bg-surface-raised accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-              />
-            </label>
-          )}
-          {sev && <Badge tone={sev.tone} dot>{sev.label}</Badge>}
-        </>
-      }
-      title={<Link to={`/reports/${f.reportId}`} title={f.title} className="text-fg hover:underline">{f.title}</Link>}
-      sub={<span title={evidenceLine(f)}>{evidenceLine(f)}</span>}
-      meta={
-        <>
-          {f.state !== 'open' && <Badge tone={STATE_LABEL[f.state].tone}>{STATE_LABEL[f.state].label}</Badge>}
-          {backOpen && <Badge tone="warn">Back open</Badge>}
-          {f.prChecks && <Badge tone="warn">Checks failing</Badge>}
-          {lastFix && <Badge tone="warn">Fix stopped</Badge>}
-        </>
-      }
-      actions={
-        <>
-          {action && (
-            <Btn kind={action === 'fix' ? 'fix' : 'run'} size="sm" variant={action === 'fix' && primary ? 'primary' : 'ghost'} onClick={action === 'fix' ? onFix : onRetest} disabled={busy} aria-busy={busy || undefined} data-testid="security-fix">
-              {action === 'fix' ? 'Fix it' : 'Re-test'}
-            </Btn>
-          )}
-          <Btn kind="open" size="sm" variant={!action && primary ? 'primary' : 'ghost'} onClick={onOpen} data-testid="security-finding-review">
-            {decideFirst ? 'Review and fix' : 'Details'}
-          </Btn>
-        </>
-      }
-      // The evidence line shows whole once the row opens, so the detail holds only what is not in the row yet.
-      detail={!warned ? null : (
-        <div className="flex flex-col gap-1 text-sm">
-          {backOpen && (
-            <HelpNote data-testid="security-new-since-accepted">
-              {/* Mushi Mushi's sentence; the names are the app's own database objects, shown as names (walk r9 #38). */}
-              Back open: you accepted it for the database objects it named then. It now also names {f.newSinceAccepted!.length === 1 ? '1 more' : `${f.newSinceAccepted!.length} more`}:{' '}
-              {f.newSinceAccepted!.map((name, i) => (
-                <Fragment key={name}>
-                  {i > 0 ? ', ' : null}
-                  <code className="rounded-sm bg-surface-overlay px-1 font-mono text-xs">{name}</code>
-                </Fragment>
-              ))}
-              . Accept it again if {f.newSinceAccepted!.length === 1 ? 'this one is' : 'these are'} meant to be this way too.
-            </HelpNote>
-          )}
-          {f.prChecks && (
-            <p className="text-warn wrap-anywhere" data-testid="security-pr-checks">
-              Checks failing on PR #{f.prChecks.prNumber}{f.prChecks.failing.length ? `: ${f.prChecks.failing.join(', ')}` : ''}. Mushi merges nothing until they pass.{' '}
-              {f.fixPrUrl && (
-                <a href={f.fixPrUrl} target="_blank" rel="noreferrer" className={LINK_ACCENT}>
-                  See the checks
-                </a>
-              )}
-            </p>
-          )}
-          {notLive && <p className="text-fg-secondary">The fix merged, but your live project still shows it. Apply the migration, then re-test.</p>}
-          {lastFix && (
-            <p className="text-warn wrap-anywhere" data-testid="security-fix-stopped">
-              The last fix stopped.{lastFixReason(lastFix.why)}{' '}
-              <Link to={`/fixes?view=attempts&fix=${encodeURIComponent(lastFix.attemptId)}`} className={LINK_ACCENT}>
-                See the attempt
-              </Link>
-            </p>
-          )}
-        </div>
-      )}
-    />
-  )
-}
-
-/** Findings set for later: beside the open ones (the aside), each with the day it comes back. */
-function LaterSection({ later, busy, onReopen }: { later: readonly SecFindingView[]; busy: boolean; onReopen: (reportId: string) => void }) {
-  return (
-    <Section title="Set for later">
-      <ul className="flex flex-col divide-y divide-rule-subtle" data-testid="security-later">
-        {later.map((f) => (
-          <li key={f.reportId} className="flex flex-col gap-1 py-1.5 text-sm">
-            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <Badge tone={STATE_LABEL.later.tone}>Back on {f.later?.until ?? 'a set day'}</Badge>
-              <Link to={`/reports/${f.reportId}`} className={`min-w-0 wrap-break-word ${LINK_ACCENT}`}>{f.title}</Link>
-            </span>
-            {f.later?.reason ? <span className="text-xs text-fg-secondary">{f.later.reason}</span> : null}
-            <span>
-              <Btn kind="save" glyph="undo" size="sm" variant="ghost" disabled={busy} onClick={() => onReopen(f.reportId)}>
-                Bring back now
-              </Btn>
-            </span>
-          </li>
-        ))}
-      </ul>
     </Section>
   )
 }

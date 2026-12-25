@@ -20,7 +20,7 @@ function JoinPageInner() {
 
   return (
     <TestersPageShell redeemNote={false}>
-      <div className="flex min-h-[calc(100vh-10rem)] items-center justify-center px-4 py-12">
+      <div className="flex min-h-[calc(100dvh-10rem)] items-center justify-center px-4 py-12">
         <div className="w-full max-w-md">
           <div className="mb-8 text-center">
             <div className="mb-6">
@@ -40,7 +40,7 @@ function JoinPageInner() {
             </p>
           </div>
 
-          <div className="testers-panel space-y-6 p-8">
+          <div className="testers-section space-y-6 py-6">
             <ul className="space-y-3">
               {[
                 { icon: '🐛', text: 'Find bugs in apps from real developers' },
@@ -106,7 +106,7 @@ export default function JoinPage() {
   return (
     <Suspense
       fallback={
-        <div className="testers-shell flex min-h-screen items-center justify-center">
+        <div className="testers-shell flex min-h-dvh items-center justify-center">
           <p className="testers-muted">Loading…</p>
         </div>
       }

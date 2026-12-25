@@ -38,7 +38,7 @@ import { isAgentAccount } from '../_shared/fix-decisions.ts';
 import { reporterKindOf } from '../_shared/reporter-kind.ts';
 import {
   isFirstRealReport,
-  NON_REAL_REPORT_SOURCES,
+  canBeFirstReport,
   type OldestReportRow,
 } from '../_shared/first-report.ts';
 import {
@@ -47,6 +47,7 @@ import {
   type ActivationCandidateRow,
 } from '../_shared/activation.ts';
 import { reportOriginFilter } from '../_shared/report-origin.ts';
+import { dbDetail } from '../_shared/error-codes.ts';
 import { emitFunnelStep, funnelStepMemo } from '../_shared/funnel-steps.ts';
 import { projectOrgRow } from '../_shared/project-org.ts';
 
@@ -771,19 +772,19 @@ export async function ingestReport(
       // `"[Filtered]"` in Sentry and can't triage the root cause.
       errMsg: insertError.message,
       errCode,
-      errDetails: (insertError as { details?: string }).details,
-      errHint: (insertError as { hint?: string }).hint,
+      errDetails: dbDetail((insertError as { details?: string }).details),
+      errHint: dbDetail((insertError as { hint?: string }).hint),
     });
     return { ok: false, error: 'Failed to store report' };
   }
 
   // Company funnel (mushi-self): the project's first real report = "activated".
-  // Console test reports (admin_test_report) and the marketing demo seed never
-  // count. Background work kept alive past the response (runInBackground);
+  // Test reports, the demo seed, hand-filed reports and what the builder typed
+  // in the setup wizard never count. Background work kept alive past the response (runInBackground);
   // repeat emits are no-ops on the dedup constraint.
   {
     const reportSource = typeof enrichedMetadata.source === 'string' ? enrichedMetadata.source : null;
-    if (!firstReportEmitted.has(projectId) && !(reportSource && NON_REAL_REPORT_SOURCES.has(reportSource))) {
+    if (!firstReportEmitted.has(projectId) && canBeFirstReport(enrichedMetadata)) {
       firstReportEmitted.add(projectId);
       runInBackground((async () => {
         // Only the project's genuinely first real report counts. The dedup key

@@ -3,7 +3,7 @@
  *
  *   GET /v1/admin/projects/:id/fix-roles   jwtAuth (a console session)
  *     { on, can_change, roles: { plan|write|review: { setting, choices[], last } }, plan_mode }
- *     `on`: the release flag fix_role_router is on for this app. `setting` null = the optimiser.
+ *     `on`: the operators' feature fix_role_router is on for this app. `setting` null = the optimiser.
  *     `choices`: the live Cursor models with evidence for the role, their own or inherited. `last`: the latest pick and
  *     why (model, source, quality mean, its 90% interval and draw, cost and where it came from, λ_opp,
  *     λ_pace, pool, candidates; for plan, whether the step ran, its sampled uplift and threshold).

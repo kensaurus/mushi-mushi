@@ -31,7 +31,7 @@ vi.mock('../../supabase/functions/_shared/rag.ts', () => ({ getRelevantCode: asy
 vi.mock('../../supabase/functions/_shared/plugins.ts', () => ({
   dispatchPluginEvent: async (_db: unknown, _p: string, _e: string, data: { skillSlug: string; contextPacket: string }) => { sent.push(data) },
 }))
-vi.mock('../../supabase/functions/_shared/agent-adapters.ts', () => ({ stopCursorAgentLatestRun: async () => 'stopped' }))
+vi.mock('../../supabase/functions/_shared/cloud-agent-stop.ts', () => ({ stopCursorAgentLatestRun: async () => 'stopped' }))
 vi.mock('../../supabase/functions/api/shared.ts', () => ({ assertCallerProjectScope: () => null, assertTargetProjectAccess: async () => ({ ok: true }) }))
 
 ;(globalThis as { Deno?: unknown }).Deno = { env: { get: () => undefined } }

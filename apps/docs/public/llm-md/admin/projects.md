@@ -50,7 +50,7 @@ Use the **New project** tab here, or [Set up](/admin/onboarding):
 
 When the CLI wizard opens your browser, it lands on `?setup=cli` with the same success panel flow.
 
-Local dev console: `http://localhost:6464` after `pnpm dev`. Override with `MUSHI_CONSOLE_URL` in the CLI. See [CLI ↔ console loop](/quickstart/cli-console-loop).
+Local dev console: `http://localhost:6464` after `pnpm dev`. Override with `MUSHI_CONSOLE_URL` in the CLI. See [Setup from the terminal](/quickstart/cli-console-loop).
 
 ---
 

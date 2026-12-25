@@ -2,11 +2,12 @@
  * Bounties leaderboard empty state must clear WCAG AA.
  *
  * The public marketplace is always dark (`html[data-mushi-theme="dark"]`).
- * Brand tokens leave `--mushi-paper-wash` at the light beige `#efe7da`, and
- * `.testers-panel` paints that wash behind inherited cream ink (`#f2ebdd`) —
- * about 1.03:1, so "No testers yet — be the first!" vanishes. The shell
- * retints the wash to an opaque srgb mix of ink into paper. This reads that
- * declaration and measures it with the design-plane contrast function.
+ * Brand tokens leave `--mushi-paper-wash` at the light beige `#efe7da`: behind
+ * inherited cream ink (`#f2ebdd`) that is about 1.03:1, and "No testers yet —
+ * be the first!" vanished in its box. The shell retints the wash to an opaque
+ * srgb mix of ink into paper. Sections have no box now: their text stands on
+ * the shell's paper, and a row under the pointer on the wash. This measures
+ * both with the design-plane contrast function.
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -89,16 +90,17 @@ function shellWash(): { ink: Rgba; paper: Rgba; wash: Rgba; muted: Rgba; faint: 
   }
 }
 
-describe('testers panel contrast', () => {
+describe('testers text contrast', () => {
   const colors = shellWash()
 
-  it('keeps the empty-state sentence on inherited ink inside a paper-wash panel', () => {
+  it('keeps the empty-state sentence on inherited ink, on the shell itself', () => {
     expect(LEADERBOARD).toMatch(
       /<p className="font-medium">No testers yet — be the first!<\/p>/,
     )
-    expect(braceBlock(TESTERS, '.testers-panel {')).toMatch(
-      /background:\s*var\(--mushi-paper-wash\)/,
-    )
+    expect(LEADERBOARD).toContain('<div className="testers-section flex')
+    expect(braceBlock(TESTERS, '.testers-shell {')).toMatch(/background-color:\s*var\(--mushi-paper\)/)
+    expect(braceBlock(TESTERS, '.testers-section {')).not.toMatch(/background/)
+    expect(braceBlock(TESTERS, '.testers-row:hover {')).toMatch(/background:\s*var\(--mushi-paper-wash\)/)
   })
 
   it('paints the dark wash well above the light beige that hid the sentence', () => {
@@ -108,10 +110,13 @@ describe('testers panel contrast', () => {
     expect(contrastRatio(colors.ink, colors.wash)).toBeGreaterThan(10)
   })
 
-  it('clears WCAG AA (4.5:1) for ink, muted, faint, and vermillion on the panel', () => {
-    expect(contrastRatio(colors.ink, colors.wash)).toBeGreaterThanOrEqual(4.5)
-    expect(contrastRatio(colors.muted, colors.wash)).toBeGreaterThanOrEqual(4.5)
-    expect(contrastRatio(colors.faint, colors.wash)).toBeGreaterThanOrEqual(4.5)
-    expect(contrastRatio(colors.vermillion, colors.wash)).toBeGreaterThanOrEqual(4.5)
+  it.each(['paper', 'wash'] as const)('clears WCAG AA (4.5:1) for ink, muted, faint, and vermillion on the %s', (ground) => {
+    expect(contrastRatio(colors.ink, colors[ground])).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(colors.muted, colors[ground])).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(colors.faint, colors[ground])).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(colors.vermillion, colors[ground])).toBeGreaterThanOrEqual(4.5)
+    // The main button: its text colour on its vermillion fill.
+    expect(braceBlock(TESTERS, '.testers-cta {')).toMatch(/background:\s*var\(--mushi-vermillion\);[^}]*\scolor:\s*var\(--mushi-paper\);/)
+    expect(contrastRatio(colors.paper, colors.vermillion)).toBeGreaterThanOrEqual(4.5)
   })
 })

@@ -18,8 +18,8 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from '../_shared/logger.ts'
-import { agentNoticeForReports } from '../_shared/ai-addressed-text.ts'
-import { followupReport } from '../_shared/followup-report.ts'
+import { NO_AGENT_UNREADABLE, noAgentReason } from '../_shared/ai-scan/no-agent.ts'
+import { followupNotice, followupReport } from '../_shared/followup-report.ts'
 import { sanitizeForLLM } from '../_shared/sanitize.ts'
 import { CursorApiError, deterministicCursorAgentId, type CursorRun } from '../_shared/cursor-cloud.ts'
 import { markCursorKeyExhausted } from '../_shared/agent-adapters.ts'
@@ -301,6 +301,8 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
   if (await branchBusy(db, row.id, fixId, now)) return wait('An agent is already working on this pull request.')
   const safety = await d.safety(db, row.project_id)
   if (!safety.allowed) return wait(safety.reason)
+  const noAgent = await noAgentReason(db, row.project_id)
+  if (noAgent !== false) return wait(noAgent ?? NO_AGENT_UNREADABLE)
 
   if (row.runner === 'builtin') {
     // Its push moves the pull request to a new fix record, which would cut a combined fix from its other reports.
@@ -346,7 +348,7 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
     headSha: live.headSha,
     text: words,
     report: { ...followupReport(report, row.report_id), suggestedFix: null },
-    agentNotice: agentNoticeForReports(report ? [report] : []),
+    agentNotice: followupNotice(report),
     // Model output about agent-written code: the same screen as a review follow-up, and none when the files are unreadable.
     findings: files ? screenFindings(h.asFindings((review as { findings?: unknown } | null)?.findings), files, { ciInfra: false }).kept : [],
     scrub: (t) => sanitizeForLLM(t).text,

@@ -13,13 +13,16 @@
  * "Incomplete", never "All clear".
  */
 
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
+import { useEntitlements } from '../lib/useEntitlements'
 import { NoAppState } from '../components/NoAppState'
 import { useCallback, useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { PhoneLead } from '../components/phone/PhoneBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { Btn, Callout, InfoHint, PageColumns, Section, ErrorAlert } from '../components/ui'
+import { Btn, Callout, PageColumns, Section, ErrorAlert } from '../components/ui'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { PageLoadError } from '../components/PageLoadError'
 import { apiFetch, invalidateApiCache } from '../lib/supabase'
@@ -212,6 +215,7 @@ function AuditMarks({ stats, unfinished }: { stats: FullstackAuditStats; unfinis
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 export function FullStackAuditPage() {
+  const { canEditProject } = useEntitlements()
   const projectId = useActiveProjectId()
   const statsPath = projectId ? `/v1/admin/fullstack-audit/stats?project_id=${projectId}` : null
   const {
@@ -292,7 +296,8 @@ export function FullStackAuditPage() {
         helpHowToUse="Set the Supabase project ref in Settings → General, then add a scoped, read-only Supabase access token under Settings → AI keys → Supabase. Then click Run audit."
       >
         {/* No app, no audit to run: the page leads with the setup step instead (review r4). */}
-        {projectId ? (
+        <PhoneLead>
+        {projectId && canEditProject ? (
           <Btn kind="run"
             variant={topFinding ? 'ghost' : 'primary'}
             size="sm"
@@ -303,11 +308,14 @@ export function FullStackAuditPage() {
             {loading ? 'Running audit…' : 'Run audit'}
           </Btn>
         ) : null}
+        </PhoneLead>
       </PageHeaderBar>
 
       {!projectId && (
         <NoAppState purpose="run a full-stack audit on it" />
       )}
+
+      {projectId ? <ReadOnlyLine /> : null}
 
       {projectId && status ? (
         <PageStatus
@@ -353,7 +361,7 @@ export function FullStackAuditPage() {
       >
         <Section
           title="Open findings by check"
-          action={<InfoHint content="The newest run of every check, with the file, line and rule behind each count." />}
+          hint="The newest run of every check, with the file, line and rule behind each count."
         >
           <GateFindingsSection
             projectId={projectId}

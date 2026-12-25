@@ -51,6 +51,7 @@ D29 reworded. The owner may still change any entry; a change becomes a new or am
 - **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
 - **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
 - **Lead's answer (2026-12-11):** confirm. The air gap stays. Open: Jev (shadow, flag ebt_sys1_shadow) reads up to 6,000 characters of the description and sends them to its upstream; P1-7 is still unmeasured.
+- **Update (2026-12-24):** the Jev half is closed: the shadow was removed, so nothing reads the description beside Stage 2.
 - **Owner:** accept / change
 
 ### D2. +23% Stage 2 input accepted over the plan's 15% budget
@@ -236,6 +237,7 @@ D29 reworded. The owner may still change any entry; a change becomes a new or am
 - **Decision-makers:** lead (Claude), on the owner's delegation (2026-12-08/09)
 - **Consulted:** the owner's reviewer (review r2 §5 recommended confirm)
 - **Lead's answer (2026-12-11):** confirm. Jev acts on nothing. The 38% is its "none of these" answer on the 50-report sample; its production rate has not been re-measured.
+- **Update (2026-12-24):** ended. The shadow and the Label blind queue were removed: nobody will give the 200 labels (ADR 0138, addendum).
 - **Owner:** accept / change
 
 ### D14. "Fixed" is "Live" until confirmed, for the console and the reporter (2026-12-09; changed the same night, review r2)
@@ -501,8 +503,7 @@ D29 reworded. The owner may still change any entry; a change becomes a new or am
 ### D29. A decision counts as a person's only with a fresh second-factor check (2026-12-10; reworded 2026-12-11)
 
 - **Decision:** An action that counts as a person's decision (a held fix's "I read it: fine" or
-  "Needs a fix", Merge anyway, a person's diff read for a high-risk fix, Judge Accept or Keep, a
-  Label blind label, any console decision stored as a person's) needs a Supabase Auth MFA check in
+  "Needs a fix", Merge anyway, a person's diff read for a high-risk fix, Judge Accept or Keep, any console decision stored as a person's) needs a Supabase Auth MFA check in
   the same browser within the last 120 seconds: a 6-digit code from the owner's authenticator app,
   or a passkey with user verification where the auth server allows it (hosted Supabase answered
   "Enabling of MFA with WebAuthn not currently supported" on 2026-12-10, so the hosted console

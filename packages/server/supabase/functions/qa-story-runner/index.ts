@@ -45,6 +45,7 @@
 // the story has any of those. It used to be stored as passed.
 // ============================================================
 
+import { cleanText } from '../_shared/clean-text.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { getServiceClient } from '../_shared/db.ts'
 import { log } from '../_shared/logger.ts'
@@ -790,7 +791,7 @@ Deno.serve(
             event: 'qa_transient_fetch_error',
             msg: 'transient DB/network error fetching qa_stories — not an app bug',
             db_code: storiesErr.code ?? 'unknown',
-            err_message: errMsg,
+            err_message: cleanText(errMsg),
           }),
         )
       } else {

@@ -70,13 +70,6 @@ export const CATEGORY_LABEL: Record<string, string> = {
   other: 'Other',
 }
 
-export const CATEGORY_EMOJI: Record<string, string> = {
-  bug: '🐛',
-  feature: '',
-  billing: '💳',
-  other: '💬',
-}
-
 export function isCancellable(status: SupportTicketStatus): boolean {
   return status === 'open' || status === 'in_progress'
 }

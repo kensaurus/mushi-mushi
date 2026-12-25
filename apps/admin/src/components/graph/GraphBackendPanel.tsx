@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { useToast } from '../../lib/toast'
-import { Card, Badge, Btn, ErrorAlert, RelativeTime, DetailRows, type DetailRowItem } from '../ui'
+import { Badge, Btn, ErrorAlert, RelativeTime, DetailRows, type DetailRowItem } from '../ui'
 import { PanelSkeleton } from '../skeletons/PanelSkeleton'
 import { CHIP_TONE } from '../../lib/chipTone'
 
@@ -112,9 +112,9 @@ export function GraphBackendPanel() {
   }
 
   return (
-    <Card elevated className="p-3">
+    <section className="min-w-0">
       <div className="flex items-start justify-between mb-2 gap-2">
-        <h3 className="text-xs font-semibold text-fg-secondary">Graph storage</h3>
+        <h3 className="text-sm font-semibold text-fg">Graph storage</h3>
         {/* Drift snapshots compare SQL with AGE; without AGE there is nothing to
             compare, so the button only exists when it can run. */}
         {data?.ageAvailable ? (
@@ -129,8 +129,8 @@ export function GraphBackendPanel() {
       ) : error ? (
         <ErrorAlert message={error} onRetry={reload} />
       ) : data ? (
-        <DetailRows items={buildBackendRows(data)} />
+        <DetailRows items={buildBackendRows(data)} boxed={false} />
       ) : null}
-    </Card>
+    </section>
   )
 }

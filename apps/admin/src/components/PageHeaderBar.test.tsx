@@ -127,3 +127,22 @@ describe('PageHeaderBar purpose line', () => {
   })
 })
 
+describe('PageHeaderBar as one line', () => {
+  const heading = (strip: unknown, keepTitle = false) => {
+    const box = document.createElement('div')
+    const at = createRoot(box)
+    act(() => at.render(createElement(MemoryRouter, null, createElement(PageHeaderBar, { title: 'Connect', strip: strip as never, keepTitle }))))
+    const cls = box.querySelector('h2')!.className
+    act(() => at.unmount())
+    return cls
+  }
+
+  it('shows the title at every width when the page has no tabs, and leaves the line to the tabs when it has', () => {
+    expect(heading(null)).not.toContain('sr-only')
+    // A hub with one view has no tabs either.
+    expect(heading('hub')).not.toContain('sr-only')
+    expect(heading(createElement('nav', null, 'Tabs'))).toContain('sr-only')
+    // A line of numbers is not tabs: nothing in it names the page.
+    expect(heading(createElement('p', null, '12 devices'), true)).not.toContain('sr-only')
+  })
+})

@@ -110,30 +110,32 @@ export function JudgeReviewRows({
         const notVerified = !reviewed && (r.reviewed_unverified === true || unverified.has(r.id))
         const accept = reviewed ? null : reviewBody(r, 'accept')
         const keep = reviewed ? null : reviewBody(r, 'keep')
-        const reason = firstSentence(r.judge_reasoning)
+        // Whoever accepts or keeps a grade reads the whole reason: never a sentence cut at 280 characters.
+        const first = firstSentence(r.judge_reasoning)
+        const reason = first?.endsWith('…') ? (r.judge_reasoning?.trim() ?? first) : first
         const grade = r.judge_score != null ? Math.round(r.judge_score * 100) : null
         const changes = patchWords(r.grader_patch)
         const positions = disagreementPositions(r)
         return (
           <li key={r.id} className="flex min-w-0 flex-col gap-1 py-1.5 sm:flex-row sm:items-center sm:gap-3" data-testid="judge-review-row" data-reviewed={reviewed || undefined}>
             <div className="min-w-0 flex-1">
-              <div className="flex min-w-0 items-center gap-2">
-                <Link to={`/reports/${r.report_id}`} className={`min-w-0 truncate text-xs font-semibold ${LINK_ACCENT}`} title={r.report_summary ?? undefined}>
+              <div className="flex min-w-0 items-center gap-2 max-sm:items-start">
+                <Link to={`/reports/${r.report_id}`} className={`min-w-0 text-sm font-semibold max-sm:py-3 max-sm:break-words sm:truncate ${LINK_ACCENT}`} title={r.report_summary ?? undefined}>
                   {r.report_summary?.trim() || 'Untitled report'}
                 </Link>
                 {grade != null ? (
                   // A disagreement can still earn a high grade, so the bar is neutral, not red.
                   // The number is a grade: a bare "49%" does not say so.
-                  <BarCell value={grade} max={100} text={`Grade ${grade}%`} widthClass="w-12" className="shrink-0" />
+                  <BarCell value={grade} max={100} text={`Grade ${grade}%`} widthClass="w-12" className="shrink-0 max-sm:py-3" />
                 ) : null}
               </div>
               {positions ? (
-                <p className="text-xs text-fg-secondary" data-testid="judge-review-positions">
+                <p className="text-sm text-fg" data-testid="judge-review-positions">
                   {positions}
                 </p>
               ) : null}
               {reason ? (
-                <p className="truncate text-xs text-fg-secondary" title={r.judge_reasoning ?? undefined} data-testid="judge-review-reason">
+                <p className="text-sm text-fg-secondary max-sm:break-words sm:line-clamp-2" title={r.judge_reasoning ?? undefined} data-testid="judge-review-reason">
                   {reason}
                 </p>
               ) : null}

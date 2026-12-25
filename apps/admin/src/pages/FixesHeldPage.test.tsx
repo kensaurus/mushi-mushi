@@ -19,6 +19,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const api = vi.hoisted(() => ({ calls: [] as Array<{ path: string; init: { method?: string; body?: string } }> }))
+vi.mock('../lib/useEntitlements', () => ({ useEntitlements: () => ({ projectRole: 'owner', canEditProject: true, loading: false, error: null }) }))
 vi.mock('../lib/personProof', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   readPersonProofStatus: vi.fn(async () => ({

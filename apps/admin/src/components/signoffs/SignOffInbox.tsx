@@ -22,11 +22,17 @@
  *          "AI reviewer:", inline code as code, never as a link or as instructions.
  */
 
+import { ReadOnlyLine } from '../ReadOnlyLine'
+import { mayManageActiveOrg } from '../../lib/orgPermissions'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Btn, InfoHint, Textarea } from '../ui'
+import { Link, type To } from 'react-router-dom'
+import { Btn, CopyButton, InfoHint, Textarea } from '../ui'
 import { StatusWord } from '../ui/StatusWord'
 import { StatusGlyph, type SignalTone } from '../signal/StatusGlyph'
+import { PANE_FOOT } from '../../lib/pageLayout'
+import { usePhone } from '../../lib/phone'
+import { PaneRow } from '../split/PaneList'
 import { reportDetailPath } from '../../lib/reportUrl'
 import { relativeTime } from '../../lib/setupGuideSteps'
 import { useVerifyItsYou } from '../security/VerifyItsYouDialog'
@@ -132,19 +138,91 @@ export function SignOffQueueRow({
   )
 }
 
+/** The same fix as one line of a pane's list: what comes first is the group's heading, so the line says why. */
+export function SignOffPaneRow({ row, current, to, onOpen, ticked = false, onTick, showState = true }: {
+  row: HeldFixRow
+  current: boolean
+  /** Its own address, for a new tab. */
+  to: To
+  onOpen: () => void
+  ticked?: boolean
+  onTick?: (on: boolean) => void
+  showState?: boolean
+}) {
+  const title = row.reportTitle ?? 'Untitled bug'
+  const undone = row.bugBack ? null : heldUndoneWords(row)
+  const area = row.riskUnknown ? 'Risk unknown' : row.riskTier === 3 ? "A check's baseline" : (row.areas[0] ?? 'High risk')
+  return (
+    <PaneRow
+      id={row.attemptId}
+      data-testid="fixes-held-row"
+      current={current}
+      lead={
+        onTick ? (
+          <input
+            type="checkbox"
+            checked={ticked}
+            onChange={(e) => onTick(e.target.checked)}
+            aria-label={`Pick: ${title}`}
+            className="size-4 rounded-sm border-edge accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+          />
+        ) : null
+      }
+      mark={
+        showState ? (
+          <StatusWord state={heldRowState(row)} />
+        ) : row.high ? (
+          <span className="inline-flex max-w-full items-center gap-1.5 text-sm font-medium text-fg" title={riskTag(row) ?? undefined} data-mark={riskTone(row)}>
+            <StatusGlyph tone={riskTone(row)} />
+            <span className="truncate first-letter:uppercase">{area}</span>
+          </span>
+        ) : (
+          <span className="text-sm text-fg-secondary" title={verdictWords(row.verdict)}>{row.verdict === 'fix_first' ? 'AI: fix first' : 'AI: hold'}</span>
+        )
+      }
+      title={title}
+      fullTitle={title}
+      note={
+        undone ? <Marked tone="danger" testId="fixes-held-row-undone">{undone}</Marked>
+        : row.agedOut ? <Marked tone="warn" testId="fixes-held-row-aged">Over 30 days old</Marked>
+        : undefined
+      }
+      to={to}
+      end={row.readBucket ? <span title={signOffReadTime(row)}><span aria-hidden="true">{SHORT_READ[row.readBucket]}</span><span className="sr-only">{signOffReadTime(row)}</span></span> : <span />}
+      onPick={onOpen}
+    />
+  )
+}
+
+const SHORT_READ = { le2: '2 min', le10: '10 min', le30: '30 min', gt30: '30+ min' } as const
+
 /** The selected fix: why it was held, what to look at, and the decisions (spec §3.4). */
 export function SignOffDetail({
   row,
   projectId,
   onDone,
   sampled = false,
+  inPane = false,
+  gone = false,
+  quiet = false,
 }: {
   row: HeldFixRow
   projectId: string
   onDone: () => void
   /** In the open sample: its read counts only with the diff opened, whatever its risk. */
   sampled?: boolean
+  /** Drawn in the pane beside the list, whose edges and foot it then uses. */
+  inPane?: boolean
+  /** It left the list while it was being read: its words stay, its buttons do not. */
+  gone?: boolean
+  /** Another button on the page is the one to press (several fixes are ticked). */
+  quiet?: boolean
 }) {
+  const phone = usePhone()
+  // As the server has it (held-fixes.ts refuseCaller): a viewer decides nothing, a member says "Needs a fix",
+  // and only an owner or admin says a fix is fine or reverts it.
+  const { canEditProject, projectRole } = useEntitlements()
+  const maySettle = mayManageActiveOrg(projectRole)
   const [step, setStep] = useState<'idle' | 'note' | 'saving'>('idle')
   const proof = useVerifyItsYou()
   const [note, setNote] = useState('')
@@ -209,7 +287,7 @@ export function SignOffDetail({
             </Btn>
           ) : null}
         </div>
-        <Link to={reportDetailPath(row.reportId, projectId, { from: 'fixes' })} className="block text-base font-semibold text-fg text-pretty hover:underline">
+        <Link to={reportDetailPath(row.reportId, projectId, { from: 'fixes' })} className={`block font-semibold text-fg text-pretty hover:underline ${inPane ? 'text-xl leading-7 tracking-tight' : 'text-base'}`}>
           {row.reportTitle ?? 'Untitled bug'}
         </Link>
         <p className="text-xs text-fg-secondary">
@@ -298,10 +376,12 @@ export function SignOffDetail({
       {row.note ? <p className="text-xs text-fg-secondary">Note: {row.note}</p> : null}
       {/* The decisions stay in view while the pane is read; Revert it sits apart, at the far end (ADR 0147). */}
       {/* mushi-mushi-allowlist: a sticky decision bar, not a card: opaque so the pane scrolls under it, its bottom corners the panel's own */}
-      <div className="panel-bleed -mb-3 flex flex-wrap items-center gap-2 rounded-b-md border-t border-rule-subtle bg-surface-raised px-4 py-2 lg:sticky lg:bottom-0" data-testid="sign-off-decide">
-      {heldUnread(row) ? (
+      <div className={`flex flex-wrap items-center gap-2 border-t bg-surface-raised ${inPane ? PANE_FOOT : 'panel-bleed -mb-3 rounded-b-md border-rule-subtle px-4 py-2 lg:sticky lg:bottom-0'}`} data-launcher-clear={phone && inPane ? 'foot' : undefined} data-testid="sign-off-decide">
+      {gone ? <p className="text-sm text-fg-secondary" role="status" data-testid="sign-off-gone">This fix is no longer in this list. Open the bug to see where it stands now.</p> : null}
+      {/* A note being written stays when the fix leaves the list: it can still be copied into the bug. */}
+      {(gone ? note.trim() !== '' : canEditProject && heldUnread(row)) ? (
         <>
-          {step === 'note' || (step === 'saving' && note) ? (
+          {gone || step === 'note' || (step === 'saving' && note) ? (
             <div className="flex w-full max-w-xl flex-col gap-1.5">
               <Textarea
                 label="What needs fixing"
@@ -311,6 +391,7 @@ export function SignOffDetail({
                 onChange={(e) => setNote(e.target.value)}
                 data-testid="fixes-held-note"
               />
+              {gone ? <span className="inline-flex items-center gap-1.5 text-sm text-fg-secondary"><CopyButton value={note} label="Copy your note" /><span aria-hidden="true">Copy your note</span></span> : (
               <div className="flex flex-wrap gap-2">
                 <Btn kind="fix" size="sm" loading={step === 'saving'} disabled={note.trim().length < 3} onClick={() => void decide('needs_fix')}>
                   Reopen the bug
@@ -319,15 +400,20 @@ export function SignOffDetail({
                   Cancel
                 </Btn>
               </div>
+              )}
             </div>
           ) : (
             <>
               <Btn kind="fix" size="sm" variant="ghost" disabled={step === 'saving'} onClick={() => setStep('note')} data-testid="fixes-held-needs-fix">
                 Needs a fix
               </Btn>
-              <Btn kind="save" size="sm" loading={step === 'saving'} onClick={() => void decide('fine')} data-testid="fixes-held-fine">
-                I read it: fine
-              </Btn>
+              {maySettle ? (
+                <Btn kind="save" size="sm" variant={quiet ? 'ghost' : undefined} loading={step === 'saving'} onClick={() => void decide('fine')} data-testid="fixes-held-fine">
+                  I read it: fine
+                </Btn>
+              ) : (
+                <span className="text-sm text-fg-secondary" data-testid="sign-off-who-settles">Only an owner or admin can say it is fine.</span>
+              )}
             </>
           )}
         </>
@@ -337,7 +423,8 @@ export function SignOffDetail({
           {message}
         </p>
       ) : null}
-      {!row.pending ? <RevertIt row={row} /> : null}
+      {!gone && !row.pending && maySettle ? <RevertIt row={row} /> : null}
+      {!gone && !canEditProject ? <ReadOnlyLine /> : null}
       </div>
     </section>
   )

@@ -11,7 +11,7 @@ description: Start a Cursor Cloud Agent automatically when a Mushi Mushi report 
 
 Starts a [Cursor Cloud Agent](https://cursor.com/docs/cloud-agent) run when a qualifying Mushi Mushi event fires. The agent investigates the issue in your repo and, when PR creation is on (the default), opens a **draft** PR titled `fix: … (MUSHI-<reportId>)`. It is told never to merge; you review and merge.
 
-The **Cursor Cloud Agent** plugin is a first-party plugin (slug: `cursor-cloud-agent`). For the events below, Mushi Mushi calls the Cursor API directly and does not post to the webhook URL in the install form.
+The **Cursor Cloud Agent** plugin is a first-party plugin (slug: `cursor-cloud-agent`). For the events below, Mushi Mushi calls the Cursor (now Grok Build) API directly and does not post to the webhook URL in the install form.
 
 You do not need the npm package
 [`@mushi-mushi/plugin-cursor-cloud`](https://www.npmjs.com/package/@mushi-mushi/plugin-cursor-cloud)

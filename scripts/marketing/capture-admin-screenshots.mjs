@@ -29,7 +29,6 @@ const CAPTURES = [
   { slug: 'fixes', file: 'fixes-dark.png', route: '/fixes' },
   { slug: 'connect', file: 'connect-dark.png', route: '/connect' },
   { slug: 'inventory', file: 'inventory-dark.png', route: '/inventory' },
-  { slug: 'graph-surface', file: 'graph-surface-dark.png', route: '/graph', setup: 'graph-surface' },
   { slug: 'qa-coverage', file: 'qa-coverage-dark.png', route: '/qa-coverage' },
   { slug: 'explore', file: 'explore-dark.png', route: '/explore', setup: 'explore-graph' },
   { slug: 'skills', file: 'skills-dark.png', route: '/skills' },
@@ -155,16 +154,6 @@ async function runSetup(page, setup) {
     await page.waitForTimeout(1500)
     return
   }
-  if (setup === 'graph-surface') {
-    const surfaceTab = page.getByRole('tab', { name: /surface/i }).or(page.getByRole('button', { name: /surface/i }))
-    if (await surfaceTab.first().isVisible({ timeout: 2000 }).catch(() => false)) {
-      await surfaceTab.first().click({ timeout: 2000 }).catch(() => {})
-      await page.waitForTimeout(1200)
-    }
-    await page.locator('canvas, svg.react-flow__renderer').first().hover({ timeout: 2500 }).catch(() => {})
-    await page.waitForTimeout(800)
-    return
-  }
   if (setup === 'explore-graph') {
     const graphTab = page.getByRole('tab', { name: /^graph$/i }).or(page.getByRole('button', { name: /^graph$/i }))
     if (await graphTab.first().isVisible({ timeout: 2000 }).catch(() => false)) {
@@ -181,7 +170,7 @@ async function settlePage(page, slug) {
   if (slug === 'fixes' || slug === 'repo') {
     await page.locator('article, [data-testid="fix-card"]').first().hover({ timeout: 2000 }).catch(() => {})
   }
-  if (slug === 'graph-surface' || slug === 'explore') {
+  if (slug === 'explore') {
     await page.locator('canvas, svg.react-flow__renderer').first().hover({ timeout: 2000 }).catch(() => {})
   }
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'auto' }))

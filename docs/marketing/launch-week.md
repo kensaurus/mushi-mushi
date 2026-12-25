@@ -37,7 +37,7 @@ snippets.md → Reddit).
 
 ## The gate before R1 (all true, or no post)
 
-- [ ] The keyless demo at `/connect` loads in a private window with no signup and produces a diagnosis (`NEXT_PUBLIC_MUSHI_DEMO_*` set in the deploy; today they are commented out in `apps/docs/.env.example`).
+- [ ] A visitor can see a diagnosis without an account (bet 2 in [`plan-gtm-2027-q1.md`](../plan-gtm-2027-q1.md)).
 - [ ] `npx mushi-mushi` on a fresh Next.js app reaches a first report and diagnosis in under five minutes, screen-recorded.
 - [ ] Both `TODO(loop-video)` slots on the landing show that recording.
 - [ ] `search_mushi_docs` returns zero dead links (curl every URL it emits).

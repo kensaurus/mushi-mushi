@@ -53,14 +53,13 @@ vi.mock('../lib/sidebarCollapsed', () => ({
 }))
 vi.mock('../lib/useDocumentTitle', () => ({ useDocumentTitle: () => {} }))
 vi.mock('../lib/favicon', () => ({ useFaviconBadge: () => {} }))
-vi.mock('../lib/useMediaQuery', () => ({ useMediaQuery: () => true }))
+vi.mock('../lib/useMediaQuery', () => ({ useMediaQuery: (q: string) => !q.includes('max-width') }))
 vi.mock('./WhatsNew', () => ({
   useWhatsNew: () => ({ open: false, closePanel: () => {}, entries: [], hasUnread: false, openPanel: () => {} }),
   WhatsNewModal: () => null,
 }))
 vi.mock('./billing/UpgradeNudge', () => ({
   UpgradePill: () => null,
-  UpgradeBanner: () => null,
   UpgradeLockOverlay: () => null,
 }))
 vi.mock('@mushi-mushi/brand', () => ({ MUSHI_CANONICAL_URLS: { home: 'https://example.com' } }))

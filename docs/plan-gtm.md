@@ -297,9 +297,9 @@ Decision on the demo: it stays **secondary**. `/connect` installs a read-only MC
 | Email | Trigger | Content | Exit |
 |---|---|---|---|
 | day-0 welcome | `email_confirmed_at` set, ≤ 2 h | snippet, "Send a test report" deep link `/onboarding?action=test-report`, Cursor deeplink | — |
-| day-2 nudge | 44–72 h, 0 reports | "No report yet? One click gets you a diagnosis"; reply-to kensaurus@gmail.com | any report / `activated` |
+| day-2 nudge | 44–72 h, 0 reports | "Did something get in the way?"; reply-to kensaurus@gmail.com | any report / `activated` |
 | day-7 stalled | 7–8 d, 0 reports | "What got in the way?" one-question reply email | `activated` |
-| day-7 activated | 7–8 d, ≥ 1 report, no `mcp_setup_done` | "Pull the fix into Cursor" | `mcp_setup_done` |
+| day-7 activated | 7–8 d, ≥ 1 report, no `mcp_setup_done` | "Let Cursor read your bug reports" | `mcp_setup_done` |
 
 All four are account-service emails; day-2/day-7 carry `List-Unsubscribe` + signed link `/v1/public/email/unsubscribe?t=` (HMAC of user_id with `LIFECYCLE_UNSUB_SECRET`): GET only confirms (mail scanners prefetch links), POST — the button or the RFC 8058 one-click request — writes `lifecycle_email_optout`; toggle in `/settings` notifications. No marketing list, no pixels.
 

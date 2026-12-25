@@ -1,9 +1,7 @@
 /**
  * FILE: apps/admin/src/components/explore/exploreTypes.ts
  * PURPOSE: Shared types for the /explore codebase-atlas page.
- *          Kept separate from the report-causality graph types in
- *          components/graph/types.ts — these are read-only structural nodes
- *          (files, symbols) rather than mutable quality-signal nodes.
+ *          Read-only structural nodes: files and symbols.
  */
 
 export type ExploreLayer = 'ui' | 'lib' | 'backend' | 'test' | 'config' | 'other'

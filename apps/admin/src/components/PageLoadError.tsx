@@ -82,7 +82,8 @@ export function PageLoadError({
   ].filter((line): line is string => line != null)
 
   return (
-    <div ref={headingRef} tabIndex={-1} className="outline-none">
+    // Focus moves here so it is read out; it is not a control, so it gets no frame (the global rule draws one).
+    <div ref={headingRef} tabIndex={-1} className="outline-none!">
       <ErrorAlert
         title={title}
         message={humanized.hint}
@@ -90,7 +91,7 @@ export function PageLoadError({
         actions={actions.length > 0 ? actions : undefined}
       >
         {details.length > 0 ? (
-          <details className="text-2xs text-danger/80">
+          <details className="text-2xs text-fg-secondary">
             <summary className="cursor-pointer select-none">Details</summary>
             <ul className="mt-1 space-y-0.5 font-mono break-all">
               {details.map((line) => (

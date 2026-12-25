@@ -1,9 +1,8 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/rls-blast-radius.ts
  * PURPOSE: Which other tables' row level security policies read what a
- *          pull request's migration changes (ADR 0122, release flag
- *          rls_blast_radius). A revoke, a grant, a policy, row level
- *          security, a function or a view changed in one table can break a
+ *          pull request's migration changes (ADR 0122 decision 8). A
+ *          revoke, a grant, a policy, row level security, a function or a view changed in one table can break a
  *          policy on another table that reads it: on 2026-12-03 a column
  *          revoke on one table broke the policy of another that read it,
  *          and the app's screens failed for signed-in users.

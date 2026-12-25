@@ -286,7 +286,7 @@ export function FixesStoppedReasons({ fixes, projectId, stoppedTotal, busy, onSh
               <span className="basis-full pl-24 text-2xs text-fg-muted sm:basis-auto sm:pl-0" data-testid={`fixes-stopped-${r.cause}-no-retry`}>
                 {r.noRetry}
                 {r.fix && (
-                  <Link to={r.fix.to} className="ml-1.5 font-medium text-brand hover:underline">
+                  <Link to={r.fix.to} className="ml-1.5 font-medium text-accent-foreground hover:text-accent underline underline-offset-2">
                     {r.fix.label} →
                   </Link>
                 )}

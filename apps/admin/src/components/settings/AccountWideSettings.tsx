@@ -10,6 +10,7 @@
  */
 
 import { SlackBotCard } from '../ops/SlackBotCard'
+import { isCloudMode } from '../../lib/env'
 import { SETTINGS_SECTION_IDS } from '../../lib/settingsTabs'
 import { LifecycleEmailsToggle } from './LifecycleEmailsToggle'
 import { SettingsList } from './SettingsRow'
@@ -28,8 +29,8 @@ export function AccountWideSettings() {
         <TwoStepSignInCard id={SETTINGS_SECTION_IDS.twoStep} />
         {/* The Slack accounts whose button presses act as you (ADR 0093). */}
         <SlackLinksCard id={SETTINGS_SECTION_IDS.slackLinks} />
-        {/* Account-scoped; saves on toggle, independent of the app's form above. */}
-        <LifecycleEmailsToggle />
+        {/* Account-scoped; saves on toggle, independent of the app's form above. Only Mushi Mushi Cloud sends these. */}
+        {isCloudMode() && <LifecycleEmailsToggle />}
       </SettingsList>
       {/* The team's own Slack bot for Ops; one per team, not per app. */}
       <SlackBotCard id={SETTINGS_SECTION_IDS.opsSlackBot} />

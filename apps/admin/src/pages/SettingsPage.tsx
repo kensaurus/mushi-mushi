@@ -72,6 +72,7 @@ import { useActiveProjectId } from '../components/ProjectSwitcher';
 import { useSettingMarks } from '../lib/settingMarks';
 import { useSetupStatus } from '../lib/useSetupStatus';
 import { usePageCopy } from '../lib/copy';
+import { usePhone } from '../lib/phone';
 import { usePublishPageContext } from '../lib/pageContext';
 import { usePageData } from '../lib/usePageData';
 import { usePersistentState } from '../lib/usePersistentState';
@@ -126,6 +127,7 @@ function SettingsPageBody({
   const navigate = useNavigate();
   const copy = usePageCopy('/settings');
   const activeProjectId = useActiveProjectId();
+  const phone = usePhone();
   // Who set each spend limit, and whether that was verified (ADR 0144).
   const settingMarks = useSettingMarks(activeProjectId);
   // Pull request review, verified merge, CI cost and CI policy are four long
@@ -240,6 +242,14 @@ function SettingsPageBody({
   const tabCounts = settingsTabCounts(stats, keySummary, branchPatternInvalid);
   const tabOptions = SETTINGS_TAB_IDS.map((id) => ({ id, label: SETTINGS_TAB_LABELS[id], count: tabCounts[id] }));
 
+  // On a phone the tabs are the header's own line of views (ADR 0158); on a wide screen they stand under the title.
+  const tabs = (options: ReadonlyArray<{ id: SettingsTabId; label: string; count?: number }>) => (
+    <div data-testid="settings-tab-strip" className="min-w-0">
+      <SegmentedControl appearance="tabs" value={active} onChange={setActive} options={options} ariaLabel="Settings sections" scrollable />
+    </div>
+  );
+  const accountTabs = SETTINGS_TAB_IDS.filter((id) => ACCOUNT_TABS.includes(id) || id === active).map((id) => ({ id, label: SETTINGS_TAB_LABELS[id] }));
+
   const displayPreferences = (
     <div data-testid="settings-display">
       <SettingsList title="Display" description="Saved in this browser. The same controls are in the menu under your name at the foot of the sidebar.">
@@ -254,28 +264,20 @@ function SettingsPageBody({
     const accountTab = ACCOUNT_TABS.includes(active);
     return (
       <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-settings">
-        <PageHeaderBar title={copy?.title ?? 'Settings'} />
+        <PageHeaderBar title={copy?.title ?? 'Settings'} strip={phone ? tabs(accountTabs) : undefined} />
         <PageScopeHint
           text={
             copy?.description ??
             'Per-project alerts, your AI keys, the bug widget, and developer options for the project you pick.'
           }
         />
-        <div data-testid="settings-tab-strip">
-          <SegmentedControl appearance="tabs"
-            value={active}
-            onChange={setActive}
-            options={SETTINGS_TAB_IDS.filter((id) => ACCOUNT_TABS.includes(id) || id === active).map((id) => ({ id, label: SETTINGS_TAB_LABELS[id] }))}
-            ariaLabel="Settings sections"
-            scrollable
-          />
-        </div>
+        {phone ? null : tabs(accountTabs)}
         <div role="tabpanel" id={`settings-panel-${active}`} aria-labelledby={`settings-tab-${active}`} className="min-w-0 space-y-4">
           {active === 'general' || !accountTab ? <NoAppState purpose="change its settings" /> : null}
           {active === 'general' ? (
             <>
               <AccountWideSettings />
-              {entitlements.canCloseAccount ? <CloseAccountCard id={SETTINGS_SECTION_IDS.closeAccount} /> : null}
+              <CloseAccountCard id={SETTINGS_SECTION_IDS.closeAccount} />
             </>
           ) : null}
           {active === 'security' ? <SecuritySettingsPanel /> : null}
@@ -297,6 +299,7 @@ function SettingsPageBody({
       <PageHeaderBar
         title={copy?.title ?? 'Settings'}
         icon={<IconSettings />}
+        strip={phone ? tabs(tabOptions) : undefined}
         projectScope={projectName ?? stats.projectName}
         helpTitle={copy?.help?.title ?? 'About Settings'}
         helpWhatIsIt={
@@ -329,15 +332,7 @@ function SettingsPageBody({
 
       {/* The tabs scroll with their own fade and arrows (ui/strip-scroll). The mask that sat here
           stayed on below sm even with the strip scrolled to its end (walk r9). */}
-      <div data-testid="settings-tab-strip">
-        <SegmentedControl appearance="tabs"
-          value={active}
-          onChange={setActive}
-          options={tabOptions}
-          ariaLabel="Settings sections"
-          scrollable
-        />
-      </div>
+      {phone ? null : tabs(tabOptions)}
 
       {/* Keyed by app: a panel's unsaved edits and loaded values belong to the app they were read
           from, so switching apps in the header starts it again instead of saving them onto the other app. */}

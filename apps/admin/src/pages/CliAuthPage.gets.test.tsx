@@ -1,0 +1,75 @@
+/**
+ * The page that approves a terminal says what the terminal gets. That list is the set of routes
+ * that accept the terminal's sign-in, so a route added or removed there has to change the text.
+ */
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const apiFetch = vi.hoisted(() => vi.fn())
+vi.mock('../lib/supabase', () => ({ apiFetch }))
+vi.mock('../lib/auth', () => ({ useAuth: () => ({ session: { user: { email: 'sam@acme.example' } } }) }))
+vi.mock('../components/cli-auth/CliAuthReadout', () => ({ CliAuthReadout: () => null }))
+import { CliAuthPage } from './CliAuthPage'
+
+const FUNCTIONS = resolve(__dirname, '../../../../packages/server/supabase/functions')
+
+/** Each route that accepts the terminal's sign-in, and the words on the page that say so. */
+const ROUTES: Record<string, string> = {
+  'GET /v1/cli/projects': 'see the apps in teams where you are owner or admin',
+  'POST /v1/cli/projects': 'add an app',
+  'POST /v1/cli/projects/:id/keys': 'create and remove keys for those apps',
+  'DELETE /v1/cli/projects/:id/keys/:keyPrefix/revoke': 'create and remove keys for those apps',
+}
+
+function sources(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((f) =>
+    f.isDirectory() ? (f.name === 'node_modules' ? [] : sources(join(dir, f.name))) : /(?<!\.test)\.ts$/.test(f.name) ? [readFileSync(join(dir, f.name), 'utf8')] : [])
+}
+const code = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+const GUARD = /\b(?:cliTokenAuth|cliOrLazycowAuth|deviceTokenAuth)\b/g
+
+describe('what an approved terminal gets', () => {
+  it('names every route that accepts its sign-in', () => {
+    const guarded = sources(FUNCTIONS).map(code).filter((text) => text.match(GUARD))
+    const found = guarded.flatMap((text) =>
+      [...text.matchAll(/\.(get|post|put|patch|delete)\(\s*'([^']+)',\s*(?:cliTokenAuth|cliOrLazycowAuth)\b/g)].map((m) => `${m[1]!.toUpperCase()} ${m[2]}`))
+    expect(found.sort(), 'Another set of routes accepts the terminal sign-in now. Update the list in TerminalGets (pages/CliAuthPage.tsx) so the page says it, then ROUTES here.')
+      .toEqual(Object.keys(ROUTES).sort())
+    // Two definitions, their two calls, the function itself, and one use per route: a guard put on in
+    // another way (app.use, a wrapper) would not match the pattern above.
+    expect(guarded.flatMap((text) => text.match(GUARD)!), 'The terminal sign-in is used in a way this test does not read. Check the list in TerminalGets (pages/CliAuthPage.tsx).')
+      .toHaveLength(5 + found.length)
+  })
+
+  describe('on the page', () => {
+    let host: HTMLDivElement
+    let root: Root
+    beforeEach(() => {
+      host = document.createElement('div')
+      document.body.append(host)
+      root = createRoot(host)
+    })
+    afterEach(async () => {
+      await act(async () => root.unmount())
+      host.remove()
+    })
+    const open = async (path: string) => {
+      apiFetch.mockResolvedValue({ ok: true, data: { status: 'pending', claimed: false, client: 'cli', startedAt: null, from: null } })
+      await act(async () => root.render(<MemoryRouter initialEntries={[path]}><CliAuthPage /></MemoryRouter>))
+    }
+
+    it.each(['/cli-auth?code=BCDF-GHJK', '/cli-auth'])('is there before anyone presses Approve: %s', async (path) => {
+      await open(path)
+      const text = host.querySelector('[data-testid="cli-gets"]')?.textContent ?? ''
+      expect(text).toContain('Signed in as sam@acme.example')
+      expect(text).toContain('For 10 minutes from the start of this request, this terminal can:')
+      for (const words of Object.values(ROUTES)) expect(text).toContain(words)
+      expect(text).toContain('A key can send and read reports, make changes and start fixes, as far as the terminal asks for it.')
+      expect(text).toContain('It works until you remove it under Manage apps.')
+    })
+  })
+})

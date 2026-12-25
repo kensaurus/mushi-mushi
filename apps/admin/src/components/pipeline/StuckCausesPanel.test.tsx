@@ -32,6 +32,7 @@ vi.mock('../../lib/supabase', async (importOriginal) => ({
   },
 }))
 
+import type { PipelineGroupsProps } from './PipelineGroups'
 import { StuckCausesPanel } from './StuckCausesPanel'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -83,7 +84,7 @@ const workerCause: StuckCause = {
 
 const lane = { id: 'lane-1', hostId: 'h', projectId: 'p1', projectName: 'glot.it', name: 'glot', config: { mode: 'fix' } } as unknown as WorkerLane
 
-async function render(causes: StuckCause[], onChanged = vi.fn(), extra: { startGroupId?: string; leadInStatus?: boolean } = {}) {
+async function render(causes: StuckCause[], onChanged = vi.fn(), extra: { startGroupId?: string; leadInStatus?: boolean; list?: PipelineGroupsProps } = {}) {
   await act(async () => {
     root.render(
       createElement(MemoryRouter, null, createElement(StuckCausesPanel, { causes, now: NOW, workerLanes: [lane], showApps: true, onChanged, groupHref: (id: string) => `/pipeline?group=${id}`, ...extra })),
@@ -122,6 +123,16 @@ describe('StuckCausesPanel', () => {
     expect(q('whats-stuck-agent_decide')!.textContent).toMatch(/^Start here/)
   })
 
+  it('keeps the reasons and leaves out the buttons for someone who may only look', async () => {
+    const link: StuckCause = { ...workerCause, groupId: 'refused', label: 'Check SDK health', action: { kind: 'link', to: '/connect' } }
+    const list: PipelineGroupsProps = { groups: [], projectNames: new Map(), showApp: false, now: NOW, busyKey: null, results: new Map(), onAction: vi.fn(), readOnly: true }
+    await render([expireCause, workerCause, link], vi.fn(), { list })
+    expect(q('whats-stuck-parked_after_tries')!.textContent).toContain(expireCause.title)
+    expect(q('whats-stuck-parked_after_tries-action')).toBeNull()
+    expect(q('whats-stuck-stopped_repo_check-action')).toBeNull()
+    expect(q('whats-stuck-refused-action')).not.toBeNull()
+  })
+
   it('lists each cause with its count, age, apps and a link to see them', async () => {
     await render([expireCause, workerCause])
     expect(q('whats-stuck-lead')!.textContent).toBe('5 stuck · 2 reasons')
@@ -129,7 +140,7 @@ describe('StuckCausesPanel', () => {
     // One line a reason (2026-12-10): the count in its own column, the reason, the longest wait.
     expect(row.textContent).toContain('Mushi tried 3 fixes on each, closed them and stopped')
     expect(q('whats-stuck-parked_after_tries-count')!.textContent).toBe('3')
-    expect(row.textContent).toContain('longest in this state: 42 d')
+    expect(row.textContent).toContain('longest wait: 42 d')
     // The apps, See them and the hint open with the row.
     expect(q('whats-stuck-parked_after_tries-see')).toBeNull()
     await click(row.querySelector('[data-testid="list-row-toggle"]')!)

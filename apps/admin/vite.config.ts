@@ -160,14 +160,15 @@ export default defineConfig({
         id: `${basePath}?source=pwa`,
         name: 'Mushi Mushi',
         short_name: 'Mushi',
-        description: 'Talk a bug or a fix request; confirm the transcript; the draft PR comes back to your phone.',
-        start_url: `${basePath}voice?source=pwa`,
+        description: 'What needs you in your apps: read why a bug happened, decide on the fix, report by voice.',
+        // Home. Phones that installed it before 2026-12-24 may keep the old `voice?source=pwa` (VoicePage).
+        start_url: `${basePath}?source=pwa`,
         scope: basePath,
         display: 'standalone',
-        orientation: 'portrait',
-        // Matches --color-surface (#09090b) in src/index.css / index.html theme-color.
-        theme_color: '#09090b',
-        background_color: '#09090b',
+        // The console opens light: the colour of its header line, as index.html's theme-color (a dark
+        // choice changes that one on the open page). It was near-black: a black bar over a white page.
+        theme_color: '#f2f4f8',
+        background_color: '#f2f4f8',
         lang: 'en',
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },

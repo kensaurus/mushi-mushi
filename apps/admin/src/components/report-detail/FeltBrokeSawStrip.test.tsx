@@ -190,13 +190,21 @@ describe('FeltBrokeSawStrip', () => {
   it('names whose experience it is from the stored reporter_kind', () => {
     const heading = (reporter_kind: string | null) => {
       render({ ...REPORT, reporter_kind })
-      return byTestId('fbs-felt-heading')!.textContent
+      return [byTestId('fbs-felt-heading')!.textContent, byTestId('fbs-felt-by')!.textContent]
     }
-    expect(heading('end_user')).toBe('Felt — by a user')
-    expect(heading('operator')).toBe('Felt — by your team')
-    expect(heading('agent')).toBe('Observed — by an agent')
-    expect(heading('machine')).toBe('Observed — by a monitor or check')
-    expect(heading(null)).toBe('Felt')
+    expect(heading('end_user')).toEqual(['Felt', 'by a user'])
+    expect(heading('operator')).toEqual(['Felt', 'by your team'])
+    expect(heading('agent')).toEqual(['Observed', 'by an agent'])
+    expect(heading('machine')).toEqual(['Observed', 'by a monitor or check'])
+    expect(heading(null)).toEqual(['Felt', ''])
+  })
+
+  it('quotes `code` without its backticks, also when the cut falls inside it', () => {
+    render({ ...REPORT, description: 'After `mushi login` nothing happens.' })
+    expect(byTestId('fbs-quote')!.textContent).toBe('“After mushi login nothing happens.”')
+    render({ ...REPORT, description: `${'It stops every time I try this. '.repeat(4)}I ran \`mushi login --project-id 0000 --endpoint https://example.test/v1 --verbose\` and it stopped.` })
+    expect(byTestId('fbs-quote')!.textContent).toMatch(/I ran mushi login.*…”$/)
+    expect(byTestId('fbs-quote')!.textContent).not.toContain('`')
   })
 
   it('a first read below the bar shows only its family, its mark, and when it changed', () => {
@@ -225,7 +233,7 @@ describe('FeltBrokeSawStrip', () => {
     expect(bd.getAttribute('data-mark')).toBe('predicted')
     expect(bd.textContent).toContain('◌')
     expect(bd.textContent).toContain("Would show as: Numbers don't agree")
-    expect(byTestId('fbs-felt-heading')!.textContent).toBe('Observed — by a monitor or check')
+    expect(byTestId('fbs-felt')!.textContent).toContain('Observedby a monitor or check')
   })
 
   it('fills a layer only when the check that found it passed after the fix', () => {

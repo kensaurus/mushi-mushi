@@ -83,8 +83,59 @@ reason:
 
 - **Turn the widget off** stops the Mushi Mushi widget on your sites, for every SDK
   version or only the one at fault. Use it if a release ever misbehaves on your site.
-- **Get Mushi changes first** gives the app early access to changes in how Mushi
+- **Get Mushi Mushi changes first** gives the app early access to changes in how Mushi
   Mushi holds, merges or reverts fixes. Apps without it get those changes later.
+
+### Features that stay with the operator
+
+Some features close, merge, start or spend something by themselves. Until one has shown on
+real work that it does so rightly, it runs only on the operator's own apps that get Mushi
+changes first. This page lists each one there, with why it stays and what would open it to
+every app, and the operator can switch it off without a deploy.
+
+On a self-hosted install the operator is you, and all of them are off until you ask for them.
+Everything else works without them. To try them on an app:
+
+1. Put your user id in `MUSHI_OPERATOR_USER_IDS`
+   ([who counts as the operator](/self-hosting/operate#who-counts-as-the-operator)). The app's
+   owner must be on that list.
+2. In the list of release flags on this page, set the stage of each feature you don't want to off.
+   You see the list once your id is set. A feature that is off stays off for every app.
+3. Turn on **Get Mushi Mushi changes first** for the app on this page. Every feature below that you
+   left on starts on it at once, also the ones that start paid agents.
+
+**These start agents, sign in, or close something by themselves:**
+
+| Feature | What it does when it is on | When it is off |
+|---|---|---|
+| `fix_role_router` | Picks the models that plan, write and review each Cursor fix, and starts an agent for the plan and one for the review on the app's Cursor accounts | Each fix uses the models in the app's settings |
+| `low_risk_holds_to_agent` | A coding agent gets up to two tries at what the AI review asked for on a low-risk fix | The held fix waits for you |
+| `held_prs_do_not_count` | Fixes that only wait for you to read them don't count toward the limit on open fixes, so more fixes start | Every open fix counts |
+| `ask_continues_pr` | **Ask for changes** adds to the open pull request | You start the fix over instead |
+| `screens_explore` | Screens signs in with a test account on your computer and opens every page, tab and dialog it can reach. A click can change data, so give it a test account on an app where that does no harm | Screens captures the pages you list or people visited |
+| `verdict_auto_close` | A bug closes when the coding agent finds nothing to change, and keeps the agent's notes | It waits for you under **Needs you** |
+| `scan_closes_advisory` | A report about a known hole closes when the dependency scan finds every copy upgraded past it | You close it |
+| `outside_fix_pr_adopt` | A pull request that names a report with `Mushi report: <id>` becomes that report's fix | It stays a pull request of its own |
+
+**These change what a check says or holds:**
+
+| Feature | What it does when it is on | When it is off |
+|---|---|---|
+| `pairwise_screen_hold` | Compares the old and new screen side by side 3 times before it says that a fix made a screen worse | The two scores decide |
+| `override_carry_forward` | Your override carries to the next commit when every flagged line stayed the same | Each new commit is checked afresh |
+| `pr_check_api_contract` | Holds a pull request when your CI's spec check says that it breaks the API | The check has no API item |
+| `bug_guard_registry` | Records the tests that prove a fix as guards of that bug | No guards are recorded |
+| `pr_check_bug_guards` | Holds a pull request from an agent or Mushi Mushi that deletes, skips or weakens such a test | The check has no guard item |
+| `fix_guard_gate` | The quality gate shows whether a fix comes with a test that fails without it, and holds it only where the app requires one | The gate does not show it |
+| `guard_recurrence_link` | Marks a guard as too lax when its bug comes back, and keeps a security finding open after a merge until the scan no longer finds it | A merge marks the finding fixed |
+
+**These change what you see:**
+
+| Feature | What it does when it is on | When it is off |
+|---|---|---|
+| `starting_point` | Home's first steps follow what you start with: a web app, pull request checks, a mobile app, a coding agent or your own server. | One list of first steps for everyone, and the tour |
+| `attention_budget` | Automatic fixes start only as fast as you can read them, once you set your minutes for a week | The limit on open fixes decides |
+| `ebt_v1` | Each diagnosis also says how the app broke for the person. It costs a little more for each diagnosis | The diagnosis has no such line |
 
 ### Load freeze
 

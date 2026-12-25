@@ -293,8 +293,7 @@ describe('Mushi check carries the guards item (flag pr_check_bug_guards)', () =>
       ...base,
       files: deleted,
       guards: { agentPr: true, live: guards },
-      migrationSafety: true,
-      testWeakening: { agentPr: true },
+      mushiFix: true,
       apiContract: { state: 'no_spec' } as never,
       policyScan: { scan: null },
     })

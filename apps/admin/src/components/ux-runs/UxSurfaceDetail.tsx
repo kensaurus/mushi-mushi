@@ -47,7 +47,7 @@ interface Props {
 function withCode(text: string): Array<string | React.JSX.Element> {
   return text.split(/(`[^`]+`)/).map((part, i) =>
     part.length > 2 && part.startsWith('`') && part.endsWith('`') ? (
-      <code key={i} className="rounded bg-surface-overlay px-1 font-mono text-2xs text-fg [overflow-wrap:anywhere]">{part.slice(1, -1)}</code>
+      <code key={i} className="rounded bg-surface-overlay px-1 font-mono text-xs text-fg [overflow-wrap:anywhere]">{part.slice(1, -1)}</code>
     ) : (
       part
     ),
@@ -125,7 +125,7 @@ export function UxSurfaceDetail({ projectId, runId, surface, iterations, working
         <SegmentedControl value={vp} onChange={setVp} options={VIEWPORTS} ariaLabel="Screen width" size="sm" />
         {after && <SegmentedControl value={view} onChange={setView} options={COMPARE_VIEWS} ariaLabel="How to compare" size="sm" />}
         {after && diff && view === 'slider' && (
-          <label className="inline-flex items-center gap-1.5 text-2xs text-fg-secondary">
+          <label className="inline-flex items-center gap-1.5 text-xs text-fg-secondary">
             <input type="checkbox" checked={showDiff} onChange={(e) => setShowDiff(e.target.checked)} />
             Show changed pixels
           </label>
@@ -164,7 +164,7 @@ export function UxSurfaceDetail({ projectId, runId, surface, iterations, working
                 aria-label={`Before and ${afterLabel.toLowerCase()} split`}
                 className={`w-full ${vp === 'mobile' ? 'max-w-sm' : ''}`}
               />
-              <div className={`flex flex-wrap items-center justify-between gap-2 text-2xs text-fg-muted ${vp === 'mobile' ? 'max-w-sm' : ''}`}>
+              <div className={`flex flex-wrap items-center justify-between gap-2 text-xs text-fg-muted ${vp === 'mobile' ? 'max-w-sm' : ''}`}>
                 <span>◀ Before · problem score {surface.penalty_before ?? '—'}</span>
                 <span>{afterLabel} · problem score {afterScore ?? '—'} ▶</span>
               </div>
@@ -229,7 +229,7 @@ export function UxSurfaceDetail({ projectId, runId, surface, iterations, working
                     {thumb ? (
                       <img src={thumb} alt={attemptName(it)} loading="lazy" className="h-28 w-full bg-surface-overlay object-cover object-top" />
                     ) : (
-                      <span className="grid h-28 w-full place-items-center bg-surface-overlay text-2xs text-fg-muted">No screenshot</span>
+                      <span className="grid h-28 w-full place-items-center bg-surface-overlay text-xs text-fg-muted">No screenshot</span>
                     )}
                     <span className="flex flex-col gap-0.5 p-2">
                       <span className="flex items-center justify-between gap-1">
@@ -237,7 +237,7 @@ export function UxSurfaceDetail({ projectId, runId, surface, iterations, working
                         <Badge tone={o.tone}>{o.label}</Badge>
                       </span>
                       {it.reason && <span className="line-clamp-2 text-fg-secondary">{it.reason}</span>}
-                      <span className="text-2xs text-fg-muted">
+                      <span className="text-xs text-fg-muted">
                         {it.duration_ms != null ? `${Math.round(it.duration_ms / 1000)}s` : ''}
                         {px != null ? ` · ${(px * 100).toFixed(1)}% px` : ''}
                         {it.commit_sha ? ` · ${it.commit_sha.slice(0, 8)}` : ''}
@@ -248,7 +248,7 @@ export function UxSurfaceDetail({ projectId, runId, surface, iterations, working
               )
             })}
             {workingAttempt ? (
-              <li aria-busy="true" className="grid min-h-28 place-items-center rounded-md border border-dashed border-info/50 bg-info-muted p-2 text-center text-2xs text-info-foreground">
+              <li aria-busy="true" className="grid min-h-28 place-items-center rounded-md border border-dashed border-info/50 bg-info-muted p-2 text-center text-xs text-info-foreground">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2 w-2 rounded-full bg-current motion-safe:animate-pulse" aria-hidden />
                   Attempt {workingAttempt} in progress
@@ -264,7 +264,7 @@ export function UxSurfaceDetail({ projectId, runId, surface, iterations, working
           )}
           {iterations.map((it) =>
             it.steps ? (
-              <details key={it.id} className="mt-1 text-2xs">
+              <details key={it.id} className="mt-1 text-xs">
                 <summary className="cursor-pointer text-fg-muted hover:text-fg">What the agent did in {attemptName(it).toLowerCase()}</summary>
                 <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-md bg-surface-overlay p-2 font-mono text-fg-secondary">{foldSteps(it.steps).join('\n')}</pre>
               </details>
@@ -312,7 +312,7 @@ export function UxSurfaceDetail({ projectId, runId, surface, iterations, working
             File as bug
           </Btn>
         )}
-        <span className="text-2xs text-fg-muted">Adds it to the bug queue with the measurements above. No AI call.</span>
+        <span className="text-xs text-fg-muted">Adds it to the bug queue with the measurements above. No AI call.</span>
       </div>
       )}
     </Card>

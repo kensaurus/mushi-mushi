@@ -30,7 +30,7 @@ describe('formatSpendUsd', () => {
 describe('keySourceView', () => {
   it('BYOK calls are not a warning, whatever the legacy flag says', () => {
     const v = keySourceView(stats({ byokCalls24h: 12, platformKeyCalls24h: 0, byokAnthropicConfigured: false }))
-    expect(v).toEqual({ value: '12 BYOK', tone: 'neutral', detail: 'All on your own key' })
+    expect(v).toEqual({ value: '12 on your key', tone: 'neutral', detail: 'All on your own key' })
     expect(v.detail).not.toMatch(/Add BYOK/)
   })
 

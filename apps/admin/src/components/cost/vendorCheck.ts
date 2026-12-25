@@ -58,9 +58,9 @@ export function vendorCheckLines(data: CostReconciliation): Array<{ provider: st
  */
 export function vendorCheckFrame(data: CostReconciliation): { title: string; note: string } {
   if (!data.providers.some((p) => p.hasAdminKey)) {
-    return { title: "Not checked against the provider's bill yet", note: 'Once a key is added, Mushi Mushi compares each day and raises an alert in Ops when the difference is over 3%.' }
+    return { title: "Not checked against the provider's bill yet", note: 'Once a key is added, Mushi Mushi compares each day. With Ops turned on, a difference above 3% raises an alert there.' }
   }
   const days = data.rows.map((r) => r.day).sort()
   const last = days[days.length - 1]
-  return { title: "Checked against the provider's bill", note: `Checked daily${last ? `, last on ${last}` : ', first check tomorrow'}. A difference above 3% raises an alert in Ops.` }
+  return { title: "Checked against the provider's bill", note: `Checked daily${last ? `, last on ${last}` : ', first check tomorrow'}. With Ops turned on, a difference above 3% raises an alert there.` }
 }

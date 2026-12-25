@@ -123,11 +123,15 @@ gh auth refresh -s user   # once: a gh login has no billing access by default
 mushi runner bill --push
 ```
 
+The bill covers the whole team. In a team with more than one app, the upload needs an [account key](/admin/mcp-auth): a key made for one app is refused.
+
 A classic token, which is what `gh auth login` makes, reads a personal account's bill only with the `user` scope. Without it, GitHub answers 404 and `mushi runner bill` tells you to run the refresh above.
 
 `mushi runner bill` without `--push` prints the same bill in the terminal. Your token stays on your machine.
 
 ### Cost advice that reads your workflows
+
+On this page, your main branch is `main`, `master` or the repo's own default branch, whatever its name.
 
 Each item of **Cost advice** gives its evidence and a saving per month. The saving is the billed minutes Mushi Mushi recorded over the window, at GitHub's list price. It is zero for public repos and self-hosted runners, which GitHub doesn't charge for. An item with an **Open fix PR** button can open a pull request that makes the change.
 
@@ -135,7 +139,7 @@ Each item of **Cost advice** gives its evidence and a saving per month. The savi
 | --- | --- | --- |
 | Scheduled workflow runs too often | A `schedule` runs more often than weekly, and its runs billed minutes | Yes: weekly |
 | Documentation-only pull requests run CI | A pull request workflow has no `paths` or `paths-ignore` filter, and pull requests that changed only docs ran it | Yes: ignore docs paths |
-| Checks run again after the merge | Jobs that ran on the pull request ran again on the push to `main` | No: use a merge queue or release trains |
+| Checks run again after the merge | Jobs that ran on the pull request ran again on the push to your main branch | No: use a merge queue or release trains |
 | The same check runs twice | Two jobs on the same event run the same command | No |
 | Every package builds on each pull request | A turbo or nx monorepo runs all tasks on pull requests, without `--affected` or `--filter` | No. The minutes at stake are shown, but not priced. |
 | Pull requests nobody merged | Minutes billed to pull requests closed without merging | No |

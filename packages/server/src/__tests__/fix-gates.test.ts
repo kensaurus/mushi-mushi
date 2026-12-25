@@ -36,7 +36,7 @@ vi.mock('../../supabase/functions/_shared/autofix-brakes.ts', async (importOrigi
   decideAutomaticFixGate: (input: { purpose?: string }) => dial(input),
 }))
 
-const { runFixGates, spendDownPurpose } = await import('../../supabase/functions/fix-worker/fix-gates.ts')
+const { runFixGates, spendDownPurpose, stampReportAutofixBlocked } = await import('../../supabase/functions/fix-worker/fix-gates.ts')
 const log = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, child: () => log } as never
 
 let db: FakeDb
@@ -80,6 +80,13 @@ describe('runFixGates', () => {
     expect(v).toEqual({ run: false, outcome: 'skipped', reason: 'Skipped: the dial is off.' })
     expect(db.tables.fix_dispatch_jobs[0]).toMatchObject({ status: 'skipped', error: 'Skipped: the dial is off.' })
     expect(db.tables.reports[0].processing_error).toBe('autofix_blocked: Skipped: the dial is off.')
+  })
+
+  it("writes the reason on a report of the job's own app only", async () => {
+    db.tables.reports.push({ id: 'report-2', project_id: 'proj-2', source: 'widget', processing_error: null })
+    await stampReportAutofixBlocked(db as never, job({}, { report_id: 'report-2' }), 'no')
+    await stampReportAutofixBlocked(db as never, job({}), 'no')
+    expect(db.tables.reports.map((r) => r.processing_error)).toEqual(['autofix_blocked: no', null])
   })
 
   it("a planted auto-run script stops every fix in that app, a person's too, until it is gone", async () => {

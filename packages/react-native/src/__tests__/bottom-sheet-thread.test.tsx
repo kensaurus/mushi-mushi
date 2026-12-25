@@ -406,6 +406,26 @@ describe('MushiBottomSheet Ask tab AI notice', () => {
   })
 })
 
+describe('MushiBottomSheet Ask tab, a question above 2,000 characters', () => {
+  it('is not sent: the tab says so and keeps the text', async () => {
+    const askAssistant = vi.fn()
+    mushi = { ...makeClient(), askAssistant } as typeof mushi
+    props = { visible: true, onClose: () => undefined, preferredTab: 'assistant', assistantEnabled: true }
+    renderOnce()
+    await flush()
+    const input = () => [...walk(tree)].find((el) => el.type === 'TextInput' && el.props.placeholder === t.assistant.inputPlaceholder)!
+    const long = 'a'.repeat(2_001)
+    ;(input().props.onChangeText as (v: string) => void)(long)
+    rt.dirty = false
+    renderOnce()
+    pressByText('↑')
+    await flush()
+    expect(askAssistant).not.toHaveBeenCalled()
+    expect(screenText()).toContain(t.assistant.errors.tooLong.replace('{n}', '2001'))
+    expect(input().props.value).toBe(long)
+  })
+})
+
 describe('MushiBottomSheet while the last person on the device has not signed in again', () => {
   it('says to sign in instead of "nothing yet", and only then', async () => {
     mushi.listMyReports = vi.fn(async () => [])

@@ -19,6 +19,7 @@ vi.mock('../../lib/supabase', () => ({ apiFetch: state.apiFetch, apiFetchMutate:
 
 import { FixStopsAndon, heldCheckLabel, stopCauseLabel, switchesWith, switchForStopCause } from './FixStopsAndon'
 import { comprehensionProblems } from '../../lib/comprehension'
+import { ToastProvider } from '../../lib/toast'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -54,7 +55,7 @@ afterEach(() => {
 type Props = Parameters<typeof FixStopsAndon>[0]
 const render = async (props: Partial<Props>) => {
   await act(async () => {
-    root.render(createElement(MemoryRouter, null, createElement(FixStopsAndon, { stops: null, now: new Date('2026-12-08T12:00:00Z'), ...props })))
+    root.render(createElement(MemoryRouter, null, createElement(ToastProvider, null, createElement(FixStopsAndon, { stops: null, now: new Date('2026-12-08T12:00:00Z'), ...props }))))
   })
 }
 
@@ -171,6 +172,18 @@ describe('FixStopsAndon', () => {
     expect(JSON.parse(state.apiFetchMutate.mock.calls[0]![1].body)).toEqual({ reason: 'The CI runner is fixed now' })
     // spend_spike has no open stop in the read: no reset button for it.
     expect(q('fix-stops-andon-reset-spend_spike')).toBeNull()
+  })
+
+  // 2026-12-24: the first stop was reset, the second refused, and the page said "Not saved".
+  it('a second reset that is refused: says how many were reset', async () => {
+    state.apiFetch.mockResolvedValue({ ok: true, data: SAFETY })
+    state.apiFetchMutate.mockResolvedValueOnce({ ok: true, data: {} }).mockResolvedValueOnce({ ok: false, error: { message: 'The audit log did not answer.' } })
+    await render({ stops: STOPS, projectId: PID })
+    act(() => q('fix-stops-andon-reset-regressions')!.click())
+    await submitDialog('The CI runner is fixed now')
+    expect(document.body.textContent).toContain('Reset 1 of 2 stops')
+    expect(document.body.textContent).toContain('The audit log did not answer. 1 more is still on.')
+    expect(document.body.textContent).not.toContain('Not saved')
   })
 
   it('shows one pause control per switch when several causes share it', async () => {

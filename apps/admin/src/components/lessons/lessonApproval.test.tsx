@@ -14,7 +14,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LessonRuleRows, lessonWaitsForApproval } from './LessonRuleRows'
-import { lessonsWaitingTitle } from './LessonsStatusBanner'
+import { LessonsSnapshotStrip, lessonsWaitingTitle } from './LessonsSnapshotStrip'
 import { EMPTY_LESSONS_STATS, type LessonsStats } from './LessonsStatsTypes'
 import { resolveLessonsLandingTab } from '../../lib/lessonsView'
 import { LessonApproveBar } from './LessonApproveBar'
@@ -90,6 +90,23 @@ describe('a lesson waiting for approval', () => {
     expect(lessonsWaitingTitle(2, true)).toBe('2 lessons are waiting for your approval before agents can use them.')
     expect(lessonsWaitingTitle(1, true)).toBe('1 lesson is waiting for your approval before agents can use it.')
     expect(lessonsWaitingTitle(3, false)).toBe('3 lessons are waiting for an owner or admin to approve them before agents can use them.')
+  })
+
+  it('says a waiting lesson first of all, with the button that goes to it', () => {
+    const stats: LessonsStats = { ...EMPTY_LESSONS_STATS, hasAnyProject: true, activeLessons: 4, waitingApproval: 1, readyToPromote: 1, topPriority: 'lessons_waiting' }
+    const onTab = vi.fn()
+    act(() => root.render(createElement(MemoryRouter, null, createElement(LessonsSnapshotStrip, { stats, statsFetchedAt: null, onTab, canApprove: true }))))
+    // The waiting one is among the four active ones, and guides nothing yet.
+    expect(host.textContent).toContain('3 rules guide every new diagnosis and fix. 1 lesson is waiting for your approval before agents can use it.')
+    const button = host.querySelector<HTMLButtonElement>('[data-testid="lessons-lead-action"]')!
+    expect(button.textContent).toContain('Review 1')
+    act(() => button.click())
+    expect(onTab).toHaveBeenCalledWith('lessons')
+  })
+
+  it('one waiting lesson has no bar for many: its row has its own buttons', () => {
+    act(() => root.render(createElement(LessonApproveBar, { waitingIds: ['a'], selected: new Set<string>(), onSelectAll: vi.fn(), busy: false, onApprove: vi.fn(), onReject: vi.fn(), result: null })))
+    expect(host.querySelector('[data-testid="lessons-approve-bar"]')).toBeNull()
   })
 
   it('a visit opens the lessons tab when lessons wait', () => {

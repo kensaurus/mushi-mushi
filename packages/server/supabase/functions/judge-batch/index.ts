@@ -4,6 +4,7 @@ import { getServiceClient } from '../_shared/db.ts'
 import { createTrace } from '../_shared/observability.ts'
 import { sendSlackNotification } from '../_shared/slack.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { answerFault, refusalText } from '../_shared/model-answer.ts'
 import { recordPromptResult, fileProposalIfReady, getPromptForStage, resolveJudgeWeights } from '../_shared/prompt-ab.ts'
 import { buildJudgeUserPrompt, judgeSchema, judgeSystemPrompt, type JudgeEvaluation } from '../_shared/judge-prompt.ts'
 import { JUDGED_STAGES, promptDriftAlerts, type WeeklyPromptScore } from '../_shared/prompt-governance.ts'
@@ -384,35 +385,23 @@ Deno.serve(withSentry('judge-batch', async (req) => {
           // `AI_NoObjectGeneratedError` (raw-text path) but stringified it as
           // just "No object generated: response did not match schema." with
           // no payload — making the second-order fix invisible. AI SDK
-          // exposes the offending text on `err.text` and the Zod issues on
-          // `err.cause` (`ZodError.issues`). Surface both, capped, so the
+          // exposes the Zod issues on `err.cause` and the answer on `err.text`.
+          // Name the fields, the rules and the answer's length, so the
           // operator can tell "Sonnet returned the wrong enum value" apart
           // from "model returned plain prose, not a tool_use" without
-          // re-running judge with debug instrumentation.
+          // re-running judge with debug instrumentation. The answer itself is
+          // not logged: it can repeat what the reporter wrote.
           const e = err as {
-            responseBody?: string
             statusCode?: number
-            cause?: unknown
             message?: string
             name?: string
-            text?: string
           }
           let extra = ''
           if (e.name === 'AI_NoObjectGeneratedError' || e.message?.startsWith('No object generated')) {
-            const cause = e.cause as
-              | { issues?: Array<{ path?: unknown[]; message?: string; code?: string }>; message?: string; name?: string }
-              | undefined
-            const issuesArr = cause?.issues
-            const issuesStr = issuesArr
-              ? issuesArr
-                  .map(i => `${(i.path ?? []).join('.') || '<root>'}:${i.code ?? ''}:${i.message ?? ''}`)
-                  .join(' | ')
-                  .slice(0, 400)
-              : `<no .issues> causeName=${cause?.name ?? 'na'} causeMsg=${(cause?.message ?? '').slice(0, 200)}`
-            const rawText = e.text?.slice(0, 600)
-            extra = ` | issues=${issuesStr} | text=${rawText ?? '<none>'}`
+            const { faults, answerLength } = answerFault(err)
+            extra = ` | faults=${faults.join(', ') || 'none named'} | answer_length=${answerLength ?? 'unknown'}`
           }
-          const detail = e.responseBody?.slice(0, 300) ?? e.message ?? String(err)
+          const detail = refusalText(err) ?? e.message ?? String(err)
           const errMsg = `${e.statusCode ? `[${e.statusCode}] ` : ''}${detail}${extra}`.slice(0, 1500)
           rootLog.child('judge').error('Failed to evaluate report', { reportId: report.id, err: errMsg })
           evalErrors.push({ reportId: report.id, err: errMsg })

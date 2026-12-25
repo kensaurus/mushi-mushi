@@ -7,9 +7,9 @@
  */
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Btn, Card, Loading } from '../components/ui'
+import { EntryFacts, EntryFoot, EntryPage, EntryWaiting } from '../components/entry/EntryPage'
+import { Btn } from '../components/ui'
 import { useAuth } from '../lib/auth'
-import { HelpNote } from '../components/ui/HelpNote'
 import { confirmSlackLink, previewSlackLink, SLACK_LINK_INVALID, type SlackLinkPreview } from '../lib/slackLink'
 
 export function SlackLinkPage() {
@@ -42,40 +42,48 @@ export function SlackLinkPage() {
     else setError(res.message)
   }
 
-  if (!error && !preview && !done) return <Loading text="Checking the link…" />
+  // Inside the console: its sidebar carries the name.
+  const frame = { framed: true, brand: false, 'data-testid': 'slack-link-page' } as const
+
+  if (done) {
+    return (
+      <EntryPage {...frame} mark="ok" announce="status" title="Slack account linked" lead="Go back to Slack and press the button again.">
+        <Link to="/settings?tab=general#slack-links" className="text-sm text-brand underline">
+          See linked Slack accounts
+        </Link>
+      </EntryPage>
+    )
+  }
+  if (error) return <EntryPage {...frame} mark="no" announce="alert" title="Your Slack account is not linked" lead={error} />
+  if (!preview) return <EntryWaiting framed brand={false} text="Checking the link…" />
 
   return (
-    <main className="mx-auto max-w-md p-6">
-      <Card className="space-y-3 p-5" data-testid="slack-link-page">
-        <h1 className="text-sm font-semibold text-fg">Link your Slack account</h1>
-        {done ? (
-          <>
-            <p className="text-xs text-fg-secondary">Linked. Go back to Slack and press the button again.</p>
-            <Link to="/settings?tab=general#slack-links" className="text-xs text-brand underline">
-              See linked Slack accounts
-            </Link>
-          </>
-        ) : error ? (
-          <p className="text-xs text-fg-secondary">{error}</p>
-        ) : preview ? (
-          <>
-            <HelpNote>
-              Slack user <code>{preview.slackUserId}</code> in workspace <code>{preview.slackTeamId}</code> will act as you
-              {session?.user?.email ? <> ({session.user.email})</> : null} when it presses Mushi buttons, on the apps where
-              your role allows it.
-            </HelpNote>
-            <p className="text-xs font-medium text-fg">Only link it if this is your own Slack account.</p>
-            <div className="flex gap-2">
-              <Btn kind="save" glyph="link" size="sm" onClick={() => void confirm()} disabled={busy}>
-                Link my Slack account
-              </Btn>
-              <Link to="/dashboard" className="self-center text-xs text-fg-muted underline">
-                Cancel
-              </Link>
-            </div>
-          </>
-        ) : null}
-      </Card>
-    </main>
+    <EntryPage
+      {...frame}
+      title="Link your Slack account"
+      lead={
+        <>
+          <p>This Slack user will act as you when it presses Mushi Mushi buttons.</p>
+          <p>It can do that only on the apps where your role allows it.</p>
+        </>
+      }
+    >
+      <EntryFacts
+        items={[
+          { label: 'Slack user ID', value: <code className="font-mono">{preview.slackUserId}</code> },
+          { label: 'Slack workspace ID', value: <code className="font-mono">{preview.slackTeamId}</code> },
+          ...(session?.user?.email ? [{ label: 'Signed in as', value: session.user.email }] : []),
+        ]}
+      />
+      <p className="text-sm font-semibold text-fg">Only link it if this is your own Slack account.</p>
+      <EntryFoot afterText fill={false} className="sm:gap-4">
+        <Btn kind="save" glyph="link" onClick={() => void confirm()} disabled={busy} loading={busy}>
+          Link my Slack account
+        </Btn>
+        <Link to="/dashboard" className="text-sm text-fg-secondary underline max-sm:self-center max-sm:py-2">
+          Cancel
+        </Link>
+      </EntryFoot>
+    </EntryPage>
   )
 }

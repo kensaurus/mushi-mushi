@@ -12,7 +12,7 @@
  *   - The runs list pages through every run the tab badge counts.
  */
 
-import { act, createElement } from 'react'
+import { act, createElement, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -67,7 +67,7 @@ vi.mock('../lib/useSetupStatus', () => ({ useSetupStatus: () => ({ activeProject
 vi.mock('../lib/copy', () => ({ usePageCopy: () => null }))
 vi.mock('../lib/realtime', () => ({ useRealtimeReload: () => undefined }))
 vi.mock('../lib/pageContext', () => ({ usePublishPageContext: () => undefined }))
-vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: () => null }))
+vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: ({ strip }: { strip?: ReactNode }) => strip ?? null }))
 vi.mock('../components/PagePosture', () => ({ PagePosture: () => null, POSTURE_PRIORITY: {} }))
 
 import { IteratePage } from './IteratePage'

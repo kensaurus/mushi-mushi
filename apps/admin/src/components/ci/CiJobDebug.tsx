@@ -40,6 +40,7 @@ import { StageDrawer } from '../flow-primitives/StageDrawer'
 import { Btn, Loading } from '../ui'
 import { IconBan, IconExternalLink, IconIntelligence, IconQuery, IconRerun, IconSend } from '../icons'
 import { StatusMark, StatusPill, type RunStatus } from '../signal/StatusMark'
+import { Sign } from '../signal/Sign'
 
 interface CiDebugApi {
   open: (jobId: string) => void
@@ -118,10 +119,10 @@ function FixLink({ fix }: { fix: CiDebugFix }) {
   )
 }
 
-function ErrorLine({ text, fix }: { text: string; fix: CiDebugFix | null }) {
+function ErrorLine({ text, fix, status = 'failed' }: { text: string; fix: CiDebugFix | null; status?: RunStatus }) {
   return (
     <p className="flex flex-wrap items-center gap-1.5 text-xs text-fg" role="alert">
-      <StatusMark status="failed" size={10} />
+      <StatusMark status={status} size={10} />
       <span>{text}</span>
       {fix && <FixLink fix={fix} />}
     </p>
@@ -198,7 +199,15 @@ function Steps({ d }: { d: CiJobDebug }) {
   )
 }
 
+/** GitHub's three annotation levels, in the words its own page uses. */
+const NOTE_MARK = {
+  failure: { sign: '✕', word: 'Error', cls: 'text-danger-foreground' },
+  warning: { sign: '◆', word: 'Warning', cls: 'text-warn-foreground' },
+  notice: { sign: '■', word: 'Notice', cls: 'text-info-foreground' },
+} as const
+
 function LogExcerpt({ d }: { d: CiJobDebug }) {
+  const notes = d.notes ?? d.annotations.map((text) => ({ text, level: null }))
   const why = logStatusLine(d.log.status)
   return (
     <section data-testid="ci-debug-log">
@@ -221,14 +230,24 @@ function LogExcerpt({ d }: { d: CiJobDebug }) {
       ) : (
         <p className="text-xs text-fg-secondary">GitHub returned an empty log.</p>
       )}
-      {d.annotations.length > 0 && (
+      {notes.length > 0 && (
         <ul className="mt-1.5 flex flex-col gap-0.5" data-testid="ci-debug-annotations">
-          {d.annotations.map((a) => (
-            <li key={a} className="flex items-start gap-1.5 text-xs text-fg">
-              <StatusMark status="failed" size={9} />
-              <span className="min-w-0 wrap-break-word">{a}</span>
-            </li>
-          ))}
+          {notes.map(({ text, level }) => {
+            const mark = level ? NOTE_MARK[level] : undefined
+            return (
+              <li key={text} className="flex items-start gap-1.5 text-xs text-fg">
+                {mark ? (
+                  <span className={`inline-flex shrink-0 items-center gap-1 font-semibold ${mark.cls}`}>
+                    <Sign char={mark.sign} /> {mark.word}
+                  </span>
+                ) : (
+                  // No level from GitHub, or a server that does not send it yet: never a guess.
+                  <Sign char="·" className="text-fg-secondary" />
+                )}
+                <span className="min-w-0 wrap-break-word">{text}</span>
+              </li>
+            )
+          })}
         </ul>
       )}
     </section>
@@ -274,7 +293,7 @@ function Actions({ state, dispatch, onChanged }: { state: CiPanelState; dispatch
       <div className="flex flex-wrap items-center gap-1.5">
         {d.actions.rerun && (
           <Btn kind="run" glyph="refresh" size="sm" variant="ghost" onClick={() => void act('rerun')} loading={a.rerun.state === 'busy'} disabled={busyOrDone('rerun')} leadingIcon={<IconRerun size={13} />} data-testid="ci-debug-rerun">
-            {a.rerun.state === 'done' ? '✓ Re-run queued' : 'Re-run failed jobs'}
+            {a.rerun.state === 'done' ? <><Sign char="✓" className="mr-1" />Re-run queued</> : 'Re-run failed jobs'}
           </Btn>
         )}
         {d.actions.cancel &&
@@ -284,7 +303,7 @@ function Actions({ state, dispatch, onChanged }: { state: CiPanelState; dispatch
             </Btn>
           ) : (
             <Btn kind="destructive" glyph="stop" size="sm" variant={a.repair.state === 'confirm' ? 'link' : 'ghost'} onClick={() => dispatch({ type: 'actionConfirm', action: 'cancel' })} loading={a.cancel.state === 'busy'} disabled={busyOrDone('cancel')} leadingIcon={<IconBan size={13} />} data-testid="ci-debug-cancel">
-              {a.cancel.state === 'done' ? '✓ Cancelling' : 'Cancel run'}
+              {a.cancel.state === 'done' ? <><Sign char="✓" className="mr-1" />Cancelling</> : 'Cancel run'}
             </Btn>
           ))}
         {d.actions.ciRepair &&
@@ -294,7 +313,7 @@ function Actions({ state, dispatch, onChanged }: { state: CiPanelState; dispatch
             </Btn>
           ) : (
             <Btn kind="fix" size="sm" variant="ghost" onClick={() => dispatch({ type: 'actionConfirm', action: 'repair' })} loading={a.repair.state === 'busy'} disabled={busyOrDone('repair')} leadingIcon={<IconSend size={13} />} data-testid="ci-debug-repair">
-              {a.repair.state === 'done' ? '✓ Sent to CI repair' : 'Send to CI repair'}
+              {a.repair.state === 'done' ? <><Sign char="✓" className="mr-1" />Sent to CI repair</> : 'Send to CI repair'}
             </Btn>
           ))}
         <a href={d.job.htmlUrl ?? d.job.runUrl} target="_blank" rel="noopener noreferrer" className="ml-auto inline-flex items-center gap-1 text-xs font-medium text-fg-secondary hover:text-fg hover:underline">
@@ -369,26 +388,29 @@ function CiJobDebugDrawer({ state, dispatch, onChanged }: { state: CiPanelState;
 /**
  * "Re-run" for the jobs a test machine stopped, in the console (2026-11-19; it linked to GitHub).
  * `jobIds` holds one job per run (lib/ciDebug oneJobPerRun); each run's failed jobs are re-run.
- * A refusal says why and links the fix in the same spot.
+ * A refusal says why and links the fix in the same spot; it does not stop the other runs.
  */
 export function CiRerunRunButton({ jobIds, projectId, label = 'Re-run', onDone }: { jobIds: string[]; projectId: string; label?: string; onDone?: () => void }) {
-  const [state, setState] = useState<{ state: 'idle' | 'busy' | 'done' | 'error'; message: string | null; fix: CiDebugFix | null }>({ state: 'idle', message: null, fix: null })
+  const [state, setState] = useState<{ state: 'idle' | 'busy' | 'done' | 'part' | 'error'; message: string | null; fix: CiDebugFix | null }>({ state: 'idle', message: null, fix: null })
+  // The runs a press did not re-run; the next press takes only those.
+  const [refusedIds, setRefusedIds] = useState<string[]>([])
+  const left = jobIds.filter((id) => refusedIds.includes(id))
   if (jobIds.length === 0) return null
   const run = async () => {
+    const ids = left.length > 0 ? left : jobIds
     setState({ state: 'busy', message: null, fix: null })
-    let ok = 0
-    for (const id of jobIds) {
+    const refused: Array<{ id: string; view: ReturnType<typeof ciDebugErrorView> }> = []
+    for (const id of ids) {
       const res = await apiFetchMutate<CiRunActionResult>(`/v1/admin/ci/jobs/${encodeURIComponent(id)}/rerun`, { method: 'POST', body: '{}', scope: 'enumeration' })
-      if (res.ok) {
-        ok++
-        continue
-      }
-      const view = ciDebugErrorView(res.error?.code, res.error?.message, projectId)
-      setState({ state: 'error', message: ok > 0 ? `${ok} re-run, then: ${view.text}` : view.text, fix: view.fix })
-      return
+      if (!res.ok) refused.push({ id, view: ciDebugErrorView(res.error?.code, res.error?.message, projectId) })
     }
-    setState({ state: 'done', message: jobIds.length === 1 ? 'Re-run queued' : `${ok} runs queued`, fix: null })
-    onDone?.()
+    const ok = ids.length - refused.length
+    const first = refused[0]?.view
+    setRefusedIds(refused.map((r) => r.id))
+    if (!first) setState({ state: 'done', message: ids.length === 1 ? 'Re-run queued' : `${ok} runs queued`, fix: null })
+    else if (ok > 0) setState({ state: 'part', message: `${ok} of ${ids.length} runs queued; ${refused.length} not: ${first.text}`, fix: first.fix })
+    else setState({ state: 'error', message: first.text, fix: first.fix })
+    if (ok > 0) onDone?.()
   }
   if (state.state === 'done') {
     return (
@@ -411,9 +433,9 @@ export function CiRerunRunButton({ jobIds, projectId, label = 'Re-run', onDone }
         data-testid="ci-rerun-run"
       >
         <IconRerun size={11} className={state.state === 'busy' ? 'motion-safe:animate-spin' : ''} />
-        {state.state === 'busy' ? 'Re-running…' : label}
+        {state.state === 'busy' ? 'Re-running…' : left.length > 0 && left.length < jobIds.length ? `Try the other ${left.length} again` : label}
       </button>
-      {state.state === 'error' && state.message && <ErrorLine text={state.message} fix={state.fix} />}
+      {(state.state === 'error' || state.state === 'part') && state.message && <ErrorLine text={state.message} fix={state.fix} status={state.state === 'part' ? 'slow' : 'failed'} />}
     </span>
   )
 }

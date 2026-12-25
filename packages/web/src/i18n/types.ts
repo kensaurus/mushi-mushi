@@ -202,6 +202,8 @@ export interface MushiLocale {
       noResponse: string;
       /** The app has no AI key for the assistant yet (server code ASSISTANT_NEEDS_KEY). */
       notSetUp: string;
+      /** The message is above the server's limit of 2,000 characters; `{n}` = its length. */
+      tooLong: string;
       generic: string;
     };
   };

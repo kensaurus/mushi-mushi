@@ -376,6 +376,20 @@ export function byokLiftsFreeCap(verdict: DiagnosisQuotaVerdict, hasOwnKey: bool
   return { ...verdict, allowed: true, reason: undefined }
 }
 
+/**
+ * Whether new diagnoses are stopped, for the screens that say so (Billing, `mushi usage`, MCP
+ * `get_usage`). It is the gate's own decision on figures the caller already read, so what a team
+ * is told can't differ from what happens to its next report. A team on a given (complimentary)
+ * plan has no exception: Mushi pays its AI cost, so its allowance and spend cap protect that cost
+ * (lead, 2026-12-24).
+ */
+export function diagnosesStopped(
+  input: Parameters<typeof decideDiagnosisQuota>[0],
+  hasOwnKey: boolean,
+): boolean {
+  return !byokLiftsFreeCap(decideDiagnosisQuota(input), hasOwnKey).allowed
+}
+
 export function invalidateDiagnosisCache(projectId?: string): void {
   if (projectId) diagnosisCache.delete(projectId)
   else diagnosisCache.clear()

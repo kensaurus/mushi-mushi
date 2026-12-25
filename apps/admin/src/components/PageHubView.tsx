@@ -11,11 +11,13 @@ import { Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import { Loading, SegmentedControl } from './ui'
 import { LockedHubView } from './LockedHubView'
 import { PageHeaderTabsProvider } from './PageHeaderTabs'
+import { pageFrameForPath, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { useEntitlements } from '../lib/useEntitlements'
 import { hubRedirectTarget, lockedHubView, resolveHubView, visibleViews, type PageHub } from '../lib/pageHubs'
 
 export function PageHubView({ hub, render }: { hub: PageHub; render: Record<string, () => ReactNode> }) {
   const [searchParams, setSearchParams] = useSearchParams()
+  const { pathname, search } = useLocation()
   const entitlements = useEntitlements()
   const views = visibleViews(hub, entitlements)
   const requested = searchParams.get('view')
@@ -49,8 +51,8 @@ export function PageHubView({ hub, render }: { hub: PageHub; render: Record<stri
   // The tabs go to the view's PageHeaderBar, under its title (ADR 0066): the
   // title is the first thing on screen and the tabs read as parts of it.
   return (
-    <div className="flex w-full min-w-0 flex-col gap-3">
-      <PageHeaderTabsProvider tabs={tabs}>
+    <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-3">
+      <PageHeaderTabsProvider tabs={tabs} topLine={hub.viewsOnTop ? TOP_LINE_CLASS[pageFrameForPath(pathname, search)] : undefined}>
         {entitlements.loading && requested && hub.views.some((v) => v.id === requested && v.requiresFeature) ? (
           <Loading text="Loading…" />
         ) : locked ? (

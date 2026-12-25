@@ -4,6 +4,7 @@
  *          is deleted. Apart from fine-tune-vendor.ts so that `api`, which deletes projects, does not
  *          upload the vendor adapters too (its deployment size budget).
  */
+import { cleanText } from './clean-text.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { resolveLlmKeys } from './byok.ts'
 import { isOpenRouterBaseUrl } from './openai-model-id.ts'
@@ -113,7 +114,7 @@ export async function deleteTrainingFile(db: SupabaseClient, job: TrainingJob, k
   }
   const patch = result === 'gone' ? { vendor_file_deleted_at: new Date().toISOString() } : { vendor_file_delete_error: problem }
   const { error } = await db.from('fine_tuning_jobs').update({ metrics: { ...metrics, ...patch } }).eq('id', job.id)
-  if (error) console.warn('[fine-tune] could not record the training file delete', error.message)
+  if (error) console.warn('[fine-tune] could not record the training file delete', cleanText(error.message))
   return result
 }
 

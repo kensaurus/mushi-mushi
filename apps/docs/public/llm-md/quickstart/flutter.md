@@ -9,8 +9,8 @@ description: "Free, open-source bug report widget for Flutter (preview): shake-t
 
 # Bug report widget for Flutter
 
-This quickstart adds the Mushi Mushi shake-to-report widget to a Flutter app
-for iOS and Android.
+This page adds bug reports to a Flutter app for iOS and Android. Your users shake
+the phone and write one sentence. You get the likely cause in plain English.
 
   **Preview, not on pub.dev yet.** A plain version constraint for `mushi_mushi`
   will not resolve until the package is published. Until then, depend on it straight from the
@@ -24,7 +24,7 @@ The SDK needs two values from a Mushi Mushi project.
 - **By hand:** [create a free account](https://mushi.kensaur.us/signup?src=quickstart-flutter)
   (no card) and create a project. The panel that opens shows the **project ID**
   and an **API key** that starts with `mushi_`. Copy the key now: it is shown
-  once. You can mint another under **Set up → Test it → Generate API key**.
+  once. You can mint another under **Set up → Make an app key**.
 - **Self-hosting?** Your own console gives you the same two values. See
   [Self-hosting](/self-hosting).
 

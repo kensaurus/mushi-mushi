@@ -351,7 +351,7 @@ describe('PipelinePage', () => {
     expect(row.textContent).toContain('1 merged')
     expect(row.textContent).toContain('2 failed')
     expect(row.textContent).toContain('Build & Test ×2')
-    const squares = row.querySelectorAll('[role="listitem"]')
+    const squares = row.querySelectorAll('[role="group"] button[aria-pressed]')
     expect(squares).toHaveLength(2)
     // Each train is a status mark, shape plus colour (2026-11-18).
     expect([...squares].every((s) => s.querySelector('[data-testid="status-mark"]'))).toBe(true)
@@ -397,8 +397,8 @@ describe('PipelinePage', () => {
     }
     await render()
     expect(q('pipeline-intake-not-recorded')).toBeNull()
-    expect(q('pipeline-intake-p1-rejected')!.textContent).toBe('4 rejected (fingerprintHash:invalid_string ×4; sent by @mushi-mushi/react-native) ·')
-    expect(q('pipeline-intake-p2-rejected')!.textContent).toMatch(/^0 rejected since 24 Oct ·$/)
+    expect(q('pipeline-intake-p1-rejected')!.textContent).toBe('4 refused (fingerprintHash:invalid_string ×4; sent by @mushi-mushi/react-native) ·')
+    expect(q('pipeline-intake-p2-rejected')!.textContent).toMatch(/^0 refused since 24 Oct ·$/)
   })
 
   it('says intake rejects are not recorded yet when nothing was ever counted, never 0', async () => {
@@ -796,12 +796,12 @@ describe('PipelinePage signals (2026-11-18)', () => {
     await render()
     const fold = q('pipeline-intake-quiet')!
     expect(fold.tagName).toBe('DETAILS')
-    expect(fold.querySelector('summary')!.textContent).toContain('2 apps: 0 rejected since 24 Oct')
+    expect(fold.querySelector('summary')!.textContent).toContain('2 apps: 0 refused since 24 Oct')
     expect(fold.querySelector('summary')!.textContent).toContain('1 with a deploy seen')
     expect(fold.contains(q('pipeline-intake-p2'))).toBe(true)
     expect(fold.contains(q('pipeline-intake-p3'))).toBe(true)
     expect(fold.contains(q('pipeline-intake-p1'))).toBe(false)
-    expect(q('pipeline-intake-p1-rejected')!.textContent).toContain('2 rejected')
+    expect(q('pipeline-intake-p1-rejected')!.textContent).toContain('2 refused')
   })
 })
 

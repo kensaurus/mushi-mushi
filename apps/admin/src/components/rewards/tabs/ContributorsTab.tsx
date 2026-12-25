@@ -570,9 +570,9 @@ export function ContributorsTab({ canEdit = false }: { canEdit?: boolean }) {
         className="cursor-pointer transition-opacity hover:bg-surface-overlay/50"
         onClick={() => openDrawer(c)}
       >
-        <td className="py-2.5 pr-3 text-fg-faint tabular-nums w-8">{rank}</td>
+        <td className="text-fg-faint tabular-nums w-8">{rank}</td>
         {/* mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas) */}
-        <td className="py-2.5 pr-4 max-w-0 w-[35%]">
+        <td className="max-w-0 w-[35%]">
           <div className="min-w-0">
             <div className="font-medium text-fg truncate flex items-center gap-1">
               {p.name}
@@ -583,11 +583,11 @@ export function ContributorsTab({ canEdit = false }: { canEdit?: boolean }) {
             {idLine && <div className="text-fg-faint font-mono truncate text-2xs">{idLine}</div>}
           </div>
         </td>
-        <td className="py-2.5 pr-4">{p.tier}</td>
-        <td className="py-2.5 pr-4 tabular-nums font-semibold text-fg text-right">{p.points}</td>
-        <td className="py-2.5 pr-4 text-fg-muted">{p.seen}</td>
-        <td className="py-2.5 pr-2">{p.flag ?? <span className="text-fg-faint">—</span>}</td>
-        <td className="py-2.5 text-fg-faint w-6">
+        <td>{p.tier}</td>
+        <td className="tabular-nums font-semibold text-fg text-right">{p.points}</td>
+        <td className="text-fg-muted">{p.seen}</td>
+        <td>{p.flag ?? <span className="text-fg-faint">—</span>}</td>
+        <td className="text-fg-faint w-6">
           <IconChevronRight className="h-3 w-3" />
         </td>
       </tr>
@@ -597,17 +597,17 @@ export function ContributorsTab({ canEdit = false }: { canEdit?: boolean }) {
   const renderRows = (list: Contributor[], rankOf: (i: number) => number, head: boolean) =>
     wide ? (
       <div className="overflow-x-auto">
-        <table className="w-full text-xs">
+        <table className="data-table data-table-flush">
           {head && (
             <thead>
-              <tr className="border-b border-edge-subtle text-left text-fg-secondary text-2xs font-semibold">
-                <th className="py-2 pr-3 w-8">#</th>
-                <th className="py-2 pr-4">Tester</th>
-                <th className="py-2 pr-4">Tier</th>
-                <th className="py-2 pr-4 text-right">{range === '30d' ? 'Pts (30d)' : 'Pts (all)'}</th>
-                <th className="py-2 pr-4">Last seen</th>
-                <th className="py-2 pr-2" title="Payouts held by the points-velocity check">Payout</th>
-                <th className="py-2 w-6" />
+              <tr>
+                <th className="w-8">#</th>
+                <th>Tester</th>
+                <th>Tier</th>
+                <th className="text-right">{range === '30d' ? 'Pts (30d)' : 'Pts (all)'}</th>
+                <th>Last seen</th>
+                <th title="Payouts held by the points-velocity check">Payout</th>
+                <th className="w-6" />
               </tr>
             </thead>
           )}

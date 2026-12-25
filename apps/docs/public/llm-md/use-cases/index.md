@@ -11,8 +11,8 @@ description: Where Mushi Mushi fits. An open-source Sentry alternative, a debugg
 
 Mushi Mushi is the bug button for apps built with AI. Your users tap it to
 tell you what broke, and every bug gets the cause in plain English, with the
-file and line, and a fix prompt your AI editor can apply. These pages map that
-onto the situations people actually search for.
+file and line, and a fix prompt your AI editor can apply. Pick the page that
+sounds like you.
 
 **Your situation**
 
@@ -28,16 +28,16 @@ onto the situations people actually search for.
 
 **For developers**
 
-- **[Sentry alternative for AI-built apps](/use-cases/sentry-alternative)** —
-  what Mushi Mushi replaces, what it complements, and a side-by-side table.
-- **[Debug apps built with Cursor](/use-cases/debug-cursor-apps)** — the
-  report-to-fix loop with Cursor over MCP.
-- **[Debug apps built with Claude Code](/use-cases/debug-claude-code-apps)** —
-  the same loop for Claude Code queues and draft PRs.
-- **[AI code bug fixing](/use-cases/ai-code-bug-fixing)** — the full pipeline
-  from user report to merged fix, including lessons that prevent repeats.
-- **[MCP server for bug fixing](/use-cases/mcp-bug-fixing-server)** — what a
-  bug-fixing MCP server is and the tools Mushi Mushi exposes.
+- **[Sentry alternative for AI-built apps](/use-cases/sentry-alternative)**:
+  when to use Mushi Mushi instead of Sentry, when to use both, and a table.
+- **[Debug apps built with Cursor](/use-cases/debug-cursor-apps)**:
+  from a user's report to a fix in Cursor (now Grok Build).
+- **[Debug apps built with Claude Code](/use-cases/debug-claude-code-apps)**:
+  the same in Claude Code.
+- **[AI code bug fixing](/use-cases/ai-code-bug-fixing)**: every step
+  from a user's report to a merged fix.
+- **[MCP server for bug fixing](/use-cases/mcp-bug-fixing-server)**: what
+  that is, and what your editor can do with it.
 
 Ready to try it? One command installs the SDK and walks you through your
 first report:

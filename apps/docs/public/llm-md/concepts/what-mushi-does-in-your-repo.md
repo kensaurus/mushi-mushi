@@ -25,7 +25,8 @@ You change both in the console: Fixes under **Settings → General**, and Decide
 me on the **Fixes** page's merge queue panel. The other Fixes choices are
 **Draft a fix when I ask** (one click per bug) and
 **Draft fixes for confident diagnoses** (Mushi Mushi starts a draft on its own,
-within the brakes below, only for kinds of report whose fixes have usually shipped).
+within the brakes below, only for kinds of report whose fixes have usually shipped, and never for a
+report from your app's widget or SDK: a member starts those).
 
 ## What it can push
 
@@ -54,7 +55,9 @@ When an app is set to draft fixes on its own, Mushi Mushi stops starting new one
 
 | Brake | When it applies |
 | --- | --- |
-| Too many open fixes | **5** of its fix pull requests are open and waiting for review. In early access, one that only waits for you to read it does not count. You can change the number in **Settings → General → Spend limits**. |
+| Too many open fixes | **5** of its fix pull requests are open and waiting for review. You can change the number in **Settings → General → Spend limits**. |
+| Enough drafts wait for you | **2** fixes it started on its own wait for your OK, across all your apps. Your users' reports and security findings do not count. |
+| Fixes for this kind rarely ship | Bugs from Sentry, library upgrades, AI scans and skill runs are diagnosed, not drafted. The bug says so. |
 | Your branch is red | **7** of the last **10** runs of a workflow on your default branch failed, within the last **7** days. |
 | The diagnosis is not confident | A guess never starts an agent; it waits for you. |
 
@@ -65,7 +68,7 @@ Each stop records its reason, and you can still start a fix by hand.
 - Report text, screenshots and logs go to the model that writes the diagnosis.
   Mushi Mushi asks its model routes not to train on your data. Zero-retention
   routing is an option for your own OpenRouter key.
-- When you connect a repository, the coding agent you chose (for example Cursor)
+- When you connect a repository, the coding agent you chose (for example Cursor (now Grok Build))
   reads the code it needs to make the fix, under that vendor's terms.
 - Report text is treated as untrusted data: the models that read it are told not
   to follow instructions inside it, and the agent PR review reports any such

@@ -220,9 +220,7 @@ interface DefinitionChipsProps {
    *  render 1 column so each row breathes on phones. `'auto'` lets the
    *  grid pack as many columns as fit (min cell width ~12rem). */
   columns?: 1 | 2 | 3 | 4 | 'auto'
-  /** Compact padding + smaller label — for footers and dense metadata
-   *  strips where the default airy cell would steal too much vertical
-   *  space. */
+  /** One wrapping line of label and value, for footers and metadata strips. */
   dense?: boolean
 }
 
@@ -238,30 +236,22 @@ export function DefinitionChips({ items, className = '', columns = 2, dense }: D
       : columns === 3
       ? 'sm:grid-cols-2 lg:grid-cols-3'
       : 'sm:grid-cols-2 lg:grid-cols-4'
-  const cellCls = dense ? 'px-1.5 py-1' : 'px-2 py-1.5'
-  // `text-3xs` (10px) is already the scale floor — going smaller hurts
-  // a11y. The dense label instead recedes by dropping the "airy caption"
-  // chrome (uppercase + tracking-wider), which in the default variant adds
-  // ~2-3px of letterspacing and visually loudens the label. Normal-case +
-  // tight tracking reads as a compact inline caption instead of a header.
-  const labelCls = dense
-    ? 'text-3xs font-medium tracking-normal text-fg-faint'
-    : 'text-3xs font-semibold text-fg-secondary'
-  const valueCls = dense ? 'mt-0.5 text-xs' : 'mt-0.5 text-sm'
+  // No box per value (ADR 0147): these always sit inside a panel. Dense puts the label before its value, on one line.
+  const listCls = dense ? 'flex flex-wrap gap-x-4 gap-y-1' : `grid grid-cols-1 gap-x-4 gap-y-2 ${colsCls}`
   return (
     <ul
-      className={`mb-2 grid grid-cols-1 gap-1.5 sm:gap-x-2 ${colsCls} ${className}`}
+      className={`mb-2 ${listCls} ${className}`}
       aria-label="Key attributes"
     >
       {items.map((item) => (
         <li
           key={item.label}
-          className={`flex min-w-0 flex-col rounded-sm border border-edge-subtle bg-surface-overlay/25 ${cellCls}`}
+          className={dense ? 'flex min-w-0 items-baseline gap-1.5 text-xs' : 'flex min-w-0 flex-col text-sm'}
         >
-          <span className={labelCls} title={item.hint}>
+          <span className="text-xs text-fg-secondary" title={item.hint}>
             {item.label}
           </span>
-          <div className={`${valueCls} min-w-0 text-fg wrap-break-word [&_.inline-flex]:max-w-full`}>
+          <div className="min-w-0 text-fg wrap-break-word [&_.inline-flex]:max-w-full">
             {item.value}
           </div>
         </li>
@@ -281,8 +271,8 @@ export function DefinitionChips({ items, className = '', columns = 2, dense }: D
    important the data was.
 
    Differences from existing primitives:
-   - `DefinitionChips` (above) renders one bordered card per cell — too
-     heavy for use inside another card (card-on-card layering).
+   - `DefinitionChips` (above) lays short values out side by side; it has no
+     row per field and no tones.
    - `Field` is a vertical detail-page primitive (label above value,
      `mb-2`) — too tall for a stack of 5+ technical attributes.
    - `DetailRows` is one bordered container with internal dividers.
@@ -394,6 +384,7 @@ export function MetricHelpTrigger({
     <Tooltip content={content} side="auto" portal nowrap={nowrap} tapToOpen>
       <button
         type="button"
+        data-hint
         aria-label={ariaLabel}
         // 24px target that still takes 16px of layout (-m-1), so the glyph
         // sits where it did next to dense labels.
@@ -491,7 +482,7 @@ export function CopyButton(props: CopyButtonProps) {
         // confirmation reads as success without forcing the user to
         // hover for the tooltip — important on long forms where the
         // button can be far below the focus point.
-        className={`inline-flex ${dims.box} items-center justify-center rounded-sm ${
+        className={`tap inline-flex ${dims.box} items-center justify-center rounded-sm ${
           onCode
             ? 'text-code-surface-fg hover:bg-white/10'
             : copied

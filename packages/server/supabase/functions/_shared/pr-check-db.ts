@@ -4,12 +4,16 @@
  *          GitHub side:
  *            startPrCheck     a PR opened / got a commit / left draft (webhook),
  *                             or a person or GitHub asked to check again
- *            sweepPrChecks    ci-sync: finish checks whose screens came back,
- *                             end the ones no worker took in 3 hours
+ *            sweepPrChecks    a step of the ci-sync pass: finish checks whose
+ *                             screens came back, end the ones no worker took
+ *                             in 3 hours, do the parts of a large one
  *            overridePrCheck  an owner or admin lets one head merge, with a reason
  *          Each reads the PR's files (and the head's screen files), runs the
  *          pure rules (pr-check.ts), stores one row per head in pr_checks and
  *          posts the GitHub check run "Mushi check".
+ *
+ * One worker checks a pull request at a time (ci-step-marks.ts), and a large change is read in parts,
+ * each in a worker of its own, with what each part found kept in between (ADR 0157).
  *
  * GitHub is injected (PrCheckGithub), so tests run without a token. Never
  * throws to the webhook: a failure is stored on the row and said in words.
@@ -24,7 +28,9 @@ import { carriesEveryChange, holdState, isHeldVerdict, notInBatchNumbers, repoOf
 import { readHoldDecisions } from './hold-decisions-db.ts'
 import { batchMemberNeed, diffReadNeed, needFromExpectation, type DiffReadNeed } from './diff-read-gate.ts'
 import { readDiffReadEvidence, REVIEW_RECHECK_MS } from './diff-read-db.ts'
-import { isScreenCode, type PrCheckFile } from './pr-check-rules.ts'
+import { isScreenCode, prRuleHits, type PrCheckFile, type PrRulesResult } from './pr-check-rules.ts'
+import { claimMark, endMark, type StepMark } from './ci-step-marks.ts'
+import { askForChecks } from './ci-pass.ts'
 import { prScreenPairFor, screenPairFor } from './screen-pair-db.ts'
 import { pairVerdict } from './screen-pair.ts'
 import { pagesAwaitingLook, PAIRWISE_WAIT_MS } from './screen-pairwise.ts'
@@ -67,11 +73,29 @@ export function addedFilePatch(text: string): string {
   const lines = text.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n')
   return [`@@ -0,0 +1,${lines.length} @@`, ...lines.map((l) => `+${l}`)].join('\n')
 }
-/** A check still "running" after this (the function died mid-way) is started again by the sweep. */
+/** A check still "running" after this with no mark (a server without them started it) is started again. */
 const RUNNING_STALE_MS = 15 * 60_000
-/** On a check the sweep has started again. One that stops a second time ends as Not checked. */
-const RESTARTED_NOTE = 'This check stopped before it could finish, so Mushi Mushi started it again.'
-const STOPPED_TWICE = 'This check stopped twice before it could finish, so nothing in this pull request was checked. Very large pull requests can do this. Look at it yourself, split it, or press Check again.'
+/**
+ * A change with more characters or more files than this is read in parts (ADR 0157): one worker has 2
+ * seconds of computing time, and a change of 280 files came to about 1.1 (measured 2026-12-24).
+ */
+const PARTS_FROM_CHARS = 200_000
+const PARTS_FROM_FILES = 120
+/** Folded fixes whose read by a person is looked up per part, and per part once one was cut. */
+const MEMBERS_PER_PART = 10
+const MEMBERS_AFTER_CUT = 3
+/** Files the text rules read per part, and per part once one was cut. */
+const RULE_FILES_PER_PART = 150
+const RULE_FILES_AFTER_CUT = 40
+/** A part cut this often in a row ends the check as Not checked. */
+const CUTS_MAX = 2
+/** An error in good order (GitHub refused, the database did not answer) is tried again after this, for this long. */
+const FAILED_PAUSE_MS = 5 * 60_000
+const FAILING_MAX_MS = 3 * 60 * 60_000
+const FAILING_WHY = 'This check failed at every try for 3 hours (GitHub or Mushi Mushi did not answer as expected), so Mushi Mushi stopped trying.'
+const CUT_WHY = 'This check needed more computing time than one step gets, twice in a row, so Mushi Mushi could not finish it.'
+
+interface ListedFile { filename: string; status: string; patch: string | null; previous_filename?: string | null; changes?: number | null }
 
 export interface PrCheckGithub {
   /** A token for this repo, and whether it may post check runs (the App's Checks: write). */
@@ -87,7 +111,7 @@ export interface PrCheckGithub {
     repo: string,
     prNumber: number,
     range?: { baseRef: string; headSha: string },
-  ): Promise<{ files: Array<{ filename: string; status: string; patch: string | null; previous_filename?: string | null; changes?: number | null }>; complete: boolean; headDate?: string } | null>
+  ): Promise<{ files: ListedFile[]; complete: boolean; headDate?: string; baseSha?: string } | null>
   readFile(token: string, repo: string, path: string, sha: string): Promise<string | null>
   /** The PR as it is now (for "Check this pull request now"); null when it is gone. */
   readPull(token: string, repo: string, prNumber: number): Promise<Omit<PrEvent, 'installationId' | 'repo' | 'prNumber'> & { open: boolean; body: string | null } | null>
@@ -167,6 +191,21 @@ function postErrorWords(status: string): string {
 }
 
 /**
+ * The claim of a check a person asked for. Null while another worker has it: noted, and done once more
+ * after it. Then, and when the claim itself failed, the row reads "running": the console says so, and a
+ * later pass does the check (at once for a noted one, after RUNNING_STALE_MS for a failed claim).
+ */
+async function claimForPerson(db: SupabaseClient, checkId: string, now: Date): Promise<StepMark | null> {
+  let mark: StepMark | null = null
+  try {
+    mark = await claimMark(db, markKey(checkId), { step: false, force: true, prCheckId: checkId })
+    return mark
+  } finally {
+    if (!mark) await patchRow(db, checkId, { status: 'running', reasons: [] }, now).catch(() => undefined)
+  }
+}
+
+/**
  * Start (or restart) the check of one PR head for each app that has it on.
  * Returns the rows it touched. Drafts are not checked (ADR 0047).
  */
@@ -201,8 +240,15 @@ export async function startPrCheck(db: SupabaseClient, deps: PrCheckDeps, ev: Pr
   if (!row) return []
   // A redelivered webhook for a head already checked changes nothing; "Check again" forces.
   if (row.status !== 'running' && !opts.force) return [row]
-  if (opts.force) await patchRow(db, row.id, { status: 'running', reasons: [] }, deps.now)
-  await runCheck(db, deps, { ...row, status: 'running' }, first.policy, ev.installationId, ev.headRef, opts.force === true)
+  // Claimed before the row is touched: while another worker checks this head, a forced start is noted
+  // and done after it, so a person's decision made meanwhile is read.
+  const mark = opts.force ? await claimForPerson(db, row.id, deps.now) : await claimMark(db, markKey(row.id), { step: false, prCheckId: row.id })
+  if (!mark) return [opts.force ? ((await readRow(db, { id: row.id })) ?? row) : row]
+  const end = await underMark(db, mark, deps.now, opts.force === true, async () => {
+    if (opts.force) await patchRow(db, row.id, { status: 'running', reasons: [] }, deps.now)
+    return await runCheck(db, deps, { ...row, status: 'running' }, first.policy, ev.installationId, ev.headRef, opts.force === true)
+  })
+  if (end === 'more') askForChecks()
   return [(await readRow(db, { id: row.id })) ?? row]
 }
 
@@ -214,6 +260,10 @@ export async function startPrCheck(db: SupabaseClient, deps: PrCheckDeps, ev: Pr
  *
  * With `batch`, also the held fixes it carries without listing them (fold-holds.ts: #1418
  * changed every file of held #1414 and listed nothing).
+ *
+ * With `portion`, the part of one worker (ADR 0157): the reads of `max` members after the first
+ * `portion.from`, whose own are taken from `portion.done`; the unlisted ones come in a part of their own.
+ * `next`: where the next part goes on, null when all is read.
  *
  * A held member (hold or fix first) carries where it stands with a person (fix_hold_decisions, on
  * its own head; D22 as changed 2026-12-10). Every member carries its ADR 0132 read
@@ -229,14 +279,15 @@ async function foldedFixes(
   batch?: { files: readonly PrCheckFile[]; complete: boolean },
   now: Date = new Date(),
   detailsUrl?: string,
-): Promise<FoldedFix[]> {
+  portion?: { from: number; done: readonly FoldedFix[]; max: number },
+): Promise<{ fixes: FoldedFix[]; next: number | null }> {
   const pull = await gh.readPull(token, row.repo, row.pr_number).catch(() => null)
   const body = pull?.body ?? ''
   const ids = mushiReportIds(body).slice(0, 60)
   const ctx: HeldCtx = { batchNeed: batch ? diffReadNeed(batch.files, batch.complete) : null, decideUrl: (id) => (detailsUrl ? decideUrlOf(detailsUrl, id) : undefined) }
   // Each file with its patch: a lockfile carries a held fix only with the same lines (fold-holds.ts).
   const batchFiles = batch ? new Map(batch.files.map((f) => [f.filename, f.patch] as const)) : undefined
-  if (ids.length === 0) return unlistedHeldFixes(db, gh, token, row, body, batchFiles, new Set(), now, ctx)
+  if (ids.length === 0) return { fixes: await unlistedHeldFixes(db, gh, token, row, body, batchFiles, new Set(), now, ctx), next: null }
   const { data: attempts } = await db
     .from('fix_attempts')
     .select('id, report_id, created_at, pr_number, commit_sha, expectation, files_changed')
@@ -268,7 +319,7 @@ async function foldedFixes(
   // A member's resolution named by its pull request ("#495 … (Mushi review: Hold)", "#340 … Addresses
   // Mushi review must-fix 1 and 2", a "#431 change | Verdict" table): explained, not only "Resolved <id>:".
   const reviewed = all.filter((l) => REVIEW_WORDS.test(l))
-  const quality = await foldQualityOf(db, row.project_id, allAttempts)
+  const quality = await foldQualityOf(db, allAttempts)
   const out = ids.map((id) => {
     // The attempt this pull request ships: its own, one it names, else the report's newest. A hold on an
     // older attempt of the same report is not this change's (the-wanting-mind #505).
@@ -280,8 +331,8 @@ async function foldedFixes(
       || (memberPr !== null && memberPr !== row.pr_number && reviewed.some((l) => [...l.matchAll(PR_REF)].some((m) => Number(m[1]) === memberPr)))
     const fix: FoldedFix = { reportId: id, verdict: verdict === 'merge' || verdict === 'hold' || verdict === 'fix_first' ? verdict : null, explained }
     if (shipped) fix.attemptId = shipped.id
-    // The report's newest attempt the quality gate checked (S-D); absent while the flag is off.
-    if (quality) fix.quality = list.map((a) => quality.get(a.id)).find((q) => q != null) ?? null
+    // The report's newest attempt the quality gate checked (S-D).
+    fix.quality = list.map((a) => quality.get(a.id)).find((q) => q != null) ?? null
     return { fix, shipped }
   })
   // D22: where each held member stands with a person, on its own head. Unreadable = undecided.
@@ -293,8 +344,14 @@ async function foldedFixes(
     if (url) fix.decideUrl = url
   }
   // ADR 0132: each high-risk member needs a person's read of its own head (table, then its PR's GitHub reviews).
-  for (const { fix, shipped } of out) {
-    if (!shipped) continue
+  const readTo = portion ? portion.from + portion.max : out.length
+  for (const [i, { fix, shipped }] of out.entries()) {
+    if (portion && i < portion.from) {
+      const before = portion.done.find((f) => f.reportId === fix.reportId)?.diffRead
+      if (before) fix.diffRead = before
+      continue
+    }
+    if (!shipped || i >= readTo) continue
     const need = batchMemberNeed(shipped.expectation as { risk?: unknown; riskAreas?: unknown; from?: unknown } | null, shipped.files, ctx.batchNeed)
     if (!need.required) continue
     const evidence = await readDiffReadEvidence(db, {
@@ -305,7 +362,9 @@ async function foldedFixes(
     })
     fix.diffRead = { need, status: evidence.status }
   }
-  return [...out.map((o) => o.fix), ...(await unlistedHeldFixes(db, gh, token, row, text, batchFiles, new Set(ids), now, ctx))]
+  const fixes = out.map((o) => o.fix)
+  if (portion && portion.from < out.length) return { fixes, next: Math.min(readTo, out.length) }
+  return { fixes: [...fixes, ...(await unlistedHeldFixes(db, gh, token, row, text, batchFiles, new Set(ids), now, ctx))], next: null }
 }
 
 interface HeldCtx {
@@ -413,12 +472,11 @@ const PR_REF = /(?<![\w/&])#(\d{1,6})\b/g
 const REVIEW_WORDS = /\b(?:hold|held|review|must-fix|addresse[sd]|resolv\w*|correction|verdict)\b/i
 
 /**
- * Release flag pr_check_fold_quality (S-D, audit-pipeline Critical #1): each folded attempt's newest
- * stored quality verdict (ADR 0102), and whether an owner approved it. Undefined = the flag is off.
+ * S-D (audit-pipeline Critical #1): each folded attempt's newest stored quality verdict (ADR 0102),
+ * and whether an owner approved it.
  * An unreadable table reads as no verdict (the item then says what the AI review said, as before).
  */
-async function foldQualityOf(db: SupabaseClient, projectId: string, attemptIds: readonly string[]): Promise<Map<string, { verdict: 'ship' | 'hold' | 'needs_you'; approved: boolean }> | undefined> {
-  if (!(await releaseFlagOn(db, projectId, 'pr_check_fold_quality').catch(() => false))) return undefined
+async function foldQualityOf(db: SupabaseClient, attemptIds: readonly string[]): Promise<Map<string, { verdict: 'ship' | 'hold' | 'needs_you'; approved: boolean }>> {
   const out = new Map<string, { verdict: 'ship' | 'hold' | 'needs_you'; approved: boolean }>()
   if (attemptIds.length === 0) return out
   const { data, error } = await db
@@ -482,7 +540,7 @@ async function branchOf(gh: PrCheckGithub, token: string, row: Pick<PrCheckRow, 
   return typeof pull?.headRef === 'string' && pull.headRef ? pull.headRef : undefined
 }
 
-async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, policy: QualityPolicy, installationId: number, headRef: string | null, force = false): Promise<void> {
+async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, policy: QualityPolicy, installationId: number, headRef: string | null, force = false, work: PartWork = HAND_OVER): Promise<Parts | null> {
   const { gh, now } = deps
   let access: { token: string; canPostChecks: boolean }
   try {
@@ -490,29 +548,33 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
   } catch (err) {
     const why = `Mushi Mushi could not read this repo with its GitHub App: ${String((err as Error)?.message ?? err).slice(0, 200)}`
     await finish(db, deps, row, policy, null, { outcome: 'not_checked', checks: [], reasons: [why], uiTouched: false })
-    return
+    return null
   }
-  // A restarted run (the sweep found it stale) has no event branch: read it, as the sweep does (ADR 0129).
-  if (headRef === null) headRef = (await branchOf(gh, access.token, row)) ?? null
   const detailsUrl = deps.detailsUrl(row.project_id, row.id)
   let checkRunId = row.check_run_id
   let postError: string | null = access.canPostChecks ? null : postErrorWords('the installation has no Checks: write')
-  if (access.canPostChecks) {
+  // Its first part said so already.
+  if (access.canPostChecks && !work.parts) {
     const body = { name: PR_CHECK_NAME, head_sha: row.head_sha, status: 'in_progress', details_url: detailsUrl, external_id: row.id, output: { title: 'Checking this pull request', summary: 'Mushi Mushi is reading the change.' } }
     const r = checkRunId ? await gh.updateCheck(access.token, row.repo, checkRunId, body) : await gh.createCheck(access.token, row.repo, body)
     if ('error' in r) postError = postErrorWords(r.error)
     else if ('id' in r) checkRunId = r.id
   }
-  await patchRow(db, row.id, { check_run_id: checkRunId, post_error: postError }, now)
-  row = { ...row, check_run_id: checkRunId, post_error: postError }
-
-  const files = await readFiles(gh, access.token, row)
-  if (!files) {
-    await finish(db, deps, row, policy, access, { outcome: 'not_checked', checks: [], reasons: ['GitHub did not return the pull request\'s files (it may be closed or gone).'], uiTouched: false })
-    return
+  if (!work.parts) {
+    await patchRow(db, row.id, { check_run_id: checkRunId, post_error: postError }, now)
+    row = { ...row, check_run_id: checkRunId, post_error: postError }
   }
+
+  const change = await readChange(db, deps, row, access.token, detailsUrl, work)
+  if (!change) {
+    await finish(db, deps, row, policy, access, { outcome: 'not_checked', checks: [], reasons: ['GitHub did not return the pull request\'s files (it may be closed or gone).'], uiTouched: false })
+    return null
+  }
+  if ('more' in change) return change.more
+  const { files, folded, rules } = change
+  // A restarted run (the sweep found it stale) has no event branch: read it, as the sweep does (ADR 0129).
+  if (headRef === null) headRef = (await branchOf(gh, access.token, row)) ?? null
   const uiTouched = !files.complete || files.files.some((f) => isUiPath(f.filename))
-  const folded = await foldedFixes(db, gh, access.token, row, files, now, detailsUrl)
   let screens: PrScreens = { state: 'none', why: '' }
   if (uiTouched && files.complete && row.from_fork) {
     screens = { state: 'none', why: FORK_SCREENS_WHY }
@@ -537,31 +599,31 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
         ? 'A worker of this app is capturing the screens of its base and head to compare them.'
         : 'Waiting for a worker of this app that serves branches (mushi work 0.46.0 or newer, with the sandbox). It waits up to 3 hours.'
       const policyScan = await policyScanFor(db, row.project_id, files.files, detailsUrl)
-      const partial = evaluatePrCheck({ files: files.files, filesComplete: true, headDate: await stampDate(db, row.project_id, files.headDate), screens: { state: 'waiting', note }, policy, folded, policyScan, ...(await ruleItemsFor(db, row, files.files, headRef)), pairwise: await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold'), now })
+      const partial = evaluatePrCheck({ files: files.files, rules, filesComplete: true, headDate: files.headDate, screens: { state: 'waiting', note }, policy, folded, policyScan, ...(await ruleItemsFor(db, row, files.files, headRef)), pairwise: await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold'), now })
       await patchRow(db, row.id, { status: 'waiting', outcome: 'not_checked', checks: partial.checks, reasons: partial.reasons, ui_touched: true, ...(q.ok ? { screens_run_id: q.uxRunId } : {}) }, now)
       if (access.canPostChecks && checkRunId) {
         const out = waitingOutput(note)
         const r = await gh.updateCheck(access.token, row.repo, checkRunId, { status: 'in_progress', details_url: detailsUrl, output: out })
         if ('error' in r) await patchRow(db, row.id, { post_error: postErrorWords(r.error) }, now)
       }
-      return
+      return null
     }
-    // Release flag setup_gap_off_pr (ADR 0122, ADR 0116 Block promotion): an app with no serve command
-    // has one setup step. The screens item is an advisory Not checked that says so and links to it.
-    screens = q.code === 'NO_SERVE_COMMAND' && (await releaseFlagOn(db, row.project_id, 'setup_gap_off_pr').catch(() => false))
+    // ADR 0116 Block promotion: an app with no serve command has one setup step. The screens item is
+    // an advisory Not checked that says so and links to it.
+    screens = q.code === 'NO_SERVE_COMMAND'
       ? { state: 'setup', why: SERVE_SETUP_WHY, settingsUrl: setupUrlOf(detailsUrl, 'serve_command') }
       : { state: 'none', why: q.message }
   }
   const policyScan = await policyScanFor(db, row.project_id, files.files, detailsUrl)
-  const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, headDate: await stampDate(db, row.project_id, files.headDate), screens, policy, folded, policyScan, ...(await ruleItemsFor(db, row, files.files, headRef)), pairwise: await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold'), now })
+  const result = evaluatePrCheck({ files: files.files, rules, filesComplete: files.complete, headDate: files.headDate, screens, policy, folded, policyScan, ...(await ruleItemsFor(db, row, files.files, headRef)), pairwise: await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold'), now })
   await finish(db, deps, row, policy, access, result, files)
+  return null
 }
 
 /**
- * Release flags pr_check_migration_safety and pr_check_test_weakening (ADR 0122):
- * which of the Migrations and Tests items this app's check has. A flag that
- * cannot be read is off (today's behaviour). The Tests item holds only on a
- * pull request a Mushi fix opened.
+ * What the rule items read besides the files: whether a Mushi fix opened this pull request (the
+ * Tests item holds only then), and the two items that stay with the operators for now, bug guards
+ * and the API contract (operator-flags.ts, ADR 0122). A switch that cannot be read is off.
  */
 async function ruleItemsFor(
   db: SupabaseClient,
@@ -572,18 +634,13 @@ async function ruleItemsFor(
    * (the sweep) passes nothing and keeps the agent-or-person answer its first run stored.
    */
   headRef?: string | null,
-): Promise<Pick<PrCheckInput, 'migrationSafety' | 'testWeakening' | 'apiContract' | 'rulesAdvisory' | 'deletedCopyNote' | 'guards'>> {
-  const [migrationSafety, tests, api, rulesAdvisory, deletedCopyNote, guards] = await Promise.all([
-    releaseFlagOn(db, row.project_id, 'pr_check_migration_safety').catch(() => false),
-    releaseFlagOn(db, row.project_id, 'pr_check_test_weakening').catch(() => false),
+): Promise<Pick<PrCheckInput, 'mushiFix' | 'apiContract' | 'guards'>> {
+  const [api, guards, fix] = await Promise.all([
     releaseFlagOn(db, row.project_id, 'pr_check_api_contract').catch(() => false),
-    releaseFlagOn(db, row.project_id, 'pr_check_rules_advisory').catch(() => false),
-    releaseFlagOn(db, row.project_id, 'pr_check_deleted_copy_note').catch(() => false),
     releaseFlagOn(db, row.project_id, BUG_GUARD_FLAGS.prCheck).catch(() => false),
+    fixOfPr(db, row).catch(() => null),
   ])
-  const out: Pick<PrCheckInput, 'migrationSafety' | 'testWeakening' | 'apiContract' | 'rulesAdvisory' | 'deletedCopyNote' | 'guards'> = { migrationSafety, rulesAdvisory, deletedCopyNote }
-  const fix = tests || guards ? await fixOfPr(db, row).catch(() => null) : null
-  if (tests) out.testWeakening = { agentPr: fix !== null }
+  const out: Pick<PrCheckInput, 'mushiFix' | 'apiContract' | 'guards'> = { mushiFix: fix !== null }
   // ADR 0129 §2: an agent's or Mushi's pull request holds on a weakened guard; a person's gets a note.
   if (guards) {
     // An agent's branch under a person's login (Cursor, Claude, Codex, MUSHI-) is still an agent's
@@ -635,14 +692,11 @@ async function apiContractFor(db: SupabaseClient, row: Pick<PrCheckRow, 'project
 }
 
 /**
- * Release flag rls_blast_radius (ADR 0122): the app's last finished Security
- * scan's policy list, read only when the flag is on for this app and a SQL
- * file changes a permission. Undefined = the flag is off (no Policies item).
- * With release flag setup_gap_off_pr, a missing or old scan is a setup gap (setupUrl, the
- * Security page); a scan Mushi could not read is not, so it stays a blocking Not checked.
+ * The app's last finished Security scan's policy list (ADR 0122 decision 8), read only when a SQL
+ * file changes a permission. A missing or old scan is a setup gap (setupUrl, the Security page);
+ * a scan Mushi could not read is not, so it stays a blocking Not checked.
  */
-async function policyScanFor(db: SupabaseClient, projectId: string, files: readonly PrCheckFile[], detailsUrl: string): Promise<{ scan: PolicyScan | null; scanWithoutRefsAt?: string | null; setupUrl?: string } | undefined> {
-  if (!(await releaseFlagOn(db, projectId, 'rls_blast_radius'))) return undefined
+async function policyScanFor(db: SupabaseClient, projectId: string, files: readonly PrCheckFile[], detailsUrl: string): Promise<{ scan: PolicyScan | null; scanWithoutRefsAt?: string | null; setupUrl?: string }> {
   if (privilegeChanges(files).length === 0) return { scan: null }
   const { data, error } = await db
     .from('security_check_runs')
@@ -655,14 +709,14 @@ async function policyScanFor(db: SupabaseClient, projectId: string, files: reado
     .limit(1)
     .maybeSingle()
   if (error) return { scan: null }
-  const setup = async () => ((await releaseFlagOn(db, projectId, 'setup_gap_off_pr').catch(() => false)) ? { setupUrl: setupUrlOf(detailsUrl, 'security_scan') } : {})
-  if (!data) return { scan: null, ...(await setup()) }
+  const setupUrl = setupUrlOf(detailsUrl, 'security_scan')
+  if (!data) return { scan: null, setupUrl }
   const run = data as { finished_at: string | null; summary: { policyRefs?: unknown } | null }
   const refs = run.summary?.policyRefs
-  if (!run.finished_at) return { scan: null, ...(await setup()) }
+  if (!run.finished_at) return { scan: null, setupUrl }
   // A scan made before policy references were recorded: say so, not "no scan" (sieve S-r8-5).
-  if (!Array.isArray(refs)) return { scan: null, scanWithoutRefsAt: run.finished_at, ...(await setup()) }
-  return { scan: { refs: refs as PolicyRef[], scannedAt: run.finished_at }, ...(await setup()) }
+  if (!Array.isArray(refs)) return { scan: null, scanWithoutRefsAt: run.finished_at, setupUrl }
+  return { scan: { refs: refs as PolicyRef[], scannedAt: run.finished_at }, setupUrl }
 }
 
 /**
@@ -696,14 +750,15 @@ function decideUrlOf(detailsUrl: string, attemptId: string): string {
   }
 }
 
-async function readFiles(gh: PrCheckGithub, token: string, row: PrCheckRow): Promise<{ files: PrCheckFile[]; complete: boolean; headDate: string | null } | null> {
-  const listed = await gh.listFiles(token, row.repo, row.pr_number, row.base_ref ? { baseRef: row.base_ref, headSha: row.head_sha } : undefined)
-  if (!listed) return null
-  let read = 0
+/** The change with every diff the rules read, and which screen files they also read whole at the head. */
+interface ReadFiles { files: PrCheckFile[]; complete: boolean; headDate: string | null; wantHead: number[]; chars: number }
+
+async function readFiles(gh: PrCheckGithub, token: string, row: PrCheckRow, listed: NonNullable<Awaited<ReturnType<PrCheckGithub['listFiles']>>>): Promise<ReadFiles> {
   let filled = 0
   let chars = 0
   let cut = false
   const files: PrCheckFile[] = []
+  const wantHead: number[] = []
   for (const f of listed.files) {
     chars += f.patch?.length ?? 0
     if (chars > PR_CHECK_PATCH_CHARS) {
@@ -711,7 +766,6 @@ async function readFiles(gh: PrCheckGithub, token: string, row: PrCheckRow): Pro
       files.push({ ...f, patch: null, head: null })
       continue
     }
-    let head: string | null = null
     // GitHub leaves the diff out of a large change's listing. A file the change adds is all new, so
     // its diff is the file itself, read at the head commit (#1411: two new migrations went unchecked).
     if (f.patch === null && f.status === 'added' && filled < PR_CHECK_FILL_FILES) {
@@ -723,23 +777,128 @@ async function readFiles(gh: PrCheckGithub, token: string, row: PrCheckRow): Pro
         continue
       }
     }
-    if (f.patch !== null && f.status !== 'removed' && isScreenCode(f.filename) && read < PR_CHECK_HEAD_FILES) {
-      read++
-      head = await gh.readFile(token, row.repo, f.filename, row.head_sha).catch(() => null)
-      if (head !== null && head.length > PR_CHECK_HEAD_BYTES) head = null
-    }
-    files.push({ filename: f.filename, status: f.status, patch: f.patch, head, ...(f.previous_filename ? { previous_filename: f.previous_filename } : {}), ...(typeof f.changes === 'number' ? { changes: f.changes } : {}) })
+    if (f.patch !== null && f.status !== 'removed' && isScreenCode(f.filename) && wantHead.length < PR_CHECK_HEAD_FILES) wantHead.push(files.length)
+    files.push({ filename: f.filename, status: f.status, patch: f.patch, head: null, ...(f.previous_filename ? { previous_filename: f.previous_filename } : {}), ...(typeof f.changes === 'number' ? { changes: f.changes } : {}) })
   }
-  return { files, complete: listed.complete && !cut, headDate: listed.headDate ?? null }
+  return { files, complete: listed.complete && !cut, headDate: listed.headDate ?? null, wantHead, chars }
+}
+
+/** Fill in the whole text of the wanted screen files between `from` and `to`. */
+async function readHeads(gh: PrCheckGithub, token: string, row: PrCheckRow, read: ReadFiles, from = 0, to = read.files.length): Promise<void> {
+  for (const i of read.wantHead) {
+    if (i < from || i >= to) continue
+    const f = read.files[i]!
+    const head = await gh.readFile(token, row.repo, f.filename, row.head_sha).catch(() => null)
+    if (head !== null && head.length <= PR_CHECK_HEAD_BYTES) f.head = head
+  }
+}
+
+/** What the parts already done found: items and names only, never a diff or a file's text. */
+interface Parts {
+  /** The commit the change is compared with, so every part reads the same change while the base branch moves on. */
+  base: string | null
+  /** The change those parts read. Another one (GitHub's list changed) starts over. */
+  digest: string
+  /** `next`: the first member still to read; null when all are. */
+  folded?: { fixes: FoldedFix[]; next: number | null }
+  rules?: PrRulesResult & { next: number }
+}
+
+/** What the mark of a check keeps between two workers. */
+interface Kept {
+  parts: Parts | null
+  /** A person or GitHub asked for it: a failed capture is made again. */
+  force?: boolean
+  /** Tries that ended in an error, in good order: since when, and the last one. */
+  failing?: { since: string; at: string }
+}
+
+/** How this worker takes a large change. */
+interface PartWork {
+  /** The parts already done, or null. */
+  parts: Parts | null
+  /** A step of the pass does one part; the webhook and the console hand a large change over to it. */
+  step: boolean
+  /** A step of this check was cut: also a small change goes in parts, and the parts are smaller. */
+  cut: boolean
+}
+const HAND_OVER: PartWork = { parts: null, step: false, cut: false }
+/** A large change whose first part is still to do. */
+const NOTHING_YET: Parts = { base: null, digest: '' }
+
+const keptIn = (payload: unknown): Kept => {
+  const k = (payload ?? {}) as Partial<Kept>
+  return { ...k, parts: k.parts?.digest ? k.parts : null }
+}
+
+async function digestOf(files: readonly ListedFile[]): Promise<string> {
+  const text = files.map((f) => `${f.status}\u0000${f.filename}\u0000${f.patch ?? ''}`).join('\u0001')
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
 /**
- * The head commit's date for Content facts, only for an app in the date_stamp_autopass ring
- * (ADR 0122). Without it every date change holds, as before the flag.
+ * The change, its folded fixes and what the text rules find. In one go for most pull requests. A large
+ * one goes in parts, one per worker: the folded fixes, then the text rules by files; `more` is what to
+ * keep until the next part. The last part gets everything, so its result is the one a single go gives.
+ * Null: GitHub did not return the files.
  */
-async function stampDate(db: SupabaseClient, projectId: string, headDate: string | null): Promise<string | null> {
-  if (!headDate) return null
-  return (await releaseFlagOn(db, projectId, 'date_stamp_autopass')) ? headDate : null
+async function readChange(
+  db: SupabaseClient,
+  deps: PrCheckDeps,
+  row: PrCheckRow,
+  token: string,
+  detailsUrl: string,
+  work: PartWork,
+): Promise<{ files: ReadFiles; folded: FoldedFix[]; rules?: PrRulesResult } | { more: Parts } | null> {
+  const { gh, now } = deps
+  const baseRef = work.parts?.base ?? row.base_ref
+  const listed = await gh.listFiles(token, row.repo, row.pr_number, baseRef ? { baseRef, headSha: row.head_sha } : undefined)
+  if (!listed) return null
+  const large = work.cut || work.parts !== null || listed.files.length > PARTS_FROM_FILES || listed.files.reduce((n, f) => n + (f.patch?.length ?? 0), 0) > PARTS_FROM_CHARS
+  if (large && !work.step) return { more: NOTHING_YET }
+  const read = await readFiles(gh, token, row, listed)
+  const foldedNow = (portion?: Parameters<typeof foldedFixes>[7]) => foldedFixes(db, gh, token, row, read, now, detailsUrl, portion)
+  if (!large) {
+    await readHeads(gh, token, row, read)
+    return { files: read, folded: (await foldedNow()).fixes }
+  }
+  const digest = await digestOf(listed.files)
+  const parts = work.parts?.digest === digest ? work.parts : null
+  if (!parts?.folded || parts.folded.next !== null) {
+    const folded = await foldedNow({ from: parts?.folded?.next ?? 0, done: parts?.folded?.fixes ?? [], max: work.cut ? MEMBERS_AFTER_CUT : MEMBERS_PER_PART })
+    return { more: { base: parts?.base ?? listed.baseSha ?? null, digest, folded } }
+  }
+  const from = parts.rules?.next ?? 0
+  if (from < read.files.length) {
+    const next = Math.min(read.files.length, from + (work.cut ? RULE_FILES_AFTER_CUT : RULE_FILES_PER_PART))
+    await readHeads(gh, token, row, read, from, next)
+    const found = prRuleHits(read.files.slice(from, next))
+    const before = parts.rules ?? { hits: [], unread: [], unbalanced: [] }
+    return { more: { ...parts, rules: { hits: [...before.hits, ...found.hits], unread: [...before.unread, ...found.unread], unbalanced: [...before.unbalanced, ...found.unbalanced], next } } }
+  }
+  return { files: read, folded: parts.folded.fixes, ...(parts.rules ? { rules: parts.rules } : {}) }
+}
+
+const markKey = (checkId: string) => `pr-check:${checkId}`
+
+/**
+ * Do `work` as the holder of this check and end the mark, after an error too: only a worker that never
+ * came back counts as cut. `work` answers the parts to keep, or null when the check is done. After an
+ * error the parts before it stay, and a later pass tries again.
+ */
+async function underMark(db: SupabaseClient, mark: StepMark, now: Date, force: boolean, work: () => Promise<Parts | null>): Promise<'more' | 'done'> {
+  let parts: Parts | null
+  try {
+    parts = await work()
+  } catch (err) {
+    const before = keptIn(mark.payload)
+    const at = now.toISOString()
+    await endMark(db, mark, { parts: before.parts, force, failing: { since: before.failing?.since ?? at, at } } satisfies Kept)
+    throw err
+  }
+  const end = await endMark(db, mark, parts ? ({ parts, force } satisfies Kept) : null)
+  return parts || end === 'again' ? 'more' : 'done'
 }
 
 /** Store the outcome and complete the check run. */
@@ -767,13 +926,24 @@ async function finish(
   }, now)
   if (carried) plog.info('override carried to a new head', { checkId: row.id, from: carried.override_reason.slice(13, 20) })
   const expectation = files ? await recordExpectation(db, row, files, result) : null
-  // On GitHub (the PR body and the check summary) only where the release flag is on (ADR 0122/0124);
-  // the console shows the stored contract to everyone.
-  const onGithub = expectation ? await expectationOnGithub(db, row.project_id) : false
-  if (expectation && onGithub) await writeExpectationToBody(db, deps, row, expectation)
+  if (expectation) await writeExpectationToBody(db, deps, row, expectation)
+  await postResult(db, deps, row, policy, access, result, expectation)
+}
+
+/** Complete the check run on GitHub with this result (and an owner's override, when it has one). */
+async function postResult(
+  db: SupabaseClient,
+  deps: PrCheckDeps,
+  row: PrCheckRow,
+  policy: QualityPolicy,
+  access: { token: string; canPostChecks: boolean } | null,
+  result: { outcome: PrCheckOutcome; checks: PrCheckItem[]; reasons: string[] },
+  expectation: Expectation | null,
+): Promise<void> {
   if (!access?.canPostChecks) return
+  const now = deps.now
   const override = row.override_reason ? { by: await overriderName(db, row.override_by), reason: row.override_reason } : null
-  const out = checkRunOutput(result, { mode: policy.prCheckMode, override, detailsUrl: deps.detailsUrl(row.project_id, row.id), expectation: onGithub ? expectation : null })
+  const out = checkRunOutput(result, { mode: policy.prCheckMode, override, detailsUrl: deps.detailsUrl(row.project_id, row.id), expectation })
   const body = {
     name: PR_CHECK_NAME,
     head_sha: row.head_sha,
@@ -802,7 +972,7 @@ async function carriedOverride(
   files: { complete: boolean } | null,
 ): Promise<{ override_by: string | null; override_reason: string; overridden_at: string } | null> {
   if (row.override_reason || result.outcome === 'pass' || !files?.complete) return null
-  // Release flag override_carry_forward (ADR 0122): off, every new head is checked afresh, as before.
+  // operator-flags.ts override_carry_forward: off, every new head is checked afresh, as before.
   if (!(await releaseFlagOn(db, row.project_id, 'override_carry_forward').catch(() => false))) return null
   const { data, error } = await db
     .from('pr_checks')
@@ -819,11 +989,6 @@ async function carriedOverride(
   if (!prior?.override_reason || prior.head_sha === row.head_sha) return null
   if (!overrideCarries(prior.checks ?? [], result.checks)) return null
   return { override_by: prior.override_by, override_reason: carriedOverrideReason(prior.head_sha, prior.override_reason), overridden_at: prior.overridden_at ?? new Date().toISOString() }
-}
-
-/** Release flag fix_pr_expectation_contract: is the contract shown on GitHub for this app? Never throws. */
-async function expectationOnGithub(db: SupabaseClient, projectId: string): Promise<boolean> {
-  return await releaseFlagOn(db, projectId, 'fix_pr_expectation_contract').catch(() => false)
 }
 
 /** Append (or refresh) the contract block in the fix PR's body. Never throws. */
@@ -909,8 +1074,13 @@ export async function recheckPrCheck(db: SupabaseClient, deps: PrCheckDeps, chec
   const installationId = await installationFor(db, row.project_id, row.repo)
   const policy = await loadQualityPolicy(db, row.project_id)
   if (!installationId || !policy) return row
-  await patchRow(db, row.id, { status: 'running', reasons: [] }, deps.now)
-  await runCheck(db, deps, { ...row, status: 'running' }, policy, installationId, null, true)
+  const mark = await claimForPerson(db, row.id, deps.now)
+  if (!mark) return readRow(db, { id: row.id })
+  const end = await underMark(db, mark, deps.now, true, async () => {
+    await patchRow(db, row.id, { status: 'running', reasons: [] }, deps.now)
+    return await runCheck(db, deps, { ...row, status: 'running' }, policy, installationId, null, true)
+  })
+  if (end === 'more') askForChecks()
   return readRow(db, { id: row.id })
 }
 
@@ -963,7 +1133,7 @@ export async function overridePrCheck(
       const access = await deps.gh.access(installationId, row.repo)
       if (access.canPostChecks) {
         const by = await overriderName(db, input.userId)
-        const out = checkRunOutput({ outcome: row.outcome, checks: row.checks, reasons: row.reasons }, { mode: policy.prCheckMode, override: { by, reason }, detailsUrl: deps.detailsUrl(row.project_id, row.id), expectation: (await expectationOnGithub(db, row.project_id)) ? await storedExpectation(db, row.id) : null })
+        const out = checkRunOutput({ outcome: row.outcome, checks: row.checks, reasons: row.reasons }, { mode: policy.prCheckMode, override: { by, reason }, detailsUrl: deps.detailsUrl(row.project_id, row.id), expectation: await storedExpectation(db, row.id) })
         const body = { name: PR_CHECK_NAME, head_sha: row.head_sha, status: 'completed', conclusion: out.conclusion, completed_at: at, details_url: deps.detailsUrl(row.project_id, row.id), external_id: row.id, output: { title: out.title, summary: out.summary } }
         const r = row.check_run_id ? await deps.gh.updateCheck(access.token, row.repo, row.check_run_id, body) : await deps.gh.createCheck(access.token, row.repo, body)
         if ('error' in r) await patchRow(db, row.id, { post_error: postErrorWords(r.error) }, deps.now)
@@ -977,105 +1147,210 @@ export async function overridePrCheck(
 }
 
 /**
- * ci-sync's tick: finish checks whose screens came back (or failed), end the
- * ones no worker took within 3 hours, restart the ones that died running.
+ * A check whose steps were cut twice in a row, or failed for hours: Not checked, with the reason, on
+ * the console and on GitHub. What it had found stays: a hold among it still holds.
  */
-export async function sweepPrChecks(db: SupabaseClient, deps: PrCheckDeps, opts: { limit?: number } = {}): Promise<{ finished: number; expired: number; restarted: number }> {
-  const now = deps.now
-  const { data, error } = await db
-    .from('pr_checks')
-    .select(PR_CHECK_COLUMNS)
-    .neq('status', 'done')
-    .lt('updated_at', new Date(now.getTime() - 60_000).toISOString())
-    .order('updated_at', { ascending: true })
-    .limit(opts.limit ?? 15)
+async function finishUnread(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, policy: QualityPolicy, installationId: number, parts: Parts | null, why: string): Promise<void> {
+  const access = await deps.gh.access(installationId, row.repo).catch(() => null)
+  const kept = (row.checks ?? []).map((c): PrCheckItem => (c.id === 'screens' && c.status === 'not_checked' ? { ...c, label: 'Screens: not compared', detail: why } : c))
+  if (kept.length === 0 && parts?.folded) {
+    kept.push(...evaluatePrCheck({ files: [], filesComplete: true, screens: { state: 'none', why: '' }, policy, folded: parts.folded.fixes, now: deps.now }).checks.filter((c) => c.id === 'folded_fixes'))
+  }
+  const holds = kept.filter((c) => c.status === 'fail' && !c.advisory)
+  const next = kept.length > 0 ? 'What it had found until then is listed.' : 'Nothing in this pull request was checked.'
+  await finish(db, deps, row, policy, access, {
+    outcome: holds.length > 0 ? 'hold' : 'not_checked',
+    checks: kept,
+    reasons: [...holds.map((c) => c.detail), `${why} ${next} Look at it yourself, split it, or press Check again.`],
+    uiTouched: row.ui_touched,
+  })
+}
+
+type CaptureRun = { id: string; status: string; started_at: string; finished_at?: string | null; detail: string | null; current_progress?: { fix_attempt_id?: string | null } | null }
+
+const queueOver = (run: CaptureRun, now: Date) => run.status === 'queued' && now.getTime() - Date.parse(run.started_at) > BRANCH_CAPTURE_QUEUED_MS
+
+/**
+ * The open checks with something to do now: first those with parts to do or a worker that never came
+ * back, then the oldest. One that still waits for its screens is not among them.
+ */
+async function dueChecks(db: SupabaseClient, now: Date, limit: number): Promise<Array<{ row: PrCheckRow; run: CaptureRun | null }>> {
+  const { data: marks, error: markErr } = await db.from('ci_step_marks').select('pr_check_id, lease_until, failed_at:payload->failing->>at').not('pr_check_id', 'is', null).order('updated_at', { ascending: true }).limit(200)
+  if (markErr) throw new Error(`pr check sweep read failed: ${markErr.message}`)
+  const held = new Set<string>()
+  const free: string[] = []
+  // The claim decides on the database's clock; this only leaves out what is plainly at work, or failed a moment ago.
+  for (const m of (marks ?? []) as Array<{ pr_check_id: string; lease_until: string | null; failed_at?: string | null }>) {
+    const later = (m.lease_until && Date.parse(m.lease_until) > Date.now()) || (m.failed_at && now.getTime() - Date.parse(m.failed_at) < FAILED_PAUSE_MS)
+    if (later) held.add(m.pr_check_id)
+    else free.push(m.pr_check_id)
+  }
+  const [open, marked] = await Promise.all([
+    db
+      .from('pr_checks')
+      .select(PR_CHECK_COLUMNS)
+      .neq('status', 'done')
+      .lt('updated_at', new Date(now.getTime() - 60_000).toISOString())
+      .order('updated_at', { ascending: true })
+      .limit(limit),
+    free.length > 0 ? db.from('pr_checks').select(PR_CHECK_COLUMNS).in('id', free.slice(0, limit)).limit(limit) : { data: [], error: null },
+  ])
+  const error = open.error ?? marked.error
   if (error) throw new Error(`pr check sweep read failed: ${error.message}`)
-  let finished = 0
-  let expired = 0
-  let restarted = 0
-  for (const row of (data ?? []) as PrCheckRow[]) {
+  const first = (marked.data ?? []) as PrCheckRow[]
+  const rows = [...first, ...((open.data ?? []) as PrCheckRow[]).filter((r) => !held.has(r.id) && !first.some((f) => f.id === r.id))]
+  const runIds = rows.filter((r) => r.status === 'waiting' && r.screens_run_id).map((r) => r.screens_run_id!)
+  const { data: runs, error: runErr } = runIds.length > 0 ? await db.from('ux_runs').select('id, status, started_at, finished_at, detail, current_progress').in('id', runIds) : { data: [], error: null }
+  if (runErr) throw new Error(`pr check sweep read failed: ${runErr.message}`)
+  const runOf = new Map(((runs ?? []) as CaptureRun[]).map((r) => [r.id, r]))
+  return rows
+    .map((row) => ({ row, run: (row.screens_run_id && runOf.get(row.screens_run_id)) || null }))
+    .filter(({ row, run }) => {
+      if (free.includes(row.id)) return true
+      if (row.status === 'running') return now.getTime() - Date.parse(row.updated_at) >= RUNNING_STALE_MS
+      return !run || ['failed', 'stopped', 'done'].includes(run.status) || queueOver(run, now)
+    })
+}
+
+export interface PrCheckSweep {
+  finished: number
+  expired: number
+  restarted: number
+  /** Parts of large checks done. */
+  parts: number
+  failed: number
+  /** Something is left to do: another worker goes on. */
+  more: boolean
+}
+
+/**
+ * One step of the ci-sync pass: finish checks whose screens came back (or failed), end the ones no
+ * worker took within 3 hours, start the ones again whose worker was cut, and do the parts of large
+ * ones. It stops after the first change it read, so one worker never reads two.
+ */
+export async function sweepPrChecks(db: SupabaseClient, deps: PrCheckDeps, opts: { limit?: number; run?: string } = {}): Promise<PrCheckSweep> {
+  const out: PrCheckSweep = { finished: 0, expired: 0, restarted: 0, parts: 0, failed: 0, more: false }
+  const due = await dueChecks(db, deps.now, opts.limit ?? 15)
+  for (const [i, { row, run }] of due.entries()) {
     try {
-      const installationId = await installationFor(db, row.project_id, row.repo)
-      const policy = await loadQualityPolicy(db, row.project_id)
-      if (!installationId || !policy) {
-        await patchRow(db, row.id, { status: 'done', outcome: 'not_checked', reasons: ['This repo is no longer connected through the Mushi Mushi GitHub App.'], completed_at: now.toISOString() }, now)
-        continue
-      }
-      if (row.status === 'running') {
-        if (now.getTime() - Date.parse(row.updated_at) < RUNNING_STALE_MS) continue
-        if (row.reasons?.includes(RESTARTED_NOTE)) {
-          const access = await deps.gh.access(installationId, row.repo).catch(() => null)
-          await finish(db, deps, row, policy, access, { outcome: 'not_checked', checks: [], reasons: [STOPPED_TWICE], uiTouched: row.ui_touched })
-          finished++
-          continue
-        }
-        await patchRow(db, row.id, { reasons: [RESTARTED_NOTE] }, now)
-        await runCheck(db, deps, row, policy, installationId, null)
-        restarted++
-        continue
-      }
-      // waiting: what happened to the capture?
-      const run = row.screens_run_id
-        ? ((await db.from('ux_runs').select('id, status, started_at, finished_at, detail').eq('id', row.screens_run_id).maybeSingle()).data as { id: string; status: string; started_at: string; finished_at?: string | null; detail: string | null } | null)
-        : null
-      let screens: PrScreens | null = null
-      const pairwise = await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold')
-      let waitForLook = false
-      let pairwiseTimedOut = false
-      // A fix PR shares its fix's capture: read the pair by the run's own subject.
-      const fixId = run ? (((await db.from('ux_runs').select('current_progress').eq('id', run.id).maybeSingle()).data as { current_progress?: { fix_attempt_id?: string | null } } | null)?.current_progress?.fix_attempt_id ?? null) : null
-      if (!run) screens = { state: 'none', why: 'The screen capture of this pull request is gone.' }
-      else if (run.status === 'failed' || run.status === 'stopped') screens = { state: 'none', why: run.detail ?? 'The screen capture failed.' }
-      else if (run.status === 'done') {
-        const pair = fixId ? await screenPairFor(db, row.project_id, fixId, row.head_sha) : await prScreenPairFor(db, row.project_id, row.id, row.head_sha)
-        screens = pair ? { state: 'pair', pair } : { state: 'none', why: 'The capture finished but its pages could not be read.' }
-        // ADR 0122: a confirmed drop waits for its side-by-side look, which the same ci-sync tick asks
-        // after this phase. The check stays in progress (up to PAIRWISE_WAIT_MS after the capture) and
-        // a later tick finishes it; GitHub is told once, later ticks only touch the row. Past the wait,
-        // a look that never came finishes neutral: "Screens not compared (timed out)", never a stop.
-        if (pair && pairwise && pairVerdict(pair, { scoreDrop: policy.scoreDrop, floor: policy.screensFloor, pairwise: true }).needsPairwise.length > 0) {
-          if (now.getTime() - Date.parse(run.finished_at ?? run.started_at) >= PAIRWISE_WAIT_MS) pairwiseTimedOut = true
-          else if (pagesAwaitingLook(row.checks).length > 0) {
-            await patchRow(db, row.id, {}, now)
-            continue
-          } else waitForLook = true
-        }
-      } else if (now.getTime() - Date.parse(run.started_at) > BRANCH_CAPTURE_QUEUED_MS && run.status === 'queued') {
-        const why = 'No worker of this app took the screen capture within 3 hours. Start one (mushi work 0.46.0 or newer, with the sandbox), then press Check again.'
-        await db.from('ux_runs').update({ status: 'failed', detail: why, finished_at: now.toISOString(), updated_at: now.toISOString() }).eq('id', run.id).eq('status', 'queued')
-        await releaseRunBudget(db, run.id).catch(() => null)
-        screens = { state: 'none', why }
-        expired++
-      }
-      if (!screens) continue
-      const access = await deps.gh.access(installationId, row.repo)
-      const files = await readFiles(deps.gh, access.token, row)
-      if (!files) {
-        await finish(db, deps, row, policy, access, { outcome: 'not_checked', checks: row.checks, reasons: ['GitHub did not return the pull request\'s files (it may be closed or gone).'], uiTouched: row.ui_touched })
-        continue
-      }
-      const folded = await foldedFixes(db, deps.gh, access.token, row, files, deps.now, deps.detailsUrl(row.project_id, row.id))
-      const policyScan = await policyScanFor(db, row.project_id, files.files, deps.detailsUrl(row.project_id, row.id))
-      // ADR 0129: the sweep has no GitHub event, so it reads the branch, or an agent's branch under a
-      // person's login would read as a person's pull request (r13, pipeline-rethink review 1).
-      const result = evaluatePrCheck({ files: files.files, filesComplete: files.complete, headDate: await stampDate(db, row.project_id, files.headDate), screens, policy, folded, policyScan, ...(await ruleItemsFor(db, row, files.files, await branchOf(deps.gh, access.token, row))), pairwise, pairwiseTimedOut, now })
-      if (waitForLook) {
-        await patchRow(db, row.id, { status: 'waiting', outcome: 'not_checked', checks: result.checks, reasons: result.reasons }, now)
-        if (access.canPostChecks && row.check_run_id) {
-          const out = waitingOutput(
-            'A screen seems worse; Mushi Mushi is comparing its old and new picture side by side.',
-            'The result replaces this when the comparison is done. If it is not done within 3 hours, the screen says Not checked.',
-          )
-          const r = await deps.gh.updateCheck(access.token, row.repo, row.check_run_id, { status: 'in_progress', details_url: deps.detailsUrl(row.project_id, row.id), output: out })
-          if ('error' in r) await patchRow(db, row.id, { post_error: postErrorWords(r.error) }, now)
-        }
-        continue
-      }
-      await finish(db, deps, row, policy, access, result, files)
-      finished++
+      const mark = await claimMark(db, markKey(row.id), { step: true, run: opts.run, prCheckId: row.id })
+      if (!mark) continue
+      let read = false
+      const kept = keptIn(mark.payload)
+      const end = await underMark(db, mark, deps.now, mark.again || kept.force === true, async () => {
+        // What it was before the claim may be old: another worker can have finished it in between.
+        const fresh = await readRow(db, { id: row.id })
+        if (!fresh || (fresh.status === 'done' && !mark.takenOver && !mark.again)) return null
+        const r = await stepCheck(db, deps, fresh, run, mark, kept, out)
+        read = r.read
+        return r.parts
+      })
+      if (!read) continue
+      out.more = end === 'more' || i < due.length - 1
+      return out
     } catch (err) {
       plog.warn('pr check sweep row failed', { checkId: row.id, err: String(err) })
+      out.failed++
+      // The others get their turn in the next worker; the next pass tries this one again.
+      await patchRow(db, row.id, {}, deps.now).catch(() => undefined)
+      out.more = i < due.length - 1
+      return out
     }
   }
-  return { finished, expired, restarted }
+  return out
+}
+
+/** What one check needs now. `read`: its change was read, which is all one worker does. */
+async function stepCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, run: CaptureRun | null, mark: StepMark, kept: Kept, out: PrCheckSweep): Promise<{ read: boolean; parts: Parts | null }> {
+  const now = deps.now
+  const done = { read: true, parts: null }
+  const installationId = await installationFor(db, row.project_id, row.repo)
+  const policy = await loadQualityPolicy(db, row.project_id)
+  if (!installationId || !policy) {
+    await patchRow(db, row.id, { status: 'done', outcome: 'not_checked', reasons: ['This repo is no longer connected through the Mushi Mushi GitHub App.'], completed_at: now.toISOString() }, now)
+    return { read: false, parts: null }
+  }
+  // Cut after the result was stored and before GitHub had it: post what is stored.
+  if (row.status === 'done' && !mark.again) {
+    const access = await deps.gh.access(installationId, row.repo)
+    await postResult(db, deps, row, policy, access, row, await storedExpectation(db, row.id))
+    out.finished++
+    return done
+  }
+  const work: PartWork = { parts: kept.parts, step: true, cut: mark.cuts > 0 || mark.takenOver }
+  const failedOut = kept.failing !== undefined && now.getTime() - Date.parse(kept.failing.since) >= FAILING_MAX_MS
+  if (mark.cuts >= CUTS_MAX || failedOut) {
+    plog.error('pr check given up', { checkId: row.id, cuts: mark.cuts, failingSince: kept.failing?.since ?? null })
+    await finishUnread(db, deps, row, policy, installationId, work.parts, failedOut ? FAILING_WHY : CUT_WHY)
+    out.finished++
+    return done
+  }
+  const partOrEnd = (parts: Parts | null) => {
+    if (parts) out.parts++
+    return { read: true, parts }
+  }
+  if (row.status === 'running' || mark.again) {
+    if (mark.again) await patchRow(db, row.id, { status: 'running', reasons: [] }, now)
+    if (!work.parts) out.restarted++
+    return partOrEnd(await runCheck(db, deps, { ...row, status: 'running' }, policy, installationId, null, mark.again || kept.force === true, work))
+  }
+  // waiting: what happened to the capture?
+  let screens: PrScreens | null = null
+  const pairwise = await releaseFlagOn(db, row.project_id, 'pairwise_screen_hold')
+  let waitForLook = false
+  let pairwiseTimedOut = false
+  // A fix PR shares its fix's capture: read the pair by the run's own subject.
+  const fixId = run?.current_progress?.fix_attempt_id ?? null
+  if (!run) screens = { state: 'none', why: 'The screen capture of this pull request is gone.' }
+  else if (run.status === 'failed' || run.status === 'stopped') screens = { state: 'none', why: run.detail ?? 'The screen capture failed.' }
+  else if (run.status === 'done') {
+    const pair = fixId ? await screenPairFor(db, row.project_id, fixId, row.head_sha) : await prScreenPairFor(db, row.project_id, row.id, row.head_sha)
+    screens = pair ? { state: 'pair', pair } : { state: 'none', why: 'The capture finished but its pages could not be read.' }
+    // ADR 0122: a confirmed drop waits for its side-by-side look, which the same ci-sync pass asks
+    // after this step. The check stays in progress (up to PAIRWISE_WAIT_MS after the capture) and
+    // a later pass finishes it; GitHub is told once, later passes only touch the row. Past the wait,
+    // a look that never came finishes neutral: "Screens not compared (timed out)", never a stop.
+    if (pair && pairwise && pairVerdict(pair, { scoreDrop: policy.scoreDrop, floor: policy.screensFloor, pairwise: true }).needsPairwise.length > 0) {
+      if (now.getTime() - Date.parse(run.finished_at ?? run.started_at) >= PAIRWISE_WAIT_MS) pairwiseTimedOut = true
+      else if (pagesAwaitingLook(row.checks).length > 0) {
+        await patchRow(db, row.id, {}, now)
+        return { read: false, parts: null }
+      } else waitForLook = true
+    }
+  } else if (queueOver(run, now)) {
+    const why = 'No worker of this app took the screen capture within 3 hours. Start one (mushi work 0.46.0 or newer, with the sandbox), then press Check again.'
+    await db.from('ux_runs').update({ status: 'failed', detail: why, finished_at: now.toISOString(), updated_at: now.toISOString() }).eq('id', run.id).eq('status', 'queued')
+    await releaseRunBudget(db, run.id).catch(() => null)
+    screens = { state: 'none', why }
+    out.expired++
+  }
+  if (!screens) return { read: false, parts: null }
+  const access = await deps.gh.access(installationId, row.repo)
+  const detailsUrl = deps.detailsUrl(row.project_id, row.id)
+  const change = await readChange(db, deps, row, access.token, detailsUrl, work)
+  if (!change) {
+    await finish(db, deps, row, policy, access, { outcome: 'not_checked', checks: row.checks, reasons: ['GitHub did not return the pull request\'s files (it may be closed or gone).'], uiTouched: row.ui_touched })
+    return done
+  }
+  if ('more' in change) return partOrEnd(change.more)
+  const { files, folded, rules } = change
+  const policyScan = await policyScanFor(db, row.project_id, files.files, detailsUrl)
+  // ADR 0129: the sweep has no GitHub event, so it reads the branch, or an agent's branch under a
+  // person's login would read as a person's pull request (r13, pipeline-rethink review 1).
+  const result = evaluatePrCheck({ files: files.files, rules, filesComplete: files.complete, headDate: files.headDate, screens, policy, folded, policyScan, ...(await ruleItemsFor(db, row, files.files, await branchOf(deps.gh, access.token, row))), pairwise, pairwiseTimedOut, now })
+  if (waitForLook) {
+    await patchRow(db, row.id, { status: 'waiting', outcome: 'not_checked', checks: result.checks, reasons: result.reasons }, now)
+    if (access.canPostChecks && row.check_run_id) {
+      const o = waitingOutput(
+        'A screen seems worse; Mushi Mushi is comparing its old and new picture side by side.',
+        'The result replaces this when the comparison is done. If it is not done within 3 hours, the screen says Not checked.',
+      )
+      const r = await deps.gh.updateCheck(access.token, row.repo, row.check_run_id, { status: 'in_progress', details_url: detailsUrl, output: o })
+      if ('error' in r) await patchRow(db, row.id, { post_error: postErrorWords(r.error) }, now)
+    }
+    return done
+  }
+  await finish(db, deps, row, policy, access, result, files)
+  out.finished++
+  return done
 }

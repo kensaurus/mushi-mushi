@@ -160,7 +160,7 @@ describe('the rule', () => {
   // autofix-brakes.ts leaves ai_scan out on purpose: its list is who skips the spending cap.
   it('knows every security source the fix gates name in their own copies', () => {
     const dir = join(__dirname, '../../supabase/functions/_shared')
-    for (const f of ['ai-task-policy.ts', 'autofix-brakes.ts', 'report-risk.ts']) {
+    for (const f of ['autofix-brakes.ts', 'report-risk.ts']) {
       const list = /const SECURITY_SOURCES: ReadonlySet<string> = new Set\(\[([^\]]*)\]\)/.exec(readFileSync(join(dir, f), 'utf8'))![1]!
       expect([...SECURITY_REPORT_SOURCES], f).toEqual(expect.arrayContaining([...list.matchAll(/'([^']+)'/g)].map((m) => m[1])))
     }

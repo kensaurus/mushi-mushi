@@ -11,6 +11,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SetupProject } from '../../lib/useSetupStatus'
+import type { AskedStep } from './SetupProgressRail'
 
 const state = vi.hoisted(() => ({
   ttfd: null as unknown,
@@ -31,6 +32,11 @@ vi.mock('../../lib/usePageData', () => ({
   }),
 }))
 
+// The full install guide, the live check and the backend check read their own data.
+vi.mock('../SdkInstallCard', () => ({ SdkInstallCard: () => createElement('div', { 'data-testid': 'sdk-install-card' }) }))
+vi.mock('./IsItLiveCard', () => ({ IsItLiveCard: () => null }))
+vi.mock('../BackendDiagnostics', () => ({ BackendDiagnostics: () => null }))
+
 import { SetupProgressRail } from './SetupProgressRail'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -42,6 +48,7 @@ beforeEach(() => {
   state.ttfd = null
   state.stack = null
   state.preflight = { loading: true, error: null, checks: [] }
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn(async () => {}) } })
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
@@ -85,7 +92,9 @@ function project(key: boolean, sdk: boolean, report = false): SetupProject {
   } as SetupProject
 }
 
-function render(p: SetupProject, handlers: Partial<{ onMintKey: () => void; onSendTest: () => void; onTab: () => void }> = {}, compact = false, apiKey: string | null = null) {
+interface Handlers { onMintKey: () => void; onSendTest: () => void; onProblem: () => void }
+
+function render(p: SetupProject | null, handlers: Partial<Handlers> = {}, asked: Partial<AskedStep> = {}, apiKey: string | null = null) {
   act(() => {
     root.render(
       createElement(
@@ -94,17 +103,31 @@ function render(p: SetupProject, handlers: Partial<{ onMintKey: () => void; onSe
         createElement(SetupProgressRail, {
           project: p,
           apiKey,
-          onTab: handlers.onTab ?? vi.fn(),
+          asked: { step: null, full: false, nonce: 'visit-1', ...asked },
+          nameApp: p ? null : createElement('div', { 'data-testid': 'name-app' }),
           onMintKey: handlers.onMintKey ?? vi.fn(),
           minting: false,
+          keyError: null,
+          onKeyMade: vi.fn(),
           onSendTest: handlers.onSendTest ?? vi.fn(),
-          testing: false,
-          compact,
+          test: { status: 'idle', at: null, reportId: null, error: null },
+          operator: false,
+          onProblem: handlers.onProblem ?? vi.fn(),
         }),
       ),
     )
   })
 }
+
+/** The steps that are open; the page shows one at a time. */
+function openSteps(): string[] {
+  return Array.from(host.querySelectorAll<HTMLElement>('[data-testid="setup-steps"] > li'))
+    .filter((li) => li.querySelector('button')?.getAttribute('aria-expanded') === 'true')
+    .map((li) => li.dataset.step ?? '')
+}
+
+const row = (step: string) => host.querySelector<HTMLButtonElement>(`#setup-step-${step} > button`)!
+const bodyOf = (step: string) => host.querySelector(`#setup-step-${step}-body`)
 
 function button(text: string): HTMLButtonElement | undefined {
   return Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.trim() === text)
@@ -121,8 +144,10 @@ describe('SetupProgressRail', () => {
 
   // B8 (owner's walk, 2026-12-01): one press makes the key and shows the filled code in place.
   it('once the key is made, shows the filled code in place before the status catches up', () => {
-    render(project(false, false), {}, false, 'mushi_live_abc123')
-    const step = host.querySelector('[data-testid="setup-next-step"]')?.textContent ?? ''
+    render(project(false, false))
+    expect(openSteps()).toEqual(['key'])
+    render(project(false, false), {}, {}, 'mushi_live_abc123')
+    const step = bodyOf('sdk')?.textContent ?? ''
     expect(step).toContain('mushi_live_abc123')
     expect(step).not.toContain('YOUR_SDK_KEY')
     expect(button('Copy snippet')).toBeTruthy()
@@ -133,7 +158,7 @@ describe('SetupProgressRail', () => {
   it('with a key made earlier, leads with one press that makes a key, not code with a placeholder', () => {
     const onMintKey = vi.fn()
     render(project(true, false), { onMintKey })
-    const step = () => host.querySelector('[data-testid="setup-next-step"]')?.textContent ?? ''
+    const step = () => bodyOf('sdk')?.textContent ?? ''
     expect(step()).not.toContain('YOUR_SDK_KEY')
     expect(button('Copy without a key')).toBeUndefined()
     act(() => button('Make a key and show the code')!.click())
@@ -150,16 +175,16 @@ describe('SetupProgressRail', () => {
   })
 
   it('with the key just made, the snippet carries it and Copy snippet leads', () => {
-    render(project(true, false), {}, false, 'mushi_live_abc123')
-    expect(host.querySelector('[data-testid="setup-next-step"]')?.textContent).toContain('mushi_live_abc123')
+    render(project(true, false), {}, {}, 'mushi_live_abc123')
+    expect(bodyOf('sdk')?.textContent).toContain('mushi_live_abc123')
     expect(button('Copy snippet')).toBeTruthy()
     expect(button('Make a key and show the code')).toBeUndefined()
   })
 
   it('reads the key from .env.local when the connected repo is React on Vite, like Connect does', () => {
     state.stack = { repo: 'kensaurus/kensaur.us', packageJson: JSON.stringify({ dependencies: { react: '19.0.0' }, devDependencies: { vite: '7.0.0' } }) }
-    render(project(true, false), {}, false, 'mushi_live_abc123')
-    const step = host.querySelector('[data-testid="setup-next-step"]')?.textContent ?? ''
+    render(project(true, false), {}, {}, 'mushi_live_abc123')
+    const step = bodyOf('sdk')?.textContent ?? ''
     expect(step).toContain('import.meta.env.VITE_MUSHI_API_KEY')
     expect(step).toContain('Matched to kensaurus/kensaur.us')
   })
@@ -168,8 +193,8 @@ describe('SetupProgressRail', () => {
     const onSendTest = vi.fn()
     render(project(true, true), { onSendTest })
     expect(host.textContent).toContain('3 of 4 done. Next: send a test report')
-    expect(host.querySelector('[data-testid="setup-heartbeat"]')?.textContent).toContain('from https://app.example.com')
-    expect(host.querySelector('[data-testid="setup-next-step"] h3')?.textContent).toBe('Report something now from your app')
+    expect(openSteps()).toEqual(['report'])
+    expect(bodyOf('report')?.querySelector('h3')?.textContent).toBe('Report something now from your app')
     act(() => button('Send a test report from here')!.click())
     expect(onSendTest).toHaveBeenCalled()
   })
@@ -178,7 +203,7 @@ describe('SetupProgressRail', () => {
     state.ttfd = { keyMintedAt: null, firstDiagnosisAt: null, ms: null, testDiagnosisAt: new Date().toISOString() }
     render(project(true, true, true))
     expect(host.textContent).toContain('Your app is wired up')
-    expect(host.querySelector('[data-testid="setup-next-step"] h3')?.textContent).toBe('Report something now from your app')
+    expect(bodyOf('report')?.querySelector('h3')?.textContent).toBe('Report something now from your app')
     expect(host.textContent).toContain('Your test report arrived.')
     expect(host.textContent).not.toMatch(/has not heard from your app/)
   })
@@ -190,23 +215,23 @@ describe('SetupProgressRail', () => {
     expect(host.textContent).toContain('2 of 4 done. Next: add the report button')
     const current = host.querySelector('[aria-current="step"]')
     expect(current?.textContent).toContain('Add the report button')
-    const marks = Array.from(host.querySelectorAll('ol > li')).map((li) => (li.textContent ?? '').trim().charAt(0))
-    expect(marks).toEqual(['✓', '✓', '3', '4'])
+    const done = Array.from(host.querySelectorAll<HTMLElement>('[data-testid="setup-steps"] > li')).map((li) => li.dataset.done === 'true')
+    expect(done).toEqual([true, true, false, false])
     expect(host.textContent).toContain('A report arrived. This ticks once your app checks in.')
   })
 
   // Re-check 2026-12-01 (R17, B8): the Script tag is HTML, with no "# No install needed" inside it,
   // "load any page" appears once, and the section ends with what happens next and how to check.
   it('the Script tag reads as html with no install line, and the section ends with next and check', () => {
-    render(project(true, false), {}, false, 'mushi_live_abc123')
-    const step = host.querySelector('[data-testid="setup-next-step"]')?.textContent ?? ''
+    render(project(true, false), {}, {}, 'mushi_live_abc123')
+    const step = bodyOf('sdk')?.textContent ?? ''
     expect(step).toContain('<script async')
     expect(step).not.toContain('No install needed')
     expect(step).toContain('html')
     expect(step).not.toMatch(/\btsx\b/)
     expect((host.textContent ?? '').match(/load any page/gi)?.length).toBe(1)
     const next = host.querySelector('[data-testid="setup-snippet-next"]')?.textContent ?? ''
-    expect(next).toMatch(/Step 3 above then ticks/)
+    expect(next).toMatch(/This step then ticks/)
     expect(next).toMatch(/look for the report button/)
     expect(next).toContain('Open Fix a problem')
   })
@@ -237,19 +262,65 @@ describe('SetupProgressRail', () => {
     expect(host.querySelector('[data-testid="setup-fix-steps"]')).toBeNull()
   })
 
-  it('done: opens the first report from the app', () => {
+  it('done: every step is closed, and the last one opens the first report from the app', () => {
     state.ttfd = { keyMintedAt: null, firstDiagnosisAt: new Date().toISOString(), ms: 60_000, firstReportId: 'r-123' }
     render(project(true, true, true))
     expect(host.textContent).toContain('Your app is wired up')
+    expect(openSteps()).toEqual([])
+    act(() => row('report').click())
     const link = Array.from(host.querySelectorAll('a')).find((a) => a.textContent === 'Open first report')
     expect(link?.getAttribute('href')).toBe('/reports/r-123')
   })
 
-  it('compact (other tabs) shows the rail only, and a step opens its tab', () => {
-    const onTab = vi.fn()
-    render(project(false, false), { onTab }, true)
-    expect(host.querySelector('[data-testid="setup-next-step"]')).toBeNull()
-    act(() => (host.querySelector('[aria-current="step"]') as HTMLButtonElement).click())
-    expect(onTab).toHaveBeenCalledWith('sdk')
+  // One page, one step open at a time (2026-12-24; Set up had five tabs over the same four steps).
+  it('lands on the open step, opens a finished one again, and shows the way on from there', () => {
+    render(project(true, false))
+    expect(openSteps()).toEqual(['sdk'])
+    act(() => row('key').click())
+    expect(openSteps()).toEqual(['key'])
+    expect(bodyOf('key')?.textContent).toContain('Your app has a key')
+    act(() => button('Next: add the report button')!.click())
+    expect(openSteps()).toEqual(['sdk'])
+    act(() => row('sdk').click())
+    expect(openSteps()).toEqual([])
+  })
+
+  it('a reload that ticks the step does not close it while the person is using it', async () => {
+    render(project(true, false), {}, {}, 'mushi_live_abc123')
+    await act(async () => button('Copy snippet')!.click())
+    render(project(true, true), {}, {}, 'mushi_live_abc123')
+    expect(host.textContent).toContain('3 of 4 done')
+    expect(openSteps()).toEqual(['sdk'])
+  })
+
+  it('a reload that ticks an untouched step moves on to the next one', () => {
+    render(project(true, false))
+    render(project(true, true))
+    expect(openSteps()).toEqual(['report'])
+  })
+
+  it('opens the step a link asks for, the full guide with it, and the same link asks again', () => {
+    render(project(true, false), {}, { step: 'sdk', full: true })
+    expect(openSteps()).toEqual(['sdk'])
+    expect(host.querySelector('[data-testid="sdk-install-card"]')).toBeTruthy()
+    act(() => row('project').click())
+    expect(openSteps()).toEqual(['project'])
+    render(project(true, false), {}, { step: 'sdk', full: true, nonce: 'visit-2' })
+    expect(openSteps()).toEqual(['sdk'])
+  })
+
+  it('without an app, step 1 asks its name and the others say they need one', () => {
+    render(null)
+    expect(openSteps()).toEqual(['project'])
+    expect(host.querySelector('[data-testid="name-app"]')).toBeTruthy()
+    act(() => row('sdk').click())
+    expect(bodyOf('sdk')?.textContent).toContain('Name your app first')
+  })
+
+  it('"Open Fix a problem" goes to the checks further down', () => {
+    const onProblem = vi.fn()
+    render(project(true, false), { onProblem })
+    act(() => button('Open Fix a problem')!.click())
+    expect(onProblem).toHaveBeenCalled()
   })
 })

@@ -140,6 +140,26 @@ describe('aggregateCiJobs', () => {
   })
 })
 
+describe("a repo whose default branch is not main", () => {
+  it("keeps its default-branch minutes on GitHub in the what-if, as it does for main", () => {
+    const jobs = [
+      ...Array.from({ length: 10 }, (_, i) => job({ minAgo: 100 + i * 60, seconds: 600 })),
+      ...Array.from({ length: 10 }, (_, i) => selfJob({ minAgo: 130 + i * 60, seconds: 600 })),
+      job({ minAgo: 900, seconds: 600, head_branch: 'trunk', event: 'push', pr_number: null, on_default_branch: true }),
+    ]
+    const stays = (defaultBranch: string, guard = 'trunk') =>
+      buildCiCompare(input(jobs, {
+        workflows: [{ projectId: P1, repo: 'kensaurus/tsumagoi', path: '.github/workflows/ci.yml', text: TSUMAGOI_CI.replace('refs/heads/main', `refs/heads/${guard}`) }],
+        repoBindings: [{ project_id: P1, repo: 'Kensaurus/tsumagoi', defaultBranch }],
+      }))
+        .whatIfs.find((x) => x.id.startsWith('to_self:') && x.workflow === 'CI')!.stays.map((s) => s.job)
+    expect(stays('trunk')).toContain('Build (main branch)')
+    expect(stays('other')).not.toContain('Build (main branch)')
+    // The guard keeps only main on GitHub: runs on trunk follow the variable, so they do move.
+    expect(stays('trunk', 'main')).not.toContain('Build (main branch)')
+  })
+})
+
 describe('speed factors', () => {
   const pair = (cls: 'github_hosted' | 'self_hosted', passed: number, p50: number, jobName = 'Build'): ComparisonPair => ({
     project_id: P1, repo: 'kensaurus/tsumagoi', workflow_name: 'CI', job_name: jobName, runner_class: cls, passed, run_p50: p50,
@@ -302,7 +322,7 @@ describe('buildCiCompare', () => {
     expect(w.to).toMatchObject({ runnerClass: 'self_hosted', machine: 'Alienware', label: 'kensaurus-local' })
     // The passed main-branch run is a GitHub-hosted sample too (11), and does not move the median.
     expect(w.speed).toMatchObject({ factor: 0.55, measured: true, samplesFrom: 11, samplesTo: 10 })
-    expect(w.stays.map((s) => s.job)).toEqual(expect.arrayContaining(['Build (main)', 'Mobile perf gate']))
+    expect(w.stays.map((s) => s.job)).toEqual(expect.arrayContaining(['Build (main branch)', 'Mobile perf gate']))
     expect(w.stays.find((s) => s.job === 'Mobile perf gate')!.reason).toContain('TBT budgets failed')
     expect(w.monthCostAfter).toBeGreaterThanOrEqual(0)
     expect(w.targetBusyShareAfter!).toBeGreaterThan(w.targetBusyShare!)

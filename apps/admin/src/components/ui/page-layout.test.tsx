@@ -13,9 +13,9 @@ import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ListRow, ListRows, PageColumns, PageEmpty, CardGrid } from './page-layout'
+import { ListRow, ListRows, PageColumns, PageEmpty } from './page-layout'
 import { PageFirstStep } from './page-first-step'
-import { PAGE_COLUMNS_GRID, PAGE_COLUMNS_PANEL_GRID, LIST_ROWS_GRID, CARD_GRID } from '../../lib/pageLayout'
+import { PAGE_COLUMNS_GRID, PAGE_COLUMNS_PANEL_GRID, LIST_ROWS_GRID } from '../../lib/pageLayout'
 
 let host: HTMLDivElement
 let root: Root
@@ -167,6 +167,23 @@ describe('ListRow', () => {
     expect(host.querySelector('[data-testid="detail"]')).toBeNull()
   })
 
+  it('on a phone keeps the chevron on the title line and puts the buttons under the facts', () => {
+    render(
+      <ListRows>
+        <ListRow data-testid="a" mark="4" title="No fix ever started" meta="longest wait: 22 days" actions={<button type="button">A long button</button>} detail="More" />
+        <ListRow data-testid="b" title="No facts" actions={<button type="button">Open</button>} detail="More" />
+      </ListRows>,
+    )
+    const row = host.querySelector('[data-testid="a"]')!
+    expect(classes(row)).toEqual(expect.arrayContaining(['max-sm:grid', 'max-sm:grid-cols-(--list-row-phone)']))
+    const order = (el: Element) => Number(/max-sm:order-(\d)/.exec(el.getAttribute('class') ?? '')?.[1] ?? 0)
+    const toggle = row.querySelector('[data-testid="list-row-toggle"]')!
+    const meta = [...row.querySelectorAll('div')].find((d) => d.textContent === 'longest wait: 22 days')!
+    const actions = [...row.querySelectorAll('button')].find((b) => b.textContent === 'A long button')!.parentElement!
+    expect([order(toggle), order(meta), order(actions)]).toEqual([1, 2, 3])
+    expect(classes(host.querySelector('[data-testid="b"]')!)).not.toContain('max-sm:grid')
+  })
+
   it('starts open when asked (a warning the page wants seen), and a row with no detail has no toggle', () => {
     render(
       <ListRows>
@@ -194,13 +211,5 @@ describe('empty pages and card grids', () => {
     expect(box.hasAttribute('data-page-empty')).toBe(true)
     expect(box.querySelector('a[href="/inventory?tab=discovery"]')!.textContent).toContain('Map my live site')
     expect(box.textContent).toContain('Or write the map file yourself')
-  })
-
-  it('CardGrid is the one card grid (CARD_GRID), reading a container on its wrapper', () => {
-    render(<CardGrid data-testid="grid"><li>One</li></CardGrid>)
-    const list = host.querySelector('[data-testid="grid"]')!
-    expect(list.getAttribute('class')).toContain(CARD_GRID)
-    expect(classes(list)).not.toContain('@container')
-    expect(classes(list.parentElement)).toContain('@container')
   })
 })

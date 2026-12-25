@@ -106,6 +106,8 @@ describe('reset password with two-step sign-in', () => {
   it('asks for the code first, takes one from the second app, then sets the password', async () => {
     await show()
     expect(q('reset-second-step')).not.toBeNull()
+    // A form of its own: inside the password form, sending the code also sent the empty password.
+    expect(q('reset-second-step')!.closest('form')).toBeNull()
     expect(submitButton().disabled).toBe(true)
     await enterCode()
     expect(q('reset-second-step')).toBeNull()

@@ -35,24 +35,21 @@ function dayLabel(d: RunStripDay): string {
 export function RunStrip({ days }: { days: readonly RunStripDay[] }) {
   if (days.length === 0) return null
   return (
-    <div className="flex items-center gap-2" data-testid="qa-run-strip">
-      <span className="shrink-0 text-3xs text-fg-secondary">7 days</span>
-      <ol className="flex list-none gap-0.5 p-0" aria-label="Result per day, last 7 days">
-        {days.map((d) => {
-          const status = stripDayStatus(d)
-          return (
-            <li
-              key={d.day}
-              title={dayLabel(d)}
-              data-tone={dayTone(d)}
-              className={`sig-cell flex h-4 w-4 items-center justify-center rounded-xs border ${status === 'idle' ? 'border-edge-subtle bg-surface-overlay' : STATUS_SOFT[status]}`}
-            >
-              {status !== 'idle' && <StatusMark status={status} size={9} />}
-              <span className="sr-only">{dayLabel(d)}</span>
-            </li>
-          )
-        })}
-      </ol>
-    </div>
+    <ol className="flex shrink-0 list-none gap-0.5 p-0" aria-label="Result per day, last 7 days" data-testid="qa-run-strip">
+      {days.map((d) => {
+        const status = stripDayStatus(d)
+        return (
+          <li
+            key={d.day}
+            title={dayLabel(d)}
+            data-tone={dayTone(d)}
+            className={`sig-cell flex h-4 w-4 items-center justify-center rounded-xs border ${status === 'idle' ? 'border-edge-subtle bg-surface-overlay' : STATUS_SOFT[status]}`}
+          >
+            {status !== 'idle' && <StatusMark status={status} size={9} />}
+            <span className="sr-only">{dayLabel(d)}</span>
+          </li>
+        )
+      })}
+    </ol>
   )
 }

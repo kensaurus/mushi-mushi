@@ -98,8 +98,8 @@ function seed() {
         { id: G2, project_id: P, report_count: 1 },
       ],
       reports: [
-        { id: 'r1', project_id: P, report_group_id: G1 },
-        { id: 'r2', project_id: P, report_group_id: G2 },
+        { id: 'r1', project_id: P, report_group_id: G1, status: 'fixed', created_at: '2026-12-01T00:00:00Z' },
+        { id: 'r2', project_id: P, report_group_id: G2, status: 'fixed', created_at: '2026-12-01T00:00:00Z' },
       ],
       support_tickets: [
         { id: TICKET, project_id: P, category: 'feature', status: 'open', subject: 'Dark mode', shipped_at: null },
@@ -336,6 +336,18 @@ describe('group merge', () => {
     expect((await call(VIEWER, 'POST', `/v1/admin/groups/${G1}/merge`, { targetGroupId: G2 })).status).toBe(403)
     expect(t('report_groups')).toHaveLength(2)
     expect(t('reports').find((r) => r.id === 'r1')!.report_group_id).toBe(G1)
+  })
+
+  it('the list counts the reports, not the stored number, and says who may merge', async () => {
+    db.table('reports').push({ id: 'r3', project_id: P, report_group_id: G2, status: 'classified', reopened_at: '2026-12-02T00:00:00Z', created_at: '2026-12-01T00:00:00Z' })
+    for (const [who, mayMerge] of [[VIEWER, false], [MEMBER, true]] as const) {
+      const res = await call(who, 'GET', '/v1/admin/groups')
+      expect(res.status).toBe(200)
+      const data = res.json.data as { groups: Array<Record<string, unknown>>; left_out: unknown }
+      expect(data.groups.map((g) => g.id)).toEqual([G2])
+      expect(data.groups[0]).toMatchObject({ members: 2, came_back: 1, can_merge: mayMerge })
+      expect(data.left_out).toEqual({ empty: 0, single: 1 })
+    }
   })
 
   it('a member can merge groups', async () => {

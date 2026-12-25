@@ -43,6 +43,17 @@ import {
   type CursorKeyPick,
   type CursorKeySource,
 } from './cursor-keys.ts'
+import {
+  ALLOWED_AGENT_OVERRIDES,
+  cancelCloudAgentAttempt,
+  cursorKeyForRun,
+  OPEN_ATTEMPT_STATUSES,
+  stopCursorAgentLatestRun,
+  validateAgentOverride,
+  type AgentOverrideValidation,
+  type AllowedAgentOverride,
+  type CursorStopOutcome,
+} from './cloud-agent-stop.ts'
 import { capsOf, creditsEndFor, poolForModel, storedUsage, type CursorUsage, type KeyCaps } from './cursor-usage.ts'
 import { chosenAccountRefusal, payerLabel, payerNameFromRef, withPayerLine } from './cursor-payer.ts'
 import { payerNameFields, resolveChosenCursorKey } from './cursor-payer-db.ts'
@@ -63,7 +74,6 @@ import { AI_GENERATED_LABEL, withAiGeneratedLine } from './ai-disclosure.ts'
 import {
   CursorApiError,
   buildV0WebhookSecret,
-  cancelCursorRun,
   createCursorAgentV0,
   createCursorAgentV1,
   cursorWebhookCallbackUrl,
@@ -105,52 +115,6 @@ export const FIX_WORKER_AGENTS: ReadonlySet<string> = new Set(['claude_code', 'r
 
 export function isDispatchableCloudAgent(agent: string | null | undefined): agent is 'cursor_cloud' | 'github_cloud_agent' {
   return !!agent && DISPATCHABLE_CLOUD_AGENTS.has(agent)
-}
-
-/**
- * Agent overrides accepted by POST /v1/admin/fixes/dispatch (`agent` /
- * `agentOverride`). Runnable in the edge fix-worker: claude_code (default LLM
- * path), rest_worker / rest_fix_worker / llm (aliases of it), cursor_cloud,
- * github_cloud_agent. Orchestrator-only (codex, mcp) are accepted so the
- * worker can stamp an actionable `skipped_unsupported_agent` receipt instead
- * of the route silently swapping the choice. 'auto' = project default.
- */
-export const ALLOWED_AGENT_OVERRIDES = [
-  'claude_code',
-  'codex',
-  'auto',
-  'rest_worker',
-  'rest_fix_worker',
-  'llm',
-  'mcp',
-  'cursor_cloud',
-  'github_cloud_agent',
-] as const
-
-export type AllowedAgentOverride = (typeof ALLOWED_AGENT_OVERRIDES)[number]
-
-export type AgentOverrideValidation =
-  | { ok: true; agent: AllowedAgentOverride | null }
-  | { ok: false; code: 'UNSUPPORTED_AGENT'; message: string }
-
-/**
- * Validate the caller's agent choice. Absent ⇒ `{ ok: true, agent: null }`
- * (project default). Unknown ⇒ a 400-shaped error instead of the old silent
- * null (which downgraded `mushi fix --agent cursor_cloud` without a word).
- */
-export function validateAgentOverride(raw: unknown): AgentOverrideValidation {
-  if (raw === undefined || raw === null || raw === '') return { ok: true, agent: null }
-  if (typeof raw !== 'string') {
-    return { ok: false, code: 'UNSUPPORTED_AGENT', message: 'agent must be a string' }
-  }
-  if ((ALLOWED_AGENT_OVERRIDES as readonly string[]).includes(raw)) {
-    return { ok: true, agent: raw as AllowedAgentOverride }
-  }
-  return {
-    ok: false,
-    code: 'UNSUPPORTED_AGENT',
-    message: `agent "${raw}" is not supported. Allowed: ${ALLOWED_AGENT_OVERRIDES.join(', ')}.`,
-  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -261,6 +225,9 @@ export class CloudAgentNotImplementedError extends Error {
 // Credentials
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Checking an agent's name and stopping a run live in cloud-agent-stop.ts: the api functions need only those.
+export { ALLOWED_AGENT_OVERRIDES, cancelCloudAgentAttempt, cursorKeyForRun, stopCursorAgentLatestRun, validateAgentOverride }
+export type { AgentOverrideValidation, AllowedAgentOverride, CursorStopOutcome }
 // The key order lives in cursor-keys.ts (the health probe reads it too).
 export { cursorKeyForNewWork, cursorReachBlock, resolveCursorApiKey, resolveCursorApiKeyWithSource }
 
@@ -372,28 +339,6 @@ async function markRunKeyExhausted(db: SupabaseClient, target: CloudAgentOutcome
   const recorded = ((data as { external_agent_ref?: { key_id?: unknown } } | null)?.external_agent_ref?.key_id)
   const keyId = typeof recorded === 'string' && recorded ? recorded : (await resolveCursorApiKeyWithSource(db, target.projectId))?.keyId
   if (keyId) await markCursorKeyExhausted(db, keyId, reason)
-}
-
-/**
- * The key a run was started with (recorded on the attempt), else the
- * resolver's pick. A run that recorded Cursor refusing the app's Integrations
- * key (`legacy_key_refused`), or that ran on a pool or server key, is never
- * read back with the Integrations key: that key cannot see the run, and a
- * refused one answers 401 on every poll.
- * @internal Exported for tests.
- */
-export async function cursorKeyForRun(db: SupabaseClient, projectId: string, ref: unknown): Promise<string | null> {
-  const r = (ref ?? {}) as { key_id?: unknown; key_source?: unknown; legacy_key_refused?: unknown }
-  if (typeof r.key_id === 'string' && r.key_id) {
-    const { data } = await db.from('byok_keys').select('vault_secret_id, provider_slug').eq('id', r.key_id).maybeSingle()
-    const row = data as { vault_secret_id?: string | null; provider_slug?: string } | null
-    if (row?.provider_slug === 'cursor' && row.vault_secret_id) {
-      const key = await resolveVaultRef(db, `vault://${row.vault_secret_id}`)
-      if (key) return key
-    }
-  }
-  const skipLegacy = r.legacy_key_refused === true || r.key_source === 'pool' || r.key_source === 'env'
-  return (await resolveCursorApiKeyWithSource(db, projectId, { skipLegacy }))?.key ?? null
 }
 
 /**
@@ -1044,8 +989,6 @@ export async function inspectCloudAgentPr(
     return { kind: 'unread', reason: String(err instanceof Error ? err.message : err).slice(0, 200) }
   }
 }
-
-const OPEN_ATTEMPT_STATUSES = ['running', 'queued', 'dispatched', 'pending']
 
 function failureCategoryFor(agent: string, explicit?: string | null): string {
   if (explicit) return explicit
@@ -1740,91 +1683,6 @@ export async function recordCloudAgentDispatched(
     dedupe_key: `cloud-dispatch:${target.attemptId}`,
     payload: { agent: target.agent, externalAgentId: result.externalAgentId, externalRunId: result.externalRunId ?? null },
   })
-}
-
-/**
- * Operator cancel (POST /v1/admin/fixes/dispatches/:id/cancel) for a cloud
- * attempt: best-effort vendor cancel (Cursor v1 has one; GitHub Agent Tasks
- * has no cancel endpoint) and close the attempt so the poller stops and the
- * report can be re-dispatched. No team notification — the operator did this.
- */
-export async function cancelCloudAgentAttempt(
-  db: SupabaseClient,
-  input: { attemptId: string; projectId: string; kind: string; externalAgentId?: string | null; externalRunId?: string | null },
-): Promise<{ vendorCancelled: boolean }> {
-  let vendorCancelled = false
-  if (input.kind === 'cursor_cloud' && input.externalAgentId && input.externalRunId) {
-    try {
-      // Cancel with the key that started the run (a used-up key may no longer be first).
-      const { data: att } = await db.from('fix_attempts').select('external_agent_ref').eq('id', input.attemptId).maybeSingle()
-      const apiKey = await cursorKeyForRun(db, input.projectId, (att as { external_agent_ref?: unknown } | null)?.external_agent_ref)
-      if (apiKey) {
-        await cancelCursorRun({ apiKey }, input.externalAgentId, input.externalRunId)
-        vendorCancelled = true
-      }
-    } catch (err) {
-      // 409 run_not_cancellable (already finished) is the common case.
-      alog.info('Cursor run cancel skipped', { attemptId: input.attemptId, err: String(err).slice(0, 200) })
-    }
-  }
-  if (input.kind === 'cursor_cloud') {
-    // ADR 0140: a fix still in its plan step has no writer yet; stop its planner instead. Before
-    // the router's migration the read fails and there is nothing to stop.
-    try {
-      const { data: planRow } = await db.from('fix_attempts').select('fix_plan').eq('id', input.attemptId).maybeSingle()
-      const plan = (planRow as { fix_plan?: { status?: unknown; agent_id?: unknown; run_id?: unknown; key_id?: unknown } | null } | null)?.fix_plan
-      if (plan?.status === 'running' && typeof plan.agent_id === 'string' && typeof plan.run_id === 'string') {
-        const apiKey = await cursorKeyForRun(db, input.projectId, { key_id: typeof plan.key_id === 'string' ? plan.key_id : null, key_source: 'pool' })
-        if (apiKey) {
-          await cancelCursorRun({ apiKey }, plan.agent_id, plan.run_id)
-          vendorCancelled = true
-        }
-      }
-    } catch (err) {
-      alog.info('Cursor plan run cancel skipped', { attemptId: input.attemptId, err: String(err).slice(0, 200) })
-    }
-  }
-  await db
-    .from('fix_attempts')
-    .update({
-      status: 'cancelled',
-      error: 'Cancelled by operator.',
-      completed_at: new Date().toISOString(),
-    })
-    .eq('id', input.attemptId)
-    .in('status', OPEN_ATTEMPT_STATUSES)
-  // The run is over for the meter too: a cancelled writer kept a share of every rise (ADR 0140, 2026-12-17).
-  if (input.kind === 'cursor_cloud') for (const role of ['write', 'plan'] as const) await markRouterRunFinished(db, { attemptId: input.attemptId, role }, null)
-  return { vendorCancelled }
-}
-
-/** Outcome of stopping one Cursor Cloud agent's current run. */
-export type CursorStopOutcome = 'stopped' | 'already_finished' | 'no_key' | 'failed'
-
-/**
- * Stop the latest run of a Cursor Cloud agent known only by its agent id
- * (skill pipeline steps store `agent_ref`, not the run id). Cursor v1 has a
- * run cancel; GET /v1/agents/{id} names the run. A 409 means the run already
- * ended, which is not a failure. GitHub Agent Tasks has no cancel endpoint,
- * so only Cursor agents can be stopped from Mushi.
- */
-export async function stopCursorAgentLatestRun(
-  db: SupabaseClient,
-  projectId: string,
-  agentId: string,
-): Promise<CursorStopOutcome> {
-  const apiKey = await resolveCursorApiKey(db, projectId)
-  if (!apiKey) return 'no_key'
-  try {
-    const agent = await getCursorAgent({ apiKey }, agentId)
-    if (!agent.latestRunId) return 'already_finished'
-    await cancelCursorRun({ apiKey }, agentId, agent.latestRunId)
-    return 'stopped'
-  } catch (err) {
-    if (err instanceof CursorApiError && err.status === 409) return 'already_finished'
-    alog.warn('Cursor agent stop failed', { agentId, err: String(err).slice(0, 200) })
-    return 'failed'
-  }
 }
 
 /** Poll → outcome mapping shared by the cron poller (kept pure for tests). */

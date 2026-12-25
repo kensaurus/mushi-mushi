@@ -21,7 +21,7 @@ import { useState } from 'react'
 import { Btn, Card, CopyButton, Badge } from './ui'
 import { CodeInline } from './CodePanel'
 import { useToast } from '../lib/toast'
-import { buildMushiInitCommand } from '../lib/cliSetupCommands'
+import { buildMushiInitCommand, cliCommand } from '../lib/cliSetupCommands'
 import { RotateKeyDialog } from './RotateKeyDialog'
 
 export interface CreatedProjectInfo {
@@ -40,6 +40,8 @@ interface Props {
   project: CreatedProjectInfo
   /** When true, adjust copy to say "copy these into your CLI". */
   fromCliSetup?: boolean
+  /** A regenerated key replaces the first one: the page keeps it, so reopening the panel never shows the dead key. */
+  onKeyChange?: (key: Required<Pick<CreatedProjectInfo, 'apiKey' | 'apiKeyId' | 'keyPrefix'>>) => void
   onDismiss?: () => void
 }
 
@@ -170,6 +172,7 @@ function ApiKeyRevealBlock({
 export function ProjectCreatedSuccessPanel({
   project,
   fromCliSetup = false,
+  onKeyChange,
   onDismiss,
 }: Props) {
   const toast = useToast()
@@ -220,7 +223,7 @@ export function ProjectCreatedSuccessPanel({
         </div>
         {liveKey ? (
           <p className="text-xs text-fg-faint">
-            Or use <code className="font-mono">npx mushi-mushi</code> to run without installing globally.
+            Or use <code className="font-mono wrap-anywhere">{cliCommand('npx mushi-mushi')}</code> to run without installing globally.
           </p>
         ) : null}
       </div>
@@ -244,6 +247,7 @@ export function ProjectCreatedSuccessPanel({
             setLiveKey(rotated.key)
             setLiveKeyId(rotated.id)
             setLivePrefix(rotated.prefix)
+            onKeyChange?.({ apiKey: rotated.key, apiKeyId: rotated.id, keyPrefix: rotated.prefix })
             if (rotated.oldKeyStillActive) {
               toast.error('New key created, but the old key is still active', 'Revoke it under Projects → Your projects → Keys.')
             } else {

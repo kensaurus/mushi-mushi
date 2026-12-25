@@ -92,11 +92,16 @@ const TYPE_TITLE: Record<string, string> = {
   comment_reply: 'Reply',
 }
 
+/** What an update is about, in words. */
+export function sentTypeWord(type: string): string {
+  return TYPE_TITLE[type] ?? type.replace(/_/g, ' ')
+}
+
 /** A Sent row's title: the message, else the type in words (a bare "—" said nothing). */
 export function sentRowTitle(n: Pick<ReporterNotification, 'message' | 'notification_type'>): string {
   const msg = n.message?.trim()
   if (msg) return msg
-  return TYPE_TITLE[n.notification_type] ?? n.notification_type.replace(/_/g, ' ')
+  return sentTypeWord(n.notification_type)
 }
 
 /**

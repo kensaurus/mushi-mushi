@@ -200,6 +200,6 @@ POST  /v1/admin/lessons/query        { "diff": "...", "token_budget": 3000 }
 
 ## Related pages
 
-- [Bug clusters](/admin/graph) — bugs grouped by shared cause
+- [Similar bugs](/admin/graph) — reports that read alike, together
 - [Fixes](/admin/fixes) — the fix runs a lesson is meant to inform
 - [Schema changes](/admin/drift) — a serious finding can become a candidate lesson

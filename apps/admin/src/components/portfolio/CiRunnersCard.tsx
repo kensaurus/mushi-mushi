@@ -23,7 +23,7 @@ const FIGURE_INK: Record<SignalTone, string> = { ...TONE_INK, ok: 'text-fg', inf
 function Figure({ label, value, tone }: { label: string; value: string; tone: SignalTone }) {
   return (
     <div className="min-w-0" data-tone={tone}>
-      <dt className="text-2xs text-fg-muted">{label}</dt>
+      <dt className="text-xs text-fg-muted">{label}</dt>
       <dd className={`flex items-center gap-1.5 text-base font-semibold tabular-nums ${FIGURE_INK[tone]}`}>
         <StatusGlyph tone={tone} />
         {value}

@@ -22,7 +22,6 @@ import {
   type ModelRole,
 } from '../../lib/claudeModels'
 import { Btn, SelectField } from '../ui'
-import { RESET_LINK } from './SettingDefaultActions'
 
 const GROUP_LABEL = {
   saved: 'Saved for this app',
@@ -99,7 +98,7 @@ export function ClaudeModelSelect({
               Default ({modelLabel(fallback)})
             </span>
           ) : (
-            <Btn kind="save" glyph="undo" size="sm" variant="ghost" className={RESET_LINK} onClick={() => onChange(fallback)} data-testid={`model-reset-${role}`}>
+            <Btn kind="save" glyph="undo" size="sm" variant="ghost" onClick={() => onChange(fallback)} data-testid={`model-reset-${role}`}>
               Reset to {modelLabel(fallback)}
             </Btn>
           )}

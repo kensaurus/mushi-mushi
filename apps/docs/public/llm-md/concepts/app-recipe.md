@@ -31,17 +31,17 @@ Every recipe element is in exactly one state:
 | `ok` | Checked recently and nothing is off. |
 | `drift` | Checked, and something differs from what the app declares. |
 | `unknown` | Configured, but never checked, or the last check is too old. **Never shown as healthy.** |
-| `not_connected` | Nothing is configured. Each card says what to connect. |
+| `not_connected` | Nothing is configured. The reason says what to connect. |
 | `error` | The last check failed. Mushi Mushi says why instead of showing an old result. |
 
-The console's **Recipe** page (`/recipe`) shows the eight elements (schema, design
-system, routes and stories, gates, CI/CD, deploy, env names, integrations) on one
-canvas, with a list view on narrow screens. MCP clients read the same data with
+The console's **App blueprint** page (`/recipe`) lists the eight elements (schema, design
+system, routes and stories, gates, CI/CD, deploy, env names, integrations), worst first,
+and can draw them as a diagram. MCP clients read the same data with
 `get_app_recipe`.
 
-Select a card to open its detail panel. Four cards have their own view:
+Select one to open its details beside the list. Four have their own view:
 
-| Card | What the panel shows |
+| Element | What the pane shows |
 |------|----------------------|
 | Schema | The tables in the newest schema snapshot (RLS on or off, column count) and what changed since the snapshot before: tables added or removed, columns added or removed, RLS switched |
 | CI/CD | The recent workflow runs with their result and **estimated** billable minutes. GitHub no longer reports billed minutes per run, so Mushi Mushi estimates them from job time and runner type. |
@@ -245,7 +245,7 @@ The public checks read a `store` block in `mushi.recipe.json`:
 ```json
 {
   "store": {
-    "brandName": "glot.it – Learn Thai",
+    "brandName": "Acme – Learn Thai",
     "ios": { "bundleId": "com.example.app", "appleId": "1234567890" },
     "android": { "package": "com.example.app" },
     "locales": ["en-US", "ja"],

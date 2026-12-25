@@ -803,8 +803,8 @@ describe('the shared comprehension rules (one module for this check and the cons
 })
 
 /** Computing time in ms: other programs on a busy machine do not count, but they still make it slower. */
-function computing(unit: string, characters: number, filenames: readonly string[]): number {
-  const text = unit.repeat(Math.ceil(characters / unit.length))
+function computing(unit: string, characters: number, filenames: readonly string[], end = ''): number {
+  const text = unit.repeat(Math.ceil(characters / unit.length)) + end
   const before = process.cpuUsage()
   // One file at a time, as the check reads them; a legal text has its own way through.
   for (const filename of filenames) factChanges([{ filename, status: 'modified', patch: `@@ -1 +1 @@\n-${text}\n+${text}z`, head: null }])
@@ -823,7 +823,8 @@ function expectOnePass(unit: string, characters: number, filenames: readonly str
   for (let round = 0; round < 3; round++) {
     quarters.push(computing(unit, characters / 4, filenames))
     wholes.push(computing(unit, characters, filenames))
-    sentences.push(computing('Plain words here. ', characters, filenames))
+    // With a number at the end: an edit without a digit is not read at all, so it says nothing about the cost of reading.
+    sentences.push(computing('Plain words here. ', characters, filenames, '1 '))
   }
   const [quarter, whole, sentence] = [Math.min(...quarters), Math.min(...wholes), Math.min(...sentences)]
   const times = `${quarter} ms for a quarter, ${whole} ms for the whole line, ${sentence} ms for plain words of that length`

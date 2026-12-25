@@ -49,15 +49,16 @@ function kindOf(k: string | null | undefined): ReporterKind | null {
 }
 
 /**
- * The Felt column's heading, from the stored reporter_kind (S2): "Felt — by your team",
- * "Observed — by an agent". Unknown (older rows): just "Felt".
+ * The Felt column's label and whose it is, from the stored reporter_kind (S2): "Felt" and "by your
+ * team", "Observed" and "by an agent". Two parts, so the label stays on one line in a narrow strip.
+ * Unknown (older rows): just "Felt".
  */
-export function feltHeading(reporterKind: string | null | undefined, knownBy?: string | null): string {
+export function feltHeading(reporterKind: string | null | undefined, knownBy?: string | null): { label: string; by: string | null } {
   // "Felt" only for what someone lived (owner's review r5): a finding worked out from code is not.
-  if (knownBy === 'inferred') return 'Read in code — by an audit'
-  if (knownBy === 'observed' && kindOf(reporterKind) !== 'agent' && kindOf(reporterKind) !== 'machine') return 'Observed'
+  if (knownBy === 'inferred') return { label: 'Read in code', by: 'by an audit' }
+  if (knownBy === 'observed' && kindOf(reporterKind) !== 'agent' && kindOf(reporterKind) !== 'machine') return { label: 'Observed', by: null }
   const k = kindOf(reporterKind)
-  return k ? `${KIND_WORDS[k].verb} — by ${KIND_WORDS[k].by}` : 'Felt'
+  return k ? { label: KIND_WORDS[k].verb, by: `by ${KIND_WORDS[k].by}` } : { label: 'Felt', by: null }
 }
 
 /**

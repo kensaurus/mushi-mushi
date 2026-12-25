@@ -1,9 +1,7 @@
 /**
  * FILE: apps/admin/src/components/graph/GraphStatsTypes.ts
- * PURPOSE: Graph shell stats — banner + GRAPH SNAPSHOT strip.
+ * PURPOSE: What GET /v1/admin/graph/stats says; Similar bugs reads it while an app has no group yet.
  */
-
-export type GraphTabId = 'overview' | 'explore' | 'backend'
 
 type GraphTopPriority = 'waiting_ingest' | 'empty' | 'fragile' | 'regressions' | 'clear'
 

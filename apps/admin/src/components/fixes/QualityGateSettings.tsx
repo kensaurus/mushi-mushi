@@ -45,6 +45,7 @@ const LINK = 'text-brand underline underline-offset-2 focus-visible:outline-none
 
 export function QualityGateSettings({ projectId, onWorkflow }: Props) {
   const [policy, setPolicy] = useState<QualityPolicy | null>(null)
+  const [unread, setUnread] = useState(false)
   const [installed, setInstalled] = useState(true)
   const [workflow, setWorkflow] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
@@ -71,7 +72,9 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
   useEffect(() => {
     let live = true
     void loadQualityPolicy(projectId).then((res) => {
-      if (!live || !res.ok || !res.data) return
+      if (!live) return
+      setUnread(!res.ok || !res.data)
+      if (!res.ok || !res.data) return
       setPolicy(res.data.policy)
       setInstalled(res.data.installed)
       setWorkflow(res.data.rollbackWorkflow)
@@ -106,7 +109,8 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
     }
   }
 
-  if (!policy) return null
+  // An open row with nothing in it would say nothing is wrong.
+  if (!policy) return unread ? <p role="status" className="text-xs text-warn-foreground">Could not read the quality gate. Reload the page to try again.</p> : null
   if (!installed) return <p className="text-xs text-fg-muted">Quality gate: not set up on this server yet.</p>
 
   const save = async (patch: Partial<QualityPolicy> & { rollbackWorkflow?: string | null; reason?: string }, message: string) => {

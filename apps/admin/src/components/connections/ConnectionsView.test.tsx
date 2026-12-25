@@ -7,7 +7,7 @@ const page = vi.hoisted(() => ({ data: null as unknown }))
 vi.mock('../../lib/usePageData', () => ({ usePageData: () => ({ data: page.data, error: null, loading: false, isValidating: false, reload: () => {} }) }))
 vi.mock('../../lib/useRecheckOnFocus', () => ({ useRecheckOnFocus: () => {} }))
 
-import { appStateWord, attentionLine, ConnectionsAttentionLink, ConnectionsView, unreadLine, visibleRows, type AppConnections } from './ConnectionsView'
+import { appStateWord, attentionLine, ConnectionsAttentionLink, ConnectionsView, unreadLine, useConnectionsAttention, visibleRows, type AppConnections } from './ConnectionsView'
 
 const ok = { state: 'ok' as const, reason: 'Fine.', fix: null }
 const app = (over: Partial<AppConnections> = {}): AppConnections => ({
@@ -42,10 +42,15 @@ describe('Connections', () => {
 describe('a connection that could not be read', () => {
   const unread = { state: 'unknown' as const, reason: 'Its Cursor key could not be read just now.', fix: null, readFailed: true as const }
   const broken = { state: 'problem' as const, reason: 'GitHub refused.', fix: null }
+  /** As Home's header has it (DashboardPage): the link only where there is a line. */
+  const Header = () => {
+    const line = useConnectionsAttention()
+    return line ? <ConnectionsAttentionLink line={line} /> : null
+  }
   const show = (apps: AppConnections[]) => {
     page.data = { apps, needsAttention: apps.filter((a) => a.needsAttention).length, truncated: false }
     const html = (el: ReactElement) => renderToStaticMarkup(<MemoryRouter>{el}</MemoryRouter>)
-    return { header: html(<ConnectionsAttentionLink />), view: html(<ConnectionsView />) }
+    return { header: html(<Header />), view: html(<ConnectionsView />) }
   }
 
   it('leads when nothing else is wrong, and the header stays quiet', () => {

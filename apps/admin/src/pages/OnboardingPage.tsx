@@ -14,30 +14,25 @@
  *          test report is classified (report 9b7624e6).
  */
 
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
+import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
-import { testReportHref, useSendTestReport } from '../lib/useSendTestReport'
+import { useSendTestReport } from '../lib/useSendTestReport'
 import { invalidateTimeToFirstDiagnosis } from '../lib/useTimeToFirstDiagnosis'
-import { buildSetupRail, setupProgressLabel } from '../lib/setupRail'
-import { SETUP_STEP_NAMES } from '../lib/setupStepWords'
+import { buildSetupRail, setupProgressLabel, type SetupRailStepId } from '../lib/setupRail'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { Card, Btn, Input, ErrorAlert, ResultChip, type ResultChipTone, CopyButton, SegmentedControl, HelpBanner, Loading } from '../components/ui'
+import { Btn, Card, CopyButton, ErrorAlert, HelpBanner, Input, Loading, PanelGroup, Section } from '../components/ui'
 import { SetupProgressRail } from '../components/onboarding/SetupProgressRail'
-import { TimeToFirstDiagnosisCard } from '../components/onboarding/TimeToFirstDiagnosisCard'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { OnboardingSetupReadout } from '../components/onboarding/OnboardingSetupReadout'
 import { SetupGapsSection } from '../components/onboarding/SetupGapsSection'
-import { EMPTY_ONBOARDING_STATS, type OnboardingTabId } from '../components/onboarding/types'
+import { EMPTY_ONBOARDING_STATS, ONBOARDING_TAB_IDS, type OnboardingTabId } from '../components/onboarding/types'
 import { usePublishPageContext } from '../lib/pageContext'
-import { tabbedPageTitle } from '../lib/pageTitle'
+import { useScrollToHash } from '../lib/useScrollToHash'
 import { useRealtimeReload } from '../lib/realtime'
-import { ContainedBlock } from '../components/report-detail/ReportSurface'
 import { OnboardingSkeleton } from '../components/skeletons/OnboardingSkeleton'
-import { BackendDiagnostics } from '../components/BackendDiagnostics'
-import { SetupChecklist } from '../components/SetupChecklist'
-import { SdkInstallCard } from '../components/SdkInstallCard'
+import { SetupChecklist, optionalLabel } from '../components/SetupChecklist'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { withSetupRequiredCounts } from '../lib/setupProgress'
 import { useActivationStatus } from '../lib/useActivationStatus'
@@ -46,36 +41,35 @@ import { useToast } from '../lib/toast'
 import { PLAN_APP_LIMIT_TITLE, PLANS_HREF, useCreateProject } from '../lib/useCreateProject'
 import { usePageCopy } from '../lib/copy'
 import { restartFirstRunTour, tourFooterLabel } from '../components/FirstRunTour'
-import { ConfigHelp } from '../components/ConfigHelp'
 import { FirstDiagnosisScreen } from '../components/onboarding/FirstDiagnosisScreen'
 import { MigrationsInProgressCard } from '../components/migrations/MigrationsInProgressCard'
 import {
   ProjectCreatedSuccessPanel,
   type CreatedProjectInfo,
 } from '../components/ProjectCreatedSuccessPanel'
-import { CliSetupGuide } from '../components/CliSetupGuide'
+import { CodeInline } from '../components/CodePanel'
 import {
   isCliSetupMode,
-  nextOnboardingTabParams,
-  resolveDefaultOnboardingTab,
   shouldFocusCreateForm,
   shouldShowOnboardingCreateForm,
 } from '../lib/onboardingCliSetup'
 import { clearStoredInstanceConfig, RESOLVED_API_URL } from '../lib/env'
 import { useAuth } from '../lib/auth'
 import { useEntitlements } from '../lib/useEntitlements'
-import { setStartingPoint, startingPointPreview, suggestStartingPoint, useStartingPoint, useStartingPointOn } from '../lib/startingPoint'
+import { rememberStartingPointFlag, setStartingPoint, startingPointPreview, suggestStartingPoint, useStartingPoint, useStartingPointOn } from '../lib/startingPoint'
 import { StartingPointPicker } from '../components/onboarding/StartingPointPicker'
 import { GoalFirstStep } from '../components/onboarding/GoalFirstStep'
 import { signupCheckIdOf } from '../lib/signupAttribution'
 import { loadClaimedCheck, suggestedAppName } from '../lib/claimedCheck'
 import { ClaimedCheckCard } from '../components/onboarding/ClaimedCheckCard'
 import { IsItLiveCard } from '../components/onboarding/IsItLiveCard'
-import { IconBolt } from '../components/icons'
+import { IconBolt, IconClock } from '../components/icons'
 import { PageLoadError } from '../components/PageLoadError'
 import { Mascot } from '../components/mascot/Mascot'
-import { FIRST_RUN_NAME_PROJECT, onboardingTabGuide } from '../lib/fieldGuide'
+import { FIRST_RUN_NAME_PROJECT, setupGuide } from '../lib/fieldGuide'
 import { HelpNote } from '../components/ui/HelpNote'
+import { LINK_ACCENT } from '../lib/chipTone'
+import { cliCommand } from '../lib/cliSetupCommands'
 import { newKeyLabel } from '../lib/keyLabel'
 
 const SetupCopilotPage = lazy(() => import('./SetupCopilotPage').then((m) => ({ default: m.SetupCopilotPage })))
@@ -85,41 +79,31 @@ interface ApiKey {
   prefix: string
 }
 
-const ONBOARDING_TABS: Array<{ id: OnboardingTabId; label: string; description: string }> = [
-  {
-    id: 'overview',
-    label: 'Overview',
-    description: 'Setup posture, loop explainer, and what to do next on the active project.',
-  },
-  {
-    id: 'steps',
-    label: 'More to connect',
-    description: 'Optional tools to connect once the app is set up.',
-  },
-  {
-    id: 'verify',
-    label: 'Test it',
-    description: 'API key mint, connection probe, and admin test-report submission.',
-  },
-  {
-    id: 'sdk',
-    label: 'Install',
-    description: 'Install snippet and init copy — bookmark this tab after setup completes.',
-  },
-  {
-    id: 'diagnose',
-    label: 'Fix a problem',
-    description: 'Something not working? Check that your app checks in, its SDK version, and whether fixes start, with commands to copy.',
-  },
-]
-
+/** The names of the page's old tabs (until 2026-12-24). Links from the server, the docs and other pages still use them. */
 function isOnboardingTab(value: string | null): value is OnboardingTabId {
-  return ONBOARDING_TABS.some((t) => t.id === value)
+  return (ONBOARDING_TAB_IDS as readonly (string | null)[]).includes(value)
 }
 
 /** `?tab=copilot` was the Diagnose tab's id until 2026-10-27; old links still open it. */
 function resolveTabParam(value: string | null): string | null {
   return value === 'copilot' ? 'diagnose' : value
+}
+
+/** Room below: optional tools to connect, and what to check when something is not working. */
+const MORE_ID = 'more-to-connect'
+const PROBLEM_ID = 'fix-a-problem'
+
+/**
+ * @internal Exported for tests. The step an old tab link means. `verify` was two steps in one tab:
+ * the server's checklist sends both "Make an app key" and "Send a test report" there.
+ */
+export function stepForTab(tab: string | null, at: { cli: boolean; hasApp: boolean; hasKey: boolean }): SetupRailStepId | null {
+  // Every other step only says it needs an app.
+  if (!at.hasApp) return 'project'
+  if (tab === 'sdk') return 'sdk'
+  if (tab === 'verify') return at.hasKey ? 'report' : 'key'
+  if (at.cli && (tab === null || tab === 'steps')) return 'project'
+  return null
 }
 
 /**
@@ -151,6 +135,18 @@ export function startingPointGate(g: { appFlag: boolean; everyone: boolean; oper
   return { asks, tourRetired: asks }
 }
 
+interface AppWork {
+  apiKey: ApiKey | null
+  generatingKey: boolean
+  keyError: string | null
+  testStatus: 'idle' | 'running' | 'pass' | 'fail'
+  testRanAt: string | null
+  testReportId: string | null
+  testError: string | null
+}
+
+const NO_WORK: AppWork = { apiKey: null, generatingKey: false, keyError: null, testStatus: 'idle', testRanAt: null, testReportId: null, testError: null }
+
 export function OnboardingPage() {
   const navigate = useNavigate()
   const toast = useToast()
@@ -175,7 +171,6 @@ export function OnboardingPage() {
 
   const tabParam = resolveTabParam(searchParams.get('tab'))
   const setupCliMode = isCliSetupMode(searchParams)
-  const activeTab: OnboardingTabId = isOnboardingTab(tabParam) ? tabParam : resolveDefaultOnboardingTab(setupCliMode)
 
   const statsData = activation.stats
   const statsLoading = activation.loading
@@ -183,15 +178,6 @@ export function OnboardingPage() {
   const reloadStats = activation.reload
   // Required counts and "ready" follow GET /v1/admin/setup (see withSetupRequiredCounts).
   const stats = withSetupRequiredCounts(statsData ?? EMPTY_ONBOARDING_STATS, legacySetup.activeProject)
-
-  // In Quickstart mode the overview tab is hidden and the segmented control
-  // shows "Create / Verify / Install" labels. Previously effectiveTab was hard-
-  // locked to resolveQuickOnboardingTab(stats), making the segmented tabs
-  // clickable but inert. Now an explicit URL param always wins so the user can
-  // navigate freely; we only fall back to the computed default when no valid
-  // param is present.
-  const effectiveTab: OnboardingTabId = activeTab
-  const activeTabMeta = ONBOARDING_TABS.find((t) => t.id === effectiveTab) ?? ONBOARDING_TABS[1]
 
   const reloadAll = useCallback(() => {
     reloadStats()
@@ -205,26 +191,13 @@ export function OnboardingPage() {
   // project_id) so a new app still shows up.
   useRealtimeReload([{ table: 'projects' }, 'project_api_keys', 'reports', 'fix_attempts'], reloadAll, { projectId: activeProjectId })
 
-  const setActiveTab = useCallback(
-    (id: OnboardingTabId) => {
-      const next = nextOnboardingTabParams(searchParams, id, setupCliMode)
-      setSearchParams(next, { replace: true, preventScrollReset: true })
-    },
-    [searchParams, setSearchParams, setupCliMode],
-  )
-
   const [projectName, setProjectName] = useState('')
-  const [madeKey, setMadeKey] = useState<{ key: ApiKey; madeFor: string } | null>(null)
-  const [generatingKey, setGeneratingKey] = useState(false)
-  const [keyCopied, setKeyCopied] = useState(false)
-  const [testStatus, setTestStatus] = useState<'idle' | 'running' | 'pass' | 'fail'>('idle')
-  const [testRanAt, setTestRanAt] = useState<string | null>(null)
-  const [testReportId, setTestReportId] = useState<string | null>(null)
-  // Local "operational" error used by the API key / test-report cards that
-  // don't have a hook of their own. Project creation has its own structured
-  // error channel via `useCreateProject` below so its surface is
-  // intentionally separate (the recovery affordances differ per code).
-  const [error, setError] = useState('')
+  // What was done here for each app: its new key, its test report and both errors. Kept per app, so
+  // another app picked in the sidebar never shows them, and picking this one again does.
+  const [workByApp, setWorkByApp] = useState<Record<string, AppWork>>({})
+  const noteWork = useCallback((projectId: string, patch: Partial<AppWork>) => {
+    setWorkByApp((all) => ({ ...all, [projectId]: { ...(all[projectId] ?? NO_WORK), ...patch } }))
+  }, [])
   const [createdProject, setCreatedProject] = useState<CreatedProjectInfo | null>(null)
   const createFormRef = useRef<HTMLDivElement | null>(null)
   // The free check this account signed up from (`/signup?check=<id>`): its
@@ -247,7 +220,7 @@ export function OnboardingPage() {
   useEffect(() => {
     if (!shouldFocusCreateForm(searchParams)) return
     requestAnimationFrame(() => createFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }))
-  }, [setupCliMode, searchParams, effectiveTab])
+  }, [setupCliMode, searchParams])
 
   // Must be called unconditionally on every render — the skeleton/error
   // early-returns below would otherwise produce a different hook count
@@ -262,11 +235,6 @@ export function OnboardingPage() {
       setProjectName('')
       setCreatedProject(project)
       setup.reload()
-      if (setupCliMode) {
-        setActiveTab('steps')
-        return
-      }
-
     },
   })
 
@@ -276,12 +244,6 @@ export function OnboardingPage() {
   // test, 2026-10-28). Step checks read the same source, and the page waits
   // for it, so the old count never flashes while it loads.
   const project = legacySetup.activeProject
-
-  // What's the next required step? We use it to highlight the right card.
-  const nextRequired = useMemo(
-    () => project?.steps.find(s => s.required && !s.complete) ?? null,
-    [project],
-  )
 
   // ── First-run path (docs/plan-gtm.md, Workstream B §2b) ──────────────────
   // Two screens instead of the four-tab checklist while the project has no
@@ -306,6 +268,12 @@ export function OnboardingPage() {
   })
   const startingPointHere = gate.asks
   const runGoal = startingPointHere ? goal : null
+  // The answer goes with the app this run just made, before Home has read it once: without this the
+  // install card opened on the web script tag for someone who had picked "mobile app" (walk, 2026-12-24).
+  const madeProjectId = createdProject?.id ?? null
+  useEffect(() => {
+    if (madeProjectId && runGoal) rememberStartingPointFlag(madeProjectId, true)
+  }, [madeProjectId, runGoal])
   // Checking pull requests needs no report: the wizard lets go once GitHub is connected.
   const goalDoneWithoutReport = runGoal === 'pr_check' && project != null && !legacySetup.isStepIncomplete('github_connected')
   // Decided on a resolved setup answer only: while the fetch is pending or
@@ -317,10 +285,13 @@ export function OnboardingPage() {
     setup.resolved &&
     !goalDoneWithoutReport &&
     (!setup.hasAnyProject || (project != null && legacySetup.isStepIncomplete('first_report_received')))
-  const [firstRunHeld, setFirstRunHeld] = useState(false)
+  // Held for that app only. '' is the account's first app, not made yet: the hold goes on to it.
+  const appId = project?.project_id ?? ''
+  const [heldFor, setHeldFor] = useState<string | null>(null)
+  const firstRunHeld = heldFor === appId || heldFor === ''
   useEffect(() => {
-    if (firstRunEligible && viewParam !== 'all') setFirstRunHeld(true)
-  }, [firstRunEligible, viewParam])
+    if (viewParam !== 'all' && (firstRunEligible || firstRunHeld)) setHeldFor(appId)
+  }, [firstRunEligible, firstRunHeld, viewParam, appId])
   // A link to one tab ("Add the report button" → ?tab=sdk) shows that tab, not the wizard. It needs
   // an app: without one there is only the first step, naming it.
   const tabAsked = isOnboardingTab(tabParam) && setup.hasAnyProject
@@ -344,7 +315,6 @@ export function OnboardingPage() {
   // both first-run and post-onboarding states.
 
   async function createProject() {
-    setError('')
     // `useCreateProject` already populates `createError` on failure with a
     // structured `{ code, message }` payload, so the page no longer needs
     // a bare boolean "Failed to create project" duplicate — the inline
@@ -416,67 +386,43 @@ export function OnboardingPage() {
   })()
 
   // A key shown once belongs to the app it was made for: never shown or put in a snippet under another.
-  const apiKey = project && madeKey?.madeFor === project.project_id ? madeKey.key : null
+  const { apiKey, generatingKey, keyError, testStatus, testRanAt, testReportId, testError } = (project && workByApp[project.project_id]) ?? NO_WORK
   const freshKey = (project && createdProject?.id === project.project_id ? createdProject.apiKey : null) ?? apiKey?.key ?? null
 
   async function generateKey() {
     if (!project) return
     const madeFor = project.project_id
-    setGeneratingKey(true)
-    setError('')
+    noteWork(madeFor, { generatingKey: true, keyError: null })
     // Named "set-up, 1 Dec", not "default" (R16, 2026-12-01).
     const res = await apiFetch<ApiKey>(`/v1/admin/projects/${madeFor}/keys`, { method: 'POST', body: JSON.stringify({ label: newKeyLabel() }) })
-    setGeneratingKey(false)
     if (res.ok && res.data) {
-      setMadeKey({ key: res.data, madeFor })
-      toast.success('API key generated', 'Copy it now \u2014 it will not be shown again. Then submit a test report below to verify everything works.')
+      noteWork(madeFor, { generatingKey: false, apiKey: res.data })
+      toast.success('API key generated', 'It is filled into the code for your app. Copy it now: it is not shown again.')
       setup.reload()
     } else {
       const msg = res.error?.message ?? 'Failed to generate API key'
-      setError(msg)
+      noteWork(madeFor, { generatingKey: false, keyError: msg })
       toast.error('Could not generate API key', msg)
     }
   }
 
   async function submitTestReport() {
     if (!project) return
-    setTestStatus('running')
-    setError('')
+    const sentFor = project.project_id
+    noteWork(sentFor, { testStatus: 'running', testError: null })
     // Use the admin pipeline-test endpoint so we don't need the user to have
     // copied the key yet — we're already JWT-authenticated as the owner.
     // `test_report_sent` is emitted server-side by the test-report route
     // (dedup per report), so the console does not double-count it here.
-    const res = await sendTestReport(project.project_id)
-    setTestRanAt(new Date().toISOString())
-    setTestStatus(res.ok ? 'pass' : 'fail')
+    const res = await sendTestReport(sentFor)
+    const testRanAt = new Date().toISOString()
     if (res.ok) {
-      setTestReportId(res.reportId)
+      noteWork(sentFor, { testRanAt, testStatus: 'pass', testReportId: res.reportId })
       setup.reload()
       reloadStats()
     } else {
-      setError(res.message)
+      noteWork(sentFor, { testRanAt, testStatus: 'fail', testError: res.message })
     }
-  }
-
-  // Maps the local 4-state lifecycle to the shared ResultChip tone vocabulary.
-  // Co-located with the consumer because the mapping is page-specific (idle is
-  // suppressed at the call site so the chip never appears before first run).
-  function testTone(status: 'idle' | 'running' | 'pass' | 'fail'): ResultChipTone {
-    if (status === 'running') return 'running'
-    if (status === 'pass') return 'success'
-    if (status === 'fail') return 'error'
-    return 'idle'
-  }
-
-  function copyToClipboard(text: string, setter: (v: boolean) => void) {
-    navigator.clipboard.writeText(text).then(
-      () => {
-        setter(true)
-        setTimeout(() => setter(false), 2000)
-      },
-      // A blocked clipboard used to fail silently (QA bug 260).
-      () => toast.error('Clipboard blocked', 'Select the key and copy it by hand. It is shown above until you leave.'),
-    )
   }
 
   // Render a "Setup complete" hero (instead of bouncing) when there's nothing
@@ -484,34 +430,38 @@ export function OnboardingPage() {
   // reference for fully onboarded users.
   const setupComplete = Boolean(project?.done && project.complete >= project.total)
   // The rail's "Your app is wired up": the server's four required steps.
-  // The tab guide and the footer read this, not setupComplete (which also
-  // waits on the optional extras), so the guide no longer said "The rail
-  // above shows the next step" under a rail with every step done.
+  // The guide and the footer read this, not setupComplete (which also waits
+  // on the optional extras).
   const wiredUp = Boolean(project && project.required_total > 0 && project.required_complete >= project.required_total)
 
   usePublishPageContext({
     route: '/onboarding',
-    title: tabbedPageTitle('Set up', activeTabMeta.label, activeTabMeta.id === ONBOARDING_TABS[0].id),
-    filters: { tab: activeTab, project_id: activeProjectId ?? undefined },
+    title: 'Set up',
+    filters: { tab: tabParam ?? undefined, project_id: activeProjectId ?? undefined },
     criticalCount: stats.setupDone ? 0 : stats.requiredTotal - stats.requiredComplete,
   })
 
-  const tabOptions = useMemo(() => {
-    const visibleTabs = ONBOARDING_TABS
-    return visibleTabs.map((t) => {
-      let count: number | undefined
-      // No count on the extras tab: the rail above is the one place that
-      // says how far setup is.
-      if (t.id === 'verify') {
-        count = stats.hasApiKey && stats.reportCount === 0 ? 1 : undefined
-      }
-      return {
-        id: t.id,
-        label: copy?.tabLabels?.[t.id] ?? t.label,
-        count,
-      }
-    })
-  }, [copy?.tabLabels, stats])
+  // Where a link lands: one of the four steps, or one of the two sections under them.
+  const location = useLocation()
+  // A link asks for its step once per visit. The page's own rewrites of the address (a hash, the new
+  // app's id) are replaces: they must not close the step the person has open.
+  const navigationType = useNavigationType()
+  const [visit, setVisit] = useState(location.key)
+  if (navigationType !== 'REPLACE' && visit !== location.key) setVisit(location.key)
+  const ready = !setup.loading && !legacySetup.loading && !(statsLoading && !statsData)
+  const [problemOpen, setProblemOpen] = useState(false)
+  useEffect(() => {
+    if (!ready) return
+    if (tabParam === 'diagnose') setProblemOpen(true)
+    const section = tabParam === 'diagnose' ? PROBLEM_ID : tabParam === 'steps' && !setupCliMode ? MORE_ID : null
+    // The hash does the scrolling: useScrollToHash stays with the section while the parts above it load.
+    if (section && !location.hash) navigate({ search: location.search, hash: section }, { replace: true })
+  }, [ready, tabParam, setupCliMode, location.hash, location.search, navigate])
+  useScrollToHash(ready)
+  const openProblem = () => {
+    setProblemOpen(true)
+    navigate({ search: location.search, hash: PROBLEM_ID }, { replace: true })
+  }
 
   if (setup.loading || legacySetup.loading || (statsLoading && !statsData)) return <OnboardingSkeleton />
   // UW-5 (user walk, 2026-12-06): a background refresh that failed replaced the loaded page (the
@@ -536,7 +486,7 @@ export function OnboardingPage() {
         }
       >
         {isNetwork && (
-          <p className="text-xs text-danger/80 mt-2">
+          <p className="mt-2 text-xs">
             A saved self-hosted URL may be wrong. Resetting clears local overrides and reloads
             against Mushi Mushi Cloud.
           </p>
@@ -546,25 +496,20 @@ export function OnboardingPage() {
   }
   if (load.kind === 'stats-error' && statsError) return <PageLoadError error={statsError} resource="setup stats" onRetry={reloadAll} />
 
-  // Shared by the Steps tab and first-run S1 — one form, two homes.
+  // Shared by step 1 and first-run S1 — one form, two homes.
   const createProjectForm = (
-    <Card className="p-5 space-y-4">
-      <div>
-        <h3 className="text-sm font-semibold text-fg">
-          {setupCliMode && setup.hasAnyProject
-            ? 'Add another app'
-            : setupCliMode
-              ? 'Add your app'
-              : 'Add your first app'}
-        </h3>
-        <ContainedBlock tone="muted" className="mt-2">
-          <HelpNote>
-            Each app keeps its own bug reports, key and fixes (the sidebar lists them under Apps). Use your app's name.
-          </HelpNote>
-        </ContainedBlock>
-      </div>
-      <div className="flex gap-2">
-        <div className="flex-1">
+    <div className="space-y-3">
+      <HelpNote
+        lead={
+          <h3 className="text-sm font-semibold text-fg">
+            {setupCliMode && setup.hasAnyProject ? 'Add another app' : setupCliMode ? 'Add your app' : 'Add your first app'}
+          </h3>
+        }
+      >
+        Each app keeps its own bug reports, key and fixes (the sidebar lists them under Apps). Use your app's name.
+      </HelpNote>
+      <div className="flex max-w-xl items-end gap-2">
+        <div className="min-w-0 flex-1">
           <Input
             label="App name"
             helpId="onboarding.project_name"
@@ -603,8 +548,28 @@ export function OnboardingPage() {
           />
         </div>
       )}
-    </Card>
+    </div>
   )
+
+  // Step 1's content while there is something to do in it: the name, or, for someone who came from
+  // the terminal, what to paste there. Without a terminal the page goes on to the next step, with the
+  // new app's key already in the code.
+  // The new app is picked at once, before its set-up is read: another app picked later never shows its key.
+  const createdHere = createdProject != null && (createdProject.id === activeProjectId || createdProject.id === project?.project_id)
+  const nameApp = createdProject && setupCliMode && createdHere ? (
+    <ProjectCreatedSuccessPanel
+      project={createdProject}
+      fromCliSetup
+      onKeyChange={(k) => setCreatedProject((p) => (p ? { ...p, ...k } : p))}
+      onDismiss={() => setCreatedProject(null)}
+    />
+  ) : createdProject && !project ? (
+    <p role="status" className="text-sm text-fg-secondary">{createdProject.name} is added. Opening its next step…</p>
+  ) : shouldShowOnboardingCreateForm(setupCliMode, setup.hasAnyProject, createdHere) ? (
+    <div id="onboarding-create-form" ref={createFormRef}>
+      {createProjectForm}
+    </div>
+  ) : null
 
   // First-run wizard: S1 (name the project) → S2 (see your first diagnosis).
   // The key is auto-minted by the create endpoint, so there is no key step.
@@ -646,13 +611,15 @@ export function OnboardingPage() {
               <p className="mt-0.5 text-xs text-fg-muted">Preparing your first diagnosis…</p>
             </Card>
           ) : (
-            <div ref={createFormRef}>{createProjectForm}</div>
+            <Card className="p-4"><div ref={createFormRef}>{createProjectForm}</div></Card>
           )}
         </div>
       ) : runGoal === 'pr_check' || runGoal === 'self_host' ? (
         <GoalFirstStep goal={runGoal} projectName={project.project_name} setupProgress={firstRunProgress} />
       ) : (
         <FirstDiagnosisScreen
+          // Another app starts over: its own report, its own answer.
+          key={project.project_id}
           tourRetired={gate.tourRetired}
           projectId={project.project_id}
           projectName={project.project_name}
@@ -663,7 +630,7 @@ export function OnboardingPage() {
           hasRealReport={project.steps.some((s) => s.id === 'first_report_received' && s.complete)}
         />
       )}
-      {project ? <IsItLiveCard projectId={project.project_id} quietUntilSeen /> : null}
+      {project ? <IsItLiveCard key={`live-${project.project_id}`} projectId={project.project_id} quietUntilSeen /> : null}
       <p className="text-xs text-fg-faint">
         Prefer the full checklist (keys, integrations, every optional step)?{' '}
         <Btn
@@ -680,7 +647,9 @@ export function OnboardingPage() {
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-onboarding">
+      <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
+        strip={null}
         title={copy?.title ?? 'Set up'}
         icon={<IconBolt />}
         projectScope={stats.projectName ?? undefined}
@@ -694,6 +663,7 @@ export function OnboardingPage() {
         ]}
         helpHowToUse={copy?.help?.howToUse ?? 'Complete the required steps in order. The API key is only shown once — copy it before continuing. You can rerun the test report any time from Settings.'}
       />
+      </div>
 
       {refreshFailed ? (
         <p className="text-xs text-warn-foreground" role="status" data-testid="onboarding-refresh-failed">
@@ -705,340 +675,116 @@ export function OnboardingPage() {
       ) : null}
       {firstRun ? firstRunWizard : (
       <>
-      {firstRunEligible && (
-        <p className="text-xs text-fg-faint">
-          <Btn
-            variant="ghost"
-            size="sm"
-            onClick={() => setView(null)}
-            className="inline border-0 bg-transparent shadow-none px-0 py-0 text-2xs text-accent-foreground hover:text-accent underline underline-offset-2"
-          >
-            ← Back to the quick start
-          </Btn>
-        </p>
-      )}
-
-      {/* The four steps to a wired-up app, with the next one's button (Set up page intent). */}
-      <PagePosture
-        slots={[
-          {
-            id: 'setup-rail',
-            priority: POSTURE_PRIORITY.status,
-            show: stats.hasAnyProject,
-            children: (
-              <SetupProgressRail
-                project={project}
-                apiKey={freshKey}
-                onTab={setActiveTab}
-                onMintKey={() => void generateKey()}
-                minting={generatingKey}
-                onSendTest={() => void submitTestReport()}
-                testing={testStatus === 'running'}
-                compact={effectiveTab !== 'overview'}
-              />
-            ),
-          },
-        ]}
-      />
-
-      {/* Configuration that is missing or broken, before a button fails (console ops plan P1). */}
-      {stats.hasAnyProject ? <SetupGapsSection projectId={activeProjectId ?? stats.projectId ?? null} /> : null}
-
-      {/* CLI-waiting callout when wizard was opened from the terminal */}
-      {setupCliMode && !stats.setupDone && (
-        <Card  className="flex items-start gap-3 px-4 py-3">
-          <span className="mt-0.5 text-brand text-sm" aria-hidden="true">⏳</span>
-          <div>
-            <p className="text-sm font-medium text-fg">Your terminal is waiting</p>
-            <p className="mt-0.5 text-xs text-fg-muted">
-              Complete the steps below, then switch back to your terminal — setup
-              continues automatically once you approve.
-            </p>
-          </div>
-        </Card>
-      )}
-
-      <SegmentedControl appearance="tabs"
-        value={effectiveTab}
-        onChange={setActiveTab}
-        options={tabOptions}
-        ariaLabel="Setup sections"
-        size="sm"
-        // Its own width, like the tabs on To-do and Settings, not a full-width bordered strip.
-        className="self-start"
-      />
-
-      {/* One field-guide line for the open tab: what this step is for. On a wired-up Overview the
-          rail's heading already says "Your app is wired up" (round-3 review, 2026-11-19). */}
-      {effectiveTab === 'overview' && wiredUp ? null : (
-        <Mascot
-          {...onboardingTabGuide(effectiveTab, { hasProject: stats.hasAnyProject, complete: wiredUp })}
-          size="sm"
-          data-testid="onboarding-tab-guide"
-        />
-      )}
-
-      {effectiveTab === 'overview' && (
-        <>
-      {!stats.hasAnyProject ? (
-        <CliSetupGuide projectId={stats.projectId} className="mb-4" />
-      ) : null}
-
-      {/* An "all steps done" card used to sit here, between the rail ("Your
-          app is wired up") and the steps strip below: the third progress
-          block on the page, under setup gaps saying no fix would start
-          (2026-10-28). The rail and the gaps say it once. */}
-      {setupComplete && <MigrationsInProgressCard />}
-
-      {/* The "How a bug gets fixed … You are here" stage strip sat here: a
-          fourth progress tracker under the rail, setup gaps and the tabs
-          (integrator's new-user walk, 2026-10-28). The rail says it once. */}
-        </>
-      )}
-
-      {effectiveTab === 'steps' && (
-        <>
+      {/* The wizard was opened from the terminal, which waits for it. */}
       {setupCliMode && (
-        <HelpBanner tone="info" title="Setting up from the CLI?" data-testid="onboarding-cli-setup-banner">
-          <p className="text-xs text-fg-muted">
-            {setup.hasAnyProject
-              ? 'Create a new project below, then copy the Project ID and CLI commands from the success panel.'
-              : 'Name your app below, then copy the Project ID and CLI commands from the success panel.'}{' '}
-            Return to your terminal to paste credentials into <code>npx mushi-mushi</code>.
+        <HelpBanner tone="info" title="Your terminal is waiting" icon={<IconClock className="size-4" />} data-testid="onboarding-cli-setup-banner">
+          <p className="text-xs text-fg-secondary">
+            Name {setup.hasAnyProject ? 'a new app' : 'your app'} in step 1, then approve. <code>npx mushi-mushi</code> goes on by itself.
           </p>
         </HelpBanner>
       )}
 
-      {createdProject && (
-        <ProjectCreatedSuccessPanel
-          project={createdProject}
-          fromCliSetup={setupCliMode}
-          onDismiss={() => setCreatedProject(null)}
-        />
-      )}
-
-      {project && (
-        <SetupChecklist
-          project={project}
-          mode="wizard"
-          extrasOnly
-          adminEndpointHost={setup.data?.admin_endpoint_host ?? null}
-        />
-      )}
-
-      {shouldShowOnboardingCreateForm(setupCliMode, setup.hasAnyProject, Boolean(createdProject)) && (
-        <div id="onboarding-create-form" ref={createFormRef}>
-          {createProjectForm}
+      {/* The field guide's one line while a step is left; a wired-up app needs none. */}
+      {wiredUp && !firstRunEligible ? null : (
+        // One row where there is room; on a phone the way back stands above the guide.
+        <div className="flex min-w-0 flex-col items-start gap-3 sm:flex-row-reverse sm:items-center sm:justify-between">
+          {firstRunEligible ? (
+            <button type="button" onClick={() => setView(null)} className={`shrink-0 text-xs ${LINK_ACCENT}`}>
+              Back to the quick start
+            </button>
+          ) : null}
+          {wiredUp ? null : <Mascot {...setupGuide({ hasProject: stats.hasAnyProject })} size="sm" className="mr-auto" data-testid="onboarding-guide" />}
         </div>
       )}
-        </>
-      )}
 
-      {effectiveTab === 'verify' && (
-        <>
-      {project && <IsItLiveCard projectId={project.project_id} />}
-      {project && <TimeToFirstDiagnosisCard hasApiKey={stats.hasApiKey} onOpenSdk={() => setActiveTab('sdk')} />}
+      <PanelGroup data-testid="onboarding-steps-page">
+        {/* The four steps to a wired-up app, one open at a time (Set up page intent). */}
+        <PagePosture
+          slots={[
+            {
+              id: 'setup-rail',
+              priority: POSTURE_PRIORITY.status,
+              children: (
+                <SetupProgressRail
+                  // Another app starts over on its own open step.
+                  key={project?.project_id ?? 'new'}
+                  project={project}
+                  apiKey={freshKey}
+                  asked={{
+                    step: stepForTab(tabParam, { cli: setupCliMode, hasApp: project != null, hasKey: !legacySetup.isStepIncomplete('api_key_generated') }),
+                    full: tabParam === 'sdk',
+                    nonce: visit,
+                  }}
+                  nameApp={nameApp}
+                  onMintKey={() => void generateKey()}
+                  minting={generatingKey}
+                  keyError={keyError}
+                  onKeyMade={() => setup.reload()}
+                  onSendTest={() => void submitTestReport()}
+                  test={{ status: testStatus, at: testRanAt, reportId: testReportId, error: testError }}
+                  operator={ent.isOperator}
+                  onProblem={openProblem}
+                />
+              ),
+            },
+          ]}
+        />
 
-      {project && nextRequired?.id === 'api_key_generated' && (
-        <Card className="p-5 space-y-4">
-          <div>
-            <h3 className="text-sm font-semibold text-fg">{SETUP_STEP_NAMES.api_key_generated}</h3>
-            <ContainedBlock tone="warn" className="mt-2">
-              {/* Text walls round 3 regression: a secret shown once; the warning stays on screen as one line. */}
-              <HelpNote lead={<>The full key is shown <strong>only once</strong>, so copy it before you leave this page.</>} className="text-xs text-fg-secondary" label="About this key">Your app sends bug reports with this key. It can only send reports.</HelpNote>
-            </ContainedBlock>
-          </div>
-          {!apiKey ? (
-            <>
-              <div className="inline-flex items-center gap-1">
-                <Btn kind="save" glyph="key" onClick={generateKey} loading={generatingKey} disabled={generatingKey}>
-                  Make the key
-                </Btn>
-                <ConfigHelp helpId="onboarding.first_key_label" />
-              </div>
-              {error && <p className="text-xs text-danger">{error}</p>}
-            </>
-          ) : (
-            <KeyReveal apiKey={apiKey} copied={keyCopied} onCopy={() => copyToClipboard(apiKey.key, setKeyCopied)} />
-          )}
-        </Card>
-      )}
+        {!stats.hasAnyProject && !setupCliMode ? (
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-3 text-xs text-fg-secondary" data-testid="onboarding-terminal">
+            Or run this in your app's folder; it does all four with you:
+            <span className="inline-flex items-center gap-1">
+              <CodeInline>{cliCommand('npx mushi-mushi')}</CodeInline>
+              <CopyButton value={cliCommand('npx mushi-mushi')} label="Copy the command" />
+            </span>
+          </p>
+        ) : null}
 
-      {project && !legacySetup.isStepIncomplete('api_key_generated') && legacySetup.isStepIncomplete('first_report_received') && (
-        <Card className="p-5 space-y-4">
-          <div>
-            <h3 className="text-sm font-semibold text-fg">{SETUP_STEP_NAMES.first_report_received}</h3>
-            <ContainedBlock tone="muted" className="mt-2">
-              <p className="text-xs text-fg-muted">
-                Check that Mushi Mushi is reachable, then send a test report and watch it get a plain-English read.
-              </p>
-            </ContainedBlock>
-          </div>
-          <BackendDiagnostics />
-          <div className="border-t border-edge-subtle pt-3">
-            <ContainedBlock tone="muted" className="mb-2">
-              <p className="text-xs text-fg-muted">Send a test report:</p>
-            </ContainedBlock>
-            <div className="flex items-center gap-3 flex-wrap">
-              <Btn kind="run" glyph="plane"
-                onClick={submitTestReport}
-                loading={testStatus === 'running'}
-                disabled={testStatus === 'running'}
-                variant={testStatus === 'pass' ? 'ghost' : 'primary'}
-              >
-                {testStatus === 'pass' ? 'Send another' : 'Send a test report'}
+        {/* Configuration that is missing or broken, before a button fails (console ops plan P1). */}
+        {stats.hasAnyProject ? <SetupGapsSection projectId={activeProjectId ?? stats.projectId ?? null} /> : null}
+
+        {project ? (
+          <Section id={MORE_ID} title="More to connect" action={<span className="text-xs text-fg-secondary">{optionalLabel(project)}</span>}>
+            <SetupChecklist
+              project={project}
+              mode="wizard"
+              extrasOnly
+              adminEndpointHost={setup.data?.admin_endpoint_host ?? null}
+            />
+          </Section>
+        ) : null}
+
+        {project ? (
+          <Section
+            id={PROBLEM_ID}
+            title="Fix a problem"
+            action={
+              <Btn kind="open" glyph="down" size="sm" variant="ghost" aria-expanded={problemOpen} aria-controls={`${PROBLEM_ID}-body`} onClick={() => setProblemOpen((v) => !v)}>
+                {problemOpen ? 'Hide' : 'Show the checks'}
               </Btn>
-              {testStatus !== 'idle' && (
-                <ResultChip
-                  tone={testTone(testStatus)}
-                  at={testStatus === 'pass' || testStatus === 'fail' ? testRanAt : null}
-                >
-                  {testStatus === 'running' && 'Sending the test report…'}
-                  {testStatus === 'pass' && 'Mushi Mushi got it. It is on the Bugs page.'}
-                  {testStatus === 'fail' && (error || 'Submission failed')}
-                </ResultChip>
+            }
+          >
+            <div id={`${PROBLEM_ID}-body`}>
+              {problemOpen ? (
+                <Suspense fallback={<Loading text="Loading…" />}>
+                  <SetupCopilotPage embedded />
+                </Suspense>
+              ) : (
+                <p className="text-sm text-fg-secondary">Reports not arriving, or a fix that will not start? Each check says what to do.</p>
               )}
             </div>
-          </div>
-        </Card>
-      )}
+          </Section>
+        ) : null}
+      </PanelGroup>
 
-      {project && legacySetup.isStepIncomplete('api_key_generated') && (
-        <Card className="p-4 border border-edge-subtle">
-          <p className="text-xs text-fg-muted">Make an app key first: it is the second step at the top of this page.</p>
-        </Card>
-      )}
-
-      {/* A test bug already arrived: the card above says so, this one only
-          offers another test, so the tab is never empty for a returning user. */}
-      {project && !legacySetup.isStepIncomplete('api_key_generated') && !legacySetup.isStepIncomplete('first_report_received') && testStatus !== 'pass' && (
-        <Card className="p-5 space-y-4 border border-ok/20 bg-ok/5">
-          <h3 className="text-sm font-semibold text-fg">Send another test report</h3>
-          <BackendDiagnostics />
-          <div className="border-t border-edge-subtle pt-3 flex items-center gap-3 flex-wrap">
-            <Btn kind="run" glyph="plane"
-              size="sm"
-              onClick={submitTestReport}
-              loading={testStatus === 'running'}
-              disabled={testStatus === 'running'}
-            >
-              {testStatus === 'running' ? 'Submitting…' : 'Send another test'}
-            </Btn>
-            {testStatus === 'fail' && (
-              <ResultChip tone="error" at={testRanAt}>{error || 'Submission failed'}</ResultChip>
-            )}
-            <Link to="/reports" className="text-xs text-fg-muted underline hover:no-underline">
-              View your reports →
-            </Link>
-          </div>
-        </Card>
-      )}
-
-      {/* Follow the test bug from report to fix once it has gone through.
-          Available once the pipeline is verified (test report passes). */}
-      {project && testStatus === 'pass' && (
-        <Card className="p-5 space-y-3 border border-ok/30 bg-ok/4">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-semibold text-fg">Follow your test bug to a fix</span>
-              <span className="inline-flex items-center gap-1 text-2xs font-medium text-ok">
-                <span className="inline-block w-1.5 h-1.5 rounded-full bg-ok" />
-                working
-              </span>
-            </div>
-            <HelpNote className="mt-1">
-              Mushi Mushi is working on your test bug. Follow it from report to diagnosis
-              to fix to see what happens to a real user's bug.
-            </HelpNote>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {/* /reports reads no `filter` param, so ?filter=test showed every
-                report (QA bug 263). Open the test report itself. */}
-            <Btn kind="open"
-              to={testReportId ? testReportHref(testReportId, project.project_id) : `/reports?project=${project.project_id}`}
-              size="sm"
-              variant="primary"
-            >
-              Follow the test bug →
-            </Btn>
-            {/* /judge is staff only (OperatorRoute). */}
-            {ent.isOperator ? (
-              <Link to="/judge" className="text-xs text-fg-muted underline hover:no-underline">
-                See judge scores
-              </Link>
-            ) : null}
-            <Link to="/lessons" className="text-xs text-fg-muted underline hover:no-underline">
-              See lesson library
-            </Link>
-          </div>
-          <div className="grid grid-cols-5 gap-1 pt-1">
-            {[
-              { stage: 'Capture', desc: 'screenshot + logs', done: true },
-              { stage: 'Classify', desc: 'Plain-English read', done: testStatus === 'pass' },
-              { stage: 'Fix', desc: 'draft PR', done: false },
-              { stage: 'Verify', desc: 'QA stories', done: false },
-              { stage: 'Remember', desc: 'lesson library', done: false },
-            ].map(({ stage, desc, done }) => (
-              <div
-                key={stage}
-                className={`px-2 py-1.5 rounded-sm text-center text-2xs space-y-0.5 ${done ? 'bg-ok-muted/50 border border-ok/25' : 'bg-surface-raised border border-edge-subtle'}`}
-              >
-                <div className={`font-semibold ${done ? 'text-ok-foreground' : 'text-fg-muted'}`}>{stage}</div>
-                <div className="text-fg-faint">{desc}</div>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
-        </>
-      )}
-
-      {effectiveTab === 'diagnose' && (
-        <Suspense fallback={<Loading text="Loading…" />}>
-          <SetupCopilotPage embedded />
-        </Suspense>
-      )}
-
-      {effectiveTab === 'sdk' && (
-        <>
-      {!project ? (
-        <Card className="p-4 border border-info/30 bg-info/5">
-          <p className="text-xs text-fg-muted">Add your app on the Steps tab first: the install snippet needs an app to bind to.</p>
-          <Btn kind="open" size="sm" variant="ghost" className="mt-2" onClick={() => setActiveTab('steps')}>Go to Steps</Btn>
-        </Card>
-      ) : (
-        <div className="space-y-3">
-          {/* One press (owner's walk, 2026-12-01): the key panel inside
-              SdkInstallCard makes the key and fills it into the code in place.
-              A separate "Mint your API key / Generate API key" card sat above
-              it, a second button for the same thing, and the code below read
-              YOUR_SDK_KEY until a key was made; now the code waits for the key
-              (codeAfterKey), and making one reloads the steps (onKeyMade). */}
-          {/* A "Go to Dashboard" button sat here over the footer's "Skip setup —
-              go to dashboard": one way out, at the foot. */}
-          {/* The backend-reachable check only helps before the app has checked in. Once Setup gaps
-              says "All 6 checks pass", "Not checked yet · Run check" under it was a contradiction
-              (round-3 review, 2026-11-19). */}
-          <SdkInstallCard
-            key={project.project_id}
-            projectId={project.project_id}
-            projectSlug={project.project_slug}
-            apiKey={freshKey ?? undefined}
-            showConnectionStatus={!wiredUp}
-            codeAfterKey
-            onKeyMade={() => setup.reload()}
-          />
-        </div>
-      )}
-        </>
-      )}
+      {setupComplete && <MigrationsInProgressCard />}
       </>
       )}
 
       {/* Where reports go: endpoint and host provenance, at the foot. Fix a
           problem carries its own readout (endpoints, project ref, signals):
           two "Developer details" bars stacked there. */}
-      {!firstRun && effectiveTab !== 'diagnose' ? (
+      {!firstRun && !problemOpen ? (
         <OnboardingSetupReadout stats={stats} />
       ) : null}
 
@@ -1051,7 +797,7 @@ export function OnboardingPage() {
         onClick={() => navigate('/dashboard')}
         className="border-0 bg-transparent shadow-none hover:bg-transparent px-0 py-0 text-2xs text-fg-faint hover:text-fg-muted"
       >
-        {wiredUp ? 'Go to Home' : 'Skip setup — go to Home'}
+        {wiredUp ? 'Go to Home' : 'Skip setup, go to Home'}
       </Btn>
       {/* The tour is retired where the starting point applies (ADR 0128 decision 7). */}
       {!gate.tourRetired && (
@@ -1072,30 +818,6 @@ export function OnboardingPage() {
       )}
       </p>
       ) : null}
-    </div>
-  )
-}
-
-function KeyReveal({ apiKey, copied, onCopy }: { apiKey: ApiKey; copied: boolean; onCopy: () => void }) {
-  return (
-    <div className="space-y-3">
-      <Card  className="px-3 py-2">
-        <div className="flex items-center justify-between mb-1">
-          <span className="text-2xs text-fg-secondary font-semibold">Your API Key</span>
-          <CopyButton
-            onCopy={onCopy}
-            copied={copied}
-            label="Copy API key to clipboard"
-            copiedLabel="API key copied"
-          />
-        </div>
-        <code className="text-sm font-mono text-ok wrap-anywhere select-all">{apiKey.key}</code>
-      </Card>
-      <HelpBanner tone="warn" className="rounded-sm">
-        <p className="text-xs text-warn-foreground">
-          Save this key securely. It will not be shown again after you leave this page.
-        </p>
-      </HelpBanner>
     </div>
   )
 }

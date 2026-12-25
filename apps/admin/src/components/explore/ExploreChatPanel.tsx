@@ -307,10 +307,11 @@ export function ExploreChatPanel({
   return (
     <WorkbenchSplit
       sidebarWidth="lg"
+      sidebarLabel="Past chats"
       minHeightClass={noThreads ? '' : undefined}
       sidebar={noThreads ? (
         <div className="flex items-center justify-between gap-2 px-1 py-1" data-testid="explore-threads-empty">
-          <span className="text-2xs text-fg-secondary">
+          <span className="text-xs text-fg-secondary">
             <span className="font-semibold">Threads</span> · No past chats yet.
           </span>
           {turns.length > 0 && (
@@ -323,7 +324,7 @@ export function ExploreChatPanel({
         <ChatThreadList
           header={
             <div className="flex items-center justify-between gap-2">
-              <span className="text-2xs text-fg-secondary font-semibold">Threads</span>
+              <span className="text-xs text-fg-secondary font-semibold">Threads</span>
               <Btn kind="save" glyph="plus" size="sm" variant="ghost" onClick={startNewThread} disabled={loading}>
                 New
               </Btn>
@@ -331,7 +332,7 @@ export function ExploreChatPanel({
           }
         >
           {threadsLoading && threads.length === 0 && (
-            <p className="text-2xs text-fg-muted px-2 py-1">Loading…</p>
+            <p className="text-xs text-fg-muted px-2 py-1">Loading…</p>
           )}
           {threads.map((t) =>
             renamingId === t.id ? (
@@ -347,7 +348,7 @@ export function ExploreChatPanel({
                   autoFocus
                   value={renameDraft}
                   onChange={(e) => setRenameDraft(e.target.value)}
-                  className="flex-1 min-w-0 text-2xs rounded border border-edge-subtle bg-surface-raised px-1.5 py-1 text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40"
+                  className="flex-1 min-w-0 text-xs rounded border border-edge-subtle bg-surface-raised px-1.5 py-1 text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40"
                   maxLength={200}
                 />
                 <button
@@ -416,7 +417,7 @@ export function ExploreChatPanel({
             <p className="text-sm text-fg-secondary">
               Ask plain-English questions about your indexed repo. Answers cite real files and lines from the codebase index.
             </p>
-            <p className="text-2xs text-fg-muted">
+            <p className="text-xs text-fg-muted">
               Requires an Anthropic or OpenAI key in{' '}
               <Link to="/settings?tab=byok" className="text-accent underline hover:no-underline">
                 Settings → AI keys
@@ -452,7 +453,7 @@ export function ExploreChatPanel({
         )}
 
         {threadTotals.cost > 0 || threadTotals.input > 0 ? (
-          <p className="text-2xs text-fg-faint tabular-nums px-0.5">
+          <p className="text-2xs text-fg-secondary tabular-nums px-0.5">
             Thread total: {threadTotals.input.toLocaleString()} → {threadTotals.output.toLocaleString()} tok
             {threadTotals.cost > 0 ? ` · ${formatLlmCost(threadTotals.cost)}` : ''}
             {' · '}
@@ -463,7 +464,7 @@ export function ExploreChatPanel({
         ) : null}
 
         {/* EU AI Act Art. 50: always visible, before and with every answer. */}
-        <AiPanelNotice className="text-2xs text-fg-muted px-0.5" />
+        <AiPanelNotice className="text-xs text-fg-muted px-0.5" />
         <ChatComposer>
           <form
             className="flex gap-2 items-end"
@@ -478,7 +479,7 @@ export function ExploreChatPanel({
               placeholder="Ask about auth, API routes, tests…"
               rows={2}
               disabled={loading}
-              className="flex-1 text-sm rounded-md border border-edge-subtle bg-surface-root px-3 py-2 text-fg placeholder:text-fg-faint focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40 resize-none min-h-[44px]"
+              className="flex-1 text-sm rounded-md border border-edge-subtle bg-surface-root px-3 py-2 text-fg placeholder:text-fg-secondary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40 resize-none min-h-[44px]"
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault()
@@ -592,7 +593,7 @@ function ChatTurnCard({
         </div>
       )}
       {turn.error ? (
-        <p className="mt-1 text-2xs text-danger" role="alert">
+        <p className="mt-1 text-xs text-danger" role="alert">
           {turn.error}
         </p>
       ) : null}
@@ -620,7 +621,7 @@ function MessageTelemetryStrip({ turn }: { turn: ChatTurn }) {
   if (turn.keySource === 'byok') meta.push('your key')
 
   return (
-    <div className="border-t border-edge-subtle/70 px-3 py-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs tabular-nums text-fg-faint bg-surface-overlay">
+    <div className="border-t border-edge-subtle/70 px-3 py-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs tabular-nums text-fg-secondary bg-surface-overlay">
       {turn.model ? <CodeChip maxWidthClass="max-w-56">{turn.model}</CodeChip> : null}
       {meta.length > 0 ? <span>{meta.join(' · ')}</span> : null}
       <Link

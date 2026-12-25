@@ -13,6 +13,7 @@ import { Link } from 'react-router-dom'
 import type { FixStageNodeData } from './fixAttemptFlow.data'
 import { STAGE_HEX } from '../flow-primitives/flowTokens'
 import { CHIP_TONE, runStatusChipTone } from '../../lib/chipTone'
+import { Sign } from '../signal/Sign'
 
 const STATUS_CLS: Record<FixStageNodeData['status'], string> = {
   // Flow idle ≠ lifecycle "pending" (warn) — keep quiet until the stage activates.
@@ -51,12 +52,7 @@ function FixStageNodeInner({ data }: NodeProps) {
           {node.letter}
         </span>
         <span className="font-medium flex-1 truncate">{node.label}</span>
-        <span
-          aria-hidden="true"
-          className={`text-3xs leading-none ${node.status === 'active' ? 'motion-safe:animate-spin' : ''}`}
-        >
-          {glyph}
-        </span>
+        <Sign char={glyph} className={`text-3xs ${node.status === 'active' ? 'motion-safe:animate-spin' : ''}`} />
       </div>
       {node.sublabel && (
         <div className="mt-0.5 text-3xs font-mono text-fg-faint truncate">{node.sublabel}</div>

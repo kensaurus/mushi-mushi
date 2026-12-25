@@ -10,6 +10,7 @@ import { TOOLTIP_POPOVER_SHELL } from '../../lib/pageHelpSurfaces';
 import { CHIP_TONE, GLYPH_TONE } from '../../lib/chipTone'
 import { InsideCardContext, useInsideCard } from '../../lib/insideCard'
 import { asUserRetry } from '../../lib/userRetry'
+import { Sign } from '../signal/Sign'
 
 
 /* ── FilterChip ─────────────────────────────────────────────────────────── */
@@ -77,7 +78,7 @@ export function FilterChip({
   const sizeClasses =
     size === 'lg'
       ? 'min-h-[44px] rounded-lg px-3 py-2 text-xs'
-      : 'min-h-6 pointer-coarse:min-h-8 rounded-sm px-2 py-0.5 text-2xs'
+      : 'min-h-6 pointer-coarse:min-h-8 phone:min-h-10 rounded-sm px-2 py-0.5 text-2xs'
   const ariaProps =
     selectionRole === 'radio'
       ? { role: 'radio' as const, 'aria-checked': active }
@@ -255,7 +256,7 @@ export function ResultChip({ tone, children, at, className = '' }: ResultChipPro
           isRunning ? 'motion-safe:animate-spin' : ''
         }`}
       >
-        {isRunning ? '↻' : RESULT_CHIP_GLYPH[tone]}
+        {isRunning ? '↻' : <Sign char={RESULT_CHIP_GLYPH[tone]} />}
       </span>
       <span className="min-w-0 truncate">{children}</span>
       {at && (
@@ -735,7 +736,7 @@ export function ErrorAlert({
           {title && <h4 className="text-sm font-semibold text-danger">{title}</h4>}
           <p className="text-sm text-danger leading-relaxed">{message}</p>
           {captionParts.length > 0 && (
-            <p className="font-mono text-3xs text-danger/70 break-all font-semibold">
+            <p className="font-mono text-2xs text-fg-secondary break-all">
               {captionParts.join(' · ')}
             </p>
           )}

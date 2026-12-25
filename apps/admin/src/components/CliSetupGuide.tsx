@@ -8,13 +8,13 @@
  * - Optional copyable CLI command when project id is known
  *
  * USAGE:
- * - ConnectPage, Onboarding overview, Projects empty state
+ * - Manage apps while there is no app
  */
 
 import { Link } from 'react-router-dom'
 import { CopyButton } from './ui'
 import { CodeInline } from './CodePanel'
-import { buildMushiConnectCommand } from '../lib/cliSetupCommands'
+import { buildMushiConnectCommand, cliCommand } from '../lib/cliSetupCommands'
 import { RESOLVED_EXTERNAL_API_URL } from '../lib/env'
 
 interface Props {
@@ -33,13 +33,13 @@ const STEPS = [
   {
     n: 2,
     title: 'Generate an API key',
-    body: 'Generate a report key on the Verify tab. Copy it immediately — shown once.',
+    body: 'Set up makes it in step 2. Copy it at once: it is shown only once.',
     to: '/onboarding?tab=verify',
   },
   {
     n: 3,
-    title: 'Run npx mushi-mushi in your app',
-    body: 'The wizard detects your framework, signs in via browser, and writes .env.local — no copy-paste.',
+    title: 'Run the command below in your app',
+    body: 'The wizard detects your framework, signs you in with the browser and writes .env.local.',
     to: '/onboarding?tab=sdk',
   },
 ] as const
@@ -47,20 +47,19 @@ const STEPS = [
 export function CliSetupGuide({ projectId, sdkInstalled = false, className = '' }: Props) {
   const connectCmd = projectId
     ? buildMushiConnectCommand(projectId, RESOLVED_EXTERNAL_API_URL)
-    : 'npx mushi-mushi   # run in your app repo'
+    : `${cliCommand('npx mushi-mushi')}   # run in your app repo`
 
   const step3Link = sdkInstalled ? '/connect' : '/onboarding?tab=sdk'
 
   return (
     <section
-      // mushi-mushi-allowlist: hand-rolled surface (cn/template; not Card tile)
-      className={`rounded-md border border-edge-subtle bg-surface-raised/40 p-4 ${className}`}
+      className={`page-block ${className}`}
       aria-label="CLI setup steps"
       data-testid="cli-setup-guide"
     >
       <h3 className="text-sm font-semibold text-fg">Set up the SDK</h3>
       <p className="mt-1 text-xs text-fg-muted">
-        Run <code>npx mushi-mushi</code> in your app repo — the wizard handles everything.
+        Run <code className="wrap-anywhere">{cliCommand('npx mushi-mushi')}</code> in your app's folder. It walks you through the rest.
       </p>
       <ol className="mt-4 space-y-3">
         {STEPS.map((step) => {
@@ -80,12 +79,12 @@ export function CliSetupGuide({ projectId, sdkInstalled = false, className = '' 
           )
         })}
       </ol>
-      <div className="mt-4 flex items-start gap-2 rounded-md border border-edge-subtle bg-surface px-3 py-2">
+      <div className="mt-4 flex items-start gap-2">
         <CodeInline className="min-w-0 flex-1 break-all text-2xs">{connectCmd}</CodeInline>
         <CopyButton value={connectCmd} label="Copy CLI command" data-testid="cli-setup-guide-copy" />
       </div>
-      <p className="mt-2 text-xs text-fg-faint">
-        The verification code shown in your terminal belongs in the browser — do not paste it into the shell.
+      <p className="mt-2 text-xs text-fg-secondary">
+        The code your terminal shows belongs in the browser. Do not paste it into the shell.
       </p>
     </section>
   )

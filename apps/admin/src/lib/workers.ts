@@ -122,6 +122,8 @@ export interface WorkerLane {
   minSeverity?: LaneTakes | null
   /** The coding agent set for this app on this machine (ADR 0080); null = the machine's default. */
   agent?: LaneAgent | null
+  /** Why no coding agent opens this app's repo now (a finding a person must clean first); null = nothing holds it. */
+  agentStop?: string | null
   /**
    * Whether the caller may change this lane's settings: the machine's owner, or an owner/admin of
    * the app. False for other members, who still queue reports. Absent from an older server: allowed.
@@ -329,7 +331,7 @@ export function laneCountsLine(lane: Pick<WorkerLane, 'config' | 'counts7d'>): s
 export function workersSummary(data: WorkLanesData, now: number = Date.now()) {
   const hosts = new Map(data.hosts.map((h) => [h.id, h]))
   const online = data.hosts.filter((h) => h.online && !h.revoked).length
-  const taking = data.lanes.filter((l) => laneTaking(l, hosts.get(l.hostId), now)).length
+  const taking = data.lanes.filter((l) => !l.agentStop && laneTaking(l, hosts.get(l.hostId), now)).length
   // Each report once: a report queued on two lanes is one report waiting (the status said 119
   // beside a lane's "Queue (117)", round-2 review 2026-11-18).
   const queued = new Set(data.lanes.flatMap((l) => l.queue.map((q) => q.reportId))).size
@@ -448,10 +450,10 @@ export async function setHostLanesPaused(hostId: string, paused: boolean): Promi
  * ago read as dead while its machine checked in every minute). A lane that is taking reports and
  * runs nothing asks for work at its next check: the server wakes it for a report queued in the
  * last 20 minutes, and an idle lane checks at least every 15 minutes. Null when nothing waits or
- * the lane is not taking reports (its own notice says why).
+ * the lane is not taking reports, or its repo needs a person first (its own notice says why).
  */
 export function queueStartLine(lane: WorkerLane, host: WorkerHost | undefined, now: number = Date.now()): string | null {
-  if (!host || lane.queue.length === 0 || lane.active.length > 0 || !laneTaking(lane, host, now)) return null
+  if (!host || lane.agentStop || lane.queue.length === 0 || lane.active.length > 0 || !laneTaking(lane, host, now)) return null
   return `It takes the first one at its next check, within about a minute of queueing (at least every 15 minutes). The machine last checked in ${sinceLabel(host.lastHeartbeatAt, now)}.`
 }
 

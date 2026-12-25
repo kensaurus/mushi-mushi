@@ -112,7 +112,9 @@ again when it runs.
 **Repository settings**, a closed panel near the foot of the page, lists the linked
 repos with their default branch, GitHub App and index status, and an **Open on
 GitHub ↗** link. Its **Manage** link opens `/integrations/config`, where you
-update the GitHub token, repository URL and default branch.
+update the GitHub token, repository URL and default branch. You can also press **Edit** on a
+linked repo here. A new default branch that GitHub does not have is refused, and the message
+names the repo's real one.
 
 ---
 

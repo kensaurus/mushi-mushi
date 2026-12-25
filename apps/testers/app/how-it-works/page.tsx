@@ -83,7 +83,7 @@ export default function HowItWorksPage() {
           </p>
         </div>
 
-        <div className="testers-panel mb-12 grid grid-cols-3 gap-4 p-6">
+        <div className="testers-section mb-12 grid grid-cols-3 gap-4 py-6">
           <div className="text-center">
             <p className="testers-brand-mark text-2xl font-bold">1,000</p>
             <p className="testers-muted mt-1 text-xs">pts per $10 gift card</p>
@@ -116,7 +116,7 @@ export default function HowItWorksPage() {
           ))}
         </div>
 
-        <div className="testers-panel mt-12 border-[color-mix(in_oklch,var(--mushi-vermillion)_30%,var(--mushi-rule))] p-8 text-center">
+        <div className="mt-12 border-t border-[var(--mushi-rule)] pt-8 text-center">
           <h2 className="mb-2 text-xl font-bold">Ready to start?</h2>
           <p className="testers-muted mb-6">
             Create a free tester account and start earning points today.

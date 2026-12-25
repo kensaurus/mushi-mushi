@@ -9,7 +9,8 @@
  *     production success → `releases` "<sha> is live" with the commit
  *     subject (its own message) and a `resolved` in the alerts thread when a
  *     production deploy failed; production failure / error → `alerts`
- *     urgent. Thread `deploy:<repo>:production`. The release waits
+ *     urgent. Thread `deploy:<repo>:production`, or the site's own name when
+ *     Vercel deploys several projects from one repo. The release waits
  *     DEPLOY_RELEASE_WAIT_MS, then is dropped when the app already posted a
  *     release for that commit in the last 30 minutes (mushi-mushi's own
  *     release posts arrive 1-3 s after GitHub's event; an app post that comes
@@ -36,6 +37,7 @@
 
 import { cleanErrorTitle, cutAtWord, OPS_ERROR_TITLE_MAX, type OpsEventInput } from './ops-format.ts'
 import { releasesForCommit, scheduleOpsEvent, type OpsDeps } from './ops-events.ts'
+import { deploymentEnvironment, deployThreadKey, isProductionDeployment } from './production-deploy.ts'
 
 // deno-lint-ignore no-explicit-any
 type Db = { from: (table: string) => any; rpc: (fn: string, args: Record<string, unknown>) => any }
@@ -49,12 +51,6 @@ export interface DeploymentStatusPayload {
   deployment?: { id?: number | string; sha?: string | null; ref?: string | null; environment?: string | null; production_environment?: boolean | null }
   repository?: { full_name?: string }
   installation?: { id?: number }
-}
-
-/** True for a production deployment (GitHub's flag, or an environment named prod / production). */
-export function isProductionDeployment(p: DeploymentStatusPayload): boolean {
-  const env = (p.deployment_status?.environment ?? p.deployment?.environment ?? '').trim()
-  return p.deployment?.production_environment === true || /^prod(uction)?$/i.test(env)
 }
 
 /**
@@ -72,8 +68,9 @@ export function opsEventsFromDeploymentStatus(p: DeploymentStatusPayload): OpsEv
   const ref = (p.deployment?.ref ?? '').trim()
   const version = /^v?\d+\.\d+/.test(ref) ? ref : short ?? ref.slice(0, 40)
   const repoName = repo.split('/').pop() ?? repo
-  const env = (p.deployment_status?.environment ?? p.deployment?.environment ?? 'production').trim().slice(0, 40)
-  const threadKey = `deploy:${repo}:production`
+  const environment = deploymentEnvironment(p)
+  const env = (environment || 'production').slice(0, 40)
+  const threadKey = deployThreadKey(repo, environment)
   const facts = [
     { label: 'Repo', value: repo },
     { label: 'Environment', value: env },
@@ -189,6 +186,12 @@ function isoDay(v: string | null | undefined): string | null {
   return Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 10) : null
 }
 
+/** Sentry's "culprit" when it names code a person can open, else null ("?(at async mapped (ext:runtime/http.js:246:20))" names the runtime). */
+function readableCulprit(raw: string | null | undefined): string | null {
+  const c = (raw ?? '').trim()
+  return c && !/^\?|^<anonymous>|\b(ext|node):/.test(c) ? c : null
+}
+
 /**
  * A Sentry issue's title for Slack, never empty: the cleaned error message,
  * else the culprit, else "Sentry issue <id>". The JSON it carried, if any,
@@ -197,7 +200,7 @@ function isoDay(v: string | null | undefined): string | null {
 function sentryTitle(s: Pick<SentryOpsInput, 'title' | 'culprit' | 'issueId'>): { title: string; snippet: string | null } {
   const cleaned = cleanErrorTitle(s.title)
   if (cleaned.title) return cleaned
-  const culprit = cutAtWord((s.culprit ?? '').trim(), OPS_ERROR_TITLE_MAX)
+  const culprit = cutAtWord(readableCulprit(s.culprit) ?? '', OPS_ERROR_TITLE_MAX)
   return { title: culprit ? `Error in ${culprit}` : `Sentry issue ${s.issueId ?? ''}`.trim(), snippet: cleaned.snippet }
 }
 
@@ -219,11 +222,13 @@ export function opsEventFromSentry(s: SentryOpsInput): OpsEventInput | null {
   const facts = [
     // The event's own environment, or "not set": an unset one is never shown as production.
     { label: 'Environment', value: env || 'not set' },
-    { label: 'Level', value: level },
+    // Every alert here is an error; only a crash is worth a field.
+    ...(level === 'fatal' ? [{ label: 'Level', value: level }] : []),
     ...(s.release ? [{ label: 'Release', value: s.release.slice(0, 80) }] : []),
     ...(regression && firstSeen ? [{ label: 'First seen', value: firstSeen }] : []),
   ]
-  const body = [s.culprit ? `in ${s.culprit}` : null, snippet ? `\`\`\`${snippet.replace(/```/g, "'''")}\`\`\`` : null].filter(Boolean).join('\n')
+  const culprit = readableCulprit(s.culprit)
+  const body = [culprit ? `in ${culprit}` : null, snippet ? `\`\`\`${snippet.replace(/```/g, "'''")}\`\`\`` : null].filter(Boolean).join('\n')
   return {
     category: 'alerts',
     severity: regression || level === 'fatal' ? 'urgent' : 'warn',

@@ -240,7 +240,7 @@ async function main() {
       // WARN, not info: self-hosters who miss this line send traffic to the
       // cloud and wonder why their reports never appear.
       log.warn(
-        '[mushi-mcp] MUSHI_API_ENDPOINT not set — using the hosted Mushi Cloud ' +
+        '[mushi-mcp] MUSHI_API_ENDPOINT not set — using the hosted Mushi Mushi Cloud ' +
           `endpoint (${DEFAULT_API_ENDPOINT}). Self-hosted deployments must set ` +
           'MUSHI_API_ENDPOINT to their Supabase edge function URL, ' +
           'e.g. https://xyz.supabase.co/functions/v1/api',
@@ -287,7 +287,7 @@ async function main() {
         "project connected to this folder's git remote. list_projects names the projects.",
     )
   }
-  log.info('Starting Mushi MCP server', {
+  log.info('Starting Mushi Mushi MCP server', {
     version: VERSION,
     mode,
     endpoint: API_ENDPOINT,

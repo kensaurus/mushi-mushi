@@ -10,7 +10,7 @@ description: Connect any agent orchestrator to Mushi Mushi. MCP, A2A, REST and A
 # Connecting your orchestrator
 
 Mushi Mushi exposes four inbound surfaces and one outbound channel so any
-modern agent orchestrator — Cursor, Claude Code / Claude Desktop /
+modern agent orchestrator — Cursor (now Grok Build), Claude Code / Claude Desktop /
 Claude Agent SDK, OpenAI Agents SDK, ChatGPT Agent, LangGraph, CrewAI,
 AutoGen, Mastra, A2A v1.0.0, or your own — can plug in without forking
 this repo. The 2026-05-09 release closed every gap the original audit

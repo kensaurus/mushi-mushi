@@ -16,6 +16,7 @@
 import { Tooltip } from './ui'
 import { NavRailFlyout } from './sidebar/NavRailFlyout'
 import { buildTimeMode, consoleBuild, formatStamp, modeLabel, useServerInstance, type DeploymentMode } from '../lib/buildInfo'
+import { Sign } from './signal/Sign'
 
 const MODE_MARK: Record<DeploymentMode, { glyph: string; ink: string }> = {
   // Shape + colour, never colour alone (console status language, 2026-11-18).
@@ -71,7 +72,7 @@ export function SidebarBuildStamp({ compact = false }: { compact?: boolean }) {
         content={<NavRailFlyout title={`Mushi Mushi v${build.version}`} description={railText} />}
       >
         <span className="nav-rail-item" role="img" aria-label={`${modeLabel(mode)}, console v${build.version}${builtFull ? `, built ${builtFull}` : ''}`}>
-          <span aria-hidden className={`text-xs leading-none ${mark.ink}`}>{mark.glyph}</span>
+          <Sign char={mark.glyph} className={`text-xs ${mark.ink}`} />
         </span>
       </Tooltip>
     )
@@ -84,7 +85,7 @@ export function SidebarBuildStamp({ compact = false }: { compact?: boolean }) {
         data-testid="sidebar-build-stamp"
         aria-label={`${modeLabel(mode)}. Mushi Mushi console v${build.version}${builtFull ? `, built ${builtFull}` : ''}`}
       >
-        <span aria-hidden className={`${mark.ink} ${confirmed ? '' : 'opacity-60'}`}>{mark.glyph}</span>
+        <Sign char={mark.glyph} className={`${mark.ink} ${confirmed ? '' : 'opacity-60'}`} />
         {/* Mixed case, no letter-spacing: "HOSTED" in caps pushed the version
             out of the 240px sidebar ("v0.…", preview 2026-11-19). */}
         <span className={`shrink-0 font-semibold ${confirmed ? 'text-fg-secondary' : 'text-fg-muted'}`}>

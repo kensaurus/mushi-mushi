@@ -19,7 +19,6 @@ import { dispatchTrigger, isSiblingDispatch } from '../_shared/autofix-budget.ts
 import { localWorkClaims, reportHasActiveWorkClaim } from '../_shared/work-claims.ts';
 import { askForDispatch, type DispatchedAsk } from '../_shared/person-changes-db.ts';
 import { safetyCheck } from '../_shared/safety-stops.ts';
-import { releaseFlagOn } from '../_shared/rollout.ts';
 import { loadFixOutcomeStrata, spendDownPurposeFor } from '../_shared/fix-outcome-strata-db.ts';
 import type { CertifyPurpose } from '../_shared/fix-outcome-strata.ts';
 import { createHealthGate, pauseReason } from '../_shared/health-gate.ts';
@@ -27,7 +26,7 @@ import { decideAutomaticFixGate, decideBaseBranchRed, decideOpenPrCap, prTrigger
 import { readOpenFixPrs } from '../_shared/open-fix-prs-db.ts';
 import { storeAutoPause } from '../_shared/report-auto-budget-db.ts';
 import { effectiveAutofixMode } from '../_shared/autofix-mode.ts';
-import { AI_OPEN_STATUSES, AI_SCAN_SOURCE, NO_AGENT_RULES, parseAiOverrides } from '../_shared/ai-scan/settings.ts';
+import { noAgentReason } from '../_shared/ai-scan/no-agent.ts';
 
 /** The job row the gates read (fix_dispatch_jobs, as step 1 selected it). */
 export interface GateDispatch {
@@ -42,34 +41,6 @@ export interface GateDispatch {
 export type FixGateVerdict =
   | { run: true; ask: DispatchedAsk | null }
   | { run: false; outcome: 'skipped' | 'requeued'; reason: string };
-
-const PLANTED_AUTORUN_REASON =
-  'Skipped: a hidden script in this repo can start when an agent opens it, so no agent may open the repo. Remove it by hand first (Security, AI and agents).';
-
-/**
- * An open finding of a hidden script an agent would run by opening the repo (NO_AGENT_RULES) that nobody accepted as meant to be
- * this way (console session only, audited): true, false, or null when it could not be read.
- */
-async function plantedAutorunOpen(db: ReturnType<typeof getServiceClient>, projectId: string): Promise<boolean | null> {
-  const open: Array<{ pattern_key: string | null }> = [];
-  for (const rule of NO_AGENT_RULES) {
-    const { data, error } = await db
-      .from('reports')
-      .select('id, pattern_key')
-      .eq('project_id', projectId)
-      .eq('source', AI_SCAN_SOURCE)
-      .like('pattern_key', `ai_scan:${rule}:%`)
-      .in('status', [...AI_OPEN_STATUSES, 'fixed'])
-      .limit(50);
-    if (error) return null;
-    open.push(...((data ?? []) as Array<{ pattern_key: string | null }>));
-  }
-  if (open.length === 0) return false;
-  const { data: settings, error: settingsError } = await db.from('ai_scan_settings').select('overrides').eq('project_id', projectId).maybeSingle();
-  if (settingsError) return null;
-  const accepted = new Set((parseAiOverrides((settings as { overrides?: unknown } | null)?.overrides).accepted ?? []).map((a) => a.key));
-  return open.some((r) => !r.pattern_key || !accepted.has(r.pattern_key));
-}
 
 /** Steps 1b–1d, in order. The first gate that stops the job has already written why. */
 export async function runFixGates(
@@ -129,7 +100,8 @@ export async function runFixGates(
   // Every dispatch, a person's included: opening the repo in an agent's
   // machine is what starts the script. A person cleans the repo by hand; the
   // next full scan closes the finding and fixes start again.
-  const planted = await plantedAutorunOpen(db, dispatch.project_id);
+  // Worker lanes ask the same function before a claim (api/routes/work.ts).
+  const planted = await noAgentReason(db, dispatch.project_id);
   if (planted !== false) {
     if (planted === null) {
       await db
@@ -140,12 +112,13 @@ export async function runFixGates(
       log.warn('job.planted_autorun_unreadable_requeued', { dispatchId: dispatch.id, projectId: dispatch.project_id });
       return { run: false, outcome: 'requeued', reason: 'Could not read the AI and agents findings; the job is queued again.' };
     }
+    const reason = `Skipped: ${planted.charAt(0).toLowerCase()}${planted.slice(1)}`;
     await db
       .from('fix_dispatch_jobs')
-      .update({ status: 'skipped', error: PLANTED_AUTORUN_REASON, finished_at: new Date().toISOString() })
+      .update({ status: 'skipped', error: reason, finished_at: new Date().toISOString() })
       .eq('id', dispatch.id);
     log.info('job.skipped_planted_autorun', { dispatchId: dispatch.id, projectId: dispatch.project_id });
-    return { run: false, outcome: 'skipped', reason: PLANTED_AUTORUN_REASON };
+    return { run: false, outcome: 'skipped', reason };
   }
 
   // ---- 1c. Stop the line (health gate, ADR 0054 Proposed) -----------------
@@ -190,7 +163,7 @@ export async function runFixGates(
         .from('fix_dispatch_jobs')
         .update({ status: 'skipped', error: reason, finished_at: new Date().toISOString() })
         .eq('id', dispatch.id);
-      await stampReportAutofixBlocked(db, dispatch.report_id, reason);
+      await stampReportAutofixBlocked(db, dispatch, reason);
       // Review r3 P1-2: the per-report budget is spent (or a review thinks it may be fixed): the
       // bug says "Your decision" with the counts, and every other automatic path reads the stop.
       if (!brake.allowed && brake.pause) await storeAutoPause(db, { reportId: dispatch.report_id, projectId: dispatch.project_id, why: brake.pause });
@@ -212,20 +185,21 @@ export async function runFixGates(
  * 14-value CHECK has no "blocked" state and widening it ripples through six
  * surfaces); the structured `processing_error` column carries the reason
  * instead. Consumers: triage_issue (MCP) and the console report views.
- * The success path clears it.
+ * The success path clears it. Written only on a report of the job's own app.
  */
 export async function stampReportAutofixBlocked(
   db: ReturnType<typeof getServiceClient>,
-  reportId: string,
+  job: { project_id: string; report_id: string },
   reason: string,
 ): Promise<void> {
   const { error } = await db
     .from('reports')
     .update({ processing_error: `autofix_blocked: ${reason}`.slice(0, 500) })
-    .eq('id', reportId);
+    .eq('id', job.report_id)
+    .eq('project_id', job.project_id);
   if (error) {
     rootLog.child('fix-worker').warn('Failed to stamp autofix_blocked on report', {
-      reportId,
+      reportId: job.report_id,
       error: error.message,
     });
   }
@@ -309,11 +283,9 @@ async function automaticFixGateVerdict(
     .limit(50);
   if (attemptsErr) return unread("the report's earlier fixes", attemptsErr.message);
 
-  // ADR 0075 amendment (2026-12-06): public reports wait for the team, ring 0 first (ADR 0122).
-  const publicReportsWait = await releaseFlagOn(db, projectId, 'public_reports_wait');
   // ADR 0134: only a kind of report whose fixes provably ship more often than not starts on its own.
   const strata = await loadFixOutcomeStrata(db);
-  return decideAutomaticFixGate({ mode, report, attempts: (attempts ?? []) as unknown as PriorFixAttemptRow[], publicReportsWait, strata, purpose });
+  return decideAutomaticFixGate({ mode, report, attempts: (attempts ?? []) as unknown as PriorFixAttemptRow[], strata, purpose });
 }
 
 /** Newest default-branch CI runs read for the red-branch brake (all workflows). */

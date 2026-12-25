@@ -46,7 +46,7 @@ export function ResearchSnippetCard({ snippet, onAttach }: Props) {
           >
             {snippet.title ?? snippet.url}
           </a>
-          <div className="truncate font-mono text-3xs text-fg-faint">{snippet.url}</div>
+          <div className="truncate font-mono text-xs text-fg-secondary">{snippet.url}</div>
         </div>
         {snippet.attached_to_report_id ? (
           <Badge tone="ok" className="shrink-0">Attached</Badge>
@@ -60,7 +60,7 @@ export function ResearchSnippetCard({ snippet, onAttach }: Props) {
       )}
 
       {snippet.attached_to_report_id ? (
-        <div className="flex flex-wrap items-center gap-2 text-2xs text-fg-muted">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
           <span>Saved on bug</span>
           <Link
             to={`/reports/${snippet.attached_to_report_id}`}

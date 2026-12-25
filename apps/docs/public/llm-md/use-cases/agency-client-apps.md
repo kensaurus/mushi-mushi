@@ -11,10 +11,9 @@ description: "For agencies and freelancers who run several client apps: a report
 
 ## What goes wrong for you
 
-Your clients send bugs by email, chat messages and screenshots, often days
-after they happened. "The form is broken" can cost you an hour just to work out
-which app, which page and which form. Their customers, who saw the bug first,
-usually tell nobody.
+Your clients send bugs by email, chat and screenshot. One of them writes "the form
+is broken", and you first have to find out which app, which page and which form.
+And you only hear about it if their customer told them.
 
 ## What Mushi Mushi does
 
@@ -24,7 +23,7 @@ usually tell nobody.
 - Reports from every app land in **one console**, sorted by app, with repeat
   reports of the same bug grouped into one.
 - Each bug gets a **plain-English diagnosis** (the likely cause, how serious it
-  is and how sure Mushi Mushi is) and a **fix prompt** for Cursor, Claude Code,
+  is and how sure Mushi Mushi is) and a **fix prompt** for Cursor (now Grok Build), Claude Code,
   Lovable or Bolt.
 - When you mark a bug fixed, the person who reported it sees that in the
   widget.
@@ -76,7 +75,7 @@ diagnosis, the severity, your code or the pull request.
 
 ## How long it takes
 
-A few minutes per app. A test report gets its diagnosis in about 10 seconds.
+A few minutes per app.
 
 ## What it costs
 

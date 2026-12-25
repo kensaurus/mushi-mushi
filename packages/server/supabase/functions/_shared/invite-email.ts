@@ -35,13 +35,13 @@ export function existingUserInviteEmail(input: InviteEmailInput): { subject: str
     preheader: `${who} invited you to ${team} on Mushi Mushi.`,
     heading: `Join ${team} on Mushi Mushi`,
     blocks: [
-      { kind: 'p', text: `${who} invited you to join ${team} as ${role}. You already have an account, so accepting adds the team to it; your own apps stay where they are.` },
+      { kind: 'p', text: `${who} invited you to join ${team} as ${role}. You already have an account. The team is added to it when you accept, and your own apps stay where they are.` },
       ...(input.note?.trim() ? [{ kind: 'p' as const, text: `Note from ${who}: “${input.note.trim()}”` }] : []),
       { kind: 'button', label: 'Accept the invite', url: input.acceptUrl },
       { kind: 'p', text: 'The invite expires in 7 days. Sign in with this email address to accept it.' },
     ],
     footer: [
-      `You got this because ${input.inviterEmail ?? who} invited ${input.to} to a team on Mushi Mushi. Not expecting it? Ignore this email; nothing changes until you accept.`,
+      `You got this because ${input.inviterEmail ?? who} invited ${input.to} to a team on Mushi Mushi. If you didn’t expect it, you can ignore this email. Nothing changes until you accept.`,
     ],
   }
   return { subject: `${who} invited you to ${team} on Mushi Mushi`, html: renderEmailHtml(doc), text: renderEmailText(doc) }

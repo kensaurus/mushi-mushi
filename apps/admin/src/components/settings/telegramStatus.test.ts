@@ -1,5 +1,5 @@
 /**
- * Settings → Voice, Telegram row (suspected-bugs entry 113): the server always
+ * Settings → Voice reports, Telegram row (suspected-bugs entry 113): the server always
  * returns `webhook_url`, so only `webhook_registered` may say "connected".
  */
 

@@ -20,6 +20,8 @@ in the monorepo.
   corpus (no cross-user RAG in v1).
 - `POST /v1/sdk/assistant`: rate-limited, BYOK via Anthropic/OpenAI, structured
   `{ kind: 'answer' | 'clarify', … }` replies.
+- A message has at most 2,000 characters. A longer one gets an answer that says so,
+  with `too_long: true`; no model reads it.
 - Turns are audited in `sdk_assistant_messages`.
 
 ## AI disclosure

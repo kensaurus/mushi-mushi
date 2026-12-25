@@ -76,6 +76,16 @@ describe('loadActivationSteps — A1 by your own free check', () => {
     )
   })
 
+  it('counts one app when asked for that app alone', async () => {
+    g.Deno = { env: { get: () => undefined } }
+    const { db, calls } = makeDb({ ...base, projects: { data: [{ id: 'p2' }] } })
+    await loadActivationSteps(db, 'org-1', 'p2')
+    expect(calls.find((c) => c.table === 'projects')?.ops).toContainEqual(['eq', 'id', 'p2'])
+    const asked = calls.flatMap((c) => c.ops).filter((op) => op[0] === 'in' && op[1] === 'project_id')
+    expect(asked.length).toBeGreaterThan(0)
+    for (const op of asked) expect(op[2]).toEqual(['p2'])
+  })
+
   it('never reads product events when this install has no self project', async () => {
     g.Deno = { env: { get: () => undefined } }
     const { db, calls } = makeDb({ ...base, product_events: { data: [{ ts: VIEWED_AT }] } })

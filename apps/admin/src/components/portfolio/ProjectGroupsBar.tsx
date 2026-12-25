@@ -80,7 +80,7 @@ export function ProjectGroupsBar({ orgId, groups, apps, active, onSelect, onChan
   }
 
   const chip = (selected: boolean) =>
-    `inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs ${selected ? SELECTED_TONE : SELECTED_TONE_IDLE}`
+    `inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 text-sm ${selected ? SELECTED_TONE : SELECTED_TONE_IDLE}`
 
   return (
     <div className="flex flex-col gap-2">
@@ -92,10 +92,10 @@ export function ProjectGroupsBar({ orgId, groups, apps, active, onSelect, onChan
           <button key={g.id} type="button" className={chip(active === g.slug)} aria-pressed={active === g.slug} onClick={() => onSelect(g.slug)}>
             <span aria-hidden className={`h-2 w-2 rounded-full ${CHIP_TONE[groupTone(g.color)]}`} />
             {g.name}
-            <span className="text-fg-faint">{g.project_ids.length}</span>
+            <span className="text-fg-secondary tabular-nums">{g.project_ids.length}</span>
           </button>
         ))}
-        <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setManaging((v) => !v)} aria-expanded={managing}>
+        <Btn kind="open" glyph="down" size="sm" variant="link" onClick={() => setManaging((v) => !v)} aria-expanded={managing}>
           {managing ? 'Done' : groups.length ? 'Manage groups' : 'Group your apps'}
         </Btn>
       </div>

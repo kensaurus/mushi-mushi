@@ -43,6 +43,8 @@ const CODE_WORDS: Record<string, string> = {
   attempt_missing: 'fix gone',
   expired: 'waited too long',
   paused: 'coding agents paused',
+  repo_needs_a_person: 'repo needs you',
+  findings_unread: 'check not read yet',
   no_model: 'no model chosen',
 }
 

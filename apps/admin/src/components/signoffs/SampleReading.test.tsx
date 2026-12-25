@@ -8,6 +8,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const api = vi.hoisted(() => ({ calls: [] as Array<{ path: string; body: Record<string, unknown> }> }))
+vi.mock('../../lib/useEntitlements', () => ({ useEntitlements: () => ({ projectRole: 'owner', canEditProject: true, loading: false, error: null }) }))
 vi.mock('../../lib/supabase', () => ({
   apiFetch: async (path: string, init?: { body?: string }) => {
     api.calls.push({ path, body: JSON.parse(init?.body ?? '{}') })

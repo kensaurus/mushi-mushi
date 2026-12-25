@@ -34,7 +34,7 @@ import {
 import { listOrgSentryApps, rotateSentryAppSecret, SentryApiError } from '../../_shared/sentry-api.ts';
 import { pickSentryAppForProject } from '../../_shared/sentry-webhook-app-match.ts';
 import { getMushiClaudeFixWorkflowYaml, MUSHI_CLAUDE_GITHUB_SECRETS } from '../../_shared/mushi-claude-workflow.ts';
-import { resolveCursorApiKey } from '../../_shared/agent-adapters.ts';
+import { resolveCursorApiKey } from '../../_shared/cursor-keys.ts';
 import { CursorApiError, listCursorModelsV1 } from '../../_shared/cursor-cloud.ts';
 
 export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>): void {

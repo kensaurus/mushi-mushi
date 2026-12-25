@@ -31,6 +31,8 @@ interface AutofixState {
   can_toggle?: boolean
   /** ADR 0134: the kinds of report "confident" fixes on its own, in words. Absent on an older server. */
   certified_kinds?: string[]
+  /** How many apps on this server a kind has to come from. Absent on an older server. */
+  certified_min_apps?: number
 }
 
 export function AutofixModePanel() {
@@ -45,6 +47,7 @@ export function AutofixModePanel() {
   const [saving, setSaving] = useState(false)
   const [readError, setReadError] = useState<string | null>(null)
   const [certifiedKinds, setCertifiedKinds] = useState<string[] | null>(null)
+  const [minApps, setMinApps] = useState<number | null>(null)
 
   const load = useCallback(async () => {
     if (!projectId) return
@@ -61,6 +64,7 @@ export function AutofixModePanel() {
     setChosen(isAutofixMode(m))
     setCanChange(res.data.can_toggle === true)
     setCertifiedKinds(Array.isArray(res.data.certified_kinds) ? res.data.certified_kinds.filter((k) => typeof k === 'string') : null)
+    setMinApps(typeof res.data.certified_min_apps === 'number' ? res.data.certified_min_apps : null)
   }, [projectId])
 
   useEffect(() => {
@@ -141,7 +145,9 @@ export function AutofixModePanel() {
                       </ul>
                     </Details>
                   ) : (
-                    'No kind of report has shipped often enough yet, so nothing starts on its own. Press Fix on a bug to start one.'
+                    `No kind of report has shipped often enough yet, so nothing starts on its own. Press Fix on a bug to start one.${
+                      minApps == null ? '' : ` This counts fixes from at least ${minApps} apps on one server; with fewer apps, nothing starts on its own.`
+                    }`
                   )}
                 </div>
               )}

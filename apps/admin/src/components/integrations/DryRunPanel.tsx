@@ -73,6 +73,7 @@ export function DryRunPanel({ projectId }: { projectId: string }) {
           variant="ghost"
           size="sm"
           onClick={() => void run()}
+          className="shrink-0 whitespace-nowrap"
           loading={running}
           disabled={running}
         >

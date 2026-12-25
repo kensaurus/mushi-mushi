@@ -5,7 +5,7 @@
  */
 
 import { Btn, PageStatus, toMetrics } from '../ui'
-import type { LessonsStats, LessonsTabId } from './LessonsStatsTypes'
+import { rulesInUse, type LessonsStats, type LessonsTabId } from './LessonsStatsTypes'
 import { pluralizeWithCount } from '../../lib/format'
 import { lessonsLinks } from '../../lib/statCardLinks'
 
@@ -16,6 +16,20 @@ interface Props {
   statLabels?: Record<string, string>
   /** Opens the tab the lead's button names. */
   onTab?: (tab: LessonsTabId) => void
+  /** Owners and admins approve a waiting lesson; everyone else reads who can. */
+  canApprove?: boolean
+}
+
+/**
+ * The waiting-lessons sentence; Home's Needs you uses the same one (server lessonsWaitingSentence).
+ * @internal Exported for unit tests.
+ */
+export function lessonsWaitingTitle(n: number, canApprove: boolean): string {
+  const them = n === 1 ? 'it' : 'them'
+  const head = `${n} lesson${n === 1 ? ' is' : 's are'} waiting`
+  return canApprove
+    ? `${head} for your approval before agents can use ${them}.`
+    : `${head} for an owner or admin to approve ${them} before agents can use ${them}.`
 }
 
 /** Where the lead's one button goes. */
@@ -26,8 +40,18 @@ export type LessonsLeadAction = { label: string; tab: 'clusters' | 'lessons' | '
  * button that moves it on (console UX overhaul, 2026-11-19: "Patterns are still collecting
  * reports. Nothing to do yet." sat over 10 rules in use with nothing to press).
  */
-export function lessonsLead(stats: LessonsStats): { sentence: string; action: LessonsLeadAction } {
+export function lessonsLead(stats: LessonsStats, canApprove = false): { sentence: string; action: LessonsLeadAction } {
   const rules = pluralizeWithCount(stats.activeLessons, 'rule')
+  const waiting = stats.waitingApproval ?? 0
+  // First of all: a waiting rule helps nobody (ADR 0089 §11). It is one of the active ones, so it is taken off.
+  if (waiting > 0) {
+    const inUse = rulesInUse(stats)
+    const wait = lessonsWaitingTitle(waiting, canApprove)
+    return {
+      sentence: inUse > 0 ? `${pluralizeWithCount(inUse, 'rule')} guide${inUse === 1 ? 's' : ''} every new diagnosis and fix. ${wait}` : wait,
+      action: { label: `${canApprove ? 'Review' : 'Show'} ${waiting}`, tab: 'lessons' },
+    }
+  }
   if (stats.readyToPromote > 0) {
     const ready = stats.readyToPromote === 1 ? '1 recurring bug is ready to become a rule' : `${stats.readyToPromote} recurring bugs are ready to become rules`
     return {
@@ -70,7 +94,7 @@ function lessonsMetrics(stats: LessonsStats, statLabels?: Record<string, string>
   return [
     {
       label: statLabels?.activeLessons ?? 'Lessons in use',
-      value: stats.activeLessons,
+      value: rulesInUse(stats),
       hint: 'Rules Mushi Mushi applies when it diagnoses a new report.',
       to: lessonsLinks.activeLessons,
     },
@@ -96,12 +120,12 @@ function lessonsMetrics(stats: LessonsStats, statLabels?: Record<string, string>
     .filter((m) => m.label !== 'In patterns' || stats.totalClusterReports > stats.candidateClusters)
 }
 
-export function LessonsSnapshotStrip({ stats, statsFetchedAt, statsValidating, statLabels, onTab }: Props) {
-  const lead = lessonsLead(stats)
+export function LessonsSnapshotStrip({ stats, statsFetchedAt, statsValidating, statLabels, onTab, canApprove }: Props) {
+  const lead = lessonsLead(stats, canApprove)
   return (
     <PageStatus
       ariaLabel="Lessons status"
-      tone={stats.criticalLessons > 0 ? 'warn' : stats.readyToPromote > 0 ? 'info' : stats.activeLessons > 0 ? 'ok' : 'neutral'}
+      tone={(stats.waitingApproval ?? 0) > 0 || stats.criticalLessons > 0 ? 'warn' : stats.readyToPromote > 0 ? 'info' : stats.activeLessons > 0 ? 'ok' : 'neutral'}
       sentence={lead.sentence}
       action={
         lead.action && onTab ? (

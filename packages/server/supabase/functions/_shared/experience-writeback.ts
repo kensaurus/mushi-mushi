@@ -114,7 +114,7 @@ function envelopeFor(raw: unknown, source: EbSource, report: ExperienceTarget, p
 
 /**
  * Keys of the report's stored experience that this writer does not own, such as `sys1`, the
- * System One shadow answer that report_experience_set_sys1 writes on its own. A rewrite merges
+ * System One shadow answer some reports carry from before 2026-12-24. A rewrite merges
  * them back in, so it never drops them. The relabels are carried over by envelopeFor.
  */
 function keptStoredKeys(report: ExperienceTarget, written: Experience): Record<string, unknown> {

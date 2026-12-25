@@ -64,8 +64,8 @@ export const BADGE_DOT_LABEL =
 export const BADGE_SCORE =
   'inline-flex min-h-5 shrink-0 items-center gap-1 rounded-full border border-edge-subtle bg-surface-raised px-2 py-px text-2xs leading-tight font-semibold tabular-nums text-fg'
 
-/** The dot itself (8 px). */
-export const BADGE_DOT = 'inline-block size-2 shrink-0 rounded-full'
+/** The dot itself (8 px). Windows high contrast drops a background colour, so it takes the text's there. */
+export const BADGE_DOT = 'inline-block size-2 shrink-0 rounded-full forced-colors:bg-[CanvasText]'
 
 /** Dot colour per tone: ≥ 3:1 on surface, raised and overlay (WCAG 1.4.11). */
 export const DOT_TONE = {
@@ -78,6 +78,15 @@ export const DOT_TONE = {
   brand: 'bg-fg-faint',
   neutral: 'bg-fg-faint',
 } as const satisfies Record<ChipToneKey, string>
+
+/**
+ * Its shape, so a state is never told by colour alone: ▲ for what failed, ◆ for what needs you, ● for the
+ * rest, the same three severity uses. Cut out of the filled dot, so every label keeps its size.
+ */
+export const DOT_SHAPE: Partial<Record<ChipToneKey, string>> = {
+  danger: 'rounded-none! size-2.5! -mx-px [clip-path:polygon(50%_6%,100%_94%,0_94%)]',
+  warn: 'rounded-none! size-2.5! -mx-px [clip-path:polygon(50%_0,100%_50%,50%_100%,0_50%)]',
+}
 
 /** The same hues as text, for glyphs (▲ ◆ ● ○, ✓ ✕) that stand in for the dot. */
 export const GLYPH_TONE = {
@@ -212,7 +221,7 @@ export function prStateTone(state: string | null | undefined): ChipToneKey {
 /** Map IA severity labels to the canonical CHIP_TONE entry (consolidates ad-hoc pill classes). */
 export type StatusSeverity = 'ok' | 'warn' | 'danger' | 'neutral' | 'info'
 
-export function statusChipTone(severity: StatusSeverity): string {
+function statusChipTone(severity: StatusSeverity): string {
   return CHIP_TONE[severity] ?? CHIP_TONE.neutral
 }
 

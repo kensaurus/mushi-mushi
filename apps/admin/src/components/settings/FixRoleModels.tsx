@@ -2,7 +2,7 @@
  * FILE: apps/admin/src/components/settings/FixRoleModels.tsx
  * PURPOSE: The Cursor model for each part of a fix (ADR 0140): Plan, Write and Review, each
  *          "Auto" (the optimiser decides) unless an owner picks one. Shown under "Who writes the
- *          fixes" while that is Cursor, and only on apps with the fix_role_router release flag.
+ *          fixes" while that is Cursor, and only on apps with the operators' feature fix_role_router.
  *
  *          GET /v1/admin/projects/:id/fix-roles   on, can_change, roles.{plan,write,review}
  *          PUT /v1/admin/projects/:id/fix-roles   { role, model | null }

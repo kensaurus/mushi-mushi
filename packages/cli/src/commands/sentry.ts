@@ -4,9 +4,12 @@
  *          queue (POST /v1/admin/projects/:id/sentry/import). The webhook only
  *          sees new issues; this brings in the ones already open. Re-running
  *          is safe: an issue already imported links to its report.
+ *          `mushi sentry policy`: which Sentry issues are filed as bugs, and
+ *          what happens in Sentry when an agent opens no pull request
+ *          (GET/PUT /v1/admin/projects/:id/sentry/policy, ADR 0076).
  */
 
-import type { Command } from 'commander'
+import { Option, type Command } from 'commander'
 import { apiCall, die, outputIsJson, requireConfig } from '../cli-shared.js'
 import { resolveProjectId } from '../command-helpers.js'
 import { MushiCliError } from '../errors.js'
@@ -85,6 +88,77 @@ function renderSentryImport(data: SentryImportData, flags: SentryImportFlags = {
   return lines
 }
 
+interface SentryPolicyData {
+  policy: {
+    verdictComments: boolean
+    archiveNotActionable: boolean
+    assignee: string | null
+    webVitalsAsSignals: boolean
+    titlePatterns: string[]
+    minLevel: string | null
+    minEvents: number | null
+    minUsers: number | null
+    environments: string[]
+  }
+  filtered?: Array<{ reason: string; count: number }>
+  days?: number
+}
+
+/** Settings `--clear` can take back, by the name of their option. */
+const CLEARABLE = { title: 'titlePatterns', 'min-level': 'minLevel', 'min-events': 'minEvents', 'min-users': 'minUsers', environment: 'environments', assignee: 'assignee' } as const
+
+interface SentryPolicyFlags {
+  webVitals?: boolean
+  title?: string[]
+  minLevel?: string
+  minEvents?: string
+  minUsers?: string
+  environment?: string[]
+  comment?: boolean
+  archive?: boolean
+  assignee?: string
+  clear?: Array<keyof typeof CLEARABLE>
+}
+
+/** Only what was named: the server keeps every other setting, and checks the values. */
+function buildSentryPolicyPatch(flags: SentryPolicyFlags): Record<string, unknown> {
+  const patch: Record<string, unknown> = {
+    ...(flags.webVitals === undefined ? {} : { webVitalsAsSignals: flags.webVitals }),
+    ...(flags.title ? { titlePatterns: flags.title } : {}),
+    ...(flags.minLevel === undefined ? {} : { minLevel: flags.minLevel }),
+    ...(flags.minEvents === undefined ? {} : { minEvents: flags.minEvents }),
+    ...(flags.minUsers === undefined ? {} : { minUsers: flags.minUsers }),
+    ...(flags.environment ? { environments: flags.environment } : {}),
+    ...(flags.comment === undefined ? {} : { verdictComments: flags.comment }),
+    ...(flags.archive === undefined ? {} : { archiveNotActionable: flags.archive }),
+    ...(flags.assignee === undefined ? {} : { assignee: flags.assignee }),
+  }
+  for (const name of flags.clear ?? []) {
+    if (CLEARABLE[name] in patch) throw new MushiCliError('E_INVALID_INPUT', `--clear ${name} and --${name} say two different things. Use one of them.`)
+    patch[CLEARABLE[name]] = null
+  }
+  return patch
+}
+
+function renderSentryPolicy({ policy: p, filtered, days }: SentryPolicyData): string[] {
+  const yes = (on: boolean) => (on ? 'yes' : 'no')
+  const lines = [
+    'Which Sentry issues become bugs',
+    `  Lowest level:                  ${p.minLevel ?? 'any'}`,
+    `  Events before it is a bug:     ${p.minEvents ?? 'any'}`,
+    `  Users before it is a bug:      ${p.minUsers ?? 'any'}`,
+    `  Environments:                  ${p.environments.join(', ') || 'all'}`,
+    `  Slow pages filed as signals:   ${yes(p.webVitalsAsSignals)}`,
+    `  Titles filed as signals:       ${p.titlePatterns.join(', ') || 'none'}`,
+    'When an agent opens no pull request',
+    `  Say why on the Sentry issue:   ${yes(p.verdictComments)}`,
+    `  Archive it when nothing in the code explains it: ${yes(p.archiveNotActionable)}`,
+    `  Assign what needs a person to: ${p.assignee ?? 'nobody'}`,
+  ]
+  if (filtered?.length) lines.push(`Not filed as an ordinary bug in the last ${days ?? 30} days`, ...filtered.map((r) => `  ${String(r.count).padStart(5)}  ${r.reason.replace(/_/g, ' ')}`))
+  return lines
+}
+
 export function registerSentryCommands(program: Command): void {
   const sentry = program.command('sentry').description('Sentry issues in your Mushi queue')
 
@@ -124,5 +198,47 @@ Examples:
       }
       for (const line of renderSentryImport(result.data, opts)) printLine(line)
       if (result.data.failed > 0) process.exitCode = 1
+    })
+
+  sentry
+    .command('policy')
+    .description('Which Sentry issues become bugs, and what happens in Sentry when an agent opens no pull request')
+    .option('--web-vitals', 'File slow-page issues (INP, LCP, CLS) as signals')
+    .option('--no-web-vitals', 'File them as bugs')
+    .option('--title <text...>', 'File issues whose title contains one of these as signals')
+    .option('--min-level <level>', 'Lowest level to file: debug, info, warning, error or fatal')
+    .option('--min-events <n>', 'Events before an issue is a bug')
+    .option('--min-users <n>', 'Users before an issue is a bug')
+    .option('--environment <name...>', 'File only issues from these environments')
+    .option('--comment', 'Say on the Sentry issue why no pull request was opened')
+    .option('--no-comment', 'Say nothing there')
+    .option('--archive', 'Archive the Sentry issue when nothing in the code explains it')
+    .option('--no-archive', 'Leave it open')
+    .option('--assignee <who>', 'Assign issues that need a person: user:<id>, team:<id>, a username or an email')
+    .addOption(new Option('--clear <setting...>', 'Take a setting back').choices(Object.keys(CLEARABLE)))
+    .option('--project-id <id>', 'Mushi project ID (defaults to the configured project)')
+    .option('--json', 'Machine-readable JSON output')
+    .addHelpText('after', `
+With no setting named it shows the policy and what was not filed as a bug in
+the last 30 days. A setting you do not name stays as it is.
+
+Examples:
+  mushi sentry policy
+  mushi sentry policy --min-level error --min-events 5
+  mushi sentry policy --environment production --no-archive
+  mushi sentry policy --clear min-events environment`)
+    .action(async (opts: SentryPolicyFlags & { projectId?: string; json?: boolean }) => {
+      const patch = buildSentryPolicyPatch(opts)
+      const config = requireConfig()
+      const path = `/v1/admin/projects/${resolveProjectId(opts.projectId, config.projectId)}/sentry/policy`
+      const change = Object.keys(patch).length > 0
+      const result = await apiCall<SentryPolicyData>(path, config, change ? { method: 'PUT', body: JSON.stringify(patch) } : {})
+      if (!result.ok) die(result)
+      if (outputIsJson(opts.json)) {
+        console.log(JSON.stringify(result.data, null, 2))
+        return
+      }
+      if (change) printLine('Saved.')
+      for (const line of renderSentryPolicy(result.data)) printLine(line)
     })
 }

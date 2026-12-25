@@ -1,7 +1,7 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/attention-gate.ts
  * PURPOSE: The attention budget's gate where fixes start (dispatch.ts, the lane claim in
- *          api/routes/work.ts), behind the release flag `attention_budget` (ring 0). Kept tiny on
+ *          api/routes/work.ts), behind the operators' feature `attention_budget` (ring 0). Kept tiny on
  *          purpose: dispatch.ts ships in api, api-ext and api-loop, which sit at their upload
  *          budgets. Here: the flag and whether the app's owner set a weekly reading time. With none
  *          set (every app until its owner sets one) nothing waits and nothing else is asked. With one

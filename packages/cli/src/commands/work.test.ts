@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { FIX_AGENT_CONTRACT } from './fix-agent-contract.js'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -662,7 +662,10 @@ describe('runProc', () => {
 })
 
 describe('a run stopped from the console (ADR 0048 amendment 2026-10-28)', () => {
-  it.skipIf(process.platform === 'win32')('reports each stage, and after a stop during git commit pushes nothing', async () => {
+  it.skipIf(process.platform === 'win32').each([
+    ['pre-commit', 'commit', ['agent', 'commit']],
+    ['pre-push', 'push', ['agent', 'commit', 'push']],
+  ])('ends a %s hook that hangs, and pushes nothing', async (hook, command, expectedStages) => {
     const root = mkdtempSync(join(tmpdir(), 'mushi-work-stop-'))
     const bin = join(root, 'bin')
     mkdirSync(bin)
@@ -679,6 +682,9 @@ describe('a run stopped from the console (ADR 0048 amendment 2026-10-28)', () =>
     sh(clone, 'commit', '-q', '--allow-empty', '-m', 'first')
     sh(clone, 'push', '-q', 'origin', 'HEAD:main')
     sh(clone, 'remote', 'set-head', 'origin', 'main')
+    // The hook waits on a process of its own, as one that runs a test suite does.
+    const started = join(root, 'hook-started')
+    writeFileSync(join(clone, '.git', 'hooks', hook), `#!/bin/sh\nsleep 60 &\necho $! > '${started}'\nwait\n`, { mode: 0o755 })
     const saved = { PATH: process.env['PATH'], HOME: process.env['HOME'] }
     process.env['PATH'] = `${bin}:${saved.PATH}`
     process.env['HOME'] = root
@@ -691,6 +697,8 @@ describe('a run stopped from the console (ADR 0048 amendment 2026-10-28)', () =>
     const ac = new AbortController()
     const stages: string[] = []
     const sandbox = await offBox(root)
+    // "Stop this run" arrives while the hook runs.
+    const stopper = setInterval(() => { if (existsSync(started) && readFileSync(started, 'utf8').trim()) ac.abort() }, 50)
     try {
       const out = await workOne(api, { id: R1, summary: 'Total is wrong', category: 'bug' } as never, {
         repoDir: clone,
@@ -699,23 +707,28 @@ describe('a run stopped from the console (ADR 0048 amendment 2026-10-28)', () =>
         earlier: [],
         sandbox,
         signal: ac.signal,
-        onStage: (s) => {
-          stages.push(s)
-          // "Stop this run" arrives while the repo's commit hook runs.
-          if (s === 'commit') ac.abort()
-        },
+        onStage: (s) => { stages.push(s) },
       })
-      expect(stages).toEqual(['agent', 'commit'])
+      expect(stages).toEqual(expectedStages)
       expect(out.result).toBe('stopped')
-      expect(out.outcome).toMatch(/before git push/)
+      expect(out.outcome).toContain(`during git ${command}`)
+      expect(() => process.kill(Number(readFileSync(started, 'utf8')), 0)).toThrow()
       expect(sh(clone, 'ls-remote', '--heads', 'origin')).not.toMatch(/bugfix|fix\//)
       expect(patches.at(-1)).toMatchObject({ status: 'failed', error: expect.stringMatching(new RegExp(`^${WORK_STOPPED_PREFIX}`)) })
     } finally {
+      clearInterval(stopper)
       process.env['PATH'] = saved.PATH
       process.env['HOME'] = saved.HOME
       rmSync(root, { recursive: true, force: true })
     }
   }, 30_000)
+
+  it('starts nothing once the run is stopped', async () => {
+    const marker = join(tmpdir(), `mushi-stopped-${process.pid}`)
+    const r = await runProc(process.execPath, ['-e', `require('fs').writeFileSync(${JSON.stringify(marker)}, '')`], { signal: AbortSignal.abort() })
+    expect(r.code).toBeNull()
+    expect(existsSync(marker)).toBe(false)
+  })
 })
 
 // A lefthook pre-push run, as yen-yen's printed it on 2026-10-28 (shortened).

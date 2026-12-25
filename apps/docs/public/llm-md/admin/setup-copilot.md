@@ -10,12 +10,12 @@ description: Setup Copilot, now Set up > Fix a problem in Mushi Mushi, checks a 
 # Setup Copilot
 
 **Route:** `/setup-copilot` redirects to `/onboarding?tab=diagnose`, the **Fix a problem**
-tab of the **Set up** page. It is no longer a page of its own.
+section of the **Set up** page. It is no longer a page of its own.
 
 > **Scenario:** SDK and CLI are almost wired, but you want a guided checklist
 > that verifies ingest + dispatch with copy-paste commands.
 
-The **Fix a problem** tab in Mushi Mushi checks the active project in four sections:
+The **Fix a problem** section in Mushi Mushi checks the active project in four sections:
 
 1. **Connect credentials**: a copy-paste `mushi connect --api-key … --project-id …
    --endpoint … --wait` command, or `mushi init` / `mushi upgrade` in your app repo.

@@ -412,6 +412,22 @@
     "packages/server/supabase/migrations/20261224192000_quest_completion_once.sql": {
       "reason": "Changed on the branch before it was ever applied (lead, 2026-12-24): a repeatable quest is completed at most once per person and UTC day, and the lock timeout ends with the transaction. Not on hosted when changed (read 2026-12-24); apply it once, with this code.",
       "hash": "510287ce0ed77cab"
+    },
+    "deploy/helm/migrations/20261224210000_ci_step_marks.sql": {
+      "reason": "Changed on the branch before it was ever applied (2026-12-24): the ADR number in the comments, 0156 became 0157, and one line added, require_second_step for the new table (ADR 0093). Not on hosted when changed (read 2026-12-24); apply it once, with this text.",
+      "hash": "f14900122ff00f3d"
+    },
+    "packages/server/supabase/migrations/20261224210000_ci_step_marks.sql": {
+      "reason": "Changed on the branch before it was ever applied (2026-12-24): the ADR number in the comments, 0156 became 0157, and one line added, require_second_step for the new table (ADR 0093). Not on hosted when changed (read 2026-12-24); apply it once, with this text.",
+      "hash": "f14900122ff00f3d"
+    },
+    "deploy/helm/migrations/20261224200000_codebase_index_files.sql": {
+      "reason": "Changed on the branch before it was ever applied (2026-12-24): one line added, require_second_step for the new table (ADR 0093). Not on hosted when changed (read 2026-12-24); apply it once, with this text.",
+      "hash": "9a8e47706ca6c328"
+    },
+    "packages/server/supabase/migrations/20261224200000_codebase_index_files.sql": {
+      "reason": "Changed on the branch before it was ever applied (2026-12-24): one line added, require_second_step for the new table (ADR 0093). Not on hosted when changed (read 2026-12-24); apply it once, with this text.",
+      "hash": "9a8e47706ca6c328"
     }
   }
 }

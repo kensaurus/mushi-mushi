@@ -3,7 +3,7 @@
 > Auto-generated from [`apps/admin/src/lib/configDocs.ts`](../apps/admin/src/lib/configDocs.ts).
 > Do not edit by hand — run `pnpm gen:config-docs` instead.
 
-_130 configuration knobs across 19 sections · last regenerated 2026-12-23._
+_129 configuration knobs across 19 sections · last regenerated 2026-12-24._
 
 Every knob in the admin console has an in-app `i` icon next to it that opens a longer-form explanation. The same content is mirrored here so you can search, link, and review configuration choices outside the app.
 
@@ -24,10 +24,10 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 - [Notifications](#notifications) (2)
 - [Intelligence](#intelligence) (1)
 - [Billing](#billing) (6)
-- [Onboarding](#onboarding) (2)
+- [Onboarding](#onboarding) (1)
 - [MCP install](#mcp-install) (1)
 - [SDK install card](#sdk-install-card) (17)
-- [Settings → Page-aware assistant](#settings-page-aware-assistant) (5)
+- [Manage apps → Page-aware assistant](#manage-apps-page-aware-assistant) (5)
 
 ## Settings → General
 
@@ -481,7 +481,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Summary** — Deep link opened by `npx mushi-mushi` when you need to add an app first.
 
-**How it works** — URL flag `?setup=cli` on Setup → Steps shows CLI-oriented copy and keeps the success panel visible until you copy the Project ID and CLI commands. Pair with `mushi login` or paste credentials back into the wizard.
+**How it works** — URL flag `?setup=cli` on Setup → Steps shows CLI-oriented copy and keeps the success panel visible until you copy the Project ID and CLI commands. Sign in from the terminal, or paste the credentials back into the wizard.
 
 **Default** — `/onboarding?tab=steps&setup=cli`
 
@@ -1341,7 +1341,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **When to change** — Match your strictest regulatory ask (SOC 2 typically asks for 1y; HIPAA 6y; J-SOX 7y).
 
-### BYOK audit retention (days)
+### AI key changes retention (days)
 
 <a id="compliance-retention-attachments-days"></a>
 
@@ -1359,7 +1359,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **When to change** — Keep it at least as long as your audit log retention, so you can still show who changed an AI key during an audit window.
 
-### LLM traces retention (days)
+### AI call logs retention (days)
 
 <a id="compliance-retention-events-days"></a>
 
@@ -1727,9 +1727,9 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 `billing.spend_cap`
 
-**Summary** — Hard USD ceiling on overage charges. When projected spend hits the cap, new diagnoses pause gracefully — no surprise invoice.
+**Summary** — The most a team pays for extra diagnoses in a month, on top of its plan. At the cap new diagnoses pause.
 
-**How it works** — Stored on the team's subscription (billing_subscriptions.monthly_spend_cap_usd_override) and enforced in classify-report before Stage-2 runs, on the team's pooled overage. Setting it on any app's card caps the whole team. Overrides the plan default (Builder $50, Studio $200). Clear the field to revert to the plan default.
+**How it works** — One cap for the whole team. Reports are still captured while diagnoses are paused. Leave it blank for the plan default.
 
 **Default** — `plan default`
 
@@ -1737,19 +1737,19 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **When to change** — Set before a launch or marketing spike. Lower the cap if you want a hard stop; raise it only when you have budget headroom.
 
-### Usage alert email
+### Alert email
 
 <a id="billing-alert-email"></a>
 
 `billing.alert_email`
 
-**Summary** — Inbox that receives 50%, 80%, and 100% diagnosis quota alerts for this project.
+**Summary** — Inbox for notices about this app: its AI budget and its safety stops.
 
-**How it works** — Stored on project_settings.alert_email. The usage-alerts cron sends at most one email per threshold per billing month. Leave blank to use the project owner email.
+**How it works** — Stored on project_settings.alert_email. Leave blank to use the app owner. The team mail at 50%, 80% and 100% of the diagnoses goes to one address: one set on any of the team's apps, or the team owner. The usage-alerts cron sends it once per threshold per billing month.
 
-**Default** — `project owner email`
+**Default** — `the app owner`
 
-**Where it lives** — table `project_settings.alert_email` · endpoint `PUT /v1/admin/billing/alert-email` · read by `usage-alerts edge function`
+**Where it lives** — table `project_settings.alert_email` · endpoint `PUT /v1/admin/billing/alert-email` · read by `usage-alerts edge function`, `AI budget and safety stop notices`
 
 **When to change** — Point at a shared ops inbox (e.g. billing@example.com) when the owner email is a personal Gmail.
 
@@ -1820,22 +1820,6 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 **Where it lives** — table `projects.name` · endpoint `POST /v1/admin/projects` · read by `api edge function (GET /v1/admin/projects)`, `console ProjectSwitcher`
 
 **When to change** — Set during onboarding. Rename later as your product naming firms up — no migration needed.
-
-### First API key label
-
-<a id="onboarding-first-key-label"></a>
-
-`onboarding.first_key_label`
-
-**Summary** — Human-readable label for the first API key — helps you find and revoke it later.
-
-**How it works** — Saved on the `project_api_keys` row alongside the hash and scopes (trimmed, up to 64 characters). Pure metadata — the value isn't sent to the SDK, doesn't affect ingest behaviour.
-
-**Default** — ``default` if blank (`mcp-readonly` / `mcp-readwrite` for MCP keys)`
-
-**Where it lives** — table `project_api_keys.label` · endpoint `POST /v1/admin/projects/{id}/keys` · read by `api edge function (GET /v1/admin/projects, key list)`, `console Projects page key list`
-
-**When to change** — Use a name that tells future-you what app or env this key belongs to — `"web-prod"`, `"native-staging"`, `"cursor-mcp-kenji"`.
 
 ## MCP install
 
@@ -2089,7 +2073,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Where it lives** — table `byok_keys.spend_down_enabled, credits_expire_at, spend_down_model, spend_down_daily_limit, spend_down_window_days` · endpoint `PATCH /v1/admin/byok/keys/:keyId/spend-down` · read by `spend-down-worker edge function (cron every 10 minutes, :08 to :58)`, `GET /v1/admin/byok/spend-down`, `MCP get_spend_down_status`, `mushi keys spend-down`, `radar rule spend_down_idle`
 
-**When to change** — Turn it on when a Cursor plan's included usage or a credit grant is about to expire unused. Raise the app's auto-fix daily limit under Settings, Spend limits, if you want more than three fixes a day on one app. Leave it off on a key you pay for per use.
+**When to change** — Turn it on when a Cursor plan's included usage or a credit grant is about to expire unused. Raise the app's auto-fix daily limit under Settings, General, Spend limits, if you want more than three fixes a day on one app. Leave it off on a key you pay for per use.
 
 **Learn more** — [ADR 0028](https://github.com/kensaurus/mushi-mushi/blob/master/docs/adr/0028-spend-down-expiring-agent-credits.md)
 
@@ -2125,9 +2109,9 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **When to change** — Pick whatever your app uses. Vanilla is the right answer for non-framework apps. For Capacitor → React Native migrations, see https://kensaur.us/mushi-mushi/docs/migrations/capacitor-to-react-native.
 
-## Settings → Page-aware assistant
+## Manage apps → Page-aware assistant
 
-<a id="settings-page-aware-assistant"></a>
+<a id="manage-apps-page-aware-assistant"></a>
 
 ### Page-aware assistant
 

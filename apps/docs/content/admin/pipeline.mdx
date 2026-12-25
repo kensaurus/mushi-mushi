@@ -32,7 +32,7 @@ A PR whose own CI is red counts under **CI**, even when it is in the merge queue
 
 One row per app: who opened fixes in the last 7 days (the server, your local `mushi work` lanes, both, or nobody), the server's agent keys, dispatches in 24 hours and last dispatch, and the local lanes' runs, how many are running and the last run. The **Fix being written** stage counts apps by who opened a fix in the last 24 hours.
 
-The server opens fixes on its own only through spend-down, with an active Cursor key that has spend-down on. When an app has auto-fix on but no such key, or nobody (the server or a local worker) started a fix in 48 hours, the app is red here and in a stuck group in **Fix being written** that links to the switch on the Spend credits page.
+The server opens fixes on its own only through spend-down, with an active Cursor (now Grok Build) key that has spend-down on. When an app has auto-fix on but no such key, or nobody (the server or a local worker) started a fix in 48 hours, the app is red here and in a stuck group in **Fix being written** that links to the switch on the Spend credits page.
 
 Local lanes are read from the workers you registered (see [Workers](#workers) below), not guessed from past runs. An app with auto-fix on and no agent key is not red while one of its lanes is online and taking new reports.
 
@@ -119,7 +119,7 @@ Anything that stops a worker from fixing bugs is listed at the top of the tab, w
 
 The same problems show above the Pipeline tabs, in **Needs you** on Home (for that app), as "credits idle" on [Spend credits](/admin/credits), in `mushi worker status` and in the MCP tool `get_worker_status`.
 
-**Stop this run** (the app's owner or an admin, or the machine's owner; asks first, and is recorded in the audit log) ends the run's claim at once, so the report is free again: the next lane or a cloud agent can take it (it is not put back in a queue). The machine stops the agent at its next heartbeat, within a minute, and commits or pushes nothing more. A git hook that is already running keeps its agent space until git's own time limit (25 minutes); the flag stays up as "a run that was stopped still holds an agent space" until it ends, with the command to end it on the machine. A review follow-up is not a claim: pause its lane and end it on the machine.
+**Stop this run** (the app's owner or an admin, or the machine's owner; asks first, and is recorded in the audit log) ends the run's claim at once, so the report is free again: the next lane or a cloud agent can take it (it is not put back in a queue). The machine stops the agent, and a git hook or test that is running, at its next heartbeat, within a minute, and commits or pushes nothing more. With a `mushi` older than 0.54, a git hook that is already running keeps its agent space until git's own time limit (25 minutes); the flag stays up as "a run that was stopped still holds an agent space" until it ends, with the command to end it on the machine. A review follow-up is not a claim: pause its lane and end it on the machine.
 
 Log lines are cleaned on the machine and again by Mushi Mushi before they are stored: no keys, tokens or paths, e-mail addresses masked, and no lines a compiler quotes from your code. A machine whose Mushi Mushi CLI is older than these checks says so on its card instead of showing a problem.
 

@@ -17,7 +17,7 @@
  *              worker key is minted only for apps the caller reaches.
  */
 
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enqueueReports } from '../../supabase/functions/_shared/work-claims.ts'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 import { expectSteadyGrowth } from './__stubs__/growth.ts'
@@ -54,8 +54,11 @@ vi.mock('../../supabase/functions/api/shared.ts', () => ({
 
 let work: typeof import('../../supabase/functions/api/routes/work.ts')
 beforeAll(async () => {
+  ;(globalThis as { Deno?: unknown }).Deno ??= { env: { get: () => undefined } }
   work = await import('../../supabase/functions/api/routes/work.ts')
 })
+// The ask cap's count is kept a minute per owner (ask-cap-db.ts): each test starts without it.
+beforeEach(async () => (await import('../../supabase/functions/_shared/ask-cap-db.ts')).resetAskCountCache())
 
 const NOW = new Date('2026-10-27T12:00:00Z')
 const P1 = '1000000a-0000-4000-8000-000000000000'
@@ -169,8 +172,10 @@ const report = (n: number, over: Record<string, unknown> = {}) => ({
   status: 'classified',
   severity: 'medium',
   summary: `bug ${n}`,
-  // A lane picks an open report on its own only when Mushi is sure (selfPickBlock).
+  // A lane picks an open report on its own only when Mushi is sure (selfPickBlock), and never one
+  // from the app's public widget, so a fixture says it came from somewhere else.
   confidence: 0.9,
+  source: 'ux_scorecard',
   created_at: `2026-10-2${n}T00:00:00Z`,
   ...over,
 })
@@ -445,6 +450,91 @@ describe('POST /v1/worker/claim under safety stops', () => {
   })
 })
 
+describe('POST /v1/worker/claim while a person must clean the repo by hand (NO_AGENT_RULES, as fix-worker)', () => {
+  const KEY1 = 'ai_scan:skill_packed_code:.claude/skills/x/run.mjs:packed code'
+  const finding = (over: Record<string, unknown> = {}) => ({ id: 'f1', project_id: P1, source: 'ai_scan', pattern_key: KEY1, status: 'classified', lane: 'signal', created_at: '2026-10-20T00:00:00Z', ...over })
+  const queueRow = (over: Record<string, unknown> = {}) => ({ id: 'q1', lane_id: '', project_id: P1, report_id: R(1), position: 0, source: 'console', created_at: '2026-10-20T00:00:00Z', ...over })
+  const claim = (s: { app: FakeApp }, laneId: string) => s.app.call('POST', '/v1/worker/claim', { body: { laneId } })
+
+  it('an open finding hands out nothing and says why; the queued fix waits as it was, however often the lane asks', async () => {
+    const s = await registered({ reports: [report(1), report(2), finding()] })
+    s.db.table('work_queue').push(queueRow({ lane_id: s.laneA }))
+    const before = structuredClone(s.db.table('work_queue'))
+    for (let i = 0; i < 3; i++) {
+      const res = await claim(s, s.laneA)
+      expect(res.status).toBe(200)
+      expect(res.body.data.claim).toBeNull()
+      expect(res.body.data.reason).toMatch(/^A hidden script in this repo .*no agent may open the repo.*Security, AI and agents/)
+    }
+    // No run, so no failed try, no cooldown and no lane backoff; the queue row is the same row.
+    expect(s.db.table('work_claims')).toEqual([])
+    expect(s.db.table('work_queue')).toEqual(before)
+    expect(s.db.table('reports').find((r) => r.id === R(1))!.custom_metadata).toBeUndefined()
+  })
+
+  it('merged but not scanned again still counts; accepted by a person, or gone, the queued fix goes', async () => {
+    const s = await registered({ reports: [report(1), finding({ status: 'fixed' })] })
+    s.db.table('work_queue').push(queueRow({ lane_id: s.laneA }))
+    expect((await claim(s, s.laneA)).body.data.claim).toBeNull()
+    s.db.table('ai_scan_settings').push({ project_id: P1, overrides: { accepted: [{ key: 'ai_scan:skill_packed_code:other.mjs:packed code', reason: 'ours' }] } })
+    expect((await claim(s, s.laneA)).body.data.claim).toBeNull()
+    s.db.table('ai_scan_settings')[0]!.overrides = { accepted: [{ key: KEY1, reason: 'our own build output' }] }
+    expect((await claim(s, s.laneA)).body.data.claim).toMatchObject({ fromQueue: true, report: { id: R(1) } })
+
+    const gone = await registered({ reports: [report(1), finding({ status: 'verified' })] })
+    expect((await claim(gone, gone.laneA)).body.data.claim.report.id).toBe(R(1))
+  })
+
+  it("another app's lane works on", async () => {
+    const s = setup({ reports: [report(1), report(2, { project_id: P2 }), finding()] })
+    const hb = await s.app.call('POST', '/v1/worker/heartbeat', { body: heartbeatBody([{ name: 'a', projectId: P1, status: {} }, { name: 'b', projectId: P2, status: {} }], [], SANDBOXED) })
+    const [a, b] = hb.body.data.lanes as Array<{ id: string }>
+    expect((await claim(s, a!.id)).body.data.claim).toBeNull()
+    expect((await claim(s, b!.id)).body.data.claim.report.id).toBe(R(2))
+  })
+
+  it('a combined fix waits whole, its other reports too; in an app with no finding it goes', async () => {
+    const seed = [report(1), report(2)]
+    for (const [reports, goes] of [[[...seed, finding()], false], [[...seed, finding({ project_id: P2 })], true]] as const) {
+      const s = await registered({ reports: [...reports] })
+      s.db.table('work_hosts')[0]!.takes = ['fix_together']
+      s.db.table('work_queue').push(queueRow({ lane_id: s.laneA, combined_report_ids: [R(1), R(2)] }))
+      const res = await claim(s, s.laneA)
+      if (goes) {
+        expect(res.body.data.claim.report).toMatchObject({ id: R(1), combined: [{ id: R(2) }] })
+        expect(s.db.table('work_claims')).toHaveLength(2)
+      } else {
+        expect(res.body.data.claim).toBeNull()
+        expect(s.db.table('work_claims')).toEqual([])
+        expect(s.db.table('work_queue')).toMatchObject([{ report_id: R(1), combined_report_ids: [R(1), R(2)] }])
+      }
+    }
+  })
+
+  it('findings that cannot be read: nothing is handed out, the lane asks again soon, and an app with none works on', async () => {
+    const s = setup({ reports: [report(1), report(2, { project_id: P2 }), finding()] })
+    const hb = await s.app.call('POST', '/v1/worker/heartbeat', { body: heartbeatBody([{ name: 'a', projectId: P1, status: {} }, { name: 'b', projectId: P2, status: {} }], [], SANDBOXED) })
+    const [a, b] = hb.body.data.lanes as Array<{ id: string }>
+    // What a person accepted is the only read that fails.
+    s.db.options.failRead = (table) => (table === 'ai_scan_settings' ? 'connection reset' : null)
+    const res = await claim(s, a!.id)
+    expect(res).toMatchObject({ status: 503, body: { error: { code: 'DB_ERROR', message: expect.stringContaining('AI and agents findings') } } })
+    expect(s.db.table('work_claims')).toEqual([])
+    expect((await claim(s, b!.id)).body.data.claim.report.id).toBe(R(2))
+  })
+
+  it('the lanes answer says why its fixes wait, per app; an unreadable one says that and the page still loads', async () => {
+    const s = await registered({ reports: [report(1), finding()] })
+    const stop = async () => ((await s.app.call('GET', '/v1/admin/work/lanes', { query: { projectId: P1 } })).body.data.lanes as Array<{ agentStop: string | null }>)[0]!.agentStop
+    expect(await stop()).toMatch(/^A hidden script in this repo/)
+    s.db.options.failRead = (table) => (table === 'ai_scan_settings' ? 'connection reset' : null)
+    expect(await stop()).toMatch(/could not read/)
+    s.db.options.failRead = undefined
+    s.db.table('reports').find((r) => r.id === 'f1')!.status = 'verified'
+    expect(await stop()).toBeNull()
+  })
+})
+
 describe('POST /v1/worker/claim', () => {
   // ADR 0086: glot.it's GLOT-IT-EC (Sentry, `code: 10` only in the event extra)
   // with an open native_config report: the local agent's fix packet names it first.
@@ -596,7 +686,7 @@ describe('POST /v1/worker/claim', () => {
         report(1, { severity: 'critical', source: 'widget', confidence: 0.5, stage2_model: 'claude', stage2_confidence: 0.4 }),
         report(2, { severity: 'critical', source: 'widget', summary: 'Wrong price', description: 'The price of Plus is wrong.' }),
         report(3, { severity: 'high', source: 'widget', stage2_content_claim: 'translation' }),
-        report(4, { severity: 'low', source: 'widget' }),
+        report(4, { severity: 'low', source: 'ux_scorecard' }),
       ],
     })
     const lane = s.db.table('work_lanes').find((l) => l.id === s.laneA)!
@@ -623,11 +713,10 @@ describe('POST /v1/worker/claim', () => {
     expect(work.laneMadeBy({ agent: null } as never, cfg(''))).toEqual({ model: "worker's agent default", agent: null })
   })
 
-  // ADR 0075 amendment (2026-12-06), release flag public_reports_wait (ADR 0122).
-  it('in ring 0 a lane leaves a public widget report for the team; a person queueing it still sends it', async () => {
+  // ADR 0075 amendment (2026-12-06).
+  it('a lane leaves a public widget report for the team; a person queueing it still sends it', async () => {
     const s = await registered({
-      reports: [report(1, { severity: 'critical', source: 'widget' }), report(2, { severity: 'low', source: 'sentry' })],
-      project_settings: [{ project_id: P1, release_ring: 0 }],
+      reports: [report(1, { severity: 'critical', source: 'widget' }), report(2, { severity: 'low', source: 'ux_scorecard' })],
     })
     s.db.table('work_lanes').find((l) => l.id === s.laneA)!.concurrency = 4
     const first = await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })

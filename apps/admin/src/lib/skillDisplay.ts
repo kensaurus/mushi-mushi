@@ -8,7 +8,7 @@
  * - `skillDisplayName` prefers a real title or the skill-run label.
  * - A title that is only the slug becomes words ("Workflow fix and ship").
  * - The slug stays available beside that name.
- * - `bugRunLabel` shows the bug's title, with the short id beside it.
+ * - `bugRunLabel` shows the bug's title; the short id goes in its hover text.
  *
  * DEPENDENCIES:
  * - `bugTitle` in ./plainTitle (the one-line bug title used on Fixes)

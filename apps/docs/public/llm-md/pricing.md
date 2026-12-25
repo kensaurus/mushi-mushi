@@ -149,7 +149,7 @@ Yes. Open **Billing → Spending cap** on any app's card. Set any USD cap on ove
 
 ### Who receives usage alert emails?
 
-By default, the **team owner**. Override the address under **Usage alert email** on the same card. Alerts fire once per threshold (50%, 80%, 100%) of the team's diagnoses per billing month.
+By default, the **team owner**. Set another address under **Alert email** on an app's row in Billing. The mail goes to one address only, even when several apps have one. Alerts fire once per threshold (50%, 80%, 100%) of the team's diagnoses per billing month.
 
 ### Is usage per app or per team?
 

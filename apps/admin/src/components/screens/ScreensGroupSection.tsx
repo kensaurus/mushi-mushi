@@ -15,8 +15,8 @@
 import type { ReactNode } from 'react'
 import { ScoreBadge } from '../ui'
 import { IconChevronRight } from '../icons'
-import { DOT_TONE } from '../../lib/chipTone'
-import { groupNote, screenGroupHeadingId, type OverviewScreen, type ScreenGroup, type ScreenLayout } from '../../lib/screensOverview'
+import { StatusGlyph } from '../signal/StatusGlyph'
+import { groupNote, groupSign, screenGroupHeadingId, unscoredReasons, type OverviewScreen, type ScreenGroup, type ScreenLayout } from '../../lib/screensOverview'
 
 /**
  * The group's share of every screen, at the heading row's right end (text walls, owner 2026-12-15):
@@ -80,7 +80,7 @@ export function ScreensGroupSection<T extends OverviewScreen>({
   const body = (
     <ul
       data-layout={layout}
-      className={picture ? `grid gap-4 ${gridClass}` : compact ? 'grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5' : 'flex flex-col divide-y divide-rule-subtle'}
+      className={picture ? `grid gap-4 ${gridClass}` : compact ? 'grid grid-cols-2 gap-2 @md:grid-cols-3 @3xl:grid-cols-4 @5xl:grid-cols-5' : 'flex flex-col divide-y divide-rule-subtle'}
     >
       {g.items.map((s) => (
         <li key={s.key} className="min-w-0">
@@ -95,7 +95,7 @@ export function ScreensGroupSection<T extends OverviewScreen>({
               className="flex w-full min-w-0 flex-col items-start gap-0.5 py-1.5 text-left"
             >
               <span className="flex min-w-0 items-center gap-1.5">
-                <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${DOT_TONE[g.tone]}`} />
+                <StatusGlyph tone={groupSign(g.tone)} />
                 <span className="truncate text-sm font-semibold text-fg">{s.label}</span>
               </span>
               <span className="truncate text-xs text-fg-muted">{caption(s)}</span>
@@ -108,7 +108,7 @@ export function ScreensGroupSection<T extends OverviewScreen>({
               className="flex w-full items-center gap-2 py-1.5 text-left pointer-coarse:min-h-11"
             >
               {/* The score badge carries its own dot: one dot per row. */}
-              {s.row && !s.row.sameAs ? <ScoreBadge score={s.row.overall} /> : <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${DOT_TONE[g.tone]}`} />}
+              {s.row && !s.row.sameAs ? <ScoreBadge score={s.row.overall} /> : <StatusGlyph tone={groupSign(g.tone)} />}
               <span className="truncate text-sm font-semibold text-fg">{s.label}</span>
               <span className="truncate text-xs text-fg-muted">{caption(s)}</span>
             </button>
@@ -120,7 +120,7 @@ export function ScreensGroupSection<T extends OverviewScreen>({
   // Why the group has no score, and its one action, sit under the header whether it is open or closed:
   // one line from sm, the reason at the left and the action at the right edge (2026-12-10), so a
   // closed group is not three lines stacked down the left.
-  const note = groupNote(g.id)
+  const note = groupNote(g.id) ?? (g.id === 'unscored' ? unscoredReasons(g.items) : null)
   const extra =
     note || action ? (
       <div className="mt-1 flex flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4" data-testid={`screens-group-extra-${g.id}`}>
@@ -138,7 +138,7 @@ export function ScreensGroupSection<T extends OverviewScreen>({
   )
   const summary = (
     <summary
-      className={`${g.collapsed ? 'flex w-full' : 'inline-flex'} min-h-8 list-none items-center gap-1.5 max-sm:min-h-10 [&::-webkit-details-marker]:hidden ${heldNote ? 'cursor-default' : 'cursor-pointer'}`}
+      className={`${g.collapsed ? 'flex w-full' : 'inline-flex max-sm:-ml-4 max-sm:pl-4 max-sm:pr-1.5 max-sm:after:h-11'} min-h-8 list-none items-center gap-1.5 max-sm:min-h-10 [&::-webkit-details-marker]:hidden ${heldNote ? 'cursor-default' : 'cursor-pointer'}`}
       aria-disabled={heldNote ? true : undefined}
       onClick={(e) => {
         e.preventDefault()
@@ -159,7 +159,8 @@ export function ScreensGroupSection<T extends OverviewScreen>({
     const headingId = screenGroupHeadingId(g.id)
     return (
       <section aria-labelledby={headingId}>
-        <div className="flex items-center gap-1.5">
+        {/* On a phone the control takes the room from the screen's edge up to the name, not a part of the name: a tap there is the name's. */}
+        <div className="flex items-center gap-1.5 max-sm:gap-0">
           {/* Heading first in the document so heading navigation reaches it before the disclosure. The chevron stays on the left. */}
           <h2 id={headingId} className="order-2 scroll-mt-6 text-sm font-semibold text-fg">
             <a

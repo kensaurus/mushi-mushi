@@ -12,7 +12,7 @@
 
 import { Link } from 'react-router-dom'
 import { appLink, openApp } from '../../lib/openApp'
-import type { Project } from './project-models'
+import { canChangeProject, type Project } from './project-models'
 import { rankProjectNeeds, type ProjectVerdictTone } from './projectNextSteps'
 import { stuckViewHref } from '../../lib/stuckView'
 import { BulkUpgradeToolbar, SdkUpgradeCell, useBulkSdkUpgrade, type BulkUpgradeProject } from './BulkSdkUpgradePanel'
@@ -45,9 +45,9 @@ const SDK_TONE: Record<SdkDisplayKind, SignalTone | null> = {
 }
 
 // mushi-mushi-allowlist: app track shrinks; the bar column keeps a fixed width
-const ROW_WITH_STEPS = 'grid grid-cols-2 items-center gap-x-3 gap-y-1 px-3 py-1.5 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_9rem_minmax(0,1fr)]'
+const ROW_WITH_STEPS = 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-1.5 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_9rem_minmax(0,1fr)]'
 // mushi-mushi-allowlist: app track shrinks; the bar column keeps a fixed width
-const ROW_NO_STEPS = 'grid grid-cols-2 items-center gap-x-3 gap-y-1 px-3 py-1.5 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1.6fr)_9rem]'
+const ROW_NO_STEPS = 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-1.5 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1.6fr)_9rem]'
 
 function NoData({ label }: { label: string }) {
   return (
@@ -75,7 +75,7 @@ function SdkCell({ project, updateTo }: { project: Project; updateTo: string | n
         {sdk.upgradeTarget ? `${project.sdk_version} → ${sdk.upgradeTarget}` : project.sdk_version}
       </span>
       {updateTo && (
-        <Link to={updateTo} className="text-2xs font-medium whitespace-nowrap text-brand hover:underline" title="No repo is connected: connect one in the Update center to open a bump PR">
+        <Link to={updateTo} className="text-2xs font-medium whitespace-nowrap text-accent-foreground hover:text-accent underline underline-offset-2" title="No repo is connected: connect one in the Update center to open a bump PR">
           Update
         </Link>
       )}
@@ -100,7 +100,7 @@ function toBulk(p: Project): BulkUpgradeProject {
 /** `stuckBy`: each app's share of Fix progress's Stuck (lib/pipelineSignals.ts stuckByProject); null while not read. */
 export function ProjectNextStepsPanel({ projects, stuckBy = null }: { projects: Project[]; stuckBy?: ReadonlyMap<string, number> | null }) {
   const rows = rankProjectNeeds(projects, stuckBy)
-  const bulkRows = new Map(rows.filter((r) => r.status.tone !== 'sample' && r.project.primary_repo?.repo_url).map((r) => [r.project.id, toBulk(r.project)] as const))
+  const bulkRows = new Map(rows.filter((r) => r.status.tone !== 'sample' && r.project.primary_repo?.repo_url && canChangeProject(r.project)).map((r) => [r.project.id, toBulk(r.project)] as const))
   const bulk = useBulkSdkUpgrade([...bulkRows.values()])
   if (projects.length === 0) return null
   const maxStuck = Math.max(1, ...rows.map((r) => r.stuck ?? 0))
@@ -111,8 +111,8 @@ export function ProjectNextStepsPanel({ projects, stuckBy = null }: { projects: 
   const noRepo = rows.filter((r) => r.status.tone !== 'sample' && !r.project.primary_repo?.repo_url).length
 
   return (
-    <Card className="overflow-hidden p-0" data-testid="project-needs">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge-subtle px-3 py-2">
+    <Card data-testid="project-needs">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge-subtle pb-2">
         <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-fg">
           {panelIcon('Each app: SDK and stuck reports')}
           Each app: SDK and stuck reports
@@ -135,7 +135,7 @@ export function ProjectNextStepsPanel({ projects, stuckBy = null }: { projects: 
             const bulkProject = bulkRows.get(project.id)
             return (
               <div role="row" key={project.id} className={ROW} data-testid={`project-needs-row-${project.id}`}>
-                <span role="cell" className="col-span-2 flex min-w-0 items-center gap-1.5 sm:col-span-1">
+                <span role="cell" className="flex min-w-0 items-center gap-1.5">
                   <StatusGlyph tone={verdict.tone} label={verdict.label} />
                   <ProjectFavicon {...faviconSourceFromRow(project)} size={14} />
                   {/* The name opens that app's Home, as the Apps cards do: it was plain
@@ -152,17 +152,18 @@ export function ProjectNextStepsPanel({ projects, stuckBy = null }: { projects: 
                   {/* The demo app's name already says "(sample data)": no chip saying it again (round 3). */}
                   {status.tone === 'sample' && !/\(sample data\)\s*$/i.test(project.name) && <Chip className="shrink-0 whitespace-nowrap">sample data</Chip>}
                 </span>
-                <span role="cell" className="min-w-0">
+                {/* On a phone the app and its stuck count share a line; the version and its button stand under it. */}
+                <span role="cell" className="min-w-0 max-sm:order-last max-sm:col-span-2">
                   {status.tone === 'sample' ? (
                     <span className="text-fg-faint">—</span>
                   ) : bulkProject ? (
                     <SdkUpgradeCell project={bulkProject} bulk={bulk} />
                   ) : (
-                    <SdkCell project={project} updateTo={upgrade?.to ?? null} />
+                    <SdkCell project={project} updateTo={canChangeProject(project) ? (upgrade?.to ?? null) : null} />
                   )}
                 </span>
                 <span role="cell" className="flex min-w-0 items-center gap-1.5" data-testid={`project-needs-stuck-${project.id}`}>
-                  <span className="text-3xs text-fg-muted sm:hidden">Stuck</span>
+                  <span className="text-xs text-fg-secondary sm:hidden">Stuck</span>
                   {stuck == null ? (
                     <NoData label="Stuck count not known yet" />
                   ) : stuck > 0 ? (
@@ -180,13 +181,13 @@ export function ProjectNextStepsPanel({ projects, stuckBy = null }: { projects: 
                   )}
                 </span>
                 {showSteps && (
-                  <span role="cell" className="col-span-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 sm:col-span-1">
+                  <span role="cell" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 max-sm:order-last max-sm:col-span-2">
                     {others.map((step) => (
                       <Link
                         key={step.id}
                         to={step.to}
                         title={`${step.title}. ${step.why}`}
-                        className="text-2xs font-medium whitespace-nowrap text-brand hover:underline"
+                        className="text-2xs font-medium whitespace-nowrap text-accent-foreground hover:text-accent underline underline-offset-2"
                         data-testid={`project-needs-step-${project.id}-${step.id}`}
                       >
                         {step.ctaLabel} →

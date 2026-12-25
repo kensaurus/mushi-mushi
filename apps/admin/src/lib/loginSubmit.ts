@@ -64,11 +64,15 @@ export function emailFormatProblem(raw: string): string | null {
 export const CONFIRMATION_EMAIL_FAILED =
   'We could not send the confirmation email to that address. Check it is spelled right (name@example.com) and try again.'
 
+/** On an own server the usual reason is not the address: it has no mail server yet. LoginPage adds the setup page to it. */
+export const CONFIRMATION_EMAIL_FAILED_SELF_HOSTED =
+  'We could not send the confirmation email. This server may not send mail: ask the person who runs it.'
+
 export function classifyAuthError(raw: string, opts: { cloud: boolean }): string {
   const lower = raw.toLowerCase()
   const blank = !raw.trim() || raw.trim() === '{}'
-  if (lower.includes('error sending confirmation') || lower.includes('invalid recipient') || lower.includes('unable to validate email'))
-    return CONFIRMATION_EMAIL_FAILED
+  if (lower.includes('error sending confirmation')) return opts.cloud ? CONFIRMATION_EMAIL_FAILED : CONFIRMATION_EMAIL_FAILED_SELF_HOSTED
+  if (lower.includes('invalid recipient') || lower.includes('unable to validate email')) return CONFIRMATION_EMAIL_FAILED
   if (lower.includes('invalid login') || lower.includes('invalid_credentials'))
     return 'Invalid email or password. Check your credentials and try again.'
   if (lower.includes('email not confirmed'))

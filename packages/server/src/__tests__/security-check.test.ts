@@ -1000,28 +1000,6 @@ describe('security check routes', () => {
     expect(findingState({ status: 'fixed', custom_metadata: null, closed_reason: null }, NOW, true)).toBe('merged_retest_pending')
   })
 
-  it('says whether the Encryption view is on, so the page loads that view only when it is opened', async () => {
-    const db = seed({ reports: [] })
-    const read = async (encryptionOn: (db: unknown, p: string) => Promise<boolean>) => {
-      const b = new HonoCtor()
-      routes.registerSecurityCheckRoutes(b as never, {
-        ...routes.defaultSecurityRouteDeps,
-        getServiceClient: () => db as never,
-        adminOrApiKeyRead: async (_c, next) => next(),
-        callerCanAccessProject: (async () => ({ allowed: true, role: 'owner' })) as never,
-        now: () => NOW,
-        beingFixed: (async () => new Set<string>()) as never,
-        encryptionOn: encryptionOn as never,
-      })
-      const res = await b.request(`/v1/admin/projects/${P}/security-check`)
-      return ((await res.json()) as { data: { encryptionAvailable?: boolean } }).data.encryptionAvailable
-    }
-    expect(await read(async () => true)).toBe(true)
-    expect(await read(async () => false)).toBe(false)
-    // A failed flag read hides the view rather than failing the page.
-    expect(await read(async () => { throw new Error('flag read failed') })).toBe(false)
-  })
-
   describe('decide: accept, later and reopen in one request', () => {
     const LINT = 'authenticated_security_definer_function_executable'
     const R = (n: number) => `5000000c-0000-4000-8000-00000000000${n}`
@@ -1089,7 +1067,7 @@ describe('security check routes', () => {
       const res = await post(a, { action: 'remove', reportIds: [R(1)], objects: ['public.f'], reason: 'Not ours' })
       expect(res.status).toBe(200)
       const out = ((await res.json()) as { data: { results: Array<{ outcome: string; detail: string }> } }).data.results
-      expect(out).toEqual([expect.objectContaining({ outcome: 'skipped', detail: "This database is shared by yen-yen and 1 app in another workspace. Only objects Mushi Mushi can tell are this app's own can be removed. Not this app's own: public.f." })])
+      expect(out).toEqual([expect.objectContaining({ outcome: 'skipped', detail: "This database is shared by yen-yen and another app. Only objects Mushi Mushi can tell are this app's own can be removed. Not this app's own: public.f." })])
       expect((report(db, 1).environment as { securityCheck: { migration: string } }).securityCheck.migration).toBe(mig)
       expect(audits.filter((x) => (x as unknown[])[3] === 'security_check.decided' && JSON.stringify(x).includes('"decision":"remove"'))).toEqual([])
       // A sorted draft: this app's own object can be removed.

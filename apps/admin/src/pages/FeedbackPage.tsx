@@ -17,39 +17,38 @@ import {
   type SupportTicket,
   TICKET_STATUS_LABEL,
   TICKET_STATUS_TONE,
-  CATEGORY_EMOJI,
   CATEGORY_LABEL,
   hasUnreadReply,
   isShipped,
   releaseForTicket,
 } from '../lib/supportTickets'
+import { TicketCategoryIcon } from '../components/support/TicketCategoryIcon'
 import { FeedbackModal } from '../components/FeedbackModal'
 import { getMushiSelf, isMushiSelfEnabled, reportMushiBug } from '../lib/mushi-self'
 import { SupportTicketDetailModal } from '../components/support/SupportTicketDetailModal'
 import { FeedbackStatusBanner } from '../components/feedback/FeedbackStatusBanner'
 import { FeedbackSnapshotStrip } from '../components/feedback/FeedbackSnapshotStrip'
-import {
-  ContainedBlock,
-  SignalChip,
-  InlineProof,
-} from '../components/report-detail/ReportSurface'
 import { EmptySectionMessage } from '../components/report-detail/ReportClassification'
 import { EMPTY_FEEDBACK_STATS, type FeedbackStats, type FeedbackTabId } from '../components/feedback/types'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { PhoneLead } from '../components/phone/PhoneBar'
+import { PageState } from '../components/PageState'
 import { MoreActionsMenu } from '../components/signal/MoreActionsMenu'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import {
   Badge,
   Btn,
-  Card,
   EmptyState,
   ErrorAlert,
   FreshnessPill,
+  ListRow,
+  ListRows,
+  PanelGroup,
   RelativeTime,
+  Section,
   SegmentedControl,
 } from '../components/ui'
-import { CHIP_TONE } from '../lib/chipTone'
 import { PageLoadError } from '../components/PageLoadError'
 
 type ListFilter = 'all' | 'bug' | 'feature'
@@ -181,17 +180,6 @@ export function FeedbackPage() {
     setSearchParams(next, { replace: true, preventScrollReset: true })
   }, [searchParams, setSearchParams])
 
-  const bannerSeverity: 'ok' | 'warn' | 'brand' | 'info' | 'neutral' =
-    !stats.hasAnyProject
-      ? 'neutral'
-      : stats.topPriority === 'reply'
-        ? 'brand'
-        : stats.topPriority === 'active'
-          ? 'warn'
-          : stats.topPriority === 'first_submit'
-            ? 'info'
-            : 'ok'
-
   usePublishPageContext({
     route: '/feedback',
     // The shared tab-title rule (lib/pageTitle.ts): the browser tab read
@@ -253,7 +241,7 @@ export function FeedbackPage() {
       </div>
     )
   }
-  if (statsError) return <PageLoadError error={statsError} resource="feedback stats" onRetry={reloadAll} />
+  if (statsError) return <PageState><PageLoadError error={statsError} resource="feedback stats" onRetry={reloadAll} /></PageState>
 
   // Round-2 sweep 2026-11-18: with nothing sent yet the page showed four tabs,
   // a Refresh and an empty state per tab. One empty state now carries both
@@ -262,7 +250,20 @@ export function FeedbackPage() {
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-feedback">
+      <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
+        strip={
+          nothingSent ? null : (
+            <SegmentedControl appearance="tabs"
+              value={activeTab}
+              onChange={setActiveTab}
+              options={tabOptions}
+              ariaLabel="Feedback sections"
+              size="sm"
+              scrollable
+            />
+          )
+        }
         title={copy?.title ?? 'Help & support'}
         // No app chip: tickets are account-wide (each row names its app).
 
@@ -284,34 +285,20 @@ export function FeedbackPage() {
         }
         helpFlowPath="/feedback"
       >
-        {/* Only what needs you: "EMPTY" / "CLEAR" restated the status line. */}
-        {stats.awaitingReply > 0 || stats.activeTickets > 0 ? (
-        <Badge
-          className={
-            bannerSeverity === 'ok'
-              ? CHIP_TONE.ok
-              : bannerSeverity === 'brand'
-                ? CHIP_TONE.neutral
-                : bannerSeverity === 'warn'
-                  ? CHIP_TONE.warn
-                  : CHIP_TONE.info
-          }
-        >
-          {stats.awaitingReply > 0 ? `${stats.awaitingReply} REPLY` : `${stats.activeTickets} ACTIVE`}
-        </Badge>
-        ) : null}
-        {/* Phone (2026-11-18): the pill dropped onto its own line and "Request feature"
-            onto a second row. The status card below carries the freshness there, and the
-            secondary action goes under More. */}
-        <span className="hidden sm:inline-flex">
-          <FreshnessPill at={statsFetchedAt} isValidating={statsValidating || ticketsQuery.isValidating} />
-        </span>
+        {/* The status panel below says how fresh the page is; with nothing sent there is no such panel. */}
+        {nothingSent && (
+          <span className="hidden sm:inline-flex">
+            <FreshnessPill at={statsFetchedAt} isValidating={statsValidating || ticketsQuery.isValidating} />
+          </span>
+        )}
         {/* Nothing sent yet: the empty state below carries both actions. */}
         {!nothingSent && (
         <>
+        <PhoneLead>
         <Btn kind="open" size="sm" className="whitespace-nowrap" onClick={() => openFeedback('bug')}>
           Report a bug
         </Btn>
+        </PhoneLead>
         <span className="hidden sm:inline-flex" data-testid="feedback-header-feature">
           <Btn kind="open" size="sm" variant="ghost" className="whitespace-nowrap" onClick={() => openFeedback('feature')}>
             Request feature
@@ -327,7 +314,9 @@ export function FeedbackPage() {
         </>
         )}
       </PageHeaderBar>
+      </div>
 
+      <PanelGroup>
       <PagePosture
         slots={[
           {
@@ -356,54 +345,38 @@ export function FeedbackPage() {
         ]}
       />
 
-      {nothingSent && (
-        <EmptyState
-          title="Nothing sent yet"
-          description="Send the Mushi Mushi team a bug or an idea. Replies and shipped requests show here. Bugs from your own app's users go to Bugs."
-          action={
-            <div className="flex flex-wrap gap-2" data-testid="feedback-empty-actions">
-              <Btn kind="open" size="sm" className="whitespace-nowrap" onClick={() => openFeedback('bug')}>
-                Report a bug
-              </Btn>
-              <Btn kind="open" size="sm" variant="ghost" className="whitespace-nowrap" onClick={() => openFeedback('feature')}>
-                Request feature
-              </Btn>
-            </div>
-          }
-        />
-      )}
-
-      {!nothingSent && (
-      <SegmentedControl appearance="tabs"
-        value={activeTab}
-        onChange={setActiveTab}
-        options={tabOptions}
-        ariaLabel="Feedback sections"
-        size="sm"
-        scrollable
-      />
-      )}
-
       {!nothingSent && activeTab === 'overview' && (
-        <>
-          <Card className="border-dashed border-edge-subtle bg-surface-raised/20 p-3">
-            <p className="text-xs leading-relaxed text-fg-muted">
-              End-user bug reports from your app appear under{' '}
+        <Section title="Looking for something else?">
+          <ul className="flex flex-col gap-1 text-xs text-fg-secondary">
+            <li>
+              Bugs your own app&apos;s users sent are under{' '}
               <Link to="/reports" className="font-medium text-accent-foreground hover:text-accent">
-                Reports
+                Bugs
               </Link>
-              . Billing questions?{' '}
+              .
+            </li>
+            <li>
+              Questions about an invoice go to{' '}
               <Link to="/billing" className="font-medium text-accent-foreground hover:text-accent">
                 Billing support
               </Link>
               .
-            </p>
-          </Card>
-        </>
+            </li>
+            {isSuperAdmin && (
+              <li>
+                Operators link a ticket to a release when they publish it on{' '}
+                <Link to="/releases" className="font-medium text-accent-foreground hover:text-accent">
+                  Releases
+                </Link>
+                .
+              </li>
+            )}
+          </ul>
+        </Section>
       )}
 
       {!nothingSent && (activeTab === 'active' || activeTab === 'shipped' || activeTab === 'all') && (
-        <Card className="space-y-3 p-3">
+        <div className="layout-section flex flex-col gap-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             {activeTab === 'all' ? (
               <SegmentedControl
@@ -418,9 +391,9 @@ export function FeedbackPage() {
                 size="sm"
               />
             ) : (
-              <p className="text-xs font-medium text-fg-secondary">
+              <h2 className="text-sm font-semibold text-fg">
                 {activeTab === 'active' ? 'Open & in progress' : 'Shipped in releases'}
-              </p>
+              </h2>
             )}
             <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reloadAll} loading={ticketsQuery.isValidating}>
               Refresh
@@ -432,7 +405,7 @@ export function FeedbackPage() {
           )}
 
           {ticketsQuery.loading && displayTickets.length === 0 && (
-            <p className="py-6 text-center text-xs text-fg-muted">Loading your submissions…</p>
+            <p className="py-6 text-center text-xs text-fg-secondary">Loading your submissions…</p>
           )}
 
           {!ticketsQuery.loading && displayTickets.length === 0 && (
@@ -457,7 +430,7 @@ export function FeedbackPage() {
           )}
 
           {displayTickets.length > 0 && (
-            <ul className="divide-y divide-edge-subtle">
+            <ListRows aria-label="What you sent">
               {displayTickets.map((t) => (
                 <TicketRow
                   key={t.id}
@@ -467,11 +440,11 @@ export function FeedbackPage() {
                   onOpen={() => setOpenTicketId(t.id)}
                 />
               ))}
-            </ul>
+            </ListRows>
           )}
 
           {ticketsTotal !== null && ticketPageCount > 1 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-edge-subtle pt-2 text-2xs text-fg-muted">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rule-subtle pt-2 text-xs text-fg-secondary">
               <span className="tabular-nums">
                 {ticketPage * TICKETS_PAGE_SIZE + 1}–{Math.min(ticketsTotal, (ticketPage + 1) * TICKETS_PAGE_SIZE)} of {ticketsTotal}
               </span>
@@ -490,19 +463,25 @@ export function FeedbackPage() {
               </div>
             </div>
           )}
-        </Card>
+        </div>
       )}
+      </PanelGroup>
 
-      {isSuperAdmin && activeTab === 'overview' && (
-        <ContainedBlock tone="muted" className="border-dashed">
-          <p className="text-xs text-fg-muted">
-            Operators can link tickets to releases when publishing on{' '}
-            <Link to="/releases" className="font-medium text-accent-foreground hover:text-accent">
-              Releases
-            </Link>
-            .
-          </p>
-        </ContainedBlock>
+      {nothingSent && (
+        <EmptyState
+          title="Nothing sent yet"
+          description="Send the Mushi Mushi team a bug or an idea. Replies and shipped requests show here. Bugs from your own app's users go to Bugs."
+          action={
+            <div className="flex flex-wrap gap-2" data-testid="feedback-empty-actions">
+              <Btn kind="open" size="sm" className="whitespace-nowrap" onClick={() => openFeedback('bug')}>
+                Report a bug
+              </Btn>
+              <Btn kind="open" size="sm" variant="ghost" className="whitespace-nowrap" onClick={() => openFeedback('feature')}>
+                Request feature
+              </Btn>
+            </div>
+          }
+        />
       )}
 
       <SupportTicketDetailModal
@@ -542,44 +521,32 @@ function TicketRow({
   const reply = hasUnreadReply(t)
 
   return (
-    <li>
-      <Btn
-        type="button"
-        variant="ghost"
-        onClick={onOpen}
-        className="-mx-1 flex w-full items-start justify-between gap-3 rounded-sm px-1 py-2.5 text-left hover:bg-surface-overlay/40 !border-0 !bg-transparent hover:!border-0 shadow-none hover:-translate-y-0"
-      >
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs" aria-hidden>
-              {CATEGORY_EMOJI[t.category] ?? '💬'}
-            </span>
-            <p className="truncate text-xs font-medium text-fg">{t.subject}</p>
-            {reply && (t.status === 'open' || t.status === 'in_progress') && (
-              <Badge className="shrink-0 text-3xs motion-safe:animate-pulse">
-                New reply
-              </Badge>
-            )}
-            {shipped && release && (
-              <Badge className="shrink-0 text-3xs">v{release.version}</Badge>
-            )}
-          </div>
-          <InlineProof className="truncate border-0 bg-transparent px-0 py-0">
-            {CATEGORY_LABEL[t.category] ?? t.category}
-            {' · '}
-            {projectLabel}
-            {isCurrentProject && t.project_id ? ' · current project' : ''}
-            {' · '}
-            <RelativeTime value={t.created_at} />
-          </InlineProof>
-          {shipped && release && (
-            <SignalChip tone="ok" className="truncate max-w-full">
-              Shipped in {release.title}
-            </SignalChip>
-          )}
-        </div>
-        <Badge className={`${TICKET_STATUS_TONE[t.status]} shrink-0`}>{TICKET_STATUS_LABEL[t.status]}</Badge>
-      </Btn>
-    </li>
+    <ListRow
+      // The whole row opens the ticket: the title's button is stretched over it.
+      className="relative hover:bg-surface-hover"
+      mark={<TicketCategoryIcon category={t.category} />}
+      title={
+        <button type="button" onClick={onOpen} className="max-w-full truncate text-left after:absolute after:inset-0 max-sm:whitespace-normal" title={t.subject}>
+          {t.subject}
+        </button>
+      }
+      sub={
+        <span className="max-sm:whitespace-normal">
+          {CATEGORY_LABEL[t.category] ?? t.category}
+          {' · '}
+          <RelativeTime value={t.created_at} />
+          {' · '}
+          {projectLabel}
+          {isCurrentProject && t.project_id ? ' (this app)' : ''}
+          {shipped && release ? ` · Shipped in v${release.version}, ${release.title}` : ''}
+        </span>
+      }
+      actions={
+        <>
+          {reply && (t.status === 'open' || t.status === 'in_progress') && <Badge tone="info">New reply</Badge>}
+          <Badge className={TICKET_STATUS_TONE[t.status]}>{TICKET_STATUS_LABEL[t.status]}</Badge>
+        </>
+      }
+    />
   )
 }

@@ -12,7 +12,7 @@ description: The words you will see on Mushi Mushi's site and console, each expl
 The words you will see on this site and in the Mushi Mushi console, in plain
 English. New to all of it? Start with [What is Mushi Mushi?](/what-is-mushi-mushi)
 
-- **AI builder or AI editor**: The tool that writes your app's code for you, such as Lovable, Bolt, Cursor or Claude Code.
+- **AI builder or AI editor**: The tool that writes your app's code for you, such as Lovable, Bolt, Cursor (now Grok Build) or Claude Code.
 - **API key**: A long password that lets your app or your tools talk to Mushi Mushi. Mushi Mushi keys start with `mushi_`. Keep the ones that can read reports private.
 - **Breakdown**: How a person's experience broke, in plain words, such as "Nothing happened" or "Numbers don't agree". It sits next to a bug's severity, never instead of it. Rolling out now. See [How an experience broke](/concepts/how-it-broke).
 - **Bug mediator**: A name some pages here use for Mushi Mushi's job as the go-between. Bugs come in from your users and from other tools you may use. Mushi Mushi puts them in one list, explains each one once, and passes the fix to your AI builder.

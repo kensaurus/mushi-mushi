@@ -18,7 +18,7 @@ interface Props {
   now: number
   busyProjectId: string | null
   results: Map<string, ActionOutcome>
-  onRetry: (projectId: string, repo: string) => void
+  onRetry?: (projectId: string, repo: string) => void
 }
 
 /** A train's state as a mark: shape plus colour, so a red/green strip never relies on colour alone. */
@@ -92,7 +92,7 @@ export function TrainHistory({ trains, projectNames, showApp, now, busyProjectId
               </span>
               {/* More than one repo: one "Run merge queue now" for all of them sits on the section
                   heading (it was the same button on all 7 rows, 2026-11-18). */}
-              {trains.length === 1 && (
+              {trains.length === 1 && onRetry && (
               <Btn kind="send" glyph="merge"
                 size="sm"
                 variant="ghost"
@@ -105,18 +105,20 @@ export function TrainHistory({ trains, projectNames, showApp, now, busyProjectId
               </Btn>
               )}
             </div>
-            <div className="flex flex-wrap" role="list" aria-label={`Merge batches for ${repo.repo}, oldest first`}>
+            {/* The marks stood there with no word on what they are. */}
+            <div className="flex flex-wrap items-center" role="group" aria-label={`Merge batches for ${repo.repo}, oldest first`}>
+              <span className="mr-1 text-xs text-fg-muted">Each batch, oldest first:</span>
               {ordered.map((t) => (
                 <button
                   key={t.id}
                   type="button"
-                  role="listitem"
+                  aria-pressed={picked === t.id}
                   onClick={() => setPicked((cur) => (cur === t.id ? null : t.id))}
                   title={`${t.state} · ${t.members} fix${t.members === 1 ? '' : 'es'} · ${ageLabel(t.createdAt, now)} ago`}
                   aria-label={`Batch ${t.prNumber ? `#${t.prNumber}` : ''} ${t.state}, ${ageLabel(t.createdAt, now)} ago`}
                   data-status={trainStatus(t.state)}
                   // 24 px to press, the same 12 px mark: at 18 px apart a tap picked the next batch.
-                  className={`inline-flex h-6 w-6 items-center justify-center rounded-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${picked === t.id ? 'bg-surface-overlay ring-2 ring-brand' : 'hover:bg-surface-overlay'}`}
+                  className={`inline-flex h-6 w-6 items-center phone:h-11 phone:w-8 justify-center rounded-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${picked === t.id ? 'bg-surface-overlay ring-2 ring-brand' : 'hover:bg-surface-overlay'}`}
                 >
                   <StatusMark status={trainStatus(t.state)} size={12} />
                 </button>

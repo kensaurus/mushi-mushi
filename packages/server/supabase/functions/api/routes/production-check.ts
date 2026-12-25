@@ -38,7 +38,8 @@
 
 import type { Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
-import { publicOrigin } from '../../_shared/public-origin.ts'
+import { mailServer } from '../../_shared/instance-mode.ts'
+import { DEFAULT_PUBLIC_ORIGIN, publicOrigin } from '../../_shared/public-origin.ts'
 import { limitBody } from '../../_shared/body-limit.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
@@ -62,7 +63,7 @@ export const CHECKS_PER_IP_PER_HOUR = 5
 export const CHECKS_PER_DAY = 100
 /** A running check older than this is treated as failed (its isolate died). */
 export const RUNNING_STALE_MS = 2 * 60_000
-const REPORT_PAGE = `${publicOrigin()}/mushi-mushi/docs/check`
+const reportPage = () => `${publicOrigin()}/mushi-mushi/docs/check`
 const SIGNUP_FROM_EMAIL = 'https://mushi.kensaur.us/signup?src=check-email'
 /** Findings shown in the email itself; the rest are in the report. */
 export const EMAIL_MAX_FINDINGS = 5
@@ -82,8 +83,18 @@ function signupFromEmail(id: string): string {
 }
 
 export function reportUrl(id: string): string {
-  return `${REPORT_PAGE}?id=${id}`
+  return `${reportPage()}?id=${id}`
 }
+
+/** Does this server have a report page a mail can link to? A self-hosted one does once MUSHI_PUBLIC_ORIGIN names its address. */
+const hasReportPage = () => mailServer() === 'hosted' || publicOrigin() !== DEFAULT_PUBLIC_ORIGIN
+
+/** The last part of a report mail: sign up on Mushi Mushi Cloud. A self-hosted server's mail has none. */
+const signupBlocks = (id: string, text: string): EmailDoc['blocks'] =>
+  mailServer() === 'hosted' ? [{ kind: 'p', text }, { kind: 'link', label: 'Set up Mushi Mushi', url: signupFromEmail(id) }] : []
+
+/** The button to the full report, where there is one. */
+const reportButton = (id: string): EmailDoc['blocks'] => (hasReportPage() ? [{ kind: 'button', label: 'Open the full report', url: reportUrl(id) }] : [])
 
 /**
  * The visitor's IP: the one `api` signed when it forwarded the request
@@ -158,7 +169,7 @@ function passedChecks(summary: CheckResult['summary']): string[] {
 
 /** The pasted address pre-filled on the check page, so "check again" is one press. */
 export function rerunUrl(url: string): string {
-  return `${REPORT_PAGE}?url=${encodeURIComponent(url)}`
+  return `${reportPage()}?url=${encodeURIComponent(url)}`
 }
 
 /**
@@ -185,8 +196,9 @@ export function buildUnreachableEmail(host: string, id: string, url: string, rea
         }`,
       },
       { kind: 'p', text: `What to try: ${t.tryThis}` },
-      { kind: 'button', label: 'Check again', url: rerunUrl(url) },
-      { kind: 'link', label: 'Open the report', url: reportUrl(id) },
+      ...(hasReportPage()
+        ? [{ kind: 'button' as const, label: 'Check again', url: rerunUrl(url) }, { kind: 'link' as const, label: 'Open the report', url: reportUrl(id) }]
+        : []),
     ],
     footer: [
       'You asked for this email on the Mushi Mushi Production Check page. It is the only one you will get about this check: your address is not on any mailing list, and it was deleted after this email was sent.',
@@ -198,6 +210,7 @@ export function buildUnreachableEmail(host: string, id: string, url: string, rea
 /**
  * The one report email: the findings themselves (worst first, at most
  * EMAIL_MAX_FINDINGS), or what passed, then one button to the full report.
+ * Without a report page to link to, all findings are in the mail.
  */
 export function buildReportEmail(
   host: string,
@@ -208,7 +221,7 @@ export function buildReportEmail(
   const n = result.findings.length
   const shown = [...result.findings]
     .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity])
-    .slice(0, EMAIL_MAX_FINDINGS)
+    .slice(0, hasReportPage() ? EMAIL_MAX_FINDINGS : undefined)
   const counts = [c.high && `${c.high} to fix first`, c.medium && `${c.medium} to fix soon`, c.low && `${c.low} nice to fix`]
     .filter(Boolean)
     .join(', ')
@@ -223,12 +236,8 @@ export function buildReportEmail(
             rows: shown.map((f) => ({ severity: f.severity, title: f.title, detail: f.prompt ? `Paste into Lovable, Bolt or your AI editor: ${f.prompt}` : `How to fix: ${f.fix}` })),
             ...(n > shown.length ? { more: `And ${n - shown.length} more in the full report.` } : {}),
           },
-          { kind: 'button', label: 'Open the full report', url: reportUrl(id) },
-          {
-            kind: 'p',
-            text: 'Want this caught before your users hit it? Mushi Mushi watches your live app, explains each bug in plain English and opens a reviewed fix. Free for three apps:',
-          },
-          { kind: 'link', label: 'Set up Mushi Mushi', url: signupFromEmail(id) },
+          ...reportButton(id),
+          ...signupBlocks(id, 'This check only sees what a first visitor sees. For the bugs your users run into later, you can put a Mushi Mushi report button in your app. They tap it, and you read what probably broke and how to fix it. It is free for three apps:'),
         ],
         footer: [
           'You asked for this email on the Mushi Mushi Production Check page. It is the only one you will get about this check: your address is not on any mailing list, and it was deleted after this email was sent.',
@@ -240,12 +249,8 @@ export function buildReportEmail(
         blocks: [
           { kind: 'p', text: `Mushi Mushi read the public pages of ${host} the way a first-time visitor sees them and found nothing to fix.` },
           ...(result.summary ? [{ kind: 'checks' as const, items: passedChecks(result.summary) }] : []),
-          { kind: 'button', label: 'Open the full report', url: reportUrl(id) },
-          {
-            kind: 'p',
-            text: 'A clean first visit is half of it; the other half is the bugs your users hit after they sign in. Mushi Mushi turns their reports into plain-English diagnoses and reviewed fixes. Free for three apps:',
-          },
-          { kind: 'link', label: 'Set up Mushi Mushi', url: signupFromEmail(id) },
+          ...reportButton(id),
+          ...signupBlocks(id, 'This check only sees what a first visitor sees, not what happens after someone signs in. For that, you can put a Mushi Mushi report button in your app. Your users tap it, and you read what probably broke and how to fix it. It is free for three apps:'),
         ],
         footer: [
           'You asked for this email on the Mushi Mushi Production Check page. It is the only one you will get about this check: your address is not on any mailing list, and it was deleted after this email was sent.',

@@ -50,11 +50,10 @@ import { startFirstRunTour } from '../FirstRunTour'
 import { recordDiagnosisViewed, type DiagnosisSurface } from '../../lib/diagnosisViewed'
 import { firstDiagnosisGuide } from '../../lib/fieldGuide'
 import { setupProgressLabel } from '../../lib/setupRail'
+import { cliCommand } from '../../lib/cliSetupCommands'
 import { Mascot } from '../mascot/Mascot'
 import { useStartingPointOn } from '../../lib/startingPoint'
 import { HelpNote } from '../ui/HelpNote'
-
-const CURSOR_SETUP_COMMAND = 'npx mushi-mushi setup --ide cursor'
 
 // ─── Hook ────────────────────────────────────────────────────────────────────
 
@@ -353,15 +352,12 @@ export function FirstDiagnosisScreen({
               {setupProgressLabel(setupProgress)}
             </SignalChip>
           ) : null}
-          <h2 className={`${setupProgress ? 'mt-1.5 ' : ''}text-base font-semibold text-fg`}>See a sample diagnosis</h2>
-          <ContainedBlock tone="muted" className="mt-2">
-            <HelpNote>
-              See what Mushi Mushi gives you for each bug: a sample report for{' '}
-              <span className="font-medium text-fg-secondary">{projectName}</span> with its plain-English
-              explanation and fix prompt, shown in a few seconds. The explanation is pre-written; your real
-              bugs get one written for them. Nothing to install yet: connecting your app comes next.
-            </HelpNote>
-          </ContainedBlock>
+          <HelpNote lead={<h2 className={`${setupProgress ? 'mt-1.5 ' : ''}text-base font-semibold text-fg`}>See a sample diagnosis</h2>}>
+            See what Mushi Mushi gives you for each bug: a sample report for{' '}
+            <span className="font-medium text-fg-secondary">{projectName}</span> with its plain-English
+            explanation and fix prompt, shown in a few seconds. The explanation is pre-written; your real
+            bugs get one written for them. Nothing to install yet: connecting your app comes next.
+          </HelpNote>
         </div>
 
         <Mascot {...firstDiagnosisGuide(state)} size="md" data-testid="first-diagnosis-guide" />
@@ -462,7 +458,7 @@ export function FirstDiagnosisScreen({
                 size="sm"
               />
               <span className="text-2xs text-fg-faint">or from a terminal:</span>
-              <CodeValue value={CURSOR_SETUP_COMMAND} inline />
+              <CodeValue value={cliCommand('npx mushi-mushi setup --ide cursor')} inline />
             </div>
           </Card>
           )}
@@ -501,7 +497,7 @@ export function FirstDiagnosisInline({
     <Card className={`p-4 space-y-3 ${className}`}>
       <div className="flex flex-wrap items-start justify-between gap-3" data-testid="first-diagnosis-inline">
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-semibold text-fg">No reports yet — see your first diagnosis</h3>
+          <h3 className="text-sm font-semibold text-fg">No reports yet. See your first diagnosis</h3>
           <HelpNote className="mt-0.5">
             Open a sample bug for <span className="font-medium text-fg-secondary">{projectName}</span> with a
             pre-written explanation and fix prompt, so you see what a real report gets. Takes a few seconds.

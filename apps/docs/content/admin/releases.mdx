@@ -18,8 +18,9 @@ The page answers three questions in order: what is live, what went out in it, an
 ## What is live
 
 The first section reads the deploys Mushi Mushi already records for your app: GitHub
-deployments to production, and deploy workflow runs on your main branch. It makes no GitHub
-call when the page opens.
+deployments to production, and deploy workflow runs on `main`, `master` or your repo's default
+branch. A default branch such as `develop` or `staging` does not count: its deploys usually go to
+a test environment. The page makes no GitHub call when it opens.
 
 - **What is live** is the newest deploy that worked, named by its version, or by its commit
   when the deploy recorded none, with the PR it came from when Mushi Mushi knows it.

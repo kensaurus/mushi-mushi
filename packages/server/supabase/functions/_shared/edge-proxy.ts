@@ -13,6 +13,7 @@
  * Pure apart from fetch: no Deno globals, so vitest imports it directly.
  */
 
+import { cleanText } from './clean-text.ts'
 import { forwardable } from './encoded-body.ts'
 import { withoutDefaultLimit } from './read-body-capped.ts'
 
@@ -177,7 +178,7 @@ export async function proxyToFunction(received: Request, fn: string, apiPath: st
       }
     }
     if (!retried) {
-      console.warn(`[edge-proxy] ${fn} unreachable: ${err instanceof Error ? err.message.slice(0, 200) : String(err).slice(0, 200)}`)
+      console.warn(`[edge-proxy] ${fn} unreachable: ${cleanText(err).slice(0, 200)}`)
       return new Response(
         JSON.stringify({ ok: false, error: { code: 'UPSTREAM_UNAVAILABLE', message: 'This part of Mushi Mushi did not answer. Try again in a moment.' } }),
         { status: 502, headers: { 'content-type': 'application/json' } },

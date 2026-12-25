@@ -111,10 +111,12 @@ function ProjectAttentionRow({ project }: { project: ProjectFolderTabItem }) {
   const critical = project.open_critical ?? 0
   const heartbeat = projectHeartbeat(project)
   const silent = heartbeat !== 'fresh' && heartbeat !== 'unknown'
-  if (critical <= 0 && !silent) return null
+  const stuck = Boolean(project.pdca_bottleneck && project.pdca_bottleneck_label)
+  if (critical <= 0 && !silent && !stuck) return null
 
   return (
-    <span className="mt-1 flex flex-wrap items-center gap-1.5">
+    <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+      <StuckMark project={project} />
       {critical > 0 ? (
         <Badge tone="danger" className="text-3xs px-1 py-0">
           {critical} critical
@@ -139,7 +141,7 @@ function ProjectAttentionRow({ project }: { project: ProjectFolderTabItem }) {
 /**
  * A mark, not the sentence: "Auto-fix stopped on N reports" sat on 8 of 10 rows (round 3). The rail
  * says it once above the list (StuckSummary); the selected app's panel links to it. It sits at the
- * end of the reports line: alone on a line of its own it read as a stray dot (2026-12-04).
+ * head of the line that says what needs you, beside "Silent".
  */
 function StuckMark({ project }: { project: ProjectFolderTabItem }) {
   if (!project.pdca_bottleneck || !project.pdca_bottleneck_label) return null
@@ -230,7 +232,6 @@ function FolderTabButton({
           <span className="block truncate text-xs font-medium text-fg">{project.name}</span>
           <span className="flex items-center gap-1.5 whitespace-nowrap text-2xs text-fg-muted tabular-nums">
             {project.report_count.toLocaleString()} reports
-            <StuckMark project={project} />
           </span>
           <ProjectAttentionRow project={project} />
         </span>
@@ -268,7 +269,6 @@ function FolderTabButton({
             <span className="tabular-nums">{project.report_count.toLocaleString()} reports</span>
           </span>
           {lastReport ? <span className="whitespace-nowrap" title="Last report">· {lastReport}</span> : null}
-          <StuckMark project={project} />
         </span>
         <ProjectAttentionRow project={project} />
       </span>

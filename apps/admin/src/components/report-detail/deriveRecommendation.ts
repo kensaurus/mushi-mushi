@@ -10,6 +10,7 @@ import { actBlocker, verdictFromError } from '../../lib/pdcaAct'
 import { isAgentOutOfUsageError } from '../../lib/agentOutOfUsage'
 import type { DispatchSetupSteps } from '../../lib/dispatchSetupSteps'
 import { consoleDate, consoleClock } from '../../lib/format'
+import { docsUrl } from '../../lib/docsUrl'
 
 /** The opt-in's name as the fix worker quotes it in a skip reason. */
 const WEB_SEARCH_SETTING_NAME = 'Search the web for known fixes'
@@ -233,7 +234,7 @@ function verdictRecommendation(
       title: verdict === 'wrong_repo' ? 'The agent says the code is in another repo' : 'The agent found nothing in the code to change',
       description:
         verdict === 'wrong_repo'
-          ? `It is a real bug in code this app does not connect yet. Connect that repo (Settings → Repos), then send it again.${detail}`
+          ? `It is a real bug in code this app does not connect yet. Connect that repo (Integrations → GitHub), then send it again.${detail}`
           : `Often this is config, an outage or expected behaviour. Close it if so; send it again if you can point at the code.${detail}`,
       tone: 'info',
       meta,
@@ -440,7 +441,7 @@ function recommendationFor(
       return {
         title: 'Fix skipped \u2014 context assembly failed',
         description:
-          'The agent could not build a code context: the RAG embedding or retrieval call failed. If the attempt mentions a 401 from the embedding provider, the BYOK OpenAI key is invalid or revoked \u2014 rotate it under Settings \u2192 BYOK. Otherwise this is usually transient; retry, and check the full log under Fixes if it keeps failing.',
+          'The agent could not build a code context: the RAG embedding or retrieval call failed. If the attempt mentions a 401 from the embedding provider, the BYOK OpenAI key is invalid or revoked \u2014 rotate it under Settings \u2192 AI keys. Otherwise this is usually transient; retry, and check the full log under Fixes if it keeps failing.',
         tone: 'urgent',
         meta: lastAttemptMeta,
         actions: [
@@ -490,20 +491,21 @@ function recommendationFor(
       }
     }
 
-    // skipped_no_sandbox: sandbox environment not available
+    // skipped_no_sandbox: the server's own setting, never the plan (fix-worker/index.ts)
     if (latest.status === 'skipped_no_sandbox') {
       return {
-        title: 'Fix skipped — sandbox environment not available',
+        title: 'Fix skipped: this server is not set up to draft fixes',
         description:
-          'The agent requires a sandbox to validate the patch before opening a PR. Sandbox support is available on paid plans.',
+          'Whoever runs the server sets MUSHI_ALLOW_LOCAL_SANDBOX=1 on its functions. Then try again. The fix worker runs no code from your repository.',
         tone: 'urgent',
         meta: lastAttemptMeta,
         actions: [
           {
-            label: 'View plan options \u2192',
-            href: 'https://kensaur.us/mushi-mushi/docs/pricing',
+            label: 'How to set it \u2192',
+            href: docsUrl('/self-hosting/operate#what-runs-your-fixes'),
             tone: 'primary',
           },
+          { label: 'Try again', onClick: onDispatch, tone: 'ghost' },
         ],
       }
     }

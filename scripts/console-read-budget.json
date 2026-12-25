@@ -9,7 +9,7 @@
     "GET /v1/org": 3,
     "GET /v1/admin/privacy-status": 5,
     "GET /v1/admin/repo/activity": 4,
-    "GET /v1/admin/workspace/nav-meta": 34,
+    "GET /v1/admin/workspace/nav-meta": 33,
     "GET /v1/admin/billing": 20,
     "GET /v1/admin/billing?view=plan": 16
   },
@@ -21,12 +21,12 @@
   "homeAsOwner": 48,
   "navigation": {
     "batch": 46,
-    "navMeta": 34,
+    "navMeta": 33,
     "activity": 4,
-    "shell": 84,
-    "withHome": 128,
-    "coldFirstScreen": 128,
-    "coldTotal": 128,
+    "shell": 83,
+    "withHome": 127,
+    "coldFirstScreen": 127,
+    "coldTotal": 127,
     "secondWithin60s": 48
   }
 }

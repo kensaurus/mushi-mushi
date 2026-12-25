@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const P = '1000000f-0000-4000-8000-000000000000'
 const mocks = vi.hoisted(() => ({ usePageData: vi.fn(), apiFetchMutate: vi.fn(), apiFetch: vi.fn() }))
+vi.mock('../../lib/useEntitlements', () => ({ useEntitlements: () => ({ projectRole: 'owner', canEditProject: true, loading: false, error: null }) }))
 vi.mock('../../lib/usePageData', () => ({ usePageData: mocks.usePageData }))
 vi.mock('../../lib/supabase', () => ({ apiFetchMutate: mocks.apiFetchMutate, apiFetch: mocks.apiFetch }))
 // The reader has its own tests; here it is the button that says "a person read it".

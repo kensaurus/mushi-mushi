@@ -44,6 +44,15 @@ describe('QueueStageBreakdown', () => {
     expect(rows[1]!.querySelector('[data-testid="stage-bar"]')).not.toBeNull()
   })
 
+  it('says in words what each colour in the bars means, and only the ones drawn', async () => {
+    const summary = { stages: ['stage1', 'stage2'], byStage: { stage1: { completed: 2, pending: 1 }, stage2: { dead_letter: 3 } } } as unknown as QueueSummary
+    await act(async () => {
+      root.render(createElement(MemoryRouter, null, createElement(QueueStageBreakdown, { summary, selectedStage: '', onSelect: () => {} })))
+    })
+    const key = [...container.querySelectorAll('[data-testid="stage-bar-key"] li')].map((li) => li.textContent)
+    expect(key).toEqual(['Pending', 'Gave up'])
+  })
+
   it('draws nothing when no stage has backlog (a card of 0 rows)', async () => {
     const summary = { stages: ['fast_filter'], byStage: { fast_filter: { completed: 4 } } } as unknown as QueueSummary
     expect(stageBacklog(summary, 'fast_filter')).toBe(0)

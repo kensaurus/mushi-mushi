@@ -1982,6 +1982,31 @@ describe('MushiWidget — reporter loop v2 (Phase 1)', () => {
     w.destroy();
   });
 
+  it('a question above 2,000 characters is not sent: the tab says so and keeps the text', async () => {
+    const onAssistantAsk = vi.fn().mockResolvedValue({ kind: 'answer', text: 'Use Export.' });
+    const w = new MushiWidget({}, { ...noopCallbacks, assistantEnabled: true, onAssistantAsk });
+    w.mount();
+    w.openAssistantTab();
+    await vi.waitFor(() => expect(q(w, '.mushi-assistant-input')).not.toBeNull());
+    const box = () => q<HTMLTextAreaElement>(w, '.mushi-assistant-input')!;
+    const send = () => box().closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    const long = 'a'.repeat(2_001);
+    box().value = long;
+    send();
+    expect(onAssistantAsk).not.toHaveBeenCalled();
+    expect(q(w, '[role="alert"]')!.textContent).toContain('Too long: 2001 of 2,000 characters. Shorten it and send it again.');
+    expect(box().value).toBe(long);
+    expect(qa(w, '.mushi-assistant-msg')).toHaveLength(0);
+
+    box().value = long.slice(1);
+    send();
+    await vi.waitFor(() => expect(getShadow(w).textContent).toContain('Use Export.'));
+    expect(onAssistantAsk).toHaveBeenCalledWith(long.slice(1), null);
+    expect(q(w, '[role="alert"]')).toBeNull();
+    expect(box().value).toBe('');
+    w.destroy();
+  });
+
   it('a toast near the launcher opens the thread, and is suppressed with the launcher', async () => {
     const onReporterCommentsRequest = vi.fn().mockResolvedValue([]);
     const w = new MushiWidget({}, {

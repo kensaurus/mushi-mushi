@@ -57,7 +57,7 @@ vi.mock('../lib/sidebarCollapsed', () => ({
 }))
 vi.mock('../lib/useDocumentTitle', () => ({ useDocumentTitle: () => {} }))
 vi.mock('../lib/favicon', () => ({ useFaviconBadge: () => {} }))
-vi.mock('../lib/useMediaQuery', () => ({ useMediaQuery: () => true }))
+vi.mock('../lib/useMediaQuery', () => ({ useMediaQuery: (q: string) => !q.includes('max-width') }))
 vi.mock('./WhatsNew', () => ({
   useWhatsNew: () => ({ open: false, closePanel: () => {}, entries: [] }),
   WhatsNewModal: () => null,

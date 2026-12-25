@@ -23,6 +23,7 @@ export interface ContentQualityStats {
   topPriority: ContentQualityTopPriority
 }
 
+/** @internal Exported for tests. */
 export const EMPTY_CONTENT_QUALITY_STATS: ContentQualityStats = {
   hasAnyProject: false,
   projectId: null,

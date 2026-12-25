@@ -17,7 +17,7 @@ export function NewVersionBanner() {
       role="status"
       aria-live="polite"
       data-testid="new-version-banner"
-      className="fixed bottom-3 left-1/2 z-(--z-alert) max-w-full -translate-x-1/2 motion-safe:animate-mushi-toast-in"
+      className="fixed bottom-[var(--float-3-bottom)] left-1/2 z-(--z-alert) max-w-full -translate-x-1/2 motion-safe:animate-mushi-toast-in"
     >
       <Card className="flex items-center gap-3 px-3 py-2 text-xs text-fg">
         <span className="h-2 w-2 shrink-0 rounded-full bg-info" aria-hidden="true" />

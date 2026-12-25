@@ -24,7 +24,7 @@ import { getPlan } from '../../_shared/plans.ts';
 import { orgCustomer, organizationIdForProject, resolveProjectBilling } from '../../_shared/org-billing.ts';
 import { withIdempotency } from '../../_shared/idempotency.ts';
 import { notifyOperator } from '../../_shared/operator-notify.ts';
-import { SUPPORT_EMAIL, SUPPORT_URL } from '../../_shared/support.ts';
+import { askSupport, ownSupportEmail, SERVER_PERSON, SUPPORT_URL } from '../../_shared/support.ts';
 import { blocksNewCheckout, isSalesLedPlan, retiredPlanCheckoutError, salesLedCheckoutError } from '../../_shared/billing-rules.ts';
 import {
   assertTargetProjectAccess,
@@ -1881,7 +1881,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
           ok: false,
           error: {
             code: 'CHECKOUT_UNAVAILABLE',
-            message: `Stripe could not open checkout for this plan. Nothing was charged. Try again in a minute, or email ${SUPPORT_EMAIL}.`,
+            message: `Stripe could not open checkout for this plan. Nothing was charged. Try again in a minute, or ${askSupport()}.`,
           },
         },
         502,
@@ -2063,7 +2063,8 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
     return c.json({
       ok: true,
       data: {
-        email: SUPPORT_EMAIL,
+        // Null on a self-hosted server without a SUPPORT_EMAIL; the console then offers the discussions.
+        email: ownSupportEmail(),
         url: SUPPORT_URL,
         // Indicates whether operator notifications are wired up. Self-hosters
         // who haven't set the webhook see a "delivered to email only" hint
@@ -2146,7 +2147,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
           ok: false,
           error: {
             code: 'RATE_LIMITED',
-            message: `Limit is ${RATE_LIMIT_PER_HOUR} tickets/hour. Email ${SUPPORT_EMAIL} for urgent issues.`,
+            message: `Limit is ${RATE_LIMIT_PER_HOUR} tickets/hour. ${ownSupportEmail() ? `Email ${ownSupportEmail()} for urgent issues` : `If it is urgent, ask ${SERVER_PERSON}`}.`,
           },
         },
         429,
@@ -2238,7 +2239,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
         ticket_id: ticket.id,
         created_at: ticket.created_at,
         delivered_to_operator: sentCount > 0,
-        support_email: SUPPORT_EMAIL,
+        support_email: ownSupportEmail(),
       },
     });
   });

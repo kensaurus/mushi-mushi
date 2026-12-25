@@ -43,6 +43,7 @@ import { DispatchSetupLine } from './DispatchSetupLine'
 import { isSampleReport } from '../../lib/diagnosisViewed'
 import { WORKFLOW_STEPS, selectableStatus } from './WorkflowStepOverride'
 import { FIX_VIEWER_LINE, type FixGate } from '../../lib/fixGate'
+import { Sign } from '../signal/Sign'
 
 const SEV_OPTS = ['critical', 'high', 'medium', 'low']
 /** The classifier's categories; setting one here is a person's triage decision. */
@@ -354,7 +355,7 @@ export function ReportTriageBar({
       {/* mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas) */}
       <div className="flex items-center gap-1.5 text-2xs h-[26px]" aria-live="polite">
         {saving && <span className="text-brand">Saving…</span>}
-        {!saving && showSaved && <span className="text-ok">✓ Saved</span>}
+        {!saving && showSaved && <span className="inline-flex items-center gap-1 text-ok"><Sign char="✓" />Saved</span>}
       </div>
 
       {/* min-w-0 / max-w-full: a long repo name ("kensaurus/solo-boss-cloud-documentation

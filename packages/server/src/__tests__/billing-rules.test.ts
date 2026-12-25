@@ -1,14 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   blocksNewCheckout,
   customerPaymentMethodChanged,
   isSalesLedPlan,
   meterDayDisposition,
   retiredPlanCheckoutError,
-  SALES_CONTACT_EMAIL,
   salesLedCheckoutError,
+  salesLedStep,
   tierFromBasePrice,
 } from '../../supabase/functions/_shared/billing-rules.ts'
 
@@ -49,12 +49,26 @@ describe('retiredPlanCheckoutError', () => {
 })
 
 describe('salesLedCheckoutError', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+  const server = (env: Record<string, string>) => vi.stubGlobal('Deno', { env: { get: (k: string) => env[k] } })
+
+  it('a self-hosted server without an address sends people to whoever runs it', () => {
+    server({ MUSHI_INSTANCE_MODE: 'self-hosted' })
+    const err = salesLedCheckoutError('Enterprise')
+    expect(err.message).toBe('Enterprise is not bought online. Ask the person who runs this server.')
+    expect(err.contact).toBe('https://github.com/kensaurus/mushi-mushi/discussions')
+    expect(salesLedStep()).toBe('not bought online: ask the person who runs this server')
+  })
+
   it('names the plan and gives the address to write to', () => {
+    server({ SUPPORT_EMAIL: 'help@example.test' })
     const err = salesLedCheckoutError('Enterprise')
     expect(err.code).toBe('PLAN_SALES_LED')
     expect(err.message).toContain('Enterprise')
-    expect(err.message).toContain(SALES_CONTACT_EMAIL)
-    expect(err.contact).toBe(`mailto:${SALES_CONTACT_EMAIL}?subject=Mushi%20Mushi%20Enterprise%20inquiry`)
+    expect(err.message).toContain('Email help@example.test')
+    expect(err.contact).toBe('mailto:help@example.test?subject=Mushi%20Mushi%20Enterprise%20inquiry')
   })
 })
 

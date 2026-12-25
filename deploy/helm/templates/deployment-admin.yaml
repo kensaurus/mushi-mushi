@@ -25,5 +25,12 @@ spec:
           image: "{{ .Values.admin.image }}:{{ .Values.global.image.tag }}"
           ports:
             - containerPort: 3000
+          # deploy/admin-runtime-config.sh writes the console's address and key from these two when the
+          # container starts. With either one empty it writes nothing, and the console asks for them.
+          env:
+            - name: MUSHI_PUBLIC_URL
+              value: {{ .Values.admin.publicUrl | default .Values.global.supabaseUrl | quote }}
+            - name: SUPABASE_ANON_KEY
+              value: {{ .Values.admin.supabaseAnonKey | quote }}
           resources:
             {{- toYaml .Values.admin.resources | nindent 12 }}

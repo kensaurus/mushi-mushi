@@ -210,6 +210,67 @@ describe('beforeSend hook type contract', () => {
   })
 })
 
+// ─── beforeSend sees what the app sends itself ───────────────────────────────
+
+describe('beforeSend on captureEvent and captureException', () => {
+  beforeEach(() => {
+    destroyQuietly()
+    stubMatchMedia()
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    destroyQuietly()
+  })
+
+  /** A new answer for each call: one that was read already makes the client try again. */
+  const stubServer = () => {
+    const mock = vi.fn(async () => new Response(JSON.stringify({ ok: true, data: {} }), { status: 200 }))
+    vi.spyOn(globalThis, 'fetch').mockImplementation(mock)
+    return mock as unknown as ReturnType<typeof stubFetch>
+  }
+  const reportsSent = (mock: ReturnType<typeof stubFetch>) =>
+    mock.mock.calls
+      .filter(([url]: [unknown]) => /\/v1\/reports$/.test(String(url)))
+      .map(([, init]: [unknown, RequestInit]) => JSON.parse(String(init.body)) as MushiReport)
+
+  it('sends what beforeSend returns', async () => {
+    const mock = stubServer()
+    Mushi.init({ ...BASE_CONFIG, beforeSend: (r: MushiReport) => ({ ...r, description: 'changed by the app' }) })
+    await Mushi.getInstance()!.captureEvent({ description: 'button broken' })
+    expect(reportsSent(mock).map((r) => r.description)).toEqual(['changed by the app'])
+  })
+
+  it('null from beforeSend sends nothing', async () => {
+    const mock = stubServer()
+    Mushi.init({ ...BASE_CONFIG, beforeSend: () => null })
+    const sdk = Mushi.getInstance()!
+    expect(await sdk.captureEvent({ description: 'button broken' })).toBeNull()
+    expect(await sdk.captureException(new Error('boom'))).toBeNull()
+    expect(reportsSent(mock)).toEqual([])
+  })
+
+  it('beforeSend goes before beforeSendFeedback, which is then not asked', async () => {
+    const mock = stubServer()
+    const old = vi.fn((r: MushiReport) => r)
+    Mushi.init({ ...BASE_CONFIG, beforeSend: (r: MushiReport) => r, beforeSendFeedback: old })
+    await Mushi.getInstance()!.captureEvent({ description: 'button broken' })
+    expect(old).not.toHaveBeenCalled()
+    expect(reportsSent(mock)).toHaveLength(1)
+  })
+
+  it('a hook that throws, or changes the report in place and returns nothing, loses no report', async () => {
+    const mock = stubServer()
+    Mushi.init({ ...BASE_CONFIG, beforeSend: () => { throw new Error('hook') } })
+    await Mushi.getInstance()!.captureEvent({ description: 'first' })
+    destroyQuietly()
+    const inPlace = ((r: MushiReport) => { r.description = 'second, changed' }) as unknown as (r: MushiReport) => MushiReport
+    Mushi.init({ ...BASE_CONFIG, beforeSend: inPlace })
+    await Mushi.getInstance()!.captureEvent({ description: 'second' })
+    expect(reportsSent(mock).map((r) => r.description)).toEqual(['first', 'second, changed'])
+  })
+})
+
 // ─── replaySampleRate config ──────────────────────────────────────────────────
 
 describe('replaySampleRate config', () => {

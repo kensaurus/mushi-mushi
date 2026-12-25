@@ -142,7 +142,7 @@ describe('the address "Join to test" comes back to', () => {
     await open('/tester/apps/picked-app', () => text().includes('See how it works first'))
     const click = (el: Element | null | undefined) => act(async () => { (el as HTMLElement).click() })
     await click([...host.querySelectorAll('a')].find((a) => a.textContent === 'See how it works first'))
-    await settle(() => text().includes('Activate profile'))
+    await settle(() => text().includes('Activate my tester profile'))
     expect(at).toBe('/tester/learn?next=%2Ftester%2Fapps%2Fpicked-app')
     expect([...host.querySelectorAll('a')].find((a) => a.textContent?.includes('Go to the app you picked'))?.getAttribute('href')).toBe('/tester/apps/picked-app')
 
@@ -152,7 +152,7 @@ describe('the address "Join to test" comes back to', () => {
       country.value = 'JP'
       country.dispatchEvent(new Event('change', { bubbles: true }))
     })
-    await click([...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Activate profile')))
+    await click([...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Activate my tester profile')))
     await settle(() => scrolledTo.length > 0)
     expect(at).toBe('/tester/apps?highlight=picked-app')
     expect(scrolledTo).toContain('tester-app-picked-app')
@@ -173,8 +173,8 @@ describe('the address "Join to test" comes back to', () => {
   it('writes platform names as people do', async () => {
     state.apps = [{ ...app('picked-app', 'Picked App'), platforms: ['web', 'ios', 'android', 'desktop', 'macos'] }]
     await open('/tester/apps', () => text().includes('Picked App'))
-    const tags = [...document.getElementById('tester-app-picked-app')!.querySelectorAll('span.rounded-full')].map((t) => t.textContent)
-    expect(tags).toEqual(expect.arrayContaining(['Web', 'iOS', 'Android', 'Desktop', 'macOS']))
+    const names = document.querySelector('#tester-app-picked-app [data-testid=tester-app-platforms]')?.textContent
+    expect(names).toBe('Web · iOS · Android · Desktop · macOS')
     expect(document.getElementById('tester-app-picked-app')!.querySelector('.capitalize')).toBeNull()
   }, 40_000)
 

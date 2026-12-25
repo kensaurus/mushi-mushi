@@ -140,6 +140,56 @@ const lane = (id: string, hostId: string, minSeverity: string | null, projectId 
 
 beforeEach(() => seed([host(HOST, SANDBOXED)], [lane('l1', HOST, null), lane('l2', HOST, 'captures_only', OTHER_APP)]))
 
+describe('a finding only a person may clean (NO_AGENT_RULES)', () => {
+  const finding = (projectId: string) => ({ id: 'f1', project_id: projectId, source: 'ai_scan', pattern_key: 'ai_scan:skill_packed_code:.claude/skills/x/run.mjs:packed code', status: 'classified' })
+
+  it('offers no follow-up and refuses its claim with the reason; nothing is recorded', async () => {
+    db.table('reports').push(finding(P))
+    expect(await offered()).toBe(0)
+    const res = await claim()
+    expect(res).toMatchObject({ status: 409, body: { error: { code: 'REPO_NEEDS_A_PERSON', message: expect.stringContaining('no agent may open the repo') } } })
+    expect(db.table('fix_events')).toEqual([])
+    db.table('reports').find((r) => r.id === 'f1')!.status = 'verified'
+    expect(await offered()).toBe(1)
+    expect((await claim()).body.error?.code).not.toBe('REPO_NEEDS_A_PERSON')
+  })
+
+  it("another app's finding changes nothing", async () => {
+    db.table('reports').push(finding(OTHER_APP))
+    expect(await offered()).toBe(1)
+    expect((await claim()).body.error?.code).not.toBe('REPO_NEEDS_A_PERSON')
+  })
+
+  it('a finding that cannot be read: asks again later, starts nothing', async () => {
+    db.table('reports').push(finding(P))
+    db.options.failRead = (table) => (table === 'ai_scan_settings' ? 'connection reset' : null)
+    expect((await list()).status).toBe(503)
+    expect((await claim()).status).toBe(503)
+    expect(db.table('fix_events')).toEqual([])
+  })
+})
+
+describe('a paused app or an open safety stop', () => {
+  // A lane whose claim is refused asks again within seconds, so the list must not offer the round.
+  it.each([
+    ['a paused app', 'automation_switches', { project_id: P, fix_paused: true }],
+    ['an open safety stop', 'safety_stops', { id: 'stop-1', project_id: P, scope: 'project', reset_at: null, message: 'Stopped.' }],
+  ])('%s: the round is not offered, and is again once it is lifted; the list opens no stop itself', async (_name, table, row) => {
+    db.table(table).push(row)
+    expect(await offered()).toBe(0)
+    expect((await claim()).status).toBe(409)
+    db.table(table).pop()
+    db.rpcCalls.length = 0
+    expect(await offered()).toBe(1)
+    expect(db.rpcCalls.map((r) => r.fn)).toEqual(['local_followup_inputs', 'safety_gate'])
+  })
+
+  it('a check that could not run: asks again later, offers nothing', async () => {
+    db.options.rpcError = (fn) => (fn === 'safety_gate' ? { code: 'XX000', message: 'timeout' } : null)
+    expect(await list()).toMatchObject({ status: 503, body: { error: { code: 'SAFETY_UNAVAILABLE' } } })
+  })
+})
+
 describe('codeWorkRefusal (the one rule) and workerFollowupRefusal', () => {
   it('refuses a captures-only lane, then a machine with no known sandbox state; allows bwrap and an explicit off its owner allowed', () => {
     expect(codeWorkRefusal({ min_severity: 'captures_only' }, { status: SANDBOXED })?.kind).toBe('captures_only')

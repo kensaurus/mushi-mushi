@@ -330,14 +330,14 @@ jobs:
       # non-repeating API calls. Offline. The same browser then measures the charts: a mark, its
       # number and the y-axis must agree (report eac8064d), and the activity log on a phone: every
       # row readable without sideways scrolling (report 0dd17364); jsdom has no layout, so `pnpm test`
-      # cannot see either.
+      # cannot see either. The last file measures what a thumb hits on a phone (44 px, 2026-12-24).
       - name: Check console page layout and request budget
         env:
           MUSHI_ADMIN_BROWSER_TESTS: '1'
         run: |
           pnpm exec playwright install chromium
           pnpm check:page-layout
-          pnpm --filter @mushi-mushi/admin exec vitest run src/components/charts/chartAxisAlignment.browser.test.tsx src/pages/AuditPage.phone.browser.test.tsx
+          pnpm --filter @mushi-mushi/admin exec vitest run src/components/charts/chartAxisAlignment.browser.test.tsx src/pages/AuditPage.phone.browser.test.tsx src/components/ui/tap.phone.browser.test.tsx
 
       # ADR 0089: a change to a default prompt, its schema, a golden set, or a
       # stage's default/fallback model needs a regenerated eval record

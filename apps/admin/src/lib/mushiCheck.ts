@@ -25,8 +25,8 @@ interface MushiCheckItem {
   detail: string
   /**
    * Never stops a merge. On a Not checked: the side-by-side look timed out (ADR 0122). On a fail:
-   * a finding of a rule still being measured (release flag pr_check_rules_advisory): a Note,
-   * shown and counted, never a hold.
+   * a finding of a rule still being measured: a Note, shown and
+   * counted, never a hold.
    */
   advisory?: boolean
   hits?: Array<{ rule: string; file: string; line: number; message: string }>
@@ -140,7 +140,7 @@ export function screensNeedLook(v: Pick<MushiCheckView, 'status' | 'stale' | 'ov
   return v.hasScreens === true && v.status === 'done' && !v.stale && !v.override && v.checks.some((c) => c.id === 'screens' && (c.status === 'not_checked' || c.status === 'fail') && !c.advisory)
 }
 
-/** A fail that never holds (pr_check_rules_advisory): the console shows it as a Note. */
+/** A fail that never holds (a rule still being measured, ADR 0116): the console shows it as a Note. */
 export function isMushiCheckNote(c: Pick<MushiCheckItem, 'status' | 'advisory'>): boolean {
   return c.status === 'fail' && c.advisory === true
 }

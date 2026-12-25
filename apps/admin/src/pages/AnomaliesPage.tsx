@@ -4,6 +4,8 @@
  *          Overview | Anomalies | Metrics | Detect.
  */
 
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
+import { useEntitlements } from '../lib/useEntitlements'
 import { NoAppState } from '../components/NoAppState'
 import { useState, useCallback, useMemo } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
@@ -19,10 +21,10 @@ import { describeApiError } from '../lib/humanizeApiError'
 import { parseBoundedInt, utcInputToIso, consoleDate } from '../lib/format'
 import { PageLoadError } from '../components/PageLoadError'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { PageState } from '../components/PageState'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { shouldHideGuideWhenBannerActive, COMMON_HEALTHY_PRIORITIES } from '../lib/pagePostureHelpers'
-import { Card, Badge, Btn, Input, EmptyState, RelativeTime, Section, SegmentedControl, Tooltip } from '../components/ui'
-import { IconCheck, IconClose } from '../components/icons'
+import { Card, Badge, Btn, Input, EmptyState, RelativeTime, Section, SegmentedControl } from '../components/ui'
 import {
   ContainedBlock,
   InlineProof,
@@ -103,6 +105,7 @@ function resolveAnomaliesTab(value: string | null): AnomaliesTabId {
 }
 
 export function AnomaliesPage() {
+  const { canEditProject } = useEntitlements()
   const copy = usePageCopy('/anomalies')
   const toast = useToast()
   const projectId = useActiveProjectId()
@@ -234,7 +237,7 @@ export function AnomaliesPage() {
   }
 
   if (statsError) {
-    return <PageLoadError error={statsError} code={statsErrorCode} onRetry={reloadStats} />
+    return <PageState><PageLoadError error={statsError} code={statsErrorCode} onRetry={reloadStats} /></PageState>
   }
 
   return (
@@ -313,6 +316,8 @@ export function AnomaliesPage() {
       />
       )}
 
+      <ReadOnlyLine />
+
       {activeTab === 'overview' && (
         <div className="space-y-4">
           {/* The metrics themselves, with releases and spikes on them: the
@@ -320,12 +325,12 @@ export function AnomaliesPage() {
           {projectId && stats.metricPointCount > 0 && (
             <SpikesOverview
               projectId={projectId}
-              onConfirm={confirm}
-              onDismiss={dismiss}
+              onConfirm={canEditProject ? confirm : undefined}
+              onDismiss={canEditProject ? dismiss : undefined}
               // No points to draw for any metric, but spikes wait: list them here, not behind a tab.
               otherwise={
                 stats.openAnomalies > 0 ? (
-                  <AnomaliesTab anomalies={anomalies} loading={anomalyLoading} error={anomalyError} errorCode={anomalyErrorCode} onRetry={reloadAnomalies} onConfirm={confirm} onDismiss={dismiss} projectId={projectId} noMetrics={false} />
+                  <AnomaliesTab anomalies={anomalies} loading={anomalyLoading} error={anomalyError} errorCode={anomalyErrorCode} onRetry={reloadAnomalies} onConfirm={canEditProject ? confirm : undefined} onDismiss={canEditProject ? dismiss : undefined} projectId={projectId} noMetrics={false} />
                 ) : null
               }
             />
@@ -340,18 +345,18 @@ export function AnomaliesPage() {
 
       {activeTab === 'anomalies' && (
         <div className="space-y-4">
-        <CheckNowCard projectId={projectId ?? ''} onDone={onDetectDone} hasMetrics={stats.metricPointCount > 0} />
         <AnomaliesTab
           anomalies={anomalies}
           loading={anomalyLoading}
           error={anomalyError}
           errorCode={anomalyErrorCode}
           onRetry={reloadAnomalies}
-          onConfirm={confirm}
-          onDismiss={dismiss}
+          onConfirm={canEditProject ? confirm : undefined}
+          onDismiss={canEditProject ? dismiss : undefined}
           projectId={projectId ?? ''}
           noMetrics={stats.metricPointCount === 0}
         />
+        {canEditProject ? <CheckNowCard projectId={projectId ?? ''} onDone={onDetectDone} hasMetrics={stats.metricPointCount > 0} /> : null}
         </div>
       )}
 
@@ -379,8 +384,8 @@ function AnomaliesTab({
   error: string | null
   errorCode: string | null
   onRetry: () => void
-  onConfirm: (id: string) => void
-  onDismiss: (id: string) => void
+  onConfirm?: (id: string) => void
+  onDismiss?: (id: string) => void
   projectId: string
   noMetrics: boolean
 }) {
@@ -400,75 +405,34 @@ function AnomaliesTab({
 
   return (
     <Section title="Spikes to check">
-      <div className="panel-bleed overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-y border-rule-subtle bg-surface-root text-2xs text-fg-secondary">
-            <th scope="col" className="py-1.5 pr-3 pl-4 text-left font-semibold">Metric</th>
-            <th scope="col" className="px-3 py-1.5 text-left font-semibold">How it was found</th>
-            <th scope="col" className="px-3 py-1.5 text-right font-semibold">Score</th>
-            <th scope="col" className="px-3 py-1.5 text-right font-semibold">Value</th>
-            <th scope="col" className="px-3 py-1.5 text-right font-semibold">Usual value</th>
-            <th scope="col" className="px-3 py-1.5 text-left font-semibold">Found</th>
-            <th scope="col" className="py-1.5 pr-4 pl-3"><span className="sr-only">Decide</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          {anomalies.map((a) => (
-            <tr key={a.id} className="border-b border-rule-subtle last:border-0 hover:bg-surface-hover">
-              <td className="py-1.5 pr-3 pl-4"><code className="text-xs text-fg">{a.metric_name}</code></td>
-              <td className="px-3 py-1.5">{methodBadge(a.method)}</td>
-              <td className="px-3 py-1.5 text-right">
-                {/* How far off it is: a bar is one hue, so the state stays with the decision. */}
-                <span className="font-medium tabular-nums">{a.score.toFixed(1)}</span>
-              </td>
-              <td className="px-3 py-1.5 text-right tabular-nums">{plainNumber(a.value)}</td>
-              <td className="px-3 py-1.5 text-right tabular-nums text-xs">
-                {a.baseline_mean != null ? plainNumber(a.baseline_mean) : '—'}
-              </td>
-              <td className="px-3 py-1.5 text-xs">
-                <RelativeTime value={a.detected_at} />
-              </td>
-              <td className="px-3 py-1.5">
-                <div className="flex gap-1 justify-end flex-wrap">
-                  {a.status === 'open' && (
-                    <>
-                      <Tooltip content="Confirm anomaly">
-                        <Btn kind="save" glyph="none"
-                          size="sm"
-                          variant="ghost"
-                          className="px-2"
-                          aria-label={`Confirm anomaly on ${a.metric_name}`}
-                          onClick={() => onConfirm(a.id)}
-                        >
-                          <IconCheck />
-                        </Btn>
-                      </Tooltip>
-                      <Tooltip content="Dismiss anomaly">
-                        <Btn kind="save" glyph="none"
-                          size="sm"
-                          variant="ghost"
-                          className="px-2"
-                          aria-label={`Dismiss anomaly on ${a.metric_name}`}
-                          onClick={() => onDismiss(a.id)}
-                        >
-                          <IconClose />
-                        </Btn>
-                      </Tooltip>
-                    </>
-                  )}
-                  {a.auto_report_id && (
-                    <Badge className="text-xs">
-                      Auto-reported
-                    </Badge>
-                  )}
-                </div>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      </div>
+      {/* Rows, not a table: on a phone the value, the date and both answers were cut off. */}
+      <ul className="divide-y divide-rule-subtle" aria-label="Spikes to check">
+        {anomalies.map((a) => (
+          <li key={a.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5">
+            <div className="min-w-0 flex-1 basis-64 text-sm">
+              <p className="flex flex-wrap items-center gap-x-2">
+                <code className="min-w-0 break-all font-medium text-fg">{a.metric_name}</code>
+                {methodBadge(a.method)}
+              </p>
+              <p className="text-fg-secondary tabular-nums">
+                <span className="font-medium text-fg">{plainNumber(a.value)}</span>
+                {a.baseline_mean != null ? `, usually ${plainNumber(a.baseline_mean)}` : ''} · score {a.score.toFixed(1)} · <RelativeTime value={a.detected_at} />
+                {a.auto_report_id ? ' · bug report filed' : ''}
+              </p>
+            </div>
+            {a.status === 'open' && onConfirm && onDismiss ? (
+              <div className="flex shrink-0 gap-1.5">
+                <Btn kind="save" size="sm" variant="ghost" aria-label={`Confirm the spike on ${a.metric_name}`} onClick={() => onConfirm(a.id)}>
+                  Confirm
+                </Btn>
+                <Btn kind="save" glyph="cross" size="sm" variant="ghost" aria-label={`Dismiss the spike on ${a.metric_name}`} onClick={() => onDismiss(a.id)}>
+                  Dismiss
+                </Btn>
+              </div>
+            ) : null}
+          </li>
+        ))}
+      </ul>
     </Section>
   )
 }
@@ -483,11 +447,12 @@ function MetricsTab({ metrics, loading, error, errorCode, onRetry, projectId, on
   onIngest: () => void
 }) {
   const toast = useToast()
+  const { canEditProject } = useEntitlements()
   const [form, setForm] = useState({ metric_name: '', value: '', ts: new Date().toISOString().slice(0, 16) })
   const [saving, setSaving] = useState(false)
 
   const ingest = async () => {
-    if (!form.metric_name || !form.value) { toast.error('Name + value required'); return }
+    if (!form.metric_name || !form.value) { toast.error('Fill in the name and the value'); return }
     if (!projectId) { toast.error('Pick an app at the top first'); return }
     // The field is labelled UTC and defaults to the UTC clock, so read it as
     // UTC (new Date(value) parsed it as local time, shifting points by the
@@ -506,11 +471,11 @@ function MetricsTab({ metrics, loading, error, errorCode, onRetry, projectId, on
         }),
       })
       if (!res.ok) {
-        const e = describeApiError(res.error, 'Could not ingest the point')
+        const e = describeApiError(res.error, 'Could not add the value')
         toast.error(e.title, e.hint)
         return
       }
-      toast.success('Point ingested')
+      toast.success('Value added')
       onIngest()
     } finally { setSaving(false) }
   }
@@ -522,8 +487,8 @@ function MetricsTab({ metrics, loading, error, errorCode, onRetry, projectId, on
       {!projectId && <NoAppState purpose="see its metric alerts" />}
       {projectId && (
         <>
-          <Card className="space-y-3">
-            <h2 className="text-sm font-semibold text-fg">Add a data point</h2>
+          {canEditProject && <Card className="space-y-3">
+            <h2 className="text-sm font-semibold text-fg">Add a value</h2>
             <div className="grid max-w-lg grid-cols-2 gap-3">
               <label className="block space-y-1">
                 <span className="text-xs font-medium text-fg-secondary">Metric name</span>
@@ -538,13 +503,13 @@ function MetricsTab({ metrics, loading, error, errorCode, onRetry, projectId, on
                 <Input type="datetime-local" value={form.ts} onChange={(e) => setForm((f) => ({ ...f, ts: e.target.value }))} />
               </label>
             </div>
-            <Btn kind="save" glyph="plus" variant="primary" size="sm" onClick={ingest} loading={saving}>Ingest</Btn>
-          </Card>
+            <Btn kind="save" glyph="plus" variant="primary" size="sm" onClick={ingest} loading={saving}>Add value</Btn>
+          </Card>}
 
           {loading ? <TableSkeleton rows={5} /> : error ? (
             <PageLoadError error={error} code={errorCode} resource="metric data" onRetry={onRetry} />
           ) : metrics.length === 0 ? (
-            <EmptyState title="No metric data" description="Ingest data points above or send via SDK." />
+            <EmptyState title="No metric data" description="Add a value above, or send them from your app or CI." />
           ) : (
             <div className="space-y-4">
               {uniqueMetrics.map((name) => {
@@ -572,7 +537,7 @@ function MetricsTab({ metrics, loading, error, errorCode, onRetry, projectId, on
                       ariaLabel={`${name} metric samples`}
                     />
                     <div className="flex justify-between gap-2">
-                      <InlineProof className="flex-1">{pts.length} samples</InlineProof>
+                      <InlineProof className="flex-1">{pts.length} values</InlineProof>
                       <InlineProof className="flex-1 text-right">
                         min {min.toFixed(3)} · max {max.toFixed(3)}
                       </InlineProof>
@@ -628,7 +593,7 @@ function CheckNowCard({ projectId, onDone, hasMetrics }: { projectId: string; on
         return
       }
       setResult(res.data ?? { anomalies: 0, ids: [] })
-      toast.success(`${res.data?.anomalies ?? 0} anomalies detected`)
+      toast.success(`Spikes found: ${res.data?.anomalies ?? 0}`)
       onDone()
     } finally { setLoading(false) }
   }
@@ -637,7 +602,7 @@ function CheckNowCard({ projectId, onDone, hasMetrics }: { projectId: string; on
     <Card className="space-y-3">
       <h2 className="text-sm font-semibold text-fg">Check now</h2>
       <HelpNote>
-        Looks for spikes in your numbers now, including ones that started with a release. What it finds is listed below.
+        Looks for spikes in your numbers now, including ones that started with a release. What it finds is listed above.
       </HelpNote>
       {/* Blocked: the button stays visible, disabled, with its reason beside it; no form to fill. */}
       {blocker ? (
@@ -664,7 +629,7 @@ function CheckNowCard({ projectId, onDone, hasMetrics }: { projectId: string; on
       {result && (
         <ContainedBlock tone="info">
           <SignalChip tone="ok" className="font-medium">
-            {result.anomalies} anomalies detected
+            Spikes found: {result.anomalies}
           </SignalChip>
         </ContainedBlock>
       )}

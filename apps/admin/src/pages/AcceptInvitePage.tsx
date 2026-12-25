@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
 import { setActiveOrgIdSnapshot } from '../lib/activeOrg'
 import { useAuth } from '../lib/auth'
-import { Badge, Btn, Card, DetailRows, Loading, RelativeTime } from '../components/ui'
-import { ContainedBlock, InlineProof, SignalChip } from '../components/report-detail/ReportSurface'
+import { EntryFacts, EntryFoot, EntryPage, EntryWaiting } from '../components/entry/EntryPage'
+import { Btn, Callout, RelativeTime } from '../components/ui'
 import { loginPathForLocation } from '../lib/authRedirect'
-import { CHIP_TONE } from '../lib/chipTone'
 import { humanizeApiError } from '../lib/humanizeApiError'
+import { orgRoleDefinition } from '../lib/orgRoleGuide'
 
 type PreviewStatus = 'pending' | 'accepted' | 'revoked' | 'expired'
 
@@ -25,19 +25,12 @@ interface PreviewResponse {
   inviter: { email: string | null; name: string | null }
 }
 
-const ROLE_TONE: Record<PreviewResponse['invitation']['role'], string> = {
-  admin: CHIP_TONE.brand,
-  member: CHIP_TONE.ok,
-  viewer: 'bg-surface-overlay text-fg-muted',
-}
-
 /** "an admin", "a member": the sentence names the role it grants. */
 const ROLE_ARTICLE: Record<string, string> = { owner: 'an', admin: 'an', member: 'a', viewer: 'a' }
 
-const ROLE_DESCRIPTION: Record<PreviewResponse['invitation']['role'], string> = {
-  admin: 'Full access to manage projects, settings, and teammates.',
-  member: 'Can read every project and triage reports across the org.',
-  viewer: 'Read-only access — can review reports but not modify them.',
+/** A name or an address the person should check. */
+function Strong({ children }: { children: ReactNode }) {
+  return <strong className="font-semibold text-fg wrap-anywhere">{children}</strong>
 }
 
 export function AcceptInvitePage() {
@@ -122,7 +115,9 @@ export function AcceptInvitePage() {
   }
 
   if (!token) return <Navigate to="/dashboard" replace />
-  if (sessionLoading || previewLoading) return <Loading text="Checking invite…" />
+  if (sessionLoading || previewLoading) return <EntryWaiting text="Checking your invitation…" />
+
+  const toConsole = <Btn kind="open" to="/dashboard" variant="ghost">Go to the console</Btn>
 
   // Hard-error states reachable before sign-in. Showing these without
   // forcing a login first means an invitee who clicks a stale link
@@ -130,107 +125,75 @@ export function AcceptInvitePage() {
   // expired. Auth is only required to ACCEPT, not to LOOK.
   if (!preview && previewError !== 'missing') {
     return (
-      <main className="grid min-h-screen place-items-center bg-surface p-6">
-        <Card className="max-w-md p-6 text-center">
-          <p className="text-lg font-semibold text-fg">We could not check this invitation</p>
-          <p className="mt-2 text-sm text-fg-secondary">
-            Mushi Mushi did not answer. Your link may be fine: check your connection and try again.
-          </p>
-          <Btn kind="bring" glyph="refresh" variant="primary" type="button" className="mt-4" loading={checking} onClick={() => setRound((n) => n + 1)}>
+      <EntryPage
+        announce="alert"
+        title="We could not check this invitation"
+        lead="Mushi Mushi did not answer. Your link may be fine: check your connection and try again."
+        actions={
+          <Btn kind="bring" glyph="refresh" variant="primary" type="button" loading={checking} onClick={() => setRound((n) => n + 1)}>
             Try again
           </Btn>
-        </Card>
-      </main>
+        }
+      />
     )
   }
 
   if (!preview) {
     return (
-      <main className="grid min-h-screen place-items-center bg-surface p-6">
-        <Card className="max-w-md p-6 text-center">
-          <SignalChip tone="danger" className="mb-2">Not found</SignalChip>
-          <p className="text-lg font-semibold text-fg">Invitation not found</p>
-          <ContainedBlock tone="muted" className="mt-3 text-left">
-            <p className="text-sm text-fg-muted">
-              Check that you opened the whole link, or ask the person who sent it for a new one.
-            </p>
-          </ContainedBlock>
-          <Link to="/dashboard" className="mt-4 inline-flex text-sm text-accent-foreground hover:text-accent">
-            Back to dashboard
-          </Link>
-        </Card>
-      </main>
+      <EntryPage
+        announce="alert"
+        title="Invitation not found"
+        lead="Check that you opened the whole link, or ask the person who sent it for a new one."
+        actions={toConsole}
+      />
     )
   }
 
   if (preview.status === 'expired' || preview.status === 'revoked') {
     const expired = preview.status === 'expired'
     return (
-      <main className="grid min-h-screen place-items-center bg-surface p-6">
-        <Card className="max-w-md p-6 text-center">
-          <p className="text-lg font-semibold text-fg">
-            {expired ? 'This invitation has expired' : 'This invitation was cancelled'}
-          </p>
-          <ContainedBlock tone="muted" className="mt-2 text-left">
-            <p className="text-sm text-fg-secondary">
-              {expired
-                ? 'Invitations are valid for 7 days. Ask '
-                : 'The team admin cancelled this invite. Ask '}
-              <span className="font-medium text-fg">{preview.inviter.email ?? 'the team admin'}</span>
-              {' to send a fresh one.'}
-            </p>
-          </ContainedBlock>
-          <Link to="/dashboard" className="mt-4 inline-flex text-sm text-accent-foreground hover:text-accent">
-            Back to dashboard
-          </Link>
-        </Card>
-      </main>
+      <EntryPage
+        announce="alert"
+        title={expired ? 'This invitation has expired' : 'This invitation was cancelled'}
+        lead={
+          <>
+            {expired ? 'Invitations are valid for 7 days. Ask ' : 'The team admin cancelled this invite. Ask '}
+            <Strong>{preview.inviter.email ?? 'the team admin'}</Strong>
+            {' to send a fresh one.'}
+          </>
+        }
+        actions={toConsole}
+      />
     )
   }
 
   if (preview.status === 'accepted') {
     return (
-      <main className="grid min-h-screen place-items-center bg-surface p-6">
-        <Card className="max-w-md p-6 text-center">
-          <p className="text-lg font-semibold text-fg">You've already joined</p>
-          <ContainedBlock tone="muted" className="mt-2">
-            <p className="text-sm text-fg-secondary">
-              This invitation was already accepted. Open the workspace to pick up where you left off.
-            </p>
-          </ContainedBlock>
-          <Link to="/dashboard" className="mt-4 inline-flex text-sm text-accent-foreground hover:text-accent">
-            Open dashboard
-          </Link>
-        </Card>
-      </main>
+      <EntryPage
+        title="You've already joined"
+        lead={<>This invitation was already accepted. Open {preview.organization ? <Strong>{preview.organization.name}</Strong> : 'the team'} to pick up where you left off.</>}
+        actions={<Btn kind="open" to="/dashboard" variant="primary">Go to the console</Btn>}
+      />
     )
   }
+
+  const inviterLabel = preview.inviter.name ?? preview.inviter.email ?? 'A teammate'
+  const teamName = preview.organization?.name ?? 'this team'
 
   // Auth gate happens AFTER status checks: an invitee who clicked a
   // stale link should learn it's stale without being forced through a
   // login they don't actually need.
   if (!session) {
     return (
-      <main className="grid min-h-screen place-items-center bg-surface p-6">
-        <Card className="max-w-md p-6">
-          <h1 className="text-lg font-semibold text-fg">
-            {preview.inviter.name ?? preview.inviter.email ?? 'A teammate'} invited you
-          </h1>
-          <ContainedBlock tone="muted" className="mt-1">
-            <InlineProof className="border-0 bg-transparent px-0 py-0 text-sm">
-              Sign in as <span className="font-medium text-fg">{preview.invitation.email}</span> to join{' '}
-              <span className="font-medium text-fg">{preview.organization?.name ?? 'this team'}</span>.
-            </InlineProof>
-          </ContainedBlock>
-          <Btn kind="open"
-            type="button"
-            onClick={() => navigate(loginTo, { state: { from: location } })}
-            className="mt-4 w-full"
-          >
+      <EntryPage
+        title={<>{inviterLabel} invited you to {teamName}</>}
+        lead={<>Sign in as <Strong>{preview.invitation.email}</Strong> to join. You see the invitation again before you accept it.</>}
+        actions={
+          <Btn kind="open" type="button" variant="primary" onClick={() => navigate(loginTo, { state: { from: location } })}>
             Sign in to accept
           </Btn>
-        </Card>
-      </main>
+        }
+      />
     )
   }
 
@@ -240,111 +203,73 @@ export function AcceptInvitePage() {
   // particular is what the inviter typed in the Members form; rendering
   // it as a quoted block (not a paragraph) signals "this is from a
   // human, not the system".
-  const inviterLabel = preview.inviter.name ?? preview.inviter.email ?? 'A teammate'
   // Plain words, never the raw RPC error text (e.g. "invitation_email_mismatch").
   const acceptErrorView = acceptError ? humanizeApiError(acceptError.message, acceptError.code) : null
-  const emailMismatchHint =
-    acceptError?.code === 'EMAIL_MISMATCH' ? (
-      <>
-        <p className="mt-2 text-xs text-warn">
-          You're signed in as <span className="font-medium">{session.user.email}</span> but this invite is for{' '}
-          <span className="font-medium">{preview.invitation.email}</span>.
-        </p>
-        <Btn kind="open" type="button" size="sm" variant="ghost" className="mt-2" onClick={() => void switchAccount()}>
-          Switch account
-        </Btn>
-      </>
-    ) : null
+  const { role, note } = preview.invitation
 
   return (
-    <main className="grid min-h-screen place-items-center bg-surface p-6">
-      <Card className="w-full max-w-md p-6">
-        <SignalChip tone="neutral" className="uppercase tracking-wider">
-          You've been invited
-        </SignalChip>
-        <h1 className="mt-1 text-xl font-semibold text-fg">
-          Join {preview.organization?.name ?? 'this team'}
-        </h1>
-        <ContainedBlock tone="muted" className="mt-2">
-          <InlineProof className="border-0 bg-transparent px-0 py-0 text-sm">
-            <span className="font-medium text-fg">{inviterLabel}</span>
-            {preview.inviter.email && preview.inviter.name ? (
-              <SignalChip tone="neutral" className="ml-1 text-2xs">
-                {preview.inviter.email}
-              </SignalChip>
-            ) : null}{' '}
-            invited you to join{' '}
-            <span className="font-medium text-fg">{preview.organization?.name ?? 'this team'}</span> as{' '}
-            {ROLE_ARTICLE[preview.invitation.role] ?? 'a'} {preview.invitation.role}.
-          </InlineProof>
-        </ContainedBlock>
+    <EntryPage
+      title={<>Join {teamName}</>}
+      lead={
+        <>
+          <Strong>{inviterLabel}</Strong>
+          {preview.inviter.email && preview.inviter.name ? <> ({preview.inviter.email})</> : null} invited you to join{' '}
+          <Strong>{teamName}</Strong> as {ROLE_ARTICLE[role] ?? 'a'} {role}.
+        </>
+      }
+    >
+      {note && (
+        <figure className="border-l-2 border-edge pl-3">
+          <blockquote className="text-sm text-fg wrap-anywhere">&ldquo;{note}&rdquo;</blockquote>
+          <figcaption className="mt-0.5 text-xs text-fg-secondary">{inviterLabel}</figcaption>
+        </figure>
+      )}
 
-        <div className="mt-3 flex items-start gap-2 flex-wrap">
-          <Badge className={ROLE_TONE[preview.invitation.role]}>{preview.invitation.role}</Badge>
-          <ContainedBlock tone="muted" className="flex-1 min-w-48">
-            <p className="text-xs text-fg-muted">{ROLE_DESCRIPTION[preview.invitation.role]}</p>
-          </ContainedBlock>
-        </div>
+      <EntryFacts
+        items={[
+          { label: `As ${ROLE_ARTICLE[role] ?? 'a'} ${role}`, value: orgRoleDefinition(role).invited },
+          { label: 'Sent to', value: preview.invitation.email },
+          { label: 'Expires', value: <RelativeTime value={preview.invitation.expires_at} /> },
+        ]}
+      />
 
-        {preview.invitation.note && (
-          <ContainedBlock tone="info" className="mt-4 border-l-2 border-brand/60">
-            <p className="text-sm italic text-fg-secondary">&ldquo;{preview.invitation.note}&rdquo;</p>
-            <InlineProof className="mt-1 border-0 bg-transparent px-0 py-0 text-2xs not-italic">
-              — {inviterLabel}
-            </InlineProof>
-          </ContainedBlock>
-        )}
-
-        <DetailRows
-          className="mt-4"
-          items={[
-            {
-              label: 'Sent to',
-              value: preview.invitation.email,
-              mono: true,
-              tone: 'info',
-              hint: 'Email address this invitation was sent to.',
-            },
-            {
-              label: 'Expires',
-              value: <RelativeTime value={preview.invitation.expires_at} />,
-              hint: 'Invitations expire automatically — accept before this time.',
-            },
-          ]}
-        />
-
-        {acceptDone ? (
-          <ContainedBlock tone="ok" className="mt-5 text-center text-sm">
-            You're in. Opening {preview.organization?.name ?? 'the workspace'}…
-          </ContainedBlock>
-        ) : (
-          <>
-            <Btn kind="save"
-              type="button"
-              onClick={acceptInvite}
-              disabled={accepting}
-              loading={accepting}
-              className="mt-5 w-full"
-            >
-              Accept invitation
-            </Btn>
-            {acceptError && (
-              <ContainedBlock tone="warn" className="mt-3">
-                <p className="text-xs font-medium text-warn">{acceptErrorView?.title}</p>
-                {emailMismatchHint ?? (
-                  <p className="mt-1 text-xs text-fg-muted">{acceptErrorView?.hint}</p>
-                )}
-              </ContainedBlock>
-            )}
-            <InlineProof className="mt-3">
-              Signed in as <span className="font-medium">{session.user.email}</span>.{' '}
-              <Link to="/dashboard" className="text-accent-foreground hover:text-accent">
-                Decide later
-              </Link>
-            </InlineProof>
-          </>
-        )}
-      </Card>
-    </main>
+      {acceptDone ? (
+        <Callout tone="ok" role="status">
+          <p className="text-sm text-fg">You're in. Opening {preview.organization?.name ?? 'the team'}…</p>
+        </Callout>
+      ) : (
+        <>
+          {acceptError && (
+            <Callout tone="warn" role="alert">
+              <p className="text-sm font-medium text-fg">{acceptErrorView?.title}</p>
+              {acceptError.code === 'EMAIL_MISMATCH' ? (
+                <>
+                  <p className="mt-1 text-sm text-fg-secondary">
+                    You're signed in as <Strong>{session.user.email}</Strong> but this invite is for{' '}
+                    <Strong>{preview.invitation.email}</Strong>.
+                  </p>
+                  <Btn kind="open" type="button" size="sm" variant="ghost" className="mt-2" onClick={() => void switchAccount()}>
+                    Switch account
+                  </Btn>
+                </>
+              ) : (
+                <p className="mt-1 text-sm text-fg-secondary">{acceptErrorView?.hint}</p>
+              )}
+            </Callout>
+          )}
+          <EntryFoot>
+            <div className="flex flex-col gap-4 max-sm:gap-1">
+              <Btn kind="save" type="button" variant="primary" onClick={acceptInvite} disabled={accepting} loading={accepting} className="w-full">
+                Accept invitation
+              </Btn>
+              <div className="flex flex-wrap items-center justify-between gap-x-4 text-sm text-fg-secondary">
+                <p className="min-w-0 wrap-anywhere">Signed in as {session.user.email}</p>
+                <Btn kind="open" to="/dashboard" variant="link" size="sm">Decide later</Btn>
+              </div>
+            </div>
+          </EntryFoot>
+        </>
+      )}
+    </EntryPage>
   )
 }

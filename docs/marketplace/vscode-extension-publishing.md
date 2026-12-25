@@ -80,7 +80,7 @@ touches the repo. Alternatively pass `-p <token>` inline (avoid in shared shells
 
 In VS Code: **Extensions → search "Mushi Mushi" → Install**, then open
 **Chat → Agent** and confirm the `Mushi Mushi (npx)` MCP server appears and
-prompts for a key (or run **`Mushi Mushi: Use the read-only demo`**).
+prompts for a key.
 
 ---
 
@@ -92,8 +92,7 @@ prompts for a key (or run **`Mushi Mushi: Use the read-only demo`**).
 - Default transport `stdio` runs `npx -y @mushi-mushi/mcp@latest`; switch
   `mushiMushi.transport` to `http` for the hosted Streamable endpoint.
 - The API key is prompted on first tool use and stored in VS Code
-  **SecretStorage** (never in settings.json). `Mushi Mushi: Use the read-only
-  demo` flips to the public demo key + `?read_only=1`.
+  **SecretStorage** (never in settings.json).
 - Env/header shapes mirror [`packages/mcp/src/clients.ts`](../../packages/mcp/src/clients.ts)
   — keep them in sync when the canonical builders change.
 

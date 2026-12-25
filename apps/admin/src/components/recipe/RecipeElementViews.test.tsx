@@ -4,14 +4,14 @@
 
 /**
  * FILE: apps/admin/src/components/recipe/RecipeElementViews.test.tsx
- * PURPOSE: The per-element views in the recipe side panel (gap #17):
+ * PURPOSE: The per-element views on the App blueprint (gap #17):
  *   (a) schema shows the tables and what changed since the snapshot before;
  *   (b) CI shows runs with estimated minutes and links only https run URLs;
  *   (c) deploy shows expected vs observed per target, and an unobserved
  *       target never reads as live;
  *   (d) the env matrix says Missing / Not checked / Set per environment, and
  *       a column GitHub did not list is never shown as missing;
- *   (e) the side panel renders the view for those elements and the generic
+ *   (e) the part's pane renders the view for those elements and the generic
  *       list for the others.
  */
 
@@ -26,7 +26,7 @@ vi.mock('../../lib/usePageData', () => ({ usePageData: () => ({ data: page.data,
 vi.mock('../../lib/supabase', () => ({ apiFetch: vi.fn(), apiFetchMutate: vi.fn(), supabase: { auth: { getSession: vi.fn() } } }))
 
 import { detailWithoutView, pickElementView, RecipeElementView } from './RecipeElementViews'
-import { RecipeSidePanel } from './RecipeSidePanel'
+import { PartPane } from './PartPane'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -131,12 +131,12 @@ describe('recipe element views', () => {
   it('the side panel shows the view for env and the generic list for integrations', () => {
     const el = (key: RecipeElementSummary['key']): RecipeElementSummary => ({ key, label: key, lane: 'build', state: 'ok', reason: 'r', lastCheckedAt: null, facts: {}, findingsCount: 0, links: [] })
     page.data = { element: el('env'), detail: { envView: env, required: ['API_URL'] } }
-    act(() => root.render(createElement(MemoryRouter, null, createElement(RecipeSidePanel, { projectId: 'p', element: el('env'), onClose: () => {} }))))
+    act(() => root.render(createElement(MemoryRouter, null, createElement(PartPane, { projectId: 'p', element: el('env') }))))
     expect(container.querySelector('table[aria-label="Environment by variable"]')).not.toBeNull()
     expect(container.textContent).toContain('More detail')
 
     page.data = { element: el('integrations'), detail: { configured: [{ kind: 'sentry', health: 'ok' }] } }
-    act(() => root.render(createElement(MemoryRouter, null, createElement(RecipeSidePanel, { projectId: 'p', element: el('integrations'), onClose: () => {} }))))
+    act(() => root.render(createElement(MemoryRouter, null, createElement(PartPane, { projectId: 'p', element: el('integrations') }))))
     expect(container.querySelector('table[aria-label="Environment by variable"]')).toBeNull()
     expect(container.textContent).toContain('sentry')
   })

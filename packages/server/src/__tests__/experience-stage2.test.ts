@@ -35,7 +35,7 @@ import {
   writeExperience,
 } from '../../supabase/functions/_shared/experience-writeback.ts'
 import { EB_CODES, UNTESTED_HYPOTHESIS_CAP } from '../../supabase/functions/_shared/experience-breakdown.ts'
-import { RELEASE_FLAGS } from '../../supabase/functions/_shared/rollout-flags.ts'
+import { OPERATOR_FLAGS } from '../../supabase/functions/_shared/operator-flags.ts'
 import { scoreGoldenCase } from '../../supabase/functions/_shared/prompt-golden.ts'
 import { evalSchema, evalUserPrompt, goldenSet, productionSystemPrompt } from '../../supabase/functions/_shared/prompt-eval.ts'
 
@@ -386,15 +386,13 @@ describe('Signals rule', () => {
   })
 })
 
-describe('release flag ebt_v1', () => {
-  it('is declared in ring 0, owner only, with a removal date', () => {
-    const flag = RELEASE_FLAGS.find((f) => f.name === EBT_FLAG)
-    expect(flag).toBeDefined()
-    expect(flag!.stage).toBe('ring0')
-    expect(flag!.ownerOnly).toBe(true)
-    expect((Date.parse(flag!.removeBy) - Date.parse(flag!.added)) / 86_400_000).toBeLessThanOrEqual(30)
+describe('ebt_v1', () => {
+  it("is on the operators' list, and says what a customer would pay and what opens it", () => {
+    const flag = OPERATOR_FLAGS.find((f) => f.name === EBT_FLAG)!
+    expect(flag.why).toContain('$0.0034')
+    expect(flag.opensWhen).toContain('$0.002')
     // Console copy: plain words, no codes.
-    expect(flag!.description).not.toMatch(/\b(ebt|eb_primary|mis|dup|reg)\b/)
+    expect(flag.description).not.toMatch(/\b(ebt|eb_primary|mis|dup|reg)\b/)
   })
 })
 

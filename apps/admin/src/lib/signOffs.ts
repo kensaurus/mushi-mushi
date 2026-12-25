@@ -43,6 +43,25 @@ export function signOffOrder<T extends Pick<HeldFixRow, 'attemptId' | 'bugBack' 
     .map((x) => x.r)
 }
 
+export interface SignOffGroup<T> {
+  id: 'first' | 'back' | 'high' | 'rest'
+  title: string
+  rows: T[]
+}
+
+/** The same order as headings (`signOffOrder` sorted the rows): the fix a link opened stands alone, first. */
+export function signOffGroups<T extends Pick<HeldFixRow, 'attemptId' | 'bugBack' | 'high'>>(rows: readonly T[], focus: string | null = null): SignOffGroup<T>[] {
+  const of = (r: T): SignOffGroup<T>['id'] => (r.attemptId === focus ? 'first' : (['back', 'high', 'rest'] as const)[rank(r)]!)
+  const all: SignOffGroup<T>[] = [
+    { id: 'first', title: 'From your link', rows: [] },
+    { id: 'back', title: 'The bug came back', rows: [] },
+    { id: 'high', title: 'High or unknown risk', rows: [] },
+    { id: 'rest', title: 'Low and medium risk', rows: [] },
+  ]
+  for (const r of rows) all.find((g) => g.id === of(r))!.rows.push(r)
+  return all.filter((g) => g.rows.length > 0)
+}
+
 /**
  * The pane lists at most this many things to look at in the diff (spec §3.4: "3 things").
  * @internal Exported for tests.

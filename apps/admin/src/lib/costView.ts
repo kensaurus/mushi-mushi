@@ -42,7 +42,7 @@ export function keySourceView(stats: Pick<CostStats, 'byokCalls24h' | 'platformK
     return { value: `${platform} platform`, tone: 'warn', detail: 'Add your key in Settings' }
   }
   return {
-    value: `${own} BYOK`,
+    value: `${own} on your key`,
     tone: 'neutral',
     detail: platform > 0 ? `${platform} on platform keys` : 'All on your own key',
   }

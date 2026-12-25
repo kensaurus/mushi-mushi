@@ -3,13 +3,16 @@
  * and poll until the SDK heartbeat lands on the configured backend.
  */
 
-import { appendFile, readFile, writeFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { dirname, join, resolve } from 'node:path'
 import type { CliConfig } from './config.js'
 import { CONFIG_PATH, saveConfig, savedSdkKeyFor } from './config.js'
-import { assertEndpoint } from './endpoint.js'
+import { assertEndpoint, isOwnServer } from './endpoint.js'
 import { requireUuid } from './cli-shared.js'
+import { ANGULAR_SETTINGS_FILE, angularSettings, hasAngularSettings, readAngularSettings } from './angular-settings.js'
 import { detectFramework, envFileFor, envVarsToWrite, isServerFramework, readPackageJson } from './detect.js'
+import { addressHint, addressProblem } from './server-address.js'
+import { findSdkImport } from './snippet-inject.js'
 import { checkInSource, waitForIngestReady } from './heartbeat-wait.js'
 import { describeUnsafeSdkKey, probeKeyScope, type ProbeKeyScope } from './key-scopes.js'
 import { buildMcpServerBlock, buildMcpServerName, writeMcpServerEntry } from './mcp-config.js'
@@ -142,14 +145,28 @@ export async function runConnect(
   } else if (sdkEnvKey?.ok) {
     const pkg = readPackageJson(cwd)
     const framework = detectFramework(cwd, pkg)
-    const lines = envVarsToWrite(sdkEnvKey.key, projectId, framework).split('\n')
-    envPath = join(cwd, isServerFramework(framework.id) ? envFileFor(cwd, framework, pkg) : '.env.local')
-    const wrote = await mergeEnvFile(envPath, lines)
-    messages.push(
-      wrote
-        ? `✓ Env vars merged into ${envPath}`
-        : `✓ Env vars already present in ${envPath} (existing values left untouched)`,
-    )
+    if (framework.id === 'angular') {
+      envPath = join(cwd, ANGULAR_SETTINGS_FILE)
+      const kept = hasAngularSettings(readAngularSettings(cwd))
+      if (!kept) {
+        await mkdir(dirname(envPath), { recursive: true })
+        await writeFile(envPath, angularSettings(sdkEnvKey.key, projectId, endpoint), 'utf8')
+      }
+      messages.push(kept ? `✓ Settings already in ${envPath} (left untouched)` : `✓ Settings written to ${envPath}`)
+    } else {
+      const lines = envVarsToWrite(sdkEnvKey.key, projectId, framework, endpoint).split('\n')
+      envPath = join(cwd, isServerFramework(framework.id) ? envFileFor(cwd, framework, pkg) : '.env.local')
+      const wrote = await mergeEnvFile(envPath, lines)
+      messages.push(
+        wrote
+          ? `✓ Env vars merged into ${envPath}`
+          : `✓ Env vars already present in ${envPath} (existing values left untouched)`,
+      )
+    }
+    if (isOwnServer(endpoint)) {
+      const note = (await addressProblem(cwd, endpoint)) ?? ((await findSdkImport(cwd)) ? null : addressHint(framework))
+      if (note) messages.push(`! ${note}`)
+    }
     const deps = { ...(pkg?.dependencies ?? {}), ...(pkg?.devDependencies ?? {}) }
     if (deps['@capacitor/core'] && deps['react']) {
       messages.push(

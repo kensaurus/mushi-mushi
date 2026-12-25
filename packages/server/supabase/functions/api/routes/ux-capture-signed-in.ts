@@ -25,7 +25,7 @@
  *        computer of the person who pressed it, within 2 hours, and sends it
  *        in that answer only. The website check never gets one.
  *
- *   Explore (ADR 0137, release flag screens_explore): POST { mode: "explore",
+ *   Explore (ADR 0137, operators' feature screens_explore): POST { mode: "explore",
  *   personaId?, size? } queues a run only a computer whose daemon takes
  *   'screens_explore' claims: it signs in as the persona's test account and
  *   maps every page and the tabs, dialogs, menus and sections they open, then

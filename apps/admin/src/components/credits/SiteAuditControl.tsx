@@ -42,6 +42,8 @@ interface Props {
   /** Address to start from: the audit's, else the watch's or the app's suggested one. */
   url: string
   firecrawlReady: boolean
+  /** False for a viewer: the switches show, and cannot be pressed. */
+  canEdit?: boolean
   onChanged: (message: { ok: boolean; message: string }) => void
 }
 
@@ -80,7 +82,7 @@ function auditLine(a: AuditRow, openFindings: number): string {
   return `${parts.join(', ')}.`
 }
 
-export function SiteAuditControl({ projectId, name, audit, openFindings, url, firecrawlReady, onChanged }: Props) {
+export function SiteAuditControl({ projectId, name, audit, openFindings, url, firecrawlReady, canEdit = true, onChanged }: Props) {
   const [busy, setBusy] = useState(false)
   async function send(request: () => Promise<ApiResult<unknown>>, done: string) {
     setBusy(true)
@@ -115,7 +117,7 @@ export function SiteAuditControl({ projectId, name, audit, openFindings, url, fi
                 : 'Audit links, accessibility and translations'
             }
             checked={on}
-            disabled={busy || (!on && !canStart)}
+            disabled={!canEdit || busy || (!on && !canStart)}
             onChange={(v) =>
               save(
                 { enabled: v },
@@ -129,7 +131,7 @@ export function SiteAuditControl({ projectId, name, audit, openFindings, url, fi
               ariaLabel="How often to audit"
               value={String(audit.cadence_days)}
               options={cadenceOptions(audit.cadence_days)}
-              disabled={busy}
+              disabled={!canEdit || busy}
               onChange={(id) => {
                 const days = Number(id)
                 if (busy || days === audit.cadence_days) return
@@ -138,7 +140,7 @@ export function SiteAuditControl({ projectId, name, audit, openFindings, url, fi
             />
           )}
         </div>
-        {on && audit && !audit.batch_id && !startingSoon(audit) && (
+        {canEdit && on && audit && !audit.batch_id && !startingSoon(audit) && (
           <Btn kind="run" size="sm" variant="ghost" type="button" loading={busy} onClick={() => void send(() => apiFetch(`/v1/admin/projects/${projectId}/site-audit/run`, { method: 'POST' }), `${name}: site audit started.`)}>
             Run now
           </Btn>
@@ -149,7 +151,7 @@ export function SiteAuditControl({ projectId, name, audit, openFindings, url, fi
           <select
             aria-label="Pages per audit"
             className={FILTER_SELECT_CLASS}
-            disabled={busy}
+            disabled={!canEdit || busy}
             value={String(audit.page_limit)}
             onChange={(e) => {
               const n = Number(e.target.value)

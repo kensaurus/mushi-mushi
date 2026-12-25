@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const P = '1000000f-0000-4000-8000-000000000000'
 const mocks = vi.hoisted(() => ({ apiFetch: vi.fn() }))
+vi.mock('../../lib/useEntitlements', () => ({ useEntitlements: () => ({ canEditProject: true }) }))
 vi.mock('../../lib/supabase', () => ({ apiFetch: mocks.apiFetch }))
 
 import { ProjectReposCard } from './ProjectReposCard'

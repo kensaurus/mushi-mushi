@@ -296,7 +296,7 @@ describe('FRAMEWORKS', () => {
   })
 
   it('snippet always references the correct env var names and the package', () => {
-    const VITE_FRAMEWORKS = new Set(['react', 'vue', 'svelte', 'sveltekit', 'angular', 'capacitor', 'vanilla'])
+    const VITE_FRAMEWORKS = new Set(['react', 'vue', 'svelte', 'sveltekit', 'capacitor', 'vanilla'])
     for (const fw of Object.values(FRAMEWORKS)) {
       const snip = fw.snippet()
       // Every snippet must import from the path it belongs to
@@ -308,12 +308,19 @@ describe('FRAMEWORKS', () => {
       } else if (fw.id === 'nuxt') {
         expect(snip).toContain('NUXT_PUBLIC_MUSHI_PROJECT_ID')
         expect(snip).toContain('NUXT_PUBLIC_MUSHI_API_KEY')
+        // Nuxt gives the browser only what nuxt.config declares, never import.meta.env.NUXT_PUBLIC_*.
+        expect(snip).not.toContain('import.meta.env')
+        expect(snip).toContain("runtimeConfig: { public: { mushiProjectId: '', mushiApiKey: '' } }")
       } else if (fw.id === 'expo') {
         expect(snip).toContain('EXPO_PUBLIC_MUSHI_PROJECT_ID')
         expect(snip).toContain('EXPO_PUBLIC_MUSHI_API_KEY')
       } else if (fw.id === 'react-native' || fw.id === 'express' || fw.id === 'fastify' || fw.id === 'hono' || fw.id === 'node') {
         expect(snip).toContain('MUSHI_PROJECT_ID')
         expect(snip).toContain('MUSHI_API_KEY')
+      } else if (fw.id === 'angular') {
+        // The Angular CLI has no import.meta.env: the values come from the file the setup writes.
+        expect(snip).not.toContain('import.meta.env')
+        expect(snip).toContain("import { mushi } from '../environments/mushi'")
       } else if (VITE_FRAMEWORKS.has(fw.id)) {
         expect(snip).toContain('VITE_MUSHI_PROJECT_ID')
         expect(snip).toContain('VITE_MUSHI_API_KEY')

@@ -152,7 +152,8 @@ import {
 } from '../_shared/fix-verify-github.ts'
 import { requiredChecks } from '../_shared/github-pr-checks.ts'
 import { attributeCiFailure, CI_ATTRIBUTION_COMMITS, CI_CONFIRM_WAIT_MS, ciFailureOnMerge, securityFixReason, type CiAttribution } from '../_shared/revert-guard.ts'
-import { firstUpdateWith, sweepFixLive, type FixLiveDeps, type FixLiveSummary, type MergedAttemptRow } from '../_shared/fix-live.ts'
+import { firstUpdateWith, sweepFixLive, type FixLiveDeps, type FixLiveSummary, type MergedAttemptRow, type CiJobRow } from '../_shared/fix-live.ts'
+import { markDefaultBranch, shipsFrom, type BranchRow } from '../_shared/release-branch.ts'
 import { invokeSecurityRetest } from '../_shared/security-check/invoke.ts'
 import { sweepReporterFixNotices, type FixNoticeAttempt, type FixNoticeDeps, type FixNoticeSummary } from '../_shared/reporter-fix-notice.ts'
 import { phoneUpdates, type PhoneUpdateEvent } from '../_shared/phone-update.ts'
@@ -1247,7 +1248,15 @@ function landedPr(a: MergedAttemptRow): { ref: GithubRepoRef; number: number } |
   return { ref: { owner: pr.owner, repo: pr.repo }, number: a.merged_via_pr_number ?? pr.number }
 }
 
-function liveDeps(db: SupabaseClient, now: Date): FixLiveDeps {
+/** Runs marked when they ran on their repo's own default branch. A failed read leaves main and master as they are. */
+async function withDefaultBranch<T extends BranchRow & { project_id: string; repo: string }>(db: SupabaseClient, rows: T[]): Promise<T[]> {
+  const marked = await markDefaultBranch(db, rows)
+  if (marked.error) log.warn('default branches read failed (only main and master count this tick)', { err: marked.error })
+  return marked.rows
+}
+
+/** @internal Exported for unit tests. */
+export function liveDeps(db: SupabaseClient, now: Date): FixLiveDeps {
   const tokens = new Map<string, Promise<string | null>>()
   const tokenFor = (a: MergedAttemptRow) => {
     if (!tokens.has(a.id)) tokens.set(a.id, defaultResolveGithubToken(db, { project_id: a.project_id, pr_url: a.pr_url } as AttemptRow).catch(() => null))
@@ -1258,12 +1267,12 @@ function liveDeps(db: SupabaseClient, now: Date): FixLiveDeps {
     readDeployJobs: async (since) => {
       const { data, error } = await db
         .from('ci_jobs')
-        .select('project_id, run_id, run_attempt, workflow_name, job_name, event, head_branch, head_sha, status, conclusion, completed_at, run_updated_at')
+        .select('project_id, repo, run_id, run_attempt, workflow_name, job_name, event, head_branch, head_sha, status, conclusion, completed_at, run_updated_at')
         .ilike('workflow_name', '%deploy%')
         .gte('completed_at', since)
         .limit(2000)
       if (error) throw new Error(error.message)
-      return (data ?? []) as never
+      return withDefaultBranch(db, (data ?? []) as Array<CiJobRow & { repo: string }>)
     },
     readMirroredCommits: async (projectIds, since) => {
       const { data, error } = await db
@@ -1371,7 +1380,8 @@ async function runFixLive(db: SupabaseClient): Promise<FixLiveSummary | { error:
 const FIX_NOTICE_SCAN = 200
 const FIX_NOTICE_COLUMNS = 'id, project_id, report_id, shipped_at, live_at, pr_url, merged_at:shipped_at, merged_via_pr_number, merge_commit_sha'
 
-function fixNoticeDeps(db: SupabaseClient, now: Date): FixNoticeDeps {
+/** @internal Exported for unit tests. */
+export function fixNoticeDeps(db: SupabaseClient, now: Date): FixNoticeDeps {
   const github = liveDeps(db, now)
   return {
     now,
@@ -1417,18 +1427,18 @@ function fixNoticeDeps(db: SupabaseClient, now: Date): FixNoticeDeps {
       if (error) throw new Error(error.message)
       const updates = phoneUpdates((data ?? []) as PhoneUpdateEvent[])
       if (updates.length === 0) return []
-      // The run says which commit went out; only a run on the default branch moves forward (fix-live.ts).
+      // The run says which commit went out; only a run on a branch that ships moves forward (release-branch.ts).
       // One row per job, so the runs are read 100 at a time: the API cuts a longer answer without an error.
-      const runIds = [...new Set(updates.map((u) => Number(u.runId)))]
+      const runIds = [...new Set(updates.flatMap((u) => (u.runId ? [Number(u.runId)] : [])))]
       const reads = await Promise.all(
         Array.from({ length: Math.ceil(runIds.length / 100) }, (_, i) =>
-          db.from('ci_jobs').select('project_id, run_id, head_sha').in('run_id', runIds.slice(i * 100, (i + 1) * 100)).in('head_branch', ['main', 'master'])),
+          db.from('ci_jobs').select('project_id, repo, run_id, head_branch, head_sha').in('run_id', runIds.slice(i * 100, (i + 1) * 100))),
       )
       const failed = reads.find((r) => r.error)
       if (failed?.error) throw new Error(failed.error.message)
-      const jobs = reads.flatMap((r) => (r.data ?? []) as Array<{ project_id: string; run_id: number; head_sha: string | null }>)
+      const jobs = (await withDefaultBranch(db, reads.flatMap((r) => (r.data ?? []) as Array<{ project_id: string; repo: string; run_id: number; head_branch: string | null; head_sha: string | null }>))).filter(shipsFrom)
       const commits = new Map(jobs.map((j) => [`${j.project_id}:${j.run_id}`, j.head_sha]))
-      return updates.map((u) => ({ ...u, commit: commits.get(`${u.projectId}:${u.runId}`) ?? null }))
+      return updates.map((u) => ({ ...u, commit: u.commit ?? commits.get(`${u.projectId}:${u.runId}`) ?? null }))
     },
     firstUpdateWithFix: async (attempt, updates) => {
       const a = attempt as FixNoticeAttempt & MergedAttemptRow

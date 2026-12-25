@@ -9,6 +9,7 @@
 import { useMemo, useState } from 'react'
 import type { CiHourly } from '../../lib/ciTypes'
 import { PASS_TARGET, buildWeekGrid, divergeClass, heatClass } from '../../lib/ciWeek'
+import { Sign } from '../signal/Sign'
 
 const LEGEND_STEPS = ['ci-heat-1', 'ci-heat-2', 'ci-heat-3', 'ci-heat-4', 'ci-heat-5', 'ci-heat-6']
 const HOUR_LABELS = [0, 6, 12, 18, 23]
@@ -92,8 +93,8 @@ export function CiWeekHeat({ hourly, hourlyFrom, now }: { hourly: CiHourly[] | u
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-xs font-semibold text-fg">Pass rate per day</h3>
           <span className="text-2xs text-fg-secondary">
-            target <span className="font-bold text-fg">{target}%</span> · <span className="font-bold text-danger-foreground">▼ below</span> ·{' '}
-            <span className="font-bold text-info-foreground">▲ above</span>
+            target <span className="font-bold text-fg">{target}%</span> · <span className="font-bold text-danger-foreground"><Sign char="▼" /> below</span> ·{' '}
+            <span className="font-bold text-info-foreground"><Sign char="▲" /> above</span>
           </span>
         </div>
         <ul className="grid grid-cols-7 gap-1">
@@ -117,7 +118,7 @@ export function CiWeekHeat({ hourly, hourlyFrom, now }: { hourly: CiHourly[] | u
                     '–'
                   ) : (
                     <>
-                      <span className="text-3xs sm:text-2xs" aria-hidden="true">{pct < target ? '▼' : '▲'}</span>
+                      <Sign char={pct < target ? '▼' : '▲'} className="mr-0.5 max-sm:size-2" />
                       {pct}%
                     </>
                   )}

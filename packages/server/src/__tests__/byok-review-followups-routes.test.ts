@@ -46,7 +46,8 @@ vi.mock('../../supabase/functions/_shared/audit.ts', () => ({ logAudit: async ()
 vi.mock('../../supabase/functions/_shared/project-access.ts', () => ({
   accessibleProjectIds: async () => state.accessible,
 }))
-vi.mock('../../supabase/functions/_shared/agent-adapters.ts', () => ({
+vi.mock('../../supabase/functions/_shared/cursor-keys.ts', async (orig) => ({
+  ...((await orig()) as Record<string, unknown>),
   resolveCursorApiKey: async (_db: unknown, projectId: string) => {
     state.appKeyFor.push(projectId)
     return 'crsr_app'

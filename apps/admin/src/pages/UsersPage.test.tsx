@@ -138,3 +138,44 @@ describe('UsersPage metrics snapshot', () => {
     expect(host.querySelector('[data-testid="users-snapshot"]')!.textContent).not.toContain('No paid users')
   })
 })
+
+describe('UsersPage directory', () => {
+  it('opens a user from a real button in the row, so a keyboard reaches it', async () => {
+    const user = { user_id: 'u1', email: 'ada@example.test', signed_up_at: '2026-12-01T00:00:00Z', last_sign_in_at: null, signup_plan: null, role: null, project_count: 1, current_plan: 'pro', reports_last_30d: 2, last_report_at: null }
+    api.apiFetch.mockImplementation((path: string) => {
+      if (path.startsWith('/v1/super-admin/metrics')) return Promise.resolve({ ok: true, data: METRICS })
+      if (path === '/v1/super-admin/users/u1') return Promise.resolve({ ok: true, data: { user, projects: [], subscriptions: [], recent_reports: [{ id: 'r1', category: 'bug', severity: 'critical', status: 'fixed', created_at: '2026-12-20T00:00:00Z' }] } })
+      return Promise.resolve({ ok: true, data: { users: [user], next_cursor: null, limit: 100 } })
+    })
+    await renderPage()
+
+    const open = host.querySelector<HTMLButtonElement>('tbody button')
+    expect(open?.getAttribute('aria-label')).toBe('View details for ada@example.test')
+    expect(host.querySelector('tbody')!.textContent).toContain('Studio')
+
+    await act(async () => open!.click())
+    const calls = api.apiFetch.mock.calls.filter(([path]) => path === '/v1/super-admin/users/u1')
+    expect(calls).toHaveLength(1)
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain('No apps yet.')
+    // How bad and how far are a mark and a word, as in every other list of bugs (ADR 0077).
+    expect(document.querySelector('[role="dialog"] [data-testid="severity-pill"]')!.getAttribute('data-severity')).toBe('critical')
+  })
+})
+
+it('a phone gets one row a person, and the row opens their details', async () => {
+  const wide = window.matchMedia
+  window.matchMedia = ((query: string) => ({ matches: query.includes('max-width: 639'), media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia
+  try {
+    const user = { user_id: 'u1', email: 'ada@example.test', signed_up_at: '2026-12-01T00:00:00Z', last_sign_in_at: null, current_plan: 'hobby', role: null, project_count: 1, reports_last_30d: 2, last_report_at: null }
+    api.apiFetch.mockImplementation(async (path: string) => ({ ok: true, data: path.includes('/metrics') ? METRICS : path.includes('/users/') ? { user, projects: [], subscriptions: [], recent_reports: [] } : { users: [user], next_cursor: null, limit: 100 } }))
+    await act(async () => root.render(createElement(MemoryRouter, null, createElement(UsersPage))))
+    const row = host.querySelector<HTMLButtonElement>('ul[aria-label="Users"] button')!
+    expect(host.querySelector('table')).toBeNull()
+    expect(row.textContent).toContain('ada@example.test')
+    expect(row.textContent).toContain('Never signed in')
+    await act(async () => row.click())
+    expect(api.apiFetch.mock.calls.some(([path]) => String(path).includes('/users/u1'))).toBe(true)
+  } finally {
+    window.matchMedia = wide
+  }
+})

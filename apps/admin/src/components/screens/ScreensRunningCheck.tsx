@@ -86,7 +86,7 @@ export function ScreensRunningCheck({ projectId, checking, onFinished }: { proje
       <span className="inline-block h-1.5 w-1.5 rounded-full bg-brand motion-safe:animate-pulse" aria-hidden />
       <span>{runningCheckLine(active)}</span>
       <span aria-hidden className="text-fg-muted">·</span>
-      <button type="button" onClick={() => void cancel()} disabled={cancelling} className="font-medium text-brand hover:underline disabled:opacity-50" data-testid="screens-running-cancel">
+      <button type="button" onClick={() => void cancel()} disabled={cancelling} className="font-medium text-accent-foreground hover:text-accent underline underline-offset-2 disabled:opacity-50" data-testid="screens-running-cancel">
         {cancelling ? 'Cancelling…' : 'Cancel'}
       </button>
       <span className="text-fg-muted">You can leave this page: the check carries on.</span>

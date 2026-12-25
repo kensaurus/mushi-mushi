@@ -128,6 +128,15 @@ describe('classifyRunsOn', () => {
     expect(classifyRunsOn("${{ vars.A || vars.B || vars.A || 'ubuntu-latest' }}").variables).toEqual(['A', 'B'])
   })
 
+  it("a guard on the repo's own default branch keeps its main runs on GitHub, a guard on another branch does not", () => {
+    const guard = "${{ (github.ref != 'refs/heads/develop' && vars.LINUX_RUNNER) || 'ubuntu-latest' }}"
+    expect(classifyRunsOn(guard, 'develop')).toMatchObject({ hostedOnMain: false, hostedOnDefaultBranch: true })
+    expect(classifyRunsOn([guard], 'develop').hostedOnDefaultBranch).toBe(true)
+    expect(classifyRunsOn(guard, 'trunk').hostedOnDefaultBranch).toBe(false)
+    expect(classifyRunsOn(guard).hostedOnDefaultBranch).toBe(false)
+    expect(classifyRunsOn(guard.replace('develop', 'main'), 'develop')).toMatchObject({ hostedOnMain: true, hostedOnDefaultBranch: false })
+  })
+
   it('knows GitHub-hosted labels', () => {
     expect(isHostedLabel('ubuntu-latest')).toBe(true)
     expect(isHostedLabel('macos-26')).toBe(true)

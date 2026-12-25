@@ -15,8 +15,9 @@ import {
 } from '../../_shared/org-billing.ts';
 import { log } from '../../_shared/logger.ts';
 import { diagnosisOverageBillable, usageWindow } from '../../_shared/billing-rules.ts';
+import { diagnosesStopped } from '../../_shared/quota.ts';
 import { projectHasOwnLlmKey } from '../../_shared/byok.ts';
-import { assertTargetProjectAccess, callerProjectIds, callerReachableProjectIds, dbError, memberTeams, requireProjectAdmin, requireTeamAdmin } from '../shared.ts';
+import { assertTargetProjectAccess, callerProjectIds, callerReachableProjectIds, dbError, isOneAppKey, memberTeams, requireProjectAdmin, requireTeamAdmin } from '../shared.ts';
 
 /** Stripe price IDs of the annual (flat-rate, no overage) base prices. */
 function annualBasePriceIds(): Set<string> {
@@ -193,7 +194,6 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
     const usagePct = limit ? Math.round((u.reports / limit) * 100) : null;
     const diagnosesUsagePct = diagnosesLimit ? Math.round((u.diagnoses / diagnosesLimit) * 100) : null;
     const overQuota =
-      !isComplimentary &&
       limit !== null &&
       u.reports >= limit &&
       !plan.overage_price_lookup_key;
@@ -203,16 +203,23 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
       !!plan.overage_unit_amount_decimal_diagnoses && diagnosisOverageBillable(sub);
     // ADR 0063: with no paid subscription, a project on its own AI key is never stopped at
     // the free cap (byokLiftsFreeCap in classify-report), so it is never "over quota" here.
-    const byokUncapped = !isComplimentary && !subPlanActive && (await projectHasOwnLlmKey(db, activeProject.id));
-    const overDiagnosisQuota =
-      !isComplimentary &&
-      !byokUncapped &&
-      diagnosesLimit !== null &&
-      u.diagnoses >= diagnosesLimit &&
-      !diagnosisOverage;
-    const approachingDiagnosisQuota = diagnosesUsagePct != null && diagnosesUsagePct >= 80 && !overDiagnosisQuota;
+    const hasOwnKey = !subPlanActive && (await projectHasOwnLlmKey(db, activeProject.id));
+    const byokUncapped = !isComplimentary && hasOwnKey;
     // Effective spend cap: the team's override (on its subscription), then the plan default.
     const monthlySpendCapUsd = sub?.monthly_spend_cap_usd_override ?? plan.monthly_spend_cap_usd ?? null;
+    // The gate's own answer, given plans included: true exactly when the next diagnosis is refused.
+    const overDiagnosisQuota = diagnosesStopped(
+      {
+        plan,
+        used: u.diagnoses,
+        hasSubscription: subPlanActive,
+        spendCapUsd: monthlySpendCapUsd,
+        periodResetsAt: usageWindow(sub).end.toISOString(),
+        overageBillable: diagnosisOverageBillable(sub),
+      },
+      hasOwnKey,
+    );
+    const approachingDiagnosisQuota = diagnosesUsagePct != null && diagnosesUsagePct >= 80 && !overDiagnosisQuota;
 
     const subscriptionStatus = subPlanActive
       ? sub!.status
@@ -325,6 +332,8 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
     // ?view=plan: the plan badge's answer (useActivePlan): plan, usage and quota, without the
     // Billing page's Stripe customer, 30-day series, LLM cost and alert email (MB-089).
     const planView = c.req.query('view') === 'plan';
+    // A key made for one app reads its plan and usage, not who pays or their Stripe records.
+    const oneAppKey = isOneAppKey(c);
     const none = Promise.resolve({ data: [] as never[], error: null });
     // Team billing (plan, customer, LLM cost, settings) only for teams the caller is on (review r5).
     const teams = await memberTeams(db, userId);
@@ -415,13 +424,16 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
     // Diagnoses are pooled per team: count every app in the team, including
     // apps this caller cannot see, exactly (head counts, shadow rows out),
     // as the quota gate does.
+    // A given (complimentary) plan is counted over the calendar month, a leftover subscription or
+    // not, as the gate does (org-billing.ts: such a team has no live subscription).
+    const givenOrgs = new Set((orgs ?? []).filter((o) => o.billing_mode === 'complimentary').map((o) => o.id));
     const teamDiagnosesByOrg = new Map<string, number>();
     try {
       await Promise.all(
         orgIds.map(async (orgId) => {
           const ids = await orgProjectIds(db, orgId);
           const live = subByOrg.get(orgId);
-          const window = usageWindow(live && isLive(live.status) ? live : null);
+          const window = usageWindow(live && isLive(live.status) && !givenOrgs.has(orgId) ? live : null);
           const r = await countOrgUsage(db, ids, 'diagnoses', { startIso: window.start.toISOString() }, { excludeShadow: true });
           if (r.error) throw new Error(r.error.message);
           teamDiagnosesByOrg.set(orgId, r.count);
@@ -547,12 +559,15 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
         const limit = plan.included_reports_per_month;
         const diagnosesLimit = plan.included_diagnoses_per_month ?? null;
         // ADR 0063: see /stats — a free project on its own AI key is not capped.
-        const byokUncapped = !isComplimentary && !subPlanActive && (await projectHasOwnLlmKey(db, p.id));
+        const hasOwnKey = !subPlanActive && (await projectHasOwnLlmKey(db, p.id));
+        const byokUncapped = !isComplimentary && hasOwnKey;
+        const liveSub = subPlanActive ? (sub as Parameters<typeof usageWindow>[0]) : null;
+        const teamWindow = usageWindow(liveSub);
 
-        // Effective spend cap: sub override > plan default > null.
+        // Effective spend cap, as the gate reads it: the live subscription's override, then the
+        // plan default. An ended or leftover subscription's cap no longer counts.
         const spendCapUsd =
-          (sub as unknown as { monthly_spend_cap_usd_override?: number | null } | null)
-            ?.monthly_spend_cap_usd_override ??
+          (liveSub as { monthly_spend_cap_usd_override?: number | null } | null)?.monthly_spend_cap_usd_override ??
           plan.monthly_spend_cap_usd ??
           null;
 
@@ -603,6 +618,8 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
           subscription: effectiveSub
             ? {
                 ...effectiveSub,
+                // The team's subscription hangs on one of its apps, not always this one.
+                ...(oneAppKey ? { project_id: p.id, stripe_subscription_id: null, overage_subscription_item_id: null } : {}),
                 billing_interval: annualBasePriceIds().has(
                   (effectiveSub as { stripe_price_id?: string | null }).stripe_price_id ?? '',
                 )
@@ -610,12 +627,12 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
                   : 'monthly',
               }
             : effectiveSub,
-          customer: cust,
+          customer: oneAppKey ? null : cust,
           // Surfaces the org-level posture so the FE can render the
           // "Complimentary account" badge and hide checkout/manage CTAs.
           billing_mode: orgInfo?.billing_mode ?? 'stripe',
           // Where the team's allowance window starts (usageWindow), for the card's pace and reset.
-          period_start: usageWindow(subPlanActive ? (sub as Parameters<typeof usageWindow>[0]) : null).start.toISOString(),
+          period_start: teamWindow.start.toISOString(),
           usage: u,
           // Last 30 daily buckets of `reports_ingested` for this project,
           // oldest → newest. Drives the sparkline + "X reports / Y active days"
@@ -634,11 +651,9 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
           // decimals so a $0.0001 Haiku call is still visible.
           llm_cost_usd_this_month: Math.round((llmCostByProject.get(p.id) ?? 0) * 10000) / 10000,
           limit_reports: limit,
-          // Complimentary orgs never get rejected — they're paid for by Mushi
-          // even when they exceed quota. We still surface usage_pct so the FE
-          // can render the warn/danger UI; the gateway just stops issuing 402s.
+          // No exception for a given (complimentary) plan, because the ingest gate has none
+          // (decideQuota). Every plan has unlimited reports today, so this is false for all.
           over_quota:
-            !isComplimentary &&
             limit !== null &&
             u.reports >= limit &&
             !plan.overage_price_lookup_key,
@@ -651,19 +666,21 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
           limit_diagnoses: diagnosesLimit,
           diagnoses_usage_pct: diagnosesLimit ? Math.round((teamDiagnoses / diagnosesLimit) * 100) : null,
           byok_uncapped: byokUncapped,
-          over_diagnosis_quota:
-            !isComplimentary &&
-            !byokUncapped &&
-            diagnosesLimit !== null &&
-            teamDiagnoses >= diagnosesLimit &&
-            !(
-              plan.overage_unit_amount_decimal_diagnoses &&
-              diagnosisOverageBillable(
-                subPlanActive ? (sub as { overage_subscription_item_id?: string | null } | null) : null,
-              )
-            ),
+          // The gate's own answer: true exactly when the team's next diagnosis is refused, at the
+          // allowance without overage or at the spend cap.
+          over_diagnosis_quota: diagnosesStopped(
+            {
+              plan,
+              used: teamDiagnoses,
+              hasSubscription: subPlanActive,
+              spendCapUsd,
+              periodResetsAt: teamWindow.end.toISOString(),
+              overageBillable: diagnosisOverageBillable(liveSub),
+            },
+            hasOwnKey,
+          ),
           spend_cap_usd: spendCapUsd,
-          alert_email: settingsByProject.get(p.id)?.alert_email ?? null,
+          alert_email: oneAppKey ? null : settingsByProject.get(p.id)?.alert_email ?? null,
         };
       }),
     );

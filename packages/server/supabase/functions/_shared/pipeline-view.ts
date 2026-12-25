@@ -449,7 +449,7 @@ function forOneApp(to: string, items: readonly Pick<PipelineItem, 'projectId'>[]
 const deploySetting = (items: readonly PipelineItem[]): GroupSetting => ({
   label: 'Set up deploys in App blueprint',
   to: forOneApp('/recipe', items),
-  hint: 'Mushi Mushi sees a deploy when a GitHub workflow with "deploy" in its name succeeds on main or master, or when mushi.recipe.json names your deploy targets.',
+  hint: 'Mushi Mushi sees a deploy when a GitHub workflow with "deploy" in its name succeeds on main, master or your repo\'s default branch (develop and staging do not count), or when mushi.recipe.json names your deploy targets.',
 })
 /** One fix: its bug page, with the pull request and each step. Several: the Releases page lists them beside the deploys. */
 const unconfirmedSetting = (items: readonly PipelineItem[]): GroupSetting => {
@@ -985,6 +985,16 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
     // sat only in the server secrets.
     if (rv.status === 'skipped' && rv.skip_reason === 'no_anthropic_key') {
       groups.add('review_no_key', { stage: 'review', tone: 'stuck', noun: PR, text: 'not reviewed: no working Claude key in Settings, AI keys', actions: ['re_review'], settings: CLAUDE_KEY_SETTING }, itemOf(a, rv.completed_at ?? rv.created_at))
+      continue
+    }
+    // No agent may open the repo and there is no AI key: not reviewed, a person checks it.
+    if (rv.status === 'skipped' && rv.skip_reason === 'repo_needs_a_person') {
+      groups.add('review_no_agent', { stage: 'review', tone: 'stuck', noun: PR, text: 'not reviewed: no agent may open this repo now (Security, AI and agents)', actions: ['re_review'], settings: CLAUDE_KEY_SETTING }, itemOf(a, rv.completed_at ?? rv.created_at))
+      continue
+    }
+    // Coding agents are paused or stopped, and there is no AI key.
+    if (rv.status === 'skipped' && rv.skip_reason === 'agents_paused') {
+      groups.add('review_paused', { stage: 'review', tone: 'stuck', noun: PR, text: 'not reviewed: coding agents are paused or stopped (Health, Safety stops) and there is no AI key', actions: ['re_review'], settings: CLAUDE_KEY_SETTING }, itemOf(a, rv.completed_at ?? rv.created_at))
       continue
     }
     // Two automatic reviews is the limit, three on a low-risk fix (ADR 0030 amendment 2026-12-17): a newer commit

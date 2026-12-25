@@ -32,7 +32,7 @@ export function HealthProbesGuide({ topPriority, stats }: Props) {
 
   return (
     <FeatureExplainPanel
-      title="LLM, cron, and activity tabs explained"
+      title="What these tabs show"
       summary={HEALTH_EXPLAINER_SUMMARY}
       defaultOpen={isHealthGuideExpanded(topPriority)}
     >

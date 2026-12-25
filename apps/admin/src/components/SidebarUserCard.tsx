@@ -46,6 +46,7 @@ import {
   clearAllAccounts,
   type StoredAccount,
 } from '../lib/accountSessions'
+import { Sign } from './signal/Sign'
 
 const PROVIDER_LABELS: Record<AuthProvider, string> = {
   google:  'Signed in with Google',
@@ -220,11 +221,11 @@ function AccountRow({ account, isActive, busy, onSwitch, onRemove }: AccountRowP
           <span className="mt-0.5 flex items-center gap-1.5">
             <ProviderChip provider={account.provider} />
             {account.needsReauth && (
-              <span className="text-2xs font-medium text-warn-foreground">⚠ Re-auth</span>
+              <span className="text-2xs inline-flex items-center gap-1 font-medium text-warn-foreground"><Sign char="⚠" />Re-auth</span>
             )}
           </span>
         </span>
-        {isActive && <span className="shrink-0 text-2xs font-semibold text-brand">✓</span>}
+        {isActive && <Sign char="✓" label="Selected" className="text-brand" />}
       </button>
       {!isActive && (
         <button

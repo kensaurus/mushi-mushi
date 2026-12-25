@@ -133,6 +133,21 @@ describe('GET /v1/reporter/reports: fix_url (plan A2, §I.5)', () => {
     expect(one.json.data.report.fix_url).toBeNull()
   })
 
+  it('"a few others" means other people, not the same person twice or a machine (2026-12-24)', async () => {
+    seed()
+    const bucket = async () => ((await get('/v1/reporter/reports')).json.data.reports as Array<Record<string, unknown>>).find((r) => r.id === 'r-open')!.group_bucket
+    db.table('report_groups').push({ id: 'g', project_id: P, report_count: 6 })
+    for (const r of db.table('reports')) if (r.id === 'r-open' || r.id === 'r-own') r.report_group_id = 'g'
+    db.table('reports').push(report('m', 'classified', { report_group_id: 'g', reporter_token_hash: 'code-audit' }))
+    expect(await bucket()).toBe('none')
+    // The same signed-in person, once on a phone and once on a laptop.
+    for (const r of db.table('reports')) if (r.id === 'r-open') r.end_user_id = 'user-1'
+    db.table('reports').push(report('laptop', 'classified', { report_group_id: 'g', reporter_token_hash: 'rk1_' + 'e'.repeat(64), end_user_id: 'user-1' }))
+    expect(await bucket()).toBe('none')
+    db.table('reports').push(report('o', 'classified', { report_group_id: 'g', reporter_token_hash: 'rk1_' + 'd'.repeat(64) }))
+    expect(await bucket()).toBe('few')
+  })
+
   it('no link when the project has no settings row', async () => {
     seed('no-row')
     const list = await get('/v1/reporter/reports')

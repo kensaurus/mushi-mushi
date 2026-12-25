@@ -12,7 +12,7 @@
  */
 
 import type { PersonaFields } from './personas'
-import { workerUpdate } from './workerUpdate'
+import { cliCommand } from './cliSetupCommands'
 
 /** A persona as the test page reads it (GET …/fresh-eyes `personas`): the saved fields, no brief. */
 export type FreshEyesPersona = PersonaFields & { id: string }
@@ -176,7 +176,7 @@ export function runHeadline(r: Pick<FreshEyesRunListItem, 'reached' | 'counts' |
   if (r.status === 'queued') return 'Waiting for your computer'
   if (r.status === 'running') return 'Running on your computer'
   if (r.status === 'stopped') return r.detail ?? 'Stopped'
-  if (r.status === 'failed' && !r.counts?.sessions) return r.detail ?? 'Failed before it started'
+  if (r.status === 'failed' && !r.counts?.sessions) return r.detail ? plainRunDetail(r.detail) : 'Failed before it started'
   if ((r.reached ?? 0) > 0) return `${r.reached} of ${sessions} reached the goal · ${formatSeconds(r.ttfv_seconds)} · ${r.steps ?? 0} steps`
   // Looking around stops at the sign-up page on purpose: that is the end of the visit, not a failed signup.
   if (r.dry_run && r.stalled_at?.reason === 'signup_wall') return `Stopped at the sign-up page (${r.stalled_at.screen}), as far as looking around goes`
@@ -237,26 +237,14 @@ export function runnerMark(r: FreshEyesRunner | null | undefined): { status: 'pa
 }
 
 /**
- * The one fix for a computer that cannot run the test, copied in one click from the status
- * block at the top (2026-11-19: "alienwarex16 offline" blocked Run now with no command to
- * copy). Null when the computer can run it, or when the fix is a switch in Workers (paused).
+ * The one command that starts a computer that cannot run the test (2026-11-19: "alienwarex16 offline"
+ * blocked Run now with no command to copy). Null when it can run it, when the fix is a switch in
+ * Workers (paused), and for an old one: WorkerUpdateHint has that command and its docs.
  */
-export function runnerFix(r: FreshEyesRunner | null | undefined): { command: string; label: string; after: string | null; docs?: { href: string; label: string } } | null {
-  if (r == null) return null
-  const host = r.hostname ?? 'your computer'
-  switch (r.state) {
-    case 'offline':
-      return { command: 'mushi work --daemon', label: 'Copy the start command', after: `Run it on ${host}.` }
-    case 'none':
-      return { command: 'mushi worker install', label: 'Copy the install command', after: 'Run it once on the computer that should run the test.' }
-    case 'outdated': {
-      // The command for the computer's platform (lib/workerUpdate.ts); the panel shows it as a code block.
-      const u = workerUpdate(r.platform)
-      return { command: u.command, label: 'Copy the update command', after: u.sentence, docs: { href: u.docsHref, label: u.docsLabel } }
-    }
-    default:
-      return null
-  }
+export function runnerFix(r: FreshEyesRunner | null | undefined): { command: string; after: string | null } | null {
+  if (r?.state === 'offline') return { command: 'mushi work --daemon', after: `Run it on ${r.hostname ?? 'your computer'}.` }
+  if (r?.state === 'none') return { command: cliCommand('mushi worker install'), after: null }
+  return null
 }
 
 /** A test in the history as one state mark: reached ✓, stalled ✕, running ●, waiting ◷, stopped ⊘. */
@@ -278,31 +266,43 @@ export function runMark(r: Pick<FreshEyesRunListItem, 'status' | 'reached' | 'dr
   }
 }
 
-/**
- * The page's lead sentence: the computer first (nothing runs without it, and its own words
- * say what to do), then how the last finished test went. The numbers sit in the metrics.
- */
-export function freshEyesStatus(
-  runner: FreshEyesRunner | null | undefined,
-  latest: Pick<FreshEyesRunListItem, 'reached' | 'counts' | 'stalled_at'> | null,
-  now: number = Date.now(),
-): { tone: 'ok' | 'warn' | 'danger' | 'info' | 'neutral'; sentence: string } {
-  const machine = runnerMessage(runner, now)
-  if (!machine.canRun) return { tone: machine.tone === 'warn' ? 'warn' : 'info', sentence: machine.text.replace(/:$/, '.') }
-  if (!latest) return { tone: 'neutral', sentence: 'No finished test yet. Run one to see where a new visitor gets stuck.' }
+/** The mark in one or two words, beside it. */
+export function runWord(r: Pick<FreshEyesRunListItem, 'status' | 'reached' | 'dry_run' | 'stalled_at'>): string {
+  switch (runMark(r)) {
+    case 'waiting':
+      return 'Waiting'
+    case 'running':
+      return 'Running'
+    case 'cancelled':
+      return 'Stopped'
+    case 'passed':
+      return 'Reached the goal'
+    case 'idle':
+      return 'Ended at sign-up'
+    case 'failed':
+      return r.status === 'failed' ? 'Did not run' : 'Got stuck'
+  }
+}
+
+/** The page's lead: how the last finished test went. The computer and its fix stand under it. */
+export function lastTestWords(latest: Pick<FreshEyesRunListItem, 'reached' | 'counts' | 'stalled_at'> | null): string {
+  if (!latest) return 'No finished test yet. Run one to see where a new visitor gets stuck.'
   const sessions = latest.counts?.sessions ?? 0
   const reached = latest.reached ?? 0
   if (reached === 0) {
-    return {
-      tone: 'danger',
-      sentence: latest.stalled_at
-        ? `No visitor reached the goal in the last test: stuck at ${latest.stalled_at.screen} (${STALL_LABEL[latest.stalled_at.reason].toLowerCase()}).`
-        : 'No visitor reached the goal in the last test.',
-    }
+    return latest.stalled_at
+      ? `No visitor reached the goal in the last test: stuck at ${latest.stalled_at.screen} (${STALL_LABEL[latest.stalled_at.reason].toLowerCase()}).`
+      : 'No visitor reached the goal in the last test.'
   }
-  return reached < sessions
-    ? { tone: 'warn', sentence: `${reached} of ${sessions} visitors reached the goal in the last test.` }
-    : { tone: 'ok', sentence: 'Every visitor reached the goal in the last test.' }
+  return reached < sessions ? `${reached} of ${sessions} visitors reached the goal in the last test.` : 'Every visitor reached the goal in the last test.'
+}
+
+/**
+ * A worker's error in words (consistency pass 2026-12-06): "spawn npx ENOENT" is Node saying the command
+ * is not installed on that computer.
+ */
+export function plainRunDetail(detail: string): string {
+  return detail.replace(/:?\s*spawn (\S+) ENOENT/, (_m, cmd: string) => `: the ${cmd} command was not found on that computer (install Node.js 20 or newer there, then try again)`)
 }
 
 function agoText(iso: string, now: number): string {
@@ -328,10 +328,9 @@ export function goalNeedsAccount(goal: string): boolean {
 }
 
 export function runNowBlocker(input: { runnerCanRun: boolean; runnerSetup: 'install' | 'workers' | 'update' | null; url: string; goal: string; mode?: FreshEyesRunMode }): string | null {
-  // The computer's state and its fix lead the page (the status block at the top);
-  // the button only points at it, so the instruction is not said twice
-  // (round-2 sweep 2026-11-18, moved to the top 2026-11-19).
-  if (!input.runnerCanRun) return 'Fix your computer first (top of the page).'
+  // The computer's state and its fix lead the form; the button only points at them, so the
+  // instruction is not said twice (round-2 sweep 2026-11-18).
+  if (!input.runnerCanRun) return 'Get your computer ready first (above).'
   if (!input.url.trim()) return 'Add a start page.'
   if (!isStartUrl(input.url)) return 'Use a start page that starts with https://'
   const goal = input.goal.trim()

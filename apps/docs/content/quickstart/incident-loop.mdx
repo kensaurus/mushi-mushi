@@ -11,25 +11,16 @@ import { INCIDENT_LOOP_LEDE } from '@/lib/public-copy'
 
 {INCIDENT_LOOP_LEDE}
 
-{/* TODO(loop-video): drop the recorded asset in and uncomment. Path is the
-    canonical slot shared with the README hero + Launch Week thumbnail.
-    Storyboard + capture recipe: docs/marketing/STOREFRONTS.md ("Incident loop GIF").
-    The docs page plays it as video, never the GIF: run
-    scripts/marketing/demo-video.mjs on the recording to write
-    incident-loop.{webm,mp4} and incident-loop-poster.webp.
-<DocScreenshot src="incident-loop" animated variant="showcase" alt="AI ships code, prod breaks, Mushi Mushi diagnoses it in plain English inside Cursor, the paste-ready fix prompt is applied, and the PR merges — a 20-second loop." />
-*/}
-
 <InThirtySeconds>
-- A user reports a bug in your live app. Mushi Mushi explains it in plain English.
-- Your editor pulls the diagnosis and a ready fix prompt over MCP.
-- Your AI applies the fix; you review and ship. No extra AI key needed.
+- A user reports a bug in your live app, and Mushi Mushi works out what probably broke.
+- Your editor reads that over MCP, with instructions for the fix.
+- Your AI makes the change. You read it before it goes live. You need no extra AI key.
 </InThirtySeconds>
 
 ## No MCP? Copy the fix prompt
 
 Open the report in the console and click **Copy fix prompt** (under **Fix it
-with your coding agent**). Paste it into Claude Code, Cursor, Codex or Windsurf.
+with your coding agent**). Paste it into Claude Code, Cursor (now Grok Build), Codex or Windsurf.
 
 <details>
 <summary>What the fix prompt contains</summary>
@@ -44,7 +35,7 @@ agent fetch the details and close the report itself.
 ## Before you start
 
 - A Mushi Mushi project and API key ([credentials](/concepts/credentials)).
-- At least one report: from the SDK, the test report `npx mushi-mushi` offers, or a Sentry alert.
+- At least one report: from the SDK, the one `npx mushi-mushi` sends at the end, or a Sentry alert.
 - MCP connected to your editor ([MCP quickstart](/quickstart/mcp)). The agent needs write access to close the report as fixed (it then reads **Live**). Signing in through the hosted MCP (the default for Cursor and Claude Code) gives it; a key with only `mcp:read` does not.
 
 ## The loop
@@ -59,9 +50,10 @@ New project:
 npx mushi-mushi
 ```
 
-The wizard writes `.env.local` and offers a test report. At the end it offers
-to run `mushi connect`: say yes to wire Cursor's MCP config and wait for the
-first heartbeat from your app.
+The wizard writes `.env.local` and offers to run `mushi connect`: say yes to wire
+Cursor's MCP config and wait for the first heartbeat from your app. From
+version 0.54.0 of the CLI it then asks what is wrong in your app and sends your
+answer as a report.
 
 Existing report: open **Bugs** in the console and copy its ID, or ask the agent *"list recent mushi reports"*.
 

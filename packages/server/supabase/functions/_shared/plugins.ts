@@ -1,10 +1,11 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { noAnswer } from './no-answer.ts'
 import { assertResolvesPublic, assertSafeOutboundUrl, privateNamesAllowed, runtimeLookup } from './inventory-guards.ts'
 import { cursorKeyForNewWork, onCursorKey } from './cursor-keys.ts'
+import { noAgentStart } from './ai-scan/no-agent.ts'
 import { safetyCheck, type SafetyVerdict } from './safety-stops.ts'
 import { selfPickBlock } from './autofix-brakes.ts'
-import { releaseFlagOn } from './rollout.ts'
 import { loadFixOutcomeStrata } from './fix-outcome-strata-db.ts'
 import { reportHeld } from './team-card-gate.ts'
 import {
@@ -454,16 +455,16 @@ export async function cursorPluginRefusal(
   if (!model.trim()) {
     return 'No Cursor model is chosen for this plugin or this app, and Mushi Mushi never lets Cursor pick one. Choose one in Integrations > Cursor Cloud.'
   }
-  const safety = await (deps.safety ?? ((d, p) => safetyCheck(d, p, 'fix', { log: pluginLog })))(db, projectId)
+  const safety = await (deps.safety ?? ((d, p) => safetyCheck(d, p, 'fix', { log: pluginLog, tryAgain: true })))(db, projectId)
   if (!safety.allowed) return safety.reason
+  const noAgent = await noAgentStart(db, projectId)
+  if (noAgent) return noAgent.reason
   if (event !== 'report.classified') return null
   const reportId = (data as { report?: { id?: unknown } } | null)?.report?.id
   if (typeof reportId !== 'string' || !reportId) return 'The classified report has no id, so it was not checked.'
   const { data: row, error } = await db.from('reports').select(PLUGIN_REPORT_COLUMNS).eq('id', reportId).eq('project_id', projectId).maybeSingle()
   if (error || !row) return 'The report could not be read, so no agent started.'
   const r = row as Record<string, unknown>
-  // ADR 0075 amendment (2026-12-06): public reports wait for the team, ring 0 first (ADR 0122).
-  const publicReportsWait = await releaseFlagOn(db, projectId, 'public_reports_wait')
   return selfPickBlock({
     source: (r.source as string | null) ?? null,
     platform: typeof r.env_platform === 'string' ? r.env_platform : null,
@@ -476,7 +477,26 @@ export async function cursorPluginRefusal(
     description: (r.description as string | null) ?? null,
     stage1_model: typeof r.stage1_model === 'string' ? r.stage1_model : null,
     stage2_model: typeof r.stage2_model === 'string' ? r.stage2_model : null,
-  }, { publicReportsWait, strata: await loadFixOutcomeStrata(db) })
+  }, { strata: await loadFixOutcomeStrata(db) })
+}
+
+/** One line in the plugin's delivery log for an agent that did not start. Best effort, never retried. */
+async function logCursorNotStarted(db: SupabaseClient, projectId: string, event: string, refusal: string): Promise<void> {
+  try {
+    await db.from('plugin_dispatch_log').insert({
+      delivery_id: crypto.randomUUID(),
+      project_id: projectId,
+      plugin_slug: CURSOR_AGENT_SLUG,
+      event,
+      attempt: 1,
+      status: 'error',
+      http_status: null,
+      response_excerpt: `Not started: ${refusal}`.slice(0, 512),
+      duration_ms: 0,
+      next_retry_at: null,
+      payload_digest: await sha256Hex(JSON.stringify({ event, projectId, refusal: true })),
+    })
+  } catch { /* dispatch log is best-effort */ }
 }
 
 async function deliverCursorAgent(
@@ -555,21 +575,7 @@ async function deliverCursorAgent(
   const refusal = await cursorPluginRefusal(db, projectId, event, data, model)
   if (refusal) {
     pluginLog.info('Cursor plugin did not start an agent', { projectId, event, refusal })
-    try {
-      await db.from('plugin_dispatch_log').insert({
-        delivery_id: crypto.randomUUID(),
-        project_id: projectId,
-        plugin_slug: CURSOR_AGENT_SLUG,
-        event,
-        attempt: 1,
-        status: 'error',
-        http_status: null,
-        response_excerpt: `Not started: ${refusal}`.slice(0, 512),
-        duration_ms: 0,
-        next_retry_at: null,
-        payload_digest: await sha256Hex(JSON.stringify({ event, projectId, refusal: true })),
-      })
-    } catch { /* dispatch log is best-effort */ }
+    await logCursorNotStarted(db, projectId, event, refusal)
     return
   }
 
@@ -722,6 +728,7 @@ async function deliverSkillPipelineStep(
   const refusal = await cursorPluginRefusal(db, projectId, 'skill_pipeline.step.dispatched', data, opts.model)
   if (refusal) {
     await failSkillPipelineStep(db, d, refusal.slice(0, 500))
+    await logCursorNotStarted(db, projectId, 'skill_pipeline.step.dispatched', refusal)
     return
   }
 
@@ -968,7 +975,8 @@ export async function postSignedWebhook(req: SignedWebhookRequest): Promise<Sign
     const privateHost = String(err).includes('outbound-blocked: PRIVATE_HOST')
     if (privateHost) status = 'blocked'
     else if (controller.signal.aborted) status = 'timeout'
-    excerpt = privateHost ? 'PRIVATE_HOST' : String(err).slice(0, RESPONSE_EXCERPT_MAX)
+    if (!privateHost) pluginLog.warn('plugin address got no answer', { err: String(err) })
+    excerpt = privateHost ? 'PRIVATE_HOST' : noAnswer('The plugin’s server', err, { address: true })
   } finally {
     clearTimeout(tm)
   }

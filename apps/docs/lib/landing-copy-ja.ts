@@ -112,9 +112,9 @@ const LANDING_INSTALL_JA: Localized<typeof LANDING_INSTALL> = {
     setup: 'このプロンプトを貼る',
     fix: '実際のバグを直す',
   },
-  setupCheck: 'アプリに報告ボタンが付き、最初のテスト報告とその診断が届きます。',
+  setupCheck: 'アプリに報告ボタンが付きます。最初のテスト報告と、Mushi Mushi からの答えも届きます。',
   fixLead: 'バグが報告されたら、AI にこう頼みます：',
-  fixCheck: '原因、変更するファイル、確かめ方がわかります。変更は公開前に自分で確認します。',
+  fixCheck: '何が起きたか、どのファイルを変えるか、どう確かめるかがわかります。公開する前に、変更を読んでください。',
   cursorAlt: 'Cursor に Mushi Mushi を追加',
   otherLabel: 'エディタを選ぶ',
   otherHref: LANDING_INSTALL.otherHref,
@@ -135,7 +135,7 @@ const LANDING_INSTALL_LOVABLE_JA: Localized<typeof LANDING_INSTALL_LOVABLE> = {
     'index.html の <head> の中に、次のスクリプトタグを書かれているとおりに追加してください。ほかは何も変更しないでください：\n',
   ),
   setupCheck: '公開したアプリに報告ボタンが付きます。押して、自分宛てに最初の報告を送ってみてください。',
-  fixLead: '届いた報告にはそれぞれ、Mushi Mushi の管理画面で診断と修正プロンプトが付きます（英語）。プロンプトを Lovable や Bolt にコピーしてください。',
+  fixLead: 'Mushi Mushi の管理画面で報告を開くと、壊れた原因の見立てと、Lovable や Bolt に貼るプロンプトがあります（英語）。',
   connector: { label: 'Mushi Mushi コネクタを使えば、Lovable の中で報告を読むこともできます →', href: LANDING_INSTALL_LOVABLE.connector.href },
   guide: { label: 'くわしい手順（英語）→', href: LANDING_INSTALL_LOVABLE.guide.href },
 }
@@ -152,22 +152,22 @@ const LANDING_FAQ_JA: readonly LandingFaqItem[] = [
   {
     group: 'no-code',
     q: 'コードが書けなくても使えますか？',
-    a: 'はい。Lovable や Bolt で作っているなら、プロンプトを 1 つ貼るだけで追加でき、ターミナルは使いません。バグが届いたら短い説明（英語）を読み、修正の指示を Lovable や Bolt に貼り戻します。公開する前に、変更内容を確認してください。',
+    a: 'はい。Lovable や Bolt なら、プロンプトを 1 つ貼るだけです。ターミナルは開きません。バグの報告が来たら、何が起きたかの短い説明（英語）を読んで、直し方の指示を Lovable や Bolt に貼ります。公開する前に、変わったところを見ておいてください。',
   },
   {
     group: 'no-code',
     q: 'セットアップにはどのくらいかかりますか？',
-    a: '5 分ほどです。Lovable や Bolt なら、登録してスクリプトタグをコピーし、追加を頼むだけです。Cursor や Claude Code なら、コマンド 1 つかクリック 1 回です。テスト報告の診断は 10 秒ほどで届きます。',
+    a: '5 分ほどです。Lovable や Bolt なら、登録して 1 行をコピーし、追加を頼みます。Cursor や Claude Code なら、コマンド 1 つです。最初の報告を送ると、たいてい 10 秒ほどで答えが返ってきます。そのときは、本当に困っていることを書いてみてください。作り話のテストだと、Mushi Mushi にもあまり言えることがありません。',
   },
   {
     group: 'no-code',
     q: 'Mushi Mushi とは、ひとことで言うと何ですか？',
-    a: 'バグ報告の受付箱と、報告されたバグを 1 件ずつ説明してくれる AI です。アプリを使う人は、困ったことを 1 タップで報告できます。Mushi Mushi は報告ごとに「何が起きたか」と「どう直すか」を短くまとめ、Lovable や Bolt に貼れる指示、またはコードエディタの AI がそのまま読める形で渡します。登録なしで、公開中のサイトを 1 回無料でチェックすることもできます（エラーになるページ、リンク切れや表示されない画像、「Lovable App」のままのタイトルなど）。名前の由来は「虫（バグ）」です。',
+    a: 'アプリに置く、「うまく動かない」と伝えるためのボタンです。誰かが押すと、Mushi Mushi が書かれた文とそのときのアプリの様子を読んで、どこが壊れていそうかを考え、AI が直すための指示を書きます。指示は Lovable や Bolt に貼るか、コードエディタの AI がそのまま読みます。登録なしで、公開中のサイトを 1 回無料でチェックすることもできます。エラーになるページ、切れたリンクや出ない画像、「Lovable App」のままのタイトルなどを探します。名前は「虫（バグ）」からきています。',
   },
   {
     group: 'no-code',
     q: 'Lovable や Bolt で作っていて、ターミナルがありません。使えますか？',
-    a: 'はい。無料で登録し、セットアップ画面に表示されるスクリプトタグ（プロジェクト ID とキーは入力済み）をコピーして、index.html の <head> に追加するよう Lovable や Bolt に頼みます。公開したアプリに報告ボタンが付き、報告ごとに診断と、Lovable や Bolt に貼り戻せる修正プロンプトが届きます。',
+    a: 'はい。無料で登録して、セットアップ画面のスクリプトタグをコピーします。それを index.html の <head> に入れるよう Lovable や Bolt に頼み、公開します。これで報告ボタンが付きます。誰かが使うと、何が起きたかの説明と、Lovable や Bolt に貼るプロンプトが届きます（英語）。',
   },
   {
     group: 'no-code',
@@ -184,12 +184,12 @@ const LANDING_FAQ_JA: readonly LandingFaqItem[] = [
   {
     group: 'no-code',
     q: '自分の AI キーは必要ですか？',
-    a: 'いいえ。診断は Mushi Mushi の AI が書きます。無料プランは、アプリ 3 本・月 300 件の診断まで、カード登録なしで使えます。修正はエディタの AI（Cursor、Claude Code、Lovable）が、Mushi Mushi の渡すプロンプトをもとに行います。',
+    a: 'いいえ。原因を調べるのは Mushi Mushi の AI です。無料プランはアプリ 3 本、月 300 件の診断まで、カード登録なしで使えます。直すのは、いつも使っている AI（Cursor、Claude Code、Lovable など）です。自分のキーを入れると、無料プランの月の上限がなくなります。',
   },
   {
     group: 'no-code',
     q: '誰が作っていますか？今すぐ使えますか？',
-    a: '日本の開発者がひとりで作っています（Kensaurus 合同会社）。自分の公開中のアプリやサイトでも、実際に使っています。ホスト版は稼働中で、ライブラリは npm、ソースコードは GitHub で公開しています。iOS・Android・Flutter のネイティブライブラリは、まだプレビュー版です。',
+    a: '私、櫻元賢次が、日本でひとりで作っています。会社は Kensaurus 合同会社です。自分の公開中のアプリやサイトでも使っています。ホスト版は今日から使えます。ライブラリは npm、コードは GitHub にあります。iOS・Android・Flutter のネイティブライブラリは、まだプレビュー版です。',
   },
   {
     group: 'developers',
@@ -199,32 +199,32 @@ const LANDING_FAQ_JA: readonly LandingFaqItem[] = [
   {
     group: 'developers',
     q: 'Sentry は必要ですか？',
-    a: 'いいえ。Mushi Mushi だけで動きます。すでに Sentry（コードがクラッシュしたときのエラーを記録する定番サービス）を使っているなら、そのアラートを Mushi Mushi に向けられます。エラーはユーザーの報告と同じ一覧に入り、重複はまとめられ、1 件ずつ説明が付きます。修正がマージされると、Sentry 側でも解決済みになります。',
+    a: 'いいえ。すでに Sentry（コードがクラッシュしたときのエラーを記録する定番サービス）を使っているなら、そのままで大丈夫です。アラートを Mushi Mushi に向けると、エラーがユーザーの報告と同じ一覧に入ります。同じバグは 1 行にまとまります。修正がマージされると、Sentry でも解決済みになります。',
   },
   {
     group: 'developers',
     q: 'npx mushi-mushi は何をしますか？',
-    a: '手元でセットアップウィザードを動かします。アプリのフレームワーク（React、Next.js、Vue、Nuxt、Svelte、Angular、React Native、Expo、Capacitor、Node）を見分けて対応する Mushi Mushi のライブラリをインストールし、設定を env ファイルに保存します（そのファイルが .gitignore に入っていなければ警告します）。コードにセットアップ用のスニペットを足す前には確認を取ります。コミットやプッシュはせず、Git の履歴にも触れません。ソースコードは GitHub で公開しています。',
+    a: '自分のパソコンでセットアップウィザードが動きます。アプリのフレームワーク（React、Next.js、Vue、Nuxt、Svelte、Angular、React Native、Expo、Capacitor、Node）を見分けて、合うライブラリを入れます。設定は env ファイルに保存し、そのファイルが .gitignore に入っていなければ知らせます。コードに何かを足す前には、必ず聞きます。コミットもプッシュもしません。先に中身を読みたい方のために、コードは GitHub にあります。',
   },
   {
     group: 'developers',
     q: 'Cursor や Claude Code が書いたアプリは、どうデバッグしますか？',
-    a: 'このページ上部のインストール欄から、エディタを Mushi Mushi につなぎます。Claude Code はコマンド 1 つ、Cursor はクリック 1 回です。つなぐ仕組みは MCP（AI エディタが外部ツールとつながるための標準）です。以後、バグ報告は AI アシスタントが読める診断として届き、修正プロンプトもそろっているので、エディタを離れずに直せます。',
+    a: 'このページの上のほうにあるインストール欄から、エディタを Mushi Mushi につなぎます。Claude Code はコマンド 1 つ、Cursor はクリック 1 回です。つないだあとは、AI がバグの報告を自分で読めます。原因の見立てと直し方も入っているので、エディタを離れずに済みます。つなぐ仕組みは MCP（AI エディタが外部のツールとつながるための標準）です。',
   },
   {
     group: 'developers',
     q: 'オープンソースですか？セルフホストできますか？',
-    a: 'はい。アプリに入れるライブラリ（SDK）は MIT ライセンス、サーバーは AGPLv3 です。コマンド 1 つで、全体を自分のサーバーで動かせます。ホスト版の無料プラン（アプリ 3 本、月 300 件の診断、カード登録なし）も使えます。',
+    a: 'はい。アプリに入れるライブラリ（SDK）は MIT ライセンス、サーバーは AGPLv3 です。コマンド 1 つで、全部を自分のサーバーで動かせます。サーバーを持ちたくなければ、ホスト版の無料プラン（アプリ 3 本、月 300 件の診断、カード登録なし）があります。',
   },
   {
     group: 'developers',
     q: 'AI エージェントに修正を書かせられますか？',
-    a: 'はい、希望すれば。GitHub のリポジトリをつないで自動修正をオンにすると、診断の済んだバグについてエージェントがプルリクエストを作ります。内蔵の修正エージェントは、自分のキーなしで使えます。Cursor のエージェントを使うなら、Cursor のキーを追加するか、mushi work で自分のパソコン上で動かします。自分の Anthropic キーがあれば、別の AI がそのプルリクエストを元の報告と照らし合わせて「マージしてよい」「先に直す」「マージしない」を判断するので、症状を隠すだけの修正を見逃しません。自分でマージするか、自動マージをオンにしない限り、何もマージされません。',
+    a: 'はい、そうしたければ。GitHub のリポジトリをつないで自動修正をオンにすると、診断の済んだバグについてエージェントがプルリクエストを作ります。内蔵のエージェントなら、自分のキーは要りません。Cursor のエージェントを使うなら、Cursor のキーを追加するか、mushi work で自分のパソコンで動かします。自分の Anthropic キーを入れると、別の AI がプルリクエストを元の報告と並べて読み、「マージしてよい」「先に直す」「マージしない」のどれかを答えます。症状を隠しただけの修正に気づくためです。自分でマージするか、自動マージをオンにしない限り、何もマージされません。',
   },
   {
     group: 'developers',
     q: '対応しているフレームワークは？',
-    a: 'Web は React、Vue、Svelte、Angular、それ以外のサイトはブラウザ用のウィジェットで。モバイルは React Native と Capacitor、サーバーは Node です。どれもひとつのウィザードでインストールできます。iOS・Android・Flutter のネイティブ SDK はプレビュー版で、GitHub のリポジトリからインストールします。',
+    a: 'Web は React、Vue、Svelte、Angular です。それ以外のサイトでも、ブラウザ用のウィジェットが使えます。スマホアプリは React Native と Capacitor、サーバーは Node です。どれも同じウィザードで入ります。iOS・Android・Flutter のネイティブ SDK はプレビュー版で、GitHub のリポジトリから入れます。',
   },
 ]
 
@@ -248,7 +248,7 @@ const LANDING_HOW_STEPS_JA: Localized<typeof LANDING_HOW_STEPS> = [
     name: '何が起きたかを読む',
     glyph: 'diagnose',
     you: '報告を開きます。短い説明です（英語）。',
-    role: 'ありそうな原因を突き止め、深刻度と確からしさを示し、同じバグの報告をひとつにまとめます。',
+    role: 'どこが壊れていそうか、どのくらい深刻か、何を手がかりにそう考えたかを書きます。10 人が同じバグを報告しても、表示は 1 件です。',
   },
   {
     step: 'ステップ 4',
@@ -263,8 +263,8 @@ const LANDING_HOW_IT_WORKS_JA: Localized<typeof LANDING_HOW_IT_WORKS> = {
   heading: '使い方の流れ',
   youLabel: 'やること：',
   mushiLabel: 'Mushi Mushi：',
-  stayInCharge: '最後に決めるのは自分です。承認するまで、アプリには何も変更が入りません。',
-  sampleLead: 'ひとつのバグを例に、報告の文面から集まった情報、原因、修正プロンプトまでを通して見られます。',
+  stayInCharge: '「これでいい」と言うまで、アプリは何も変わりません。',
+  sampleLead: 'ひとつのバグを、最初から最後まで。ユーザーが書いたこと、一緒に届いたもの、原因、直し方です。',
 }
 
 /** "$29 / mo" → "月額 29 ドル", "$0" → "無料". Anything else is shown as it is. */
@@ -307,7 +307,7 @@ const LANDING_OPERATOR_JA: Localized<typeof LANDING_OPERATOR> = {
 }
 
 const LANDING_COMMUNITY_JA: Localized<typeof LANDING_COMMUNITY> = {
-  lead: 'AI がほとんど書いたアプリを公開して、ユーザーからバグの連絡を受けていますか？その連絡を今どう扱っているか、ぜひ教えてください。',
+  lead: 'AI がほとんど書いたアプリに、ユーザーからバグの連絡が来ていますか？今どうしているのか、聞かせてもらえるとうれしいです。',
   label: 'GitHub Discussions →',
   href: LANDING_COMMUNITY.href,
 }
@@ -354,11 +354,11 @@ export const LANDING_AUDIENCE_JA = {
   groups: {
     'you-build-apps-with-ai-mostly-on-your-own': {
       who: 'AI を使って、ほぼひとりでアプリを作っている',
-      pain: '「動かない」と言われても、そのコードは自分で書いたものではない。',
+      pain: '「動かない」と言われた。でも、そのコードは自分の手で書いたものではない。',
     },
     'youre-a-developer-and-you-own-your-code': {
       who: 'コードを自分で管理している開発者',
-      pain: '朝がバグの仕分けで消え、エージェントの PR も念入りに読む必要がある。',
+      pain: 'バグの仕分けで午前中が終わる。エージェントの PR も、ひとつずつ丁寧に読まないといけない。',
     },
     'you-run-a-team-or-a-company': {
       who: 'チームや会社を運営している',
@@ -372,10 +372,10 @@ export const LANDING_AUDIENCE_JA = {
   },
 } as const
 
-/** "More than bug reports": the three FeatureTour cards on the landing, in Japanese. */
+/** "It can look for bugs too": the three FeatureTour cards on the landing, in Japanese. */
 export const LANDING_FEATURES_JA = {
-  heading: 'バグ報告だけではありません',
-  lead: 'バグに当たった人の多くは、何も言わずに去っていきます。ここにあるチェックは、誰かが報告する前にバグを探します。必要になったらオンにしてください。それぞれ、必要なものを書いています。',
+  heading: 'バグを自分で探すこともできます',
+  lead: 'バグに気づいた人が、みんな教えてくれるわけではありません。ここにあるチェックは、報告を待たずにバグを探します。動かすのに必要なものは、それぞれに書いてあります。',
   more: 'ほかにできることと、それぞれに必要なもの（英語）→',
   items: {
     vulnerabilities: {
@@ -404,7 +404,7 @@ export const LANDING_FEATURES_JA = {
 export const LANDING_PROMISE_JA: Localized<typeof LANDING_PROMISE> = {
   heading: 'ひとつの約束から作っています',
   promise: 'ユーザーが「やろうとしていたこと」を途中で止めさせない。止まってしまったときは、何が起きたかを見せて、元に戻せるようにする。',
-  why: 'だから診断は、ユーザーがやろうとしていたことから始まります。そして「修正済み」と伝えるのは、修正が本当にアプリに届いてからです。',
+  why: 'だから診断は、ユーザーが何をしようとしていたかから始めます。「直りました」と伝えるのは、修正が本当にアプリに入ってからです。N1〜N7 は、この約束の 7 つの項目です。',
   loopLabel: 'この約束が守る流れ',
   loop: [
     { step: '使っている', line: 'やりたいことを進めている。' },
@@ -528,7 +528,7 @@ export const LANDING_REAL_DIAGNOSIS_JA: Localized<typeof LANDING_REAL_DIAGNOSIS>
   evidence: '手がかり 1 つ',
   evidenceFrom: 'ユーザーの言葉',
   provenance:
-    '公開デモプロジェクトで、2026-09-20 に AI が実際に出力した診断です。省略した箇所は「…」で示しています（回答内の番号や見出しも省略）。報告文は、実際の報告に似せて私たちが書いたサンプルです。診断は AI の読み取りなので、間違うこともあります。取り込む前に確認してください。',
+    '報告文は、本物に似せて私たちが書いたサンプルです。診断は、それに対して Mushi Mushi の AI が 2026-09-20 に返した答えで、「…」のところは省略しています（番号や見出しも）。間違うこともあります。取り込む前に確かめてください。',
   nextLabel: 'Cursor や Claude Code で診断を受け取る（英語）→',
   labels: {
     report: '届いた報告（英語）',
@@ -543,7 +543,7 @@ export const LANDING_REAL_DIAGNOSIS_JA: Localized<typeof LANDING_REAL_DIAGNOSIS>
   },
   editorLead: 'AI アシスタントが Mushi Mushi から報告を受け取り（',
   editorRest:
-    'ツール）、そのまま貼れる修正プロンプトを 1 つ用意します。中身は、この診断、バグの再現手順、直し方の提案、関係するコードです。自分の AI キーは要りません。',
+    'ツール）、プロンプトを 1 つ用意します。この診断、同じバグを起こす手順、直し方の提案、関係するコードが入っています。自分の AI キーは要りません。',
 }
 
 /** Every copy constant the hero's client subtree reads, by language. */

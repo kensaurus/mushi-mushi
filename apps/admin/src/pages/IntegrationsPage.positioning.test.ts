@@ -38,6 +38,12 @@ describe('Integrations positioning', () => {
     expect(src).toContain("d.group === 'advanced'")
   })
 
+  // "Copied to 0 projects" was green (2026-12-24). lib/sayOutcome.test.ts has the answers themselves.
+  it('answers "copy to all projects" with one honest result', () => {
+    expect(src).toContain('sayOutcome(toast, copyOutcome(kindLabel(kind), res.data')
+    expect(src).not.toMatch(/toast\.success\(\s*`Copied to/)
+  })
+
   it('describes the cards without pipeline internals', () => {
     for (const def of PLATFORM_DEFS) {
       expect(def.whyItMatters, def.kind).not.toMatch(/fix-worker|Stage [12]|Auto-Fix Pipeline|dispatchable|dispatches|triage required/)

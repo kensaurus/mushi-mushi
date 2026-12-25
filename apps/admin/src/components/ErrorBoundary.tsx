@@ -31,6 +31,7 @@ import { Component } from 'react'
 import type { ReactNode, ErrorInfo } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Sentry } from '../lib/sentry'
+import { isCloudMode } from '../lib/env'
 import { EditorialErrorState } from './EditorialErrorState'
 import { CRASH_GUIDE } from '../lib/fieldGuide'
 import { claimAutoReload, isChunkLoadError, reloadPage, sessionMarkerStore } from '../lib/chunkReload'
@@ -157,7 +158,7 @@ export class ErrorBoundary extends Component<Props, State> {
           // (RouteErrorBoundary), "Back to home" genuinely recovers because
           // the pathname change clears the error — before that it was an
           // in-app navigation into the same stuck boundary.
-          lead="The console caught a render error and stopped before it could cascade. Head back home or try again — your last save is safe and we've already received the crash report."
+          lead={`The console stopped this page. Try again or go home; what you saved is safe.${isCloudMode() ? ' We already have the crash report.' : ''}`}
           detail={
             <code className="break-words">
               {this.state.error.message || 'Unknown error'}

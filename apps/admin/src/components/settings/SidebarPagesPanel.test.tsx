@@ -104,7 +104,7 @@ describe('Choose sidebar pages', () => {
       expect(container.textContent, word).not.toContain(word)
     }
     // The builder's own optional pages are all still there.
-    expect(switches()).toContain('Bug clusters in the sidebar')
+    expect(switches()).toContain('Similar bugs in the sidebar')
     expect(switches()).toContain('Tester rewards in the sidebar')
   })
 
@@ -122,14 +122,14 @@ describe('Choose sidebar pages', () => {
     expect(open().getAttribute('href')).toBe('/graph')
     expect(container.querySelector('#sidebar-page-bug-clusters')?.textContent).not.toContain('Hidden from the sidebar')
 
-    act(() => switchFor('Bug clusters').click())
+    act(() => switchFor('Similar bugs').click())
 
     expect(stored()).toEqual({ 'bug-clusters': false })
-    expect(switchFor('Bug clusters').getAttribute('aria-checked')).toBe('false')
+    expect(switchFor('Similar bugs').getAttribute('aria-checked')).toBe('false')
     expect(container.querySelector('#sidebar-page-bug-clusters')?.textContent).toContain('Hidden from the sidebar')
     expect(open().getAttribute('href')).toBe('/graph')
 
-    act(() => switchFor('Bug clusters').click())
+    act(() => switchFor('Similar bugs').click())
     expect(stored()).toEqual({})
   })
 

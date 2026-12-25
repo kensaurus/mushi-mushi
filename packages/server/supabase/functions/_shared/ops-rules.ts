@@ -120,6 +120,19 @@ export function holdFor(e: { category: string; severity: string }, rules: OpsRul
   return inQuietHours(rules, at) ? 'quiet' : null
 }
 
+/** Alerts whose fix can wait for the morning: an error that came back, a failed deploy, a payment to correct by hand. */
+const DAYTIME_KINDS = /^(sentry|deploy|payment|dispute|drift)\./
+
+/**
+ * True when an escalation (a ping to a person) waits for the quiet hours to
+ * end. The alert itself has already posted. Whatever stops the service for
+ * users (a site down, a service stopped, AI calls failing) still pings at
+ * night, and so does any kind not listed.
+ */
+export function escalationWaits(kind: string, rules: Pick<OpsRules, 'quietStartHour' | 'quietEndHour' | 'timezone'>, at: Date): boolean {
+  return DAYTIME_KINDS.test(kind) && inQuietHours(rules, at)
+}
+
 /** The live state of an incident's root (columns from 20261205600000; absent = 0 / null). */
 export interface IncidentState {
   occurred_at: string
@@ -151,7 +164,7 @@ function slackWhen(iso: string): string {
 }
 
 /** Who acknowledged, as Slack shows them: a mention for `slack:U…`, else "the console". */
-function ackedByLabel(by: string | null | undefined): string {
+export function ackedByLabel(by: string | null | undefined): string {
   const m = /^slack:([UW][A-Z0-9]+)$/.exec(by ?? '')
   return m ? `<@${m[1]}>` : 'someone in Mushi Mushi'
 }
@@ -159,10 +172,13 @@ function ackedByLabel(by: string | null | undefined): string {
 /**
  * The status line of an alert incident (mrkdwn, already safe):
  *   🆕 New
- *   🔴 Still open · seen 5 times · last <time>
+ *   🔺 Open, escalated             (nobody picked it up)
+ *   👀 Open                        (someone acknowledged it)
+ *   ⏳ Still open · seen 5 times · last <time>
  *   🔁 Flapping · failed 124 times since <time> · last <time>
  *   ✅ Resolved after 20 min        (· came back 3 times, when it flapped)
- * plus "· acknowledged by …" and "· escalated" when they apply.
+ * plus "· acknowledged by …" and "· escalated" when they apply. An incident is
+ * "New" only until someone acknowledges it or it escalates.
  */
 export function opsStatusLine(s: IncidentState): string {
   const repeats = Math.max(0, s.repeat_count ?? 0)
@@ -177,13 +193,15 @@ export function opsStatusLine(s: IncidentState): string {
     parts.push(`🔁 *Flapping* · failed ${reopens + 1} times since ${slackWhen(s.occurred_at)}`)
     if (s.last_seen_at) parts.push(`last ${slackWhen(s.last_seen_at)}`)
   } else if (repeats > 0) {
-    parts.push(`🔴 *Still open* · seen ${repeats + 1} times`)
+    parts.push(`⏳ *Still open* · seen ${repeats + 1} times`)
     if (s.last_seen_at) parts.push(`last ${slackWhen(s.last_seen_at)}`)
+  } else if (s.acked_at) {
+    parts.push('👀 *Open*')
   } else {
-    parts.push('🆕 *New*')
+    parts.push(s.escalated_at ? '🔺 *Open, escalated*' : '🆕 *New*')
   }
   if (s.acked_at) parts.push(`acknowledged by ${ackedByLabel(s.acked_by)}`)
-  if (s.escalated_at && !s.resolved_at) parts.push('escalated')
+  if (s.escalated_at && !s.resolved_at && (s.acked_at || repeats > 0 || reopens > 0)) parts.push('escalated')
   return parts.join('  ·  ')
 }
 

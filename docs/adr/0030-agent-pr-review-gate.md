@@ -301,7 +301,7 @@ person steered is judged against what they asked, not only the original report.
 
 Serves promise: N4 and N6 (ADR [0131](0131-the-experience-promise-and-seven-promises.md))
 
-On apps with the release flag `fix_role_router` (ADR [0140](0140-an-optimiser-picks-the-model-that-plans-writes-and-reviews-each-fix.md)),
+On the operators' apps with `fix_role_router` (ADR [0140](0140-an-optimiser-picks-the-model-that-plans-writes-and-reviews-each-fix.md)),
 a read-only Cursor agent reviews the pull request first, on Cursor credit, before the review on the
 app's own AI key.
 

@@ -6,6 +6,7 @@
 #
 # Usage:   ./deploy/generate-secrets.sh                 # writes deploy/.env
 #          MUSHI_PUBLIC_URL=https://mushi.example.com ./deploy/generate-secrets.sh
+#          MUSHI_PUSH_CONTACT=you@example.com ./deploy/generate-secrets.sh   # and the keys for phone notices
 #          FORCE=1 ./deploy/generate-secrets.sh         # replace (rotates every secret)
 # Windows / no openssl: npx mushi-mushi selfhost secrets  (same output)
 set -euo pipefail
@@ -35,6 +36,15 @@ jwt() {
   printf '%s.%s.%s' "$header" "$payload" "$sig"
 }
 
+# Notices on phones: one P-256 key pair, the 65-byte public point and the 32-byte private number.
+VAPID_PUBLIC= VAPID_PRIVATE= VAPID_SUBJECT=
+if [ -n "${MUSHI_PUSH_CONTACT:-}" ]; then
+  pem=$(openssl ecparam -name prime256v1 -genkey -noout)
+  VAPID_PUBLIC=$(printf '%s\n' "$pem" | openssl ec -pubout -outform DER 2>/dev/null | tail -c 65 | b64url)
+  VAPID_PRIVATE=$(printf '%s\n' "$pem" | openssl ec -outform DER 2>/dev/null | tail -c +8 | head -c 32 | b64url)
+  VAPID_SUBJECT="mailto:${MUSHI_PUSH_CONTACT}"
+fi
+
 JWT_SECRET=$(rand 32)
 umask 077
 cat >"$OUT" <<EOF
@@ -54,8 +64,15 @@ MUSHI_INTERNAL_CALLER_SECRET=$(rand 32)
 # Either provider works. Leave both empty for rule-based triage only.
 ANTHROPIC_API_KEY=
 OPENAI_API_KEY=
+
+# Optional: notices on phones and browsers. Keep them: with new keys every device has to turn notices on again.
+VAPID_PUBLIC_KEY=${VAPID_PUBLIC}
+VAPID_PRIVATE_KEY=${VAPID_PRIVATE}
+VAPID_SUBJECT=${VAPID_SUBJECT}
 EOF
 
 echo "✓ Wrote deploy/$OUT (mode 600)."
 echo "  Generated: POSTGRES_PASSWORD, JWT_SECRET, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, MUSHI_INTERNAL_CALLER_SECRET"
 echo "  Optional:  ANTHROPIC_API_KEY or OPENAI_API_KEY (edit the file)"
+if [ -n "$VAPID_PUBLIC" ]; then echo "  Phone notices: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT"
+else echo "  Phone notices: off. For the keys, before the first start, run this again with MUSHI_PUSH_CONTACT=you@example.com FORCE=1"; fi

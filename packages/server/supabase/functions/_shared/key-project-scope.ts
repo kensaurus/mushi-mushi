@@ -1,10 +1,10 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/key-project-scope.ts
- * PURPOSE: Request-scoped project limit for an account-level API key that was
- *          granted only some projects (`project_api_keys.allowed_project_ids`,
- *          ADR 0026).
+ * PURPOSE: Request-scoped project limit for an API key of one app, and for an
+ *          account-level key that was granted only some projects
+ *          (`project_api_keys.allowed_project_ids`, ADR 0026).
  *
- * An account key authenticates as its owner, and ~50 routes ask "which
+ * A key authenticates as its owner, and ~50 routes ask "which
  * projects can this user reach?" through accessibleProjectIds /
  * userCanAccessProject. Patching each route would miss one. Instead the auth
  * middleware runs the rest of the request inside this scope and those two

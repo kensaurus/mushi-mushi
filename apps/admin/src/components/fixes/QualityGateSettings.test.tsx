@@ -60,6 +60,12 @@ function typeInto(input: HTMLInputElement, value: string) {
 const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === text) as HTMLButtonElement
 
 describe('QualityGateSettings', () => {
+  it('a gate that could not be read says so', async () => {
+    mocks.apiFetch.mockResolvedValueOnce({ ok: false, error: { code: 'INTERNAL', message: 'down' } })
+    await render()
+    expect(host.textContent).toBe('Could not read the quality gate. Reload the page to try again.')
+  })
+
   it('a mode change asks why, sends the reason, and says what the new mode does', async () => {
     mocks.apiFetch.mockResolvedValueOnce(loaded())
     await render()

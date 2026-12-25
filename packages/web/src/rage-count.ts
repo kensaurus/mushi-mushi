@@ -5,10 +5,13 @@
  *          only opened the widget, so nothing reached the server unless the person then sent a
  *          report.
  *
- *          A count in memory, nothing else: no element, text, address or position. It rides on
- *          the session tracker's own requests (core `payloadExtra`), never a request of its own:
- *            session_start      `rage_clicks: 0` — the count starts over, and the server stores 0,
- *                               so a quiet session is a measured zero (NULL = did not count);
+ *          A count, nothing else: no element, text, address or position. It is kept in the tab
+ *          (sessionStorage, beside the session's id), so a full page load carries on with it. It
+ *          rides on the session tracker's own requests (core `payloadExtra`), never a request of
+ *          its own:
+ *            session_start      `rage_clicks: 0` for a new session, so the server stores 0 and a
+ *                               quiet session is a measured zero (NULL = did not count); the total
+ *                               so far when a page load goes on with the session;
  *            session_heartbeat  the running total, when it grew since it was last sent (an
  *                               idle-stopped session sends no session_end);
  *            session_end        the running total, when above 0.
@@ -20,7 +23,32 @@
  *          total so far is kept, since the server already holds it.
  */
 
-import type { MushiSessionEventPayload } from '@mushi-mushi/core'
+import { getSessionId, type MushiSessionEventPayload } from '@mushi-mushi/core'
+
+const KEPT_KEY = 'mushi_visit_clicks'
+
+/**
+ * The rage clicks this tab's session had when its last page was left; null when this page is the
+ * session's first. The session tracker's first request keeps the number, so nothing is stored
+ * before the person's consent.
+ */
+export function clicksOfEarlierPages(): number | null {
+  try {
+    const [id, clicks] = (sessionStorage.getItem(KEPT_KEY) ?? '').split(' ')
+    return id === getSessionId() ? Number(clicks) || 0 : null
+  } catch {
+    return null
+  }
+}
+
+/** Keep the session's rage clicks for the tab's next page; also the mark that a page was loaded. */
+export function keepClicks(clicks: number): void {
+  try {
+    sessionStorage.setItem(KEPT_KEY, `${getSessionId()} ${clicks}`)
+  } catch {
+    // No storage: each page counts for itself, as before.
+  }
+}
 
 /** The server's bound (end_user_sessions.rage_clicks): past it the request would be refused. */
 const MAX_RAGE_CLICKS = 10_000
@@ -38,17 +66,20 @@ export function createRageCounter(): RageCounter {
   let clicks = 0
   let sent = 0
   let paused = false
+  let started = false
   return {
     note() {
-      if (!paused && clicks < MAX_RAGE_CLICKS) clicks++
+      if (paused || !started || clicks >= MAX_RAGE_CLICKS) return
+      keepClicks(++clicks)
     },
     pause(p) {
       paused = p
     },
     extra(kind) {
       if (kind === 'session_start') {
-        clicks = sent = 0
-        return { rage_clicks: 0 }
+        started = true
+        clicks = sent = clicksOfEarlierPages() ?? 0
+        return { rage_clicks: clicks }
       }
       if (clicks > 0 && (kind === 'session_end' || (kind === 'session_heartbeat' && clicks !== sent))) {
         sent = clicks

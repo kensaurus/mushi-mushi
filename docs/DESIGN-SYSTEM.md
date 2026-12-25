@@ -2,7 +2,7 @@
 
 > Living governance doc for the three intentional visual identities and the
 > shared primitive source of truth. Companion burndown:
-> [`docs/plan-uiux-unification.md`](./plan-uiux-unification.md).
+> [`docs/archive/plans-2026-07/plan-uiux-unification.md`](./archive/plans-2026-07/plan-uiux-unification.md).
 
 ## North star
 
@@ -135,7 +135,7 @@ class strings in `lib/pageLayout.ts`:
 | Key numbers | `StatLine spread` (ADR 0081: label and value at body size), on its own line above the columns | its entries spaced across the page | wraps |
 | Body | `PageColumns`: the page's job in the main column, an `aside` for context, filters, history and secondary panels | from a 56rem body (`@4xl`, a 1280 px screen with the sidebar open), main + `--container-aside` (20rem) | one column, aside after main; `asideFirst` puts it first when it says what the main column is about (which check, which run, the page map). `asideWidth="panel"` (30rem, from a 64rem body) for an aside holding a table (Releases' notes) |
 | Lists | `ListRows` + `ListRow`: mark · title (its reason on one muted line) · meta · actions, columns shared by every row (subgrid) | one line a row; detail opens on a click on the row or its ▸ | wraps: mark and title, then meta and actions |
-| Card collections | `CardGrid`: `CARD_GRID` read from its own `@container` wrapper | 2 columns from a 36rem container, 3 from 56rem | one column |
+| Card collections | `CARD_GRID` (`lib/pageLayout.ts`) inside its own `@container` wrapper | 2 columns from a 36rem container, 3 from 56rem | one column |
 | Empty page or view | `PageEmpty`, or `PageFirstStep placement="page"` | centred in the body, one sentence, one next step | the same |
 
 - A row's warning (checks failing, a stopped fix) is a chip in its meta column and its full
@@ -236,8 +236,8 @@ kind of ai slop". This overrides the card rules below where they disagree.
   `design-system/page-width.test.ts`); prose stays readable with `max-w-reading`. Side panels
   use `w-panel` (30 rem).
 - Card lists use `CARD_GRID` (`lib/pageLayout.ts`), the same columns as `AlertCards`, so a
-  lone last card sits under the first card above at its width, never half width. `CardGrid`
-  renders it inside its own `@container`, so the columns follow the space the list is given (a
+  lone last card sits under the first card above at its width, never half width. Put it
+  inside its own `@container`, so the columns follow the space the list is given (a
   full page or a main column beside an aside).
 - Buttons and tabs are at least 40 px tall on a phone and 32 px on a desktop (`Btn`,
   `SegmentedControl` and `MoreActionsMenu` do this).

@@ -19,8 +19,7 @@ import { parsePullRequestUrl } from './pr-substance.ts'
 import { buildPersonChangesPrompt } from './person-changes.ts'
 import { askIsActive } from './person-changes-status.ts'
 import { screenFindings, type FollowupFinding } from './review-followup.ts'
-import { agentNoticeForReports } from './ai-addressed-text.ts'
-import { followupReport } from './followup-report.ts'
+import { followupNotice, followupReport } from './followup-report.ts'
 import { sanitizeForLLM } from './sanitize.ts'
 import { localWorkClaims } from './work-claims.ts'
 
@@ -210,7 +209,7 @@ export async function claimAsk(
         headSha: live.headSha,
         text: ask.body,
         report: { ...followupReport(report, ask.report_id), suggestedFix: null },
-        agentNotice: agentNoticeForReports(report ? [report] : []),
+        agentNotice: followupNotice(report),
         findings: live.files ? screenFindings(findings, live.files, { ciInfra: false }).kept : [],
         scrub: (t) => sanitizeForLLM(t).text,
         local: true,

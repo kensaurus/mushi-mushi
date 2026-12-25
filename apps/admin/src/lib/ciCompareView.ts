@@ -183,12 +183,12 @@ export function costFacts(data: CiCompare): CostFact[] {
   facts.push({
     id: 'always_hosted',
     title: 'Main-branch and Dependabot runs always use GitHub',
-    detail: 'Workflows that read a runner variable often check github.ref or github.actor first, so pushes to main and Dependabot updates use GitHub-hosted runners whatever the variable says.',
+    detail: 'Workflows that read a runner variable often check github.ref or github.actor first, so pushes to the main branch and Dependabot updates use GitHub-hosted runners whatever the variable says.',
     evidence: null,
     items: ex.alwaysHosted.map((a) => ({
       key: `${a.repo}|${a.workflow}|${a.job}`,
       label: `${a.repo} · ${a.workflow} · ${a.job}`,
-      note: a.why === 'main_and_dependabot' ? 'main and Dependabot' : a.why === 'main' ? 'main' : 'Dependabot',
+      note: a.why === 'main_and_dependabot' ? 'main branch and Dependabot' : a.why === 'main' ? 'main branch' : 'Dependabot',
     })),
     applies: ex.alwaysHosted.length > 0,
   })
@@ -212,7 +212,7 @@ export function costFacts(data: CiCompare): CostFact[] {
   facts.push({
     id: 'platform_fee',
     title: 'Self-hosted runners are free on GitHub, for now',
-    detail: `GitHub announced a $${ex.platformFeeWhatIf.perMinuteUsd} a minute platform fee for self-hosted runners, then postponed it. Mushi Mushi counts it as 0 unless you set it in Settings → CI cost.`,
+    detail: `GitHub announced a $${ex.platformFeeWhatIf.perMinuteUsd} a minute platform fee for self-hosted runners, then postponed it. Mushi Mushi counts it as 0 unless you set it in Settings → General → CI cost.`,
     evidence: ex.platformFeeWhatIf.monthCost > 0 ? `If it started, your self-hosted minutes would cost about ${formatMoney(ex.platformFeeWhatIf.monthCost, currency)} a month.` : null,
     applies: false,
   })
@@ -220,7 +220,7 @@ export function costFacts(data: CiCompare): CostFact[] {
   return facts
 }
 
-/** Settings → CI cost: the form values as strings, for inputs. */
+/** Settings → General → CI cost: the form values as strings, for inputs. */
 export interface CostDraft {
   currency: string
   fxPerUsd: string

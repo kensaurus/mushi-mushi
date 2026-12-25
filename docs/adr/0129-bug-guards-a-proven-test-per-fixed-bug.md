@@ -195,6 +195,9 @@ quality gate holds today. A person merging from the console is unchanged (0083).
   recurrence run in fix-verifier, never in api.
 
 ### 7. Rollout
+*2026-12-24: the four stay with the operators (`operator-flags.ts`, ADR 0122). The condition below is not
+met: the check has held no pull request yet, so its false-hold rate is not measured. They have no end date.*
+
 - Four ring-0 flags: `bug_guard_registry`, `pr_check_bug_guards`, `fix_guard_gate`,
   `guard_recurrence_link`. Each is removed by 2027-01-06.
 - With no `release_flags` row, the code's stage applies, so the flags need no data.

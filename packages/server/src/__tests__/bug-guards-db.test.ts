@@ -8,7 +8,9 @@
  *          the quality gate reads (flag fix_guard_gate). Fixtures are synthetic.
  */
 
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+// An operators' feature (operator-flags.ts): the app in these tests is an operator's own (rollout-owner-only.test.ts has the rest).
+vi.mock('../../supabase/functions/_shared/operator-gate.ts', async (original) => ({ ...(await original<Record<string, unknown>>()), isOperatorProject: async () => true }))
 import { makeFakeDb, type Row } from './__stubs__/fake-supabase.ts'
 import { resetRolloutCache } from '../../supabase/functions/_shared/rollout.ts'
 import {

@@ -3,8 +3,10 @@
  * PURPOSE: The Fixes queue's one sentence (ADR 0075 batch 2): each number has
  *          one name, and a zero part is left out rather than shown as "0".
  */
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { agentSaysFixed, fixQueueHeadline, queueRowsShown, queueRowLabel, sentryQuietClose, showAllLabel } from './fixQueue'
+import { agentSaysFixed, fixQueueHeadline, queueRowsShown, queueRowLabel, sentryQuietClose, showAllLabel, type FixQueueData } from './fixQueue'
 
 describe('fixQueueHeadline', () => {
   it('names each count once, in the order the page reads', () => {
@@ -44,6 +46,9 @@ describe('queueRowLabel', () => {
     const notes = { line: 'The coding agent asked you for nothing. Read its notes, then try again or close the bug.', agent_reason: 'The list stays empty.' }
     expect(queueRowLabel({ ...needs('needs_human'), ...notes })).toBe('No question')
     expect(queueRowLabel({ ...needs('not_actionable'), ...notes })).toBe('No question')
+  })
+  it('a bug that is here only because it is serious says so', () => {
+    expect(queueRowLabel({ state: 'diagnosed', label: 'Diagnosed', line: '' })).toBe('Serious bug')
   })
   it('keeps the server label for other rows', () => {
     expect(queueRowLabel(needs())).toBe('Needs you')
@@ -89,5 +94,43 @@ describe('showAllLabel', () => {
   it('never calls a cut list "all"', () => {
     expect(showAllLabel(50, 74)).toBe('Show the newest 50 of 74')
     expect(showAllLabel(12, 12)).toBe('Show all 12')
+  })
+})
+
+/**
+ * What needs a person is decided once, on the server; the console only counts and names it. The server's
+ * own answer goes through the console's words here, so the two cannot say different things. Loaded at run
+ * time: a static import from outside src/ breaks the admin typecheck (rootDir).
+ */
+describe("the console says what the server's queue holds", () => {
+  type Build = (rows: object[], opts: { doneSince: string }) => FixQueueData
+  const server = async () =>
+    ((await import(/* @vite-ignore */ pathToFileURL(resolve(__dirname, '../../../../packages/server/supabase/functions/_shared/fix-queue.ts')).href)) as { buildFixQueue: Build }).buildFixQueue
+  const at = '2026-12-20T00:00:00Z'
+  const row = (id: string, state: string, over: object = {}) => ({
+    report_id: id, title: `Bug ${id}`, at, attempt: null, severity: 'medium',
+    bug_state: { state, label: state, line: '', action: { kind: 'none', label: '' }, fix_offered: true }, ...over,
+  })
+  const serious = (id: string, over: object = {}) => row(id, 'diagnosed', { severity: 'critical', from_person: true, cause_known: true, group_id: 'g', ...over })
+  const inOnePr = (id: string, into: string | null) => row(id, 'ready_to_review', { attempt: { id: `a-${id}`, created_at: at, combined_into: into } })
+
+  it('a serious bug nobody decided about is one row, and so is a pull request that fixes several', async () => {
+    const queue = (await server())(
+      [serious('s1'), serious('s2'), inOnePr('p1', null), inOnePr('p2', 'a-p1'), inOnePr('p3', 'a-p1'), row('plain', 'diagnosed')],
+      { doneSince: '2026-12-01T00:00:00Z' },
+    )
+    expect(queue.needs_you.map((r) => [queueRowLabel(r.bug_state), r.repeats ?? null, r.combined?.line ?? null])).toEqual([
+      ['Serious bug', 2, null],
+      ['ready_to_review', null, '3 fixes in this PR'],
+    ])
+    expect(fixQueueHeadline(queue.counts)).toBe('2 bugs need you.')
+  })
+
+  it('only the server moves a serious bug here: a less severe one, a finding of a machine and an unknown cause stay on Bugs', async () => {
+    const queue = (await server())(
+      [serious('a', { severity: 'medium' }), serious('b', { from_person: false }), serious('c', { cause_known: false })],
+      { doneSince: '2026-12-01T00:00:00Z' },
+    )
+    expect(fixQueueHeadline(queue.counts)).toBe('Nothing needs you.')
   })
 })

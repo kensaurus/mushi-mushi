@@ -117,7 +117,7 @@ export function SentryImportPanel({ sentryProjects, onImported, showHeading = tr
       : `Import newest ${SENTRY_IMPORT_NEWEST}`
 
   return (
-    <div className="border-t border-edge-subtle px-3 py-2 space-y-2">
+    <div className="border-t border-rule-subtle mt-3 pt-3 space-y-2">
       {showHeading ? (
         <div className="flex items-center justify-between gap-2">
           <div className="text-xs font-medium text-fg">Import existing Sentry issues</div>

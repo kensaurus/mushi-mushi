@@ -39,6 +39,7 @@
  * webhook) and webhooks-github-indexer import it.
  */
 
+import { escapeMrkdwn } from './chat-text.ts'
 import { log as rootLog } from './logger.ts'
 import {
   buildOpsMessage,
@@ -52,13 +53,15 @@ import {
   opsThreadKey,
   planThread,
   redactEventPii,
+  stripLeadingMark,
   type OpsCategory,
   type OpsEventInput,
   type OpsEventRow,
   type OpsMessageContext,
 } from './ops-format.ts'
 import { postSlackWebhook, slackApi, type SlackCallDeps } from './ops-slack.ts'
-import { holdFor, rulesFrom, startOfLocalDay, type OpsRules } from './ops-rules.ts'
+import { isOneSitesDeployThread } from './production-deploy.ts'
+import { ackedByLabel, holdFor, rulesFrom, startOfLocalDay, type OpsRules } from './ops-rules.ts'
 import { projectOrgRow } from './project-org.ts'
 
 const log = rootLog.child('ops-hub')
@@ -312,6 +315,9 @@ export async function recordOpsEvent(
     title: e.title,
     body: e.body ?? null,
     facts: e.facts ?? [],
+    // Only when there is one, so an event without them needs no migration.
+    ...(e.chart ? { chart: e.chart } : {}),
+    ...(e.table ? { fact_table: e.table } : {}),
     url: e.url ?? null,
     amount_minor: e.amountMinor ?? null,
     currency: e.amountMinor != null ? (e.currency ?? null) : null,
@@ -321,7 +327,12 @@ export async function recordOpsEvent(
     occurred_at: e.occurredAt ?? now.toISOString(),
     source: e.source ?? 'app',
   }
-  const { data, error } = await db.from('ops_events').insert(row).select(OPS_EVENT_COLUMNS).single()
+  let { data, error } = await db.from('ops_events').insert(row).select(OPS_EVENT_COLUMNS).single()
+  if (error && (row.chart || row.fact_table) && isMissingColumnError(error)) {
+    // Before 20261225090000: keep the event, without its chart and table.
+    const { chart: _chart, fact_table: _table, ...plain } = row
+    ;({ data, error } = await db.from('ops_events').insert(plain).select(OPS_EVENT_COLUMNS).single())
+  }
   if (!error && data) {
     if (found && rules.active && e.category === 'alerts') await foldIntoRoot(db, found.root, data as OpsEventRow, found.reopen)
     return { status: 'created', event: data as OpsEventRow }
@@ -421,6 +432,21 @@ async function supersedeGithubRelease(db: Db, event: OpsEventRow, token: string,
   }
 }
 
+/**
+ * Bring an incident's escalation reply up to date. The reply also shows in the
+ * channel, where "Still open … nobody has acknowledged it" stayed up after the
+ * fix. Slack may refuse to edit a reply shown in the channel; then it is
+ * removed, since the incident's own message says the same. Never throws.
+ */
+async function settleEscalation(token: string, root: Pick<OpsEventRow, 'id' | 'title' | 'slack_channel' | 'escalation_ts'>, state: string, deps: OpsDeps): Promise<void> {
+  if (!root.escalation_ts || !root.slack_channel) return
+  const at = { channel: root.slack_channel, ts: root.escalation_ts }
+  const edit = await slackApi(token, 'chat.update', { ...at, text: `${state}: ${escapeMrkdwn(stripLeadingMark(root.title))}` }, deps)
+  if (edit.ok || edit.error === 'message_not_found') return
+  const del = edit.error === 'cant_update_message' || edit.error === 'edit_window_closed' ? await slackApi(token, 'chat.delete', at, deps) : edit
+  if (!del.ok) log.warn('ops escalation reply not updated', { id: root.id, err: del.error })
+}
+
 /** Mark an event as not posted on its own (held for the digest, or folded into its incident's message). */
 async function markHeld(db: Db, id: string, heldFor: 'digest' | 'quiet' | 'folded', channel: string | null): Promise<void> {
   await patchIncident(db, id, { held_for: heldFor, ...(channel ? { slack_channel: channel } : {}) })
@@ -480,6 +506,9 @@ async function deliverWithRules(
     await setSlackState(db, event.id, { slack_channel: channel, slack_error: `edit failed: ${updated.error ?? 'unknown'}` })
     return { delivered: false, reason: 'failed', error: updated.error }
   }
+  if (event.severity === 'resolved') await settleEscalation(token, root, '✅ Resolved', deps)
+  // The reply said "✅ Resolved"; an incident escalates once, so nothing else would correct it.
+  else if ((root.reopen_count ?? 0) > 0) await settleEscalation(token, root, `🔁 Open again${root.acked_at ? `, acknowledged by ${ackedByLabel(root.acked_by)}` : ''}`, deps)
   await markHeld(db, event.id, 'folded', channel)
   return { delivered: true, via: 'bot', ts: root.slack_ts, edited: true }
 }
@@ -509,6 +538,8 @@ async function resolveFailedDeploys(db: Db, release: OpsEventRow, deps: OpsDeps)
   let resolved = 0
   for (const root of (data as OpsEventRow[] | null) ?? []) {
     if (root.resolved_at || !root.thread_key || Date.parse(root.occurred_at) > Date.parse(release.occurred_at)) continue
+    // One of several sites in the repo: its own next deploy closes it (opsEventsFromDeploymentStatus).
+    if (isOneSitesDeployThread(root.thread_key)) continue
     if (!(await threadIsOpen(db, root.organization_id, root.project_id, root.thread_key, 'alerts'))) continue
     const rec = await recordOpsEvent(db, {
       organizationId: root.organization_id,
@@ -604,6 +635,7 @@ async function deliverCore(db: Db, event: OpsEventRow, deps: OpsDeps = {}): Prom
         const edit = buildResolvedParent(parent, event, messageContext(await projectLook(db, parent.project_id), settings, opsConsoleUrl(adminBase(deps), parent)))
         const updated = await slackApi(token, 'chat.update', { channel: parent.slack_channel, ts: parent.slack_ts, text: edit.text, blocks: edit.blocks }, deps)
         if (!updated.ok) log.warn('ops parent edit failed', { id: parent.id, err: updated.error })
+        await settleEscalation(token, parent, '✅ Resolved', deps)
       }
       if (event.category === 'releases') await supersedeGithubRelease(db, event, token, deps, now)
       return { delivered: true, via: 'bot', ts: typeof posted.ts === 'string' ? posted.ts : undefined }
@@ -712,7 +744,7 @@ export interface AckActor {
   mention: string
 }
 
-/** Set acked_* once; then ✅ on the Slack message and a "Seen by" reply. */
+/** Set acked_* once; then ✅ on the Slack message, a "Seen by" reply, and the open alert's status line. */
 export async function ackOpsEvent(db: Db, event: OpsEventRow, actor: AckActor, deps: OpsDeps = {}): Promise<{ ok: true; already: boolean } | { ok: false; error: string }> {
   const now = (deps.now ?? (() => new Date()))()
   if (event.acked_at) return { ok: true, already: true }
@@ -726,12 +758,19 @@ export async function ackOpsEvent(db: Db, event: OpsEventRow, actor: AckActor, d
   if (!data || (data as unknown[]).length === 0) return { ok: true, already: true }
   if (event.slack_ts && event.slack_channel && event.slack_channel !== 'webhook') {
     const read = await readOpsSettings(db, event.organization_id)
-    const token = read.ok && read.row ? await readVaultSecret(db, read.row.bot_token_secret_id) : null
-    if (token) {
+    const slack = read.ok ? read.row : null
+    const token = slack ? await readVaultSecret(db, slack.bot_token_secret_id) : null
+    if (slack && token) {
       const react = await slackApi(token, 'reactions.add', { channel: event.slack_channel, timestamp: event.slack_ts, name: 'white_check_mark' }, deps)
       if (!react.ok && react.error !== 'already_reacted') log.warn('ops ack reaction failed', { id: event.id, err: react.error })
       const reply = await slackApi(token, 'chat.postMessage', { channel: event.slack_channel, thread_ts: event.slack_thread_ts ?? event.slack_ts, text: `Seen by ${actor.mention}` }, deps)
       if (!reply.ok) log.warn('ops ack reply failed', { id: event.id, err: reply.error })
+      if (event.category === 'alerts' && !event.parent_id && !event.resolved_at) {
+        const msg = buildOpsMessage({ ...event, acked_at: now.toISOString(), acked_by: actor.id }, messageContext(await projectLook(db, event.project_id), slack, opsConsoleUrl(adminBase(deps), event)))
+        const edit = await slackApi(token, 'chat.update', { channel: event.slack_channel, ts: event.slack_ts, text: msg.text, blocks: msg.blocks }, deps)
+        if (!edit.ok) log.warn('ops ack edit failed', { id: event.id, err: edit.error })
+        await settleEscalation(token, event, `👀 Seen by ${actor.mention}`, deps)
+      }
     }
   }
   return { ok: true, already: false }

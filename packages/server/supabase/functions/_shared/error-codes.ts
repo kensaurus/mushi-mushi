@@ -18,6 +18,8 @@
  *   still reports, including a RAISE that happens to use that sentence.
  */
 
+import { cleanDbDetail, cleanText } from './clean-text.ts'
+
 /** Closed set of well-known API error codes. */
 export const API_ERROR_CODES = [
   // Auth / identity
@@ -221,11 +223,16 @@ export function isHtmlGatewayDbMessage(message: string | null | undefined): bool
  */
 export function dbDiagnosticMessage(message: string | null | undefined): string {
   const raw = message ?? ''
-  if (!isHtmlGatewayDbMessage(raw)) return raw.slice(0, 500)
+  if (!isHtmlGatewayDbMessage(raw)) return cleanText(raw).slice(0, 500)
   const title = /<title[^>]*>([^<]{1,160})/i.exec(raw)?.[1]?.replace(/\s+/g, ' ').trim()
   if (title) return `[upstream gateway error] ${title}`.slice(0, 500)
   if (!raw.includes('<')) return `[upstream gateway error] ${raw.trim()}`.slice(0, 500)
   return '[upstream gateway error]'
+}
+
+/** `details` or `hint` of a database error for the log or Sentry. */
+export function dbDetail(value: string | null | undefined): string | null {
+  return value && isHtmlGatewayDbMessage(value) ? dbDiagnosticMessage(value) : cleanDbDetail(value)
 }
 
 function isSupabaseGatewayProjectUnspecified(message: string): boolean {
@@ -254,10 +261,11 @@ export function dbFailureMessage(
   }
   const message = text(err?.message)
   if (message) return message
-  const details = text(err?.details)
-  if (details) return details
-  const hint = text(err?.hint)
-  if (hint) return hint
+  // One that is only a length says less than the code below.
+  const details = dbDetail(err?.details)
+  if (details && !details.startsWith('(')) return details
+  const hint = dbDetail(err?.hint)
+  if (hint && !hint.startsWith('(')) return hint
   const code = (typeof err?.code === 'string' ? err.code.trim() : '') || 'unknown'
   return `Unknown DB error (${code})`
 }

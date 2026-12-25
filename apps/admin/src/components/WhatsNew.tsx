@@ -103,7 +103,8 @@ export function settledLastSeen(lastSeen: string | null, newest: string | null):
   return lastSeen && newest && lastSeen > newest ? newest : lastSeen
 }
 
-export function useWhatsNew() {
+/** `accountSince`: when the account was made; what came out before then is not news to it. */
+export function useWhatsNew(accountSince?: string) {
   const [entries, setEntries] = useState<ChangelogEntry[]>([])
   const [lastSeen, setLastSeen] = useState<string | null>(() => readLastSeen())
   const [open, setOpen] = useState(false)
@@ -144,7 +145,7 @@ export function useWhatsNew() {
 
   const newest = entries[0]?.date ?? null
   // Entries newer than the last one seen: the version popover says "What's new · 3 unread".
-  const { hasUnread, unreadCount } = unreadOf(entries, lastSeen)
+  const { hasUnread, unreadCount } = unreadOf(entries, lastSeen ?? accountSince?.slice(0, 10) ?? null)
 
   const openPanel = useCallback(() => {
     setOpen(true)
@@ -173,18 +174,18 @@ export function WhatsNewModal({
       {entries.length === 0 ? (
         <p className="text-xs text-fg-muted">No release notes yet.</p>
       ) : (
-        <div className="space-y-4">
+        <div className="divide-y divide-rule-subtle">
           {entries.map((entry) => (
-            <section key={entry.id} className="space-y-2">
+            <section key={entry.id} className="space-y-2 py-4 first:pt-0">
               <div className="flex items-baseline gap-2">
                 <h3 className="text-sm font-semibold text-fg">{entry.title}</h3>
-                <span className="text-2xs text-fg-faint tabular-nums">{entry.date}</span>
+                <span className="shrink-0 text-xs text-fg-muted tabular-nums">{entry.date}</span>
               </div>
               {entry.summary && (
-                <p className="text-xs text-fg-secondary leading-relaxed">{entry.summary}</p>
+                <p className="text-sm text-fg-secondary">{entry.summary}</p>
               )}
               {entry.upgrade && (
-                <dl className="space-y-1 rounded-sm border border-edge-subtle p-2 text-xs" data-testid="whats-new-upgrade">
+                <dl className="space-y-1 text-sm" data-testid="whats-new-upgrade">
                   <div>
                     <dt className="inline font-medium text-fg">What changes for you: </dt>
                     <dd className="inline text-fg-secondary">
@@ -204,7 +205,7 @@ export function WhatsNewModal({
                       <Badge className={`${TONE_BADGE[h.tone]} shrink-0 text-2xs`}>
                         {TONE_LABEL[h.tone]}
                       </Badge>
-                      <span className="text-xs text-fg-secondary leading-relaxed">{h.text}</span>
+                      <span className="text-sm text-fg-secondary">{h.text}</span>
                     </li>
                   ))}
                 </ul>

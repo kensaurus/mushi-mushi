@@ -21,11 +21,10 @@ import {
   clearActiveProject,
   getActiveProjectIdSnapshot,
   isValidProjectId,
-  refetchProjectData,
   pickActiveProject,
+  refetchProjectData,
   setActiveProjectIdSnapshot,
 } from '../lib/activeProject'
-import { invalidateApiCache } from '../lib/supabase'
 import { PLAN_APP_LIMIT_TITLE, PLANS_HREF, useCreateProject, type CreatedProject } from '../lib/useCreateProject'
 import { Modal } from './Modal'
 import { ProjectCreatedSuccessPanel } from './ProjectCreatedSuccessPanel'
@@ -34,10 +33,8 @@ import {
   PROJECT_DIRECTORY_PATH,
   TEAM_AUTO_SWITCH_EVENT,
   claimSwitchAnnouncement,
-  claimStaleLinkRecovery,
   lastTeamProject,
   listBelongsToTeam,
-  pickRecoveryProject,
   readProjectDirectory,
   rememberProjectTeams,
   rememberTeamProject,
@@ -51,7 +48,7 @@ import { useToast } from '../lib/toast'
 import { ProjectFavicon } from './ProjectFavicon'
 import { faviconSourceFromProject, summarizeProjectHeartbeat } from '../lib/resolveProjectDomain'
 import { useProjectSnapshots } from '../lib/useProjectSnapshots'
-import { headerDropdownPanelClass } from '../lib/appChrome'
+import { headerDropdownPanelClass, phonePanelClass } from '../lib/appChrome'
 import { offerProjectCreate } from '../lib/orgPermissions'
 import { readRememberedProjectName } from '../lib/projectPresence'
 import type { OrganizationSummary } from './OrgSwitcher'
@@ -68,6 +65,9 @@ import {
   useProjectScopeMode,
   useSearchParamsKeepingHash,
 } from '../lib/projectScope'
+import { Sign } from './signal/Sign'
+import { invalidateApiCache } from '../lib/supabase'
+import { markOpenable, markUnopenable } from '../lib/unopenableApp'
 
 /** Four tiles: "every app". Shared by the header chip and the dropdown row. */
 /** The switcher offers a search once there are more apps than this. */
@@ -105,7 +105,8 @@ function AllAppsGlyph({ size }: { size: number }) {
   )
 }
 
-export function ProjectSwitcher() {
+/** On a phone (PhoneBar): the app's picture alone, its list across the whole width, and the team's chip on top of it. */
+export function ProjectSwitcher({ pictureOnly = false, teamSlot }: { pictureOnly?: boolean; teamSlot?: (el: HTMLElement | null) => void } = {}) {
   const setup = useSetupStatus()
   const snapshots = useProjectSnapshots()
   // Adding ?project= or ?apps= must keep a link's #section (lib/projectScope.ts).
@@ -198,6 +199,7 @@ export function ProjectSwitcher() {
   // and switch to it, once per project id. apiFetch usually did this before
   // the first request (see waitForTenant); this is the safety net for a
   // link opened inside the running app.
+  const refusedRef = useRef(false)
   const probedRef = useRef<string | null>(null)
 
   // Every switch to another team made on the user's behalf (by apiFetch's
@@ -254,6 +256,18 @@ export function ProjectSwitcher() {
   // read either without thinking about precedence.
   useEffect(() => {
     if (setup.loading || !setup.data || !listIsCurrent) return
+    // Switches team (org first, then project) and fires the auto-switch event handled above. When
+    // no team of the user has the app, the address stays and Layout says it can't be opened: it
+    // used to show another app instead, where the next click wrote to the wrong one (2026-12-23).
+    const probe = (id: string) => {
+      if (probedRef.current === id) return
+      probedRef.current = id
+      void resolveTeamForProject(id).then((outcome) => {
+        if (outcome !== 'unreachable') return
+        refusedRef.current = true
+        markUnopenable(id)
+      })
+    }
     const projects = setup.data.projects
     const fromUrl = searchParams.get(ACTIVE_PROJECT_QUERY_PARAM)
     const fromStorage = getActiveProjectIdSnapshot()
@@ -261,8 +275,9 @@ export function ProjectSwitcher() {
       // A brand-new account has no app yet, but this browser can still hold another
       // account's app id (a shared browser, a deleted account): every panel asked for it
       // and got 404 / 403 (fresh-account walk, 2026-11-24). Drop the stored one; a URL
-      // deep link is left for the team lookup below to resolve once apps exist.
-      if (fromStorage && !fromUrl) clearActiveProject()
+      // deep link is looked up in the account's other teams.
+      if (isValidProjectId(fromUrl)) probe(fromUrl)
+      else if (fromStorage) clearActiveProject()
       return
     }
     if (fromUrl && !isValidProjectId(fromUrl)) {
@@ -291,6 +306,14 @@ export function ProjectSwitcher() {
       rememberProjectTeams(projects.map((p) => ({ id: p.project_id, organizationId: orgId })), { onlyUnknown: true })
     }
     if (known) {
+      markOpenable(known.project_id)
+      // Back from an app that can't be opened. The stored app may be this one all along: then no
+      // project event fires, and the sidebar would keep the numbers it could not read.
+      if (refusedRef.current) {
+        refusedRef.current = false
+        invalidateApiCache()
+        refetchProjectData()
+      }
       if (orgId) rememberTeamProject(orgId, known.project_id)
       if (fromStorage !== known.project_id) {
         setActiveProjectIdSnapshot(known.project_id)
@@ -309,38 +332,7 @@ export function ProjectSwitcher() {
     // flickers the address bar in a loop. Instead, look for the team that
     // owns it and switch there.
     if (fromUrl && isValidProjectId(fromUrl)) {
-      if (probedRef.current === fromUrl) return
-      probedRef.current = fromUrl
-      // Switches team (org first, then project) and fires the auto-switch
-      // event handled above. When no team of the user owns it (deleted, or a
-      // stale bookmark), every panel would sit on PROJECT_NOT_FOUND with a
-      // bare Retry, so show a project they can open and say what happened.
-      void resolveTeamForProject(fromUrl).then((outcome) => {
-        if (outcome !== 'unreachable' || !claimStaleLinkRecovery(fromUrl)) return
-        const recovery = pickRecoveryProject(projects, orgId ? lastTeamProject(orgId) : null)
-        if (!recovery) return
-        if (orgId) rememberTeamProject(orgId, recovery.project_id)
-        setActiveProjectIdSnapshot(recovery.project_id)
-        setSearchParams(
-          (prev) => {
-            // Only replace the stale id: the user may have moved on meanwhile.
-            if (prev.get(ACTIVE_PROJECT_QUERY_PARAM) !== fromUrl) return prev
-            const next = new URLSearchParams(prev)
-            next.set(ACTIVE_PROJECT_QUERY_PARAM, recovery.project_id)
-            return next
-          },
-          { replace: true },
-        )
-        // The stored project may already be the recovery one, in which case
-        // no project event fires: make the panels refetch with the new URL.
-        invalidateApiCache()
-        refetchProjectData()
-        toast.info(
-          'That link pointed to an app you can’t open',
-          `It may have been deleted, or you may not be a member. Showing ${recovery.project_name} instead.`,
-          { label: 'Pick another', onClick: () => setOpen(true) },
-        )
-      })
+      probe(fromUrl)
       return
     }
     // No valid candidate: the team's last-used project, else its first.
@@ -565,7 +557,11 @@ export function ProjectSwitcher() {
   // What this page is showing, which is what the chip must say.
   // The glyph follows the page's support, not the name: an app can be called "All apps".
   const showingAllApps = allApps && (pageSupport === 'combined' || pageSupport === 'account')
-  const { name: chipName, title: chipTitle } = scopeChipTitle(pageSupport, allApps, active.project_name)
+  // The address names an app that isn't on this list (being looked up in the other teams, or not one
+  // this account can open): no app of the list is the one in view.
+  const named = searchParams.get(ACTIVE_PROJECT_QUERY_PARAM)
+  const notListed = isValidProjectId(named) && !projects.some((p) => p.project_id === named)
+  const { name: chipName, title: chipTitle } = notListed ? { name: 'Choose an app', title: 'Choose one of your apps' } : scopeChipTitle(pageSupport, allApps, active.project_name)
   // Every app the caller can open, across teams once the directory is read
   // (the combined pages read all of them), else this team's.
   const appCount = Math.max(projects.length, directory.data?.projects.length ?? 0)
@@ -582,7 +578,7 @@ export function ProjectSwitcher() {
     : otherTeams
 
   return (
-    <div ref={containerRef} className="relative inline-flex min-w-0 max-w-full items-center gap-1">
+    <div ref={containerRef} className={pictureOnly ? 'contents' : 'relative inline-flex min-w-0 max-w-full items-center gap-1'}>
       {created ? (
         <Modal open onClose={() => setCreated(null)} title="Your new app" size="lg">
           <ProjectCreatedSuccessPanel project={created} onDismiss={() => setCreated(null)} />
@@ -597,18 +593,19 @@ export function ProjectSwitcher() {
         data-testid="project-switcher-chip"
         label={
           <span className="inline-flex items-center gap-1.5 min-w-0">
-            {showingAllApps ? (
-              <AllAppsGlyph size={14} />
+            {notListed ? null : showingAllApps ? (
+              <AllAppsGlyph size={pictureOnly ? 24 : 14} />
             ) : (
               <ProjectFavicon
                 {...faviconSourceFromProject(active, snapshot)}
-                size={14}
+                size={pictureOnly ? 24 : 14}
               />
             )}
-            <span className="truncate">{chipName}</span>
+            {pictureOnly && !notListed ? null : <span className="truncate">{chipName}</span>}
           </span>
         }
-        trailing={
+        className={pictureOnly ? 'min-h-11 min-w-11 justify-center' : undefined}
+        trailing={pictureOnly ? null : (
           <svg
             width="9"
             height="9"
@@ -621,7 +618,7 @@ export function ProjectSwitcher() {
           >
             <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-        }
+        )}
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -632,9 +629,10 @@ export function ProjectSwitcher() {
         // Manage apps and New app stay pinned at its foot.
         <div
           // mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas)
-          className={`${headerDropdownPanelClass} w-80 max-w-[calc(100vw-2rem)] max-h-[min(36rem,calc(100vh-5rem))] overflow-y-auto`}
+          className={pictureOnly ? phonePanelClass : `${headerDropdownPanelClass} w-80 max-w-[calc(100vw-2rem)] max-h-[min(36rem,calc(100dvh-5rem))] overflow-y-auto`}
           data-testid="project-switcher-panel"
         >
+          {teamSlot ? <div ref={teamSlot} className="border-b border-edge-subtle p-1" /> : null}
           <ul role="listbox" aria-label="Every app">
             <li>
               <button
@@ -651,7 +649,7 @@ export function ProjectSwitcher() {
                 <AllAppsGlyph size={16} />
                 <span className="min-w-0 flex-1 truncate font-medium">All apps</span>
                 <span className="shrink-0 text-3xs text-fg-muted">{appCount} {appCount === 1 ? 'app' : 'apps'}</span>
-                {allApps && <span className="shrink-0 text-2xs text-brand">✓</span>}
+                {allApps && <Sign char="✓" className="text-brand" />}
               </button>
             </li>
           </ul>
@@ -702,7 +700,7 @@ export function ProjectSwitcher() {
               </li>
             )}
             {matchingProjects.map((p) => {
-              const isActive = !allApps && p.project_id === active.project_id
+              const isActive = !allApps && !notListed && p.project_id === active.project_id
               const exception = rowException(
                 p,
                 p.project_id === active.project_id && navCounts.ready ? navCounts.fixesNeedsYou : null,
@@ -728,7 +726,7 @@ export function ProjectSwitcher() {
                         {exception.word}
                       </span>
                     ) : null}
-                    {isActive && <span className="shrink-0 text-2xs text-brand">✓</span>}
+                    {isActive && <Sign char="✓" className="text-brand" />}
                   </button>
                 </li>
               )

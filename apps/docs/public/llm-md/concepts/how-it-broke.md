@@ -16,10 +16,9 @@ severity, never instead of them.
   You see the plain label ("Nothing happened"). The short code (`ack`) is for
   prompts, tools and filters. Nobody is ever asked to pick one.
 
-  **Early access.** Breakdown labels are on today only for apps run by the
-  Mushi Mushi team (release flag `ebt_v1`): they lengthen every diagnosis,
-  which costs AI calls. Other apps get them once the rollout reaches everyone.
-  Until then, Home says "Not checked: breakdowns are off for this app."
+  **Not on for every app.** Breakdown labels are on only for apps run by the
+  Mushi Mushi team: they lengthen every diagnosis, which costs AI calls. There
+  is no date for other apps. There, Home says "Not checked: breakdowns are off for this app."
 
 ## Where a breakdown comes from
 

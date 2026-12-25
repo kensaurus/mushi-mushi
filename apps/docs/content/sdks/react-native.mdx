@@ -213,6 +213,16 @@ use `capture.screenshot: false` while those routes are focused.
 Maintainer deep-dive:
 [SDK_SCREENSHOT_PREVIEW.md](https://github.com/kensaurus/mushi-mushi/blob/master/docs/SDK_SCREENSHOT_PREVIEW.md)
 
+### Outside React components
+
+`useMushi()` works inside components. In an auth listener or a navigation handler, use `MushiRN.getInstance()`. It returns the same SDK, or `null` while no `MushiProvider` is mounted.
+
+```ts
+import { MushiRN } from '@mushi-mushi/react-native'
+
+MushiRN.getInstance()?.identify(user.id, { email: user.email })
+```
+
 ### Diagnostics at send time
 
 Attach what your app knows when the reporter presses **Send**: screen load timings, the last errors you logged, the connection. Mushi Mushi reads the function at that moment, so the report shows the app's state when it was sent, not when you last called `setMetadata`.
@@ -319,8 +329,8 @@ function MyReportsScreen() {
 | `getReputation()` / `getTier()` | Points balance and tier for contribution UI |
 | `getHallOfFame(limit?)` | Contributors of this app who said yes to rewards, with tier and points |
 
-**yen-yen reference:** `apps/mobile/app/feedback.tsx` renders contribution +
-My reports sections below the native Supabase feedback inbox.
+One feedback screen can hold it all: your own inbox first, then the points and the
+**My reports** list below it.
 
 ---
 

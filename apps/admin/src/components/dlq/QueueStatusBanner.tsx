@@ -4,15 +4,17 @@
  */
 
 import { NoAppState } from '../NoAppState'
-import { deadLetterHint, scopedHref } from '../../lib/humanPageHints'
+import { scopedHref } from '../../lib/humanPageHints'
 import { StatusBannerShell } from '../StatusBannerShell'
 import { StatusBannerAction } from '../StatusBannerAction'
-import type { QueueStats, QueueTabId } from './QueueStatsTypes'
+import type { QueueStats } from './QueueStatsTypes'
 import { waitedLabel } from './types'
 
 interface Props {
   stats: QueueStats
-  onTab?: (tab: QueueTabId) => void
+  /** The jobs this message is about are listed below: try them again from here. */
+  onRetryListed?: () => void
+  retryLabel?: string
   onRefresh?: () => void
   refreshing?: boolean
   onRecover?: () => void
@@ -23,7 +25,8 @@ interface Props {
 
 export function QueueStatusBanner({
   stats,
-  onTab,
+  onRetryListed,
+  retryLabel = 'Try them again',
   onRefresh,
   refreshing,
   onRecover,
@@ -31,7 +34,6 @@ export function QueueStatusBanner({
   recovering,
   flushing,
 }: Props) {
-  const projectLabel = stats.projectName ?? 'workspace'
   const pid = stats.projectId
 
   if (!stats.hasAnyProject) {
@@ -44,25 +46,13 @@ export function QueueStatusBanner({
     return (
       <StatusBannerShell
         tone="danger"
-        title={
-          `${stats.deadLetter} report${stats.deadLetter === 1 ? '' : 's'} stuck after retries on ${projectLabel}`
-        }
-        subtitle={stats.topPriorityLabel ?? deadLetterHint(stats.deadLetter)}
+        title={`${stats.deadLetter} job${stats.deadLetter === 1 ? '' : 's'} gave up after every try`}
+        subtitle={`${stats.deadLetter === 1 ? 'Its report stays' : 'Their reports stay'} without a diagnosis until you try again. Fix the error below first, or ${stats.deadLetter === 1 ? 'it fails' : 'they fail'} again.`}
         action={
-          stats.topPriorityTo ? (
-            <StatusBannerAction
-              label="See the jobs that gave up"
-              to={stats.topPriorityTo}
-              tone="danger"
-            />
-          ) : onTab ? (
-            <StatusBannerAction label="Open stuck items" onClick={() => onTab('items')} tone="danger" />
+          onRetryListed ? (
+            <StatusBannerAction kind="run" label={retryLabel} onClick={onRetryListed} tone="danger" />
           ) : (
-            <StatusBannerAction
-              label="See the jobs that gave up"
-              to={scopedHref('/queue?status=dead_letter', pid)}
-              tone="danger"
-            />
+            <StatusBannerAction label="See the jobs that gave up" to={scopedHref('/queue?status=dead_letter', pid)} tone="danger" />
           )
         }
       />
@@ -73,20 +63,13 @@ export function QueueStatusBanner({
     return (
       <StatusBannerShell
         tone="warn"
-        title={`${stats.failed} pipeline job${stats.failed === 1 ? '' : 's'} failed`}
-        subtitle={
-          stats.topPriorityLabel ??
-          'A background step broke while processing reports — inspect the failure before replaying.'
-        }
+        title={`${stats.failed} job${stats.failed === 1 ? '' : 's'} failed`}
+        subtitle="Mushi Mushi tries each one again by itself. Read the last error to see why."
         action={
-          stats.topPriorityTo ? (
-            <StatusBannerAction label="Inspect failures" to={stats.topPriorityTo} tone="warn" />
+          onRetryListed ? (
+            <StatusBannerAction kind="run" label={retryLabel} onClick={onRetryListed} tone="warn" />
           ) : (
-            <StatusBannerAction
-              label="Inspect failures"
-              to={scopedHref('/queue?status=failed', pid)}
-              tone="warn"
-            />
+            <StatusBannerAction label="See the jobs that failed" to={scopedHref('/queue?status=failed', pid)} tone="warn" />
           )
         }
       />
@@ -97,15 +80,12 @@ export function QueueStatusBanner({
     return (
       <StatusBannerShell
         tone="brand"
-        title={`${stats.reportsQueued} report${stats.reportsQueued === 1 ? '' : 's'} paused by circuit breaker`}
-        subtitle={
-          stats.topPriorityLabel ??
-          'Ingest is temporarily throttled to protect the pipeline — flush when the upstream issue is fixed.'
-        }
+        title={`${stats.reportsQueued} report${stats.reportsQueued === 1 ? ' is' : 's are'} parked`}
+        subtitle="The AI stopped answering, so they were set aside. Nothing is lost."
         action={
           onFlush ? (
             <StatusBannerAction kind="run"
-              label="Flush queued reports"
+              label={`Read ${stats.reportsQueued === 1 ? 'it' : 'them'} now`}
               onClick={onFlush}
               loading={flushing}
               disabled={flushing}
@@ -121,19 +101,18 @@ export function QueueStatusBanner({
     return (
       <StatusBannerShell
         tone="warn"
-        title="Pipeline may be stalled"
+        title="Reports may have stopped moving"
         subtitle={
           // Composed here, not the server's "Oldest pending job is 34865m old"
           // (console audit 2026-11-21): an age in days reads at a glance.
           stats.oldestPendingMinutes != null
-            ? `The oldest waiting job has waited ${waitedLabel(stats.oldestPendingMinutes)}. Recover stranded jobs to start it again.`
-            : (stats.topPriorityLabel ??
-              'Reports are not moving through diagnosis — recover stuck jobs or refresh to see the current state.')
+            ? `The oldest waiting job has waited ${waitedLabel(stats.oldestPendingMinutes)}. Start the stopped ones again.`
+            : 'No report has been read for a while. Start the stopped ones again.'
         }
         action={
           onRecover ? (
             <StatusBannerAction kind="run"
-              label="Recover stranded jobs"
+              label="Start them again"
               onClick={onRecover}
               loading={recovering}
               disabled={recovering}

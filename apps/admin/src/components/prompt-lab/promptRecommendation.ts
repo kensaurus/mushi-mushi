@@ -102,7 +102,7 @@ export function promptRecommendation(prompts: readonly PromptVersion[]): PromptR
     if (ahead && more === 0 && editable(candidate)) {
       found.push({
         rank: 1,
-        rec: { stage, sentence: `A newer ${name} prompt scores ${pct(c)} vs ${vs}. Switch to it.`, tone: 'ok', action: { kind: 'switch', version: candidate }, actionLabel: 'Switch to it' },
+        rec: { stage, sentence: `A newer ${name} prompt scores ${pct(c)} vs ${vs}. It waits for your approval.`, tone: 'ok', action: { kind: 'switch', version: candidate }, actionLabel: 'Review and approve' },
       })
     } else if (ahead && more > 0) {
       found.push({

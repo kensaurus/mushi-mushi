@@ -37,14 +37,14 @@ export function HealthStrip({
     <section aria-label="App health" data-testid="home-health" className="layout-section min-w-0">
       <h2 className="sr-only">Health</h2>
       <HomeSectionBody section={section} what="the app's health" notConnectedText="No health signals yet.">
-        {(signals) => (
+        {(signals) => signals.length === 0 ? <p className="text-sm text-fg-secondary">No health signals yet.</p> : (
           // mushi-mushi-allowlist: as many equal cells as lights; they wrap when a cell would be under 9rem
           <ul className="-my-1 grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-x-6 gap-y-2">
             {signals.map((s) => (
               <li key={s.id} className="min-w-0">
                 <HealthTile
                   signal={hideSetupConnect && isSdkSetupHref(s.connect?.to) ? { ...s, connect: null } : s}
-                              projectId={projectId}
+                  projectId={projectId}
                   onChanged={onChanged}
                 />
               </li>

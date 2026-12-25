@@ -6,11 +6,13 @@
  */
 import { Hono } from 'hono'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+// An operators' feature (operator-flags.ts): the app in these tests is an operator's own (rollout-owner-only.test.ts has the rest).
+vi.mock('../../supabase/functions/_shared/operator-gate.ts', async (original) => ({ ...(await original<Record<string, unknown>>()), isOperatorProject: async () => true }))
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 
 const PERSON = '00000000-0000-4000-8000-0000000000aa'
 const AGENT = '00000000-0000-4000-8000-0000000000bb'
-const state = vi.hoisted(() => ({ db: null as unknown, user: '', invoked: [] as string[] }))
+const state = vi.hoisted(() => ({ db: null as unknown, user: '', invoked: [] as string[], stop: null as string | null }))
 const fakeLog = vi.hoisted(() => {
   const logger: Record<string, unknown> = {}
   for (const level of ['debug', 'info', 'warn', 'error', 'fatal', 'audit']) logger[level] = () => {}
@@ -28,9 +30,10 @@ vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () 
 vi.mock('../../supabase/functions/_shared/auth.ts', () => ({ jwtAuth: asUser, apiKeyAuth: asUser, adminOrApiKey: () => asUser }))
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: () => {}, reportMessage: () => {} }))
 vi.mock('../../supabase/functions/_shared/idempotency.ts', () => ({ withIdempotency: (_c: unknown, fn: () => Promise<unknown>) => fn() }))
-vi.mock('../../supabase/functions/_shared/safety-stops.ts', () => ({ safetyCheck: async () => ({ allowed: true }), safetyStopFromDbError: () => null }))
+vi.mock('../../supabase/functions/_shared/safety-stops.ts', () => ({ safetyCheck: async (_db: unknown, _p: string, action: string) => (state.stop === action ? { allowed: false, code: 'PROJECT_PAUSED', reason: 'Coding agents are paused for this app.', stopId: null, tripped: [] } : { allowed: true }), safetyStopFromDbError: () => null }))
 vi.mock('../../supabase/functions/_shared/dispatch.ts', () => ({ invokeFixWorker: async () => undefined }))
-vi.mock('../../supabase/functions/_shared/agent-adapters.ts', () => ({ validateAgentOverride: (raw: string | null) => ({ ok: true, agent: raw }), cancelCloudAgentAttempt: async () => {} }))
+// The real check of the agent's name: only stopping a run at its vendor is replaced.
+vi.mock('../../supabase/functions/_shared/cloud-agent-stop.ts', async (original) => ({ ...(await original<Record<string, unknown>>()), cancelCloudAgentAttempt: async () => {} }))
 vi.mock('../../supabase/functions/api/helpers.ts', () => ({
   canManageProjectSdkConfig: () => true,
   coerceSdkConfigUpdate: () => ({}),
@@ -88,7 +91,7 @@ function setup(opts: { user: string; wait?: string | null; source?: string; asks
       projects: [{ id: P, owner_id: PERSON }],
       project_settings: [{ project_id: P, autofix_enabled: true, release_ring: 0, github_repo_url: 'https://github.com/o/r' }],
       project_repos: [{ id: 'repo-1', project_id: P, repo_url: 'https://github.com/o/r', is_primary: true }],
-      release_flags: [{ name: 'attention_budget', stage: 'ring0' }, { name: 'ask_cap_and_source_floor', stage: 'ring0' }],
+      release_flags: [{ name: 'attention_budget', stage: 'ring0' }],
       owner_attention_budgets: [{ user_id: PERSON, weekly_minutes: 60 }],
       reports: [1, 2, 3].map((n) => ({ id: R(n), project_id: P, status: 'classified', category: 'bug', lane: 'bug', summary: `bug ${n}`, source: opts.source ?? 'ux_scorecard' })).concat(
         Array.from({ length: opts.asksOpen ?? 0 }, (_, i) => ({ id: `r-open-${i}`, project_id: P, status: 'fixing', category: 'bug', lane: 'bug', summary: 'open', source: 'ux_scorecard' })),
@@ -132,6 +135,7 @@ function setup(opts: { user: string; wait?: string | null; source?: string; asks
 }
 
 beforeEach(() => {
+  state.stop = null
   askCap.resetAskCountCache()
   rollout.resetRolloutCache()
 })
@@ -181,6 +185,47 @@ describe.each(ROUTES)('$name', ({ name, path, body, seed }) => {
     expect(res.body.error).toBeUndefined()
     expect(s.triggers()).toEqual(['manual'])
     expect(asked).toEqual([])
+  })
+})
+
+// `api` checks an agent's name without the module that starts agents (BL-322): what holds a paid agent must not have moved with it.
+describe('a paid agent asked for by name', () => {
+  const ask = (agent: string) => ({ ...ROUTES[0].body, agent })
+  const nothingStarted = (s: ReturnType<typeof setup>) => {
+    expect(s.db.table('fix_dispatch_jobs')).toEqual([])
+    expect(state.invoked).toEqual([])
+  }
+
+  it('starts through the queue, with the agent on the job', async () => {
+    const s = setup({ user: PERSON })
+    expect((await s.post(ROUTES[0].path, ask('cursor_cloud'))).body.error).toBeUndefined()
+    expect(s.db.table('fix_dispatch_jobs')).toHaveLength(1)
+    expect(s.db.table('fix_dispatch_jobs')[0]!.dispatch_metadata).toMatchObject({ agent_override: 'cursor_cloud' })
+    expect(state.invoked).toHaveLength(1)
+  })
+
+  it('an agent that is not on the list is refused', async () => {
+    const s = setup({ user: PERSON })
+    const res = await s.post(ROUTES[0].path, ask('cursor_cloud_v9'))
+    expect([res.status, res.body.error?.code]).toEqual([400, 'UNSUPPORTED_AGENT'])
+    nothingStarted(s)
+  })
+
+  it.each(['dispatch', 'fix'])('the stop switch for "%s" holds it', async (action) => {
+    const s = setup({ user: PERSON })
+    state.stop = action
+    const res = await s.post(ROUTES[0].path, ask('cursor_cloud'))
+    expect(res.status).toBe(423)
+    nothingStarted(s)
+  })
+
+  it('the reading time and the source floor hold it too', async () => {
+    const late = setup({ user: AGENT, wait: WAIT })
+    expect((await late.post(ROUTES[0].path, ask('cursor_cloud'))).body.error?.code).toBe('WAITING_FOR_TIME')
+    nothingStarted(late)
+    const floor = setup({ user: AGENT, source: 'sentry' })
+    expect((await floor.post(ROUTES[0].path, ask('cursor_cloud'))).body.error?.code).toBe('READY_TO_DRAFT')
+    nothingStarted(floor)
   })
 })
 

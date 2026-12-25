@@ -132,7 +132,7 @@ describe('runPqCheck and readPqReadiness', () => {
 })
 
 describe('the routes', () => {
-  function app(o: { role?: string; flag?: boolean; allowed?: boolean } = {}) {
+  function app(o: { role?: string; allowed?: boolean } = {}) {
     const db = seed()
     const started: string[] = []
     const a = new HonoCtor()
@@ -145,7 +145,6 @@ describe('the routes', () => {
       getServiceClient: () => db as never,
       jwtAuth: async (_c, next) => next(),
       userCanAccessProject: (async () => ({ allowed: true, role: o.role ?? 'owner' })) as never,
-      flagOn: async () => o.flag ?? true,
       claimRateLimit: (async () => ({ allowed: o.allowed ?? true, retryAfterSec: 1200 })) as never,
       runInBackground: (p: Promise<unknown>) => { started.push('run'); void p },
       run: (async () => ({}) as never) as never,
@@ -154,15 +153,7 @@ describe('the routes', () => {
     return { a, started }
   }
 
-  it('flag off: available false, and a run is refused', async () => {
-    const { a, started } = app({ flag: false })
-    const res = await a.request(`/v1/admin/projects/${P}/pq-readiness`)
-    expect(await res.json()).toEqual({ ok: true, data: { available: false } })
-    expect((await a.request(`/v1/admin/projects/${P}/pq-readiness/run`, { method: 'POST' })).status).toBe(404)
-    expect(started).toEqual([])
-  })
-
-  it('flag on: one row per layer, Not checked yet before the first run', async () => {
+  it('one row per layer, Not checked yet before the first run', async () => {
     const { a } = app()
     const body = (await (await a.request(`/v1/admin/projects/${P}/pq-readiness`)).json()) as { data: { available: boolean; layers: Array<{ reason: string }> } }
     expect(body.data.available).toBe(true)

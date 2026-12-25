@@ -681,6 +681,17 @@ describe('AccessCard', () => {
     expect(hrefs()).not.toContain('/team?view=audit')
   })
 
+  // Only an app's check-in is recorded as a use: `mushi` and an editor may use their key every day.
+  it('does not call a key for an editor or the command line never used', async () => {
+    const key = (label: string, kind: 'sdk' | 'mcp' | 'other') => ({ label, kind, lastUsedAt: null, createdAt: '2026-01-02T00:00:00Z' })
+    await render(createElement(AccessCard, { section: ok(access({ keys: [key('cli-login', 'mcp'), key('cli-login', 'mcp'), key('ops', 'other')] })), auditLog: false }))
+    expect(byTestId('home-keys-unused')).toBeNull()
+    expect(byTestId('home-keys-unrecorded')!.textContent).toBe('Not for an app, use not recorded: cli-login ×2, ops')
+    // Every key is listed, and the way to revoke one is still there.
+    expect(byTestId('home-access')!.textContent).toContain('Revoke or replace a key')
+    expect(hrefs()).toContain(`/projects?tab=list#keys-${P}`)
+  })
+
   // Walk r8 #18: "All 10 keys →" opened /projects ("Active keys 84", every app, no list).
   it('"All N keys" opens this app\'s own key list, and "Create a key" its Make key row', async () => {
     await render(createElement(AccessCard, { section: ok(access()), auditLog: false }))

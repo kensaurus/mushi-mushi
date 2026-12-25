@@ -12,7 +12,7 @@ interface Props {
 
 export function ScoreBar({ score, className = '' }: Props) {
   if (score == null) {
-    return <span className={`text-2xs text-fg-faint ${className}`}>—</span>
+    return <span className={`text-xs text-fg-secondary ${className}`}>—</span>
   }
   const pct = Math.round(score * 100)
   return (

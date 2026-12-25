@@ -45,7 +45,7 @@ lesson your editor sees next time.
 
 Sensible, and common: Jam for internal QA passes and support-desk recordings,
 Mushi Mushi for reports from real users in production and for the fix loop in
-Cursor or Claude Code. There is no direct integration between the two today;
+Cursor (now Grok Build) or Claude Code. There is no direct integration between the two today;
 if you want a Jam link on a Mushi Mushi report, put it in the report's metadata.
 
 ## Pick Jam if

@@ -242,7 +242,7 @@ export function registerPushRoutes(
     const result = await deps.sendWebPushToUser(db, userId, {
       title: 'Mushi Mushi',
       body: 'Push notifications are working on this device.',
-      url: '/voice',
+      url: '/',
       tag: 'push-test',
     })
     if (result.error === 'push_not_configured') {

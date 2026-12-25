@@ -52,7 +52,7 @@ vi.mock('../../supabase/functions/_shared/tenant-observability.ts', () => ({
 }))
 vi.mock('../../supabase/functions/_shared/rag.ts', () => ({ getRelevantCode: async () => [] }))
 vi.mock('../../supabase/functions/_shared/plugins.ts', () => ({ dispatchPluginEvent: async () => {} }))
-vi.mock('../../supabase/functions/_shared/agent-adapters.ts', () => ({ stopCursorAgentLatestRun: async () => 'stopped' }))
+vi.mock('../../supabase/functions/_shared/cloud-agent-stop.ts', () => ({ stopCursorAgentLatestRun: async () => 'stopped' }))
 vi.mock('../../supabase/functions/api/shared.ts', () => ({
   assertCallerProjectScope: () => null,
   assertTargetProjectAccess: async () => ({ ok: true }),

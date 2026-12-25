@@ -5,7 +5,7 @@
 
 import { NoAppState } from '../components/NoAppState'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
 import { usePageData } from '../lib/usePageData'
@@ -17,13 +17,16 @@ import { usePageCopy } from '../lib/copy'
 import { useMarkPageEmpty } from '../lib/pageHelpContext'
 import { resolveResearchLandingTab } from '../lib/researchView'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { PageState } from '../components/PageState'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { Btn,
   Input,
   SegmentedControl,
   EmptyState,
   Card,
-  RelativeTime, } from '../components/ui'
+  RelativeTime,
+  PanelGroup,
+} from '../components/ui'
 import { InlineProof } from '../components/report-detail/ReportSurface'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { useToast } from '../lib/toast'
@@ -283,12 +286,16 @@ export function ResearchPage() {
   }
 
   if (statsError) {
-    return <PageLoadError error={statsError} code={statsErrorCode} onRetry={reloadStats} />
+    return <PageState><PageLoadError error={statsError} code={statsErrorCode} onRetry={reloadStats} /></PageState>
   }
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-research">
+      <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
+        strip={
+          <SegmentedControl<ResearchTabId> appearance="tabs" size="sm" scrollable ariaLabel="Research sections" value={activeTab} options={tabOptions} onChange={setActiveTab} />
+        }
         title={copy?.title ?? 'Research'}
         projectScope={stats.projectName ?? projectName ?? undefined}
         helpTitle={copy?.help?.title ?? 'About web research'}
@@ -300,18 +307,9 @@ export function ResearchPage() {
         ]}
         helpHowToUse={copy?.help?.howToUse ?? 'Press Enter to search. Pick a recent report (or paste its id) on any snippet and click Attach evidence.'}
       />
+      </div>
 
-      {/* Tabs sit under the heading on every tab, above the status: an empty state above them
-          moved the strip down on History/Experiments (2026-11-19). */}
-      <SegmentedControl<ResearchTabId> appearance="tabs"
-      size="sm"
-      scrollable
-      ariaLabel="Research sections"
-      value={activeTab}
-      options={tabOptions}
-      onChange={setActiveTab}
-    />
-
+      <PanelGroup>
       <PagePosture
         slots={[
           {
@@ -488,6 +486,7 @@ export function ResearchPage() {
       )}
 
       {activeProjectId && <ResearchReadout stats={stats} fetchedAt={statsFetchedAt} isValidating={statsValidating} />}
+      </PanelGroup>
     </div>
   )
 }

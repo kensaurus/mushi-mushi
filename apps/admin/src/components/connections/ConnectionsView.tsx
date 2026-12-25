@@ -15,9 +15,9 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Btn, Card } from '../ui'
-import { StatusGlyph } from '../signal/StatusGlyph'
+import { StatusGlyph, type SignalTone } from '../signal/StatusGlyph'
 import { PageHeaderBar } from '../PageHeaderBar'
-import { PAGE_CONTENT_STACK } from '../../lib/pageLayout'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../../lib/pageLayout'
 import { apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { useRecheckOnFocus } from '../../lib/useRecheckOnFocus'
@@ -64,7 +64,7 @@ const ROWS: Array<{ key: 'github' | 'sentry' | 'fixAgent' | 'screens'; label: st
   { key: 'screens', label: 'Screens captures' },
 ]
 
-const DOT: Record<State, string> = { ok: 'bg-ok', problem: 'bg-danger', off: 'bg-edge', unknown: 'bg-warn' }
+const MARK: Record<State, SignalTone> = { ok: 'ok', problem: 'danger', off: 'off', unknown: 'warn' }
 
 /** Pure: "1 app needs attention", or null when none does. @internal Exported for tests. */
 export function attentionLine(d: Pick<ConnectionsData, 'needsAttention'> | null): string | null {
@@ -132,19 +132,19 @@ function AppRow({ app, onChanged }: { app: AppConnections; onChanged: () => void
   const rows = visibleRows(app)
   const { tone, word } = appStateWord(rows)
   return (
-    <li className="flex flex-col gap-2 px-4 py-3.5 sm:px-5" data-testid={`connections-app-${app.projectId}`}>
+    <li className="flex flex-col gap-2 py-3" data-testid={`connections-app-${app.projectId}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="text-sm font-semibold text-fg">{app.name}</span>
-        {app.repo ? <span className="text-2xs text-fg-muted">{app.repo}</span> : null}
-        {/* A state is a dot and a word (ADR 0077), never coloured words. */}
+        {app.repo ? <span className="text-xs text-fg-muted">{app.repo}</span> : null}
+        {/* A state is a mark and a word (ADR 0077), never coloured words. */}
         <span className="ml-auto inline-flex items-center gap-1.5 text-sm text-fg-secondary">
-          <span aria-hidden className={`size-2 shrink-0 rounded-full ${tone === 'ok' ? 'bg-ok' : tone === 'warn' ? 'bg-warn' : 'bg-danger'}`} />
+          <StatusGlyph tone={tone} />
           {word}
         </span>
       </div>
       {rows.map(({ key, label, c }) => (
-        <div key={key} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-surface px-3 py-2.5 text-sm">
-          <span aria-hidden className={`size-2 shrink-0 rounded-full ${DOT[c.state]}`} />
+        <div key={key} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+          <StatusGlyph tone={MARK[c.state]} />
           <span className="w-32 shrink-0 font-medium text-fg">{label}</span>
           <span className="min-w-0 flex-1 basis-48 text-fg-secondary">{c.reason}</span>
           {c.fix ? (
@@ -177,15 +177,18 @@ export function ConnectionsView() {
   const unread = unreadLine(d)
   return (
     <section className={PAGE_CONTENT_STACK} data-testid="connections-view">
-      <PageHeaderBar
-        title="Connections"
-        purpose="Each app's GitHub, Sentry, fix agent and Screens, with one button per problem."
-        showCopyLink={false}
-      >
-        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => q.reload()} loading={q.isValidating && !!d}>
-          Check again
-        </Btn>
-      </PageHeaderBar>
+      <div className={TOP_LINE_CLASS.page}>
+        <PageHeaderBar
+          strip="hub"
+          title="Connections"
+          purpose="Each app's GitHub, Sentry, fix agent and Screens, with one button per problem."
+          showCopyLink={false}
+        >
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => q.reload()} loading={q.isValidating && !!d}>
+            Check again
+          </Btn>
+        </PageHeaderBar>
+      </div>
       {q.error && !d ? <p className="text-sm text-danger" role="alert">Mushi Mushi could not read your apps. Check again in a moment.</p> : null}
       <Card>
         {/* One panel: the state of the list, the list, and where the rest lives (ADR 0147). */}
@@ -212,24 +215,28 @@ export function ConnectionsView() {
             ))}
           </ul>
       ) : null}
-      <p className="border-t border-rule-subtle pt-2.5 text-sm text-fg-muted">
+      <div className="border-t border-rule-subtle pt-2.5">
+      <p className="text-sm text-fg-muted">
         Workers on your own machines are on{' '}
         <Link to="/fixes?view=pipeline&tab=workers" className="underline">
           Fixes, Progress, Workers
         </Link>
         , with "Use Cursor credits on this worker".
       </p>
+      </div>
       {d?.truncated ? <p className="text-sm text-fg-muted">Showing your first 50 apps.</p> : null}
       </Card>
     </section>
   )
 }
 
-/** Home: a small link when an app needs attention; nothing otherwise. */
-export function ConnectionsAttentionLink() {
-  const q = usePageData<ConnectionsData>(CONNECTIONS_PATH, { scope: 'enumeration' })
-  const line = attentionLine(q.data)
-  if (!line) return null
+/** Home: "1 app needs attention", across every app; null when none does. */
+export function useConnectionsAttention(): string | null {
+  return attentionLine(usePageData<ConnectionsData>(CONNECTIONS_PATH, { scope: 'enumeration' }).data)
+}
+
+/** Home's header: a small link. On a phone the same line is the first row of Needs you (DashboardPage). */
+export function ConnectionsAttentionLink({ line }: { line: string }) {
   return (
     <Link to={CONNECTIONS_VIEW_HREF} className="inline-flex items-center gap-1.5 text-xs font-medium text-danger underline" data-testid="home-connections-attention">
       <span aria-hidden className="h-2 w-2 rounded-full bg-danger" />

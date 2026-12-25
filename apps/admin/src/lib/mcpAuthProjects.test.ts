@@ -12,7 +12,7 @@ describe('mcpAuthAccessPlan (ADR 0026)', () => {
     },
   }
 
-  // G18 (2026-12-04): narrowest first, and "All my projects" is never the
+  // G18 (2026-12-04): narrowest first, and "All my apps" is never the
   // default. Before, several projects defaulted to an all-projects grant.
   it('offers one-project, picked and all grants, narrowest first, defaulting to one project', () => {
     const plan = mcpAuthAccessPlan(rows)
@@ -24,7 +24,7 @@ describe('mcpAuthAccessPlan (ADR 0026)', () => {
 
   // QA bug 269: a project key needs owner/admin, so only those projects are
   // offered for it — a member still gets an account key with their own role,
-  // starting on "Only the projects I pick", never on all projects.
+  // starting on "Only the apps I pick", never on all projects.
   it('a member with no admin project starts on picked projects, not all of them', () => {
     const plan = mcpAuthAccessPlan({ ok: true, data: { projects: [{ id: 'b', name: 'B', can_manage: false }] } })
     expect(plan.modes).toEqual(['selected', 'account'])

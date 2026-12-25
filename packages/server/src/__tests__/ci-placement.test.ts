@@ -214,7 +214,7 @@ describe('buildPlacementPreview', () => {
       expectedLabels: ['kensaurus-local'],
       fallbackLabels: ['ubuntu-24.04'],
     })
-    expect(p.warnings.join(' ')).toMatch(/Runs on main and Dependabot updates keep using GitHub/)
+    expect(p.warnings.join(' ')).toMatch(/Runs on the main branch and Dependabot updates keep using GitHub/)
     expect(p.warnings.join(' ')).toMatch(/Jobs already queued keep the runner/)
     expect(p.cost?.monthCostDelta).toBe(-12.3)
   })
@@ -301,6 +301,12 @@ describe('evaluateWatch', () => {
   it('ignores jobs before the change, other jobs, and main / Dependabot runs', () => {
     const r = evaluateWatch(watch, [j(-5, { runner_labels: ['x'] }), j(1, { job_name: 'Visual', runner_labels: ['ubuntu-latest'] }), j(2, { head_branch: 'main', runner_labels: ['ubuntu-24.04'] }), j(3, { head_branch: 'dependabot/npm/x', runner_labels: ['ubuntu-24.04'] })], NOW)
     expect(r).toMatchObject({ status: 'watching', jobsSeen: 0 })
+  })
+
+  it("leaves out runs on the repo's own default branch, develop included", () => {
+    const own = j(1, { head_branch: 'develop', on_default_branch: true, runner_labels: ['ubuntu-24.04'] })
+    expect(evaluateWatch(watch, [own], NOW)).toMatchObject({ status: 'watching', jobsSeen: 0 })
+    expect(evaluateWatch(watch, [{ ...own, on_default_branch: false }], NOW).status).toBe('alert')
   })
 
   it('expires after a week with no matching job', () => {

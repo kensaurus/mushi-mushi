@@ -9,11 +9,9 @@ description: "Free, open-source bug report widget for Capacitor and Ionic apps: 
 
 # Bug report widget for Capacitor and Ionic
 
-This quickstart ships the same Mushi Mushi bug-report widget on iOS, Android,
-and web from one Capacitor shell.
-
-The Capacitor plugin delegates to the native iOS / Android SDKs at runtime
-and falls back to `@mushi-mushi/core` on the web.
+This page adds a report button to your Capacitor or Ionic app. Your users shake
+the phone or tap the button and write one sentence. It works on iOS, Android and
+the web.
 
 ## Get your project ID and API key
 
@@ -25,9 +23,9 @@ The SDK needs two values from a Mushi Mushi project.
 - **By hand:** [create a free account](https://mushi.kensaur.us/signup?src=quickstart-capacitor)
   (no card) and create a project. The panel that opens shows the **project ID**
   and an **API key** that starts with `mushi_`. Copy the key now: it is shown
-  once. You can mint another under **Set up → Test it → Generate API key**.
-- **Self-hosting?** Your own console gives you the same two values. See
-  [Self-hosting](/self-hosting).
+  once. You can mint another under **Set up → Make an app key**.
+- **Self-hosting?** Your own console gives you the same two values, and your
+  app needs [your server's address](/concepts/credentials#api-endpoint) too.
 
 They replace `YOUR_PROJECT_ID` and `YOUR_PUBLIC_API_KEY` in step 2.
 
@@ -62,11 +60,11 @@ await Mushi.report({
 
   **Coming from Cordova?** Migrate in place to Capacitor first. The
   [Cordova → Capacitor migration guide](/migrations/cordova-to-capacitor)
-  walks through the plugin map and the Mushi Mushi widget swap.
+  shows which plugin replaces which.
 
   Considering React Native? See the
   [Capacitor → React Native migration guide](/migrations/capacitor-to-react-native)
-  for the full porting plan, plugin map, and CI/CD recipe.
+  for the whole move, step by step.
 
-See [`@mushi-mushi/capacitor`](/sdks/capacitor) for the full API surface
+Everything else is in [`@mushi-mushi/capacitor`](/sdks/capacitor)
 (listeners, `setUser`, `setMetadata`, `triggerInset`, `useNativeWidget`).

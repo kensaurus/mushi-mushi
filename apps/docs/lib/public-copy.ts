@@ -16,7 +16,7 @@ export const PUBLIC_FAQ: readonly PublicFaqItem[] = [
   },
   {
     q: 'Reports return 401 or never show up',
-    a: 'Check that your project ID and SDK key match the console. Run mushi ping, then press Send test report on the Set up page (Test it tab). Use the SDK key, not the key your editor uses.',
+    a: 'Check that your project ID and SDK key match the console. Run mushi ping, then send a test report from the last step on the Set up page. Use the SDK key, not the key your editor uses.',
   },
   {
     q: 'MCP tools list is empty in Cursor',
@@ -100,10 +100,10 @@ export const CLOUD_INTRO = {
 
 export const CONNECT_SKILLS = {
   intro:
-    'Skills are playbooks your editor can read on demand — bug triage, fix-and-ship, QA, security audit, and more.',
+    'Skills are written instructions your editor reads when it needs them, for example how to sort bugs or check security.',
   whatAreSkillsTitle: 'What are skills?',
   whatAreSkillsBody:
-    'SKILL.md playbooks live in GitHub repos and sync into Mushi Mushi so the right playbook surfaces when a report lands. Your agent reads them — nothing runs automatically.',
+    'They are SKILL.md files in GitHub repos. Mushi Mushi keeps a copy and suggests the right one when a report comes in. Your agent reads them. Nothing runs by itself.',
   learnMoreHref: 'https://kensaur.us/mushi-mushi/docs/sdks/skills',
   learnMoreLabel: 'Learn about skills →',
   /**
@@ -123,25 +123,25 @@ export const CONNECT_SKILLS = {
 } as const
 
 export const QUICKSTART_HUB_LEDE =
-  'New here? Three steps: install, send a first report, get your first fix.'
+  'Four steps: install it, report something, read the cause in your editor, then put it on your live site.'
 
 export const QUICKSTART_ONE_KEY_CALLOUT =
   'The wizard makes two keys (passwords your tools use to talk to Mushi Mushi): an SDK key that can only send reports, which goes in your app, and a CLI key that can also read them, which stays on your computer and also works for the MCP tools in your editor.'
 
 export const CONCEPTS_INDEX_LEDE =
-  'When a user runs into something broken, Mushi Mushi records it, explains it in plain English and can hand your editor a fix, without another dashboard to babysit.'
+  'A user runs into something broken. Mushi Mushi records it, tells you in plain English what went wrong, and gives your editor instructions for the fix.'
 
 export const ADMIN_INDEX_LEDE =
-  'See what users reported, what broke, and what got fixed — the console mirror of the loop on your landing page.'
+  'The console shows what your users reported, what broke and what is fixed.'
 
 export const INCIDENT_LOOP_LEDE =
-  'The incident loop takes you from "a user hit a bug in my live app" to "my AI assistant is fixing it". The bug arrives in your Mushi Mushi list with a plain-English read, and you paste a ready-made fix prompt into Cursor. It is the default path for vibe coders.'
+  'A user hit a bug in your live app, and you want your AI to fix it. The bug arrives in your Mushi Mushi list with the likely cause, and you paste its fix prompt into Cursor. If you build with AI, start here.'
 
 export const MCP_QUICKSTART_LEDE =
-  'Ask your editor what broke. Over MCP (the standard way AI editors connect to outside tools), Mushi Mushi sends back the report, the plain-English read and a fix brief, without you leaving the window.'
+  'Ask your editor what broke. Mushi Mushi answers there, with the report, the likely cause and how to fix it. The connection uses MCP, the standard way AI editors connect to outside tools.'
 
 export const CURSOR_INTEGRATION_LEDE =
-  'Your AI wrote the code. When prod breaks, pull the report and fix context into Cursor — plain English first, diff second.'
+  'Your AI wrote the code. When something breaks on your live app, Cursor can read the report itself. You get the cause in plain English first, then the change.'
 
 export interface PricingTierRow {
   id: string

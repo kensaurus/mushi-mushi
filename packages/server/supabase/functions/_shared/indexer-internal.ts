@@ -22,6 +22,8 @@ export interface InternalIndexerBody {
   delivery_id?: unknown
   payload?: unknown
   frame_paths?: unknown
+  /** `'unfinished'`: only repos whose last run left files over (the 10-minute schedule). */
+  only?: unknown
 }
 
 export interface InternalLogger {

@@ -15,7 +15,7 @@ Fixes is one queue for every fix. You read it top to bottom:
 
 | Section | What is in it |
 | ------- | ------------- |
-| **Needs you** | A pull request to review, a fix that failed, or a bug that needs your decision (a PR the review held is a decision) |
+| **Needs you** | A pull request to review, a fix that failed, a bug that needs your decision (a PR the review held is a decision), or a serious bug nobody has decided about |
 | **Working on it** | A coding agent is writing the fix |
 | **Shipped by a Mushi fix, last 30 days** | Bugs whose Mushi fix merged in the last 30 days, counted once per bug. Home's "Fixes merged" and Billing count merged fix PRs instead. Releases and the Timeline count bugs closed as fixed however they were fixed ("Live, last 30 days"). None of these says a fix works: only a bug that reads **Confirmed** on Bugs is proved to work ([Live and Confirmed](/admin/reports#live-and-confirmed)) |
 
@@ -40,7 +40,7 @@ row, then **Ask for changes** next to the PR link and write what to change (at m
 8,000 characters).
 
 On Mushi's own apps first, an agent adds your changes to the same pull request, on
-its own branch. The pull request stays open. Choose who makes them: Cursor, your
+its own branch. The pull request stays open. Choose who makes them: Cursor (now Grok Build), your
 own worker, or Mushi's fixer (for a fix of one finding). On Cursor you also choose
 who pays, starting with the account that paid for the fix. While the agent works,
 the pull request cannot merge on its own. If the agent fails with no message, Mushi
@@ -63,14 +63,16 @@ closes: the message says what to update, and the pull request stays open.
 
 The **Needs you** count is the same number Home and the sidebar badge show. Machine
 guesses wait on the Signals page (`/signals`), and a bug whose PR was closed without
-merging goes back to waiting for a fix; neither is in Needs you.
+merging goes back to waiting for a fix; neither is in Needs you, unless the bug is
+serious. **Serious bug** means: critical or high, a person reported it in the last
+30 days, Mushi Mushi knows the likely cause, and nobody has started a fix or closed it.
+Several reports of the same bug are one row.
 
-Inside **Needs you**, pull requests to review come first, then failed fixes, then
-decisions. Within each, the more severe bug comes first, and at the same severity a
+Inside **Needs you**, pull requests to review and serious bugs come first, then failed
+fixes, then decisions. Within each, the more severe bug comes first, and at the same severity a
 report a person wrote (someone using your app, or your team) comes before one a check
-or an agent filed; then the newest. For apps in early access ("Get Mushi changes
-first"), a pull request that fixes several reports together is one row, "N fixes in
-this PR", and the count counts it once.
+or an agent filed; then the newest. A pull request that fixes several reports
+together is one row, "N fixes in this PR", and the count counts it once.
 
 ### What holds fixes, and how they were supervised
 
@@ -325,8 +327,8 @@ ready only when an owner or admin turns on **Ready worker drafts** in the merge
 queue on the Fixes page; otherwise it stays a draft until you mark it ready on
 GitHub. "Decide for me" and release trains never mark a draft ready themselves.
 "Decide for me" also never closes a high-risk fix, or one whose risk it cannot tell, because the AI
-review held it: it stays open until you read it. In early access, a low-risk fix the review holds
-goes back to a coding agent for up to two tries before it is closed.
+review held it: it stays open until you read it. On [the operator's own apps](/admin/safety-stops#features-that-stay-with-the-operator),
+a low-risk fix the review holds goes back to a coding agent for up to two tries before it is closed.
 
 **What counts as high risk:** Mushi Mushi reads three things, and any one is enough. The files a fix
 changes (the database, sign-in, permissions, payments, tax and accounting, dependencies, CI, server
@@ -456,7 +458,7 @@ same button is there when a batch merged without the lines of a fix folded into 
 #### Quality gate and rollback
 
 Every fix names who made it: **Made by Cursor · composer-2.5 · lane
-solo-boss** in the fix's details, and a `Mushi-Model` line in the commits a
+my-app** in the fix's details, and a `Mushi-Model` line in the commits a
 local worker makes (ADR 0102). Mushi Mushi records the model the lane ran when
 it took the report, so a lane that changes model later does not rewrite
 history.
@@ -597,7 +599,9 @@ It checks:
   **See the screens** opens each page before and after, and says why a page got
   worse. It is on the row when a person should look, and beside each of the last
   pull requests checked, merged ones included.
-- **Design rules:** the same rules as the quality gate.
+- **Design rules:** the same rules as the quality gate. Findings of this item and the
+  next two are shown as a **Note**: counted, never a hold, until these rules have proved
+  right often enough.
 - **Easy to understand:** the same sentence twice in one screen, a raw id
   (a key, a hash, an API path) outside a developer-details disclosure, two
   words for one status, a framed box inside another.
@@ -605,12 +609,16 @@ It checks:
   destroy button with no confirm, and code that builds `DROP` statements to run
   on a database (a database can serve several apps).
 - **CI and workflows:** any change to `.github/workflows`, `.github/actions`,
-  CODEOWNERS, Dependabot or git hooks always waits for a person, whoever
-  opened the pull request. Mushi Mushi never merges one on its own.
+  CODEOWNERS, Dependabot or git hooks waits for a person, whoever
+  opened the pull request. Mushi Mushi never merges one on its own. A change that only
+  moves actions pinned by commit to a newer minor version is a note.
 - **Content facts:** a changed price, percentage, date, opening hours,
   duration or limit in the copy, any change to legal, terms, privacy or tax
   text, and any changed number in plan or pricing configuration. The check
-  lists each fact before and after, side by side, for you to confirm.
+  lists each fact before and after, side by side, for you to confirm. A "last
+  updated" date moved to the day of the latest commit passes, and so does copy
+  that goes because its whole file or panel is deleted: both are still listed.
+  A legal or plan file deleted whole still holds.
 - **Folded fixes:** a pull request that lists `Mushi report: <id>` lines waits
   while a folded fix's latest AI review said hold or fix first, until a person
   decides it in Mushi Mushi: the check links to the fix under Fixes, **Shipped
@@ -621,7 +629,16 @@ It checks:
   hold. The decision counts for the fix's current commit: a new commit needs a
   new decision. A folded fix that touches a high-risk area (the database, CI,
   dependencies, sign-in, payments, server functions and the like) also waits
-  until a person has read its diff, here or on GitHub.
+  until a person has read its diff, here or on GitHub. A folded fix the quality
+  gate held, or asked a person about, waits until an owner approves it.
+- **Migrations:** SQL a pull request adds to a migration that drops a policy, a
+  column or a table, takes a permission away, turns row level security off, adds
+  a required column with no default or changes a column type. If a statement is
+  safe, write `-- mushi:allow <rule> <why>` above it. A missing lock timeout and
+  a plain index build are notes.
+- **Tests:** on a pull request a Mushi Mushi fix opened, a deleted test file, a
+  skipped test, more assertions removed than added, or a snapshot changed with
+  no code change. On anyone else's pull request these are notes.
 
 Each pull request reads **OK**, **Needs you** (held, with the reason and every
 problem by file and line), **Not checked** (and why, for example no worker
@@ -633,8 +650,8 @@ The switch has three settings, and a change asks why (audited):
 - **Block:** a held or unchecked commit cannot merge from the console, and on
   GitHub wherever **Mushi check** is a required check. An owner or admin can
   **Override…** one commit with a reason; the reason is kept in the audit log
-  and shown on GitHub. A new commit is checked again. For early-access apps
-  (release flag `override_carry_forward`), the override carries to a new commit
+  and shown on GitHub. A new commit is checked again. On
+  [the operator's own apps](/admin/safety-stops#features-that-stay-with-the-operator), the override carries to a new commit
   only when every line the check flagged is exactly the same as before (a
   rebase or a refresh from main); the check then says "Carried from" and the
   earlier commit. Any changed line, or a screen, CI or folded-fix hold, waits
@@ -654,11 +671,17 @@ A pull request that was open before you turned it on shows **Check this pull
 request now**. The panel lists what the check still needs, with the place to
 fix each: the Mushi GitHub App's **Checks: Read and write** permission, adding
 **Mushi check** to the repository's required checks, a serve command, a worker
-that serves branches (`mushi work` 0.46.0 or newer, with the sandbox). For
-early-access apps (release flag `setup_gap_off_pr`), a missing serve command
-is only that one setup step: a pull request's screens item reads **Screens:
-not set up for this app** instead of Not checked, so it no longer waits on
-every pull request for the same reason. Other apps keep Not checked.
+that serves branches (`mushi work` 0.46.0 or newer, with the sandbox). A
+missing serve command is one setup step for the app, not a problem of each
+pull request: the check says **Screens: not compared (no serve command set)**,
+says what to set up and links to it, and the pull request does not wait for it.
+
+A pull request that changes who may read or write a table (a grant, a revoke,
+a policy or row level security) also has a **Policies** item. It names the
+rules on *other* tables that read what changed, and holds until a person has
+looked. It reads them from your app's last Security scan. With no scan from the
+last 14 days the check says so and links to **Security**, where you start one;
+the pull request does not wait for it.
 
 ### Prerequisites
 

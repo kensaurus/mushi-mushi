@@ -2,14 +2,11 @@
  * FILE: apps/admin/src/pages/BillingPage.tsx
  * PURPOSE: v4.2 — first-class billing surface for the Mushi Cloud
  *          product. Replaces the old "go to Stripe and squint" workflow
- *          with a real plan + usage + invoices view per project.
+ *          with a real plan + usage + invoices view.
  *
- *          Each project card shows:
- *            - Current plan (free / metered) with status pill
- *            - This-month usage bar against free quota or unlimited
- *            - Upgrade CTA → Stripe Checkout (subscription mode)
- *            - Manage CTA → Stripe Billing Portal (card / cancel / invoices)
- *            - Recent invoices with hosted links + PDF downloads
+ *          Summary has one panel per team (lib/billingTeams.ts): the plan with its price and its
+ *          buttons (Upgrade → Stripe Checkout, Change plan → prorated switch, Manage → Stripe portal),
+ *          this period's use, the spend cap, the team's apps and its invoices.
  *
  *          Reads /v1/admin/billing (aggregate across owned projects) and
  *          /v1/admin/billing/invoices?project_id=… per project.
@@ -31,8 +28,11 @@ import { describeBillingError } from '../lib/billingErrors'
 import { usePublishPageContext } from '../lib/pageContext'
 import { useRealtimeReload } from '../lib/realtime'
 import { trackAdHoc } from '../lib/track'
+import { billingTeams, type BillingTeam } from '../lib/billingTeams'
+import { hasSpendCapField } from '../lib/diagnosisAllowance'
+import { ADMIN_ONLY_HINT, GUEST_ROLE, mayManageActiveOrg } from '../lib/orgPermissions'
 import { checkoutOutcome, withoutCheckoutMarker, type CheckoutOutcome } from '../lib/billingFunnel'
-import { BillingStatusBanner } from '../components/billing/BillingStatusBanner'
+import { BillingStatusBanner, billingNotice } from '../components/billing/BillingStatusBanner'
 import { CheckoutReturnNotice } from '../components/billing/CheckoutReturnNotice'
 import { SellerNote } from '../components/billing/SellerNote'
 import { BillingSnapshotStrip } from '../components/billing/BillingSnapshotStrip'
@@ -47,7 +47,8 @@ import {
   type BillingResponse,
   type Invoice,
 } from '../components/billing/types'
-import { BillingOverviewPanel } from '../components/billing/BillingOverviewPanel'
+import { SPEND_CAP_ID } from '../components/billing/BillingPredictabilityControls'
+import { BillingOverviewPanel, type TeamRoles } from '../components/billing/BillingOverviewPanel'
 import { BillingSupportPanel } from '../components/billing/BillingSupportPanel'
 import { ChangePlanDialog, type ChangePlanTarget } from '../components/billing/ChangePlanDialog'
 import { PageHeaderBar } from '../components/PageHeaderBar'
@@ -71,7 +72,7 @@ const BILLING_TABS: Array<{ id: BillingTabId; label: string; description: string
   {
     id: 'support',
     label: 'Support',
-    description: 'Open a billing ticket or email the team — reply SLA depends on plan tier.',
+    description: 'Open a billing ticket or email the team — how soon we reply depends on the plan.',
   },
 ]
 
@@ -98,7 +99,7 @@ export function BillingPage() {
   )
   const { plan: activePlan } = useActivePlan()
   const membersStats = membersStatsQuery.data ?? EMPTY_MEMBERS_STATS
-  // The one seat limit on the page: the Seats meter and the cards' "Seats"
+  // The one seat limit on the page: the Seats meter and the plan's "Seats"
   // entitlement both read it (the billing tier omits seat_limit).
   const seatLimit = membersStats.seatLimit ?? activePlan?.seatLimit ?? null
   const billing = billingQuery.data
@@ -109,6 +110,16 @@ export function BillingPage() {
     [projects, activeProjectId],
   )
   const activeTierId = activeProject?.tier?.id ?? 'free_cloud'
+  const teams = useMemo(() => billingTeams(projects, activeProject?.project_id ?? null), [projects, activeProject])
+  // The role in each team, not only the open one: the list can hold apps of several.
+  const orgsQuery = usePageData<{ organizations: Array<{ id: string; name: string; role: string }> }>('/v1/org', { scope: 'none' })
+  const roles: TeamRoles = useMemo(
+    () => new Map((orgsQuery.data?.organizations ?? []).map((o) => [o.id, { name: o.name, role: o.role }])),
+    [orgsQuery.data],
+  )
+  const openRole = (activeProject?.organization_id && roles.get(activeProject.organization_id)?.role) || null
+  const isGuest = openRole === GUEST_ROLE
+  const canManage = mayManageActiveOrg(openRole)
   // Apps this team watches: the plan's headline limit (docs/plan-pricing.md).
   const teamAppCount = useMemo(() => {
     const orgId = activeProject?.organization_id
@@ -276,12 +287,27 @@ export function BillingPage() {
     setActiveTab('overview')
   }, [activeProject, setActiveTab])
 
+  // The banner stands above every tab, and the cap is on Summary: go there first, then to the field.
+  const [capAsked, setCapAsked] = useState(false)
+  const raiseCap = useCallback(() => {
+    setCapAsked(true)
+    setActiveTab('overview')
+  }, [setActiveTab])
+  useEffect(() => {
+    if (!capAsked || activeTab !== 'overview') return
+    setCapAsked(false)
+    document.querySelector<HTMLInputElement>(`#${SPEND_CAP_ID} input`)?.focus()
+  }, [capAsked, activeTab])
+
   const triggerManage = useCallback(() => {
     if (!activeProject) return
     void openPortal(activeProject.project_id)
   }, [activeProject, openPortal])
 
-  if ((billingQuery.loading && !billing) || (statsQuery.loading && !statsQuery.data)) {
+  // The team list says who may change the plan. The page waits for it, so no button is there to press
+  // before the role is known and nothing jumps after. If it cannot be read nothing is locked: an owner
+  // must always reach the payment and the cancelling, and the server refuses everybody else.
+  if ((billingQuery.loading && !billing) || (statsQuery.loading && !statsQuery.data) || (orgsQuery.loading && !orgsQuery.data)) {
     return <PanelSkeleton rows={5} label="Loading billing" />
   }
   if (billingQuery.error) {
@@ -324,52 +350,27 @@ export function BillingPage() {
         onClose={() => setCheckoutReturn(null)}
       />
 
+      {/* Only what needs saying: with nothing wrong the tabs stay in one place in every view. */}
       <PagePosture
         slots={[
           {
             priority: POSTURE_PRIORITY.status,
+            // A guest gets no plan from the API, which would read here as "Free plan".
+            show: !isGuest && billingNotice(stats) != null,
             children: (
               <BillingStatusBanner
                 stats={stats}
                 owedInvoice={owedInvoice}
-                onManage={activeProject?.customer?.stripe_customer_id ? triggerManage : undefined}
-                onUpgrade={activeProject && activeProject.billing_mode !== 'complimentary' ? triggerUpgrade : undefined}
+                onManage={canManage && activeProject?.customer?.stripe_customer_id ? triggerManage : undefined}
+                onUpgrade={canManage && activeProject && activeProject.billing_mode !== 'complimentary' ? triggerUpgrade : undefined}
+                // Only where the panel draws the field: a team that pays nothing has no cap to change.
+                onRaiseCap={canManage && activeProject && teams[0] && hasSpendCapField(teams[0]) ? raiseCap : undefined}
                 onTab={setActiveTab}
-              />
-            ),
-          },
-          {
-            priority: POSTURE_PRIORITY.heroOrSnapshot,
-            children: (
-              <BillingSnapshotStrip
-                stats={stats}
-                fetchedAt={statsQuery.lastFetchedAt}
-                isValidating={statsQuery.isValidating}
-                seats={{
-                  used: membersStats.seatsUsed,
-                  limit: seatLimit,
-                }}
               />
             ),
           },
         ]}
       />
-
-      {/* Plans only: on the overview the "Seat usage · 3 of 5 seats used"
-          box repeated the Seats meter right above (review 2026-11-18). */}
-      {activeTab === 'plans' && (
-        <BillingSeatFaqCallout
-          collapsible
-          planDisplayName={
-            membersStats.planDisplayName ?? activePlan?.displayName ?? stats.planDisplayName
-          }
-          planId={membersStats.planId ?? activePlan?.planId ?? stats.planId}
-          seatLimit={seatLimit}
-          seatsUsed={membersStats.seatsUsed}
-          teamsEnabled={Boolean(activePlan?.featureFlags?.teams)}
-          onBillingPage
-        />
-      )}
 
       <SegmentedControl appearance="tabs"
       value={activeTab}
@@ -388,12 +389,13 @@ export function BillingPage() {
       >
         {activeTab === 'overview' && (
           <BillingOverviewPanel
-            projects={projects}
+            teams={teams}
+            roles={roles}
             plans={billing?.plans ?? []}
             actioning={actioning}
             pickerFor={pickerFor}
-            onTogglePicker={(projectId) =>
-              setPickerFor(pickerFor === projectId ? null : projectId)
+            onTogglePicker={(team: BillingTeam) =>
+              setPickerFor(team.apps.some((a) => a.project_id === pickerFor) ? null : team.app.project_id)
             }
             onPickPlan={(projectId, planId, billingInterval) => {
               setPickerFor(null)
@@ -403,10 +405,18 @@ export function BillingPage() {
             onReload={reloadAll}
             activeProject={activeProject}
             setup={setup}
-            // One source per number: the team meters own the quota, and the
-            // cards' seat entitlement reads the Seats meter's limit.
+            // One source per number: the entitlement reads the Seats meter's limit.
             seatLimit={seatLimit}
             seatLimitKnown={membersStatsQuery.data != null}
+            allowanceSaidAbove={!isGuest && billingNotice(stats) === 'allowance'}
+            meters={
+              <BillingSnapshotStrip
+                stats={stats}
+                fetchedAt={statsQuery.lastFetchedAt}
+                isValidating={statsQuery.isValidating}
+                seats={{ used: membersStats.seatsUsed, limit: seatLimit }}
+              />
+            }
           />
         )}
 
@@ -415,20 +425,22 @@ export function BillingPage() {
             // The Monthly / Yearly switch starts from this app's own billing.
             key={activeProject?.project_id ?? 'none'}
             plans={billing!.plans!}
-            currentPlanId={activeTierId}
+            // A guest of the team is not told its plan, so no column is theirs.
+            currentPlanId={isGuest ? '' : activeTierId}
             // Same checkout as the Overview card's plan picker. Complimentary
             // accounts have no Stripe checkout, so no buttons there.
             onSelectPlan={
-              activeProject && activeProject.billing_mode !== 'complimentary'
+              activeProject && canManage && activeProject.billing_mode !== 'complimentary'
                 ? (planId, interval) => pickPlan(activeProject.project_id, planId, interval)
                 : undefined
             }
             currentInterval={activeProject?.subscription?.billing_interval ?? 'monthly'}
-            onCancelPlan={activeProject?.customer?.stripe_customer_id ? triggerManage : undefined}
+            onCancelPlan={canManage && activeProject?.customer?.stripe_customer_id ? triggerManage : undefined}
+            lockedHint={canManage ? undefined : ADMIN_ONLY_HINT}
             needsApp={billing != null && projects.length === 0}
             busy={actioning === `checkout:${activeProject?.project_id ?? ''}`}
             currentUsage={
-              activeProject
+              activeProject && !isGuest
                 ? {
                     diagnoses: activeProject.diagnoses_used ?? 0,
                     apps: teamAppCount,
@@ -455,7 +467,24 @@ export function BillingPage() {
           </Card>
         )}
 
-        {activeTab === 'support' && <BillingSupportPanel projects={projects} />}
+        {/* Under the plans whose seats it explains; on Summary the Seats meter says it. */}
+        {activeTab === 'plans' && !isGuest && (
+          <div className="mt-3">
+            <BillingSeatFaqCallout
+              collapsible
+              planDisplayName={
+                membersStats.planDisplayName ?? activePlan?.displayName ?? stats.planDisplayName
+              }
+              planId={membersStats.planId ?? activePlan?.planId ?? stats.planId}
+              seatLimit={seatLimit}
+              seatsUsed={membersStats.seatsUsed}
+              teamsEnabled={Boolean(activePlan?.featureFlags?.teams)}
+              onBillingPage
+            />
+          </div>
+        )}
+
+        {activeTab === 'support' && <BillingSupportPanel projects={projects} planKnown={!isGuest} />}
 
       </div>
       <ChangePlanDialog target={changeTarget} onClose={() => setChangeTarget(null)} onChanged={reloadAll} />

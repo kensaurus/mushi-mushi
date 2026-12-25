@@ -18,12 +18,15 @@ describe('Triage grading layout', () => {
   })
 
   it('says the Lessons sentence on Overview only, not under every tab', () => {
-    // Text walls (owner, 2026-12-15): the sentence sits behind the page's (i), still on Overview only.
-    expect(src).toMatch(/\{activeTab === 'overview' && \(\s*<HelpNote[^>]*>\s*Grading scores one report at a time\./)
+    // Since 2026-12-24 one line at the end of Overview, no longer behind an (i).
+    const said = 'A bug pattern that keeps coming back across reports becomes a rule under'
+    expect(src.split(said)).toHaveLength(2)
+    const overview = src.lastIndexOf("{activeTab === 'overview' && (", src.indexOf(said))
+    expect(src.slice(overview, src.indexOf(said))).not.toMatch(/^ {6}\)\}/m)
   })
 
   it('writes the grade dimensions out and puts Score before the report metadata', () => {
-    const head = src.slice(src.indexOf('<th className="py-1.5 px-3 font-medium">Report</th>'))
+    const head = src.slice(src.indexOf('<th>Report</th>'))
     expect(head.indexOf('short="Score"')).toBeLessThan(head.indexOf('>When</th>'))
     expect(src).not.toContain('<HeaderTip short="Acc" />')
     expect(src).toContain('<HeaderTip short="Repro steps"')

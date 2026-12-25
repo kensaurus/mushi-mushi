@@ -54,7 +54,7 @@ export function ExploreAtlasGuide({ topPriority, stats }: Props) {
           )
         })}
       </div>
-      <p className="text-2xs text-fg-faint">
+      <p className="text-xs text-fg-secondary">
         Index not working? Open the{' '}
         <Link to="/explore?tab=index" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
           Index

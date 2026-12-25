@@ -77,9 +77,11 @@ import {
 import { GithubAppScopeError, githubJobScope } from '../../_shared/github-job-scope.ts';
 import { resolveBranchForConnect } from '../../_shared/github-branch.ts';
 import { canMergeReportGroups, mergeReportGroups } from '../../_shared/report-groups.ts';
+import { groupsView, type GroupReportRow, type GroupRow } from '../../_shared/report-group-view.ts';
+import { readAllPages, type PagedRead } from '../../_shared/paged-read.ts';
 import { noPrCategoryFromError, noPrErrorText, parseDeclaredVerdict } from '../../_shared/cloud-agent-no-pr.ts';
 import type { NoPrCategory } from '../../_shared/agent-verdict.ts';
-import { dbError, ownedProjectIds, callerProjectIds, callerReachableProjectIds, resolveOwnedProject, scopedOwnedProjectIds, callerCanAccessProject } from '../shared.ts';
+import { dbError, ownedProjectIds, callerProjectIds, callerReachableProjectIds, resolveOwnedProject, scopedOwnedProjectIds, callerCanAccessProject, callerCanAccessProjects } from '../shared.ts';
 import {
   canManageProjectSdkConfig,
   coerceSdkConfigUpdate,
@@ -130,6 +132,9 @@ async function movePrimaryRepo(
 
 /** Report statuses a newly opened fix PR moves to `fixing` (never fixed, resolved, verified or dismissed). */
 const OPEN_FOR_FIXING = ['new', 'pending', 'submitted', 'queued', 'classified', 'grouped', 'triaged', 'in_progress', 'reopened'];
+
+/** Groups, and reports in groups, read for one answer. Beyond it the answer says `truncated`. */
+const GROUPS_READ_MAX = 20_000;
 
 export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>): void {
   app.get('/v1/admin/query/stats', jwtAuth, async (c) => {
@@ -402,18 +407,41 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     const db = getServiceClient();
     const projectIds = await callerProjectIds(c, db, userId);
 
-    // Two foreign keys join these tables (reports.report_group_id and
-    // report_groups.canonical_report_id), so the embed must name one: without it
-    // PostgREST refuses the query and every group list read as empty.
-    const { data, error } = await db
-      .from('report_groups')
-      .select('*, reports:reports!reports_report_group_id_fkey(id, summary, category, severity, status, created_at)')
-      .in('project_id', projectIds)
-      .order('created_at', { ascending: false })
-      .limit(50);
-    if (error) return dbError(c, error);
-
-    return c.json({ ok: true, data: { groups: data ?? [] } });
+    // Counted from the reports, all of them: a capped read or the stored report_count would show a
+    // number that is not true (2026-12-24).
+    let groups: PagedRead<GroupRow>;
+    let reports: PagedRead<GroupReportRow>;
+    try {
+      [groups, reports] = await Promise.all([
+        readAllPages<GroupRow>(
+          (from, to, count) =>
+            db.from('report_groups').select('id, project_id, title, canonical_report_id, created_at, updated_at', { count })
+              .in('project_id', projectIds).order('id').range(from, to),
+          { what: 'report groups', maxRows: GROUPS_READ_MAX },
+        ),
+        readAllPages<GroupReportRow>(
+          (from, to, count) =>
+            db.from('reports')
+              .select('id, report_group_id, title, summary, component, severity, status, created_at, closed_reason, source, lane, reopened_at, regression_count, url:environment->>url', { count })
+              .in('project_id', projectIds).not('report_group_id', 'is', null).order('id').range(from, to),
+          { what: 'grouped reports', maxRows: GROUPS_READ_MAX },
+        ),
+      ]);
+    } catch (err) {
+      return dbError(c, { message: err instanceof Error ? err.message : String(err) });
+    }
+    const [access, settings] = await Promise.all([
+      callerCanAccessProjects(c, db, userId, projectIds),
+      db.from('project_settings').select('project_id, crawler_base_url').in('project_id', projectIds),
+    ]);
+    // Without the app's own address a page keeps its whole path, so this read never fails the page.
+    if (settings.error) log.warn('groups_app_address_failed', { error: settings.error.message });
+    const addresses = new Map(((settings.data ?? []) as Array<{ project_id: string; crawler_base_url: string | null }>).map((s) => [s.project_id, s.crawler_base_url]));
+    const view = groupsView(groups.rows, reports.rows, addresses);
+    return c.json({
+      ok: true,
+      data: { ...view, truncated: groups.truncated || reports.truncated, groups: view.groups.map((g) => ({ ...g, can_merge: canMergeReportGroups(access.get(g.project_id)?.role) })) },
+    });
   });
 
   app.post('/v1/admin/groups/:id/merge', jwtAuth, async (c) => {
@@ -2264,7 +2292,24 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     if (body.repoUrl !== undefined) updates.repo_url = body.repoUrl.trim().replace(/\.git$/, '').replace(/\/$/, '');
     if (body.role !== undefined) updates.role = body.role;
     if (body.pathGlobs !== undefined) updates.path_globs = body.pathGlobs;
-    if (body.defaultBranch !== undefined) updates.default_branch = body.defaultBranch;
+    if (body.defaultBranch !== undefined) {
+      const { data: current, error: readErr } = await db.from('project_repos').select('repo_url, default_branch').eq('id', repoId).eq('project_id', body.projectId).maybeSingle();
+      if (readErr) return dbError(c, readErr);
+      const wanted = body.defaultBranch.trim();
+      updates.default_branch = wanted;
+      const url = (updates.repo_url ?? current?.repo_url ?? '') as string;
+      const repo = parseGithubRepoUrl(url);
+      // The form sends every field: only a new branch, or the same one in another repo, is asked for.
+      if (wanted !== (current?.default_branch ?? '') || url !== current?.repo_url) {
+        const branch = repo
+          ? (await resolveBranchForConnect({ token: await resolveProjectGithubToken(db, body.projectId), owner: repo.owner, repo: repo.repo, requested: wanted })).branch
+          : wanted || 'main';
+        if (repo && wanted && branch !== wanted) {
+          return c.json({ ok: false, error: { code: 'BAD_REQUEST', message: `GitHub has no branch "${wanted}" in ${repo.owner}/${repo.repo}. Its default branch is "${branch}".` } }, 400);
+        }
+        updates.default_branch = branch;
+      }
+    }
     // Turning "primary" ON is applied after the update succeeds (movePrimaryRepo).
     if (body.isPrimary === false) updates.is_primary = false;
     if (body.indexingEnabled !== undefined) updates.indexing_enabled = body.indexingEnabled;

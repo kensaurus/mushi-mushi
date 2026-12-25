@@ -22,9 +22,9 @@ import { Link } from 'react-router-dom'
 import { useMemo } from 'react'
 import { usePageData } from '../lib/usePageData'
 import { usePageCopy } from '../lib/copy'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { setActiveProjectIdSnapshot } from '../lib/activeProject'
-import { Badge, Btn, Card, FreshnessPill, StatCard, StatGrid } from '../components/ui'
+import { Badge, Btn, Card, FreshnessPill, PanelGroup, StatCard, StatGrid } from '../components/ui'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { PageLoadError } from '../components/PageLoadError'
@@ -114,35 +114,38 @@ export function OverviewPage() {
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-overview">
-      <PageHeaderBar
-        title={copy?.title ?? 'Overview'}
-        description={
-          copy?.description ??
-          'All connected projects — 7-day activity and open tickets at a glance.'
-        }
-        icon={<IconGauge />}
-        helpTitle={copy?.help?.title ?? 'About Overview'}
-        helpWhatIsIt={
-          copy?.help?.whatIsIt ??
-          'Org-scoped portfolio view of every connected project — 7-day sessions, users, open tickets, and DAU sparklines with deep-links into each project.'
-        }
-        helpUseCases={
-          copy?.help?.useCases ?? [
-            'Compare activity and open tickets across all projects in one view',
-            'Spot projects with critical reports before switching context',
-            'Jump into Activity or Reports for a project with one click',
-          ]
-        }
-        helpHowToUse={
-          copy?.help?.howToUse ??
-          'Each card shows 7-day sessions and users plus a DAU sparkline. Footer links switch the active project and open Activity, Reports, or Dashboard.'
-        }
-      >
-        <FreshnessPill at={lastFetchedAt} isValidating={isValidating} />
-        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reload} loading={isValidating}>
-          Refresh
-        </Btn>
-      </PageHeaderBar>
+      <div className={TOP_LINE_CLASS.page}>
+        <PageHeaderBar
+          strip="hub"
+          title={copy?.title ?? 'Overview'}
+          description={
+            copy?.description ??
+            'All connected projects — 7-day activity and open tickets at a glance.'
+          }
+          icon={<IconGauge />}
+          helpTitle={copy?.help?.title ?? 'About Overview'}
+          helpWhatIsIt={
+            copy?.help?.whatIsIt ??
+            'Org-scoped portfolio view of every connected project — 7-day sessions, users, open tickets, and DAU sparklines with deep-links into each project.'
+          }
+          helpUseCases={
+            copy?.help?.useCases ?? [
+              'Compare activity and open tickets across all projects in one view',
+              'Spot projects with critical reports before switching context',
+              'Jump into Activity or Reports for a project with one click',
+            ]
+          }
+          helpHowToUse={
+            copy?.help?.howToUse ??
+            'Each card shows 7-day sessions and users plus a DAU sparkline. Footer links switch the active project and open Activity, Reports, or Dashboard.'
+          }
+        >
+          <FreshnessPill at={lastFetchedAt} isValidating={isValidating} />
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reload} loading={isValidating}>
+            Refresh
+          </Btn>
+        </PageHeaderBar>
+      </div>
 
       <PagePosture
         slots={[
@@ -170,7 +173,7 @@ export function OverviewPage() {
       />
 
       {loading && !data && (
-        <div className="flex items-center justify-center py-16 text-fg-faint text-sm">Loading portfolio…</div>
+        <div className="flex items-center justify-center py-16 text-fg-secondary text-sm">Loading portfolio…</div>
       )}
       {error && (
         <PageLoadError
@@ -223,179 +226,99 @@ function PortfolioGrid({ cards, recipeWorst }: { cards: ProjectCard[]; recipeWor
   )
 
   const { active, idle, off } = splitBySessions(sorted)
-  const idleList = idle.length > 0 ? <NoSessionsList cards={idle} recipeWorst={recipeWorst} /> : null
 
-  // No per-card entrance stagger: the tenth card was still fading in when the
-  // page settled and read as "dimmed" with no reason (round-2 sweep 2026-11-18).
   return (
-    <div className="flex flex-col gap-4">
+    <PanelGroup data-testid="overview-apps">
       {active.length > 0 && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {active.map((card) => (
-            <ProjectHealthCard key={card.project_id} card={card} recipeWorst={recipeWorst.get(card.project_id) ?? null} />
-          ))}
-        </div>
+        <Card>
+          <h2 className="pb-1 text-sm font-semibold text-fg">Used this week ({active.length})</h2>
+          <AppRows cards={active} recipeWorst={recipeWorst} />
+        </Card>
       )}
-      {idleList}
-      {off.length > 0 && <NoSessionsList cards={off} recipeWorst={recipeWorst} switchedOff />}
-    </div>
+      {idle.length > 0 && (
+        <Card data-testid="overview-no-sessions">
+          <h2 className="pb-1 text-sm font-semibold text-fg">No sessions this week ({idle.length})</h2>
+          <AppRows cards={idle} recipeWorst={recipeWorst} />
+        </Card>
+      )}
+      {off.length > 0 && (
+        <Card data-testid="overview-visits-off">
+          <h2 className="pb-1 text-sm font-semibold text-fg">Count visits is switched off ({off.length})</h2>
+          <AppRows cards={off} recipeWorst={recipeWorst} switchedOff />
+        </Card>
+      )}
+    </PanelGroup>
+  )
+}
+
+function AppRows({ cards, recipeWorst, switchedOff = false }: { cards: ProjectCard[]; recipeWorst: ReadonlyMap<string, ElementState>; switchedOff?: boolean }) {
+  return (
+    <ul className="@container divide-y divide-rule-subtle">
+      {cards.map((card) => (
+        <AppRow key={card.project_id} card={card} recipeWorst={recipeWorst.get(card.project_id) ?? null} switchedOff={switchedOff} />
+      ))}
+    </ul>
   )
 }
 
 /**
- * Apps with no sessions this week, or (`switchedOff`) with "Count visits" off,
- * one row each in one card: name, the same badge the card would carry and when
- * the last bug came in.
+ * One app, one line: its name opens its Home, its week opens User activity, its badge opens its bugs.
+ * The columns keep their places, so the eye runs down one of them.
  */
-function NoSessionsList({ cards, recipeWorst, switchedOff = false }: { cards: ProjectCard[]; recipeWorst: ReadonlyMap<string, ElementState>; switchedOff?: boolean }) {
-  return (
-    <Card className="overflow-hidden" data-testid={switchedOff ? 'overview-visits-off' : 'overview-no-sessions'}>
-      <h3 className="border-b border-edge px-4 py-2 text-xs font-semibold text-fg-secondary">
-        {switchedOff ? 'Count visits is switched off' : 'No sessions this week'} ({cards.length})
-      </h3>
-      <ul className="divide-y divide-edge">
-        {cards.map((card) => {
-          const tone = healthToneFor(card)
-          const worst = recipeWorst.get(card.project_id) ?? null
-          const badge = healthBadgeLabel(card, tone, worst)
-          const pick = () => setActiveProjectIdSnapshot(card.project_id)
-          return (
-            <li key={card.project_id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-xs">
-              <Link to="/dashboard" onClick={pick} className="min-w-0 truncate text-sm font-medium text-fg hover:underline" title={card.slug ?? undefined}>
-                {card.label}
-              </Link>
-              {badge && (
-                <Link to={card.open_reports > 0 ? '/reports?status=open' : '/reports'} onClick={pick} aria-label={`${badge}: open this app's bugs`}>
-                  <Badge tone={HEALTH_BADGE_TONE[tone]} title={HEALTH_BADGE_HINT[tone]}>
-                    {badge}
-                  </Badge>
-                </Link>
-              )}
-              {worst && (
-                <Link to="/recipe" onClick={pick} className="inline-flex items-center gap-1 text-2xs text-fg-muted hover:text-fg" aria-label="Open this project's recipe">
-                  <span>Recipe</span>
-                  <RecipeStateChip state={worst} />
-                </Link>
-              )}
-              {switchedOff && <CountVisitsLink projectId={card.project_id} onNavigate={pick} />}
-              {card.last_report_at && (
-                <span className="ml-auto text-fg-faint" title={`Last bug report ${card.last_report_at}`}>
-                  last bug {relTime(card.last_report_at)}
-                </span>
-              )}
-            </li>
-          )
-        })}
-      </ul>
-    </Card>
-  )
-}
-
-// ─── Project health card ──────────────────────────────────────────────────────
-
-function ProjectHealthCard({ card, recipeWorst }: { card: ProjectCard; recipeWorst: ElementState | null }) {
+function AppRow({ card, recipeWorst, switchedOff }: { card: ProjectCard; recipeWorst: ElementState | null; switchedOff: boolean }) {
   const bars = sessionDayBars(card.dau_spark ?? [])
-  const dauValues = bars.values
   const line = sessionsLine(card.sessions_7d, card.users_7d)
   const healthTone = healthToneFor(card)
   const badge = healthBadgeLabel(card, healthTone, recipeWorst)
-  const hasSessions = card.sessions_7d > 0
-
-  const handleSwitchProject = () => {
-    setActiveProjectIdSnapshot(card.project_id)
-  }
-
-  // `not-connected` deliberately keeps the neutral edge — a project created
-  // five minutes ago is not an error, and painting it amber would cry wolf.
-  // The badge carries the state; the border is reserved for real trouble.
-  const borderTone =
-    healthTone === 'critical'
-      ? 'border-danger/40'
-      : healthTone === 'silent'
-        ? 'border-warn/40'
-        : ''
-
+  const pick = () => setActiveProjectIdSnapshot(card.project_id)
+  const unit = bars.unit === 'sessions' ? 'Sessions' : 'Devices'
   return (
-    <Card
-      className={`group relative flex flex-col overflow-hidden transition-shadow hover:shadow-sm ${borderTone}`}
-    >
-      {/* Header — the title is the stretched primary target (WCAG 2.5.8):
-          the whole card opens this app's Home, so the footer's "Home" link
-          and the slug under the name (a repeat of it) are gone (round-2 sweep 2026-11-18). */}
-      <div className="flex items-start justify-between gap-2 px-4 pt-4">
-        <div className="min-w-0">
-          <h3 className="truncate text-sm font-semibold text-fg" title={card.slug ?? undefined}>
-            <Link
-              to="/dashboard"
-              onClick={handleSwitchProject}
-              className="after:absolute after:inset-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface rounded-sm"
-            >
-              {card.label}
-            </Link>
-          </h3>
-        </div>
-        {badge && (
-          <Link
-            to={card.open_reports > 0 ? '/reports?status=open' : '/reports'}
-            onClick={handleSwitchProject}
-            className="relative z-10 shrink-0 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
-            aria-label={`${badge}: open this app's bugs`}
-          >
-            <Badge tone={HEALTH_BADGE_TONE[healthTone]} title={HEALTH_BADGE_HINT[healthTone]}>
-              {badge}
-            </Badge>
-          </Link>
-        )}
-      </div>
-
-      {/* Sessions a day this week (devices from an older RPC); the ringed last bar is today so far. */}
-      {hasSessions && dauValues.length > 0 && (
-        <div className="mt-3 px-4">
-          <BarSparkline
-            values={dauValues}
-            height={32}
-            ariaLabel={`${bars.unit === 'sessions' ? 'Sessions' : 'Devices'} a day, last ${dauValues.length} days; the last bar is today so far`}
-            barTitles={(card.dau_spark ?? []).map((p, i, all) => `${p.day}: ${dauValues[i]} ${bars.unit}${i === all.length - 1 ? ' (today so far)' : ''}`)}
-          />
-          <p className="mt-1 text-3xs text-fg-faint">{bars.unit === 'sessions' ? 'Sessions' : 'Devices'} a day, last {dauValues.length} d · last bar is today so far</p>
-        </div>
-      )}
-
-      {/* One link row: the numbers open User activity; z-10 above the stretched title link. */}
-      <div className="relative z-10 mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-edge px-4 py-3 text-xs text-fg-muted">
-        {hasSessions ? (
-          <Link
-            to="/portfolio?view=users"
-            onClick={handleSwitchProject}
-            className="inline-flex min-h-6 items-center gap-4 rounded-sm hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
-            title="Open User activity for this app"
-          >
+    <li className="flex flex-wrap items-center gap-x-5 gap-y-1 py-2 text-sm text-fg-secondary">
+      <h3 className="w-full min-w-0 truncate font-semibold text-fg @2xl:w-52" title={card.slug ?? undefined}>
+        <Link to="/dashboard" onClick={pick} className="hover:underline focus-visible:underline focus-visible:outline-none">
+          {card.label}
+        </Link>
+      </h3>
+      {!switchedOff && card.sessions_7d > 0 && (
+        <>
+          {bars.values.length > 0 && (
+            <div className="w-36 shrink-0">
+              <BarSparkline
+                values={bars.values}
+                height={24}
+                ariaLabel={`${unit} a day, last ${bars.values.length} days; the last bar is today so far`}
+                barTitles={(card.dau_spark ?? []).map((p, i, all) => `${p.day}: ${bars.values[i]} ${bars.unit}${i === all.length - 1 ? ' (today so far)' : ''}`)}
+              />
+            </div>
+          )}
+          <Link to="/portfolio?view=users" onClick={pick} className="inline-flex min-h-6 w-64 shrink-0 items-center gap-3 whitespace-nowrap hover:underline" title="Open User activity for this app">
             <span className="font-medium text-fg">{line.sessions}</span>
             <span>{line.devices}</span>
           </Link>
-        ) : (
-          <span className="inline-flex min-h-6 items-center text-fg-faint" data-testid="overview-no-sessions">
-            No sessions this week
-          </span>
-        )}
-        {card.last_report_at && (
-          <span className="ml-auto text-fg-faint" title={`Last bug report ${card.last_report_at}`}>
-            last bug {relTime(card.last_report_at)}
-          </span>
-        )}
+        </>
+      )}
+      {badge && (
+        <Link to={card.open_reports > 0 ? '/reports?status=open' : '/reports'} onClick={pick} aria-label={`${badge}: open this app's bugs`}>
+          <Badge tone={HEALTH_BADGE_TONE[healthTone]} title={HEALTH_BADGE_HINT[healthTone]}>
+            {badge}
+          </Badge>
+        </Link>
+      )}
+      {switchedOff && <CountVisitsLink projectId={card.project_id} onNavigate={pick} />}
+      <span className="flex items-center gap-x-4 @2xl:ml-auto">
         {recipeWorst && (
-          <Link
-            to="/recipe"
-            onClick={handleSwitchProject}
-            className="inline-flex min-h-6 items-center gap-1 rounded-sm text-2xs text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
-            aria-label="Open this project's recipe"
-          >
+          <Link to="/recipe" onClick={pick} className="inline-flex min-h-6 items-center gap-1 text-xs hover:text-fg" aria-label="Open this project's recipe">
             <span>Recipe</span>
             <RecipeStateChip state={recipeWorst} />
           </Link>
         )}
-      </div>
-    </Card>
+        {card.last_report_at && (
+          <span className="text-xs whitespace-nowrap" title={`Last bug report ${card.last_report_at}`}>
+            last bug {relTime(card.last_report_at)}
+          </span>
+        )}
+      </span>
+    </li>
   )
 }
 

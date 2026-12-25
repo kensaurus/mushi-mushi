@@ -20,10 +20,11 @@ describe('Unusual spikes tabs', () => {
     expect(src).toContain("if (value === 'detect') return 'anomalies'")
   })
 
-  it('puts the Check now card on the Spikes tab', () => {
+  // Under the list: the spikes that wait for an answer come before the form that looks for more.
+  it('puts the Check now card on the Spikes tab, after the spikes', () => {
     const spikes = src.slice(src.indexOf("{activeTab === 'anomalies' && ("), src.indexOf("{activeTab === 'metrics' && ("))
     expect(spikes).toContain('<CheckNowCard')
-    expect(spikes.indexOf('<CheckNowCard')).toBeLessThan(spikes.indexOf('<AnomaliesTab'))
+    expect(spikes.indexOf('<CheckNowCard')).toBeGreaterThan(spikes.indexOf('<AnomaliesTab'))
   })
 
   // 2026-11-18: "No numbers yet" three times, two "Add metrics" buttons and an enabled Check now.

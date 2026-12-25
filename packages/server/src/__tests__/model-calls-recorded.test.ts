@@ -172,8 +172,6 @@ describe('model calls are recorded', () => {
   it('only the recorder writes cost rows', () => {
     const writers = [...edge].filter(([, text]) => /from\('llm_invocations'\)\s*\.(insert|upsert)\(/.test(text)).map(([path]) => path).sort()
     expect(writers).toEqual([
-      // An answer from a model on the app's own worker: the server calls no model, and it costs 0.
-      '_shared/local-infer.ts',
       '_shared/telemetry.ts',
     ])
   })

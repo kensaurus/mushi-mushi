@@ -105,7 +105,7 @@ export function ProjectFavicon({
         aria-hidden="true"
         title={domain ? `${source.project_name} (favicon unavailable)` : source.project_name}
         className={`shrink-0 inline-flex items-center justify-center rounded-md font-semibold leading-none ${theme} ${className}`}
-        style={{ width: chipSize, height: chipSize, fontSize: Math.max(9, size - 7) }}
+        style={{ width: chipSize, height: chipSize, fontSize: Math.min(14, Math.max(9, size - 7)) }}
       >
         {initials}
       </span>

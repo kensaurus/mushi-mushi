@@ -216,12 +216,17 @@ page, the API, and an MCP key's approval, which runs the same checks), `dispatch
 Linear, voice, pipelines, design actions), fix together (skip code `confirm_first`), a lane's queue
 (`PUT …/queue`, `enqueueReports`), and the worker claim, which passes over such a report.
 
-### Amendment 2026-12-07: one place per object (release flag `drift_attribution_v2`, ring 0)
+### Amendment 2026-12-07: one place per object
+
+*2026-12-24: on for every app. The flag `drift_attribution_v2` and the first version are removed. Another
+app is always one of the same workspace: an app of another workspace on the same project is never read or
+named, and leaves every object it could own unclaimed. A report closed as moved names the finding its
+objects are on now.*
 
 On the first shared project measured (four Mushi apps), every app listed the same 329 to 334
 "unclaimed" objects, and 5 of them were another connected app's: only this app's own prefix could
-claim an object, so a sibling's prefix or a table a sibling creates never counted. Behind the flag
-(`attributeDriftV2`), each live-only object gets one place, in this order, failing closed as before:
+claim an object, so a sibling's prefix or a table a sibling creates never counted. Now
+(`attributeDrift`) each live-only object gets one place, in this order, failing closed as before:
 
 1. an app's migrations declare it: that app's;
 2. a policy on a public table exactly one connected app's migrations create (`Declared.tables`): that app's;
@@ -239,7 +244,8 @@ finding names where they are. An explicit holder choice waits until someone asks
 A drift report that vanishes because its objects now show elsewhere is not a fix: when objects it listed
 still exist live, the scan closes it as `dismissed` with `closed_reason = 'moved_to_other_app'` (migration
 20261211100000; silent, set only by the scan) and `custom_metadata.resolution.kind = 'drift_moved'`, and
-lists it in the run's `moved`, not `closed`. A report whose objects are really gone still closes as verified.
+lists it in the run's `moved`, not `closed`. It stays open when an app of another workspace joined the
+database and nobody can say any more whose the objects are (2026-12-24). A report whose objects are really gone still closes as verified.
 
 ## Amendment 2026-12-05: the drift fix is Mushi's draft, not a model's
 

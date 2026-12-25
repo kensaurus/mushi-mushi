@@ -33,8 +33,8 @@ import { resetHealthSignalsCache } from '../../_shared/health-signals.ts'
 import { isOperatorProject, isOperatorUser } from '../../_shared/operator-gate.ts'
 import { callerCanAccessProject } from '../shared.ts'
 import { parseWidgetSwitch } from '../../_shared/sdk-config.ts'
-import { RELEASE_FLAGS, type ReleaseStage } from '../../_shared/rollout-flags.ts'
-import { parseRing, resetRolloutCache } from '../../_shared/rollout.ts'
+import type { ReleaseStage } from '../../_shared/rollout-flags.ts'
+import { KNOWN_FLAGS, knownFlag, parseRing, resetRolloutCache, stageWithRow } from '../../_shared/rollout.ts'
 import { changeFailureFor } from '../../_shared/change-failure.ts'
 
 type Ctx = Context<{ Variables: Variables }>
@@ -180,11 +180,11 @@ export function registerSafetyRoutes(app: Hono<{ Variables: Variables }>, deps: 
           ? null
           : {
               value: parseRing((ringRow.data as { release_ring?: unknown } | null)?.release_ring) ?? 1,
-              flags: RELEASE_FLAGS.map((f) => {
+              flags: KNOWN_FLAGS.map((f) => {
                 const o = flagRows.error ? undefined : (flagRows.data ?? []).find((r: { name: string }) => r.name === f.name) as { stage: ReleaseStage; reason: string; updated_at: string } | undefined
-                return { name: f.name, description: f.description, stage: o?.stage ?? f.stage, codeStage: f.stage, removeBy: f.removeBy, override: o ? { reason: o.reason, updatedAt: o.updated_at } : null }
+                return { name: f.name, description: f.description, stage: stageWithRow(f, o?.stage), codeStage: f.stage, removeBy: f.removeBy, operatorsOnly: f.operators !== null, why: f.operators?.why ?? null, opensWhen: f.operators?.opensWhen ?? null, override: o ? { reason: o.reason, updatedAt: o.updated_at } : null }
                 // In ring 0 an ownerOnly flag never reaches another account's app, so it is not listed there.
-              }).filter((f) => ownApp || f.stage === 'everyone' || !RELEASE_FLAGS.find((r) => r.name === f.name)?.ownerOnly),
+              }).filter((f) => ownApp || f.stage === 'everyone' || !knownFlag(f.name)?.ownerOnly),
             },
         // null: the load freeze could not be read (or its migration has not landed).
         loadFreeze: freeze.error ? null : Boolean((freeze.data as { load_frozen?: boolean } | null)?.load_frozen),
@@ -327,16 +327,18 @@ export function registerSafetyRoutes(app: Hono<{ Variables: Variables }>, deps: 
     const userId = c.get('userId') as string
     if (c.get('authMethod') !== 'jwt' || !deps.isOperator(userId)) return fail(c, 'FORBIDDEN', 'Only the Mushi Mushi operator can change a release flag.', 403)
     const name = c.req.param('name') ?? ''
-    if (!RELEASE_FLAGS.some((f) => f.name === name)) return fail(c, 'NOT_FOUND', 'No such release flag.', 404)
+    const flag = knownFlag(name)
+    if (!flag) return fail(c, 'NOT_FOUND', 'No such release flag.', 404)
     const body = (await c.req.json().catch(() => ({}))) as { stage?: unknown; reason?: unknown }
     const stage = body.stage
     if (stage !== 'off' && stage !== 'ring0' && stage !== 'everyone') return fail(c, 'VALIDATION_ERROR', 'stage must be off, ring0 or everyone.', 400)
+    if (flag.operators && stage === 'everyone') return fail(c, 'VALIDATION_ERROR', 'This feature stays with operators, so it can only be on for them or off. Opening it to everyone takes a code change.', 400)
     const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
     if (reason.length < 5) return fail(c, 'VALIDATION_ERROR', 'Say why in a few words (at least 5 characters).', 400)
     const db = deps.getServiceClient()
     const { data: now, error: nowError } = await db.from('release_flags').select('stage').eq('name', name).maybeSingle()
     if (nowError) return fail(c, 'DB_ERROR', 'Could not read the release flag. Try again in a minute.', 500)
-    const from = (now as { stage?: string } | null)?.stage ?? RELEASE_FLAGS.find((f) => f.name === name)!.stage
+    const from = (now as { stage?: string } | null)?.stage ?? flag.stage
     const changes = [{ key: 'release_flag' as const, part: name, from, to: stage }]
     const guard = await askSettingGuard(c, null, changes)
     if (guard instanceof Response) return guard

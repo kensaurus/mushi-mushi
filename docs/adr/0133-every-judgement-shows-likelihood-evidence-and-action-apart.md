@@ -135,3 +135,11 @@ until Stage 2 or a person), and whether it is fixed (never "Fixed" before E4). O
 (`happenedEvidence`, `apps/admin/src/lib/assessment.ts`) feeds the page, the Bugs row's evidence
 hover and the diagnosis graph. The server still stores a first read's grade at E1
 (`STAGE1_MAX_LEVEL`).
+
+## Addendum (2026-12-24): the System One shadow is gone
+
+§7 and the 2026-12-09 addendum no longer apply. The shadow and its flag `ebt_sys1_shadow` were
+removed: ending it needed 200 labels made by a person, and nobody will make them, so it sent text to
+another vendor for an answer nothing would ever read. Stage 2's breakdown, the evidence ladder and
+the rest of this ADR stay as they are. Answers already stored under `experience.sys1` stay with
+their reports. See [ADR 0138](0138-promoting-the-system-one-decision-model.md).

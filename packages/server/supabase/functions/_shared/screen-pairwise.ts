@@ -1,7 +1,7 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/screen-pairwise.ts
  * PURPOSE: The side-by-side check of a screen that seems to have got worse
- *          (ADR 0122 decision 7, release flag pairwise_screen_hold). A judge
+ *          (ADR 0122 decision 7, operators' feature pairwise_screen_hold). A judge
  *          scoring one screen at a time swings by up to 3 points on the same
  *          picture; asked "which of these two is better", with the order
  *          swapped between rounds, it is steadier and its position bias

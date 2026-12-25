@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/components/recipe/RecipeElementViews.tsx
- * PURPOSE: Element-specific "What it is" views for the recipe side panel
+ * PURPOSE: Element-specific views for a part's pane on the App blueprint
  *          (gap #17), from the typed views GET /recipe/elements/:element adds:
  *            • Schema — the newest table list and what changed since the snapshot before
  *            • CI     — recent runs with estimated minutes
@@ -42,6 +42,9 @@ export function pickElementView(detail: Record<string, unknown> | null | undefin
   return null
 }
 
+/** What the pane calls each view. */
+export const ELEMENT_VIEW_TITLE: Record<ElementView['kind'], string> = { schema: 'Tables', ci: 'Recent builds', deploy: 'Deploy targets', env: 'Where each variable is set' }
+
 /** The rest of the detail, for the generic "More detail" list. */
 export function detailWithoutView(detail: Record<string, unknown>): Record<string, unknown> {
   const keys = Object.values(VIEW_KEYS) as string[]
@@ -54,8 +57,8 @@ const safeUrl = (u: string | null) => (u && /^https:\/\//i.test(u) ? u : null)
 
 function TableShell({ children, label }: { children: ReactNode; label: string }) {
   return (
-    <div className="max-h-80 overflow-auto rounded-sm border border-edge-subtle/60">
-      <table className="w-full text-xs" aria-label={label}>
+    <div className="max-h-96 overflow-auto rounded-sm border border-edge-subtle/60">
+      <table className="w-full text-sm" aria-label={label}>
         {children}
       </table>
     </div>
@@ -66,22 +69,22 @@ function TableShell({ children, label }: { children: ReactNode; label: string })
 
 function SchemaPanel({ view }: { view: SchemaView }) {
   if (!view.source) {
-    return <p className="text-xs text-fg-secondary">Not checked yet. Link your Supabase project in Settings; the daily schema scan then reads your tables.</p>
+    return <p className="text-sm text-fg-secondary">Not checked yet. Link your Supabase project in Settings; the daily schema scan then reads your tables.</p>
   }
   const { diff } = view
   return (
     <div className="space-y-3">
-      <p className="text-xs text-fg-secondary">
+      <p className="text-sm text-fg-secondary">
         <span className="font-medium text-fg tabular-nums">{view.totalTables.toLocaleString()}</span> table{view.totalTables === 1 ? '' : 's'}, read{' '}
         {when(view.capturedAt)} by the {view.source === 'drift_scanner' ? 'daily schema scan' : 'Supabase connection'}.
       </p>
       {diff ? (
         <div className="space-y-1">
-          <h3 className="text-xs font-medium text-fg-secondary">Since {when(diff.previousCapturedAt)}</h3>
+          <h5 className="text-sm font-medium text-fg-secondary">Since {when(diff.previousCapturedAt)}</h5>
           {diff.added.length + diff.removed.length + diff.changed.length === 0 ? (
-            <p className="text-xs text-fg-muted">No table changed.</p>
+            <p className="text-sm text-fg-secondary">No table changed.</p>
           ) : (
-            <ul className="space-y-1 text-xs">
+            <ul className="space-y-1 text-sm">
               {diff.added.map((t) => (
                 <li key={`a-${t}`} className="flex flex-wrap items-center gap-1.5">
                   <Badge tone="ok">added</Badge>
@@ -111,7 +114,7 @@ function SchemaPanel({ view }: { view: SchemaView }) {
           )}
         </div>
       ) : (
-        <p className="text-xs text-fg-muted">Only one scan so far, so there is nothing to compare yet.</p>
+        <p className="text-sm text-fg-secondary">Only one scan so far, so there is nothing to compare yet.</p>
       )}
       <TableShell label="Tables">
         <thead>
@@ -128,7 +131,7 @@ function SchemaPanel({ view }: { view: SchemaView }) {
                 <span className="wrap-break-word">{t.schema && t.schema !== 'public' ? `${t.schema}.` : ''}{t.name}</span>
               </DataTableCell>
               <DataTableCell>
-                {t.rls === null ? <span className="text-fg-faint">—</span> : <Badge tone={t.rls ? 'ok' : 'danger'}>{t.rls ? 'on' : 'off'}</Badge>}
+                {t.rls === null ? <span className="text-fg-secondary">—</span> : <Badge tone={t.rls ? 'ok' : 'danger'}>{t.rls ? 'on' : 'off'}</Badge>}
               </DataTableCell>
               <DataTableCell>
                 <span className="tabular-nums">{t.columns ?? '—'}</span>
@@ -138,7 +141,7 @@ function SchemaPanel({ view }: { view: SchemaView }) {
         </tbody>
       </TableShell>
       {view.totalTables > view.tables.length && (
-        <p className="text-xs text-fg-muted">Showing {view.tables.length.toLocaleString()} of {view.totalTables.toLocaleString()} tables.</p>
+        <p className="text-sm text-fg-secondary">Showing {view.tables.length.toLocaleString()} of {view.totalTables.toLocaleString()} tables.</p>
       )}
     </div>
   )
@@ -155,11 +158,11 @@ function conclusionTone(c: string | null, status: string | null): BadgeTone {
 
 function CiPanel({ view }: { view: CiView }) {
   if (view.runs.length === 0) {
-    return <p className="text-xs text-fg-secondary">Not checked yet. CI builds appear after Mushi Mushi's first daily read of your GitHub repo.</p>
+    return <p className="text-sm text-fg-secondary">Not checked yet. CI builds appear after Mushi Mushi's first daily read of your GitHub repo.</p>
   }
   return (
     <div className="space-y-2">
-      <p className="text-xs text-fg-secondary">
+      <p className="text-sm text-fg-secondary">
         {view.estMinutesTotal !== null ? (
           <>
             About <span className="font-medium text-fg tabular-nums">{view.estMinutesTotal.toLocaleString()}</span> billable minutes across{' '}
@@ -192,7 +195,7 @@ function CiPanel({ view }: { view: CiView }) {
                   ) : (
                     <span className="wrap-break-word">{label}</span>
                   )}
-                  <span className="block text-2xs text-fg-faint">{short(r.headSha)}</span>
+                  <span className="block text-sm text-fg-secondary">{short(r.headSha)}</span>
                 </DataTableCell>
                 <DataTableCell>
                   <Badge tone={conclusionTone(r.conclusion, r.status)}>{r.conclusion ?? r.status ?? 'unknown'}</Badge>
@@ -206,7 +209,7 @@ function CiPanel({ view }: { view: CiView }) {
           })}
         </tbody>
       </TableShell>
-      <p className="text-xs text-fg-muted">{view.note}</p>
+      <p className="text-sm text-fg-secondary">{view.note}</p>
     </div>
   )
 }
@@ -224,7 +227,7 @@ const DEPLOY_STATUS: Record<DeployTargetStatus, { label: string; tone: BadgeTone
 function DeployPanel({ view }: { view: DeployView }) {
   if (view.targets.length === 0) {
     return (
-      <p className="text-xs text-fg-secondary">
+      <p className="text-sm text-fg-secondary">
         Not set up: add <code>deploy.targets</code> with a version URL to{' '}
         <code>mushi.recipe.json</code>.
       </p>
@@ -232,7 +235,7 @@ function DeployPanel({ view }: { view: DeployView }) {
   }
   return (
     <div className="space-y-2">
-      <p className="text-xs text-fg-secondary">
+      <p className="text-sm text-fg-secondary">
         Expected: <span className="text-fg">{short(view.expectedCommit)}</span> (default-branch head)
         {view.expectedVersion ? (
           <>
@@ -247,21 +250,21 @@ function DeployPanel({ view }: { view: DeployView }) {
           return (
             <li key={t.id} className="space-y-1 rounded-sm border border-edge-subtle/60 p-2">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-xs text-fg wrap-break-word">{t.id}</span>
+                <span className="text-sm text-fg wrap-break-word">{t.id}</span>
                 <Badge tone={meta.tone}>{meta.label}</Badge>
                 {(t.kind || t.environment) && (
-                  <span className="text-xs text-fg-muted">{[t.kind, t.environment].filter(Boolean).join(' · ')}</span>
+                  <span className="text-sm text-fg-secondary">{[t.kind, t.environment].filter(Boolean).join(' · ')}</span>
                 )}
               </div>
-              <dl className="grid grid-cols-2 gap-x-2 text-2xs">
-                <dt className="text-fg-faint">Expected</dt>
-                <dt className="text-fg-faint">Observed</dt>
+              <dl className="grid grid-cols-2 gap-x-2 text-sm">
+                <dt className="text-fg-secondary">Expected</dt>
+                <dt className="text-fg-secondary">Observed</dt>
                 <dd className="text-fg-secondary">{short(t.expected.commit)}</dd>
                 <dd className="text-fg-secondary">
                   {t.observed ? `${short(t.observed.commit)}${t.observed.version ? ` · ${t.observed.version}` : ''}` : '—'}
                 </dd>
               </dl>
-              <p className="text-xs text-fg-muted wrap-break-word">
+              <p className="text-sm text-fg-secondary wrap-break-word">
                 {t.reason}
                 {t.observed ? ` Checked ${when(t.observed.at)}.` : ''}
               </p>
@@ -270,7 +273,7 @@ function DeployPanel({ view }: { view: DeployView }) {
         })}
       </ul>
       {view.undeclared.length > 0 && (
-        <p className="text-xs text-fg-muted">
+        <p className="text-sm text-fg-secondary">
           Observed but no longer declared: <code>{view.undeclared.join(', ')}</code>
         </p>
       )}
@@ -290,12 +293,12 @@ const ENV_CELL: Record<EnvCell, { label: string; tone: BadgeTone | null }> = {
 
 function EnvPanel({ view }: { view: EnvView }) {
   if (view.rows.length === 0) {
-    return <p className="text-xs text-fg-secondary">Not set up. No environment variables are declared or found yet. Add them in the Change tab.</p>
+    return <p className="text-sm text-fg-secondary">Not set up. No environment variables are declared or found yet. Press Change to add them.</p>
   }
   const unchecked = view.columns.filter((c) => !c.checked && c.key !== 'runtime')
   return (
     <div className="space-y-2">
-      <p className="text-xs text-fg-secondary">Names only: where each variable must be set, and whether GitHub has it. Values never leave GitHub.</p>
+      <p className="text-sm text-fg-secondary">Names only: where each variable must be set, and whether GitHub has it. Values never leave GitHub.</p>
       <TableShell label="Environment by variable">
         <thead>
           <tr>
@@ -310,13 +313,13 @@ function EnvPanel({ view }: { view: EnvView }) {
             <tr key={r.name} className="border-t border-edge-subtle">
               <DataTableCell>
                 <span className="wrap-break-word">{r.name}</span>
-                {!r.declared && <span className="block text-2xs text-fg-faint">not declared</span>}
+                {!r.declared && <span className="block text-sm text-fg-secondary">not declared</span>}
               </DataTableCell>
               {view.columns.map((c) => {
                 const meta = ENV_CELL[r.cells[c.key] ?? 'not_required'] ?? ENV_CELL.not_required
                 return (
                   <DataTableCell key={c.key}>
-                    {meta.tone ? <Badge tone={meta.tone}>{meta.label}</Badge> : <span className="text-fg-faint" aria-label="Not required here">—</span>}
+                    {meta.tone ? <Badge tone={meta.tone}>{meta.label}</Badge> : <span className="text-fg-secondary" aria-label="Not required here">—</span>}
                   </DataTableCell>
                 )
               })}
@@ -326,16 +329,16 @@ function EnvPanel({ view }: { view: EnvView }) {
       </TableShell>
       {unchecked.length > 0 && (
         // text walls round 3: a "not checked" reason and its recovery stay on screen (T6); the detail is the (i).
-        <div className="flex items-start gap-1 text-2xs text-fg-secondary" data-testid="recipe-env-unchecked">
+        <div className="flex flex-col gap-1 text-sm text-fg-secondary" data-testid="recipe-env-unchecked">
           <span>
             {unchecked.map((c) => c.label).join(', ')}: not checked (no secrets permission). Reconnect GitHub in Settings.
           </span>
-          <HelpNote>
+          <HelpNote label="Why it is not checked">
             {unchecked.map((c) => c.label).join(', ')}: not checked. GitHub did not list these names, so Mushi Mushi probably lacks the secrets permission. Reconnect GitHub with secrets read access in Settings.
           </HelpNote>
         </div>
       )}
-      {view.truncated && <p className="text-xs text-fg-muted">More undeclared names exist than are shown.</p>}
+      {view.truncated && <p className="text-sm text-fg-secondary">More undeclared names exist than are shown.</p>}
     </div>
   )
 }

@@ -51,6 +51,8 @@ export interface ExploreStats {
   lastIndexError: string | null
   topPriority: ExploreTopPriority
   topPriorityLabel: string | null
+  /** A whole sentence on what the index still misses or holds too much of; null or absent when nothing. */
+  indexNote?: string | null
   topPriorityTo: string | null
 }
 

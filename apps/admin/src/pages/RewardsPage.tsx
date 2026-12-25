@@ -4,7 +4,7 @@
  *          chrome budget, snapshot strip, and mode-aware navigation.
  */
 
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { PublishingTab } from '../components/rewards/PublishingTab'
 import { usePageData } from '../lib/usePageData'
@@ -109,25 +109,28 @@ export function RewardsPage() {
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-rewards">
-      <PageHeaderBar
-        title="Tester rewards"
-        icon={<IconRewards />}
-        description="Reward people for reporting bugs, exploring and giving feedback: points, tiers and perks."
-        helpTitle="About tester rewards"
-        helpWhatIsIt="The Rewards program tracks user activity via the Mushi Mushi SDK, awards points for SDK events (screen views, session time, bug reports), and promotes users through tiers as they accumulate points. Each tier can carry perks — Pro access, monetary payouts, or host-defined credits applied via webhook."
-        helpUseCases={[
-          'Incentivize beta testers to report bugs by giving Pro access at the Contributor tier',
-          'Reward power users with monetary payments (via Stripe Connect) at the Champion tier',
-          'Use quests to guide new users through key flows while earning bonus points',
-        ]}
-        helpHowToUse="Configure activity rules to set points per SDK event, then define the tier ladder. Share the SDK snippet with your app and call identify() to link users. Monitor contributors in the leaderboard; use the Simulator tab to preview changes before going live."
-      >
-        {/* The open app's switch, not the plan: a green "Active" sat over
-            "Rewards are off" when the plan allowed rewards but the app had them off (5f2ab6c5). */}
-        {showHeaderChip && (
-          <Badge tone={headerChip.tone === 'active' ? runStatusTone('active') : 'neutral'}>{headerChip.label}</Badge>
-        )}
-      </PageHeaderBar>
+      <div className={TOP_LINE_CLASS.page}>
+        <PageHeaderBar
+          title="Tester rewards"
+          strip={<RewardsTabNav active={active} onChange={setActive} />}
+          icon={<IconRewards />}
+          description="Reward people for reporting bugs, exploring and giving feedback: points, tiers and perks."
+          helpTitle="About tester rewards"
+          helpWhatIsIt="The Rewards program tracks user activity via the Mushi Mushi SDK, awards points for SDK events (screen views, session time, bug reports), and promotes users through tiers as they accumulate points. Each tier can carry perks — Pro access, monetary payouts, or host-defined credits applied via webhook."
+          helpUseCases={[
+            'Incentivize beta testers to report bugs by giving Pro access at the Contributor tier',
+            'Reward power users with monetary payments (via Stripe Connect) at the Champion tier',
+            'Use quests to guide new users through key flows while earning bonus points',
+          ]}
+          helpHowToUse="Configure activity rules to set points per SDK event, then define the tier ladder. Share the SDK snippet with your app and call identify() to link users. Monitor contributors in the leaderboard; use the Simulator tab to preview changes before going live."
+        >
+          {/* The open app's switch, not the plan: a green "Active" sat over
+              "Rewards are off" when the plan allowed rewards but the app had them off (5f2ab6c5). */}
+          {showHeaderChip && (
+            <Badge tone={headerChip.tone === 'active' ? runStatusTone('active') : 'neutral'}>{headerChip.label}</Badge>
+          )}
+        </PageHeaderBar>
+      </div>
 
       <PagePosture
         slots={[
@@ -149,6 +152,8 @@ export function RewardsPage() {
           },
           {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
+            // No team picked: the line above says so, and its numbers would all be nothing.
+            show: rewardsStats.organizationId != null || !rewardsStatsData,
             children: (
               <RewardsSnapshotStrip
                 stats={rewardsStats}
@@ -179,8 +184,6 @@ export function RewardsPage() {
           You can preview the program below.
         </Card>
       )}
-
-      <RewardsTabNav active={active} onChange={setActive} />
 
       {orgId && (
         <div

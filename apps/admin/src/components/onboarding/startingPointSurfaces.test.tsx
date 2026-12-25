@@ -3,7 +3,7 @@
  */
 /**
  * Where the starting point can be changed and what it opens (ADR 0128 decisions 3 and 6):
- * "Change" on Home's First steps opens the same question inline; Settings › Display shows the
+ * "Change" on Home's First steps opens the same question inline; Settings › Display & sidebar shows the
  * answer only where it applies or was picked; the pull request goal's step 2 is GitHub.
  */
 import { act, createElement } from 'react'
@@ -72,7 +72,7 @@ describe("Home's First steps", () => {
   })
 })
 
-describe('Settings › Display: Starting point', () => {
+describe('Settings › Display & sidebar: Starting point', () => {
   it('is hidden where it does not apply and nothing was picked', () => {
     render(createElement(StartingPointSettings, { applies: false }))
     expect(byTestId('settings-starting-point')).toBeNull()

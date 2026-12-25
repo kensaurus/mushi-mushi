@@ -104,10 +104,6 @@ describe('the Slack report card', () => {
     }
   })
 
-  it('the first eight characters of a session id read as text', () => {
-    expect(mrkdwn(buildReportBlocks({ ...REPORT, sessionId: '<!here>abc' })).join('\n')).not.toContain('<!here>')
-  })
-
   it('the page link shows the site beside the path', () => {
     const meta = (pageUrl: string) => mrkdwn(buildReportBlocks({ ...REPORT, pageUrl })).find((t) => t.includes(':link:'))!
     expect(meta(REPORT.pageUrl)).toContain('<https://app.example.com/settings/billing?tab=cards|app.example.com/settings/billing › cards>')

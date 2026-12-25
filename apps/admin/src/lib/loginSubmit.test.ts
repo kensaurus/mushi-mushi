@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { CONFIRMATION_EMAIL_FAILED, classifyAuthError, emailFormatProblem, loginActionFor, mailRequestError } from './loginSubmit'
+import { CONFIRMATION_EMAIL_FAILED, CONFIRMATION_EMAIL_FAILED_SELF_HOSTED, classifyAuthError, emailFormatProblem, loginActionFor, mailRequestError } from './loginSubmit'
 
 describe('emailFormatProblem', () => {
   it('accepts a full address', () => {
@@ -34,6 +34,13 @@ describe('classifyAuthError server failures', () => {
   it('explains a confirmation email the mail server refused', () => {
     expect(classifyAuthError('Error sending confirmation email', { cloud: true })).toBe(CONFIRMATION_EMAIL_FAILED)
     expect(classifyAuthError('Unable to validate email address: invalid format', { cloud: true })).toBe(CONFIRMATION_EMAIL_FAILED)
+  })
+
+  it('does not blame the address on an own server that may not send mail', () => {
+    const msg = classifyAuthError('Error sending confirmation email', { cloud: false })
+    expect(msg).toBe(CONFIRMATION_EMAIL_FAILED_SELF_HOSTED)
+    expect(msg).toContain('may not send mail')
+    expect(classifyAuthError('Unable to validate email address: invalid format', { cloud: false })).toBe(CONFIRMATION_EMAIL_FAILED)
   })
 
   it('names the password rule', () => {

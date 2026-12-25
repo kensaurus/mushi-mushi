@@ -15,7 +15,8 @@ export const REPORTS_TABLE_COL = {
   status: 'w-27',
   /** "11 months". */
   age: 'w-19',
-  more: 'w-7',
+  /** A thumb's "…" is 44 px wide: in a narrower column it pushed the table past its edge. */
+  more: 'w-7 pointer-coarse:w-12',
 } as const
 
 /** One cell: a hairline above it, the row's text on one line, the gutter on its left. */

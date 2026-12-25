@@ -12,6 +12,7 @@
  */
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NO_AGENT_RULES } from '../../supabase/functions/_shared/ai-scan/settings.ts'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 import { expectNoPerson, withPerson } from './__stubs__/person-in-text.ts'
 
@@ -202,15 +203,22 @@ describe('local CI repair, handed over from the console', () => {
     expect(again.body.error?.code).toBe('ALREADY_FOLLOWED_UP')
   })
 
-  it('"Pause: Coding agents" refuses the round before anything is claimed; lifted, it runs', async () => {
+  it.each([
+    ['PROJECT_PAUSED', 'Coding agents are paused for this app.'],
+    ['SAFETY_STOP', 'A safety stop is open for this app.'],
+  ])('%s: the round is not offered and its claim is refused with nothing recorded; released, the same round is offered and runs', async (code, reason) => {
     request()
-    state.safety = { allowed: false, code: 'PROJECT_PAUSED', reason: 'Coding agents are paused for this app.', stopId: null, tripped: [] }
+    const list = async () => ((await app.call('GET', '/v1/admin/projects/:id/local-followups', { id: P })).body.data as { fixes: unknown[] }).fixes
+    state.safety = { allowed: false, code, reason, stopId: null, tripped: [] }
+    expect(await list()).toEqual([])
+    state.safetyAsked = []
     const paused = await app.call('POST', '/v1/admin/fixes/:id/local-followup', { id: F })
     expect(paused.status).toBe(409)
-    expect(paused.body.error).toEqual({ code: 'PROJECT_PAUSED', message: 'Coding agents are paused for this app.' })
+    expect(paused.body.error).toEqual({ code, message: reason })
     expect(state.safetyAsked).toEqual([`${P}:fix`])
     expect(db.table('fix_events').some((e) => e.dedupe_key === `local-followup:${F}:${HEAD}`)).toBe(false)
     state.safety = ALLOWED
+    expect(await list()).toEqual([expect.objectContaining({ fixId: F, round: 1 })])
     const res = await app.call('POST', '/v1/admin/fixes/:id/local-followup', { id: F })
     expect(res.status).toBe(200)
   })
@@ -270,15 +278,24 @@ describe('the follow-up list reads its rows in one call', () => {
     Object.assign(db.table('fix_reviews')[0]!, { verdict: 'fix_first', findings: [{ severity: 'major', file: 'src/hud.tsx', line: 3, issue: 'Badge clips', suggested_fix: 'wrap it' }] })
   }
 
-  it('answers a findings round with one RPC and no table reads', async () => {
+  it('answers with one RPC and no table reads; a round to offer also asks the safety stops and whether an agent may open the repo', async () => {
     fixFirst()
+    const review = db.table('fix_reviews')[0]!
+    const findings = review.findings
     const from = vi.spyOn(db, 'from')
+    review.findings = []
+    expect((await app.call('GET', '/v1/admin/projects/:id/local-followups', { id: P })).body.data).toEqual({ fixes: [] })
+    expect(from).not.toHaveBeenCalled()
+    review.findings = findings
+    db.rpcCalls.length = 0
     const res = await app.call('GET', '/v1/admin/projects/:id/local-followups', { id: P })
     expect(res.body.data).toEqual({
       fixes: [{ fixId: F, reportId: 'r1', prUrl: 'https://github.com/kensaurus/glot.it/pull/12', prNumber: 12, headSha: HEAD, kind: 'findings', findings: 1, round: 1 }],
     })
-    expect(from).not.toHaveBeenCalled()
+    // noAgentReason: one read per rule, nothing else.
+    expect(from.mock.calls.map(([t]) => t)).toEqual(NO_AGENT_RULES.map(() => 'reports'))
     expect(db.rpcCalls.map((r) => r.fn)).toEqual(['local_followup_inputs'])
+    expect(state.safetyAsked).toEqual([`${P}:fix`])
   })
 
   it('gives the same answer table by table while the function is missing', async () => {
@@ -291,6 +308,6 @@ describe('the follow-up list reads its rows in one call', () => {
     const viaTables = await app.call('GET', '/v1/admin/projects/:id/local-followups', { id: P })
     expect(viaTables.body.data).toEqual(viaRpc.body.data)
     expect((viaRpc.body.data as { fixes: Array<{ round: number }> }).fixes[0]!.round).toBe(2)
-    expect(from.mock.calls.map(([t]) => t).sort()).toEqual(['fix_attempts', 'fix_events', 'fix_events', 'fix_events', 'fix_review_followups', 'fix_reviews'])
+    expect(from.mock.calls.map(([t]) => t).sort()).toEqual(['fix_attempts', 'fix_events', 'fix_events', 'fix_events', 'fix_review_followups', 'fix_reviews', ...NO_AGENT_RULES.map(() => 'reports')])
   })
 })

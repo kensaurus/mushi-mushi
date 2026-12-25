@@ -188,6 +188,16 @@ describe('reviewRefusal', () => {
     expect(reviewRefusal('REVIEW_NOT_MERGE', 'x', { verdict: 'merge', stale: true, rerunning: true })).toMatchObject({ state: 'waiting', requeueReview: false })
     expect(reviewRefusal('HEAD_MOVED', 'moved', null)).toEqual({ state: 'waiting', detail: 'moved', requeueReview: false })
   })
+  it.each([
+    ['repo_needs_a_person', 'Security, AI and agents'],
+    ['agents_paused', 'Health, Safety stops'],
+  ])('a newer commit nobody could review (%s) waits for a person: no review is asked for again and again', (skipReason, where) => {
+    const r = reviewRefusal('REVIEW_NOT_MERGE', 'x', { verdict: 'merge', stale: true, rerunning: false, skipReason })
+    expect(r).toMatchObject({ state: 'blocked', requeueReview: false, detail: expect.stringContaining(where) })
+    // A review a person asked for runs: as for any other.
+    expect(reviewRefusal('REVIEW_NOT_MERGE', 'x', { verdict: 'merge', stale: true, rerunning: true, skipReason })).toMatchObject({ state: 'waiting', requeueReview: false })
+  })
+
   it('says a person asks once the automatic reviews are used up, instead of waiting forever (P2-14)', () => {
     const capped = reviewRefusal('REVIEW_STALE', 'x', { verdict: 'merge', stale: true, rerunning: false, skipReason: 'round_cap' })
     expect(capped).toMatchObject({ state: 'blocked', requeueReview: false })

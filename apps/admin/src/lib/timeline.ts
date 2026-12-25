@@ -143,7 +143,9 @@ export function seriesOf(points: readonly TimelinePoint[], pick: 'score' | 'cost
 /** "+2", "−1", or null: a screen's score change from its first to its latest pinned shot. */
 export function scoreDelta(first: number | null, latest: number | null): string | null {
   if (first == null || latest == null || first === latest) return null
-  const d = latest - first
+  // One decimal: 8.3 - 7 is 1.3000000000000007 to a computer.
+  const d = Math.round((latest - first) * 10) / 10
+  if (d === 0) return null
   return d > 0 ? `+${d}` : `−${Math.abs(d)}`
 }
 

@@ -50,8 +50,9 @@ export function ReadoutPanel({
           </span>
         </span>
       }
-      trailing={freshness ? <FreshnessPill {...freshness} /> : undefined}
     >
+      {/* The page's status line says when it was read; closed, this line does not say it again. */}
+      {freshness ? <p className="mb-2"><FreshnessPill {...freshness} /></p> : null}
       {children}
     </DisclosurePanel>
   )

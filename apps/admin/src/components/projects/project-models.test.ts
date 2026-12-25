@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SCOPE_PRESETS, canDeleteProject, canManageProject, installGuideOpenByDefault, isScopePresetId, projectKeyCounts, scopeBadgeTone, trendLabel, type Project } from './project-models'
+import { SCOPE_PRESETS, canChangeProject, canDeleteProject, canManageProject, installGuideOpenByDefault, isScopePresetId, projectKeyCounts, scopeBadgeTone, trendLabel, type Project } from './project-models'
 
 describe('round 2 (2026-11-18) list-tab helpers', () => {
   it('labels the 7-day trend with its unit and sign', () => {
@@ -10,7 +10,7 @@ describe('round 2 (2026-11-18) list-tab helpers', () => {
 
   it('collapses the install guide only for an app whose SDK is up to date', () => {
     expect(installGuideOpenByDefault({ sdk_status: 'up-to-date' })).toBe(false)
-    expect(installGuideOpenByDefault({ sdk_status: 'outdated' })).toBe(true)
+    expect(installGuideOpenByDefault({ sdk_status: 'outdated' })).toBe(false)
     expect(installGuideOpenByDefault({ sdk_status: 'unknown' })).toBe(true)
     expect(installGuideOpenByDefault({})).toBe(true)
   })
@@ -32,6 +32,15 @@ describe('project capability helpers', () => {
     expect(canDeleteProject(base)).toBe(false)
     expect(canManageProject(base)).toBe(false)
     expect(canDeleteProject({ ...base, organization_role: 'admin' } as Project)).toBe(true)
+  })
+})
+
+// A viewer was offered "Send test report" and "Create Upgrade PR", which the server refuses (2026-12-24).
+describe('canChangeProject', () => {
+  const may = (organization_role: string | null, can_manage?: boolean) => canChangeProject({ organization_role, can_manage } as Project)
+  it('is false for a viewer and a guest, true for members and while the role is unknown', () => {
+    expect([may('owner', true), may('member', false), may(null), may(null, true)]).toEqual([true, true, true, true])
+    expect([may('viewer', false), may('guest', false), may(null, false)]).toEqual([false, false, false])
   })
 })
 

@@ -3,6 +3,7 @@
  * PURPOSE: Runs list with status badges, progress, and row actions.
  */
 
+import { useMediaQuery } from '../../lib/useMediaQuery'
 import { Btn, EmptyState, RelativeTime } from '../ui'
 import { StatusPill } from '../signal/StatusMark'
 import { IconChevronRight } from '../icons'
@@ -26,6 +27,7 @@ function statusBadge(status: PdcaRun['status']) {
 }
 
 export function PdcaRunTable({ runs, projectName, onOpen, onAbort, onTrigger, busyIds }: Props) {
+  const phone = useMediaQuery('(max-width: 639.98px)')
   if (runs.length === 0) {
     return (
       <EmptyState
@@ -35,42 +37,70 @@ export function PdcaRunTable({ runs, projectName, onOpen, onAbort, onTrigger, bu
     )
   }
 
+  // A phone has room for the page and its state, not seven columns: the row opens the run, and Trigger and
+  // Abort are in the panel it opens (review 2026-12-23: neither could be reached).
+  if (phone) {
+    return (
+      <ul className="list-none divide-y divide-rule-subtle p-0" aria-label="Improvement runs">
+        {runs.map((run) => (
+          <li key={run.id}>
+            <button
+              type="button"
+              onClick={() => onOpen(run)}
+              className="flex min-h-11 w-full min-w-0 items-center gap-3 rounded-sm py-2 text-left hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+            >
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="text-sm font-medium wrap-anywhere text-fg">{run.target_url.replace(/^https?:\/\//, '')}</span>
+                <span className="flex flex-wrap gap-x-3 text-xs text-fg-secondary tabular-nums">
+                  <span>Round {run.current_iteration} of {run.iterations_target}</span>
+                  {run.final_score != null ? <span>{Math.round(run.final_score * 100)}%</span> : null}
+                  <RelativeTime value={run.created_at} />
+                </span>
+              </span>
+              {statusBadge(run.status)}
+              <IconChevronRight className="h-4 w-4 shrink-0 text-fg-secondary" />
+            </button>
+          </li>
+        ))}
+      </ul>
+    )
+  }
+
   return (
-    <div className="overflow-hidden rounded-md border border-edge">
-      <table className="w-full text-xs">
+    <div className="overflow-x-auto rounded-md border border-edge">
+      <table className="data-table">
         <thead>
-          <tr className="border-b border-edge bg-surface-raised text-left text-fg-muted">
-            <th className="px-3 py-2 font-medium">Target URL</th>
-            <th className="px-3 py-2 font-medium">Status</th>
-            <th className="px-3 py-2 font-medium">Progress</th>
-            <th className="px-3 py-2 font-medium">Final score</th>
-            <th className="px-3 py-2 font-medium">Persona</th>
-            <th className="px-3 py-2 font-medium">Created</th>
-            <th className="px-3 py-2 font-medium" />
+          <tr>
+            <th>Target URL</th>
+            <th>Status</th>
+            <th>Progress</th>
+            <th>Final score</th>
+            <th>Persona</th>
+            <th>Created</th>
+            <th className="relative"><span className="sr-only">Actions</span></th>
           </tr>
         </thead>
         <tbody>
           {runs.map((run) => (
             <tr
               key={run.id}
-              className="border-b border-edge/60 transition-opacity last:border-0 hover:bg-surface-raised/40"
             >
               {/* mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas) */}
-              <td className="max-w-[24ch] truncate px-3 py-2 text-2xs" title={run.target_url}>
+              <td className="max-w-[24ch] truncate" title={run.target_url}>
                 {run.target_url}
               </td>
-              <td className="px-3 py-2">{statusBadge(run.status)}</td>
-              <td className="px-3 py-2 text-2xs tabular-nums text-fg-muted">
+              <td>{statusBadge(run.status)}</td>
+              <td className="tabular-nums text-fg-muted">
                 {run.current_iteration}/{run.iterations_target}
               </td>
-              <td className="px-3 py-2">
+              <td>
                 <ScoreBar score={run.final_score} />
               </td>
-              <td className="px-3 py-2 text-2xs text-fg-faint" title={run.persona}>{personaLabel(run.persona)}</td>
-              <td className="px-3 py-2 text-2xs text-fg-muted">
+              <td className="text-fg-secondary" title={run.persona}>{personaLabel(run.persona)}</td>
+              <td className="text-fg-muted">
                 <RelativeTime value={run.created_at} />
               </td>
-              <td className="px-3 py-2">
+              <td>
                 <div className="flex items-center justify-end gap-1">
                   {run.status === 'queued' && (
                     <Btn kind="run" size="sm" variant="ghost" onClick={() => onTrigger(run.id)} disabled={busyIds?.has(run.id)}>

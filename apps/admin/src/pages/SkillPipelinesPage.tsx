@@ -45,12 +45,13 @@ import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageData } from '../lib/usePageData'
 import { useToast } from '../lib/toast'
 import { apiFetch } from '../lib/supabase'
-import { Card, SurfacePanel, HelpBanner, FreshnessPill, Btn, FilterChip, Input } from '../components/ui'
+import { PanelGroup, SurfacePanel, HelpBanner, FreshnessPill, Btn, FilterChip, Input } from '../components/ui'
 import { LINK_ACCENT } from '../lib/chipTone'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { StatusPill, type RunStatus } from '../components/signal/StatusMark'
 import { TabbedSubNav } from '../components/TabbedSubNav'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { Drawer } from '../components/Drawer'
 import { useRealtime } from '../lib/realtime'
 import { SkillStepNode } from '../components/skill-pipeline/SkillStepNode'
@@ -58,8 +59,6 @@ import { PdcaGradientEdge } from '../components/pdca-flow/PdcaGradientEdge'
 import {
   buildPipelineNodes,
   buildPipelineEdges,
-  STEP_STATUS_LABEL,
-  resolveStepStatusColor,
 } from '../components/skill-pipeline/pipelineFlow.data'
 import type { PipelineStep, SkillInfo } from '../components/skill-pipeline/pipelineFlow.data'
 import { getSkillCategoryMeta } from '../components/skill-pipeline/skillCategoryMeta'
@@ -189,12 +188,7 @@ function BugTitle({
   fallback: string
 }) {
   const bug = bugRunLabel(reportId, reportTitle, fallback)
-  return (
-    <>
-      {bug.label}
-      {bug.shortId ? <span className="ml-1.5 tabular-nums text-fg-faint">{bug.shortId}</span> : null}
-    </>
-  )
+  return <span title={bug.shortId ? `${bug.label} (${bug.shortId})` : undefined}>{bug.label}</span>
 }
 
 /**
@@ -285,7 +279,19 @@ export function SkillPipelinesPage() {
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-skills">
+      <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
+        strip={(
+          <TabbedSubNav
+            flush
+            ariaLabel="Skill pipelines sections"
+            tabs={(['catalog', 'pipelines', 'sources'] as Tab[]).map((t) => ({
+              to: `/skills?${skillsTabSearch(searchParams, t)}`,
+              label: TAB_META[t].label,
+              match: (l) => resolveSkillsTab(new URLSearchParams(l.search).get('tab')) === t,
+            }))}
+          />
+        )}
         title="Agent skills"
 
         helpTitle="About agent skills"
@@ -298,7 +304,9 @@ export function SkillPipelinesPage() {
           <FreshnessPill at={statsFetchedAt} isValidating={statsValidating} />
         ) : null}
       </PageHeaderBar>
+      </div>
 
+      <PanelGroup>
       <PagePosture
         slots={[
           {
@@ -322,17 +330,6 @@ export function SkillPipelinesPage() {
             ),
           },
         ]}
-      />
-
-      {/* Plain underline tabs, like the rest of the console (owner 2026-12-06: no bordered box). */}
-      <TabbedSubNav
-        flush
-        ariaLabel="Skill pipelines sections"
-        tabs={(['catalog', 'pipelines', 'sources'] as Tab[]).map((t) => ({
-          to: `/skills?${skillsTabSearch(searchParams, t)}`,
-          label: TAB_META[t].label,
-          match: (l) => resolveSkillsTab(new URLSearchParams(l.search).get('tab')) === t,
-        }))}
       />
 
       {/* What is running on this app and the one way to start more: on Catalog and Runs, where
@@ -384,6 +381,7 @@ export function SkillPipelinesPage() {
           )}
         </>
       )}
+      </PanelGroup>
     </div>
   )
 }
@@ -448,9 +446,9 @@ function SkillDetailPanel({
       <p className="text-xs text-fg-muted">{selected.description}</p>
 
       {selected.body_md ? (
-        <details className="text-2xs text-fg-muted">
+        <details className="text-xs text-fg-muted">
           <summary className="cursor-pointer font-semibold text-fg">SKILL.md preview</summary>
-          <pre className="mushi-code-block mushi-code-body mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap font-mono text-2xs rounded-lg p-2 border border-edge-subtle">
+          <pre className="mushi-code-block mushi-code-body mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap font-mono text-xs rounded-lg p-2 border border-edge-subtle">
             {selected.body_md.slice(0, 4000)}
             {selected.body_md.length > 4000 ? '\n…' : ''}
           </pre>
@@ -462,7 +460,7 @@ function SkillDetailPanel({
           <p className="text-xs font-semibold text-fg mb-1">Chain ({selected.chain_slugs.length} steps)</p>
           <div className="flex flex-col gap-1">
             {selected.chain_slugs.map((s, i) => (
-              <span key={s} className="text-2xs text-fg-muted">
+              <span key={s} className="text-xs text-fg-muted">
                 {i + 1}. {s}
               </span>
             ))}
@@ -473,16 +471,16 @@ function SkillDetailPanel({
       <div className="border-t border-edge-subtle pt-3 flex flex-col gap-2">
         <div className="flex items-center justify-between">
           <p className="text-xs font-semibold text-fg">Apply to a report</p>
-          <Link to="/reports" className="text-2xs text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">Browse reports →</Link>
+          <Link to="/reports" className="text-xs text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">Browse reports →</Link>
         </div>
         <ReportPicker label="Bug (optional: gives the agent the exact bug)" value={report} onChange={setReport} limit={5} />
         <div className="space-y-1">
-          <label className="text-2xs text-fg-muted" htmlFor={embedded ? 'skill-mode-drawer' : 'skill-mode'}>Mode</label>
+          <label className="text-xs text-fg-muted" htmlFor={embedded ? 'skill-mode-drawer' : 'skill-mode'}>Mode</label>
           <select
             id={embedded ? 'skill-mode-drawer' : 'skill-mode'}
             value={mode}
             onChange={(e) => setMode(e.target.value as 'handoff' | 'cloud')}
-            className="input text-xs"
+            className="input w-full min-w-0 text-xs"
             aria-label="Pipeline mode"
           >
             <option value="handoff">Handoff — copy context packet into your local Cursor agent</option>
@@ -752,8 +750,7 @@ function CatalogTab({
         {/* One card, one row per category (18 cards before, each with its own
             frame and shadow). Skills inside are rows, not cards in a card. */}
         {listState === 'list' && (
-        <Card>
-        <div className="panel-bleed -my-3 divide-y divide-rule-subtle" data-testid="skill-categories">
+        <div className="panel-bleed divide-y divide-rule-subtle border-t border-rule-subtle" data-testid="skill-categories">
         {visibleCategories.map((cat) => {
           const meta = getSkillCategoryMeta(cat)
           const catSkills = grouped[cat] ?? []
@@ -798,9 +795,6 @@ function CatalogTab({
                         ].join(' ')}
                       >
                         <div className="flex items-start gap-2">
-                          <span className={`mt-0.5 flex-shrink-0 flex items-center justify-center w-6 h-6 rounded-md ${meta.badgeClass}`}>
-                            <meta.Icon size={12} />
-                          </span>
                           <div className="min-w-0 flex-1">
                             <p className="text-sm font-semibold text-fg line-clamp-1">{skillDisplayName(skill)}</p>
                             {skillSlugIsSecondary(skill.slug, skillDisplayName(skill)) ? (
@@ -832,7 +826,6 @@ function CatalogTab({
           )
         })}
         </div>
-        </Card>
         )}
       </div>
 
@@ -1063,7 +1056,7 @@ function PipelinesTab({
         />
       ) : null}
       {/* Run list */}
-      <div className="flex-1 flex flex-col gap-2 min-w-0">
+      <div className="flex-1 flex flex-col min-w-0">
         {runs.length > 0 && (
           <p className="text-xs text-fg-muted mb-1">
             {runs.length === runsTotal ? `${runsTotal} runs` : `${runs.length} of ${runsTotal} runs`}
@@ -1090,10 +1083,10 @@ function PipelinesTab({
             <div
               key={run.id}
               className={[
-                'p-3 rounded-lg border transition-opacity flex items-start gap-3',
+                'panel-bleed flex items-start gap-3 border-t border-rule-subtle px-4 py-2',
                 selectedRun?.id === run.id
-                  ? 'border-brand bg-surface-raised ring-1 ring-brand/30'
-                  : 'border-edge-subtle bg-surface-raised hover:bg-surface-overlay',
+                  ? 'bg-surface-overlay'
+                  : 'hover:bg-surface-overlay',
               ].join(' ')}
             >
               <Btn
@@ -1103,11 +1096,11 @@ function PipelinesTab({
                 onClick={() => loadRunDetail(run)}
                 className="!flex !flex-1 !items-start !gap-3 !min-w-0 !text-left hover:opacity-90 !border-0 !bg-transparent !p-0 !justify-start !h-auto !shadow-none hover:!bg-transparent hover:!translate-y-0"
               >
-                <StatusDot status={run.status} />
+                <PipelineStatus status={run.status} />
                 <div className="flex-1 min-w-0">
-                  <span className="text-xs font-semibold text-fg truncate block">{skillName(run.root_skill_slug, skillTitleMap)}</span>
+                  <span className="text-sm font-semibold text-fg truncate block">{skillName(run.root_skill_slug, skillTitleMap)}</span>
                   {skillSlugIsSecondary(run.root_skill_slug, skillName(run.root_skill_slug, skillTitleMap)) ? (
-                    <span className="block truncate text-2xs text-fg-muted">{run.root_skill_slug}</span>
+                    <span className="block truncate text-xs text-fg-muted">{run.root_skill_slug}</span>
                   ) : null}
                   <p className="text-xs text-fg-muted">{run.id.slice(0, 8)} · {run.mode} · {consoleDate(run.created_at, { time: true })}</p>
                   {run.report_id ? (
@@ -1116,7 +1109,7 @@ function PipelinesTab({
                     </p>
                   ) : null}
                 </div>
-                {loadingRunId === run.id && <span className="text-2xs text-fg-muted animate-pulse">Loading…</span>}
+                {loadingRunId === run.id && <span className="text-xs text-fg-muted animate-pulse">Loading…</span>}
               </Btn>
               <div className="flex flex-col gap-1 flex-shrink-0">
                 <Btn kind="open"
@@ -1261,7 +1254,7 @@ function RunDetail({
     <>
       {/* Header */}
       <div className="px-4 py-3 border-b border-edge-subtle flex items-center gap-2">
-        <StatusDot status={run.status} />
+        <PipelineStatus status={run.status} />
         <div className="flex-1 min-w-0">
           <Btn
             type="button"
@@ -1272,7 +1265,7 @@ function RunDetail({
           >
             {skillName(run.root_skill_slug, skillTitleMap)}
             {skillSlugIsSecondary(run.root_skill_slug, skillName(run.root_skill_slug, skillTitleMap)) ? (
-              <span className="ml-1.5 text-2xs font-normal text-fg-muted">{run.root_skill_slug}</span>
+              <span className="ml-1.5 text-xs font-normal text-fg-muted">{run.root_skill_slug}</span>
             ) : null}
           </Btn>
           <p className="text-xs text-fg-muted">
@@ -1336,25 +1329,24 @@ function RunDetail({
       <div className="border-t border-edge-subtle px-4 py-3 overflow-y-auto max-h-60 flex flex-col gap-2">
         {steps.map((step) => (
           <div key={step.step_index} className="flex items-center gap-2 text-xs">
-            <StatusDot status={step.status} size="sm" />
+            <PipelineStatus status={step.status} />
             <span className="text-fg-muted w-4 text-right">{step.step_index + 1}</span>
             <span className="font-semibold text-fg flex-1 truncate" title={step.skill_slug}>
               {skillName(step.skill_slug, skillTitleMap)}
             </span>
-            <span className="text-fg-muted text-2xs">{STEP_STATUS_LABEL[step.status] ?? step.status}</span>
             {step.agent_ref ? (
               <a
                 href={`https://cursor.com/agents/${step.agent_ref}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity text-2xs"
+                className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity text-xs"
                 title={`Cursor agent ${step.agent_ref}`}
               >
                 Agent
               </a>
             ) : null}
             {step.pr_url ? (
-              <a href={step.pr_url} target="_blank" rel="noopener noreferrer" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity text-2xs">PR</a>
+              <a href={step.pr_url} target="_blank" rel="noopener noreferrer" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity text-xs">PR</a>
             ) : null}
           </div>
         ))}
@@ -1408,7 +1400,7 @@ function RunDetail({
 
       {/* CLI handoff hint */}
       {run.mode === 'handoff' ? (
-        <div className="border-t border-edge-subtle px-4 py-2 bg-surface-overlay text-2xs text-fg-muted">
+        <div className="border-t border-edge-subtle px-4 py-2 bg-surface-overlay text-xs text-fg-muted">
           Dev: <code className="font-mono">mushi pipeline watch {run.id.slice(0, 8)}</code> · check in each step with{' '}
           <code className="font-mono">mushi pipeline checkin {run.id.slice(0, 8)} --step 0 --status passed</code>
         </div>
@@ -1615,8 +1607,8 @@ function SourcesTab({
         </p>
       ) : sources.length === 0 ? null : (
         sources.map((src) => (
-          <SurfacePanel key={src.id} className="py-4 flex items-start gap-3">
-            <div className="flex-1 min-w-0">
+          <SurfacePanel key={src.id} className="py-4 flex flex-wrap items-start gap-x-3 gap-y-2">
+            <div className="min-w-0 flex-1 basis-64">
               <p className="text-sm font-semibold text-fg">{src.repo_slug}</p>
               <p className="text-xs text-fg-muted">
                 ref: {src.ref} · {src.enabled ? 'enabled' : 'disabled'}
@@ -1718,7 +1710,7 @@ function SkillCategoryHeader({
         <meta.Icon size={13} />
       </span>
       <span className="shrink-0 whitespace-nowrap text-sm font-semibold text-fg">{meta.label}</span>
-      {count !== null ? <span className="shrink-0 text-2xs text-fg-muted tabular-nums">{count}</span> : null}
+      {count !== null ? <span className="shrink-0 text-xs text-fg-muted tabular-nums">{count}</span> : null}
       <span className="min-w-0 truncate text-sm font-normal text-fg-secondary" title={meta.hint}>
         {meta.hint}
       </span>
@@ -1726,16 +1718,20 @@ function SkillCategoryHeader({
   )
 }
 
-function StatusDot({ status, size = 'md' }: { status: string; size?: 'sm' | 'md' }) {
-  const color = resolveStepStatusColor(status)
-  const cls = size === 'sm' ? 'w-2 h-2' : 'w-2.5 h-2.5'
-  return (
-    <span
-      className={`${cls} flex-shrink-0 rounded-full`}
-      style={{ background: color }}
-      title={STEP_STATUS_LABEL[status] ?? status}
-    />
-  )
+/** A run's or a step's stored status as the console's one state sign and its word (ADR 0077). */
+const PIPELINE_STATUS: Record<string, { status: RunStatus; word: string }> = {
+  pending: { status: 'waiting', word: 'Pending' },
+  running: { status: 'running', word: 'Running' },
+  passed: { status: 'passed', word: 'Passed' },
+  completed: { status: 'passed', word: 'Finished' },
+  failed: { status: 'failed', word: 'Failed' },
+  aborted: { status: 'cancelled', word: 'Cancelled' },
+  skipped: { status: 'idle', word: 'Skipped' },
+}
+
+function PipelineStatus({ status }: { status: string }) {
+  const state = PIPELINE_STATUS[status]
+  return state ? <StatusPill status={state.status} label={state.word} strike={false} className="w-20 !text-xs" /> : <span className="w-20 text-xs text-fg-secondary">{status}</span>
 }
 
 function SkeletonRows({ count }: { count: number }) {

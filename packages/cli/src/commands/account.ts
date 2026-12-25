@@ -17,7 +17,7 @@ import { envKeyOverrideLines } from '../env-key-override.js';
 import { tryLoadKeyFromKeychain } from '../keychain.js';
 import { printErrText, printLine } from '../print.js';
 
-/** An SDK key gets no counts: it ships inside the app, so anyone could read them. */
+/** An SDK key gets no counts: it ships inside the app, so anyone could read them. @internal Exported for tests. */
 export function reportsLine(d: Pick<WhoamiData, 'stats'>): string {
   return d.stats
     ? `${d.stats.total_reports} total · ${d.stats.open_reports} open`
@@ -36,7 +36,7 @@ program
   .option('-y, --yes', 'Take the defaults without asking: replaces Mushi Mushi settings already in your env file, and adds the snippet to a plain JavaScript app')
   .option('--cwd <path>', 'Run the wizard in a different directory')
   .option('--endpoint <url>', 'Override the Mushi API endpoint (self-hosted)')
-  .option('--skip-test-report', 'Skip the end-of-wizard "send a test report" prompt')
+  .option('--skip-test-report', 'Do not send a report at the end')
   .option('--audit', 'Audit an existing install (doctor checks) instead of running the wizard')
   .option('--dry-run', 'Print what the wizard would install and write, then stop (changes nothing)')
   .action(async (opts: {

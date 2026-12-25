@@ -1,6 +1,6 @@
 /**
  * Runs migration 20261208170000 on PGlite: pr_checks stores as many items as
- * Mushi's check can make (ring 0 makes 11) and as pr-check-db.ts writes
+ * Mushi's check can make (11 at the time) and as pr-check-db.ts writes
  * (PR_CHECK_MAX_ITEMS). The table used to allow 10, so the write threw and the
  * check never finished on GitHub. Also idempotent and a no-op without the table.
  */
@@ -32,7 +32,7 @@ beforeAll(async () => {
 afterAll(async () => db.close())
 
 describe('migration 20261208170000', () => {
-  it('ring 0 makes 12 items (Bug guards, ADR 0129, is the twelfth), which pr-check-db.ts stores and the table must accept', () => {
+  it('an operator\'s app gets 12 items (Bug guards, ADR 0129, is the twelfth), which pr-check-db.ts stores and the table must accept', () => {
     const r = evaluatePrCheck({
       files: [],
       filesComplete: true,
@@ -40,8 +40,6 @@ describe('migration 20261208170000', () => {
       policy: { ...QUALITY_POLICY_DEFAULTS, prCheckMode: 'block', screensFloor: DEFAULT_SCREEN_FLOOR },
       folded: [],
       policyScan: { scan: null },
-      migrationSafety: true,
-      testWeakening: { agentPr: false },
       guards: { agentPr: false, live: [] },
       apiContract: { state: 'no_spec' },
     })

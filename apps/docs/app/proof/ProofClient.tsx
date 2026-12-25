@@ -69,8 +69,8 @@ export function ProofClient() {
           <h2 className="text-xl font-semibold text-mushi-ink">What the numbers say so far</h2>
           <p className="text-sm text-mushi-ink-muted">A snapshot of my own 9 apps for the 60 days to 2026-11-11.</p>
           <p className="text-base text-mushi-ink-muted">
-            Most people who hit a bug won&apos;t report it: they just leave. So reporting takes one tap for the people
-            who do speak up, and Mushi Mushi also looks for bugs itself.
+            Many people who hit a bug won&apos;t report it. So I made reporting take one tap, and Mushi Mushi also looks for
+            bugs itself.
           </p>
           <p className="text-base text-mushi-ink-muted">
             People sent 34 bug reports, and some of those were my own testing. My own checks (code audits, Sentry, the

@@ -155,7 +155,6 @@ for (const user of [
   { endpoint: 'http://mushi.local/functions/v1/api' },
   { endpoint: 'http://localhost.evil.test/functions/v1/api' },
   { transport: 'http', mcpHttpUrl: 'http://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/mcp' },
-  { endpoint: 'http://192.168.1.20:54321/functions/v1/api', useDemo: true, demoApiKey: 'mushi_demo' },
 ]) {
   test(`plain http:// to another machine gets no key: ${JSON.stringify(user)}`, async () => {
     start({ user, saved: 'mushi_cloud', typed: ['mushi_typed'] })

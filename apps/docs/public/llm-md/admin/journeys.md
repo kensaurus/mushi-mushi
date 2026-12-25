@@ -21,7 +21,7 @@ problem a prompt your AI editor can apply.
 
 - With the Mushi Mushi SDK in your app, the map fills in from real visits. Nothing else to set up.
 - Press **Scan my site** to add up to 40 public pages and the links between them (needs a Firecrawl key).
-- Each problem has **Copy prompt for your coding agent**. Paste it into Cursor, Claude Code, Lovable or Bolt.
+- Each problem has **Copy prompt for your coding agent**. Paste it into Cursor (now Grok Build), Claude Code, Lovable or Bolt.
 
 The Journey optimizer builds one map from two sources. Either one is enough on its own.
 
@@ -55,6 +55,15 @@ Then nothing is sent until you ask:
 The SDK reads the window from the settings it already loads, so outside a
 window it adds no request at all.
 
+**React Native** has the same mode from version 0.29.0 of its SDK:
+`<MushiProvider trackSessions="on-demand" …>`. The app asks for its settings
+once more when it starts and when it comes back after half an hour, so a window
+or a stop applies from then on. There is no test link; to test, open a window
+for all visitors.
+
+From version 0.54.0 of the CLI, the setup wizard asks a new app **Count visits?**
+A no writes `'on-demand'` into your code, a yes `true`.
+
 ## Scan your site
 
 The scan uses [Firecrawl](https://www.firecrawl.dev), a service that reads web
@@ -69,13 +78,28 @@ keeps the newest 10 scans. One scan runs at a time, at most one every 10 minutes
 
 ## Read the map
 
-- Each card is a page: visits, the share of visits that end there, and how many clicks
-  it is from the start page. Its border is red for a fix-first problem and amber for one
-  worth fixing.
-- Each arrow is people moving from one page to the next. A thicker arrow means more people.
-- With a scan, a **dashed** arrow means people moved without a link on the page (menu,
-  back button or search), and a **dotted** one is a link nobody used.
-- Click a page to see only its problems. Pick 7, 30 or 90 days at the top of the map.
+- Each card is a page: visits, the share of visits that end there, and its worst problem.
+  Its border is red for a fix-first problem and amber for one worth fixing.
+- Each page hangs on the page most people came from. The number on the line is how many
+  times people took it, and a thicker line means more people.
+- With a scan, a **dashed** line means people moved without a link on the page (menu,
+  back button or search).
+- Pick a page to see every way in and out, the links nobody used, and only its problems.
+  Pick 7, 30 or 90 days at the top of the map.
+- The map shows the busiest 14 pages. The others are listed under it.
+
+The map draws people's ways once 30 page changes are recorded. Until then the page lists
+**Where visits start**: the first page of each visit.
+
+**Ways between pages: not measured yet** means that most longer visits (5 minutes or more)
+show only their first page. Pages per visit and leaving after one page are then not measured
+either. Once 10 newer longer visits hold their pages, the page says **Counted since** with the
+day, and pages per visit, the map and the paths leave out the visits before it. The number of
+visits still covers the whole period. With fewer than 10 longer visits in 90 days the page says
+that it cannot tell yet.
+
+A React Native app says itself which screen is open. If it does not, the page says so: call
+`setScreen()` on every screen change ([how to wire it](/sdks/react-native#wiring-screen-tracking)).
 
 ## What it finds
 

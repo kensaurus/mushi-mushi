@@ -14,6 +14,9 @@ import type { ButtonKind } from '../lib/buttonKind'
 import { Btn } from './ui'
 import { Modal } from './Modal'
 
+/** The buttons stand clear of the text. On a phone they share the sheet's width, so the thumb reaches both. */
+const BUTTONS = 'flex justify-end gap-2 pt-3 phone:gap-3 phone:[&>[data-dialog-button]]:flex-auto phone:[&>[data-dialog-button]]:min-h-11'
+
 type ConfirmTone = 'default' | 'danger'
 
 interface ConfirmDialogProps {
@@ -65,21 +68,22 @@ export function ConfirmDialog({
 
   return (
     <DialogShell title={title} onCancel={onCancel} dismissible={!loading}>
-      {body && <p className="text-xs text-fg-secondary leading-snug">{body}</p>}
-      {details && <div className="text-2xs text-fg-secondary">{details}</div>}
+      {body && <p className="text-sm text-fg-secondary">{body}</p>}
+      {details && <div className="text-xs text-fg-secondary">{details}</div>}
       {children}
-      <div ref={wrapperRef} className="flex justify-end gap-1.5 pt-1">
+      <div ref={wrapperRef} className={BUTTONS}>
         {onBack ? (
           // A quiet link, left of the buttons (console-design): the red confirm stays on one line at 390.
           <Btn kind="quiet" variant="link" size="sm" className="mr-auto self-center" onClick={onBack} disabled={loading} data-testid="confirm-dialog-back">
             {backLabel}
           </Btn>
         ) : null}
-        <Btn kind="quiet" variant="ghost" onClick={onCancel} disabled={loading}>
+        <Btn data-dialog-button kind="quiet" variant="ghost" onClick={onCancel} disabled={loading}>
           {cancelLabel}
         </Btn>
         {hideConfirm ? null : (
           <Btn
+            data-dialog-button
             data-primary
             kind={confirmKind}
             variant={tone === 'danger' || confirmKind === 'destructive' ? 'destructive' : 'primary'}
@@ -149,9 +153,9 @@ export function PromptDialog({
 
   return (
     <DialogShell title={title} onCancel={onCancel} dismissible={!loading}>
-      <form onSubmit={handleSubmit} className="space-y-2">
-        {body && <p className="text-xs text-fg-secondary leading-snug">{body}</p>}
-        <label className="block text-2xs font-medium text-fg-muted">
+      <form onSubmit={handleSubmit} className="space-y-3">
+        {body && <p className="text-sm text-fg-secondary">{body}</p>}
+        <label className="block text-sm font-medium text-fg-secondary">
           {label}
           <input
             ref={inputRef}
@@ -163,19 +167,19 @@ export function PromptDialog({
               if (validationError) setValidationError(null)
             }}
             disabled={loading}
-            className="mt-1 w-full bg-surface-overlay border border-edge-subtle rounded-sm px-2 py-1.5 text-xs text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40 disabled:opacity-60"
+            className="mt-1 w-full bg-surface-overlay border border-edge-subtle rounded-sm px-2 py-1.5 text-sm text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40 disabled:opacity-60"
           />
         </label>
         {validationError && (
-          <p role="alert" className="text-xs text-danger leading-snug">
+          <p role="alert" className="text-sm text-danger">
             {validationError}
           </p>
         )}
-        <div className="flex justify-end gap-1.5 pt-1">
-          <Btn kind="quiet" type="button" variant="ghost" onClick={onCancel} disabled={loading}>
+        <div className={BUTTONS}>
+          <Btn data-dialog-button kind="quiet" type="button" variant="ghost" onClick={onCancel} disabled={loading}>
             {cancelLabel}
           </Btn>
-          <Btn kind={confirmKind} variant={confirmKind === 'destructive' ? 'destructive' : 'primary'} type="submit" data-primary loading={loading}>
+          <Btn data-dialog-button kind={confirmKind} variant={confirmKind === 'destructive' ? 'destructive' : 'primary'} type="submit" data-primary loading={loading}>
             {confirmLabel}
           </Btn>
         </div>
@@ -194,7 +198,7 @@ interface DialogShellProps {
 function DialogShell({ title, children, onCancel, dismissible = true }: DialogShellProps) {
   return (
     <Modal open onClose={onCancel} title={title} size="sm" dismissible={dismissible}>
-      {children}
+      <div className="space-y-3">{children}</div>
     </Modal>
   )
 }

@@ -164,12 +164,21 @@ services:
       # GET /health says "self-hosted", so the console labels this instance right
       # whatever the public URL looks like (_shared/instance-mode.ts).
       MUSHI_INSTANCE_MODE: self-hosted
+      # The server's fix worker drafts fixes. It runs no code from a repository, so it needs no sandbox;
+      # 0 makes it skip every fix (docs: Self-hosting → Operate → What runs your fixes).
+      MUSHI_ALLOW_LOCAL_SANDBOX: ${MUSHI_ALLOW_LOCAL_SANDBOX:-1}
+      # Where your own people write for help; without it they are told to ask you.
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
       MUSHI_ALLOW_PRIVATE_APP_HOSTS: ${MUSHI_ALLOW_PRIVATE_APP_HOSTS:-0}
       MUSHI_ALLOW_PRIVATE_STORAGE_ENDPOINT: ${MUSHI_ALLOW_PRIVATE_STORAGE_ENDPOINT:-0}
       # Caddy serves the console at / on the public origin.
       ADMIN_BASE_URL: ${MUSHI_PUBLIC_URL:-http://localhost}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # Notices on phones and browsers (Web Push); the secrets script makes them.
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-}

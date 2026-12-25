@@ -86,3 +86,22 @@ describe('POST /v1/sdk/assistant AI mark', () => {
     expect((mine.meta as Record<string, unknown>).ai_generated).toBeUndefined()
   })
 })
+
+describe('a message above the limit', () => {
+  const ask = async (message: string) => {
+    const res = await app.request('/v1/sdk/assistant', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message }) })
+    return { status: res.status, data: ((await res.json()) as { data: Record<string, unknown> }).data }
+  }
+
+  it('gets a sentence with the limit, in the shape every widget shows, and reaches no model', async () => {
+    const { status, data } = await ask('a'.repeat(2_345))
+    expect(status).toBe(200)
+    expect(data).toMatchObject({ kind: 'answer', text: 'This message is too long: 2,345 characters, and the limit is 2,000. Shorten it and send it again.', too_long: true })
+    expect(data.ai_generated).toBeUndefined()
+    expect(db.tables.sdk_assistant_messages).toEqual([])
+  })
+
+  it('at the limit is answered', async () => {
+    expect((await ask(` ${'a'.repeat(2_000)} `)).data.text).toBe('Tap Settings, then Profile.')
+  })
+})

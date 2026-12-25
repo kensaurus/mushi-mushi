@@ -129,7 +129,8 @@ import {
   type ReviewPlan,
 } from '../_shared/fix-review-incremental.ts'
 import { enqueueReviewFollowup } from '../_shared/review-followup-db.ts'
-import { cursorReviewTurn, endCursorReview, type CursorReviewTurn, type CursorReviewTurnInput } from '../_shared/cursor-review-db.ts'
+import type { AgentHold } from '../_shared/ai-scan/no-agent.ts'
+import { cursorReviewTurn, endCursorReview, reviewerHold, type CursorReviewTurn, type CursorReviewTurnInput } from '../_shared/cursor-review-db.ts'
 import { CURSOR_REVIEW_POLL_MS, type CursorReviewState } from '../_shared/cursor-review.ts'
 import { modelFamily } from '../_shared/model-router.ts'
 import { changeRisk, riskSeverity } from '../_shared/quality-gate.ts'
@@ -293,6 +294,8 @@ export interface ReviewDeps {
   gatherFiles?: typeof gatherReviewFiles
   /** A skipped review stops the Cursor run it still has (default: endCursorReview). */
   endCursorReview?: typeof endCursorReview
+  /** Asked when no review runs: a paused app or a held repo keeps its draft (default: reviewerHold). */
+  reviewerHold?: (db: SupabaseClient, projectId: string) => Promise<AgentHold | null>
   /** ADR 0140: the review's Cursor turn on the router's apps; tests pin it (default: cursorReviewTurn). */
   cursorReview?: (db: SupabaseClient, input: CursorReviewTurnInput) => Promise<CursorReviewTurn>
   /** Where a "may already be fixed" review sends the report's approved acceptance check (review r3 P1-3). */
@@ -691,7 +694,7 @@ const RESUME_SCAN = 300
 
 /** A review that stopped because its app had no working Claude key, or the key ran out. */
 export function stoppedForKey(row: { status: string; skip_reason: string | null; error: string | null }): boolean {
-  if (row.status === 'skipped') return row.skip_reason === 'no_anthropic_key'
+  if (row.status === 'skipped') return row.skip_reason === 'no_anthropic_key' || row.skip_reason === 'repo_needs_a_person' || row.skip_reason === 'agents_paused'
   return row.status === 'failed' && !!row.error && isQuotaMessage(row.error)
 }
 
@@ -881,16 +884,17 @@ export async function mayReadyDraft(db: SupabaseClient, attempt: { agent: string
 /**
  * No review can run for this project. A fix-worker PR that was never
  * reviewed is readied when its model's own check passed, as before ADR 0047,
- * so it is not stranded as a draft; a PR with any verdict on record keeps it.
+ * so it is not stranded as a draft; a PR with any verdict on record keeps it,
+ * and so does one of an app where no agent may start now (`hold`).
  */
 async function readyWithoutReview(
   db: SupabaseClient,
   row: QueueRow,
   attempt: AttemptRow,
   reason: ReviewSkipReason,
+  hold: AgentHold | null,
   deps: ReviewDeps,
 ): Promise<void> {
-  if (!FIX_WORKER_AGENTS.has(attempt.agent) || attempt.review_passed !== true) return
   const { data: last } = await db.from('fix_reviews').select('verdict').eq('id', row.id).maybeSingle()
   if ((last as { verdict?: string | null } | null)?.verdict) return
   const pr = attempt.pr_url ? parsePullRequestUrl(attempt.pr_url) : null
@@ -900,6 +904,17 @@ async function readyWithoutReview(
   const ref: GithubRepoRef = { owner: pr.owner, repo: pr.repo }
   const details = await (deps.fetchPr ?? fetchPullRequestDetails)(token, ref, pr.number)
   if (!details || details.merged || details.state === 'closed' || details.draft !== true) return
+  // Paused, stopped, or a repo a person must clean (or that could not be read): the draft waits for a person.
+  if (hold) {
+    await insertReviewEvent(db, row, {
+      status: 'pending',
+      label: LEFT_DRAFT_LABEL,
+      detail: `${REVIEW_SKIP_REASONS[reason]}. ${hold.reason}`,
+      dedupe: `review-draft:${row.id}:${details.headSha ?? 'none'}`,
+      payload: { reviewId: row.id, skipReason: reason, headSha: details.headSha ?? null },
+    })
+    return
+  }
   const ready = await (deps.markReady ?? markPullRequestReady)(token, ref, pr.number)
   if (ready.ok && !ready.alreadyReady) {
     await insertReviewEvent(db, row, {
@@ -1072,7 +1087,12 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   const ownWrite = (patch: Record<string, unknown>) =>
     db.from('fix_reviews').update({ ...patch, updated_at: nowIso }).eq('id', row.id).eq('status', 'running').eq('run_id', runId).select('id')
 
-  const finishSkipped = async (attempt: AttemptRow | null, reason: ReviewSkipReason): Promise<ReviewOutcome> => {
+  const finishSkipped = async (attempt: AttemptRow | null, reason: ReviewSkipReason, why?: string): Promise<ReviewOutcome> => {
+    // Only these skips can mark a draft ready, and only a fix-worker one that passed its own check.
+    const mayReady = attempt && NO_REVIEW_FALLBACK_REASONS.has(reason) && FIX_WORKER_AGENTS.has(attempt.agent) && attempt.review_passed === true
+    const held = mayReady ? await (deps.reviewerHold ?? reviewerHold)(db, attempt.project_id) : null
+    // One lost read must not leave the draft for good.
+    if (held?.kind === 'unread' && tries < REVIEW_MAX_TRIES) return retryOrFail(held.reason, false)
     // The last completed verdict (if any) is kept: a skip never clears a hold.
     const { data } = await ownWrite({ status: 'skipped', skip_reason: reason, error: null, completed_at: nowIso })
     if (!data || data.length === 0) return { outcome: 'superseded' }
@@ -1081,19 +1101,42 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
       await insertReviewEvent(db, row, {
         status: 'pending',
         label: 'AI review skipped',
-        detail: REVIEW_SKIP_REASONS[reason],
+        detail: why ? `${why} No review ran. Check this fix yourself, or add an AI key (Settings, AI keys) and press Re-run review.` : REVIEW_SKIP_REASONS[reason],
         dedupe: `review-skip:${row.id}:${reason}:${tries}`,
         payload: { reviewId: row.id, skipReason: reason },
       })
     }
-    if (attempt && NO_REVIEW_FALLBACK_REASONS.has(reason)) {
+    if (mayReady) {
       try {
-        await readyWithoutReview(db, row, attempt, reason, deps)
+        await readyWithoutReview(db, row, attempt, reason, held, deps)
       } catch (err) {
         log.warn('PR not marked ready (no review)', { reviewId: row.id, err: err instanceof Error ? err.message : String(err) })
       }
     }
     return { outcome: 'skipped', reason }
+  }
+
+  /** The review could not run: back to the queue with a wait, or `failed` for good. Never a pass: a failed review keeps the draft. */
+  const retryOrFail = async (message: string, final: boolean, saved = message): Promise<ReviewOutcome> => {
+    const { data } = await ownWrite({
+      status: final ? 'failed' : 'queued',
+      run_id: null,
+      error: saved,
+      ...(final
+        ? { completed_at: nowIso }
+        : { queued_at: new Date(now.getTime() + REVIEW_RETRY_BACKOFF_MS * tries).toISOString() }),
+    })
+    if (!data || data.length === 0) return { outcome: 'superseded' }
+    if (final) {
+      await insertReviewEvent(db, row, {
+        status: 'pending',
+        label: 'AI review failed',
+        detail: message,
+        dedupe: `review-fail:${row.id}:${tries}`,
+        payload: { reviewId: row.id },
+      })
+    }
+    return final ? { outcome: 'failed', error: message } : { outcome: 'retry', error: message }
   }
 
   const { data: attemptData } = await db.from('fix_attempts').select(ATTEMPT_COLUMNS).eq('id', row.fix_attempt_id).maybeSingle()
@@ -1226,13 +1269,17 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   }
   const experienceById = await readReportExperience(db, [...(attempt.report_id ? [attempt.report_id] : []), ...members.map((m) => m.id)])
   const scrub = (t: string) => sanitizeForLLM(textForModel(t)).text
-  // From the stored rows, before any scrub: the fixing agent was warned about the same text.
-  const agentNotice = reviewNoticeForReports([leadRow, ...members.map((m) => m.row)].map((r) => r ?? {}))
+  // From the stored rows, before any scrub: the fixing agent was warned about the same text. A re-review leaves out the description.
+  const noticeWith = (description: boolean): string => reviewNoticeForReports([leadRow, ...members.map((m) => m.row)].map((r) => r ?? {}), description ? ['description', 'network'] : ['network'])
   // What a person asked this fix to do (their dispatch note, their asks for changes): judged against too.
   const leadContext = { ...reportContext(report, (attempt.report_id && experienceById.get(attempt.report_id)) || null), personRequests: await readPersonRequests(db, attempt.id) }
   const incremental = plan.mode === 'incremental' && memory?.verdict && memory.head_sha ? { plan, memory, base: memory.head_sha, verdict: memory.verdict } : null
   const diff: ReviewDiff = incremental ? buildReviewDiff(incremental.plan.files, { complete: true }) : buildReviewDiff(listed.files, { complete: listed.complete })
   const headSha = details.headSha
+  // A re-review of the whole diff after a review that found the fix: summary and diagnosis only.
+  // A person's forced review and a first review read the whole report.
+  const brief = memory !== null && !!memory.verdict && memory.fixes_report === true && memory.fresh_requested !== true && memory.head_sha !== details.headSha && members.length === 0
+  const agentNotice = noticeWith(!incremental && !brief)
   // A function: the API review adds repository files the Cursor review reads for itself.
   const promptWith = (repoFiles: string | null): string => {
     if (incremental) return buildIncrementalReviewPrompt({
@@ -1268,9 +1315,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
       ci: ciPromptText(ci),
       diff,
       scrub,
-      // A re-review of the whole diff after a review that found the fix: summary and diagnosis only.
-      // A person's forced review and a first review read the whole report.
-      brief: memory !== null && !!memory.verdict && memory.fixes_report === true && memory.fresh_requested !== true && memory.head_sha !== details.headSha && members.length === 0,
+      brief,
       repoFiles,
     })
   }
@@ -1293,6 +1338,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   let reviewPath: 'api' | 'cursor' | 'api_fallback' = 'api'
   let cursorState: CursorReviewState | null = null
   let cursorAnswer: ModelCallResult | null = null
+  let hold: AgentHold | null = null
   try {
     const turn = await (deps.cursorReview ?? cursorReviewTurn)(db, {
       reviewId: row.id,
@@ -1321,6 +1367,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
       cursorState = turn.state
     } else if (turn.kind === 'fallback') {
       reviewPath = 'api_fallback'
+      hold = turn.hold ?? null
       const writer = await db.from('fix_attempts').select('llm_model').eq('id', attempt.id).maybeSingle().then((r) => (r.data as { llm_model?: string | null } | null)?.llm_model ?? null, () => null)
       const independence = writer && modelFamily(writer) === modelFamily(reviewModel) ? 'breached' : 'kept'
       cursorState = turn.state ? { ...turn.state, status: 'fallback', why: turn.why, independence } : null
@@ -1334,8 +1381,14 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   let result: ModelCallResult
   if (cursorAnswer) result = cursorAnswer
   // Neither path can answer: no Cursor review (off, or it fell back) and no AI key.
-  else if (!apiKey) return finishSkipped(attempt, 'no_anthropic_key')
-  else try {
+  // While no agent may start here, that is not "no key": the draft stays a draft, not reviewed, for a
+  // person; when that could not be read, the review is tried again.
+  else if (!apiKey) {
+    hold ??= await (deps.reviewerHold ?? reviewerHold)(db, attempt.project_id)
+    if (!hold) return finishSkipped(attempt, 'no_anthropic_key')
+    if (hold.kind === 'unread') return retryOrFail(hold.reason, tries >= REVIEW_MAX_TRIES)
+    return finishSkipped(attempt, hold.kind === 'paused' ? 'agents_paused' : 'repo_needs_a_person', hold.reason)
+  } else try {
     const files = await readReviewFiles(db, deps, { attempt, token, ref, details, changed: incremental ? incremental.plan.files : listed.files, reports: [report, ...members.map((m) => m.report)] })
     if (files) prompt = promptWith(files)
     // An OpenRouter key runs under the project's AI privacy setting (ADR 0096).
@@ -1354,26 +1407,9 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
     // record it before anything else.
     void recordLlmUsage(db, usageCtx, { error: err })
     const message = (err instanceof Error ? err.message : String(err)).slice(0, 500)
-    const final = isClaudeRefusal(err) || tries >= REVIEW_MAX_TRIES
-    const { data } = await ownWrite({
-      status: final ? 'failed' : 'queued',
-      run_id: null,
-      error: isClaudeRefusal(err) ? 'Claude declined to review this pull request.' : message,
-      ...(final
-        ? { completed_at: nowIso }
-        : { queued_at: new Date(now.getTime() + REVIEW_RETRY_BACKOFF_MS * tries).toISOString() }),
-    })
-    if (!data || data.length === 0) return { outcome: 'superseded' }
-    if (final) {
-      await insertReviewEvent(db, row, {
-        status: 'pending',
-        label: 'AI review failed',
-        detail: message,
-        dedupe: `review-fail:${row.id}:${tries}`,
-        payload: { reviewId: row.id },
-      })
-    }
-    return final ? { outcome: 'failed', error: message } : { outcome: 'retry', error: message }
+    return isClaudeRefusal(err)
+      ? retryOrFail(message, true, 'Claude declined to review this pull request.')
+      : retryOrFail(message, tries >= REVIEW_MAX_TRIES)
   }
   // Record the spend first: everything below may throw. A Cursor review spent Cursor credit, not
   // the app's AI key: the router's decision row holds it (model_router_decisions).
@@ -1491,7 +1527,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   await insertReviewEvent(db, row, {
     status: EVENT_STATUS[review.verdict],
     label: `${reviewerName(reviewModel)} review: ${VERDICT_LABEL[review.verdict]}`,
-    detail: review.summary,
+    detail: hold ? `${review.summary}\n\nReviewed without an agent in the repo. ${hold.reason}` : review.summary,
     dedupe: `review:${row.id}:${details.headSha ?? nowIso}:${tries}`,
     payload: {
       reviewId: row.id,

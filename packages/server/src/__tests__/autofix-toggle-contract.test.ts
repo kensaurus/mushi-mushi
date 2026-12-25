@@ -128,7 +128,7 @@ describe('GET /v1/admin/projects/:id/autofix', () => {
     const { app } = setup({ settings: false })
     for (const user of [OWNER, ADMIN]) {
       const res = await app.call('GET', `/v1/admin/projects/${PROJECT}/autofix`, { user })
-      expect(res.body.data, user).toEqual({ autofix_enabled: false, autofix_mode: 'diagnose_only', can_toggle: true, certified_kinds: [] })
+      expect(res.body.data, user).toEqual({ autofix_enabled: false, autofix_mode: 'diagnose_only', can_toggle: true, certified_kinds: [], certified_min_apps: 3 })
     }
   })
 
@@ -138,6 +138,8 @@ describe('GET /v1/admin/projects/:id/autofix', () => {
     db.table('fix_outcome_strata').push(
       { method: 'stage2', source_kind: 'check', n: 73, shipped_ok: 53, look_first: false, auto_certified: true, spend_certified: true },
       { method: 'stage1', source_kind: 'api', n: 137, shipped_ok: 82, look_first: false, auto_certified: true, spend_certified: true },
+      // Certified, and still never started on its own: a widget report waits for a member (ADR 0075).
+      { method: 'stage2', source_kind: 'widget', n: 176, shipped_ok: 130, look_first: false, auto_certified: true, spend_certified: true },
       { method: 'stage1', source_kind: 'sentry', n: 122, shipped_ok: 28, look_first: true, auto_certified: false, spend_certified: false },
     )
     const res = await app.call('GET', `/v1/admin/projects/${PROJECT}/autofix`, { user: OWNER })
@@ -150,7 +152,7 @@ describe('GET /v1/admin/projects/:id/autofix', () => {
   it('defaults to off when no project_settings row exists', async () => {
     const { app } = setup()
     const res = await app.call('GET', `/v1/admin/projects/${PROJECT}/autofix`, { user: VIEWER })
-    expect(res.body.data).toEqual({ autofix_enabled: false, autofix_mode: 'diagnose_only', can_toggle: false, certified_kinds: [] })
+    expect(res.body.data).toEqual({ autofix_enabled: false, autofix_mode: 'diagnose_only', can_toggle: false, certified_kinds: [], certified_min_apps: 3 })
   })
 
   // Until 2026-12-05 the old switch on read as 'confident', so apps drafted fixes on their own

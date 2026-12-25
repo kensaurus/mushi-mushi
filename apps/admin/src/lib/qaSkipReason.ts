@@ -61,6 +61,29 @@ export function providerWords(provider: string): string {
   return PROVIDER_WORDS[provider] ?? provider.replace(/_/g, ' ')
 }
 
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+
+/** A schedule in words, for the shapes the New test form writes; any other says its cron. Times are UTC, as the runner reads them. */
+export function scheduleWords(cron: string | null | undefined): string {
+  // The runner's own default for a test without one (qa-story-runner).
+  const text = cron?.trim() || '*/15 * * * *'
+  const m = /^(\d+|\*\/\d+) (\d+|\*|\*\/\d+) \* \* (\*|[0-7])$/.exec(text)
+  if (m) {
+    const [, min = '', hour = '', day = ''] = m
+    const at = /^\d+$/.test(min) && /^\d+$/.test(hour) ? `${hour.padStart(2, '0')}:${min.padStart(2, '0')} UTC` : null
+    if (at) return day === '*' ? `every day at ${at}` : `every ${WEEKDAYS[Number(day) % 7]} at ${at}`
+    if (day === '*' && min.startsWith('*/') && hour === '*') return `every ${min.slice(2)} minutes`
+    if (day === '*' && !min.startsWith('*')) return hour === '*' ? 'every hour' : `every ${hour.slice(2)} hours`
+  }
+  return `on the schedule ${text}`
+}
+
+/** Worst first: failing (lowest rate first), then nothing checked, then passing, then turned off. */
+export function byUrgency(a: QaCoverageRow, b: QaCoverageRow): number {
+  const rank = (r: QaCoverageRow) => (!r.enabled ? 3 : r.pass_rate_pct == null ? 1 : r.pass_rate_pct < 80 ? 0 : 2)
+  return rank(a) - rank(b) || (a.pass_rate_pct ?? 0) - (b.pass_rate_pct ?? 0) || a.name.localeCompare(b.name)
+}
+
 /** The command that runs one story on the user's own computer. */
 export function cliRunCommand(storyId: string): string {
   return `mushi qa run ${storyId}`
@@ -197,7 +220,7 @@ export function qaPageStatus(rows: readonly QaCoverageRow[], opts: { pendingRuns
     return {
       ...base,
       tone: 'danger',
-      sentence: `${plural(failingRows.length, 'test')} failing in the last 24 hours. Worst: ${worst.name}.`,
+      sentence: `${plural(failingRows.length, 'test')} failing in the last 24 hours.`,
       action: { kind: 'open_failing', storyId: worst.story_id, name: worst.name },
     }
   }
@@ -231,7 +254,7 @@ export function qaPageStatus(rows: readonly QaCoverageRow[], opts: { pendingRuns
   return {
     ...base,
     tone: idle > 0 ? 'warn' : 'neutral',
-    sentence: idle > 0 ? `${plural(idle, 'test')} did not run in the last 24 hours. Check the schedule, or press Run on the card.` : 'No results yet.',
+    sentence: idle > 0 ? `${plural(idle, 'test')} did not run in the last 24 hours. Open one and press Run now.` : 'No results yet.',
     action: { kind: 'none' },
   }
 }

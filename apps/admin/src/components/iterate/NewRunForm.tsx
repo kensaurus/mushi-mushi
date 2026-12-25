@@ -90,7 +90,7 @@ export function NewRunForm({ projectId, projectName, onCreated }: Props) {
         />
 
         <label className="block space-y-1">
-          <span className="text-2xs font-medium text-fg-secondary">Goal / instructions</span>
+          <span className="text-xs font-medium text-fg-secondary">Goal / instructions</span>
           <textarea
             value={form.goal}
             onChange={(e) => set('goal', e.target.value)}
@@ -121,7 +121,7 @@ export function NewRunForm({ projectId, projectName, onCreated }: Props) {
 
         <div className="grid grid-cols-2 gap-4">
           <label className="block space-y-1">
-            <span className="text-2xs font-medium text-fg-secondary">Producer model</span>
+            <span className="text-xs font-medium text-fg-secondary">Producer model</span>
             <select
               value={form.primary_model}
               onChange={(e) => set('primary_model', e.target.value)}
@@ -133,7 +133,7 @@ export function NewRunForm({ projectId, projectName, onCreated }: Props) {
             </select>
           </label>
           <label className="block space-y-1">
-            <span className="text-2xs font-medium text-fg-secondary">Judge model</span>
+            <span className="text-xs font-medium text-fg-secondary">Judge model</span>
             <select
               value={form.judge_model}
               onChange={(e) => set('judge_model', e.target.value)}
@@ -147,7 +147,7 @@ export function NewRunForm({ projectId, projectName, onCreated }: Props) {
         </div>
 
         <label className="block space-y-1">
-          <span className="text-2xs font-medium text-fg-secondary">Critic persona</span>
+          <span className="text-xs font-medium text-fg-secondary">Critic persona</span>
           <select
             value={form.persona}
             onChange={(e) => set('persona', e.target.value)}

@@ -38,6 +38,21 @@ spec:
                 secretKeyRef:
                   name: {{ .Release.Name }}-secrets
                   key: openai-api-key
+            - name: VAPID_PUBLIC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Release.Name }}-secrets
+                  key: vapid-public-key
+            - name: VAPID_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Release.Name }}-secrets
+                  key: vapid-private-key
+            - name: VAPID_SUBJECT
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Release.Name }}-secrets
+                  key: vapid-subject
             - name: MUSHI_INTERNAL_CALLER_SECRET
               valueFrom:
                 secretKeyRef:
@@ -53,6 +68,12 @@ spec:
                 secretKeyRef:
                   name: {{ .Release.Name }}-secrets
                   key: supabase-service-role-key
+            # The gateway's anon key: sign-in checks and the readiness check (/health/ready) need it.
+            - name: SUPABASE_ANON_KEY
+              value: {{ .Values.admin.supabaseAnonKey | quote }}
+            # The server's fix worker drafts fixes. It runs no code from a repository, so it needs no sandbox.
+            - name: MUSHI_ALLOW_LOCAL_SANDBOX
+              value: "1"
             {{- if .Values.global.region }}
             - name: MUSHI_CLUSTER_REGION
               value: {{ .Values.global.region | quote }}

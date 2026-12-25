@@ -44,21 +44,69 @@ export function pageSurfaceForPath(pathname: string): PageSurface {
 }
 
 /**
- * How the main column is laid out. `page`: one padded sheet that scrolls (every page but Bugs).
+ * How the main column is laid out. `page`: one padded sheet that scrolls (every other page).
  * `panes`: the page fills the window and its panes scroll on their own: the bug list and the open bug
- * (ADR 0153). The page draws the panes; Layout only stops adding its padding and its scroll.
+ * (ADR 0153), the fix queue and the fix in hand, the signals, the sign-offs, the screens, the devices, the scheduled tests. The page draws the panes; Layout only stops adding its padding and its scroll.
  */
 export type PageFrame = 'page' | 'panes'
 
-export function pageFrameForPath(pathname: string): PageFrame {
-  return /^\/reports(?:\/[^/]+)?\/?$/.test(pathname) ? 'panes' : 'page'
+/** Similar bugs' second view. `explore` is the address it had before 2026-12-24; the old `view=` links lead to the groups. */
+export function isMapView(params: URLSearchParams): boolean {
+  const tab = params.get('tab')
+  return tab === 'map' || tab === 'explore'
+}
+
+export function pageFrameForPath(pathname: string, search = ''): PageFrame {
+  if (/^\/(?:reports(?:\/[^/]+)?|signals|sign-offs|screens|anti-gaming|personas|qa-coverage|first-user-test|content|recipe)\/?$/.test(pathname)) return 'panes'
+  // Fixes: the queue only. Its other views, and the old links that open them, are padded pages.
+  if (/^\/fixes\/?$/.test(pathname)) return (new URLSearchParams(search).get('view') ?? 'queue') === 'queue' ? 'panes' : 'page'
+  // Security: the findings; its other views have the page to themselves.
+  if (/^\/security\/?$/.test(pathname)) return (new URLSearchParams(search).get('view') ?? 'findings') === 'findings' ? 'panes' : 'page'
+  // User stories: its lists; Discovery and Map file are padded pages.
+  if (/^\/inventory\/?$/.test(pathname)) return ['discovery', 'yaml'].includes(new URLSearchParams(search).get('tab') ?? '') ? 'page' : 'panes'
+  // Similar bugs: the groups; the map is a padded page.
+  if (/^\/graph\/?$/.test(pathname)) return isMapView(new URLSearchParams(search)) ? 'page' : 'panes'
+  // Reporter updates: the sent list only.
+  if (/^\/notifications\/?$/.test(pathname)) return new URLSearchParams(search).get('tab') === 'inbox' ? 'panes' : 'page'
+  return 'page'
 }
 
 /** The one padding every page shares, so every page starts at the same x and y. */
-const PAGE_PAD = 'px-4 sm:px-5 xl:px-6 py-4'
+const PAGE_PAD = 'px-4 sm:px-5 xl:px-6 py-4 phone:px-4 phone:pt-2'
+
+/** The page's top line: its views and its actions, to the window's edges (ADR 0153). */
+const TOP_LINE = '@container shrink-0 border-b border-edge bg-surface-raised phone:empty:hidden'
+/**
+ * On a padded page the line takes PAGE_PAD back on three sides, and stays while a wide page scrolls. On a phone
+ * its box steps aside: the views stay (PHONE_VIEWS), the page's main button under them scrolls with the page.
+ */
+export const TOP_LINE_CLASS: Record<PageFrame, string> = {
+  panes: TOP_LINE,
+  page: `${TOP_LINE} lg:sticky lg:top-0 lg:z-10 phone:has-[[data-phone-line]]:contents -mx-4 -mt-4 sm:-mx-5 xl:-mx-6`,
+}
+
+/** A padded page's views on a phone: to the screen's edges, in view while the page scrolls. */
+export const PHONE_VIEWS = 'sticky top-0 z-10 -mx-4 -mt-2 border-b border-edge bg-surface-raised'
+
+/** Room for a list and its pane, in rem: the shortest list (30) and pane (28), and a little air. */
+export const PANE_FROM_REM = 61
 
 /** The same padding inside a pane, with room under the last line for the report launcher (Layout). */
 export const PANE_PAD = `${PAGE_PAD} pb-20 sm:pb-24`
+
+/**
+ * A pane's own buttons, in view while the pane is read: to its edges, over the room PANE_PAD leaves at the
+ * end, with the right corner free for the report launcher (52 px on a 24 px gutter). On a phone the launcher
+ * stands above it instead (`data-launcher-clear`).
+ */
+export const PANE_FOOT = 'sticky bottom-0 z-10 -mx-4 -mb-20 min-h-10 border-edge pt-2 pb-[var(--safe-2-bottom)] px-4 sm:-mx-5 sm:-mb-24 sm:pr-24 sm:pl-5 xl:-mx-6 xl:pl-6 phone:-mx-4 phone:px-4'
+
+/**
+ * The one main step of what stands open on a phone: at the foot of the screen, clear of the phone's own bar
+ * below. It is as wide as the screen: `data-launcher-clear` moves the report launcher above it. Gone while it
+ * holds nothing.
+ */
+export const PHONE_FOOT = 'no-print sticky bottom-0 z-10 border-t border-edge bg-surface-raised px-4 py-2 pb-[var(--safe-2-bottom)] [&:not(:has(a,button))]:hidden'
 
 export const PAGE_SHELL_CLASS: Record<PageLayoutWidth, string> = {
   // 160rem (2560 px) stops an ultrawide monitor from spreading one table across 3440 px;
@@ -71,7 +119,7 @@ export const PAGE_SHELL_CLASS: Record<PageLayoutWidth, string> = {
  * The tester portal (TesterLayout) is not the console: an outside tester works through one task,
  * form or wallet at a time, in the 80rem centred column it has always had (ADR 0125).
  */
-export const TESTER_SHELL_CLASS = 'w-full max-w-[min(100%,80rem)] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7'
+export const TESTER_SHELL_CLASS = 'w-full max-w-[min(100%,80rem)] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 phone:px-4 phone:pt-3 phone:pb-[calc(5rem+var(--safe-bottom))]'
 
 /**
  * The card grid (ADR 0125): 1 column, 2 from a 36rem container, 3 from 56rem. Alert cards and the

@@ -159,7 +159,8 @@ beforeEach(() => {
   globalUsed = 0
   counts.clear()
   ;(globalThis as { Deno?: unknown }).Deno = {
-    env: { get: (k: string) => ({ MUSHI_SELF_PROJECT_ID: SELF, SUPABASE_SERVICE_ROLE_KEY: 'service-secret' } as Record<string, string>)[k] },
+    // Mushi Mushi Cloud: its emails are on the kit (a self-hosted server's: own-server-mail.test.ts).
+    env: { get: (k: string) => ({ MUSHI_INSTANCE_MODE: 'hosted', MUSHI_SELF_PROJECT_ID: SELF, SUPABASE_SERVICE_ROLE_KEY: 'service-secret' } as Record<string, string>)[k] },
   }
 })
 

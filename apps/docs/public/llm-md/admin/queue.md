@@ -4,7 +4,7 @@ Source: https://kensaur.us/mushi-mushi/docs/admin/queue
 
 ---
 title: Processing jobs
-description: The Processing jobs page in the Mushi Mushi console shows reports waiting to be diagnosed, retries and dead-letter jobs, and lets you retry failed ones.
+description: The Processing jobs page in the Mushi Mushi console shows reports waiting to be diagnosed, jobs that gave up, and lets you try failed ones again.
 robots:
   index: false
   follow: true
@@ -19,22 +19,22 @@ robots:
 > diagnosed. This page is where you find what broke and replay the affected jobs.
 
 Processing jobs is the operational view of the background jobs that read and sort new
-reports (the fast filter and classification stages). Use it to monitor throughput, identify failures, retry stuck
+reports (the fast filter and classification stages). Use it to monitor throughput, find failures, try stuck
 items, and recover from outages.
 
 ---
 
-## What "dead-letter" means
+## What "Gave up" means
 
-An item reaches `dead_letter` status after exhausting all automatic retries. Mushi Mushi
-won't touch it again until you manually retry it. This is intentional — automatic
+A job says "Gave up" after every automatic try failed (`dead_letter` in the API). Mushi Mushi
+won't touch it again until you press **Try again**. This is intentional — automatic
 infinite retries can amplify a misconfiguration into a cost spiral.
 
-When you see dead-letter items:
+When jobs gave up:
 1. Read the **Last error** on one of the cards to understand why it failed.
 2. Fix the root cause (wrong API key, rate limit, misconfigured repo URL).
-3. Click **Retry** per item, or use **Retry page** to replay all failed items on the
-   current page at once.
+3. Press **Try again** on one job, or **Try these N again** in the message on top for
+   every job on this page of the list.
 
 ---
 
@@ -82,7 +82,7 @@ Paginated list (25 per page). Each card shows:
 - The first 150 characters of the report, linked to the report page
 - **Last error**, which often tells you exactly what went wrong
 - **Timestamps**: created and last attempt
-- A **Retry** button on failed and dead-letter jobs
+- A **Try again** button on jobs that failed or gave up
 
 Use the **Status** and **Stage** dropdowns to filter to just the items you care about.
 
@@ -92,29 +92,29 @@ Use the **Status** and **Stage** dropdowns to filter to just the items you care 
 
 | Button | When to use it |
 |--------|---------------|
-| **Retry page** | After fixing the root cause: replay all retryable jobs on the current page |
-| **Flush queued** | After a rate-limit incident: replays reports the circuit breaker parked. Shown only when some are parked |
-| **Recover stranded** | Re-runs the fast filter for reports stuck as new or queued for more than 5 minutes (up to 50, fewer than 3 attempts) and re-queues failed jobs that still have retries left. Shown only when something is recoverable |
+| **Try these N again** | After you fixed the cause: runs every job on this page of the list again. It stands in the message on top |
+| **Read them now** | Beside "N reports are parked". The AI stopped answering, so Mushi Mushi set these reports aside; this reads them. Shown only when some are parked |
+| **Start them again** | Beside "N stopped on the way". Reads reports again that have waited for more than 5 minutes (up to 50, fewer than 3 attempts) and tries failed jobs again that have tries left. Shown only when something stopped |
 
 These buttons need edit rights on the project; viewers see the page read-only.
 
-Use **Recover stranded** only when reports have genuinely been stuck for more than
+Use **Start them again** only when reports have been stuck for more than
 5 minutes. Running it while a slow function is still working can process a report twice.
 
 ---
 
 ## Common tasks
 
-### Monday morning: 14 dead-letter jobs
+### Monday morning: 14 jobs gave up
 1. Set **Status** to **Gave up**. Read **Last error** on the first card.
 2. Example error: a rate limit or a rejected LLM key → fix the key in [Settings](/admin/settings) → **AI keys**.
-3. Come back, filter to `dead_letter` → **Retry page** → watch the status column — items should transition to `running` then `completed`.
+3. Come back, pick **Gave up** above the list and press **Try these N again**. The jobs go to Running, then Completed.
 4. If they fail again: the root cause isn't fixed. Repeat the diagnosis.
 
 ### "Reports have been stuck for 30 minutes"
 1. Look for the **Waiting** chip on pending or running jobs.
-2. Click **Recover stranded**. It re-runs the fast filter for stranded reports and re-queues failed jobs with retries left.
-3. Watch the Failed count: they should retry and (if the root cause is gone) complete.
+2. Press **Start them again** beside "stopped on the way". It reads those reports again and tries failed jobs that have tries left.
+3. Watch the Failed count: they should run again and (if the root cause is gone) complete.
 
 ### Monitoring after a deploy
 1. After deploying, open the queue and set a 5-minute mental timer.

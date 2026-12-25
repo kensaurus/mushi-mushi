@@ -8,6 +8,7 @@
  */
 
 import { TONE_CHAR, type SignalTone } from './StatusGlyph'
+import { Sign } from './Sign'
 
 export interface AgeCellValue {
   /** "now", "5h", "3d", "14d". */
@@ -26,7 +27,7 @@ export function AgeCell({ age, words, title, testId = 'age-cell' }: { age: AgeCe
       data-testid={testId}
       data-tone={age.tone}
     >
-      <span aria-hidden="true">{TONE_CHAR[age.tone]}</span>
+      <Sign char={TONE_CHAR[age.tone]} />
       {age.short}
     </span>
   )

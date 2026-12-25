@@ -122,38 +122,57 @@ function waitingLine(n: number | null): string | null {
   return n === 1 ? '1 item is waiting on this.' : `${n} items are waiting on this.`
 }
 
+const CAUSE_TONE: Record<FixFirstItem['severity'], SignalTone> = { critical: 'danger', warn: 'warn', info: 'info' }
+/**
+ * From 640 px the rows of a list share its columns: every button is as wide as the list's longest one
+ * and the counts line up before them. A fixed width made short lists wrap a title they had room for.
+ */
+const ROWS = 'sm:grid sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:[column-gap:0]'
+const ROW = 'relative sm:col-span-full sm:grid sm:grid-cols-subgrid'
+/** On a phone the count stands under the words, so it takes no room beside them. */
+const PHONE_ROW = 'max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)_auto]'
+const ROW_WORDS = 'min-w-0 flex-1 sm:pl-3'
+/** A row with no count gives that room to its words. */
+const ROW_WORDS_WIDE = `${ROW_WORDS} sm:col-span-2`
+/** Each row has one way on: on a phone the whole row is it (.row-open). */
+const ROW_BTN = 'row-open shrink-0 sm:col-start-4 sm:ml-3 sm:justify-between'
+
 /** One root cause: what is wrong, how much waits on it, and its one fix. */
 function FixFirstRow({ item, quiet }: { item: FixFirstItem; quiet: boolean }) {
   const stayOnThisApp = useStayOnThisApp()
   const fix = item.fix
   const waiting = waitingLine(item.affects)
   return (
-    <li className="py-2 first:pt-0 last:pb-0" data-testid={`home-fix-first-${item.id}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-fg">{item.title}</p>
-          <p className="text-xs text-fg-secondary">{item.detail}</p>
-          {waiting && <p className="text-xs font-medium text-fg">{waiting}</p>}
+    // The same row as the list below it: mark, words, button (a root cause used to start 24 px to the left, with a bare link).
+    <li className={`min-h-11 py-1.5 ${ROW}`} data-testid={`home-fix-first-${item.id}`}>
+      <div className={`flex items-center gap-y-1 max-sm:gap-x-3 ${ROW}`}>
+        <StatusGlyph tone={CAUSE_TONE[item.severity]} />
+        <div className={ROW_WORDS_WIDE}>
+          <p className="text-sm font-medium text-pretty text-fg">{item.title}</p>
+          <p className="text-sm text-fg-faint">
+            {item.detail}
+            {waiting && <span className="font-medium text-fg"> {waiting}</span>}
+          </p>
         </div>
         {fix?.kind === 'one_click' && (
-          <Btn kind="open" size="sm" variant={quiet ? 'link' : 'primary'} to={fix.to} onClick={stayOnThisApp}>
+          <Btn kind="open" size="sm" className={ROW_BTN} variant={quiet ? 'ghost' : 'primary'} to={fix.to} onClick={stayOnThisApp}>
             {fix.label}
           </Btn>
         )}
         {fix?.kind === 'guided' && fix.to && (
-          <Btn kind="open" size="sm" variant="link" to={fix.to} onClick={stayOnThisApp}>
+          <Btn kind="open" size="sm" className={ROW_BTN} variant="ghost" to={fix.to} onClick={stayOnThisApp}>
             {fix.label}
           </Btn>
         )}
       </div>
       {fix?.kind === 'guided' && fix.steps.length > 0 && (
-        <ol className="mt-1 list-decimal pl-5 text-sm text-fg-secondary">
+        <ol className="mt-1 list-decimal pl-11 text-sm text-fg-secondary sm:col-span-full">
           {fix.steps.map((step) => (
             <li key={step}>{step}</li>
           ))}
         </ol>
       )}
-      {fix?.kind === 'auto' && <p className="mt-1 text-sm text-fg-secondary">Mushi Mushi fixes this on its own.</p>}
+      {fix?.kind === 'auto' && <p className="mt-1 pl-6 text-sm text-fg-secondary sm:col-span-full">Mushi Mushi fixes this on its own.</p>}
     </li>
   )
 }
@@ -175,9 +194,9 @@ function primaryRow(fixFirst: readonly Pick<FixFirstItem, 'fix'>[], primaryElsew
 function FixFirst({ items, primary }: { items: readonly FixFirstItem[]; primary: boolean }) {
   if (items.length === 0) return null
   return (
-    <div className="mb-2 border-b border-rule-subtle pb-2" data-testid="home-fix-first">
-      <p className="mb-1 text-2xs font-semibold text-fg-secondary">Fix these first</p>
-      <ol className="divide-y divide-edge-subtle">
+    <div className="border-b border-rule-subtle pt-2" data-testid="home-fix-first">
+      <p className="text-2xs font-semibold text-fg-secondary">Fix these first</p>
+      <ol className={`divide-y divide-rule-subtle ${ROWS}`}>
         {items.map((item, i) => (
           <FixFirstRow key={item.key} item={item} quiet={!(primary && i === 0)} />
         ))}
@@ -196,12 +215,12 @@ function needTone(item: Pick<NeedsYouItem, 'id' | 'impact'>): SignalTone {
 function NeedsYouRows({ items, primaryFirst, testId }: { items: readonly NeedsYouItem[]; primaryFirst: boolean; testId: string }) {
   const stayOnThisApp = useStayOnThisApp()
   return (
-    <ol className="divide-y divide-rule-subtle" data-testid={testId}>
+    <ol className={`divide-y divide-rule-subtle ${ROWS}`} data-testid={testId}>
       {items.map((item, i) => (
-        <li key={item.id} className="flex min-h-11 items-center gap-x-3 py-1.5 max-sm:flex-wrap" data-testid={`home-needs-you-${item.id}`} {...item.fact}>
+        <li key={item.id} className={`flex min-h-11 items-center gap-y-1 py-1.5 max-sm:gap-x-3 ${PHONE_ROW} ${ROW}`} data-testid={`home-needs-you-${item.id}`} {...item.fact}>
           <StatusGlyph tone={needTone(item)} />
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-fg">{item.text}</p>
+          <div className={item.unit && item.count != null ? ROW_WORDS : ROW_WORDS_WIDE}>
+            <p className="text-sm font-medium text-pretty text-fg">{item.text}</p>
             {item.detail ? <p className="text-sm text-fg-faint">{item.detail}</p> : null}
             {item.endsAt ? <p className="text-sm text-fg-faint">{keyEndLine(item.endsAt)}</p> : null}
             {item.steps && item.steps.length > 0 ? (
@@ -213,7 +232,7 @@ function NeedsYouRows({ items, primaryFirst, testId }: { items: readonly NeedsYo
             ) : null}
           </div>
           {item.unit && item.count != null ? (
-            <span className="shrink-0 text-right text-2xs text-fg-faint">
+            <span className="shrink-0 text-2xs text-fg-faint max-sm:col-start-2 max-sm:row-start-2 sm:col-start-3 sm:ml-3 sm:text-right">
               <span className="text-sm font-semibold tabular-nums text-fg">{item.count.toLocaleString('en-US')}</span> {item.unit}
             </span>
           ) : null}
@@ -222,7 +241,7 @@ function NeedsYouRows({ items, primaryFirst, testId }: { items: readonly NeedsYo
             kind="open"
             size="sm"
             variant={i === 0 && primaryFirst ? 'primary' : 'ghost'}
-            className="shrink-0 sm:min-w-20 sm:justify-center"
+            className={`${ROW_BTN} max-sm:col-start-3 max-sm:row-start-1`}
             {...(item.action.external ? { href: item.action.to } : { to: item.action.to, onClick: stayOnThisApp })}
           >
             {item.action.label}

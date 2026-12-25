@@ -117,7 +117,12 @@ rules):
 10. **Alerts that used to send nothing.** An hourly part of the sweep reports:
     - a Mushi Mushi cron still "running" an hour after it started: urgent, one alert
       per stuck run, to the operator;
-    - a drift finding open for more than 7 days: low, once a week, into the digest.
+    - a Mushi Mushi cron whose last two runs or more failed: low, once per streak and
+      week, to the operator (added 2026-12-24). A single failure is not raised;
+    - a drift finding open for more than 7 days: low, once a week, into the digest;
+    - people's reports (widget, store review) still open after 3 days: low, one line for
+      all apps, once a week, into the digest (added 2026-12-24). A report put off, or whose
+      fix waits to go live, is not counted.
 11. **The email digest.** The daily digest across apps can also go by email. It lives
     in the console under Portfolio → Digest, and the Alert rules section links to it.
 12. **"Run a test incident"** in the console sends one marked test alert through open →
@@ -127,6 +132,46 @@ rules):
 A settings row from before the migration has no rule columns, so the old behaviour
 holds (`rulesFrom` → `LEGACY_RULES`). The code reads the new columns as optional, so a
 deploy can land before the migration.
+
+## Amendment (2026-12-24): messages read from the top, and the night is quiet
+
+The owner asked for the messages to be more visual, easier to read and better written.
+What we found in 14 days of posts: all 8 Sentry regressions escalated, some of them in the
+middle of the night, and 0 alerts were acknowledged; "Still open, escalated" replies stayed
+in the channel after the fix; one change shipped to web and to the phones was listed as two
+releases; titles were commit hashes.
+
+1. **Escalation waits for the morning when the morning is soon enough** (amends point 6).
+   During quiet hours, an urgent alert of kind `sentry.*`, `deploy.*`, `payment.*`,
+   `dispute.*` or `drift.*` escalates when the quiet hours end. A stopped service, a site
+   that is down and every other kind still escalate at night. The alert itself always posts
+   at once.
+2. **An escalation reply is kept up to date.** Its Slack id is stored
+   (`ops_events.escalation_ts`). A resolve or an Acknowledge edits the reply; if Slack
+   refuses the edit, the reply is deleted.
+3. **The status line sits right under the title** (amends point 7): 🆕 New, ⏳ Still open
+   (seen again), 👀 Open (somebody acknowledged it), 🔺 Open, escalated, 🔁 Flapping, ✅ Resolved.
+4. **The day's release message lists changes, not deploys** (amends point 4). Posts about
+   the same commit, pull request or text are one line, with a mark for each place it went:
+   🌐 web, 📱 app update, 🏪 store. The lines are lists under New, Fixed and Also out;
+   Upkeep is a part the reader opens.
+5. **The digest starts with its result**: how many to look at and how many cleared by
+   themselves. What is open is a table (what, app, seen); what cleared is a part the
+   reader opens.
+6. **Reports can carry a chart and a table.** `POST /v1/ops/events` takes an optional
+   `chart` (line or bar) and `table`. The report's text is then small print below them.
+   **Cards use Slack's newer blocks** (`table`, `container`, `data_visualization`; built in
+   `slack-rich.ts`) only where a plain version exists: if Slack refuses a card, it is sent
+   again with tables as lines, closed parts opened and no chart. A nicer card never costs
+   an alert. Tiles made of `card` blocks were tried in Slack's Block Kit Builder and
+   dropped: three of them wrap and take more room than the chart.
+7. **A report card leads with what broke**, then how bad and where. An unknown cause, the
+   SDK version and the session id are left out; they are on the report's page. A report
+   that came from Sentry labels its address as the Sentry issue. It was already in the
+   card, shown as if it were the affected page.
+8. **App names are never turned into links**: mrkdwn on event, digest and report cards is
+   `verbatim`, or Slack links an app called glot.it to a website. What code wrote (an error line, a
+   version, a commit, a provider's id) is set as code, and a payment's amount is in its title.
 
 ## Operator bot scope
 
@@ -141,7 +186,7 @@ list is empty (`slack-operator-fence.test.ts`). A report card carries, by field 
 - buttons that link to the console, which needs the project's own sign-in.
 
 It never carries a screenshot, the reporter's name or email, console or network
-logs, or a Sentry link.
+logs. The only Sentry link is the source address of a report that came from Sentry.
 
 ## Upgrade (2026-12-05)
 

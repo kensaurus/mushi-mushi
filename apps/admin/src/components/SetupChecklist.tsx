@@ -22,8 +22,10 @@ import { CHIP_TONE } from '../lib/chipTone'
 import { useClaimNextStep, useNextStep } from '../lib/useNextStep'
 import { setupCountLabel } from '../lib/setupProgress'
 import { plainSetupSteps } from '../lib/setupStepWords'
-import { Badge, Btn, Card, RefreshIconButton } from './ui'
+import { Badge, Btn, Card, ListRow, ListRows, RefreshIconButton } from './ui'
 import { SdkHealthPanel } from './SdkHealthPanel'
+import { Sign } from './signal/Sign'
+import { StatusPill } from './signal/StatusMark'
 
 interface SetupChecklistProps {
   project: SetupProject
@@ -126,9 +128,9 @@ function BannerChecklist({
 
   if (!open) {
     const collapsedCopy = allDone
-      ? '✓ Setup complete'
+      ? <><Sign char="✓" className="mr-1" />Setup complete</>
       : requiredDone
-        ? '✓ All set — optional integrations available'
+        ? <><Sign char="✓" className="mr-1" />All set. Optional integrations are available.</>
         : `Set up: ${setupCountLabel(project)}`
     return (
       <button
@@ -243,8 +245,7 @@ function optionalSteps(project: SetupProject): SetupStep[] {
 }
 
 /**
- * @internal Exported for unit tests only.
- * "Optional: 2 of 6 on". It read "6 optional extras, not counted above (2 on)",
+ * "Optional: 2 of 6 on", also beside Set up's "More to connect". It read "6 optional extras, not counted above (2 on)",
  * which the owner's walkthrough could not parse (2026-11-17).
  */
 export function optionalLabel(project: Pick<SetupProject, 'steps'>): string {
@@ -258,19 +259,26 @@ function WizardChecklist({ project, requiredDone, pct, nextRequiredId, adminEndp
   // On Set up the rail already counts the required steps; a second count
   // and progress bar here made three trackers (first-time user test).
   if (extrasOnly) {
-    const extras = project.steps.filter((step) => !step.required)
     return (
-      <div className="space-y-3" data-testid="setup-extras">
-        {/* The tab guide says "All optional" once; this line said it again,
-            and every card carried an "optional" chip (round-2 review). */}
-        <ol className="space-y-2">
-          {extras.map((step) => (
-            <li key={step.id}>
-              <ChecklistCard step={step} current={false} adminEndpointHost={adminEndpointHost} projectId={project.project_id} />
-            </li>
-          ))}
-        </ol>
-      </div>
+      <ListRows data-testid="setup-extras" aria-label="Optional tools">
+        {project.steps.filter((step) => !step.required).map((step) => (
+          <ListRow
+            key={step.id}
+            data-testid={`setup-extra-${step.id}`}
+            data={{ 'step-done': step.complete ? 'true' : undefined }}
+            mark={<StatusPill status={step.complete ? 'passed' : 'idle'} label={step.complete ? 'On' : 'Off'} />}
+            title={stepLabel(step)}
+            sub={<span className="block whitespace-normal">{step.description}</span>}
+            actions={
+              !step.complete && step.cta_label ? (
+                <Btn kind="open" size="sm" variant="ghost" to={step.cta_to}>
+                  {step.cta_label}
+                </Btn>
+              ) : null
+            }
+          />
+        ))}
+      </ListRows>
     )
   }
   return (
@@ -574,7 +582,7 @@ function StepIcon({
   if (complete) {
     return (
       <span className={`${size} mt-0.5 inline-flex items-center justify-center rounded-full bg-ok text-ok-fg shrink-0`}>
-        ✓
+        <Sign char="✓" label="Done" />
       </span>
     )
   }
@@ -592,7 +600,7 @@ function StepIcon({
     <span
       className={`${size} mt-0.5 inline-flex items-center justify-center rounded-full border ${required ? 'border-brand text-brand' : 'border-edge text-fg-faint'} shrink-0`}
     >
-      ○
+      <Sign char="○" />
     </span>
   )
 }

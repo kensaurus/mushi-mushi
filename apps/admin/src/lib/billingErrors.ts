@@ -8,17 +8,21 @@
  * translated here, so a raw code never reaches the user.
  */
 
-import { SUPPORT_EMAIL } from './supportContact'
+import { supportEmail } from './supportContact'
+
+const EMAIL = supportEmail()
 
 const BILLING_ERROR_TEXT: Record<string, string> = {
   NO_STRIPE_CUSTOMER:
     'This project has no billing account yet, so there is nothing to manage. Pick a plan to start one.',
-  FORBIDDEN: 'Only the people who own this project can change its billing. Ask an owner to do it.',
+  FORBIDDEN: "Only the team's owners and admins can change its billing. Ask one of them to do it.",
   INVALID_BODY: 'The request was missing the project. Reload the page and try again.',
   STRIPE_NOT_CONFIGURED: 'Payments are not set up on this Mushi Mushi server yet, so plans cannot be bought here.',
   PLAN_NOT_CONFIGURED: 'That plan is not ready to buy yet. Try another plan, or email support.',
   PLAN_NOT_PURCHASABLE: 'That plan is free, so there is nothing to buy.',
-  PLAN_SALES_LED: `That plan is arranged with our team, not bought online. Email ${SUPPORT_EMAIL} and we will set it up with you.`,
+  PLAN_SALES_LED: EMAIL
+    ? `That plan is arranged with our team, not bought online. Email ${EMAIL} and we will set it up with you.`
+    : 'That plan is not bought online. Ask the person who runs this server.',
   COMPLIMENTARY_ACCOUNT: 'This account is on a free complimentary plan, so there is nothing to pay.',
   ALREADY_SUBSCRIBED:
     'This project already has a paid plan. Use Change plan to switch between Builder and Studio or between monthly and annual.',

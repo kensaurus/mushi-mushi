@@ -128,6 +128,13 @@ describe('starting', () => {
     expect(t.row()).toMatchObject({ status: 'dispatched', key_id: 'key1' })
   })
 
+  it('waits with the reason while a person must clean the repo first', async () => {
+    const t = setup(ask(), {}, { seed: { reports: [{ id: 'r1', summary: 'x', component: null, stage2_analysis: null }, { id: 'ai1', project_id: 'p1', source: 'ai_scan', pattern_key: 'ai_scan:agent_autorun_planted:x', status: 'new' }] } })
+    await t.tick()
+    expect(t.row()).toMatchObject({ status: 'queued', run_id: null, reason: expect.stringContaining('Remove it by hand first') })
+    expect(t.calls.create).toEqual([])
+  })
+
   it('waits for a safety stop, an agent already on the branch, and a Cursor outage', async () => {
     const stop = setup(ask(), { safety: async () => ({ allowed: false, code: 'SAFETY_STOP', reason: 'Paused.', tripped: [] }) as never })
     const busy = setup(ask(), {}, { seed: { fix_review_followups: [{ id: 'fu', fix_attempt_id: 'f1', project_id: 'p1', status: 'running', cursor_agent_id: null }] } })

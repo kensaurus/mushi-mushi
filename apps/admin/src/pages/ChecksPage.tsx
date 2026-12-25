@@ -2,13 +2,13 @@
  * FILE: apps/admin/src/pages/ChecksPage.tsx
  * PURPOSE: /checks, named Health since the owner's North Star UI spec (2026-12-14, P3): the
  *          top-level row every check sits under. "is my app OK, and which check is red?" (console
- *          journeys 2026-10-27). One status sentence and one action: open the
- *          failing check. Then the CI page's signal language (2026-11-18): alert
- *          cards for failed, findings and stale checks, each with its number and
- *          its change since your last visit (lib/checkSignals.ts); the checks
- *          that need a look, each with a shape for its state and a graded age
- *          chip ("14d" reads worse than "now"); and the passing and watching
- *          checks folded into one line ("● 8 passing · 2 watching").
+ *          journeys 2026-10-27). One white panel (2026-12-24): how many need you,
+ *          then every check once as the same row, name · what it covers · age ·
+ *          state, worst first: failed, findings, a run too old, could not read;
+ *          then the ones not set up and not run yet; then the passing and
+ *          watching ones folded into one line ("✓ 8 passing · ● 2 watching").
+ *          The whole row opens the check. Ranking, the change since your last
+ *          visit and the age grading are lib/checkSignals.ts (2026-11-18).
  *
  * Data: one nav-meta read for the check slices (the same aggregate the
  *       sidebar uses, asked for these slices only) and the app blueprint read
@@ -30,7 +30,8 @@ import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { usePublishPageContext } from '../lib/pageContext'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { Card, Skeleton } from '../components/ui'
+import { Skeleton } from '../components/ui'
+import { PanelGroup } from '../components/ui/page-layout'
 import { PageStatus, type PageStatusTone } from '../components/ui/page-status'
 import { IconShieldCheck } from '../components/icons'
 import { UpgradePill } from '../components/billing/UpgradeNudge'
@@ -38,6 +39,7 @@ import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { HEALTH_CARD_PATHS } from '../lib/navRegistry'
 import { buildOperatorNav, type BuiltNavItem } from '../lib/buildNav'
 import { navSlicesForPaths } from '../lib/navBadges'
+import { isCloudMode } from '../lib/env'
 import { useEntitlements } from '../lib/useEntitlements'
 import { usePageData } from '../lib/usePageData'
 import { normalizeNavSlices, type WorkspaceNavMetaResponse } from '../lib/workspaceNavMetaResponse'
@@ -45,12 +47,10 @@ import { pluralizeWithCount, consoleDate } from '../lib/format'
 import type { RecipeElementSummary, RecipeResponse } from '../lib/recipeTypes'
 import type { FreshEyesListData } from '../lib/freshEyes'
 import { buildCheckCardViews, type CheckCardState, type CheckCardView, type ObservedElement } from '../lib/checkCardStatus'
-import { baselineSnapshot, checkAlerts, countChange, readBaseline, staleness, STALE_DAYS, staleAlertCount, writeBaseline, type CheckBaseline } from '../lib/checkSignals'
+import { baselineSnapshot, checkAlerts, countChange, readBaseline, staleness, STALE_DAYS, writeBaseline, type CheckAlert, type CheckBaseline } from '../lib/checkSignals'
 import { useNow } from '../lib/useNow'
-import { AlertCards } from '../components/signal/AlertCards'
 import { AgeCell, ChangeChip } from '../components/signal/AgeChips'
-import { HighlightProvider, useLinked } from '../components/signal/linkedHighlight'
-import { StatusMark, StatusPill, type RunStatus } from '../components/signal/StatusMark'
+import { StatusMark, type RunStatus } from '../components/signal/StatusMark'
 import { StatusGlyph, TONE_INK, type SignalTone } from '../components/signal/StatusGlyph'
 import type { OpsReadResponse } from '../lib/kensaurusOpsTypes'
 import { providerState } from '../lib/providersView'
@@ -105,8 +105,11 @@ const COUNT_MARKS: ReadonlyArray<{ state: CheckCardState; tone: SignalTone; word
 
 /** Passing and watching checks fold into one line. */
 const FOLDED: ReadonlySet<CheckCardState> = new Set(['pass', 'watching'])
-/** Checks that are not running yet: one compact list, not a card each (2026-11-18 round 2). */
-const IDLE: ReadonlySet<CheckCardState> = new Set(['not_checked', 'not_set_up'])
+/** Checks that are not running yet: a list per state, named once in its heading and not on every row. */
+const IDLE_GROUPS = [
+  { state: 'not_set_up', word: 'Not set up' },
+  { state: 'not_checked', word: 'Not run yet' },
+] as const satisfies ReadonlyArray<{ state: CheckCardState; word: string }>
 
 /** The last run's age as a graded cell (components/signal/AgeChips). */
 function RunAge({ lastRunAt, now }: { lastRunAt: string | null | undefined; now: number }) {
@@ -161,7 +164,7 @@ function CountMarks({ counts, fallback, stale = 0 }: { counts: ReturnType<typeof
           <span className="text-fg-secondary">{m.word}</span>
         </span>
       ))}
-      {/* An old pass has its own card above, so it is counted here too (one number per card). */}
+      {/* An old pass is in the list of what needs you, so it is counted here too. */}
       {stale > 0 && (
         <span className="inline-flex items-center gap-1 whitespace-nowrap" data-testid="checks-count-stale">
           <StatusGlyph tone="warn" />
@@ -180,23 +183,6 @@ function CountMarks({ counts, fallback, stale = 0 }: { counts: ReturnType<typeof
 }
 
 /** Exported for tests; page modules are knip entries, so it carries no tag. One sentence (the page context summary): what needs you first, then what is fine. */
-/**
- * The "not running" list's heading and groups (console polish 2026-11-22). With one kind of idle
- * check the list read "Not running yet (2)" over "Not run yet 2": the same thing twice. One
- * kind now names the list itself ("Not run yet (2)") with no group label under it; both kinds
- * keep the umbrella heading and name each group once. Exported for tests.
- */
-export function idleSection<C extends { view: { state: CheckCardState } | null }>(
-  idle: readonly C[],
-): { title: string; groups: Array<{ id: 'not_set_up' | 'not_checked'; word: string; cards: C[] }>; labelGroups: boolean } {
-  const groups = [
-    { id: 'not_set_up' as const, word: 'Not set up', cards: idle.filter((c) => c.view!.state === 'not_set_up') },
-    { id: 'not_checked' as const, word: 'Not run yet', cards: idle.filter((c) => c.view!.state !== 'not_set_up') },
-  ].filter((g) => g.cards.length > 0)
-  const labelGroups = groups.length > 1
-  return { title: labelGroups ? 'Not running yet' : (groups[0]?.word ?? 'Not running yet'), groups, labelGroups }
-}
-
 export function checksStatus(cards: readonly CheckCard[]): { tone: PageStatusTone; sentence: string } {
   const ready = cards.filter((c) => c.view)
   const failed = ready.filter((c) => c.view!.state === 'failed')
@@ -257,8 +243,9 @@ export function ChecksPage() {
   const nav = usePageData<WorkspaceNavMetaResponse>(NAV_META_PATH, { deps: [projectId ?? ''] })
   const recipe = usePageData<RecipeResponse>(projectId ? `/v1/admin/projects/${projectId}/recipe` : null)
   const firstUserTest = usePageData<FreshEyesListData>(projectId ? `/v1/admin/projects/${projectId}/fresh-eyes` : null)
-  // Providers & AI routes: operators only (the route 403s for everyone else).
-  const ops = usePageData<OpsReadResponse>(isOperator ? '/v1/admin/kensaurus/ops' : null, { scope: 'none' })
+  // Providers & AI routes: operators of Mushi Mushi Cloud only (the route 403s for everyone else).
+  const readsOps = isOperator && isCloudMode()
+  const ops = usePageData<OpsReadResponse>(readsOps ? '/v1/admin/kensaurus/ops' : null, { scope: 'none' })
 
   // Never an endless "Checking…": a read with no answer after 10 s reads as "could not read",
   // with one Retry (lib/ciReadTimeout.ts). An answer that lands later still renders.
@@ -317,7 +304,8 @@ export function ChecksPage() {
       if (!item) return []
       // CI runners and AI prompts were Labs, off by default, so a builder never had their cards; they are
       // Operator pages now (ADR 0148), always in an operator's sidebar and out of a builder's.
-      if ((path === '/providers' || path === '/ci' || path === '/prompt-lab') && !isOperator) return []
+      if (path === '/providers' && !readsOps) return []
+      if ((path === '/ci' || path === '/prompt-lab') && !isOperator) return []
       return [{ path, item, view: views[path] ?? null }]
     }),
   )
@@ -334,20 +322,25 @@ export function ChecksPage() {
     if (snapshotKey && projectId) writeBaseline(projectId, JSON.parse(snapshotKey) as CheckBaseline)
   }, [snapshotKey, projectId])
 
-  const alerts = checkAlerts(
-    cards.map((c) => ({ path: c.path, label: c.item.label, description: c.item.description, view: c.view })),
-    base.data,
+  const rowProps = (card: CheckCard): RowProps => ({
+    card,
+    gated: !!card.item.requiresFeature && !has(card.item.requiresFeature) && !isSuperAdmin,
+    change: countChange(card.path, card.view, base.data),
     now,
-  )
-  // A check with an alert card is shown there once, not again in the grid (2026-11-18).
-  const alerted = new Set(alerts.map((a) => `/${a.id}`))
-  const open = cards.filter((c) => (!c.view || (!FOLDED.has(c.view.state) && !IDLE.has(c.view.state))) && !alerted.has(c.path))
-  const idle = cards.filter((c) => c.view && IDLE.has(c.view.state))
-  const idleList = idle.length > 0 ? idleSection(idle) : null
-  const folded = cards.filter((c) => c.view && FOLDED.has(c.view.state))
-  const passing = counts.pass
-  const watching = counts.watching
-  const labelOf = new Map(cards.map((c) => [`check:${c.path}`, c.item.label]))
+  })
+  const alerts = checkAlerts(cards, base.data, now)
+  // What needs a look, once each: the ranked alerts, then what could not be read or is still being read.
+  const byPath = new Map(cards.map((c) => [c.path, c]))
+  const alerted = new Set(alerts.map((a) => a.path))
+  const open: RowProps[] = [
+    ...alerts.map((alert) => ({ ...rowProps(byPath.get(alert.path)!), alert })),
+    ...cards.filter((c) => (!c.view || c.view.state === 'unavailable') && !alerted.has(c.path)).map(rowProps),
+  ]
+  const idle = IDLE_GROUPS.map((g) => ({ ...g, cards: cards.filter((c) => c.view?.state === g.state) })).filter((g) => g.cards.length > 0)
+  // An old pass is above, so it is not counted as passing as well.
+  const folded = cards.filter((c) => c.view && FOLDED.has(c.view.state) && !alerted.has(c.path))
+  const watching = folded.filter((c) => c.view!.state === 'watching').length
+  const passing = folded.length - watching
   const apps = useAppPresence()
 
   usePublishPageContext({
@@ -357,36 +350,29 @@ export function ChecksPage() {
     questions: ['Which check needs my attention first?', 'What does each check cover?'],
   })
 
-  const rowProps = (card: CheckCard): RowProps => ({
-    card,
-    gated: !!card.item.requiresFeature && !has(card.item.requiresFeature) && !isSuperAdmin,
-    change: countChange(card.path, card.view, base.data),
-    now,
-  })
-
   return (
-    <HighlightProvider>
-      <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-checks">
-        <PageHeaderBar
-          title="Health"
-          icon={<IconShieldCheck />}
-          description="Every automatic check on this app, failing ones first."
-          helpTitle="About Health"
-          helpWhatIsIt="Each row is one automatic check Mushi Mushi runs on your app or on its own triage: scheduled browser tests, app health, audits, user stories, the app blueprint, design tokens, content, a first-time user test, and how well the AI graded, learned from and prompted each fix."
-          helpHowToUse={`The cards on top are what needs you: ▲ failed, ◆ findings or a run older than ${STALE_DAYS} days, each with its count and its ▲/▼ change since your last visit. The age chip darkens as a run gets older. Grey ○ is not set up, not run yet, or could not be read: never a pass. Passing (✓) and watching (a pulsing ●) checks fold into one line. A Pro pill means the check needs a plan upgrade.`}
-        />
+    <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-checks">
+      <PageHeaderBar
+        title="Health"
+        icon={<IconShieldCheck />}
+        description="Every automatic check on this app, failing ones first."
+        helpTitle="About Health"
+        helpWhatIsIt="Each row is one automatic check Mushi Mushi runs on your app or on its own triage: scheduled browser tests, app health, audits, user stories, the app blueprint, design tokens, content, a first-time user test, and how well the AI graded, learned from and prompted each fix."
+        helpHowToUse={`The rows on top are what needs you: failed, findings, or a run older than ${STALE_DAYS} days, each with its ▲/▼ change since your last visit. The age chip darkens as a run gets older. Grey ○ is not set up, not run yet, or could not be read: never a pass. Passing (✓) and watching (a pulsing ●) checks fold into one line. A Pro pill means the check needs a plan upgrade.`}
+      />
 
-        {/* No app, nothing checked: the setup step leads instead of "No check needs you" (review r4). */}
-        {apps === 'none' ? (
-          <NoAppState purpose="run its checks" />
-        ) : (
+      {/* No app, nothing checked: the setup step leads instead of "No check needs you" (review r4). */}
+      {apps === 'none' && <NoAppState purpose="run its checks" />}
+
+      <PanelGroup data-testid="checks-panel">
+        {apps !== 'none' && (
           <PagePosture
             slots={[
               {
                 priority: POSTURE_PRIORITY.status,
                 children: (
-                  // Counts as marks; the alert cards below carry the names and the Open buttons.
-                  <PageStatus ariaLabel="Checks status" tone={status.tone} marked sentence={<CountMarks counts={counts} stale={staleAlertCount(alerts)} fallback="No check needs you right now." />} data-testid="checks-status" />
+                  // Counts as marks; the rows below carry the names.
+                  <PageStatus ariaLabel="Checks status" tone={status.tone} marked sentence={<CountMarks counts={counts} stale={alerts.filter((a) => a.stale).length} fallback="No check needs you right now." />} data-testid="checks-status" />
                 ),
               },
             ]}
@@ -395,76 +381,53 @@ export function ChecksPage() {
 
         {timedOut && <CiNotChecked what="Some checks" onRetry={retryReads} testId="checks-not-checked" />}
 
-        <AlertCards alerts={alerts} emptyText={null} label="Checks that need you" testIdPrefix="checks" keyLabel={(k) => labelOf.get(k) ?? k} />
-
         {open.length > 0 && (
-          // The rest of what needs a look, one line each in one panel (ADR 0147): a lone card sat under a row of three.
-          <Card>
-            <ul className="panel-bleed -my-3 list-none divide-y divide-rule-subtle p-0" aria-label="Checks, failing first">
-              {open.map((card) => (
-                <OpenCheck key={card.path} {...rowProps(card)} />
-              ))}
-            </ul>
-          </Card>
-        )}
-
-        {idleList && (
-          <section className="layout-section" aria-labelledby="checks-idle-title" data-testid="checks-idle">
-            <h2 id="checks-idle-title" className="mb-2 flex items-center gap-2 text-sm font-semibold text-fg">
-              <StatusGlyph tone="off" />
-              {idleList.title}
-              <span className="font-normal tabular-nums text-fg-muted" data-testid="checks-idle-count">
-                ({idle.length})
-              </span>
-            </h2>
-            {/* Two groups named once, rows without a pill each: "Not set up" ×3 and "Not run yet" ×2
-                under one header said each state on every row (round 3). One group: the heading
-                already names it, so no second label (2026-11-22). */}
-            {idleList.groups.map((g) => (
-                <div key={g.id} className="panel-bleed border-t border-rule-subtle" data-testid={`checks-idle-${g.id}`}>
-                  {idleList.labelGroups && (
-                    <p className="px-4 pt-2 text-xs font-medium text-fg-secondary" data-testid="checks-idle-group-label">
-                      {g.word} <span className="tabular-nums">{g.cards.length}</span>
-                    </p>
-                  )}
-                  <ul className="list-none divide-y divide-rule-subtle p-0" aria-label={`Checks ${g.word.toLowerCase()}`}>
-                    {g.cards.map((card) => (
-                      <FoldedCheck key={card.path} {...rowProps(card)} hidePill />
-                    ))}
-                  </ul>
-                </div>
-              ))}
+          <section className="layout-section" data-testid="checks-open">
+            <CheckRows label="Checks that need you, worst first" rows={open} first />
           </section>
         )}
 
+        {idle.map((g) => (
+          <section key={g.state} className="layout-section" aria-labelledby={`checks-idle-${g.state}`} data-testid="checks-idle">
+            <h2 id={`checks-idle-${g.state}`} className="text-xs font-semibold text-fg-secondary">
+              {g.word}{' '}
+              <span className="font-normal tabular-nums" data-testid="checks-idle-count">
+                {g.cards.length}
+              </span>
+            </h2>
+            <CheckRows label={g.word} rows={g.cards.map((card) => ({ ...rowProps(card), headed: true }))} />
+          </section>
+        ))}
+
         {folded.length > 0 && (
-          <details className="group layout-section" data-testid="checks-passing">
+          // Nothing else to read: the passing checks are the page, so they stand open.
+          <details className="group layout-section" open={open.length === 0 && idle.length === 0} data-testid="checks-passing">
             <summary className="flex min-h-6 cursor-pointer list-none items-center gap-2 text-sm max-sm:min-h-10">
-              <StatusMark status="passed" />
-              <span className="font-extrabold tabular-nums text-fg">{passing}</span>
-              <span className="font-semibold text-fg">passing</span>
-              {watching > 0 && (
-                <>
-                  <span className="text-fg-faint" aria-hidden="true">
-                    ·
-                  </span>
-                  <StatusMark status="running" />
-                  <span className="font-extrabold tabular-nums text-fg">{watching}</span>
-                  <span className="font-semibold text-fg">watching</span>
-                </>
+              {passing > 0 && <FoldCount mark="passed" n={passing} word="passing" />}
+              {passing > 0 && watching > 0 && (
+                <span className="text-fg-faint" aria-hidden="true">
+                  ·
+                </span>
               )}
+              {watching > 0 && <FoldCount mark="running" n={watching} word="watching" />}
               <span className="ml-auto text-xs font-medium text-link group-open:hidden">Show</span>
               <span className="ml-auto hidden text-xs font-medium text-link group-open:inline">Hide</span>
             </summary>
-            <ul className="panel-bleed mt-2 -mb-3 list-none divide-y divide-rule-subtle border-t border-rule-subtle p-0" aria-label="Passing and watching checks">
-              {folded.map((card) => (
-                <FoldedCheck key={card.path} {...rowProps(card)} />
-              ))}
-            </ul>
+            <CheckRows label="Passing and watching checks" rows={folded.map(rowProps)} />
           </details>
         )}
-      </div>
-    </HighlightProvider>
+      </PanelGroup>
+    </div>
+  )
+}
+
+function FoldCount({ mark, n, word }: { mark: RunStatus; n: number; word: string }) {
+  return (
+    <>
+      <StatusMark status={mark} />
+      <span className="font-extrabold tabular-nums text-fg">{n}</span>
+      <span className="font-semibold text-fg">{word}</span>
+    </>
   )
 }
 
@@ -473,88 +436,71 @@ interface RowProps {
   gated: boolean
   change: { text: string; worse: boolean } | null
   now: number
+  /** The check needs you: its word and its reason stand in for the plain state. */
+  alert?: CheckAlert
+  /** The list's heading already names the state. */
+  headed?: boolean
 }
 
-const LINK = 'truncate rounded-sm text-sm font-semibold text-fg after:absolute after:inset-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60'
-
-/** A check that needs a look (or is still being read): shape, name, state, age, change. */
-function OpenCheck({ card, gated, change, now }: RowProps) {
-  const { path, item, view } = card
-  const Icon = item.icon
-  const link = useLinked([`check:${path}`], `check:${path}`)
+/** `first`: no heading above the rows, so they start at the section's rule. */
+function CheckRows({ label, rows, first = false }: { label: string; rows: readonly RowProps[]; first?: boolean }) {
   return (
-    <li {...link} className={`${link.className} relative flex min-w-0 flex-col gap-0.5 px-4 py-2 hover:bg-surface-hover ${gated ? 'opacity-80' : ''}`} data-testid={`checks-card-${path.slice(1)}`} data-state={view?.state ?? 'loading'}>
-      {/* Wraps: on a phone the state pill drops under the name instead of
-          cutting it ("Mushi Mushi hea…", 2026-11-22 design pass). */}
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" data-testid="checks-card-head">
-        {view ? <StatusMark status={STATE_STATUS[view.state]} /> : <Skeleton className="h-3 w-3 shrink-0 rounded-full" />}
-        <Icon className="h-4 w-4 shrink-0 text-fg-secondary" />
-        <Link to={path} className={LINK}>
-          {item.label}
-        </Link>
-        <span className="ml-auto flex shrink-0 items-center gap-3 text-2xs text-fg-muted">
-          {gated && item.requiresFeature && <UpgradePill flag={item.requiresFeature} />}
-          <ChangeChip change={change} testId="checks-change" />
-          <RunAge lastRunAt={view?.lastRunAt} now={now} />
-          {view ? (
-            <StatusPill status={STATE_STATUS[view.state]} label={view.chip} title={view.detail ?? view.chip} />
-          ) : (
-            // App blueprint and Design system wait on a slow read (7–30 s,
-            // 2026-10-30); a blank corner read as broken.
-            <StatusPill status="running" label="Checking…" />
-          )}
-          {view?.state === 'not_set_up' && view.setupTo ? (
-            <Link
-              to={view.setupTo}
-              className="relative z-10 rounded-sm font-medium text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
-            >
-              Set up →
-            </Link>
-          ) : null}
-        </span>
-      </div>
-      <p className="pl-12 text-xs leading-snug text-fg-secondary">
-        {item.description}
-        {view?.detail && !view.lastRunAt ? ` ${view.detail}` : ''}
-      </p>
-    </li>
+    <div className={`@container panel-bleed -mb-3 ${first ? '-mt-2.5' : ''}`}>
+      <ul className="list-none divide-y divide-rule-subtle p-0" aria-label={label}>
+        {rows.map((row) => (
+          <CheckRow key={row.card.path} {...row} />
+        ))}
+      </ul>
+    </div>
   )
 }
 
-/** A passing or watching check, one line inside the fold. */
-function FoldedCheck({ card, gated, change, now, hidePill = false }: RowProps & { hidePill?: boolean }) {
+/** Mark, icon, name, what it covers, facts. The name and the facts keep their columns from list to list. */
+const ROW =
+  'relative grid min-h-11 grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 px-4 py-2 hover:bg-surface-hover @2xl:grid-cols-[auto_auto_11rem_minmax(0,1fr)_auto]'
+const NAME = 'rounded-sm text-sm font-semibold text-fg after:absolute after:inset-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60'
+const FACTS = 'col-start-4 row-start-1 flex shrink-0 @2xl:col-start-5 items-center justify-end gap-2 text-2xs text-fg-secondary'
+
+/** The state's word in its mark's colour; the quiet states stay grey. */
+const STATE_INK: Partial<Record<RunStatus, string>> = { failed: TONE_INK.danger, slow: TONE_INK.warn }
+
+/** One check, the same row in every list. The whole row opens the check. */
+function CheckRow({ card, gated, change, now, alert, headed = false }: RowProps) {
   const { path, item, view } = card
   const Icon = item.icon
-  const link = useLinked([`check:${path}`], `check:${path}`)
+  const status = alert ? (alert.severity === 'critical' ? 'failed' : 'slow') : view ? STATE_STATUS[view.state] : 'running'
+  // A detail that is not a run time says more than the check's description ("No AI calls in 24h").
+  const about = alert?.note ? (alert.stale ? alert.note : `${alert.note} · ${item.description}`) : view?.detail && !view.lastRunAt ? `${view.detail} · ${item.description}` : item.description
+  const setup = view?.state === 'not_set_up' ? view.setupTo : null
   return (
-    <li
-      {...link}
-      className={`${link.className} relative flex min-h-10 min-w-0 items-center gap-2 px-4 py-1.5 hover:bg-surface-hover`}
-      data-testid={`checks-card-${path.slice(1)}`}
-      data-state={view?.state ?? 'loading'}
-    >
-      {view && <StatusMark status={STATE_STATUS[view.state]} />}
-      <Icon className="h-3.5 w-3.5 shrink-0 text-fg-secondary" />
-      <Link to={path} className={`${LINK} shrink-0`}>
+    <li className={ROW} data-testid={`checks-${alert ? 'alert' : 'card'}-${path.slice(1)}`} data-state={view?.state ?? 'loading'} data-severity={alert?.severity}>
+      {view ? <StatusMark status={status} /> : <Skeleton className="h-3 w-3 shrink-0 rounded-full" />}
+      <Icon className="h-4 w-4 shrink-0 text-fg-secondary" />
+      <Link to={path} className={NAME}>
         {item.label}
       </Link>
-      <span className="hidden min-w-0 flex-1 truncate text-xs text-fg-secondary sm:inline" title={item.description}>
-        {item.description}
-      </span>
-      <span className="ml-auto flex shrink-0 items-center gap-1.5 text-2xs">
+      {/* On a phone the line sits under the name, two lines at most; beside it from a wide list on, cut to one line. */}
+      <p className="text-xs leading-snug text-fg-secondary col-span-2 col-start-3 row-start-2 line-clamp-2 @2xl:col-span-1 @2xl:col-start-4 @2xl:row-start-1 @2xl:line-clamp-1" title={about} data-testid="checks-about">
+        {about}
+      </p>
+      <span className={FACTS}>
         {gated && item.requiresFeature && <UpgradePill flag={item.requiresFeature} />}
         <ChangeChip change={change} testId="checks-change" />
-        {view?.lastRunAt ? <RunAge lastRunAt={view.lastRunAt} now={now} /> : view?.detail ? <span className="hidden text-fg-secondary sm:inline">{view.detail}</span> : null}
-        {view && !hidePill && <StatusPill status={STATE_STATUS[view.state]} label={view.chip} />}
-        {view?.state === 'not_set_up' && view.setupTo ? (
-          <Link
-            to={view.setupTo}
-            className="relative z-10 rounded-sm font-medium whitespace-nowrap text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
-            aria-label={`Set up ${item.label}`}
-          >
-            Set up →
+        <RunAge lastRunAt={view?.lastRunAt} now={now} />
+        {!headed && (
+          // App blueprint and Design system wait on a slow read (7–30 s, 2026-10-30); a blank corner read as broken.
+<span className={`whitespace-nowrap font-semibold ${STATE_INK[status] ?? 'text-fg-secondary'}`} title={view?.detail ?? undefined} data-testid="checks-state">{alert?.word ?? view?.chip ?? 'Checking…'}</span>
+        )}
+        {setup === path && (
+          <span className="font-medium text-link" aria-hidden="true">
+            Set up
+          </span>
+        )}
+        {setup && setup !== path && (
+          <Link to={setup} className="relative z-10 rounded-sm font-medium text-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 before:absolute before:-inset-3" aria-label={`Set up ${item.label}`}>
+            Set up
           </Link>
-        ) : null}
+        )}
       </span>
     </li>
   )

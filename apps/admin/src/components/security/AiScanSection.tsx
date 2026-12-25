@@ -20,7 +20,7 @@
 
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Badge, Btn, Callout, Section } from '../ui'
+import { Badge, Btn, Callout, PageColumns, Section } from '../ui'
 import { AcceptReasonButton } from './AcceptReasonDialog'
 import { Details } from '../ui/Details'
 import { usePageData } from '../../lib/usePageData'
@@ -211,181 +211,195 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
   const toApprove = run?.toolsToApprove ?? []
   const fixable = active.filter((f) => (f.state === 'open' || f.state === 'reopened') && !fixedByHand(f))
 
-  return (
-    <div className="flex flex-col gap-4" data-testid="ai-scan-section">
-      <Section title="AI and agents">
-        <HelpNote>
-          Agent skills and rules, MCP servers and the code that calls a model, checked with fixed rules. No AI decides a finding.
-        </HelpNote>
-        {/* The page's one status line carries this section's status; repeated here only when the section stands alone. */}
-        {standalone && (
-          <div className="mt-2">
-            <Callout tone={status.tone} label="Status">
-              <span data-testid="ai-scan-status">{status.text}</span>
-            </Callout>
-          </div>
-        )}
-        {data.available && !data.githubConnected && (
-          <p className="mt-2 text-sm text-fg-secondary" data-testid="ai-scan-connect">
-            <Link to="/connect" className={`font-medium ${LINK_ACCENT}`}>Connect GitHub</Link> and Scan now checks your repo too.
+  const about = (
+    <Section title="AI and agents">
+      <HelpNote>
+        Agent skills and rules, MCP servers and the code that calls a model, checked with fixed rules. No AI decides a finding.
+      </HelpNote>
+      {/* The page's one status line carries this section's status; repeated here only when the section stands alone. */}
+      {standalone && (
+        <div className="mt-2">
+          <Callout tone={status.tone} label="Status">
+            <span data-testid="ai-scan-status">{status.text}</span>
+          </Callout>
+        </div>
+      )}
+      {data.available && !data.githubConnected && (
+        <p className="mt-2 text-sm text-fg-secondary" data-testid="ai-scan-connect">
+          <Link to="/connect" className={`text-sm font-medium ${LINK_ACCENT}`}>Connect GitHub</Link> and Scan now checks your repo too.
+        </p>
+      )}
+      {data.available && (
+        // The command, once on the page and out of the status lines (2026-12-05).
+        <Details className="mt-2" testId="ai-scan-cli" summary="Scan all of your repo from your own CI">
+          <p className="text-fg-secondary">
+            Run <code className="rounded bg-surface-raised px-1 text-xs">{CLI_COMMAND}</code> in your repo or CI. It reads every file; Scan now reads up to 300. Only the rule, file and line are sent, never your code.
           </p>
-        )}
-        {data.available && (
-          // The command, once on the page and out of the status lines (2026-12-05).
-          <Details className="mt-2" testId="ai-scan-cli" summary="Scan all of your repo from your own CI">
-            <p className="text-fg-secondary">
-              Run <code className="rounded bg-surface-raised px-1 text-xs">{CLI_COMMAND}</code> in your repo or CI. It reads every file; Scan now reads up to 300. Only the rule, file and line are sent, never your code.
-            </p>
-          </Details>
-        )}
-      </Section>
-
-      {active.length > 0 && (
-        <Section
-          title="To fix"
-          action={
-            fixable.length > 1 ? (
-              <Btn kind="fix" size="sm" variant={primary ? 'primary' : 'ghost'} onClick={() => fixAll(fixable)} disabled={busy === 'fix-all'} aria-busy={busy === 'fix-all' || undefined}>
-                Fix all {fixable.length}
-              </Btn>
-            ) : undefined
-          }
-        >
-          {fixAllResult && (
-            <div className="mb-2" data-testid="ai-scan-fix-all-result">
-              <Callout tone={fixAllResult.failed ? 'warn' : 'info'} label="Fix all">
-                {fixAllResult.headline}
-                <ul className="mt-1 list-disc pl-5">
-                  {fixAllResult.rows.map((r) => (
-                    <li key={r.reportId}>
-                      {r.outcome === 'started' ? 'Going in' : r.outcome === 'skipped' ? 'Left out' : 'Not started'}: {r.title}. {r.detail}
-                    </li>
-                  ))}
-                </ul>
-                {fixAllResult.next && <p className="mt-1">{fixAllResult.next}</p>}
-              </Callout>
-            </div>
-          )}
-          <ul className="divide-y divide-rule-subtle" data-testid="ai-scan-findings">
-            {active.map((f) => (
-              <AiFindingRow key={f.reportId} f={f} covers={kindsCovered(kindsToAccept(data.settings, f))} quiet={!primary || fixable.length > 1} partialModelCalls={run?.complete?.llm_calls === false} busy={busy === f.reportId} onFix={() => fix(f)} onRetest={() => scan(f.reportId)} onAccept={(reason) => accept(f, reason)} canRetest={Boolean(data.githubConnected)} />
-            ))}
-          </ul>
-        </Section>
+        </Details>
       )}
+    </Section>
+  )
+  // Nothing found and nothing read yet: what the check is comes first.
+  const empty = active.length === 0 && toApprove.length === 0 && worth.length === 0 && !run
 
-      {toApprove.length > 0 && (
-        <Section title="MCP tools waiting for approval">
-          {/* Text walls round 3 regression: what needs approval stays on screen, one line plus the tool names as chips. */}
-          <HelpNote lead={<>{toApprove.length} tool{toApprove.length === 1 ? '' : 's'} from the latest CLI run need your approval</>} className="text-sm text-fg-secondary" data-testid="ai-scan-tools-to-approve" label="What approval does">
-              The latest CLI run listed {toApprove.length} tool{toApprove.length === 1 ? '' : 's'} from this repo's MCP config that no one approved yet. Once approved, a later change to a tool's description or inputs is flagged.
-            </HelpNote>
-          <div className="mt-1 flex flex-wrap gap-1">
-            {toApprove.slice(0, 8).map((t) => (
-              <code key={t} className="rounded-sm border border-edge-subtle px-1 font-mono text-2xs text-fg-secondary">{t}</code>
-            ))}
-            {toApprove.length > 8 ? <span className="text-2xs text-fg-muted">+{toApprove.length - 8}</span> : null}
-          </div>
-          <div className="mt-2">
-            <Btn kind="save" size="sm" variant="ghost" onClick={approveTools} disabled={busy === 'tools'} aria-busy={busy === 'tools' || undefined}>
-              Approve these tools
-            </Btn>
-          </div>
-        </Section>
-      )}
+  return (
+    <div data-testid="ai-scan-section">
+      <PageColumns
+        asideLabel="About this check"
+        aside={
+          <>
+            {empty ? null : about}
+            {data.available && (
+              <Section title="Token use">
+                <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setShowTokens((v) => !v)}>
+                  {showTokens ? 'Hide' : 'Show'} where this app's model tokens went
+                </Btn>
+                {showTokens && <TokenUse projectId={projectId} />}
+              </Section>
+            )}
 
-      {worth.length > 0 && (
-        <Section title="Worth a look">
-          <p className="text-sm text-fg-secondary">Guesses and small things. They are not filed as bugs.</p>
-          <ul className="mt-2 flex flex-col gap-2 text-sm" data-testid="ai-scan-worth">
-            {worth.slice(0, 30).map((f) => (
-              <WorthRow key={f.key} f={f} busy={busy === f.key} onFix={() => fixListed(f)} onAccept={(reason) => acceptListed(f, reason)} />
-            ))}
-          </ul>
-        </Section>
-      )}
-
-      {run && (
-        <Section title="What the last AI and agents scan read">
-          {changes && (
-            <div className="mb-2 text-sm" data-testid="ai-scan-run-changes">
-              <p className="font-medium text-fg">{changes.line}</p>
-              {changes.closed.length > 0 && (
-                <ul className="mt-1 flex flex-col gap-1">
-                  {changes.closed.map((f) => (
-                    <li key={f.reportId}>
-                      <Badge tone={AI_STATE_LABEL[f.state].tone}>{AI_STATE_LABEL[f.state].label}</Badge>{' '}
-                      <Link to={`/reports/${f.reportId}`} className={LINK_ACCENT}>{f.title}</Link>
-                      {whereLine(f) ? <span className="text-xs text-fg-secondary"> {whereLine(f)}</span> : null}
-                      {f.proof ? <span className="text-fg-secondary"> — {f.proof}</span> : null}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-          <p className="text-sm text-fg-secondary" data-testid="ai-scan-coverage">{coverageLine(run)}</p>
-          {run.notChecked.length > 0 && (
-            <ul className="mt-2 list-disc pl-5 text-sm text-fg-secondary" data-testid="ai-scan-not-checked">
-              {run.notChecked.map((n) => (
-                <li key={n}>
-                  <CommandText text={withoutScanCommand(n)} />
-                </li>
+            {closed.length > 0 && (
+              <Section title="AI and agents: closed">
+                <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setShowClosed((v) => !v)}>
+                  {showClosed ? 'Hide' : 'Show'} {closed.length} closed
+                </Btn>
+                {showClosed && (
+                  <ul className="mt-2 flex flex-col gap-2">
+                    {closed.map((f) => {
+                      const note = f.state === 'dismissed' ? acceptedNote(data.settings, f.key) : null
+                      const covers = closedCoverage(data.settings, f)
+                      return (
+                        <li key={f.reportId} className="text-sm" data-testid="ai-scan-closed-row">
+                          <Badge tone={AI_STATE_LABEL[f.state].tone}>{AI_STATE_LABEL[f.state].label}</Badge>{' '}
+                          <Link to={`/reports/${f.reportId}`} className={LINK_ACCENT}>{f.title}</Link>
+                          {f.proof ? <span className="text-fg-secondary"> — {f.proof}</span> : null}
+                          {note && (
+                            <p className="mt-1 text-fg-secondary" data-testid="ai-scan-accepted-reason">
+                              Accepted{note.at ? ` on ${note.at}` : ''}: {note.reason ?? 'no reason given'}
+                            </p>
+                          )}
+                          {covers && <p className="mt-1 text-fg-secondary" data-testid="ai-scan-covers">{covers}</p>}
+                          {f.state === 'dismissed' && (
+                            <div className="mt-1">
+                              <Btn kind="save" glyph="undo" size="sm" variant="ghost" onClick={() => reopen(f)} disabled={busy === f.reportId} aria-busy={busy === f.reportId || undefined}>
+                                Reopen
+                              </Btn>
+                            </div>
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
+              </Section>
+            )}
+          </>
+        }
+      >
+        {empty ? about : null}
+        {active.length > 0 && (
+          <Section
+            title="To fix"
+            action={
+              fixable.length > 1 ? (
+                <Btn kind="fix" size="sm" variant={primary ? 'primary' : 'ghost'} onClick={() => fixAll(fixable)} disabled={busy === 'fix-all'} aria-busy={busy === 'fix-all' || undefined}>
+                  Fix all {fixable.length}
+                </Btn>
+              ) : undefined
+            }
+          >
+            {fixAllResult && (
+              <div className="mb-2" data-testid="ai-scan-fix-all-result">
+                <Callout tone={fixAllResult.failed ? 'warn' : 'info'} label="Fix all">
+                  {fixAllResult.headline}
+                  <ul className="mt-1 list-disc pl-5">
+                    {fixAllResult.rows.map((r) => (
+                      <li key={r.reportId}>
+                        {r.outcome === 'started' ? 'Going in' : r.outcome === 'skipped' ? 'Left out' : 'Not started'}: {r.title}. {r.detail}
+                      </li>
+                    ))}
+                  </ul>
+                  {fixAllResult.next && <p className="mt-1">{fixAllResult.next}</p>}
+                </Callout>
+              </div>
+            )}
+            <ul className="divide-y divide-rule-subtle" data-testid="ai-scan-findings">
+              {active.map((f) => (
+                <AiFindingRow key={f.reportId} f={f} covers={kindsCovered(kindsToAccept(data.settings, f))} quiet={!primary || fixable.length > 1} partialModelCalls={run?.complete?.llm_calls === false} busy={busy === f.reportId} onFix={() => fix(f)} onRetest={() => scan(f.reportId)} onAccept={(reason) => accept(f, reason)} canRetest={Boolean(data.githubConnected)} />
               ))}
             </ul>
-          )}
-          {data.settings && data.settings.rulesOff.length > 0 && (
-            <p className="mt-2 text-sm text-fg-secondary">
-              Turned off for this app: {data.settings.rulesOff.map((r) => `${r.ruleId}${r.reason ? ` (${r.reason})` : ''}`).join(', ')}. A rule turned off never closes a finding.
-            </p>
-          )}
-        </Section>
-      )}
+          </Section>
+        )}
 
-      {data.available && (
-        <Section title="Token use">
-          <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setShowTokens((v) => !v)}>
-            {showTokens ? 'Hide' : 'Show'} where this app's model tokens went
-          </Btn>
-          {showTokens && <TokenUse projectId={projectId} />}
-        </Section>
-      )}
+        {toApprove.length > 0 && (
+          <Section title="MCP tools waiting for approval">
+            {/* Text walls round 3 regression: what needs approval stays on screen, one line plus the tool names as chips. */}
+            <HelpNote lead={<>{toApprove.length} tool{toApprove.length === 1 ? '' : 's'} from the latest CLI run need your approval</>} className="text-sm text-fg-secondary" data-testid="ai-scan-tools-to-approve" label="What approval does">
+                The latest CLI run listed {toApprove.length} tool{toApprove.length === 1 ? '' : 's'} from this repo's MCP config that no one approved yet. Once approved, a later change to a tool's description or inputs is flagged.
+              </HelpNote>
+            <div className="mt-1 flex flex-wrap gap-1">
+              {toApprove.slice(0, 8).map((t) => (
+                <code key={t} className="rounded-sm border border-edge-subtle px-1 font-mono text-2xs text-fg-secondary">{t}</code>
+              ))}
+              {toApprove.length > 8 ? <span className="text-2xs text-fg-muted">+{toApprove.length - 8}</span> : null}
+            </div>
+            <div className="mt-2">
+              <Btn kind="save" size="sm" variant="ghost" onClick={approveTools} disabled={busy === 'tools'} aria-busy={busy === 'tools' || undefined}>
+                Approve these tools
+              </Btn>
+            </div>
+          </Section>
+        )}
 
-      {closed.length > 0 && (
-        <Section title="AI and agents: closed">
-          <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setShowClosed((v) => !v)}>
-            {showClosed ? 'Hide' : 'Show'} {closed.length} closed
-          </Btn>
-          {showClosed && (
-            <ul className="mt-2 flex flex-col gap-2">
-              {closed.map((f) => {
-                const note = f.state === 'dismissed' ? acceptedNote(data.settings, f.key) : null
-                const covers = closedCoverage(data.settings, f)
-                return (
-                  <li key={f.reportId} className="text-sm" data-testid="ai-scan-closed-row">
-                    <Badge tone={AI_STATE_LABEL[f.state].tone}>{AI_STATE_LABEL[f.state].label}</Badge>{' '}
-                    <Link to={`/reports/${f.reportId}`} className={LINK_ACCENT}>{f.title}</Link>
-                    {f.proof ? <span className="text-fg-secondary"> — {f.proof}</span> : null}
-                    {note && (
-                      <p className="mt-1 text-fg-secondary" data-testid="ai-scan-accepted-reason">
-                        Accepted{note.at ? ` on ${note.at}` : ''}: {note.reason ?? 'no reason given'}
-                      </p>
-                    )}
-                    {covers && <p className="mt-1 text-fg-secondary" data-testid="ai-scan-covers">{covers}</p>}
-                    {f.state === 'dismissed' && (
-                      <div className="mt-1">
-                        <Btn kind="save" glyph="undo" size="sm" variant="ghost" onClick={() => reopen(f)} disabled={busy === f.reportId} aria-busy={busy === f.reportId || undefined}>
-                          Reopen
-                        </Btn>
-                      </div>
-                    )}
-                  </li>
-                )
-              })}
+        {worth.length > 0 && (
+          <Section title="Worth a look">
+            <p className="text-sm text-fg-secondary">Guesses and small things. They are not filed as bugs.</p>
+            <ul className="mt-2 divide-y divide-rule-subtle text-sm" data-testid="ai-scan-worth">
+              {worth.slice(0, 30).map((f) => (
+                <WorthRow key={f.key} f={f} busy={busy === f.key} onFix={() => fixListed(f)} onAccept={(reason) => acceptListed(f, reason)} />
+              ))}
             </ul>
-          )}
-        </Section>
-      )}
+          </Section>
+        )}
+
+        {run && (
+          <Section title="What the last AI and agents scan read">
+            {changes && (
+              <div className="mb-2 text-sm" data-testid="ai-scan-run-changes">
+                <p className="font-medium text-fg">{changes.line}</p>
+                {changes.closed.length > 0 && (
+                  <ul className="mt-1 flex flex-col gap-1">
+                    {changes.closed.map((f) => (
+                      <li key={f.reportId}>
+                        <Badge tone={AI_STATE_LABEL[f.state].tone}>{AI_STATE_LABEL[f.state].label}</Badge>{' '}
+                        <Link to={`/reports/${f.reportId}`} className={LINK_ACCENT}>{f.title}</Link>
+                        {whereLine(f) ? <span className="text-xs text-fg-secondary"> {whereLine(f)}</span> : null}
+                        {f.proof ? <span className="text-fg-secondary"> — {f.proof}</span> : null}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+            <p className="text-sm text-fg-secondary" data-testid="ai-scan-coverage">{coverageLine(run)}</p>
+            {run.notChecked.length > 0 && (
+              <ul className="mt-2 list-disc pl-5 text-sm text-fg-secondary" data-testid="ai-scan-not-checked">
+                {run.notChecked.map((n) => (
+                  <li key={n}>
+                    <CommandText text={withoutScanCommand(n)} />
+                  </li>
+                ))}
+              </ul>
+            )}
+            {data.settings && data.settings.rulesOff.length > 0 && (
+              <p className="mt-2 text-sm text-fg-secondary">
+                Turned off for this app: {data.settings.rulesOff.map((r) => `${r.ruleId}${r.reason ? ` (${r.reason})` : ''}`).join(', ')}. A rule turned off never closes a finding.
+              </p>
+            )}
+          </Section>
+        )}
+
+      </PageColumns>
     </div>
   )
 }
@@ -396,12 +410,12 @@ function AiFindingRow({ f, covers, quiet, partialModelCalls, busy, onFix, onRete
   const again = openedAgainLine(f)
   return (
     <li className="py-3 first:pt-0 last:pb-0" data-testid="ai-scan-finding">
-      <div className="flex flex-wrap items-center gap-2">
+      <Link to={`/reports/${f.reportId}`} className={`text-sm font-medium ${LINK_ACCENT}`}>{f.title}</Link>
+      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm">
         {sev && <Badge tone={sev.tone}>{sev.label}</Badge>}
         <Badge tone={AI_STATE_LABEL[f.state].tone}>{AI_STATE_LABEL[f.state].label}</Badge>
-        <Link to={`/reports/${f.reportId}`} className={`font-medium ${LINK_ACCENT}`}>{f.title}</Link>
+        {where && <span className="min-w-0 text-fg-secondary wrap-anywhere">{where}</span>}
       </div>
-      {where && <p className="mt-1 text-xs text-fg-secondary">{where}</p>}
       {again && <p className="mt-1 text-sm font-medium text-fg" data-testid="ai-scan-open-again">{again}</p>}
       {f.why && <p className="mt-1 text-sm text-fg-secondary">{f.why}</p>}
       {f.fix && <p className="mt-1 text-sm text-fg-secondary">Fix: {f.fix}</p>}
@@ -428,12 +442,10 @@ function AiFindingRow({ f, covers, quiet, partialModelCalls, busy, onFix, onRete
             Re-scan
           </Btn>
         )}
-      </div>
-      {(f.state === 'open' || f.state === 'reopened') && f.key && (
-        <div className="mt-2">
+        {(f.state === 'open' || f.state === 'reopened') && f.key && (
           <AcceptReasonButton busy={busy} placeholder={acceptExample(f.scanner)} covers={covers} onAccept={onAccept} data-testid="ai-scan-accept" />
-        </div>
-      )}
+        )}
+      </div>
     </li>
   )
 }
@@ -441,9 +453,9 @@ function AiFindingRow({ f, covers, quiet, partialModelCalls, busy, onFix, onRete
 /** A "Worth a look" item: not filed; Fix it files it first, or accept it with a reason. */
 function WorthRow({ f, busy, onFix, onAccept }: { f: AiRunFinding; busy: boolean; onFix: () => void; onAccept: (reason: string) => void }) {
   return (
-    <li data-testid="ai-scan-worth-row">
+    <li className="py-3 first:pt-0 last:pb-0" data-testid="ai-scan-worth-row">
       <span className="font-medium text-fg">{f.title}.</span> <span className="text-fg-secondary">{f.message}</span>
-      <div className="mt-1 flex flex-wrap items-center gap-2">
+      <div className="mt-2 flex flex-wrap items-center gap-2">
         <Btn kind="fix" size="sm" variant="ghost" onClick={onFix} disabled={busy} aria-busy={busy || undefined}>
           Fix it
         </Btn>

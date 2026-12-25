@@ -22,6 +22,7 @@ import { RESOLVED_EXTERNAL_API_URL } from '../lib/env'
 import { isExpoEnv, isMushiSelfProject, mushiEnvVarsForProject, type ProjectMushiEnvVars } from '../lib/projectMushiEnv'
 import { scopeBadgeTone } from './projects/project-models'
 import { MCP_PIN_SPEC } from '@mushi-mushi/mcp/clients'
+import { IconAlertTriangle } from './icons'
 
 type Mode = 'raw' | 'env' | 'cursor' | 'admin' | 'expo' | 'github' | 'sdk'
 
@@ -303,7 +304,7 @@ export function RevealedKeyCard({
       data-testid={testIdPrefix ?? `revealed-key-${projectId}`}
     >
       <div className="text-2xs text-warn font-semibold mb-2 flex items-center gap-2 flex-wrap">
-        <span>⚠️ One-time key — copy now, will not be shown again</span>
+        <span className="inline-flex items-center gap-1.5"><IconAlertTriangle className="size-3.5 shrink-0" />One-time key: copy it now, it is not shown again</span>
         {scopes.map((s) => (
           <Badge key={s} className={scopeBadgeTone(s)}>{s}</Badge>
         ))}

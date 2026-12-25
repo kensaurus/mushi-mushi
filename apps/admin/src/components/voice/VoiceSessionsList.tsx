@@ -6,11 +6,12 @@
  *          for sessions still waiting on the gate.
  */
 
+import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge, Btn, RelativeTime, Section } from '../ui'
 import { fixesForReportPath } from '../../lib/fixDeepLink'
-import { ActionPill, ActionPillRow } from '../report-detail/ReportSurface'
-import { IconExternalLink, IconMic } from '../icons'
+import { BrandIcon } from '../ui/BrandIcon'
+import { IconExternalLink, IconGlobe, IconMic, IconMobile, IconTerminal } from '../icons'
 import {
   canConfirmVoiceSession,
   effectiveVoiceStatus,
@@ -20,6 +21,8 @@ import {
   type VoiceSession,
 } from '../../lib/voiceIntake'
 
+const LINK = 'inline-flex min-h-6 items-center gap-1 text-sm text-brand underline underline-offset-2 hover:text-fg'
+
 interface VoiceSessionsListProps {
   sessions: VoiceSession[]
   onConfirm: (session: VoiceSession) => void
@@ -28,6 +31,26 @@ interface VoiceSessionsListProps {
   pendingId: string | null
   /** False while the project has voice intake off: the recorder is disabled. */
   intakeEnabled: boolean
+}
+
+/** Where a request came from (the server's VoiceSource), with its own sign. */
+const SOURCE: Record<string, { label: string; icon: ReactNode }> = {
+  ios_shortcut: { label: 'Phone', icon: <IconMobile size={14} /> },
+  slack: { label: 'Slack', icon: <BrandIcon brand="slack" size={14} decorative /> },
+  telegram: { label: 'Telegram', icon: <BrandIcon brand="telegram" size={14} decorative /> },
+  pwa: { label: 'This console', icon: <IconGlobe size={14} /> },
+  api: { label: 'API', icon: <IconTerminal size={14} /> },
+}
+
+function VoiceSource({ source }: { source: string }) {
+  const known = SOURCE[source]
+  return (
+    <span className="inline-flex items-center gap-1 whitespace-nowrap">
+      {known ? <span aria-hidden="true" className="inline-flex">{known.icon}</span> : null}
+      <span className="sr-only">from </span>
+      {known?.label ?? source}
+    </span>
+  )
 }
 
 function excerpt(text: string | null | undefined, max = 160): string {
@@ -43,7 +66,7 @@ export function VoiceSessionsList({ sessions, onConfirm, onCancel, pendingId, in
         // Plain lines in the section, not a dashed box inside the card.
         <div className="space-y-1" data-testid="voice-sessions-empty">
           <p className="text-sm text-fg-secondary">No voice requests yet.</p>
-          <p className="text-xs text-fg-muted">
+          <p className="text-xs text-fg-secondary">
             {intakeEnabled
               ? "Tap to talk above, share a voice memo into the app, or send a voice note to the project's Telegram bot. The first transcript shows up here with a Confirm button."
               : 'Tap to talk, share a voice memo into the app, or send a voice note to the Telegram bot.'}
@@ -56,70 +79,80 @@ export function VoiceSessionsList({ sessions, onConfirm, onCancel, pendingId, in
             const awaiting = canConfirmVoiceSession(s)
             const busy = pendingId === s.id
             return (
-              <li key={s.id} className="py-2.5 first:pt-0 last:pb-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  {/* Fixed columns: every request starts at the same x, whatever its state word is. */}
-                  <span className="w-36 shrink-0">
-                    <Badge tone={voiceStatusTone(status)}>{voiceStatusLabel(status)}</Badge>
-                  </span>
-                  <span className="text-sm text-fg">{voiceActionLabel(s.action)}</span>
-                  {s.source && <span className="text-xs text-fg-muted">from {s.source}</span>}
-                  {s.created_at && (
-                    <span className="ml-auto text-2xs text-fg-faint">
-                      <RelativeTime value={s.created_at} />
-                    </span>
+              // The state, what was asked, and what to do next each keep a column of their own; on a phone they stack.
+              <li key={s.id} className="flex flex-wrap items-start gap-x-4 gap-y-1 py-2.5 text-sm first:pt-0 last:pb-0 sm:flex-nowrap">
+                <span className="w-40 shrink-0">
+                  <Badge tone={voiceStatusTone(status)}>{voiceStatusLabel(status)}</Badge>
+                </span>
+                <div className="min-w-0 flex-1 max-sm:order-3 max-sm:basis-full">
+                  {/* A refused request has no summary: what was asked is the title, never what it would have become. */}
+                  <p className="font-medium text-fg" title={s.summary ? undefined : s.transcript ?? undefined}>
+                    {s.summary || excerpt(s.transcript) || (s.action ? voiceActionLabel(s.action) : 'Voice request')}
+                  </p>
+                  {s.summary && s.transcript && s.transcript.trim() !== s.summary.trim() && (
+                    <p className="text-fg-secondary" title={s.transcript}>
+                      “{excerpt(s.transcript)}”
+                    </p>
+                  )}
+                  <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-fg-secondary">
+                    {(s.summary || s.transcript) && status !== 'refused' ? <span>{voiceActionLabel(s.action)}</span> : null}
+                    {s.source ? <VoiceSource source={s.source} /> : null}
+                  </p>
+                  {s.reason ? (
+                    <p className="mt-1 text-xs text-fg">{s.reason}</p>
+                  ) : status === 'refused' ? (
+                    // A server from before `reason`: every refusal has this one (refusesPrivilegedVerbs).
+                    <p className="mt-1 text-xs text-fg">
+                      {s.message || 'A voice request never merges, deploys, deletes or touches production. Do that in the console.'}
+                    </p>
+                  ) : s.message && !s.summary ? (
+                    <p className="mt-1 text-xs text-fg">{s.message}</p>
+                  ) : null}
+                  {status === 'expired' && s.status === 'awaiting_confirm' && (
+                    <p className="mt-1 text-xs text-fg-secondary">
+                      The 10 minutes to confirm have passed and nothing was sent to an agent. Send the request again.
+                    </p>
+                  )}
+                  {status === 'awaiting_confirm' && !awaiting && (
+                    <p className="mt-1 text-xs text-fg-secondary">
+                      You can&rsquo;t confirm this request from here. Ask someone with edit access to this project, or send it again.
+                    </p>
                   )}
                 </div>
-                {s.summary && <p className="mt-1 text-xs text-fg">{s.summary}</p>}
-                {s.transcript && (
-                  <p className="mt-0.5 text-xs text-fg-muted" title={s.transcript}>
-                    “{excerpt(s.transcript)}”
-                  </p>
+                {(awaiting || s.report_id || s.pr_url) && (
+                  <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 max-sm:order-4 max-sm:basis-full">
+                    {awaiting && (
+                      <>
+                        <Btn kind="save" variant="success" size="sm" onClick={() => onConfirm(s)} loading={busy} disabled={busy} title="Start exactly what the transcript says">
+                          Confirm
+                        </Btn>
+                        <Btn kind="quiet" variant="cancel" size="sm" onClick={() => onCancel(s)} disabled={busy} title="Discard this request">
+                          Cancel
+                        </Btn>
+                      </>
+                    )}
+                    {s.report_id && (
+                      <Link to={`/reports/${s.report_id}`} className={LINK}>
+                        Report
+                      </Link>
+                    )}
+                    {s.report_id && s.dispatch_id && (
+                      <Link to={fixesForReportPath(s.report_id)} className={LINK}>
+                        See fix attempt
+                      </Link>
+                    )}
+                    {s.pr_url && (
+                      <a href={s.pr_url} target="_blank" rel="noopener noreferrer" className={LINK}>
+                        Draft PR <IconExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                  </div>
                 )}
-                {s.message && !s.summary && <p className="mt-1 text-xs text-fg-secondary">{s.message}</p>}
-                {status === 'expired' && s.status === 'awaiting_confirm' && (
-                  <p className="mt-1 text-xs text-fg-secondary">
-                    The 10 minutes to confirm have passed and nothing was sent to an agent. Send the request again.
-                  </p>
+                {s.created_at && (
+                  <span className="shrink-0 text-xs whitespace-nowrap text-fg-secondary max-sm:order-2 max-sm:ml-auto sm:min-w-24 sm:text-right">
+                    <RelativeTime value={s.created_at} />
+                  </span>
                 )}
-                {status === 'awaiting_confirm' && !awaiting && (
-                  <p className="mt-1 text-xs text-fg-secondary">
-                    You can&rsquo;t confirm this request from here. Ask someone with edit access to this project, or send it again.
-                  </p>
-                )}
-                <ActionPillRow className="mt-1.5">
-                  {awaiting && (
-                    <>
-                      <Btn kind="save" variant="success" size="sm" onClick={() => onConfirm(s)} loading={busy} disabled={busy} title="Start exactly what the transcript says">
-                        Confirm
-                      </Btn>
-                      <Btn kind="quiet" variant="cancel" size="sm" onClick={() => onCancel(s)} disabled={busy} title="Discard this request">
-                        Cancel
-                      </Btn>
-                    </>
-                  )}
-                  {s.report_id && (
-                    <Link
-                      to={`/reports/${s.report_id}`}
-                      className="inline-flex items-center gap-1 rounded-full border border-edge px-2.5 py-0.5 text-2xs font-medium text-fg-secondary hover:text-fg"
-                    >
-                      Report
-                    </Link>
-                  )}
-                  {s.report_id && s.dispatch_id && (
-                    <Link
-                      to={fixesForReportPath(s.report_id)}
-                      className="inline-flex items-center gap-1 rounded-full border border-edge px-2.5 py-0.5 text-2xs font-medium text-fg-secondary hover:text-fg"
-                    >
-                      See fix attempt
-                    </Link>
-                  )}
-                  {s.pr_url && (
-                    <ActionPill tone="ok" href={s.pr_url}>
-                      Draft PR <IconExternalLink className="h-3 w-3" />
-                    </ActionPill>
-                  )}
-                </ActionPillRow>
               </li>
             )
           })}

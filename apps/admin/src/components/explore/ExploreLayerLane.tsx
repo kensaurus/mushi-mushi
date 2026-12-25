@@ -8,6 +8,7 @@
 
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { LAYER_COLORS, LAYER_LABELS, LAYER_ORDER, detectLayer } from './exploreLayers'
+import { LayerMark } from './LayerMark'
 import type { ExploreEdge, ExploreLayer, ExploreNode } from './exploreTypes'
 import { EmptySectionMessage } from '../report-detail/ReportClassification'
 import { InlineProof, SignalChip } from '../report-detail/ReportSurface'
@@ -204,12 +205,7 @@ export function ExploreLayerLane({ nodes, edges, selectedId, highlightIds, onSel
               {/* Column header */}
               <div className="space-y-1.5">
                 <div className="flex items-center gap-1.5">
-                  <span
-                    className="inline-block w-2.5 h-2.5 rounded-full shrink-0"
-                    style={{ backgroundColor: col.color }}
-                    aria-hidden="true"
-                  />
-                  <span className="text-2xs font-semibold" style={{ color: col.color }}>{col.label}</span>
+                  <span className="text-xs font-semibold"><LayerMark layer={col.layer}>{col.label}</LayerMark></span>
                   <SignalChip tone="neutral" className="ml-auto">
                     {col.nodes.length}
                   </SignalChip>
@@ -263,7 +259,7 @@ export function ExploreLayerLane({ nodes, edges, selectedId, highlightIds, onSel
                           : isHighlighted
                           ? 'bg-surface-overlay border-edge/50 text-fg'
                           : isDimmed
-                          ? 'bg-surface-root text-fg-faint opacity-30'
+                          ? 'bg-surface-root text-fg-secondary opacity-30'
                           : 'bg-surface-raised text-fg-secondary hover:bg-surface-overlay hover:text-fg hover:border-edge/60',
                       ].join(' ')}
                       aria-pressed={isSelected}
@@ -274,11 +270,11 @@ export function ExploreLayerLane({ nodes, edges, selectedId, highlightIds, onSel
                         <span className="min-w-0 flex-1 wrap-anywhere">{node.label}</span>
                         {/* The extension chip only when the name does not already end with it ("main.tsx" + ".tsx", round 3). */}
                         {ext && !node.label.toLowerCase().endsWith(`.${ext.toLowerCase()}`) && (
-                          <span className="text-3xs text-fg-faint shrink-0">.{ext}</span>
+                          <span className="text-xs text-fg-secondary shrink-0">.{ext}</span>
                         )}
                       </div>
                       {lines != null && (
-                        <div className="text-3xs text-fg-faint mt-0.5">{lines} lines</div>
+                        <div className="text-xs text-fg-secondary mt-0.5">{lines} lines</div>
                       )}
                     </button>
                   )
@@ -292,7 +288,7 @@ export function ExploreLayerLane({ nodes, edges, selectedId, highlightIds, onSel
                       else next.add(col.layer)
                       return next
                     })}
-                    className="self-start px-1 text-2xs text-fg-muted underline hover:text-fg"
+                    className="self-start px-1 text-xs text-fg-muted underline hover:text-fg"
                   >
                     {expanded.has(col.layer) ? 'Show fewer' : `Show all ${col.nodes.length}`}
                   </button>

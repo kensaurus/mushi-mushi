@@ -176,7 +176,7 @@ export function keySourceTooltip(stats: CostStats): MetricTooltipData {
 
   const takeaway = ownKeyInUse
     ? `Last 24h: ${byok.toLocaleString()} call${byok === 1 ? '' : 's'} on your own key, ${platform.toLocaleString()} on platform keys.`
-    : `${platform.toLocaleString()} recent call${platform === 1 ? '' : 's'} used Mushi Mushi platform keys (${fmtUsd(stats.spend24hUsd)} in 24h). Add your key in Settings → LLM keys to control billing.`
+    : `${platform.toLocaleString()} recent call${platform === 1 ? '' : 's'} used Mushi Mushi platform keys (${fmtUsd(stats.spend24hUsd)} in 24h). Add your key in Settings → AI keys to control billing.`
 
   let callout: MetricTooltipData['callout']
   if (platform > 0 && !ownKeyInUse) {

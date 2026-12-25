@@ -18,6 +18,14 @@
       "GET /v1/": "Not a call: cuts an address before its path, to ask /health of the same API.",
       "GET /v1/reports": "Not a call: compares the address of the request its caller makes."
     },
+    "packages/inventory-auth-runner/src/encoded-body.ts": {
+      "GET /v1/": "Not a call: cuts an address before its path, to ask /health of the same API.",
+      "GET /v1/reports": "Not a call: compares the address of the request its caller makes."
+    },
+    "packages/mcp-ci/src/encoded-body.ts": {
+      "GET /v1/": "Not a call: cuts an address before its path, to ask /health of the same API.",
+      "GET /v1/reports": "Not a call: compares the address of the request its caller makes."
+    },
     "packages/node/src/otel.ts": {
       "POST /v1/traces": "The app's own OpenTelemetry collector (OTLP path), not our api."
     },

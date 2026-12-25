@@ -25,8 +25,7 @@ export function GoalFirstStep({ goal, projectName, setupProgress }: Props) {
       </p>
       {goal === 'pr_check' ? (
         <>
-          <h2 className="text-base font-semibold text-fg">Connect GitHub with the Mushi Mushi app</h2>
-          <HelpNote>
+          <HelpNote lead={<h2 className="text-base font-semibold text-fg">Connect GitHub with the Mushi Mushi app</h2>}>
             Mushi checks each pull request on {projectName}&apos;s repo before it merges. It needs the Mushi GitHub app on
             that repo; then turn on Mushi check (Report only) and open a pull request.
           </HelpNote>
@@ -41,8 +40,7 @@ export function GoalFirstStep({ goal, projectName, setupProgress }: Props) {
         </>
       ) : (
         <>
-          <h2 className="text-base font-semibold text-fg">Run Mushi Mushi on your own server</h2>
-          <HelpNote>
+          <HelpNote lead={<h2 className="text-base font-semibold text-fg">Run Mushi Mushi on your own server</h2>}>
             Start your own server from the guide, then point this console at it in Settings. To keep using hosted Mushi Mushi
             with your own models, add your model key or a local model URL.
           </HelpNote>

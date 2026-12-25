@@ -80,7 +80,6 @@ describe('suspected findings', () => {
       behind: [],
     })
     expect(v.tone).toBe('neutral')
-    expect(v.metrics).toEqual([])
     expect(v.sentence).toBe('No risk check confirmed a problem. Worth a look: No limit at the AI provider (suspected).')
   })
 

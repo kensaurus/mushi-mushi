@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/components/settings/StartingPointSettings.tsx
- * PURPOSE: Settings › Display "Starting point" (ADR 0128 decision 6): the answer to "What do you
+ * PURPOSE: Settings › Display & sidebar, "Starting point" (ADR 0128 decision 6): the answer to "What do you
  *          want Mushi to do first?", and the same question to change it. Shown where the starting
  *          point applies (the flag is on for this app, or for every new account) or once the
  *          person has picked one. A change resets nothing: First steps are recomputed from what

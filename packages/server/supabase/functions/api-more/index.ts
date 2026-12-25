@@ -68,12 +68,11 @@ import { registerTelegramAdminRoutes } from '../api/routes/telegram-admin.ts'
 import { registerA2ATaskRoutes } from '../api/routes/a2a-tasks.ts'
 import { registerCursorTurnsRoutes } from '../api/routes/cursor-turns.ts'
 import { registerAcceptanceCheckRoutes } from '../api/routes/acceptance-checks.ts'
-import { registerBreakdownLabelRoutes } from '../api/routes/breakdown-labels.ts'
 import { registerHeldFixesRoutes } from '../api/routes/held-fixes.ts'
 import { registerPersonProofRoutes } from '../api/routes/person-proof.ts'
 import { registerProjectGroupRoutes } from '../api/routes/project-groups.ts'
-import { registerNeedsYouCountsRoutes } from '../api/routes/needs-you-counts.ts'
 import { registerCommunityRoutes } from '../api/routes/community.ts'
+import { registerOpsSweepRoutes } from '../api/routes/ops-sweep.ts'
 import { registerAiStageRoutes } from '../api/routes/ai-stages.ts'
 
 ensureSentry('api-more')
@@ -138,16 +137,17 @@ registerOrgByokKeyRoutes(app)
 registerWorkRoutes(app)
 registerRadarRoutes(app)
 registerMigrationProgressRoutes(app)
-// Security › Encryption: post-quantum readiness by layer (ADR 0136, release flag pq_readiness).
+// Security › Encryption: post-quantum readiness by layer (ADR 0136).
 registerPqReadinessRoutes(app)
 // Release 7.2 (2026-12-06), api upload budget: binding a Telegram chat and an organization's app
 // groups (both rarely called).
 registerTelegramAdminRoutes(app)
 registerProjectGroupRoutes(app)
-// The app switcher's per-app Needs-you counts (r9): one batch over every app, the sidebar's rule.
-registerNeedsYouCountsRoutes(app)
 // The tester program (community.ts), moved from api at its upload budget (release 9).
 registerCommunityRoutes(app)
+// Ops alert rules (ADR 0120): escalations, the daily digest and the quiet-hours flush, every 5 min. From
+// api-loop on 2026-12-24 (its upload budget); pg_cron still posts to api-loop, which passes it on.
+registerOpsSweepRoutes(app)
 // Release 8 (2026-12-06), api upload budget: open pull requests and merging one; an app's
 // backend spans, functions, logs and schema.
 
@@ -155,7 +155,6 @@ registerCommunityRoutes(app)
 registerA2ATaskRoutes(app)
 // Blind breakdown labels on the Judge page (ADR 0138) and the bug page's acceptance check (D20),
 // 2026-12-09: api and api-loop at their upload budgets.
-registerBreakdownLabelRoutes(app)
 registerAcceptanceCheckRoutes(app)
 // Shipped past a hold (Fixes) and a person's decision on a held fix (review r3 P0-2, D22), 2026-12-10.
 registerHeldFixesRoutes(app)
@@ -166,19 +165,6 @@ registerPersonProofRoutes(app)
 registerCursorTurnsRoutes(app)
 // The Codebase Atlas, the codebase diagram and the codebase digest moved to api-repo on 2026-12-09
 // (this function over its upload budget).
-
-// Who writes the fixes and Who pays (fix-agent, cursor-payers) moved to api-loop in release
-// 16 for this function's upload budget. The release 15 `api` still sends them here: while a deploy runs
-// (api goes last) and after a rollback of api alone. Remove after release 16. (Release 15's pass-through
-// for Fix together and Start over is gone: release 15's api sends those to api-loop itself.)
-for (const path of ['/v1/admin/projects/:id/fix-agent', '/v1/admin/projects/:id/cursor-payers']) {
-  app.all(path, (c) =>
-    proxyToFunction(c.req.raw, 'api-loop', c.req.path.replace(/^\/api-more(?=\/)/, ''), {
-      supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
-      clientIpSecret: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined,
-    }),
-  )
-}
 
 // Promise health (Judge, Home, Promises) moved to api-repo on 2026-12-16 with the attention budget, this
 // function at its upload budget. The previous `api` still sends its paths here for one release.
@@ -242,7 +228,7 @@ for (const path of [
 // The Signals tab's strip per screen moved to api-ext on 2026-12-24 for this function's upload budget. The
 // previous `api` still sends it here while a deploy runs and after a rollback of api alone. Remove after
 // the next release.
-for (const path of ['/v1/admin/signals/heat']) {
+for (const path of ['/v1/admin/signals/heat', '/v1/admin/needs-you/counts']) {
   app.all(path, (c) =>
     proxyToFunction(c.req.raw, 'api-ext', c.req.path.replace(/^\/api-more(?=\/)/, ''), {
       supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',

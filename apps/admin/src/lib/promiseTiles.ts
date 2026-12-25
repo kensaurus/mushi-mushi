@@ -36,6 +36,7 @@
  *          each `metric(…, passes)` call). A server `target` field should replace it.
  */
 
+import type { SignalTone } from '../components/signal/StatusGlyph'
 import { FACTS, factWords, supervisionDebt, type FactId, type FactValue } from './facts'
 import { agedOutWords, type AttentionSummary } from './attention'
 import { isPlanned, isVisitVital, metricFact, metricLabel, metricPopulation, metricShortLabel, msWords, PROMISE_NAME, unconfirmedWords, VISITS_OFF, visitVitalMissing, type PredictedMetric, type PromiseHealthMetric, type PromiseHealthRow } from './promiseHealth'
@@ -81,6 +82,30 @@ export const TILE_TONE: Record<TileState, { rule: string; ink: string; mark: str
   predicted: { rule: 'border-accent', ink: 'text-accent-foreground', mark: '◌' },
 }
 
+/** Its shape: a state of its own keeps a shape of its own ("Can't tell yet" and "Planned" were both ○). */
+export const TILE_CHAR: Record<TileState, string> = {
+  meets: '●',
+  partly_checked: '◐',
+  needs_you: '◆',
+  no_target: '■',
+  cant_tell: '◇',
+  not_measured: '○',
+  planned: '☐',
+  predicted: '◌',
+}
+
+/** Its colour, on Home and on Promises alike. */
+export const TILE_SIGN: Record<TileState, SignalTone> = {
+  meets: 'ok',
+  partly_checked: 'ok',
+  needs_you: 'warn',
+  no_target: 'info',
+  cant_tell: 'off',
+  not_measured: 'off',
+  planned: 'off',
+  predicted: 'off',
+}
+
 /** @internal Stale when the newest data is older than this share of the number's window (spec §3.1). */
 export const STALE_FRACTION = 0.5
 /** @internal At most this many numbers on a tile (spec §3.1). */
@@ -96,10 +121,13 @@ interface MetricTarget {
   passes: ((v: number) => boolean) | null
   /** "At least this share": the value is a sample, judged by its 95% interval (lib/uncertainty.ts). */
   atLeast?: number
+  /** Held to exactly this. */
+  bound?: 0
 }
 
 const AT_LEAST_80: MetricTarget = { words: 'at least 80%', passes: (v) => v >= 0.8, atLeast: 0.8 }
-const NONE: MetricTarget = { words: 'none', passes: (v) => v === 0 }
+/** Held to zero, in the words of what is counted: "none" read as no target at all (review 2026-12-23). */
+const zero = (what: string): MetricTarget => ({ words: `0 ${what}`, passes: (v) => v === 0, bound: 0 })
 
 /**
  * The target each number is held to, from the bars in `_shared/promise-health.ts`. A number
@@ -109,11 +137,11 @@ const METRIC_TARGETS: Readonly<Record<string, MetricTarget>> = {
   intent_share: AT_LEAST_80,
   breakdown_coverage: AT_LEAST_80,
   diagnosis_agreement: AT_LEAST_80,
-  told_fixed_before_live: NONE,
-  closed_untold: NONE,
-  mushi_own_displays: NONE,
-  high_risk_unread: NONE,
-  held_shipped_without_person: NONE,
+  told_fixed_before_live: zero('reports'),
+  closed_untold: zero('reports'),
+  mushi_own_displays: zero('screens'),
+  high_risk_unread: zero('fixes'),
+  held_shipped_without_person: zero('fixes'),
   ai_vs_hand_regression: { words: 'no more often than fixes by hand', passes: null },
   // N2 (console review 2026-12-18): web.dev's "good" line at the 75th percentile, the same bars the
   // server judges by. Before, the label said "Good is 2.5 s" and a 4.0 s row read "Measured, no target".
@@ -343,13 +371,13 @@ function numberState(m: PromiseHealthMetric, now: number): { state: TileState; r
   return { state: 'not_measured', reason: notMeasuredReason(m), stale }
 }
 
-/** A share of a known whole, 0 to 1, with its bound: "at least 80%" at 0.8, "none" at 0. */
+/** A share of a known whole, 0 to 1, with its bound: "at least 80%" at 0.8, "0 reports" at 0. */
 function meterOf(m: PromiseHealthMetric): TileNumber['meter'] {
   if (isPlanned(m) || m.value == null) return null
   const value = m.unit === 'share' ? m.value : m.unit === 'count' && m.of ? m.value / m.of : null
   if (value == null || value < 0 || value > 1) return null
   const t = targetOf(m)
-  return { value, target: t?.atLeast ?? (t === NONE ? 0 : null) }
+  return { value, target: t?.atLeast ?? t?.bound ?? null }
 }
 
 export function tileNumber(m: PromiseHealthMetric, now: number): TileNumber {

@@ -22,7 +22,7 @@ import { useRealtimeReload } from '../lib/realtime'
 import { usePublishPageContext } from '../lib/pageContext'
 import { usePlatformIntegrations } from '../lib/usePlatformIntegrations'
 import { pluralize, pluralizeWithCount } from '../lib/format'
-import { Btn, Card, DisclosurePanel, SegmentedControl, ErrorAlert, FreshnessPill, Badge, SelectField } from '../components/ui'
+import { Btn, Card, DisclosurePanel, SegmentedControl, ErrorAlert, FreshnessPill, Badge, PanelGroup, SelectField } from '../components/ui'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { EmptySectionMessage } from '../components/report-detail/ReportClassification'
@@ -30,6 +30,8 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ActiveFiltersRail, type ActiveFilter } from '../components/ActiveFiltersRail'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { useToast } from '../lib/toast'
+import { apiErrorText } from '../lib/apiErrorText'
+import { sayOutcome } from '../lib/sayOutcome'
 import { claimBatchProof } from '../lib/personProof'
 import { useVerifyItsYou } from '../components/security/VerifyItsYouDialog'
 import { useSetupStatus } from '../lib/useSetupStatus'
@@ -46,6 +48,8 @@ import { FixBulkActionBar } from '../components/fixes/FixBulkActionBar'
 import { canMergeFix, isFixMerged, mergeFixAttempt } from '../lib/mergeFix'
 import { queueMerges } from '../lib/mergeQueue'
 import { MergeQueuePanel } from '../components/fixes/MergeQueuePanel'
+import { QualityGateSettings } from '../components/fixes/QualityGateSettings'
+import { useScrollToHash } from '../lib/useScrollToHash'
 import { BugGuardsTile } from '../components/fixes/BugGuardsTile'
 import { heldReasonOf } from '../lib/heldReason'
 import { failureCause, fixCauseLabel, fixReportLabel, needsAttention, retryCandidates } from '../lib/fixReportTruth'
@@ -85,6 +89,7 @@ import {
   isReadyToMerge,
   pipelineApprovedGreen,
 } from '../lib/countDefinitions'
+import { Sign } from '../components/signal/Sign'
 interface InventoryActionNode {
   actionNodeId?: string
   id?: string
@@ -601,35 +606,42 @@ export function FixesPage() {
     [fixes],
   )
 
+  /** Sends each fix again, and says which ones did not go; "Try again" sends only those. */
+  const sendAgain = useCallback(async function send(list: FixAttempt[], agent: RetryAgent, payer?: string): Promise<void> {
+    const sent = list.map((f) => ({ fix: f, id: pushOptimistic(f.report_id) }))
+    const results = await Promise.all(
+      sent.map(({ fix }) =>
+        apiFetch('/v1/admin/fixes/dispatch', {
+          method: 'POST',
+          body: retryDispatchBody(fix.report_id, activeProjectId, agent, payer),
+        }).catch(() => null),
+      ),
+    )
+    results.forEach((r, i) => {
+      const { fix, id } = sent[i]!
+      if (r?.ok) trackSelf('fix_dispatched', { report_id: fix.report_id, agent: agent === 'auto' ? 'default' : agent })
+      settleOptimistic(id, r?.ok ? 'ok' : 'error', r ? r.error?.message : 'Request failed')
+    })
+    const left = list.filter((_, i) => !results[i]?.ok)
+    const ok = list.length - left.length
+    sayOutcome(toast, {
+      total: list.length,
+      left: left.length,
+      done: `Sent ${ok} ${pluralize(ok, 'fix', 'fixes')} again`,
+      part: `Sent ${ok} of ${list.length} fixes again`,
+      none: list.length === 1 ? 'The fix was not sent' : 'No fix was sent',
+      why: `${left.length} ${left.length === 1 ? 'was' : 'were'} not sent. ${apiErrorText(results.find((r) => r && !r.ok)?.error, 'Try again in a moment.')}`,
+      retry: () => void send(left, agent, payer),
+    })
+    void loadFixes()
+  }, [activeProjectId, loadFixes, pushOptimistic, settleOptimistic, toast])
+
   const retryReports = useCallback(async (list: FixAttempt[], agent: RetryAgent, payer?: string) => {
     if (list.length === 0) return
     setRetryingAll(true)
-    const optimisticIds = list.map((f) => ({ reportId: f.report_id, id: pushOptimistic(f.report_id) }))
-    const results = await Promise.allSettled(
-      optimisticIds.map(({ reportId }) =>
-        apiFetch('/v1/admin/fixes/dispatch', {
-          method: 'POST',
-          body: retryDispatchBody(reportId, activeProjectId, agent, payer),
-        }),
-      ),
-    )
+    await sendAgain(list, agent, payer)
     setRetryingAll(false)
-    results.forEach((r, idx) => {
-      const { id, reportId } = optimisticIds[idx]
-      const ok = r.status === 'fulfilled' && (r.value as { ok: boolean }).ok
-      const msg = r.status === 'fulfilled' ? (r.value as { error?: { message?: string } }).error?.message : 'Request failed'
-      if (ok) trackSelf('fix_dispatched', { report_id: reportId, agent: agent === 'auto' ? 'default' : agent })
-      settleOptimistic(id, ok ? 'ok' : 'error', msg)
-    })
-    const ok = results.filter((r) => r.status === 'fulfilled' && (r.value as { ok: boolean }).ok).length
-    const failed = results.length - ok
-    if (failed === 0) {
-      toast.push({ tone: 'success', message: `Sent ${ok} ${pluralize(ok, 'fix', 'fixes')} again` })
-    } else {
-      toast.push({ tone: 'warning', message: `Sent ${ok} again \u00b7 ${failed} failed` })
-    }
-    void loadFixes()
-  }, [activeProjectId, loadFixes, pushOptimistic, settleOptimistic, toast])
+  }, [sendAgain])
   const retryAllFailed = useCallback((agent: RetryAgent, payer?: string) => retryReports(failedFixes, agent, payer), [retryReports, failedFixes])
 
   // ── Bulk selection ────────────────────────────────────────────────────────
@@ -803,34 +815,11 @@ export function FixesPage() {
     if (selectedFailed.length === 0) return
     setBulkBusy(true)
     setBulkProgress(`Sending ${selectedFailed.length} again…`)
-    const optimisticIds = selectedFailed.map((f) => ({ reportId: f.report_id, id: pushOptimistic(f.report_id) }))
-    const results = await Promise.allSettled(
-      optimisticIds.map(({ reportId }) =>
-        apiFetch('/v1/admin/fixes/dispatch', {
-          method: 'POST',
-          body: retryDispatchBody(reportId, activeProjectId, agent, payer),
-        }),
-      ),
-    )
-    results.forEach((r, idx) => {
-      const { id, reportId } = optimisticIds[idx]
-      const okRes = r.status === 'fulfilled' && (r.value as { ok: boolean }).ok
-      const msg = r.status === 'fulfilled' ? (r.value as { error?: { message?: string } }).error?.message : 'Request failed'
-      if (okRes) trackSelf('fix_dispatched', { report_id: reportId, agent: agent === 'auto' ? 'default' : agent })
-      settleOptimistic(id, okRes ? 'ok' : 'error', msg)
-    })
-    const ok = results.filter((r) => r.status === 'fulfilled' && (r.value as { ok: boolean }).ok).length
-    const failed = results.length - ok
+    await sendAgain(selectedFailed, agent, payer)
     setBulkBusy(false)
     setBulkProgress(null)
     clearSelection()
-    if (failed === 0) {
-      toast.push({ tone: 'success', message: `Sent ${ok} ${pluralize(ok, 'fix', 'fixes')} again` })
-    } else {
-      toast.push({ tone: 'warning', message: `Sent ${ok} again \u00b7 ${failed} failed` })
-    }
-    void loadFixes()
-  }, [selectedFailed, activeProjectId, pushOptimistic, settleOptimistic, clearSelection, loadFixes, toast])
+  }, [selectedFailed, sendAgain, clearSelection])
 
   // Merge optimistic rows with server rows — server wins if the same
   // report_id + status appears in both, keeping the list non-duplicative
@@ -948,8 +937,14 @@ export function FixesPage() {
   })
   // Old links into a section that now lives inside Automation open it.
   useEffect(() => {
-    if (/^#(fixes-(stopped|release|automation)|merge-queue)/.test(location.hash)) setAutomationOpen(true)
+    if (/^#(fixes-(stopped|release|automation)|merge-queue|quality-gate)/.test(location.hash)) setAutomationOpen(true)
   }, [location.hash, setAutomationOpen])
+  // How a worker serves the app is set in the quality gate, before the first fix too (BL-324).
+  const [gateOpen, setGateOpen] = useState(false)
+  useEffect(() => {
+    if (location.hash === '#quality-gate') setGateOpen(true)
+  }, [location.hash])
+  useScrollToHash(!loading)
   const stoppedWithoutPr = useMemo(() => stoppedDispatches(mergedDispatches).length, [mergedDispatches])
   // PRs the merge queue holds for a person (key used up, conflict, red CI), from
   // the pipeline read already loaded: the collapsed row still says they need you.
@@ -1003,6 +998,8 @@ export function FixesPage() {
         />
       )}
 
+      {/* Where things stand, what is ready, what is running, what is folded: one panel (PanelGroup). */}
+      <PanelGroup>
       <PagePosture
         slots={[
           {
@@ -1124,7 +1121,7 @@ export function FixesPage() {
             <div className="space-y-3">
               {indexOff && (
                 <p className="max-w-reading text-xs text-fg-secondary" role="status" data-testid="fixes-codebase-unindexed-banner">
-                  <span aria-hidden="true" className="mr-1 text-warn">⚠</span>
+                  <Sign char="⚠" className="mr-1 text-warn" />
                   <strong className="font-semibold text-fg">Autofix writes stub PRs until your code is indexed</strong>:{' '}
                   {codebaseStats?.codebase_index_enabled
                     ? 'the codebase index is empty, so the agent has nothing to read.'
@@ -1160,6 +1157,20 @@ export function FixesPage() {
           </DisclosurePanel>
         </section>
       )}
+
+      {/* Before the first fix there is no Automation; its one setting an app needs by then has a closed row of its own. */}
+      {fixes.length === 0 && activeProjectId && (
+        <DisclosurePanel
+          title={<span className="font-semibold">Quality gate</span>}
+          open={gateOpen}
+          onOpenChange={setGateOpen}
+          trailing={<span className="text-xs font-normal text-fg-secondary">What a fix must pass, and how your app is served for its screens</span>}
+        >
+          <QualityGateSettings projectId={activeProjectId} />
+        </DisclosurePanel>
+      )}
+
+      </PanelGroup>
 
       {fixes.length === 0 ? null : (
         // The list, its filter and its bulk line are one panel (ADR 0147).

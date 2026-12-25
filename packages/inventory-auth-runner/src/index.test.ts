@@ -252,3 +252,14 @@ describe('api', () => {
     expect(init.headers).toMatchObject({ 'X-Mushi-Api-Key': 'k', 'X-Mushi-Project': 'p1' })
   })
 })
+
+describe('api', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('says the key is not the problem when a request is not accepted on the way', async () => {
+    vi.stubGlobal('fetch', async () => new Response('<html></html>', { status: 403, headers: { 'content-type': 'text/html' } }))
+    const r = await __test.api({ endpoint: 'https://refused.example.com/api', apiKey: 'k', projectId: 'p1', path: '/v1/admin/x', init: { method: 'PATCH', body: '{}' } })
+    expect(r).toMatchObject({ ok: false, error: { code: 'HOST_REFUSED' } })
+    expect(r.error?.message).toContain('Your key is not the problem.')
+  })
+})

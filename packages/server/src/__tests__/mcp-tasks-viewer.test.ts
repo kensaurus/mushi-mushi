@@ -89,6 +89,25 @@ describe('hosted MCP tasks: a viewer reads, never cancels or confirms', () => {
     expect(src).toContain('const bound = ctx.apiKeyId && ctx.projectIdHint && !ctx.pinnedProjectId ? ctx.projectIdHint : undefined')
   })
 
+  it('an account key limited to some apps moves and reads only what belongs to those', async () => {
+    const elsewhere = db()
+    const outside = createSupabaseTaskStore({ db: elsewhere as never, ownerUserId: OWNER, onlyProjectIds: ['b0000000-0000-4000-8000-0000000000ff'] })
+    expect(await outside.getJob(JOB)).toBeNull()
+    expect(await outside.getVoiceSession(SESSION)).toBeNull()
+    expect(await outside.cancelJob(JOB, 'x')).toBeNull()
+    expect(await outside.transitionVoiceSession(SESSION, 'cancelled', OWNER)).toBe(false)
+    expect(elsewhere.table('fix_dispatch_jobs')[0]).toMatchObject({ status: 'queued' })
+    expect(elsewhere.table('voice_intake_sessions')[0]).toMatchObject({ status: 'awaiting_confirm' })
+    const inside = createSupabaseTaskStore({ db: db() as never, ownerUserId: OWNER, onlyProjectIds: [APP] })
+    expect((await inside.cancelJob(JOB, 'stop'))?.status).toBe('cancelled')
+  })
+
+  it('the hosted handler passes the key\'s own limit on', () => {
+    const src = readFileSync(resolve(__dirname, '../../supabase/functions/mcp/index.ts'), 'utf8')
+    expect(src).toContain('onlyProjectIds: ctx.onlyProjectIds')
+    expect(src).toContain('onlyProjectIds: row.allowed_project_ids ?? undefined')
+  })
+
   it('a stranger cannot move a session by its id alone', async () => {
     const d = db()
     const store = createSupabaseTaskStore({ db: d as never, ownerUserId: 'c0000000-0000-4000-8000-0000000000ff' })

@@ -66,6 +66,7 @@ import {
 import { liveSyncProjects, type CollectorDeps } from '../../_shared/ci-collector.ts'
 import { buildCiOverview, loadCiOverviewRows } from '../../_shared/ci-overview.ts'
 import { ciGithub, listRunsForHeadSha, rerunFailedJobs, RERUN_REFUSED_DEDUPE_PREFIX, type CiGithub } from '../../_shared/ci-jobs.ts'
+import { isOneAppKey } from '../../_shared/one-app-key.ts'
 import { callerCanAccessProject, callerProjectIds, callerReachableProjectIds, jsonError } from '../shared.ts'
 import { registerRunnerIngestRoute } from './ci-runner-ingest.ts'
 import { defaultCiJobDebugDeps, registerCiJobDebugRoutes, type CiJobDebugDeps } from './ci-job-debug.ts'
@@ -279,7 +280,13 @@ async function ciCompare(c: Context, deps: CiRouteDeps): Promise<Response> {
   const from = new Date(now.getTime() - days * 24 * 60 * 60_000)
   try {
     const loaded = await loadCiCompareInput(db as never, scope, from, now)
-    return c.json({ ok: true, data: buildCiCompare({ ...loaded, now, days, from, to: now }) })
+    const data = buildCiCompare({ ...loaded, now, days, from, to: now })
+    // The settings list every machine of the team. A key made for one app gets the machines that ran its jobs.
+    if (isOneAppKey(c)) {
+      const ran = new Map(data.machines.map((m) => [m.name, m.runners]))
+      data.settings = data.settings.map((s) => ({ ...s, machines: s.machines.filter((m) => ran.has(m.name)).map((m) => ({ ...m, runners: ran.get(m.name)! })) }))
+    }
+    return c.json({ ok: true, data })
   } catch (err) {
     clog.error('ci compare failed', { err: err instanceof Error ? err.message : String(err) })
     return jsonError(c, 'CI_COMPARE_FAILED', 'The CI cost comparison could not be read. Try again in a minute.', 500)

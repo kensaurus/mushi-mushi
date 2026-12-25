@@ -17,7 +17,9 @@ import { StatusPill } from '../signal/StatusMark'
 import { VitalText } from '../signal/VitalText'
 import { gradedHappenedEvidence, reportEvidence } from '../../lib/assessment'
 import { bugStateLabel, bugStepStatus, reportIsClosed } from '../../lib/bugState'
+import { BugStateBadge } from '../fixes/BugStateBadge'
 import { reportHeadline } from '../../lib/format'
+import { inlineMarkdown } from '../../lib/inlineMarkdown'
 import { isLocalDevUrl, LOCAL_DEV_TOOLTIP } from '../../lib/reportOrigin'
 import { howSure, knownByWords } from '../../lib/reportProvenance'
 import { reportDetailPath } from '../../lib/reportUrl'
@@ -82,7 +84,7 @@ export function BugPanelBody({ bug, activeProjectId, preview, showApp = false, g
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <RowSeverity row={bug} />
           {bug.status === 'reopened' ? <StatusPill status="failed" label="Reopened" /> : null}
-          {state && !SAID_BY_STEPS.has(state.state) && bug.status !== 'reopened' ? <Badge tone="info" dot>{bugStateLabel(state)}</Badge> : null}
+          {state && !SAID_BY_STEPS.has(state.state) && bug.status !== 'reopened' ? <BugStateBadge state={state.state} label={bugStateLabel(state)} /> : null}
           {hasUnseenReporterReply(bug) ? <Badge tone="accent" dot title="The reporter replied. Open the report to read it.">New reply</Badge> : null}
         </div>
         <h3 className="text-xl leading-7 font-semibold tracking-tight text-fg text-pretty wrap-break-word">
@@ -134,7 +136,7 @@ export function BugPanelBody({ bug, activeProjectId, preview, showApp = false, g
         <section className="border-t border-rule-subtle pt-3 @xl:border-t-0 @xl:pt-0">
           <h4 className="text-sm font-semibold text-fg">What is going on</h4>
           <p className="mt-1 line-clamp-6 text-sm text-fg-secondary text-pretty wrap-break-word @xl:line-clamp-none @xl:text-base @xl:text-fg" title={story} data-testid="bug-story">
-            {story}
+            {inlineMarkdown(story)}
           </p>
         </section>
       ) : null}

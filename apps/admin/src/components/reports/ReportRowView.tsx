@@ -34,6 +34,8 @@ export interface ReportRowProps {
   isSelected: boolean
   /** The status column, where the active tab does not already say it. */
   showStatus: boolean
+  /** The "How it broke" cell, as the table's column. */
+  showBroke: boolean
   /** A sibling drawn under its opened group. */
   isVariant?: boolean
   /** On the row that stands for a group: its menu item, "Show 2 similar". */
@@ -91,7 +93,7 @@ const flashTone = (s: ReportRow['status']) => {
   }
 }
 
-function ReportRowViewInner({ row, index, isSelected, isCurrent, isCursor, showStatus, isVariant = false, similar, onToggleSelect, onSelect, onFocus, onOpen, onCopyLink, href, onDismiss, onPreview }: Props) {
+function ReportRowViewInner({ row, index, isSelected, isCurrent, isCursor, showStatus, showBroke, isVariant = false, similar, onToggleSelect, onSelect, onFocus, onOpen, onCopyLink, href, onDismiss, onPreview }: Props) {
   const activeProjectId = useActiveProjectId()
   const stagger = useStaggeredAppear({ stepMs: 18, max: 12 })
   // A row whose status changes under you washes once in the new status' tone.
@@ -109,7 +111,7 @@ function ReportRowViewInner({ row, index, isSelected, isCurrent, isCursor, showS
     e.preventDefault()
     onOpen()
   }
-  const edge = isCurrent ? 'border-l-2 border-l-accent' : 'border-l-2 border-l-transparent'
+  const edge = isCurrent ? 'border-l-2 border-l-accent' : 'border-l-2 border-l-transparent forced-colors:border-l-[Canvas]'
   const ground = isCurrent ? 'bg-accent-muted' : 'hover:bg-surface-overlay/60'
 
   return (
@@ -157,9 +159,11 @@ function ReportRowViewInner({ row, index, isSelected, isCurrent, isCursor, showS
           <RowNote row={row} isVariant={isVariant} />
         </div>
       </td>
-      <td className={`${REPORTS_CELL} pl-3 ${showStatus ? REPORTS_TABLE_COL.brokeBesideStatus : REPORTS_TABLE_COL.broke}`}>
-        <BreakdownWords row={row} />
-      </td>
+      {showBroke ? (
+        <td className={`${REPORTS_CELL} pl-3 ${showStatus ? REPORTS_TABLE_COL.brokeBesideStatus : REPORTS_TABLE_COL.broke}`}>
+          <BreakdownWords row={row} />
+        </td>
+      ) : null}
       {showStatus ? (
         <td className={`${REPORTS_CELL} overflow-hidden`}>
           <StatusPill status={reportRunStatus(row.status)} label={statusLabel(row.status)} strike={false} className="text-sm! font-medium!" />

@@ -44,7 +44,7 @@ export function BillingSnapshotStrip({ stats, fetchedAt, isValidating, sectionTi
   return (
     <Section title={sectionTitle} freshness={{ at: fetchedAt, isValidating }}>
       {/* Flat meters in the one card: no bordered tile inside the card. */}
-      <ul aria-label={sectionTitle} className={`grid min-w-0 grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 ${XL_COLS[meters.length] ?? 'xl:grid-cols-4'}`}>
+      <ul aria-label={sectionTitle} className={`grid min-w-0 grid-cols-2 gap-x-6 gap-y-3 ${XL_COLS[meters.length] ?? 'xl:grid-cols-4'}`}>
         {meters.map((m) => (
           <MeterCard key={m.id} meter={m} />
         ))}
@@ -63,7 +63,7 @@ function MeterCard({ meter }: { meter: UsageMeter }) {
   )
   return (
     <li className="min-w-0 py-0.5" data-testid={`billing-meter-${meter.id}`}>
-      <p className="text-xs font-medium text-fg-muted">{label}</p>
+      <p className="text-xs font-medium text-fg-secondary">{label}</p>
       <p className={`mt-0.5 text-base font-semibold tabular-nums leading-tight ${VALUE[meter.tone]}`}>{meter.value}</p>
       {meter.pct != null ? (
         <div
@@ -77,7 +77,7 @@ function MeterCard({ meter }: { meter: UsageMeter }) {
           <div className={`h-full rounded-full ${BAR[meter.tone]}`} style={{ width: `${Math.max(meter.pct, 2)}%` }} />
         </div>
       ) : null}
-      <p className="mt-1 text-xs leading-snug text-fg-muted text-pretty">{meter.detail}</p>
+      <p className="mt-1 text-xs leading-snug text-fg-secondary text-pretty">{meter.detail}</p>
     </li>
   )
 }

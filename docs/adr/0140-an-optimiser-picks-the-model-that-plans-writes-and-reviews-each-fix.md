@@ -3,7 +3,7 @@
 
 Status: Proposed (2026-12-15). The owner asked to "stop hard coding and go with what is
 mathematically optimized" for the Cursor models that fix bugs, and asked whether GPT-6.3 Astra is too
-expensive. Ships behind the release flag `fix_role_router` (ring 0, operator apps, ADR 0122).
+expensive. Runs only on the operators' apps (`fix_role_router` in `operator-flags.ts`, ADR 0122).
 **Amended the same day (below): a budgeted optimum.** The amendment replaces Decision §4 to §6 and
 §9 to §10 where they differ: credit always has a price, the plan step runs only when it pays, and
 spend-down runs through the optimiser.

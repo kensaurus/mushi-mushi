@@ -48,6 +48,7 @@
   --color-mushi-ink-muted: var(--mushi-ink-muted);
   --color-mushi-vermillion: var(--mushi-vermillion);
   --color-mushi-rule: var(--mushi-rule);
+  --color-mushi-accent-fill: var(--mushi-accent-fill);
   --color-mushi-accent: var(--mushi-viz-accent);
   --color-mushi-positive: var(--mushi-viz-positive);
   --color-mushi-warn: var(--mushi-viz-warn);
@@ -94,6 +95,22 @@
   --mushi-ink: var(--mushi-dark-ink);
   --mushi-ink-muted: var(--mushi-dark-ink-muted);
   --mushi-rule: rgba(242, 235, 221, 0.12);
+  --mushi-accent-text: color-mix(in oklab, var(--mushi-dark-vermillion) 82%, white);
+}
+
+/* The accent as small text. Plain vermillion on the paper panels is 3.5 to 4.3
+ * against 1; WCAG AA asks for 4.5 (measured on the live homepage, 2026-12-24). */
+/* The accent under white text. Plain vermillion is 4.33 to 1 there, and 3.09
+   in dark mode, where the accent is lighter. */
+:root {
+  --mushi-accent-fill: color-mix(in oklab, var(--mushi-vermillion) 94%, black);
+}
+.dark {
+  --mushi-accent-fill: color-mix(in oklab, var(--mushi-vermillion) 80%, black);
+}
+
+:root:not(.dark) {
+  --mushi-accent-text: color-mix(in oklab, var(--mushi-vermillion) 80%, black);
 }
 
 /* ---------------------------------------------------------------------------
@@ -340,7 +357,7 @@ main :not(pre) > code {
   padding: 0.1em 0.4em;
 }
 
-.dark main :not(pre) > code {
+:where(.dark) main :not(pre) > code {
   background: rgba(255, 255, 255, 0.05);
   border-color: rgba(242, 235, 221, 0.10);
 }
@@ -1731,13 +1748,13 @@ html:has(.landing-cinematic-hero) {
 }
 
 .landing-hero-cta--primary {
-  background: var(--mushi-vermillion);
+  background: var(--mushi-accent-fill);
   color: #fff;
-  border: 1px solid var(--mushi-vermillion);
+  border: 1px solid var(--mushi-accent-fill);
 }
 
 .landing-hero-cta--primary:hover {
-  filter: brightness(1.05);
+  filter: brightness(0.94);
 }
 
 .landing-hero-cta--secondary {
@@ -1919,7 +1936,7 @@ html:has(.landing-cinematic-hero) {
 .landing-install-box__guide {
   font-size: 0.9rem;
   font-weight: 600;
-  color: var(--mushi-vermillion);
+  color: var(--mushi-accent-text);
   text-decoration: none;
 }
 
@@ -1971,7 +1988,7 @@ html:has(.landing-cinematic-hero) {
   padding: 0.55rem 1.2rem;
   border: 0;
   border-radius: 0.6rem;
-  background: var(--mushi-vermillion);
+  background: var(--mushi-accent-fill);
   color: #fff;
   font-size: 0.98rem;
   font-weight: 700;
@@ -1979,7 +1996,7 @@ html:has(.landing-cinematic-hero) {
 }
 
 .landing-check-box__button:hover {
-  opacity: 0.92;
+  filter: brightness(0.94);
 }
 
 .landing-check-box__button:disabled {
@@ -2230,7 +2247,7 @@ html:has(.landing-cinematic-hero) {
   font-size: 0.62rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--mushi-vermillion);
+  color: var(--mushi-accent-text);
 }
 
 .landing-trust__text {
@@ -2574,7 +2591,7 @@ html:has(.landing-cinematic-hero) {
   font-size: 0.68rem;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--mushi-vermillion);
+  color: var(--mushi-accent-text);
 }
 
 .landing-real-diagnosis__quote {
@@ -2624,7 +2641,7 @@ html:has(.landing-cinematic-hero) {
 }
 
 .landing-real-diagnosis__chips strong {
-  color: var(--mushi-vermillion);
+  color: var(--mushi-accent-text);
   font-weight: 600;
 }
 
@@ -2660,7 +2677,7 @@ html:has(.landing-cinematic-hero) {
 .landing-real-diagnosis__next {
   margin-top: 0.5rem;
   font-weight: 600;
-  color: var(--mushi-vermillion);
+  color: var(--mushi-accent-text);
   text-decoration: none;
 }
 
@@ -2841,7 +2858,7 @@ main .sample-dx .sample-dx__label {
   margin-top: 0.4rem;
   padding: 0.55rem;
   border-radius: 0.4rem;
-  background: var(--mushi-vermillion);
+  background: var(--mushi-accent-fill);
   color: #fff;
   font-size: 0.85rem;
   font-weight: 600;
@@ -4134,6 +4151,10 @@ main .sample-dx__trail h3:first-child {
   color: var(--mushi-ink-muted);
 }
 
+.dark .landing-plug__detail {
+  color: color-mix(in oklab, var(--mushi-ink-muted) 75%, var(--mushi-ink));
+}
+
 /* Phone: the two optional sources share a row under "Your users". */
 @media (max-width: 639px) {
   .landing-plug__list {
@@ -4166,7 +4187,7 @@ main .sample-dx__trail h3:first-child {
 }
 
 .landing-plug__node[data-last='true'] .landing-plug__label {
-  color: var(--landing-ok);
+  color: color-mix(in oklab, var(--landing-ok) 75%, var(--mushi-ink));
 }
 
 .dark .landing-plug__node[data-last='true'] .landing-plug__label {
@@ -5227,7 +5248,7 @@ main details > summary > h3 {
 }
 
 .docs-walkthrough__steps li[data-active] .docs-walkthrough__num {
-  background: var(--mushi-vermillion);
+  background: var(--mushi-accent-fill);
   color: #fff;
 }
 

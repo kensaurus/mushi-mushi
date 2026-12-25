@@ -15,6 +15,7 @@
  */
 
 import type { ConnectionState } from '../ui/ConnectionStatus'
+import { formatRelative } from '../ui/metrics'
 import { connectionFromProbe, type ConnectionView, type InboundDeliveryLike } from '../../lib/integrationConnection'
 import { platformRequiredOk } from '../../lib/platformIntegrationForm'
 import { sentryConnectionFromPageData } from '../../lib/useSentryConnection'
@@ -343,14 +344,29 @@ export function connectionTally(tiles: readonly GridTile[]): { working: number; 
   return { working: connected.length - unchecked - paused, unchecked, paused }
 }
 
+const named = (tiles: readonly GridTile[]) => {
+  const names = tiles.map((t) => t.label)
+  return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+}
+
+/** A tool that fails and one nobody checked for weeks are two things: the second may work. */
+function brokenSentence(broken: readonly GridTile[]): string {
+  const old = broken.filter((t) => t.view.stale)
+  const failing = broken.filter((t) => !t.view.stale)
+  const ages = new Set(old.map((t) => (t.lastAt ? formatRelative(t.lastAt) : '')))
+  const when = ages.size === 1 ? [...ages][0] : ''
+  return [
+    failing.length > 0 && `${named(failing)} ${failing.length === 1 ? 'is' : 'are'} not working.`,
+    old.length > 0 && `${named(old)} ${old.length === 1 ? 'was' : 'were'} ${when ? `last checked ${when}` : 'checked too long ago'}.`,
+  ].filter(Boolean).join(' ')
+}
+
 /** The page's one status sentence. */
 export function connectionGridSentence(tiles: readonly GridTile[]): { sentence: string; tone: 'ok' | 'warn' | 'neutral' } {
   const broken = brokenConnections(tiles)
   const connected = tiles.filter((t) => t.view.state !== 'not_connected')
   if (broken.length > 0) {
-    const names = broken.map((t) => t.label)
-    const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
-    return { sentence: `${list} ${broken.length === 1 ? 'needs' : 'need'} you.`, tone: 'warn' }
+    return { sentence: brokenSentence(broken), tone: 'warn' }
   }
   if (connected.length === 0) {
     return { sentence: 'Nothing is connected yet. Start with GitHub so Mushi Mushi can open fix PRs.', tone: 'neutral' }

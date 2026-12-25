@@ -22,7 +22,7 @@ import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { NoAppState } from '../components/NoAppState'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { ErrorAlert, EmptyState, Btn, Card, CodeValue, DefinitionChips, DisclosurePanel, RelativeTime, SegmentedControl, type DefinitionChipItem } from '../components/ui'
+import { ErrorAlert, EmptyState, Btn, Card, CodeValue, DefinitionChips, DisclosurePanel, FreshnessPill, PanelGroup, RelativeTime, SegmentedControl, type DefinitionChipItem } from '../components/ui'
 import { usePageCopy } from '../lib/copy'
 import { FixGitGraph, type FixTimelineEvent } from '../components/FixGitGraph'
 import { useRealtimeReload } from '../lib/realtime'
@@ -552,16 +552,19 @@ export function RepoPage() {
         helpHowToUse={copy?.help?.howToUse ?? [
           'Connect your primary repo: on Connect, press Connect GitHub, sign in to GitHub and pick the repository.',
           'Add a second repo: open Repository settings → + Add repo, set role=backend, and set path_globs (e.g. src/**) so the fix worker knows which files to target (the same globs limit which files are indexed).',
-          'Enable Autofix: Settings → Autofix must be ON and Sandbox must be set to e2b/modal (not local-noop) for PRs to open in production.',
+          'Turn on fixes under Settings → General → Fixes. On your own server, the functions also need MUSHI_ALLOW_LOCAL_SANDBOX=1 (new installs set it), or no pull request opens.',
           'Review: Pull requests lists every fix PR with CI status. Activity lists dispatches, commits, and CI results; filter it by event type.',
         ].join('\n')}
       >
+        <FreshnessPill at={statsFetchedAt} isValidating={statsValidating} className="@max-6xl:[&>span:last-child]:sr-only" />
         <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reload} loading={statsValidating}>
           Refresh
         </Btn>
       </PageHeaderBar>
 
       {error && <ErrorAlert message={error} onRetry={reload} />}
+
+      <SegmentedControl<RepoTabId> appearance="tabs" ariaLabel="Repo sections" value={activeTab} options={tabOptions} onChange={setActiveTab} size="sm" />
 
       <PagePosture
         slots={[
@@ -586,8 +589,6 @@ export function RepoPage() {
             children: (
               <RepoSnapshotStrip
                 stats={repoStats}
-                statsFetchedAt={statsFetchedAt}
-                statsValidating={statsValidating}
                 statLabels={copy?.statLabels}
                 readyToMerge={prCounts?.mergeable ?? null}
               />
@@ -596,37 +597,30 @@ export function RepoPage() {
         ]}
       />
 
-      <SegmentedControl<RepoTabId> appearance="tabs"
-      ariaLabel="Repo sections"
-      value={activeTab}
-      options={tabOptions}
-      onChange={setActiveTab}
-      size="sm"
-    />
-
       {/* Every open PR in the connected repos, fix or not, with Merge once its checks pass. */}
       {activeTab === 'branches' && activeProjectId && (
         <OpenPullRequests projectId={activeProjectId} onCounts={setPrCounts} footer={hasRepo && branches.length === 0 ? emptyBranchesRow : undefined} settings={<PrCheckSettings projectId={activeProjectId} />} />
       )}
 
-      {/* Open PRs lead; the per-attempt history is a closed panel under them. */}
-      {activeTab === 'branches' && (
-        branches.length === 0 ? (hasRepo && activeProjectId ? null : emptyBranches) : (
-          <DisclosurePanel
-            // A status link ("Fix PRs failing CI", the banner) lands open on its filter (ADR 0131 N4).
-            key={bucket === 'all' ? 'all' : 'filtered'}
-            defaultOpen={bucket !== 'all'}
-            title="Fix branches"
-            trailing={<span className="text-2xs font-normal tabular-nums text-fg-faint">{repoStats.totalBranches > 0 ? repoStats.totalBranches : branches.length}</span>}
-          >
-            {branchList}
-          </DisclosurePanel>
-        )
-      )}
+      {activeTab === 'branches' && branches.length === 0 && !(hasRepo && activeProjectId) ? emptyBranches : null}
 
       {activeTab === 'activity' && activityPanel}
 
       {activeTab === 'cleanup' && activeProjectId && <RepoCleanup projectId={activeProjectId} />}
+
+      {/* What is folded under the list is one panel: the per-attempt history, the setup, the raw values. */}
+      <PanelGroup>
+      {activeTab === 'branches' && branches.length > 0 ? (
+        <DisclosurePanel
+          // A status link ("Fix PRs failing CI", the banner) lands open on its filter (ADR 0131 N4).
+          key={bucket === 'all' ? 'all' : 'filtered'}
+          defaultOpen={bucket !== 'all'}
+          title="Fix branches"
+          trailing={<span className="text-2xs font-normal tabular-nums text-fg-faint">{repoStats.totalBranches > 0 ? repoStats.totalBranches : branches.length}</span>}
+        >
+          {branchList}
+        </DisclosurePanel>
+      ) : null}
 
       {/* Linked repos, default branch, App and index status: setup, not the daily job. */}
       {activeProjectId && (
@@ -641,6 +635,7 @@ export function RepoPage() {
         fetchedAt={statsFetchedAt}
         validating={statsValidating}
       />
+      </PanelGroup>
     </div>
   )
 }
@@ -683,7 +678,7 @@ function BranchRow({ branch }: { branch: RepoBranch }) {
           1024 px. A 1fr / 16rem grid keeps both children reading as
           attached siblings instead of corner-anchored islands. */}
       {/* mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas) */}
-      <div className="grid gap-x-3 gap-y-2 sm:grid-cols-[minmax(0,1fr)_16rem]">
+      <div className="grid gap-x-3 gap-y-2 lg:grid-cols-[minmax(0,1fr)_24rem]">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <SignalChip tone={ciSignalTone(branch)}>{ci.label}</SignalChip>

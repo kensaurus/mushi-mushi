@@ -17,7 +17,6 @@ import { Hono } from 'npm:hono@4';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { limitBody } from '../_shared/body-limit.ts';
 import { answerAfterBody } from '../_shared/read-body-capped.ts';
-import { chunk, sha256Hex } from '../_shared/code-indexer.ts';
 import type { CodebaseScopeSettings } from '../_shared/codebase-scope.ts';
 import { mergedFixTexts } from '../_shared/past-fixes.ts';
 import {
@@ -52,7 +51,7 @@ import { ShipGithub, toPullFacts } from '../_shared/release-ship-github.ts';
 import { requeueReviewForNewHead } from '../_shared/fix-review-db.ts';
 import { canonicalPrUrl } from '../_shared/pr-substance.ts';
 import { classifyIndexerError } from '../_shared/sweep-error-classifier.ts';
-import { fetchRepoTreeWithBranchFallback, lookupBranchHeadSha } from '../_shared/github-branch.ts';
+import { fetchRepoTreeAt, fetchRepoTreeWithBranchFallback, lookupGithubDefaultBranch, type RepoTree } from '../_shared/github-branch.ts';
 import { isAdvisoryCheckRun, parseGithubRepoUrl, platformGithubTokenFor, resolveProjectGithubToken as resolveCiGithubToken } from '../_shared/github.ts';
 import { applyHeadCheckRollup, type HeadCheckDb } from '../_shared/check-run-head.ts';
 import {
@@ -70,19 +69,10 @@ import {
 import { describeCiInfra, type FixCiInfra } from '../_shared/ci-infra.ts';
 import { applyGuardMergeForPr } from '../_shared/bug-guards-db.ts';
 import { ciCheckEvent } from '../_shared/fix-timeline.ts';
-import { extractImportSpecifiers } from '../_shared/import-resolve.ts';
-import {
-  chunkKey,
-  planChunkWrites,
-  pushBranchDecision,
-  type PlannedChunk,
-  type StoredChunk,
-} from '../_shared/codebase-index-plan.ts';
-import {
-  CODEBASE_CHUNK_UPSERT_BATCH,
-  upsertCodebaseChunks,
-  type CodebaseChunkWrite,
-} from '../_shared/codebase-chunk-upsert.ts';
+import { pushBranchDecision } from '../_shared/codebase-index-plan.ts';
+import { indexFiles, loadIndexState, removeFromIndex, type IndexRunResult } from '../_shared/codebase-index-run.ts';
+import { GITHUB_CALLS_KEPT, githubCallsLeft, readRepoFile, readRepoFiles, type TreeFile } from '../_shared/github-blobs.ts';
+import { IndexBudget, isCurrent, planIndexRemoval, planIndexWork, tooManyToRemove, type IndexRemoval, type IndexState } from '../_shared/index-work.ts';
 import { envInt } from '../_shared/env-int.ts';
 import { runInBackground } from '../_shared/background.ts';
 import { recheckPrCheck, startPrCheck, type PrEvent } from '../_shared/pr-check-db.ts';
@@ -91,7 +81,6 @@ import { liveDetailsUrl, liveGithub } from '../_shared/pr-check-github.ts';
 import {
   DEFAULT_SWEEP_RUN_FILES,
   INDEX_FILE_CAP_ENV,
-  MAX_INDEXED_FILE_BYTES,
   admitPushPaths,
   emptyEligibleError,
   isStorableBlob,
@@ -99,7 +88,6 @@ import {
   indexPathFilter,
   measureIndexCoverage,
   pushCoverageUpdate,
-  selectSweepFiles,
   pathsOutsideFilter,
   sweepOutcome,
   type IndexCoverage,
@@ -118,7 +106,6 @@ import {
 } from '../_shared/agent-adapters.ts';
 import { routeGithubShipEvent, type GithubShipPayload } from '../_shared/auto-release.ts';
 import { routeGithubDeployOps } from '../_shared/ops-sources.ts';
-import { pgSafeSlice, pgSafeText } from '../_shared/pg-text.ts';
 import { TWO_MORE_TRIES_MS, dbDiagnosticMessage, isTransientDbConnectionError, logDbFailure, retryTransientRead } from '../_shared/error-codes.ts';
 import { projectIdsForRepo, RepoLookupError } from './repo-projects.ts';
 import { invokeVulnWatchWithTrigger, listPrFileNames, rescanAfterDependencyMerge } from '../_shared/dep-pr-rescan.ts';
@@ -260,63 +247,6 @@ async function importPkcs8(pem: string): Promise<CryptoKey> {
     false,
     ['sign'],
   );
-}
-
-/**
- * Encode a repo-relative file path for the GitHub Contents API. Each segment
- * is percent-encoded independently so characters like `#` or spaces are escaped
- * but the path separators stay as literal `/` — `encodeURIComponent` on the
- * whole string would convert `/` to `%2F` and turn every subdirectory file
- * into a 404.
- */
-function encodeRepoPath(path: string): string {
-  return path
-    .split('/')
-    .filter((seg) => seg.length > 0)
-    .map(encodeURIComponent)
-    .join('/');
-}
-
-/**
- * One file's text at `ref`. `unstorable` (gone, empty, over the size limit)
- * can never be indexed; `error` is transient and retried by the next sweep.
- */
-async function fetchFileForIndex(
-  token: string,
-  owner: string,
-  repo: string,
-  path: string,
-  ref: string,
-): Promise<{ text: string } | { skip: 'unstorable' } | { skip: 'error'; detail: string }> {
-  const res = await fetch(
-    `https://api.github.com/repos/${owner}/${repo}/contents/${encodeRepoPath(path)}?ref=${encodeURIComponent(ref)}`,
-    {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/vnd.github.raw',
-        'X-GitHub-Api-Version': '2022-11-28',
-      },
-    },
-  );
-  if (res.status === 404) return { skip: 'unstorable' };
-  if (!res.ok) {
-    log.warn('contents fetch failed', { path, status: res.status });
-    return { skip: 'error', detail: `contents fetch ${res.status} for ${path}` };
-  }
-  const text = await res.text();
-  if (text.length === 0 || text.length > MAX_INDEXED_FILE_BYTES) return { skip: 'unstorable' };
-  return { text };
-}
-
-async function fetchFileContents(
-  token: string,
-  owner: string,
-  repo: string,
-  path: string,
-  ref: string,
-): Promise<string | null> {
-  const got = await fetchFileForIndex(token, owner, repo, path, ref);
-  return 'text' in got ? got.text : null;
 }
 
 app.get('/webhooks-github-indexer/health', (c) => c.json({ ok: true }));
@@ -1356,13 +1286,11 @@ async function loadIndexScopeStrict(
 }
 
 /**
- * Sweep mode: invoked hourly by pg_cron (see migration
- * 20260418003200_repo_indexer_cron.sql). Re-indexes every project_repos row
- * whose last sweep (`index_swept_at`) is older than `staleAfterHours`
- * (default 24h), never swept, or whose coverage is still `filling` (a
- * capped run that later runs will extend). Oldest attempt first, so a big
- * repo that is filling cannot hold a batch slot every hour. A `stalled` repo
- * (its last sweep added no file) waits for the normal staleness cutoff.
+ * Sweep mode: invoked by pg_cron, hourly for every project_repos row that was
+ * not swept for `staleAfterHours` (default 24h) or has files left over, and
+ * every 10 minutes (`only: 'unfinished'`) for the rows whose last run got
+ * further. Oldest attempt first, so a big repo cannot hold a slot every time.
+ * A repo whose last run got nowhere waits for the normal staleness cutoff.
  *
  * Authenticated via Authorization: Bearer <service_role_key>; we never accept
  * external sweep requests.
@@ -1374,7 +1302,7 @@ async function loadIndexScopeStrict(
  */
 async function handleSweep(
   req: Request,
-  parsedBody: { project_id?: string; frame_paths?: unknown } | null,
+  parsedBody: { project_id?: string; frame_paths?: unknown; only?: unknown } | null,
 ): Promise<Response> {
   // Accept either the auto-injected SUPABASE_SERVICE_ROLE_KEY (edge-to-edge
   // calls) or MUSHI_INTERNAL_CALLER_SECRET (pg_cron → pg_net callers, which
@@ -1398,7 +1326,7 @@ async function handleSweep(
 
   let query = db
     .from('project_repos')
-    .select('id, project_id, repo_url, default_branch, github_app_installation_id, last_indexed_at, index_file_cap, path_globs')
+    .select('id, project_id, repo_url, default_branch, github_app_installation_id, last_indexed_at, index_file_cap, path_globs, index_files_behind')
     .eq('indexing_enabled', true);
 
   // `{ mode:'sweep', project_id, frame_paths }` (from the Sentry import
@@ -1409,11 +1337,15 @@ async function handleSweep(
   if (scopedProjectId) {
     query = query.eq('project_id', scopedProjectId);
   } else {
-    query = query
-      .or(
+    // Every 10 minutes: repos whose last run got further and left files over.
+    // Hourly: those too, also after an error, and every repo once a day.
+    query = parsedBody?.only === 'unfinished'
+      ? query.is('index_continue', true).is('last_index_error', null)
+      : query.or(
         `index_swept_at.is.null,index_swept_at.lt.${cutoff},` +
-          'index_coverage_state.is.null,index_coverage_state.eq.filling',
-      )
+          'index_coverage_state.is.null,index_coverage_state.eq.filling,index_continue.is.true',
+      );
+    query = query
       .order('last_index_attempt_at', { ascending: true, nullsFirst: true })
       .limit(limit);
   }
@@ -1443,7 +1375,12 @@ async function handleSweep(
   // 150s.
   const runSweep = async (): Promise<Array<{ repo: string; ok: boolean; error?: string }>> => {
     const summary: Array<{ repo: string; ok: boolean; error?: string }> = [];
+    // One budget for the whole run: the computing-time limit counts every repo
+    // together. Whoever waited longest goes first; the others are next.
+    const budget = newIndexBudget();
     for (const repo of repos ?? []) {
+      if (budget.room() === 0) break;
+      const leftBefore = repo.index_files_behind;
       const [owner, name] = String(repo.repo_url).split('/').slice(-2);
       if (!owner || !name) {
         summary.push({ repo: repo.repo_url, ok: false, error: 'bad_repo_url' });
@@ -1473,6 +1410,12 @@ async function handleSweep(
         token = await resolveProjectGithubToken(db, repo.project_id);
       }
 
+      if (targetFramePaths.length === 0) {
+        // Written before the work: a run that is stopped must not leave its
+        // repo at the front of the queue for ever.
+        await db.from('project_repos').update({ last_index_attempt_at: new Date().toISOString() }).eq('id', repo.id);
+      }
+
       if (!token) {
         summary.push({ repo: repo.repo_url, ok: false, error: 'no_token' });
         await db
@@ -1487,6 +1430,13 @@ async function handleSweep(
       }
 
       try {
+        const callsLeft = await githubCallsLeft(token);
+        if (callsLeft !== null && callsLeft < GITHUB_CALLS_KEPT) {
+          log.info('sweep: waiting for the next hour, few GitHub calls left', { repo: repo.repo_url, callsLeft });
+          if (targetFramePaths.length === 0) await db.from('project_repos').update({ index_continue: true }).eq('id', repo.id);
+          summary.push({ repo: repo.repo_url, ok: false, error: 'github_calls_low' });
+          continue;
+        }
         const fileCap = targetFramePaths.length > 0
           ? null
           : await projectIndexFileCap(db, repo.project_id, (repo as { index_file_cap?: number | null }).index_file_cap ?? null);
@@ -1503,7 +1453,7 @@ async function handleSweep(
           owner,
           name,
           repo.default_branch ?? 'main',
-          { targetFramePaths, fileCap, pathFilter, pathGlobs: (repo as { path_globs?: string[] | null }).path_globs ?? null },
+          { repoId: repo.id, budget, targetFramePaths, fileCap, pathFilter, pathGlobs: (repo as { path_globs?: string[] | null }).path_globs ?? null },
         );
         if (targetFramePaths.length > 0) {
           log.info('sweep: frame-path index', { repo: repo.repo_url, ...stats });
@@ -1518,7 +1468,9 @@ async function handleSweep(
         // and leaves the hourly batch (see sweepOutcome).
         if (!stats.coverage) throw new Error('sweep finished without a coverage measurement');
         const outcome = sweepOutcome({
-          inserted: stats.inserted,
+          // Finished files count, also those whose text was unchanged: a run
+          // that got through 300 files and lost one is not a failed run.
+          inserted: stats.inserted + stats.doneFiles,
           failed: stats.failed,
           lastError: stats.lastError,
           fetchErrors: stats.fetchErrors,
@@ -1537,16 +1489,20 @@ async function handleSweep(
           if (kind === 'unknown') log.error('sweep: repo index failed', ctx);
           else log.warn('sweep: repo index skipped', ctx);
         }
-        // project_repos.commit_sha / indexed_branch feed impact-resolve and
-        // the radar's index checks, so only a run that indexed moves them.
-        // A failed write is reported, not hidden.
+        // project_repos.commit_sha names the version the index holds (the code
+        // graph is labelled with it), so it moves only when no file differs
+        // any more. A failed write is reported, not hidden.
         const { error: bookkeepingErr } = await db
           .from('project_repos')
           .update({
             ...(outcome.ok
-              ? { indexed_branch: stats.branch, ...(stats.headSha ? { commit_sha: stats.headSha } : {}) }
+              ? { indexed_branch: stats.branch, ...(stats.behind === 0 && stats.headSha ? { commit_sha: stats.headSha } : {}) }
               : {}),
             ...outcome.update,
+            index_files_behind: stats.behind,
+            // A run that tried and got nowhere would do the same in 10 minutes: tomorrow's sweep tries again.
+            index_continue: stats.behind > 0 && (stats.doneFiles > 0 || stats.waiting),
+            index_gone_held: stats.goneHeld,
             // Persist the branch GitHub actually serves so the next sweep,
             // the fix-worker base and the console all agree. The tree fetch
             // on that branch succeeded even when embeddings failed.
@@ -1558,6 +1514,8 @@ async function handleSweep(
           summary.push({ repo: repo.repo_url, ok: false, error: `project_repos update failed: ${bookkeepingErr.message}` });
           continue;
         }
+        // Also when this run only compared: an earlier one of the same catch-up may have written.
+        if (stats.behind === 0 && (stats.changedFiles > 0 || leftBefore !== 0)) await rebuildGraphAfterSweep(db, repo.project_id);
         if (outcome.ok) summary.push({ repo: repo.repo_url, ok: true, ...stats });
         else summary.push({ repo: repo.repo_url, ok: false, error: outcome.error ?? 'sweep failed' });
       } catch (err) {
@@ -1605,132 +1563,82 @@ async function handleSweep(
   });
 }
 
-/**
- * Index every indexable file at HEAD for `ref`. Used by sweep mode for repos
- * that have never been indexed (or are stale). Push events stick with the
- * narrower diff-walk path because it's much cheaper.
- *
- * Accepts an already-resolved bearer token so the caller can choose between
- * a GitHub App installation token and a user PAT. Both authenticate the same
- * read-only `tree` + `contents` endpoints used below.
- */
-interface IndexChunk extends PlannedChunk {
-  chunk: ReturnType<typeof chunk>[number];
-  text: string;
+/** How much one run may do before it leaves the rest to the next (see IndexBudget). */
+function newIndexBudget(files = envInt('MUSHI_REPO_INDEX_SWEEP_RUN_FILES', DEFAULT_SWEEP_RUN_FILES, { min: 1, max: 2000 })): IndexBudget {
+  return new IndexBudget({
+    files,
+    work: RUN_WORK,
+    ms: RUN_MS,
+  });
 }
 
-/** Chunk one file, hashing each chunk and extracting the whole file's imports up front. */
-async function chunksForFile(path: string, rawSource: string): Promise<IndexChunk[]> {
-  // A NUL in a source file failed every chunk row of it (MUSHI-MUSHI-SERVER-2B).
-  const source = pgSafeText(rawSource);
-  const imports = extractImportSpecifiers(source);
-  const out: IndexChunk[] = [];
-  for (const ch of chunk(path, source)) {
-    out.push({
-      path,
-      symbolName: ch.symbolName,
-      hash: await sha256Hex(ch.body),
-      imports,
-      chunk: ch,
-      text: `${path}::${ch.symbolName ?? 'whole'}\n${ch.body}`,
-    });
+/** What indexFiles needs beside the files: GitHub at one commit, the embedder and the batch sizes. */
+function indexDeps(projectId: string, at: { token: string; owner: string; repo: string; ref: string }) {
+  return {
+    read: (files: readonly TreeFile[]) => readRepoFiles(at, files),
+    embed: (texts: string[]) => createEmbeddingBatch(texts, { projectId, functionName: 'webhooks-github-indexer' }),
+    // OpenAI's embeddings endpoint takes up to 2,048 texts a call. One call per
+    // chunk overshot the token rate (each call's fixed overhead counts), so
+    // they go in batches, with a pause between them for other workers on the
+    // same key (MUSHI-MUSHI-INDEXER-429).
+    embedBatch: envInt('MUSHI_REPO_INDEX_BATCH_SIZE', 96, { min: 1, max: 2048 }),
+    throttleMs: envInt('MUSHI_REPO_INDEX_SWEEP_THROTTLE_MS', 250, { min: 0 }),
+  };
+}
+
+/** The tree's files the index could store, with their blob ids. */
+function storableFiles(tree: RepoTree): TreeFile[] {
+  return (tree.tree ?? [])
+    .filter((t) => t.type === 'blob' && isStorableBlob(t))
+    .map((t) => ({ path: t.path, sha: t.sha ?? null, size: t.size }));
+}
+
+/**
+ * The complete trees of the app's other repos, as sets of paths. Null when one
+ * cannot be read, is cut short, or is not GitHub's default branch: then
+ * nobody can say a file is gone.
+ */
+async function otherRepoTrees(db: ReturnType<typeof getDb>, projectId: string, repoId: string, token: string): Promise<Set<string>[] | null> {
+  const { data, error } = await db.from('project_repos').select('id, repo_url, default_branch').eq('project_id', projectId).neq('id', repoId);
+  if (error) throw new Error(`other repos lookup failed: ${error.message}`);
+  const out: Set<string>[] = [];
+  for (const r of (data ?? []) as Array<{ repo_url: string; default_branch: string | null }>) {
+    const [owner, repo] = String(r.repo_url).split('/').slice(-2);
+    try {
+      const lookup = await lookupGithubDefaultBranch(token, owner, repo);
+      if (!lookup.ok || lookup.branch !== r.default_branch) return null;
+      const tree = await fetchRepoTreeAt({ token, owner, repo, commit: lookup.branch });
+      if (tree.truncated) return null;
+      out.push(new Set(storableFiles(tree).map((f) => f.path)));
+    } catch (err) {
+      log.warn('sweep: another repo of the app could not be read; no file is marked as deleted', {
+        projectId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return null;
+    }
   }
   return out;
 }
 
-/**
- * Stored chunks for `paths` that already have an embedding. A failed read
- * throws: guessing "nothing stored" would re-embed everything, guessing
- * "all stored" would skip changed code.
- */
-async function loadStoredChunks(
-  db: ReturnType<typeof getDb>,
-  projectId: string,
-  paths: string[],
-): Promise<Map<string, StoredChunk>> {
-  const stored = new Map<string, StoredChunk>();
-  for (let i = 0; i < paths.length; i += 50) {
-    const { data, error } = await db
-      .from('project_codebase_files')
-      .select('file_path, symbol_name, content_hash, imports, tombstoned_at')
-      .eq('project_id', projectId)
-      .in('file_path', paths.slice(i, i + 50))
-      .not('embedding_768', 'is', null);
-    if (error) throw new Error(`stored chunk lookup failed: ${error.message}`);
-    for (const r of (data ?? []) as Array<StoredChunk & { file_path: string; symbol_name: string | null }>) {
-      stored.set(chunkKey(r.file_path, r.symbol_name), r);
-    }
-  }
-  return stored;
+/** How many other repos the app has, indexed or not. Throws on a read error. */
+async function otherRepoCount(db: ReturnType<typeof getDb>, projectId: string, repoId: string): Promise<number> {
+  const { data, error } = await db.from('project_repos').select('id').eq('project_id', projectId).neq('id', repoId);
+  if (error) throw new Error(`other repos lookup failed: ${error.message}`);
+  return data?.length ?? 0;
 }
 
-/** Row columns for a chunk, without the embedding. */
-function chunkRow(projectId: string, c: IndexChunk): CodebaseChunkWrite {
-  return {
-    project_id: projectId,
-    file_path: c.path,
-    symbol_name: c.chunk.symbolName,
-    signature: c.chunk.signature,
-    line_start: c.chunk.lineStart,
-    line_end: c.chunk.lineEnd,
-    language: c.chunk.language,
-    content_hash: c.hash,
-    content_preview: pgSafeSlice(c.chunk.body, 600),
-    imports: c.imports,
-    last_modified: new Date().toISOString(),
-    tombstoned_at: null,
-  };
-}
-
-/**
- * Re-write the metadata of chunks whose text did not change (un-tombstone,
- * new imports, moved lines). The embedding is omitted, so the stored vector
- * stays and the IVFFlat index is not rewritten.
- */
-async function refreshChunks(
-  db: ReturnType<typeof getDb>,
-  projectId: string,
-  chunks: IndexChunk[],
-): Promise<{ refreshed: number; failed: number; lastError?: string; paths: Set<string> }> {
-  let refreshed = 0;
-  let failed = 0;
-  let lastError: string | undefined;
-  const paths = new Set<string>();
-  for (let i = 0; i < chunks.length; i += CODEBASE_CHUNK_UPSERT_BATCH) {
-    const batch = chunks.slice(i, i + CODEBASE_CHUNK_UPSERT_BATCH);
-    const { error } = await upsertCodebaseChunks(db, batch.map((c) => chunkRow(projectId, c)));
-    if (error) {
-      failed += batch.length;
-      lastError = `chunk refresh failed: ${error.message}`;
-      log.error('chunk refresh failed', { projectId, batchSize: batch.length, error: error.message });
-    } else {
-      refreshed += batch.length;
-      for (const c of batch) paths.add(c.path);
-    }
+/** The sweep caught up with files a push left over: the map and the tours still show the old code. */
+async function rebuildGraphAfterSweep(db: ReturnType<typeof getDb>, projectId: string): Promise<void> {
+  try {
+    const { invalidateCodebaseUnderstandCaches } = await import('../_shared/codebase-impact-resolve.ts');
+    await invalidateCodebaseUnderstandCaches(db, projectId);
+    const { enqueueCodebaseAnalyzeJob } = await import('../_shared/codebase-analyze-runner.ts');
+    // The pg_cron drain runs it within 10 minutes.
+    await enqueueCodebaseAnalyzeJob(db, { projectId, trigger: 'index_sweep' });
+  } catch (err) {
+    log.warn('sweep: analyze enqueue failed (non-fatal)', { projectId, err: err instanceof Error ? err.message : String(err) });
   }
-  return { refreshed, failed, lastError, paths };
-}
-
-/**
- * Tombstone every live chunk of `paths`. Throws on a write error: the sweep
- * records it in last_index_error rather than measuring coverage over files
- * it meant to drop.
- */
-async function tombstonePaths(
-  db: ReturnType<typeof getDb>,
-  projectId: string,
-  paths: string[],
-): Promise<number> {
-  for (let i = 0; i < paths.length; i += 100) {
-    const { error } = await db
-      .from('project_codebase_files')
-      .update({ tombstoned_at: new Date().toISOString() })
-      .eq('project_id', projectId)
-      .in('file_path', paths.slice(i, i + 100))
-      .is('tombstoned_at', null);
-    if (error) throw new Error(`tombstoning files outside the path filter failed: ${error.message}`);
-  }
-  return paths.length;
 }
 
 /**
@@ -1750,6 +1658,16 @@ async function countIndexingRepos(db: ReturnType<typeof getDb>, projectId: strin
 
 /** Ceiling for a targeted (frame-path) run: an import names ≤10 issues. */
 const TARGETED_FILE_CAP = 25;
+/** Files one push reads before it leaves the rest to the sweep: GitHub waits for the answer. */
+const PUSH_RUN_FILES = 100;
+/**
+ * One run's work, about 0.4 s of computing time (index-work.ts has the
+ * measurement). With 0.4 s for the run itself and 0.2 s for the last group of
+ * files, that is half of the 2 s at which an edge function is stopped.
+ */
+const RUN_WORK = 450;
+/** Waiting time (GitHub, the embedder) after which a run ends: "Index now" answers within the gateway's 150 s. */
+const RUN_MS = 90_000;
 /** Statuses whose fix site no longer needs to be in the index first. */
 const DONE_REPORT_STATUSES = ['fixed', 'resolved', 'verified', 'dismissed'];
 
@@ -1790,32 +1708,6 @@ async function loadOpenSentryFramePaths(db: ReturnType<typeof getDb>, projectId:
 }
 
 /**
- * Paths already in the index (live rows), paged past PostgREST's 1000-row
- * cap. Rows are chunks, so the page loop runs over chunks; the 20k ceiling
- * matches MAX_INDEX_FILE_CAP's measurement limit. Null on a read error.
- */
-async function loadIndexedPaths(db: ReturnType<typeof getDb>, projectId: string): Promise<Set<string> | null> {
-  const out = new Set<string>();
-  const page = 1000;
-  for (let from = 0; from < 200_000; from += page) {
-    const { data, error } = await db
-      .from('project_codebase_files')
-      .select('file_path')
-      .eq('project_id', projectId)
-      .is('tombstoned_at', null)
-      .order('id', { ascending: true })
-      .range(from, from + page - 1);
-    if (error) {
-      log.warn('sweep: indexed-path lookup failed', { projectId, error: error.message });
-      return null;
-    }
-    for (const r of data ?? []) out.add(r.file_path as string);
-    if (!data || data.length < page || out.size >= 20_000) break;
-  }
-  return out;
-}
-
-/**
  * The project's index coverage ceiling (gap #16b): by plan tier, or the
  * MUSHI_REPO_INDEX_SWEEP_FILE_CAP pin. A plan read error keeps the cap the
  * last sweep used (or the default) and says so, rather than guessing free.
@@ -1839,6 +1731,15 @@ async function projectIndexFileCap(
   }
 }
 
+/**
+ * Bring one repo's index up to its default branch: files that are gone or no
+ * longer wanted leave it, then the files whose blob id differs are read, in
+ * planIndexWork's order, until the run's budget ends. The next run goes on.
+ *
+ * Takes a resolved bearer token: a GitHub App installation token or the
+ * project's own, both read the same endpoints. With `targetFramePaths` it
+ * reads only the files those stack frames name and measures nothing.
+ */
 async function sweepIndexRepo(
   db: ReturnType<typeof getDb>,
   projectId: string,
@@ -1847,11 +1748,13 @@ async function sweepIndexRepo(
   repo: string,
   branch: string,
   opts: {
+    repoId: string;
+    budget: IndexBudget;
     targetFramePaths?: string[];
     fileCap?: IndexFileCap | null;
     pathFilter?: (path: string) => boolean;
     pathGlobs?: string[] | null;
-  } = {},
+  },
 ): Promise<{
   /** Chunks embedded (new or changed text). */
   inserted: number;
@@ -1867,19 +1770,31 @@ async function sweepIndexRepo(
   lastFetchError?: string;
   /** Branch the sweep actually read. */
   branch: string;
-  /** Head commit of that branch, when GitHub returned it. */
+  /** The commit whose tree was compared, when GitHub named it. */
   headSha: string | null;
-  /** Indexed files tombstoned because the scope or path filter now excludes them. */
-  tombstonedOutOfFilter: number;
+  /** Files the index still has to read after this run. */
+  behind: number;
+  /** Files this run brought up to date. */
+  doneFiles: number;
+  /** Files are left over that this run never tried: its work or GitHub's hourly allowance was used up first. */
+  waiting: boolean;
+  /** Files written or marked as deleted by this run. */
+  changedFiles: number;
+  /** Files marked as deleted: gone from the repo, or outside the scope or path filter. */
+  removedFiles: number;
+  goneHeld: IndexRemoval['held'];
   /** Coverage after this sweep (null for a targeted frame-path run, which measures nothing). */
   coverage: IndexCoverage | null;
   /** Set when the configured branch 404'd and GitHub's default branch was used instead. */
   correctedBranch?: string;
 }> {
+  // What the index holds, read before the tree: a file a push adds in between
+  // is then missing here, never taken for one that left the repo.
+  let state = await loadIndexState(db, projectId, opts.repoId);
   // A stale default_branch ('main' on a 'master' repo) used to throw
   // "tree fetch 404" on every sweep; the helper retries once with GitHub's
   // real default and reports it so the success update can persist it.
-  const resolved = await fetchRepoTreeWithBranchFallback({ token, owner, repo, branch });
+  const resolved = await fetchRepoTreeWithBranchFallback({ token, owner, repo, branch, pinToHead: true });
   if (resolved.correctedFrom) {
     log.warn('sweep: configured branch not found, indexed GitHub default branch instead', {
       repo: `${owner}/${repo}`,
@@ -1889,11 +1804,12 @@ async function sweepIndexRepo(
   }
   branch = resolved.branch;
   const tree = resolved.tree;
+  opts.budget.spendOnLists(opts.repoId, (tree.tree?.length ?? 0) + state.size);
   // Empty blobs and blobs over the fetch limit can never be stored; leaving
   // them out of the eligible set keeps coverage able to reach complete.
   const indexable = indexPathFilter({ scope: null, pathGlobs: null });
   const eligible = opts.pathFilter ?? indexable;
-  const blobs = (tree.tree ?? []).filter((t) => t.type === 'blob' && isStorableBlob(t));
+  const blobs = storableFiles(tree);
   const files = blobs.filter((t) => eligible(t.path));
   // A scope or path filter that matches nothing must not read as a complete
   // (0 of 0) index: fail the run so last_index_error says what to fix.
@@ -1903,196 +1819,88 @@ async function sweepIndexRepo(
     pathGlobs: opts.pathGlobs ?? null,
   });
   if (filteredAway && !(opts.targetFramePaths?.length)) throw new Error(filteredAway);
-  let inserted = 0;
-  let skipped = 0;
-  let failed = 0;
-  let lastError: string | undefined;
-  // The plan's coverage ceiling (files the index may hold) and this run's
-  // fetch budget are separate: a large ceiling fills over several hourly
-  // runs instead of one run that outlives the edge function.
+  // The plan's coverage ceiling: files the index may hold.
   const cap = opts.fileCap?.cap ?? indexFileCapForPlan(null, Deno.env.get(INDEX_FILE_CAP_ENV)).cap;
-  const runBudget = envInt('MUSHI_REPO_INDEX_SWEEP_RUN_FILES', DEFAULT_SWEEP_RUN_FILES, { min: 1, max: 2000 });
-  // Batched embedding sweep (MUSHI-MUSHI-INDEXER-429 fix):
-  //
-  // Why batching: the previous loop fired one embedding API call per chunk
-  // (1077 chunks for the glot.it repo). That overshot OpenAI's TPM budget
-  // because each request carries fixed per-call overhead (model name,
-  // dimensions, headers) that gets counted toward token usage even when
-  // the actual chunk is small. The result was a wave of:
-  //   "Request too large for text-embedding-3-small … Limit 50000000,
-  //    Requested 114"
-  // — OpenAI's confusingly-worded "the next 114 tokens would push you
-  // over your 50M-tokens-per-minute cap" error.
-  //
-  // OpenAI's embeddings endpoint accepts up to 2048 inputs per call and
-  // returns embeddings in input order. Batching at 96 inputs cuts the
-  // request count to ~11 for a 1077-chunk repo and keeps the token count
-  // accurately scoped to the actual chunk text.
-  //
-  // Throttling between batches stays for two reasons: (1) safety margin
-  // against shared-org TPM consumption from other workers, (2) an
-  // additional layer of resilience on top of `createEmbeddingBatch`'s
-  // built-in exponential backoff. The default 250ms gives ~4 batches/s
-  // (~384 inputs/s) which is well inside the published limits.
-  const batchSize = envInt('MUSHI_REPO_INDEX_BATCH_SIZE', 96, { min: 1, max: 2048 });
-  const throttleMs = envInt('MUSHI_REPO_INDEX_SWEEP_THROTTLE_MS', 250, { min: 0 });
-
-  // Phase 1: walk the file tree and collect every chunk. We materialise the
-  // whole list before embedding so we can size batches deterministically.
-  // Each pending chunk holds its FULL body (up to MAX_CHUNK_LINES = 200
-  // lines), twice: `chunk.body` and the `text` sent to the embedder. Only the
-  // stored row is cut to a 600-char preview. Chunks are slices of the file,
-  // so memory is bounded by the bytes fetched this run: at most `runBudget`
-  // files (default 300) × MAX_INDEXED_FILE_BYTES (500 KB) × 2. Typical source
-  // files are a few KB, so a run holds a few MB; a repo of large generated
-  // files is the case that approaches the Edge Function memory limit.
-  // Which files: see _shared/sweep-file-priority.ts. Stack-frame files of
-  // open Sentry-linked reports first, then application source, unindexed
-  // before indexed. A targeted run embeds only the given frame files.
   const treePaths = files.map((f) => f.path);
   const targeted = (opts.targetFramePaths?.length ?? 0) > 0;
-  let selected: string[];
-  let indexedBefore = new Set<string>();
-  let tombstonedOutOfFilter = 0;
+  const deps = indexDeps(projectId, { token, owner, repo, ref: resolved.headSha ?? branch });
+  const run = (work: TreeFile[]) => indexFiles(db, { projectId, repoId: opts.repoId, files: work, state, budget: opts.budget, ...deps });
+
+  let removal: IndexRemoval = { remove: [], held: null };
+  let result: IndexRunResult;
+  let behind = 0;
+  let coverage: IndexCoverage | null = null;
+  let waiting = false;
   if (targeted) {
-    selected = matchFramePathsToTree(opts.targetFramePaths ?? [], treePaths).slice(0, TARGETED_FILE_CAP);
+    const wanted = new Set(matchFramePathsToTree(opts.targetFramePaths ?? [], treePaths).slice(0, TARGETED_FILE_CAP));
+    result = await run(files.filter((f) => wanted.has(f.path) && !isCurrent(f, state.get(f.path))));
   } else {
-    const [framePaths, indexedPaths] = await Promise.all([
-      loadOpenSentryFramePaths(db, projectId),
-      loadIndexedPaths(db, projectId),
-    ]);
-    // Without the current index we can neither respect the plan ceiling nor
-    // measure coverage: fail this run (recorded in last_index_error) instead
-    // of reporting a made-up number.
-    if (!indexedPaths) throw new Error('indexed-path lookup failed; coverage unknown, sweep skipped');
-    indexedBefore = indexedPaths;
-    // A narrowed scope or path filter shrinks the index too: indexed files it
-    // now excludes are tombstoned before any GitHub fetch, so a failed write
-    // stops the run without spending the rate limit. (Re-admitting a file
-    // later refreshes its stored chunks; nothing is embedded again.) The
-    // index is per project, so a project indexing several repos is left
-    // alone; the repo count is read strictly for that reason.
-    tombstonedOutOfFilter = await tombstonePaths(
-      db,
-      projectId,
-      pathsOutsideFilter({
-        indexedPaths,
-        indexableTreePaths: (tree.tree ?? []).filter((t) => t.type === 'blob' && indexable(t.path)).map((t) => t.path),
+    // First the files that leave: gone from the repo, or outside a narrowed
+    // scope or path filter. No GitHub read is spent on them, and a failed
+    // write stops the run. The index is per app, so an app with several repos
+    // needs every tree before a file counts as gone, and its filters are left
+    // alone. Only GitHub's own default branch may say that a file is gone.
+    const held = [...state].filter(([, f]) => f.live).map(([p]) => p);
+    const isDefault = tree.truncated !== true &&
+      (resolved.correctedFrom !== null ||
+        await lookupGithubDefaultBranch(token, owner, repo).then((d) => d.ok && d.branch === branch, () => false));
+    const others = isDefault ? await otherRepoTrees(db, projectId, opts.repoId, token) : null;
+    opts.budget.spendOnLists(opts.repoId, (others ?? []).reduce((n, t) => n + t.size, 0));
+    removal = planIndexRemoval({
+      state,
+      trees: others ? [new Set(blobs.map((b) => b.path)), ...others] : [],
+      eligible: others ? eligible : () => false,
+      outsideFilter: pathsOutsideFilter({
+        indexedPaths: new Set(held),
+        indexableTreePaths: blobs.filter((t) => indexable(t.path)).map((t) => t.path),
         eligible,
         indexingRepos: await countIndexingRepos(db, projectId),
       }),
-    );
-    selected = selectSweepFiles({
-      treePaths,
-      framePaths: matchFramePathsToTree(framePaths, treePaths),
-      indexedPaths,
-      planCap: cap,
-      runBudget,
     });
-  }
-  /** Paths with at least one chunk written (embedded or refreshed) this run. */
-  const writtenPaths = new Set<string>();
+    if (removal.held) {
+      log.warn('sweep: too many files would be marked as deleted, none were', { projectId, repo: `${owner}/${repo}`, branch, ...removal.held });
+    }
+    await removeFromIndex(db, projectId, removal.remove);
 
-  const pending: IndexChunk[] = [];
-  /** Selected files that turned out gone, empty or too large: never indexable. */
-  const unstorablePaths = new Set<string>();
-  let fetchErrors = 0;
-  let lastFetchError: string | undefined;
-  for (const path of selected) {
-    const got = await fetchFileForIndex(token, owner, repo, path, branch);
-    if (!('text' in got)) {
-      skipped++;
-      if (got.skip === 'unstorable') {
-        unstorablePaths.add(path);
-      } else {
-        fetchErrors++;
-        lastFetchError = got.detail;
-      }
-      continue;
-    }
-    pending.push(...(await chunksForFile(path, got.text)));
-  }
+    const framePaths = matchFramePathsToTree(await loadOpenSentryFramePaths(db, projectId), treePaths);
+    const heldBefore = files.filter((f) => state.get(f.path)?.live).length;
+    result = await run(planIndexWork({ files, state, framePaths, planCap: cap }));
 
-  // Hash before embedding: only new or changed text is embedded (Plan 020
-  // §10.2 blocker 5 — every sweep used to pay for every chunk again).
-  const stored = await loadStoredChunks(db, projectId, [...new Set(pending.map((p) => p.path))]);
-  const plan = planChunkWrites(pending, stored);
-  const refresh = await refreshChunks(db, projectId, plan.refresh);
-  failed += refresh.failed;
-  if (refresh.lastError) lastError = refresh.lastError;
-  for (const p of refresh.paths) writtenPaths.add(p);
+    waiting = result.stopped === 'github_calls' ||
+      (result.stopped === 'budget' && result.fetchErrors + result.embedFailures + result.writeFailures === 0);
 
-  // Phase 2: batched embedding + per-chunk upsert of the chunks that need
-  // one. If a whole batch fails (e.g. retries exhausted) we count every
-  // input in that batch as failed and continue with the next batch.
-  for (let i = 0; i < plan.embed.length; i += batchSize) {
-    const batch = plan.embed.slice(i, i + batchSize);
-    let embeddings: number[][];
-    try {
-      embeddings = await createEmbeddingBatch(
-        batch.map((b) => b.text),
-        { projectId, functionName: 'webhooks-github-indexer' },
-      );
-    } catch (err) {
-      failed += batch.length;
-      lastError = err instanceof Error ? err.message : String(err);
-      log.warn('sweep: batch embed failed (non-fatal)', {
-        repo: `${owner}/${repo}`,
-        batchSize: batch.length,
-        firstPath: batch[0]?.path,
-        error: lastError.slice(0, 240),
-      });
-      continue;
-    }
-    for (let j = 0; j < batch.length; j++) {
-      const { error } = await upsertCodebaseChunks(db, [{
-        ...chunkRow(projectId, batch[j]),
-        embedding: embeddings[j],
-        embedding_model: 'text-embedding-3-small',
-      }]);
-      if (error) {
-        skipped++;
-        continue;
-      }
-      inserted++;
-      writtenPaths.add(batch[j].path);
-    }
-    if (throttleMs > 0) {
-      await new Promise((resolve) => setTimeout(resolve, throttleMs));
-    }
-  }
-  // Honesty over unconditional success: a capped or truncated sweep used to
-  // report clean success, leaving big monorepos silently half-indexed. The
-  // index after this run is what it held before plus what this run wrote
-  // (a sweep never tombstones); only eligible tree files count.
-  // A sweep that adds no file to a filling repo reads as stalled, so a
-  // permanently failing file cannot keep the repo in the hourly batch.
-  let indexedEligibleBefore = 0;
-  for (const p of treePaths) if (indexedBefore.has(p)) indexedEligibleBefore++;
-  const coverage = targeted
-    ? null
-    : measureIndexCoverage({
+    // Read back rather than added up: a push may have written files meanwhile.
+    state = await loadIndexState(db, projectId, opts.repoId);
+    behind = planIndexWork({ files, state, framePaths, planCap: cap }).length;
+    coverage = measureIndexCoverage({
       eligiblePaths: treePaths,
-      indexedPaths: new Set([...indexedBefore, ...writtenPaths]),
-      unstorablePaths,
+      indexedPaths: new Set([...state].filter(([, f]) => f.live).map(([p]) => p)),
+      // Files the index read and found nothing in: they can never be indexed.
+      unstorablePaths: new Set(files.filter((f) => !state.get(f.path)?.live && isCurrent(f, state.get(f.path))).map((f) => f.path)),
       cap,
       truncated: tree.truncated === true,
-      indexedBefore: indexedEligibleBefore,
+      // A repo that got nowhere and still misses files is stalled, not filling.
+      indexedBefore: result.done.length > 0 || waiting ? undefined : heldBefore,
     });
-  const headSha = targeted ? null : await lookupBranchHeadSha(token, owner, repo, branch).catch(() => null);
+  }
   return {
-    inserted,
-    refreshed: refresh.refreshed,
-    unchanged: plan.unchanged,
-    skipped,
-    failed,
-    lastError,
-    fetchErrors,
-    lastFetchError,
-    tombstonedOutOfFilter,
-    coverage,
+    inserted: result.inserted,
+    refreshed: result.refreshed,
+    unchanged: result.unchanged,
+    skipped: result.unstorable + result.fetchErrors,
+    failed: result.embedFailures + result.writeFailures,
+    lastError: result.lastError,
+    fetchErrors: result.fetchErrors,
+    lastFetchError: result.lastFetchError,
     branch,
-    headSha,
+    headSha: targeted ? null : resolved.headSha,
+    behind,
+    doneFiles: result.done.length,
+    waiting,
+    changedFiles: result.written.length + removal.remove.length,
+    removedFiles: removal.remove.length,
+    goneHeld: removal.held,
+    coverage,
     ...(resolved.correctedFrom ? { correctedBranch: resolved.branch } : {}),
   };
 }
@@ -2184,6 +1992,13 @@ async function indexPushForProject(
   const eligibleChanged = [...added].filter(isEligible);
   const eligibleRemoved = [...removed].filter(isEligible);
 
+  // Asked for first: a run the platform stops halfway stores nothing after that point, and the sweep
+  // that goes on every 10 minutes reads only this mark. The end of this run sets it to what is true then.
+  if (eligibleChanged.length + eligibleRemoved.length > 0) {
+    const { error } = await db.from('project_repos').update({ index_continue: true }).eq('id', row.id);
+    if (error) log.warn('push: could not ask for the next sweep', { projectId, repoFullName, error: error.message });
+  }
+
   // The stored inventory follows the repo's inventory file. Not limited by
   // the index scope: the inventory is read even when YAML is not indexed.
   try {
@@ -2191,7 +2006,10 @@ async function indexPushForProject(
       projectId,
       changed: added,
       commitSha: ref,
-      readFile: (path) => fetchFileContents(token, owner, repo, path, ref),
+      readFile: async (path) => {
+        const { read } = await readRepoFile({ token, owner, repo, ref }, { path, sha: null });
+        return 'text' in read ? read.text : null;
+      },
     });
     if (synced.status !== 'unchanged-path') log.info('push: inventory sync', { projectId, repoFullName, ...synced });
   } catch (err) {
@@ -2201,138 +2019,105 @@ async function indexPushForProject(
     });
   }
 
-  // Which of these paths the index holds, and how many files it holds: the
-  // ceiling check and the coverage update both need them. A read error fails
+  // Which paths the index holds, and in which version: the ceiling check, the
+  // choice of files and the coverage update all need it. A read error fails
   // the push (500, recorded by the caller) instead of indexing past the cap.
-  const indexedAmong = await loadIndexedAmong(db, projectId, [...eligibleChanged, ...eligibleRemoved]);
+  let state = await loadIndexState(db, projectId, row.id);
+  const isLive = (p: string) => state.get(p)?.live === true;
+  const indexedAmong = new Set([...eligibleChanged, ...eligibleRemoved].filter(isLive));
   const cap = (await projectIndexFileCap(db, projectId, row.index_file_cap)).cap;
   let indexedCount = row.index_files_indexed;
-  if (indexedCount == null) {
-    const all = await loadIndexedPaths(db, projectId);
-    if (!all) throw new Error('indexed-path lookup failed; the plan ceiling cannot be checked');
-    indexedCount = [...all].filter(isEligible).length;
-  }
+  if (indexedCount == null) indexedCount = [...state.keys()].filter((p) => isLive(p) && isEligible(p)).length;
   const admission = admitPushPaths({ candidates: eligibleChanged, indexed: indexedAmong, indexedCount, cap });
   if (admission.overCap.length > 0) {
     log.info('push: files over the plan index ceiling not indexed', { projectId, repoFullName, cap, overCap: admission.overCap.length });
   }
 
-  let inserted = 0;
-  let tombstoned = 0;
-  let upsertFailures = 0;
-  let tombstoneFailures = 0;
-  /** Chunks in embedding batches that failed (the next push or sweep retries them). */
-  let embedFailures = 0;
-  let unindexed = 0;
-  const languageCounts: Record<string, number> = {};
-
-  for (const path of eligibleRemoved) {
-    const { error } = await db
-      .from('project_codebase_files')
-      .update({ tombstoned_at: new Date().toISOString() })
-      .eq('project_id', projectId)
-      .eq('file_path', path);
-    if (error) {
-      tombstoneFailures++;
-      log.warn('tombstone failed', { projectId, path, error: error.message });
-      continue;
-    }
-    tombstoned++;
-    if (indexedAmong.has(path)) unindexed++;
-  }
-
-  // Same batching strategy as the sweep path (MUSHI-MUSHI-INDEXER-429): a
-  // large `git rebase --force-push` can deliver dozens of files in one
-  // webhook payload, and per-chunk embeddings will eat through the TPM
-  // budget. Chunks are hashed first; only new or changed text is embedded,
-  // in batches of 96.
-  const pendingChunks: IndexChunk[] = [];
-  /** Paths with at least one chunk written by this push. */
-  const writtenPaths = new Set<string>();
-  for (const path of admission.admit) {
-    const source = await fetchFileContents(token, owner, repo, path, ref);
-    if (!source) continue;
-    pendingChunks.push(...(await chunksForFile(path, source)));
-  }
-
-  const storedChunks = await loadStoredChunks(db, projectId, [...new Set(pendingChunks.map((p) => p.path))]);
-  const pushPlan = planChunkWrites(pendingChunks, storedChunks);
-  const pushRefresh = await refreshChunks(db, projectId, pushPlan.refresh);
-  upsertFailures += pushRefresh.failed;
-  inserted += pushRefresh.refreshed;
-  for (const p of pushRefresh.paths) writtenPaths.add(p);
-
-  const pushBatchSize = envInt('MUSHI_REPO_INDEX_BATCH_SIZE', 96, { min: 1, max: 2048 });
-  for (let i = 0; i < pushPlan.embed.length; i += pushBatchSize) {
-    const batch = pushPlan.embed.slice(i, i + pushBatchSize);
-    let embeddings: number[][];
+  // The tree of the pushed commit names each file's version. Without it, or
+  // with few GitHub calls left, the push reads nothing and the sweep does.
+  let tree: RepoTree | null = null;
+  const callsLeft = await githubCallsLeft(token);
+  if (callsLeft === null || callsLeft >= GITHUB_CALLS_KEPT) {
     try {
-      embeddings = await createEmbeddingBatch(
-        batch.map((b) => b.text),
-        { projectId, functionName: 'webhooks-github-indexer' },
-      );
+      tree = await fetchRepoTreeAt({ token, owner, repo, commit: ref });
     } catch (err) {
-      // Push embeddings are best-effort — log and move on. The next push
-      // event for the same path will re-attempt indexing.
-      embedFailures += batch.length;
-      log.warn('push: batch embed failed (non-fatal)', {
-        projectId,
-        repoFullName,
-        batchSize: batch.length,
-        firstPath: batch[0]?.path,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      continue;
-    }
-    for (let j = 0; j < batch.length; j++) {
-      const c = batch[j];
-      // upsert_codebase_chunks targets uq_codebase_chunks
-      // (project_id, file_path, symbol_name) NULLS NOT DISTINCT. Its own
-      // statement_timeout is 30s; the authenticator role's is 8s.
-      const { error } = await upsertCodebaseChunks(db, [{
-        ...chunkRow(projectId, c),
-        embedding: embeddings[j],
-        embedding_model: 'text-embedding-3-small',
-      }]);
-      if (error) {
-        upsertFailures++;
-        // An outage is a warn (the next push re-indexes the path); a coded
-        // failure, 57014 included, stays an error (Sentry 7772326346).
-        logDbFailure(log, 'chunk upsert failed', error, {
-          projectId,
-          path: c.path,
-          symbolName: c.symbolName,
-          error: dbDiagnosticMessage(error.message),
-        });
-        continue;
-      }
-      inserted++;
-      writtenPaths.add(c.path);
-      languageCounts[c.chunk.language] = (languageCounts[c.chunk.language] ?? 0) + 1;
+      log.warn('push: file list not read; the sweep indexes it', { projectId, repoFullName, error: err instanceof Error ? err.message : String(err) });
     }
   }
+  const files = tree ? storableFiles(tree).filter((f) => isEligible(f.path)) : [];
+
+  // Files the commits removed. Marked here only when the complete tree agrees,
+  // the app has no other repo that could hold the path, and it is a cleanup
+  // (tooManyToRemove). Otherwise the sweep decides, with every tree at hand.
+  const inTree = new Set(files.map((f) => f.path));
+  const missing = eligibleRemoved.filter((p) => indexedAmong.has(p) && !inTree.has(p));
+  const live = [...state.values()].filter((f) => f.live).length;
+  const mayRemove = tree !== null && tree.truncated !== true && !tooManyToRemove(missing.length, live) &&
+    (missing.length === 0 || (await otherRepoCount(db, projectId, row.id)) === 0);
+  const gone = mayRemove ? missing : [];
+  let tombstoned = 0;
+  let tombstoneFailures = 0;
+  let unindexed = 0;
+  try {
+    tombstoned = await removeFromIndex(db, projectId, gone);
+    unindexed = gone.length;
+  } catch (err) {
+    tombstoneFailures = gone.length;
+    log.warn('tombstone failed', { projectId, files: gone.length, error: err instanceof Error ? err.message : String(err) });
+  }
+
+  // A push of hundreds of files used to be stopped by the computing-time limit
+  // before it wrote anything. Now it does what fits and leaves the rest to the
+  // sweep, which goes on within 10 minutes.
+  const admitted = new Set(admission.admit);
+  const work: TreeFile[] = files.filter((f) => admitted.has(f.path) && !isCurrent(f, state.get(f.path)));
+  if (tree?.truncated) {
+    // A cut tree does not list every file: those are asked for by path.
+    for (const p of admission.admit) if (!inTree.has(p)) work.push({ path: p, sha: null });
+  }
+  const budget = newIndexBudget(PUSH_RUN_FILES);
+  // The commit's file list, and the index's own twice (above and after the run).
+  budget.spendOnLists(row.id, (tree?.tree?.length ?? 0) + 2 * state.size);
+  const run = await indexFiles(db, {
+    projectId,
+    repoId: row.id,
+    files: work,
+    state,
+    budget,
+    ...indexDeps(projectId, { token, owner, repo, ref }),
+  });
+  const inserted = run.inserted + run.refreshed;
+  const upsertFailures = run.writeFailures;
+  /** Chunks whose embedding failed (the sweep tries again). */
+  const embedFailures = run.embedFailures;
+
+  // Every file of the commit the index does not hold in that version, also
+  // from earlier pushes. Without the tree nobody can count: the sweep will.
+  state = await loadIndexState(db, projectId, row.id);
+  const behind = tree ? planIndexWork({ files, state, framePaths: [], planCap: cap }).length : null;
+  const caughtUp = behind === 0 && tombstoneFailures === 0 && mayRemove;
 
   log.info('indexed push', {
     projectId,
     repoFullName,
     ref,
     branch: branchDecision.branch,
-    unchanged: pushPlan.unchanged,
+    unchanged: run.unchanged,
     inserted,
     tombstoned,
+    behind,
+    stopped: run.stopped,
     upsertFailures,
     tombstoneFailures,
     embedFailures,
   });
 
-  // Keep this repo's indexed HEAD in sync for last-push diff impact, analyze
-  // jobs and the radar. The column did not exist until 20261002140100 and the
-  // write was never checked; a failure is now logged as an error.
+  // commit_sha names the version the index holds (the code graph is labelled
+  // with it), so a push moves it only when no file differs any more.
   // Coverage follows the push (the console and doctor would otherwise show
   // the last sweep's numbers until the next one). It does not move
   // index_swept_at; see pushCoverageUpdate.
-  let newlyIndexed = 0;
-  for (const p of writtenPaths) if (!indexedAmong.has(p)) newlyIndexed++;
+  const newlyIndexed = run.done.filter((p) => !indexedAmong.has(p) && isLive(p)).length;
   const coverageUpdate = pushCoverageUpdate({
     prev: {
       indexed: row.index_files_indexed,
@@ -2342,15 +2127,17 @@ async function indexPushForProject(
     },
     cap,
     addedToRepo: eligibleChanged.filter((p) => newToRepo.has(p) && !indexedAmong.has(p)).length,
-    removedFromRepo: eligibleRemoved.length,
+    removedFromRepo: gone.length,
     newlyIndexed,
     unindexed,
   });
   const { error: headErr } = await db
     .from('project_repos')
     .update({
-      commit_sha: ref,
+      ...(caughtUp ? { commit_sha: ref } : {}),
       indexed_branch: branchDecision.branch,
+      ...(behind === null ? {} : { index_files_behind: behind }),
+      index_continue: !caughtUp,
       updated_at: new Date().toISOString(),
       ...(coverageUpdate ?? {}),
     })
@@ -2364,7 +2151,7 @@ async function indexPushForProject(
   try {
     const { invalidateCodebaseUnderstandCaches } = await import('../_shared/codebase-impact-resolve.ts')
     await invalidateCodebaseUnderstandCaches(db, projectId)
-    const changedPaths = admission.admit
+    const changedPaths = run.done
     if (changedPaths.length > 0) {
       const { enqueueCodebaseAnalyzeJob } = await import('../_shared/codebase-analyze-runner.ts')
       const { jobId } = await enqueueCodebaseAnalyzeJob(db, {
@@ -2401,15 +2188,14 @@ async function indexPushForProject(
 
   // If every attempted write failed, fail loudly so the webhook is retried —
   // a silent 200 here is what masked the original onConflict mismatch.
-  const attempted = inserted + upsertFailures;
-  if (attempted > 0 && inserted === 0) {
+  if (upsertFailures > 0 && inserted === 0 && run.done.length === 0) {
     return {
       status: 500,
       body: {
         ok: false,
         error: { code: 'ALL_UPSERTS_FAILED', message: 'Every chunk upsert failed; check logs.' },
         projectId,
-        attempted,
+        attempted: upsertFailures,
       },
     };
   }
@@ -2425,33 +2211,9 @@ async function indexPushForProject(
       tombstoneFailures,
       embedFailures,
       overCap: admission.overCap.length,
-      languages: languageCounts,
+      behind,
     },
   };
-}
-
-/**
- * Which of `paths` the index holds (live rows). Throws on a read error: the
- * push's ceiling check and coverage update cannot run on a guess.
- */
-async function loadIndexedAmong(
-  db: ReturnType<typeof getDb>,
-  projectId: string,
-  paths: string[],
-): Promise<Set<string>> {
-  const out = new Set<string>();
-  const unique = [...new Set(paths)];
-  for (let i = 0; i < unique.length; i += 100) {
-    const { data, error } = await db
-      .from('project_codebase_files')
-      .select('file_path')
-      .eq('project_id', projectId)
-      .is('tombstoned_at', null)
-      .in('file_path', unique.slice(i, i + 100));
-    if (error) throw new Error(`indexed-path lookup failed: ${error.message}`);
-    for (const r of data ?? []) out.add(r.file_path as string);
-  }
-  return out;
 }
 
 /**
@@ -2513,6 +2275,7 @@ app.post('/webhooks-github-indexer', limitBody('github'), async (c) => {
         handleSweep(c.req.raw, {
           project_id: typeof body.project_id === 'string' ? body.project_id : undefined,
           frame_paths: body.frame_paths,
+          only: body.only,
         }),
       push: (body) => handleInternalPush(c.req.raw, body),
     },

@@ -192,7 +192,7 @@ describe('WorkersPanel', () => {
     state.data = data
     await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
     expect(q('workers-idle-key-k1')!.textContent).toContain('worker:spare')
-    expect(q('workers-idle-key-k1')!.textContent).toContain('never used · no expiry')
+    expect(q('workers-idle-key-k1')!.textContent).toContain('use not recorded · no expiry')
     // P4 walk (2026-12-04): each card had a bare "Revoke"; the buttons now say what they revoke.
     expect(q('workers-idle-key-k1-revoke')!.getAttribute('aria-label')).toBe('Revoke worker:spare mushi_1ecd55')
     const hostRevoke = document.querySelector('[data-testid^="worker-host-"][data-testid$="-revoke"]')
@@ -1207,6 +1207,33 @@ describe('when a waiting queue starts (a lane is not dead between its checks)', 
     expect(queueStartLine(lane, host0, NOW)).toBe(
       'It takes the first one at its next check, within about a minute of queueing (at least every 15 minutes). The machine last checked in 1 min ago.',
     )
+  })
+
+  it('a repo a person must clean first: the lane says why its fixes wait and links the finding, never that they start soon', async () => {
+    const reason = 'A hidden script in this repo can start when an agent opens it, so no agent may open the repo. Remove it by hand first: the console names the file under Security, AI and agents. Then press Scan now there.'
+    const data = fixture()
+    const lane = Object.assign(data.lanes[0]!, { active: [], agentStop: reason })
+    expect(queueStartLine(lane, data.hosts[0]!, NOW)).toBeNull()
+    state.data = data
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
+    const stop = q('worker-lane-l1-agent-stop')!
+    expect(stop.textContent).toContain(reason)
+    expect(stop.textContent).toContain('wait here in their order')
+    expect(stop.querySelector('a')!.getAttribute('href')).toBe('/security?project=p1&view=ai')
+    expect(q('worker-lane-l1-queue-start')).toBeNull()
+    expect(document.body.textContent).not.toContain('Queued reports go whatever')
+
+    // A lane with nothing queued says it too: it would take new reports by itself.
+    lane.queue = []
+    state.data = { ...data }
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW + 1 }))
+    expect(q('worker-lane-l1-agent-stop')!.textContent).toContain(reason)
+
+    // Captures open no repo: such a lane is not held.
+    lane.minSeverity = 'captures_only'
+    state.data = { ...data }
+    await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW + 2 }))
+    expect(q('worker-lane-l1-agent-stop')).toBeNull()
   })
 
   it('says nothing while a run is going, or when the lane is not taking reports', () => {

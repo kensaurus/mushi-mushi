@@ -217,7 +217,9 @@ export function AlertCards({
   const shown = all ? alerts : alerts.slice(0, maxShown)
   const critical = alerts.filter((a) => a.severity === 'critical').length
   // The page's card grid (ADR 0125), so a card list under these cards lines up with them.
-  const grid = columns === 6 ? `${CARD_GRID} @min-[96rem]:grid-cols-6` : CARD_GRID
+  // Four cards stand two by two, or four in a row: three and one left a hole (review 2026-12-23).
+  const four = Math.min(shown.length, maxShown) === 4 && !all
+  const grid = four ? 'grid grid-cols-1 gap-x-4 gap-y-2 @xl:grid-cols-2 @min-[80rem]:grid-cols-4' : columns === 6 ? `${CARD_GRID} @min-[96rem]:grid-cols-6` : CARD_GRID
 
   if (alerts.length === 0 && emptyText == null && !(pinned && showPinned)) return null
 

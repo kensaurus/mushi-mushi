@@ -86,21 +86,26 @@ function storeRead(sources: MonetizationSources, kind: 'app_store_connect' | 'pl
   return app.products ?? { state: 'unknown', reason: STORE_NOT_RE_READ }
 }
 
-/** The catalog for a hub: one whose project id is the hub (or names none), read through GitHub. */
-export function catalogFor(sources: MonetizationSources, rcProjectId: string | null): CatalogInput {
+/**
+ * The catalog for a hub: one whose project id is the hub (or names none), read through GitHub.
+ * With `forProjectId` the answer is for that app alone: a catalog in another app of the team is used
+ * without naming that app or passing on its GitHub error.
+ */
+export function catalogFor(sources: MonetizationSources, rcProjectId: string | null, forProjectId?: string): CatalogInput {
   const declared = sources.projects.filter((p) => catalogPathOf(p.manifest))
   if (declared.length === 0) return { state: 'none' }
   let failure: CatalogInput | null = null
   let fallback: CatalogInput | null = null
   for (const p of declared) {
     const row = snap(sources, 'github', p.id)
-    const source = `${p.name}: ${catalogPathOf(p.manifest)}`
+    const elsewhere = forProjectId !== undefined && p.id !== forProjectId
+    const source = elsewhere ? 'in another app of your team' : `${p.name}: ${catalogPathOf(p.manifest)}`
     if (!row) {
       failure ??= { state: 'error', reason: 'GitHub has not been read for that project yet.', source }
       continue
     }
     if (!row.ok) {
-      failure ??= { state: 'error', reason: `GitHub could not be read: ${(row.error ?? 'unknown error').slice(0, 160)}`, source }
+      failure ??= { state: 'error', reason: elsewhere ? 'GitHub could not be read for that app.' : `GitHub could not be read: ${(row.error ?? 'unknown error').slice(0, 160)}`, source }
       continue
     }
     const fact = row.catalog
@@ -109,7 +114,7 @@ export function catalogFor(sources: MonetizationSources, rcProjectId: string | n
       continue
     }
     if (!fact.catalog) {
-      failure ??= { state: 'error', reason: fact.error ?? 'The file could not be read.', source }
+      failure ??= { state: 'error', reason: (elsewhere ? null : fact.error) ?? 'The file could not be read.', source }
       continue
     }
     if (rcProjectId && fact.catalog.projectId === rcProjectId) return { state: 'read', catalog: fact.catalog, source }
@@ -137,12 +142,12 @@ function project(sources: MonetizationSources, p: { id: string; name: string; ma
   }
 }
 
-/** One app's hub: its own RevenueCat read (or why there is none), the catalog and its store states. */
+/** One app's hub: its own RevenueCat read (or why there is none), the catalog and its store states. Its findings are kept with the app, so it names no other app. */
 export function hubForProject(sources: MonetizationSources, projectId: string): MonetizationHub {
   const p = sources.projects.find((x) => x.id === projectId) ?? { id: projectId, name: projectId.slice(0, 8), manifest: null }
   const rcProjectId = sources.rcBindings.get(projectId)?.rcProjectId ?? null
   const rc = rcProjectId ? rcFacts(sources, projectId, rcProjectId) : { rc: null, missing: undefined }
-  return { rc: rc.rc, ...(rc.missing ? { rcMissing: rc.missing } : {}), catalog: catalogFor(sources, rcProjectId), projects: [project(sources, p)] }
+  return { rc: rc.rc, ...(rc.missing ? { rcMissing: rc.missing } : {}), catalog: catalogFor(sources, rcProjectId, projectId), projects: [project(sources, p)] }
 }
 
 export interface OrgHub {

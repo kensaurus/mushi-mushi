@@ -45,7 +45,7 @@ export function QueueKpiRow({ stats, throughput = [] }: Props) {
   // Nothing waiting, running or failing (2026-11-18): four tiles of 0 become one line.
   if (stats.pending + stats.running + stats.failed + dlqCount === 0) {
     return (
-      <p className="mb-3 flex flex-wrap items-center gap-x-1.5 text-sm text-fg" data-testid="queue-quiet-line">
+      <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-fg" data-testid="queue-quiet-line">
         <StatusGlyph tone="ok" />
         <span className="tabular-nums whitespace-nowrap">0 pending · 0 failed · 0 gave up</span>
         <span className="tabular-nums whitespace-nowrap text-fg-muted">· {stats.completed.toLocaleString()} completed</span>
@@ -54,48 +54,48 @@ export function QueueKpiRow({ stats, throughput = [] }: Props) {
   }
 
   return (
-    <MetricStrip cols={5} ariaLabel="Queue processing metrics" className="mb-3">
+    <MetricStrip cols={5} ariaLabel="Queue processing metrics">
       <KpiTile
         label="Pending"
         value={stats.pending}
         accent={stats.pending > 0 ? 'info' : 'muted'}
-        sublabel="waiting for worker"
+        sublabel="waiting to start"
         // No trend here: intake growth on this tile read as "Pending 0 ↑774%".
-        meaning="Jobs queued but not yet picked up by a worker. Healthy systems clear pending fast — sustained backlog means workers are over-subscribed."
+        meaning="Jobs that wait to start. They clear within minutes when all is well; a number that stays means more reports arrive than are read."
       />
       <KpiTile
         label="Running"
         value={stats.running}
         accent={stats.running > 0 ? 'brand' : 'muted'}
-        sublabel="in flight now"
-        meaning="Jobs currently being processed. Watch for ones stuck > 5 min — usually means a hang in the LLM call or downstream API."
+        sublabel="at work now"
+        meaning="Jobs at work now. One that runs for over 5 minutes is usually waiting for an AI that does not answer."
       />
       <KpiTile
         label="Completed"
         value={stats.completed}
         accent={'ok' as Tone}
-        sublabel="all-time success"
+        sublabel="since the start"
         series={completedSeries}
         delta={pctDelta(completedSeries)}
         seriesAriaLabel="Daily completed jobs, last window"
-        meaning="Jobs that finished successfully. The running total shows how many incoming reports went through; pair with the trend above for momentum."
+        meaning="Jobs that finished. The line shows how many finished each day."
       />
       <KpiTile
         label="Failed"
         value={stats.failed}
         accent={stats.failed > 0 ? 'warn' : 'muted'}
-        sublabel="still inside retry budget"
+        sublabel="tried again by itself"
         series={failedSeries}
         delta={pctDelta(failedSeries, { invert: true })}
         seriesAriaLabel="Daily failed jobs, last window"
-        meaning="Jobs that errored but will be retried automatically. If the count keeps climbing, root-cause is upstream (model 5xx, rate limit, schema bug)."
+        meaning="Jobs that failed and are tried again by themselves. A number that keeps rising points to one cause outside them, such as an AI that refuses calls."
       />
       <KpiTile
         label="Gave up"
         value={dlqCount}
         accent={dlqCount > 0 ? 'danger' : 'muted'}
-        sublabel="exhausted retries"
-        meaning="Jobs that exceeded their retry budget — they will not run again without a manual replay. Always investigate before clearing."
+        sublabel="out of tries"
+        meaning="Jobs that used every try. They do not run again until a person tries them again."
         variant={dlqCount > 0 ? 'primary' : 'default'}
       />
     </MetricStrip>

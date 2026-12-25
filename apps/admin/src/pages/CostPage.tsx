@@ -14,9 +14,11 @@ import { usePublishPageContext } from '../lib/pageContext'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { PageLoadError } from '../components/PageLoadError'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { PageState } from '../components/PageState'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { ResponsiveTable } from '../components/ResponsiveTable'
 import { Card, Section, SegmentedControl, Btn } from '../components/ui'
+import { PanelGroup } from '../components/ui/page-layout'
 import {
   ActionPill,
   ActionPillRow,
@@ -63,7 +65,7 @@ const TABS: Array<{ id: CostTabId; label: string; description: string }> = [
   {
     id: 'stages',
     label: 'AI stages',
-    description: 'Which model runs each AI task, where, at what cost and speed, and how a local model compares.',
+    description: 'Which model runs each AI task, where, and at what cost and speed.',
   },
   {
     id: 'log',
@@ -245,10 +247,10 @@ export function CostPage() {
         />
       )
     }
-    return <PanelSkeleton rows={6} label="Loading LLM cost" />
+    return <PageState><PanelSkeleton rows={6} label="Loading LLM cost" /></PageState>
   }
   if (statsError) {
-    return <PageLoadError error={statsError} code={statsErrorCode} onRetry={reloadAll} />
+    return <PageState><PageLoadError error={statsError} code={statsErrorCode} onRetry={reloadAll} /></PageState>
   }
 
   return (
@@ -274,6 +276,7 @@ export function CostPage() {
         }
       />
 
+      <PanelGroup>
       <PagePosture
         slots={[
           {
@@ -322,13 +325,6 @@ export function CostPage() {
         {active === 'overview' && (
           <div className="space-y-4">
             <CostUnpricedPanel stats={stats} projectId={activeProjectId} onPriced={reloadAll} />
-            <CostVendorCheck projectId={activeProjectId} />
-            <CostReadout
-              stats={stats}
-              projectId={activeProjectId}
-              fetchedAt={lastFetchedAt}
-              isValidating={isValidating}
-            />
             {dailySeries.activeDays > 0 ? (
               <Card className="p-4">
                 <div className="mb-4 flex items-center justify-between gap-2 flex-wrap">
@@ -366,6 +362,13 @@ export function CostPage() {
                 </ActionPillRow>
               </ContainedBlock>
             ) : null}
+            <CostVendorCheck projectId={activeProjectId} />
+            <CostReadout
+              stats={stats}
+              projectId={activeProjectId}
+              fetchedAt={lastFetchedAt}
+              isValidating={isValidating}
+            />
           </div>
         )}
 
@@ -451,6 +454,7 @@ export function CostPage() {
           </Section>
         )}
       </div>
+      </PanelGroup>
     </div>
   )
 }

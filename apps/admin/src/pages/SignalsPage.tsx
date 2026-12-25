@@ -1,3 +1,4 @@
+// mushi-mushi-allowlist: a page of panes (pageFrameForPath): Layout adds no padding here, so there is no stack root; each pane pads itself with PANE_PAD
 /**
  * FILE: apps/admin/src/pages/SignalsPage.tsx
  * PURPOSE: Signals, a page of its own at /signals (owner's review r4, 2026-12-15, P2-11b). The
@@ -8,7 +9,8 @@
  */
 
 import { useNavigate } from 'react-router-dom'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { PANE_PAD, TOP_LINE_CLASS } from '../lib/pageLayout'
+import { NoAppState, useAppPresence } from '../components/NoAppState'
 import { usePageData } from '../lib/usePageData'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
@@ -28,9 +30,13 @@ export function SignalsPage() {
   const allApps = useProjectScopeMode() === 'all'
   const fetchScope = combinedFetchScope(allApps ? 'all' : 'project')
   const setup = useSetupStatus(activeProjectId)
+  const apps = useAppPresence()
+  // All apps reads every team's signals; the app list is only this team's.
+  const noApps = !allApps && apps === 'none'
   const projectName = setup.activeProject?.project_name ?? null
   const stats = usePageData<ReportsStats>(allApps ? '/v1/admin/reports/stats?apps=all' : '/v1/admin/reports/stats', { deps: [fetchScope], scope: fetchScope })
-  const openSignals = (stats.data ?? EMPTY_REPORTS_STATS).openSignals
+  // No app, no number: a kept or wider count beside "No apps yet" would be another workspace's.
+  const openSignals = noApps ? undefined : (stats.data ?? EMPTY_REPORTS_STATS).openSignals
   // The browser tab names the page (re-check 2026-12-01, N6).
   usePublishPageContext({
     route: '/signals',
@@ -38,30 +44,34 @@ export function SignalsPage() {
     summary: stats.loading ? undefined : (openSignals ?? 0) > 0 ? `${openSignals} open ${openSignals === 1 ? 'signal' : 'signals'}` : 'No open signals',
   })
   return (
-    <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-signals">
+    <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col" data-testid="mushi-page-signals">
+      <div className={TOP_LINE_CLASS.panes}>
       <PageHeaderBar
         title={copy?.title ?? 'Signals'}
         icon={<IconReports />}
+        strip={
+          <SegmentedControl
+            appearance="tabs"
+            value="signals"
+            onChange={(next) => {
+              if (next === 'bugs') navigate('/reports')
+            }}
+            ariaLabel="Bugs and signals sections"
+            options={[
+              { id: 'bugs', label: 'Bugs' },
+              { id: 'signals', label: 'Signals', count: openSignals || undefined },
+            ]}
+          />
+        }
         projectScope={allApps ? 'All apps' : projectName}
         purpose={copy?.description ?? 'Guesses Mushi Mushi made on its own. Keep the real bugs; the rest leave after 14 days.'}
         helpTitle="About signals"
         helpWhatIsIt="A signal is a guess nobody reported: a code-audit finding, or rage or dead clicks seen by Sentry. It has no Fix button and is not diagnosed or counted against your plan."
         helpUseCases={['Promote a real one: it moves to Bugs and is diagnosed.', 'Dismiss a wrong one.', 'Ignore the rest: each leaves after 14 days.']}
-        helpHowToUse="Open a signal to read its evidence, then promote or dismiss it."
+        helpHowToUse="Work down the list; j and k move. The signal you pick opens beside it: promote or dismiss it there. The line at the foot of the list shows what is collected and what keeps coming back."
       />
-      <SegmentedControl
-        appearance="tabs"
-        value="signals"
-        onChange={(next) => {
-          if (next === 'bugs') navigate('/reports')
-        }}
-        ariaLabel="Bugs and signals sections"
-        options={[
-          { id: 'bugs', label: 'Bugs' },
-          { id: 'signals', label: 'Signals', count: openSignals || undefined },
-        ]}
-      />
-      <SignalsList scope={fetchScope} enabled onChanged={stats.reload} />
+      </div>
+      {noApps ? <div className={PANE_PAD}><NoAppState purpose="collect its signals" /></div> : <SignalsList scope={fetchScope} enabled onChanged={stats.reload} />}
     </div>
   )
 }

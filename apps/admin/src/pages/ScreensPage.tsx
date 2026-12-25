@@ -1,3 +1,4 @@
+// mushi-mushi-allowlist: a page of panes (pageFrameForPath): Layout adds no padding here, so there is no stack root; each pane pads itself with PANE_PAD
 /**
  * FILE: apps/admin/src/pages/ScreensPage.tsx
  * PURPOSE: Screens (/screens): one place to see every screen of an app and
@@ -34,6 +35,11 @@
  *          one-click "Check <there>"; a finding whose bug's fix shipped is
  *          "Fixed in PR #N" and not counted.
  *
+ *          2026-12-23 (ADR 0153): the page fills the window, like Bugs and Fixes. The list side holds the
+ *          numbers, the problems and the map; the problem or the screen in hand is read beside it. "This
+ *          check" (what it covered, how it compares, the download) is the line at the list's foot. Where
+ *          one pane fits, a screen's review opens above the map.
+ *
  * Data: GET /v1/admin/projects/:pid/ux-scorecard?shots=1[&run=<id>] (the UX
  *       scorecard, ADR 0067/0073, plus a signed picture per screen).
  */
@@ -42,9 +48,8 @@ import { NoAppState } from '../components/NoAppState'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { Badge, Btn, Callout, Card, KpiRow, KpiTile, Loading, PageColumns, SegmentedControl } from '../components/ui'
-import { StackedShareBar } from '../components/charts/StackedShareBar'
-import { StatusGlyph } from '../components/signal/StatusGlyph'
+import { Badge, Btn, Callout, Card, Loading, SegmentedControl } from '../components/ui'
+import { PaneBody, PaneFoot } from '../components/split/PaneBody'
 import { ScoreHistogram } from '../components/charts/ScoreHistogram'
 import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
@@ -52,18 +57,22 @@ import { ScreensSetupDrawer } from '../components/screens/ScreensSetupDrawer'
 import { ScreensDownload } from '../components/screens/ScreensDownload'
 import type { SiteRetry } from '../components/screens/ScreensSiteCheck'
 import type { CaptureRetry } from '../components/screens/ScreensAutoCapture'
-import { ScreensCauses, type CauseFilter } from '../components/screens/ScreensCauses'
+import { causeGroups, ScreensCauseRows, ScreensCauses, type CauseFilter } from '../components/screens/ScreensCauses'
+import { ScreensCausePane } from '../components/screens/ScreensCausePane'
+import { ScreensNumbers } from '../components/screens/ScreensNumbers'
 import { ScreensCompareChecks } from '../components/screens/ScreensCompareChecks'
 import { ScreensRunningCheck } from '../components/screens/ScreensRunningCheck'
 import { ScreensStalledReview } from '../components/screens/ScreensStalledReview'
 import { ScreensScoreAnyway, ScreensScoreTheRest } from '../components/screens/ScreensScoreTheRest'
 import { ScreensStatusLine, statusLead } from '../components/screens/ScreensStatusLine'
 import { failedNewestRun, failedRetryKind, ScreensFailedCheck, siteRetryViewport } from '../components/screens/ScreensFailedCheck'
-import { ScreensMap, type MapScreen } from '../components/screens/ScreensMap'
+import { labelOf, ScreenReview, ScreensMap, type MapScreen } from '../components/screens/ScreensMap'
 import { ScreensCoverage } from '../components/screens/ScreensCoverage'
 import { usePageData } from '../lib/usePageData'
 import { apiFetchMutate } from '../lib/supabase'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { PANE_FROM_REM, TOP_LINE_CLASS } from '../lib/pageLayout'
+import { usePaneList, withParam } from '../lib/usePaneList'
+import { useWideBody } from '../lib/useWideBody'
 import { downloadScreensZip, keepShotUrls, lastAttemptFor } from '../lib/screens'
 import { afterDeployOf, checkAgain, isUploadedCheck, launchOnly, runProvenance, stoppedEarly } from '../lib/screensProvenance'
 import { screensBandsLine,
@@ -113,8 +122,10 @@ export function ScreensPage() {
   const projectId = useActiveProjectId()
   if (!projectId) {
     return (
-      <div className="flex flex-1 flex-col">
-        <PageHeaderBar title="Screens" />
+      <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col">
+        <div className={TOP_LINE_CLASS.panes}>
+          <PageHeaderBar title="Screens" strip={null} />
+        </div>
         <NoAppState purpose="see its screens" />
       </div>
     )
@@ -188,7 +199,8 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   }
   /** Open a check: its own address, with no screen or finding of the last one. */
   const openCheck = (id: string | null, extra: Record<string, string | null> = {}) => set({ check: id, run: null, screen: null, finding: null, ...extra })
-  const setFocus = (key: string | null) => set({ screen: key, finding: null })
+  const setFocus = (key: string | null) => set({ screen: key, finding: null, show: null })
+  const [bodyRef, wide] = useWideBody<HTMLDivElement>(PANE_FROM_REM)
 
   // The last answer stays on screen while the next one loads (pinning a check changes the address).
   const [kept, setKept] = useState<ScreensData | null>(null)
@@ -232,27 +244,62 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const projects = usePageData<ProjectsList>('/v1/admin/projects')
   const appName = projectName(projects.data, projectId) ?? 'this app'
 
-  // One header (ADR 0078): what the page is for in one line, and the view's one main action.
-  const header = (actions?: ReactNode) => (
-    <PageHeaderBar
-      title="Screens"
-      purpose="Your app's screens and what to fix first. Each check says what it covered."
-      helpTitle="What is this page?"
-      helpWhatIsIt="The screens each check took, in one place, laid out like a site map, each with Claude's review beside it: what is confusing, broken or inconsistent, and how to fix it. Each check says what it covered: your app signed out, your app signed in, or public pages. Each check is kept, so you can see whether a release made things better."
-      helpHowToUse="Add screens: drop a folder of screenshots (from a phone, an emulator or a capture script). Claude reviews each one. Click a screen to read its review. Download them all as a zip. After a fix, add the new screens again and compare."
-      helpFlowPath="/screens"
-    >
-      {actions}
-    </PageHeaderBar>
-  )
-  const tabs = (
-    <SegmentedControl<View>
-      appearance="tabs"
-      ariaLabel="Screens sections"
-      value={view}
-      options={VIEWS}
-      onChange={(v) => set({ view: v === 'overview' ? null : v })}
-    />
+  // A tile counts exactly what its list shows: both are read from the same causes, in the
+  // server's order (serious first, then what one fix is worth on distinct screens). The
+  // server's summary.serious counts the same causes.
+  // A cause marked "not a problem" is listed greyed and never counted (R5).
+  const causes = data?.causes ?? []
+  const seriousCauses = causes.filter(causeIsSerious)
+  const manyCauses = manyScreenCauses(causes, data?.rows ?? [])
+  const listedCauses = causeFilter === 'serious' ? seriousCauses : causeFilter === 'many' ? manyCauses : causes
+  const groups = causeGroups(listedCauses, run?.started_at ?? null)
+  const inHand = usePaneList({
+    rows: [...groups.live, ...groups.fixed, ...groups.setAside],
+    idOf: (c) => c.patternKey,
+    picked: focus ? null : focusFinding,
+    scopeKey: `${projectId}:${run?.local_run_id ?? ''}:${causeFilter}`,
+    onPick: (key) => set({ finding: key, screen: null, show: null }),
+    wide,
+    noun: 'problem',
+  })
+
+  /** The page's top line, and what is under it: the two panes, or one thing in the whole space. */
+  const frame = (actions: ReactNode, body: { instead: ReactNode } | { list: ReactNode; foot: ReactNode; label: string; itemId: string | null; pane: ReactNode }) => (
+    <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col" data-testid="mushi-page-screens">
+      <div className={TOP_LINE_CLASS.panes}>
+        <PageHeaderBar
+          title="Screens"
+          strip={
+            <SegmentedControl<View>
+              appearance="tabs"
+              ariaLabel="Screens sections"
+              value={view}
+              options={VIEWS}
+              onChange={(v) => set({ view: v === 'overview' ? null : v })}
+            />
+          }
+          purpose="Your app's screens and what to fix first. Each check says what it covered."
+          helpTitle="What is this page?"
+          helpWhatIsIt="The screens each check took, in one place, laid out like a site map, each with Claude's review beside it: what is confusing, broken or inconsistent, and how to fix it. Each check says what it covered: your app signed out, your app signed in, or public pages. Each check is kept, so you can see whether a release made things better."
+          helpHowToUse="Add screens: drop a folder of screenshots (from a phone, an emulator or a capture script). Claude reviews each one. Work down the problems with j and k; the one you pick opens beside the list. Click a screen to read its review. This check, at the foot of the list, says what it covered and downloads its pictures. After a fix, add the new screens again and compare."
+          helpFlowPath="/screens"
+        >
+          {actions}
+        </PageHeaderBar>
+      </div>
+      <PaneBody
+        bodyRef={bodyRef}
+        wide={wide}
+        id="screens"
+        listName="screens list"
+        listRef={inHand.listRef}
+        listTestId="screens-list"
+        paneTestId="screens-side-pane"
+        {...('instead' in body
+          ? { instead: <div className="flex flex-col gap-4 [&>.layout-section:first-child]:border-t-0 [&>.layout-section:first-child]:pt-0">{body.instead}</div>, list: null, label: 'Screens', itemId: null, pane: null }
+          : body)}
+      />
+    </div>
   )
 
   // A failed or empty newest check: one line with its reason, one "Try again" (never the default check).
@@ -297,17 +344,16 @@ function ProjectScreens({ projectId }: { projectId: string }) {
     />
   )
 
-  if (q.loading && !data) return <div className={PAGE_CONTENT_STACK}>{header()}<Loading text="Loading screens…" /></div>
-  if (q.error && !data) return <div className={PAGE_CONTENT_STACK}>{header()}<PageLoadError error={q.error} resource="screens" endpoint={`/v1/admin/projects/${projectId}/ux-scorecard`} onRetry={q.reload} /></div>
+  if (q.loading && !data) return frame(null, { instead: <Loading text="Loading screens…" /> })
+  if (q.error && !data) return frame(null, { instead: <PageLoadError error={q.error} resource="screens" endpoint={`/v1/admin/projects/${projectId}/ux-scorecard`} onRetry={q.reload} /> })
 
   // First visit (or only checks that saved nothing): how to add screens, in the drawer.
   const noScreens = !run || (run.saved === 0 && !runId)
   if (noScreens || view === 'add') {
     const setupOpen = view === 'add' || !setupDismissed
-    return (
-      <div className={PAGE_CONTENT_STACK}>
-        {header(setupOpen ? null : <Btn kind="open" size="sm" onClick={() => { setSetupDismissed(false); set({ view: 'add' }) }}>Set up checks</Btn>)}
-        {run ? tabs : null}
+    return frame(setupOpen ? null : <Btn kind="open" size="sm" onClick={() => { setSetupDismissed(false); set({ view: 'add' }) }}>Set up checks</Btn>, {
+      instead: (
+      <>
         {failedLine}
         {!run || run.saved === 0 ? (
           <div>
@@ -318,8 +364,9 @@ function ProjectScreens({ projectId }: { projectId: string }) {
           <p className="max-w-reading text-sm text-fg-secondary">Set up checks opens the ways to add screens.</p>
         )}
         {setup(setupOpen)}
-      </div>
-    )
+      </>
+      ),
+    })
   }
 
   const typical = runTypical(data!)
@@ -340,13 +387,6 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   }
   const compare = data!.compare ?? null
   const compared = compare ? compareSummary(compare) : null
-  // A tile counts exactly what its list shows: both are read from the same causes, in the
-  // server's order (serious first, then what one fix is worth on distinct screens). The
-  // server's summary.serious counts the same causes.
-  // A cause marked "not a problem" is listed greyed and never counted (R5).
-  const seriousCauses = data!.causes.filter(causeIsSerious)
-  const manyCauses = manyScreenCauses(data!.causes, data!.rows)
-  const listedCauses = causeFilter === 'serious' ? seriousCauses : causeFilter === 'many' ? manyCauses : data!.causes
   // A cause whose bug's fix shipped since the check is listed apart and not counted either (owner 2026-12-04).
   const liveCount = (list: readonly UxScorecardCause[]) => list.filter((c) => causeCounted(c, run.started_at)).length
   // The tile's detail counts only rows its list shows.
@@ -428,85 +468,141 @@ function ProjectScreens({ projectId }: { projectId: string }) {
     setZipping(null)
   }
 
-  return (
-    <div className={PAGE_CONTENT_STACK}>
-      {header(
-        <>
-          <ScreensDownload
-            label={downloadAllLabel(screens, { notReached: summary.notReached, looksLikeHome: summary.looksLikeHome })}
-            busy={zipping}
-            disabled={!shotsWithUrl.length}
-            onDownload={() => void zip()}
-          />
-          {/* One dark button: the status line's action leads instead. */}
-          <Btn kind="open" size="sm" variant={noticeQuiet || (noticeLead && noticeLead !== 'launch') ? 'ghost' : 'primary'} onClick={() => { setSetupDismissed(false); set({ view: 'add' }) }}>Check new screens</Btn>
-        </>,
-      )}
-      {tabs}
+  const lines = (
+    <>
       {failedLine}
       {runningLine}
       {readyLine}
-      {view === 'checks' ? (
-        <PastChecks
-          projectId={projectId}
-          data={data!}
-          current={run.local_run_id}
-          appName={appName}
-          onOpen={(id) => openCheck(id, { view: null })}
-          onStalledChanged={(id, finished) => (finished ? openCheck(id, { view: null }) : q.reload())}
-        />
-      ) : (
+    </>
+  )
+  // One dark button: the status line's action leads instead.
+  const checkNew = (
+    <Btn kind="open" size="sm" variant={noticeQuiet || (noticeLead && noticeLead !== 'launch') ? 'ghost' : 'primary'} onClick={() => { setSetupDismissed(false); set({ view: 'add' }) }}>Check new screens</Btn>
+  )
+  if (view === 'checks') {
+    return frame(checkNew, {
+      instead: (
         <>
+          {lines}
+          <PastChecks
+            projectId={projectId}
+            data={data!}
+            current={run.local_run_id}
+            appName={appName}
+            onOpen={(id) => openCheck(id, { view: null })}
+            onStalledChanged={(id, finished) => (finished ? openCheck(id, { view: null }) : q.reload())}
+          />
+        </>
+      ),
+    })
+  }
+
+  const focused = focus ? (screens.find((s) => s.key === focus) ?? null) : null
+  const cause = inHand.row
+  const paneShows = focused ? 'screen' : params.get('show') === 'check' || !cause ? 'check' : 'cause'
+  const scoreAnyway = (key: string) => <ScreensScoreAnyway key={key} {...scoreProps} keys={[key]} />
+  // Which check this is, what it covered and how it compares; its pictures to download.
+  const thisCheck = (
+    <div className="flex min-w-0 flex-col gap-3">
+      {/* Which check this is, whole (it was one line cut at the edge). */}
+      <p
+        className="text-sm text-fg-secondary wrap-break-word"
+        title={[`Check from ${screensDate(run.started_at, { time: true })}`, afterDeployOf(run.detail), runProvenance(run, appName), pagesLine, run.status !== 'done' ? runStateWord(run) : null].filter(Boolean).join(' · ')}
+        data-testid="screens-check-line"
+      >
+        <span className="font-medium text-fg">Check from {screensDate(run.started_at, { time: true })}</span>
+        {afterDeployOf(run.detail) ? ` · ${afterDeployOf(run.detail)}` : ''} · {runProvenance(run, appName)}
+        {pagesLine ? (
+          <>
+            {' · '}
+            <span title={run.siteCheck ? PAGES_KNOWN_HINT : undefined} data-testid="screens-coverage">{pagesLine}</span>
+          </>
+        ) : ''}
+        {run.status !== 'done' ? ` · ${runStateWord(run)}` : ''}
+        {run.partial ? ` · partial (${run.saved ?? 0} ${run.saved === 1 ? 'screen' : 'screens'})` : ''}
+      </p>
+      {compare && compared && compare.compared > 0 ? (
+        <p className="text-sm text-fg-secondary" data-testid="screens-compare">
+          Compared {compare.compared} {compare.compared === 1 ? 'screen' : 'screens'} with the check on {screensDate(compare.at, { time: true })}. {compared.text}.
+        </p>
+      ) : null}
+      {data!.oldRule ? <p className="text-sm text-fg-secondary">Some screens were scored with the old rule and show their first score.</p> : null}
+      <ScreensDownload
+        label={downloadAllLabel(screens, { notReached: summary.notReached, looksLikeHome: summary.looksLikeHome })}
+        busy={zipping}
+        disabled={!shotsWithUrl.length}
+        onDownload={() => void zip()}
+      />
+      {counted.length > 1 ? (
+        // The bar above the list carries the three bands and their counts; this is each score on its own.
+        <figure className="max-w-md" data-testid="screens-score-spread">
+          <figcaption className="text-sm text-fg-secondary">Screens by score{again ? `, ${screensDate(run.started_at)}` : ''}</figcaption>
+          <ScoreHistogram scores={counted.map((r) => r.overall)} label="Screens by score" />
+        </figure>
+      ) : null}
+      {/* ADR 0137: how much of the app the newest explore run reached; nothing while the flag is off. */}
+      <ScreensCoverage projectId={projectId} />
+    </div>
+  )
+
+  return frame(checkNew, {
+    label: paneShows === 'screen' ? 'Screen review' : paneShows === 'cause' ? 'Problem' : 'This check',
+    itemId: paneShows === 'screen' ? `screen:${focus}` : paneShows === 'cause' ? inHand.rowId : 'check',
+    foot: (
+      <PaneFoot
+        title="This check"
+        words={[screensDate(run.started_at, { time: true }), pagesLine, compare && compared && compare.compared > 0 ? compared.text : null].filter(Boolean).join(' · ')}
+        shown={paneShows === 'check'}
+        onShow={() => set({ show: 'check', screen: null, finding: null })}
+        data-testid="screens-this-check"
+      />
+    ),
+    pane:
+      paneShows === 'screen' ? (
+        <ScreenReview
+          screen={focused!}
+          sameAsLabel={labelOf(screens, focused!.row?.sameAs)}
+          onClose={() => setFocus(null)}
+          verdicts={{ ...verdicts, causes }}
+          focusFinding={focusFinding}
+          scoreAnyway={scoreAnyway}
+        />
+      ) : paneShows === 'cause' ? (
+        <ScreensCausePane cause={cause!} screens={screens} verdicts={verdicts} fixed={groups.fixed.includes(cause!)} onOpenScreen={setFocus} />
+      ) : (
+        <section aria-label="This check" className="flex flex-col gap-3">
+          <h2 className="text-xl font-semibold tracking-tight text-fg">This check</h2>
+          {thisCheck}
+        </section>
+      ),
+    list: (
+      // One sheet: the parts are split by hairlines, not boxes (a Card inside layout-nested draws nothing).
+      <div className="layout-nested flex min-w-0 flex-col pb-20">
+        <div className="flex flex-col gap-3 px-4 pt-3 empty:hidden">
+          {lines}
           {/* A test account with no apps saw every page empty: say so before any score reads as the app's (review r4). */}
           {data!.emptyAccount ? (
             <Callout tone="warn" label="Checked empty" data-testid="screens-empty-account">
               {data!.emptyAccount}
             </Callout>
           ) : null}
-          {/* The check's numbers in fixed places (ADR 0147): how the screens did as one bar, then what to
-              fix. Serious and On many screens open the list below, filtered. */}
-          <div data-testid="screens-summary">
-            <KpiRow label={again ? `This check in numbers, from ${screensDate(run.started_at)}` : 'This check in numbers'}>
-              {/* ADR 0133 / P2-12: how the screens did is the spread over the three bands, never one typical number. */}
-              <KpiTile
-                label="Screens scored"
-                value={summary.screens}
-                unit={`${smaller ? `${smaller.now} ${smaller.now === 1 ? 'screen' : 'screens'} (${smaller.before} last time)` : `of ${screens.length} in this check`}${again ? `, from ${screensDate(run.started_at)}` : ''}`}
-                help={[summary.duplicates ? `${summary.duplicates} ${summary.duplicates === 1 ? 'duplicate' : 'duplicates'} set aside` : 'No duplicates', summary.notReached ? `${summary.notReached} didn't reach` : null, 'Scores run from 1 to 10: 1–4 need work, 5–6 OK with problems, 7–10 good'].filter(Boolean).join('. ')}
-                data-testid="screens-bands"
-              >
-                <StackedShareBar
-                  ariaLabel="Screens by score"
-                  segments={[
-                    { key: 'need-work', label: 'need work', value: bands.needsWork, barClass: 'bg-danger', textClass: 'text-danger', glyph: '▲' },
-                    { key: 'ok', label: 'OK with problems', value: bands.ok, barClass: 'bg-warn', textClass: 'text-warn', glyph: '◆' },
-                    { key: 'good', label: 'good', value: bands.good, barClass: 'bg-ok', textClass: 'text-ok', glyph: '●' },
-                  ]}
-                />
-              </KpiTile>
-              {/* Problems to fix, counted once each (not once per screen): the list below, filtered. Marked "not a problem" is not counted. */}
-              <KpiTile
-                mark={<StatusGlyph tone={notGrouped ? 'off' : liveCount(seriousCauses) > 0 ? 'danger' : 'ok'} />}
-                label="Serious problems"
-                value={notGrouped ? null : liveCount(seriousCauses)}
-                unread="Not grouped: this check stopped early"
-                unit="High impact, seen on the screen"
-                to={notGrouped ? undefined : filterLink('serious')}
-                linkLabel="Show"
-              />
-              <KpiTile
-                label="On many screens"
-                value={notGrouped ? null : liveCount(manyCauses)}
-                unread="Not grouped: this check stopped early"
-                unit={contradictions ? `${contradictions} where screens disagree` : 'Problems seen on 2 or more screens'}
-                to={notGrouped ? undefined : filterLink('many')}
-                linkLabel="Show"
-              />
-              {/* R6: how often the review was right, from your marks on every check. */}
-              <KpiTile label="Marked findings that were real" value={accuracy.value} unit={accuracy.detail} />
-            </KpiRow>
-          </div>
-          {/* The one notice of the page, under the numbers it is about; they carry their own date (ADR 0147). */}
+        </div>
+        <ScreensNumbers
+          label={again ? `This check in numbers, from ${screensDate(run.started_at)}` : 'This check in numbers'}
+          scored={summary.screens}
+          ofWords={`${smaller ? `(${smaller.before} last time)` : `of ${screens.length} in this check`}${again ? `, from ${screensDate(run.started_at)}` : ''}`}
+          help={[summary.duplicates ? `${summary.duplicates} ${summary.duplicates === 1 ? 'duplicate' : 'duplicates'} set aside` : 'No duplicates', summary.notReached ? `${summary.notReached} didn't reach` : null, 'Scores run from 1 to 10: 1–4 need work, 5–6 OK with problems, 7–10 good'].filter(Boolean).join('. ')}
+          bands={bands}
+          notGrouped={notGrouped}
+          serious={liveCount(seriousCauses)}
+          many={liveCount(manyCauses)}
+          contradictions={contradictions}
+          accuracy={accuracy}
+          seriousTo={filterLink('serious')}
+          manyTo={filterLink('many')}
+        />
+        {/* The one notice of the page, under the numbers it is about; they carry their own date (ADR 0147). */}
+        <div className="flex flex-col gap-3 px-4 pb-3 empty:hidden">
           <ScreensStatusLine
             again={again}
             moved={moved}
@@ -524,59 +620,39 @@ function ProjectScreens({ projectId }: { projectId: string }) {
             }}
             onCheckMoved={checkThere}
           />
-          {/* Desktop (2026-12-10): what to fix and the map in the main column; which check this is,
-              its score spread and how it compares beside them. */}
-          <PageColumns
-            // First in reading order, so a phone keeps the order this page had before its columns.
-            asideFirst
-            asideLabel="This check"
-            aside={
-              <section aria-label="This check" className="layout-section flex min-w-0 flex-col gap-2">
-                <h2 className="text-sm font-semibold text-fg">This check</h2>
-                {/* Which check this is, whole (it was one line cut at the edge). */}
-                <p
-                  className="text-xs text-fg-secondary wrap-break-word"
-                  title={[`Check from ${screensDate(run.started_at, { time: true })}`, afterDeployOf(run.detail), runProvenance(run, appName), pagesLine, run.status !== 'done' ? runStateWord(run) : null].filter(Boolean).join(' · ')}
-                  data-testid="screens-check-line"
-                >
-                  <span className="font-medium text-fg">Check from {screensDate(run.started_at, { time: true })}</span>
-                  {afterDeployOf(run.detail) ? ` · ${afterDeployOf(run.detail)}` : ''} · {runProvenance(run, appName)}
-                  {pagesLine ? (
-                    <>
-                      {' · '}
-                      <span title={run.siteCheck ? PAGES_KNOWN_HINT : undefined} data-testid="screens-coverage">{pagesLine}</span>
-                    </>
-                  ) : ''}
-                  {run.status !== 'done' ? ` · ${runStateWord(run)}` : ''}
-                  {run.partial ? ` · partial (${run.saved ?? 0} ${run.saved === 1 ? 'screen' : 'screens'})` : ''}
-                </p>
-                {newerPartial ? (
-                  <p className="flex flex-wrap items-center gap-x-2 text-xs text-fg-secondary" data-testid="screens-newer-partial">
-                    A newer check from {screensDate(newerPartial.started_at, { time: true })} took only {newerPartial.saved ?? 0}{' '}
-                    {newerPartial.saved === 1 ? 'screen' : 'screens'}, so it is listed as partial and this fuller check stays the headline.
-                    <Btn kind="open" size="sm" variant="ghost" onClick={() => openCheck(newerPartial.local_run_id)}>
-                      Open it
-                    </Btn>
-                  </p>
-                ) : null}
-                {compare && compared && compare.compared > 0 ? (
-                  <p className="text-xs text-fg-secondary" data-testid="screens-compare">
-                    Compared {compare.compared} {compare.compared === 1 ? 'screen' : 'screens'} with the check on {screensDate(compare.at, { time: true })}. {compared.text}.
-                  </p>
-                ) : null}
-                {data!.oldRule ? <p className="text-xs text-fg-muted">Some screens were scored with the old rule and show their first score.</p> : null}
-                {counted.length > 1 ? (
-                  // The bar above carries the three bands and their counts; this is each score on its own.
-                  <figure className="mt-1" data-testid="screens-score-spread">
-                    <figcaption className="text-2xs text-fg-faint">Screens by score{again ? `, ${screensDate(run.started_at)}` : ''}</figcaption>
-                    <ScoreHistogram scores={counted.map((r) => r.overall)} label="Screens by score" />
-                  </figure>
-                ) : null}
-                {/* ADR 0137: how much of the app the newest explore run reached; nothing while the flag is off. */}
-                <ScreensCoverage projectId={projectId} />
-              </section>
-            }
-          >
+          {newerPartial ? (
+            <p className="flex flex-wrap items-center gap-x-2 text-sm text-fg-secondary" data-testid="screens-newer-partial">
+              A newer check from {screensDate(newerPartial.started_at, { time: true })} took only {newerPartial.saved ?? 0}{' '}
+              {newerPartial.saved === 1 ? 'screen' : 'screens'}, so it is listed as partial and this fuller check stays the headline.
+              <Btn kind="open" size="sm" variant="ghost" onClick={() => openCheck(newerPartial.local_run_id)}>
+                Open it
+              </Btn>
+            </p>
+          ) : null}
+          {wide ? null : (
+            <details data-testid="screens-this-check">
+              <summary className="flex min-h-10 cursor-pointer items-center gap-1.5 text-sm text-fg-secondary">
+                <span className="font-semibold text-fg">This check</span>
+                {screensDate(run.started_at, { time: true })}
+              </summary>
+              {thisCheck}
+            </details>
+          )}
+        </div>
+        <div className={`border-t border-rule ${wide ? '' : 'px-4 py-3 [&>.layout-section]:border-t-0 [&>.layout-section]:pt-0'}`}>
+          {wide ? (
+            causes.length > 0 || causeFilter !== 'all' ? (
+              <ScreensCauseRows
+                groups={groups}
+                rows={data!.rows}
+                filter={causeFilter}
+                onFilter={(f) => set({ causes: f === 'all' ? null : f })}
+                current={paneShows === 'cause' ? inHand.rowId : null}
+                to={(key) => ({ search: withParam(withParam(withParam(params, 'screen', null), 'show', null), 'finding', key).toString() })}
+                onPick={inHand.pick}
+              />
+            ) : null
+          ) : (
             <ScreensCauses
               key={causeFilter}
               causes={listedCauses}
@@ -587,29 +663,33 @@ function ProjectScreens({ projectId }: { projectId: string }) {
               verdicts={verdicts}
               focusFinding={focus ? null : focusFinding}
             />
-            <ScreensMap
-              screens={screens}
-              focusKey={focus}
-              onFocus={setFocus}
-              shape={!run.platform || run.platform === 'web' ? 'landscape' : 'portrait'}
-              verdicts={{ ...verdicts, causes: data!.causes }}
-              focusFinding={focusFinding}
-              scoreAnyway={(key) => <ScreensScoreAnyway key={key} {...scoreProps} keys={[key]} />}
-              // The status line has one action. When it leads with another notice, scoring the rest (or the
-              // launch-lookalikes) stays one click away under that group's header (lead 2026-12-07).
-              groupAction={(id) =>
-                id === 'unscored' && budgetLeft > 0 && noticeLead !== 'budget' ? (
-                  <ScreensScoreTheRest {...scoreProps} left={budgetLeft} covered={screens.filter((s) => s.row).length} primary={false} inGroup />
-                ) : id === 'launch' && alike.length > 0 && noticeLead !== 'alike' ? (
-                  <ScreensScoreAnyway {...scoreProps} keys={alike} testId="screens-group-score-anyway" />
-                ) : null
-              }
-            />
-          </PageColumns>
-        </>
-      )}
-    </div>
-  )
+          )}
+        </div>
+        <div className="border-t border-rule px-4 py-3 [&>.layout-section]:border-t-0 [&>.layout-section]:pt-0">
+          <ScreensMap
+            screens={screens}
+            focusKey={focus}
+            onFocus={setFocus}
+            beside={!!wide}
+            shape={!run.platform || run.platform === 'web' ? 'landscape' : 'portrait'}
+            verdicts={{ ...verdicts, causes }}
+            // Beside the pane the problem in hand is read there: it holds no group of the map open.
+            focusFinding={wide && !focus ? null : focusFinding}
+            scoreAnyway={scoreAnyway}
+            // The status line has one action. When it leads with another notice, scoring the rest (or the
+            // launch-lookalikes) stays one click away under that group's header (lead 2026-12-07).
+            groupAction={(id) =>
+              id === 'unscored' && budgetLeft > 0 && noticeLead !== 'budget' ? (
+                <ScreensScoreTheRest {...scoreProps} left={budgetLeft} covered={screens.filter((s) => s.row).length} primary={false} inGroup />
+              ) : id === 'launch' && alike.length > 0 && noticeLead !== 'alike' ? (
+                <ScreensScoreAnyway {...scoreProps} keys={alike} testId="screens-group-score-anyway" />
+              ) : null
+            }
+          />
+        </div>
+      </div>
+    ),
+  })
 }
 
 /** A check that can be compared: finished, with screens. */

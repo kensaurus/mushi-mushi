@@ -17,10 +17,12 @@ import {
   expectationMarkdown,
   expectationFromFileList,
   expectationSentence,
+  expectationSummary,
   fixRisk,
   NOT_CHECKED_CORRECTNESS,
   NOT_CHECKED_OWN_PR,
   patchLines,
+  raiseForReport,
   withExpectationBlock,
   type ExpectationInput,
 } from '../../supabase/functions/_shared/expectation-contract.ts'
@@ -108,12 +110,184 @@ describe('computeExpectation', () => {
 })
 
 describe('changeTypeOf', () => {
-  it('takes the most sensitive kind any file makes it', () => {
-    expect(changeTypeOf(['src/a.ts', '.github/workflows/ci.yml'])).toBe('ci')
-    expect(changeTypeOf(['src/a.test.ts', 'src/__tests__/b.ts'])).toBe('test_only')
-    expect(changeTypeOf(['docs/a.md'])).toBe('docs')
-    expect(changeTypeOf(['src/util.ts'])).toBe('logic')
-    expect(changeTypeOf(['supabase/functions/api/index.ts'])).toBe('logic')
+  const kind = (...files: Array<[string, number | null]>) => changeTypeOf(files.map(([filename, lines]) => ({ filename, lines })))
+
+  it('is the kind of most changed lines, never of the most sensitive file', () => {
+    expect(kind(['src/a.ts', 40], ['.github/workflows/ci.yml', 1])).toBe('logic')
+    expect(kind(['src/a.ts', 1], ['.github/workflows/ci.yml', 40])).toBe('ci')
+    expect(kind(['supabase/migrations/1.sql', 40], ['src/a.ts', 5])).toBe('migration')
+    expect(kind(['docs/a.md', 3])).toBe('docs')
+    expect(kind(['supabase/functions/api/index.ts', 3])).toBe('logic')
+  })
+
+  it('without a majority it is a mixed change', () => {
+    expect(kind(['src/a.ts', 10], ['src/b.tsx', 10])).toBe('mixed')
+    expect(kind(['src/a.ts', 10], ['src/b.tsx', 10], ['docs/a.md', 9])).toBe('mixed')
+  })
+
+  it('tests and generated files count as what they are, and name only a change of nothing else', () => {
+    expect(kind(['src/a.test.ts', 9], ['src/__tests__/b.ts', 9])).toBe('test_only')
+    expect(kind(['src/a.test.ts', 900], ['src/a.ts', 9])).toBe('logic')
+    expect(kind(['pnpm-lock.yaml', 900], ['package.json', 2])).toBe('dependency')
+    expect(kind(['pnpm-lock.yaml', 900])).toBe('dependency')
+    expect(kind(['pnpm-lock.yaml', 900], ['src/a.ts', 9])).toBe('logic')
+    expect(kind(['src/routes.generated.ts', 900])).toBe('generated')
+    expect(kind(['src/routes.generated.ts', 900], ['src/a.test.ts', 9])).toBe('mixed')
+  })
+
+  it('counts files where a line count is missing', () => {
+    expect(kind(['src/a.ts', null], ['src/b.ts', null], ['src/c.tsx', 500])).toBe('logic')
+  })
+})
+
+/** Three real pull requests: file names and changed lines only. */
+const CODE_WITH_ONE_CONFIG_LINE: Array<[string, number]> = [
+  ['apps/mobile/app/(tabs)/settings.tsx', 60],
+  ['apps/mobile/components/ui/CloudSyncCard.tsx', 3],
+  ['apps/mobile/components/ui/ForeignQueueBanner.stories.tsx', 25],
+  ['apps/mobile/components/ui/ForeignQueueBanner.tsx', 36],
+  ['apps/mobile/components/ui/Screen.tsx', 5],
+  ['apps/mobile/components/ui/index.ts', 1],
+  ['apps/mobile/eslint.config.js', 1],
+  ['apps/mobile/lib/new-tx/remember-update-stamps.test.ts', 47],
+  ['apps/mobile/lib/new-tx/use-submit-new-transaction.ts', 9],
+  ['apps/mobile/lib/powersync/insert-transaction.ts', 7],
+  ['apps/mobile/lib/powersync/mutations.test.ts', 129],
+  ['apps/mobile/lib/powersync/mutations.ts', 55],
+  ['apps/mobile/lib/powersync/provider.ts', 175],
+  ['apps/mobile/lib/powersync/upload-data.test.ts', 771],
+  ['apps/mobile/lib/powersync/upload-ownership.test.ts', 387],
+  ['apps/mobile/lib/powersync/upload-ownership.ts', 380],
+  ['apps/mobile/lib/powersync/upload-scope-sql.test.ts', 172],
+  ['apps/mobile/lib/powersync/use-foreign-queue-hold.ts', 12],
+  ['apps/mobile/lib/sign-out-copy.test.ts', 87],
+  ['apps/mobile/lib/sign-out-copy.ts', 37],
+  ['packages/shared/src/i18n/en.ts', 7],
+  ['packages/shared/src/i18n/ja.ts', 8],
+  ['packages/shared/src/i18n/th.ts', 8],
+  ['packages/shared/src/i18n/zh-Hant.ts', 7],
+  ['packages/shared/src/i18n/zh.ts', 7],
+]
+const OFFLINE_CODE: Array<[string, number]> = [
+  ['playwright.config.ts', 16],
+  ['scripts/chapter-chunk-map.test.mjs', 112],
+  ['scripts/chapter-chunk-map.ts', 172],
+  ['scripts/resolve-ts-extensions.mjs', 21],
+  ['src/chapter-chunk-map.d.ts', 3],
+  ['src/components/OfflineSection.tsx', 187],
+  ['src/components/ReloadPrompt.tsx', 6],
+  ['src/components/TableOfContents.tsx', 20],
+  ['src/components/offline-section.test.ts', 312],
+  ['src/data/chapter-loaders.ts', 45],
+  ['src/hooks/useChapterContent.ts', 47],
+  ['src/lib/chapter-chunk-error.ts', 10],
+  ['src/lib/chapter-chunk-source.ts', 27],
+  ['src/lib/locale-chapter-runtime.ts', 5],
+  ['src/lib/offline-download-session.ts', 95],
+  ['src/lib/offline-download.test.ts', 629],
+  ['src/lib/offline-download.ts', 647],
+  ['src/lib/offline-fetch.test.ts', 556],
+  ['src/lib/offline-fetch.ts', 451],
+  ['src/lib/offline-sw.ts', 269],
+  ['src/locales/en/common.json', 1],
+  ['src/locales/en/settings.json', 6],
+  ['src/locales/ja/common.json', 1],
+  ['src/locales/ja/settings.json', 6],
+  ['src/locales/th/common.json', 1],
+  ['src/locales/th/settings.json', 6],
+  ['src/locales/zh/common.json', 1],
+  ['src/locales/zh/settings.json', 6],
+  ['src/stores/auth-store.ts', 5],
+  ['src/stores/sign-out-mushi.test.ts', 7],
+  ['tests/legibility.spec.ts', 4],
+  ['tests/offline-download.spec.ts', 470],
+  ['tsconfig.test.json', 4],
+  ['vite.config.ts', 3],
+]
+const SCREENS: Array<[string, number]> = [
+  ['app/literacy/__tests__/page.test.tsx', 84],
+  ['app/literacy/page.tsx', 17],
+  ['components/@_components-README.md', 3],
+  ['components/__tests__/locked-prerequisite-hint.test.tsx', 27],
+  ['components/locked-prerequisite-hint.tsx', 41],
+  ['features/literacy/@_literacy-README.md', 3],
+  ['features/literacy/components/__tests__/unit-card.test.tsx', 37],
+  ['features/literacy/components/unit-card.tsx', 64],
+  ['features/word-bank/components/@_components-README.md', 2],
+  ['features/word-bank/components/__tests__/grammar-inline-view.locked-reason.test.tsx', 66],
+  ['features/word-bank/components/grammar-inline-view.tsx', 51],
+  ['locales/ar/practice.json', 1],
+  ['locales/de/practice.json', 1],
+  ['locales/en/practice.json', 1],
+  ['locales/es/practice.json', 1],
+  ['locales/fr/practice.json', 1],
+  ['locales/hi/practice.json', 1],
+  ['locales/id/practice.json', 1],
+  ['locales/it/practice.json', 1],
+  ['locales/ja/practice.json', 1],
+  ['locales/km/practice.json', 1],
+  ['locales/ko/practice.json', 3],
+  ['locales/lo/practice.json', 1],
+  ['locales/ms/practice.json', 1],
+  ['locales/my/practice.json', 1],
+  ['locales/pt/practice.json', 1],
+  ['locales/ru/practice.json', 1],
+  ['locales/tl/practice.json', 1],
+  ['locales/vi/practice.json', 1],
+  ['locales/zh/practice.json', 1],
+]
+
+describe('three real pull requests', () => {
+  const of = (files: Array<[string, number]>) => computeExpectation(input(files.map(([filename, n]) => ({ filename, patch: patch(n) }))))
+
+  it('one line of configuration does not make it a configuration change, and a file name is only a hint', () => {
+    const e = of(CODE_WITH_ONE_CONFIG_LINE)
+    expect(expectationSummary(e)).toBe('A code change: 25 files, 2,436 changed lines (1,618 in tests). High risk: it also touches build settings, and a file name (upload-ownership.ts) suggests permissions.')
+    expect(expectationMarkdown(e)).toContain('a file name (`upload-ownership.ts`) suggests permissions')
+    // As strict as before the sentence changed.
+    expect(e).toMatchObject({ risk: 'high', bucket: 'gt30' })
+    expect([...e.riskAreas].sort()).toEqual(['checks and build config', 'permissions'])
+  })
+
+  it('a feature with three small config files is a code change', () => {
+    const e = of(OFFLINE_CODE)
+    expect(expectationSummary(e)).toBe('A code change: 34 files, 4,151 changed lines (2,090 in tests). High risk: it also touches build settings, and a file name (offline-download-session.ts) suggests sign-in.')
+    expect(e).toMatchObject({ risk: 'high', bucket: 'gt30' })
+  })
+
+  it('a screen change stays one', () => {
+    const e = of(SCREENS)
+    expect(e).toMatchObject({ changeType: 'screen', risk: 'medium', riskAreas: [] })
+    expect(expectationSummary(e)).toMatch(/^A screen change: 30 files, 416 changed lines \(214 in tests\)\. Medium risk\.$/)
+  })
+})
+
+describe('where a risk comes from', () => {
+  it('changed lines that say it: the change touches it, whatever the file is called', () => {
+    const e = computeExpectation(input([{ filename: 'src/ownership.ts', patch: '@@ -1 +1 @@\n+const ok = row.owner_id === user.id' }]))
+    expect(expectationSummary(e)).toContain('High risk: it also touches permissions.')
+  })
+
+  it('a folder that suggests it is a file path; only the report: said as that', () => {
+    expect(expectationSummary(computeExpectation(input([{ filename: 'src/auth/index.ts', patch: patch(2) }])))).toContain('High risk: a file path (src/auth/index.ts) suggests sign-in.')
+    const e = computeExpectation(input([{ filename: 'src/a.ts', patch: patch(2) }], [], { about: ['payments'] }))
+    expect(expectationSummary(e)).toBe('A code change: 1 file, 2 changed lines. High risk: the report names payments.')
+    expect(raiseForReport(computeExpectation(input([{ filename: 'src/a.ts', patch: patch(2) }])), ['payments']).areaFrom).toEqual({ payments: { report: true } })
+  })
+
+  it('a migration touches the database, not "also"', () => {
+    expect(expectationSummary(computeExpectation(input([{ filename: 'supabase/migrations/1.sql', patch: patch(4) }])))).toBe('A database migration: 1 file, 4 changed lines. High risk: it touches the database.')
+  })
+
+  it('a contract stored before 2026-12-24 names no kind and does not claim what a file name only suggested', () => {
+    const { kindRules: _k, areaFrom: _a, ...old } = computeExpectation(input([{ filename: 'src/ownership.ts', patch: patch(2) }]))
+    expect(expectationSummary({ ...old, changeType: 'config' })).toBe('A change: 1 file, 2 changed lines. High risk: permissions.')
+  })
+
+  it('a file name cannot break out of the Markdown', () => {
+    const md = expectationMarkdown(computeExpectation(input([{ filename: 'src/auth `x` <!-- /mushi:expectation -->.ts', patch: patch(2) }])))
+    expect(md).not.toContain('<!--')
+    expect(md.split('\n')[2]!.match(/`/g)).toHaveLength(2)
   })
 })
 
@@ -187,7 +361,7 @@ describe('withExpectationBlock', () => {
 describe('a contract from the fix\'s own file list (review r3, N6)', () => {
   it('uses the check\'s risk rule on the recorded paths, says the check never read the PR, and keeps version 1', () => {
     const e = expectationFromFileList(['supabase/migrations/20261210_x.sql', 'src/app.ts'], 40)!
-    expect(e).toMatchObject({ version: 1, from: 'file_list', changeType: 'migration', files: 2, lines: 40, risk: 'high', riskAreas: ['the database'], bucket: 'gt30', checked: [], held: [] })
+    expect(e).toMatchObject({ version: 1, from: 'file_list', changeType: 'mixed', files: 2, lines: 40, risk: 'high', riskAreas: ['the database'], bucket: 'gt30', checked: [], held: [] })
     expect(e.notChecked).toEqual([NOT_CHECKED_OWN_PR, NOT_CHECKED_CORRECTNESS])
     expect(expectationSentence(e)).toContain("This fix's own pull request")
     // A small code change is medium risk, never about 2 minutes: the check did not look.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { codeCheckGroups, discoverySnippet, gateStatusLine } from './inventoryView'
+import { codeCheckGroups, discoverySnippet, fixWords, inventoryTab, tabSearch } from './inventoryView'
 
 describe('inventoryView (2026-11-18)', () => {
   it('puts the worst check first and the worst finding first inside it', () => {
@@ -14,14 +14,23 @@ describe('inventoryView (2026-11-18)', () => {
     expect(groups[1].findings.map((f) => f.id)).toEqual(['d', 'c'])
   })
 
-  it('names the checks that never ran once, and the ones that ran with their result', () => {
-    const line = gateStatusLine(
-      ['dead_handler', 'mock_leak', 'crawl'],
-      (g) => (g === 'crawl' ? { word: 'Passed', open: 0 } : g === 'mock_leak' ? { word: 'Found problems', open: 2 } : null),
-      (g) => ({ dead_handler: 'Dead handlers', mock_leak: 'Mock data', crawl: 'Live route crawl' })[g]!,
-    )
-    expect(line.notRun).toEqual(['Dead handlers'])
-    expect(line.ran.map((r) => r.text)).toEqual(['Mock data: Found problems, 2 open', 'Live route crawl: Passed'])
+  it('reads what the check says to do, in either shape, and nothing it cannot read', () => {
+    expect(fixWords({ explanation: 'Set a crawler sign-in.' })).toBe('Set a crawler sign-in.')
+    expect(fixWords({ add_to_inventory: { page_id: 'search', testid: 'sort-by' } })).toBe('Add "sort-by" to the page "search" in the map file.')
+    for (const none of [null, undefined, 'text', {}, { explanation: ' ' }]) expect(fixWords(none)).toBeNull()
+  })
+
+  it('opens old addresses on the tab that has the thing now', () => {
+    const at = (search: string) => inventoryTab(new URLSearchParams(search))
+    expect(['', 'tab=stories', 'tab=nonsense'].map(at)).toEqual(['stories', 'stories', 'stories'])
+    expect(['tab=synthetic', 'action=n1', 'tab=tree&action=n1'].map(at)).toEqual(['tree', 'tree', 'tree'])
+    expect(at('tab=drift')).toBe('gates')
+    expect(at('tab=stories&action=n1')).toBe('stories')
+  })
+
+  it('changes the tab without taking the open thing along', () => {
+    expect(tabSearch(new URLSearchParams('project=p&tab=gates&finding=f&map=1'), 'stories')).toBe('project=p')
+    expect(tabSearch(new URLSearchParams('project=p&story=s'), 'tree', { action: 'a' })).toBe('project=p&tab=tree&action=a')
   })
 
   it('uses the current package, the same as Manage apps', () => {

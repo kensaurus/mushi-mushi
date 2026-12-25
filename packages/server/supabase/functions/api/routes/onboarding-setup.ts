@@ -5,7 +5,7 @@ import { jwtAuth } from '../../_shared/auth.ts';
 import { callerProjectIds, enumerateAccessibleProjectIds, resolveOwnedProject } from '../shared.ts';
 import { resolveNextStepTo } from '../../_shared/activation-status.ts';
 import { isOperatorUser } from '../../_shared/operator-gate.ts';
-import { isNotFirstReportSource } from '../../_shared/first-report.ts';
+import { canBeFirstReport } from '../../_shared/first-report.ts';
 import { loadProjectSetupSignals } from '../../_shared/setup-signals.ts';
 import {
   FIRST_SETUP_STEP,
@@ -194,11 +194,11 @@ export function registerOnboardingSetupRoutes(app: Hono<{ Variables: Variables }
       created_at: string;
       custom_metadata: Record<string, unknown> | null;
     }>;
-    const firstReal = classified.find((row) => !isNotFirstReportSource(row.custom_metadata));
+    const firstReal = classified.find((row) => canBeFirstReport(row.custom_metadata));
     const firstDiagnosisAt = firstReal?.created_at ?? null;
     // A test or seed report that was diagnosed, so Set up can say the
     // pipeline works while it waits for one from the app (report 9b7624e6).
-    const testDiagnosisAt = classified.find((row) => isNotFirstReportSource(row.custom_metadata))?.created_at ?? null;
+    const testDiagnosisAt = classified.find((row) => !canBeFirstReport(row.custom_metadata))?.created_at ?? null;
 
     let ms: number | null = null;
     if (keyMintedAt && firstDiagnosisAt) {

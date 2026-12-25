@@ -88,4 +88,26 @@ describe('Fix these first after fixes shipped', () => {
       expect(row.querySelector('[data-list-row-line]')!.className).toContain('sm:col-span-3')
     }
   })
+
+  it('on a phone a row holds no verdict buttons: it opens, and they are inside', () => {
+    const real = window.matchMedia
+    window.matchMedia = ((q: string) => ({ matches: q.includes('max-width: 639px'), media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia
+    try {
+      act(() =>
+        root.render(
+          createElement(
+            MemoryRouter,
+            null,
+            createElement(ScreensCauses, { causes: [cause('open', 'none')], rows: [{ key: '/a', label: 'A', sameAs: null }], filter: 'all', onFilter: vi.fn(), onOpenScreen: vi.fn(), verdicts: { projectId: 'p', runId: 'run', onChanged: vi.fn(), checkedAt: CHECKED } }),
+          ),
+        ),
+      )
+      const row = host.querySelector<HTMLElement>('[data-testid="screens-cause"]')!
+      expect(row.querySelector('[data-testid="finding-confirm"]')).toBeNull()
+      act(() => row.click())
+      expect(row.querySelector('[data-list-row-detail] [data-testid="finding-confirm"]')).not.toBeNull()
+    } finally {
+      window.matchMedia = real
+    }
+  })
 })

@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const apiFetch = vi.fn()
 vi.mock('../lib/supabase', () => ({ apiFetch: (...a: unknown[]) => apiFetch(...a) }))
+vi.mock('../lib/auth', () => ({ useAuth: () => ({ session: { user: { email: 'sam@acme.example' } } }) }))
 
 import { MCP_AUTH_NO_REQUEST, McpAuthPage } from './McpAuthPage'
 import { comprehensionProblems } from '../lib/comprehension'
@@ -142,9 +143,12 @@ const select = () => host.querySelector<HTMLSelectElement>('#mcp-auth-project')
 describe('McpAuthPage', () => {
   it('offers one project, picked and all, starting on the app open in the console', async () => {
     await render()
-    expect(host.textContent).toContain('All my projects')
-    expect(host.textContent).toContain('Only the projects I pick')
-    expect(host.textContent).toContain('One project')
+    expect(host.textContent).toContain('All my apps')
+    expect(host.textContent).toContain('Only the apps I pick')
+    expect(host.textContent).toContain('One app')
+    // One word for one thing, and the account that approves (2026-12-24).
+    expect(host.textContent).not.toMatch(/project/i)
+    expect(host.textContent).toContain('Signed in as sam@acme.example')
     expect(radio('project').checked).toBe(true)
     expect(radio('account').checked).toBe(false)
     // tsumagoi is open in the console; glot.it is first in the list.
@@ -213,7 +217,7 @@ describe('McpAuthPage with no current app', () => {
       select()!.dispatchEvent(new Event('change', { bubbles: true }))
     })
     expect(button('Approve connection').disabled).toBe(false)
-    expect(statusText()).toContain('Approve access')
+    expect(statusText()).toContain('Next: Approve connection')
     await act(async () => { button('Approve connection').click() })
     expect(approveBody()).toEqual({ txn: TXN, access: 'project', project_id: P1, allow_write: false })
   })
@@ -229,8 +233,7 @@ describe('McpAuthPage with no current app', () => {
 describe('McpAuthPage status line', () => {
   it('asks to approve access while the request is waiting', async () => {
     await render()
-    expect(host.querySelector('[data-page-posture]')).not.toBeNull()
-    expect(statusText()).toContain('Approve access')
+    expect(statusText()).toContain('Next: Approve connection')
     expect(host.querySelector('h1')?.textContent).toContain('Connect an MCP client')
   })
 
@@ -238,7 +241,7 @@ describe('McpAuthPage status line', () => {
     await render()
     await act(async () => { button('Approve connection').click() })
     expect(statusText()).toContain('Return to your MCP client')
-    expect(host.querySelector('h1')?.textContent).toContain('Approved — returning to your MCP client')
+    expect(host.querySelector('h1')?.textContent).toContain('Approved. Returning to your MCP client')
   })
 
   it('keeps the consent form and shows retry guidance when the redirect is refused', async () => {
@@ -271,8 +274,8 @@ describe('McpAuthPage status line', () => {
   it('keeps the failure heading and points at a restart when the request cannot load', async () => {
     await renderAt('/mcp-auth')
     expect(host.querySelector('h1')?.textContent).toContain("Can't complete this connection")
-    expect(host.textContent).toContain('Connection failed')
-    expect(statusText()).toContain('restart')
+    expect(statusText()).toBe(MCP_AUTH_NO_REQUEST)
+    expect(statusText()).toContain('Start the connection again')
   })
 
   it('keeps the complete heading and says to return to the client', async () => {

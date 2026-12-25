@@ -88,6 +88,7 @@ const SRC = resolve(__dirname, '..')
  */
 const ALLOWED: ReadonlyArray<{ file: string; text: string; why: string }> = [
   { file: 'components/fixes/FixSupervisionStrip.tsx', text: 'Fixed by hand', why: 'who wrote the fix (an engineering record, ADR 0119), not whether it works' },
+  { file: 'lib/promiseHealth.ts', text: '“Fixed” only once it’s live for them.', why: 'the public promise about when the word may be used, word for word from the website (promiseLines.test.ts)' },
   { file: 'components/screens/ScreensCauses.tsx', text: 'Fixed since this check', why: 'a screen finding, not a report; the line says "check again to confirm"' },
   { file: 'components/screens/ScreensFindingActions.tsx', text: '`Fixed in PR #', why: 'a screen finding, not a report; the line says "check again to confirm"' },
 ]

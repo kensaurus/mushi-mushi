@@ -2,7 +2,7 @@
  * FILE: apps/admin/src/lib/checkSignals.ts
  * PURPOSE: /checks as signals, not sentences (2026-11-18, the CI page's visual language rolled
  *          out): how stale each check's last run is (graded on the red ramp, with a shape), how
- *          its count moved since your last visit ("▲ +3"), and the ranked alert cards on top.
+ *          its count moved since your last visit ("▲ +3"), and which checks need you, worst first.
  *
  * Rules (kept from lib/checkCardStatus.ts): a check Mushi could not read, has not run, or is not
  * set up is never an alert, never Failed and never stale; "Watching" has no run time, so it is
@@ -13,7 +13,6 @@
  * No remembered count, no change shown (never a made-up "+0").
  */
 
-import type { SignalAlert } from '../components/signal/AlertCards'
 import { badnessClass } from '../components/signal/scale'
 import type { SignalTone } from '../components/signal/StatusGlyph'
 import type { CheckCardState, CheckCardView } from './checkCardStatus'
@@ -123,79 +122,43 @@ export function writeBaseline(projectId: string | null, snapshot: CheckBaseline)
 
 interface CheckSignalInput {
   path: string
-  label: string
-  description: string
   view: CheckCardView | null
 }
 
-/** The alert cards, worst first: failed, then findings (biggest first), then stale runs (oldest first). */
-const STALE_UNIT = 'since last run'
-
-/**
- * Alerts for a passing check whose run is too old. The status line counts them too: it said
- * "1 failed · 5 with findings" over seven cards (scorecard 2026-12-02), one card being an old pass.
- */
-export function staleAlertCount(alerts: ReadonlyArray<Pick<SignalAlert, 'metric'>>): number {
-  return alerts.filter((a) => a.metric?.unit === STALE_UNIT).length
+/** A check that needs you: how bad, the state in words, and one line on why when there is more to say. */
+export interface CheckAlert {
+  path: string
+  severity: 'critical' | 'serious'
+  word: string
+  note: string | null
+  /** A pass whose run is too old (counted on its own in the status line). */
+  stale: boolean
 }
 
-export function checkAlerts(cards: readonly CheckSignalInput[], baseline: CheckBaseline | null, now: number): SignalAlert[] {
-  const failed: SignalAlert[] = []
-  const found: Array<{ alert: SignalAlert; n: number }> = []
-  const stale: Array<{ alert: SignalAlert; days: number }> = []
-  for (const c of cards) {
-    const v = c.view
+/**
+ * The checks that need you, worst first: failed, then findings (biggest first), then stale runs
+ * (oldest first). A run's time is not part of the note: the row's age chip says it.
+ */
+export function checkAlerts(cards: readonly CheckSignalInput[], baseline: CheckBaseline | null, now: number): CheckAlert[] {
+  const failed: CheckAlert[] = []
+  const found: Array<{ alert: CheckAlert; n: number }> = []
+  const stale: Array<{ alert: CheckAlert; days: number }> = []
+  for (const { path, view: v } of cards) {
     if (!v || !HAS_RESULT.has(v.state)) continue
     const age = staleness(v.lastRunAt, now)
-    const change = countChange(c.path, v, baseline)
-    const when = age ? (age.short === 'now' ? 'Last run just now' : `Last run ${age.short} ago`) : null
-    const keys = [`check:${c.path}`]
-    const action = { label: 'Open', to: c.path }
+    const change = countChange(path, v, baseline)
+    const since = change ? `${change.text} since your last visit` : null
+    // A failed run can say why ("Could not open the page"); "Last run 1d ago" is the age chip's.
+    const why = v.detail && !v.detail.startsWith('Last run') ? v.detail : null
+    const note = [since, why].filter(Boolean).join(' · ') || null
     if (v.state === 'failed') {
-      failed.push({
-        id: c.path.slice(1),
-        severity: 'critical',
-        label: 'Failed',
-        // "Failed" is the card's label and "✕ failed" its metric: the title is the check (round 3).
-        title: c.label,
-        detail: [change ? `${change.text} since your last visit` : null, when ?? c.description].filter(Boolean).join(' · '),
-        metric: { value: '✕', unit: change ? `failed · ${change.text}` : 'failed' },
-        keys,
-        action,
-      })
-      continue
-    }
-    if (v.state === 'findings') {
-      const n = signalCount(v) ?? 1
-      found.push({
-        n,
-        alert: {
-          id: c.path.slice(1),
-          severity: 'serious',
-          label: change?.worse ? 'Getting worse' : 'Findings',
-          // The number is the card's metric; the title does not say it again (2026-11-18 round 2).
-          title: c.label,
-          detail: [change ? `${change.text} since your last visit` : null, when ?? c.description].filter(Boolean).join(' · '),
-          metric: { value: String(n), unit: `${n === 1 ? 'finding' : 'findings'}${change ? ` · ${change.text}` : ''}` },
-          keys,
-          action,
-        },
-      })
-      continue
-    }
-    if (age?.stale) {
+      failed.push({ path, severity: 'critical', word: v.chip, note, stale: false })
+    } else if (v.state === 'findings') {
+      found.push({ n: signalCount(v) ?? 1, alert: { path, severity: 'serious', word: v.chip, note, stale: false } })
+    } else if (age?.stale) {
       stale.push({
         days: age.days,
-        alert: {
-          id: c.path.slice(1),
-          severity: 'serious',
-          label: `Stale ${age.short}`,
-          title: `${c.label} has not run in ${age.days} days`,
-          detail: 'Its last run passed, but that result is old. Run it again to trust it.',
-          metric: { value: age.short, unit: STALE_UNIT },
-          keys,
-          action,
-        },
+        alert: { path, severity: 'serious', word: 'Run too old', note: 'Its last run passed, but that result is old. Run it again to trust it.', stale: true },
       })
     }
   }

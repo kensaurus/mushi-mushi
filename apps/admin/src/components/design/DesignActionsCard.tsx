@@ -19,6 +19,7 @@ import { Btn, Callout, ErrorAlert, Loading, Section, Toggle } from '../ui'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { usePageData } from '../../lib/usePageData'
 import { apiFetchMutate } from '../../lib/supabase'
+import { cliCommand } from '../../lib/cliSetupCommands'
 import { HelpNote } from '../ui/HelpNote'
 import type { DesignActionSettingsView, DesignFindingsDispatchResult } from '../../lib/recipeTypes'
 
@@ -157,7 +158,7 @@ export function DesignActionsCard({ projectId, score }: { projectId: string; sco
               />
               <HelpNote>
                 A CI push sets the shown score and may dispatch only with a CLI key from{' '}
-                <code className="font-mono">mushi login</code>. A push with the SDK key keeps its findings and
+                <code className="font-mono wrap-anywhere">{cliCommand('mushi login')}</code>. A push with the SDK key keeps its findings and
                 the CI check, because that key ships inside your app.
               </HelpNote>
             </div>

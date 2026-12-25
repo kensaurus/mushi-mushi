@@ -30,7 +30,7 @@ Taken from the 1.0.0 entries in each package&apos;s `CHANGELOG.md`, except the R
 | `@mushi-mushi/angular` | `provideMushi()` calls `Mushi.init()` itself. | Remove your own `Mushi.init(config)` call. |
 | `@mushi-mushi/capacitor` | `Mushi.configure()` is the init call (`Mushi.init()` is now an alias for it). API keys use the `mushi_*` format. | Check your key starts with `mushi_`. |
 | `@mushi-mushi/node` | Stable 1.0 API, no functional changes from 0.x. | Bump the version. |
-| `@mushi-mushi/react-native` (still 0.x) | `MushiProvider` accepts a `config` object as well as bare props, and reads env vars when neither is set. `endpoint` is deprecated in favour of `apiEndpoint`. | Rename `endpoint` to `apiEndpoint`. |
+| `@mushi-mushi/react-native` (still 0.x) | `MushiProvider` accepts a `config` object as well as bare props. It reads no env vars by itself. `endpoint` is deprecated in favour of `apiEndpoint`. | Rename `endpoint` to `apiEndpoint`. |
 
 ## What stays stable
 

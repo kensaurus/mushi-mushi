@@ -233,7 +233,7 @@ describe('buildCheckCardViews', () => {
       content: { topPriority: 'healthy', needsAttentionCount: 0, openCount: 0, failedRegenCount: 0 },
     }), NOW)['/content']
     // Watching, not "Not run yet": nothing to run by hand (owner, 2026-10-30), and never a Pass.
-    expect(quietContent).toMatchObject({ state: 'watching', chip: 'No issues', detail: 'Checks new content every 15 minutes' })
+    expect(quietContent).toMatchObject({ state: 'watching', chip: 'No issues', detail: 'Waits for what your app sends' })
     expect(quietContent?.chip).not.toBe('Pass')
 
     const openContent = buildCheckCardViews(input({

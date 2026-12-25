@@ -58,7 +58,7 @@ export function PdcaRunDrawer({ run, open, onClose, onAbort, onTrigger, onRefres
       <div className="space-y-5 pb-8">
         <div className="flex flex-wrap items-center gap-3">
           {statusBadge(run.status)}
-          <span className="text-2xs text-fg-muted">
+          <span className="text-xs text-fg-muted">
             {run.current_iteration}/{run.iterations_target} iterations
           </span>
           {run.final_score != null && (
@@ -85,7 +85,7 @@ export function PdcaRunDrawer({ run, open, onClose, onAbort, onTrigger, onRefres
 
         {scores.length > 0 && (
           <div>
-            <p className="mb-2 text-3xs font-semibold text-fg-secondary">
+            <p className="mb-2 text-xs font-semibold text-fg-secondary">
               Score timeline
             </p>
             <div className="flex h-16 items-end gap-1">
@@ -108,7 +108,7 @@ export function PdcaRunDrawer({ run, open, onClose, onAbort, onTrigger, onRefres
                 )
               })}
             </div>
-            <div className="mt-1 flex justify-between text-3xs text-fg-faint">
+            <div className="mt-1 flex justify-between text-xs text-fg-secondary">
               <span>Iter 1</span>
               <span>Iter {scores.length}</span>
             </div>
@@ -116,7 +116,7 @@ export function PdcaRunDrawer({ run, open, onClose, onAbort, onTrigger, onRefres
         )}
 
         <div>
-          <p className="mb-2 text-3xs font-semibold text-fg-secondary">
+          <p className="mb-2 text-xs font-semibold text-fg-secondary">
             Iterations
           </p>
           {iterations.length === 0 ? (
@@ -136,13 +136,13 @@ export function PdcaRunDrawer({ run, open, onClose, onAbort, onTrigger, onRefres
                     activeIter?.id === iter.id ? 'border-brand/40 bg-brand/5' : 'border-edge-subtle'
                   }`}
                 >
-                  <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-raised text-2xs font-bold text-fg-secondary">
+                  <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-raised text-xs font-bold text-fg-secondary">
                     {iter.iteration_n}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <ScoreBar score={iter.score} />
-                      <span className="text-3xs text-fg-faint">
+                      <span className="text-xs text-fg-secondary">
                         {(iter.ms_elapsed / 1000).toFixed(1)}s · {iter.model_cost_usd == null ? 'unpriced' : `$${Number(iter.model_cost_usd).toFixed(4)}`}
                       </span>
                     </div>
@@ -158,7 +158,7 @@ export function PdcaRunDrawer({ run, open, onClose, onAbort, onTrigger, onRefres
 
         {activeIter && (
           <div>
-            <p className="mb-2 text-3xs font-semibold text-fg-secondary">
+            <p className="mb-2 text-xs font-semibold text-fg-secondary">
               Critique — iteration {activeIter.iteration_n}
             </p>
             <Card className="space-y-3 p-4">
@@ -172,7 +172,7 @@ export function PdcaRunDrawer({ run, open, onClose, onAbort, onTrigger, onRefres
               {Object.keys(activeIter.score_breakdown).length > 0 && (
                 <div className="space-y-1">
                   {Object.entries(activeIter.score_breakdown).map(([dim, val]) => (
-                    <div key={dim} className="flex items-center gap-2 text-2xs">
+                    <div key={dim} className="flex items-center gap-2 text-xs">
                       <span className="w-32 truncate capitalize text-fg-muted">
                         {dim.replace(/_/g, ' ')}
                       </span>
@@ -191,7 +191,7 @@ export function PdcaRunDrawer({ run, open, onClose, onAbort, onTrigger, onRefres
           </div>
         )}
 
-        <div className="space-y-1 rounded-md border border-edge-subtle bg-surface-raised/40 px-4 py-3 text-2xs text-fg-muted">
+        <div className="space-y-1 rounded-md border border-edge-subtle bg-surface-raised/40 px-4 py-3 text-xs text-fg-muted">
           <div className="flex gap-2">
             <span className="w-28 shrink-0">Goal</span>
             <span className="text-fg-secondary">{run.goal}</span>

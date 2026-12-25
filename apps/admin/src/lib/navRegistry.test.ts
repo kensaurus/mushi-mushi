@@ -10,6 +10,7 @@ import { NAV_GROUPS, NAV_REGISTRY, buildStaticRoutes, navParentOf, routeSection 
 import { buildOperatorNav } from './buildNav'
 import { APPS_HUB } from './pageHubs'
 import { paletteRoutesFor, rankPaletteRoutes } from './searchIndex'
+import { sidebarOperatorGroups } from './sidebarTree'
 
 const sidebar = NAV_REGISTRY.filter((e) => e.inSidebar !== false)
 
@@ -73,6 +74,7 @@ describe('palette ranking', () => {
     expect(top('action inbox')).toBe('/fixes')
     expect(top('to-do')).toBe('/fixes')
     expect(top('prompt lab')).toBe('/prompt-lab')
+    for (const was of ['bug clusters', 'clusters', 'knowledge graph']) expect(top(was), was).toBe('/graph')
   })
 
   it('ranks an exact label above partial matches', () => {
@@ -95,7 +97,7 @@ describe('every page has a group (QA #63, ADR 0148)', () => {
 })
 
 describe('palette role gating (QA #72)', () => {
-  const paths = (viewer: { isSuperAdmin: boolean; isOperator: boolean }) =>
+  const paths = (viewer: Parameters<typeof paletteRoutesFor>[0]) =>
     paletteRoutesFor(viewer).map((r) => r.path)
 
   it('leaves operator and super-admin pages out for a normal user', () => {
@@ -108,6 +110,19 @@ describe('palette role gating (QA #72)', () => {
   it('keeps each page for the role that can open it', () => {
     expect(paths({ isSuperAdmin: false, isOperator: true })).toContain('/portfolio?view=growth')
     expect(paths({ isSuperAdmin: true, isOperator: false })).toContain('/users')
+  })
+
+  it("leaves the pages of Mushi Mushi Cloud's own services out of a self-hosted console", () => {
+    const operator = { isSuperAdmin: true, isOperator: true }
+    const inSidebar = (isSelfHosted: boolean) => sidebarOperatorGroups({ ...operator, isSelfHosted }, {}).flatMap((g) => g.entries.map((e) => e.path))
+    for (const path of ['/providers', '/revenue']) {
+      expect(paths(operator)).toContain(path)
+      expect(inSidebar(false)).toContain(path)
+      expect(paths({ ...operator, isSelfHosted: true })).not.toContain(path)
+      expect(inSidebar(true)).not.toContain(path)
+    }
+    expect(paths({ ...operator, isSelfHosted: true })).toContain('/health')
+    expect(inSidebar(true)).toContain('/health')
   })
 })
 

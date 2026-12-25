@@ -151,7 +151,7 @@ export function UxCloudRunCard({ projectId, embedded = false }: { projectId: str
           {error.fallback && (
             <div className="mt-2 flex flex-col gap-1.5">
               <CodeValue value={error.fallback.command} />
-              <a href={error.fallback.template_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-2xs underline">
+              <a href={error.fallback.template_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs underline">
                 The workflow to add <IconExternalLink className="h-3 w-3" />
               </a>
             </div>

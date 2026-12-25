@@ -19,13 +19,11 @@
  */
 
 import { stepEdgePath, type PublicDiagramPayload } from './repo-diagram.ts'
-import { SUPPORT_EMAIL } from './support.ts'
+import { ownSupportEmail, SERVER_PERSON } from './support.ts'
 
 const SITE = 'https://kensaur.us/mushi-mushi'
 const NODE_W = 220
 const NODE_H = 64
-/** docs/adr/0015: the product inbox, the instance's SUPPORT_EMAIL. */
-const REPORT_EMAIL = SUPPORT_EMAIL
 
 export interface PublicPageUrls {
   page: string
@@ -33,7 +31,8 @@ export interface PublicPageUrls {
   interactive: string
   github: string
   signup: string
-  reportMailto: string
+  /** Null on a self-hosted server without a SUPPORT_EMAIL: a complaint about a page is never sent to a public place. */
+  reportMailto: string | null
   badgeImage: string
 }
 
@@ -45,6 +44,7 @@ export function publicPageKeys(owner: string, repo: string): { html: string; mar
 
 export function publicPageUrls(owner: string, repo: string, sha: string): PublicPageUrls {
   const page = `${SITE}/r/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`
+  const email = ownSupportEmail()
   const subject = `Wrong or unwanted diagram: ${owner}/${repo}`
   const body = `Page: ${page}\nCommit: ${sha}\n\nWhat is wrong, or why it should not be public:\n`
   const tag = `diagram:${owner}/${repo}`.replace(/[^A-Za-z0-9._:\-/]/g, '').slice(0, 64)
@@ -54,7 +54,7 @@ export function publicPageUrls(owner: string, repo: string, sha: string): Public
     interactive: `${SITE}/docs/r?repo=${encodeURIComponent(`${owner}/${repo}`)}`,
     github: `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
     signup: `${SITE}/admin/signup?src=${encodeURIComponent(tag)}`,
-    reportMailto: `mailto:${REPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`,
+    reportMailto: email ? `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}` : null,
     badgeImage: 'https://img.shields.io/badge/architecture-diagram-c2410c',
   }
 }
@@ -362,7 +362,7 @@ export function renderPublicDiagramHtml(d: PublicDiagramPayload): string {
 <main>
 <h1>${escapeHtml(`${d.owner}/${d.repo}`)}</h1>
 <p class="meta">Architecture drawn by AI from commit <a href="${escapeHtml(`${u.github}/tree/${encodeURIComponent(safeSha(d.sha))}`)}"><code>${escapeHtml(d.sha.slice(0, 7))}</code></a>${drawnText ? ` on ${escapeHtml(drawnText)}` : ''}. Every file path was checked against the repo at that commit. It can still be wrong about what a part does.</p>
-<p class="meta"><a href="${escapeHtml(u.interactive)}">Open the interactive view</a> · <a href="${escapeHtml(u.markdown)}">Markdown</a> · <a href="${escapeHtml(u.reportMailto)}">Report a wrong or unwanted diagram</a></p>
+<p class="meta"><a href="${escapeHtml(u.interactive)}">Open the interactive view</a> · <a href="${escapeHtml(u.markdown)}">Markdown</a> · ${u.reportMailto ? `<a href="${escapeHtml(u.reportMailto)}">Report a wrong or unwanted diagram</a>` : `Wrong or unwanted diagram? Ask ${SERVER_PERSON}.`}</p>
 ${d.overview ? overviewSvgs(d) : `<div class="canvas">\n${svg(d)}\n</div>`}
 <h2>Parts</h2>
 <ul class="parts">

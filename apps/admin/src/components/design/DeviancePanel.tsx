@@ -145,7 +145,8 @@ interface DeviancePanelProps {
   /** startedAt of the background scan being followed, if any. */
   runningSince: string | null
   notice: DevianceRunNotice
-  onRun: () => void
+  /** Left out for someone who may only look at the app. */
+  onRun?: () => void
   /** The page draws the trend and the findings elsewhere (DesignAtAGlance, DesignFindingsByFile). */
   compact?: boolean
 }
@@ -157,7 +158,7 @@ export function DeviancePanel({ deviance, running, runningSince, notice, onRun, 
   return (
     <Section
       title="Drift from your design"
-      action={
+      action={onRun ? (
         <Btn kind="run"
           size="sm"
           variant="ghost"
@@ -168,7 +169,7 @@ export function DeviancePanel({ deviance, running, runningSince, notice, onRun, 
         >
           Check for drift
         </Btn>
-      }
+      ) : undefined}
     >
       <div className="flex flex-col gap-4">
         {running && (

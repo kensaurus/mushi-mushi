@@ -1,8 +1,10 @@
 # Capacitor → React Native: full migration plan
 
-> **Audience:** [glot.it](https://glot.it) (and any Mushi Mushi customer running an
-> Ionic / Capacitor app that wants to move to React Native for native parity, web
-> reach, or both).
+> **Audience:** anyone running an Ionic / Capacitor app who wants to move to
+> React Native for native parity, web reach, or both.
+>
+> The examples use a made-up app, **Acme Notes** (`acme-notes`): put your own
+> app's name, repository and project ID in their place.
 >
 > **Last revised:** 2026-04-29 — researched against React Native **0.83**,
 > Expo SDK **55**, `install-expo-modules` **stable**, Capacitor **6**,
@@ -15,11 +17,11 @@ can pick one and ignore the other:
 | Path | Cost / month | Speed to first build | Maintenance | Recommended for |
 |------|--------------|----------------------|-------------|-----------------|
 | **Path A** — Expo SDK 55 + EAS Build | $19–$99 (Production tier) plus build minutes once you exceed the free quota | Hours | Lowest | Teams that want to outsource native CI |
-| **Path B** — React Native CLI + GitHub Actions + Fastlane | $0 (open-source CI) on GitHub-hosted `macos-14`, plus GitHub Actions minutes; or $0 on a self-hosted Mac mini after hardware payback | 2–3 days | Higher (you own the runners + signing) | Cost-sensitive teams, teams already on GitHub Actions, the explicit ask from glot.it |
+| **Path B** — React Native CLI + GitHub Actions + Fastlane | $0 (open-source CI) on GitHub-hosted `macos-14`, plus GitHub Actions minutes; or $0 on a self-hosted Mac mini after hardware payback | 2–3 days | Higher (you own the runners + signing) | Cost-sensitive teams, teams already on GitHub Actions |
 
-> glot.it has chosen **Path B** (no Expo, no EAS, GitHub Actions to save money).
-> The full Path B is the bulk of this document. Path A is included as a one-page
-> escape hatch in case priorities change.
+> **Path B** (no Expo, no EAS, GitHub Actions to save money) is the bulk of this
+> document. Path A is included as a one-page recipe for teams that would rather
+> pay for less to maintain.
 
 ---
 
@@ -73,8 +75,8 @@ Do **not** migrate if:
 - ☒ Your differentiator is **web-first SEO** (RN Web is OK for app-shell
   content but still loses to Next.js for SEO landing pages — see §2).
 
-For glot.it the answer is **yes, migrate** — chat scroll perf and access to
-native iOS speech recognition are both blockers, and the team is React-fluent.
+For example: an app whose chat scroll stutters in the WebView and that needs
+native iOS speech recognition, built by a team that knows React, should migrate.
 
 ---
 
@@ -89,7 +91,7 @@ the native app to React Native:
 | **2b. RN Web for the app shell + Next.js for marketing** | RN Web powers the post-login app (chat, lessons), Next.js owns the marketing site | Want one code path for "the app" but keep an SEO web | Some component duplication at the boundary |
 | **2c. Full RN Web (single codebase)** | Everything is RN, web is RN Web served by Next.js or Expo Router | Maximum code reuse, simple team setup | RN Web's accessibility / SEO story is improving but still behind native HTML in 2026 |
 
-> **Recommendation for glot.it:** Option **2a**. Your marketing site and
+> **Recommended if you have a marketing site:** Option **2a**. The site and its
 > open-graph cards depend on first-class HTML; ports of those to RN Web cost
 > more than they save. Keep the web stack you already have and port only the
 > Capacitor app to RN. This also simplifies the admin console — you keep
@@ -108,7 +110,7 @@ Run this **before** writing a single line of RN. One uncatalogued plugin can
 add a week.
 
 ```bash
-cd glot-it
+cd acme-notes
 # 1. Inventory every Capacitor plugin
 grep -E "@capacitor|@ionic-native" package.json
 
@@ -142,15 +144,14 @@ identified. Don't start porting screens until the plugin map is signed off.
 
 ## 4. Path A: Expo SDK 55 + EAS Build (the easy path)
 
-Included for completeness; **glot.it is using Path B**. If your priorities
-ever shift back to "less to maintain, willing to pay", this is the one-page
-recipe.
+If you want less to maintain and are willing to pay for it, this is the
+one-page recipe. Otherwise go to Path B.
 
 ### 4.1 Bootstrap
 
 ```bash
-npx create-expo-app@latest glot-it-rn --template blank-typescript
-cd glot-it-rn
+npx create-expo-app@latest acme-notes-rn --template blank-typescript
+cd acme-notes-rn
 
 # Mushi Mushi
 npx mushi-mushi init                # auto-detects Expo, installs @mushi-mushi/react-native
@@ -175,8 +176,7 @@ $99/mo (Production, ~250 builds). [Pricing][eas-pricing].
 **When this beats Path B:** the team is < 3 engineers, you don't already own
 GitHub Actions infra, and ~$1k/year of CI cost is invisible inside payroll.
 
-For **glot.it**, EAS was rejected due to cost. The rest of this document is
-Path B.
+If the EAS cost rules it out, the rest of this document is Path B.
 
 ---
 
@@ -197,8 +197,8 @@ This section assumes:
 ### 5.1 Project bootstrap with the New Architecture
 
 ```bash
-npx @react-native-community/cli@latest init GlotIt --version 0.83.0
-cd GlotIt
+npx @react-native-community/cli@latest init AcmeNotes --version 0.83.0
+cd AcmeNotes
 
 # Confirm New Architecture is on (default since 0.82, verify anyway)
 grep newArchEnabled android/gradle.properties     # newArchEnabled=true
@@ -274,7 +274,7 @@ command.
 #### 5.3.1 One-time setup (on a Mac, locally)
 
 ```bash
-# Inside GlotIt/
+# Inside AcmeNotes/
 gem install bundler
 bundle init
 echo "gem 'fastlane'" >> Gemfile
@@ -284,7 +284,7 @@ bundle install
 cd ios && bundle exec fastlane init   # answer "Manual setup"
 
 # Initialize match against a private GitHub repo
-bundle exec fastlane match init        # choose "git", paste git@github.com:glotit/ios-certs.git
+bundle exec fastlane match init        # choose "git", paste git@github.com:your-org/ios-certs.git
 ```
 
 You will be asked for a `MATCH_PASSWORD`. **Save this** — you'll add it to
@@ -317,10 +317,10 @@ platform :ios do
       in_house:    false
     )
     match(type: "appstore", readonly: true)
-    increment_build_number(xcodeproj: "GlotIt.xcodeproj")
+    increment_build_number(xcodeproj: "AcmeNotes.xcodeproj")
     build_app(
-      workspace:    "GlotIt.xcworkspace",
-      scheme:       "GlotIt",
+      workspace:    "AcmeNotes.xcworkspace",
+      scheme:       "AcmeNotes",
       configuration:"Release",
       export_method:"app-store",
       clean:        true
@@ -500,13 +500,13 @@ repos (10× the Linux price). Quick payback table at 2026 rates:
 | 100 | 1200 | **$192.00** | $25 + ~$5 power | Strongly yes |
 | 300 | 3600 | **$576.00** | $25 + $10 | Definitely yes |
 
-**Recommendation for glot.it:** Start on `macos-14` (zero ops). When you cross
+**Recommendation:** Start on `macos-14` (zero ops). When you cross
 ~50 iOS builds/mo, buy a base-model Mac mini M2 ($599), install
 `actions/runner`, and label it `self-hosted-mac`. Switch your workflow with
 one line:
 
 ```yaml
-runs-on: [self-hosted, macOS, ARM64, glot-it]
+runs-on: [self-hosted, macOS, ARM64, acme-notes]
 ```
 
 The runner registers as a macOS service (`launchd`) so it survives reboots.
@@ -519,7 +519,7 @@ Add these in **Settings → Secrets and variables → Actions**:
 ```
 # iOS — Fastlane match
 MATCH_PASSWORD                 the password you set during `match init`
-MATCH_GIT_URL                  git@github.com:glotit/ios-certs.git
+MATCH_GIT_URL                  git@github.com:your-org/ios-certs.git
 MATCH_REPO_SSH_KEY             a deploy key with read access to the certs repo
 
 # iOS — App Store Connect API key (preferred over Apple ID)
@@ -619,14 +619,14 @@ land in the same inbox under the same project ID.
 | Config: `triggerInsetPreset: 'tabBarSafe' \| 'dockSafe'` | `config.widget.inset: { bottom, right }` (CSS-var-style values supported) | Inset is now token-driven so it composes with your design system |
 | Native: `useNativeWidget: true` (renders a Swift/Kotlin widget) | _RN ships a JS-only widget._ Use `<MushiBottomSheet>` directly if you want a custom mount point | Tradeoff: lower fidelity, but no native bridge to maintain |
 
-**Code-level diff** for the typical glot.it surface area:
+**Code-level diff** for a typical app:
 
 ```ts
-// BEFORE — packages/glot-it/src/main.ts (Capacitor)
+// BEFORE — packages/acme-notes/src/main.ts (Capacitor)
 import { Mushi } from '@mushi-mushi/capacitor'
 
 await Mushi.configure({
-  projectId: 'glot-it-prod',
+  projectId: 'acme-notes-prod',
   apiKey: process.env.PUBLIC_MUSHI_KEY,
   triggerMode: 'shake',
   captureScreenshot: true,
@@ -635,13 +635,13 @@ await Mushi.configure({
 ```
 
 ```tsx
-// AFTER — apps/glot-it-rn/App.tsx (React Native)
+// AFTER — apps/acme-notes-rn/App.tsx (React Native)
 import { MushiProvider } from '@mushi-mushi/react-native'
 
 export default function App() {
   return (
     <MushiProvider
-      projectId="glot-it-prod"
+      projectId="acme-notes-prod"
       apiKey={process.env.EXPO_PUBLIC_MUSHI_KEY!}
       config={{
         widget: { trigger: 'shake', inset: { bottom: 96, right: 16 } },
@@ -678,7 +678,7 @@ function ChatScreen() {
 
 ### 7.2 Zero backend changes: same project, same key, same console
 
-- Reports from the new RN build appear in the same `glot-it` project on the
+- Reports from the new RN build appear in the same `acme-notes` project on the
   Mushi admin console as your existing Capacitor reports.
 - The same API key works for both. **Do not rotate** until the Capacitor
   build is sunset, or both clients lose the ability to submit.
@@ -689,7 +689,7 @@ function ChatScreen() {
 
 ### 7.3 Get the install snippet from the admin console
 
-In the Mushi Mushi admin console, on **Onboarding**, **Manage apps → glot-it**,
+In the Mushi Mushi admin console, on **Onboarding**, **Manage apps → acme-notes**,
 or **Settings → SDK & connection**, the **Install SDK** card now includes
 **React Native**, **Expo**, and **Capacitor** tabs alongside React / Vue /
 Svelte / Vanilla. Pick **React Native** to get a copy-paste-correct snippet
@@ -705,7 +705,7 @@ new builds pick them up without a redeploy.
 If you'd rather skip the console:
 
 ```bash
-cd glot-it-rn
+cd acme-notes-rn
 npx mushi-mushi init                  # auto-detects react-native, installs the right package, writes the snippet
 ```
 
@@ -747,7 +747,7 @@ function DebugScreen() {
 Expected behavior:
 
 1. Tap the button.
-2. Within ~2s the report appears under **Project → glot-it → Reports**, tagged
+2. Within ~2s the report appears under **Project → acme-notes → Reports**, tagged
    `sdk:react-native@0.8`.
 3. Console capture (last 100 logs) and network capture (last 50 fetches) are
    attached.

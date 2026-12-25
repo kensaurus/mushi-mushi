@@ -62,6 +62,7 @@
 
 import type { Context } from 'jsr:@hono/hono'
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
+import { cleanText } from './clean-text.ts'
 import { log } from './logger.ts'
 import { TWO_MORE_TRIES_MS, dbReadFailure, isTransientDbFailure, isTransientGatewayStatus, logDbFailure, retryTransientRead } from './error-codes.ts'
 import { clientIpOf } from './edge-proxy.ts'
@@ -350,7 +351,7 @@ export function createWebhookMiddleware(source: WebhookSource, deps: { db?: Supa
             outcome,
             response_status: responseStatus ?? null,
             duration_ms: elapsed,
-            error_message: errorMessage ?? null,
+            error_message: errorMessage ? cleanText(errorMessage) : null,
           })
           .eq('id', rowId), TWO_MORE_TRIES_MS)
         // The row stays 'pending': a repeat of this delivery is not recognised.

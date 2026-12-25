@@ -26,11 +26,11 @@ export const STATIC_ROUTES: StaticRoute[] = buildStaticRoutes()
  * Plan-gated pages stay listed: they show their own upgrade prompt.
  */
 export function paletteRoutesFor(
-  viewer: { isSuperAdmin: boolean; isOperator: boolean },
+  viewer: { isSuperAdmin: boolean; isOperator: boolean; isSelfHosted?: boolean },
   routes: readonly StaticRoute[] = STATIC_ROUTES,
 ): StaticRoute[] {
   return routes.filter(
-    (r) => (!r.superAdmin || viewer.isSuperAdmin) && (!r.operatorOnly || viewer.isOperator),
+    (r) => (!r.superAdmin || viewer.isSuperAdmin) && (!r.operatorOnly || viewer.isOperator) && !(r.cloudOnly && viewer.isSelfHosted),
   )
 }
 

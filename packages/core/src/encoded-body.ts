@@ -77,7 +77,7 @@ export async function sendJson(
   try {
     res = await doFetch(url, init);
   } catch (err) {
-    if (typeof body !== 'string' || typeof document === 'undefined' || !(err instanceof TypeError)) throw err;
+    if (typeof body !== 'string' || (globalThis as { document?: unknown }).document === undefined || !(err instanceof TypeError)) throw err;
     lost = err;
   }
   if (res && (typeof body !== 'string' || !refusedByHost(res) || !canEncode())) return res;

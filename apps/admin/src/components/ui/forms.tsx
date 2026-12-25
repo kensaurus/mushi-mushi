@@ -1,5 +1,5 @@
 import React, { useState, useEffect, forwardRef } from 'react';
-import type { ReactNode, SelectHTMLAttributes, ButtonHTMLAttributes, TextareaHTMLAttributes } from 'react';
+import type { ReactNode, Ref, SelectHTMLAttributes, ButtonHTMLAttributes, TextareaHTMLAttributes } from 'react';
 import { Link } from 'react-router-dom';
 import { LabelHelp } from './layout';
 import { CHIP_TONE, LINK_ACCENT } from '../../lib/chipTone'
@@ -25,18 +25,19 @@ interface FilterSelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
 
 /** Compact filter-bar select chrome — matches FilterSelect. */
 export const FILTER_SELECT_CLASS =
-  'bg-surface-raised border border-edge-subtle rounded-sm px-2 py-1 text-xs text-fg-secondary hover:border-edge focus-visible:outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/40 motion-safe:transition-opacity motion-safe:duration-150'
+  'max-sm:min-h-11 bg-surface-raised border border-edge-subtle rounded-sm px-2 py-1 text-xs text-fg-secondary hover:border-edge focus-visible:outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/40 motion-safe:transition-opacity motion-safe:duration-150'
 
 export function FilterSelect({ label, options, id, className = '', optionLabel, ...rest }: FilterSelectProps) {
   const selectId = id ?? `filter-${label.toLowerCase().replace(/\s+/g, '-')}`
   return (
-    <label className="inline-flex flex-col gap-0.5">
+    // A field is as wide as its longest option: one long app name must not widen the page.
+    <label className="inline-flex max-w-full flex-col gap-0.5 sm:max-w-xs">
       <span className="sr-only">{label}</span>
       <select
         id={selectId}
         aria-label={label}
         {...rest}
-        className={`${FILTER_SELECT_CLASS} ${className}`}
+        className={`max-w-full ${FILTER_SELECT_CLASS} ${className}`}
       >
         <option value="">All {label}</option>
         {options.filter(Boolean).map((opt) => (
@@ -178,11 +179,12 @@ export function SegmentedControl<T extends string>({
             // action colour (it competed with the page's one primary button
             // (a selected tab beside "Add to Cursor")) and not a tinted word (owner 2026-11-27: the old accent wash
             // read as highlighted text). Inset ring so the segment doesn't grow.
-            // whitespace-nowrap keeps a two-word label (and its count) on one
-            // line; shrink-0 stops the scroll strip's flex items from being
+            // A track that wraps gives an option its own row before it breaks its words: only one wider
+            // than the whole track takes two lines (2026-12-24: it stuck out of its card). Elsewhere
+            // whitespace-nowrap keeps a two-word label (and its count) on one line; shrink-0 stops the scroll strip's flex items from being
             // squeezed to the viewport width instead of scrolling (Settings
             // tabs at 390px, 2026-10-25).
-            className={`${SEGMENT_SIZE[size]} ${scrollable ? 'shrink-0 ' : ''}whitespace-nowrap rounded-sm motion-safe:transition-[transform,opacity] motion-safe:duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 motion-safe:active:scale-[0.97] ${
+            className={`${SEGMENT_SIZE[size]} ${scrollable ? 'shrink-0 whitespace-nowrap' : wrap ? 'max-w-full text-left' : 'whitespace-nowrap max-sm:max-w-full max-sm:whitespace-normal max-sm:text-left'} rounded-sm motion-safe:transition-[transform,opacity] motion-safe:duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 motion-safe:active:scale-[0.97] ${
               active
                 ? 'bg-segment-active text-fg font-semibold inset-ring inset-ring-accent-edge shadow-card'
                 : 'text-fg-secondary hover:text-fg hover:bg-segment-active/60'
@@ -276,6 +278,8 @@ interface BtnProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** A more exact icon for the same kind (`refresh` on `bring`); `none` when the button is already an icon. */
   glyph?: ButtonGlyph
   size?: 'sm' | 'md'
+  /** The button itself, to move the focus to it. */
+  ref?: Ref<HTMLButtonElement>
   children: ReactNode
   /** When true, swaps the leading area for a spinner and disables the
    *  button. Use this instead of toggling text manually so loading state
@@ -595,6 +599,9 @@ const FIELD_BASE =
   'disabled:opacity-50 disabled:cursor-not-allowed ' +
   'motion-safe:transition-[transform,opacity] motion-safe:duration-150'
 
+/** One line fields on a phone: a field has no ::after to grow its tap area, so the box itself is 44 px. */
+const FIELD_TAP = 'max-sm:min-h-11'
+
 const FIELD_LABEL = 'text-xs text-fg-muted mb-1 block font-medium'
 const FIELD_ERROR = 'mt-1 text-2xs text-danger'
 const FIELD_WARN = 'mt-1 text-2xs text-warn'
@@ -683,7 +690,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
   const hasRevealToggle = isPassword || secret === true
   const renderedType = secret ? 'text' : isPassword && reveal ? 'text' : type
   const maskClass = secret && !reveal ? '[-webkit-text-security:disc]' : ''
-  const inputClassName = `${FIELD_BASE} ${hasRevealToggle ? 'pr-9' : ''} ${secret ? 'font-mono' : ''} ${maskClass} ${className}`
+  const inputClassName = `${FIELD_BASE} ${FIELD_TAP} ${hasRevealToggle ? 'pr-9' : ''} ${secret ? 'font-mono' : ''} ${maskClass} ${className}`
 
   return (
     // htmlFor: a help button (helpId) inside the label is a labelable element,
@@ -790,7 +797,7 @@ export function SelectField({ label, children, className = '', error, tooltip, h
       )}
       <select
         aria-invalid={error ? true : undefined}
-        className={`${FIELD_BASE} ${className}`}
+        className={`${FIELD_BASE} ${FIELD_TAP} ${className}`}
         {...rest}
       >
         {children}
@@ -956,18 +963,10 @@ interface EmptyStateProps {
 }
 
 /**
- * Editorial empty state — the "hero" variant: dashed-border card, branded
- * 44px icon stamp, and a large serif title. Use this for full-page or
- * full-card empty states where the missing data deserves a moment of
- * attention (e.g. /reports with no reports yet, /audit with no entries,
- * /health with no LLM calls). Callers MUST pass an explicit `icon` —
- * the editorial treatment without one would render a stranded icon box.
- *
- * For compact/inline empty states inside tables, sub-sections, or stacked
- * cards, use the `EmptyState` wrapper below instead — it auto-falls back
- * to a minimal, icon-less, small-text variant when `icon` is omitted.
+ * What a page or a section says while it has nothing to show: what is missing, why, and the one next
+ * step. An `icon` is for a page's own empty state; inside a table or a section leave it out.
  */
-function EditorialEmptyState({ title, description, action, hints, icon }: EmptyStateProps) {
+export function EmptyState({ title, description, action, hints, icon }: EmptyStateProps) {
   return (
     <div className="page-block py-3 text-left" data-testid="empty-state">
       {icon && (
@@ -994,52 +993,6 @@ function EditorialEmptyState({ title, description, action, hints, icon }: EmptyS
       {action && <div className="mt-3">{action}</div>}
     </div>
   )
-}
-
-/**
- * Compact empty state — the original minimal variant: plain card, no icon
- * block, small muted title. Designed for inline contexts like an empty
- * table body, a sub-section inside a larger Card, or a stacked list where
- * an editorial hero would be visually overpowering. This is the variant
- * `EmptyState` falls back to when no `icon` is provided.
- */
-function CompactEmptyState({ title, description, action, hints }: EmptyStateProps) {
-  return (
-    <div className="page-block py-3 text-left" data-testid="empty-state">
-      <p className="text-sm font-medium text-fg">{title}</p>
-      {description && (
-        <p className="mt-1 max-w-reading text-sm leading-relaxed text-fg-secondary text-pretty wrap-break-word">
-          {description}
-        </p>
-      )}
-      {hints && hints.length > 0 && (
-        <ul className="mt-2 list-disc space-y-0.5 pl-4 text-left text-xs text-fg-secondary">
-          {hints.map((hint) => (
-            <li key={hint}>{hint}</li>
-          ))}
-        </ul>
-      )}
-      {action && <div className="mt-3">{action}</div>}
-    </div>
-  )
-}
-
-/**
- * Smart empty-state wrapper. Routes to the editorial hero variant when an
- * `icon` is provided (explicit opt-in: "this empty state deserves the
- * spotlight") and falls back to the compact, minimal variant otherwise —
- * preserving the long-standing "no icon = no icon box" behavior that 20+
- * inline call sites (CompliancePage residency/DSAR/policy lists,
- * AntiGamingPage device/event lists, MarketplacePage filters, etc.) rely
- * on for density. Callers that want the editorial card without an icon
- * can still call `EditorialEmptyState` directly and pass an explicit
- * `icon` node.
- */
-export function EmptyState(props: EmptyStateProps) {
-  if (props.icon) {
-    return <EditorialEmptyState {...props} />
-  }
-  return <CompactEmptyState {...props} />
 }
 
 /* ── Loading (spinner + text) ──────────────────────────────────────────── */

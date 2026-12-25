@@ -28,10 +28,11 @@ import { useLocation, useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { TabbedSubNav } from '../components/TabbedSubNav'
 import { PageLoadError } from '../components/PageLoadError'
-import { Btn, EmptyState, Loading, PageStatus } from '../components/ui'
+import { Btn, Loading, PageStatus, PanelGroup } from '../components/ui'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { BarCell } from '../components/signal/BarCell'
 import { IconRefresh } from '../components/icons'
+import { OpsServiceMissing } from '../components/providers/OpsServiceMissing'
 import { ProvidersAlerts } from '../components/providers/ProvidersAlerts'
 import { ProvidersTable, providerPendingKey } from '../components/providers/ProvidersTable'
 import { ThresholdsDrawer } from '../components/providers/ThresholdsDrawer'
@@ -40,9 +41,10 @@ import { RoutesPanel, proposalKey } from '../components/providers/RoutesPanel'
 import { RoutesOverview, switchPendingKey } from '../components/providers/RoutesOverview'
 import { ChainDrawer } from '../components/providers/ChainDrawer'
 import { HistoryPanel } from '../components/providers/HistoryPanel'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { usePublishPageContext } from '../lib/pageContext'
 import { useToast } from '../lib/toast'
+import { namedReasons, sayOutcome } from '../lib/sayOutcome'
 import { useNow } from '../lib/useNow'
 import { useKensaurusOps } from '../lib/useKensaurusOps'
 import { useSetupStatus } from '../lib/useSetupStatus'
@@ -165,25 +167,31 @@ export function ProvidersPage() {
     run(providerPendingKey(p.id), { action: 'set_provider_thresholds', account_id: p.id, thresholds }, `${p.label} thresholds saved`)
   }
 
-  /** A provider switched off (or on) for every app: each of its accounts, one write at a time. */
-  const onProviderSwitch = (h: ProviderHealth, enabled: boolean) => {
-    const accounts = h.accounts.filter((a) => a.enabled !== enabled)
+  /** A provider switched off (or on) for every app: each of its accounts, one write at a time. A refusal does not stop the rest. */
+  const onProviderSwitch = (h: ProviderHealth, enabled: boolean) => switchAccounts(h.provider, h.accounts.filter((a) => a.enabled !== enabled), enabled)
+  function switchAccounts(provider: string, accounts: ProviderAccount[], enabled: boolean) {
     if (accounts.length === 0) return
-    const key = switchPendingKey(h.provider)
+    const key = switchPendingKey(provider)
+    const to = enabled ? 'on' : 'off'
     setBusy(key, true)
     startTransition(async () => {
       for (const a of accounts) addPatch({ kind: 'provider-enabled', id: a.id, enabled })
+      const left: Array<{ account: ProviderAccount; name: string; why: string }> = []
       for (const a of accounts) {
         const res = await ops.write({ action: 'set_provider_enabled', account_id: a.id, enabled })
-        if (!res.ok) {
-          toast.error(writeErrorText(res.error))
-          await ops.load(true)
-          setBusy(key, false)
-          return
-        }
+        if (!res.ok) left.push({ account: a, name: a.label, why: writeErrorText(res.error) })
       }
       await ops.load(true)
-      toast.success(`${providerName(h.provider)} ${enabled ? 'on' : 'off'} for every app`, undefined, { label: 'History', onClick: () => openTab('history') })
+      sayOutcome(toast, {
+        total: accounts.length,
+        left: left.length,
+        done: `${providerName(provider)} ${to} for every app`,
+        doneAction: { label: 'History', onClick: () => openTab('history') },
+        part: `Switched ${to} for ${accounts.length - left.length} of ${accounts.length} accounts`,
+        none: `${providerName(provider)} was not switched ${to}`,
+        why: left.length > 0 ? namedReasons(enabled ? 'Still off' : 'Still on', left) : '',
+        retry: () => switchAccounts(provider, left.map((l) => l.account), enabled),
+      })
       setBusy(key, false)
     })
   }
@@ -291,7 +299,9 @@ export function ProvidersPage() {
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-providers">
+      <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
+        strip={snapshot ? <TabbedSubNav flush ariaLabel="Providers views" tabs={tabs} /> : null}
         title="Providers & AI routes"
         description="Every app's AI provider accounts, what they cost, and which model each app tries first."
         helpTitle="About Providers & AI routes"
@@ -299,7 +309,7 @@ export function ProvidersPage() {
         helpHowToUse="Start on Routes: the status line and the table show which provider each app tries first. Switch a provider off for every app from its card; open a fallback order to change it for every feature that shares it. Every change is audited on History."
       >
         {updated && (
-          <span className="text-2xs text-fg-muted tabular-nums" data-testid="providers-updated">
+          <span className="text-xs text-fg-muted tabular-nums" data-testid="providers-updated">
             Updated {updated} ago
           </span>
         )}
@@ -314,6 +324,7 @@ export function ProvidersPage() {
           <IconRefresh size={14} className={ops.refreshing ? 'motion-safe:animate-spin' : ''} />
         </Btn>
       </PageHeaderBar>
+      </div>
 
       {ops.loading && !snapshot && !firstRead.timedOut && <Loading text="Loading providers…" />}
       {ops.loading && !snapshot && firstRead.timedOut && (
@@ -327,10 +338,7 @@ export function ProvidersPage() {
         />
       )}
       {notConfigured && (
-        <EmptyState
-          title="Not connected"
-          description="The server route is not deployed here yet, or its KENSAURUS_OPS_URL / KENSAURUS_OPS_CONSOLE_TOKEN secrets are unset."
-        />
+        <OpsServiceMissing />
       )}
       {ops.error && !snapshot && !notConfigured && (
         <PageLoadError error={ops.error.message} code={ops.error.code} resource="providers" endpoint="/v1/admin/kensaurus/ops" onRetry={() => void ops.load(true)} />
@@ -338,6 +346,7 @@ export function ProvidersPage() {
 
       {snapshot && (
         <>
+          <PanelGroup>
           {/* What needs a look, and the one fix the console has for it (2026-11-19). */}
           <PagePosture
             slots={[
@@ -392,7 +401,6 @@ export function ProvidersPage() {
             ]}
           />
           <ProvidersAlerts alerts={alerts} onOpen={openTab} />
-          <TabbedSubNav ariaLabel="Providers views" tabs={tabs} />
           {tab === 'routes' && (
             <RoutesPanel
               apps={chainApps}
@@ -433,6 +441,7 @@ export function ProvidersPage() {
           )}
           {tab === 'spend' && <SpendPanel snapshot={snapshot} appName={appName} />}
           {tab === 'history' && <HistoryPanel rows={history} now={now} />}
+          </PanelGroup>
           <ChainDrawer
             chain={tab === 'routes' ? openChain : null}
             appName={appName}

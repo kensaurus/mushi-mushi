@@ -27,7 +27,7 @@ rule that nothing loosens on its own: everything here only tightens. Keeps
 
 ## Decision
 
-### 1. Migrations item (flag `pr_check_migration_safety`)
+### 1. Migrations item (for every app since 2026-12-24)
 `_shared/migration-safety.ts` reads the SQL a pull request **adds** to a migration file. Comments
 are stripped, statements are joined across lines, and dollar-quoted bodies and strings are never
 read as statements.
@@ -46,15 +46,21 @@ read as statements.
   (6.7%) hold, and 7 of the last 60. The sampled hits are real access changes: revokes on existing
   tables, policy drops with no same-name re-create, and column drops.
 
-### 2. Tests item (flag `pr_check_test_weakening`)
+### 2. Tests item (for every app since 2026-12-24)
 `_shared/test-weakening.ts`: a deleted test file, an added skip or focus marker, more assertion
 lines removed than added across all test files, or a snapshot changed with no source change.
 - On a pull request a Mushi fix opened, this holds.
 - On a person's pull request it is a note: people delete and skip tests on purpose.
 - Measured: 6 of the last 200 master commits would hit. All of them were person release PRs, so
   all would be notes.
+- 2026-12-24, before it went to every app: a test file that only moved (GitHub sends no diff and
+  `changes: 0`) counts as read. A test file with no diff on a person's pull request is an advisory
+  Not checked: a finding there would only be a note, so an unread file must not stop the merge.
 
 ### 3. API contract item (flag `pr_check_api_contract`)
+*2026-12-24: it stays with the operators (`operator-flags.ts`, ADR 0122) until it has held a break in Mushi
+Mushi's own CI (BL-330).*
+
 When an API route or OpenAPI spec changes, Mushi reads the app's `spec_drift` gate run for
 **exactly this head** (`gate_runs.commit_sha`). It never uses a run from an older commit of the
 same PR.
@@ -66,7 +72,11 @@ same PR.
 - mcp-ci `spec-drift` now posts the pull request's head sha by default; GitHub's test merge commit
   never matched.
 
-### 4. Per-source draft floor and the ask cap (flag `ask_cap_and_source_floor`, ring 0)
+### 4. Per-source draft floor and the ask cap
+*Amended 2026-12-24: on for every app, and the flag `ask_cap_and_source_floor` is removed. The cap still
+counts asks opened from 2026-12-06. A fix held back is written once on its report
+(`custom_metadata.not_drafted`), and the bug says why it has no draft.*
+
 - **Floor.** A source whose 30-day PR-yield lower bound is under 0.15 is diagnosed, not drafted
   unasked: sentry 0.11, skill_run 0.06, library_modernizer 0.02, ai_scan 0.01.
   - The table is keyed by the raw `reports.source`, because the kind "check" spans code_audit
@@ -120,4 +130,5 @@ After the move: api 30,640 bytes left, api-loop 275,263, api-more 402,891.
 - Three new item ids in `pr_checks.checks` (`migrations`, `tests`, `api_contract`); a check stores
   up to 12 items.
 - Lane claims can answer `claim: null` with the cap's reason and a `readyToDraft` count.
-- All four flags are ring 0 and are removed by 2027-01-05.
+- All four flags are ring 0 and are removed by 2027-01-05. (2026-12-24: the ones for migrations, tests and
+  the ask cap are removed and on for every app; the API one stays with the operators, ADR 0122.)

@@ -1,43 +1,65 @@
 /**
  * FILE: rollout-owner-only.test.ts
- * PURPOSE: An ownerOnly release flag reaches only apps a Mushi operator owns
- *          while it is in ring 0. Any app's admin can opt into ring 0, and on
- *          2026-12-07 one outside app had.
+ * PURPOSE: What only a Mushi operator's own apps get in ring 0: a feature on the
+ *          operators' list, and an ownerOnly release flag. Any app's admin can opt
+ *          into ring 0, and on 2026-12-07 one outside app had.
  */
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { RELEASE_FLAGS } from '../../supabase/functions/_shared/rollout-flags.ts'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
+
+vi.mock('../../supabase/functions/_shared/rollout-flags.ts', () => ({
+  RELEASE_FLAGS: [
+    { name: 'early_flag', description: 'A change some apps get early.', stage: 'ring0', added: '2026-12-01', removeBy: '2026-12-31' },
+    { name: 'owner_flag', description: 'A change that spends money.', ownerOnly: true, stage: 'ring0', added: '2026-12-01', removeBy: '2026-12-31' },
+  ],
+}))
 
 const OWNER = '2000000c-0000-4000-8000-000000000000'
 ;(globalThis as { Deno?: unknown }).Deno = { env: { get: (k: string) => (k === 'MUSHI_OPERATOR_USER_IDS' ? OWNER : undefined) } }
 const { releaseFlagOn, resetRolloutCache } = await import('../../supabase/functions/_shared/rollout.ts')
+const { OPERATOR_FLAGS } = await import('../../supabase/functions/_shared/operator-flags.ts')
+const { RELEASE_FLAGS: realFlags } = await vi.importActual<typeof import('../../supabase/functions/_shared/rollout-flags.ts')>('../../supabase/functions/_shared/rollout-flags.ts')
 
-const on = (o: { owner?: string; ring?: number; stage?: string; flag?: string }) =>
+const on = (flag: string, o: { owner?: string; ring?: number; stage?: string } = {}) =>
   releaseFlagOn(
     makeFakeDb({
-      release_flags: o.stage ? [{ name: 'ask_continues_pr', stage: o.stage }] : [],
+      release_flags: o.stage ? [{ name: flag, stage: o.stage }] : [],
       project_settings: [{ project_id: 'p1', release_ring: o.ring ?? 0 }],
       projects: [{ id: 'p1', owner_id: o.owner ?? OWNER }],
     }) as never,
     'p1',
-    o.flag ?? 'ask_continues_pr',
+    flag,
   )
 
-describe('an ownerOnly flag', () => {
+describe.each([['owner_flag', 'an ownerOnly release flag'], ['pairwise_screen_hold', "a feature on the operators' list"]])('%s: %s', (flag) => {
   beforeEach(() => resetRolloutCache())
-  it("the owner's app in ring 0", async () => expect(await on({})).toBe(true))
-  it('not another account that opted into ring 0', async () => expect(await on({ owner: 'someone-else' })).toBe(false))
-  it('an early-access flag still reaches every app that opted in', async () => expect(await on({ owner: 'someone-else', flag: 'public_reports_wait' })).toBe(true))
-  it('the flags that can spend our money, or merge or close by themselves, are ownerOnly', () => {
-    expect(RELEASE_FLAGS.filter((f) => f.ownerOnly).map((f) => f.name).sort()).toEqual(['ask_continues_pr', 'ebt_sys1_shadow', 'ebt_v1', 'fix_role_router', 'outside_fix_pr_adopt', 'pairwise_screen_hold', 'scan_closes_advisory', 'screens_explore'])
-  })
+  it("reaches the owner's app in ring 0", async () => expect(await on(flag)).toBe(true))
+  it('not another account that opted into ring 0', async () => expect(await on(flag, { owner: 'someone-else' })).toBe(false))
   it("not the owner's app outside ring 0, nor when switched off", async () => {
-    expect(await on({ ring: 1 })).toBe(false)
+    expect(await on(flag, { ring: 1 })).toBe(false)
     resetRolloutCache()
-    expect(await on({ stage: 'off' })).toBe(false)
+    expect(await on(flag, { stage: 'off' })).toBe(false)
   })
-  it('every app once it is for everyone', async () => expect(await on({ owner: 'someone-else', ring: 1, stage: 'everyone' })).toBe(true))
+})
+
+describe('who gets what', () => {
+  beforeEach(() => resetRolloutCache())
+  it('an early-access flag still reaches every app that opted in', async () => expect(await on('early_flag', { owner: 'someone-else' })).toBe(true))
+  it('a release flag set to everyone reaches every app', async () => expect(await on('owner_flag', { owner: 'someone-else', ring: 1, stage: 'everyone' })).toBe(true))
+  it("an operators' feature never does, whatever its row says", async () => {
+    expect(await on('pairwise_screen_hold', { owner: 'someone-else', stage: 'everyone' })).toBe(false)
+    resetRolloutCache()
+    expect(await on('pairwise_screen_hold', { ring: 1, stage: 'everyone' })).toBe(false)
+  })
+  it('the features and flags that reach only an operator are exactly these', () => {
+    expect(OPERATOR_FLAGS.map((f) => f.name).sort()).toEqual([
+      'ask_continues_pr', 'attention_budget', 'bug_guard_registry', 'ebt_v1', 'fix_guard_gate', 'fix_role_router', 'guard_recurrence_link',
+      'held_prs_do_not_count', 'low_risk_holds_to_agent', 'outside_fix_pr_adopt', 'override_carry_forward', 'pairwise_screen_hold',
+      'pr_check_api_contract', 'pr_check_bug_guards', 'scan_closes_advisory', 'screens_explore', 'starting_point', 'verdict_auto_close',
+    ])
+    expect(realFlags.filter((f) => f.ownerOnly).map((f) => f.name).sort()).toEqual([])
+  })
   it('Integrations leaves the fallback model out by the same answer', () => {
     const src = readFileSync(new URL('../../supabase/functions/api/routes/integrations.ts', import.meta.url), 'utf8')
     expect(src).toContain("releaseFlagOn(db, project.id as string, 'ask_continues_pr')")

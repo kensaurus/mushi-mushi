@@ -104,6 +104,30 @@ describe('pairwiseSweep', () => {
     expect(after).toMatchObject({ verdict: 'hold', needsPairwise: [] })
   })
 
+  it('a capture whose scores did not fall is not loaded; one that cannot be judged by its scores is', async () => {
+    resetRolloutCache()
+    const { db } = world(0)
+    const rows = db.tables.ux_surfaces as Array<{ path: string; score: number; score_confirm: number }>
+    const from = db.from.bind(db)
+    let reads: string[] = []
+    Object.assign(db, { from: (table: string) => {
+      const q = from(table) as unknown as Record<string, (...a: unknown[]) => unknown>
+      if (table !== 'ux_surfaces') return q
+      const select = q.select!.bind(q)
+      q.select = (...a: unknown[]) => { reads.push(String(a[0])); return select(...a) }
+      return q
+    } })
+    for (const r of rows) r.score = r.score_confirm = 7
+    const { judge, seen } = preferBase()
+    expect(await pairwiseSweep(db as never, judge, NOW)).toEqual({ runs: 0, compared: 0, failed: 0 })
+    expect(reads).toEqual(['run_id, path, score, score_confirm, pairwise'])
+    reads = []
+    rows.find((r) => r.path.startsWith('/__head__'))!.score = rows.find((r) => r.path.startsWith('/__head__'))!.score_confirm = 4
+    expect(await pairwiseSweep(db as never, judge, NOW)).toEqual({ runs: 1, compared: 1, failed: 0 })
+    expect(reads.length).toBeGreaterThan(1)
+    expect(seen).toHaveLength(3)
+  })
+
   it('ring 1: asks nothing', async () => {
     resetRolloutCache()
     const { db } = world(1)

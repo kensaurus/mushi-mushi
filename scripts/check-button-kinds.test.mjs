@@ -27,6 +27,11 @@ test('a Btn needs a kind or an intent of its own', () => {
   assert.deepEqual(scanFile(src), { plain: [3, 6], wrong: [], danger: [] })
 })
 
+test('a path that ends in /* is not a comment: the buttons after it are read', () => {
+  assert.deepEqual(scanFile('// `/org/:slug/settings/*` names a team\n<Btn>a</Btn>\n{/* note */}').plain, [2])
+  assert.deepEqual(scanFile('<Route path="/org/*" />\n<Btn>a</Btn>\n{/* <Btn>b</Btn> */}').plain, [2])
+})
+
 test('a link only opens something, and a kind must exist', () => {
   assert.equal(scanFile('<Btn kind="send" to="/fixes">Merge</Btn>').wrong.length, 1)
   assert.equal(scanFile('<Btn kind="merge">Merge</Btn>').wrong.length, 1)

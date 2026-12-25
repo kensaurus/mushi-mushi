@@ -110,7 +110,7 @@ function FixLine({ fix, repoUrl, done = false }: { fix: TimelineFix; repoUrl: st
         {fix.title}
       </Link>
       {fix.prNumber ? (
-        <Ext href={prHref(repoUrl, fix.prNumber, fix.prUrl)} className="shrink-0 text-2xs tabular-nums">
+        <Ext href={prHref(repoUrl, fix.prNumber, fix.prUrl)} className="shrink-0 text-xs tabular-nums">
           #{fix.prNumber}
         </Ext>
       ) : null}
@@ -147,6 +147,11 @@ function FixList({ fixes, more = 0, repoUrl, done = false }: { fixes: TimelineFi
  */
 function DeployLine({ row, repoUrl, first }: { row: DeployRow; repoUrl: string | null; first: boolean }) {
   const fixCount = row.fixes.length + row.moreFixes
+  const when = (
+    <span className="whitespace-nowrap tabular-nums">
+      <RelativeTime value={row.at} />
+    </span>
+  )
   return (
     <ListRow
       data-testid="release-deploy-row"
@@ -155,33 +160,32 @@ function DeployLine({ row, repoUrl, first }: { row: DeployRow; repoUrl: string |
       toggleLabel={`Fixes in ${row.version ? appVersionLabel(row.version) : row.commit.slice(0, 7)}`}
       mark={<StatusWord state={row.ok ? 'ok' : 'blocks'} title={row.ok ? 'Deployed to production.' : 'The deploy run failed: this commit did not go live.'} />}
       title={
-        <span className="inline-flex min-w-0 max-w-full items-center gap-2 text-xs">
-          <Ext href={commitHref(repoUrl, row.commit)} className="tabular-nums">
+        // One line: in the row's actions the failed run's link took its width from every other row's title.
+        <span className="flex min-w-0 max-w-full items-center gap-x-2 text-xs max-sm:flex-wrap">
+          <Ext href={commitHref(repoUrl, row.commit)} className="whitespace-nowrap tabular-nums">
             {row.version ? appVersionLabel(row.version) : row.commit.slice(0, 7)}
           </Ext>
-          {row.prNumber ? <Ext href={prHref(repoUrl, row.prNumber, row.prUrl)}>PR #{row.prNumber}</Ext> : null}
-        </span>
-      }
-      sub={row.workflow ? <span title={row.workflow}>{row.workflow}</span> : null}
-      meta={
-        <>
-          <span className="whitespace-nowrap tabular-nums">
-            <RelativeTime value={row.at} />
-          </span>
-          {row.ok ? <span className="whitespace-nowrap tabular-nums">{fixCount > 0 ? pluralizeWithCount(fixCount, 'fix', 'fixes') : 'No Mushi Mushi fixes'}</span> : null}
-        </>
-      }
-      actions={
-        !row.ok ? (
-          row.runUrl ? (
-            <Ext href={row.runUrl} className="text-xs font-medium">
+          {row.prNumber ? <Ext href={prHref(repoUrl, row.prNumber, row.prUrl)} className="whitespace-nowrap">PR #{row.prNumber}</Ext> : null}
+          {row.ok ? null : row.runUrl ? (
+            <Ext href={row.runUrl} className="whitespace-nowrap font-medium">
               Deploy failed: open the run
             </Ext>
           ) : (
-            <span className="text-xs font-medium text-danger-foreground">Deploy failed</span>
-          )
+            <span className="whitespace-nowrap font-medium text-danger-foreground">Deploy failed</span>
+          )}
+          {row.workflow ? <span className="min-w-0 truncate font-normal text-fg-secondary" title={row.workflow}>{row.workflow}</span> : null}
+        </span>
+      }
+      meta={
+        row.ok ? (
+          <>
+            {when}
+            <span className="whitespace-nowrap tabular-nums">{fixCount > 0 ? pluralizeWithCount(fixCount, 'fix', 'fixes') : 'No Mushi Mushi fixes'}</span>
+          </>
         ) : null
       }
+      // Without a facts column a failed deploy's line has the room for its link, whole.
+      actions={row.ok ? null : <span className="text-2xs text-fg-secondary">{when}</span>}
       detail={row.fixes.length > 0 ? <FixList fixes={row.fixes} more={row.moreFixes} repoUrl={repoUrl} /> : null}
     />
   )

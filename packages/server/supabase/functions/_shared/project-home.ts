@@ -617,12 +617,12 @@ export function lessonsWaitingSentence(n: number): string {
 }
 
 /**
- * Stuck pipeline groups that are not one bug's status (a missing key, no
- * agent, rejected intake, a red base branch, a local worker, no deploy seen).
+ * Stuck pipeline groups that are not one bug's status (a missing key, a pause, a
+ * repo to clean, no agent, rejected intake, a red base branch, a local worker, no deploy seen).
  * With the Fixes queue's count they still show on Home: the queue counts
  * bugs, and these block every bug at once.
  */
-const SYSTEM_GROUPS: ReadonlySet<string> = new Set(['review_no_key', 'autofix_no_agent', 'intake_rejected', 'local_infra', 'base_red', 'not_deployed', 'not_confirmed_live'])
+const SYSTEM_GROUPS: ReadonlySet<string> = new Set(['review_no_key', 'review_paused', 'review_no_agent', 'autofix_no_agent', 'intake_rejected', 'local_infra', 'base_red', 'not_deployed', 'not_confirmed_live'])
 
 /**
  * Worker problems take one Needs you row, the worst, and it counts the rest: two rows of one

@@ -74,7 +74,30 @@ describe('the rows of the status bar', () => {
     expect(follows(line, button)).toBe(true)
     expect(byTestId('bug-state-chip')!.parentElement).toBe(line!.parentElement)
     expect(button!.parentElement).not.toBe(line!.parentElement)
-    expect(classes(button)).toEqual(expect.arrayContaining(['flex-1', 'max-sm:min-h-11']))
+    expect(classes(button)).toEqual(expect.arrayContaining(['flex-1', 'phone:min-h-11']))
+  })
+
+  it('has "Fix it" beside "Copy the fix prompt" on a phone where a fix may start, and asks the same way', () => {
+    const ready: BugState = { state: 'diagnosed', label: 'Diagnosed', line: 'A fix can start.', action: { kind: 'fix', label: 'Copy the fix prompt' }, fix_offered: true }
+    const onDispatch = vi.fn()
+    const width = window.matchMedia
+    const at = (phone: boolean) => { window.matchMedia = ((q: string) => ({ matches: phone && q.includes('639.98'), media: q, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia }
+    at(true)
+    render(ready, { fixOffered: true, onDispatch })
+    expect(byTestId('bug-state-fix-it')?.textContent).toBe('Fix it')
+    act(() => byTestId('bug-state-fix-it')!.click())
+    expect(onDispatch).toHaveBeenCalledTimes(1)
+    // Not where nothing may start, and not on a wide page, whose own "Fix it" stands below.
+    for (const extra of [{ fixOffered: false }, { fixOffered: true, githubConnected: false }, { fixOffered: true, dispatchBlockedReason: 'Fixes are paused.' }]) {
+      render(ready, extra)
+      expect(byTestId('bug-state-fix-it')).toBeNull()
+    }
+    act(() => root.unmount())
+    root = createRoot(container)
+    at(false)
+    render(ready, { fixOffered: true })
+    expect(byTestId('bug-state-fix-it')).toBeNull()
+    window.matchMedia = width
   })
 
   it("keeps the agent's answer and the decision below the line", () => {

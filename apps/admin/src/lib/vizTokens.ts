@@ -81,7 +81,3 @@ export function exploreNodeChrome(
   }
 }
 
-export function graphMutedColor(): string {
-  return readVizToken('viz-graph-muted')
-}
-

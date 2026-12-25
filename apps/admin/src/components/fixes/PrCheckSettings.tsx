@@ -14,6 +14,8 @@
  *          with the mode and a link here (PrCheckLink).
  */
 
+import { mayManageActiveOrg } from '../../lib/orgPermissions'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge, Btn, SegmentedControl } from '../ui'
@@ -41,6 +43,8 @@ const RECENT = 8
 
 export function PrCheckSettings({ projectId }: { projectId: string }) {
   const [data, setData] = useState<MushiCheckList | null>(null)
+  // The mode and the floor are an owner's or admin's to change (PUT quality-policy).
+  const maySettle = mayManageActiveOrg(useEntitlements().projectRole)
   const [missing, setMissing] = useState(false)
   const [pending, setPending] = useState<MushiCheckMode | null>(null)
   const [reason, setReason] = useState('')
@@ -112,23 +116,27 @@ export function PrCheckSettings({ projectId }: { projectId: string }) {
   return (
     <div className="space-y-1.5 text-2xs" id="mushi-check" data-testid="pr-check-settings">
       <div className="flex flex-wrap items-center gap-2">
-        <SegmentedControl
-          label="Mushi check on pull requests"
-          ariaLabel="Mushi check on pull requests: block, report only or off"
-          size="sm"
-          value={pending ?? data.mode}
-          options={MODE_OPTIONS}
-          disabled={saving}
-          onChange={(mode) => {
-            setNotice(null)
-            setReason('')
-            setPending(mode === data.mode ? null : mode)
-          }}
-        />
+        {maySettle ? (
+          <SegmentedControl
+            label="Mushi check on pull requests"
+            ariaLabel="Mushi check on pull requests: block, report only or off"
+            size="sm"
+            value={pending ?? data.mode}
+            options={MODE_OPTIONS}
+            disabled={saving}
+            onChange={(mode) => {
+              setNotice(null)
+              setReason('')
+              setPending(mode === data.mode ? null : mode)
+            }}
+          />
+        ) : (
+          <span className="text-sm text-fg" data-testid="pr-check-mode-word">Mushi check on pull requests: {MUSHI_CHECK_MODE_META[data.mode].word}{data.mode !== 'off' && data.floor > 0 ? `, floor ${data.floor} of 10` : ''}</span>
+        )}
         {/* What the mode checks, in its tooltip: five lines of setup prose sat here (owner, 2026-12-15: "text walls"). */}
         <span className="sr-only" data-testid="pr-check-summary">{policy.summary}</span>
         <InfoHint content={policy.summary} />
-        {data.mode !== 'off' && (
+        {maySettle && data.mode !== 'off' && (
           <label className="flex items-center gap-1 text-fg-secondary" data-testid="pr-check-floor-label">
             <span>Floor</span>
             <span className="sr-only">{policy.floorLabel}</span>

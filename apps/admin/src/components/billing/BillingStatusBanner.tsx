@@ -7,6 +7,7 @@ import { NoAppState } from '../NoAppState'
 import { Btn } from '../ui'
 import { usePageCopy } from '../../lib/copy'
 import { fmtBillingLimit } from '../../lib/billingUsageForecast'
+import { allowanceOfStats } from '../../lib/diagnosisAllowance'
 import { consoleDate } from '../../lib/format'
 import { StatusBannerShell } from '../StatusBannerShell'
 import { formatBillingMoney } from './billing-tokens'
@@ -18,27 +19,38 @@ interface Props {
   owedInvoice?: Pick<Invoice, 'amount_due' | 'currency' | 'created' | 'next_payment_attempt'> | null
   onManage?: () => void
   onUpgrade?: () => void
+  /** Goes to the spend cap, for a team that has reached it. */
+  onRaiseCap?: () => void
   onTab?: (tab: BillingTabId) => void
 }
 
-function usagePct(stats: BillingStats): number | null {
-  if (stats.diagnosesLimit != null) return stats.diagnosesUsagePct ?? null
-  return stats.usagePct
+type BillingNotice = 'no-app' | 'past-due' | 'allowance' | 'over' | 'approaching' | 'ending' | 'payment-method' | 'unused-free'
+
+/**
+ * What the page has to say above its tabs, or null when all is well: the plan, its count and its
+ * renewal are in the team's panel, so a green "Studio active" would say them a second time.
+ */
+export function billingNotice(stats: BillingStats): BillingNotice | null {
+  if (stats.projectCount === 0) return 'no-app'
+  if (stats.pastDueProjects > 0 || stats.subscriptionStatus === 'past_due') return 'past-due'
+  const allowance = allowanceOfStats(stats)
+  if (allowance && allowance.tone !== 'ok') return 'allowance'
+  // A retired plan that counts reports.
+  if (!allowance && stats.overQuota) return 'over'
+  if (!allowance && stats.approachingQuota) return 'approaching'
+  if (stats.cancelAtPeriodEnd) return 'ending'
+  if (stats.hasStripeCustomer && !stats.paymentOk) return 'payment-method'
+  if (stats.reportsUsed === 0 && (stats.planId === 'hobby' || stats.planId === 'free_cloud')) return 'unused-free'
+  return null
 }
 
-function isOverQuota(stats: BillingStats): boolean {
-  return stats.overDiagnosisQuota ?? stats.overQuota
-}
-
-function isApproachingQuota(stats: BillingStats): boolean {
-  return stats.approachingDiagnosisQuota ?? stats.approachingQuota
-}
-
-export function BillingStatusBanner({ stats, owedInvoice = null, onManage, onUpgrade, onTab }: Props) {
+export function BillingStatusBanner({ stats, owedInvoice = null, onManage, onUpgrade, onRaiseCap, onTab }: Props) {
+  const notice = billingNotice(stats)
   const copy = usePageCopy('/billing')
   const actions = copy?.actionLabels ?? {}
   const projectLabel = stats.projectName ?? 'active project'
-  const pct = usagePct(stats)
+  const allowance = allowanceOfStats(stats)
+  const pct = stats.usagePct
   const limitLine = fmtBillingLimit(
     stats.reportsUsed,
     stats.reportsLimit,
@@ -47,13 +59,13 @@ export function BillingStatusBanner({ stats, owedInvoice = null, onManage, onUpg
     pct,
   )
 
-  if (stats.projectCount === 0) {
+  if (notice === 'no-app') {
     return (
       <NoAppState layout="banner" fallback="none" purpose="see its usage here" />
     )
   }
 
-  if (stats.pastDueProjects > 0 || stats.subscriptionStatus === 'past_due') {
+  if (notice === 'past-due') {
     // The amount, the date and what happens next, in Terms §8's words (review 2026-12-18: it said
     // only "update payment method or ingest may stop").
     const retry = owedInvoice?.next_payment_attempt ? ` Stripe tries again on ${consoleDate(owedInvoice.next_payment_attempt * 1000)}.` : ''
@@ -68,7 +80,7 @@ export function BillingStatusBanner({ stats, owedInvoice = null, onManage, onUpg
         subtitle="Stripe retries for 14 days and emails you. Then the team moves to Free limits; your data stays."
         action={
           onManage ? (
-            <Btn external kind="open" size="sm" variant="ghost" onClick={onManage}>
+            <Btn external kind="open" size="sm" variant="primary" onClick={onManage}>
               {actions.payment ?? 'Update payment'}
             </Btn>
           ) : null
@@ -77,15 +89,37 @@ export function BillingStatusBanner({ stats, owedInvoice = null, onManage, onUpg
     )
   }
 
-  if (isOverQuota(stats)) {
+  if (notice === 'allowance' && allowance) {
+    const capped = allowance.state === 'cap'
+    return (
+      <StatusBannerShell
+        tone={allowance.tone === 'danger' ? 'danger' : 'warn'}
+        title={allowance.title}
+        subtitle={allowance.text}
+        action={
+          capped && onRaiseCap ? (
+            <Btn kind="open" size="sm" variant="ghost" onClick={onRaiseCap}>
+              Change the cap
+            </Btn>
+          ) : onUpgrade && allowance.state !== 'near' ? (
+            <Btn kind="send" glyph="pay" size="sm" variant="ghost" onClick={onUpgrade}>
+              {actions.upgrade ?? 'Upgrade plan'}
+            </Btn>
+          ) : onTab && !stats.isComplimentary ? (
+            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('plans')}>
+              {actions.plans ?? 'Compare plans'}
+            </Btn>
+          ) : null
+        }
+      />
+    )
+  }
+
+  if (notice === 'over') {
     return (
       <StatusBannerShell
         tone="danger"
-        title={
-          stats.overDiagnosisQuota
-            ? 'Diagnosis quota reached'
-            : 'Over quota — upgrade to keep ingesting'
-        }
+        title="Over quota: upgrade to keep ingesting"
         subtitle={`${limitLine} this period on ${stats.planDisplayName}. Upgrade or wait for the next billing cycle.`}
         action={
           onUpgrade ? (
@@ -102,11 +136,11 @@ export function BillingStatusBanner({ stats, owedInvoice = null, onManage, onUpg
     )
   }
 
-  if (isApproachingQuota(stats)) {
+  if (notice === 'approaching') {
     return (
       <StatusBannerShell
         tone="warn"
-        title={`Approaching quota — ${pct ?? '?'}% used`}
+        title={`Approaching quota: ${pct ?? '?'}% used`}
         subtitle={`${limitLine} on ${projectLabel}. Headroom is shrinking this period.`}
         action={
           onTab ? (
@@ -119,7 +153,7 @@ export function BillingStatusBanner({ stats, owedInvoice = null, onManage, onUpg
     )
   }
 
-  if (stats.cancelAtPeriodEnd) {
+  if (notice === 'ending') {
     // A date, not "in 12 days" (review 2026-12-18).
     const ends = stats.renewsAt ?? stats.periodEnd
     return (
@@ -138,22 +172,7 @@ export function BillingStatusBanner({ stats, owedInvoice = null, onManage, onUpg
     )
   }
 
-  if (stats.isComplimentary) {
-    return (
-      // Not a problem, so not the red brand tone; usage is the tile right below.
-      <StatusBannerShell
-        tone="info"
-        // Ink, not the info blue: a title in link colour that isn't a link (2026-11-19).
-        title={<span className="text-fg">{'Admin account — no charges'}</span>}
-        subtitle={`${stats.planDisplayName} features on ${projectLabel}; nothing is billed.`}
-        action={
-          <Btn kind="open" to="/team?view=spend" size="sm" variant="ghost">{actions.cost ?? 'See AI spend'}</Btn>
-        }
-      />
-    )
-  }
-
-  if (stats.hasStripeCustomer && !stats.paymentOk) {
+  if (notice === 'payment-method') {
     return (
       <StatusBannerShell
         tone="warn"
@@ -170,7 +189,7 @@ export function BillingStatusBanner({ stats, owedInvoice = null, onManage, onUpg
     )
   }
 
-  if (stats.reportsUsed === 0 && (stats.planId === 'hobby' || stats.planId === 'free_cloud')) {
+  if (notice === 'unused-free') {
     return (
       <StatusBannerShell
         tone="info"
@@ -183,27 +202,5 @@ export function BillingStatusBanner({ stats, owedInvoice = null, onManage, onUpg
     )
   }
 
-  return (
-    <StatusBannerShell
-      tone="ok"
-      title={
-        `${stats.planDisplayName} active`
-      }
-      // Mushi Mushi's own AI cost is not the customer's bill, so it is not shown here (review
-      // 2026-12-18: "LLM COGS"). A paid plan says when it renews.
-      subtitle={
-        <>
-          {limitLine} this period
-          {stats.renewsAt ? ` · Renews ${consoleDate(stats.renewsAt)}` : ''}
-        </>
-      }
-      action={
-        onTab ? (
-          <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('plans')}>
-            {actions.plans ?? 'Compare plans'}
-          </Btn>
-        ) : null
-      }
-    />
-  )
+  return null
 }

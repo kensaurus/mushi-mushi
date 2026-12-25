@@ -1,6 +1,6 @@
 /**
  * FILE: SettingsIntegrationsReadout.tsx
- * PURPOSE: Raw values for developers, shown inside Settings → Developer
+ * PURPOSE: Raw values for developers, shown inside Settings → SDK & connection
  *          details: the addresses to paste into Sentry or your SDK, and the
  *          project's id and switches as stored. Flat on purpose; it already
  *          sits inside a disclosure.

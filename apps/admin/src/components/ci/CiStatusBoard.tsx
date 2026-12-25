@@ -35,6 +35,7 @@ import {
   brokeLabel,
   groupFailureCauses,
   groupFailures,
+  jobsAskFor,
   missingLabelLine,
   type CiStatus,
   type FailureCause,
@@ -140,7 +141,7 @@ export function MachineCard({ m, testId, sharedMissing }: { m: MachineNow; testI
   const dots = Math.min(m.running, 8)
   return (
     <li {...link} className={`${link.className} min-w-0`} data-testid={testId ?? `ci-machine-${m.id}`} data-status={status}>
-      <div className={`flex h-full flex-col gap-1.5 border-l-2 py-1 pr-1 pl-2.5 ${MACHINE_EDGE[status]}`}>
+      <div className={`flex h-full flex-col gap-1.5 border-l-2 py-1 pr-1 pl-2.5 phone:border-l-0 phone:px-0 ${MACHINE_EDGE[status]}`}>
         <div className="flex min-w-0 items-center gap-1.5">
           <StatusMark status={status} size={12} />
           <span className="truncate text-sm font-bold text-fg">{m.name}</span>
@@ -686,6 +687,7 @@ export function CiStatusBoard({ overview, fixLinks, groupByApp = false, alerts =
   const maxWait = Math.max(1, ...status.apps.map((a) => a.waitP95S ?? 0))
   const maxRun = Math.max(1, ...status.apps.map((a) => a.runP50S ?? 0))
   const machines = status.allMachines
+  const askFor = useMemo(() => jobsAskFor(overview.jobs), [overview.jobs])
   const sharedMissing = useMemo(() => sharedMissingLabels(machines), [machines])
   const common = commonDelay(status.apps)
   // A row keeps its delay pill only where it differs from the one the header names.
@@ -709,11 +711,14 @@ export function CiStatusBoard({ overview, fixLinks, groupByApp = false, alerts =
         <section aria-labelledby="ci-machines-now" className={BOARD_SPAN}>
           <h3 id="ci-machines-now" className={H3}>
             {current ? 'Machines right now' : 'Machines'}
-            <span className="flex items-center gap-2 font-normal text-fg-secondary">
-              <span className="inline-flex items-center gap-1"><StatusMark status="running" size={9} /> running</span>
-              <span className="inline-flex items-center gap-1"><StatusMark status="idle" size={9} /> idle</span>
-              <span className="inline-flex items-center gap-1"><StatusMark status="failed" size={9} /> offline</span>
-            </span>
+            {/* The key to the cards' marks: nothing to explain where there is no card. */}
+            {machines.length > 0 && (
+              <span className="flex items-center gap-2 font-normal text-fg-secondary">
+                <span className="inline-flex items-center gap-1"><StatusMark status="running" size={9} /> running</span>
+                <span className="inline-flex items-center gap-1"><StatusMark status="idle" size={9} /> idle</span>
+                <span className="inline-flex items-center gap-1"><StatusMark status="failed" size={9} /> offline</span>
+              </span>
+            )}
           </h3>
           {machines.length > 0 ? (
             <ul className={`grid grid-cols-1 gap-2 ${MACHINE_GRID}`} data-testid="ci-machines-now">
@@ -722,7 +727,13 @@ export function CiStatusBoard({ overview, fixLinks, groupByApp = false, alerts =
               ))}
             </ul>
           ) : (
-            <p className="text-xs text-fg-secondary">No machine has reported in.</p>
+            <p className="text-xs text-fg-secondary" data-testid="ci-no-machines">
+              {askFor === 'own'
+                ? 'No machine has reported in.'
+                : askFor === 'github'
+                  ? `${groupByApp ? "These apps' tests run" : "This app's tests run"} on GitHub's machines.`
+                  : 'No recent job to show a machine for.'}
+            </p>
           )}
           <MissingLabelsLine shared={sharedMissing} />
         </section>

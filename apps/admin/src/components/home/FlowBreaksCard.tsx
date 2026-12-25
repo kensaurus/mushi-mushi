@@ -39,6 +39,7 @@ import {
   type HeatScope,
 } from '../../lib/experienceView'
 import { FIRST_READ_SPECIES_SHOWN } from '../../lib/firstReadAgreement'
+import { Sign } from '../signal/Sign'
 
 const DAYS = 30
 
@@ -112,7 +113,7 @@ export function FlowBreaksView({
                   <>
                     {cell.checked! > 0 && <span data-testid="flow-breaks-checked">{cell.checked}</span>}
                     <span className="font-normal underline decoration-dotted underline-offset-2" data-testid="flow-breaks-first-read">
-                      <span aria-hidden>◇</span>
+                      <Sign char="◇" />
                       {cell.firstRead}
                     </span>
                   </>
@@ -168,7 +169,7 @@ export function FlowBreaksView({
             {rows.length > 0 && <HeatGrid caption={`Last ${days} days, by area${checkedOnly ? ', checked only' : ''}`} columns={columns} rows={rows} rowHeader="Area" testId="flow-breaks-grid" />}
             {anyFirstRead && (
               <p className="mt-1 text-2xs text-fg-secondary" data-meta data-testid="flow-breaks-legend">
-                <span aria-hidden className="text-fg-muted">◇</span> {FIRST_READ_LINE}
+                <Sign char="◇" className="text-fg-muted" /> {FIRST_READ_LINE}
                 {speciesShown ? '' : ', named by kind only'}. Choose Checked to hide these.
               </p>
             )}

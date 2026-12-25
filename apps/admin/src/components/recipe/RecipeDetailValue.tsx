@@ -7,6 +7,7 @@
  *          HTML (they can originate in a host repo).
  */
 
+import { CodeBlock } from '../ui/CodeBlock'
 import { humanizeKey } from './recipeState'
 
 const MAX_DEPTH = 4
@@ -35,9 +36,7 @@ export function RecipeDetailValue({ value, depth = 0 }: { value: unknown; depth?
 
   if (depth >= MAX_DEPTH) {
     return (
-      <pre className="max-h-40 overflow-auto whitespace-pre-wrap font-mono text-2xs text-fg-secondary">
-        {JSON.stringify(value, null, 2)}
-      </pre>
+      <CodeBlock title="View the rest" code={JSON.stringify(value, null, 2)} language="json" />
     )
   }
 
@@ -49,12 +48,12 @@ export function RecipeDetailValue({ value, depth = 0 }: { value: unknown; depth?
       return (
         <ul className="flex flex-wrap gap-1">
           {shown.map((item, i) => (
-            <li key={i} className="font-mono text-2xs text-fg-secondary">
+            <li key={i} className="font-mono text-sm text-fg-secondary">
               {scalarText(item)}
               {i < shown.length - 1 ? ',' : ''}
             </li>
           ))}
-          {more > 0 && <li className="text-2xs text-fg-faint">+{more.toLocaleString()} more</li>}
+          {more > 0 && <li className="text-sm text-fg-secondary">+{more.toLocaleString()} more</li>}
         </ul>
       )
     }
@@ -65,7 +64,7 @@ export function RecipeDetailValue({ value, depth = 0 }: { value: unknown; depth?
             <RecipeDetailValue value={item} depth={depth + 1} />
           </li>
         ))}
-        {more > 0 && <li className="text-2xs text-fg-faint">+{more.toLocaleString()} more</li>}
+        {more > 0 && <li className="text-sm text-fg-secondary">+{more.toLocaleString()} more</li>}
       </ul>
     )
   }
@@ -79,8 +78,8 @@ export function RecipeDetailValue({ value, depth = 0 }: { value: unknown; depth?
           const nested = !isScalar(v)
           return (
             <div key={k} className={nested ? 'flex flex-col gap-0.5' : 'flex items-baseline justify-between gap-3'}>
-              <dt className="shrink-0 text-2xs font-medium text-fg-faint">{humanizeKey(k)}</dt>
-              <dd className={`min-w-0 text-2xs ${nested ? 'pl-2' : 'text-right'}`}>
+              <dt className="shrink-0 text-sm font-medium text-fg-secondary">{humanizeKey(k)}</dt>
+              <dd className={`min-w-0 text-sm ${nested ? 'pl-2' : 'text-right'}`}>
                 <RecipeDetailValue value={v} depth={depth + 1} />
               </dd>
             </div>

@@ -4,6 +4,8 @@
  *          Overview | Findings | Snapshots | Scanner.
  */
 
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
+import { useEntitlements } from '../lib/useEntitlements'
 import { NoAppState } from '../components/NoAppState'
 import { useState, useCallback, useMemo } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
@@ -20,9 +22,9 @@ import { describeApiError } from '../lib/humanizeApiError'
 import { parseBoundedInt } from '../lib/format'
 import { PageLoadError } from '../components/PageLoadError'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { PageState } from '../components/PageState'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { Card, Badge, Btn, EmptyState, RelativeTime, SegmentedControl, Tooltip } from '../components/ui'
-import { IconClose, IconEye } from '../components/icons'
+import { Card, Badge, Btn, EmptyState, RelativeTime, Section, SegmentedControl } from '../components/ui'
 import {
   ContainedBlock,
   InlineProof,
@@ -78,8 +80,11 @@ const SEVERITY_CLS: Record<DriftFinding['severity'], string> = {
 }
 
 const SEVERITY_LABEL: Record<DriftFinding['severity'], string> = {
-  info: 'Info', warn: 'Warn', critical: 'Critical',
+  info: 'Info', warn: 'Warning', critical: 'Critical',
 }
+
+/** What changed, in words: the server's names are `db`, `openapi`, `inventory`. */
+const SURFACE_LABEL: Record<string, string> = { db: 'Database', openapi: 'API', inventory: 'Pages' }
 
 function severityBadge(s: DriftFinding['severity']) {
   return <Badge className={SEVERITY_CLS[s]}>{SEVERITY_LABEL[s]}</Badge>
@@ -115,6 +120,7 @@ function resolveDriftTab(value: string | null): DriftTabId {
 
 export function DriftPage() {
   const copy = usePageCopy('/drift')
+  const { canEditProject } = useEntitlements()
   const toast = useToast()
   const projectId = useActiveProjectId()
   const setup = useSetupStatus(projectId)
@@ -269,7 +275,7 @@ export function DriftPage() {
   }
 
   if (statsError) {
-    return <PageLoadError error={statsError} code={statsErrorCode} onRetry={reloadStats} />
+    return <PageState><PageLoadError error={statsError} code={statsErrorCode} onRetry={reloadStats} /></PageState>
   }
 
   return (
@@ -358,6 +364,8 @@ export function DriftPage() {
         <SchemaChangesTimeline projectId={projectId} />
       ) : null}
 
+      <ReadOnlyLine />
+
       {activeTab === 'findings' && (
         <FindingsTab
           findings={findings}
@@ -366,12 +374,12 @@ export function DriftPage() {
           errorCode={findingsErrorCode}
           onRetry={reloadFindings}
           promotedIds={promotedIds}
-          onDismiss={dismiss}
-          onCreateLesson={createLesson}
+          onDismiss={canEditProject ? dismiss : undefined}
+          onCreateLesson={canEditProject ? createLesson : undefined}
           onOpen={(f) => { setSelectedFinding(f); setDrawerOpen(true) }}
           projectId={projectId ?? ''}
           neverScanned={stats.snapshotCount === 0}
-          onRunScan={() => setActiveTab('scanner')}
+          onRunScan={canEditProject ? () => setActiveTab('scanner') : undefined}
         />
       )}
 
@@ -383,7 +391,7 @@ export function DriftPage() {
           errorCode={snapshotsErrorCode}
           onRetry={reloadSnapshots}
           projectId={projectId ?? ''}
-          onRunScan={() => setActiveTab('scanner')}
+          onRunScan={canEditProject ? () => setActiveTab('scanner') : undefined}
         />
       )}
 
@@ -396,8 +404,8 @@ export function DriftPage() {
           finding={selectedFinding}
           open={drawerOpen}
           onClose={() => { setDrawerOpen(false); setSelectedFinding(null) }}
-          onDismiss={dismiss}
-          onCreateLesson={createLesson}
+          onDismiss={canEditProject ? dismiss : undefined}
+          onCreateLesson={canEditProject ? createLesson : undefined}
           promoted={promotedIds.has(selectedFinding.id)}
         />
       )}
@@ -416,25 +424,25 @@ function FindingsTab({
   errorCode: string | null
   onRetry: () => void
   promotedIds: ReadonlySet<string>
-  onDismiss: (id: string) => void
-  onCreateLesson: (id: string) => void
+  onDismiss?: (id: string) => void
+  onCreateLesson?: (id: string) => void
   onOpen: (f: DriftFinding) => void
   projectId: string
   neverScanned: boolean
-  onRunScan: () => void
+  onRunScan?: () => void
 }) {
   if (!projectId) return <NoAppState purpose="see its contract checks" />
   if (loading) return <TableSkeleton rows={5} />
   if (error) return <PageLoadError error={error} code={errorCode} resource="drift findings" onRetry={onRetry} />
   if (!findings.length) return (
     <EmptyState
-      title={neverScanned ? 'No scan yet' : 'No open findings'}
+      title={neverScanned ? 'No scan yet' : 'Nothing to review'}
       description={
         neverScanned
-          ? 'Run a drift scan to build the first contract snapshot and detect OpenAPI / inventory / DB gaps.'
-          : 'OpenAPI, inventory, and DB schema are in sync — or dismissed findings were cleared.'
+          ? 'Run a scan to remember how your API, database and pages look today. The next one shows what changed.'
+          : 'Your API, database and pages look the same as in the scan before.'
       }
-      action={neverScanned ? <Btn kind="run" size="sm" variant="primary" onClick={onRunScan}>Run scan</Btn> : undefined}
+      action={neverScanned && onRunScan ? <Btn kind="run" size="sm" variant="primary" onClick={onRunScan}>Run scan</Btn> : undefined}
     />
   )
 
@@ -443,83 +451,46 @@ function FindingsTab({
   }, {})
 
   return (
-    <div className="space-y-4">
-      {Object.keys(bySurface).length > 1 && (
-        <ContainedBlock tone="muted" label="By surface">
-          <div className="flex flex-wrap gap-1.5">
-            {Object.entries(bySurface).map(([s, n]) => (
-              <SignalChip key={s} tone="neutral">
-                {s}: {n}
-              </SignalChip>
-            ))}
-          </div>
-        </ContainedBlock>
-      )}
-
-      <Card className="overflow-hidden">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-edge-subtle bg-surface-overlay text-xs text-fg-muted">
-              <th className="px-3 py-2 text-left">Severity</th>
-              <th className="px-3 py-2 text-left">Surface</th>
-              <th className="px-3 py-2 text-left">Path</th>
-              <th className="px-3 py-2 text-left">Message</th>
-              <th className="px-3 py-2 text-left">Found</th>
-              <th className="px-3 py-2" />
-            </tr>
-          </thead>
-          <tbody>
-            {findings.map((f) => (
-              <tr key={f.id} className="border-b border-edge-subtle last:border-0 hover:bg-surface-overlay/50 transition-opacity">
-                <td className="px-3 py-2">{severityBadge(f.severity)}</td>
-                <td className="px-3 py-2 text-xs text-fg-muted">{f.surface}</td>
-                {/* mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas) */}
-                <td className="px-3 py-2 max-w-[180px] truncate text-xs">{f.path ?? '—'}</td>
-                {/* mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas) */}
-                <td className="px-3 py-2 max-w-[280px] truncate text-xs">{f.message}</td>
-                <td className="px-3 py-2 text-xs text-fg-muted"><RelativeTime value={f.created_at} /></td>
-                <td className="px-3 py-2">
-                  <div className="flex items-center gap-1 justify-end">
-                    <Tooltip content="View finding">
-                      <Btn kind="open" glyph="none"
-                        size="sm"
-                        variant="ghost"
-                        className="px-2"
-                        aria-label={`View drift finding on ${f.surface}`}
-                        onClick={() => onOpen(f)}
-                      >
-                        <IconEye />
-                      </Btn>
-                    </Tooltip>
-                    {/* Left as text: appears only on critical rows, so it is
-                        not a repeated per-row action and the wording carries
-                        the "promote this into a lesson" idea a glyph would not. */}
-                    {f.severity === 'critical' && (
-                      promotedIds.has(f.id) ? (
-                        <SignalChip tone="ok">Lesson created</SignalChip>
-                      ) : (
-                        <Btn kind="save" size="sm" variant="ghost" onClick={() => onCreateLesson(f.id)}>→ Lesson</Btn>
-                      )
-                    )}
-                    <Tooltip content="Dismiss finding">
-                      <Btn kind="save" glyph="none"
-                        size="sm"
-                        variant="ghost"
-                        className="px-2"
-                        aria-label={`Dismiss drift finding on ${f.surface}`}
-                        onClick={() => onDismiss(f.id)}
-                      >
-                        <IconClose />
-                      </Btn>
-                    </Tooltip>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Card>
-    </div>
+    <Section
+      title="Changes to review"
+      action={
+        <span className="text-xs text-fg-secondary" data-testid="drift-by-surface">
+          {Object.entries(bySurface).map(([k, n]) => `${SURFACE_LABEL[k] ?? k} ${n}`).join(' · ')}
+        </span>
+      }
+    >
+      {/* Rows, not a table: the message was cut at 280 px, and on a phone everything after the path was. */}
+      <ul className="divide-y divide-rule-subtle" aria-label="Changes to review">
+        {findings.map((f) => (
+          <li key={f.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5">
+            <div className="min-w-0 flex-1 basis-64 text-sm">
+              <p className="font-medium text-fg">{f.message}</p>
+              <p className="flex flex-wrap items-center gap-x-2 text-fg-secondary">
+                {severityBadge(f.severity)}
+                <span>{SURFACE_LABEL[f.surface] ?? f.surface}</span>
+                {f.path ? <code className="min-w-0 break-all text-xs">{f.path}</code> : null}
+                <RelativeTime value={f.created_at} />
+              </p>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+              <Btn kind="open" glyph="none" size="sm" variant="ghost" aria-label={`View: ${f.message}`} onClick={() => onOpen(f)}>
+                View
+              </Btn>
+              {f.severity !== 'critical' ? null : promotedIds.has(f.id) ? (
+                <SignalChip tone="ok">Lesson created</SignalChip>
+              ) : onCreateLesson ? (
+                <Btn kind="save" glyph="none" size="sm" variant="ghost" onClick={() => onCreateLesson(f.id)}>Make a lesson</Btn>
+              ) : null}
+              {onDismiss ? (
+                <Btn kind="save" glyph="cross" size="sm" variant="ghost" aria-label={`Dismiss: ${f.message}`} onClick={() => onDismiss(f.id)}>
+                  Dismiss
+                </Btn>
+              ) : null}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Section>
   )
 }
 
@@ -534,7 +505,7 @@ function SnapshotsTab({
   errorCode: string | null
   onRetry: () => void
   projectId: string
-  onRunScan: () => void
+  onRunScan?: () => void
 }) {
   if (!projectId) return <NoAppState purpose="see its contract checks" />
   if (loading) return <TableSkeleton rows={5} />
@@ -543,9 +514,9 @@ function SnapshotsTab({
   if (!snapshots.length) {
     return (
       <EmptyState
-        title="No snapshots"
-        description="Trigger a scan to build the first contract snapshot."
-        action={<Btn kind="run" size="sm" variant="primary" onClick={onRunScan}>Run scan</Btn>}
+        title="No scan yet"
+        description="Run the first one to have something to compare with."
+        action={onRunScan ? <Btn kind="run" size="sm" variant="primary" onClick={onRunScan}>Run scan</Btn> : undefined}
       />
     )
   }
@@ -555,8 +526,8 @@ function SnapshotsTab({
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-edge-subtle bg-surface-overlay text-xs text-fg-muted">
-            <th className="px-3 py-2 text-left">Snapshot</th>
-            <th className="px-3 py-2 text-right">Edges</th>
+            <th className="px-3 py-2 text-left">Scan</th>
+            <th className="px-3 py-2 text-right">Routes and tables</th>
             <th className="px-3 py-2 text-left">Taken</th>
           </tr>
         </thead>
@@ -577,6 +548,7 @@ function SnapshotsTab({
 // ─── Scanner tab ─────────────────────────────────────────────────────────────
 
 function ScannerTab({ projectId, onDone }: { projectId: string; onDone: () => void }) {
+  const { canEditProject } = useEntitlements()
   const toast = useToast()
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState<{ findings_inserted: number; findings_found: number; snapshot_id: string } | null>(null)
@@ -604,7 +576,7 @@ function ScannerTab({ projectId, onDone }: { projectId: string; onDone: () => vo
         return
       }
       setResult(res.data ?? { findings_inserted: 0, findings_found: 0, snapshot_id: '' })
-      toast.success(`Scan complete — ${res.data?.findings_inserted ?? 0} new findings`)
+      toast.success(`Scan done: ${res.data?.findings_inserted ?? 0} new`)
       onDone()
     } finally {
       setLoading(false)
@@ -614,7 +586,7 @@ function ScannerTab({ projectId, onDone }: { projectId: string; onDone: () => vo
   return (
     <Card className="max-w-lg p-6 space-y-4">
       <div className="space-y-2">
-        <h2 className="text-base font-semibold text-fg">Manual drift scan</h2>
+        <h2 className="text-base font-semibold text-fg">Run a scan</h2>
         <ContainedBlock tone="muted">
           <p className="text-sm leading-relaxed text-fg-muted">
             Builds a fresh contract snapshot then walks routes with Thompson-sampled priority.
@@ -640,7 +612,7 @@ function ScannerTab({ projectId, onDone }: { projectId: string; onDone: () => vo
         />
       </label>
       {parsedMaxPaths == null && <p className="text-xs text-danger">Enter a whole number from 10 to 1000.</p>}
-      <Btn kind="run" variant="primary" onClick={run} loading={loading} disabled={!projectId} className="w-full sm:w-auto">
+      <Btn kind="run" variant="primary" onClick={run} loading={loading} disabled={!projectId || !canEditProject} className="w-full sm:w-auto">
         {loading ? 'Scanning…' : 'Run scan'}
       </Btn>
       {result && (
@@ -668,8 +640,8 @@ function FindingDetailDrawer({
   finding: DriftFinding
   open: boolean
   onClose: () => void
-  onDismiss: (id: string) => void
-  onCreateLesson: (id: string) => void
+  onDismiss?: (id: string) => void
+  onCreateLesson?: (id: string) => void
   promoted: boolean
 }) {
   return (
@@ -704,15 +676,17 @@ function FindingDetailDrawer({
         </Card>
 
         <div className="flex gap-2 pt-2">
-          {finding.severity === 'critical' && !promoted && (
+          {onCreateLesson && finding.severity === 'critical' && !promoted && (
             <Btn kind="save" variant="primary" size="sm" onClick={() => { onCreateLesson(finding.id); onClose() }}>
-              Promote to lesson
+              Make a lesson
             </Btn>
           )}
           {finding.severity === 'critical' && promoted && <SignalChip tone="ok">Lesson created</SignalChip>}
-          <Btn kind="save" glyph="cross" variant="cancel" size="sm" onClick={() => { onDismiss(finding.id); onClose() }}>
-            Dismiss
-          </Btn>
+          {onDismiss ? (
+            <Btn kind="save" glyph="cross" variant="cancel" size="sm" onClick={() => { onDismiss(finding.id); onClose() }}>
+              Dismiss
+            </Btn>
+          ) : null}
         </div>
       </div>
     </Drawer>

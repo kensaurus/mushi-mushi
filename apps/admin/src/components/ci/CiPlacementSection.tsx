@@ -99,7 +99,7 @@ function PreviewPanel({ preview }: { preview: PlacementPreview }) {
             {preview.jobs.moves.map((m) => (
               <li key={`${m.workflowPath}|${m.job}`}>
                 {m.workflow} · {m.job}
-                {(m.mainStays || m.dependabotStays) && <span className="text-fg-muted"> (main{m.dependabotStays ? ' and Dependabot' : ''} runs stay on GitHub)</span>}
+                {(m.mainStays || m.dependabotStays) && <span className="text-fg-muted"> (main branch{m.dependabotStays ? ' and Dependabot' : ''} runs stay on GitHub)</span>}
               </li>
             ))}
           </ul>
@@ -391,7 +391,7 @@ function applyFailure(r: Extract<ApplyResult, { ok: false }>): { message: string
 }
 
 const PROFILE_CHOICES = [
-  { value: 'economy', label: 'Economy (recommended, default)', note: 'Mushi Mushi fix pull requests skip the checks their workflows mark as skippable; those still run on the release train and on main before a deploy.' },
+  { value: 'economy', label: 'Economy (recommended, default)', note: 'Mushi Mushi fix pull requests skip the checks their workflows mark as skippable; those still run on the release train and on the main branch before a deploy.' },
   { value: 'thorough', label: 'Thorough (more expensive)', note: 'Every check on every pull request, fix pull requests included: more billed GitHub-hosted minutes on a private repo.' },
 ] as const
 
@@ -676,7 +676,7 @@ export function CiPlacementSection({
               {data.policy.standbyRunners.length > 0 ? `; standby runners are never a target (${data.policy.standbyRunners.join(', ')})` : ''}.
               {data.policy.sourceNote ? ` Source: ${data.policy.sourceNote}.` : ''}
             </span>
-            <Link to={CI_POLICY_SETTINGS_HREF} className="font-medium text-brand hover:underline">
+            <Link to={CI_POLICY_SETTINGS_HREF} className="font-medium text-accent-foreground hover:text-accent underline underline-offset-2">
               Edit
             </Link>
           </span>
@@ -685,7 +685,7 @@ export function CiPlacementSection({
         <Callout tone="neutral" label="No CI agreement recorded" icon={<IconShield size={14} />}>
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span>Mushi Mushi checks changes against your rules once you record them: paid minutes, other tools that manage some repos, standby runners.</span>
-            <Link to={CI_POLICY_SETTINGS_HREF} className="font-medium text-brand hover:underline">
+            <Link to={CI_POLICY_SETTINGS_HREF} className="font-medium text-accent-foreground hover:text-accent underline underline-offset-2">
               Import from your CI agreement
             </Link>
           </span>

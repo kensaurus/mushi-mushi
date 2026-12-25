@@ -22,7 +22,7 @@
  *               unless "Lock these settings in my code" is on (ADR 0068).
  *
  *          Used in four places — Onboarding Card 4, ProjectsPage per-project,
- *          Settings → Health, and McpPage — so the snippet content lives in
+ *          Settings → SDK & connection, and McpPage — so the snippet content lives in
  *          `lib/sdkSnippets.ts` and this file owns the visual shell.
  *
  *          `compact` shrinks vertical padding so the card sits comfortably
@@ -60,6 +60,7 @@ import { HostingGuide } from './sdk-install/HostingGuide'
 import type { AssistantPreviewState, RemoteSdkConfig, SdkInstallCardProps } from './sdk-install/sdk-install-types'
 import { HelpNote } from './ui/HelpNote'
 import { useActiveGoal } from '../lib/startingPoint'
+import { cliCommand } from '../lib/cliSetupCommands'
 
 export function SdkInstallCard({
   projectId,
@@ -304,7 +305,7 @@ export function SdkInstallCard({
         <dd className="min-w-0">The Script tag, or pick Lovable / Bolt below</dd>
         <dt className="font-medium text-fg">Terminal</dt>
         <dd className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
-          <CodeValue value="npx mushi-mushi" inline />
+          <CodeValue value={cliCommand('npx mushi-mushi')} inline />
           <span className="text-fg-muted">signs you in, installs the SDK, writes your env file</span>
         </dd>
         {stackRepo && (

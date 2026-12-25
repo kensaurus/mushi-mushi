@@ -57,6 +57,9 @@ the pick on Anthropic; switching provider for it is an owner decision under ADR 
 
 ## A System One decision model (Jev)
 
+**Removed 2026-12-24.** The shadow described here no longer runs: its promotion needed 200 labels made
+by a person, and nobody will make them (ADR 0138, addendum). The figures stay as a record.
+
 TypeSafe's Jev 1.14 (`typesafe/jev-1.14-20261014`, through OpenRouter's Decisions API) answers with
 probabilities over fixed options instead of text. Run on the same 50 summaries, one request each,
 compared with the four-model consensus (43 items):
@@ -72,17 +75,14 @@ compared with the four-model consensus (43 items):
 | Accepting its answer when confidence ≥ 0.9 (for comparison, not used) | covers 58%, agrees 92% |
 | Cost of all 50 | $0.0046 (110,197 input tokens; output is not billed) |
 
-**One threshold:** `SYS1_CONFIDENT_P` = 0.6 (`_shared/system-one.ts`) is the only Jev threshold, in
-code and here. At 0.6 Jev answered 72% of the sample and agreed on 94% of those; 0.9 agreed no more
-(92%) and answered less (58%), so nothing in the code or the sample argues for 0.9. It marks the
-"confident" slice the Judge page shows. It decides nothing: Jev stays display only until the
-promotion conditions in [ADR 0138](../adr/0138-promoting-the-system-one-decision-model.md) hold.
+**One threshold:** 0.6 was the only Jev threshold. At 0.6 Jev answered 72% of the sample and agreed on 94% of those; 0.9 agreed no more
+(92%) and answered less (58%), so nothing in the code or the sample argues for 0.9. It decided nothing: Jev was to stay display only until the
+promotion conditions in [ADR 0138](../adr/0138-promoting-the-system-one-decision-model.md) held.
 
 Measured on one-line summaries against model consensus, so this is reliability against other models,
-not accuracy against people. It is why Jev runs in shadow mode first (ADR 0133): its answers are kept
-beside stage 2's and scored against person corrections before anything acts on them.
+not accuracy against people. It is why Jev ran in shadow mode only (ADR 0133).
 
-**Same input as stage 2 (2026-12-09).** In production Jev now reads what stage 2's breakdown reads:
+**Same input as stage 2 (2026-12-09).** In production Jev then read what stage 2's breakdown reads:
 stage 1's extract (symptom, action, expected, actual) and the reporter's "what happened?" choice,
 never the raw description (ADR 0133, addendum). Before, it read up to 6,000 characters of the
 description, so a disagreement between the two could have been the input, not the model.
@@ -100,7 +100,7 @@ description, so a disagreement between the two could have been the input, not th
   air gap that keeps report text out of fix prompts.
 - Three codes (`ack`, `con`, `dup`) and `hab` had no items in this sample. See "Kinds not yet
   measured" below.
-- **Summaries may hide `mis` (measured 2026-12-09).** Stage 2 and now Jev classify from the extract, which is a
+- **Summaries may hide `mis` (measured 2026-12-09).** Stage 2 classifies from the extract, which is a
   summary of a kind. Whether it hides `mis` the way one-line summaries did is not yet measured. The
   plan: run the owner's private sample through the raters twice, `--input extract` and
   `--input raw` (`tools/ebt-judge/run.mjs`), and compare the `mis` share and agreement with the

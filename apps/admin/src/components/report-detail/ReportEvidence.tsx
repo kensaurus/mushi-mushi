@@ -27,6 +27,7 @@ import { MiniInlineBar } from '../ui/metrics'
 import { apiFetch } from '../../lib/supabase'
 import { CHIP_TONE } from '../../lib/chipTone'
 import { consoleClock } from '../../lib/format'
+import { Sign } from '../signal/Sign'
 
 function statusTone(status: number): BadgeTone {
   if (status >= 500) return 'danger'
@@ -79,9 +80,9 @@ export function EnvironmentFields({ environment, sessionId }: {
             <span className="text-2xs text-fg-muted" data-testid="env-viewport-missing">not captured</span>
           ) : (
             <span className="inline-flex items-center gap-1 rounded-sm border border-edge-subtle bg-surface-overlay/45 px-1.5 py-0.5 tabular-nums text-fg">
-              <span className="text-info">{viewport.width.toLocaleString()}</span>
+              <span className="text-info-foreground">{viewport.width.toLocaleString()}</span>
               <span className="text-fg-faint">×</span>
-              <span className="text-info">{viewport.height.toLocaleString()}</span>
+              <span className="text-info-foreground">{viewport.height.toLocaleString()}</span>
             </span>
           ),
         }
@@ -339,6 +340,7 @@ export function ConsoleLogs({ logs }: { logs: ReportDetail['console_logs'] }) {
       role="region"
       aria-label="Console logs"
       tabIndex={0}
+      data-keep-frame=""
       className="max-h-64 overflow-y-auto rounded-sm border border-edge-subtle bg-surface-overlay/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40"
     >
       {logs.map((log, i) => {
@@ -457,7 +459,7 @@ function BackendSpanCorrelation({
     <div className="mt-1 space-y-0.5">
       {spans.map((span) => {
         const sc = span.span_json.httpStatusCode ?? 0
-        const statusCls = sc >= 500 ? 'text-danger' : sc >= 400 ? 'text-warn' : 'text-ok'
+        const statusCls = sc >= 500 ? 'text-danger-foreground' : sc >= 400 ? 'text-warn-foreground' : 'text-ok-foreground'
         const durationMs = span.span_json.duration_ms
         return (
           <div
@@ -512,6 +514,7 @@ export function NetworkLogs({
       role="region"
       aria-label="Network requests"
       tabIndex={0}
+      data-keep-frame=""
       className="max-h-72 overflow-y-auto rounded-sm border border-edge-subtle bg-surface-overlay/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40"
     >
       {logs.map((req, i) => {
@@ -544,7 +547,7 @@ export function NetworkLogs({
                 {req.status}
               </Badge>
               <span
-                className={`shrink-0 text-3xs tabular-nums ${slow ? 'font-semibold text-warn' : 'text-fg-faint'}`}
+                className={`shrink-0 text-3xs tabular-nums ${slow ? 'font-semibold text-warn-foreground' : 'text-fg-faint'}`}
               >
                 {req.duration}ms
               </span>
@@ -563,7 +566,7 @@ export function NetworkLogs({
               </span>
               {hasTrace && (
                 <Badge tone="accent" className="shrink-0" title={`W3C trace: ${traceId}`}>
-                  {isExpanded ? '▲ trace' : '▼ trace'}
+                  <Sign char={isExpanded ? '▲' : '▼'} className="mr-1" />trace
                 </Badge>
               )}
             </div>

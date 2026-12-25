@@ -111,6 +111,13 @@ function fakeDb(t: Record<string, Row[]>) {
       neq: (col: string, v: unknown) => ((rows = rows.filter((r) => r[col] !== v)), b),
       gte: (col: string, v: string) => ((rows = rows.filter((r) => String(r[col]) >= v)), b),
       lt: (col: string, v: string) => ((rows = rows.filter((r) => String(r[col]) < v)), b),
+      // Only the loader's own filter: a diagnosis that stopped, or a serious report from a person (or from nobody stored).
+      or: (f: string) => {
+        const list = (col: string) => new RegExp(`${col}\\.in\\.\\(([^)]*)\\)`).exec(f)![1]!.split(',')
+        const [severities, kinds] = [list('severity'), list('reporter_kind')]
+        rows = rows.filter((r) => r.processing_error != null || (severities.includes(String(r.severity)) && (r.reporter_kind == null || kinds.includes(String(r.reporter_kind)))))
+        return b
+      },
       is: (col: string, v: null) => ((rows = rows.filter((r) => (r[col] ?? null) === v)), b),
       not: (col: string, op: string, v: unknown) => {
         if (op === 'is') rows = rows.filter((r) => (r[col] ?? null) !== v)
@@ -184,13 +191,47 @@ describe('loadFixQueue: from_person reads who wrote the report', () => {
   })
 })
 
-describe('loadFixQueue: one row per combined pull request (release flag needs_you_one_row_per_pr)', () => {
+// Lead agent on the owner's behalf, 2026-12-24: a serious bug with a diagnosis needs you before anybody asked for a fix.
+describe('loadFixQueue: a serious bug from a person', () => {
+  const BUG = '60000000-0000-4000-8000-000000000001'
+  const load = async (over: Row, countsOnly = false) => {
+    const t = tables()
+    const bug = { ...t.reports[0]!, id: BUG, status: 'classified', severity: 'high', source: 'widget', reporter_kind: 'end_user', stage1_category: 'bug', stage2_category: 'bug', stage2_confidence: 0.9, created_at: '2026-12-01T10:00:00.000Z', ...over }
+    return loadFixQueue(fakeDb({ ...t, reports: [...t.reports, bug] }), P, { now: NOW, countsOnly })
+  }
+  const listed = async (over: Row) => {
+    const rows = await load(over)
+    const here = rows.needs_you.some((r) => r.report_id === BUG)
+    // The badge and Home count what the list shows.
+    expect((await load(over, true)).counts.needs_you).toBe(rows.counts.needs_you)
+    return here
+  }
+
+  it('is in Needs you, critical and high, in the list and in the count', async () => {
+    expect(await listed({})).toBe(true)
+    expect(await listed({ severity: 'critical', reporter_kind: 'operator' })).toBe(true)
+  })
+
+  it('stays on Bugs when it is less severe, a machine or an agent filed it, or its cause is not known', async () => {
+    expect(await listed({ severity: 'medium' })).toBe(false)
+    expect(await listed({ reporter_kind: 'machine' })).toBe(false)
+    expect(await listed({ reporter_kind: 'agent' })).toBe(false)
+    expect(await listed({ stage2_category: null, stage2_confidence: null })).toBe(false)
+  })
+
+  it('leaves once somebody decided', async () => {
+    expect(await listed({ status: 'dismissed' })).toBe(false)
+    expect(await listed({ status: 'fixed' })).toBe(false)
+  })
+})
+
+describe('loadFixQueue: one row per combined pull request', () => {
   const LEAD = '40000000-0000-4000-8000-000000000001'
   const M1 = '40000000-0000-4000-8000-000000000002'
   const M2 = '40000000-0000-4000-8000-000000000003'
   const RECENT = '2026-12-01T10:00:00.000Z'
 
-  function combinedTables(ring: 0 | 1): Record<string, Row[]> {
+  function combinedTables(): Record<string, Row[]> {
     const t = tables()
     const base = t.fix_attempts[0]!
     const attempt = (n: number, report_id: string, combined_into: string | null) => ({
@@ -208,24 +249,16 @@ describe('loadFixQueue: one row per combined pull request (release flag needs_yo
       ...t,
       fix_attempts: [attempt(1, LEAD, null), attempt(2, M1, leadAttempt), attempt(3, M2, leadAttempt)],
       reports: [report(LEAD, 'ux_scorecard'), report(M1, 'ux_scorecard'), report(M2, 'widget')],
-      release_flags: [],
-      project_settings: [{ project_id: P, release_ring: ring }],
     }
   }
 
-  it('ring 0: the three reports of one PR are one row, and the badge counts it once', async () => {
-    const q = await loadFixQueue(fakeDb(combinedTables(0)), P, { now: NOW })
+  it('the three reports of one PR are one row, and the badge counts it once', async () => {
+    const q = await loadFixQueue(fakeDb(combinedTables()), P, { now: NOW })
     expect(q.needs_you).toHaveLength(1)
     expect(q.needs_you[0]!.combined?.line).toBe('3 fixes in this PR')
     expect(q.needs_you[0]!.from_person).toBe(true)
-    const badge = await loadFixQueue(fakeDb(combinedTables(0)), P, { now: NOW, countsOnly: true })
+    const badge = await loadFixQueue(fakeDb(combinedTables()), P, { now: NOW, countsOnly: true })
     expect(badge.counts.needs_you).toBe(1)
-  })
-
-  it('ring 1: one row per report, as before', async () => {
-    const q = await loadFixQueue(fakeDb(combinedTables(1)), P, { now: NOW })
-    expect(q.counts.needs_you).toBe(3)
-    expect(q.needs_you.filter((r) => r.from_person).map((r) => r.report_id)).toEqual([M2])
   })
 })
 

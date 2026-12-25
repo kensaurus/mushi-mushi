@@ -148,6 +148,17 @@ describe('buildPipeline', () => {
     expect(group(run({ reviews: [review({ status: 'skipped', verdict: null, skip_reason: 'review_off' })] }), 'review_no_key')).toBeNull()
   })
 
+  it('a review that could not start in a repo a person must clean first is stuck, never a reviewed PR', () => {
+    const hit = group(run({ reviews: [review({ status: 'skipped', verdict: null, skip_reason: 'repo_needs_a_person' })] }), 'review_no_agent')
+    expect(hit?.stage.id).toBe('review')
+    expect(hit?.group).toMatchObject({ tone: 'stuck', label: '1 PR: not reviewed: no agent may open this repo now (Security, AI and agents)', actions: ['re_review'] })
+  })
+
+  it('a review that could not start while the app is paused is stuck too, and points at the AI keys', () => {
+    const hit = group(run({ reviews: [review({ status: 'skipped', verdict: null, skip_reason: 'agents_paused' })] }), 'review_paused')
+    expect(hit?.group).toMatchObject({ tone: 'stuck', actions: ['re_review'], settings: { to: '/settings?tab=byok' } })
+  })
+
   it('a review held at the round cap waits for a person, never counts as reviewed', () => {
     const stages = run({ reviews: [review({ status: 'skipped', verdict: null, skip_reason: 'round_cap' })] })
     const hit = group(stages, 'review_capped')

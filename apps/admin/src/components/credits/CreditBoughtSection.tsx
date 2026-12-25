@@ -12,6 +12,7 @@ import { BarCell } from '../signal/BarCell'
 import { StackedShareBar, type ShareSegment } from '../charts/StackedShareBar'
 import { BrandName, BrandRow, CURSOR_POOL_BRANDS } from '../ui/titleIcons'
 import { POOL_NAME, ROLE_NAME, measuredWords, points, resetWords, type AccountBought, type CreditBoughtData, type PoolSpend } from '../../lib/creditBought'
+import { Sign } from '../signal/Sign'
 
 const MEASURE_HINT =
   "Cursor reports no cost per run. A run gets its share of the meter's rise while it ran, so other use of the account then lands on it too: each share is at most. Runs whose end was not stored are not measured."
@@ -36,7 +37,8 @@ function Funnel({ a }: { a: AccountBought }) {
     { key: 'confirmed', label: 'Confirmed', value: f.confirmed, tone: 'ok' as const },
   ]
   return (
-    <dl className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm" data-testid="credit-bought-funnel">
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm" data-testid="credit-bought-funnel">
+      <dl className="contents">
       {steps.map((s, i) => (
         <div key={s.key} className="flex items-center gap-2" data-step={s.key}>
           {i > 0 ? <span aria-hidden className="text-fg-faint">→</span> : null}
@@ -46,11 +48,12 @@ function Funnel({ a }: { a: AccountBought }) {
           </dd>
         </div>
       ))}
+      </dl>
       <span className="flex items-center gap-1 text-2xs text-fg-muted" data-testid="credit-bought-attempts">
-        <span className="rounded-sm border border-edge-subtle px-1">pull requests, not attempts</span>
+        <span>pull requests, not attempts</span>
         <InfoHint content={`${f.attempts} fix runs made these ${f.written} pull requests${f.noPr ? `; ${f.noPr} opened none` : ''}. Shipped counts every way a fix merged, the console included. Confirmed: the bug reads verified after it shipped.`} />
       </span>
-    </dl>
+    </div>
   )
 }
 
@@ -65,7 +68,7 @@ function Stuck({ a }: { a: AccountBought }) {
   return (
     <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm" data-testid="credit-bought-stuck">
       <span className="font-medium text-warn-foreground">
-        <span aria-hidden>◷ </span>Stuck
+        <Sign char="◷" />{' '}Stuck
       </span>
       {items.map((x) => (
         <Link key={x.key} to={x.to} className="inline-flex min-h-6 items-center gap-1 text-fg hover:underline max-sm:min-h-10" data-stuck={x.key}>
@@ -93,7 +96,7 @@ function Account({ a }: { a: AccountBought }) {
         <span className="text-xs text-fg-secondary">until {resetWords(a.period.to)}</span>
         {measured ? (
           <span className="flex items-center gap-1 text-2xs text-fg-muted" data-testid="credit-bought-measured">
-            <span className="rounded-sm border border-edge-subtle px-1">{measured}</span>
+            <span>{measured}</span>
             <InfoHint content={MEASURE_HINT} />
           </span>
         ) : null}

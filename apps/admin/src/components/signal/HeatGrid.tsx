@@ -167,9 +167,12 @@ export function HeatGrid({
   legend = true,
   testId = 'heat-grid',
   className = '',
+  captionHidden = false,
 }: {
   /** Names the table (visible as a small heading). */
   caption: string
+  /** The panel's own heading already shows the caption: it stays for screen readers only. */
+  captionHidden?: boolean
   columns: readonly HeatColumn[]
   /** Already sorted (worst first is the convention). */
   rows: readonly HeatRow[]
@@ -186,7 +189,7 @@ export function HeatGrid({
     <div className={`flex min-w-0 flex-col gap-1.5 ${className}`} data-testid={testId}>
       <div className="min-w-0 overflow-x-auto">
         <table className="w-full border-separate border-spacing-0">
-          <caption className="pb-2 text-left text-sm font-semibold text-fg">{caption}</caption>
+          <caption className={captionHidden ? 'sr-only' : 'pb-2 text-left text-sm font-semibold text-fg'}>{caption}</caption>
           <thead>
             <tr>
               <th scope="col" className="pr-2 pb-1 text-left text-2xs font-semibold text-fg-secondary">

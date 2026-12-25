@@ -16,6 +16,7 @@ import { usePageData } from '../../lib/usePageData'
 import { HelpNote } from '../ui/HelpNote'
 import { consoleDate } from '../../lib/format'
 import { docsUrl } from '../../lib/docsUrl'
+import { cliCommand } from '../../lib/cliSetupCommands'
 
 interface Props {
   projects: Array<{ id: string; name: string }>
@@ -73,7 +74,7 @@ export function WorkerKeyForm({ projects: pageProjects, onCreated }: Props) {
         </p>
         {/* The setup step is a visible line; why stdin sits in the (i) (text walls round 3, regression fix). */}
         <HelpNote lead={<>On the machine, paste it into the install:</>} className="text-xs text-fg-secondary">The install reads the key from stdin, so it stays out of your shell history.</HelpNote>
-        <CodeValue value="mushi worker install --key-stdin --lane my-app --project <app id> --repo-dir ~/src/my-app" className="w-full" />
+        <CodeValue value={cliCommand('mushi worker install --key-stdin --lane my-app --project <app id> --repo-dir ~/src/my-app')} className="w-full" />
         <p className="text-xs text-fg-secondary" data-testid="worker-key-replace">
           A machine that already works needs only the new key, not the install:{' '}
           <a href={docsUrl('/admin/pipeline#when-a-worker-key-ends')} target="_blank" rel="noreferrer" className="font-medium underline">how to replace a key</a>
@@ -104,7 +105,7 @@ export function WorkerKeyForm({ projects: pageProjects, onCreated }: Props) {
       </div>
       <div className="flex flex-wrap items-end gap-2">
         <div className="min-w-0 flex-1 basis-48">
-          <Input id="worker-key-label-input" label="Machine name" placeholder="for example: alienware-wsl" value={label} maxLength={48} onChange={(e) => setLabel(e.target.value)} data-testid="worker-key-label" />
+          <Input id="worker-key-label-input" label="Machine name" placeholder="for example: office-pc" value={label} maxLength={48} onChange={(e) => setLabel(e.target.value)} data-testid="worker-key-label" />
         </div>
         <div className="basis-40">
           <SelectField

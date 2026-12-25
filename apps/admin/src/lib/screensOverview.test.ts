@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { groupHeldNote, screenGroupHeadingId, screenGroupIdFromHash } from './screensOverview'
+import { groupHeldNote, screenGroupHeadingId, screenGroupIdFromHash, unscoredReasons } from './screensOverview'
 
 describe('screen group heading hash', () => {
   it('reads the heading id and the same id without -heading', () => {
@@ -37,5 +37,17 @@ describe('groupHeldNote', () => {
       'Stays open while the Needs work filter is on and a finding in it is selected. Select Needs work again and clear that finding to close it.',
     )
     expect(groupHeldNote('Needs work', false, false, false)).toBeNull()
+  })
+})
+
+describe('unscoredReasons', () => {
+  const screen = (over: object) => ({ key: 'k', label: 'K', row: null, ...over })
+  it('adds up to every screen in the group, so "2 not scored" above and "4" here agree', () => {
+    expect(unscoredReasons([screen({ budgetLeft: true }), screen({ budgetLeft: true }), screen({ notLoaded: true }), screen({ notFound: true })])).toBe(
+      '2 left when the AI budget ran out, 1 did not finish loading, 1 not found on your site.',
+    )
+  })
+  it('says nothing when the line above already covers every one', () => {
+    expect(unscoredReasons([screen({ budgetLeft: true })])).toBeNull()
   })
 })

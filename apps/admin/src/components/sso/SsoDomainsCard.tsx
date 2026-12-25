@@ -83,7 +83,7 @@ export function SsoDomainsCard({ onChanged }: { onChanged?: () => void }) {
   return (
     <Card id="sso-domains" className="scroll-mt-16 p-3 space-y-3" data-testid="sso-domains">
       <div>
-        <h3 className="text-xs font-semibold text-fg-secondary">Sign-in domains</h3>
+        <h3 className="text-xs font-semibold text-fg">Sign-in domains</h3>
         {/* Text walls round 3 regression: the setup step stays on screen as one line. */}
         <HelpNote lead={<>Add the TXT record to your DNS, then press Check.</>} className="text-2xs text-fg-secondary" label="Why a TXT record">
             A domain sends people to your identity provider only after you prove you own it. We check again every day.
@@ -93,9 +93,9 @@ export function SsoDomainsCard({ onChanged }: { onChanged?: () => void }) {
       {domains.length === 0 ? (
         <p className="text-xs text-fg-faint">No domains yet.</p>
       ) : (
-        <ul className="space-y-2">
+        <ul className="divide-y divide-edge-subtle">
           {domains.map((d) => (
-            <li key={d.domain} className="rounded border border-edge-subtle p-2 space-y-1.5" data-testid={`sso-domain-${d.domain}`}>
+            <li key={d.domain} className="space-y-1.5 py-2 first:pt-0" data-testid={`sso-domain-${d.domain}`}>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs text-fg">{d.domain}</span>
                 <Badge className={STATUS_TONE[d.status]}>{STATUS_LABEL[d.status]}</Badge>

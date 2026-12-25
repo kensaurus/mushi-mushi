@@ -10,6 +10,8 @@ Amends: ADR [0125](0125-one-page-width-and-one-card-grid.md) §1, ADR
 [0147](0147-one-level-of-panel-and-text-in-three-steps.md) §1, and rule 3 of
 [one job per view](../design/one-job-per-view.md). Leaves the places of ADR
 [0148](0148-the-sidebar-follows-the-job.md) as they are.
+Amended by [0158](0158-on-a-phone-the-console-is-edge-to-edge.md) (2026-12-24) §3: on a phone the title has the
+top line and the views stand under it.
 Serves promise: N5 (ADR [0131](0131-the-experience-promise-and-seven-promises.md): respect body and habit)
 
 ## Context
@@ -64,7 +66,26 @@ The page also spends its first screen on itself. At 1440 × 900 the first bug st
 
 ## Consequences
 
-- Fixes and Home were drawn too and are not built. Each needs its own look before it changes.
+- Built on a branch and proposed, not accepted; each goes live only after Kenji has seen it:
+  - The fix queue (`/fixes`) is built the same way, with the fix in hand beside the list and Supervision as a
+    line at its foot. Its other views stay pages that scroll, but all five views are the page's top line, at
+    one height, so changing view does not move the page. That amends ADR
+    [0066](0066-hub-view-tabs-sit-under-the-page-title.md) §1 for this hub only (`viewsOnTop` in
+    `lib/pageHubs.ts`): the page's name is in the sidebar and the breadcrumb, and on a narrow screen the
+    title is still drawn above the views.
+  - Signals (`/signals`) and Sign-offs (`/sign-offs`) are built the same way: one line per row, the one in
+    hand beside the list with its buttons, and a line at the list's foot for what is collected (Signals) and
+    for the random sample (Sign-offs). `components/split/PaneBody.tsx` and `lib/usePaneList.ts` are the one
+    shape and the one rule for all three lists. Where one pane fits, both keep their rows with buttons.
+  - Screens (`/screens`) is built the same way: the numbers, the problems and the map are the list, the
+    problem or the screen in hand is read beside it, and "This check" (what it covered, how it compares, the
+    download) is the line at the list's foot. Where one pane fits, a screen's review opens above the map.
+  - Spam & abuse (`/anti-gaming`) and Reporter updates' Sent tab (`/notifications?tab=inbox`) are built the
+    same way: the devices, with "Recent events" as the line at the foot, and the updates sent. Their other
+    tabs, Bug clusters and Tester rewards stay padded pages, with their tabs in the page's top line.
+  - Home keeps its order and its parts.
+  - The page's numbers share one panel (`KpiRow`, `StatGrid`), and panels that belong together are one panel
+    with hairlines (`PanelGroup`), on every page that uses them.
 - A bug page that fails to draw leaves the list usable: it has its own error boundary.
 - The status banner, the notices and the two forms sit in the list's pane and scroll with it.
 

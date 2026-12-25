@@ -139,10 +139,10 @@ function HubBlock({ hub, busy, onAsk, iconFor, planned }: { hub: MonetizationHub
     <div className="flex flex-col gap-2" data-testid={`payments-hub-${hub.rcProjectId}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-semibold text-fg">
-          RevenueCat <code className="font-mono text-2xs text-fg-secondary">{hub.rcProjectId}</code>
-          {hub.observedAt && <span className="ml-2 text-2xs font-normal text-fg-muted">read {formatRelative(hub.observedAt)}</span>}
+          RevenueCat <code className="font-mono text-xs text-fg-secondary">{hub.rcProjectId}</code>
+          {hub.observedAt && <span className="ml-2 text-xs font-normal text-fg-muted">read {formatRelative(hub.observedAt)}</span>}
         </p>
-        <a href={hub.dashboardUrl} target="_blank" rel="noreferrer" className="text-xs text-brand hover:underline">
+        <a href={hub.dashboardUrl} target="_blank" rel="noreferrer" className="text-xs text-accent-foreground hover:text-accent underline underline-offset-2">
           Open in RevenueCat ↗
         </a>
       </div>
@@ -167,9 +167,9 @@ function HubBlock({ hub, busy, onAsk, iconFor, planned }: { hub: MonetizationHub
           <dl className="flex flex-wrap gap-x-6 gap-y-1" aria-label="RevenueCat numbers" data-testid="payments-kpis">
             {tiles.map((t) => (
               <div key={t.id} className="flex items-baseline gap-1.5">
-                <dt className="text-2xs text-fg-muted">{t.label}</dt>
+                <dt className="text-xs text-fg-muted">{t.label}</dt>
                 <dd className="text-sm font-semibold tabular-nums text-fg">{t.value}</dd>
-                {t.sublabel && <dd className="text-2xs text-fg-faint">{t.sublabel}</dd>}
+                {t.sublabel && <dd className="text-xs text-fg-faint">{t.sublabel}</dd>}
               </div>
             ))}
           </dl>
@@ -289,7 +289,7 @@ function AppBlock({ hub, app, busy, onAsk, iconFor, planned }: { hub: Monetizati
               type="button"
               aria-expanded={checksOpen}
               onClick={() => setChecksOpen(!checksOpen)}
-              className="inline-flex items-center gap-1 rounded-sm text-2xs font-semibold text-fg-secondary hover:text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none"
+              className="inline-flex items-center gap-1 rounded-sm text-xs font-semibold text-fg-secondary hover:text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none"
               data-testid={`payments-checks-${app.projectId}`}
             >
               <span aria-hidden="true">{checksOpen ? <IconChevronDown size={10} /> : <IconChevronRight size={10} />}</span>
@@ -333,16 +333,16 @@ function OfferingsGrid({ app }: { app: MonetizationAppView }) {
                 <StatusMark status={o.hasPaywall ? 'passed' : 'idle'} label={o.hasPaywall ? 'Paywall set' : 'No paywall'} />
               </span>
               {o.packages === null ? (
-                <span className="text-2xs text-fg-muted">Packages not read yet.</span>
+                <span className="text-xs text-fg-muted">Packages not read yet.</span>
               ) : (
                 <ul className="flex flex-col divide-y divide-edge-subtle pl-2">
                   {o.packages.map((k) => (
                     <li key={k.id} className="flex flex-col gap-0.5 py-1">
-                      <code className="font-mono text-2xs text-fg-secondary">{k.lookupKey}</code>
+                      <code className="font-mono text-xs text-fg-secondary">{k.lookupKey}</code>
                       {platforms.map((pf) => {
                         const here = k.products.filter((p) => p.platform === pf)
                         return (
-                          <span key={pf} className="flex flex-wrap items-center gap-1 text-2xs" data-platform={pf}>
+                          <span key={pf} className="flex flex-wrap items-center gap-1 text-xs" data-platform={pf}>
                             <span className="w-14 shrink-0 text-fg-muted">{pf}</span>
                             {here.length === 0 ? (
                               <span className="text-fg-muted">none</span>
@@ -366,9 +366,9 @@ function OfferingsGrid({ app }: { app: MonetizationAppView }) {
           <caption className="sr-only">Offerings of {app.name}: products by platform</caption>
           <thead>
             <tr className="border-b border-edge">
-              <th scope="col" className="px-1 py-0.5 text-left text-2xs font-semibold text-fg-secondary">Package</th>
+              <th scope="col" className="px-1 py-0.5 text-left text-xs font-semibold text-fg-secondary">Package</th>
               {platforms.map((pf) => (
-                <th key={pf} scope="col" className="px-1 py-0.5 text-left text-2xs font-semibold text-fg-secondary">
+                <th key={pf} scope="col" className="px-1 py-0.5 text-left text-xs font-semibold text-fg-secondary">
                   {pf}
                 </th>
               ))}
@@ -492,7 +492,7 @@ function FindingGroupRow({
           {!single && group.targets.length > 0 && ':'}
         </button>
         {!single && group.targets.length > 0 && (
-          <span className="flex min-w-0 flex-wrap items-center gap-x-1 text-2xs text-fg-secondary" data-testid="payments-finding-targets">
+          <span className="flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-fg-secondary" data-testid="payments-finding-targets">
             {group.targets.map((t, i) => (
               <span key={t}>
                 {i > 0 && <span aria-hidden="true">· </span>}
@@ -501,7 +501,7 @@ function FindingGroupRow({
             ))}
           </span>
         )}
-        <span className="min-w-0 truncate text-2xs font-semibold text-fg-secondary" title={group.action}>
+        <span className="min-w-0 truncate text-xs font-semibold text-fg-secondary" title={group.action}>
           → {group.action}
         </span>
         <span className="ml-auto flex shrink-0 gap-1">
@@ -510,7 +510,7 @@ function FindingGroupRow({
         </span>
       </div>
       {open && (
-        <ul className="mt-0.5 flex flex-col gap-0.5 pl-5 text-2xs text-fg-secondary">
+        <ul className="mt-0.5 flex flex-col gap-0.5 pl-5 text-xs text-fg-secondary">
           {group.findings.map((f) => (
             <li key={`${f.ruleId}:${f.target}`} className="flex flex-wrap items-center gap-x-2">
               <span>{f.message}</span>

@@ -18,7 +18,6 @@ import { CERTIFIED_KINDS } from './__stubs__/certified-strata.ts'
 import { createHealthGate } from '../../supabase/functions/_shared/health-gate.ts'
 import { fromSetupGap } from '../../supabase/functions/_shared/health-checks.ts'
 import { reportLane } from '../../supabase/functions/_shared/report-signal.ts'
-import { resetRolloutCache } from '../../supabase/functions/_shared/rollout.ts'
 import { autofixKeyGap, followupKeyGap } from '../../supabase/functions/_shared/setup-gaps.ts'
 import {
   cachedYieldSamples,
@@ -394,12 +393,13 @@ describe('projectCapacity', () => {
  * every real row has it; the fake db does not compute it. Fill it the way the
  * column does (reportLane mirrors the expression), keeping an explicit value.
  * Each report also has a confidence unless the test says otherwise, so its kind of
- * report is read as a check's or a model's diagnosis (ADR 0134).
+ * report is read as a check's or a model's diagnosis (ADR 0134), and a source: a report
+ * from the app's public widget waits for the team (ADR 0075).
  */
 function withLane(tables: Record<string, unknown[]>): Record<string, unknown[]> {
   const reports = tables.reports as Array<Record<string, unknown>> | undefined
   if (!reports) return tables
-  return { ...tables, reports: reports.map((r) => ({ lane: reportLane(r as never), confidence: 0.9, ...r })) }
+  return { ...tables, reports: reports.map((r) => ({ lane: reportLane(r as never), confidence: 0.9, source: 'sentry', ...r })) }
 }
 
 function seed(extra: Record<string, unknown[]> = {}, opts: NonNullable<Parameters<typeof makeFakeDb>[1]> = {}) {
@@ -565,8 +565,8 @@ describe('runSpendDownForKey', () => {
 
   // 2026-12-05: a widget report gets no pass. ADR 0134: a report no model read, one Stage 2 called
   // ambiguous, or one that says some content is wrong (a price, a translation…) waits for a person.
-  it('never dispatches a report no model read, an ambiguous one from the widget, or a content claim', async () => {
-    const row = { project_id: P1, status: 'classified', severity: 'high', judge_score: 0.9, report_group_id: null, source: 'widget' }
+  it('never dispatches a report no model read, an ambiguous one, or a content claim', async () => {
+    const row = { project_id: P1, status: 'classified', severity: 'high', judge_score: 0.9, report_group_id: null, source: 'api' }
     const db = seed({
       reports: [
         { ...row, id: 'unsure', component: 'u.ts', created_at: '2026-10-19T00:00:00Z', confidence: 0.4, stage2_model: 'claude', stage2_confidence: 0.4 },
@@ -642,7 +642,7 @@ describe('runSpendDownForKey', () => {
       judge_score: 0.8,
       component: 'a.ts',
       report_group_id: null,
-      source: 'widget',
+      source: 'api',
     }
     const db = seed({
       reports: [
@@ -712,25 +712,15 @@ describe('runSpendDownForKey', () => {
   })
 
   // 2026-12-13: a held widget report was sent every tick for 15 hours and skipped by fix-worker each time.
-  it('never picks a public-widget report where public_reports_wait is on (fix-worker would skip it)', async () => {
-    resetRolloutCache()
+  it('never picks a public-widget report (fix-worker would skip it)', async () => {
     const row = (id: string, source: string | null) => ({
       id, project_id: P1, status: 'classified', severity: 'high', judge_score: 0.8, component: `${id}.ts`, report_group_id: null, created_at: '2026-10-19T00:00:00Z', source,
     })
     const reports = [row('widget', 'widget'), row('nosource', null), row('audit', 'api')]
-    const run = async (ring: number | null) => {
-      resetRolloutCache()
-      const db = seed({
-        reports,
-        fix_dispatch_jobs: [],
-        project_settings: [{ project_id: P1, autofix_enabled: true, autofix_mode: 'confident', autofix_max_dispatches_per_day: 30, release_ring: ring }],
-      })
-      const calls: Array<Record<string, unknown>> = []
-      await worker.runSpendDownForKey(db as never, key(), { now: NOW, checkBudget: allowAll, dispatch: async (i) => (calls.push(i as never), { ok: true }) })
-      return calls.map((c) => c.reportId)
-    }
-    expect(await run(0)).toEqual(['audit'])
-    expect((await run(null)).sort()).toEqual(['audit', 'nosource', 'widget'])
+    const db = seed({ reports, fix_dispatch_jobs: [] })
+    const calls: Array<Record<string, unknown>> = []
+    await worker.runSpendDownForKey(db as never, key(), { now: NOW, checkBudget: allowAll, dispatch: async (i) => (calls.push(i as never), { ok: true }) })
+    expect(calls.map((c) => c.reportId)).toEqual(['audit'])
   })
 
   it('does not retry a report whose dispatch fix-worker skipped in the last 6 hours, on any path', async () => {

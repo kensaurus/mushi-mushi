@@ -90,7 +90,7 @@ export function SandboxSimulatorTab() {
           {actionNames.map((name) => <option key={name} value={name} />)}
         </datalist>
         <div className="flex items-center gap-2.5 pt-1">
-          <Btn kind="save" glyph="edit" variant="ghost" size="sm" onClick={addLine}>+ Add event</Btn>
+          <Btn kind="save" glyph="plus" variant="ghost" size="sm" onClick={addLine}>Add event</Btn>
           <Btn kind="run" variant="primary" size="sm" loading={running} onClick={run}>Run simulation</Btn>
         </div>
       </div>

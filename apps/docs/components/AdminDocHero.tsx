@@ -24,11 +24,12 @@ export function AdminDocHero({
 
   const demoHref = `${ADMIN_DEMO_BASE}${entry.route}`
 
-  if (preferVideo) {
+  const video = preferVideo ? adminDemoVideo(page, entry) : null
+  if (video) {
     return (
       <>
         <DocScreenshot
-          src={adminDemoVideo(page, entry)}
+          src={video}
           alt={entry.alt}
           caption={<strong>{entry.caption}</strong>}
           href={demoHref}

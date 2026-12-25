@@ -8,6 +8,18 @@ describe('describeRetentionChange', () => {
     expect(text).toMatch(/permanently deleted/)
   })
 
+  it('names the AI records in plain words, mid-sentence', () => {
+    expect(describeRetentionChange('llm_traces_retention_days', 90, 60, 'Glot', false)).toContain('Glot will keep AI call logs for 60 days')
+    expect(describeRetentionChange('byok_audit_retention_days', 365, 400, 'Glot', false)).toContain('Glot will keep AI key changes for 400 days')
+    expect(describeRetentionChange('audit_retention_days', 730, 400, 'Glot', false)).toContain('Glot will keep audit log for 400 days')
+  })
+
+  it('says that the newest 35 days of AI call logs always stay', () => {
+    const text = describeRetentionChange('llm_traces_retention_days', 90, 7, 'Glot', false)
+    expect(text).toContain('The newest 35 days always stay')
+    expect(text).not.toContain('older than 7 days')
+  })
+
   it('says nothing is deleted while the project is on legal hold', () => {
     const text = describeRetentionChange('audit_retention_days', 730, 30, 'Glot', true)
     expect(text).toMatch(/legal hold/)

@@ -17,6 +17,7 @@ import { resolveSupabasePat } from '../supabase-mcp-client.ts'
 import { resolveEffectivePlatformSettings } from '../integration-settings.ts'
 import { dereferenceMaybeVault } from '../integration-probes.ts'
 import { log } from '../logger.ts'
+import { cleanText } from '../clean-text.ts'
 import { resolveCredential } from './credentials.ts'
 import { catalogPathOf } from '../monetization/catalog.ts'
 import { getConnector, LEGACY_BACKED } from './index.ts'
@@ -185,7 +186,7 @@ export async function runConnector(db: Db, entry: ConnectorEntry, manifest: unkn
     return { kind, instanceId: entry.instanceId, status: 'connected', reason: null, snapshot: v.snapshot, findings }
   } catch (err) {
     const status: ConnectorStatus = err instanceof ConnectorError ? err.status : 'error'
-    const reason = ((err as Error)?.message ?? String(err)).slice(0, 300)
+    const reason = cleanText((err as Error)?.message ?? String(err)).slice(0, 300)
     if (status === 'not_connected') return { kind, instanceId: entry.instanceId, status, reason, snapshot: null, findings: [] }
     const errorKind = err instanceof ConnectorError ? err.failure ?? null : null
     try {

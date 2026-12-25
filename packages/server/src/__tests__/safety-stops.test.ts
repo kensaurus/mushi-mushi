@@ -452,13 +452,12 @@ describe('console routes', () => {
     expect(down.db.table('project_settings')).toEqual([{ project_id: P, safety_regressions_max: 5 }])
   })
 
-  it("does not list an ownerOnly flag on another account's app, until it is for everyone", async () => {
+  it("never lists an operators' feature on another account's app, not even with a row that says everyone", async () => {
     const a = app('owner', 'jwt')
     const names = async () => ((await a.call('GET /v1/admin/projects/:pid/safety', { params: { pid: P } })).body.data.ring.flags as Array<{ name: string }>).map((f) => f.name)
-    expect(await names()).toContain('public_reports_wait')
     expect(await names()).not.toContain('pairwise_screen_hold')
     a.db.table('release_flags').push({ name: 'pairwise_screen_hold', stage: 'everyone', reason: 'r', updated_at: 'd' })
-    expect(await names()).toContain('pairwise_screen_hold')
+    expect(await names()).not.toContain('pairwise_screen_hold')
   })
 
   it('a release flag override needs the operator, a known flag and a stage', async () => {
@@ -466,6 +465,11 @@ describe('console routes', () => {
     const op = app(null, 'jwt', true)
     expect((await op.call('PUT /v1/admin/safety/flags/:name', { params: { name: 'nope' }, body: { stage: 'off', reason: 'judge outage' } })).status).toBe(404)
     expect((await op.call('PUT /v1/admin/safety/flags/:name', { params: { name: 'pairwise_screen_hold' }, body: { stage: 'half', reason: 'judge outage' } })).status).toBe(400)
+    // It stays with the operators: a click can turn it off, never open it to everyone (ADR 0122, 2026-12-24).
+    const open = await op.call('PUT /v1/admin/safety/flags/:name', { params: { name: 'pairwise_screen_hold' }, body: { stage: 'everyone', reason: 'judge outage' } })
+    expect(open.status).toBe(400)
+    expect(open.body.error?.message).toContain('stays with operators')
+    expect(op.db.table('release_flags')).toEqual([])
     expect((await op.call('PUT /v1/admin/safety/flags/:name', { params: { name: 'pairwise_screen_hold' }, body: { stage: 'off', reason: 'judge outage' } })).body.ok).toBe(true)
     expect(op.db.table('release_flags')).toEqual([expect.objectContaining({ name: 'pairwise_screen_hold', stage: 'off', reason: 'judge outage', updated_by: 'u1' })])
   })

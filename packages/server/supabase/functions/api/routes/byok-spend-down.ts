@@ -30,6 +30,7 @@ import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { requireFeature } from '../../_shared/entitlements.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { invalidateSetupGapsForKey, type KeyOwner } from '../../_shared/setup-gap-invalidate.ts'
+import { isOneAppKey } from '../../_shared/one-app-key.ts'
 import { dbError, resolveOwnedProject, userCanAccessProject } from '../shared.ts'
 import { byokKeyIdSchema } from '../../_shared/byok-validation.ts'
 import {
@@ -183,8 +184,10 @@ export function registerByokSpendDownRoutes(app: Hono<{ Variables: Variables }>)
       // Someone else's universal key spans its owner's organizations: on top
       // of the apps this caller can open, they see only this organization's
       // apps and its share of the counts (ADR 0031).
-      const foreignUniversal = Boolean(row.owner_user_id) && !ownedByMe
-      if (foreignUniversal && !sameOrg) sameOrg = await sameOrganizationProjectIds(db, project)
+      // A key made for one app sees a shared key's runs for that app only.
+      const sharedToOneApp = isOneAppKey(c) && rowScope(row) !== 'project'
+      const foreignUniversal = sharedToOneApp || (Boolean(row.owner_user_id) && !ownedByMe)
+      if (foreignUniversal && !sameOrg) sameOrg = isOneAppKey(c) ? new Set([project.id]) : await sameOrganizationProjectIds(db, project)
       const inScope = (id: string) => !foreignUniversal || (sameOrg?.has(id) ?? false)
       let dispatchedToday = 0
       let served: string[] = []
@@ -255,8 +258,8 @@ export function registerByokSpendDownRoutes(app: Hono<{ Variables: Variables }>)
 
       keys.push({
         id: row.id,
-        label: row.label,
-        keyHint: row.key_hint,
+        label: sharedToOneApp ? null : row.label,
+        keyHint: sharedToOneApp ? null : row.key_hint,
         scope: rowScope(row),
         // A universal key is changed only by its owner (ADR 0031); never says who that is.
         ...(row.owner_user_id ? { ownedByMe } : {}),

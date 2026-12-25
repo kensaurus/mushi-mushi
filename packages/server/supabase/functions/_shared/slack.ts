@@ -45,10 +45,12 @@
  */
 
 import { AI_PART, hasSlackAiBlock, slackAiBlock, slackAiMetadata, slackTextAiBlocks, withPlainAiNotice, aiNamedField, type AiPart } from './ai-text-mark.ts'
-import { DISCORD_NO_MENTIONS, escapeMrkdwn, slackCode, slackCodeBlock, slackLink, slackText } from './chat-text.ts'
+import { DISCORD_NO_MENTIONS, escapeMrkdwn, oneLine, slackCode, slackCodeBlock, slackLink, slackText } from './chat-text.ts'
+import { contextLine, mrkdwn } from './slack-rich.ts'
 import { fetchWithTimeout } from './http.ts'
 import { log } from './logger.ts'
 import { isOperatorProject } from './operator-gate.ts'
+import { noAnswer } from './no-answer.ts'
 import { NO_LINK_PREVIEWS } from './ops-slack.ts'
 
 const slackLog = log.child('slack')
@@ -123,14 +125,6 @@ const SEVERITY_EMOJI: Record<string, string> = {
   low: '\u{1F535}',
 }
 
-const CATEGORY_EMOJI: Record<string, string> = {
-  bug: '\u{26A0}\u{FE0F}',
-  slow: '\u{1F40C}',
-  visual: '\u{1F3A8}',
-  confusing: '\u{1F615}',
-  other: '\u{1F4DD}',
-}
-
 function isReportPayload(p: SlackPayload): p is SlackReportPayload {
   return typeof (p as SlackReportPayload).reportId === 'string'
 }
@@ -147,11 +141,22 @@ function titleCaseSeverity(severity: string): string {
   return severity.charAt(0).toUpperCase() + severity.slice(1).toLowerCase()
 }
 
-/** Derive environment badge from the reporter's page URL. */
-function inferEnvironmentLabel(pageUrl: string): string {
-  if (!pageUrl) return ':grey_question: Unknown'
+/** True for a page on Sentry itself: the issue, not the page the bug is on. */
+function isSentryPage(pageUrl: string): boolean {
   try {
-    const host = new URL(pageUrl).hostname.toLowerCase()
+    return /(^|\.)sentry\.io$/.test(new URL(pageUrl).hostname.toLowerCase())
+  } catch {
+    return false
+  }
+}
+
+/** The environment Sentry gave, else a guess from the reporter's page; null when neither says. */
+function environmentLabel(payload: Pick<SlackReportPayload, 'pageUrl' | 'sentryEnvironment'>): string | null {
+  const stated = payload.sentryEnvironment?.trim()
+  if (stated) return `:globe_with_meridians: ${slackText(stated.charAt(0).toUpperCase() + stated.slice(1), 40)}`
+  if (!payload.pageUrl || isSentryPage(payload.pageUrl)) return null
+  try {
+    const host = new URL(payload.pageUrl).hostname.toLowerCase()
     if (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.local')) {
       return ':hammer_and_wrench: Local'
     }
@@ -160,7 +165,7 @@ function inferEnvironmentLabel(pageUrl: string): string {
     }
     return ':globe_with_meridians: Production'
   } catch {
-    return ':grey_question: Unknown'
+    return null
   }
 }
 
@@ -207,68 +212,54 @@ export function reporterLabel(payload: Pick<SlackReportPayload, 'reporterDisplay
   return 'anonymous'
 }
 
-/** Plain-text fallback for notifications — short; details live in blocks only. */
-export function buildReportFallbackText(payload: SlackReportPayload): string {
-  const sev = titleCaseSeverity(payload.severity)
-  const emoji = CATEGORY_EMOJI[payload.category] ?? '🐛'
-  const dedup = payload.dedupCount && payload.dedupCount > 1 ? ` (${payload.dedupCount}×)` : ''
-  return `${emoji} ${sev} ${slackText(payload.category, 60)} · ${slackText(payload.projectName, 100)}${dedup}`
+/** What broke, in one line: the plain-language title, else the technical summary. */
+function reportHeadline(payload: SlackReportPayload): string {
+  return oneLine(payload.title ?? '') || oneLine(payload.summary ?? '') || `New ${oneLine(payload.category)} report`
 }
 
-/** Compact metadata chips for a single context row (no labeled field grid). */
-function buildMetaContextLine(payload: SlackReportPayload): string {
-  const parts: string[] = []
+/** The one line a push notification shows: the app and what broke, then how bad it is. */
+export function buildReportFallbackText(payload: SlackReportPayload): string {
+  const emoji = SEVERITY_EMOJI[payload.severity] ?? '\u{26AA}'
+  const dedup = payload.dedupCount && payload.dedupCount > 1 ? `, ${payload.dedupCount}×` : ''
+  return `${emoji} ${slackText(payload.projectName, 100)}: ${slackText(reportHeadline(payload), 150)} (${slackText(`${payload.severity} ${payload.category}`, 60)}${dedup})`
+}
 
-  if (payload.area) {
-    parts.push(`:round_pushpin: ${slackText(payload.area, 150)}`)
-  }
-  if (payload.component && payload.component !== payload.area) {
-    parts.push(`:file_folder: ${slackText(payload.component, 150)}`)
-  }
-  // ADR 0133: the model's own confidence is never shown as a number, here either.
-  parts.push(`:bust_in_silhouette: Reporter: ${slackText(reporterLabel(payload), 60)}`)
-  parts.push(inferEnvironmentLabel(payload.pageUrl))
-
-  if (payload.pageUrl) {
-    parts.push(`:link: ${pageLink(payload.pageUrl)}`)
-  }
-  if (payload.dedupCount && payload.dedupCount > 1) {
-    parts.push(`:repeat: ${payload.dedupCount}×`)
-  }
-  if (payload.sentryIssueUrl) {
-    parts.push(`:rotating_light: ${slackLink(payload.sentryIssueUrl, 'Sentry')}`)
-  }
-  const release = payload.sentryRelease ?? payload.appVersion
-  if (release) {
-    parts.push(`:package: ${slackText(release, 100)}`)
-  }
-
+/** How bad, which app, where in it: the line under the title. */
+function buildTriageLine(payload: SlackReportPayload): string {
+  const parts = [`*${slackText(`${titleCaseSeverity(payload.severity)} ${payload.category}`, 60)}*`, slackText(payload.projectName, 100)]
+  if (payload.dedupCount && payload.dedupCount > 1) parts.push(`:repeat: ${payload.dedupCount}×`)
+  if (payload.area) parts.push(`:round_pushpin: ${slackText(payload.area, 150)}`)
+  const env = environmentLabel(payload)
+  if (env) parts.push(env)
   return parts.join('  ·  ')
 }
 
-/** Evidence-volume chips: what the triager will find when they open the
- *  report. Only chips with signal render; returns null when there are none
- *  so the card doesn't grow an empty row. */
-function buildEvidenceContextLine(payload: SlackReportPayload): string | null {
-  const parts: string[] = []
-  if (payload.consoleErrorCount && payload.consoleErrorCount > 0) {
-    parts.push(`:x: ${payload.consoleErrorCount} console error${payload.consoleErrorCount === 1 ? '' : 's'}`)
-  }
-  if (payload.failedRequestCount && payload.failedRequestCount > 0) {
-    parts.push(`:no_entry: ${payload.failedRequestCount} failed request${payload.failedRequestCount === 1 ? '' : 's'}`)
-  }
-  if (payload.reproStepsCount && payload.reproStepsCount > 0) {
-    parts.push(`:footprints: ${payload.reproStepsCount}-step repro`)
-  }
-  if (payload.hasScreenshot) {
-    parts.push(':camera_with_flash: screenshot')
-  }
-  if (payload.sdkPackage) {
-    const sdk = payload.sdkVersion ? `${payload.sdkPackage}@${payload.sdkVersion}` : payload.sdkPackage
-    parts.push(`:electric_plug: ${slackText(sdk, 100)}`)
-  }
-  return parts.length > 0 ? parts.join('  ·  ') : null
+/** Who reported it and where to look. Only what is known. */
+function buildDetailLine(payload: SlackReportPayload): string {
+  const parts = [`:bust_in_silhouette: ${slackText(reporterLabel(payload), 60)}`]
+  // ADR 0133: the model's own confidence is never shown as a number, here either.
+  const sentryPage = isSentryPage(payload.pageUrl)
+  if (payload.pageUrl && !sentryPage) parts.push(`:link: ${pageLink(payload.pageUrl)}`)
+  if (payload.component && payload.component !== payload.area) parts.push(`:file_folder: ${slackText(payload.component, 150)}`)
+  const sentryUrl = payload.sentryIssueUrl ?? (sentryPage ? payload.pageUrl : null)
+  if (sentryUrl) parts.push(`:rotating_light: ${slackLink(sentryUrl, 'Sentry issue')}`)
+  const release = payload.sentryRelease ?? payload.appVersion
+  if (release) parts.push(`:package: \`${slackCode(release, 100)}\``)
+  return parts.join('  ·  ')
 }
+
+/** The evidence waiting in the report, or '' when it came without any. */
+function buildEvidenceLine(payload: SlackReportPayload): string {
+  const parts: string[] = []
+  if (payload.consoleErrorCount && payload.consoleErrorCount > 0) parts.push(`:x: ${payload.consoleErrorCount} console error${payload.consoleErrorCount === 1 ? '' : 's'}`)
+  if (payload.failedRequestCount && payload.failedRequestCount > 0) parts.push(`:no_entry: ${payload.failedRequestCount} failed request${payload.failedRequestCount === 1 ? '' : 's'}`)
+  if (payload.reproStepsCount && payload.reproStepsCount > 0) parts.push(`:footprints: ${payload.reproStepsCount}-step repro`)
+  if (payload.hasScreenshot) parts.push(':camera_with_flash: screenshot')
+  return parts.join('  ·  ')
+}
+
+/** A model that found no cause says so in words ("The root cause is unknown…"): nothing for the card. */
+const NO_CAUSE = /^(?:(?:the )?(?:likely |exact )?(?:root )?cause (?:is |remains |cannot |could not )?(?:unknown|unclear|undetermined|not (?:known|clear|determined)|be determined)\b|(?:unknown|unclear|undetermined|n\/a|none)(?=\s*(?:$|[.,;:\u2014-]|from\b|based on\b|without\b)))/i
 
 /** Admin deep link for a report; carries `?project=` so the console opens in
  *  the right project context instead of the viewer's last-pinned one. */
@@ -283,63 +274,28 @@ export function buildReportBlocks(payload: SlackReportPayload): unknown[] {
   const base = adminBaseUrl()
   const reportUrl = buildReportDeepLink(payload.reportId, payload.projectId)
   const severityBadge = SEVERITY_EMOJI[payload.severity] ?? '\u{26AA}'
-  const sevLabel = titleCaseSeverity(payload.severity)
   const canDispatch = payload.githubAppInstalled !== false && payload.autofixEnabled !== false
   const setupUrl = base ? `${base}/integrations/config` : null
 
+  // What broke is the heading; how bad and where is the line under it.
+  const headline = reportHeadline(payload)
   const blocks: unknown[] = [
-    {
-      type: 'header',
-      text: {
-        type: 'plain_text',
-        text: truncate(
-          `${severityBadge} ${sevLabel} ${payload.category} · ${payload.projectName}${
-            payload.dedupCount && payload.dedupCount > 1 ? ` (${payload.dedupCount}×)` : ''
-          }`,
-          150,
-        ),
-        emoji: true,
-      },
-    },
+    { type: 'header', text: { type: 'plain_text', text: truncate(`${severityBadge} ${headline}`, 150), emoji: true } },
+    contextLine(buildTriageLine(payload)),
   ]
 
-  // Headline — the Stage-2 plain-language title when we have one (what a
-  // human said broke), with the technical summary as the second line for the
-  // engineer scanning the channel. Falls back to summary-only.
   const title = payload.title?.trim()
   const summary = payload.summary?.trim()
+  const cause = payload.rootCause?.trim()
   const lines: string[] = []
-  if (title) {
-    lines.push(`*${slackText(title, 150)}*`)
-    if (summary && summary !== title) lines.push(slackText(summary, 200))
-  } else if (summary) {
-    lines.push(`*${slackText(summary, 200)}*`)
-  } else {
-    lines.push('_No summary provided_')
-  }
-  if (payload.rootCause?.trim()) {
-    lines.push(`:mag: ${slackText(payload.rootCause, 220)}`)
-  }
-  const summaryBlock: Record<string, unknown> = {
-    type: 'section',
-    text: { type: 'mrkdwn', text: lines.join('\n') },
-  }
-  blocks.push(summaryBlock)
+  // The heading is cut at 150 characters: a longer one is in full here.
+  if (summary && (summary !== headline || summary.length > 140)) lines.push(slackText(summary, 300))
+  if (cause && !NO_CAUSE.test(cause)) lines.push(`> *Likely cause*\n> ${slackText(cause, 220)}`)
+  if (lines.length) blocks.push({ type: 'section', text: mrkdwn(lines.join('\n')) })
 
-  // Single scannable metadata row (icons, not labeled columns)
-  blocks.push({
-    type: 'context',
-    elements: [{ type: 'mrkdwn', text: buildMetaContextLine(payload) }],
-  })
-
-  // Evidence row — what the triager will find when they click through.
-  const evidenceLine = buildEvidenceContextLine(payload)
-  if (evidenceLine) {
-    blocks.push({
-      type: 'context',
-      elements: [{ type: 'mrkdwn', text: evidenceLine }],
-    })
-  }
+  blocks.push(contextLine(buildDetailLine(payload)))
+  const evidence = buildEvidenceLine(payload)
+  if (evidence) blocks.push(contextLine(evidence))
 
   // CTAs: Triage always; Dispatch or Setup as second button
   if (reportUrl) {
@@ -415,15 +371,8 @@ export function buildReportBlocks(payload: SlackReportPayload): unknown[] {
     })
   }
 
-  // Minimal footer — IDs only
-  const footerParts = [`\`${payload.reportId.slice(0, 8)}…\``]
-  if (payload.sessionId) {
-    footerParts.push(`session \`${slackCode(payload.sessionId.slice(0, 8), 40)}…\``)
-  }
-  blocks.push({
-    type: 'context',
-    elements: [{ type: 'mrkdwn', text: footerParts.join('  ·  ') }],
-  })
+  // Without a console link the id is the only way to find the report.
+  if (!reportUrl) blocks.push({ type: 'context', elements: [{ type: 'mrkdwn', text: `Report \`${payload.reportId.slice(0, 8)}…\`` }] })
 
   // The headline, summary and root cause are model-written (EU AI Act
   // Art. 50(2)). The block_id is the marker; chat.update keeps the block.
@@ -985,6 +934,7 @@ export async function sendDiscordNotification(
     slackLog.warn('discord webhook error', { status: res.status, body: body.slice(0, 200) })
     return { ok: false, error: `HTTP ${res.status}` }
   } catch (err) {
-    return { ok: false, error: String(err) }
+    slackLog.warn('discord webhook got no answer', { err: String(err) })
+    return { ok: false, error: noAnswer('Discord', err, { address: true }) }
   }
 }

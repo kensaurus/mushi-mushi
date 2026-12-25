@@ -17,6 +17,9 @@
 //      every email refuses without LIFECYCLE_UNSUB_SECRET (each carries a
 //      signed List-Unsubscribe link, the day-0 welcome included).
 //
+// Mushi Mushi Cloud only: the texts are signed by its maker and ask for a
+// reply to them, so a self-hosted server sends none.
+//
 // Idempotent: a row is claimed in lifecycle_email_sends (PK user_id +
 // email_key) BEFORE the send; a conflict means another tick already
 // took it. A send that certainly failed releases the claim so the next
@@ -38,8 +41,9 @@ import { startCronRun } from '../_shared/telemetry.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { resolveSenderAddress, sendTransactionalEmail } from '../_shared/email.ts'
+import { instanceMode } from '../_shared/instance-mode.ts'
 import { signUnsubscribeToken, unsubscribeSecret } from '../_shared/lifecycle-unsubscribe.ts'
-import { SUPPORT_EMAIL } from '../_shared/support.ts'
+import { ownSupportEmail } from '../_shared/support.ts'
 import {
   buildLifecycleEmail,
   decideLifecycleEmail,
@@ -65,8 +69,6 @@ const LOOKBACK_DAYS = 14
 /** listUsers page size × max pages = 5,000 users scanned per tick. */
 const LIST_PAGE_SIZE = 200
 const LIST_MAX_PAGES = 25
-/** Replies go to the instance's support inbox (SUPPORT_EMAIL, _shared/support.ts). */
-const REPLY_TO = SUPPORT_EMAIL
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 type Db = ReturnType<typeof getServiceClient>
@@ -261,7 +263,7 @@ async function sendOne(
       text: content.text,
       html: content.html,
       headers: content.headers,
-      replyTo: REPLY_TO,
+      replyTo: ownSupportEmail() ?? undefined,
       tags: { lifecycle_key: key },
       idempotencyKey: lifecycleIdempotencyKey(user.id, key),
     })
@@ -316,6 +318,10 @@ const handler = async (req: Request): Promise<Response> => {
   const cron = await startCronRun(db, 'lifecycle-emails', 'cron')
 
   try {
+    if (instanceMode() === 'self-hosted') {
+      await cron.finish({ rowsAffected: 0, metadata: { skipped: 'self_hosted' } })
+      return Response.json({ ok: true, data: { skipped: 'self_hosted', sent: 0 } })
+    }
     // Layer 2 of the kill switch (layer 1 is the SQL dispatcher).
     if (!(await lifecycleEmailsEnabled(db))) {
       await cron.finish({ rowsAffected: 0, metadata: { skipped: 'disabled' } })

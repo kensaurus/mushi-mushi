@@ -14,10 +14,12 @@ description: The Content checks page in the Mushi Mushi console queues low-scori
 When your app has never sent anything, the page is one first step: **Copy the
 request** copies a ready `curl` call to `POST /v1/content-quality` (put your
 project API key in `X-Mushi-Api-Key` and send it from your app). With nothing
-open but past issues, the page is one all-clear line with **Show past issues**;
-the filter row appears once there is something to filter. When issues are open,
-a status line says how many need a look, how many your users flagged and how
-many regenerations failed, with **Show what users flagged**.
+open but past checks, the page says so, with **Show past checks**. Otherwise it
+is a list beside the check in hand. The tabs are its states: **Open**, **In
+review** (only when there are any), **Regenerating**, **Resolved**,
+**Dismissed** and **All**. Above the open ones a line says how many need a look,
+how many your users flagged and how many regenerations failed, with **Show what
+users flagged**.
 
 > **Scenario:** AI-generated copy, release notes, or knowledge snippets scored
 > poorly or got user flags, and you need a queue of fixable assets.
@@ -32,11 +34,17 @@ project API key). Content checks lists the ones that need review:
 | `low_star_rating` | Aggregate star rating is low |
 | `high_downvote_ratio` | Downvotes dominate |
 
-Open a row (`/content/:id`) to inspect scores and click **Regenerate & push**. Your app
-judges the new candidate and promotes it only if the score improves.
+The list stands by content type and language. Pick a row (`/content?issue=:id`;
+older `/content/:id` links still work) to read why it is here, what users wrote,
+what your app says about it, and a link to it in your app when you sent
+`source_deeplink`. **Regenerate & push** asks your app for a new version. Your app
+judges it and promotes it only if the score improves; the answer shows on the
+page by itself. If your app has not answered after 15 minutes, you can ask again.
+**Resolve** closes a check that is fixed or fine, **Dismiss** one that needs
+nothing, and **Reopen** brings either back.
 
-To clear noise in bulk, tick rows or filter the list (status, reason, content
-type, source, score band), then choose **Dismiss selected** or **Dismiss all
+To clear noise in bulk, tick rows or filter the list (reason, content type,
+source, score band), then choose **Dismiss N selected** or **Dismiss all
 matching**. The dialog states the exact number of rows and needs a reason,
 which goes to the audit log. One run dismisses at most 10,000 rows. A
 dismissed row stays dismissed when the source re-sends the same item; only new

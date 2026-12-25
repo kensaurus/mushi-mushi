@@ -278,7 +278,7 @@ describe('tile numbers', () => {
       NOW,
     )
     expect(t.state).toBe('needs_you')
-    expect(t.reason).toBe('High-risk fixes merged with nobody reading the diff: misses its target (none)')
+    expect(t.reason).toBe('High-risk fixes merged with nobody reading the diff: misses its target (0 fixes)')
   })
 })
 

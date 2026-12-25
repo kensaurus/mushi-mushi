@@ -356,7 +356,7 @@ export function GeneralPanel({ slackCanPost, children }: { slackCanPost?: boolea
         id="settings-advanced"
         title="Advanced"
         // What it holds, in words rather than a 19-word sentence (text walls round 3).
-        holds={['Sentry', 'Slack webhook', 'Supabase link', 'Bug sorting', 'Daily limits', 'Widget line', ...(entitlements.canCloseAccount ? ['Close account'] : [])]}
+        holds={['Sentry', 'Slack webhook', 'Supabase link', 'Bug sorting', 'Daily limits', 'Widget line', 'Close account']}
         open={showAdvanced}
         onToggle={() => setAdvancedChoice({ nav: location.key, open: !showAdvanced })}
         bodyId="settings-advanced-body"
@@ -736,8 +736,7 @@ export function GeneralPanel({ slackCanPost, children }: { slackCanPost?: boolea
         </SettingsRow>
       </SettingsList>
       {/* Rare and cannot be undone, so it is only here, in the closed group (ADR 0069 budget). */}
-      {/* Release flag self_close_account: operators and their test accounts until it reaches everyone. */}
-      {entitlements.canCloseAccount ? <CloseAccountCard id={SETTINGS_SECTION_IDS.closeAccount} /> : null}
+      <CloseAccountCard id={SETTINGS_SECTION_IDS.closeAccount} />
       </div>
       )}
 

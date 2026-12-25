@@ -11,17 +11,15 @@ description: Mushi Mushi in one screen. What you do, what it does, how long setu
 
 Mushi Mushi adds a small "Report a problem" button to your app. When a customer
 taps it, Mushi Mushi explains what went wrong in plain English and writes the
-fix instructions for your AI builder: Lovable, Bolt, Cursor or Claude Code.
+fix instructions for your AI builder: Lovable, Bolt, Cursor (now Grok Build) or Claude Code.
 
-Fixing bugs is one part. Mushi Mushi also helps you make the app better: it
-shows where people get stuck or leave, page by page, and checks your code for
-known security holes. Each finding comes with fix instructions too. The page
-map from real visits needs only the button you already added; the crawl of
-your live site needs a Firecrawl key, and the security check needs your GitHub
-repository connected.
+It can do more when you want it to. It can show on which pages people get stuck
+or leave, and it can check your code for known security holes. The page map only
+needs the button you already added. The security check needs your GitHub
+repository, and the crawl of your live site needs a Firecrawl key.
 
-It is for people who build apps with AI tools and have real users. You don't
-need to know how to code, and you don't need any other tools.
+I made it for people who build apps with AI and have real users. You don't need
+to know how to code.
 
 ## How Mushi Mushi works
 
@@ -29,17 +27,17 @@ need to know how to code, and you don't need any other tools.
 | --- | --- | --- |
 | **1. Add the button** | Copy one line from Mushi Mushi and ask Lovable or Bolt to add it. In Cursor or Claude Code, it's one command. About 5 minutes. | Gives you the line with your app's details already filled in. |
 | **2. A customer reports a problem** | Nothing. | Your customer taps the button and types one sentence, like "the Pay button does nothing". Mushi Mushi adds a picture of their screen, the page they were on and what they tapped. |
-| **3. Read what went wrong** | Open the report. It's a short note in plain English. | Works out the likely cause, says how serious it is and how sure it is, and groups repeat reports of the same bug into one. |
+| **3. Read what went wrong** | Open the report. It's a short note in plain English. | Works out what probably broke, how serious it is and what that is based on. If ten people report one bug, you see it once. |
 | **4. Let your AI fix it** | Copy the fix instructions into Lovable, Bolt, Cursor or Claude Code. Check the change, then publish. | Writes the fix instructions for your AI builder. When you mark the bug fixed, it can let the customer who reported it know. |
 
-**You stay in charge.** Nothing changes in your app until you approve it.
+Nothing changes in your app until you say yes.
 
-**Built on one promise.** Your users shouldn't lose what they were trying to
-do, and when they do, it should show and be fixable. Every report, diagnosis
-and fix serves that: [the experience promise](/concepts/experience-promise).
+Your users shouldn't lose what they were trying to do. When it happens, they
+should see it and be able to get back. That is the promise behind all of this:
+[the experience promise](/concepts/experience-promise).
 
-**You don't need other tools.** If you already use an error tracker such as
-Sentry, you can connect it, but you don't have to.
+You don't need any other tool for this. If you already use an error tracker
+such as Sentry, you can connect it.
 
 ## What it costs
 
@@ -50,9 +48,9 @@ apps. See [pricing](/pricing).
 
 ## What about bugs nobody reports?
 
-Most people who hit a bug just leave without telling you. You can
-[check your live site free](/check), with no sign-up, and connect
-[deeper checks](/what-it-does) later. The page says what each one needs.
+Not everyone who hits a bug tells you. You can [check your live site free](/check),
+with no sign-up. Later you can turn on [deeper checks](/what-it-does); that page
+says what each one needs.
 
 ## Next
 

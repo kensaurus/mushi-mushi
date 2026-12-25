@@ -109,7 +109,7 @@ export function slackAlertStatus(input: SlackAlertInput): RowStatusValue {
   }
   if (input.probe) {
     const view = connectionFromProbe({ configured: true, probe: input.probe, now: input.now, staleAfterMs: SLACK_VERIFIED_FRESH_MS })
-    if (view.state === 'working' || view.state === 'attention') return { state: view.state, detail: view.detail }
+    if (view.state === 'working' || view.state === 'attention') return { state: view.state, detail: view.detail, ...(view.stale ? { stale: true } : {}) }
   }
   return { state: 'checking', detail: 'Saved. Send a test message to check it.' }
 }

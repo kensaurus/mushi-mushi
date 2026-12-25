@@ -10,8 +10,8 @@
  *     Try a change [query]          — paste a diff, see which rules apply (lessons.query)
  */
 
-import { useState, useCallback, useMemo } from 'react'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { useState, useCallback, useMemo, useRef } from 'react'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
 import { apiErrorText } from '../lib/apiErrorText'
@@ -25,6 +25,7 @@ import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageCopy } from '../lib/copy'
 import { resolveLessonsLandingTab } from '../lib/lessonsView'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { PageState } from '../components/PageState'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import {
   Card,
@@ -36,6 +37,7 @@ import {
   FilterSelect,
   SegmentedControl,
   Textarea,
+  PanelGroup,
 } from '../components/ui'
 import { useProjectScope, useSetProjectScopeMode } from '../lib/projectScope'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -44,6 +46,7 @@ import { LessonsSnapshotStrip, lessonsNothingYet } from '../components/lessons/L
 import { LessonsReadout } from '../components/lessons/LessonsReadout'
 import { lessonsTabCount } from '../components/lessons/lessonsTabCount'
 import {
+  rulesInUse,
   EMPTY_LESSONS_STATS,
   type LessonsStats,
   type LessonsTabId,
@@ -250,6 +253,26 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
     }
   }, [reload, onChanged, toast])
 
+  /** Undo of a reject: says how many did not come back, in the words of a cause dismissed only in part (SignalsList). */
+  const bringBack = useCallback(
+    async function undo(ids: string[]): Promise<void> {
+      const results = await Promise.all(
+        ids.map((id) => apiFetch(`/v1/admin/lessons/${id}`, { method: 'PATCH', body: JSON.stringify({ retired: false, reason: 'Undo' }) })),
+      )
+      const left = ids.filter((_, i) => !results[i]!.ok)
+      if (left.length > 0) {
+        const why = apiErrorText(results.find((r) => !r.ok)?.error, 'Try again in a moment.')
+        const again = { label: 'Try again', onClick: () => void undo(left) }
+        if (left.length === ids.length) toast.error(ids.length > 1 ? 'Could not bring them back' : 'Could not bring it back', why, again)
+        else toast.warn(`Brought back ${ids.length - left.length} of ${ids.length}`, `${left.length} could not be brought back and ${left.length === 1 ? 'is' : 'are'} still rejected. ${why}`, again)
+      }
+      reload()
+      reloadRetired()
+      onChanged()
+    },
+    [reload, reloadRetired, onChanged, toast],
+  )
+
   const handleRejectMany = useCallback(async (ids: string[], reason: string | null) => {
     setApprovingMany(true)
     try {
@@ -269,15 +292,7 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
         rejected.length
           ? {
               label: 'Undo',
-              onClick: () => {
-                void Promise.all(
-                  rejected.map((id) => apiFetch(`/v1/admin/lessons/${id}`, { method: 'PATCH', body: JSON.stringify({ retired: false, reason: 'Undo' }) })),
-                ).then(() => {
-                  reload()
-                  reloadRetired()
-                  onChanged()
-                })
-              },
+              onClick: () => void bringBack(rejected),
             }
           : undefined,
       )
@@ -289,7 +304,7 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
     } finally {
       setApprovingMany(false)
     }
-  }, [reload, reloadRetired, onChanged, toast])
+  }, [reload, reloadRetired, onChanged, toast, bringBack])
 
   const handleApproveMany = useCallback(async (ids: string[]) => {
     setApprovingMany(true)
@@ -411,7 +426,8 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
           approving={approving}
           onApprove={(l) => handleApprove(l.id)}
           canApprove={canApproveLessons}
-          selected={waitingIds.length > 0 ? selected : undefined}
+          // One waiting lesson has its own Approve: nothing to pick.
+          selected={waitingIds.length > 1 ? selected : undefined}
           onToggleSelect={(l) => toggleSelect(l.id)}
           appOf={allApps ? (l) => (l.project_id ? appNames.get(l.project_id) ?? null : null) : undefined}
         />
@@ -426,7 +442,7 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
           <div className="space-y-4">
             <div className="flex items-center gap-2">
               <SeverityBadge severity={selectedLesson.severity} />
-              <span className="text-xs text-fg-faint">seen {selectedLesson.frequency} {selectedLesson.frequency === 1 ? 'time' : 'times'}</span>
+              <span className="text-xs text-fg-secondary">seen {selectedLesson.frequency} {selectedLesson.frequency === 1 ? 'time' : 'times'}</span>
             </div>
             <div>
               <h3 className="text-xs font-semibold text-fg-secondary mb-1">Rule</h3>
@@ -526,6 +542,14 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
 
 // ─── Clusters tab ─────────────────────────────────────────────
 
+/** On the tab it names, the lead's button goes to the first row that waits: to its Approve or Promote. False: no such row is shown. */
+function goToNext(tab: LessonsTabId): boolean {
+  const next = document.querySelector<HTMLButtonElement>(`[data-next-step="${tab}"]:not(:disabled)`)
+  next?.scrollIntoView?.({ block: 'center' })
+  next?.focus({ preventScroll: true })
+  return next !== null
+}
+
 /** Promote can only succeed with 3+ reports and a suggested rule to promote. */
 function canPromote(c: Cluster): boolean {
   return c.status === 'candidate' && c.cluster_size >= 3 && !!c.suggested_rule
@@ -595,7 +619,7 @@ function ClustersTab({ onChanged, canEditProject }: { onChanged: () => void; can
             </span>
           </div>
           <p className="text-sm font-medium text-fg">
-            {cluster.name ?? <span className="text-fg-faint italic">Unnamed pattern</span>}
+            {cluster.name ?? <span className="text-fg-secondary italic">Unnamed pattern</span>}
           </p>
           {cluster.suggested_rule ? (
             <p className="mt-1 max-w-reading text-sm text-fg-secondary" data-testid="suggested-rule">
@@ -603,9 +627,9 @@ function ClustersTab({ onChanged, canEditProject }: { onChanged: () => void; can
               {cluster.suggested_rule}
             </p>
           ) : (
-            <p className="mt-1 text-xs text-fg-faint">A rule is suggested once a few more reports arrive.</p>
+            <p className="mt-1 text-xs text-fg-secondary">A rule is suggested once a few more reports arrive.</p>
           )}
-          <p className="text-xs text-fg-faint mt-1">
+          <p className="text-xs text-fg-secondary mt-1">
             Last seen: <RelativeTime value={cluster.last_seen_at} />
           </p>
         </div>
@@ -616,6 +640,7 @@ function ClustersTab({ onChanged, canEditProject }: { onChanged: () => void; can
             loading={promoting === cluster.id}
             disabled={promoting !== null || !canEditProject}
             title={canEditProject ? undefined : 'Viewers can read clusters but cannot promote them.'}
+            data-next-step="clusters"
             onClick={() => handlePromote(cluster)}
           >
             Promote
@@ -666,7 +691,7 @@ function ClustersTab({ onChanged, canEditProject }: { onChanged: () => void; can
             >
               {/* The label already says "still growing"; no chip repeating it. */}
               <span className="min-w-0 text-sm font-medium text-fg">{groupedClustersLabel(item.clusters.length, item.size)}</span>
-              <span className="text-xs text-fg-faint whitespace-nowrap">
+              <span className="text-xs text-fg-secondary whitespace-nowrap">
                 Last seen: <RelativeTime value={item.lastSeenAt} />
               </span>
             </div>
@@ -778,9 +803,9 @@ function QuerySimTab({ lessonCount }: { lessonCount: number }) {
                 className="border-t border-rule-subtle pt-3"
               >
                 <div className="flex items-center gap-2 mb-1">
-                  <span className="text-xs tabular-nums text-fg-faint">#{i + 1}</span>
+                  <span className="text-xs tabular-nums text-fg-secondary">#{i + 1}</span>
                   <SeverityBadge severity={lesson.severity} />
-                  <span className="text-xs text-fg-faint">
+                  <span className="text-xs text-fg-secondary">
                     score: {(lesson.final_score * 100).toFixed(0)}% · similarity: {(lesson.similarity * 100).toFixed(0)}%
                   </span>
                 </div>
@@ -791,7 +816,7 @@ function QuerySimTab({ lessonCount }: { lessonCount: number }) {
               </div>
             ))}
             {result.lessons.length === 0 && (
-              <p className="text-sm text-fg-faint text-center py-4">No matching lessons found. Add more reports to build the lesson library.</p>
+              <p className="text-sm text-fg-secondary text-center py-4">No matching lessons found. Add more reports to build the lesson library.</p>
             )}
           </div>
         </div>
@@ -849,15 +874,25 @@ export function LessonsPage() {
     [setSearchParams],
   )
 
+  const [visit, setVisit] = useState(0)
+  const listRef = useRef<HTMLDivElement>(null)
+  /** A filter ("Retired") can hide the row the button speaks of: then the list starts over on its first view, and is shown. */
+  const showNext = (tab: LessonsTabId) => {
+    if (goToNext(tab)) return
+    setVisit((n) => n + 1)
+    listRef.current?.scrollIntoView?.({ block: 'start' })
+    listRef.current?.focus({ preventScroll: true })
+  }
+
   const tabOptions = useMemo(
     () =>
       TABS.map((t) => ({
         id: t.id,
         label: copy?.tabLabels?.[t.id] ?? t.label,
         // The header's number for the same thing, never a different one (lessonsTabCount).
-        count: lessonsTabCount(t.id, { activeLessons: stats.activeLessons, readyToPromote: stats.readyToPromote }),
+        count: lessonsTabCount(t.id, { activeLessons: stats.activeLessons, waitingApproval: stats.waitingApproval, readyToPromote: stats.readyToPromote }),
       })),
-    [copy?.tabLabels, stats.activeLessons, stats.readyToPromote],
+    [copy?.tabLabels, stats.activeLessons, stats.waitingApproval, stats.readyToPromote],
   )
 
   usePublishPageContext({
@@ -867,7 +902,7 @@ export function LessonsPage() {
       ? 'Loading lessons…'
       : stats.activeLessons === 0 && stats.candidateClusters === 0
         ? 'No lessons or recurring patterns yet'
-        : `${stats.activeLessons} in use · ${stats.candidateClusters} recurring patterns`,
+        : `${rulesInUse(stats)} in use · ${stats.candidateClusters} recurring patterns`,
     criticalCount: stats.criticalLessons,
     questions: stats.activeLessons > 0
       ? [
@@ -892,12 +927,16 @@ export function LessonsPage() {
   }
 
   if (statsError) {
-    return <PageLoadError error={statsError} resource="lessons stats" onRetry={reloadStats} />
+    return <PageState><PageLoadError error={statsError} resource="lessons stats" onRetry={reloadStats} /></PageState>
   }
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-lessons">
+      <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
+        strip={noApps ? null : (
+          <SegmentedControl<LessonsTabId> appearance="tabs" size="sm" ariaLabel="Lessons sections" value={activeTab} options={tabOptions} onChange={setActiveTab} />
+        )}
         title={copy?.title ?? 'Lessons'}
         projectScope={stats.projectName ?? projectName ?? undefined}
         helpTitle={copy?.help?.title ?? 'About Lessons'}
@@ -909,22 +948,23 @@ export function LessonsPage() {
         ]}
         helpHowToUse={copy?.help?.howToUse ?? 'Promote a recurring pattern to turn its suggested rule into a rule in use. Retire a rule that no longer applies, or run mushi sync-lessons to copy the rules into your repo.'}
       />
+      </div>
 
+      <PanelGroup>
       <PagePosture
         slots={[
           {
             priority: POSTURE_PRIORITY.status,
-            // The status sentence below says how things stand; the banner is
-            // for a workspace with no project yet, and for lessons waiting for
-            // approval (ADR 0089 §11: agents read none of them until then).
-            show: !stats.hasAnyProject || stats.topPriority === 'lessons_waiting',
+            // The status sentence below says how things stand and what is next, lessons
+            // waiting for approval first (ADR 0089 §11: agents read none of them until then).
+            // The banner is for a workspace with no project yet.
+            show: !stats.hasAnyProject,
             children: (
               <LessonsStatusBanner
                 stats={stats}
                 onTab={setActiveTab}
                 onRefresh={reloadStats}
                 refreshing={statsValidating}
-                canApprove={canApproveLessons}
               />
             ),
           },
@@ -939,7 +979,8 @@ export function LessonsPage() {
                 statsFetchedAt={statsFetchedAt}
                 statsValidating={statsValidating}
                 statLabels={copy?.statLabels}
-                onTab={setActiveTab}
+                onTab={(tab) => (tab === activeTab ? showNext(tab) : setActiveTab(tab))}
+                canApprove={canApproveLessons}
               />
             ),
           },
@@ -948,21 +989,16 @@ export function LessonsPage() {
 
       {noApps ? null : (
         <>
-      <SegmentedControl<LessonsTabId> appearance="tabs"
-      size="sm"
-      ariaLabel="Lessons sections"
-      value={activeTab}
-      options={tabOptions}
-      onChange={setActiveTab}
-    />
-
-      {activeTab === 'lessons' && <LessonsTab onChanged={onLessonsChanged} canEditProject={canEditProject} canApproveLessons={canApproveLessons} />}
-      {activeTab === 'clusters' && <ClustersTab onChanged={onLessonsChanged} canEditProject={canEditProject} />}
-      {activeTab === 'query' && <QuerySimTab lessonCount={stats.activeLessons} />}
+      <div ref={listRef} tabIndex={-1} className="outline-none" data-testid="lessons-tab-body">
+      {activeTab === 'lessons' && <LessonsTab key={visit} onChanged={onLessonsChanged} canEditProject={canEditProject} canApproveLessons={canApproveLessons} />}
+      {activeTab === 'clusters' && <ClustersTab key={visit} onChanged={onLessonsChanged} canEditProject={canEditProject} />}
+      {activeTab === 'query' && <QuerySimTab lessonCount={rulesInUse(stats)} />}
+      </div>
 
       <LessonsReadout stats={stats} fetchedAt={statsFetchedAt} isValidating={statsValidating} />
         </>
       )}
+      </PanelGroup>
     </div>
   )
 }

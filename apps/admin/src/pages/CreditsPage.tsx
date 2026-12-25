@@ -7,18 +7,20 @@
  *          app (ADR 0024), with what it will use before the balance resets.
  *          Local workers: the model each `mushi work --daemon` lane runs on
  *          your own Cursor account (ADR 0048).
- *          Detailed forms stay where they were (Settings, Inventory); this
+ *          Detailed forms stay where they were (Settings and Inventory); this
  *          page answers "is anything spending them, and on what?".
  *          Two tabs (the lead, 2026-12-18; the page was 5,070 px): what the credit bought
  *          and when it ends, then who fixes each app's bugs, who pays (owner, 2026-12-02)
  *          and every switch. A link to a section (#cursor-fix-bugs, #who-fixes) opens its tab.
  */
 
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PageLoadError } from '../components/PageLoadError'
 import { Section, SegmentedControl } from '../components/ui'
+import { PanelGroup } from '../components/ui/page-layout'
 import { IconCost } from '../components/icons'
 import { CursorLevers } from '../components/credits/CursorLevers'
 import { CreditCountdowns } from '../components/credits/CreditCountdowns'
@@ -33,7 +35,7 @@ import { usePageData } from '../lib/usePageData'
 import { useAgentCredits } from '../lib/agentCredits'
 import { AgentCreditsOutCard } from '../components/AgentCreditsOutCard'
 import { usePublishPageContext } from '../lib/pageContext'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { useNow } from '../lib/useNow'
 import { useScrollToHash } from '../lib/useScrollToHash'
@@ -114,7 +116,9 @@ export function CreditsPage() {
   const error = spendDown.error ?? credits.error
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-credits">
+      <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
+        strip={<SegmentedControl<CreditsTab> appearance="tabs" scrollable size="sm" value={tab} options={TABS} onChange={setTab} ariaLabel="Spend credits sections" />}
         title="Spend credits"
         icon={<IconCost />}
         description="Your credits, when they expire, and what Mushi Mushi can spend them on."
@@ -122,6 +126,8 @@ export function CreditsPage() {
         helpWhatIsIt="Cursor and Firecrawl credits that lapse at the end of a period are worth more spent. This page lists each place Mushi Mushi can spend them on your apps, with a switch for each: Cursor fixes open bugs, answers review findings and runs skills that improve an app round by round; Firecrawl checks your live sites for broken pages that become bug reports."
         helpHowToUse="Turn on what you want, top to bottom. Every fix still opens a draft pull request for you to review, inside each app's auto-fix limits. The full settings for each switch are linked from its row."
       />
+      </div>
+      <ReadOnlyLine />
       {/* Problems first (round-2 review): offline workers leave expiring credits idle. That
           failure leads in red; the countdowns and their amber "turn on spend-down" nudge follow. */}
       {blocker && (
@@ -150,10 +156,9 @@ export function CreditsPage() {
       {agentCredits.state?.out && <AgentCreditsOutCard state={agentCredits.state} />}
       {error && <PageLoadError error={error} resource="credit settings" endpoint="/v1/admin/byok/spend-down" onRetry={() => { spendDown.reload(); credits.reload() }} />}
 
-      <SegmentedControl<CreditsTab> appearance="tabs" value={tab} options={TABS} onChange={setTab} ariaLabel="Spend credits sections" />
-
       {/* Both tabs stay mounted: the status line reads Firecrawl's pace from the second one. */}
-      <div className={tab === 'bought' ? PAGE_CONTENT_STACK : 'hidden'} hidden={tab !== 'bought'} data-testid="credits-tab-bought">
+      <div className={tab === 'bought' ? undefined : 'hidden'} hidden={tab !== 'bought'} data-testid="credits-tab-bought">
+      <PanelGroup>
       {/* What the credit bought this period, per account (owner's request, 2026-12-17). */}
       <Section title="What the credit bought" id="credit-bought">
         {bought.data ? (
@@ -185,9 +190,11 @@ export function CreditsPage() {
           },
         ]}
       />
+      </PanelGroup>
       </div>
 
-      <div className={tab === 'pays' ? PAGE_CONTENT_STACK : 'hidden'} hidden={tab !== 'pays'} data-testid="credits-tab-pays">
+      <div className={tab === 'pays' ? undefined : 'hidden'} hidden={tab !== 'pays'} data-testid="credits-tab-pays">
+      <PanelGroup>
       <Section title="Who fixes your bugs, and who pays" id="who-fixes">
         {whoFixes.data ? (
           <WhoFixesSection data={whoFixes.data} lanes={lanes.data} now={now} />
@@ -237,10 +244,11 @@ export function CreditsPage() {
         )}
       </Section>
 
-      <p className="page-block text-xs text-fg-secondary">
+      <p className="layout-section text-xs text-fg-secondary">
         Fixes these levers open: <Link className="text-brand underline underline-offset-2" to="/fixes">Fixes</Link>, and the ones the AI review already approved under{' '}
         <Link className="text-brand underline underline-offset-2" to="/fixes?status=review_merge">Approved</Link>.
       </p>
+      </PanelGroup>
       </div>
     </div>
   )

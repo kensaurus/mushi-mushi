@@ -85,6 +85,8 @@ const RENAMED_PAGES = [
     old: /\bMCP["'`*]{0,3} ?(?:→|›|»|>|->|=>)["'`* ]{0,4}(?:[A-Z]|account)[\w&/ -]{0,40}|\bMCP page\b/g,
   },
   { was: 'Connect & Update', now: 'Connect', old: /\bConnect (?:&|and) Update\b/g },
+  // The page itself says "formerly Bug clusters", for people who look for the old name.
+  { was: 'Bug clusters', now: 'Similar bugs', old: /(?<!\bformerly )\bBug clusters\b/g },
 ]
 
 /** Pages only another product's Settings has: GitHub's and Sentry's. */

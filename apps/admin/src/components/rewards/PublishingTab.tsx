@@ -26,7 +26,7 @@ import {
   Input,
   EmptyState,
   ErrorAlert,
-  StatCard,
+  StatCard, StatGrid,
 } from '../ui'
 import { TableSkeleton } from '../skeletons/TableSkeleton'
 import { bountyRowState, publishBlockedReason } from './rewardsView'
@@ -446,7 +446,7 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
 
       {/* ── Stats + budget ── */}
       {!sLoading && stats && (
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        <StatGrid>
           {/* Named by scope: three bare "testers" counts (75 earning points in 30 days, 500 max on the
               listing, 909 with points ever) read as one disagreeing number (review §4.11). */}
           <StatCard label="Signed up to this listing" value={stats.active_testers} />
@@ -459,7 +459,7 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
             value={stats.monthly_budget_usd > 0 ? `${Math.round(stats.monthly_budget_used_pct)}%` : 'No cap set'}
             hint={stats.monthly_budget_usd > 0 ? `$${stats.monthly_budget_usd} cap` : 'Set a monthly budget below to track spend.'}
           />
-        </div>
+        </StatGrid>
       )}
 
       {!pendingCountHint && !sLoading && (

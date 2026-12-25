@@ -9,7 +9,7 @@
  *          starts a cloud run (or shows the command when Mushi cannot).
  */
 
-import { act, createElement } from 'react'
+import { act, createElement, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -20,7 +20,7 @@ vi.mock('../lib/usePageData', () => ({ usePageData: mocks.usePageData }))
 vi.mock('../lib/supabase', () => ({ apiFetchMutate: mocks.apiFetchMutate }))
 vi.mock('../lib/realtime', () => ({ useRealtimeReload: () => ({ channelState: 'idle' }) }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => P }))
-vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: ({ title }: { title: string }) => createElement('h1', null, title) }))
+vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: ({ title, strip }: { title: string; strip?: ReactNode }) => createElement('div', null, createElement('h1', null, title), strip) }))
 
 import { UxRunsPage } from './UxRunsPage'
 

@@ -104,7 +104,7 @@ Facts read on 2026-12-09:
    when a route did not load, was not found or needs a role, sign-in or example value, Not checked
    when only the budget left routes), and every route behind a closed disclosure, filterable, with
    the click paths that reached its states.
-8. **Release flag `screens_explore`**, ring 0, owner only (a click can still reach an app that
+8. **Release flag `screens_explore`** (2026-12-24: an operators' feature with no end date, ADR 0122), ring 0, owner only (a click can still reach an app that
    writes on GET), added 2026-12-09, removed by 2027-01-08. With it off the choice is hidden, the
    POST refuses explore and the coverage GET answers `available: false`.
 

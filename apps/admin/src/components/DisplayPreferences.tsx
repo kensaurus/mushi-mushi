@@ -2,7 +2,7 @@
  * FILE: apps/admin/src/components/DisplayPreferences.tsx
  * PURPOSE: How the console looks in this browser: theme, density, table rows
  *          and focus mode, each with its name written out. Shown in the account menu
- *          (sidebar footer) and on Settings › Display. These used to be three
+ *          (sidebar footer) and on Settings › Display & sidebar. These used to be three
  *          rows of unlabelled icons at the foot of the sidebar, plus a table-row switch
  *          inside the Bugs, Fixes and Compliance tables
  *          (owner, 2026-10-27: display settings belong in settings or the
@@ -38,13 +38,13 @@ export function DisplayPreferences({
 }: {
   focusMode: boolean
   onFocusChange: (next: boolean) => void
-  /** `menu`: tight rows for the account menu; `page`: Settings › Display. */
+  /** `menu`: tight rows for the account menu; `page`: Settings › Display & sidebar. */
   layout?: 'menu' | 'page'
 }) {
   const { theme, setTheme } = useTheme()
   const { density, setDensity } = useDensity()
   const [tableRows, setTableRows] = useTableDensity()
-  const row = layout === 'menu' ? 'flex items-center justify-between gap-2 px-2 py-1' : 'flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-2.5'
+  const row = layout === 'menu' ? 'flex items-center justify-between gap-2 px-2 py-1' : 'flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-2.5 max-sm:has-[[role=switch]]:flex-nowrap'
   const name = layout === 'menu' ? 'text-2xs font-medium text-fg-secondary' : 'text-sm font-medium text-fg'
 
   return (

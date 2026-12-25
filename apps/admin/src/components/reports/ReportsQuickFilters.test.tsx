@@ -113,7 +113,7 @@ describe('the filter row', () => {
     act(() =>
       root.render(
         createElement(ReportsFilterBar, {
-          searchInput: '', onSearchInputChange: vi.fn(), searchInputRef: { current: null }, filters: { ...OFF, ...filters }, facets: FACETS,
+          searchInput: '', onSearchInputChange: vi.fn(), searchInputRef: { current: null }, filters: { ...OFF, ...filters }, facets: FACETS, showBroke: true,
           contextChips: [], onSetFilter, onClearAll: vi.fn(), savedViews: 'Saved views', recent: createElement(recent), ...over,
         }),
       ),
@@ -127,6 +127,15 @@ describe('the filter row', () => {
   })
   const more = () => host.querySelector<HTMLButtonElement>('[data-testid="reports-more-filters-toggle"]')!
   const chips = () => [...host.querySelectorAll('[aria-label="Active report filters"] button[aria-label]')].map((b) => b.getAttribute('aria-label'))
+
+  it('offers "How it broke" only where there is one to pick, or while a link has it set', () => {
+    show({}, { showBroke: false })
+    expect(select('breakdown')).toBeNull()
+    const onSetFilter = show({ breakdown: 'wait' }, { showBroke: false })
+    expect(select('breakdown')!.value).toBe('wait')
+    pick(select('breakdown')!, '')
+    expect(onSetFilter).toHaveBeenCalledWith('breakdown', '')
+  })
 
   it('is one row: search, severity, how it broke, from, More; the rest is read only once More opens', () => {
     recent.mockClear()

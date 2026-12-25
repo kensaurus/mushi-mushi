@@ -28,7 +28,7 @@ afterEach(() => {
 })
 
 function Header({ title }: { title: string }) {
-  const tabs = useClaimedHeaderTabs()
+  const { tabs } = useClaimedHeaderTabs()
   return createElement('header', { 'data-title': title }, createElement('h2', null, title), tabs)
 }
 
@@ -49,6 +49,11 @@ describe('PageHeaderTabs', () => {
     expect(header.children[0].tagName).toBe('H2')
     expect(header.querySelector('[data-testid="tabs"]')).not.toBeNull()
     expect(host.querySelector('[data-testid="page-header-tabs-fallback"]')).toBeNull()
+  })
+
+  it('is a line of its own at the top while loading, for a hub whose views are the top line', () => {
+    act(() => root.render(createElement(PageHeaderTabsProvider, { tabs, topLine: 'top-line', children: createElement('p', null, 'Loading…') })))
+    expect(host.querySelector('.top-line [data-testid="tabs"]')).not.toBeNull()
   })
 
   it('shows the tabs at the top while no header has mounted', () => {

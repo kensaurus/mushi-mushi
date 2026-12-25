@@ -16,6 +16,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
 const APP_TSX = path.join(ROOT, 'apps/admin/src/App.tsx')
 const ADMIN_DOCS = path.join(ROOT, 'apps/docs/content/admin')
+const OPERATOR_NOTES = path.join(ROOT, 'docs/operators')
 
 /** Routes that are auth/utility chrome — not expected to have product docs. */
 const SKIP_ROUTES = new Set([
@@ -49,6 +50,16 @@ const ROUTE_TO_MDX = {
   personas: 'ux-runs',
   // ADR 0093: finishing a Slack link is documented with the Slack integration.
   'slack/link': 'integrations',
+  // Signals is a page of its own, documented with Bugs ("Bugs and Signals").
+  signals: 'reports',
+}
+
+/**
+ * Pages only Mushi Mushi's own operators can open, documented in docs/operators
+ * and not on the public docs site: route -> file there.
+ */
+const ROUTE_TO_OPERATOR_NOTES = {
+  revenue: 'payments-revenue.md',
 }
 
 function extractRoutes(appSrc) {
@@ -84,6 +95,8 @@ const mdx = listMdxStems()
 
 const missing = []
 for (const route of routes) {
+  const notes = ROUTE_TO_OPERATOR_NOTES[route]
+  if (notes && existsSync(path.join(OPERATOR_NOTES, notes))) continue
   const stem = ROUTE_TO_MDX[route] ?? route.replace(/\//g, '-')
   if (mdx.has(stem) || mdx.has(route.split('/')[0])) continue
   // also accept last segment
@@ -96,7 +109,7 @@ const strict = process.env.ADMIN_DOCS_COVERAGE_STRICT === '1'
 
 if (missing.length === 0) {
   console.log(
-    `✓ admin-docs-coverage: ${routes.length} App.tsx routes have matching admin MDX (${mdx.size} files)`,
+    `✓ admin-docs-coverage: ${routes.length} App.tsx routes are documented (${mdx.size} admin MDX files, ${Object.keys(ROUTE_TO_OPERATOR_NOTES).length} in docs/operators)`,
   )
   process.exit(0)
 }

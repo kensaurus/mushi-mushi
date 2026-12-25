@@ -20,7 +20,7 @@ broke and have it fix the code.
 ## Add the report button
 
 1. [Sign up free](https://mushi.kensaur.us/signup?src=quickstart-replit) and create a project.
-2. In the console, open **Set up** → **Install widget** → **Script tag** and copy the line.
+2. In the console, open **Set up** → **Add the report button** → **Script tag** and copy the line.
 3. Send this to Replit Agent, with your line in place of the example:
 
 ```text

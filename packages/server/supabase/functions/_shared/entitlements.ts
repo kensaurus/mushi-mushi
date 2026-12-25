@@ -39,7 +39,7 @@ import { getPlan, listPlans, type PricingPlan } from './plans.ts'
 import { resolveOrgPlan, resolveProjectBilling } from './org-billing.ts'
 import { log } from './logger.ts'
 import { getUserRole, SUPER_ADMIN_ROLE } from './super-admin.ts'
-import { isSalesLedPlan, SALES_CONTACT_EMAIL } from './billing-rules.ts'
+import { isSalesLedPlan, salesLedStep } from './billing-rules.ts'
 import { projectOrgRow } from './project-org.ts'
 
 export type FeatureFlag =
@@ -286,7 +286,7 @@ export function requireFeature(flag: FeatureFlag) {
           (upgradePlan
             ? upgradeSelfServe
               ? `Upgrade to ${upgradePlan.display_name} or higher to enable it.`
-              : `It comes with ${upgradePlan.display_name}, which is arranged with our team: email ${SALES_CONTACT_EMAIL}.`
+              : `It comes with ${upgradePlan.display_name}, which is ${salesLedStep()}.`
             : 'Contact support to enable this feature.'),
         flag,
         current_plan: entitlement.plan.id,

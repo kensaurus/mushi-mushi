@@ -9,6 +9,7 @@ import type { NavStep, NavTarget } from '../lib/askMushiTypes'
 import { submitAssistFeedback } from '../lib/paletteAssist'
 import { ClarifyChips } from './ClarifyChips'
 import { AI_ATTR, AiPanelNotice } from '../lib/aiTextMark'
+import { IconThumb } from './icons'
 
 export interface PaletteAssistViewProps {
   query: string
@@ -163,7 +164,7 @@ export function PaletteAssistView({
                   aria-pressed={feedback === 'up'}
                   className="inline-flex items-center justify-center min-h-8 min-w-8 rounded-sm border border-edge-subtle text-xs hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50"
                 >
-                  👍
+                  <IconThumb className="size-3.5 shrink-0" />
                 </button>
                 <button
                   type="button"
@@ -173,7 +174,7 @@ export function PaletteAssistView({
                   aria-pressed={feedback === 'down'}
                   className="inline-flex items-center justify-center min-h-8 min-w-8 rounded-sm border border-edge-subtle text-xs hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50"
                 >
-                  👎
+                  <IconThumb className="size-3.5 shrink-0 rotate-180" />
                 </button>
               </>
             )}

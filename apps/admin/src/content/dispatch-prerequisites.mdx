@@ -183,7 +183,7 @@ right recovery step:
 |---|---|
 | `status = skipped_no_context` or `failure_category = no_relevant_code` | "Codebase not indexed / no matching files" → link to `/integrations` |
 | `failure_category = context_assembly_failed` | "RAG embedding failed" → retry or check indexer |
-| `status = skipped_no_sandbox` | "Sandbox not available in this environment" |
+| `status = skipped_no_sandbox` | "This server is not set up to draft fixes" → set `MUSHI_ALLOW_LOCAL_SANDBOX=1` on the functions |
 | `failure_category = llm_rate_limit` | "Anthropic rate limit hit" → retry later |
 | `failure_category = github_403` / `github_404` | "GitHub access error" → check token / App permissions |
 | `failure_category = sandbox_timeout` | "Fix timed out" → retry; complex patch may need manual intervention |

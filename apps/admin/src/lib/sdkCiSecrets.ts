@@ -125,7 +125,7 @@ export function sdkCiStatusMeta(
           `Add ${envPair} to ${envWhere} for your ${env.stackLabel} release workflow.`,
           hasGithubToken
             ? 'Click Sync CI secrets — Mushi Mushi mints a key and writes vars via the GitHub API.'
-            : 'Use Copy setup commands — you need a fine-grained GitHub PAT with Actions secrets: Read and write in Settings → GitHub.',
+            : 'Use Copy setup commands — you need a fine-grained GitHub PAT with Actions secrets: Read and write in Integrations → GitHub.',
           'Trigger a new native build (CI push). OTA cannot inject keys into an already-installed store binary.',
         ],
       }

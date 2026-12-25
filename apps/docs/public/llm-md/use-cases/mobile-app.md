@@ -11,9 +11,9 @@ description: For people with a phone app built with Expo, React Native or Capaci
 
 ## What goes wrong for you
 
-On a phone, people don't email you when something breaks. They close the app,
-and sometimes they leave a one-star review a week later. By then you can't
-tell which screen, which phone or which version it was.
+Writing you an email from a phone is work, so someone who hits a bug may just close
+the app. Or they leave a one-star review a week later. By then you can't tell
+which screen, which phone or which version it was.
 
 ## What Mushi Mushi does
 
@@ -22,7 +22,7 @@ tell which screen, which phone or which version it was.
 - No signal? The report **waits on the phone** and sends itself once the phone
   is back online.
 - You get a **plain-English diagnosis** (what broke, how serious it is, the
-  likely cause) and a **fix prompt** for Cursor, Claude Code or another AI
+  likely cause) and a **fix prompt** for Cursor (now Grok Build), Claude Code or another AI
   editor.
 
 Native iOS, Android and Flutter libraries are previews.

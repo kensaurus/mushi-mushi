@@ -98,3 +98,6 @@ export function headline(value: string, max = 110): string {
 
 /** The detail line of the diagnosis node when only the first check ran. */
 export const STAGE1_ONLY_DETAIL = 'first check only'
+
+/** Under this the page says "low confidence" beside the cause, and no line of it calls the diagnosis confident. */
+export const LOW_CONFIDENCE = 0.7

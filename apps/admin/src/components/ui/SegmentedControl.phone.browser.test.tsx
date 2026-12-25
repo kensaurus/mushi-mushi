@@ -30,13 +30,20 @@ const OPTIONS = [
   { id: 'residency', label: 'Residency' },
 ] as const
 
-function renderMarkup(withLabel: boolean): string {
+// Personas' choice of test account: one option longer than a phone's column.
+const LONG = [
+  { id: 'overview', label: 'Off' },
+  { id: 'evidence', label: 'A hook in your app' },
+  { id: 'retention', label: "This Mushi Mushi's own sign-in (operators) and some more words" },
+] as const
+
+function renderMarkup(withLabel: boolean, long = false): string {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   const container = document.createElement('div')
   document.body.appendChild(container)
   const root = createRoot(container)
   act(() => {
-    root.render(createElement(SegmentedControl, { value: 'overview', options: OPTIONS, onChange: () => {}, ariaLabel: 'Compliance sections', ...(withLabel ? { label: 'Show' } : {}) }))
+    root.render(createElement(SegmentedControl, { value: 'overview', options: long ? LONG : OPTIONS, wrap: long, onChange: () => {}, ariaLabel: 'Compliance sections', ...(withLabel ? { label: 'Show' } : {}) }))
   })
   const html = container.innerHTML
   act(() => root.unmount())
@@ -80,13 +87,13 @@ describe.skipIf(!enabled)('SegmentedControl on a phone (real browser)', () => {
     await browser?.close()
   })
 
-  const cases = WIDTHS.flatMap((w) => [[w, false], [w, true]] as const)
-  it.each(cases)('at %i px (label: %s) every tab stays inside the page column', async (width, withLabel) => {
+  const cases = WIDTHS.flatMap((w) => [[w, false, false], [w, true, false], [w, false, true]] as const)
+  it.each(cases)('at %i px (label: %s, a long option: %s) every tab stays inside the page column', async (width, withLabel, long) => {
     const page = await browser.newPage({ viewport: { width, height: 900 } })
     try {
       await page.setContent(
         `<!doctype html><html lang="en" data-theme="light"><head><meta charset="utf-8"><style>${css}</style></head>` +
-          `<body style="margin:0"><main style="padding:0 ${PAD}px">${renderMarkup(withLabel)}</main></body></html>`,
+          `<body style="margin:0"><main style="padding:0 ${PAD}px">${renderMarkup(withLabel, long)}</main></body></html>`,
       )
       const m = await page.evaluate(() => {
         const main = document.querySelector('main')!

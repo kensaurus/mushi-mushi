@@ -58,14 +58,51 @@ async function within<T>(promise: PromiseLike<T>, ms: number): Promise<T | typeo
   }
 }
 
+export interface SilenceLimits {
+  silenceMs?: number
+  thinkingMs?: number
+}
+
+/**
+ * The pieces of a model's answer that have text. When the provider sends nothing
+ * for `silenceMs`, `abort` ends the request and this throws StreamSilentError.
+ *
+ * An empty piece is a sign of life (claude-messages.ts yields one for each event
+ * without text). After one, `thinkingMs` is the limit until the text starts.
+ */
+export async function* untilSilent(
+  stream: AsyncIterable<string>,
+  abort: () => void,
+  { silenceMs = STREAM_SILENCE_MS, thinkingMs = silenceMs }: SilenceLimits = {},
+): AsyncGenerator<string> {
+  const pieces = stream[Symbol.asyncIterator]()
+  let started = false
+  let thinking = false
+  for (;;) {
+    const limit = thinking ? thinkingMs : silenceMs
+    const next = pieces.next()
+    // Given up on below, it may still reject; unhandled, that ends the isolate.
+    next.catch(() => {})
+    const piece = await within(next, limit)
+    if (piece === SILENT) {
+      // Not `pieces.return()`: it queues behind the piece that never comes.
+      abort()
+      throw new StreamSilentError(`The provider sent nothing for ${Math.round(limit / 1000)} s`)
+    }
+    if (piece.done) return
+    if (piece.value) started = true
+    thinking = !started
+    if (piece.value) yield piece.value
+  }
+}
+
 /**
  * Start a stream and hand each piece of text to `write`. `start` passes both
  * hooks to the SDK call: `onError` (streamText only; claudeStreamText throws)
  * and `abortSignal`, which ends the request when the provider goes silent or
  * the reader is gone.
  *
- * An empty piece is a sign of life (claudeStreamText yields one for each event
- * without text). After one, `thinkingMs` is the limit until the text starts.
+ * The limits are those of untilSilent.
  *
  * Throws the vendor's own error object when nothing was written yet, so the
  * failover sees its status and body; StreamCutError once text was written.
@@ -80,12 +117,11 @@ export async function pipeTextStream<U>(
     experimental_providerMetadata?: PromiseLike<unknown>
   },
   write: (delta: string) => Promise<unknown>,
-  { silenceMs = STREAM_SILENCE_MS, thinkingMs = silenceMs }: { silenceMs?: number; thinkingMs?: number } = {},
+  limits: SilenceLimits = {},
 ): Promise<{ usage: U | undefined; providerMetadata: unknown }> {
   const abort = new AbortController()
   let failed: { error: unknown } | null = null
   let wrote = false
-  let thinking = false
   const fail = (error: unknown): never => {
     if (!wrote) throw error
     log.warn('A streamed answer stopped after its text had started', { err: String(error).slice(0, 200) })
@@ -93,38 +129,20 @@ export async function pipeTextStream<U>(
   }
 
   const stream = start({ abortSignal: abort.signal, onError: ({ error }) => { failed ??= { error } } })
-  const pieces = stream.textStream[Symbol.asyncIterator]()
-  for (;;) {
-    const limit = thinking ? thinkingMs : silenceMs
-    const next = pieces.next()
-    // Given up on below, it may still reject; unhandled, that ends the isolate.
-    next.catch(() => {})
-    let piece: IteratorResult<string> | typeof SILENT
-    try {
-      piece = await within(next, limit)
-    } catch (err) {
-      return fail(err)
+  try {
+    for await (const piece of untilSilent(stream.textStream, () => abort.abort(), limits)) {
+      wrote = true
+      try {
+        await write(piece)
+      } catch (err) {
+        // The reader is gone. Raw, a "closed" or "network" in this error would
+        // read as the provider's outage and pay for a second call.
+        abort.abort()
+        throw err
+      }
     }
-    if (piece === SILENT) {
-      // Not `pieces.return()`: it queues behind the piece that never comes.
-      abort.abort()
-      return fail(new StreamSilentError(`The provider sent nothing for ${Math.round(limit / 1000)} s`))
-    }
-    if (piece.done) break
-    if (!piece.value) {
-      thinking = !wrote
-      continue
-    }
-    wrote = true
-    thinking = false
-    try {
-      await write(piece.value)
-    } catch (err) {
-      // The reader is gone. Raw, a "closed" or "network" in this error would
-      // read as the provider's outage and pay for a second call.
-      abort.abort()
-      return fail(err)
-    }
+  } catch (err) {
+    return fail(err)
   }
   if (failed) return fail((failed as { error: unknown }).error)
   if (!wrote) throw new StreamEmptyError('The model ended its answer without any text')

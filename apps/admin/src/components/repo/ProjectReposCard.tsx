@@ -11,6 +11,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { Badge, Btn, Card, CodeValue, ErrorAlert, Tooltip } from '../ui'
 import { ContainedBlock, SignalChip, ActionPill, ActionPillRow } from '../report-detail/ReportSurface'
 import { githubAppConnectPath } from '../integrations/GitHubAppInstallButton'
@@ -45,6 +46,8 @@ interface Props {
 }
 
 export function ProjectReposCard({ projectId }: Props) {
+  // The server takes a repo change from a member, an admin or an owner, never from a viewer.
+  const { canEditProject } = useEntitlements()
   const [repos, setRepos] = useState<ProjectRepo[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -173,7 +176,7 @@ export function ProjectReposCard({ projectId }: Props) {
         </h3>
         <ActionPillRow className="shrink-0">
           <ActionPill to="/integrations/config" tone="neutral">Manage</ActionPill>
-          {!showForm && (
+          {canEditProject && !showForm && (
             <Btn kind="save" glyph="edit" size="sm" variant="ghost" onClick={openAdd}>+ Add repo</Btn>
           )}
         </ActionPillRow>
@@ -181,7 +184,7 @@ export function ProjectReposCard({ projectId }: Props) {
 
       {repos.length === 0 && !showForm && (
         <p className="text-xs text-fg-faint italic">
-          No repos linked yet — add your primary repo to enable auto-fix PRs.
+          {canEditProject ? 'No repos linked yet. Add your primary repo so Mushi Mushi can open fix PRs.' : 'No repos linked yet.'}
         </p>
       )}
 
@@ -199,7 +202,7 @@ export function ProjectReposCard({ projectId }: Props) {
                 </div>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
-                {editingId !== repo.id && (
+                {canEditProject && editingId !== repo.id && (
                   <>
                     <Tooltip content="Edit repo">
                       <Btn kind="save" glyph="none"
@@ -237,7 +240,7 @@ export function ProjectReposCard({ projectId }: Props) {
               <RepoIndexStatus repo={repo} variant="chip" />
               <ActionPillRow className="ml-auto">
                 {/* Only when the App slug is configured: a hard-coded slug 404s on GitHub. */}
-                {!repo.github_app_installation_id && githubAppConnectPath(projectId) && (
+                {canEditProject && !repo.github_app_installation_id && githubAppConnectPath(projectId) && (
                   <ActionPill to={githubAppConnectPath(projectId)!} tone="brand">
                     Connect GitHub
                   </ActionPill>
@@ -297,7 +300,7 @@ export function ProjectReposCard({ projectId }: Props) {
         />
       ) : null}
 
-      {repos.length > 0 && !showForm && (
+      {canEditProject && repos.length > 0 && !showForm && (
         <HelpNote>
           <strong>Multi-repo tip:</strong> add a backend repo to fan out fix PRs across all
           codebases in one fix. Set <code>path_globs</code> (e.g.{' '}

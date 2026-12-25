@@ -1,13 +1,13 @@
-# Acceptance checks and blind labels
+# Acceptance checks
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/acceptance-checks
 
 ---
-title: Acceptance checks and blind labels
-description: Turn a report's acceptance criteria into a check that must fail before the fix and pass after, approved once by a person. Plus the blind label queue.
+title: Acceptance checks
+description: Turn a report's acceptance criteria into a check that must fail before the fix and pass after, approved once by a person.
 ---
 
-# Acceptance checks and blind labels
+# Acceptance checks
 
 A bug reads **Confirmed** only when something shows the fix works in production
 ([ADR 0139](https://github.com/kensaurus/mushi-mushi/blob/master/docs/adr/0139-fixed-means-confirmed.md)).
@@ -115,38 +115,3 @@ In every mode a check made by triage needs a person's approval to count.
 
 Approve a check made in **Review** mode before the fix goes live. It runs for the first time
 when you approve it, and it must fail before the deploy to count.
-
----
-
-## Blind labels
-
-**Triage grading → Overview → Label blind** asks a person how the experience broke for one
-report at a time. These labels measure the AI that sorts reports into
-[kinds of breakdown](/concepts/experience-promise)
-([ADR 0138](https://github.com/kensaurus/mushi-mushi/blob/master/docs/adr/0138-promoting-the-system-one-decision-model.md)).
-
-### What you see
-
-- What the reporter said, as the AI reads it: the symptom, what they did, what they
-  expected, what happened, and their own "What happened?" choice.
-- Not the report's full text, not either AI's answer, and not the first-read code.
-
-Pick one kind, **None of these**, or **Can't tell**. Each person labels a report once.
-
-### Why it is blind
-
-The labels are the answer key the AI is graded against. A person who sees the AI's answer
-tends to agree with it, and then the grade measures the AI against itself. So the queue
-hides every AI answer.
-
-### The queue
-
-- Only reports both the System One model and Stage 2 answered.
-- Reports where the first read and Stage 2 disagree come first, then the newest.
-- Each label keeps which of the two it came from. Agreement is measured on the newest ones
-  alone, or with the disagreements weighted down, so putting the disagreements first
-  doesn't tilt it.
-- 200 labels (not **Can't tell**) are one condition before the System One model may act on
-  its own. About 20 a week is a good pace. The line above the report shows your count.
-
-Fixing a report's kind on the bug page is not a blind label: you saw the AI's answer there.

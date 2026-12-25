@@ -5,6 +5,7 @@
  * without booting the edge function.
  */
 
+import { agentNoticeForReports } from './ai-addressed-text.ts';
 import type { FirecrawlSearchResult } from './firecrawl.ts';
 import { sanitizeForLLM } from './sanitize.ts';
 import { reportForModel } from './report-for-model.ts';
@@ -73,6 +74,13 @@ function formatInventoryAnchor(anchor: FixPromptInventoryAnchor): string {
   return renderSpecContextEdge(anchor as unknown as Parameters<typeof renderSpecContextEdge>[0]);
 }
 
+/**
+ * The warnings for buildUserPrompt, from the stored rows, the lead first. It never has the steps before
+ * the bug. Of the other reports of a combined fix it has the description only (togetherReportView).
+ */
+export const fixPromptNotice = (rows: ReadonlyArray<Record<string, unknown>>): string =>
+  agentNoticeForReports(rows, (i) => (i === 0 ? ['description', 'page address', 'console', 'network'] : ['description']));
+
 export function buildUserPrompt(
   report: Record<string, unknown>,
   settings: Record<string, unknown> | null,
@@ -86,7 +94,7 @@ export function buildUserPrompt(
   baseRef: { branch: string; sha: string } | null = null,
   /** A known native SDK error's checks, an open native_config finding first (ADR 0086). */
   nativePlaybook = '',
-  /** What the model is told before the report block (agentNoticeForReports, from the stored rows). */
+  /** What the model is told before the report block (fixPromptNotice). */
   agentNotice = '',
 ): string {
   report = reportForModel(report);

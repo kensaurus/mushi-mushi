@@ -28,6 +28,7 @@ import type {
   RecipeLane,
 } from '../../lib/recipeTypes'
 import type { CHIP_TONE } from '../../lib/chipTone'
+import type { RunStatus } from '../signal/StatusMark'
 import { consoleDate } from '../../lib/format'
 
 export type StateGlyph = 'check' | 'triangle' | 'question' | 'ring' | 'cross'
@@ -139,6 +140,7 @@ const SEVERITY_RANK: Record<ElementState, number> = {
  * Worst of several states (error > drift > unknown > not_connected > ok),
  * each normalised first — so an unrecognised value counts as unknown, and the
  * header can never claim OK while a card on the page shows something worse.
+ * @internal Exported for tests.
  */
 export function worstState(states: readonly unknown[]): ElementState {
   if (states.length === 0) return 'unknown'
@@ -150,15 +152,26 @@ export function worstState(states: readonly unknown[]): ElementState {
   return worst
 }
 
+/** The mark of a part's state. Only `ok` is green, and amber waits for the person. */
+export function partStatus(state: ElementState): RunStatus {
+  return state === 'ok' ? 'passed' : state === 'drift' ? 'waiting' : state === 'error' ? 'failed' : 'idle'
+}
+
+/** The parts worst first; parts in the same state keep their order. */
+export function worstFirst(elements: readonly RecipeElementSummary[]): RecipeElementSummary[] {
+  const rank = (e: RecipeElementSummary) => SEVERITY_RANK[elementStateMeta(e.state).state]
+  return [...elements].sort((a, b) => rank(b) - rank(a))
+}
+
 export const RECIPE_LANES: ReadonlyArray<{ id: RecipeLane; label: string; hint: string }> = [
-  { id: 'sources', label: 'Sources', hint: 'Schema, design system, routes and stories' },
+  { id: 'sources', label: 'Sources', hint: 'Schema, design and pages' },
   { id: 'build', label: 'Build', hint: 'Automated checks and CI builds' },
   { id: 'deploy', label: 'Deploy', hint: 'What is live, and where' },
-  { id: 'runtime', label: 'Runtime', hint: 'Environment variables and connected tools' },
+  { id: 'runtime', label: 'Runtime', hint: 'Variables and tools' },
 ]
 
 /** Lane each element sits in on the canvas (fixed layout, Plan 019 §3). */
-export const ELEMENT_LANE: Record<RecipeElementKey, RecipeLane> = {
+const ELEMENT_LANE: Record<RecipeElementKey, RecipeLane> = {
   schema: 'sources',
   design: 'sources',
   routes: 'sources',
@@ -312,27 +325,18 @@ export function reasonAfterState(reason: string, stateLabel: string): string {
 }
 
 /**
- * The server's reason, with its pointer to Risk checks matching the page: they moved to the top
- * (390 px put them about 3,000 px down, 2026-11-18), so "at the end of the App blueprint page"
- * is now "at the top of this page". The server copy should follow (reported).
+ * The server's reason, with its pointer to Risk checks matching the page: they stand in the same
+ * list, so "at the end of the App blueprint page" is "on this page". The server copy should follow
+ * (reported).
+ * @internal Exported for tests.
  */
 export function recipeReasonText(reason: string): string {
   return (
     reason
-      .replace(/ at the end of the App blueprint page/g, ' at the top of this page')
+      .replace(/ at the end of the App blueprint page/g, ' on this page')
       // The product name in full ("so Mushi can read", "Mushi knows your pages"); the server copy should follow (reported).
       .replace(/(?<![\w-]|Mushi )Mushi(?![\w-]| Mushi)/g, 'Mushi Mushi')
   )
-}
-
-/**
- * The first sentence of a reason, for the header's next step: the card carries the rest, so the
- * same two sentences no longer appear three times (header, card, side panel; 2026-11-18).
- * "Mushi setup check (2)." keeps its parenthesis; a sentence ends at ". " or the end.
- */
-export function firstSentence(text: string): string {
-  const i = text.search(/[.!?](\s|$)/)
-  return i < 0 ? text : text.slice(0, i + 1)
 }
 
 /**

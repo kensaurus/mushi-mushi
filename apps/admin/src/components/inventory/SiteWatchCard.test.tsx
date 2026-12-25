@@ -80,11 +80,11 @@ describe('SiteWatchCard', () => {
       mocks.data = null
       mocks.loading = true
       await render()
-      expect(container.textContent).toContain('loading')
+      expect(container.textContent).toContain('Loading')
       await act(async () => {
         vi.advanceTimersByTime(CI_READ_TIMEOUT_MS)
       })
-      expect(container.textContent).not.toContain('loading')
+      expect(container.textContent).not.toContain('Loading')
       const row = container.querySelector('[data-testid="site-watch-not-checked"]')!
       expect(row.textContent).toContain('Site watch: not checked')
       await act(async () => row.querySelector('button')!.click())
@@ -99,7 +99,7 @@ describe('SiteWatchCard', () => {
     mocks.error = 'HTTP 500'
     await render()
     expect(container.querySelector('[data-testid="site-watch-not-checked"]')).not.toBeNull()
-    expect(container.textContent).not.toContain('loading')
+    expect(container.textContent).not.toContain('Loading')
   })
 
   it('asks for a Firecrawl key when the app has none', async () => {
@@ -113,9 +113,9 @@ describe('SiteWatchCard', () => {
     mocks.data = { watch: null, openPages: [], suggestedUrl: 'https://kensaur.us/yen-yen', firecrawlReady: true }
     await render()
     await act(async () => button('Turn on')!.click())
-    const input = container.querySelector('input[type=url]') as HTMLInputElement
+    const input = document.querySelector('input[type=url]') as HTMLInputElement
     expect(input.value).toBe('https://kensaur.us/yen-yen')
-    await act(async () => (container.querySelector('form') as HTMLFormElement).requestSubmit())
+    await act(async () => (document.querySelector('form') as HTMLFormElement).requestSubmit())
     const [path, init] = mocks.apiFetch.mock.calls[0]!
     expect(path).toBe('/v1/admin/projects/p1/site-watch')
     expect(JSON.parse(String((init as RequestInit).body))).toEqual({ baseUrl: 'https://kensaur.us/yen-yen', pageLimit: 25 })
@@ -169,7 +169,7 @@ describe('SiteWatchCard', () => {
       firecrawlReady: true,
     }
     await render()
-    expect(container.textContent).toContain('needs attention')
+    expect(container.textContent).toContain('Needs attention')
     expect(container.textContent).toContain('The Firecrawl monitor no longer exists')
     expect(container.textContent).toContain('Nothing broken right now.')
   })
@@ -199,14 +199,14 @@ describe('SiteWatchCard', () => {
     mocks.data = { watch: null, openPages: [], suggestedUrl: 'https://kensaur.us/yen-yen', firecrawlReady: true }
     await render()
     await act(async () => button('Turn on')!.click())
-    const field = container.querySelector('input[type=number]') as HTMLInputElement
+    const field = document.querySelector('input[type=number]') as HTMLInputElement
     const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
     await act(async () => {
       setValue.call(field, '150')
       field.dispatchEvent(new Event('input', { bubbles: true }))
     })
-    expect(container.textContent).toContain('Between 1 and 100.')
-    const submit = Array.from(container.querySelectorAll('form button')).find((b) => b.textContent?.trim() === 'Turn on') as HTMLButtonElement
+    expect(document.body.textContent).toContain('Between 1 and 100.')
+    const submit = Array.from(document.querySelectorAll('form button')).find((b) => b.textContent?.trim() === 'Turn on') as HTMLButtonElement
     expect(submit.disabled).toBe(true)
   })
 })

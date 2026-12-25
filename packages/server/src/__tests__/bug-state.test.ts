@@ -86,6 +86,25 @@ describe('the live contradiction (2026-11-30)', () => {
   })
 })
 
+describe('a bug Mushi drafted no fix for on its own says why (ADR 0127 §4)', () => {
+  const note = (why: string, over: Record<string, unknown> = {}) =>
+    stateOf(bugStateReportInput({ status: 'classified', source: 'ux_scorecard', confidence: 0.9, custom_metadata: { not_drafted: { why, at: '2026-12-24T00:00:00Z' } }, ...over }))
+
+  it('names the reason after the usual line, and a person can still fix it', () => {
+    const s = note('source_floor')
+    expect(s.state).toBe('diagnosed')
+    expect(s.action).toEqual(stateOf({ ...PERSON, source: 'ux_scorecard' }).action)
+    // Whose numbers they are: a reader on another server has fixes of their own (measured on ours).
+    expect(s.line).toMatch(/measured across Mushi Mushi's own apps, few of its fixes for this kind of report shipped\.$/)
+    expect(note('ask_cap').line).toMatch(/enough of its fixes were already waiting for your OK\.$/)
+  })
+
+  it('says nothing for an unknown reason, or one from before the report was reopened', () => {
+    expect(note('something').line).not.toMatch(/drafted no fix/)
+    expect(note('ask_cap', { reopened_at: '2026-12-25T00:00:00Z' }).line).not.toMatch(/drafted no fix/)
+  })
+})
+
 describe('live numbers walk (2026-12-01): "230 bugs need you"', () => {
   const SIGNAL: BugStateReport = { ...GUESS, signal: true }
   const closedPr = attempt({ status: 'completed', pr_url: 'https://github.com/o/r/pull/5', pr_number: 5, pr_state: 'closed' })

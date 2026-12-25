@@ -27,17 +27,20 @@ const kind = (method: StratumVerdict['method'], source_kind: StratumVerdict['sou
   spend_certified: spend,
 })
 /** Stage 2 check findings and Stage 1 widget reports provably ship; Stage 1 checks only clear spend-down. */
-const STRATA = strataMap([kind('stage2', 'check', true), kind('stage1', 'widget', true), kind('stage1', 'check', false, true), kind('stage1', 'sentry', false)])
+const STRATA = strataMap([kind('stage2', 'check', true), kind('stage1', 'widget', true), kind('stage1', 'api', true), kind('stage1', 'check', false, true), kind('stage1', 'sentry', false)])
 
 // A person's report Stage 2 read: its kind (stage2 × widget) is not certified.
 const personReport = { source: null, proactive_trigger: null, confidence: 0.4, stage2_model: 'claude', stage2_analysis: { confidence: 0.7 } }
 // A person's report Stage 1 read: certified, whatever the number.
 const surePersonReport = { source: 'widget', proactive_trigger: null, confidence: 0.9, stage1_model: 'claude' }
+// The same two, sent by the app's own server: not the public channel, so only the other rules decide.
+const apiReport = { ...personReport, source: 'api' }
+const sureApiReport = { ...surePersonReport, source: 'api' }
 const rageTapGuess = { source: 'sentry', proactive_trigger: null, confidence: 0.55, stage1_model: 'claude' }
 const confidentCheck = { source: 'code_audit', confidence: 0.92, stage2_model: 'claude', stage2_analysis: { confidence: 0.92 } }
 
 const gate = (input: Omit<Parameters<typeof decideAutomaticFixGate>[0], 'strata'>) => decideAutomaticFixGate({ ...input, strata: STRATA })
-const selfPick = (r: Record<string, unknown>, opts: { publicReportsWait?: boolean } = {}) => selfPickBlock(r, { ...opts, strata: STRATA })
+const selfPick = (r: Record<string, unknown>) => selfPickBlock(r, { strata: STRATA })
 
 describe('uncertifiedFor (ADR 0134: the kind of report decides, never the model number)', () => {
   it('a certified kind may start on its own at any number; an uncertified one may not at any number', () => {
@@ -105,20 +108,20 @@ describe('decideAutomaticFixGate', () => {
     }
   })
 
-  it('"confident" starts on a person report and a finding whose kinds are certified', () => {
-    expect(gate({ mode: 'confident', report: surePersonReport, attempts: [] })).toEqual({ allowed: true })
+  it('"confident" starts on a report from the app\'s server and a finding whose kinds are certified', () => {
+    expect(gate({ mode: 'confident', report: sureApiReport, attempts: [] })).toEqual({ allowed: true })
     expect(gate({ mode: 'confident', report: confidentCheck, attempts: [] })).toEqual({ allowed: true })
   })
 
-  it('"confident" does not start on a widget report whose kind is not certified', () => {
-    const v = gate({ mode: 'confident', report: personReport, attempts: [] })
+  it('"confident" does not start on a person\'s report whose kind is not certified', () => {
+    const v = gate({ mode: 'confident', report: apiReport, attempts: [] })
     expect(v).toMatchObject({ allowed: false, brake: 'uncertified_kind' })
     // ADR 0133: never a number in the words.
     if (!v.allowed) expect(v.reason).toBe('Skipped: a person reported it, but fixes for reports like this have not shipped often enough, so Mushi Mushi drafts a fix only when you ask.')
   })
 
   it('"confident" starts nothing on its own before the first nightly fit (fail closed)', () => {
-    const v = decideAutomaticFixGate({ mode: 'confident', report: surePersonReport, attempts: [] })
+    const v = decideAutomaticFixGate({ mode: 'confident', report: sureApiReport, attempts: [] })
     expect(v).toMatchObject({ allowed: false, brake: 'uncertified_kind' })
   })
 
@@ -135,7 +138,7 @@ describe('decideAutomaticFixGate', () => {
       expect(gate({ mode, report: price, attempts: [] }).allowed).toBe(false)
     }
     // Stage 2 saying "none" and code words keep a real bug fixable.
-    const bug = { source: 'widget', confidence: 0.95, stage1_model: 'claude', summary: 'Checkout button does nothing', stage2_analysis: { contentClaim: 'none' } }
+    const bug = { source: 'api', confidence: 0.95, stage1_model: 'claude', summary: 'Checkout button does nothing', stage2_analysis: { contentClaim: 'none' } }
     expect(gate({ mode: 'confident', report: bug, attempts: [] })).toEqual({ allowed: true })
   })
 
@@ -172,11 +175,10 @@ describe('decideAutomaticFixGate', () => {
 
   it('a failed try on a certified kind does not stop the retry (the other brakes still apply)', () => {
     const failed = [{ status: 'failed', failure_category: 'no_relevant_code' }]
-    expect(gate({ mode: 'confident', report: surePersonReport, attempts: failed })).toEqual({ allowed: true })
+    expect(gate({ mode: 'confident', report: sureApiReport, attempts: failed })).toEqual({ allowed: true })
   })
 })
 
-// ADR 0075 amendment (2026-12-06), release flag public_reports_wait (ADR 0122).
 describe('a spend-down dispatch is certified at the spend-down bound (ADR 0134 §4)', () => {
   // 2026-12-14: spend-down picked kinds certified for prepaid credits, and fix-worker skipped them at the automatic bound.
   const spendOnlyKind = { source: 'code_audit', confidence: 0.9, stage1_model: 'claude' }
@@ -189,26 +191,22 @@ describe('a spend-down dispatch is certified at the spend-down bound (ADR 0134 �
   })
 })
 
+// ADR 0075 amendment (2026-12-06).
 describe('public reports wait for the team', () => {
-  it('with the flag, a sure widget or SDK report waits, the console test sample too; a check and Sentry do not', () => {
-    const wait = (report: Record<string, unknown>) => gate({ mode: 'confident', report, attempts: [], publicReportsWait: true })
+  it('a sure widget or SDK report waits, the console test sample too; a check and Sentry do not', () => {
+    const wait = (report: Record<string, unknown>) => gate({ mode: 'confident', report, attempts: [] })
     expect(wait(surePersonReport)).toMatchObject({ allowed: false, brake: 'public_report', reason: PUBLIC_REPORT_REASON })
     expect(wait({ source: 'sdk', confidence: 0.95 })).toMatchObject({ allowed: false, brake: 'public_report' })
     expect(wait({ source: null, confidence: 0.95 })).toMatchObject({ allowed: false, brake: 'public_report' })
     expect(wait(confidentCheck)).toEqual({ allowed: true })
-    // Sentry is not a public channel: it is held back by its uncertified kind, not by the flag.
+    // Sentry is not a public channel: it is held back by its uncertified kind.
     expect(wait({ source: 'sentry', confidence: 0.95, stage1_model: 'claude' })).toMatchObject({ allowed: false, brake: 'uncertified_kind' })
     expect(wait({ source: 'widget', confidence: 0.95, custom_metadata: { source: 'admin_test_report' } })).toMatchObject({ allowed: false, brake: 'public_report' })
   })
 
-  it('without the flag, nothing changes', () => {
-    expect(gate({ mode: 'confident', report: surePersonReport, attempts: [] })).toEqual({ allowed: true })
-    expect(selfPick(surePersonReport)).toBeNull()
-  })
-
   it('a lane or the Cursor plugin leaves a public report for the team too', () => {
-    expect(selfPick(surePersonReport, { publicReportsWait: true })).toBe(PUBLIC_REPORT_REASON)
-    expect(selfPick(confidentCheck, { publicReportsWait: true })).toBeNull()
+    expect(selfPick(surePersonReport)).toBe(PUBLIC_REPORT_REASON)
+    expect(selfPick(confidentCheck)).toBeNull()
     expect(fromPublicChannel({ source: 'api' })).toBe(false)
   })
 
@@ -224,13 +222,13 @@ describe('the same no-PR answer twice in a row', () => {
 
   it('stops automatic fixes, even on a sure diagnosis', () => {
     const attempts = [said('needs_human', '2026-11-20T00:00:00Z'), said('needs_human', '2026-11-27T00:00:00Z')]
-    const v = gate({ mode: 'confident', report: surePersonReport, attempts })
+    const v = gate({ mode: 'confident', report: sureApiReport, attempts })
     expect(v).toMatchObject({ allowed: false, brake: 'needs_you' })
     expect((v as { reason: string }).reason).toContain('will not run it again on its own')
   })
 
   it('one answer, two different answers, or a PR in between never read as the same answer twice', () => {
-    const ok = (attempts: ReturnType<typeof said>[]) => gate({ mode: 'confident', report: surePersonReport, attempts })
+    const ok = (attempts: ReturnType<typeof said>[]) => gate({ mode: 'confident', report: sureApiReport, attempts })
     expect(ok([said('needs_human', '2026-11-27T00:00:00Z')])).toEqual({ allowed: true })
     // Two attempts spend the per-report budget (review r3 P1-2, report-auto-budget.ts): automatic work
     // stops for that reason, never for "the same answer twice".
@@ -248,7 +246,7 @@ describe('the same no-PR answer twice in a row', () => {
       said('agent_error', '2026-11-24T00:00:00Z', "You've hit your usage limit"),
       said('needs_human', '2026-11-27T00:00:00Z'),
     ]
-    expect(gate({ mode: 'confident', report: surePersonReport, attempts })).toMatchObject({ allowed: false, brake: 'needs_you' })
+    expect(gate({ mode: 'confident', report: sureApiReport, attempts })).toMatchObject({ allowed: false, brake: 'needs_you' })
   })
 })
 

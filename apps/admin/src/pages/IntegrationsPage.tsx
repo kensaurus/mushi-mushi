@@ -8,6 +8,8 @@
  *          components/integrations/* so each provider can evolve in isolation.
  */
 
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
+import { useEntitlements } from '../lib/useEntitlements'
 import { NoAppState } from '../components/NoAppState'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ADMIN_ONLY_HINT } from '../lib/orgPermissions'
@@ -22,6 +24,7 @@ import { cursorCreditsEndedNote } from '../lib/creditPlan'
 import type { SpendDownResponse } from '../components/settings/spendDown'
 import { useMergedErrors } from '../lib/useMergedErrors'
 import { useToast } from '../lib/toast'
+import { copyOutcome, sayOutcome } from '../lib/sayOutcome'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { useDispatchPreflight } from '../lib/useDispatchPreflight'
 import { GitHubShareAccess } from '../components/GitHubShareAccess'
@@ -51,12 +54,11 @@ import {
   type RoutingIntegration,
   type RoutingProviderDef,
 } from '../components/integrations/types'
-import { CONNECTION_WORD, ConnectionGrid, tileRunStatus, useConnectionTiles } from '../components/integrations/ConnectionGrid'
+import { ConnectionGrid, useConnectionTiles } from '../components/integrations/ConnectionGrid'
 import { alertChannelGap, isPaused, type GridToolId } from '../components/integrations/connectionGridModel'
 import { integrationToolForHash } from '../lib/integrationAnchors'
 import { Drawer } from '../components/Drawer'
 import { BrandIcon } from '../components/ui/BrandIcon'
-import { STATUS_INK, StatusMark } from '../components/signal/StatusMark'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { IntegrationsProvenanceReadout } from '../components/integrations/IntegrationsProvenanceReadout'
 import { usePageCopy } from '../lib/copy'
@@ -147,7 +149,8 @@ export function IntegrationsPage() {
   }, [settingsQuery, statsQuery])
   // Credential writes are owner/admin only on the server. Older APIs without
   // the flag keep the controls enabled; the server still refuses.
-  const canManage = platformQuery.data?.canManage !== false
+  const { canEditProject } = useEntitlements()
+  const canManage = canEditProject && platformQuery.data?.canManage !== false
   const kindLabel = (kind: Kind) => PLATFORM_DEFS.find((d) => d.kind === kind)?.label ?? kind
 
   /** True when GitHub is effectively configured (project, org, or env-backed). */
@@ -188,18 +191,7 @@ export function IntegrationsPage() {
       const t = describeApiFailure(res.error, `Could not copy ${kindLabel(kind)} to all projects`)
       toast.error(t.title, t.description)
     } else {
-      const data = res.data as { applied?: number; skipped?: number; failed?: number; projectNames?: string[] } | null
-      const count = data?.applied ?? 0
-      const names = data?.projectNames ?? []
-      const detail = [
-        names.length > 0 ? `Projects: ${names.join(', ')}` : null,
-        data?.skipped ? `${data.skipped} skipped (no credentials to copy)` : null,
-        data?.failed ? `${data.failed} failed` : null,
-      ].filter(Boolean).join(' · ')
-      toast.success(
-        `Copied to ${count} project${count !== 1 ? 's' : ''}`,
-        detail || undefined,
-      )
+      sayOutcome(toast, copyOutcome(kindLabel(kind), res.data as Parameters<typeof copyOutcome>[1]))
       refreshNavCounts()
     }
   }
@@ -399,7 +391,7 @@ export function IntegrationsPage() {
     statsQuery.reload()
   }
 
-  const toggleRoutingActive = async (provider: { type: RoutingProviderDef['type'] | 'linear'; label: string }, active: boolean) => {
+  const toggleRoutingActive = async (provider: RoutingProviderDef, active: boolean) => {
     const existing = routing.find((r) => r.integration_type === provider.type)
     if (!existing) return
     const res = await apiFetch('/v1/admin/integrations', {
@@ -414,6 +406,28 @@ export function IntegrationsPage() {
     toast.success(`${provider.label} ${active ? 'enabled' : 'paused'}`)
     routingQuery.reload()
     statsQuery.reload()
+    refreshNavCounts()
+  }
+
+  /**
+   * Linear signs in from its own card, so it has a row here only to say that it is paused. Resume takes such
+   * a row away again: left behind it would still count as a tracker after a disconnect.
+   */
+  const toggleLinear = async (active: boolean) => {
+    const row = routing.find((r) => r.integration_type === 'linear')
+    const onlyThePause = Object.keys(row?.config ?? {}).length === 0
+    const res = active && onlyThePause
+      ? await apiFetch('/v1/admin/integrations/linear', { method: 'DELETE' })
+      : await apiFetch('/v1/admin/integrations', { method: 'POST', body: JSON.stringify({ type: 'linear', config: row?.config ?? {}, isActive: active }) })
+    if (!res.ok) {
+      const t = describeApiFailure(res.error, `Could not ${active ? 'resume' : 'pause'} Linear`)
+      toast.error(t.title, t.description)
+      return
+    }
+    toast.success(`Linear ${active ? 'enabled' : 'paused'}`)
+    routingQuery.reload()
+    statsQuery.reload()
+    refreshNavCounts()
   }
 
   const deleteRouting = (provider: RoutingProviderDef) => {
@@ -648,7 +662,7 @@ export function IntegrationsPage() {
             teamId={(platform?.linear as Record<string, string | null | undefined> | undefined)?.linear_team_id ?? null}
             hearsFromLinear={Boolean((platform?.linear as Record<string, string | null | undefined> | undefined)?.linear_webhook_secret_ref)}
             paused={isPaused({ routing }, 'linear')}
-            onResume={() => void toggleRoutingActive({ type: 'linear', label: 'Linear' }, true)}
+            onTogglePause={() => void toggleLinear(!isPaused({ routing }, 'linear'))}
             latestProbe={latestByKind['linear']}
             sparkline={sparklineByKind['linear'] ?? []}
             onReload={reloadAll}
@@ -744,6 +758,8 @@ export function IntegrationsPage() {
           Discord, then the fix agent and their editor. Monitoring is an
           optional on-ramp at the end (integrator's walk and the first-time
           user test, 2026-10-28). Each tile opens that tool's settings. */}
+      {!canEditProject ? <ReadOnlyLine /> : !canManage ? <p className="text-sm text-fg-secondary">Only an owner or admin of your team can connect or change these.</p> : null}
+
       <PagePosture
         slots={[
           {
@@ -756,9 +772,10 @@ export function IntegrationsPage() {
                   tiles={tiles}
                   onOpen={setOpenTool}
                   onConnect={connectTool}
-                  onCheck={(tile) => {
+                  canManage={canManage}
+                  onCheck={canEditProject ? (tile) => {
                     if (tile.checkKind) void testRoutingKind(tile.checkKind, tile.label)
-                  }}
+                  } : undefined}
                   checkingId={checkingTool}
                   alertEventsOn={alertEventsOn}
                   groups={[
@@ -820,14 +837,15 @@ export function IntegrationsPage() {
       {/* What every alert channel sends: one matrix for all of them, so it stays on the page. */}
       {activeProjectId && setup.hasAnyProject && (
         <Panel>
-          <div id="alerts" className="scroll-mt-chrome px-4 py-3">
-            <h4 className="mb-1 text-xs font-semibold text-fg-secondary">Alert events</h4>
-            <p className="mb-3 text-xs leading-snug text-fg-secondary">
-              Choose which events send an alert to every connected channel for this project.
+          <div id="alerts" className="scroll-mt-chrome">
+            <PanelSectionLabel>Alert events</PanelSectionLabel>
+            <p className="-mt-1 mb-3 text-xs leading-snug text-fg-secondary">
+              Each event that is on goes to every connected channel.
             </p>
             <NotificationPrefsMatrix
               projectId={activeProjectId}
               channelConnected={alertChannelConnected}
+              canEdit={canManage}
               onEventsOnChange={setAlertEventsOn}
             />
           </div>
@@ -855,15 +873,11 @@ export function IntegrationsPage() {
             <span className="flex min-w-0 items-center gap-2">
               <BrandIcon brand={openTile.brand} size={16} decorative />
               <h2 className="truncate text-sm font-bold text-fg">{openTile.label}</h2>
-              <StatusMark status={tileRunStatus(openTile)} />
-              <span className={`text-xs font-semibold ${STATUS_INK[tileRunStatus(openTile)]}`}>
-                {openTile.view.label ?? CONNECTION_WORD[openTile.view.state]}
-              </span>
             </span>
           ) : undefined
         }
       >
-        <div className="space-y-3 p-4" data-testid={openTile ? `integration-drawer-${openTile.id}` : undefined}>
+        <div className="space-y-[var(--page-gap,1rem)] p-4" data-page-surface="panels" data-testid={openTile ? `integration-drawer-${openTile.id}` : undefined}>
           {openTile ? toolSettings(openTile.id) : null}
         </div>
       </Drawer>

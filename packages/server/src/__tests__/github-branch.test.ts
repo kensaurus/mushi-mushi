@@ -17,6 +17,8 @@ import {
   resolveBranchForConnect,
   type FetchLike,
 } from '../../supabase/functions/_shared/github-branch.ts'
+import { refineBaseRef } from '../../supabase/functions/story-mapper/base-ref.ts'
+import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 import {
   classifyIndexerError,
   isCodebaseIndexFailing,
@@ -47,7 +49,18 @@ describe('fetchRepoTreeWithBranchFallback (indexer)', () => {
     const result = await fetchRepoTreeWithBranchFallback({
       token: 't', owner: 'kensaurus', repo: 'mushi-mushi', branch: 'main', fetchImpl: gh.fetchImpl,
     })
-    expect(result).toEqual({ tree, branch: 'master', correctedFrom: 'main' })
+    expect(result).toEqual({ tree, branch: 'master', correctedFrom: 'main', headSha: null })
+  })
+
+  it('pinned to the head: the commit is read first, and the tree is that commit\'s', async () => {
+    const gh = fakeGithub({
+      [`${REPO}/branches/main`]: [200, { commit: { sha: 'c0ffee' } }],
+      [`${REPO}/git/trees/c0ffee?recursive=1`]: [200, tree],
+    })
+    const result = await fetchRepoTreeWithBranchFallback({
+      token: 't', owner: 'kensaurus', repo: 'mushi-mushi', branch: 'main', pinToHead: true, fetchImpl: gh.fetchImpl,
+    })
+    expect(result).toEqual({ tree, branch: 'main', correctedFrom: null, headSha: 'c0ffee' })
   })
 
   it('does not look anything up when the configured branch works', async () => {
@@ -226,7 +239,7 @@ describe('wiring', () => {
     // sweepOutcome), so the corrected branch is written once, beside the
     // outcome's columns and outside any `outcome.ok` branch.
     expect(src.match(/default_branch: stats\.correctedBranch/g)?.length).toBe(1)
-    expect(src).toMatch(/\.\.\.outcome\.update,[\s\S]{0,400}\.\.\.\(stats\.correctedBranch \? \{ default_branch: stats\.correctedBranch \} : \{\}\)/)
+    expect(src).toMatch(/\.\.\.outcome\.update,[\s\S]{0,900}\.\.\.\(stats\.correctedBranch \? \{ default_branch: stats\.correctedBranch \} : \{\}\)/)
   })
 
   it('both repo-connect routes resolve the branch from GitHub', () => {
@@ -245,5 +258,35 @@ describe('wiring', () => {
 
   it('the GitHub probe degrades on a failing index', () => {
     expect(read('_shared/integration-probes.ts')).toMatch(/isCodebaseIndexFailing\(r\)/)
+  })
+})
+
+describe('story map: the refinement starts from a branch the repo has', () => {
+  const url = 'https://github.com/acme/shop'
+  const api = 'https://api.github.com/repos/acme/shop'
+  const db = (default_branch: string | null) =>
+    makeFakeDb({
+      project_repos: [
+        { project_id: 'p', repo_url: 'https://github.com/acme/other', default_branch: 'elsewhere', is_primary: true },
+        ...(default_branch ? [{ project_id: 'p', repo_url: 'https://github.com/Acme/shop.git', default_branch, is_primary: false }] : []),
+      ],
+    }) as never
+  const none: FetchLike = async () => { throw new Error('no call expected') }
+
+  it("takes the linked repo's own branch, then the one saved in Settings, then main", async () => {
+    expect(await refineBaseRef(db('trunk'), 'p', url, { saved: 'saved', token: null, fetchImpl: none })).toBe('trunk')
+    expect(await refineBaseRef(db(null), 'p', url, { saved: 'saved', token: null, fetchImpl: none })).toBe('saved')
+    expect(await refineBaseRef(db(null), 'p', url, { saved: null, token: null, fetchImpl: none })).toBe('main')
+  })
+
+  it('asks GitHub, and uses its default branch when the stored one is not there', async () => {
+    const { fetchImpl } = fakeGithub({ [`${api}/branches/main`]: [404, {}], [api]: [200, { default_branch: 'master' }] })
+    expect(await refineBaseRef(db('main'), 'p', url, { saved: null, token: 't', fetchImpl })).toBe('master')
+  })
+
+  it('the launch uses it, never a fixed branch', () => {
+    const src = readFileSync(resolve(__dirname, '../../supabase/functions/story-mapper/index.ts'), 'utf8')
+    expect(src).toMatch(/await refineBaseRef\(/)
+    expect(src).not.toMatch(/ref: 'main'/)
   })
 })

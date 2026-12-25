@@ -220,9 +220,6 @@ async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): 
   const strata = await loadFixOutcomeStrata(db)
   // The operator's own apps take the wider spend-down rule while it holds (fix-outcome-strata-db.ts).
   const purpose = await spendDownPurposeFor(db, projectId, now)
-  // fix-worker skips a public-widget report a person has not queued (release flag
-  // public_reports_wait, decideAutomaticFixGate): picking one only spends the slot.
-  const publicReportsWait = await releaseFlagOn(db, projectId, 'public_reports_wait', now.getTime())
   const raw = ((reports ?? []) as Array<
     SpendDownCandidate & SpendDownEvidenceRow & {
       status: string
@@ -240,7 +237,9 @@ async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): 
     }
   >).filter(
     (r) =>
-      !(publicReportsWait && fromPublicChannel({ source: r.source ?? null } as never)) &&
+      // fix-worker skips a public-widget report a person has not queued (decideAutomaticFixGate):
+      // picking one only spends the slot.
+      !fromPublicChannel({ source: r.source ?? null } as never) &&
       // A security finding a person set for later (ADR 0095) waits for its day.
       !putOffUntil((r.custom_metadata as Record<string, unknown> | null) ?? null, now) &&
       // Nor one where keeping or removing each object is the person's call ("made outside your migrations").

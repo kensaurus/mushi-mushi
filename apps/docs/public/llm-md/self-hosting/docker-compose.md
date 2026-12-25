@@ -76,6 +76,35 @@ Cloudflare Tunnel)? Proxy to `127.0.0.1:3000` and set `MUSHI_PUBLIC_URL` and
 `SITE_URL` in `.env` to your URL: the console and the API share one origin,
 so one route is enough.
 
+### Notices on phones
+
+The installer makes this server's own keys for notices on phones and browsers,
+so nothing goes through Mushi Mushi. Turn them on in the console, on each
+device: **Settings → Voice reports → Push to this device**. Phones and browsers take
+notices only from an `https` address (or `localhost`), and an iPhone only after
+you add the console to the Home Screen.
+
+An older install has no keys yet. `mushi.sh update` does not change the scripts
+and compose files in your folder, so get the new `mushi.sh` first:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kensaurus/mushi-mushi/master/deploy/selfhost/mushi.sh -o mushi.sh
+sh mushi.sh push-keys you@example.com
+```
+
+If your `docker-compose.mushi.yml` is older too, the command prints the three
+lines to add to it. The address goes to Apple, Google and Mozilla, who write to it
+when a notice misbehaves. Keep the keys: with new ones every device has to turn notices on again.
+
+On Supabase, with Helm or with a build from source, make the keys with the CLI:
+
+```bash
+npx mushi-mushi@latest selfhost push-keys --contact you@example.com
+```
+
+It writes them to `push-keys.env` and prints where they go. `selfhost doctor`
+has a line **Notices on phones** that says whether the server can send.
+
 ### Any model: your own server or a hosted one
 
 Any OpenAI-compatible endpoint works, with any model it serves: your own
@@ -143,6 +172,7 @@ the server at your internal network.
 | `sh mushi.sh update [VERSION]` | Backs up, pulls `latest` or a pinned version, restarts; migrations apply on start |
 | `sh mushi.sh https DOMAIN` | HTTPS with Caddy, as above |
 | `sh mushi.sh llm URL MODEL` | Any OpenAI-compatible endpoint and model, as above; run again to switch |
+| `sh mushi.sh push-keys EMAIL` | The keys for notices on phones, made once, as above |
 | `sh mushi.sh secrets` | The URLs and keys the SDK, CLI and MCP need |
 
 A backup contains `.env`, which holds your secrets: keep it off the server and
@@ -164,8 +194,10 @@ mushi config consoleUrl https://mushi.example.com
 mushi login --endpoint https://mushi.example.com/functions/v1/api
 ```
 
-In the SDK, pass `apiEndpoint: 'https://mushi.example.com/functions/v1/api'`;
-the MCP server reads `MUSHI_API_ENDPOINT`. The CLI needs https except on
+In the SDK, pass `apiEndpoint: 'https://mushi.example.com/functions/v1/api'`
+(the Capacitor plugin calls it `endpoint`), or see
+[which SDKs read it from the env file](/concepts/credentials#api-endpoint).
+The MCP server reads `MUSHI_API_ENDPOINT`. The CLI needs https except on
 `localhost`.
 
 ### Security defaults
@@ -173,8 +205,8 @@ the MCP server reads `MUSHI_API_ENDPOINT`. The CLI needs https except on
 - Every secret is generated at install; none is a default. `.env` is mode 600.
 - The console binds to `127.0.0.1` (`MUSHI_BIND` changes it). Postgres, the
   pooler, the gateway and Studio bind to loopback only.
-- Sign-up is closed, so strangers cannot spend your AI key. Without `SMTP_*`
-  in `.env`, password reset, sign-in by link and invitations send no mail.
+- Sign-up is closed, so strangers cannot spend your AI key. For password-reset
+  and invite emails, see [Accounts and mail](#accounts-and-mail).
 - Studio (Supabase's dashboard) is reached through an SSH tunnel to
   `127.0.0.1:8000`, behind `DASHBOARD_USERNAME` / `DASHBOARD_PASSWORD`.
 - The database's scheduled jobs call your own functions through the internal
@@ -242,7 +274,8 @@ secret. Neither overwrites an existing file. For a public domain, pass it first:
 `MUSHI_PUBLIC_URL=https://mushi.example.com ./deploy/generate-secrets.sh`).
 
 Optional: add `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` to `deploy/.env`. Either
-one turns on the plain-English diagnosis and fix drafts.
+one turns on the plain-English diagnosis and fix drafts. For
+[notices on phones](#notices-on-phones), pass `--push-contact you@example.com`.
 
 You should see: `✓ Wrote …/deploy/.env (mode 600).`
 
@@ -263,10 +296,8 @@ as exited (0) and the other services as running.
 
 Open `http://localhost` (or your domain) and create an account. The first
 account owns the instance. Sign-up is confirmed at once, because the stack has
-no SMTP. For the same reason password reset, sign-in by link and invitations
-send no mail: copy the link of an invitation from the team's settings and send it
-yourself, or set the `GOTRUE_SMTP_*` variables of the `auth` service in
-`deploy/docker-compose.yml`.
+no mail server. Password reset, sign-in by link and invitations send no mail
+either: see [Accounts and mail](#accounts-and-mail).
 
 ```bash
 npx mushi-mushi@latest config consoleUrl http://localhost
@@ -313,9 +344,42 @@ pass another function secret (say `SENTRY_DSN_SERVER`), add it to the
 the new migrations; the images rebuild from your checkout.
 
 **Not included:** **Realtime** (the console's live updates need a page reload),
-**email** (accounts are confirmed on sign-up) and **Studio** (use
+**email** (accounts are confirmed on sign-up; see
+[Accounts and mail](#accounts-and-mail)) and **Studio** (use
 `docker compose -f deploy/docker-compose.yml exec db psql -U postgres`). The
 one-command install above has all three.
+
+## Accounts and mail
+
+Email and password always work. The console shows Google and GitHub only when
+your server has them set up. "Forgot your password?", sign-in links and
+invitation emails need a mail server. The console cannot tell whether a mail
+went out, so it gives the same answer either way.
+
+| | Mail server | Google and GitHub sign-in |
+| --- | --- | --- |
+| One-command install | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_ADMIN_EMAIL` and `SMTP_SENDER_NAME` in `.env`, then `docker compose up -d` | Turn on the provider's lines in `docker-compose.yml` ([Supabase's guide](https://supabase.com/docs/guides/self-hosting/self-hosted-oauth)) |
+| From source | The same names with `GOTRUE_` in front (`GOTRUE_SMTP_HOST`, …), under `auth`, `environment` in `deploy/docker-compose.yml` | The `GOTRUE_EXTERNAL_…` names from the same guide, in the same place |
+| Supabase project | **Authentication → Emails → SMTP Settings**. The built-in mail service writes only to members of your Supabase organization | **Authentication → Sign In / Providers** |
+
+An invitation to someone who already has an account goes out through Resend:
+set `RESEND_API_KEY` and `RESEND_FROM_EMAIL` for the functions.
+
+**Without a mail server:**
+
+- **Add a teammate:** make the account first (`sh mushi.sh add-user EMAIL`; from
+  source, they sign up themselves). Then invite them under **Team → Members**
+  and send them the copied link. Keep this order: an invitation sent first
+  makes an account that has no password.
+- **Someone forgot their password:** set a new one with your service-role key.
+  The first command prints the user's ID.
+
+```bash
+docker compose exec db psql -U postgres -c "select id from auth.users where email = 'sam@example.com'"
+curl -X PUT "https://mushi.example.com/auth/v1/admin/users/<user id>" \
+  -H "apikey: $SERVICE_ROLE_KEY" -H "Authorization: Bearer $SERVICE_ROLE_KEY" \
+  -H "Content-Type: application/json" -d '{"password":"<new password>"}'
+```
 
 ## Notes for both
 
@@ -332,4 +396,5 @@ one-command install above has all three.
   It is the same code either way: Mushi Mushi Cloud runs this stack, and there
   is no closed-source plus-tier. The hosted service adds only its own tuning
   data (prompts and scoring weights kept as configuration). The repo's default
-  prompts give you every feature. See [Open source & licensing](/concepts/open-source).
+  prompts give you most features; [two you turn on yourself](/self-hosting/operate#features-you-turn-on-yourself).
+  See [Open source & licensing](/concepts/open-source).

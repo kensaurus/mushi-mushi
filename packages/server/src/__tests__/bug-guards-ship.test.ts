@@ -9,6 +9,8 @@
  *          and re-tests; only the re-scan closes it.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+// An operators' feature (operator-flags.ts): the app in these tests is an operator's own (rollout-owner-only.test.ts has the rest).
+vi.mock('../../supabase/functions/_shared/operator-gate.ts', async (original) => ({ ...(await original<Record<string, unknown>>()), isOperatorProject: async () => true }))
 import { createFakeDb, findQueries, type FakeQuery } from './__stubs__/fake-query-recorder.ts'
 
 const mocks = vi.hoisted(() => ({ invokeSecurityCheck: vi.fn(), invokeAiScan: vi.fn() }))

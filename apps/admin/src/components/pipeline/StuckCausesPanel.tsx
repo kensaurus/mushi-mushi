@@ -104,7 +104,8 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
   // mark and the solid button never point at two rows (after-shot 2026-12-05).
   const solid = (c: StuckCause) => !heroGroupIds?.has(c.groupId) && c.action.kind !== 'open' && c.action.kind !== 'below' && c.action.kind !== 'link' && !closes(c)
   const start = causes.find((c) => c.groupId === startGroupId)
-  const primaryId = (start ? (closes(start) || heroGroupIds?.has(start.groupId) ? null : start) : causes.find(solid))?.groupId ?? null
+  // When Start here has its own button above, that is the page's solid one: every row is quiet.
+  const primaryId = heroGroupIds?.size ? null : (start ? (closes(start) || heroGroupIds?.has(start.groupId) ? null : start) : causes.find(solid))?.groupId ?? null
   // The reason to start with first, then those the Start here button above runs, then the rest in
   // the server's order (2026-12-10: Start here sat on the second of five rows).
   const rank = (c: StuckCause) => (c.groupId === startGroupId ? 0 : heroGroupIds?.has(c.groupId) ? 1 : 2)
@@ -221,7 +222,7 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
                   title={<span title={c.title}>{c.title}</span>}
                   meta={
                     // "oldest 4 d" under "Set aside after 30 days…" read as a contradiction (Screens check 2026-12-05).
-                    c.oldestAt ? <span className="whitespace-nowrap tabular-nums">longest in this state: {ageLabel(c.oldestAt, now)}</span> : null
+                    c.oldestAt ? <span className="whitespace-nowrap tabular-nums" title="Longest in this state"><span className="sm:max-xl:sr-only">longest wait: </span>{ageLabel(c.oldestAt, now)}</span> : null
                   }
                   actions={
                     hero ? (
@@ -233,6 +234,9 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
                       <Btn kind="open" size="sm" variant="ghost" to={c.action.to} data-testid={`whats-stuck-${c.groupId}-action`}>
                         {c.label}
                       </Btn>
+                    ) : list?.readOnly && c.action.kind !== 'open' ? (
+                      // Someone who may only look: the page's line says who can; the row still opens.
+                      null
                     ) : c.action.kind === 'below' && group ? (
                       // Its button is the group's own main action, on the row: nothing to look for further down.
                       <ActionButtons
@@ -270,7 +274,7 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
                     <p className="text-xs text-fg-muted empty:hidden">
                       {showApps && apps && <>{apps}{group ? null : ' · '}</>}
                       {group ? null : (
-                        <Link to={groupHref(c.groupId)} className="font-medium text-brand hover:underline max-sm:py-3" data-testid={`whats-stuck-${c.groupId}-see`}>
+                        <Link to={groupHref(c.groupId)} className="font-medium text-accent-foreground hover:text-accent underline underline-offset-2 max-sm:py-3" data-testid={`whats-stuck-${c.groupId}-see`}>
                           See them
                         </Link>
                       )}
@@ -304,7 +308,7 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
                         )}
                       </p>
                     )}
-                    {shared ? <SharedFix section={shared} list={list!} /> : null}
+                    {shared && !list?.readOnly ? <SharedFix section={shared} list={list!} /> : null}
                     {group ? <PipelineGroupDetail group={group} props={list!} omitPrimary={hero || c.action.kind === 'below' || rowButtons.has(c.groupId)} /> : null}
                   </div>
                   }

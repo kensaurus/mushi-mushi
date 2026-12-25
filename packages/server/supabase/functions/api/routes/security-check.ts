@@ -42,11 +42,10 @@ import { parseOverrides, SEC_RULE_IDS } from '../../_shared/security-check/check
 import { decideFindings } from '../../_shared/security-check/decide.ts'
 import { runStatusTransitionSideEffects } from '../../_shared/report-transition.ts'
 import { assertPublicKey } from '../../_shared/security-check/probe.ts'
+import { isOneAppKey } from '../../_shared/one-app-key.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import { loadFreezeRefusal } from '../../_shared/load-freeze-gate.ts'
-import { releaseFlagOn } from '../../_shared/rollout.ts'
-import { PQ_FLAG } from '../../_shared/pq-check/run.ts'
 import type { Variables } from '../types.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -71,8 +70,6 @@ export interface SecurityRouteDeps {
   beingFixed?: BeingFixed
   /** The platform load freeze (load-freeze-gate.ts); omitted = the cached read. */
   loadFrozen?: () => Promise<boolean | null>
-  /** Release flag pq_readiness for the app (ADR 0136): the page shows its Encryption tab from this, so it loads that view's data only when opened. Omitted = the real flag read. */
-  encryptionOn?: (db: Db, projectId: string) => Promise<boolean>
 }
 
 export const defaultSecurityRouteDeps: SecurityRouteDeps = {
@@ -153,9 +150,14 @@ export async function sharedDatabase(db: Db, projectId: string, ref: string | nu
   return { apps: here, elsewhere: Math.max(0, ids.length - here.length) }
 }
 
+/** A key made for one app learns how many other apps share the database, not which. */
+function namesForCaller(c: Context, shared: { apps: string[]; elsewhere: number } | null): { apps: string[]; elsewhere: number } | null {
+  return shared && isOneAppKey(c) ? { apps: shared.apps.map(() => 'another app of this team'), elsewhere: shared.elsewhere } : shared
+}
+
 /** The one line the page and a refused removal show. */
 export function sharedDatabaseLine(shared: { apps: string[]; elsewhere: number }, attributed = false): string {
-  const names = [...shared.apps, ...(shared.elsewhere ? [`${shared.elsewhere} app${shared.elsewhere === 1 ? '' : 's'} in another workspace`] : [])]
+  const names = [...shared.apps, ...(shared.elsewhere ? [shared.elsewhere === 1 ? 'another app' : `${shared.elsewhere} other apps`] : [])]
   const who = names.length === 0 ? 'other apps' : names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
   // attributed: the scan sorted the objects by owner (drift-owner.ts), so this app's own can be removed.
   return attributed
@@ -168,13 +170,12 @@ async function getCheck(c: Context, deps: SecurityRouteDeps): Promise<Response> 
   const access = await projectAccess(c, deps, db)
   if (access instanceof Response) return access
   if (await securityTablesMissing(db)) return c.json({ ok: true, data: { available: false } })
-  const [lastRun, findings, heldUntil, settingsRes, psRes, encryptionAvailable] = await Promise.all([
+  const [lastRun, findings, heldUntil, settingsRes, psRes] = await Promise.all([
     latestSecurityRun(db, access.projectId, deps.now()),
     listSecurityFindings(db, access.projectId, deps.now(), deps.beingFixed ?? (reportsBeingFixed as BeingFixed)),
     securityLeaseHeldUntil(db, access.projectId, deps.now()),
     db.from('security_check_settings').select('overrides, live_tests, public_key, test_a_email_ref, test_a_password_ref, test_b_email_ref, test_b_password_ref, updated_at').eq('project_id', access.projectId).maybeSingle(),
     db.from('project_settings').select('supabase_project_ref').eq('project_id', access.projectId).maybeSingle(),
-    (deps.encryptionOn ?? ((d: Db, pid: string) => releaseFlagOn(d as never, pid, PQ_FLAG)))(db, access.projectId).catch(() => false),
   ])
   if (findings === null) return jsonError(c, 'DB_ERROR', 'Could not read the security findings.', 500)
   const ref = (psRes.data as { supabase_project_ref?: string | null } | null)?.supabase_project_ref ?? null
@@ -184,12 +185,13 @@ async function getCheck(c: Context, deps: SecurityRouteDeps): Promise<Response> 
       available: true,
       supabaseConnected: Boolean(ref),
       // Shared with other apps: the drift finding is read-only (see sharedDatabase).
-      sharedDatabase: await sharedDatabase(db, access.projectId, ref),
+      sharedDatabase: namesForCaller(c, await sharedDatabase(db, access.projectId, ref)),
       running: Boolean(heldUntil),
       lastRun,
       findings,
       settings: settingsView(settingsRes.data as Record<string, unknown> | null),
-      encryptionAvailable,
+      // For a console from before 2026-12-24, which shows Security › Encryption only when told to.
+      encryptionAvailable: true,
     },
   })
 }

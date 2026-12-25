@@ -365,7 +365,7 @@ export const PRESET_TOOLS: Partial<Record<FeatureGroup, readonly string[]>> = {
  */
 export const CHAT_SERVER_INSTRUCTIONS = [
   'Mushi Mushi collects bug reports from the real users of an app and diagnoses them.',
-  'Use these tools for questions about the bugs and health of an app: what broke, since when, for how many users, in which release and why (logs, traces, timeline), where people get stuck, and how Mushi works (docs).',
+  'Use these tools for questions about the bugs and health of an app: what broke, since when, for how many users, in which release and why (logs, traces, timeline), where people get stuck, and how Mushi Mushi works (docs).',
   'search and fetch find and open reports and docs pages by plain words; each result has a URL to cite.',
   'investigate_app answers "what is broken right now" for one project: open issues ranked with evidence, the week-on-week trend and the releases involved.',
   'get_report_detail with includeScreenshot=true shows what one user saw.',

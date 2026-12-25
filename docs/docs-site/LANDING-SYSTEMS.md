@@ -1,6 +1,6 @@
 # Landing systems — intentional split
 
-> Decision recorded Jul 2026 as part of [`docs/plan-uiux-unification.md`](../plan-uiux-unification.md) Phase D.
+> Decision recorded Jul 2026 as part of [`docs/plan-uiux-unification.md`](../archive/plans-2026-07/plan-uiux-unification.md) Phase D.
 
 ## Decision
 

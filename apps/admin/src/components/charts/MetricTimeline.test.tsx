@@ -74,6 +74,12 @@ describe('MetricTimeline', () => {
     expect(host.querySelectorAll('table.sr-only tbody tr')).toHaveLength(6)
   })
 
+  it('names an open mark by what the chart is about', () => {
+    act(() => root.render(createElement(MetricTimeline, { title: 'x', points, openWord: 'Serious change to review', dots: [{ ts: points[0]!.ts, value: 1, label: 'a', state: 'open' }] })))
+    expect(host.querySelector('figcaption')?.textContent).toContain('Serious change to review')
+    expect(host.querySelector('figcaption')?.textContent).not.toContain('Spike')
+  })
+
   it('renders nothing without points', () => {
     act(() => root.render(createElement(MetricTimeline, { title: 'x', points: [] })))
     expect(host.innerHTML).toBe('')

@@ -122,14 +122,14 @@ export function ActivityRulesTab({ canEdit }: { canEdit: boolean }) {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+            <table className="data-table data-table-flush">
               <thead>
-                <tr className="border-b border-edge-subtle text-left text-fg-muted">
-                  <th className="py-2 pr-4">Action</th>
-                  <th className="py-2 pr-4">Base pts</th>
-                  <th className="py-2 pr-4">Daily cap</th>
-                  <th className="py-2 pr-4">Lifetime cap</th>
-                  <th className="py-2">Enabled</th>
+                <tr>
+                  <th>Action</th>
+                  <th>Base pts</th>
+                  <th>Daily cap</th>
+                  <th>Lifetime cap</th>
+                  <th>Enabled</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-edge-subtle">
@@ -138,12 +138,12 @@ export function ActivityRulesTab({ canEdit }: { canEdit: boolean }) {
                   const cur = { ...rule, ...e }
                   return (
                     <tr key={rule.id}>
-                      <td className="py-2 pr-4 text-fg-secondary">
+                      <td className="text-fg-secondary">
                         {rule.action}
                         {/* No app of its own: a change here is a change for every app of the team. */}
                         {rule.project_id === null && <span className="text-fg-muted"> · all apps</span>}
                       </td>
-                      <td className="py-2 pr-4">
+                      <td>
                         <Input
                           type="number"
                           value={String(cur.base_points)}
@@ -152,7 +152,7 @@ export function ActivityRulesTab({ canEdit }: { canEdit: boolean }) {
                           className="w-20"
                         />
                       </td>
-                      <td className="py-2 pr-4">
+                      <td>
                         <Input
                           type="number"
                           placeholder="∞"
@@ -162,7 +162,7 @@ export function ActivityRulesTab({ canEdit }: { canEdit: boolean }) {
                           className="w-20"
                         />
                       </td>
-                      <td className="py-2 pr-4">
+                      <td>
                         <Input
                           type="number"
                           placeholder="∞"
@@ -172,7 +172,7 @@ export function ActivityRulesTab({ canEdit }: { canEdit: boolean }) {
                           className="w-20"
                         />
                       </td>
-                      <td className="py-2">
+                      <td>
                         <input
                           type="checkbox"
                           checked={Boolean(cur.enabled)}

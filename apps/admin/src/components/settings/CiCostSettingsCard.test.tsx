@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * Settings → CI cost (ADR 0037): example figures until saved; picking a plan
+ * Settings → General → CI cost (ADR 0037): example figures until saved; picking a plan
  * fills its included minutes; a save PUTs every figure for the active app's
  * organization (machines parsed from the text, with their own watts); bad
  * figures are explained and block Save; a refused save shows the server's

@@ -1,6 +1,219 @@
 {
   "entries": [
     {
+      "id": "2026-12-24-your-own-server-drafts-fixes",
+      "date": "2026-12-24",
+      "title": "Your own server drafts fixes from the start",
+      "summary": "A server you install yourself now opens draft pull requests without an extra setting. If an older server skips a fix, the bug says which setting is missing and links to the guide. Before, it wrongly pointed to a paid plan."
+    },
+    {
+      "id": "2026-12-24-tester-pages-one-look",
+      "date": "2026-12-24",
+      "title": "The tester pages look like the rest of the console",
+      "summary": "Home, apps, reports, wallet, guide and settings for testers now use the console's white panels and buttons. Each app says what it pays, how quickly reports are answered and who can join. When a list does not load, the page says so and offers Retry, and the median payment is worked out correctly. On a phone the pages use the full width, under one header line."
+    },
+    {
+      "id": "2026-12-24-approve-a-terminal-knowing-what-it-gets",
+      "date": "2026-12-24",
+      "title": "Approving a terminal or an editor says what it gets",
+      "summary": "The page that connects your terminal now lists what the terminal can do and for how long, and which account you are signed in with. The page for an editor says \"app\" everywhere and shows your account too. The page that links Slack shows the Slack user and workspace before you press the button. Approve and Deny stand after the list, so nobody approves it unread."
+    },
+    {
+      "id": "2026-12-24-sign-in-pages-one-look",
+      "date": "2026-12-24",
+      "title": "Sign in, invitations and setup in one clear look",
+      "summary": "The pages before the console now look like the console: one white panel that says what the page is, what happens next and what to press. After you ask for a link, the page shows the address it went to. On a phone the form fills the whole screen and the button stays in reach. An invitation says what your role lets you do."
+    },
+    {
+      "id": "2026-12-24-your-own-server-says-how-to-sign-in",
+      "date": "2026-12-24",
+      "title": "On your own server, the sign-in page says what is set up",
+      "summary": "A console you run yourself now says when Google and GitHub sign-in are not set up. It offers single sign-on and new accounts only when the server has them. When you ask for a link by mail, it tells you who to ask if none arrives. The self-hosting guide has a new part about accounts and mail."
+    },
+    {
+      "id": "2026-12-24-similar-bugs",
+      "date": "2026-12-24",
+      "title": "Bug clusters is now Similar bugs",
+      "summary": "Reports that read alike stand together, with what is still open on top and every number counted from the reports. The map shows which parts and pages several groups name. In your app's widget, 'you and a few others' now counts people, not reports."
+    },
+    {
+      "id": "2026-12-24-a-team-at-its-spend-cap-is-over-its-allowance",
+      "date": "2026-12-24",
+      "title": "At the spend cap, usage says so",
+      "summary": "A team at its spend cap is now reported as over its allowance, as new diagnoses are paused then. mushi usage and the usage answer in your editor say it too."
+    },
+    {
+      "id": "2026-12-24-own-support-address",
+      "date": "2026-12-24",
+      "title": "A self-hosted server names its own support address",
+      "summary": "Messages about plans and payments, the setup emails and the API's contact named the Mushi Mushi Cloud inbox on every server without a SUPPORT_EMAIL. Now that address is named on Mushi Mushi Cloud only. A self-hosted server names its own, or tells people to ask the person who runs it.",
+      "upgrade": {
+        "change": "A self-hosted server without SUPPORT_EMAIL no longer gives its people our address. Replies to its setup emails go to the address that sends them.",
+        "default": "applies",
+        "turnOff": "Set SUPPORT_EMAIL to the address your people should write to. Both Compose files now pass it to the server."
+      }
+    },
+    {
+      "id": "2026-12-24-slack-hears-of-every-site",
+      "date": "2026-12-24",
+      "title": "Slack hears about each site of a repo with several",
+      "summary": "A repo with several Vercel projects names its deployments after the project, for example \"Production – shop\". The Pipeline page counted them, but Slack did not. Now both follow one rule. Each site has its own alert thread, so a good deploy of one site does not close the alert of another.",
+      "upgrade": {
+        "change": "With the Slack bot on, such a repo gets new messages: one for each commit that goes live, and an urgent alert when a site's deploy fails. Other repos see no change.",
+        "default": "applies",
+        "turnOff": "To pause an app in Slack, type /kensaurus mute with its name, for at most 7 days. Its events are still kept."
+      }
+    },
+    {
+      "id": "2026-12-24-code-size-names-its-date",
+      "date": "2026-12-24",
+      "title": "Code size says how old its numbers are",
+      "summary": "The Code size page names the date of the newest sizes your CI sent. When they are older than 30 days, it says so first and is no longer green."
+    },
+    {
+      "id": "2026-12-24-code-index-follows-the-repo",
+      "date": "2026-12-24",
+      "title": "The code index follows your repository",
+      "summary": "The code index now compares every file with the version on GitHub and reads only what differs. A large push no longer stops halfway: what one run cannot do, the next goes on with. Files and functions you deleted leave the index, so answers and fixes stop pointing at them. Files you sent with `mushi index` before this update have no mark yet: send them once more after it, or they can leave too. An excerpt that a fix agent gets from the index says how old it is.",
+      "upgrade": {
+        "change": "Over the first two or three days, every connected repo is compared once and its missed changes are read. An app that uses its own AI key pays for that itself: about one US cent for an app with a few thousand files. Afterwards a sweep reads fewer files than before.",
+        "default": "applies",
+        "turnOff": "Turn off Codebase indexing for the app on Integrations. Diagnoses and fixes then work without the index."
+      }
+    },
+    {
+      "id": "2026-12-24-deploys-from-your-own-default-branch",
+      "date": "2026-12-24",
+      "title": "Deploys from your repo's default branch count as live",
+      "summary": "Mushi Mushi saw a deploy workflow only when it ran on main or master. Now it also counts one on your repo's own default branch, such as trunk. A fix it contains turns Live, a phone update from it counts, and a failed deploy shows on Releases. A default branch named develop or staging does not count, because its deploys usually go to a test environment.",
+      "upgrade": {
+        "change": "In an app that ships from another branch than main or master, merged fixes can turn Live, and their reporters can be told so.",
+        "default": "applies",
+        "turnOff": "There is no switch. You see and change the default branch on the Repo page, under Repository settings."
+      }
+    },
+    {
+      "id": "2026-12-24-lanes-follow-the-same-rules",
+      "date": "2026-12-24",
+      "title": "Worker lanes follow the same rules as cloud agents",
+      "summary": "Worker lanes follow the same rules as cloud agents before a fix starts.",
+      "upgrade": {
+        "change": "Worker lanes follow the same rules as cloud agents before a fix starts.",
+        "default": "safer",
+        "turnOff": "There is no switch."
+      }
+    },
+    {
+      "id": "2026-12-24-fix-prs-say-what-they-ask",
+      "date": "2026-12-24",
+      "title": "Fix pull requests say what they ask of you, on every app",
+      "summary": "A pull request a Mushi Mushi fix opened now ends with a short block: what kind of change it is, how big, how risky, about how long a review takes, and what nobody checked. The kind is what most of the changed lines are, so one line of configuration no longer makes a feature \"a configuration change\". When only a file name suggests something sensitive, the block says it is a file name.",
+      "upgrade": {
+        "change": "The description of each pull request a Mushi Mushi fix opened gets the block \"What this pull request asks of you\" at its end, and the Mushi check shows it first. Your own pull requests are never changed. Risk, review time and holds are worked out as before. A description already written changes only when a new commit is checked.",
+        "default": "applies",
+        "turnOff": "The block decides nothing: no merge, hold or close reads it. To take it out of one pull request, delete the text between the mushi:expectation markers. It comes back only on a new commit."
+      }
+    },
+    {
+      "id": "2026-12-24-label-blind-gone",
+      "date": "2026-12-24",
+      "title": "The Label blind queue is gone",
+      "summary": "Triage grading no longer asks you to label reports blind. The labels were for a second AI model that was only compared with the diagnosis, on the operator's own apps. That test has ended, and nothing sends report text to that model any more.",
+      "upgrade": {
+        "change": "“Label blind” is gone from Triage grading. Diagnoses and their breakdowns stay as they were.",
+        "default": "applies",
+        "turnOff": "Nothing to switch off."
+      }
+    },
+    {
+      "id": "2026-12-24-no-local-model-comparison",
+      "date": "2026-12-24",
+      "title": "The local model comparison is gone",
+      "summary": "The worker no longer runs a local model beside the cloud model to compare the two. It was an early test that never decided anything. A self-hosted install that runs its own models keeps its $0 cost rows.",
+      "upgrade": {
+        "change": "“Try a local model” is gone from the AI stages tab, and the worker ignores localModels in worker.json.",
+        "default": "applies",
+        "turnOff": "Nothing to switch off. You can delete the localModels entry from worker.json."
+      }
+    },
+    {
+      "id": "2026-12-24-shared-database-one-place",
+      "date": "2026-12-24",
+      "title": "Apps that share a database no longer list each other's objects",
+      "summary": "When several of your apps use one Supabase project, each policy and function made outside your migrations now shows on one app only: the app that made it. What none of your connected apps made is listed once, on the app you connected first.",
+      "upgrade": {
+        "change": "On your next security check, a finding that listed another app's objects gets shorter or closes as moved, never as fixed. The first app you connected may get one new low finding that lists what no connected app made. Nothing in your database changes, and only an app's own objects are offered for removal.",
+        "default": "applies",
+        "turnOff": "There is no switch. Mark the finding as meant to be this way if you know who makes the objects."
+      }
+    },
+    {
+      "id": "2026-12-24-fixes-on-its-own-wait-for-you",
+      "date": "2026-12-24",
+      "title": "Mushi Mushi stops drafting when you already have enough to read",
+      "summary": "If you let Mushi Mushi draft fixes on its own, at most two of them now wait for your OK at once, across all your apps. Bugs from Sentry, library upgrades, AI scans and skill runs are diagnosed but not drafted: measured across Mushi Mushi's own apps, few fixes for them ship. The bug says why it has no draft, and Fix it still drafts one.",
+      "upgrade": {
+        "change": "With \"Draft fixes for confident diagnoses\" on, Mushi Mushi starts fewer fixes on its own. Fixes you start, your users' reports and security findings are never held by this. Fixes opened before 6 December do not count.",
+        "default": "safer",
+        "turnOff": "There is no switch. Merge, close or decide on a waiting fix, or press Fix it on the bug."
+      }
+    },
+    {
+      "id": "2026-12-24-close-your-account-yourself",
+      "date": "2026-12-24",
+      "title": "You can close your account yourself",
+      "summary": "Settings, General, Advanced now has Close account. It lists what is deleted and what stays, lets you download your reports first, and deletes the account after you type your email.",
+      "upgrade": {
+        "change": "A new card in Settings. Nothing is deleted until you confirm with your email. If you are the only owner of a team with other members, or a paid plan is still running, it says what to do first.",
+        "default": "opt-in",
+        "turnOff": "Nothing happens unless you use it."
+      }
+    },
+    {
+      "id": "2026-12-24-one-row-per-pull-request",
+      "date": "2026-12-24",
+      "title": "A pull request with several fixes is one row in Needs you",
+      "summary": "When one pull request fixes several bugs, Fixes shows it once under Needs you, as \"N fixes in this PR\", and the count in the sidebar counts it once. Before, each bug had its own row, so one decision looked like many.",
+      "upgrade": {
+        "change": "The number beside Needs you can go down without anything being decided. Every bug the pull request fixes is still listed on its row.",
+        "default": "applies",
+        "turnOff": "There is no switch. It changes only how the list is shown."
+      }
+    },
+    {
+      "id": "2026-12-24-mushi-check-reads-migrations-and-tests",
+      "date": "2026-12-24",
+      "title": "The Mushi check reads migrations and tests, and holds less for style",
+      "summary": "The Mushi check on a pull request now reads the SQL a migration adds, and holds it when a statement can lose data or open access. It also holds a Mushi Mushi fix that weakens a test. Findings about design rules, destructive buttons and wording are shown as notes, because they were wrong too often to stop a pull request.",
+      "upgrade": {
+        "change": "If the Mushi check runs on your pull requests, new holds can come: for a migration that drops a policy, a column or a table, takes a permission away, turns row level security off, adds a required column with no default or changes a column type; for a Mushi Mushi fix that skips or deletes a test; and for a pull request that carries a fix the quality gate held and no owner approved. Three things no longer hold: design, destructive and wording findings, a \"last updated\" date moved to the day of the commit, and copy that goes with a deleted screen.",
+        "default": "applies",
+        "turnOff": "There is no separate switch. A safe SQL statement can be let through with a comment, -- mushi:allow, the rule and your reason. On the Fixes page, under Pull requests, the Mushi check can be Off, Report only or Block."
+      }
+    },
+    {
+      "id": "2026-12-24-public-reports-wait-for-your-team",
+      "date": "2026-12-24",
+      "title": "A report from your public widget waits for your team",
+      "summary": "Anyone who opens your app can send a report through its widget. Mushi Mushi still diagnoses each one, but it no longer starts a fix for it on its own. A member clicks Fix it, or queues it. Reports from Sentry, from checks, from the CLI and from your own server are treated as before.",
+      "upgrade": {
+        "change": "If an app drafts fixes on its own, or a machine of yours picks open bugs, reports from the widget and the SDK are left for a person. That includes a report that names no source, and the test report from the console.",
+        "default": "safer",
+        "turnOff": "There is no switch. Click Fix it on the bug, or put it in the queue of your machine: then it runs."
+      }
+    },
+    {
+      "id": "2026-12-24-pull-requests-name-the-tables-a-permission-reaches",
+      "date": "2026-12-24",
+      "title": "The Mushi check names the tables a permission change reaches",
+      "summary": "When a pull request changes who may read or write a table, the Mushi check lists the rules on other tables that depend on it, so a change to one table does not quietly break another. A missing setup step, such as no serve command or no recent Security scan, is shown on the pull request with a link and no longer makes it wait.",
+      "upgrade": {
+        "change": "If the Mushi check runs on your pull requests, one that changes a grant, a policy or row level security is held when rules on other tables read what changed. A pull request that waited only because no serve command was set no longer waits: the check says which step is missing.",
+        "default": "applies",
+        "turnOff": "There is no separate switch. On the Fixes page, under Pull requests, the Mushi check can be Off, Report only or Block."
+      }
+    },
+    {
       "id": "2026-12-24-point-rules-off-and-team-wide",
       "date": "2026-12-24",
       "title": "Rewards · A point rule that is off gives no points, and a team's rule counts for every app",
@@ -21,6 +234,30 @@
         "default": "applies",
         "turnOff": "Turn off \"Release automatically when you ship\" on the Releases page for that app."
       }
+    },
+    {
+      "id": "2026-12-24-phone-updates-from-any-ci",
+      "date": "2026-12-24",
+      "title": "Report a phone update from any CI, or by hand",
+      "summary": "Reporters who use your phone app hear that a fix is in the app once an update that contains it went out. Until now only an update from a GitHub Actions run could say so. An app that publishes from another CI, or by hand, can now send the event with a Commit fact that names the commit it published."
+    },
+    {
+      "id": "2026-12-24-localhost-is-not-always-a-phone",
+      "date": "2026-12-24",
+      "title": "A website open at localhost is not a phone app",
+      "summary": "A report from a website you opened at http://localhost without a port, in a desktop browser, counted as one from an Android app. So its reporter waited for a phone update. Now the browser also has to say Android."
+    },
+    {
+      "id": "2026-12-24-ci-costs-know-your-default-branch",
+      "date": "2026-12-24",
+      "title": "The CI pages know your repo's default branch",
+      "summary": "CI cost advice, the comparison of runners and the check after a runner change now count runs on your repo's own default branch as main-branch runs, whatever its name. Until now only main and master counted. Texts in the console say your main branch instead of main."
+    },
+    {
+      "id": "2026-12-24-your-own-default-branch-in-three-places",
+      "date": "2026-12-24",
+      "title": "Three more places use your repo's own default branch",
+      "summary": "The Cursor refinement of a story map starts from your repo's default branch, not from a fixed main. The branch rule and the deploy workflow to copy under Deployment readiness name that branch. When you change a linked repo's default branch, Mushi Mushi asks GitHub first and refuses a branch that is not there."
     },
     {
       "id": "2026-12-24-quests-of-the-app-and-the-team",

@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/components/settings/telegramStatus.ts
- * PURPOSE: The Telegram bot row's verdict on Settings → Voice. The webhook
+ * PURPOSE: The Telegram bot row's verdict on Settings → Voice reports. The webhook
  *          counts as connected only when the server says it registered one
  *          (`webhook_registered`); `webhook_url` is where it would point and
  *          is always returned, so it proves nothing.

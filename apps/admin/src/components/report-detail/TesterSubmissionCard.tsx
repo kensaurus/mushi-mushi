@@ -11,6 +11,7 @@ import { plainApiError } from '../../lib/humanizeApiError'
 import { Btn } from '../ui'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { ContainedBlock, SignalChip, InlineProof } from './ReportSurface'
+import { IconRewards } from '../icons'
 
 interface TesterSub {
   id: string
@@ -26,6 +27,17 @@ interface TesterSub {
 interface Props {
   submission: TesterSub
   onReviewed: () => void
+  /** In the review queue: the row names the submission, its state and its tester, and the page says the rules once. */
+  inQueue?: boolean
+}
+
+/** What each grade gives, said once per page. */
+export const GRADE_RULES = 'Accept: full bounty, +7 rep · Informative: half, +0 rep · Duplicate: none, +2 rep · Spam: none, −10 rep'
+
+/** The state of a submission, coloured and named. */
+export function TesterStatusChip({ status }: { status: string }) {
+  const config = testerStatusConfig(status)
+  return <SignalChip tone={config.tone}>{config.label}</SignalChip>
 }
 
 type TesterSubStatus = 'pending' | 'triaged' | 'accepted' | 'informative' | 'duplicate' | 'spam' | 'withdrawn'
@@ -33,10 +45,10 @@ type TesterSubStatus = 'pending' | 'triaged' | 'accepted' | 'informative' | 'dup
 const STATUS_CONFIG: Record<TesterSubStatus, { label: string; tone: 'neutral' | 'ok' | 'info' | 'danger' }> = {
   pending:     { label: 'Pending review', tone: 'neutral' },
   triaged:     { label: 'Triaged',        tone: 'info' },
-  accepted:    { label: '✓ Accepted',     tone: 'ok' },
+  accepted:    { label: 'Accepted',     tone: 'ok' },
   informative: { label: 'Informative',   tone: 'info' },
   duplicate:   { label: 'Duplicate',     tone: 'neutral' },
-  spam:        { label: '✗ Spam',         tone: 'danger' },
+  spam:        { label: 'Spam',           tone: 'danger' },
   withdrawn:   { label: 'Withdrawn',      tone: 'neutral' },
 }
 
@@ -48,10 +60,10 @@ function testerStatusConfig(status: string): { label: string; tone: 'neutral' | 
 type ReviewAction = 'accept' | 'informative' | 'duplicate' | 'spam'
 
 const ACTIONS: Array<{ action: ReviewAction; label: string; variant: 'primary' | 'success' | 'ghost' | 'danger'; description: string }> = [
-  { action: 'accept',      label: '✓ Accept',      variant: 'primary',   description: 'Full bounty awarded, +7 rep' },
+  { action: 'accept',      label: 'Accept',        variant: 'primary',   description: 'Full bounty awarded, +7 rep' },
   { action: 'informative', label: 'Informative',   variant: 'ghost',     description: '50% bounty, +0 rep' },
   { action: 'duplicate',   label: 'Duplicate',     variant: 'ghost',     description: 'No points, +2 rep' },
-  { action: 'spam',        label: '✗ Spam',         variant: 'danger',    description: 'No points, −10 rep' },
+  { action: 'spam',        label: 'Spam',           variant: 'danger',    description: 'No points, −10 rep' },
 ]
 
 const REVIEW_SUCCESS_LABEL: Record<ReviewAction, string> = {
@@ -72,14 +84,13 @@ function reviewActionsFor(status: TesterSub['status']): ReviewAction[] {
   return []
 }
 
-export function TesterSubmissionCard({ submission, onReviewed }: Props) {
+export function TesterSubmissionCard({ submission, onReviewed, inQueue = false }: Props) {
   const toast = useToast()
   const mayChange = useMayChangeReport()
   const [reviewing, setReviewing] = useState<ReviewAction | null>(null)
   const [note, setNote] = useState(submission.reviewer_note ?? '')
   const [showNoteInput, setShowNoteInput] = useState(false)
   const [confirmSpam, setConfirmSpam] = useState(false)
-  const config = testerStatusConfig(submission.status)
   const available = reviewActionsFor(submission.status)
   const canReview = mayChange && available.length > 0
 
@@ -109,12 +120,15 @@ export function TesterSubmissionCard({ submission, onReviewed }: Props) {
   }
 
   return (
-    <section className="space-y-3">
+    <section className={inQueue ? 'contents' : 'space-y-3'}>
+      {!inQueue && (
+      <>
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-fg">
-          🪲 Mushi Mushi Bounties Submission
+        <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-fg">
+          <IconRewards className="size-3.5 shrink-0" />
+          Mushi Mushi Bounties Submission
         </h3>
-        <SignalChip tone={config.tone}>{config.label}</SignalChip>
+        <TesterStatusChip status={submission.status} />
       </div>
 
       <ContainedBlock tone="muted" className="space-y-2">
@@ -145,14 +159,18 @@ export function TesterSubmissionCard({ submission, onReviewed }: Props) {
           </div>
         )}
       </ContainedBlock>
+      </>
+      )}
 
       {canReview && (
         <div className="space-y-2">
-          <p className="text-xs text-fg-muted">
+          {(!inQueue || submission.status === 'spam') && (
+          <p className="text-xs text-fg-secondary">
             {submission.status === 'spam'
-              ? 'Marked as spam. If that was wrong, grade it again — points and reputation are credited immediately.'
+              ? 'Marked as spam. If that was wrong, grade it again: points and reputation are credited immediately.'
               : 'Grade this submission. Points and reputation are credited immediately.'}
           </p>
+          )}
 
           {showNoteInput && (
             <textarea
@@ -180,16 +198,14 @@ export function TesterSubmissionCard({ submission, onReviewed }: Props) {
             ))}
             <button
               type="button"
-              className="text-2xs text-fg-faint hover:text-fg-muted motion-safe:transition-opacity"
+              className="px-1 text-xs text-fg-secondary underline-offset-2 hover:text-fg hover:underline motion-safe:transition-opacity"
               onClick={() => setShowNoteInput(v => !v)}
             >
               {showNoteInput ? 'Hide note' : 'Add note'}
             </button>
           </div>
 
-          <p className="text-xs text-fg-faint">
-            Accept = full bounty + 7 rep · Informative = 50% + 0 rep · Duplicate = 0 + 2 rep · Spam = 0 − 10 rep
-          </p>
+          {!inQueue && <p className="text-xs text-fg-secondary">{GRADE_RULES}</p>}
         </div>
       )}
 

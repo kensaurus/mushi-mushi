@@ -201,4 +201,24 @@ describe('monetization radar', () => {
     // No catalog declared anywhere: not checked, never a pass.
     expect(yy.find((r) => r.ruleId === 'monetization_catalog_drift')).toMatchObject({ state: 'unknown' })
   })
+
+  it("says that another app's billing catalog could not be read without naming that app, and gives an app its own error in full", async () => {
+    const holder = { is_current: true, manifest: { links: { billing: { catalog: 'billing/shop.json' } } } }
+    for (const github of [
+      { ok: false, error: 'hhtp-private-repo: 404' },
+      { ok: true, error: null, catalog: { path: 'billing/shop.json', error: 'hhtp-private-repo has no billing/shop.json' } },
+    ]) {
+      const read = async (projectId: string) => {
+        const d = db()
+        d.tables.app_recipe_snapshots = [{ project_id: P_HH, ...holder }]
+        d.tables.connector_snapshots.push({ kind: 'github', project_id: P_HH, is_current: true, observed_at: NOW.toISOString(), snapshot: null, ...github })
+        return (await run.monetizationRadarResults(d as never, projectId)).find((r) => r.ruleId === 'monetization_catalog_drift')!
+      }
+      const other = await read(P_YY)
+      expect(other.state).toBe('error')
+      expect(other.reason).toContain('The billing catalog (in another app of your team) could not be read')
+      expect(JSON.stringify(other)).not.toMatch(/hhtp|shop\.json/)
+      expect((await read(P_HH)).reason).toMatch(/\(hhtp: billing\/shop\.json\).*hhtp-private-repo/)
+    }
+  })
 })

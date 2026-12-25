@@ -30,25 +30,22 @@ import type { MushiRNInstance } from './provider'
 
 let _instance: MushiRNInstance | null = null
 
-/** @internal Called by MushiProvider on mount. */
-export function setRNInstance(instance: MushiRNInstance): void {
-  if (__DEV__ && _instance !== null && _instance !== instance) {
+/**
+ * @internal MushiProvider's mount effect: registers its instance and returns the clean-up.
+ * The first mounted provider keeps the registration until it unmounts.
+ */
+export function registerRNInstance(instance: MushiRNInstance): () => void {
+  if (_instance === null) {
+    _instance = instance
+  } else if (typeof __DEV__ !== 'undefined' && __DEV__) {
     console.warn(
       '[MushiRN] A second MushiProvider mounted while one is already active. ' +
         'The first provider keeps the singleton registration. ' +
         'Render only one MushiProvider per app.',
     )
-    return
   }
-  _instance = instance
-}
-
-/** @internal Called by MushiProvider on unmount. */
-export function clearRNInstance(instance: MushiRNInstance): void {
-  // Only clear if this is the currently registered instance — avoids a race
-  // where the new provider mounts before the old one's cleanup fires.
-  if (_instance === instance) {
-    _instance = null
+  return () => {
+    if (_instance === instance) _instance = null
   }
 }
 
@@ -61,7 +58,7 @@ export function clearRNInstance(instance: MushiRNInstance): void {
 export const MushiRN = {
   /**
    * Returns the `MushiRNInstance` exposed by the currently mounted
-   * `MushiProvider`, or `null` if no provider has mounted yet.
+   * `MushiProvider`, or `null` while none is mounted.
    *
    * @example
    * ```ts

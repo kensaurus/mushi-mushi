@@ -48,6 +48,8 @@ export interface PipelineGroupsProps {
    * bottleneck" (round-2 review, 2026-11-18); a failed row keeps its red edge.
    */
   topGroupId?: string | null
+  /** Someone who may only look at the app: the reasons and items stay, the buttons that change something are gone. */
+  readOnly?: boolean
 }
 
 /** Stages whose reports have no fix to keep yet: a local worker may take them. */
@@ -56,13 +58,16 @@ const SENDABLE_STAGES = new Set(['reported', 'triaged', 'pr'])
 /**
  * Stuck groups that are slow or waiting, not failed (2026-11-18): an agent or CI still running,
  * a conflict agent not started, a PR waiting on its base or a later train, a backlog report, a
- * merged fix with no deploy yet. They take ◆; ▲ is only for what failed or needs a decision.
+ * merged fix with no deploy yet, or none confirmed to contain it. They take ◆; ▲ is only for what failed or needs a decision.
  */
-const SLOW_GROUP_IDS: ReadonlySet<string> = new Set(['agent_slow', 'ci_slow', 'conflict_stuck', 'base_red', 'after_red_train', 'no_fix_old', 'not_deployed', 'parked_after_tries', 'pr_closed_no_retry'])
+const SLOW_GROUP_IDS: ReadonlySet<string> = new Set(['agent_slow', 'ci_slow', 'conflict_stuck', 'base_red', 'after_red_train', 'no_fix_old', 'not_deployed', 'not_confirmed_live', 'parked_after_tries', 'pr_closed_no_retry'])
 
-/** The signal tone of a group's mark: ▲ failed, ◆ slow or waiting, ■ moving, ● done. @internal Exported for tests. */
+/** Merged, and nobody saw it live: ○ "not known", since a green ● would say it is. No warning, nothing to do. */
+const UNSEEN_GROUP_IDS: ReadonlySet<string> = new Set(['merged_no_deploys', 'merged_no_production_deploy', 'closed_not_confirmed_live'])
+
+/** The signal tone of a group's mark: ▲ failed, ◆ slow or waiting, ■ moving, ● done, ○ not known. @internal Exported for tests. */
 export function groupSignalTone(group: Pick<PipelineGroup, 'id' | 'tone'>): SignalTone {
-  if (group.tone === 'done') return 'ok'
+  if (group.tone === 'done') return UNSEEN_GROUP_IDS.has(group.id) ? 'off' : 'ok'
   if (group.tone === 'moving') return 'info'
   return SLOW_GROUP_IDS.has(group.id) ? 'warn' : 'danger'
 }
@@ -178,6 +183,7 @@ export function ActionButtons({
   testIdPrefix,
   split = false,
   omitPrimary = false,
+  readOnly = false,
 }: {
   actions: PipelineAction[]
   items: PipelineItem[]
@@ -189,9 +195,10 @@ export function ActionButtons({
   split?: boolean
   /** The group sits under a heading whose one button runs this primary for every group: show only More. */
   omitPrimary?: boolean
+  readOnly?: boolean
 }) {
   const shown = offeredActions(actions, items)
-  if (shown.length === 0) return null
+  if (readOnly || shown.length === 0) return null
   const byId = new Map(items.map((i) => [i.id, i]))
   const meta = (a: PipelineAction) => {
     const key = `${a}:${keyPrefix}`
@@ -269,7 +276,7 @@ export function BlockedReasons({ item, actions, testIdPrefix }: { item: Pipeline
             {fix && (
               <>
                 {' '}
-                <Link to={fix.to} className="font-medium text-brand hover:underline">
+                <Link to={fix.to} className="font-medium text-accent-foreground hover:text-accent underline underline-offset-2">
                   {fix.label} →
                 </Link>
               </>
@@ -377,6 +384,7 @@ function ItemRow({ item, group, props }: { item: PipelineItem; group: PipelineGr
           keyPrefix={item.id}
           busyKey={props.busyKey}
           onAction={props.onAction}
+          readOnly={props.readOnly}
           testIdPrefix={`pipeline-item-${item.id}`}
           split
         />
@@ -466,7 +474,7 @@ export function PipelineGroupDetail({ group, props, omitPrimary }: { group: Pipe
       {group.settings && (
         <p className="text-sm text-fg-secondary" data-testid={`pipeline-group-${group.id}-settings-hint`}>
           {group.settings.hint ? `${group.settings.hint} ` : null}
-          <Link to={group.settings.to} className="font-medium text-brand hover:underline" data-testid={`pipeline-group-${group.id}-settings`}>
+          <Link to={group.settings.to} className="font-medium text-accent-foreground hover:text-accent underline underline-offset-2" data-testid={`pipeline-group-${group.id}-settings`}>
             {group.settings.label} →
           </Link>
         </p>
@@ -479,6 +487,7 @@ export function PipelineGroupDetail({ group, props, omitPrimary }: { group: Pipe
           keyPrefix={group.id}
           busyKey={props.busyKey}
           onAction={props.onAction}
+          readOnly={props.readOnly}
           testIdPrefix={`pipeline-group-${group.id}`}
           split
           omitPrimary={omitPrimary}
@@ -528,7 +537,7 @@ function GroupCard({ group, props, marked, inSection = false }: { group: Pipelin
           onClick={() => setOpen((v) => !v)}
           data-testid={`pipeline-group-${group.id}-toggle`}
         >
-          {open ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
+          <span aria-hidden="true" className="shrink-0">{open ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}</span>
           {/* ▲ once per list (the group to start with); ◆ slow and ■/● stay on every row. */}
           {(signal !== 'danger' || marked) && <StatusGlyph tone={signal} />}
           {marked && (
@@ -553,7 +562,7 @@ function GroupCard({ group, props, marked, inSection = false }: { group: Pipelin
             <Link
               to={group.settings.to}
               title={group.settings.hint}
-              className="text-2xs font-medium text-brand hover:underline"
+              className="tap text-2xs font-medium text-accent-foreground hover:text-accent underline underline-offset-2"
               data-testid={`pipeline-group-${group.id}-settings`}
             >
               {group.settings.label} →
@@ -566,6 +575,7 @@ function GroupCard({ group, props, marked, inSection = false }: { group: Pipelin
             keyPrefix={group.id}
             busyKey={props.busyKey}
             onAction={props.onAction}
+          readOnly={props.readOnly}
             testIdPrefix={`pipeline-group-${group.id}`}
             split
             omitPrimary={inSection}
@@ -715,7 +725,7 @@ function ActionSection({ action, groups, props, markId }: { action: PipelineActi
             {left > 0 && ` (${left} more can't take it now)`}
           </span>
         </p>
-        <Btn kind={ACTION_KIND[action]}
+        {props.readOnly ? null : <Btn kind={ACTION_KIND[action]}
           size="sm"
           variant={ACTION_META[action].variant === 'primary' ? 'primary' : 'ghost'}
           loading={props.busyKey === key}
@@ -725,7 +735,7 @@ function ActionSection({ action, groups, props, markId }: { action: PipelineActi
         >
           {label}
           {ids.length > 1 ? ` (${ids.length})` : ''}
-        </Btn>
+        </Btn>}
       </div>
       <ul className="space-y-1">
         {groups.map((g) => (

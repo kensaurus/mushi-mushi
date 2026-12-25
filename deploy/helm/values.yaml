@@ -55,10 +55,14 @@ classify:
 
 admin:
   replicas: 1
-  # Built without VITE_SUPABASE_URL: the console asks for the Supabase URL and
-  # anon key on first open. Build your own image with --build-arg
-  # VITE_SUPABASE_URL=... to bake them in (deploy/Dockerfile.admin).
   image: ghcr.io/kensaurus/mushi-mushi-admin
+  # The Supabase API gateway as people's browsers reach it: the console calls
+  # /auth/v1, /rest/v1 and /functions/v1 there. Empty = global.supabaseUrl; set
+  # it when that address works only inside the cluster.
+  publicUrl: ""
+  # The gateway's anon key (public: every browser gets it). The api pods use it too: without it their
+  # readiness check fails. Empty = the console asks each browser for the URL and the key on first open.
+  supabaseAnonKey: ""
   resources:
     limits:
       memory: 256Mi
@@ -78,5 +82,10 @@ secrets:
   supabaseServiceRoleKey: ""
   # Required: shared by the functions and pg_cron (openssl rand -hex 32).
   internalCallerSecret: ""
+  # Optional: notices on phones and browsers. `npx mushi-mushi selfhost push-keys --contact you@example.com`
+  # writes the three values to a file. Keep them: with new keys every device has to turn notices on again.
+  vapidPublicKey: ""
+  vapidPrivateKey: ""
+  vapidSubject: ""
   jwtSecret: ""
   postgresPassword: ""

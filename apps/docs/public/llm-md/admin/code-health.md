@@ -13,7 +13,7 @@ description: The Code size view in the Mushi Mushi console charts bundle size an
 redirects there. Until October 2026 this was its own page, called Code health.
 
 > **Scenario:** Your mobile CI posts bundle KB and god-file LOC on every push to
-> `main`. You want one console view that shows whether the app is getting heavier
+> your main branch. You want one console view that shows whether the app is getting heavier
 > or sprouting unmaintainable files — without opening GitHub Actions logs.
 
 Mushi Mushi only **reads** here: the view never triggers a scan. Data arrives via
@@ -25,7 +25,8 @@ Mushi Mushi only **reads** here: the view never triggers a scan. Data arrives vi
 
 | Section | Source |
 |---------|--------|
-| **Status sentence** | How many files are over or close to the 2,000-line budget, the largest file, and the latest bundle KB |
+| **Status sentence** | How many files are over or close to the 2,000-line budget, the largest file, and the latest bundle KB. Sizes older than 30 days say so first |
+| **Newest sizes from your CI** | The date and time of the newest numbers your CI sent |
 | **Oversized files** | A bar per large file, longest first, against the budget line (`code_health.*` gate) |
 | **Bundle size over time** | Sparkline per `bundle.*` metric from `metric_series` |
 | **Largest file over time** | The longest file's line count per run, when CI sends it |
@@ -50,12 +51,22 @@ Known security holes in your dependencies are not repeated here: one line links 
     MUSHI_API_URL: ${{ secrets.MUSHI_API_URL }}
     MUSHI_INGEST_KEY: ${{ secrets.MUSHI_INGEST_KEY }}
   run: |
-    curl -sf -X POST "${MUSHI_API_URL}/v1/ingest/metrics" \n      -H "Content-Type: application/json" \n      -H "X-Mushi-Api-Key: ${MUSHI_INGEST_KEY}" \n      --data-binary @mushi-payload.json
+    curl -sf -X POST "${MUSHI_API_URL}/v1/ingest/metrics" \
+      -H "Content-Type: application/json" \
+      -H "X-Mushi-Api-Key: ${MUSHI_INGEST_KEY}" \
+      --data-binary @mushi-payload.json
 ```
 
 Mushi Mushi does not ship the script that writes `mushi-payload.json`; your CI builds it.
-Reference implementation: `kensaurus/yen-yen`, `.github/workflows/bundle-budget.yml`
-with `scripts/scan-god-files.mjs`.
+A short script is enough: it measures your bundle, lists the files over your line limit, and
+writes both like this:
+
+```json filename="mushi-payload.json"
+{
+  "metrics": [{ "metric_name": "bundle.web.gzip_kb", "dimension": "web", "value": 182.4 }],
+  "findings": [{ "rule_id": "god_file", "severity": "warn", "file_path": "src/app.ts", "line": 2400, "message": "src/app.ts has 2,400 lines (budget 2,000)." }]
+}
+```
 
 ---
 

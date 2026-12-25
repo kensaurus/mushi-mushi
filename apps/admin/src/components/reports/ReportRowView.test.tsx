@@ -57,7 +57,7 @@ const Where = () => {
 
 async function render(over: Partial<RowProps> = {}) {
   const props: RowProps = {
-    row: ROW, index: 0, isSelected: false, isCurrent: false, isCursor: false, showStatus: false,
+    row: ROW, index: 0, isSelected: false, isCurrent: false, isCursor: false, showStatus: false, showBroke: true,
     onToggleSelect: vi.fn(), onFocus: vi.fn(), onOpen: vi.fn(), onCopyLink: vi.fn(), onDismiss: vi.fn(), ...over,
   }
   await act(async () => {
@@ -90,7 +90,8 @@ describe('what stands in a row', () => {
   it('a finding nobody checked keeps its shape and word, without the colour (ADR 0143)', async () => {
     await render({ row: { ...ROW, known_by: 'inferred', evidence_level: 'suspected' } })
     const sev = container.querySelector('[data-testid="severity-unchecked"]')!
-    expect(sev.textContent).toBe('◆High')
+    // The question mark is its own sign, beside the shape: no need to hover (live look, 2026-12-23).
+    expect(sev.textContent).toBe('◆High?, not checked yet')
     expect(sev.innerHTML).not.toMatch(/text-(warn|danger)/)
   })
 

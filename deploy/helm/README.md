@@ -16,7 +16,8 @@ on release tags and manual dispatch:
 | Image | Contents |
 | --- | --- |
 | `ghcr.io/kensaurus/mushi-mushi-edge` | `supabase/edge-runtime` with every function and a router (`deploy/edge/main`) |
-| `ghcr.io/kensaurus/mushi-mushi-admin` | The console on nginx `:3000`. Built without a Supabase URL, so it asks for the URL and anon key on first open. Bake them in with your own build (`deploy/Dockerfile.admin` build args). |
+| `ghcr.io/kensaurus/mushi-mushi-admin` | The console on nginx `:3000`. Set `admin.supabaseAnonKey`, and `admin.publicUrl` when browsers can't reach `global.supabaseUrl`, and it connects by itself. Without the key it asks each browser for the URL and anon key on first open. |
+| `ghcr.io/kensaurus/mushi-mushi-migrate` | `deploy/db/migrate.sh` with every migration, for the [Docker install](https://kensaur.us/mushi-mushi/docs/self-hosting/docker-compose). The chart doesn't use it: its migrate Job runs the same steps in `supabase/postgres` from the chart's own copy of the migrations |
 
 ```bash
 # 1. Mirror the latest SQL migrations into the chart
@@ -36,6 +37,7 @@ helm install mushi ./deploy/helm \
   --set global.database.host=postgres.example.internal \
   --set secrets.internalCallerSecret=<secret> \
   --set secrets.supabaseServiceRoleKey=<service role JWT> \
+  --set admin.supabaseAnonKey=<anon JWT> \
   --set secrets.postgresPassword=<password>
 ```
 
@@ -43,7 +45,10 @@ helm install mushi ./deploy/helm \
 migrate Job writes them into `mushi_runtime_config`, so pg_cron calls your
 functions instead of Mushi Mushi Cloud. An LLM key (`secrets.anthropicApiKey`
 or `secrets.openaiApiKey`) is optional: without one, reports get rule-based
-triage only.
+triage only. For notices on phones and browsers, run
+`npx mushi-mushi selfhost push-keys --contact you@example.com` and pass the
+three values it writes as `secrets.vapidPublicKey`, `secrets.vapidPrivateKey`
+and `secrets.vapidSubject`.
 
 ## What ships
 
@@ -54,7 +59,7 @@ triage only.
 | `Deployment/<release>-api`       | Public Edge-style HTTP surface                                  |
 | `Deployment/<release>-admin`     | Admin SPA + static assets                                       |
 | `Service` + `Ingress`            | TLS-terminated routing                                          |
-| `Secret/<release>-secrets`       | Postgres password, JWT secret, internal caller secret, optional Anthropic / OpenAI key |
+| `Secret/<release>-secrets`       | Postgres password, JWT secret, internal caller secret, optional Anthropic / OpenAI key and Web Push keys |
 
 ## Migrations stay in sync automatically
 

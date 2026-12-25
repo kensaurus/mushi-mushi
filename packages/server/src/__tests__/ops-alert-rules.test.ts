@@ -27,7 +27,7 @@ vi.mock('../../supabase/functions/_shared/operator-notify.ts', () => ({ notifyOp
 
 const { deliverOpsEvent, recordOpsEvent } = await import('../../supabase/functions/_shared/ops-events.ts')
 const { buildOpsMessage } = await import('../../supabase/functions/_shared/ops-format.ts')
-const { holdFor, inQuietHours, localParts, opsStatusLine, rulesFrom, startOfLocalDay, LEGACY_RULES } = await import('../../supabase/functions/_shared/ops-rules.ts')
+const { escalationWaits, holdFor, inQuietHours, localParts, opsStatusLine, rulesFrom, startOfLocalDay, LEGACY_RULES } = await import('../../supabase/functions/_shared/ops-rules.ts')
 const { buildOpsDigest, digestDue, escalationMention, escalationReason, runOpsSweep, weeklyDue } = await import('../../supabase/functions/api/routes/ops-sweep.ts')
 const { teamCardHeldForSource } = await import('../../supabase/functions/_shared/team-card-gate.ts')
 const { makeFakeDb } = await import('./__stubs__/fake-supabase.ts')
@@ -183,8 +183,8 @@ describe('releases: one message per app per day', () => {
     expect(t.edits()).toHaveLength(2)
     expect(third.res).toMatchObject({ delivered: true, edited: true })
     const last = t.edits().at(-1)!.body
-    expect(last.text).toContain('(3 today)')
-    expect(JSON.stringify(last.blocks)).toContain('3 releases today')
+    expect(last.text).toBe('🚀 tsumagoi: 3 changes shipped, latest: v1.3 is live')
+    expect(JSON.stringify(last.blocks)).toContain('🚀 3 changes shipped')
     await t.send(rel(4, 'ddddddd'), 24 * 60 + 60)
     expect(t.topPosts()).toHaveLength(2)
   })
@@ -195,7 +195,7 @@ describe('releases: one message per app per day', () => {
     await t.send({ ...rel(1, 'aaaaaaa', 'app'), title: 'Android 1.1 sent to Play' }, 61)
     await t.send(rel(2, 'bbbbbbb'), 90)
     const blocks = JSON.stringify(t.edits().at(-1)!.body.blocks)
-    expect(blocks).toContain('2 releases today')
+    expect(blocks).toContain('2 changes shipped')
     expect(blocks).toContain('Android 1.1 sent to Play')
     expect(blocks).not.toContain('v1.1 is live')
   })
@@ -222,6 +222,15 @@ describe('auto-resolve: a successful deploy resolves the open "deploy failed"', 
     await t.send({ category: 'releases', severity: 'info', kind: 'deploy.succeeded', title: 'web 1.3 is live', dedupeKey: 'ok2' }, 50)
     expect(t.db.table('ops_events').filter((e) => e.kind === 'deploy.recovered')).toHaveLength(1)
   })
+
+  it('leaves the failed deploy of another site of the same repo open', async () => {
+    const t = setup()
+    const failed = await t.send({ category: 'alerts', severity: 'urgent', kind: 'deploy.failed', title: 'Production deploy failed', threadKey: 'deploy:o/r:production \u2013 admin', dedupeKey: 'f1' }, 0)
+    await t.send({ category: 'releases', severity: 'info', kind: 'deploy.succeeded', title: 'abcdef1 is live in Production \u2013 Shop', dedupeKey: 'ok1' }, 25)
+    expect(failed.row().resolved_at ?? null).toBeNull()
+    await t.send({ category: 'alerts', severity: 'resolved', kind: 'deploy.recovered', title: 'Fixed by the next deploy', threadKey: 'deploy:o/r:production \u2013 admin', dedupeKey: 'ok2' }, 30)
+    expect(failed.row().resolved_at).toBe(iso(30))
+  })
 })
 
 describe('the digest and quiet hours', () => {
@@ -246,11 +255,11 @@ describe('the digest and quiet hours', () => {
     expect(t.posts()).toHaveLength(1)
     const digest = t.posts()[0].body
     expect(digest.channel).toBe('C0ALR')
-    expect(digest.text).toContain('2 alerts across 1 app, 1 still open')
+    expect(digest.text).toBe('🗞️ Daily digest: 1 to look at, 1 cleared')
     const blocks = JSON.stringify(digest.blocks)
     expect(blocks).toContain('TypeError 1')
-    expect(blocks).toContain('×2')
-    expect(blocks).toContain('resolved')
+    expect(blocks).toContain('2×')
+    expect(blocks).toContain('Cleared by themselves (1)')
     expect(digest.blocks.filter((b: any) => b.type === 'actions')[0].elements).toHaveLength(1)
     t.setClock(at(9 * 60 + 7))
     await runOpsSweep(t.db as never, t.deps)
@@ -304,6 +313,27 @@ describe('escalation', () => {
     expect(t.posts().filter((p) => p.body.reply_broadcast)).toHaveLength(1)
   })
 
+  it('a resolve brings the escalation reply up to date, so "Still open" does not stay in the channel', async () => {
+    const t = setup({ escalate_after_min: 30, escalate_to: 'U0OWNER' })
+    const inc = await t.send({ ...down, dedupeKey: 'e1' }, 0)
+    t.setClock(at(31))
+    await runOpsSweep(t.db as never, t.deps)
+    const replyTs = inc.row().escalation_ts
+    expect(replyTs).toBeTruthy()
+    await t.send({ ...up, dedupeKey: 'e1:up' }, 45)
+    const edit = t.edits().find((c) => c.body.ts === replyTs)
+    expect(edit?.body.text).toBe('✅ Resolved: campjo-availability-sync stopped on the NUC')
+  })
+
+  it('a regression at night escalates in the morning', async () => {
+    const t = setup({ escalate_after_min: 30, quiet_start_hour: 0, quiet_end_hour: 7 })
+    await t.send({ ...down, kind: 'sentry.regression', dedupeKey: 'n1' }, 60)
+    t.setClock(at(3 * 60))
+    expect((await runOpsSweep(t.db as never, t.deps)).escalated).toBe(0)
+    t.setClock(at(7 * 60 + 1))
+    expect((await runOpsSweep(t.db as never, t.deps)).escalated).toBe(1)
+  })
+
   it('never for an acknowledged, a resolved, or a non-urgent incident, and never when off', async () => {
     const t = setup({ escalate_after_min: 15 })
     const acked = await t.send({ ...down, threadKey: 'a', dedupeKey: 'a' }, 0)
@@ -324,6 +354,16 @@ describe('escalation', () => {
 })
 
 describe('flapping and repeat escalation (lead, 2026-12-05)', () => {
+  it('an escalation reply that said "Resolved" says so no longer when the incident comes back', async () => {
+    const t = setup()
+    const root = await t.send(down, 0)
+    root.row().escalation_ts = '55.5'
+    const reply = () => t.edits().filter((c) => c.body.ts === '55.5').map((c) => c.body.text)
+    await t.send(up, 5)
+    await t.send(down, 20)
+    expect(reply()).toEqual([`✅ Resolved: ${down.title}`, `🔁 Open again: ${down.title}`])
+  })
+
   it('flapping for over an hour escalates once; two failed runs in a row escalate', () => {
     const rules = { escalateAfterMin: 240 }
     expect(escalationReason({ occurred_at: iso(0), repeat_count: 3, reopen_count: 3 }, rules, at(50))).toBeNull()
@@ -364,6 +404,71 @@ describe('missed alerts and the weekly findings digest', () => {
     const r = await runOpsSweep(t.db as never, { ...t.deps, everyRun: true })
     expect(r.stuckCrons).toBe(1)
     expect(notified[0]).toMatchObject({ kind: 'cron.stuck', level: 'urgent', dedupeKey: 'cron-stuck:7', threadKey: 'cron:fix-verifier' })
+  })
+
+  it('a cron that failed its last two runs is raised once per streak; one failure or a later good run is not', async () => {
+    notified.length = 0
+    const t = setup({}, {
+      cron_runs: [
+        // Weekly job, both runs failed, the good run is older.
+        { id: 1, job_name: 'http:library-modernizer', status: 'success', started_at: iso(-15 * 24 * 60) },
+        { id: 2, job_name: 'http:library-modernizer', status: 'error', started_at: iso(-10 * 24 * 60) },
+        { id: 3, job_name: 'http:library-modernizer', status: 'timeout', started_at: iso(-3 * 24 * 60) },
+        // One failure only.
+        { id: 4, job_name: 'recipe-collector', status: 'error', started_at: iso(-60) },
+        // Two failures, then it worked again.
+        { id: 5, job_name: 'ci-sync', status: 'error', started_at: iso(-120) },
+        { id: 6, job_name: 'ci-sync', status: 'error', started_at: iso(-90) },
+        { id: 7, job_name: 'ci-sync', status: 'degraded', started_at: iso(-60) },
+      ],
+    })
+    const r = await runOpsSweep(t.db as never, { ...t.deps, everyRun: true })
+    expect(r.failedCrons).toBe(1)
+    expect(notified).toHaveLength(1)
+    expect(notified[0]).toMatchObject({ kind: 'cron.failed', level: 'warn', title: 'Cron library-modernizer failed 2 times in a row', threadKey: 'cron-failed:http:library-modernizer' })
+    expect(String(notified[0].dedupeKey)).toContain('cron-failed:http:library-modernizer:1:w')
+    // The next hour gives the same key, so the hub posts it once.
+    await runOpsSweep(t.db as never, { ...t.deps, everyRun: true })
+    expect(notified[1].dedupeKey).toBe(notified[0].dedupeKey)
+  })
+
+  it('people’s reports open over 3 days are ONE digest line a week for all apps, without their words', async () => {
+    const day = 24 * 60
+    const old = (id: string, over: Record<string, unknown> = {}) => ({ id, project_id: P1, title: 'My name is Hanako', source: 'widget', status: 'classified', created_at: iso(-9 * day), ...over })
+    const t = setup({ warn_delivery: 'digest' }, {
+      reports: [
+        old('w1'),
+        old('w2', { source: 'store_review', created_at: iso(-4 * day) }),
+        // Its fix did not hold, so it counts again.
+        old('w3', { status: 'reopened', created_at: iso(-5 * day) }),
+        // Not waiting: new, done, filed by a machine or an agent, a fix that waits to go live.
+        old('w4', { created_at: iso(0) }),
+        old('w5', { status: 'fixed' }),
+        old('w6', { source: 'ux_scorecard' }),
+        old('w7', { source: 'api' }),
+        old('w8', { status: 'triaged' }),
+      ],
+      fix_attempts: [
+        { id: 'f1', report_id: 'w8', status: 'completed', pr_url: 'https://github.test/pull/1' },
+        { id: 'f2', report_id: 'w3', status: 'completed', pr_url: 'https://github.test/pull/2' },
+        { id: 'f3', report_id: 'w1', status: 'failed', pr_url: null },
+      ],
+    })
+    const run = async (min: number) => {
+      t.setClock(at(min))
+      return (await runOpsSweep(t.db as never, { ...t.deps, notify: async () => 1 })).waitingReports
+    }
+    expect(await run(8 * 60)).toBe(0) // before the digest hour
+    expect(await run(9 * 60 + 5)).toBe(3)
+    expect(await run(10 * 60)).toBe(0) // checked once a day, not every run
+    const events = t.db.table('ops_events').filter((e) => e.kind === 'reports.waiting')
+    expect(events).toHaveLength(1)
+    expect(events[0]).toMatchObject({ held_for: 'digest', project_id: null })
+    expect(events[0].title).toMatch(/^3 user reports have waited over 3 days, the oldest 9 d.*: \S+ 3$/)
+    expect(JSON.stringify(events[0])).not.toContain('Hanako')
+    // It went out inside the digest of that same run.
+    expect(t.topPosts()).toHaveLength(1)
+    expect(JSON.stringify(t.topPosts()[0].body)).toContain('3 user reports have waited')
   })
 
   it('a drift finding open over 7 days is raised as a warning into the digest', async () => {
@@ -441,7 +546,10 @@ describe('the message: status line and ONE primary call to action', () => {
     expect(opsStatusLine({ occurred_at: iso(0), severity: 'urgent', resolved_at: iso(20), repeat_count: 4 })).toContain('Resolved* after 20 min  ·  seen 5 times')
     expect(opsStatusLine({ occurred_at: iso(0), severity: 'urgent', resolved_at: iso(20), repeat_count: 4, reopen_count: 1 })).not.toContain('seen')
     expect(opsStatusLine({ occurred_at: iso(0), severity: 'urgent', acked_at: iso(2), acked_by: 'slack:U0ABC' })).toContain('acknowledged by <@U0ABC>')
-    expect(opsStatusLine({ occurred_at: iso(0), severity: 'urgent', escalated_at: iso(31) })).toContain('escalated')
+    expect(opsStatusLine({ occurred_at: iso(0), severity: 'urgent', escalated_at: iso(31) })).toBe('🔺 *Open, escalated*')
+    // Only an alert nobody has touched is "New".
+    expect(opsStatusLine({ occurred_at: iso(0), severity: 'urgent', escalated_at: iso(31), acked_at: iso(40), acked_by: 'slack:U0ABC' })).toBe('👀 *Open*  ·  acknowledged by <@U0ABC>  ·  escalated')
+    expect(opsStatusLine({ occurred_at: iso(0), severity: 'urgent', escalated_at: iso(31), repeat_count: 1 })).toContain('escalated')
   })
 })
 
@@ -475,14 +583,38 @@ describe('pure rules', () => {
     expect(digestDue(r, '2026-12-04T00:01:00Z', new Date('2026-12-04T05:00:00Z'))).toBe(false)
   })
 
-  it('the digest groups by app, open first, capped, with one button', () => {
-    const lines = Array.from({ length: 12 }, (_, i) => ({ app: i < 10 ? 'glot.it' : 'yen-yen', title: `E${i}`, url: null, count: i === 0 ? 3 : 1, open: i % 2 === 0, severity: 'warn' }))
-    const msg = buildOpsDigest(lines, { heading: 'Daily digest', consoleUrl: 'https://mushi.test/ops' })
-    const sections = (msg.blocks as any[]).filter((b) => b.type === 'section')
-    expect(sections).toHaveLength(2)
-    expect(sections[0].text.text).toContain('*glot.it*  (10)')
-    expect(sections[0].text.text).toContain('…and 2 more')
-    expect((msg.blocks as any[]).filter((b) => b.type === 'actions')).toHaveLength(1)
+  it('the digest is a table of what needs a look, most seen first, and a closed list of what cleared', () => {
+    const line = (app: string, title: string, over = {}) => ({ app, title, url: 'https://s.test/1', count: 1, open: true, severity: 'warn', ...over })
+    const msg = buildOpsDigest([line('yen-yen', 'Boom <b> & co'), line('glot.it', 'Slow'), line('glot.it', '⚠️ Slow', { count: 4 }), line('tsumagoi', 'Gone', { open: false, url: null, count: 2 })], { heading: 'Daily digest', consoleUrl: 'https://mushi.test/ops' })
+    expect(msg.text).toBe('🗞️ Daily digest: 2 to look at, 1 cleared')
+    expect((msg.blocks as any[]).map((b) => b.type)).toEqual(['header', 'table', 'container', 'context', 'actions'])
+    const [, table, closed, about] = msg.blocks as any[]
+    const read = (c: any) => c.text ?? c.elements[0].elements[0].text
+    // The same alert twice is one row; text in a cell is never escaped.
+    expect(table.rows.map((r: any[]) => r.map(read))).toEqual([['To look at', 'App', 'Seen'], ['Slow', 'glot.it', '5×'], ['Boom <b> & co', 'yen-yen', '1×']])
+    expect(table.rows[1][0].elements[0].elements[0]).toMatchObject({ type: 'link', url: 'https://s.test/1' })
+    expect(closed).toMatchObject({ title: { type: 'plain_text', text: 'Cleared by themselves (1)' }, default_collapsed: true })
+    expect(JSON.stringify(closed.child_blocks)).toContain('tsumagoi, 2×')
+    expect(about.elements[0].text).toContain('from 3 apps')
+  })
+
+  it('a long digest is capped and says so; an all-clear one has no table', () => {
+    const many = (n: number, open: boolean) => Array.from({ length: n }, (_, i) => ({ app: 'glot.it', title: `E${i}`, url: null, count: 1, open, severity: 'warn' }))
+    const msg = buildOpsDigest([...many(30, true), ...many(20, false)], { heading: 'Daily digest', consoleUrl: null })
+    expect((msg.blocks as any[]).find((b) => b.type === 'table').rows).toHaveLength(1 + 20)
+    expect(JSON.stringify(msg.blocks)).toContain('…and 10 more to look at')
+    expect(JSON.stringify(msg.blocks)).toContain('and 5 more')
+    const clear = buildOpsDigest(many(2, false), { heading: 'Daily digest', consoleUrl: null })
+    expect(clear.text).toBe('🗞️ Daily digest: nothing to look at, 2 cleared')
+    expect((clear.blocks as any[]).some((b) => b.type === 'table')).toBe(false)
+  })
+
+  it('an escalation about a fixable-tomorrow alert waits out the quiet hours; a stopped service does not', () => {
+    const quiet = rulesFrom(settings({ quiet_start_hour: 23, quiet_end_hour: 7, timezone: 'Asia/Tokyo' }))
+    const night = new Date('2026-12-03T17:00:00Z') // 02:00 in Tokyo
+    for (const kind of ['sentry.regression', 'deploy.failed', 'payment.uncredited']) expect(escalationWaits(kind, quiet, night)).toBe(true)
+    for (const kind of ['service.down', 'uptime.down', 'provider.incident', 'db.memory.critical', 'alerts.notice']) expect(escalationWaits(kind, quiet, night)).toBe(false)
+    expect(escalationWaits('sentry.regression', quiet, new Date('2026-12-03T23:00:00Z'))).toBe(false)
   })
 
   it('team cards: findings from automated checks wait unless the project opts in; people still post', () => {

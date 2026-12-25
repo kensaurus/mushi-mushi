@@ -19,10 +19,10 @@ judgement, so a guess never looks like a fact.
 | **How much did we actually see?** | A step on the evidence ladder below |
 | **What should happen now?** | The button the console offers |
 
-  **Early access.** The bug page works out the evidence step from each report
-  on every app. Storing it with the diagnosis, so lists can show it too, is on
-  today only for apps run by the Mushi Mushi team (release flag `ebt_v1`).
-  Other apps get it once the rollout reaches everyone.
+  **Not on for every app.** The bug page works out the evidence step from each
+  report on every app. Storing it with the diagnosis, so lists can show it too,
+  is on only for apps run by the Mushi Mushi team. There is no date for other
+  apps.
 
 ## The evidence ladder
 

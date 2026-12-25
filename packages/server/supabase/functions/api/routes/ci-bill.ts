@@ -46,7 +46,8 @@ import {
 } from '../../_shared/ci-billing.ts'
 import { agentMinutes, loadCostFacts } from '../../_shared/ci-cost-facts.ts'
 import type { RepoPermissions } from '../../_shared/ci-collector.ts'
-import { callerCanAccessProject, callerProjectIds, jsonError } from '../shared.ts'
+import { isOneAppKey } from '../../_shared/one-app-key.ts'
+import { callerCanAccessProject, callerProjectIds, jsonError, refuseOneAppKey } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import type { Variables } from '../types.ts'
 
@@ -149,7 +150,8 @@ async function getBill(c: Context, deps: CiBillRouteDeps): Promise<Response> {
   try {
     const scoped = await scopeOwners(db, scope)
     const orgIds = [...scoped.owners.keys()]
-    const members = await memberOrgs(db, userId, orgIds)
+    // A key made for one app reads the rows of that app's repos, as someone outside the team does.
+    const members = isOneAppKey(c) ? new Set<string>() : await memberOrgs(db, userId, orgIds)
     const wanted = (org: string, owner: string) => scoped.owners.get(org)?.has(owner.toLowerCase()) ?? false
     const visible = (org: string, repo: string) => members.has(org) || (scoped.repos.get(org)?.has(repo.toLowerCase()) ?? false)
     let sync: BillSyncRow[] = []
@@ -273,6 +275,9 @@ async function pushBill(c: Context, deps: CiBillRouteDeps): Promise<Response> {
     return jsonError(c, 'DB_ERROR', 'Could not read the project.', 500)
   }
 
+  // A month of a GitHub owner's bill covers the repos of every app of the team.
+  const oneApp = await refuseOneAppKey(c, db, orgId)
+  if (oneApp) return oneApp
   const { data: member, error: memberErr } = await db
     .from('organization_members')
     .select('role')

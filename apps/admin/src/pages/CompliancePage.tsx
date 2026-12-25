@@ -10,6 +10,8 @@ import { usePageCopy } from '../lib/copy'
 import { usePublishPageContext } from '../lib/pageContext'
 import { useRealtimeReload } from '../lib/realtime'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { PhoneLead } from '../components/phone/PhoneBar'
+import { PageState } from '../components/PageState'
 import { UpgradePrompt } from '../components/billing/UpgradePrompt'
 import {
   Card,
@@ -23,10 +25,9 @@ import {
   SegmentedControl,
   type FilterChipTone,
 } from '../components/ui'
-import { ContainedBlock, SignalChip } from '../components/report-detail/ReportSurface'
+import { SignalChip } from '../components/report-detail/ReportSurface'
 import { ConfigHelp } from '../components/ConfigHelp'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
-import { ResponsiveTable } from '../components/ResponsiveTable'
 import { Modal } from '../components/Modal'
 import { ConfirmDialog, PromptDialog } from '../components/ConfirmDialog'
 import { PageLoadError } from '../components/PageLoadError'
@@ -37,7 +38,6 @@ import {
   RETENTION_FIELD_LABELS,
   type RetentionField,
 } from '../components/compliance/retentionChange'
-import { IconEye } from '../components/icons'
 import { useToast } from '../lib/toast'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
@@ -56,6 +56,7 @@ import {
 import { CHIP_TONE, runStatusChipTone, runStatusTone } from '../lib/chipTone'
 import { consoleDate } from '../lib/format'
 import { HelpNote } from '../components/ui/HelpNote'
+import { ListRow, ListRows, PanelGroup } from '../components/ui/page-layout'
 
 interface RetentionPolicy {
   project_id: string
@@ -111,7 +112,19 @@ interface Evidence {
   generated_at: string
 }
 
+/**
+ * "CC6.1 Who can sign in". A row about your own integrations carries a stored
+ * key instead of a control number (INTEGRATIONS); only its name is shown.
+ */
+function evidenceName(ev: Pick<Evidence, 'control' | 'control_label'>, separator = ' '): string {
+  return /^[A-Z]{1,2}\d/.test(ev.control) ? `${ev.control}${separator}${ev.control_label}` : ev.control_label || ev.control
+}
+
 /** DSAR `rejected` stays neutral (not the lifecycle danger tone). */
+const EVIDENCE_LABEL: Record<Evidence['status'], string> = { pass: 'Pass', warn: 'Warning', fail: 'Fail' }
+
+const sentenceCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
 function dsarStatusChipTone(status: Dsar['status']): string {
   if (status === 'rejected') return CHIP_TONE.neutral
   return runStatusChipTone(status)
@@ -147,11 +160,11 @@ const FILTER_LABELS: Record<ComplianceFilter, string> = {
 }
 
 const FILTER_HINTS: Record<ComplianceFilter, string> = {
-  all: 'Show every section — controls, DSARs, retention, residency.',
-  open: 'Failing or warning controls plus pending / in-progress DSARs.',
-  fail: 'Only controls failing evidence and DSARs overdue past 21 days.',
-  warn: 'Controls flagged with warnings — investigate before they escalate.',
-  legal_hold: 'Projects placed on legal hold — retention sweeps are paused.',
+  all: 'Show every section: controls, data requests, retention, storage location.',
+  open: 'Failing or warning controls plus open data requests.',
+  fail: 'Only failing controls and data requests older than 21 days.',
+  warn: 'Controls with a warning. Look at them before they fail.',
+  legal_hold: 'Projects on legal hold: automatic deletion is paused.',
 }
 
 const COMPLIANCE_TABS: Array<{ id: ComplianceTabId; label: string; description: string }> = [
@@ -172,13 +185,13 @@ const COMPLIANCE_TABS: Array<{ id: ComplianceTabId; label: string; description: 
   },
   {
     id: 'dsars',
-    label: 'DSARs',
+    label: 'Data requests',
     description: 'GDPR / CCPA subject requests — file, fulfil, or reject within 30 days.',
   },
   {
     id: 'residency',
     label: 'Residency',
-    description: 'Pin projects to US / EU / JP clusters before data lands.',
+    description: 'Where Mushi Mushi Cloud keeps your data: Tokyo, Japan.',
   },
 ]
 
@@ -242,7 +255,7 @@ export function CompliancePage() {
 
   const merged = useMergedErrors([
     { ...policiesQuery, label: 'retention policies' },
-    { ...dsarsQuery, label: 'DSAR queue' },
+    { ...dsarsQuery, label: 'Data requests' },
     { ...evidenceQuery, label: 'evidence vault' },
     { ...residencyQuery, label: 'residency map' },
   ])
@@ -415,11 +428,11 @@ export function CompliancePage() {
       body: JSON.stringify({ status, ...extra }),
     })
     if (!res.ok) {
-      const e = describeApiError(res.error, 'Could not update the DSAR')
+      const e = describeApiError(res.error, 'Could not update the data request')
       toast.error(e.title, e.hint)
       return false
     }
-    toast.success(`DSAR marked ${status.replace('_', ' ')}`)
+    toast.success(`Data request marked ${status.replace('_', ' ')}`)
     // The banner, snapshot and tab badge read /compliance/stats, so refetch
     // it with the queue or they keep counting the request as open.
     dsarsQuery.reload()
@@ -517,11 +530,11 @@ export function CompliancePage() {
     })
     setFiling(false)
     if (!res.ok) {
-      const e = describeApiError(res.error, 'Could not file the DSAR')
+      const e = describeApiError(res.error, 'Could not file the data request')
       toast.error(e.title, e.hint)
       return
     }
-    toast.success('DSAR filed', 'Auditor evidence row was created')
+    toast.success('Data request filed', 'It is in the audit log too')
     setDsarForm({ requestType: 'access', subjectEmail: '', subjectId: '', notes: '' })
     dsarsQuery.reload()
     reloadStats()
@@ -663,7 +676,7 @@ export function CompliancePage() {
       },
       {
         id: 'dsars' as const,
-        label: 'DSARs',
+        label: 'Data requests',
         count: stats.openDsars > 0 ? stats.openDsars : undefined,
       },
       { id: 'residency' as const, label: 'Residency' },
@@ -700,10 +713,10 @@ export function CompliancePage() {
   }
 
   if (statsLoading && !statsData) {
-    return <PanelSkeleton rows={6} label="Loading compliance" />
+    return <PageState><PanelSkeleton rows={6} label="Loading compliance" /></PageState>
   }
   if (statsError) {
-    return <PageLoadError error={statsError} code={statsErrorCode} onRetry={reloadAll} />
+    return <PageState><PageLoadError error={statsError} code={statsErrorCode} onRetry={reloadAll} /></PageState>
   }
 
   // A plan without SOC 2: the upgrade panel is the page, as on Single sign-on. A "needs
@@ -749,20 +762,15 @@ export function CompliancePage() {
           'Evidence is auto-generated nightly at 04:30 UTC. Retention sweeps run nightly at 03:30 UTC. Click Refresh evidence to take an on-demand snapshot.'
         }
       >
-        {stats.soc2Entitlement ? (
-          <Badge tone="ok">SOC 2 enabled</Badge>
-        ) : (
-          <Badge tone="warn">{stats.planDisplayName} — upgrade for compliance</Badge>
-        )}
-        {/* Header actions are size sm on every page; these two were the default size (audit 2026-11-21). */}
-        <Btn kind="bring" variant="ghost" glyph="refresh" size="sm" onClick={refreshEvidence} disabled={refreshing} loading={refreshing} data-dav-anchor="compliance:act">
-          Refresh evidence
-        </Btn>
+        <PhoneLead>
+        {stats.soc2Entitlement ? null : <Badge tone="warn">{stats.planDisplayName}: upgrade for compliance</Badge>}
+        </PhoneLead>
         <Btn kind="bring" glyph="download" size="sm" variant="ghost" onClick={() => window.print()} title="Renders the page via @media print so you can save as PDF">
           Export PDF
         </Btn>
       </PageHeaderBar>
 
+      <PanelGroup>
       <PagePosture
         slots={[
           {
@@ -804,7 +812,7 @@ export function CompliancePage() {
                 stats={stats}
                 statsFetchedAt={lastFetchedAt}
                 statsValidating={isValidating}
-                sectionTitle={copy?.sections?.snapshot ?? 'Compliance snapshot'}
+                sectionTitle={copy?.sections?.snapshot ?? 'Summary'}
                 hint={activeTabMeta.description}
                 statLabels={copy?.statLabels}
               />
@@ -867,9 +875,9 @@ export function CompliancePage() {
                 <EmptyState
                   title={
                     filter === 'open'
-                      ? 'All clear — no open compliance items'
+                      ? 'All clear: no open compliance items'
                       : filter === 'fail'
-                        ? 'No failing controls or overdue DSARs'
+                        ? 'No failing controls or overdue data requests'
                         : filter === 'warn'
                           ? 'No at-risk items'
                           : 'No projects on legal hold'
@@ -887,20 +895,21 @@ export function CompliancePage() {
             <Card className="p-5">
               <div className="flex items-baseline justify-between mb-2 gap-2 flex-wrap">
                 <div className="flex flex-wrap items-center gap-2">
-                  <SignalChip tone="neutral" className="uppercase tracking-wider font-medium">
-                    Latest control evidence
-                  </SignalChip>
+                  <h3 className="text-sm font-semibold text-fg">Latest control evidence</h3>
+                  {visibleEvidence.length > 0 && (
+                    <span className="text-xs text-fg-secondary tabular-nums">
+                      {visibleEvidence.length} of {latestEvidenceByControl.length}
+                    </span>
+                  )}
                   {filter !== 'all' && (
                     <SignalChip tone="warn">
                       filtered to {FILTER_LABELS[filter].toLowerCase()}
                     </SignalChip>
                   )}
                 </div>
-                {visibleEvidence.length > 0 && (
-                  <SignalChip tone="neutral" className="tabular-nums">
-                    {visibleEvidence.length} of {latestEvidenceByControl.length}
-                  </SignalChip>
-                )}
+                <Btn kind="run" size="sm" variant="ghost" onClick={refreshEvidence} loading={refreshing} disabled={refreshing} data-dav-anchor="compliance:act">
+                  Refresh evidence
+                </Btn>
               </div>
               {visibleEvidence.length === 0 ? (
                 <EmptyState
@@ -920,51 +929,28 @@ export function CompliancePage() {
                   }
                 />
               ) : (
-                <ResponsiveTable>
-                  <table className="w-full text-xs" data-dav-anchor="compliance:decide">
-                    <thead className="text-fg-secondary text-3xs font-semibold">
-                      <tr className="border-b border-edge-subtle">
-                        <th className="py-1.5 text-left">Control</th>
-                        <th className="text-left">Label</th>
-                        <th className="text-left">Project</th>
-                        <th className="text-left">Status</th>
-                        <th className="text-left">Generated</th>
-                        <th className="text-right">Payload</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {visibleEvidence.map((ev) => (
-                        <tr key={ev.id} className="border-b border-edge-subtle/40">
-                          <td className="py-1.5">{ev.control}</td>
-                          <td>{ev.control_label}</td>
-                          <td className="opacity-80">
-                            {projectNameById.get(ev.project_id) ?? (
-                              <code className="text-2xs opacity-60">{ev.project_id.slice(0, 8)}</code>
-                            )}
-                          </td>
-                          <td>
-                            <Badge tone={runStatusTone(ev.status)}>
-                              {ev.status.toUpperCase()}
-                            </Badge>
-                          </td>
-                          <td className="opacity-70">{consoleDate(ev.generated_at, { time: true })}</td>
-                          <td className="text-right">
-                            <Btn kind="open" glyph="none"
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => setPayloadModalEvidence(ev)}
-                              aria-label={`View ${ev.control} payload`}
-                              title="View full evidence payload"
-                              className="!px-1.5"
-                            >
-                              <IconEye />
-                            </Btn>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </ResponsiveTable>
+                <div data-dav-anchor="compliance:decide">
+                  <ListRows aria-label="Latest control evidence">
+                    {visibleEvidence.map((ev) => (
+                      <ListRow
+                        key={ev.id}
+                        mark={<Badge tone={runStatusTone(ev.status)}>{EVIDENCE_LABEL[ev.status] ?? ev.status}</Badge>}
+                        title={evidenceName(ev)}
+                        sub={`${projectNameById.get(ev.project_id) ?? 'An app you cannot open'} · ${consoleDate(ev.generated_at, { time: true })}`}
+                        actions={
+                          <Btn kind="open"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setPayloadModalEvidence(ev)}
+                            aria-label={`View evidence: ${evidenceName(ev)}`}
+                          >
+                            View
+                          </Btn>
+                        }
+                      />
+                    ))}
+                  </ListRows>
+                </div>
               )}
             </Card>
           )}
@@ -973,28 +959,24 @@ export function CompliancePage() {
             <Card className="p-5">
               <div className="flex items-baseline justify-between mb-2 gap-2 flex-wrap">
                 <div className="inline-flex items-center gap-1">
-                  <SignalChip tone="neutral" className="uppercase tracking-wider font-medium">
-                    Data residency
-                  </SignalChip>
+                  <h3 className="text-sm font-semibold text-fg">Where your data is stored</h3>
                   <ConfigHelp helpId="compliance.residency.region" />
                 </div>
               </div>
-              <ContainedBlock tone="muted" className="max-w-2xl">
-                <HelpNote>
-                  <strong>Stored in Tokyo, Japan.</strong> Mushi Mushi Cloud keeps every project's reports, screenshots
-                  and logs in one place: Tokyo (AWS ap-northeast-1). You cannot choose another region yet. If you
-                  self-host Mushi Mushi, the database and file storage are wherever you run them.
-                </HelpNote>
-              </ContainedBlock>
+              {/* The one fact of this tab: in plain sight, not behind an icon. */}
+              <div className="max-w-2xl space-y-1 text-sm text-fg-secondary">
+                <p className="font-medium text-fg">Stored in Tokyo, Japan.</p>
+                <p>Mushi Mushi Cloud keeps every project's reports, screenshots and logs there (AWS ap-northeast-1).</p>
+                <p>You cannot choose another region yet.</p>
+                <p>If you self-host Mushi Mushi, the database and file storage are wherever you run them.</p>
+              </div>
             </Card>
           )}
 
           {showRetentionSection && (
             <Card className="p-5">
               <div className="flex flex-wrap items-center gap-2 mb-2">
-                <SignalChip tone="neutral" className="uppercase tracking-wider font-medium">
-                  Retention policies
-                </SignalChip>
+                <h3 className="text-sm font-semibold text-fg">Retention policies</h3>
                 {filter === 'legal_hold' && (
                   <SignalChip tone="info">showing legal-hold projects only</SignalChip>
                 )}
@@ -1013,24 +995,17 @@ export function CompliancePage() {
                   }
                 />
               ) : (
-                <div className="space-y-2">
+                <div className="divide-y divide-edge-subtle">
                   {visiblePolicies.map((p) => (
-                    <div key={p.project_id} className="rounded border border-edge-subtle p-2">
+                    <div key={p.project_id} className="py-3 first:pt-0">
                       <div className="flex items-center justify-between mb-2 gap-2 flex-wrap">
                         <div className="min-w-0">
-                          <div className="text-xs font-medium truncate">
-                            {projectNameById.get(p.project_id) ?? 'Project'}
+                          <div className="flex flex-wrap items-center gap-x-2 text-sm font-medium text-fg" title={p.project_id}>
+                            {projectNameById.get(p.project_id) ?? 'An app you cannot open'}
+                            {p.legal_hold && <Badge tone="info">Legal hold</Badge>}
                           </div>
-                          <SignalChip tone="neutral" className="text-2xs mt-0.5">
-                            {p.project_id}
-                          </SignalChip>
                         </div>
-                        <div className="inline-flex items-center gap-1">
-                          {p.legal_hold && (
-                            <SignalChip tone="info" className="uppercase">
-                              Legal hold
-                            </SignalChip>
-                          )}
+                        <div className="inline-flex flex-wrap items-center gap-1">
                           {p.legal_hold && (
                             <Btn
                               kind="open"
@@ -1043,11 +1018,11 @@ export function CompliancePage() {
                               {!p.legal_hold_review_at
                                 ? 'Set review date'
                                 : p.legal_hold_review_at < new Date().toISOString().slice(0, 10)
-                                  ? `Review overdue since ${p.legal_hold_review_at}`
-                                  : `Review on ${p.legal_hold_review_at}`}
+                                  ? `Review overdue since ${consoleDate(p.legal_hold_review_at)}`
+                                  : `Review on ${consoleDate(p.legal_hold_review_at)}`}
                             </Btn>
                           )}
-                          <Btn kind={p.legal_hold ? 'destructive' : 'save'} glyph={p.legal_hold ? 'stop' : 'check'}
+                          <Btn kind={p.legal_hold ? 'destructive' : 'open'} glyph={p.legal_hold ? 'stop' : undefined}
                             size="sm"
                             variant={p.legal_hold ? 'danger' : 'ghost'}
                             disabled={policyBusy || p.can_manage === false}
@@ -1063,7 +1038,7 @@ export function CompliancePage() {
                           <ConfigHelp helpId="compliance.legal_hold" />
                         </div>
                       </div>
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                      <div className="grid grid-cols-2 md:grid-cols-4 items-end gap-2">
                         <RetentionInput
                           label="Reports"
                           helpId="compliance.retention.reports_days"
@@ -1081,7 +1056,7 @@ export function CompliancePage() {
                           onChange={(v) => requestRetentionChange(p, 'audit_retention_days', v)}
                         />
                         <RetentionInput
-                          label="LLM traces"
+                          label="AI call logs"
                           helpId="compliance.retention.events_days"
                           value={p.llm_traces_retention_days}
                           revision={retentionRevision}
@@ -1089,7 +1064,7 @@ export function CompliancePage() {
                           onChange={(v) => requestRetentionChange(p, 'llm_traces_retention_days', v)}
                         />
                         <RetentionInput
-                          label="BYOK audit"
+                          label="AI key changes"
                           helpId="compliance.retention.attachments_days"
                           value={p.byok_audit_retention_days}
                           revision={retentionRevision}
@@ -1105,10 +1080,10 @@ export function CompliancePage() {
                     return (
                       <div
                         key={project.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded border border-dashed border-edge-subtle p-2"
+                        className="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0"
                       >
                         <div className="min-w-0">
-                          <div className="text-xs font-medium truncate">{project.name}</div>
+                          <div className="text-sm font-medium text-fg">{project.name}</div>
                           <p className="text-xs text-fg-muted">
                             {planWindow != null
                               ? `No policy yet. Reports are kept ${planWindow} days (the plan window).`
@@ -1116,7 +1091,7 @@ export function CompliancePage() {
                           </p>
                         </div>
                         <div className="inline-flex items-center gap-1">
-                          <Btn kind="save"
+                          <Btn kind="open"
                             size="sm"
                             variant="ghost"
                             disabled={policyBusy || planWindow == null || locked}
@@ -1125,7 +1100,7 @@ export function CompliancePage() {
                           >
                             Set a custom policy
                           </Btn>
-                          <Btn kind="save"
+                          <Btn kind="open"
                             size="sm"
                             variant="ghost"
                             disabled={policyBusy || planWindow == null || locked}
@@ -1146,28 +1121,26 @@ export function CompliancePage() {
           {showDsarsSection && (
             <Card className="p-5">
               <div className="mb-2 flex flex-wrap items-baseline gap-2">
-                <SignalChip tone="neutral" className="uppercase tracking-wider font-medium">
-                  Data subject requests
-                </SignalChip>
+                <h3 className="text-sm font-semibold text-fg">Data requests</h3>
                 {filter !== 'all' && (
                   <SignalChip tone="warn">
                     filtered to {FILTER_LABELS[filter].toLowerCase()}
                   </SignalChip>
                 )}
               </div>
-              <ContainedBlock tone="muted" className="mb-3">
-                <HelpNote>
+              <div className="mb-3 text-sm text-fg-secondary">
+                <HelpNote lead={<>Answer each request within {GDPR_SLA_DAYS} days.</>}>
                   File a request when a user invokes their GDPR/CCPA right to access, export, deletion, or rectification.
                   Mark it complete within {GDPR_SLA_DAYS} days to stay compliant.
                 </HelpNote>
-              </ContainedBlock>
+              </div>
 
               {/* Filing form is hidden on focused views — the user clicked
                   "Open" because they want to clear work, not file new
                   requests. Available again on the All view. */}
               {effectiveFilter === 'all' && (
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-2 mb-3 border border-edge-subtle rounded-sm p-2 bg-surface-overlay">
-                  <SelectField
+                <div className="mb-3 grid grid-cols-1 gap-2 md:grid-cols-4">
+                  <SelectField className="min-h-9"
                     label="Request type"
                     value={dsarForm.requestType}
                     onChange={(e) => setDsarForm((f) => ({ ...f, requestType: e.target.value as Dsar['request_type'] }))}
@@ -1198,7 +1171,7 @@ export function CompliancePage() {
                   />
                   <div className="md:col-span-4 flex justify-end">
                     <Btn kind="save" size="sm" onClick={fileDsar} disabled={filing} loading={filing}>
-                      File DSAR
+                      File request
                     </Btn>
                   </div>
                 </div>
@@ -1208,161 +1181,124 @@ export function CompliancePage() {
                 <EmptyState
                   title={
                     filter === 'fail'
-                      ? 'No DSARs are overdue'
+                      ? 'No data requests are overdue'
                       : filter === 'warn'
-                        ? 'No DSARs at risk'
+                        ? 'No data requests at risk'
                         : filter === 'open'
-                          ? 'No open DSARs'
-                          : 'No DSARs filed yet'
+                          ? 'No open data requests'
+                          : 'No data requests yet'
                   }
                 />
               ) : (
-                <ResponsiveTable>
-                  <table className="w-full text-xs" data-dav-anchor="compliance:verify">
-                    <thead className="text-fg-secondary text-3xs font-semibold">
-                      <tr className="border-b border-edge-subtle">
-                        <th className="py-1.5 text-left">Type</th>
-                        <th className="text-left">Subject</th>
-                        <th className="text-left">Project</th>
-                        <th className="text-left">Status</th>
-                        <th className="text-left">Filed</th>
-                        <th className="text-left">Age</th>
-                        <th className="text-left">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {visibleDsars.map((d) => {
-                        const age = daysSince(d.created_at)
-                        const open = dsarIsOpen(d)
-                        const overdue = open && age >= GDPR_SLA_DAYS
-                        const atRisk = open && age >= GDPR_SLA_DAYS - 9 && age < GDPR_SLA_DAYS
-                        const ageClass = overdue
-                          ? 'text-danger font-medium'
-                          : atRisk
-                            ? 'text-warn font-medium'
-                            : 'opacity-70'
-                        return (
-                          <tr
-                            key={d.id}
-                            className="border-b border-edge-subtle/40 align-top"
-                            title={
-                              d.rejection_reason
-                                ? `Rejected: ${d.rejection_reason}`
-                                : d.evidence_url
-                                  ? `Evidence: ${d.evidence_url}`
-                                  : undefined
-                            }
-                          >
-                            <td className="py-1.5 capitalize">{d.request_type}</td>
-                            <td>
-                              <div className="flex flex-col gap-0.5">
-                                <span>{d.subject_email ?? 'No email (from the app)'}</span>
-                                {d.subject_id && (
-                                  <code className="text-3xs opacity-60 font-mono truncate max-w-56">
-                                    {d.subject_id}
-                                  </code>
-                                )}
-                              </div>
-                            </td>
-                            <td className="opacity-80">
-                              {projectNameById.get(d.project_id) ?? (
-                                <code className="text-2xs opacity-60">{d.project_id.slice(0, 8)}</code>
-                              )}
-                            </td>
-                            <td>
-                              <Badge
-                                className={`inline-flex rounded px-2 py-0.5 text-3xs font-semibold ${dsarStatusChipTone(d.status)}`}
-                              >
-                                {d.status === 'waiting_legal_hold' ? 'waiting: legal hold' : d.status.replace('_', ' ')}
-                              </Badge>
+                <div data-dav-anchor="compliance:verify">
+                  <ListRows aria-label="Data requests">
+                    {visibleDsars.map((d) => {
+                      const age = daysSince(d.created_at)
+                      const open = dsarIsOpen(d)
+                      const overdue = open && age >= GDPR_SLA_DAYS
+                      const atRisk = open && age >= GDPR_SLA_DAYS - 9 && age < GDPR_SLA_DAYS
+                      const app = projectNameById.get(d.project_id) ?? 'An app you cannot open'
+                      return (
+                        <ListRow
+                          key={d.id}
+                          mark={
+                            <Badge className={dsarStatusChipTone(d.status)}>
+                              {d.status === 'waiting_legal_hold' ? 'Waiting: legal hold' : sentenceCase(d.status.replace('_', ' '))}
+                            </Badge>
+                          }
+                          title={`${sentenceCase(d.request_type)} · ${d.subject_email ?? 'No email (from the app)'}`}
+                          sub={
+                            <>
+                              {app} · filed {consoleDate(d.created_at, { time: true })}
                               {!!d.traces_pending && (
-                                <span className="mt-0.5 block text-2xs text-warn">
-                                  erased; {d.traces_pending} AI {d.traces_pending === 1 ? 'trace' : 'traces'} waiting
+                                <span className="text-warn">
+                                  {' '}· erased; {d.traces_pending} AI {d.traces_pending === 1 ? 'trace' : 'traces'} waiting
                                 </span>
                               )}
                               {scheduledErasures.includes(d) && (
-                                <span className="mt-0.5 block text-2xs text-warn">runs from {consoleDate(d.erase_after!)}</span>
+                                <span className="text-warn"> · runs from {consoleDate(d.erase_after!)}</span>
                               )}
-                            </td>
-                            <td className="opacity-70">{consoleDate(d.created_at, { time: true })}</td>
-                            <td className={ageClass}>
-                              {age}d
-                              {overdue && <span className="ml-1 text-3xs">overdue</span>}
-                              {atRisk && <span className="ml-1 text-3xs">at risk</span>}
-                            </td>
-                            <td>
-                              {open ? (
-                                <div className="flex flex-wrap gap-1">
-                                  {d.status === 'waiting_legal_hold' && (
-                                    <Btn kind="open" size="sm" variant="ghost" onClick={() => setHoldReplyFor(d)}>
-                                      Reply to this person
-                                    </Btn>
-                                  )}
-                                  {d.status === 'pending' && (
-                                    <Btn kind="save"
-                                      size="sm"
-                                      variant="success"
-                                      onClick={() => setDsarStatus(d.id, 'in_progress')}
-                                    >
-                                      Start triage
-                                    </Btn>
-                                  )}
-                                  {!d.traces_pending && (
-                                    <Btn kind="save"
-                                      size="sm"
-                                      variant="success"
-                                      onClick={() => setDsarStatus(d.id, 'completed')}
-                                    >
-                                      Complete
-                                    </Btn>
-                                  )}
-                                  {d.subject_id && (
-                                    <Btn kind="bring" glyph="download"
-                                      size="sm"
-                                      variant="ghost"
-                                      disabled={exportingId === d.id}
-                                      onClick={() => exportDsar(d)}
-                                    >
-                                      {exportingId === d.id ? 'Exporting…' : 'Export data'}
-                                    </Btn>
-                                  )}
-                                  {d.subject_id && d.request_type === 'deletion' && (
-                                    <Btn kind="destructive" size="sm" variant="danger" onClick={() => setErasingDsar(d)}>
-                                      Erase data…
-                                    </Btn>
-                                  )}
-                                  <Btn kind="destructive" glyph="stop" size="sm" variant="danger" onClick={() => setRejectingDsar(d)}>
-                                    Reject…
-                                  </Btn>
-                                </div>
-                              ) : d.rejection_reason ? (
-                                <span className="text-2xs opacity-70 italic line-clamp-2 max-w-72">
-                                  {d.rejection_reason}
-                                </span>
-                              ) : d.evidence_url ? (
-                                <a
-                                  href={d.evidence_url}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="text-info underline text-2xs"
-                                >
-                                  Evidence ↗
-                                </a>
-                              ) : (
-                                <span className="opacity-40">—</span>
-                              )}
-                            </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
-                </ResponsiveTable>
+                            </>
+                          }
+                          meta={
+                            open ? (
+                              <span className={overdue ? 'font-medium text-danger' : atRisk ? 'font-medium text-warn' : ''}>
+                                {age === 1 ? '1 day old' : `${age} days old`}
+                                {overdue ? ', overdue' : atRisk ? ', at risk' : ''}
+                              </span>
+                            ) : null
+                          }
+                          actions={
+                            open ? (
+                        <>
+                          {d.status === 'waiting_legal_hold' && (
+                            <Btn kind="open" size="sm" variant="ghost" onClick={() => setHoldReplyFor(d)}>
+                              Reply to this person
+                            </Btn>
+                          )}
+                          {d.status === 'pending' && (
+                            <Btn kind="save"
+                              size="sm"
+                              variant="success"
+                              onClick={() => setDsarStatus(d.id, 'in_progress')}
+                            >
+                              Start triage
+                            </Btn>
+                          )}
+                          {!d.traces_pending && (
+                            <Btn kind="save"
+                              size="sm"
+                              variant="success"
+                              onClick={() => setDsarStatus(d.id, 'completed')}
+                            >
+                              Complete
+                            </Btn>
+                          )}
+                          {d.subject_id && (
+                            <Btn kind="bring" glyph="download"
+                              size="sm"
+                              variant="ghost"
+                              disabled={exportingId === d.id}
+                              onClick={() => exportDsar(d)}
+                            >
+                              {exportingId === d.id ? 'Exporting…' : 'Export data'}
+                            </Btn>
+                          )}
+                          {d.subject_id && d.request_type === 'deletion' && (
+                            <Btn kind="destructive" size="sm" variant="danger" onClick={() => setErasingDsar(d)}>
+                              Erase data…
+                            </Btn>
+                          )}
+                          <Btn kind="destructive" glyph="stop" size="sm" variant="danger" onClick={() => setRejectingDsar(d)}>
+                            Reject…
+                          </Btn>
+                        </>
+                            ) : d.evidence_url ? (
+                              <a href={d.evidence_url} target="_blank" rel="noreferrer" className="text-xs text-link underline">
+                                Evidence ↗
+                              </a>
+                            ) : null
+                          }
+                          toggleLabel="More on this request"
+                          detail={
+                            d.subject_id || d.rejection_reason ? (
+                              <div className="space-y-0.5 text-xs text-fg-secondary wrap-anywhere">
+                                {d.rejection_reason && <p>Rejected: {d.rejection_reason}</p>}
+                                {d.subject_id && <p>User ID: {d.subject_id}</p>}
+                              </div>
+                            ) : null
+                          }
+                        />
+                      )
+                    })}
+                  </ListRows>
+                </div>
               )}
             </Card>
           )}
         </>
       )}
+      </PanelGroup>
 
       {/* Evidence payload modal — auditors usually need the raw JSON to
           verify a finding. The truncated 120-char preview in the table is
@@ -1372,7 +1308,7 @@ export function CompliancePage() {
         onClose={() => setPayloadModalEvidence(null)}
         title={
           payloadModalEvidence
-            ? `${payloadModalEvidence.control} · ${payloadModalEvidence.control_label}`
+            ? evidenceName(payloadModalEvidence, ' · ')
             : 'Evidence payload'
         }
         size="lg"
@@ -1536,11 +1472,11 @@ export function CompliancePage() {
 
       {rejectingDsar && (
         <PromptDialog confirmKind="destructive"
-          title="Reject DSAR"
+          title="Reject this data request"
           body={`Recording a rejection reason for ${rejectingDsar.subject_email}. This is written to the audit log under compliance.dsar.updated.`}
           label="Rejection reason"
           placeholder="e.g. Subject not found in our records; identity could not be verified."
-          confirmLabel="Reject DSAR"
+          confirmLabel="Reject request"
           loading={rejectingBusy}
           validate={(v) => (v.length < 4 ? 'Reason must be at least 4 characters' : null)}
           onConfirm={confirmRejection}
@@ -1580,7 +1516,7 @@ function RetentionInput({
 
   return (
     <label className="flex flex-col gap-1 text-2xs">
-      <span className="opacity-60 uppercase tracking-wider inline-flex items-center gap-1">
+      <span className="inline-flex items-center gap-1 text-xs font-medium text-fg-secondary">
         <span>{label} (days)</span>
         {helpId && <ConfigHelp helpId={helpId} />}
       </span>

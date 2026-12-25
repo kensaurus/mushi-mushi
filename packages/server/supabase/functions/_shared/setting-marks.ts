@@ -40,7 +40,7 @@ const limitLoosens = (from: SettingValue, to: SettingValue) => from !== null && 
  * Release flags that hold fixes back (rollout-flags.ts): turning one off lets more start. Every other
  * flag does more when it is on.
  */
-export const HOLDING_FLAGS: ReadonlySet<string> = new Set(['attention_budget', 'ask_cap_and_source_floor', 'public_reports_wait', 'rls_blast_radius', 'pr_check_migration_safety', 'pr_check_test_weakening', 'pr_check_fold_quality', 'pr_check_bug_guards', 'fix_guard_gate'])
+export const HOLDING_FLAGS: ReadonlySet<string> = new Set(['attention_budget', 'pr_check_bug_guards', 'fix_guard_gate'])
 const STAGE: Readonly<Record<string, number>> = { off: 0, ring0: 1, everyone: 2 }
 
 /** The changes another function sent (setting-guard.ts), or null when any is not one. */

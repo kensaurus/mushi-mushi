@@ -13,9 +13,17 @@ describe('one level of panel (ADR 0147)', () => {
   })
 
   it('keeps a notice inside a section out of a second box', () => {
-    const rules = css.match(/\[data-page-surface='panels'\] [^{]*\.(?:notice|alert-cell)[^{]*\{/g) ?? []
-    expect(rules.length).toBeGreaterThan(0)
-    for (const rule of rules) expect(rule).toContain(':not(:is(.layout-section, .layout-nested, .card-flat, .panel) *)')
+    const plain = css.replace(/\/\*[\s\S]*?\*\//g, '')
+    const rules = [...plain.matchAll(/([^{};]*\.(?:notice|alert-cell)\b[^{]*)\{([^{}]*)\}/g)].map((m) => ({ selector: m[1]!.trim(), body: m[2]! }))
+    // What a person sees as a box: an edge, a ground, a round corner or a shadow. A rule that only sets a
+    // padding or takes an edge away draws none.
+    const drawsABox = (body: string) => /(?:^|;)\s*(?:border(?!-radius)[\w-]*|background[\w-]*|box-shadow|border-radius|outline)\s*:(?!\s*(?:0(?![.\d])|none\b|transparent\b))/.test(body)
+    const panels = rules.filter((r) => r.selector.includes("[data-page-surface='panels']") && drawsABox(r.body))
+    expect(panels.length).toBeGreaterThan(0)
+    for (const { selector } of panels) {
+      const outside = /:not\(:is\(([^)]*)\) \*\)/.exec(selector)?.[1]?.split(',').map((name) => name.trim()) ?? []
+      expect(outside, selector).toEqual(expect.arrayContaining(['.layout-section', '.layout-nested', '.card-flat', '.panel']))
+    }
   })
 
   it('draws a panel only outside every other section: never a box in a box', () => {

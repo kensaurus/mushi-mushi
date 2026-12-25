@@ -249,3 +249,12 @@ their own.
 On an app with the switch off, a local worker's draft gets no CI until a
 person marks it ready, so its proof waits too. That is the point: readying is
 the step that hands the PR to the automatic merge.
+
+## Amendment (2026-12-24): a draft stays a draft while no agent may start
+
+A fix-worker draft whose model passed its own check is still marked ready when no review runs (no AI
+key, the AI budget used up, or reviews turned off), with one exception. While coding agents are
+paused or stopped for the app (ADR 0092), or a person must clean the repo first (ADR 0101), the draft
+stays a draft and a person checks it. With no key the review is skipped as `agents_paused` or
+`repo_needs_a_person`, and an AI key added later starts it again by itself. When the pause or the
+findings could not be read, the review is tried again, three times at most; the draft stays a draft.

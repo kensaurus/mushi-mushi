@@ -7,7 +7,8 @@ import { focusQuietly } from '../lib/quietFocus'
 import { PANE_FOCUS, type BugPane } from '../lib/bugPane'
 import { ListDetailSplit } from '../components/split/ListDetailSplit'
 import { OpenBugPane } from '../components/reports/OpenBugPane'
-import { PANE_PAD } from '../lib/pageLayout'
+import { PANE_PAD, TOP_LINE_CLASS } from '../lib/pageLayout'
+import { NoAppState } from '../components/NoAppState'
 import { usePageData } from '../lib/usePageData'
 import { useRealtimeReload } from '../lib/realtime'
 import { useFocusRefresh } from '../lib/useFocusRefresh'
@@ -26,7 +27,6 @@ import { combinedFetchScope, useProjectScopeMode } from '../lib/projectScope'
 import { useDispatchPreflight } from '../lib/useDispatchPreflight'
 import {
   EmptyState,
-  RecommendedAction,
   Btn,
   FreshnessPill,
 } from '../components/ui'
@@ -56,6 +56,7 @@ import { isReportsBannerVisible, TRIAGE_SEVERITY_DEFINITIONS } from '../lib/repo
 import { ReportsTable, ReportsTableSkeleton } from '../components/reports/ReportsTable'
 import { buildListBlocks, toggleExpandParam } from '../components/reports/reportDisplayRows'
 import { useWideBody } from '../lib/useWideBody'
+import { usePhone } from '../lib/phone'
 import { useActiveOrgRole } from '../lib/useActiveOrgRole'
 import { isReadOnlyRole } from '../lib/orgPermissions'
 import { PAGE_SIZE, withLocallySeen, type ReportRow, type SortDir, type SortField } from '../components/reports/types'
@@ -123,6 +124,7 @@ export function ReportsPage() {
   // Where only one fits, an open bug has the screen and the list waits behind it. A link straight to a
   // bug on a phone never reads the list until the person goes back to it.
   const bugAlone = Boolean(openId) && wide !== true
+  const phone = usePhone()
   const [listSeen, setListSeen] = useState(!openId)
   if (!listSeen && !bugAlone) setListSeen(true)
   const category = searchParams.get('category') ?? ''
@@ -220,7 +222,7 @@ export function ReportsPage() {
     return p.toString()
   }, [status, category, userCategory, severity, platform, sdkPackage, origin, source, component, reporter, endUser, session, area, breakdown, reporterKind, breakdownBy, riskKind, auditFiled, fixState, days, verdict, q, sort, dir, page])
 
-  const { data, loading, error, isValidating, lastFetchedAt, reload } = usePageData<{ reports: ReportRow[]; total: number; facets?: ReportListFacets | null; testFallback?: boolean }>(
+  const { data, loading, error, isValidating, lastFetchedAt, reload } = usePageData<{ reports: ReportRow[]; total: number; facets?: ReportListFacets | null; testFallback?: boolean; breakdownsShown?: boolean }>(
     // One app: wait for the pin so the first fetch doesn't briefly show
     // every app. All apps is the opposite — fetch with no pin.
     listSeen && !oldSignalsLink && (allApps || activeProjectId) ? `/v1/admin/reports?${queryString}` : null,
@@ -537,6 +539,8 @@ export function ReportsPage() {
   const hasFilters = Boolean((status !== DEFAULT_REPORT_STATUS && status) || category || userCategory || severity || platform || sdkPackage || origin || source || component || reporter || endUser || session || area || breakdown || reporterKind || breakdownBy || riskKind || auditFiled || fixState || days || verdict || q)
   // An app with no real report lists its test rows instead (ADR 0075 §10): nothing is hidden then.
   const sampleNote = sampleListNote(data?.testFallback)
+  // The server's word (its flag, or a breakdown stored before). Until it has answered the title has the room.
+  const showBroke = data ? data.breakdownsShown !== false : false
   const hiddenTest = sampleNote ? null : hiddenTestNote(data?.facets, source)
   // A project with no reports at all and nothing filtered: the page is the
   // "get your first report" state, so the filter rails and the second and
@@ -857,12 +861,9 @@ export function ReportsPage() {
   if (fixState) contextChips.push({ key: 'fix_state', label: 'Only', value: SECURITY_FIX_STATE_WORDS[fixState] })
 
   const statusBannerShown = !reportsStatsLoading && isReportsBannerVisible(reportsStats) && !(emptyProject && setup.activeProject)
-  // Nothing set up yet, and no app to diagnose: the one way on. With an app, SdkConnectivityEmptyState
-  // below gives the actual answer.
-  const firstStep =
-    !loading && !error && total === 0 && !hasFilters && !setup.activeProject
-      ? { title: 'No reports yet', description: 'Install the SDK in your app and trigger a test report to see the pipeline come alive.', cta: { label: 'Open setup wizard', to: '/onboarding' } }
-      : null
+  // No app to diagnose: the one way on, said once (the banner above says the same, and only the
+  // first of the two shows). With an app, SdkConnectivityEmptyState below gives the actual answer.
+  const noApp = !loading && !error && total === 0 && !hasFilters && !setup.activeProject && !(allApps && reportsStats.hasAnyProject)
 
   const handleOpen = useCallback(
     (r: ReportRow) => {
@@ -935,6 +936,9 @@ export function ReportsPage() {
 
   // One element at one place in the tree, so a search that empties the list never remounts it (the
   // field would lose focus while you type).
+  const quickFilters = (part?: 'views' | 'counts') => (
+    <ReportsQuickFilters part={part} status={status} severity={severity} scope={fetchScope} onSetFilter={setFilter} facets={data ? (data.facets ?? null) : undefined} notLive={channelState === 'dropped'} />
+  )
   const filterBar = (
     <ReportsFilterBar
       searchInput={searchInput}
@@ -942,7 +946,9 @@ export function ReportsPage() {
       searchInputRef={searchInputRef}
       filters={{ status, severity, breakdown, source, category, platform, sdkPackage, origin, verdict, days }}
       facets={data?.facets}
+      showBroke={showBroke}
       contextChips={contextChips}
+      phoneLead={phone ? quickFilters('counts') : undefined}
       onSetFilter={setFilter}
       onClearAll={() => {
         setSearchInput('')
@@ -998,7 +1004,7 @@ export function ReportsPage() {
   const otherTabs = otherTabsMatch(status, severity, data?.facets ?? null)
   const listBody = (
     listLoading ? (
-      <ReportsTableSkeleton showStatus={showStatus} sort={sort} dir={dir} />
+      <ReportsTableSkeleton showStatus={showStatus} showBroke={showBroke} sort={sort} dir={dir} />
     ) : error ? (
       <PageLoadError error={error} resource="reports" onRetry={reload} />
     ) : noOpenButSomeClosed ? (
@@ -1015,7 +1021,11 @@ export function ReportsPage() {
       // A breakdown filter on older bugs finds nothing by design: say why, not just "no match".
       <EmptyState
         title={`No bugs here broke as "${breakdownFilterLabel(breakdown) ?? breakdown}".`}
-        description={`How a bug broke is recorded from ${BREAKDOWNS_RECORDED_FROM}, as each new report is diagnosed. Bugs reported before then have none.`}
+        description={
+          showBroke
+            ? `How a bug broke is recorded from ${BREAKDOWNS_RECORDED_FROM}, as each new report is diagnosed. Bugs reported before then have none.`
+            : `How a bug broke is not recorded for ${allApps ? 'these apps' : 'this app'}, so this filter finds nothing here.`
+        }
         action={
           <Btn kind="open" size="sm" variant="ghost" onClick={() => setFilter('breakdown', '')} data-testid="reports-empty-clear-breakdown">
             Clear this filter
@@ -1047,13 +1057,12 @@ export function ReportsPage() {
         }
       />
     ) : reports.length === 0 ? (
-      // `firstStep` above already shows the generic "No reports yet"
-      // headline. Slot a connectivity diagnostic underneath so users get
+      // Without an app, `noApp` above has said so. With one, a connectivity diagnostic so users get
       // the *answer* — "your SDK is reaching the wrong backend" / "your
       // SDK has never authenticated" — instead of just being told to
       // install something they almost certainly already have.
       // Only renders when we have a project to diagnose; the legacy
-      // fallback (no active project) keeps the bare RecommendedAction.
+      // fallback (no active project) says only that there are none.
       // With zero reports and no filters the first-diagnosis block leads:
       // one click sends a test report and renders the classification
       // inline, so the empty state IS the aha rather than a link to it.
@@ -1085,7 +1094,9 @@ export function ReportsPage() {
             }}
           />
         </div>
-      ) : null
+      ) : noApp ? null : (
+        <EmptyState title="No bugs yet." description="None of your apps has sent one." />
+      )
     ) : (
       // `data-mushi-reports-queue` is the engagement sentinel. The
       // pointerdown listener installed alongside `queueEngagedRef`
@@ -1109,6 +1120,7 @@ export function ReportsPage() {
           allSelected={allSelected}
           someSelected={someSelected}
           showStatus={showStatus}
+          showBroke={showBroke}
           onToggleGroup={toggleGroup}
           onToggleSelectAll={readOnly ? undefined : toggleSelectAll}
           onToggleSelect={readOnly ? undefined : toggleSelect}
@@ -1146,9 +1158,9 @@ export function ReportsPage() {
   const list = (
     <section ref={listRef} tabIndex={-1} aria-label="Bug list" className={`flex min-h-0 min-w-0 flex-1 flex-col bg-surface-raised ${PANE_FOCUS}`} data-testid="bug-list-pane">
       {emptyProject ? null : (
-        <div className="shrink-0 border-b border-rule-subtle px-4 [&>:nth-child(2)]:mb-1.5" data-mushi-reports-queue>
+        <div className={`shrink-0 border-b border-rule-subtle px-4 ${phone ? 'py-1.5 [&:not(:has(>*))]:hidden' : '[&>:nth-child(2)]:mb-1.5'}`} data-mushi-reports-queue>
           {/* Only the filters scroll: the selection bar opens a menu over the list, which a scroll box would cut off. */}
-          <div className="-mx-4 max-h-96 overflow-y-auto px-4 py-1.5 [&>*]:my-0">{filterBar}</div>
+          {phone ? null : <div className="-mx-4 max-h-96 overflow-y-auto px-4 py-1.5 [&>*]:my-0">{filterBar}</div>}
           <BulkBar
             count={selected.size}
             busy={bulkBusy}
@@ -1191,6 +1203,8 @@ export function ReportsPage() {
         }}
         className="print-flow relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain [scrollbar-width:thin]"
       >
+        {/* On a phone the counts and the filters go up with the list; the views above stay. */}
+        {phone && !emptyProject ? <div className="@container border-b border-rule-subtle px-4 py-0.5" data-mushi-reports-queue>{filterBar}</div> : null}
         {/* What the page has to say before the list: nothing, most days. */}
         <div className="layout-nested flex flex-col gap-3 px-4 pt-3 empty:hidden [&:not(:has(>*))]:hidden">
           {fileIssueOpen && !readOnly && !allApps && activeProjectId && (
@@ -1216,7 +1230,7 @@ export function ReportsPage() {
             ]}
           />
 
-          {firstStep && <RecommendedAction {...firstStep} tone="info" />}
+          {noApp && <NoAppState purpose="collect its bug reports here" />}
 
           <StagedChangesBanner
             count={reportsStaged.stagedCount}
@@ -1236,14 +1250,12 @@ export function ReportsPage() {
 
   return (
     <div ref={bodyRef} className="flex h-full min-h-0 w-full min-w-0 flex-col" data-testid="mushi-page-reports">
-      <div className="@container shrink-0 border-b border-edge bg-surface-raised" hidden={bugAlone}>
+      <div className={TOP_LINE_CLASS.panes} hidden={bugAlone}>
         <PageHeaderBar
           title={copy?.title ?? 'Bugs'}
           icon={<IconReports />}
           strip={
-            emptyProject ? null : (
-              <ReportsQuickFilters status={status} severity={severity} scope={fetchScope} onSetFilter={setFilter} facets={data ? (data.facets ?? null) : undefined} notLive={channelState === 'dropped'} />
-            )
+            emptyProject ? null : quickFilters(phone ? 'views' : undefined)
           }
           projectScope={allApps ? 'All apps' : projectName}
           description={copy?.description ?? 'User-felt friction reports waiting for review. Sort by severity, start fixes, or dismiss noise.'}
@@ -1263,7 +1275,7 @@ export function ReportsPage() {
           helpHowToUse={copy?.help?.howToUse ?? 'Click a bug to see it beside the list, or its full report on a small screen. j/k move, Enter opens, Space previews, x selects, / searches, ? lists every key.'}
         >
           {/* On a narrow strip the dot stays and its words are the hover. Stopped updates are said beside the severities there. */}
-          <FreshnessPill at={lastFetchedAt} isValidating={isValidating} channel={channelState} className={channelState === 'dropped' ? '@max-6xl:sr-only' : '@max-6xl:[&>span:last-child]:sr-only'} />
+          <FreshnessPill saidOnPage at={lastFetchedAt} isValidating={isValidating} channel={channelState} className={channelState === 'dropped' ? '@max-6xl:sr-only' : '@max-6xl:[&>span:last-child]:sr-only'} />
           {!readOnly && !allApps && activeProjectId && (
             <Btn kind="open" glyph="down"
               type="button"
@@ -1276,7 +1288,7 @@ export function ReportsPage() {
               Report<span className="@max-6xl:sr-only"> an issue</span>
             </Btn>
           )}
-          {!readOnly && (
+          {!readOnly && (allApps || activeProjectId) && (
           <Btn kind="open" glyph="down"
             type="button"
             variant="ghost"

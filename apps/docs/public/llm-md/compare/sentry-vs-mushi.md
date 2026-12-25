@@ -36,7 +36,7 @@ Mushi Mushi starts from the other end. The signal is a person saying "this is
 broken" inside your app, and the output is a diagnosis you can read without
 opening a stack trace, plus a fix prompt scoped to the files involved. It
 matters most when you did not write most of the code, which is the normal
-case for an app built with Cursor, Claude Code or Lovable.
+case for an app built with Cursor (now Grok Build), Claude Code or Lovable.
 
 ## Running Mushi Mushi alongside Sentry [#running-mushi-alongside-sentry]
 

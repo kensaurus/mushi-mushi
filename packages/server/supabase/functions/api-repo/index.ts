@@ -87,6 +87,7 @@ import { registerPullRequestRoutes } from '../api/routes/pull-requests.ts'
 import { registerOpenApiRoute } from '../api/routes/openapi.ts'
 import { registerRecipeRoutes } from '../api/routes/recipe.ts'
 import { registerFirecrawlAppsRoutes } from '../api/routes/firecrawl-apps.ts'
+import { registerCursorPayerRoutes } from '../api/routes/cursor-payers.ts'
 
 ensureSentry('api-repo')
 
@@ -168,6 +169,8 @@ registerOpenApiRoute(app)
 registerRecipeRoutes(app)
 // One read for the Firecrawl table on /credits (2026-12-24): api-ext, which serves the three reads it replaces, has little room left.
 registerFirecrawlAppsRoutes(app)
+// Who pays on the fix dialogs, from api-loop on 2026-12-24 (its upload budget): what it reads already ships here.
+registerCursorPayerRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

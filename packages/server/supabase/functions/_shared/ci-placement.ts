@@ -28,6 +28,7 @@
 
 import { isHostedLabel, runsOnJobMatches, workflowsRead, type ParsedWorkflow } from './ci-runs-on.ts'
 import { runnerBaseName } from './ci-infra.ts'
+import { onMainLine } from './release-branch.ts'
 
 /** The only variables Mushi may write (ADR 0037). */
 export const PLACEMENT_VARIABLE_RE = /^(?:LINUX_RUNNER|RUNNER_[A-Z0-9_]{1,60})$/
@@ -164,6 +165,19 @@ export function externalControllerFor(policy: CiRunnerPolicy | null, repo: strin
 }
 
 export type PlacementTarget = { kind: 'github_hosted'; label: string | null } | { kind: 'self_hosted'; label: string }
+
+/** The team's policy with only what concerns these repos, for a key made for one app. */
+export function policyForRepos(policy: CiRunnerPolicy | null, repos: readonly string[]): CiRunnerPolicy | null {
+  if (!policy) return null
+  const own = (list: readonly string[]) => list.filter((r) => repos.some((x) => sameRepo(x, r)))
+  return {
+    ...policy,
+    hostedAllowedRepos: own(policy.hostedAllowedRepos),
+    externalControllers: policy.externalControllers.map((c) => ({ ...c, repos: own(c.repos) })).filter((c) => c.repos.length > 0),
+    standbyRunners: [],
+    sourceNote: null,
+  }
+}
 
 /**
  * Where jobs that follow the variable would run with `value` (null = no
@@ -318,7 +332,7 @@ export function classifyPlacementJobs(parsed: readonly ParsedWorkflow[], variabl
     for (const j of wf.jobs) {
       const base = { workflow: wf.name ?? wf.path, workflowPath: wf.path, job: j.jobName ?? j.jobId }
       if (j.kind === 'follows_variable' && j.variables.includes(variable)) {
-        out.moves.push({ ...base, fallback: j.fallbackLabel, mainStays: j.hostedOnMain, dependabotStays: j.hostedForDependabot })
+        out.moves.push({ ...base, fallback: j.fallbackLabel, mainStays: j.hostedOnMain || j.hostedOnDefaultBranch, dependabotStays: j.hostedForDependabot })
       } else if (j.kind === 'pinned_hosted') {
         out.stays.push({ ...base, why: 'pinned_hosted', detail: j.pinnedReason ? `Pinned to GitHub: ${j.pinnedReason}` : 'Pinned to GitHub in the workflow (no reason given).' })
       } else if (j.kind === 'pinned_self_hosted') {
@@ -499,7 +513,7 @@ export function buildPlacementPreview(input: PreviewInput): PlacementPreview {
 
   if (!input.parsed) warnings.push('Mushi Mushi has not read this repo\'s workflow files yet, so it cannot list the jobs that move.')
   else if (jobs.moves.length === 0) warnings.push(`No job in this repo's workflows reads vars.${input.variable}, so nothing would move.`)
-  if (jobs.moves.some((m) => m.mainStays || m.dependabotStays)) warnings.push('Runs on main and Dependabot updates keep using GitHub: the workflows check github.ref / github.actor first.')
+  if (jobs.moves.some((m) => m.mainStays || m.dependabotStays)) warnings.push('Runs on the main branch and Dependabot updates keep using GitHub: the workflows check github.ref / github.actor first.')
   if (input.current?.exists && input.current.updatedAt) {
     const age = input.now.getTime() - Date.parse(input.current.updatedAt)
     if (Number.isFinite(age) && age >= 0 && age < RECENT_CHANGE_MS) warnings.push(`This variable last changed ${ago(age)}. If another tool manages it, the two will fight.`)
@@ -567,7 +581,7 @@ function buildProfilePreview(input: PreviewInput): PlacementPreview {
   if ((input.value ?? 'economy') === 'thorough') {
     warnings.push(`Thorough runs every check on every pull request, Mushi Mushi fix pull requests included. On ${input.visibility === 'public' ? 'a public repo that is free on standard runners' : 'a private repo that means more billed GitHub-hosted minutes'}.`)
   } else {
-    warnings.push('Economy (the default) lets fix pull requests skip the checks their workflows mark as skippable; those still run on the release train and on main before a deploy.')
+    warnings.push('Economy (the default) lets fix pull requests skip the checks their workflows mark as skippable; those still run on the release train and on the main branch before a deploy.')
   }
   // No runner is targeted: the console shows a profile row, not a target.
   const none: PlacementTarget = { kind: 'github_hosted', label: null }
@@ -639,6 +653,8 @@ export interface WatchJob {
   gh_created_at: string
   head_branch: string | null
   html_url: string | null
+  /** Set by markDefaultBranch. */
+  on_default_branch?: boolean
 }
 
 export interface WatchResult {
@@ -649,7 +665,7 @@ export interface WatchResult {
 }
 
 /**
- * The next WATCH_JOBS jobs after the change that read the variable (main and
+ * The next WATCH_JOBS jobs after the change that read the variable (main-branch and
  * Dependabot runs left out: they never move): did they ask for the expected
  * label, and did they start within 30 minutes?
  */
@@ -667,12 +683,13 @@ export function evaluateWatch(watch: WatchState, jobs: readonly WatchJob[], now:
     labels: [],
     pinnedReason: null,
     hostedOnMain: false,
+    hostedOnDefaultBranch: false,
     hostedForDependabot: false,
     pullRequestOnly: false,
   }))
   const relevant = jobs
     .filter((j) => Date.parse(j.gh_created_at) >= since)
-    .filter((j) => !['main', 'master'].includes(j.head_branch ?? '') && !(j.head_branch ?? '').startsWith('dependabot/'))
+    .filter((j) => !onMainLine(j) && !(j.head_branch ?? '').startsWith('dependabot/'))
     .filter((j) => matchers.some((m) => runsOnJobMatches(m, j.workflow_name, j.job_name)))
     .sort((a, b) => a.gh_created_at.localeCompare(b.gh_created_at))
     .slice(0, WATCH_JOBS)

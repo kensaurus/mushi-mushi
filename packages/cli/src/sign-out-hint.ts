@@ -37,8 +37,8 @@ const MAX_FILES = 2000;
 
 type Source = { path: string; text: string };
 
-/** @internal Exported for tests. `text` with comments and string literals blanked (newlines kept). */
-export function stripCode(text: string): string {
+/** `text` with comments and string literals blanked (newlines kept). */
+function stripCode(text: string): string {
   const out = text.split('');
   const blank = (from: number, to: number) => {
     for (let k = from; k < to; k++) if (out[k] !== '\n') out[k] = ' ';

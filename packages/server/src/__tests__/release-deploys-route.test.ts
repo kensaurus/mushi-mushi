@@ -60,7 +60,7 @@ function seed(): FakeDb {
     ;(db as unknown as { from: (t: string) => unknown }).from = (t: string) => {
       if (t !== state.failTable) return from(t)
       const fail: Record<string, unknown> = {}
-      for (const m of ['select', 'eq', 'gte', 'ilike', 'in', 'not', 'order', 'limit']) fail[m] = () => fail
+      for (const m of ['select', 'eq', 'gte', 'ilike', 'in', 'not', 'order', 'limit', 'maybeSingle']) fail[m] = () => fail
       fail.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: null, error: { message: `${t}: timeout` } }).then(ok)
       return fail
     }
@@ -100,6 +100,25 @@ describe('GET /v1/admin/releases/deploys', () => {
     const { status, body } = await get()
     expect(status).toBe(200)
     expect(body.data.unread).toEqual(['failed deploy runs'])
+  })
+
+  it("shows a failed deploy on the repo's own default branch, and says when it could not read which branch that is", async () => {
+    const at = new Date(Date.now() - 1_800_000).toISOString()
+    const failed = (over: Record<string, unknown>) => ({ project_id: P, repo: 'acme/app', run_id: 9, run_attempt: 1, workflow_name: 'Deploy', job_name: 'Deploy', event: 'push', head_branch: 'trunk', head_sha: 'f'.repeat(40), status: 'completed', conclusion: 'failure', gh_created_at: at, completed_at: at, html_url: null, ...over })
+    const withRuns = () => {
+      const db = seed()
+      db.table('project_repos')[0]!.default_branch = 'trunk'
+      db.table('ci_jobs').push(failed({}), failed({ run_id: 10, repo: 'acme/other', head_sha: 'e'.repeat(40) }))
+      return db
+    }
+    state.db = withRuns()
+    const ok = (await get()).body.data
+    expect(ok.deploys.filter((d: { ok: boolean }) => !d.ok).map((d: { commit: string }) => d.commit)).toEqual(['f'.repeat(40)])
+    expect(ok.unread).toEqual([])
+
+    state.failTable = 'project_repos'
+    state.db = withRuns()
+    expect((await get()).body.data.unread).toEqual(['failed deploy runs'])
   })
 
   it('a failed deploy read is an error, never an empty timeline', async () => {

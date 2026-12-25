@@ -39,11 +39,13 @@ const COMPARE_FILE_CAP = 300
  */
 export function filesFromCompare(
   body: unknown,
-): { files: Array<{ filename: string; status: string; patch: string | null; previous_filename?: string | null; changes?: number | null }>; complete: boolean; headDate?: string } | null {
+): { files: Array<{ filename: string; status: string; patch: string | null; previous_filename?: string | null; changes?: number | null }>; complete: boolean; headDate?: string; baseSha?: string } | null {
   const files = (body as { files?: unknown } | null)?.files
   if (!Array.isArray(files) || files.length >= COMPARE_FILE_CAP) return null
   const headDate = headCommitDate(body)
+  const baseSha = (body as { base_commit?: { sha?: unknown } }).base_commit?.sha
   return {
+    ...(typeof baseSha === 'string' ? { baseSha } : {}),
     ...(headDate ? { headDate } : {}),
     files: files
       .filter((f): f is { filename: string; status?: string; patch?: string; previous_filename?: string; changes?: number } => typeof (f as { filename?: unknown })?.filename === 'string')
@@ -57,7 +59,7 @@ export function filesFromCompare(
  * answer lists every commit (GitHub lists at most 250, oldest first, so the last one is the head
  * only then). A merge commit (two or more parents) is skipped: a refresh from the base branch
  * authors nothing, and its later date turned a date stamp set with the change into a hold
- * (date_stamp_autopass). Undefined when every listed commit is a merge.
+ * for every app. Undefined when every listed commit is a merge.
  */
 export function headCommitDate(body: unknown): string | undefined {
   const b = body as { total_commits?: unknown; commits?: unknown } | null

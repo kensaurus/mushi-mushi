@@ -60,7 +60,7 @@ export function SettingsList({
           {hint ? <InfoHint content={hint} /> : null}
         </h2>
         {description && !hint ? <span className="text-xs text-fg-faint">{description}</span> : null}
-        {action ? <div className="ml-auto flex max-w-full shrink-0 items-center gap-2">{action}</div> : null}
+        {action ? <div className="ml-auto flex max-w-full shrink-0 items-center gap-2 max-sm:flex-wrap max-sm:has-[>*+*]:ml-0">{action}</div> : null}
       </div>
       {/* Rows run to the panel's edges and keep its 16 px inset, so the hairlines meet the frame. */}
       <div className="-mx-4 -mb-3 divide-y divide-rule-subtle border-t border-rule-subtle [&>*]:px-4">{children}</div>
@@ -100,6 +100,8 @@ export interface RowStatusValue {
   state: ConnectionState
   label?: string
   detail?: string
+  /** The last good check is too old to count: ○ "Not checked", not ✕. */
+  stale?: boolean
   expiresAt?: string | null
   /** Draw this mark instead of the state's (a replaced key is grey ⊘, not red ✕). */
   mark?: RunStatus
@@ -125,7 +127,7 @@ function RowStatus({ status }: { status: RowStatusValue }) {
         return mark ? (
           <StatusPill status={mark.status} label={mark.label || undefined} />
         ) : (
-          <ConnectionStatus state={status.state} label={status.label} expiresAt={status.expiresAt} />
+          <ConnectionStatus state={status.state} label={status.label} stale={status.stale} expiresAt={status.expiresAt} />
         )
       })()}
       {status.detail ? (
@@ -189,7 +191,7 @@ export function SettingsRow({
     // ADR 0147: the name and its one line on the left, the control at the right edge. Fields take a
     // column of one width, so they start and end at the same place down the panel.
     <div id={id} className="scroll-mt-6 py-3" data-settings-row="">
-      <div className={children ? 'lg:flex lg:items-start lg:gap-6' : 'flex flex-wrap items-center gap-x-6 gap-y-2'}>
+      <div className={children ? 'lg:flex lg:items-start lg:gap-6' : 'flex flex-wrap items-center gap-x-6 gap-y-2 max-sm:has-[[role=switch]]:flex-nowrap'}>
         <div className="min-w-0 flex-1 max-sm:basis-full">
           {/* A plain purpose sits in the (i) beside the title (text walls round 2, owner 2026-12-15); a node (a link, a value) stays a line.
               The row keeps one control either way, as before (ADR 0069 control budget). */}
@@ -213,7 +215,8 @@ export function SettingsRow({
             {children}
           </div>
         ) : action ? (
-          <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2 sm:justify-end">{action}</div>
+          // A switch stays at the row's right edge on a phone too; a button or a choice takes the next line.
+          <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2 max-sm:has-[[role=switch]]:shrink-0 sm:justify-end">{action}</div>
         ) : null}
       </div>
       {below ? <div className="mt-3 space-y-2.5 empty:hidden">{below}</div> : null}

@@ -284,12 +284,12 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
               <p className="mt-1 text-fg-muted">
                 Auto-write requires a fine-grained PAT with{' '}
                 <strong className="font-medium">Actions secrets: Read and write</strong> stored in
-                project Settings → GitHub. The Mushi Mushi GitHub App only has{' '}
+                Integrations → GitHub. The Mushi Mushi GitHub App only has{' '}
                 <code className="font-mono">Contents: write</code> and{' '}
                 <code className="font-mono">Pull requests: write</code> — it does not have{' '}
                 <code className="font-mono">Secrets: write</code>. To enable true auto-write, either
                 add a fine-grained PAT in{' '}
-                <strong className="font-medium">Settings → GitHub connection</strong>, or use the
+                <strong className="font-medium">Integrations → GitHub</strong>, or use the
                 manual commands below.
               </p>
             )}

@@ -125,7 +125,7 @@ data, the owner wants a person's eyes on the diff before it merges, on every pat
   person's read. With fold agents deciding 90% of shipped fixes, this is the intended brake, and
   more high-risk fixes will sit in Needs you.
 - Fold PRs on GitHub carrying an unread high-risk member get a failing Mushi check, in every
-  app at once. Unlike the fold quality reason (`pr_check_fold_quality`), it has no ring flag.
+  app at once. Unlike the fold quality reason (`pr_check_fold_quality`, for every app since 2026-12-24), it has no ring flag.
 - Upgrade note: What's new, 2026-12-08 entry ("A high-risk AI fix waits until a person reads its
   diff").
 - The api function gains one small module (it already bundled `gated-merge.ts`). The diff

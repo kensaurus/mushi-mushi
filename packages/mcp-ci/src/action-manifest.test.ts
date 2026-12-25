@@ -37,6 +37,15 @@ describe('action.yml matches the CLI', () => {
     expect([...sectionKeys('outputs')].sort()).toEqual(cliNames('setOutput'))
   })
 
+  // The built files are not in the repository, so a `main:` of `dist/cli.js` stopped every step at once.
+  it('runs the npm package of its own version, with every input and output passed through', () => {
+    expect(action).toContain("using: 'composite'")
+    expect(action).not.toContain('dist/')
+    expect(action).toContain('npx --yes -p "@mushi-mushi/mcp-ci@$version" mushi-mcp-ci')
+    for (const n of sectionKeys('inputs')) expect(action).toContain(`\n        INPUT_${n.toUpperCase()}: \${{ inputs.${n} }}\n`)
+    for (const n of sectionKeys('outputs')) expect(action).toContain(`\n    value: \${{ steps.run.outputs.${n} }}\n`)
+  })
+
   it('the command input and the unknown-command error list every command', () => {
     const commands = cliCommands()
     expect(commands).toContain('spec-drift')

@@ -18,7 +18,6 @@
 
 import type { FirstDiagnosisState } from './firstDiagnosis'
 import type { LoginFormMode, LoginTrack } from './loginSubmit'
-import type { OnboardingTabId } from '../components/onboarding/types'
 import type { McpStats } from '../components/mcp/types'
 
 /** The poses shipped in `apps/admin/src/assets/mascot/`. */
@@ -89,33 +88,12 @@ export function firstDiagnosisGuide(state: FirstDiagnosisState): GuideLine {
   }
 }
 
-// ─── Full setup checklist (one line per tab) ────────────────────────────────
+// ─── Set up (the step list) ──────────────────────────────────────────────────
 
-interface SetupProgress {
-  /** The team has at least one project (the progress rail only shows then). */
-  hasProject: boolean
-  /** Every step of the active project is done. */
-  complete: boolean
-}
-
-export function onboardingTabGuide(tab: OnboardingTabId, progress: SetupProgress): GuideLine {
-  switch (tab) {
-    case 'overview':
-      if (!progress.hasProject) {
-        return { pose: 'wave', line: "Hi, I'm Kenji. Three steps below wire up your app. Start with the first." }
-      }
-      return progress.complete
-        ? { pose: 'found', line: 'Your app is wired up. Keep this page as your install reference.' }
-        : { pose: 'point', line: 'The rail above shows the next step. Do them in order and you are done.' }
-    case 'steps':
-      return { pose: 'point', line: 'All optional. Connect these when you want alerts or fixes in your tools.' }
-    case 'verify':
-      return { pose: 'magnify', line: "Send a test bug and I'll show you the read your users' bugs will get." }
-    case 'sdk':
-      return { pose: 'laptop', line: 'Paste this into your app. Every bug a user reports then gets the same read.' }
-    case 'diagnose':
-      return { pose: 'think', line: "Reports not arriving? Let's check the heartbeat, the version and the key." }
-  }
+export function setupGuide(progress: { hasProject: boolean }): GuideLine {
+  return progress.hasProject
+    ? { pose: 'point', line: 'Do the open step. A finished one opens again when you need it.' }
+    : { pose: 'wave', line: "Hi, I'm Kenji. Four steps wire up your app. Start with the first." }
 }
 
 // ─── Home ───────────────────────────────────────────────────────────────────
@@ -133,12 +111,16 @@ type EditorConnectState = McpStats['topPriority']
 export function editorConnectGuide(
   state: EditorConnectState,
   /** Whether an SDK key has checked in. Omitted keeps the editor-only reading. */
-  app: { appCheckedIn?: boolean } = {},
+  app: { appCheckedIn?: boolean; appSilent?: boolean } = {},
 ): GuideLine {
   // "Bug reports are coming in" showed to a new app that had only the sample report and an SDK
   // that never checked in (2026-11-24): the next step is the report button, not the editor.
   if (app.appCheckedIn === false && state !== 'no_project') {
     return { pose: 'laptop', line: "Your app hasn't checked in yet. Start with the report button below." }
+  }
+  // The step above says "Silent for over a week": praise for the editor would talk past it.
+  if (app.appSilent && state === 'healthy') {
+    return { pose: 'think', line: 'Your editor is connected, but your app has gone quiet. Look at the report button first.' }
   }
   switch (state) {
     case 'no_project':

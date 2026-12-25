@@ -130,7 +130,7 @@ export function ReportFixActions({ fixId, onChanged, children, statusInHeader = 
         <p className="text-xs text-fg" data-testid="report-fix-status-line">
           <span className={`font-semibold ${stuck ? 'text-danger-foreground' : ''}`}>{stuck ? 'Stuck: ' : 'Now: '}</span>
           {reasonOf(view.groupLabel)}
-          <Link to="/pipeline" className="ml-2 text-2xs font-medium text-brand hover:underline">
+          <Link to="/pipeline" className="ml-2 text-2xs font-medium text-accent-foreground hover:text-accent underline underline-offset-2">
             Pipeline →
           </Link>
         </p>

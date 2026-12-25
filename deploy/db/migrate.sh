@@ -28,6 +28,8 @@ create table if not exists supabase_migrations.schema_migrations (
 SQL
 
 applied="$(psql -X -At -c 'select version from supabase_migrations.schema_migrations')"
+# Set on a new server only: the database's own time before the first file.
+since=; [ -n "$applied" ] || since="$(psql -X -At -c 'select clock_timestamp()')"
 count=0
 for f in "$MIGRATIONS_DIR"/*.sql; do
   base="$(basename "$f" .sql)"
@@ -78,4 +80,17 @@ update public.pricing_plans set
   feature_flags = coalesce(feature_flags, '{}'::jsonb) || '{"byok": true, "sso": true, "plugins": true, "intelligence_reports": true, "audit_log": true, "self_hosted": true, "teams": true}'::jsonb
 where true;
 SQL
+
+# The scheduler starts its jobs while the files above are still being applied. On a new server, forget the
+# runs that failed for that reason (older ones belong to somebody else's jobs), and look for stuck reports
+# once now that the internal key is stored (there are none yet), so the server doctor does not start with a
+# red line. The server works without this, so a failure here is only a warning.
+if [ -n "$since" ]; then
+  psql_ -v since="$since" -o /dev/null <<'SQL' ||
+select format('delete from cron.job_run_details where status = ''failed'' and start_time >= %L', :'since')
+where to_regclass('cron.job_run_details') is not null \gexec
+select public.recover_stranded_pipeline();
+SQL
+    echo "! The clean-up after the first start did not finish (reason above). The server works without it." >&2
+fi
 echo "✓ mushi_runtime_config points at $MUSHI_GATEWAY_URL; plan limits lifted"

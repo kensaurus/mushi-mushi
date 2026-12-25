@@ -14,11 +14,12 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
-import { DisclosurePanel } from '../components/ui'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
+import { DisclosurePanel, PanelGroup } from '../components/ui'
 import { PageLoadError } from '../components/PageLoadError'
 import { describeApiError } from '../lib/humanizeApiError'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { PageState } from '../components/PageState'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { shouldHideGuideWhenBannerActive, COMMON_HEALTHY_PRIORITIES } from '../lib/pagePostureHelpers'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
@@ -124,7 +125,10 @@ export function PromptLabPage() {
     return a.localeCompare(b)
   })
   const [activeStage, setActiveStage] = useState<string | null>(null)
-  const visibleStage = activeStage ?? orderedStages[0] ?? null
+  // The step the top line speaks of is the one that is open, until a person picks another.
+  const recommendation = useMemo(() => (data ? promptRecommendation(data.prompts) : null), [data])
+  const advised = recommendation?.stage && grouped[recommendation.stage] ? recommendation.stage : null
+  const visibleStage = activeStage ?? advised ?? orderedStages[0] ?? null
 
   // Banner and deep links send ?tab=prompts&stage=<stage>: open that stage's
   // table and bring it into view (the param used to be ignored, so the
@@ -264,7 +268,11 @@ export function PromptLabPage() {
   }
 
   function runRecommendation(action: PromptRecommendationAction) {
-    if (action.kind === 'switch') setActivateTarget(action.version)
+    // The same review as "Ready to switch" below, with its proposal, so approving it closes that line too.
+    if (action.kind === 'switch') {
+      const proposal = governance.data?.proposals.find((p) => p.candidate_version_id === action.version.id)
+      setApproval({ prompt: action.version, action: 'activate', proposalId: proposal?.id })
+    }
     else if (action.kind === 'start') void startTest(action.version, action.pct)
     // Points at the Run button on Triage grading; the paid run still asks first there.
     else if (action.kind === 'grade') navigate('/judge?action=run')
@@ -354,15 +362,14 @@ export function PromptLabPage() {
         : `${activePrompts} active · ${candidatePrompts} candidate${candidatePrompts === 1 ? '' : 's'}`,
   })
 
-  if (loading) return <TableSkeleton rows={6} columns={5} showFilters showKpiStrip label="Loading AI prompts" />
-  if (error) return <PageLoadError error={error} code={errorCode} onRetry={reload} />
-  if (!data) return null
+  if (loading) return <PageState><TableSkeleton rows={6} columns={5} showFilters showKpiStrip label="Loading AI prompts" /></PageState>
+  if (error) return <PageState><PageLoadError error={error} code={errorCode} onRetry={reload} /></PageState>
+  if (!data || !recommendation) return null
 
   const parentForDiff = diffing
     ? data.prompts.find((p) => p.id === diffing.parent_version_id)
     : undefined
   const testSummary = promptTestSummary(data.prompts)
-  const recommendation = promptRecommendation(data.prompts)
 
   // Rare-use tools. Opened from a fine-tuning link they render first, under the status, instead
   // of at the foot of the page under the eval dataset (2026-11-19: y about 3,300 at 390).
@@ -379,7 +386,9 @@ export function PromptLabPage() {
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-prompt-lab">
+      <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
+        strip={null}
         title="AI prompts"
 
         helpTitle="About AI prompts"
@@ -392,7 +401,9 @@ export function PromptLabPage() {
         ]}
         helpHowToUse="Open a step from the list at the top. Clone a version and edit it (each save is a new version). Run its golden-set check, then approve a small share of reports (for example 10%). When it grades higher than the one in use, Mushi Mushi suggests switching; an owner or admin approves the switch. Built-in versions are read-only; clone first."
       />
+      </div>
 
+      <PanelGroup>
       <PagePosture
         slots={[
           {
@@ -481,6 +492,7 @@ export function PromptLabPage() {
 
       {/* Rare-use tools: vendor fine-tuning jobs and synthetic test reports. */}
       {!fineTuningLink && advanced}
+      </PanelGroup>
 
       {/* Endpoints and raw counts: developer detail, at the foot of the page. */}
       <PromptLabReadout

@@ -15,10 +15,11 @@ import { Callout } from 'nextra/components'
 
 <AdminDocHero page="overview" />
 
-In Mushi Mushi, Overview covers every app in the active team. Each card is one
-connected app (sessions, users, open bugs and a DAU sparkline) with footer links
-that switch the active app and open **User activity**, **Bugs** (or **Open bugs**),
-**Home**, or **Recipe** when the app has a recipe state.
+In Mushi Mushi, Overview covers every app in the active team. Each row is one
+connected app: its sessions and devices this week, its open bugs and when the last bug
+came in. Each part of the row is a link that switches the active app: the name opens
+**Home**, the numbers **User activity**, the bug count **Bugs**, and **Recipe** shows
+when the app has a recipe state.
 
 ---
 
@@ -27,12 +28,13 @@ that switch the active app and open **User activity**, **Bugs** (or **Open bugs*
 | Element | Meaning |
 |---------|---------|
 | **Portfolio totals** | Sessions and devices this week, and open-ticket counts, across projects |
-| **Project cards** | Per-project sessions and devices this week, open + critical reports, last report time |
-| **Sessions a day** | Sessions per day this week on that project; the bars add up to the card's count |
+| **App rows** | Per-project sessions and devices this week, open + critical reports, last report time |
+| **Sessions a day** | Sessions per day this week on that project; the bars add up to the row's count |
 | **Health tone** | Critical if any critical reports; then not connected (no SDK heartbeat ever) or silent (heartbeat stopped); warn if open reports &gt; 5; quiet if no sessions in 7 days; otherwise ok |
-| **Footer links** | Switch the active app, then open User activity, Bugs, Home or Recipe |
+| **Links in a row** | Switch the active app, then open User activity, Bugs, Home or Recipe |
 
-Cards sort so apps that need attention come first.
+Rows sort so apps that need attention come first. Apps with no sessions this week, and apps
+with **Count visits** off, have a list of their own below.
 
 ---
 
@@ -60,5 +62,5 @@ opens [Set up](/admin/onboarding).
 
 <Callout type="info">
   Overview covers the whole team. User activity and most other console pages cover one
-  app: use a card footer link to switch app before drilling in.
+  app: use a link in the app's row to switch app before drilling in.
 </Callout>

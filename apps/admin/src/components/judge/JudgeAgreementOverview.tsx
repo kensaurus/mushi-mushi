@@ -1,9 +1,9 @@
 /**
  * FILE: apps/admin/src/components/judge/JudgeAgreementOverview.tsx
  * PURPOSE: "Can I trust Mushi Mushi's diagnoses?" in two pictures (console
- *          journeys 2026-10-27; review queue 2026-11-19):
- *            1. how often the grader agreed with the diagnosis, one bar per week against the
- *               80% target line (green at or over it, amber under, red under 60%);
+ *          journeys 2026-10-27; review queue 2026-11-19); the disagreements lead since 2026-12-24:
+ *            1. how often the grader agreed with the diagnosis, one bar per week, with its
+ *               percent and counts, against the 80% target line (green at or over it, amber under, red under 60%);
  *            2. the worst disagreements of the last 14 days as review rows with their decision
  *               buttons (JudgeReviewRows);
  *            3. (ADR 0131) one line: how often it agreed with how the person's experience broke,
@@ -17,7 +17,7 @@
  */
 
 import { InfoHint } from '../ui/fields'
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { Loading, Section } from '../ui'
 import { usePageData } from '../../lib/usePageData'
 import { judgeEvaluationsPath } from '../../lib/judgeFilters'
@@ -60,41 +60,74 @@ function shortWeek(iso: string): string {
   return Number.isNaN(d.getTime()) ? iso : consoleDate(d, { timeZone: 'UTC' })
 }
 
+const WEEK_MS = 7 * 24 * 60 * 60_000
+const weekAt = (w: AgreementWeek) => Date.parse(`${w.weekStart.slice(0, 10)}T00:00:00Z`)
+
+/**
+ * The graded weeks in order, with the weeks between them that have no grades as one gap: without it
+ * 2 November and 30 November stood side by side as if nothing were missing.
+ * @internal Exported for tests only.
+ */
+export function agreementRuns(weeks: readonly AgreementWeek[]): Array<AgreementWeek | { missing: number }> {
+  const graded = weeks.filter((w) => w.graded > 0).sort((a, b) => weekAt(a) - weekAt(b))
+  return graded.flatMap((w, i) => {
+    const missing = i === 0 ? 0 : Math.round((weekAt(w) - weekAt(graded[i - 1]!)) / WEEK_MS) - 1
+    return missing > 0 ? [{ missing }, w] : [w]
+  })
+}
+
 function AgreementBars({ weeks }: { weeks: readonly AgreementWeek[] }) {
-  const graded = weeks.filter((w) => w.graded > 0)
   return (
     <figure className="m-0" data-testid="judge-agreement-bars">
-      <div className="relative flex h-24 items-end gap-1 border-b border-edge" role="list" aria-label={`Agreement per week, target ${AGREEMENT_TARGET_PCT}%`}>
-        <span
-          className="pointer-events-none absolute inset-x-0 border-t border-dashed border-fg-secondary"
-          style={{ bottom: `${AGREEMENT_TARGET_PCT}%` }}
-          aria-hidden="true"
-          data-testid="judge-agreement-target"
-        />
-        <span className="pointer-events-none absolute right-0 -translate-y-full text-3xs font-semibold text-fg-secondary" style={{ bottom: `${AGREEMENT_TARGET_PCT}%` }} aria-hidden="true">
-          target {AGREEMENT_TARGET_PCT}%
-        </span>
-        {graded.map((w) => {
+      {/* Every bar carries its number, a week at 0% too: a red line on the floor said nothing (2026-12-24). */}
+      <div className="flex gap-1 sm:gap-2" role="list" aria-label={`Agreement per week, target ${AGREEMENT_TARGET_PCT}%`}>
+        {agreementRuns(weeks).map((w, i) => {
+          if ('missing' in w) {
+            const words = `${w.missing} ${w.missing === 1 ? 'week' : 'weeks'} without grades`
+            return (
+              // As wide as its weeks where there is room; on a phone as wide as one.
+              <span key={`gap-${i}`} role="listitem" title={words} aria-label={words} className="flex min-w-0 flex-1 flex-col items-center gap-1 sm:grow-(--weeks)" style={{ '--weeks': w.missing } as CSSProperties} data-testid="judge-agreement-gap">
+                <span className="flex h-24 w-full items-end justify-center border-b border-dashed border-edge pb-1 text-center text-xs leading-tight text-fg-secondary max-sm:items-center max-sm:[writing-mode:vertical-rl]" aria-hidden="true">
+                  no grades
+                </span>
+                <span className="text-center text-xs leading-tight text-fg-secondary tabular-nums max-sm:hidden" aria-hidden="true">
+                  {w.missing} {w.missing === 1 ? 'week' : 'weeks'}
+                </span>
+              </span>
+            )
+          }
           const pct = Math.round((w.agreed / w.graded) * 100)
           const status = agreementStatus(w.agreed, w.graded)
+          const words = SHARE_VERDICT_WORDS[verdictOf(status)].toLowerCase()
           return (
             <span
               key={w.weekStart}
               role="listitem"
-              className="relative flex h-full min-w-0 flex-1 items-end"
-              title={`Week of ${shortWeek(w.weekStart)}: ${pct}% agreed (${w.agreed} of ${w.graded}), ${SHARE_VERDICT_WORDS[verdictOf(status)].toLowerCase()}`}
-              aria-label={`Week of ${shortWeek(w.weekStart)}: ${pct}% agreed, ${w.agreed} of ${w.graded}, ${SHARE_VERDICT_WORDS[verdictOf(status)].toLowerCase()}`}
+              className="flex min-w-0 flex-1 flex-col items-center gap-1"
+              title={`Week of ${shortWeek(w.weekStart)}: ${pct}% agreed (${w.agreed} of ${w.graded}), ${words}`}
+              aria-label={`Week of ${shortWeek(w.weekStart)}: ${pct}% agreed, ${w.agreed} of ${w.graded}, ${words}`}
               data-status={status}
             >
-              <span className={`ci-rise w-full rounded-t-xs ${STATUS_FILL[status]}`} style={{ height: `${Math.max(2, pct)}%` }} />
+              <span className="relative flex h-24 w-full items-end border-b border-edge pt-5" aria-hidden="true">
+                <span className="relative flex h-full w-full items-end">
+                  <span className={`ci-rise w-full rounded-t-xs ${STATUS_FILL[status]}`} style={{ height: `${Math.max(2, pct)}%` }} />
+                  <span className="pointer-events-none absolute -inset-x-1 border-t border-dashed border-fg-secondary" style={{ bottom: `${AGREEMENT_TARGET_PCT}%` }} data-testid="judge-agreement-target" />
+                  {/* On its own ground, so the target line never strikes through a number. */}
+                  <span className={`absolute inset-x-0 text-center text-2xs leading-5 font-semibold tabular-nums sm:text-xs ${status === 'failed' ? 'text-danger' : 'text-fg'}`} style={{ bottom: `${Math.max(2, pct)}%` }}>
+                    <span className="bg-surface-raised px-0.5">{pct}%</span>
+                  </span>
+                </span>
+              </span>
+              <span className="text-center text-2xs leading-tight text-fg-secondary tabular-nums" aria-hidden="true">
+                {w.agreed}/{w.graded}
+                <br />
+                {shortWeek(w.weekStart)}
+              </span>
             </span>
           )
         })}
       </div>
-      <figcaption className="mt-1 flex justify-between text-3xs text-fg-muted tabular-nums">
-        <span>{graded[0] ? shortWeek(graded[0].weekStart) : ''}</span>
-        <span>{graded.length > 1 ? shortWeek(graded[graded.length - 1]!.weekStart) : ''}</span>
-      </figcaption>
+      <figcaption className="mt-2 text-xs text-fg-secondary">Under each week: agreed / graded. The dashed line is the {AGREEMENT_TARGET_PCT}% target.</figcaption>
     </figure>
   )
 }
@@ -120,7 +153,7 @@ function PeopleShare({ label, share, of, fill, title }: { label: string; share: 
 /** Stage 2's breakdown against people's corrections (ADR 0133). */
 function PeopleAgreementLine({ people }: { people: PeopleAgreement }) {
   return (
-    <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-secondary lg:col-span-2" data-testid="judge-people-agreement">
+    <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg-secondary" data-testid="judge-people-agreement">
       <span>Agreement with people:</span>
       {people.family && people.code ? (
         <>
@@ -179,36 +212,13 @@ export function JudgeAgreementOverview({
   const single = points.length === 1
 
   return (
-    <div className={`grid min-w-0 gap-3 [&>*]:min-w-0 ${single ? '' : 'lg:grid-cols-2'}`} data-testid="judge-agreement-overview">
-      {breakdown ? (
-        <p className="m-0 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-fg-secondary lg:col-span-2" data-testid="judge-breakdown-agreement">
-          <span className={`inline-block size-2 rounded-full ${STATUS_FILL[agreementStatus(breakdown.agreed, breakdown.graded)]}`} aria-hidden="true" />
-          <span>{breakdownNote!.lead}</span>
-          <span className="font-semibold tabular-nums">{breakdownNote!.value}</span>
-          <span className="text-fg-muted tabular-nums">{breakdownNote!.detail}</span>
-          {/* What this line grades, in its (i) (text walls round 2); read in full to screen readers. */}
-          <span className="sr-only" data-testid="judge-breakdown-agreement-note">{breakdownNote!.note}</span>
-          <InfoHint content={breakdownNote!.note} />
-        </p>
-      ) : null}
-      {people ? <PeopleAgreementLine people={people} /> : null}
-      {single ? null : (
-        <Section title="How often the grader agrees">
-          {points.length > 0 ? (
-            <>
-              <AgreementBars weeks={weeks} />
-              {capped ? <p className="mt-1 text-xs text-fg-faint">The oldest week may be missing some grades.</p> : null}
-            </>
-          ) : (
-            <p className="text-xs text-fg-muted">No grades in the last 12 weeks.</p>
-          )}
-        </Section>
-      )}
+    <div className="flex min-w-0 flex-col gap-3" data-testid="judge-agreement-overview">
+      {/* What waits for a person first, at full width: beside the chart its words were cut (2026-12-24). */}
       <Section title={`Worst disagreements, last ${windowDays} days`}>
         {worst.loading && !worst.data ? (
           <Loading text="Reading the disagreements…" />
         ) : rows.length === 0 ? (
-          <p className="text-xs text-fg-muted">No disagreements in the last {windowDays} days.</p>
+          <p className="text-sm text-fg-secondary">No disagreements in the last {windowDays} days.</p>
         ) : (
           <JudgeReviewRows
             rows={rows}
@@ -221,6 +231,32 @@ export function JudgeAgreementOverview({
           />
         )}
       </Section>
+      {single && !breakdown && !people ? null : (
+        <Section title="How often the grader agrees">
+          <div className="flex flex-col gap-4">
+            {single ? null : points.length > 0 ? (
+              <div>
+                <AgreementBars weeks={weeks} />
+                {capped ? <p className="mt-1 text-xs text-fg-secondary">The oldest week may be missing some grades.</p> : null}
+              </div>
+            ) : (
+              <p className="text-sm text-fg-secondary">No grades in the last 12 weeks.</p>
+            )}
+            {breakdown ? (
+              <p className="m-0 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm text-fg-secondary" data-testid="judge-breakdown-agreement">
+                <span className={`inline-block size-2 rounded-full ${STATUS_FILL[agreementStatus(breakdown.agreed, breakdown.graded)]}`} aria-hidden="true" />
+                <span>{breakdownNote!.lead}</span>
+                <span className="font-semibold text-fg tabular-nums">{breakdownNote!.value}</span>
+                <span className="tabular-nums">{breakdownNote!.detail}</span>
+                {/* What this line grades, in its (i) (text walls round 2); read in full to screen readers. */}
+                <span className="sr-only" data-testid="judge-breakdown-agreement-note">{breakdownNote!.note}</span>
+                <InfoHint content={breakdownNote!.note} />
+              </p>
+            ) : null}
+            {people ? <PeopleAgreementLine people={people} /> : null}
+          </div>
+        </Section>
+      )}
     </div>
   )
 }

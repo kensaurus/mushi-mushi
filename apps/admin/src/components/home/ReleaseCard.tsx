@@ -16,16 +16,21 @@ import { RelativeTime, Section } from '../ui'
 import { ReleaseStations, ReleaseTrainLine } from '../release/ReleaseStations'
 import { SEVERITIES, SEVERITY_LABEL, appVersionLabel, liveDeployLabel, type HomeRelease, type HomeSection, type LiveDeploy, type SeenInApp, type SeverityKey } from '../../lib/projectHome'
 import { severityTrafficBg } from '../../lib/severityTraffic'
+import { DOT_SHAPE } from '../../lib/chipTone'
 import { HomeSectionBody } from './HomeSectionBody'
 import { stuckViewHref } from '../../lib/stuckView'
 import { releaseProgress } from '../../lib/releaseStations'
 import { StatusGlyph } from '../signal/StatusGlyph'
+import { deployAge } from '../../lib/deployAge'
 import { DeployAgeText } from '../release/DeployAgeText'
 
 /** The traffic-light fill for a severity ("not rated yet" is the palette's unscored grey). */
 function severityBar(s: SeverityKey): string {
   return severityTrafficBg(s === 'unrated' ? 'unscored' : s) ?? 'bg-fg-faint'
 }
+
+/** The key's marks tell the severity by shape too, as every other severity mark does (lib/chipTone.ts). */
+const SEVERITY_SHAPE: Partial<Record<SeverityKey, string>> = { critical: DOT_SHAPE.danger, high: DOT_SHAPE.warn }
 
 function severityHref(s: SeverityKey): string {
   return s === 'unrated' ? '/reports?status=open' : `/reports?status=open&severity=${s}`
@@ -97,11 +102,11 @@ export function ReleaseCard({ section, projectId }: { section: HomeSection<HomeR
                 ) : r.lastSeen?.seenIn === 'report' ? (
                   // A bug report carried a newer version than the last deploy check (live walk 2026-12-01:
                   // "1.105.0 seen live 2 months ago" while 1.117.0 reports came in that week).
-                  <Link to="/releases" className="hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center" data-testid="home-release-last-seen">
+                  <Link to="/releases" className="hover:underline tap max-sm:inline-block max-sm:py-2.5" data-testid="home-release-last-seen">
                     {appVersionLabel(r.lastSeen.version)} seen in a bug report <RelativeTime value={r.lastSeen.at} />
                   </Link>
                 ) : r.lastDeploy ? (
-                  <Link to="/releases" className="hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
+                  <Link to="/releases" className="hover:underline tap max-sm:inline-block max-sm:py-2.5">
                     {r.lastDeploy.ok ? (r.lastDeploy.version ? appVersionLabel(r.lastDeploy.version) : 'A deploy') : 'A deploy check failed'} seen live <DeployAgeText at={r.lastDeploy.at} />
                   </Link>
                 ) : (
@@ -126,8 +131,8 @@ function LiveLine({ live, seenInApp }: { live: LiveDeploy | null; seenInApp: See
   return (
     <span className="inline-flex flex-col gap-0.5 sm:items-end" data-testid="home-release-live">
       {live ? (
-        <Link to="/releases" className="hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
-          <span className="font-medium text-fg">{liveDeployLabel(live)}</span> is live, deployed <DeployAgeText at={live.at} />
+        <Link to="/releases" className="hover:underline tap max-sm:inline-block max-sm:py-2.5">
+          <span className="font-medium text-fg">{liveDeployLabel(live)}</span> is live{deployAge(live.at, Date.now()) ? <>, deployed <DeployAgeText at={live.at} /></> : null}
         </Link>
       ) : (
         <span className="text-fg-muted">No deploy seen yet.</span>
@@ -149,7 +154,7 @@ function WaitingBar({ waiting, error }: { waiting: HomeRelease['waiting']; error
   return (
     <div data-testid="home-release-waiting">
       <div className="mb-1.5 flex items-baseline justify-between gap-2">
-        <Link to="/reports?status=open" className="text-xs font-medium text-fg hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
+        <Link to="/reports?status=open" className="text-xs font-medium text-fg hover:underline tap max-sm:inline-block max-sm:py-2.5">
           {waiting.total} open {waiting.total === 1 ? 'bug' : 'bugs'}
         </Link>
       </div>
@@ -163,7 +168,7 @@ function WaitingBar({ waiting, error }: { waiting: HomeRelease['waiting']; error
         {parts.map((s) => (
           <li key={s}>
             <Link to={severityHref(s)} className="inline-flex items-center gap-1.5 text-2xs text-fg-secondary hover:text-fg max-sm:min-h-10">
-              <span aria-hidden className={`h-2 w-2 rounded-full ${severityBar(s)}`} />
+              <span aria-hidden className={`size-2 rounded-full ${severityBar(s)} ${SEVERITY_SHAPE[s] ?? ''}`} />
               {SEVERITY_LABEL[s]} <span className="tabular-nums font-medium text-fg">{waiting.counts[s]}</span>
             </Link>
           </li>

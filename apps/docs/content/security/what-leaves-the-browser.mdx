@@ -35,7 +35,7 @@ A **private area** is anything marked `data-mushi-private`, and anything your `r
 
 ## Without a report
 
-Mushi Mushi counts visits, also from people who never file a report. This is on by default. Say so in your privacy page, or turn it off:
+Mushi Mushi counts visits, also from people who never file a report. This is on by default. From version 0.54.0 of the CLI, the setup wizard asks you, unless it runs with `--yes`. Say so in your privacy page, or turn it off:
 
 ```ts
 Mushi.init({ projectId: '…', apiKey: '…', analytics: { enabled: false } })
@@ -45,7 +45,7 @@ Or without a release: in the console, open **Manage apps**, then the app, and sw
 
 | Call | On by default | What it carries | How often | What stops it |
 | --- | --- | --- | --- | --- |
-| **Visits** (`/v1/sdk/session`) | Yes | A random visit ID, the reporter token, the page path without its query, the site the visitor came from (its origin only), the browser type, page and rage-click counts, load times | At the start, on each new page, once a minute while the page is visible, and at the end | `analytics.enabled: false`, `trackSessions: false`, Do Not Track, Global Privacy Control, missing consent, **Count visits** off |
+| **Visits** (`/v1/sdk/session`) | Yes | A random visit ID, the reporter token, the page path without its query, the site the visitor came from (its origin only), the browser type, page and rage-click counts, load times | At the start, on each new page, once a minute while the page is visible, and at the end | `analytics.enabled: false`, `trackSessions: false`, `trackSessions: 'on-demand'` while you record nothing (React Native: from version 0.29.0), Do Not Track, Global Privacy Control, missing consent, **Count visits** off |
 | **Product events** (`/v1/sdk/events`) | Only when you call `identify()` or `track()` | A random browser ID, the visit ID, the page path, and what you pass: the event's properties; the user ID and every trait, email and name included | At once for `identify()`, within 5 seconds for `track()` | `analytics.enabled: false`, Do Not Track, Global Privacy Control, missing consent, **Count visits** off. **Not** `trackSessions: false` |
 | **Page inventory** (`/v1/sdk/discovery`) | No | See above, and a one-way hash of the user ID or visit ID | Once a minute per page at most | Leave `capture.discoverInventory` off, Do Not Track, Global Privacy Control, missing consent, **Count visits** off. **Not** `analytics.enabled: false` or `trackSessions: false` |
 | **Rewards activity** (`/v1/sdk/activity`) | No | The user ID, email and name from `identify()`, and what they did: minutes on the page and, with `trackActivity`, pages opened and `[data-testid]` elements clicked | Every 5 minutes, only after the person's yes | No yes, or leave `rewards` off. The `analytics` settings, **Count visits** and the browser's signals do **not** stop it |
@@ -71,7 +71,7 @@ Every step below sends the report from the Mushi Mushi server, never from the br
 | **Screenshot reading** | OpenAI or Anthropic | The screenshot |
 | **Finding duplicates and related code** (embeddings) | OpenAI, always | The description with the first read's short summary; for code search, the summary and pieces of your code |
 | **Checking the diagnosis** (the judge, on a sample) | OpenAI or Anthropic | The description, the first console errors, and the diagnosis |
-| **Writing a fix** | OpenAI or Anthropic, or the coding agent you choose: Cursor, or GitHub Copilot | The report, the diagnosis and your code |
+| **Writing a fix** | OpenAI or Anthropic, or the coding agent you choose: Cursor (now Grok Build), or GitHub Copilot | The report, the diagnosis and your code |
 | **Reviewing a pull request** | OpenAI or Anthropic | The code change and the report it is for |
 | **Voice report**, if you turn it on | OpenAI, always | The audio clip |
 

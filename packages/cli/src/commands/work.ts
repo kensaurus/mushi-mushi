@@ -599,6 +599,7 @@ function stopChildren(): void {
  * `timeout -k 30 900`.
  */
 const CLOSE_GRACE_MS = 30_000
+const STOPPED_BEFORE_START = 'not started: the run was stopped'
 
 /** Windows: the Cursor CLI is a .cmd shim spawn() cannot start; its own node.exe and index.js instead (ADR 0080). */
 function windowsCursorDirect(args: readonly string[]): [string, string[]] | null {
@@ -629,12 +630,13 @@ export function cursorAgentCommand(args: readonly string[], platform: NodeJS.Pla
 /** Used by the local worker (worker/daemon.ts). */
 export function runProc(cmd: string, args: readonly string[], opts: { cwd?: string; env?: NodeJS.ProcessEnv; timeoutMs?: number; maxBytes?: number; signal?: AbortSignal; closeGraceMs?: number; input?: string } = {}): Promise<Proc> {
   const [file, argv]: [string, readonly string[]] = cmd === 'cursor-agent' ? cursorAgentCommand(args) : [cmd, args]
+  if (opts.signal?.aborted) return Promise.resolve({ code: null, stdout: '', stderr: STOPPED_BEFORE_START, timedOut: false })
   return new Promise((resolve) => {
-    // With a time limit, the child leads its own process group (not on
-    // Windows) so a timeout ends what it started too: on 2026-10-28 a repo's
-    // commit hook (tsc, eslint) ran on for hours after its git was killed.
-    const group = !!opts.timeoutMs && process.platform !== 'win32'
-    const base = { cwd: opts.cwd, env: opts.env ?? process.env, detached: group, ...(opts.signal ? { signal: opts.signal } : {}) }
+    // With a time limit or a stop signal, the child leads its own process
+    // group (not on Windows) so either ends what it started too: on 2026-10-28
+    // a repo's commit hook (tsc, eslint) ran on for hours after its git was killed.
+    const group = !!(opts.timeoutMs || opts.signal) && process.platform !== 'win32'
+    const base = { cwd: opts.cwd, env: opts.env ?? process.env, detached: group }
     const child = opts.input === undefined ? spawn(file, argv, { ...base, stdio: ['ignore', 'pipe', 'pipe'] }) : spawn(file, argv, { ...base, stdio: ['pipe', 'pipe', 'pipe'] })
     if (group) groupLeaders.add(child)
     const stop = (sig: NodeJS.Signals) => {
@@ -645,6 +647,11 @@ export function runProc(cmd: string, args: readonly string[], opts: { cwd?: stri
         child.kill(sig)
       }
     }
+    const end = () => {
+      stop('SIGTERM')
+      setTimeout(() => stop('SIGKILL'), 10_000).unref()
+    }
+    opts.signal?.addEventListener('abort', end, { once: true })
     liveChildren.add(child)
     // Input goes through the pipe, never argv or the environment, so `ps` cannot read it.
     if (opts.input !== undefined) {
@@ -662,6 +669,7 @@ export function runProc(cmd: string, args: readonly string[], opts: { cwd?: stri
       settled = true
       if (timer) clearTimeout(timer)
       if (graceTimer) clearTimeout(graceTimer)
+      opts.signal?.removeEventListener('abort', end)
       resolve(p)
     }
     child.on('exit', (code) => {
@@ -677,8 +685,7 @@ export function runProc(cmd: string, args: readonly string[], opts: { cwd?: stri
     const timer = opts.timeoutMs
       ? setTimeout(() => {
           timedOut = true
-          stop('SIGTERM')
-          setTimeout(() => stop('SIGKILL'), 10_000).unref()
+          end()
         }, opts.timeoutMs)
       : null
     child.stdout.on('data', (d: Buffer) => {
@@ -694,6 +701,11 @@ export function runProc(cmd: string, args: readonly string[], opts: { cwd?: stri
       finish({ code, stdout, stderr, timedOut })
     })
   })
+}
+
+/** Used by the local worker (worker/conflicts.ts). `run`, ended as soon as the run is stopped ("Stop this run" in the console). */
+export function stoppable(run: RunFn, signal: AbortSignal | undefined): RunFn {
+  return signal ? (cmd, args, opts) => run(cmd, args, { ...opts, signal }) : run
 }
 
 /** git commands that talk to the remote: the only ones host git runs with the machine's credentials. */
@@ -1222,7 +1234,8 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
     return { reportId: detail.id, result: 'gone', outcome: `closed without an agent run: ${recheck.reason}`, note: goneNote(recheck.reason, `origin/${base}`, baseSha) }
   }
   if (recheck.reason) o.log(`  recheck: ${recheck.reason}`)
-  await installDeps(wt, o.log, box)
+  const live = stoppable(box, o.signal)
+  await installDeps(wt, o.log, live)
   let keep = o.keep ?? false
   let fixId: string | null = null
   let stage: WorkStage = 'prepare'
@@ -1334,9 +1347,10 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
     // The red-green check (ADR 0083): the agent's test, with and without the
     // fix. Advisory: it is said in the commit and the PR, never stops the push.
     const redGreen = await localRedGreen(wt, {
+      // Not ended by a stop: it puts the fix back after the check.
       git: (args) => git(wt, args, box),
       // In the sandbox, with no credentials: the tests are the agent's code.
-      run: (cmd, args, cwd) => box(cmd, args, { cwd, timeoutMs: RED_GREEN_TIMEOUT_MS }),
+      run: (cmd, args, cwd) => box(cmd, args, { cwd, timeoutMs: RED_GREEN_TIMEOUT_MS, ...(o.signal ? { signal: o.signal } : {}) }),
     })
     const redGreenSaid = redGreenLine(redGreen)
     o.log(`  red-green: ${redGreenSaid}`)
@@ -1345,7 +1359,7 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
       // The last -m is the trailer block: marked AI-generated (EU AI Act Art. 50).
       ['--quiet', '-m', prTitle(detail.summary, detail.id), '-m', commitBody(whatChanged ?? '', checkedLine(evidence), redGreenSaid, [detail.id, ...(detail.combined ?? []).map((r) => r.id)].map((id) => `Mushi report: ${id}`).join('\n'), `Made by a local ${spec.label} agent through \`mushi work\`.`), ...agentCommitArgs({ reportId: detail.id, agentLabel: spec.label, identity: o.identity, extraTrailers: [aiGeneratedTrailer(spec.label)] })],
       o.log,
-      box,
+      live,
     )
     // From here the host has only the commit: taken into Mushi's own mirror, checked and pushed from there (run-store.ts, work-push.ts).
     const mirror = await ensureMirror({ source, noHooksDir: emptyDir(), run: runProc })
@@ -1367,7 +1381,7 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
     stage = 'push'
     o.onStage?.(stage)
     const url = await originUrl(o.repoDir)
-    await pushChecked({ box, target, mirror, url, sha, branch, localRef: `refs/heads/${branch}`, remoteSha: null, log: o.log })
+    await pushChecked({ box: live, target, mirror, url, sha, branch, localRef: `refs/heads/${branch}`, remoteSha: null, log: o.log, run: stoppable(runProc, o.signal) })
     await forgetCommit(mirror, target)
     stage = 'pr'
     o.onStage?.(stage)
@@ -1399,9 +1413,14 @@ export async function workOne(api: Api, detail: ReportDetail, o: WorkOptions): P
     // The agent's change is in the worktree: keep it, and close the fix row
     // with the reason instead of leaving it running. A failure of the
     // machine (infra) is closed so that it starts no cooldown.
+    keep = true
+    // Stopped from the console during the checks, the commit or the push: that ended the command, not a failure.
+    if (o.signal?.aborted && !interruptedBy() && (stage === 'commit' || stage === 'push')) {
+      await close(stoppedPayload(branch, 'lost lease')).catch(() => undefined)
+      return { reportId: detail.id, result: 'stopped', outcome: `stopped (lease ended) during git ${stage}; the change is kept in ${wt}`, ...(fixId ? { fixId } : {}) }
+    }
     const reason = err instanceof Error ? err.message : String(err)
     const failureKind = classifyFailure(reason, stage)
-    keep = true
     await close({ status: 'failed', branch, error: `${failureKind === 'infra' ? WORK_INFRA_PREFIX : 'mushi work:'} ${reason}`.slice(0, 1000), completed_at: new Date().toISOString() }).catch((patchErr: unknown) =>
       o.log(`  fix ${fixId}: not marked failed (${patchErr instanceof Error ? patchErr.message : String(patchErr)})`),
     )
@@ -1478,7 +1497,8 @@ export async function followUpOne(
     // A checkout with its own git folder; from here its code (install, agent, hooks) runs in the sandbox (ADR 0087).
     target = await openRun({ source, repoDir: o.repoDir, wt, sha: head, branch: localBranch, base: await defaultBranch(o.repoDir, source).catch(() => null), identity: await commitIdentity(o.repoDir), fullConfig: o.sandbox.state === 'off' })
     const box = o.sandbox.repo(target)
-    await installDeps(wt, o.log, box)
+    const live = stoppable(box, o.signal)
+    await installDeps(wt, o.log, live)
     o.onStage?.('agent')
     const spec = agentSpec(o.agent)
     if (ask) o.log(`  agent: ${spec.bin} on ${claim.branch}, the changes a person asked for`)
@@ -1509,19 +1529,23 @@ export async function followUpOne(
     }
     o.onStage?.('commit')
     await git(wt, ['add', '-A'], box)
-    await commitWithHooks(wt, ['--quiet', '-m', ask ? 'fix: make the changes a person asked for' : `fix: address the AI review (round ${claim.round})`, '-m', commitBody(changeSummary(run.stdout) || 'See the diff.', parseEvidence(run.stdout) ? checkedLine(parseEvidence(run.stdout)) : '', `Made by a local ${spec.label} agent through \`mushi work --followups\`.`), ...agentCommitArgs({ agentLabel: spec.label, identity: o.identity, extraTrailers: [aiGeneratedTrailer(spec.label)] })], o.log, box)
+    await commitWithHooks(wt, ['--quiet', '-m', ask ? 'fix: make the changes a person asked for' : `fix: address the AI review (round ${claim.round})`, '-m', commitBody(changeSummary(run.stdout) || 'See the diff.', parseEvidence(run.stdout) ? checkedLine(parseEvidence(run.stdout)) : '', `Made by a local ${spec.label} agent through \`mushi work --followups\`.`), ...agentCommitArgs({ agentLabel: spec.label, identity: o.identity, extraTrailers: [aiGeneratedTrailer(spec.label)] })], o.log, live)
     // The host has only the commit: one commit on the reviewed head, pushed from Mushi's mirror.
     const mirror = await ensureMirror({ source, noHooksDir: emptyDir(), run: runProc })
     const sha = await takeCommit({ box, target, mirror, bases: [claim.headSha] })
     await verifyCommit(mirror, sha, [claim.headSha], runProc)
     // Fast-forward only: a push rejected because the branch moved fails loudly.
     o.onStage?.('push')
-    await pushChecked({ box, target, mirror, url: await originUrl(o.repoDir), sha, branch: claim.branch, localRef: `refs/heads/${localBranch}`, remoteSha: claim.headSha, log: o.log })
+    await pushChecked({ box: live, target, mirror, url: await originUrl(o.repoDir), sha, branch: claim.branch, localRef: `refs/heads/${localBranch}`, remoteSha: claim.headSha, log: o.log, run: stoppable(runProc, o.signal) })
     await forgetCommit(mirror, target)
     await done(sha, cap(last, 300))
     return { fixId: f.fixId, headAfter: sha, outcome: ask ? `pushed ${sha.slice(0, 7)}` : `pushed ${sha.slice(0, 7)} (round ${claim.round})`, ...(f.prUrl ? { prUrl: f.prUrl } : {}) }
   } catch (err) {
     keep = true
+    if (o.signal?.aborted && !interruptedBy()) {
+      await done(null, `${WORK_STOPPED_PREFIX} by lost lease before the round finished`)
+      return { fixId: f.fixId, outcome: `stopped by lost lease; the change is kept in ${wt}` }
+    }
     const reason = err instanceof Error ? err.message : String(err)
     await done(null, `mushi work: ${reason}`)
     return { fixId: f.fixId, outcome: `failed: ${reason} (the change is kept in ${wt})` }

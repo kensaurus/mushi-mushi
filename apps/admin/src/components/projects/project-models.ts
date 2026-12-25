@@ -5,6 +5,7 @@
 import { CHIP_TONE } from '../../lib/chipTone'
 import type { SdkStatus } from '../SdkVersionBadge'
 import { consoleDate } from '../../lib/format'
+import { isReadOnlyRole } from '../../lib/orgPermissions'
 
 export type ScopePresetId = 'sdk' | 'mcp-read' | 'mcp-write' | 'voice' | 'runner' | 'worker' | 'ops'
 
@@ -207,6 +208,15 @@ export function canManageProject(project: Project): boolean {
   return project.organization_role === 'owner' || project.organization_role === 'admin'
 }
 
+/**
+ * False for a known viewer, and for a guest (no team role, and the server says they do not manage
+ * the app): the server refuses every change they make. Unknown stays true and the server decides.
+ */
+export function canChangeProject(project: Pick<Project, 'organization_role' | 'can_manage'>): boolean {
+  if (project.can_manage === true) return true
+  return project.organization_role ? !isReadOnlyRole(project.organization_role) : project.can_manage !== false
+}
+
 export const LINK_CHIP_CLASS =
   'inline-flex items-center justify-center px-2 py-1 text-xs font-medium rounded-sm gap-1.5 ' +
   'border border-edge text-fg-secondary hover:bg-surface-overlay hover:text-fg ' +
@@ -305,9 +315,9 @@ export function trendLabel(trend: { direction: 'up' | 'down' | 'flat'; delta: nu
 }
 
 /**
- * The install guide opens on its own only while the app still needs it: an app whose SDK is
- * up to date gets it collapsed (2026-11-18 round 2: the full guide sat open under "SDK up to date").
+ * The install guide opens on its own only while Mushi Mushi has not heard from the app's SDK. An app with
+ * an older version has its own update button, and the full guide under it hid the rest of the page.
  */
 export function installGuideOpenByDefault(project: Pick<Project, 'sdk_status'>): boolean {
-  return project.sdk_status !== 'up-to-date'
+  return !project.sdk_status || project.sdk_status === 'unknown'
 }

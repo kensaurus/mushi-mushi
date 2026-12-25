@@ -124,7 +124,7 @@ describe('Decide for me reads the per-report budget (decideFix)', () => {
 })
 
 describe('the automatic fix gate (fix-worker, every automatic job)', () => {
-  const report = { source: 'widget', proactive_trigger: null, confidence: 0.9, stage1_model: 'claude' }
+  const report = { source: 'api', proactive_trigger: null, confidence: 0.9, stage1_model: 'claude' }
 
   it('refuses a third fix and asks for the stop to be stored', () => {
     const v = decideAutomaticFixGate({ mode: 'confident', report, attempts: [DONE, DONE] })
@@ -314,7 +314,7 @@ describe('the budget window starts at the last reopen', () => {
   })
 
   it('the gate reads the window from the report', () => {
-    const report = { source: 'widget', proactive_trigger: null, confidence: 0.9, stage1_model: 'claude', reopened_at: REOPENED }
+    const report = { source: 'api', proactive_trigger: null, confidence: 0.9, stage1_model: 'claude', reopened_at: REOPENED }
     // Any other rule may still hold it (strata, the dial); the budget does not.
     expect(decideAutomaticFixGate({ mode: 'confident', report, attempts: [before, after] })).not.toMatchObject({ brake: 'report_budget' })
     expect(decideAutomaticFixGate({ mode: 'confident', report: { ...report, reopened_at: null }, attempts: [before, after] })).toMatchObject({ brake: 'report_budget' })

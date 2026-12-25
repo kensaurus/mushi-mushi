@@ -15,29 +15,29 @@ function SafeLink({ to, children }: { to: string; children: React.ReactNode }) {
   const kind = classifyLinkTarget(to)
   if (kind === 'internal') {
     return (
-      <Link to={to} className={`text-xs ${LINK_ACCENT}`}>
+      <Link to={to} className={`text-sm ${LINK_ACCENT}`}>
         {children}
       </Link>
     )
   }
   if (kind === 'external') {
     return (
-      <a href={to} target="_blank" rel="noopener noreferrer" className={`text-xs ${LINK_ACCENT}`}>
+      <a href={to} target="_blank" rel="noopener noreferrer" className={`text-sm ${LINK_ACCENT}`}>
         {children}
         <span className="sr-only"> (opens in a new tab)</span>
       </a>
     )
   }
   return (
-    <span className="text-xs text-fg-secondary">
-      {children} <span className="text-fg-faint">({to})</span>
+    <span className="text-sm text-fg-secondary">
+      {children} <span className="text-fg-secondary">({to})</span>
     </span>
   )
 }
 
 export function RecipeLinkList({ links, empty, layout = 'column' }: { links: RecipeLink[]; empty?: string; layout?: 'column' | 'row' }) {
   if (links.length === 0) {
-    return empty ? <p className="text-xs text-fg-muted">{empty}</p> : null
+    return empty ? <p className="text-sm text-fg-muted">{empty}</p> : null
   }
   return (
     <ul className={layout === 'row' ? 'flex flex-wrap gap-x-3 gap-y-1' : 'flex flex-col gap-1'}>

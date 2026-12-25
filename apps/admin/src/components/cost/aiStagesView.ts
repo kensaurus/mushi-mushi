@@ -1,9 +1,7 @@
 /**
  * FILE: apps/admin/src/components/cost/aiStagesView.ts
- * PURPOSE: Pure rules behind the Costs page's AI stages tab (local models P0,
- *          release 9): plain names for each AI task, one row per task with
- *          its shadow evidence beside it, and the sentence that says how far
- *          a local model is from being worth asking about. Facts only: no
+ * PURPOSE: Pure rules behind the Costs page's AI stages tab: plain names for
+ *          each AI task and one row per task, costliest first. Facts only: no
  *          model writes these words. Tests: aiStagesView.test.ts.
  */
 
@@ -21,37 +19,8 @@ export interface StageRow {
   local_calls: number
 }
 
-/** @internal Exported for tests. */
-export interface ShadowRow {
-  task: string
-  model: string
-  runs: number
-  valid_runs: number
-  compared: number
-  agreed: number
-  p50_ms: number | null
-  p95_ms: number | null
-  last_at: string | null
-  lowerBound: number | null
-  enough: boolean
-  floor: number | null
-}
-
-export interface TaskPolicy {
-  mode: 'cloud' | 'shadow'
-  model: string
-}
-
 export interface AiStagesData {
   stages: StageRow[]
-  shadow: ShadowRow[]
-  queued: number
-  policies: Record<string, TaskPolicy>
-  localTasks: string[]
-  neverLocal: string[]
-  minEvidence: number
-  flagOn: boolean
-  canEdit: boolean
 }
 
 const TASK_NAMES: Record<string, string> = {
@@ -97,34 +66,9 @@ export function whereLabel(row: StageRow): string {
   return `Cloud and local (${row.local_calls} local)`
 }
 
-/**
- * How far a local model's shadow runs are from a decision, in one sentence.
- * Agreement with the current model is called agreement, never accuracy.
- */
-export function shadowVerdict(row: ShadowRow, minEvidence: number): string {
-  if (row.compared === 0) {
-    return row.runs > 0 ? `${row.runs} run(s), none with a usable answer yet` : 'No shadow runs yet'
-  }
-  const agree = `Agrees on ${row.agreed} of ${row.compared}`
-  const bound = row.lowerBound != null ? ` (at least ${Math.round(row.lowerBound * 100)}%, 90% sure)` : ''
-  if (!row.enough) return `${agree}${bound}. ${minEvidence - row.compared} more needed before Mushi Mushi suggests anything.`
-  if (row.floor != null && row.lowerBound != null && row.lowerBound >= row.floor) {
-    return `${agree}${bound}: clears the ${Math.round(row.floor * 100)}% bar. Switching stays your decision.`
-  }
-  return `${agree}${bound}: under the ${row.floor != null ? `${Math.round(row.floor * 100)}% ` : ''}bar. Keep the cloud model.`
+/** Rows for the table: every stage with calls, costliest first. */
+export function stageTableRows(data: AiStagesData): Array<{ key: string; stage: StageRow }> {
+  return data.stages
+    .map((stage) => ({ key: taskKey(stage), stage }))
+    .sort((a, b) => b.stage.cost_usd - a.stage.cost_usd || b.stage.calls - a.stage.calls || a.key.localeCompare(b.key))
 }
-
-/** Rows for the table: every stage with calls, plus local tasks that only have shadow runs, costliest first. */
-export function stageTableRows(data: Pick<AiStagesData, 'stages' | 'shadow'>): Array<{ key: string; stage: StageRow | null; shadow: ShadowRow[] }> {
-  const byKey = new Map<string, { key: string; stage: StageRow | null; shadow: ShadowRow[] }>()
-  for (const s of data.stages) byKey.set(taskKey(s), { key: taskKey(s), stage: s, shadow: [] })
-  for (const h of data.shadow) {
-    const entry = byKey.get(h.task) ?? { key: h.task, stage: null, shadow: [] }
-    entry.shadow.push(h)
-    byKey.set(h.task, entry)
-  }
-  return [...byKey.values()].sort((a, b) => (b.stage?.cost_usd ?? 0) - (a.stage?.cost_usd ?? 0) || (b.stage?.calls ?? 0) - (a.stage?.calls ?? 0) || a.key.localeCompare(b.key))
-}
-
-/** A local model tag as the server accepts it (ai-task-policy.ts LOCAL_MODEL_TAG_RE). */
-export const LOCAL_MODEL_TAG_RE = /^(?!.*\.\.)(?!.*:\/\/)[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$/

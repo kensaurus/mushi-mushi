@@ -62,6 +62,8 @@ const OWNERSHIP_SEEDS = [
   'canAccessReportProject', 'reportNotFoundResponse', 'resolveAccessibleOrg', 'requireTeamAdmin', 'intersectOrgAndProjectScope',
   'stillHasAccess', 'memberTeams', 'writableApps', 'accessibleProjectIdsInOrganization', 'requireProjectAccess',
   'checkProjectAccessIfNamed', 'project_access_role', 'project_access_roles', 'mushi_accessible_project_ids',
+  // api/helpers.ts: owner or admin of the app, read from the project, team and app rows itself.
+  'canManageProjectSdkConfig',
 ]
 
 /**

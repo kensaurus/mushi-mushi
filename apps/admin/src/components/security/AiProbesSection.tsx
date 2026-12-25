@@ -135,7 +135,7 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
     <div id="endpoint-probes" className="flex flex-col gap-4" data-testid="ai-probes-section">
       <SettingsList
         title="Endpoint probes"
-        description={<>Mushi sends your model endpoint {PROBE_COUNT} fixed messages and checks each reply.</>}
+        description={<>Mushi Mushi sends your model endpoint {PROBE_COUNT} fixed messages and checks each reply.</>}
       >
         <p className="flex items-start gap-1.5 py-3 text-sm text-fg">
           <StatusGlyph tone={status.tone === 'neutral' ? 'off' : status.tone} className="mt-1.5" />

@@ -35,10 +35,6 @@ const authOptions = {
   persistSession: true,
   autoRefreshToken: true,
   detectSessionInUrl: true,
-  // Supabase passkeys are experimental in current supabase-js. Keeping this
-  // opt-in beside the client makes the passkey UI a progressive enhancement:
-  // older builds simply report that passkeys are unavailable.
-  experimental: { passkey: true },
 }
 
 export const supabase = createClient(RESOLVED_SUPABASE_URL, RESOLVED_SUPABASE_ANON_KEY, {

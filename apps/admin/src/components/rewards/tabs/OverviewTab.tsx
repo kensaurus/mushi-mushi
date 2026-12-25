@@ -6,14 +6,14 @@
 import { useState } from 'react'
 import { useRealtimeReload } from '../../../lib/realtime'
 import { usePageData } from '../../../lib/usePageData'
-import { Section, Badge, EmptyState, ErrorAlert, RelativeTime } from '../../ui'
+import { Section, Badge, EmptyState, ErrorAlert, PanelGroup, RelativeTime } from '../../ui'
 import { IconRewards, IconGauge } from '../../icons'
 import { TableSkeleton } from '../../skeletons/TableSkeleton'
 import { RewardsOverviewHighlights } from '../RewardsOverviewHighlights'
 import { eventsInLast24h, groupActivityEvents, sortTiersByLadder, tierEmptyMessage } from '../overviewHelpers'
-import { tierHoldersLabel } from '../rewardsView'
+import { flagLabel, tierHoldersLabel } from '../rewardsView'
 import { activityActionLabel, metadataPairs } from './activityMetadata'
-import { type ActivityFeed, type RewardTier, TIER_BADGE } from './panelShared'
+import type { ActivityFeed, RewardTier } from './panelShared'
 
 interface OverviewData {
   active_contributors_30d: number
@@ -55,7 +55,7 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
   const recentGroups = groupActivityEvents(recentEvents)
 
   return (
-    <div className="space-y-4">
+    <PanelGroup>
       {/* First: who earns most, what you owe, and what testers are working on. */}
       <RewardsOverviewHighlights pendingPayoutUsd={pendingLiability} projectId={projectId} />
 
@@ -70,12 +70,9 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
           <div className="space-y-2">
             {tierEntries.map(([slug, count]) => {
               const pct = totalHolders > 0 ? Math.round((count / totalHolders) * 100) : 0
-              const badgeCls = TIER_BADGE[slug.toLowerCase()] ?? 'bg-surface-overlay text-fg-secondary'
               return (
                 <div key={slug} className="flex items-center gap-3">
-                  <Badge className={`inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-semibold capitalize shrink-0 w-28 ${badgeCls}`}>
-                    {slug}
-                  </Badge>
+                  <span className="w-28 shrink-0 truncate text-sm font-medium capitalize text-fg">{slug}</span>
                   <div className="flex-1 min-w-0">
                     <div className="h-1.5 rounded-full bg-surface-overlay overflow-hidden">
                       <div
@@ -116,7 +113,7 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
             {feedData.stats_24h.top_actions.map(({ action, count }) => (
               <Badge tone="neutral" key={action} title={action}>
                 <span className="text-fg">{activityActionLabel(action)}</span>
-                <span className="text-fg-faint">×{count}</span>
+                <span className="text-fg-muted">×{count}</span>
               </Badge>
             ))}
           </div>
@@ -129,36 +126,35 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
           <div
             role="region"
             aria-label="Activity in the last 24 hours"
-            className="divide-y divide-edge-subtle text-xs"
+            className="divide-y divide-rule-subtle text-sm"
           >
             {/* Grouped by tester and action (2026-11-18: 32 "session minute +1" rows). */}
             {(feedAll ? recentGroups : recentGroups.slice(0, FEED_PREVIEW)).map((g) => {
               const ev = g.latest
               const rejected = !!g.rejectedReason
               return (
-                <div key={g.key} className={`py-1.5 flex items-start gap-2 ${rejected ? 'opacity-50' : ''}`} data-testid="rewards-feed-group">
+                <div key={g.key} className={`py-1.5 flex items-start gap-2 `} data-testid="rewards-feed-group">
                   {/* A name, not a status: neutral (2026-11-19: green chips). */}
                   <span
-                    className={`shrink-0 inline-flex items-center rounded-sm px-1.5 py-0.5 text-2xs mt-0.5 max-w-64 break-words bg-surface-overlay ${rejected ? 'text-fg-faint' : 'text-fg-secondary'}`}
+                    className="w-36 shrink-0 break-words text-fg-secondary sm:w-44"
                     title={g.action}
                   >
                     {activityActionLabel(g.action, ev.metadata)}
                   </span>
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-1.5 justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-x-1.5">
                       <span className="min-w-0 break-words text-fg-muted">
                         <span className="text-fg">{g.tester}</span>
                         {g.count > 1 && <span className="tabular-nums"> · {g.count} events</span>}
                       </span>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-2">
                         {!rejected && (g.count > 1 || ev.points_awarded != null) && (
                           <span className="font-semibold text-ok-foreground tabular-nums">+{g.points}</span>
                         )}
                         {rejected && g.rejectedReason && (
-                          // mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas)
-                          <span className="text-fg-faint text-2xs truncate max-w-[100px]">{g.rejectedReason}</span>
+                          <span className="text-fg-muted text-xs truncate max-w-48">{flagLabel(g.rejectedReason)}</span>
                         )}
-                        <span className="text-fg-faint text-2xs whitespace-nowrap">
+                        <span className="text-fg-muted text-xs whitespace-nowrap">
                           <RelativeTime value={ev.created_at} />
                         </span>
                       </div>
@@ -167,7 +163,7 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
                       const pairs = metadataPairs(ev.metadata)
                       if (pairs.length === 0) return null
                       return (
-                        <div className="text-2xs text-fg-faint mt-0.5 truncate">
+                        <div className="text-xs text-fg-muted mt-0.5 truncate">
                           {g.count > 1 ? 'latest: ' : ''}
                           {pairs.map((pair, i) => (
                             <span key={pair.key}>
@@ -186,7 +182,7 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
           {recentGroups.length > FEED_PREVIEW && (
             <button
               type="button"
-              className="mt-2 text-2xs text-accent-foreground underline underline-offset-2 hover:text-accent"
+              className="mt-2 text-sm text-accent-foreground underline underline-offset-2 hover:text-accent"
               aria-expanded={feedAll}
               onClick={() => setFeedAll((v) => !v)}
               data-testid="rewards-feed-toggle"
@@ -197,7 +193,7 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
           </>
         )}
       </Section>
-    </div>
+    </PanelGroup>
   )
 }
 

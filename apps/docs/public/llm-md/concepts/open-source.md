@@ -69,8 +69,8 @@ tuning data**, as configuration in its database rather than code in the repo:
 - judge scoring weights, and later adjustments to spend-down thresholds.
 
 The repository keeps **working default prompts**, the default scoring weights, the
-spend-down defaults and the test fixtures, so a self-hosted stack has every feature and
-runs end to end. Your stack can word a diagnosis a little differently from the hosted one,
+spend-down defaults and the test fixtures, so a self-hosted stack has most features
+([two you turn on yourself](/self-hosting/operate#features-you-turn-on-yourself)) and runs end to end. Your stack can word a diagnosis a little differently from the hosted one,
 because its prompts are the defaults or your own. We used to say the cloud runs
 "provably the same code"; the exact version is: **the same code; the hosted service
 carries its own tuning data.**

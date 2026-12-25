@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/components/settings/VoiceIntakePanel.tsx
- * PURPOSE: Settings → Voice intake (plan docs/execplans/dead-code-voice-agent-loop.md,
+ * PURPOSE: Settings → Voice reports (plan docs/execplans/dead-code-voice-agent-loop.md,
  *          C6 privacy/retention + C7 "Voice intake settings card"). Toggles
  *          `voice_intake_enabled`, audio retention, transcription languages,
  *          the Telegram bot (token → bind code → webhook → status), the GitHub
@@ -21,6 +21,7 @@ import { SettingsChangeHint } from './SettingsChangeHint'
 import { SettingsFormFooter } from './SettingsFormFooter'
 import { countChangedFields } from './settingsDiff'
 import { PushNotifyCard } from '../voice/PushNotifyCard'
+import { PUSH_SENDS } from '../../lib/pwa'
 import { describeByokError } from '../../lib/byokErrors'
 import { SettingsList, SettingsRow } from './SettingsRow'
 import { telegramRowStatus } from './telegramStatus'
@@ -362,7 +363,7 @@ export function VoiceIntakePanel() {
       <SettingsList title="Notifications">
         <SettingsRow
           title="Push to this device"
-          purpose="When a transcript waits for you, a draft PR opens or a fix fails."
+          purpose={PUSH_SENDS}
           action={<PushNotifyCard compact />}
         />
       </SettingsList>

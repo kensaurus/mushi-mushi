@@ -6,7 +6,7 @@ import Link from 'next/link'
 
 export function TestersFooter({ redeemNote = true }: { redeemNote?: boolean }) {
   return (
-    <footer className="border-t border-[var(--mushi-rule)] py-8 text-center text-sm testers-faint">
+    <footer className="border-t border-[var(--mushi-rule)] px-4 py-8 text-center text-sm testers-faint">
       <p>
         <span className="testers-brand-mark">Mushi</span> Mushi Bounties ·{' '}
         <Link href="/apps/" className="hover:text-[var(--mushi-ink-muted)] motion-safe:transition-colors">

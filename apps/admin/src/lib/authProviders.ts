@@ -30,11 +30,17 @@ export interface AuthProviderAvailability {
    * browser support (see `canUsePasskeys()`); this flag is the server half.
    */
   passkeys: boolean
+  /** The server takes no new accounts: a self-hosted install starts that way. */
+  signupClosed: boolean
+  /** The server half of single sign-on; a team still has to set up its own. */
+  sso: boolean
 }
 
 interface GoTrueSettings {
   external?: Record<string, boolean>
   passkeys_enabled?: boolean
+  disable_signup?: boolean
+  saml_enabled?: boolean
 }
 
 /**
@@ -51,6 +57,8 @@ export function parseAuthProviderAvailability(raw: unknown): AuthProviderAvailab
     google: external.google === true,
     github: external.github === true,
     passkeys: settings.passkeys_enabled === true,
+    signupClosed: settings.disable_signup === true,
+    sso: settings.saml_enabled === true,
   }
 }
 
@@ -59,6 +67,8 @@ export const NO_PROVIDERS: AuthProviderAvailability = {
   google: false,
   github: false,
   passkeys: false,
+  signupClosed: false,
+  sso: false,
 }
 
 // Module-level cache: /settings is identical for every visitor and cheap, so
@@ -95,6 +105,8 @@ export function fetchEnabledAuthProviders(): Promise<AuthProviderAvailability> {
 export function useEnabledAuthProviders(): {
   providers: AuthProviderAvailability
   loading: boolean
+  /** The server answered, so a missing provider really is not set up. */
+  known: boolean
 } {
   const [providers, setProviders] = useState<AuthProviderAvailability>(NO_PROVIDERS)
   const [loading, setLoading] = useState(true)
@@ -111,5 +123,5 @@ export function useEnabledAuthProviders(): {
     }
   }, [])
 
-  return { providers, loading }
+  return { providers, loading, known: !loading && providers !== NO_PROVIDERS }
 }

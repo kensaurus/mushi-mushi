@@ -1,7 +1,7 @@
 /**
  * FILE: apps/admin/src/lib/useSentryConnection.ts
  * PURPOSE: One Sentry verdict for the whole console. The Integrations card
- *          (PlatformIntegrationCard) and the Settings → Error tracking row
+ *          (PlatformIntegrationCard) and the Settings → General → Sentry row
  *          both read it, so Settings can never say "Not checked yet" while
  *          Integrations says Sentry is connected.
  *
@@ -75,20 +75,20 @@ export function sentryConnectionFromPageData(input: {
 }
 
 /**
- * Pure: the Settings → Error tracking row's status. The shared verdict wins
+ * Pure: the Settings → General → Sentry row's status. The shared verdict wins
  * whenever there is something to check; with no Sentry credentials at all
  * (`not_connected`) the page's own saved-value hint says what to paste.
  */
 export function sentryRowStatus(
   shared: ConnectionView | null,
   savedHint: { state: ConnectionState; detail?: string },
-): { state: ConnectionState; detail?: string } {
+): { state: ConnectionState; detail?: string; stale?: true } {
   if (!shared || shared.state === 'not_connected') return savedHint
-  return { state: shared.state, detail: shared.detail ?? savedHint.detail }
+  return { state: shared.state, detail: shared.detail ?? savedHint.detail, ...(shared.stale ? { stale: true as const } : {}) }
 }
 
 /**
- * Pure: the line under Settings → Error tracking → "Sentry DSN" (console polish 2026-11-22).
+ * Pure: the line under Settings → General → Sentry → "Sentry DSN" (console polish 2026-11-22).
  * Settings showed an empty DSN field while the row said Working: Sentry connects with the org
  * slug and auth token (Integrations, an organization default or the server environment), and
  * the DSN is optional: Mushi Mushi never sends events to it, it only reads it as a sign the app

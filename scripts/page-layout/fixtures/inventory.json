@@ -412,6 +412,63 @@
     ]
    }
   },
+  "GET /v1/admin/inventory/:project/synthetic/:project/history": {
+   "ok": true,
+   "data": {
+    "runs": [
+     {
+      "id": "00000000-0000-4000-8000-000000006901",
+      "status": "failed",
+      "latency_ms": null,
+      "error_message": "lorem ipsum dolor sit amet consectetur",
+      "ran_at": "2026-11-30T10:00:00.000Z"
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000006902",
+      "status": "passed",
+      "latency_ms": 412,
+      "error_message": null,
+      "ran_at": "2026-11-29T10:00:00.000Z"
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000006903",
+      "status": "passed",
+      "latency_ms": 388,
+      "error_message": null,
+      "ran_at": "2026-11-28T10:00:00.000Z"
+     }
+    ]
+   }
+  },
+  "GET /v1/admin/inventory/:project/status-history?node_id=:project": {
+   "ok": true,
+   "data": {
+    "transitions": [
+     {
+      "id": "00000000-0000-4000-8000-000000006911",
+      "from_status": "verified",
+      "to_status": "regressed",
+      "trigger": "reconciler",
+      "changed_at": "2026-11-30T10:05:00.000Z",
+      "evidence": {
+       "latest_synthetic": "failed",
+       "test_count": 1
+      }
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000006912",
+      "from_status": null,
+      "to_status": "verified",
+      "trigger": "reconciler",
+      "changed_at": "2026-11-28T10:05:00.000Z",
+      "evidence": {
+       "latest_synthetic": "passed",
+       "test_count": 1
+      }
+     }
+    ]
+   }
+  },
   "GET /v1/admin/inventory/:project/findings": {
    "ok": true,
    "data": {

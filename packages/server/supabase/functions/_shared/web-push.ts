@@ -33,6 +33,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { cleanText } from './clean-text.ts'
 import { log as rootLog } from './logger.ts'
 
 const log = rootLog.child('web-push')
@@ -418,7 +419,7 @@ export async function sendWebPushToSubscription(
       ok: false,
       status: null,
       gone: false,
-      error: `transport: ${err instanceof Error ? err.message : String(err)}`,
+      error: `transport: ${cleanText(err)}`,
     }
   }
 
@@ -457,7 +458,7 @@ export async function sendWebPushToUser(
     .eq('user_id', userId)
   if (error) {
     log.error('load_subscriptions_failed', { userId, err: error.message })
-    return { sent: 0, failed: 0, error: `db: ${error.message}` }
+    return { sent: 0, failed: 0, error: `db: ${cleanText(error.message)}` }
   }
   const rows = (data ?? []) as UserPushRow[]
   if (rows.length === 0) return { sent: 0, failed: 0, error: 'no_subscriptions' }

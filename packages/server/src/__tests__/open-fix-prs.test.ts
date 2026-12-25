@@ -4,6 +4,8 @@
  * could not read: a failed read only ever starts fewer fixes.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+// An operators' feature (operator-flags.ts): the app in these tests is an operator's own (rollout-owner-only.test.ts has the rest).
+vi.mock('../../supabase/functions/_shared/operator-gate.ts', async (original) => ({ ...(await original<Record<string, unknown>>()), isOperatorProject: async () => true }))
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {

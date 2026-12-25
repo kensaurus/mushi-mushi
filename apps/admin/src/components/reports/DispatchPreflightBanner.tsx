@@ -29,6 +29,7 @@ import { useNavigate } from 'react-router-dom'
 import type { PreflightCheck, PreflightState } from '../../lib/useDispatchPreflight'
 import { useTurnOnAutofix } from '../../lib/useTurnOnAutofix'
 import { Btn } from '../ui'
+import { IconBolt, IconGithub, IconInfo, IconKey, IconStorage } from '../icons'
 
 interface Props {
   preflight: PreflightState
@@ -39,12 +40,12 @@ interface Props {
   required?: boolean
 }
 
-const CHECK_ICONS: Record<string, string> = {
-  github: '🔗',
-  codebase: '📂',
-  agent: '🔑',
-  anthropic: '🔑',
-  autofix: '⚡',
+const CHECK_ICONS: Record<string, typeof IconKey> = {
+  github: IconGithub,
+  codebase: IconStorage,
+  agent: IconKey,
+  anthropic: IconKey,
+  autofix: IconBolt,
 }
 
 /** Plain names: what each step lets Mushi Mushi do. */
@@ -109,12 +110,11 @@ export function DispatchPreflightBanner({ preflight, projectId = null, className
         {failing.map((check) => {
           const action = stepAction(check, preflight.checks)
           const inPlace = action.kind === 'turn_on_autofix' && Boolean(projectId)
+          const CheckIcon = CHECK_ICONS[check.key] ?? IconInfo
           return (
           <div key={check.key} className="flex items-center justify-between gap-3">
             <div className="flex items-start gap-1.5 min-w-0">
-              <span aria-hidden="true" className="mt-px shrink-0">
-                {CHECK_ICONS[check.key] ?? '•'}
-              </span>
+              <CheckIcon className="mt-0.5 size-3.5 shrink-0 text-fg-secondary" />
               <div className="min-w-0">
                 {/* The colon belongs to the label: "Autofix enabled : You say yes" had a gap before it (2026-11-22). */}
                 <span className="text-2xs font-medium text-fg-secondary">{check.label}:</span>{' '}

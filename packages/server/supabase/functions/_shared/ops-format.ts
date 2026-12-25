@@ -22,8 +22,9 @@
  * sits at Supabase's deploy size limit. The vitest suite imports it directly.
  */
 
-import { escapeMrkdwn } from './chat-text.ts'
+import { escapeMrkdwn, oneLine } from './chat-text.ts'
 import { humanSpan, opsStatusLine, opsWhyLine } from './ops-rules.ts'
+import { clock, codeBox, collapsed, contextLine, linked, mrkdwn, plain, richList, tableBlock } from './slack-rich.ts'
 
 export const OPS_CATEGORIES = ['payments', 'releases', 'alerts'] as const
 export type OpsCategory = (typeof OPS_CATEGORIES)[number]
@@ -42,6 +43,36 @@ export interface OpsFact {
   value: string
 }
 
+/**
+ * A small chart a sender may add to a report (ADR 0120, 2026-12-24), drawn by
+ * Slack itself (Block Kit `data_visualization`). Slack's limits: a title of 50
+ * characters, names and labels of 20, at most 20 points, and one value per
+ * label in every series.
+ */
+export interface OpsChart {
+  type: 'bar' | 'line'
+  title: string
+  /** What the numbers are, beside the axis ("US dollars"). */
+  unit?: string | null
+  labels: string[]
+  series: Array<{ name: string; values: number[] }>
+}
+
+export const OPS_CHART_TITLE_MAX = 50
+export const OPS_CHART_NAME_MAX = 20
+export const OPS_CHART_POINTS_MAX = 20
+export const OPS_CHART_SERIES_MAX = 4
+
+/** A small table a sender may add to a report: the first column names the row. */
+export interface OpsTable {
+  columns: string[]
+  rows: string[][]
+}
+
+export const OPS_TABLE_COLUMNS_MAX = 5
+export const OPS_TABLE_ROWS_MAX = 12
+export const OPS_TABLE_CELL_MAX = 60
+
 /** What a sender (an app, or one of Mushi Mushi's sources) asks to record. */
 export interface OpsEventInput {
   category: OpsCategory
@@ -50,6 +81,8 @@ export interface OpsEventInput {
   title: string
   body?: string | null
   facts?: OpsFact[]
+  chart?: OpsChart | null
+  table?: OpsTable | null
   url?: string | null
   amountMinor?: number | null
   currency?: string | null
@@ -93,6 +126,12 @@ export interface OpsEventRow {
   escalated_at?: string | null
   held_for?: 'digest' | 'quiet' | 'folded' | null
   digest_sent_at?: string | null
+  /** 20261225090000; absent before that migration. */
+  chart?: OpsChart | null
+  /** The report's table, under the column's name (20261225090000). */
+  fact_table?: OpsTable | null
+  /** The escalation reply's ts, so it can be brought up to date when the incident closes (20261225090000). */
+  escalation_ts?: string | null
 }
 
 // ── PII guard ───────────────────────────────────────────────────────────────
@@ -264,6 +303,9 @@ const CATEGORY_LABEL: Record<OpsCategory, string> = { payments: 'Payments', rele
 /** Every mark opsEmoji uses, so a title that already starts with one is not marked twice. */
 const OPS_MARKS = ['✅', '🔴', '⚠️', '⚠', '🚀', '↩️', '↩', '💳', '📊', '🔔']
 
+/** Slack refuses a section text over 3,000 characters. */
+const SECTION_MAX = 2900
+
 /**
  * The title without a leading mark the renderer adds itself (mushi-mushi's own
  * release posts arrived as "🚀 Admin console 0.1.700 is live" and rendered as
@@ -305,17 +347,29 @@ function boldLabel(label: string): string {
   return `*${clean}*`
 }
 
+/** The amount with its sign, or null when the event carries none. */
+function eventAmount(e: Pick<OpsEventRow, 'amount_minor' | 'currency' | 'kind'>): string | null {
+  if (e.amount_minor == null || !e.currency) return null
+  return `${isRefundKind(e.kind) ? '−' : ''}${formatMoney(Math.abs(e.amount_minor), e.currency)}`
+}
+
+/** Whether a text says this sum: "¥500" is not in "¥500,000". */
+function statesAmount(text: string, amount: string): boolean {
+  const sum = amount.replace('−', '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`(?<![\\d.,])${sum}(?!\\d|[.,]\\d)`).test(text)
+}
+
 /** The amount first, then the sender's facts, minus the Environment the context line shows. */
 function eventFacts(e: Pick<OpsEventRow, 'facts' | 'amount_minor' | 'currency' | 'kind'>): OpsFact[] {
   const out: OpsFact[] = []
-  if (e.amount_minor != null && e.currency) {
-    const sign = isRefundKind(e.kind) ? '−' : ''
-    out.push({ label: 'Amount', value: `${sign}${formatMoney(Math.abs(e.amount_minor), e.currency)}` })
-  }
+  const amount = eventAmount(e)
+  if (amount) out.push({ label: 'Amount', value: amount })
   const env = eventEnvironment(e as Pick<OpsEventRow, 'facts'>)
   for (const f of e.facts ?? []) {
     // A verified environment is in the context line; "not set" stays a fact so nobody reads it as production.
     if (env && /^environment$/i.test(f.label.trim())) continue
+    // The amount is already the first field: the sender's own "Amount" says it twice, unless it holds another sum.
+    if (out[0]?.label === 'Amount' && /^amount$/i.test(f.label.trim()) && statesAmount(f.value, out[0].value)) continue
     out.push(f)
   }
   return out
@@ -334,6 +388,12 @@ function slackTime(iso: string): string | null {
   return `<!date^${Math.floor(ms / 1000)}^{date_short_pretty} {time}|${shortUtc(iso)}>`
 }
 
+/** A payment's amount, unless the title already states it. */
+function untitledAmount(e: Pick<OpsEventRow, 'category' | 'amount_minor' | 'currency' | 'kind'>, title: string): string | null {
+  const amount = e.category === 'payments' ? eventAmount(e) : null
+  return amount && !statesAmount(title, amount) ? amount : null
+}
+
 /** A title shorter than this gets the summary's first line after it in the one-line text. */
 const NOTIFICATION_SHORT_TITLE = 48
 /** The most the one-line text carries from the summary. */
@@ -348,18 +408,15 @@ const NOTIFICATION_SUMMARY_MAX = 110
  * title the summary's first line.
  */
 function opsNotificationText(
-  e: Pick<OpsEventRow, 'category' | 'severity' | 'kind' | 'title' | 'facts' | 'body' | 'amount_minor' | 'currency'>,
+  e: Pick<OpsEventRow, 'category' | 'severity' | 'kind' | 'title' | 'facts' | 'body' | 'amount_minor' | 'currency' | 'chart' | 'fact_table'>,
   appName: string | null,
 ): string {
   const app = escapeMrkdwn(appName ?? 'mushi mushi')
   const title = stripLeadingMark(e.title)
   const env = e.category !== 'releases' ? eventEnvironment(e) : null
-  let amount: string | null = null
-  if (e.category === 'payments' && e.amount_minor != null && e.currency) {
-    const money = formatMoney(Math.abs(e.amount_minor), e.currency)
-    if (!title.includes(money)) amount = `${isRefundKind(e.kind) ? '−' : ''}${money}`
-  }
-  const firstLine = (e.body ?? '').split('\n').map((l) => l.trim()).find(Boolean) ?? ''
+  const amount = untitledAmount(e, title)
+  // Beside a chart or a table the body is small print.
+  const firstLine = (e.chart || e.fact_table ? '' : (e.body ?? '')).split('\n').map((l) => l.trim()).find(Boolean) ?? ''
   const summary = title.length < NOTIFICATION_SHORT_TITLE && firstLine && firstLine !== title ? cutAtWord(firstLine, NOTIFICATION_SUMMARY_MAX) : null
   return [
     `${opsEmoji(e)} ${app}: ${escapeMrkdwn(title)}`,
@@ -377,14 +434,14 @@ function button(actionId: string, text: string, extra: Record<string, unknown>):
  * The actions row, at most three elements, by kind:
  *   - an open alert (ADR 0120: ONE primary call to action): "Open in Mushi
  *     Mushi" first and primary (the incident in the console, where it is fixed),
- *     then Acknowledge, then a ⋯ menu with Open (the source) and "Mute this
+ *     then Acknowledge until somebody has, then a ⋯ menu with Open (the source) and "Mute this
  *     alert for 24 h" (this alert's kind and fingerprint only: never the app,
  *     never payments or releases). Without a console link, Open is primary;
  *     without either, Acknowledge is;
  *   - a release, a payment or a resolve: Open and Open in Mushi Mushi. Nothing
  *     to acknowledge, nothing to mute.
  */
-function opsActions(e: Pick<OpsEventRow, 'id' | 'category' | 'severity' | 'url' | 'project_id'>, consoleUrl: string | null): Record<string, unknown>[] {
+function opsActions(e: Pick<OpsEventRow, 'id' | 'category' | 'severity' | 'url' | 'project_id' | 'acked_at'>, consoleUrl: string | null): Record<string, unknown>[] {
   const open = e.url ? button('ops_open', 'Open', { url: e.url }) : null
   const consoleBtn = consoleUrl ? button('ops_open_console', 'Open in Mushi Mushi', { url: consoleUrl }) : null
   if (e.category !== 'alerts' || e.severity === 'resolved') return [open, consoleBtn].filter((b): b is Record<string, unknown> => b !== null)
@@ -392,7 +449,7 @@ function opsActions(e: Pick<OpsEventRow, 'id' | 'category' | 'severity' | 'url' 
   const primary = consoleBtn ?? open
   const out: Record<string, unknown>[] = []
   if (primary) out.push({ ...primary, style: 'primary' })
-  out.push(button(OPS_ACTION_ACK, 'Acknowledge', { value: e.id, ...(primary ? {} : { style: 'primary' }) }))
+  if (!e.acked_at) out.push(button(OPS_ACTION_ACK, 'Acknowledge', { value: e.id, ...(primary ? {} : { style: 'primary' }) }))
   const menu: Record<string, unknown>[] = []
   if (open && primary !== open) menu.push({ text: { type: 'plain_text', text: 'Open', emoji: true }, value: 'ops_open', url: open.url })
   if (e.project_id) menu.push({ text: { type: 'plain_text', text: 'Mute this alert for 24 h', emoji: true }, value: `${OPS_MUTE_OPTION_PREFIX}${e.id}` })
@@ -405,22 +462,47 @@ function opsActions(e: Pick<OpsEventRow, 'id' | 'category' | 'severity' | 'url' 
   return out.slice(0, OPS_ACTIONS_MAX)
 }
 
+/** The chart as Slack's own block, or null when it does not meet Slack's rules (then the text alone posts). */
+export function chartBlock(chart: OpsChart | null | undefined): Record<string, unknown> | null {
+  if (!chart || !Array.isArray(chart.labels) || !Array.isArray(chart.series)) return null
+  const { labels, series } = chart
+  const named = (names: string[], max: number) => names.length >= 1 && names.length <= max && new Set(names).size === names.length && names.every((n) => n.length >= 1 && n.length <= OPS_CHART_NAME_MAX)
+  if (!named(labels, OPS_CHART_POINTS_MAX) || !named(series.map((x) => x.name), OPS_CHART_SERIES_MAX)) return null
+  if (series.some((x) => x.values.length !== labels.length || !x.values.every(Number.isFinite))) return null
+  return {
+    type: 'data_visualization',
+    title: chart.title.slice(0, OPS_CHART_TITLE_MAX),
+    chart: {
+      type: chart.type,
+      series: series.map((x) => ({ name: x.name, data: labels.map((label, i) => ({ label, value: x.values[i] })) })),
+      axis_config: { categories: labels, ...(chart.unit ? { y_label: chart.unit.slice(0, OPS_CHART_TITLE_MAX) } : {}) },
+    },
+  }
+}
+
 /**
  * chat.postMessage `text` + `blocks` for one event, one format for every kind:
  *
  *   text      the news in one line ("🚀 yen-yen: Android 1.22.67 sent to Google
  *             Play", "🔴 glot.it: Practice page error (production)");
  *   context   the app icon, then name · category · environment · time;
- *   header    the emoji and the title, plain_text (the title is shown once,
- *             and no sender text is ever parsed as mrkdwn bold);
- *   section   the human summary (mrkdwn, escaped), if any;
- *   section   up to four fields, the rest of the facts in one context line;
+ *   header    the emoji, the title and a payment's amount, plain_text (the
+ *             title is shown once, and no sender text is ever parsed);
+ *   context   an open alert's state, right under its title;
+ *   section   why it matters, and the summary; a line Sentry's code wrote is
+ *             in a code box;
+ *   section   up to four fields (eight in a report); the rest of the facts,
+ *             and every bare id, in one context line; a release's facts are
+ *             all in that line;
+ *   table, chart   the sender's, if any; what the sender says about them is
+ *             small print below;
  *   actions   up to three (opsActions).
  *
  * Block Kit only, never legacy attachments: with attachments Slack renders the
  * top-level text as a visible line, which doubled every title.
  */
-export function buildOpsMessage(e: OpsEventRow, ctx: OpsMessageContext): { text: string; blocks: unknown[] } {
+export function buildOpsMessage(event: OpsEventRow, ctx: OpsMessageContext): { text: string; blocks: unknown[] } {
+  const e = event.category === 'releases' ? readableRelease(event) : event
   const app = ctx.appName ?? 'mushi mushi'
   const title = stripLeadingMark(e.title)
   const env = eventEnvironment(e)
@@ -429,28 +511,60 @@ export function buildOpsMessage(e: OpsEventRow, ctx: OpsMessageContext): { text:
   const meta = [escapeMrkdwn(app), CATEGORY_LABEL[e.category] ?? e.category, env ? escapeMrkdwn(env) : null, slackTime(e.occurred_at)].filter(Boolean).join('  ·  ')
   const contextElements: unknown[] = []
   if (ctx.iconUrl) contextElements.push({ type: 'image', image_url: ctx.iconUrl, alt_text: app })
-  contextElements.push({ type: 'mrkdwn', text: meta })
+  contextElements.push(mrkdwn(meta))
   blocks.push({ type: 'context', elements: contextElements })
 
-  blocks.push({ type: 'header', text: { type: 'plain_text', text: `${opsEmoji(e)} ${title}`.slice(0, 150), emoji: true } })
+  const amount = untitledAmount(e, title)
+  const tail = amount ? ` · ${amount}` : ''
+  // The title gives way, never the amount.
+  const header = `${`${opsEmoji(e)} ${title}`.slice(0, 150 - tail.length)}${tail}`
+  blocks.push({ type: 'header', text: { type: 'plain_text', text: header, emoji: true } })
   const openAlert = e.category === 'alerts' && e.severity !== 'resolved'
-  const why = openAlert ? opsWhyLine(e.kind) : null
-  const bodyText = [why ? `_${why}_` : null, e.body?.trim() ? escapeMrkdwn(e.body.trim()) : null].filter(Boolean).join('\n')
-  if (bodyText) blocks.push({ type: 'section', text: { type: 'mrkdwn', text: bodyText.slice(0, 2900) } })
-
-  const facts = eventFacts(e)
-  const fields = facts.slice(0, OPS_FIELDS_MAX).map((f) => ({ type: 'mrkdwn', text: `${boldLabel(f.label)}\n${escapeMrkdwn(f.value)}`.slice(0, 2000) }))
-  if (fields.length) blocks.push({ type: 'section', fields })
-  const rest = facts.slice(OPS_FIELDS_MAX)
-  if (rest.length) blocks.push({ type: 'context', elements: [{ type: 'mrkdwn', text: rest.map((f) => `${boldLabel(f.label)}: ${escapeMrkdwn(f.value)}`).join('  ·  ').slice(0, 2900) }] })
-
   // The incident's state (ADR 0120): New / Still open ×N / Flapping ×N, edited in place as it changes.
-  if (openAlert) blocks.push({ type: 'context', elements: [{ type: 'mrkdwn', text: opsStatusLine(e) }] })
+  if (openAlert) blocks.push(contextLine(opsStatusLine(e)))
+  const why = openAlert ? opsWhyLine(e.kind) : null
+  const body = e.body?.trim() ?? ''
+  const chart = chartBlock(e.chart)
+  const table = e.fact_table?.rows?.length ? tableBlock(e.fact_table.columns, e.fact_table.rows) : null
+  const code = body !== '' && e.kind.startsWith('sentry.')
+  const smallPrint = body !== '' && (chart !== null || table !== null)
+  const bodyText = [why, code || smallPrint || !body ? null : escapeMrkdwn(body)].filter(Boolean).join('\n')
+  if (bodyText) blocks.push({ type: 'section', text: mrkdwn(bodyText.slice(0, SECTION_MAX)) })
+  // Sentry bodies fence their JSON; the box shows fences as they are.
+  if (code) blocks.push(codeBox(body.replace(/\s*```\s*/g, '\n').trim() || body))
+
+  // The amount is in the header already, unless a long title pushed it out.
+  const sum = e.category === 'payments' ? eventAmount(e) : null
+  const facts = eventFacts(e).slice(sum && statesAmount(header, sum) ? 1 : 0)
+  const inFields = e.category === 'releases' ? 0 : isReportKind(e.kind) ? OPS_FACTS_MAX : OPS_FIELDS_MAX
+  const fields = facts.filter((f) => !isBareId(f.value)).slice(0, inFields)
+  if (fields.length) blocks.push({ type: 'section', fields: fields.map((f) => mrkdwn(`${boldLabel(f.label)}\n${factValue(f)}`.slice(0, 2000))) })
+  const rest = facts.filter((f) => !fields.includes(f))
+  if (rest.length) blocks.push(contextLine(rest.map((f) => `${boldLabel(f.label)}: ${factValue(f)}`).join('  ·  ').slice(0, SECTION_MAX)))
+  if (table) blocks.push(table)
+  if (chart) blocks.push(chart)
+  if (smallPrint) blocks.push(contextLine(escapeMrkdwn(body).slice(0, SECTION_MAX)))
+
   const actions = opsActions(e, ctx.consoleUrl)
   if (actions.length) blocks.push({ type: 'actions', elements: actions })
   // `text` is the notification and the fallback: escaped too, or a title such
   // as "<!channel>" from a Sentry error message would ping the whole channel.
   return { text: opsNotificationText(e, app), blocks }
+}
+
+/** A provider's id (re_3Pq…, a commit): for looking something up, never the news. */
+function isBareId(value: string): boolean {
+  return /^(?:[a-z]{2,12}_[A-Za-z0-9_]{6,}|[0-9a-f]{7,40})$/.test(value.trim())
+}
+
+/** Facts about code: a page, a version, a commit. */
+const CODE_FACT = /^(?:page|path|route|where|url|commit|release|version|build|function|file|branch|culprit)$/i
+
+/** A fact's value as mrkdwn; what a machine would type is set as code. */
+function factValue(f: OpsFact): string {
+  const v = f.value.trim()
+  const code = isBareId(v) || (CODE_FACT.test(f.label.trim()) && v.length <= 80 && /[\d/]/.test(v) && !/https?:/.test(v))
+  return code && !v.includes('`') ? `\`${escapeMrkdwn(oneLine(v))}\`` : escapeMrkdwn(f.value)
 }
 
 /** HH:MM UTC, short enough for a context line. */
@@ -459,13 +573,30 @@ export function shortUtc(iso: string): string {
   return Number.isFinite(d.getTime()) ? `${d.toISOString().slice(11, 16)} UTC` : ''
 }
 
+/** An incident's title without the words that describe it while it was open. */
+function incidentTitle(title: string): string {
+  return stripLeadingMark(title).replace(/^Regressed:\s+/i, '')
+}
+
+/** What closed the incident, without the incident's own title: "Resolved in Sentry: X" under "X" says X twice. */
+function resolveNote(title: string, parentTitle: string): string {
+  const note = stripLeadingMark(title)
+  const named = /^(Resolved in Sentry):\s+(.+)$/i.exec(note)
+  // Both titles can be cut at different lengths, so the shorter one decides.
+  const bare = (t: string) => incidentTitle(t).replace(/…$/, '').toLowerCase()
+  if (!named) return `*Resolved:* ${escapeMrkdwn(note)}`
+  const [x, y] = [bare(named[2]!), bare(parentTitle)]
+  return x.startsWith(y) || y.startsWith(x) ? `*${escapeMrkdwn(named[1]!)}*` : `*Resolved:* ${escapeMrkdwn(note)}`
+}
+
 /**
  * The parent's new look once its incident resolved: the same message with ✅
  * in place of its status mark, a "Resolved: …" line, and no buttons but the
  * links. The resolve itself is a reply in the thread.
  */
 export function buildResolvedParent(parent: OpsEventRow, resolved: Pick<OpsEventRow, 'title' | 'occurred_at'>, ctx: OpsMessageContext): { text: string; blocks: unknown[] } {
-  const original = buildOpsMessage({ ...parent, severity: 'resolved' }, { ...ctx })
+  const title = incidentTitle(parent.title)
+  const original = buildOpsMessage({ ...parent, title, severity: 'resolved' }, { ...ctx })
   const when = slackTime(resolved.occurred_at)
   // ADR 0120: how long it was open, and how often it came back (a flapping incident is one message).
   const openMs = Date.parse(resolved.occurred_at) - Date.parse(parent.occurred_at)
@@ -474,65 +605,186 @@ export function buildResolvedParent(parent: OpsEventRow, resolved: Pick<OpsEvent
   // G2 (2026-12-06): a repeated incident kept its count once resolved ("seen 5 times").
   const repeats = Math.max(0, parent.repeat_count ?? 0)
   const back = reopens > 0 ? `  ·  came back ${reopens} ${reopens === 1 ? 'time' : 'times'}` : repeats > 0 ? `  ·  seen ${repeats + 1} times` : ''
-  const line = `✅ Resolved: ${escapeMrkdwn(stripLeadingMark(resolved.title))}${when ? `  ·  ${when}` : ''}${span}${back}`
+  const line = `${resolveNote(resolved.title, parent.title)}${when ? `  ·  ${when}` : ''}${span}${back}`
   const blocks = [...original.blocks]
   const headerAt = blocks.findIndex((b) => (b as { type?: string }).type === 'header')
-  blocks.splice(headerAt + 1, 0, { type: 'context', elements: [{ type: 'mrkdwn', text: line }] })
-  return { text: `✅ ${escapeMrkdwn(ctx.appName ?? 'mushi mushi')}: ${escapeMrkdwn(stripLeadingMark(parent.title))} (resolved)`, blocks }
+  blocks.splice(headerAt + 1, 0, contextLine(line))
+  return { text: `✅ ${escapeMrkdwn(ctx.appName ?? 'mushi mushi')}: ${escapeMrkdwn(title)} (resolved)`, blocks }
+}
+
+// ── Releases ────────────────────────────────────────────────────────────────
+
+/** Where a release landed, in the order the day's summary counts them. */
+const SURFACES = {
+  web: ['🌐', 'web', 'web'],
+  app: ['📱', 'app update', 'app updates'],
+  store: ['🏪', 'store release', 'store releases'],
+  server: ['⚙️', 'server', 'server'],
+  console: ['🖥️', 'console', 'console'],
+  docs: ['📝', 'docs', 'docs'],
+  npm: ['📦', 'package', 'packages'],
+} as const
+type Surface = keyof typeof SURFACES
+
+const CHANGE_GROUPS = [
+  { mark: '✨', name: 'New', types: ['feat'] },
+  { mark: '🔧', name: 'Fixed', types: ['fix', 'perf', 'revert'] },
+  { mark: '🧹', name: 'Upkeep', types: ['chore', 'ci', 'build', 'refactor', 'test', 'style', 'docs'] },
+  { mark: '🚀', name: 'Also out', types: [] as string[] },
+] as const
+const UPKEEP = 2
+const ALSO_OUT = CHANGE_GROUPS.length - 1
+
+interface ReadRelease {
+  /** What was released, as the sender put it ("glot.it web 1.122.1 is live"). */
+  head: string
+  /** What changed, in the pull request's words, without its prefix and number. */
+  change: string | null
+  /** Index into CHANGE_GROUPS. */
+  group: number
+  pr: string | null
+  surfaces: Surface[]
+}
+
+/** Senders write a release as "<what> is live · <commit subject>", or put the subject in the body. */
+export function readRelease(e: Pick<OpsEventRow, 'title' | 'body' | 'facts'>): ReadRelease {
+  const title = stripLeadingMark(e.title)
+  const at = title.indexOf(' · ')
+  const first = stripLeadingMark((e.body ?? '').split('\n')[0] ?? '')
+  const bareSha = /^[0-9a-f]{7,40} is live( in [\w-]+)?$/i.exec(title)
+  const typed = /^(\w+)(?:\([^)]*\))?!?:\s+\S/
+  const subject = at > 0 ? title.slice(at + 3) : first && (bareSha || typed.test(first) || /\(#\d+\)$/.test(first)) ? first : null
+  const type = subject ? typed.exec(subject)?.[1]?.toLowerCase() : undefined
+  const known = CHANGE_GROUPS.findIndex((g) => (g.types as readonly string[]).includes(type ?? ''))
+  let change = subject ? (known >= 0 ? subject.replace(/^[^:]*:\s+/, '') : subject).replace(/\s*\(#\d+\)$/, '').trim() : null
+  if (change) change = change[0]!.toUpperCase() + change.slice(1)
+  const head = at > 0 ? title.slice(0, at) : bareSha ? `Live${bareSha[1] ?? ''}` : title
+  const prFact = (e.facts ?? []).map((f) => /#(\d+)\b/.exec(f.value)?.[1]).find(Boolean)
+
+  const surfaces: Surface[] = []
+  if (/\bnpm\b|registry/i.test(head)) surfaces.push('npm')
+  else if (/\bOTA\b|live update|update is rolling out/i.test(head)) surfaces.push('app')
+  else if (/app store|google play|\bto play\b|testflight/i.test(head)) surfaces.push('store')
+  else if (/edge function|\bAPI\b|backend/i.test(head)) surfaces.push('server')
+  else if (/\bdocs\b/i.test(head)) surfaces.push('docs')
+  else if (/\bconsole\b/i.test(head)) surfaces.push('console')
+  else if (/\bweb\b|^live\b/i.test(head)) surfaces.push('web')
+  // One post can stand for two places: "… web is live" with "App update 3.20.0 published" under it.
+  if (/^app update\b.*\bpublished/i.test(first) && !surfaces.includes('app')) surfaces.push('app')
+  return { head, change: change || null, group: known >= 0 ? known : ALSO_OUT, pr: /\(#(\d+)\)$/.exec(subject ?? '')?.[1] ?? prFact ?? null, surfaces }
+}
+
+/** Facts that only name the pipeline: the Open button leads to the same run. */
+const PIPELINE_FACTS = /^(workflow|where|repo)$/i
+
+/** One release as people read it: what is out as the title, what changed under it, the pipeline's own facts left out. */
+function readableRelease(e: OpsEventRow): OpsEventRow {
+  const r = readRelease(e)
+  const keep = (e.facts ?? []).filter((f) => !PIPELINE_FACTS.test(f.label.trim()))
+  if (!r.change) return { ...e, facts: keep }
+  const rest = (e.body ?? '').split('\n').slice(e.title.includes(' · ') ? 0 : 1).join('\n').trim()
+  // "a45bc76 is live in production" says nothing: the change is the news.
+  if (/^Live\b/.test(r.head)) return { ...e, title: r.change, body: [r.head, rest].filter(Boolean).join('\n'), facts: keep }
+  return { ...e, title: r.head, body: [r.change, rest].filter(Boolean).join('\n'), facts: keep }
 }
 
 /** At most this many lines in a day's release message. */
 export const OPS_ROLLUP_LINES_MAX = 15
 
+interface DayChange {
+  group: number
+  text: string
+  url: string | null
+  at: string
+  surfaces: Surface[]
+}
+
 /**
- * The releases a day's message lists, newest first: one per commit (an app's
- * own post beats Mushi Mushi's GitHub "… is live" post for the same commit),
- * superseded rows left out.
+ * The day's releases as changes, newest first. One change is one line however
+ * many places it went to: its web, app and server releases share a commit, a
+ * pull request or the same words. An app's own post wins over Mushi Mushi's
+ * GitHub "… is live" post for the same change; superseded rows are left out.
  */
-export function rollupReleases(rows: OpsEventRow[]): OpsEventRow[] {
+export function dayChanges(rows: OpsEventRow[]): DayChange[] {
   const live = rows.filter((r) => !isSupersededRelease(r)).sort((a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at))
-  const byCommit = new Map<string, OpsEventRow>()
-  const out: OpsEventRow[] = []
-  for (const r of live) {
-    const c = eventCommit(r)
-    if (!c) {
-      out.push(r)
+  const groups: Array<{ keys: Set<string>; items: Array<{ row: OpsEventRow; read: ReadRelease }> }> = []
+  for (const row of live) {
+    const read = readRelease(row)
+    const commit = eventCommit(row)
+    const keys = [commit && `c:${commit}`, read.pr && `p:${read.pr}`, read.change && `t:${read.change.toLowerCase()}`].filter((k): k is string => Boolean(k))
+    // The same words under two pull requests are two changes ("version packages").
+    const otherPr = (g: Set<string>) => read.pr && !g.has(`p:${read.pr}`) && [...g].some((k) => k.startsWith('p:'))
+    const [into, ...also] = groups.filter((g) => keys.some((k) => g.keys.has(k) && !(k.startsWith('t:') && otherPr(g.keys))))
+    if (!into) {
+      groups.push({ keys: new Set(keys), items: [{ row, read }] })
       continue
     }
-    const seen = byCommit.get(c)
-    if (!seen) {
-      byCommit.set(c, r)
-      out.push(r)
-    } else if (seen.source === 'github' && r.source !== 'github') {
-      out[out.indexOf(seen)] = r
-      byCommit.set(c, r)
+    // This row can be what ties two groups together: one knew the commit, the other the words.
+    for (const g of also) {
+      into.items.push(...g.items)
+      g.keys.forEach((k) => into.keys.add(k))
+      groups.splice(groups.indexOf(g), 1)
     }
+    into.items.push({ row, read })
+    keys.forEach((k) => into.keys.add(k))
   }
-  return out
+  return groups.flatMap(({ items }) => {
+    const own = items.filter((i) => i.row.source !== 'github')
+    const from = own.length ? own : items
+    // The commit subject may only be in the GitHub post.
+    const told = from.find((i) => i.read.change) ?? items.find((i) => i.read.change)
+    const landed = new Set(from.flatMap((i) => i.read.surfaces))
+    const surfaces = (Object.keys(SURFACES) as Surface[]).filter((s) => landed.has(s))
+    if (told) return [{ group: told.read.group, text: told.read.change!, url: told.row.url, at: from[0]!.row.occurred_at, surfaces }]
+    return from.map((i) => ({ group: ALSO_OUT, text: i.read.head, url: i.row.url, at: i.row.occurred_at, surfaces: i.read.surfaces }))
+  })
 }
 
 /**
  * One app's releases of the day as ONE message (ADR 0120), edited as each
- * release lands: the newest as the title, then the day's list. The root's
- * Slack ts stays; only its content changes, so the channel gets one post per
- * app per day instead of one per release.
+ * release lands: how many changes shipped and where they went, then one line
+ * per change under New, Fixed, Upkeep and Also out. The root's Slack ts stays;
+ * only its content changes, so the channel gets one post per app per day.
  */
 export function buildReleaseRollup(root: OpsEventRow, rows: OpsEventRow[], ctx: OpsMessageContext): { text: string; blocks: unknown[] } {
-  const list = rollupReleases(rows.length ? rows : [root])
-  const latest = list[0] ?? root
+  const all = rows.length ? rows : [root]
+  const latest = all.filter((r) => !isSupersededRelease(r)).sort((a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at))[0] ?? root
+  const changes = dayChanges(all)
   const base = buildOpsMessage({ ...latest, id: root.id }, ctx)
-  if (list.length < 2) return base
-  const app = escapeMrkdwn(ctx.appName ?? 'mushi mushi')
-  const lines = list.slice(0, OPS_ROLLUP_LINES_MAX).map((r) => {
-    const t = escapeMrkdwn(stripLeadingMark(r.title)).slice(0, 140)
-    const when = slackTime(r.occurred_at) ?? ''
-    return `• ${r.url ? `<${r.url}|${t}>` : t}  ·  ${when}`
+  if (changes.length < 2) return base
+
+  const count = `${changes.length} changes shipped`
+  const places = (Object.keys(SURFACES) as Surface[]).flatMap((s) => {
+    const n = changes.filter((c) => c.surfaces.includes(s)).length
+    return n ? [`${SURFACES[s][0]} ${n} ${n === 1 ? SURFACES[s][1] : SURFACES[s][2]}`] : []
   })
-  if (list.length > OPS_ROLLUP_LINES_MAX) lines.push(`…and ${list.length - OPS_ROLLUP_LINES_MAX} more`)
-  const blocks = base.blocks.filter((b) => (b as { type?: string }).type !== 'section')
-  const headerAt = blocks.findIndex((b) => (b as { type?: string }).type === 'header')
-  blocks.splice(headerAt + 1, 0, { type: 'section', text: { type: 'mrkdwn', text: `*${list.length} releases today*\n${lines.join('\n')}`.slice(0, 2900) } })
-  return { text: `🚀 ${app}: ${escapeMrkdwn(stripLeadingMark(latest.title))} (${list.length} today)`, blocks }
+
+  const lineOf = (c: DayChange) => {
+    const icons = c.surfaces.map((s) => SURFACES[s][0]).join(' ')
+    return [linked(cutAtWord(c.text, 130), c.url), plain(`  ${icons}${icons ? '  ' : ''}`), clock(c.at, shortUtc(c.at))]
+  }
+  const listed = changes.slice(0, OPS_ROLLUP_LINES_MAX)
+  const inGroup = CHANGE_GROUPS.map((_, i) => listed.filter((c) => c.group === i))
+  const sections: Record<string, unknown>[] = []
+  CHANGE_GROUPS.forEach((g, i) => {
+    const mine = inGroup[i]!
+    if (mine.length && i !== UPKEEP) sections.push(richList(`${g.mark} ${g.name}`, mine.map(lineOf)))
+  })
+  // Upkeep changes nothing for a user: one closed line, unless it is all there is.
+  const upkeep = inGroup[UPKEEP]!
+  if (upkeep.length) {
+    const g = CHANGE_GROUPS[UPKEEP]
+    sections.push(sections.length ? collapsed(`${g.name} (${upkeep.length})`, [richList(null, upkeep.map(lineOf))]) : richList(`${g.mark} ${g.name}`, upkeep.map(lineOf)))
+  }
+  if (changes.length > listed.length) sections.push(contextLine(`…and ${changes.length - listed.length} more in Mushi Mushi`))
+
+  const keep = (type: string) => base.blocks.filter((b) => (b as { type?: string }).type === type)
+  const header = { type: 'header', text: { type: 'plain_text', text: `🚀 ${count}`, emoji: true } }
+  const newest = escapeMrkdwn(cutAtWord(changes[0]!.text, NOTIFICATION_SUMMARY_MAX))
+  return {
+    text: `🚀 ${escapeMrkdwn(ctx.appName ?? 'mushi mushi')}: ${count}, latest: ${newest}`,
+    blocks: [base.blocks[0], header, ...(places.length ? [contextLine(places.join('  ·  '))] : []), ...sections, ...keep('actions')],
+  }
 }
 
 // ── Fingerprints and mutes ──────────────────────────────────────────────────

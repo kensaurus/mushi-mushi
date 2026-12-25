@@ -208,7 +208,11 @@ export const BUDGETS = [
   // the scan's new rules for AI agents in CI, keys saved in agent settings and the scripts a skill
   // ships (ai-scan/core.ts), and one printer that shows other people's text without terminal control
   // characters (print.ts), used by every command. Runtime code; no new dependencies.
-  { name: '@mushi-mushi/cli', dir: 'packages/cli', packed: 390_000, unpacked: 1_360_000 },
+  // 2026-12-25: packed 390 → 400 kB, unpacked 1,360 → 1,390 kB (measured 393.5 / 1,379.2 kB): the
+  // setup asks what is wrong in your app and whether to count visits, `mushi sentry policy`, push
+  // keys and addresses for your own server, and settings for Angular apps. The local model runner
+  // left. Runtime code; no source map, test file or second copy of a module; no new dependencies.
+  { name: '@mushi-mushi/cli', dir: 'packages/cli', packed: 400_000, unpacked: 1_390_000 },
   // 2026-11-13 (ADR 0060): `mushi-mushi` is the one package users install and
   // the `npx mushi-mushi` launcher. Its own tarball is the bin plus thin
   // re-exports and the four small framework adapters bundled in; measured

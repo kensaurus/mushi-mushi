@@ -7,9 +7,9 @@ import { Callout } from 'nextra/components'
 
 # Android quickstart
 
-`dev.mushimushi:mushi-android` ships shake detection (via `SensorManager`), a
-bottom-sheet capture UI, a file-backed offline queue, rage-tap and slow-screen
-detection, and an optional Sentry bridge.
+This page adds bug reports to an Android app. Your users shake the phone or tap a
+button and write one sentence. Reports written offline are sent later. It can also
+notice when someone taps the same spot again and again, or when a screen is slow.
 
 <Callout type="warning">
   **Preview, not on Maven Central yet.** A `dependencies { implementation(…) }`
@@ -25,7 +25,7 @@ The SDK needs two values from a Mushi Mushi project.
 - **By hand:** [create a free account](https://mushi.kensaur.us/signup?src=quickstart-android)
   (no card) and create a project. The panel that opens shows the **project ID**
   and an **API key** that starts with `mushi_`. Copy the key now: it is shown
-  once. You can mint another under **Set up → Test it → Generate API key**.
+  once. You can mint another under **Set up → Make an app key**.
 - **Self-hosting?** Your own console gives you the same two values. See
   [Self-hosting](/self-hosting).
 
@@ -62,8 +62,8 @@ dependencies {
 }
 ```
 
-CI only runs `gradle assembleRelease` on this module, so the local publish is
-the less-travelled path. If it fails for you, `gradle assembleRelease` builds
+We test only `gradle assembleRelease`, not the local publish above. If that one
+fails for you, `gradle assembleRelease` builds
 `build/outputs/aar/mushi-android-release.aar`; add that file as a dependency
 together with the libraries it needs (`androidx.core:core-ktx`,
 `androidx.appcompat:appcompat`, `androidx.fragment:fragment-ktx`,

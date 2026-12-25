@@ -6,7 +6,7 @@
  * - JSON in production; human-readable pretty lines in local dev
  * - Scoped child loggers (e.g. mushi:api:http:access)
  * - Configurable level via MUSHI_LOG_LEVEL / LOG_LEVEL
- * - Automatic redaction of secrets before emit
+ * - Automatic redaction of secrets before emit; every text goes through clean-text.ts
  * - Dedicated audit channel (`event: audit`) for grep-friendly trails
  * - Errors/fatals forward to Sentry via reportMessage unless `sentry: false`
  *
@@ -17,6 +17,8 @@
  *   child.audit('report.created', { projectId, reportId })
  */
 
+import { cleanNames, cleanText, isOurId, isSecretField } from './clean-text.ts';
+import { loggableFields } from './model-answer.ts';
 import { reportMessage } from './sentry.ts';
 
 type LogLevel = 'debug' | 'info' | 'warn' | 'error' | 'fatal' | 'silent';
@@ -78,10 +80,6 @@ const LEVEL_COLOR: Record<string, string> = {
   fatal: `${ANSI.bgRed}${ANSI.white}${ANSI.bold}`,
 };
 
-/** Keys that must never appear in plaintext log output. */
-const SENSITIVE_KEY_RE =
-  /^(authorization|cookie|set-cookie|password|secret|token|api[_-]?key|apikey|bearer|private[_-]?key|service[_-]?role|access[_-]?token|refresh[_-]?token|reporter[_-]?token)$/i;
-
 const SECRET_VALUE_RE =
   /^(Bearer\s+\S+|sk-[a-z0-9_-]{8,}|ghp_[a-zA-Z0-9]{20,}|xox[baprs]-[a-zA-Z0-9-]{10,}|eyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+|crsr_[a-zA-Z0-9]{16,}|grok_[a-f0-9]{16,}_[a-f0-9]{16,}|key_[a-f0-9]{64})$/i;
 
@@ -132,26 +130,24 @@ function detectLevel(): LogLevel {
   return 'info';
 }
 
-function shouldRedactKey(key: string): boolean {
-  if (SENSITIVE_KEY_RE.test(key)) return true;
-  const lower = key.toLowerCase();
-  return lower.endsWith('_token') || lower.endsWith('_secret') || lower.endsWith('_password');
-}
-
-function redactString(value: string): string {
+function redactString(key: string, value: string): string {
+  if (isOurId(key, value)) return value;
+  // A route (its long parts are taken out below) and the name of an error are no keys.
+  if (/^\/(?:[a-z0-9-]+\/){0,3}v1\/|^[A-Za-z_]+Error$/.test(value)) return cleanText(value);
   if (SECRET_VALUE_RE.test(value.trim())) return '[redacted]';
   if (value.length > 8 && /^[A-Za-z0-9+/=_-]{24,}$/.test(value))
     return `[redacted:${value.slice(-4)}]`;
-  return value;
+  return cleanText(value);
 }
 
 /**
  * An Error's `name`, `message` and `stack` are not enumerable, so walking it
  * with Object.entries gave `{}` and the log line and Sentry event lost the
- * cause. Copy them out, keeping any own fields (PostgREST code/details/hint).
+ * cause. Copy them out, keeping its own fields (PostgREST code/details/hint);
+ * an AI SDK error's own fields are the answer and the prompt (model-answer.ts).
  */
 function errorFields(err: Error): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...err, name: err.name, message: err.message };
+  const out: Record<string, unknown> = { ...loggableFields(err), name: err.name, message: err.message };
   if (err.stack) out.stack = err.stack;
   if (err.cause !== undefined) out.cause = err.cause instanceof Error ? errorFields(err.cause) : err.cause;
   return out;
@@ -159,8 +155,8 @@ function errorFields(err: Error): Record<string, unknown> {
 
 function redactValue(key: string, value: unknown): unknown {
   if (value === undefined || value === null) return value;
-  if (shouldRedactKey(key)) return '[redacted]';
-  if (typeof value === 'string') return redactString(value);
+  if (isSecretField(key, value)) return '[redacted]';
+  if (typeof value === 'string') return redactString(key, value);
   if (value instanceof Error) return redactMeta(errorFields(value));
   if (Array.isArray(value)) return value.map((item) => redactValue(key, item));
   if (typeof value === 'object') return redactMeta(value as Record<string, unknown>);
@@ -168,11 +164,7 @@ function redactValue(key: string, value: unknown): unknown {
 }
 
 function redactMeta(meta: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(meta)) {
-    out[k] = redactValue(k, v);
-  }
-  return out;
+  return Object.fromEntries(cleanNames(Object.entries(meta).map(([k, v]) => [k, redactValue(k, v)])));
 }
 
 function flattenMeta(meta: Record<string, unknown>): string {
@@ -226,9 +218,10 @@ function buildLogger(
 ): Logger {
   let currentLevel = minLevel;
 
-  function write(level: LogLevel, msg: string, meta?: Record<string, unknown>): void {
+  function write(level: LogLevel, text: string, meta?: Record<string, unknown>): void {
     if (LEVEL_VALUE[level] < LEVEL_VALUE[currentLevel]) return;
 
+    const msg = cleanText(text);
     const merged = redactMeta({ ...baseMeta, ...meta });
     const { sentry: forwardToSentry = true, ...logMeta } = merged;
     const entry: LogEntry = {

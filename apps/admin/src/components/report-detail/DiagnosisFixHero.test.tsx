@@ -17,7 +17,8 @@ import type { ReportDetail } from './types'
 
 vi.mock('./FixWithAgentPanel', () => ({ FixWithAgentPanel: () => null }))
 
-import { DiagnosisFixHero, Stage2AbsentNote, inlineMarkdown } from './DiagnosisFixHero'
+import { DiagnosisFixHero, Stage2AbsentNote } from './DiagnosisFixHero'
+import { inlineMarkdown } from '../../lib/inlineMarkdown'
 import { comprehensionProblems } from '../../lib/comprehension'
 
 let container: HTMLDivElement

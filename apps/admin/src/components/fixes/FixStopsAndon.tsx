@@ -183,6 +183,7 @@ export function FixStopsAndon({
     setBusy(true)
     let ok = true
     let message: string | undefined
+    let reset = 0
     if (p.kind === 'pause') {
       const res = await apiFetchMutate(`${base}/switches`, { method: 'PUT', body: JSON.stringify(switchesWith(current, p.on, reason)) })
       ok = res.ok
@@ -195,12 +196,16 @@ export function FixStopsAndon({
           message = res.error?.message
           break
         }
+        reset += 1
       }
     }
     setBusy(false)
     setPending(null)
     if (ok) toast.success(p.kind === 'pause' ? 'Paused.' : 'Stops reset.')
-    else toast.error('Not saved', message ?? 'Try again in a minute.')
+    else if (p.kind === 'reset' && reset > 0) {
+      const left = p.ids.length - reset
+      toast.warn(`Reset ${reset} of ${p.ids.length} stops`, `${message ?? 'The request failed.'} ${left} more ${left === 1 ? 'is' : 'are'} still on.`)
+    } else toast.error('Not saved', message ?? 'Try again in a minute.')
     setVersion((v) => v + 1)
     onChanged?.()
   }

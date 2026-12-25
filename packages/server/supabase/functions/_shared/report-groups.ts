@@ -8,6 +8,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { reporterIsAddressable } from './reporter-token.ts'
 
 export type MergeGroupsResult =
   | { ok: true; moved: number; reportCount: number }
@@ -16,6 +17,27 @@ export type MergeGroupsResult =
 /** Roles that may merge (and so delete) report groups. Viewers only read. */
 export function canMergeReportGroups(role: string | null | undefined): boolean {
   return role === 'owner' || role === 'admin' || role === 'member'
+}
+
+/**
+ * How many people reported each group's bug, for "You and a few others reported this" (reporter-copy.ts
+ * groupBucket). Counted from the reports, each person once: the stored `report_count` is the size of one
+ * match, so on 2026-12-24 a person whose own two reports made a group read that others had it too.
+ * The key is one device's: two keys of one signed-in person (end_user_id) are one person.
+ */
+export async function groupPeople(db: SupabaseClient, groupIds: readonly string[]): Promise<{ people: Map<string, number>; error: string | null }> {
+  if (groupIds.length === 0) return { people: new Map(), error: null }
+  const { data, error } = await db.from('reports').select('report_group_id, reporter_token_hash, end_user_id').in('report_group_id', [...groupIds]).not('reporter_token_hash', 'is', null)
+  /** Per group, one set of keys and user ids for each person. */
+  const seen = new Map<string, Array<Set<string>>>()
+  for (const r of (data ?? []) as Array<{ report_group_id: string; reporter_token_hash: string; end_user_id: string | null }>) {
+    if (!reporterIsAddressable(r.reporter_token_hash)) continue
+    const ids = [r.reporter_token_hash, ...(r.end_user_id ? [r.end_user_id] : [])]
+    const known = seen.get(r.report_group_id) ?? []
+    const same = known.filter((person) => ids.some((id) => person.has(id)))
+    seen.set(r.report_group_id, [...known.filter((person) => !same.includes(person)), new Set([...ids, ...same.flatMap((person) => [...person])])])
+  }
+  return { people: new Map([...seen].map(([id, who]) => [id, who.length])), error: error?.message ?? null }
 }
 
 export async function mergeReportGroups(

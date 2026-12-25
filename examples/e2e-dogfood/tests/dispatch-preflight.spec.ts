@@ -2,7 +2,7 @@
  * dispatch-preflight.spec.ts
  *
  * The four dispatch prerequisites (GitHub, codebase index, AI key, Autofix) in the "Start a fix"
- * popover that a Reports row's "Fix →" opens:
+ * popover that the open bug's "Fix it" opens on Bugs:
  *
  *   1. Every failing check is listed with its label and a "Fix this →" link.
  *   2. The queue button is disabled ("Resolve prerequisites first") until all pass.
@@ -113,7 +113,7 @@ function fakeReportsList() {
           category: 'bug',
           confidence: 0.9,
           created_at: new Date().toISOString(),
-          bug_state: { fix_offered: true },
+          bug_state: { state: 'diagnosed', label: 'Diagnosed', line: 'Ready for a fix.', action: { kind: 'fix', label: 'Copy the fix prompt' }, fix_offered: true },
         },
       ],
       total: 1,
@@ -148,12 +148,14 @@ async function stubReports(page: Page) {
   })
 }
 
-/** Open Reports, then the row's "Fix →" popover ("Start a fix"). Nothing is confirmed. */
+/** The one main button of the bug that stands open beside the list. */
+const fixIt = (page: Page) => page.getByTestId('bug-side-panel').getByRole('button', { name: 'Fix it', exact: true })
+
+/** Open Bugs: the first bug stands open beside the list. Then its "Fix it" popover. Nothing is confirmed. */
 async function openStartAFix(page: Page) {
   await page.goto(`${ADMIN_URL}/reports`, { waitUntil: 'domcontentloaded' })
-  const row = page.locator('tbody tr').filter({ hasText: 'e2e stub: null pointer' }).first()
-  await expect(row).toBeVisible({ timeout: 20_000 })
-  await row.getByRole('button', { name: /^Fix →$/ }).click()
+  await expect(page.getByTestId('bug-side-panel')).toContainText('e2e stub: null pointer', { timeout: 20_000 })
+  await fixIt(page).click()
   const popover = page.getByRole('dialog', { name: 'Start a fix' })
   await expect(popover).toBeVisible()
   await expect(popover.getByText(/Checking prerequisites/)).toHaveCount(0, { timeout: 10_000 })
@@ -162,9 +164,9 @@ async function openStartAFix(page: Page) {
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
-// The checks sit in the row's "Fix →" popover on Reports (DispatchFixPreflight.tsx, ADR 0069:
+// The checks sit in the open bug's "Fix it" popover on Bugs (DispatchFixPreflight.tsx, ADR 0069:
 // the report page shows Dispatch only once GitHub is connected).
-test.describe('Dispatch preflight — Start a fix popover on Reports', () => {
+test.describe('Dispatch preflight — Start a fix popover on Bugs', () => {
   test.beforeEach(async ({ page }, testInfo) => {
     const reason = shouldSkipAdminUi()
     if (reason) testInfo.skip(true, reason)
@@ -211,8 +213,7 @@ test.describe('Dispatch preflight — Start a fix popover on Reports', () => {
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await refetched
 
-    await page.locator('tbody tr').filter({ hasText: 'e2e stub: null pointer' }).first()
-      .getByRole('button', { name: /^Fix →$/ }).click()
+    await fixIt(page).click()
     popover = page.getByRole('dialog', { name: 'Start a fix' })
     await expect(popover.getByText('All 4 prerequisites met')).toBeVisible()
     await expect(popover.getByRole('button', { name: 'Queue fix worker →' })).toBeEnabled()

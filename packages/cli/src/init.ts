@@ -13,7 +13,7 @@
 import * as p from './prompts.js';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import {
   detectFramework,
@@ -82,18 +82,24 @@ import {
 import {
   firstEndpoint,
   insecureEndpointReason,
+  isOwnServer,
   normalizeEndpoint,
   resolveCloudEndpoint,
   TEST_REPORT_FETCH_TIMEOUT_MS,
 } from './endpoint.js';
 import { checkFreshness } from './freshness.js';
-import { ENTRY_CANDIDATES, findSdkImport, injectSnippet, MUSHI_MARKER_START } from './snippet-inject.js';
-import { appCheckIn, milestoneLines, visitsNote, wizardMilestones, wizardOutro, type WizardEvidence } from './wizard-milestones.js';
+import { askCountVisits, countsVisits, snippetWith, visitSettingsIn, visitsNote, visitsSetting, type SnippetSetting } from './count-visits.js';
+import { ENTRY_CANDIDATES, findSdkImport, injectSnippet, markerBlock, MUSHI_MARKER_START } from './snippet-inject.js';
+import { askWhatIsWrong, diagnosisText, githubMissing, waitForDiagnosis } from './wizard-own-report.js';
+import { appCheckIn, milestoneLines, wizardMilestones, wizardOutro, type WizardEvidence } from './wizard-milestones.js';
 import { detectWorkspaceHint, type WorkspaceHint } from './monorepo.js';
 import { MUSHI_CLI_VERSION } from './version.js';
+import { addressProblem } from './server-address.js';
+import { ANGULAR_SETTINGS_FILE, angularSettings, hasAngularSettings, readAngularSettings } from './angular-settings.js';
 import { printAuthBanner } from './auth-ui.js';
 import { formatDoctorResult, runDoctor } from './doctor.js';
 import { printErrText } from './print.js';
+import { getAbortSignal, installSignalHandlers, onInterrupt } from './signals.js';
 
 export interface InitOptions {
   cwd?: string;
@@ -239,10 +245,14 @@ export async function runInit(options: InitOptions = {}): Promise<void> {
   // Only the ingest key goes into app env; the CLI key stays in the private
   // CLI config (see planCliConfigUpdate).
   const envVars = envVarsToWrite(credentials.sdkKey, credentials.projectId, framework, endpoint);
-  const env = await writeEnvFile(cwd, envVars, framework, Boolean(options.yes));
+  const env =
+    framework.id === 'angular'
+      ? await writeAngularSettings(cwd, angularSettings(credentials.sdkKey, credentials.projectId, endpoint), Boolean(options.yes))
+      : await writeEnvFile(cwd, envVars, framework, Boolean(options.yes));
   // Installs stalled on localhost because .env.local never reaches the
   // deployed site: name the variables and where they go (names only).
-  if (!NATIVE_FRAMEWORK_IDS.has(framework.id)) {
+  // Angular's settings are in its code, so they reach the site with it.
+  if (!NATIVE_FRAMEWORK_IDS.has(framework.id) && framework.id !== 'angular') {
     const hint = isServerFramework(framework.id) ? serverEnvHint : hostingEnvHint;
     p.note(hint(envVars, env.file), 'Before you deploy:');
   }
@@ -253,9 +263,12 @@ export async function runInit(options: InitOptions = {}): Promise<void> {
 
   const enableRewards = await maybeEnableRewards(options);
 
-  const snippet = await maybeInjectSnippet(cwd, framework, options, install.failed);
+  const { outcome: snippet, settings } = await maybeInjectSnippet(cwd, framework, options, install.failed);
 
-  printNextSteps(framework, consoleBase, enableRewards, snippet);
+  printNextSteps(framework, consoleBase, enableRewards, snippet, settings, isOwnServer(endpoint));
+  // An app that already uses the SDK gets no code from this run, so say what its own code lacks.
+  const address = snippet.kind === 'present' ? await addressProblem(cwd, endpoint) : null;
+  if (address) p.log.warn(address);
   const signOutHint = signOutResetHint(cwd);
   if (signOutHint.warning) p.log.warn(signOutHint.warning);
   if (signOutHint.note) p.log.info(signOutHint.note);
@@ -269,12 +282,15 @@ export async function runInit(options: InitOptions = {}): Promise<void> {
   // minutes, and the report would take that slot from the app.
   const connected = install.failed ? null : await maybeOfferConnect(credentials, options, ignoreSeenAt);
 
-  const report = await maybeSendTestReport(credentials, { ...options, endpoint, consoleBase }, before);
+  const report = await maybeSendReport(credentials, { ...options, endpoint, consoleBase }, before, !isServerFramework(framework.id));
 
   const imported = await findSdkImport(cwd);
   const milestones = wizardMilestones({
     install,
-    settings: { ok: hasSettings(cwd, env.file, envVars), file: env.file },
+    settings: {
+      ok: framework.id === 'angular' ? hasAngularSettings(readAngularSettings(cwd)) : hasSettings(cwd, env.file, envVars),
+      file: env.file,
+    },
     code: imported
       ? { file: relative(cwd, imported.file).replace(/\\/g, '/') }
       : { pasteInto: snippet.kind === 'manual' ? snippet.target : snippet.file },
@@ -289,7 +305,7 @@ export async function runInit(options: InitOptions = {}): Promise<void> {
     p.log.error(`The SDK is not installed. Run this in ${cwd}:\n${install.command}`);
     process.exitCode = 1;
   }
-  const visits = visitsNote(framework.id);
+  const visits = visitsNote(framework.id, settings);
   if (visits && !install.failed) p.log.info(visits);
   p.outro(wizardOutro(milestones, install));
 }
@@ -298,10 +314,15 @@ export async function runInit(options: InitOptions = {}): Promise<void> {
 function isSdkInstalled(cwd: string, name: string): boolean {
   const pkg = readPackageJson(cwd);
   const spec = pkg?.dependencies?.[name] ?? pkg?.devDependencies?.[name];
-  if (!spec || isLauncherOnly(name, spec)) return false;
+  return Boolean(spec) && !isLauncherOnly(name, spec) && installedDir(cwd, name) !== null;
+}
+
+/** The installed package's folder, looked for upwards like Node does. */
+function installedDir(cwd: string, name: string): string | null {
   for (let dir = resolve(cwd); ; dir = dirname(dir)) {
-    if (existsSync(join(dir, 'node_modules', name, 'package.json'))) return true;
-    if (dirname(dir) === dir) return false;
+    const at = join(dir, 'node_modules', name);
+    if (existsSync(join(at, 'package.json'))) return at;
+    if (dirname(dir) === dir) return null;
   }
 }
 
@@ -1108,6 +1129,27 @@ function hasSettings(cwd: string, file: string, envVars: string): boolean {
   );
 }
 
+/** The Angular counterpart of writeEnvFile: the whole file is the wizard's, so it is replaced, after asking. */
+async function writeAngularSettings(cwd: string, next: string, overwrite: boolean): Promise<{ file: string; changed: boolean }> {
+  const file = ANGULAR_SETTINGS_FILE;
+  const current = readAngularSettings(cwd);
+  if (current === next) {
+    p.log.info(`The Mushi Mushi settings in ${file} are already up to date.`);
+    return { file, changed: false };
+  }
+  if (current && !overwrite) {
+    const answer = await p.confirm({ message: `${file} already exists. Replace it with the new values?`, initialValue: true });
+    if (p.isCancel(answer) || !answer) {
+      p.log.info(`Kept ${file}. Re-run and confirm to replace it.`);
+      return { file, changed: false };
+    }
+  }
+  mkdirSync(join(cwd, dirname(file)), { recursive: true });
+  writeFileSync(join(cwd, file), next);
+  p.log.success(current ? `Replaced ${file}${overwrite ? ' without asking' : ''}.` : `Wrote your project ID and key to ${file}`);
+  return { file, changed: true };
+}
+
 async function writeEnvFile(
   cwd: string,
   newVars: string,
@@ -1283,6 +1325,8 @@ export type SnippetPlan =
       alreadyInjected: boolean;
       /** The block is already there and up to date: nothing to write. */
       unchanged: boolean;
+      /** The visit settings the block carries: kept from the old one, or the answer of this run. */
+      settings: readonly SnippetSetting[];
     }
   /** The app already imports the SDK (a starter, or a hand-made setup): nothing to add. */
   | { kind: 'present'; file: string }
@@ -1327,7 +1371,11 @@ function existingEntryVariant(cwd: string, target: string): string {
  * ever edited; JSX providers have to wrap the render tree, which stays a
  * human edit.
  */
-export async function planSnippetInjection(cwd: string, framework: Framework): Promise<SnippetPlan> {
+export async function planSnippetInjection(
+  cwd: string,
+  framework: Framework,
+  answered: readonly SnippetSetting[] = [],
+): Promise<SnippetPlan> {
   const candidates = ENTRY_CANDIDATES[framework.id] ?? [];
   const imported = await findSdkImport(cwd);
   const { readFile } = await import('node:fs/promises');
@@ -1341,7 +1389,9 @@ export async function planSnippetInjection(cwd: string, framework: Framework): P
     }
     // A second init next to the app's own one would start the SDK twice.
     if (imported && !source.includes(MUSHI_MARKER_START)) break;
-    const next = injectSnippet(source, framework.snippet());
+    const old = markerBlock(source);
+    const settings = old === null ? answered : visitSettingsIn(old);
+    const next = injectSnippet(source, snippetWith(framework, settings));
     return {
       kind: 'inject',
       file: rel,
@@ -1349,6 +1399,7 @@ export async function planSnippetInjection(cwd: string, framework: Framework): P
       next,
       alreadyInjected: source.includes(MUSHI_MARKER_START),
       unchanged: next === source,
+      settings,
     };
   }
   if (imported) return { kind: 'present', file: relative(cwd, imported.file).replace(/\\/g, '/') };
@@ -1407,11 +1458,22 @@ async function maybeInjectSnippet(
   framework: Framework,
   options: InitOptions,
   installFailed: boolean,
-): Promise<SnippetOutcome> {
-  const plan = await planSnippetInjection(cwd, framework);
+): Promise<{ outcome: SnippetOutcome; settings: readonly SnippetSetting[] }> {
+  let plan = await planSnippetInjection(cwd, framework);
+  let settings = plan.kind === 'inject' ? plan.settings : [];
+  // Only a new app is asked. One that already has the SDK keeps what it has.
+  const isNew = plan.kind === 'manual' || (plan.kind === 'inject' && !plan.alreadyInjected);
+  if (isNew && !options.yes && isInteractive() && countsVisits(framework.id)) {
+    const count = await askCountVisits(framework.id);
+    if (count !== null) {
+      const dir = installedDir(cwd, framework.packageName);
+      settings = [visitsSetting(count, framework.id, dir && (readPackageJson(dir)?.version ?? ''))];
+      plan = await planSnippetInjection(cwd, framework, settings);
+    }
+  }
   if (installFailed && plan.kind === 'inject' && !plan.alreadyInjected) {
     p.log.warn(`Left ${plan.file} alone: importing a package that is not installed would break your app.`);
-    return { kind: 'manual', target: plan.file };
+    return { outcome: { kind: 'manual', target: plan.file }, settings };
   }
   const outcome = await applySnippetPlan(plan, {
     yes: Boolean(options.yes) || !isInteractive(),
@@ -1424,7 +1486,7 @@ async function maybeInjectSnippet(
     // The one edit left for a human (or the AI editor that ran --yes).
     p.log.info(`One edit left: paste the "Add this to your app" snippet below (${outcome.target}).`);
   }
-  return outcome;
+  return { outcome, settings };
 }
 
 function printNextSteps(
@@ -1432,9 +1494,11 @@ function printNextSteps(
   consoleBase: string,
   enableRewards = false,
   snippet: SnippetOutcome = { kind: 'manual', target: snippetTarget(framework) },
+  settings: readonly SnippetSetting[] = [],
+  ownServer = false,
 ): void {
   if (snippet.kind !== 'present') {
-    p.note(framework.snippet(), snippet.kind === 'written' ? `Added to ${snippet.file}:` : 'Add this to your app:');
+    p.note(snippetWith(framework, settings, ownServer), snippet.kind === 'written' ? `Added to ${snippet.file}:` : 'Add this to your app:');
   }
 
   if (enableRewards) {
@@ -1509,16 +1573,18 @@ async function maybeEnableRewards(options: InitOptions): Promise<boolean> {
 }
 
 /**
- * Close the loop: send a real report through the public ingest endpoint so
- * the user immediately sees their first classified bug in the console.
- * Opt-in via prompt (or `--yes` auto-accepts it). It goes straight from this
- * process, so it proves the key and the server, never the SDK in the app; the
- * wording here and in the checklist says so.
+ * Close the loop: send a report through the public ingest endpoint. At a
+ * terminal the person is asked what is wrong in their app: an answer goes in
+ * as their own report and its diagnosis is printed; Enter sends the marked
+ * test report instead, as `--yes` and CI do without asking. Either goes
+ * straight from this process, so it proves the key and the server, never the
+ * SDK in the app; the wording here and in the checklist says so.
  */
-async function maybeSendTestReport(
+async function maybeSendReport(
   credentials: WizardCredentials,
   options: InitOptions & { endpoint?: string; consoleBase?: string },
   before: IngestSetupPayload,
+  hasButton: boolean,
 ): Promise<WizardEvidence['report']> {
   const hasReports = before.steps?.some((s) => s.id === 'first_report_received' && s.complete) ?? false;
   const notSent = hasReports
@@ -1526,24 +1592,14 @@ async function maybeSendTestReport(
     : { received: false, detail: 'run `npx mushi-mushi test`' };
   if (options.sendTestReport === false) return notSent;
 
-  let shouldSend: boolean;
-  if (options.sendTestReport === true || options.yes) {
-    shouldSend = true;
-  } else {
-    const answer = await p.confirm({
-      message: 'Send a test report from this terminal? It checks your key and the server, not the SDK in your app.',
-      initialValue: true,
-    });
-    if (p.isCancel(answer)) return notSent;
-    shouldSend = answer;
-  }
-
-  if (!shouldSend) return notSent;
-
   const endpoint = normalizeEndpoint(resolveCloudEndpoint(options.endpoint));
+  const consoleBase = options.consoleBase ?? resolveConsoleUrlSync(options.cwd);
+  const ask = options.sendTestReport !== true && !options.yes && isInteractive() && !/^(?:true|1)$/i.test(process.env.CI ?? '');
+  const own = ask ? await askWhatIsWrong(endpoint) : '';
+  if (own === null) return notSent;
 
   const spinner = p.spinner();
-  spinner.start('Sending a test report from this terminal…');
+  spinner.start(own ? 'Sending your report…' : 'Sending a test report from this terminal…');
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TEST_REPORT_FETCH_TIMEOUT_MS);
 
@@ -1559,10 +1615,15 @@ async function maybeSendTestReport(
       },
       body: JSON.stringify({
         projectId: credentials.projectId,
-        description: 'Test report from the mushi-mushi setup wizard',
-        category: 'other',
-        // Never the project's first real report or its activation (first-report.ts).
-        metadata: { source: 'cli_wizard' },
+        ...(own
+          ? // The person's own report: a mark of its own, so the server gives it the full diagnosis.
+            { description: own, category: 'bug', metadata: { source: 'cli_wizard_own' } }
+          : {
+              description: 'Test report from the mushi-mushi setup wizard',
+              category: 'other',
+              // Never the project's first real report or its activation (first-report.ts).
+              metadata: { source: 'cli_wizard' },
+            }),
         reporterToken: `wizard-${randomUUID()}`,
         createdAt: new Date().toISOString(),
         environment: {
@@ -1579,11 +1640,15 @@ async function maybeSendTestReport(
     });
 
     if (!res.ok) {
-      spinner.stop(`Test report rejected (HTTP ${res.status}).`);
+      spinner.stop(`${own ? 'Your report was not accepted' : 'Test report rejected'} (HTTP ${res.status}).`);
       p.log.warn(
         res.status === 401 || res.status === 403
           ? 'Credentials did not authenticate — double-check the project ID and API key.'
-          : 'Skipping test report.',
+          : own && res.status === 402
+            ? `This app can't take more reports right now, so yours was not saved. See your plan: ${consoleUrl(consoleBase, '/billing')}`
+            : own
+              ? 'Your report was not saved.'
+              : 'Skipping test report.',
       );
       return { received: false, detail: `refused (HTTP ${res.status}); retry with \`npx mushi-mushi test\`` };
     }
@@ -1595,11 +1660,17 @@ async function maybeSendTestReport(
     } catch {
       // non-fatal — fall back to the reports list
     }
-    const consoleBase = options.consoleBase ?? resolveConsoleUrlSync(options.cwd);
     const link = reportsUrl(consoleBase, reportId);
     if (!reportId) {
       spinner.stop('The server answered, but gave no report id.');
       return { received: false, detail: `look for it at ${link}` };
+    }
+    // Reading the answer has its own time limit; this one was for sending.
+    clearTimeout(timer);
+    if (own) {
+      spinner.stop('Sent.');
+      await showDiagnosis(reportId, link, credentials, endpoint, consoleBase, hasButton);
+      return { received: true, detail: "your own, sent from this terminal, so it doesn't prove the SDK in your app works" };
     }
     spinner.stop('The server received the test report this terminal sent.');
     p.log.success(`View it at ${link}`);
@@ -1611,6 +1682,36 @@ async function maybeSendTestReport(
     return { received: false, detail: 'could not reach the server; retry with `npx mushi-mushi test`' };
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/** Wait for the diagnosis of the person's own report and print it. Ctrl-C stops the waiting; the report stays. */
+async function showDiagnosis(
+  reportId: string,
+  link: string,
+  credentials: WizardCredentials,
+  endpoint: string,
+  consoleBase: string,
+  hasButton: boolean,
+): Promise<void> {
+  // The key from this sign-in, or the one an earlier sign-in saved. The app's own key can't read.
+  const saved = loadConfig(undefined, { endpoint }).apiKey;
+  const apiKey = credentials.cliKey ?? (saved === credentials.sdkKey ? undefined : saved);
+  if (!apiKey) {
+    p.log.success(diagnosisText({ kind: 'unreadable' }, { endpoint, consoleBase, link, noGithub: false, hasButton }));
+    return;
+  }
+  p.log.info('Looking for the likely cause. This can take up to 30 seconds.');
+  installSignalHandlers();
+  const done = onInterrupt(() => p.log.info(`Stopped waiting. Your report is saved: ${link}`));
+  try {
+    const access = { endpoint, apiKey, projectId: credentials.projectId };
+    const found = await waitForDiagnosis(access, reportId, getAbortSignal());
+    if (found.kind === 'stopped') return;
+    const noGithub = found.kind === 'read' && (await githubMissing(access));
+    p.log.message(diagnosisText(found, { endpoint, consoleBase, link, noGithub, hasButton }));
+  } finally {
+    done();
   }
 }
 
@@ -1833,11 +1934,19 @@ export function planInitDryRun(input: DryRunInput): string[] {
   const env = planEnvWrite(input.cwd, framework);
   const names = envVarNames(envVarsToWrite('<key>', '<id>', framework, input.endpoint)).join(', ');
   const replaces = envVarNames(env.current.join('\n')).join(', ');
-  lines.push(
-    replaces
-      ? `Env: update the MUSHI_* lines in ${env.file} (replace ${replaces}; write ${names})${asked}`
-      : `Env: add ${names} to ${env.file}`,
-  );
+  if (framework.id === 'angular') {
+    lines.push(
+      readAngularSettings(input.cwd)
+        ? `Settings: replace ${ANGULAR_SETTINGS_FILE} with your project ID and key${asked}`
+        : `Settings: write your project ID and key to ${ANGULAR_SETTINGS_FILE}`,
+    );
+  } else {
+    lines.push(
+      replaces
+        ? `Env: update the MUSHI_* lines in ${env.file} (replace ${replaces}; write ${names})${asked}`
+        : `Env: add ${names} to ${env.file}`,
+    );
+  }
 
   lines.push("CLI config: save the keys to your private CLI config, outside the repo.");
 
@@ -1862,10 +1971,21 @@ export function planInitDryRun(input: DryRunInput): string[] {
     lines.push(`Snippet: not edited automatically; you paste it in (${input.snippet.target}).`);
   }
 
+  const isNew = input.snippet.kind === 'manual' || (input.snippet.kind === 'inject' && !input.snippet.alreadyInjected);
+  if (isNew && countsVisits(framework.id)) {
+    lines.push(
+      options.yes
+        ? 'Visits: counted. Nobody is asked; the end of the run says how to turn it off.'
+        : 'Visits: ask whether to count them, and write the answer into the snippet.',
+    );
+  }
+
   if (!options.yes) lines.push('Cursor: offer to write .cursor/mcp.json and wait for your app to check in.');
   if (options.sendTestReport !== false) {
     lines.push(
-      `Test report: ${options.yes ? 'send' : 'offer to send'} one from this terminal (it checks your key and the server, not your app).`,
+      options.yes
+        ? 'Test report: send one from this terminal (it checks your key and the server, not your app).'
+        : 'Report: ask what is wrong in your app, send your answer and print the likely cause. Enter sends a test report instead.',
     );
   }
   lines.push('Sample bug: print the one call that sends a bug from your own app.');

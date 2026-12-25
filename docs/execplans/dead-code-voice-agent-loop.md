@@ -4,10 +4,10 @@ overview: "Three connected workstreams, audited against the tree and current ven
 todos:
   - id: preflight-land-branch
     content: "P0: land or stash the in-flight fix/stagger-edge-cron-herd tree (45 modified + 14 untracked files, incl. the untracked 338th migration that will fail check:docs-stats) before any workstream starts; every workstream branches from clean master"
-    status: pending
+    status: completed
   - id: preflight-baseline
     content: "P0: baseline pnpm typecheck / test / lint / build / check:drift / verify:pipeline and the deno-check workflow on clean master; record per-package pass/fail so later reds are attributable"
-    status: pending
+    status: cancelled
   - id: close-realworld-plan
     content: "P0: reconcile Plan 016 status: PLANS.md and docs/archive/execplans/realworld-attunement.md both still mark Phase 2 PLANNED/PENDING although examples/realworld + conduit-journey.spec.ts + e2e:gate shipped in 76ec9325 (#340); only the CI gate (MUSHI_REALWORLD=1 job) never landed. Flip Phase 2 to COMPLETE-except-CI-gate and either add the job or file the gate as deferred"
     status: completed
@@ -34,7 +34,7 @@ todos:
     status: completed
   - id: deadcode-execute
     content: "A3 (gated on A2 approval and on C4 deciding fix.requested / cursor_cloud / packages/agents): delete by category with --fix-type files,exports,types,dependencies — one commit each — verifying typecheck + affected tests + build between; state the no-coverage-threshold risk per category"
-    status: pending
+    status: cancelled
   - id: deadcode-ratchet
     content: "A4: add knip as a step inside the ci.yml `build` job next to `Check dead buttons` (no aggregator job exists; the required check is `build`); pin --max-issues to the post-cleanup count; --treat-config-hints-as-errors on the default run; ratchet suppressions (22 non-test: 1 @ts-ignore, 0 @ts-expect-error, 21 eslint-disable), `any` (9 non-test), console call sites outside packages/cli (21); wire check:nav-registry, check:sdk-api-surface (needs an npm script) and check:helm-migrations into the same job"
     status: completed

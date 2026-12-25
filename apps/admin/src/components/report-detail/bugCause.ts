@@ -4,13 +4,13 @@
  *          further down ask here what is already said, so each sentence is on the page once.
  */
 
+import { LOW_CONFIDENCE } from '../../lib/reportDiagnosisModel'
 import { roundLongDecimals } from '../../lib/format'
 import { reportDiagnosisView } from '../../lib/reportDiagnosis'
 import { bugStory, sentenceStart } from '../reports/bugStory'
 import type { ReportDetail } from './types'
 
-/** Below this the cause is offered as a guess (the diagnosis card's own bar). */
-export const LOW_CONFIDENCE = 0.7
+export { LOW_CONFIDENCE }
 
 export interface BugCause {
   /** The whole summary, less the title it often opens with; null when the title already says it, or there is none. */
@@ -27,6 +27,9 @@ function afterTitle(summary: string, title: string): string {
   return rest ? sentenceStart(rest) : summary
 }
 
+/** "One sentence. — Another one." is two sentences: the dash between them says nothing. */
+const withoutJoins = (text: string) => text.replace(/([.!?…。])\s+[—–]\s+/g, '$1 ')
+
 /** `shownTitle` is the heading as drawn. */
 export function bugCause(report: ReportDetail, shownTitle: string): BugCause {
   const view = reportDiagnosisView(report)
@@ -35,7 +38,7 @@ export function bugCause(report: ReportDetail, shownTitle: string): BugCause {
   // With no title the heading is the summary itself, whole on hover.
   const news = summary && report.title?.trim() ? bugStory({ title: report.title, summary, description: '' }, shownTitle) : null
   return {
-    story: news ? roundLongDecimals(afterTitle(summary!, shownTitle)) : null,
+    story: news ? roundLongDecimals(withoutJoins(afterTitle(summary!, shownTitle))) : null,
     cause: cause ? roundLongDecimals(cause) : null,
     unsure: report.confidence != null && report.confidence < LOW_CONFIDENCE,
   }

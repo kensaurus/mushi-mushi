@@ -29,6 +29,8 @@ import type { PreflightCheck, PreflightState } from '../../lib/useDispatchPrefli
 import { CHIP_TONE } from '../../lib/chipTone'
 import { Badge, Btn, btnClassName } from '../ui'
 import { HelpNote } from '../ui/HelpNote'
+import { Sign } from '../signal/Sign'
+import { IconGit } from '../icons'
 
 interface Props {
   busy: boolean
@@ -178,7 +180,7 @@ export function DispatchFixPreflight({
           onClick={(e) => e.stopPropagation()}
           style={popoverStyle}
           // mushi-mushi-allowlist: hand-rolled surface (cn/template; not Card tile)
-          className="w-[min(26rem,calc(100vw-1.25rem))] max-h-[min(32rem,calc(100vh-1.25rem))] overflow-y-auto rounded-md border border-edge-subtle bg-surface-raised shadow-xl p-3 text-left"
+          className="w-[min(26rem,calc(100vw-1.25rem))] max-h-[min(32rem,calc(100dvh-1.25rem))] overflow-y-auto rounded-md border border-edge-subtle bg-surface-raised shadow-xl p-3 text-left"
         >
           <div className="flex items-center justify-between gap-2 mb-1">
             <div className="text-xs font-medium text-fg">
@@ -189,7 +191,7 @@ export function DispatchFixPreflight({
               const match = repoUrl.match(/github\.com\/([^/]+\/[^/]+)/i)
               const shortName = match?.[1] ?? repoUrl.replace(/^https?:\/\//, '')
               return (
-                <Badge tone="neutral" className="font-mono font-normal" title={`PR will land on ${repoUrl}`} icon="📂">
+                <Badge tone="neutral" className="font-mono font-normal" title={`PR will land on ${repoUrl}`} icon={<IconGit className="size-3" />}>
                   {shortName}
                 </Badge>
               )
@@ -372,7 +374,7 @@ function PreflightChecklist({
       <ul className="space-y-1.5">
         {failing.map((c) => (
           <li key={c.key} className="flex items-start gap-1.5">
-            <span aria-hidden="true" className="text-danger mt-0.5 shrink-0">✕</span>
+            <Sign char="✕" className="text-danger mt-0.5" />
             <div className="flex-1 min-w-0">
               <div className="font-medium text-fg">{c.label}</div>
               <div className="text-fg-muted text-pretty">{c.hint}</div>

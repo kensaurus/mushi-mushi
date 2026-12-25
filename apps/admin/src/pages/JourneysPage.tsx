@@ -14,17 +14,22 @@
 import { NoAppState } from '../components/NoAppState'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
+import { useEntitlements } from '../lib/useEntitlements'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { CountVisitsOffNotice } from '../components/CountVisitsOffNotice'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { JourneyCanvas } from '../components/journeys/JourneyCanvas'
+import { MAP_MIN_MOVES, movesInMap } from '../components/journeys/journeyLayout'
 import { RecordingCard, ScanBar } from '../components/journeys/JourneyControls'
-import { FindingsSection, FlowsSection } from '../components/journeys/JourneyFindings'
-import { Btn, Callout, Card, ErrorAlert, Section, SegmentedControl, Skeleton, StatCard } from '../components/ui'
+import { InfoHint } from '../components/ui/fields'
+import { FindingsSection, FirstPagesSection, FlowsSection } from '../components/journeys/JourneyFindings'
+import { Btn, Callout, Card, ErrorAlert, PageColumns, PanelGroup, Section, SegmentedControl, Skeleton } from '../components/ui'
 import { useCountVisitsOff } from '../lib/countVisits'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { usePageData } from '../lib/usePageData'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { docsUrl } from '../lib/docsUrl'
+import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { JOURNEY_DAYS, journeyScoreStat, journeySdkState, journeyStartHints, journeysPath, pageChangesNote, percent, type JourneyDays, type JourneysData } from '../lib/journeys'
 import { journeyVisitsDetail, VISIT_NAMES } from '../lib/numberNames'
 import { LIVE_RUN_POLL_MS, tabVisible } from '../lib/useFocusRefresh'
@@ -37,8 +42,10 @@ const SCAN_WATCH_MS = 25 * 60_000
 export function JourneysPage() {
   const projectId = useActiveProjectId()
   return (
-    <div className={PAGE_CONTENT_STACK}>
+    <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-journeys">
+      <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
+        strip={null}
         title="Journey optimizer"
         helpTitle="What is the Journey optimizer?"
         helpWhatIsIt="A map of how people move through your app, built from real visits (the Mushi Mushi SDK) and a scan of your live site. It points out where people get stuck or leave, pages that say the same thing twice, pages nothing links to and pages buried too deep, and tells you what to change."
@@ -48,15 +55,17 @@ export function JourneysPage() {
           'Find duplicate pages and pages nothing links to',
           'Hand each fix to your coding agent as a ready prompt',
         ]}
-        helpHowToUse="Install the SDK to see where real people go: that map needs no key. Press Scan my site to also map pages nobody has visited yet (this one needs your own Firecrawl key). Click a page on the map to see its problems. Copy a prompt into Cursor, Claude Code, Lovable or Bolt, or copy them all at once."
+        helpHowToUse="Install the SDK to see where real people go: that map needs no key. Press Scan my site to also map pages nobody has visited yet (this one needs your own Firecrawl key). Pick a page on the map to see every way in and out, and its problems. Copy a prompt into Cursor, Claude Code, Lovable or Bolt, or copy them all at once."
         helpFlowPath="/journeys"
       />
-      {projectId ? <JourneysBody key={projectId} projectId={projectId} /> : <NoAppState purpose="see its journeys" />}
+      </div>
+      {projectId ? <PanelGroup><JourneysBody key={projectId} projectId={projectId} /></PanelGroup> : <NoAppState purpose="see its journeys" />}
     </div>
   )
 }
 
 function JourneysBody({ projectId }: { projectId: string }) {
+  const { canEditProject } = useEntitlements()
   const [days, setDays] = useState<JourneyDays>('30')
   const { data, loading, error, reload } = usePageData<JourneysData>(journeysPath(projectId, days), { deps: [days] })
   const [selected, setSelected] = useState<string | null>(null)
@@ -102,51 +111,65 @@ function JourneysBody({ projectId }: { projectId: string }) {
   const hasScan = data.mapScan != null
   const hasAnything = map.nodes.length > 0
   const score = journeyScoreStat(map.score, map.findings.length, hasScan)
-  const pagesNote = pageChangesNote(data)
+  const pagesNote = pageChangesNote(data, visitsOff)
+  // The map leaves older visits out then; the number of visits still covers the whole period.
+  const allVisits = pagesNote?.kind === 'counted' ? data.visits : null
+  const movesMeasured = pagesNote?.kind !== 'missing'
+  // Visits arrive, and none names a page: a phone app names its screens itself.
+  const screensUnnamed = !visitsOff && !hasVisits && (data.visits ?? 0) > 0
 
-  /* grid-cols-1 + min-w-0 cards: at 390 the one-line hints sized the
-     implicit column to their full width and the page scrolled sideways.
-     items-start: the collapsed recording card kept its own height instead
-     of stretching to the scan card's (round-3 sweep 2026-11-19). */
-  const scanRow = (
-    <div className="grid min-w-0 grid-cols-1 items-start gap-[var(--page-gap,0.75rem)] lg:grid-cols-2">
+  const controls = !canEditProject ? <ReadOnlyLine /> : (
+    <>
       <ScanBar data={data} projectId={projectId} onStarted={onScanStarted} fallbackUrl={sdk.origin} />
       {!visitsOff && <RecordingCard data={data} projectId={projectId} onChanged={reload} />}
-    </div>
+    </>
   )
+  // The map draws people's ways only from enough page changes, and only while they arrive. Without
+  // them a scanned site shows its own hierarchy, and an unscanned one shows where visits start.
+  const moves = movesInMap(map)
+  const flow = movesMeasured && moves >= MAP_MIN_MOVES
+  const drawsMap = flow || hasScan
+  const noMapNote = `${moves} page ${moves === 1 ? 'change' : 'changes'} recorded so far. The map of ways between pages draws from ${MAP_MIN_MOVES}.`
+  const figures: Figure[] = [
+    // Every visit with its first page: the app sessions Home and User activity count (review r8 #13: "21" beside 750 and 1.1k).
+    {
+      label: VISIT_NAMES.journeyVisits,
+      value: notCounted ? '—' : (allVisits ?? map.stats.sessions).toLocaleString('en-US'),
+      detail: allVisits != null ? `last ${data.days} days` : hasVisits ? journeyVisitsDetail({ drawn: map.stats.sessions, all: data.visits, days: data.days, sampled: map.stats.sampled }) : notCounted ? 'switched off' : screensUnnamed ? 'no screen named' : 'SDK not sending visits',
+      hint: 'App sessions in the window, as Home and User activity count them, each with the first page it opened.',
+    },
+    ...(movesMeasured
+      ? [
+          { label: 'Pages per visit', value: notCounted ? '—' : String(map.stats.avgPagesPerSession ?? '—'), detail: notCounted ? 'switched off' : `${map.stats.pageViews.toLocaleString('en-US')} page views` },
+          { label: 'Leave after one page', value: notCounted ? '—' : percent(map.stats.bounceRate), detail: notCounted ? 'switched off' : 'visits that saw one page' },
+        ]
+      : []),
+    { label: 'Pages', value: String(map.stats.pages), detail: hasScan ? `${data.mapScan!.pageCount} scanned` : 'from visits only' },
+    { label: 'Journey score', value: score.value, detail: score.detail, ink: SCORE_ACCENT[score.tone], hint: '100 means no problems found. Each problem lowers it: fix-first ones the most. It needs a site scan first.' },
+  ]
+  const period = <SegmentedControl<JourneyDays> size="sm" value={days} onChange={setDays} ariaLabel="Period" options={JOURNEY_DAYS.map((d) => ({ id: d, label: `${d} days` }))} />
   return (
     <>
       {visitsOff && <CountVisitsOffNotice projectId={projectId} hasOlder={hasVisits} />}
       {!hasAnything ? (
         <>
-          {scanRow}
-          {!visitsOff && <GettingStarted hasVisits={hasVisits} hasScan={hasScan} sdkInstalled={sdk.installed} />}
+          {screensUnnamed && <ScreensUnnamed />}
+          {/* grid-cols-1 + min-w-0 cards: at 390 the one-line hints sized the implicit column to their full width. */}
+          <div className="grid min-w-0 grid-cols-1 items-start gap-[var(--page-gap,0.75rem)] lg:grid-cols-2">{controls}</div>
+          {!visitsOff && !screensUnnamed && <GettingStarted hasVisits={hasVisits} hasScan={hasScan} sdkInstalled={sdk.installed} />}
         </>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-[var(--page-gap,0.5rem)] lg:grid-cols-5">
-            <StatCard label="Journey score" value={score.value} detail={score.detail} accent={SCORE_ACCENT[score.tone]} hint="100 means no problems found. Each problem lowers it: fix-first ones the most. It needs a site scan first." />
-            {/* Every visit with its first page: the app sessions Home and User activity count (review r8 #13: "21" beside 750 and 1.1k). */}
-            <StatCard
-              label={VISIT_NAMES.journeyVisits}
-              value={notCounted ? '—' : map.stats.sessions}
-              detail={hasVisits ? journeyVisitsDetail({ drawn: map.stats.sessions, all: data.visits, days: data.days, sampled: map.stats.sampled }) : notCounted ? 'switched off' : 'SDK not sending visits'}
-              hint="App sessions in the window, as Home and User activity count them, each with the first page it opened."
-            />
-            <StatCard label="Pages per visit" value={pagesNote || notCounted ? '—' : (map.stats.avgPagesPerSession ?? '—')} detail={pagesNote ? `${pagesNote.tile}: ${pagesNote.detail}` : notCounted ? 'switched off' : `${map.stats.pageViews} page views`} />
-            <StatCard label="Leave after one page" value={pagesNote || notCounted ? '—' : percent(map.stats.bounceRate)} detail={pagesNote ? `${pagesNote.tile}: ${pagesNote.detail}` : notCounted ? 'switched off' : 'visits that saw one page'} />
-            <StatCard label="Pages" value={map.stats.pages} detail={hasScan ? `${data.mapScan!.pageCount} scanned` : 'from visits only'} />
-          </div>
-
           {pagesNote && (
-            <Callout tone="warn" label="Not measured">
-              {pagesNote.sentence}
+            <Callout tone={pagesNote.kind === 'missing' ? 'warn' : 'info'} label={pagesNote.label} data-testid="journeys-pages-note">
+              <p className="max-w-prose text-sm">
+                {pagesNote.sentence} {pagesNote.hint && <InfoHint content={pagesNote.hint} />}
+              </p>
             </Callout>
           )}
-          {/* The numbers first, then what to do about them (ADR 0147). */}
-          {scanRow}
+          <Figures items={figures} />
 
-          {!hasVisits && !visitsOff && (
+          {screensUnnamed ? <ScreensUnnamed /> : !hasVisits && !visitsOff && (
             <Callout tone="info" label="Map from the site scan only">
               {sdk.installed ? (
                 <>Without visits the map shows your links, not what people do. Your SDK is installed: turn on session tracking (trackSessions: true) to see real paths, dead ends and pages people leave from.</>
@@ -158,30 +181,70 @@ function JourneysBody({ projectId }: { projectId: string }) {
               )}
             </Callout>
           )}
-          {/* "Not scanned yet" is said by the score tile and by What to improve; no third banner (fresh-eyes 2026-11-18). */}
-
-          {/* Top paths sit beside the map as a ranked list (owner, 2026-11-18). */}
-          <div className="@container">
-            <div className="grid grid-cols-1 gap-3 @4xl:grid-cols-3">
-              <div className="min-w-0 @4xl:col-span-2">
-                <Section
-                  title="Flow map"
-                  action={<SegmentedControl<JourneyDays> size="sm" value={days} onChange={setDays} ariaLabel="Period" options={JOURNEY_DAYS.map((d) => ({ id: d, label: `${d} days` }))} />}
-                >
-                  <JourneyCanvas map={map} hasScan={hasScan} findings={map.findings} selected={selected} onSelect={setSelected} counted={!notCounted} />
-                  <MapLegend hasScan={hasScan} />
-                </Section>
-              </div>
-              <div className="min-w-0">
-                <FlowsSection flows={map.flows} totalSessions={map.stats.sessions} counted={!notCounted} />
-              </div>
-            </div>
-          </div>
-
-          <FindingsSection findings={map.findings} selected={selected} onClear={() => setSelected(null)} appUrl={data.liveUrl} hasScan={hasScan} />
+          {drawsMap && (
+            <Section title={flow ? 'Flow map' : 'Site map from the scan'} action={hasVisits ? period : undefined}>
+              <JourneyCanvas map={map} mode={flow ? 'flow' : 'sitemap'} hasScan={hasScan} findings={map.findings} selected={selected} onSelect={setSelected} counted={!notCounted} />
+            </Section>
+          )}
+          <PageColumns
+            asideLabel="Journeys: paths, scan and recording"
+            aside={
+              <>
+                {flow && <FlowsSection flows={map.flows} totalSessions={map.stats.sessions} />}
+                {controls}
+              </>
+            }
+          >
+            {!flow && hasVisits && <FirstPagesSection map={map} action={drawsMap ? undefined : period} note={noMapNote} />}
+            <FindingsSection findings={map.findings} selected={selected} appUrl={data.liveUrl} hasScan={hasScan} movesMeasured={movesMeasured} counted={!notCounted} />
+          </PageColumns>
         </>
       )}
     </>
+  )
+}
+
+interface Figure {
+  label: string
+  value: string | number
+  detail: string
+  hint?: string
+  ink?: string
+}
+
+/** The page's numbers in one row, split by hairlines; on a phone two to a line. */
+function Figures({ items }: { items: Figure[] }) {
+  return (
+    <dl
+      className={`layout-nested grid grid-cols-2 gap-x-4 gap-y-4 pt-1 sm:gap-x-0 sm:divide-x sm:divide-rule-subtle ${items.length > 3 ? 'sm:grid-cols-5' : 'sm:grid-cols-3'}`}
+      aria-label="Journey numbers"
+      data-testid="journeys-figures"
+    >
+      {items.map((f) => (
+        <div key={f.label} className="flex min-w-0 flex-col gap-1 sm:px-4 sm:first:pl-0">
+          <dt className="flex items-center gap-1 text-sm text-fg-secondary">
+            <span className="min-w-0">{f.label}</span>
+            {f.hint ? <InfoHint content={f.hint} /> : null}
+          </dt>
+          <dd className={`m-0 text-2xl leading-none font-semibold tracking-tight tabular-nums ${f.ink ?? 'text-fg'}`}>{f.value}</dd>
+          <dd className="m-0 text-sm text-fg-secondary">{f.detail}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+/** Visits without a page: a React Native app has to say which screen is open. */
+function ScreensUnnamed() {
+  return (
+    <Callout tone="info" label="Ways between screens: not measured" data-testid="journeys-screens-unnamed">
+      <p className="max-w-prose text-sm">
+        This app does not say which screen is open. Next step: call <code className="font-mono">setScreen()</code> on every screen change.{' '}
+        <a className="text-brand underline" href={docsUrl('/sdks/react-native#wiring-screen-tracking')} target="_blank" rel="noopener noreferrer">
+          How to wire it
+        </a>
+      </p>
+    </Callout>
   )
 }
 
@@ -207,19 +270,6 @@ function GettingStarted({ hasVisits, hasScan, sdkInstalled }: { hasVisits: boole
         </Btn>
       )}
     </Card>
-  )
-}
-
-function MapLegend({ hasScan }: { hasScan: boolean }) {
-  return (
-    <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-2xs text-fg-muted" aria-label="Map legend">
-      <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block h-1 w-6 rounded-full bg-viz-flow-info" />People moving (thicker = more)</li>
-      {hasScan && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block w-6 border-t-2 border-dashed border-viz-flow-info" />Moved without a link on the page</li>}
-      {hasScan && <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block w-6 border-t border-dotted border-fg-faint" />Link nobody used. Select a page to see it</li>}
-      <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block h-3 w-3 rounded-sm border-2 border-danger/70" />Fix first</li>
-      <li className="flex items-center gap-1.5"><span aria-hidden className="inline-block h-3 w-3 rounded-sm border-2 border-warn/70" />Worth fixing</li>
-      <li>Click a page to see its problems</li>
-    </ul>
   )
 }
 

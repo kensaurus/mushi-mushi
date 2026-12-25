@@ -23,7 +23,6 @@ const RETIRED = ['Healthy', 'Unhealthy', 'Failing', 'Passing', 'Degraded', 'Havi
 const NOT_A_STATE: Record<string, string> = {
   'lib/copy.ts': 'stat and tab labels that count items ("Failing" tests, failing deliveries, failing probes)',
   'lib/qaCoverageFilter.ts': 'filter chips that pick test runs by outcome',
-  'pages/QaCoveragePage.tsx': 'counts of tests by their last outcome',
   'pages/CompliancePage.tsx': 'a filter that lists the failing controls',
   'lib/appSignals.ts': 'an alert reason: a page of the app does not load',
   'components/home/SitemapCard.tsx': 'a fact about one page: it does not load',

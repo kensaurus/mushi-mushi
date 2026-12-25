@@ -87,7 +87,7 @@ export function UxRunProgress({ run, surfaces }: { run: UxRunListItem; surfaces:
             {step.last_step && <span className="text-fg-muted"> · {step.last_step}</span>}
           </span>
           {step.files.length > 0 && (
-            <span className="min-w-0 truncate text-2xs text-fg-muted" title={step.files.join('\n')}>
+            <span className="min-w-0 truncate text-xs text-fg-muted" title={step.files.join('\n')}>
               Changed so far: {step.files.slice(0, 6).join(', ')}
               {step.files.length > 6 ? ` +${step.files.length - 6} more` : ''}
             </span>
