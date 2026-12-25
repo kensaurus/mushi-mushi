@@ -90,14 +90,14 @@ export function isLicenseHeaderOnlyPatch(patch) {
   return changed > 0
 }
 
-// The same spec forms scripts/sync-mcp-pin.mjs rewrites: `latest`, an exact
-// version, or the caret minor range it writes since 2026-11-30 (`^0.33`).
-const MCP_PIN_RE = /@mushi-mushi\/mcp@(?:latest|\d+\.\d+\.\d+(?:-[\w.]+)?|\^\d+\.\d+)/g
+// The same spec forms scripts/sync-mcp-pin.mjs and sync-ux-pin.mjs rewrite: `latest`, an exact
+// version, or a caret range (`^0.33` for mcp since 2026-11-30, `^0.8.0` for ux).
+const PIN_RE = /@mushi-mushi\/(mcp|ux)@(?:latest|\d+\.\d+\.\d+(?:-[\w.]+)?|\^\d+\.\d+(?:\.\d+)?)/g
 
 /**
- * True when a `git diff -U0` patch only changes the `@mushi-mushi/mcp@<version>`
+ * True when a `git diff -U0` patch only changes a `@mushi-mushi/mcp@<version>` or `ux@<version>`
  * literal: every removed line has an added twin that is identical once the pin
- * is masked. Release tooling (scripts/sync-mcp-pin.mjs) writes these; they are
+ * is masked. Release tooling (sync-mcp-pin.mjs, sync-ux-pin.mjs) writes these; they are
  * the release, not a change that needs one. Any other difference counts.
  */
 export function isVersionPinOnlyPatch(patch) {
@@ -109,9 +109,9 @@ export function isVersionPinOnlyPatch(patch) {
     else if (line.startsWith('+')) added.push(line.slice(1))
   }
   if (removed.length === 0 || removed.length !== added.length) return false
-  const hasPin = new RegExp(MCP_PIN_RE.source)
+  const hasPin = new RegExp(PIN_RE.source)
   if (!removed.some((l) => hasPin.test(l))) return false
-  const mask = (l) => l.replace(MCP_PIN_RE, '@mushi-mushi/mcp@<pin>')
+  const mask = (l) => l.replace(PIN_RE, '@mushi-mushi/$1@<pin>')
   const a = removed.map(mask).sort()
   const b = added.map(mask).sort()
   return a.every((l, i) => l === b[i])

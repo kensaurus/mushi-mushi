@@ -47,7 +47,7 @@ describe('mushi ux', () => {
     expect(call?.argv.slice(1)).toEqual([
       '--yes',
       '--package',
-      '@mushi-mushi/ux@^0.7.0',
+      UX_PACKAGE,
       'mushi-ux',
       'run',
       '--dev',
