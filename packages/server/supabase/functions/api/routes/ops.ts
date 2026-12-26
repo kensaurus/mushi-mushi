@@ -447,7 +447,7 @@ async function listEvents(c: Ctx, deps: OpsRouteDeps): Promise<Response> {
   const { data, error } = await q.order('occurred_at', { ascending: false }).limit(limit + 1)
   if (error) {
     if (isMissingRelation(error)) return jsonError(c, 'MIGRATION_PENDING', 'The Ops hub is waiting for database update 20261117120000_ops_hub.', 409)
-    return jsonError(c, 'DB_ERROR', 'Could not read the Ops feed.', 500)
+    return jsonError(c, 'DB_ERROR', 'Could not read the Alarms feed.', 500)
   }
   const rows = (data as OpsEventRow[] | null) ?? []
   const page = rows.slice(0, limit)
@@ -789,7 +789,7 @@ async function testIncident(c: Ctx, deps: OpsRouteDeps): Promise<Response> {
   const dd = { fetchImpl: deps.fetchImpl, now: deps.now, adminBaseUrl: deps.adminBaseUrl() }
   const steps: Array<{ step: 'opened' | 'repeated' | 'resolved'; ok: boolean; how: string; error?: string }> = []
   const plan: Array<{ step: 'opened' | 'repeated' | 'resolved'; input: Record<string, unknown> }> = [
-    { step: 'opened', input: { severity: 'urgent', title: `Test incident ${run} from the console`, body: 'A test from Ops → Slack → Run a test incident. Nothing is wrong.' } },
+    { step: 'opened', input: { severity: 'urgent', title: `Test incident ${run} from the console`, body: 'A test from Alarms → Slack → Run a test incident. Nothing is wrong.' } },
     { step: 'repeated', input: { severity: 'urgent', title: `Test incident ${run} from the console` } },
     { step: 'resolved', input: { severity: 'resolved', title: 'The test is over' } },
   ]

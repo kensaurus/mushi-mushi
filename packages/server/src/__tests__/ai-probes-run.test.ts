@@ -115,7 +115,7 @@ describe('a run', () => {
   it('sends nothing without consent or proof, and says why', async () => {
     const noConsent = deps(refuseAll)
     const a = await run.runProbes(db({ ai_probe_targets: [target({ consent_at: null })] }), P, 'manual', noConsent.d)
-    expect(a).toMatchObject({ status: 'refused', reason: 'Nobody agreed to probes for this app yet, or the agreement names no company. Agree on Security first.' })
+    expect(a).toMatchObject({ status: 'refused', reason: 'Nobody agreed to probes for this app yet, or the agreement names no company. Agree on the page "Is it safe to ship?" first.' })
     expect((await run.runProbes(db({ ai_probe_targets: [target({ consent_company: null })] }), P, 'resume', noConsent.d)).status).toBe('refused')
     // A platform address saved before the rule is refused at the run too.
     const platform = await run.runProbes(db({ ai_probe_targets: [target({ endpoint_url: `https://${HOST}/auth/v1/token` })] }), P, 'manual', noConsent.d)

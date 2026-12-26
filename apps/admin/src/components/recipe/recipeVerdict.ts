@@ -123,5 +123,5 @@ export function recipeVerdict(input: {
       next: first.findings.some((f) => f.fix) ? { kind: 'fix-check', ruleId: first.ruleId } : null,
     }
   }
-  return { tone: 'ok', sentence: 'Nothing needs you: every risk check that ran passed, and the blueprint has no open problem.', next: null }
+  return { tone: 'ok', sentence: 'Nothing needs you: every risk check that ran passed, and no part of your app has an open problem.', next: null }
 }

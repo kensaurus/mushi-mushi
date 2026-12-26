@@ -71,8 +71,8 @@ example `https://firecrawl.your-domain.com`. Leave it empty for Firecrawl's clou
   and a cloud key only to Firecrawl's cloud.
 - A self-hosted Firecrawl reads, maps and searches pages. It cannot take screenshots, click
   inside pages or watch pages for changes, so features that need those say so instead of
-  failing. **Screens** takes its pictures on your own computer instead
-  ([Screens](/admin/screens)).
+  failing. **Screen scores** takes its pictures on your own computer instead
+  ([Screen scores](/admin/screens)).
 
 **Settings → Web tools** shows where pages are read: "Firecrawl cloud" or "Your server at …",
 with what that server can and cannot do.

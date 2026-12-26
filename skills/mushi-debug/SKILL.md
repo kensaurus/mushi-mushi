@@ -180,7 +180,7 @@ MUSHI_BYOK_KEY="$OPENAI_API_KEY" mushi keys add --provider openai --label openai
 
 **Symptom:** `mushi stories map` errors, or "Map from live app" shows `failed`.
 
-1. Console → **Inventory → Discovery → Recent crawls**: expand the failed run
+1. Console → **What people can do → Discovery → Recent crawls**: expand the failed run
    and read `error_message`.
 2. Common causes:
    - No Firecrawl key: add one under **Settings → AI keys**, or
@@ -193,30 +193,30 @@ MUSHI_BYOK_KEY="$OPENAI_API_KEY" mushi keys add --provider openai --label openai
 ### Generated tests fail or never run
 
 - `mushi tdd gen <story-id>` says the story is not found → the id must come
-  from an accepted inventory. Accept the proposal first (**Inventory →
+  from an accepted inventory. Accept the proposal first (**What people can do →
   Discovery → Past proposals → Accept**).
 - A test sits in `pending_review` → `mushi tdd pending`, then
   `mushi tdd approve <qa-story-id>`.
-- Disabled, or `automation_mode = approve` → enable it in **QA Coverage →
+- Disabled, or `automation_mode = approve` → enable it in **Robot tests →
   story detail**.
 - Run one now: `mushi qa run <story-id>`, then `mushi qa runs <story-id>`.
 
 | QA run error | Cause | Fix |
 |--------------|-------|-----|
 | `Firecrawl 401 Unauthorized` | No Firecrawl key on the project | Add one (see story mapping above) |
-| `no_target_url: set a Target URL on this story` | The story has no target URL and its prompt names none | **QA Coverage → Edit → Target URL** |
-| `No accepted inventory` | No proposal has been accepted | Accept one in **Inventory → Discovery** |
+| `no_target_url: set a Target URL on this story` | The story has no target URL and its prompt names none | **Robot tests → Edit → Target URL** |
+| `No accepted inventory` | No proposal has been accepted | Accept one in **What people can do → Discovery** |
 
 ### Auto-improve is not rewriting failing tests
 
 1. Only generated stories (`source=test_gen_from_story`) with automation mode
    `auto` or `review` are eligible.
 2. Trigger it by hand and read the output: `mushi tdd improve`.
-3. Rewritten tests land in **QA Coverage** with `source=pdca`.
+3. Rewritten tests land in **Robot tests** with `source=pdca`.
 
 ### Inventory missing after you accept a proposal
 
-Console → **Inventory**. If the proposal shows `accepted` but no active
+Open the console page "What people can do". If the proposal shows `accepted` but no active
 inventory appears, the accept step failed: retry it, and if it fails again,
 open an issue with the proposal id and the time you accepted it.
 

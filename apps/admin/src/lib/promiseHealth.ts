@@ -169,15 +169,15 @@ export interface PredictedMetric {
   source: 'predicted'
 }
 
-/** The seven promises in plain words (docs/experience/README.md). */
+/** The seven promises (docs/experience/README.md) as the question each one answers about your app (ADR 0166). "Yes" is always the good answer. */
 export const PROMISE_NAME: Record<PromiseHealthRow['promise'], string> = {
-  N1: 'Intent first',
-  N2: 'Keep the time span',
-  N3: 'Seams show, breakage hands control back',
-  N4: 'Displays agree with reality',
-  N5: 'Respect body and habit',
-  N6: 'People keep their judgement',
-  N7: 'Join what was felt with what was seen',
+  N1: 'Do we know what people were trying to do?',
+  N2: 'Is the app quick, and is nothing typed lost?',
+  N3: 'Does everyone who reports a bug get an answer?',
+  N4: 'Do we say “fixed” only when it is live?',
+  N5: 'Is the app easy to use?',
+  N6: 'Does a person read what AI changed?',
+  N7: 'Does Mushi Mushi find the right cause?',
 }
 
 /** What each promise means, in the homepage's own words (apps/docs/lib/landing-copy.ts; promiseLines.test.ts keeps them the same). */

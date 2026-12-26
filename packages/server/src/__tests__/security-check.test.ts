@@ -1316,7 +1316,7 @@ describe('the run says why the live tests had no key, and the page reads it from
     expect(s.liveTests).toEqual({ on: true, publicKey: null, problem: expect.stringContaining("not allowed to read this project's API keys") })
     const anon = s.notChecked.find((n) => n.check === 'anon_read')!
     expect(anon.reason).toContain("Your Supabase access token is not allowed to read this project's API keys")
-    expect(anon.reason).toContain('Paste the publishable (anon) key under Security › Live tests')
+    expect(anon.reason).toContain('Paste the publishable (anon) key under Settings › Security, Live tests')
     expect(s.sentence).toMatch(/^1 finding\. None was tested live: /)
   })
 

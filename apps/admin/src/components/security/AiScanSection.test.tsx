@@ -152,6 +152,9 @@ describe('AiScanSection, Worth a look', () => {
     expect(host.querySelector('[data-testid="ai-scan-worth"]')).toBeNull()
     // The status line (and Ready to ship, which reads it) counts it once too.
     expect(host.querySelector('[data-testid="ai-scan-status"]')?.textContent).toBe('2 to fix.')
+    // Only the one being fixed says where its steps are.
+    expect(host.querySelectorAll('[data-testid="ai-scan-fixing"]')).toHaveLength(1)
+    expect(host.querySelector('[data-testid="ai-scan-fixing"] a')?.getAttribute('href')).toBe('/fixes')
   })
 })
 

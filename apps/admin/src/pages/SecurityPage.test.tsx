@@ -299,6 +299,37 @@ describe('SecurityPage', () => {
     expect(host.textContent).toContain('Connect Supabase first')
   })
 
+  it('says a scan runs until every check it started has a newer run, and says when none came', async () => {
+    vi.useFakeTimers()
+    try {
+      const line = () => host.querySelector('[data-testid="security-run"]')!.textContent
+      const run = { id: 'ai1', origin: 'github' as const, trigger: 'manual', commitSha: null, startedAt: '2026-12-02T05:40:00Z', finishedAt: '2026-12-02T05:41:00Z', summary: null }
+      state.data = response()
+      const ai = { available: true, githubConnected: true, running: false, lastRun: run, findings: [] }
+      state.ai = ai
+      render()
+      const scan = () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Scan now')!
+      await act(async () => scan().click())
+      expect(line()).toContain('Checking now.')
+      // One of the two is back: the other still runs.
+      state.data = response({ lastRun: { ...response().lastRun!, id: 'run2' } })
+      render()
+      expect(line()).toContain('Checking now.')
+      state.ai = { ...ai, running: true }
+      render()
+      await act(async () => void vi.advanceTimersByTime(5 * 60_000))
+      expect(line()).toContain('Checking now.')
+      state.ai = ai
+      render()
+      expect(line()).toContain('No result after 5 minutes.')
+      state.ai = { ...ai, lastRun: { ...run, id: 'ai2' } }
+      render()
+      expect(line()).toContain('The check has ended.')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('one Scan now runs both checks when both are connected (ADR 0101)', async () => {
     state.data = response()
     state.ai = { available: true, githubConnected: true, running: false, lastRun: null, findings: [] }
@@ -394,7 +425,7 @@ describe('a running scan', () => {
     expect(state.reloads).toEqual(['sec', 'ai', 'sec', 'ai'])
   })
 
-  it('does not refresh when nothing runs, and after Scan now refreshes only until the watch window ends', async () => {
+  it('does not refresh when nothing runs, and after Scan now refreshes often only until the watch window ends', async () => {
     vi.useFakeTimers()
     state.data = response()
     state.ai = { available: true, githubConnected: true, running: false, lastRun: null, findings: [] }
@@ -408,10 +439,11 @@ describe('a running scan', () => {
     act(() => vi.advanceTimersByTime(10_100))
     expect(state.reloads).toEqual(['sec', 'ai'])
 
-    act(() => vi.advanceTimersByTime(120_000))
+    // After that at most once a minute, for a result that lands late.
+    act(() => vi.advanceTimersByTime(5 * 60_000))
     state.reloads = []
-    act(() => vi.advanceTimersByTime(20_000))
-    expect(state.reloads).toEqual([])
+    act(() => vi.advanceTimersByTime(60_000))
+    expect(state.reloads.filter((r) => r === 'sec').length).toBeLessThanOrEqual(1)
   })
 })
 

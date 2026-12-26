@@ -30,7 +30,7 @@ describe('Sentry intake form', () => {
 
   it('says in plain words what intake left out', () => {
     expect(filteredReasonLabel('other_project_dropped')).toMatch(/no app here owns/)
-    expect(filteredReasonLabel('signal_web_vital')).toMatch(/Signals/)
+    expect(filteredReasonLabel('signal_web_vital')).toMatch(/Trouble nobody reported/)
     expect(filteredReasonLabel('something_new')).toBe('something new')
   })
 })

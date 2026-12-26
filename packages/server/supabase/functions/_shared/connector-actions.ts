@@ -86,7 +86,7 @@ export async function requestConnectorAction(
   opts: { storeMediaFromKit?: boolean } = {},
 ): Promise<ActionOutcome<{ id: string; payloadSha256: string }>> {
   if (isStoreMediaAction(input.action) && !opts.storeMediaFromKit) {
-    return { ok: false, code: 'USE_RELEASE_KIT', message: 'Ask for store uploads from the release\'s kit (request_store_media_upload, or Releases → Ship it): it pins each file and checks the store\'s spec.', status: 400 }
+    return { ok: false, code: 'USE_RELEASE_KIT', message: 'Ask for store uploads from the release\'s kit (request_store_media_upload, or What went live → the release → Stores): it pins each file and checks the store\'s spec.', status: 400 }
   }
   if (isHousekeepingAction(input.action)) {
     return { ok: false, code: 'USE_REPO_CLEANUP', message: USE_REPO_CLEANUP_MESSAGE, status: 400 }

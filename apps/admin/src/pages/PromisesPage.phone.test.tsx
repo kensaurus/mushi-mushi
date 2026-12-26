@@ -61,7 +61,7 @@ describe('Promises table on a phone', () => {
     const row = container.querySelector('[data-testid="promises-row"]')!
     expect(row.className).toContain('max-sm:block')
     const labels = Array.from(row.querySelectorAll('td[data-label]')).map((td) => td.getAttribute('data-label'))
-    expect(labels).toEqual(expect.arrayContaining(['Target: ', 'Window: ', 'Newest data: ', 'State: ']))
+    expect(labels).toEqual(expect.arrayContaining(['Target: ', 'Counted over: ', 'Newest data: ', 'State: ']))
   })
 
   it("says Can't tell yet for 12 of 15 against 80%, with the range in words", () => {

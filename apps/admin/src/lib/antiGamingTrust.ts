@@ -25,4 +25,4 @@ export function offersThisIsMe(d: TrustableDevice): boolean {
 
 /** The confirm text: what marking a device as yours does. */
 export const THIS_IS_ME_BODY =
-  'Mark this client as your own (a script or test rig you run). Its reports still count, but Mushi Mushi will never flag it again, so it stops showing on Spam & abuse and in the red dot. You can undo this.'
+  'Mark this client as your own (a script or test rig you run). Its reports still count, but Mushi Mushi will never flag it again, so it stops showing on Spam and in the red dot. You can undo this.'

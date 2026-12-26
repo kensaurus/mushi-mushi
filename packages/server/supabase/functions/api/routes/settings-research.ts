@@ -601,12 +601,12 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
         const forbidden = requireProjectAdmin(
           c,
           project,
-          'Only organization owners and admins can turn reporter updates on or off.',
+          'Only organization owners and admins can turn answers to reporters on or off.',
         );
         if (forbidden) return forbidden;
         if (typeof value !== 'boolean') {
           return c.json(
-            { ok: false, error: { code: 'VALIDATION_ERROR', message: 'Reporter updates can only be turned on or off.' } },
+            { ok: false, error: { code: 'VALIDATION_ERROR', message: 'Answers to reporters can only be turned on or off.' } },
             400,
           );
         }

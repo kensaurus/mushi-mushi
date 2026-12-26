@@ -250,7 +250,6 @@ export function ReleaseBatchTab({ projectId }: { projectId: string | null }) {
         title="No repo to batch yet"
         sentence="Merge batches collect your approved fix pull requests and merge them together, once per repo. Connect GitHub so Mushi Mushi can open fixes."
         action={{ label: 'Connect GitHub', to: '/connect#connect-github' }}
-        marksPageEmpty={false}
         data-testid="batch-empty"
       />
     )

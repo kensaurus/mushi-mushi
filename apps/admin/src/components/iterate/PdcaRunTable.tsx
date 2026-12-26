@@ -33,7 +33,7 @@ export function PdcaRunTable({ runs, projectName, onOpen, onAbort, onTrigger, bu
   if (runs.length === 0) {
     return (
       <EmptyState
-        title={projectName ? `No improvement runs for ${projectName} yet` : 'No improvement runs yet'}
+        title={projectName ? `No rounds for ${projectName} yet` : 'No rounds yet'}
         description="Start one on New Run: give the page address and who should review it. Each run lists its rounds, their scores and the reviewer's notes."
       />
     )
@@ -43,7 +43,7 @@ export function PdcaRunTable({ runs, projectName, onOpen, onAbort, onTrigger, bu
   // Abort are in the panel it opens (review 2026-12-23: neither could be reached).
   if (narrow) {
     return (
-      <ul className="list-none divide-y divide-rule-subtle p-0" aria-label="Improvement runs">
+      <ul className="list-none divide-y divide-rule-subtle p-0" aria-label="Draft and review rounds">
         {runs.map((run) => (
           <li key={run.id}>
             <button
@@ -107,7 +107,7 @@ export function PdcaRunTable({ runs, projectName, onOpen, onAbort, onTrigger, bu
               <td>
                 <div className="flex items-center justify-end gap-1">
                   {mayChange && run.status === 'queued' && (
-                    <Btn kind="run" size="sm" variant="ghost" onClick={() => onTrigger(run.id)} disabled={busyIds?.has(run.id)}>
+                    <Btn kind="run" size="sm" variant="ghost" onClick={() => onTrigger(run.id)} loading={busyIds?.has(run.id)}>
                       Trigger
                     </Btn>
                   )}

@@ -38,7 +38,7 @@ test('fails on a sidebar route with no entry, and on a ratchet line that no long
 // so its label is compared with its own title, never with /reports'.
 test('checks Signals as its own page, apart from Bugs', () => {
   const r = checkPageCopy(nav, copy)
-  assert.ok(r.routes.some((x) => x.path === '/signals' && x.label === 'Signals'))
+  assert.ok(r.routes.some((x) => x.path === '/signals' && x.label === 'Trouble nobody reported'))
   assert.ok(r.routes.some((x) => x.path === '/reports' && x.label === 'Bugs'))
 })
 
@@ -75,7 +75,7 @@ test('finds a page by its old name, until the sidebar has that name again', () =
   const read = (text, navSrc = nav) => checkSettingsPaths([{ path: 'x.ts', text }], tabs, navSrc, []).wrong.length
   for (const old of ['(console → Projects → SDK ingest key)', '**Projects** → New', '**Projects →** your project', 'Revoke it from Projects.', 'on under Projects, SDK settings', 'open\n**Projects**, then', 'UUID from Projects page', "from the console's Projects page", 'the Connect & Update hub', 'Connect &amp; Update', 'MCP → Setup → "Add to Cursor"', '**MCP →\nSetup → Account keys**', 'Connect → MCP → account key', 'the MCP page', 'open Bug clusters'])
     assert.equal(read(old), 1, old)
-  for (const fine of ['Manage apps → New key', 'Editor agents → Setup', 'Your projects → all', 'All my projects', 'Under **Projects this connection can reach**', 'agent → hosted MCP → api function', 'Supabase → Projects → New', '| **Projects** | Number of projects |', 'over MCP -- see', '**MCP** — five tools', 'Similar bugs; formerly Bug clusters'])
+  for (const fine of ['Manage apps → New key', 'Editor agents → Setup', 'Your projects → all', 'All my projects', 'Under **Projects this connection can reach**', 'agent → hosted MCP → api function', 'Supabase → Projects → New', '| **Projects** | Number of projects |', 'over MCP -- see', '**MCP** — five tools', 'Same bug, many reports; formerly Bug clusters'])
     assert.equal(read(fine), 0, fine)
   assert.equal(read('Projects → New', `${nav}\n    label: 'Projects',`), 0)
 })

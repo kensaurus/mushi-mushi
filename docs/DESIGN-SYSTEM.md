@@ -144,7 +144,7 @@ class strings in `lib/pageLayout.ts`:
   title and line; a click inside its detail never closes it.
 - The aside holds nothing the page's next step needs. Its track is reserved from the first render,
   so content loading into it never shifts the main column. Two cards that each load on their own
-  in one aside are mounted together and shown once both have answered (Full-stack audit): shown
+  in one aside are mounted together and shown once both have answered (Front to back check): shown
   one at a time, the second pushed the first down the page (C6).
 - `@container` is always on a wrapper, never on the grid it sizes, and the grid's base is
   `grid-cols-1` (a container query never matches its own element).
@@ -363,7 +363,7 @@ its own mark. "Partly checked" is a promise state there, never one of the four s
 
 Amended 2026-12-16 (owner's console audit): a share held to "at least X" is a sample, so it is
 judged by its 95% Wilson interval (`apps/admin/src/lib/uncertainty.ts`, one rule for the tiles,
-Promises, Judge's header and its weekly bars). Meets target means the whole interval is at or above
+Experience goals, Triage grading's header and its weekly bars). Meets target means the whole interval is at or above
 the target, Needs you means it is all below, and **Can't tell yet** means it straddles the target
 (grey, never a colour flip at the line). A count held to "none" is a fact, not a sample, and keeps
 its exact rule. Chips say units in words ("7 days", "3 reports"); only ms, KB, MB, GB, px and % may

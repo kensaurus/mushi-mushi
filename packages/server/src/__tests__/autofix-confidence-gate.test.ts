@@ -167,7 +167,7 @@ describe('decideAutomaticFixGate', () => {
     const drift = { source: 'security_check', confidence: 1, custom_metadata: { security_check: { person_only: true } } }
     const v = gate({ mode: 'confident', report: drift, attempts: [] })
     expect(v).toMatchObject({ allowed: false, brake: 'autonomy' })
-    if (!v.allowed) expect(v.reason).toContain('Choose on Security, then Fix it')
+    if (!v.allowed) expect(v.reason).toContain('Choose on the page "Is it safe to ship?", then Fix it')
     // Even after a choice: the person starts that fix.
     const chosen = { ...drift, custom_metadata: { security_check: { person_only: true, remove: { objects: ['public.execute_sql'] } } } }
     expect(gate({ mode: 'confident', report: chosen, attempts: [] }).allowed).toBe(false)

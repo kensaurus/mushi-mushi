@@ -11,7 +11,7 @@ async function syncNotice(id: string, config: ReturnType<typeof loadConfig>): Pr
     `/v1/admin/skills/sources?project_id=${config.projectId}`, config,
   )
   const notice = sources.ok ? sources.data?.find((s) => s.id === id)?.last_sync_error : null
-  return notice || 'The Skill Pipelines page in the console says which skill was kept out, and why.'
+  return notice || 'The Agent skills page in the console says which skill was kept out, and why.'
 }
 
 export function registerSkillsCommands(program: Command): void {
@@ -89,7 +89,7 @@ skills
     }
 
     if (ids.length === 0) {
-      printLine('No skill sources configured. Add one in the Skill Pipelines console page.')
+      printLine('No skill sources configured. Add one on the Agent skills page in the console.')
       return
     }
     for (const id of ids) {

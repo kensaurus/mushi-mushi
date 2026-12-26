@@ -274,7 +274,7 @@ export function ScreensSiteCheck({
       if (!r.ok || !r.data) {
         // A dropped call is retried a few times before the page says so.
         if (++quiet >= 3) {
-          setError(r.error?.message ?? 'The check stopped answering. Open Screens again to pick it up.')
+          setError(r.error?.message ?? 'The check stopped answering. Open Screen scores again to pick it up.')
           setBusy(false)
           return
         }

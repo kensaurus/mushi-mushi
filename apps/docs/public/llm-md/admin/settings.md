@@ -15,7 +15,7 @@ description: The Settings page in Mushi Mushi holds every project option, from b
 > and Slack should ping the channel when a critical bug lands. This page holds every
 > Mushi Mushi project setting: alerts, keys, widget and developer toggles.
 
-The page has six tabs: **General**, **AI keys**, **Web tools**, **Voice reports**,
+The page has six tabs: **General**, **AI keys**, **Web tools**, **Report by voice**,
 **SDK & connection** and **Display & sidebar**. The tab you pick is saved in the URL
 (`?tab=`). Old links still work: `?tab=firecrawl` and `?tab=browserbase` open **Web
 tools**, `?tab=health` and `?tab=dev` open **SDK & connection**, `?tab=keys` opens
@@ -27,7 +27,7 @@ tools**, `?tab=health` and `?tab=dev` open **SDK & connection**, `?tab=keys` ope
 
 ### General
 
-**Your app's web address** comes first: the address Screens' **Check my site** checks
+**Your app's web address** comes first: the address **Check my site** on Screen scores checks
 (owners and admins, `https://` only). Bug alerts (the Slack channel), fixes and spend limits come next. **Advanced → Show** holds the rest; it
 opens by itself when a link points into it or the saved fix branch pattern is refused:
 the older Slack webhook, error tracking (Sentry), an optional read-only link to your
@@ -170,9 +170,9 @@ providers that don't train.
   browser when a story's provider is `browserbase`. Keys go through
   `GET|PUT /v1/admin/byok/browserbase`.
 
-### Voice reports
+### Report by voice [#voice-reports]
 
-Report bugs by voice from your phone, Telegram or Slack. See [Voice intake](/admin/voice).
+Report bugs by voice from your phone, Telegram or Slack. See [Report by voice](/admin/voice).
 
 ### SDK & connection
 
@@ -191,10 +191,10 @@ this browser only; it is never sent to the SDK or end users.
 How the console looks in this browser: theme (system, dark, light), density, table rows
 and focus mode (Ctrl/Cmd + . toggles it, Esc exits). The same controls open from your name
 at the foot of the sidebar. Below them, **Choose sidebar pages** has a switch for each
-optional page: Ops, Similar bugs, Voice reports, Reporter updates, Tester rewards, Spam &
-abuse, Code map, Releases, Research, UX runs, Improvement runs and Journey optimizer. A
+optional page: Alarms; Same bug, many reports; Report by voice; Answers to reporters; Thank-you points; Spam;
+Code map; Fresh docs for a fix; Screen repairs; Draft and review rounds; and Where people get stuck. A
 switch shows or hides the page in its own group in the sidebar (there is no separate Labs
-group any more). All are shown by default except Voice reports and Improvement runs. A
+group any more). All are shown by default except Report by voice and Draft and review rounds. A
 hidden page still opens from ⌘K and by link. The **Account** group in the sidebar links
 here too. `?tab=labs` links still open this tab.
 
@@ -250,4 +250,4 @@ read-only access token, as its instructions describe.
 - [Mushi Mushi health](/admin/health): verify keys with live round-trip tests
 - [Storage](/admin/storage): configure your own object storage
 - [SSO](/admin/sso): SAML/OIDC identity provider registration
-- [Organization members](/admin/teams): manage access and roles
+- [Team members](/admin/teams): manage access and roles

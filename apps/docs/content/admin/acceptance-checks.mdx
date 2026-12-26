@@ -36,7 +36,7 @@ the reporter wrote.
    from **Settings** (the crawl address, else the monitor address). From the report it
    takes only the page path, and only when that page is on the same site. Report text
    can never send the runner to another site.
-3. It runs once at once, then every day. It shows up in **Scheduled tests** like any
+3. It runs once at once, then every day. It shows up in **Robot tests** like any
    other test.
 
 Each app can make 10 acceptance checks a day, from the bug page and triage together. A
@@ -63,7 +63,7 @@ So the check's **first result** decides whether it can ever count:
 | Its first run came after the fix went live | It can't prove this fix. It still guards against the bug coming back. |
 | Failed before the fix and passes since it went live | The fix is confirmed (once a person approved the check). |
 | Failed before the fix and still fails | The fix did not work in production. |
-| Its runs couldn't finish | No first result yet. See **Scheduled tests** for why (often no Firecrawl key, or a page that needs sign-in). |
+| Its runs couldn't finish | No first result yet. See **Robot tests** for why (often no Firecrawl key, or a page that needs sign-in). |
 
 Make the check **before** the fix goes live. A check made after it can't prove that fix.
 
@@ -77,7 +77,7 @@ wrote the check, so a person looks at it once and says it tests the right thing.
 
 Every check needs this approval, also one you made on the bug page: you approve it once
 you can see what it looks for. The bug page says **Counts once a person approves it.**
-Click **Approve** on the bug page, approve it in the review queue on **Scheduled tests**,
+Click **Approve** on the bug page, approve it in the review queue on **Robot tests**,
 or turn it on there.
 
 Approving asks you to **verify it's you** first, with the 6-digit code from your

@@ -151,7 +151,7 @@ describe('buildPipeline', () => {
   it('a review that could not start in a repo a person must clean first is stuck, never a reviewed PR', () => {
     const hit = group(run({ reviews: [review({ status: 'skipped', verdict: null, skip_reason: 'repo_needs_a_person' })] }), 'review_no_agent')
     expect(hit?.stage.id).toBe('review')
-    expect(hit?.group).toMatchObject({ tone: 'stuck', label: '1 PR: not reviewed: no agent may open this repo now (Security, AI and agents)', actions: ['re_review'] })
+    expect(hit?.group).toMatchObject({ tone: 'stuck', label: '1 PR: not reviewed: no agent may open this repo now ("Is it safe to ship?", AI and agents)', actions: ['re_review'] })
   })
 
   it('a review that could not start while the app is paused is stuck too, and points at the AI keys', () => {
@@ -342,7 +342,7 @@ describe('buildPipeline', () => {
       const g = group(run({ attempts: [merged()] }), 'merged_no_deploys')!
       expect(g.stage.id).toBe('merged')
       expect(g.group.tone).toBe('done')
-      expect(g.group.settings).toMatchObject({ label: 'Set up deploys in App blueprint', to: `/recipe?project=${P}` })
+      expect(g.group.settings).toMatchObject({ label: 'Set up deploys under "What it is built from"', to: `/recipe?project=${P}` })
       expect(g.group.settings?.hint).toContain('"deploy" in its name')
     })
 
@@ -362,7 +362,7 @@ describe('buildPipeline', () => {
       expect(g.group.label).toBe('1 fix: merged over a day ago, and no later deploy is confirmed to contain it')
       expect(g.group.settings).toEqual({ label: 'Open the fix', to: `/reports/r9?project=${P}` })
       const two = run({ attempts: [merged({ report_id: 'r9' }), merged({ id: 'a2', report_id: 'r8', project_id: P2, pr_url: 'https://github.com/kensaurus/yen-yen/pull/9' })], deploys: [deploy('2026-10-24T05:00:00Z'), deploy('2026-10-24T05:00:00Z', { project_id: P2 })] })
-      expect(group(two, 'not_confirmed_live')?.group.settings).toEqual({ label: 'Open Releases', to: '/releases' })
+      expect(group(two, 'not_confirmed_live')?.group.settings).toEqual({ label: 'Open "What went live"', to: '/releases' })
     })
 
     it('an app with only preview or failed deploys records deploys: it says that none of them counts', () => {
@@ -370,7 +370,7 @@ describe('buildPipeline', () => {
       expect(ids(stages)).toEqual(['merged_no_production_deploy'])
       const g = group(stages, 'merged_no_production_deploy')!.group
       expect(g).toMatchObject({ tone: 'done', label: '1 fix: merged, and no production deploy that worked has been seen' })
-      expect(g.settings).toMatchObject({ label: 'Set up deploys in App blueprint', to: `/recipe?project=${P}` })
+      expect(g.settings).toMatchObject({ label: 'Set up deploys under "What it is built from"', to: `/recipe?project=${P}` })
     })
 
     it('a report that is confirmed or closed by hand says it plainly; Fixed, which the merge itself sets, still warns', () => {

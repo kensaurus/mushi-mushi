@@ -107,7 +107,7 @@ describe('Settings tab labels', () => {
       general: 'General',
       byok: 'AI keys',
       tools: 'Web tools',
-      voice: 'Voice reports',
+      voice: 'Report by voice',
       sdk: 'SDK & connection',
     security: 'Security',
       display: 'Display & sidebar',
@@ -122,7 +122,7 @@ describe('Settings tab labels', () => {
       'Your Anthropic, OpenAI, OpenRouter, Cursor, Firecrawl, Browserbase and Supabase keys',
     )
     expect(SETTINGS_TAB_DESCRIPTIONS.tools).toBe(
-      'Firecrawl reads public web pages while diagnosing; Browserbase runs scheduled tests in a cloud browser; triage can make acceptance checks',
+      'Firecrawl reads public web pages while diagnosing; Browserbase runs robot tests in a cloud browser; triage can make acceptance checks',
     )
     expect(SETTINGS_TAB_DESCRIPTIONS.sdk).toBe(
       'Install the bug widget, check it can reach Mushi Mushi, send a test bug, and turn on debug logging',

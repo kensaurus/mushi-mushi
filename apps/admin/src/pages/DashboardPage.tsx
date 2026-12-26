@@ -190,8 +190,8 @@ function HomeToday() {
     if (!data) return loading ? 'Loading Home…' : undefined
     const bad = (data.health.data ?? []).filter((h) => h.light === 'bad').map((h) => h.label)
     // No count of rows here: "3 need you" beside the row "4 bugs need you" was two numbers
-    // for one thing (ADR 0075 batch 2). The fixes row carries the one count.
-    return [securityOpen > 0 ? `${securityOpen} open security findings` : null, needs.length || securityOpen > 0 ? 'Needs you' : 'Nothing needs you', bad.length ? `problem: ${bad.join(', ')}` : null].filter(Boolean).join(' · ')
+    // for one thing (ADR 0075 batch 2). The rows carry the counts; Kenji's note reads this line (ADR 0166).
+    return [needs.length || securityOpen > 0 ? 'Something needs you. Start with the first one below.' : 'Nothing needs you.', bad.length ? `Problem: ${bad.join(', ')}.` : null].filter(Boolean).join(' ')
   }, [data, loading, needs.length, securityOpen])
   usePublishPageContext({
     route: '/dashboard',
@@ -452,7 +452,7 @@ function HomeToday() {
  */
 function HomeSkeleton() {
   return (
-    <div className="space-y-3" aria-busy="true" aria-label="Loading Home" data-testid="home-skeleton">
+    <div className="space-y-3 [&>.layout-section:first-child]:border-t-0 [&>.layout-section:first-child]:pt-0" aria-busy="true" aria-label="Loading Home" data-testid="home-skeleton">
       <NeedsYouSkeleton />
       <div className="grid gap-3 lg:grid-cols-12 [&>*]:min-w-0">
         <div className="lg:col-span-5">

@@ -4,7 +4,7 @@
 > `packages/server/supabase/functions/api/routes/*.ts` and each function's `index.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`. What the code cannot say is declared in
 > `scripts/route-declarations.mjs`. Machine-readable: `docs/api-route-manifest.generated.json`.
-> Generated: 2026-12-26 · **1162** routes, 30 middleware, 539 forwarders.
+> Generated: 2026-12-26 · **1164** routes, 30 middleware, 541 forwarders.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -32,7 +32,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | `apiKeyAuth` | 62 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 626 |
+| `jwtAuth` | 628 |
 | `jwtOrApiKey` | 1 |
 | `public` | 65 |
 | `requireAuth` | 27 |
@@ -43,14 +43,14 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | --- | ---: |
 | `adminOrApiKey` | 374 |
 | `apiKey` | 63 |
-| `jwt` | 660 |
+| `jwt` | 662 |
 | `public` | 56 |
 | `service` | 9 |
 
 | Ownership | Routes |
 | --- | ---: |
 | `account` | 51 |
-| `checked` | 967 |
+| `checked` | 969 |
 | `delegated` | 2 |
 | `key` | 54 |
 | `none` | 36 |
@@ -61,7 +61,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 
 | Stability | Routes |
 | --- | ---: |
-| `internal` | 1049 |
+| `internal` | 1051 |
 | `public` | 113 |
 
 ## Routes by path
@@ -433,6 +433,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | PUT | `/v1/admin/orgs/:orgId/break-even/overrides` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/break-even.ts` |
 | GET | `/v1/admin/orgs/:orgId/break-even/sources` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/break-even.ts` |
 | PUT | `/v1/admin/orgs/:orgId/break-even/team` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/break-even.ts` |
+| GET | `/v1/admin/orgs/:orgId/ci-upkeep` | `jwtAuth` | jwt | checked | allowed, appLines, callerCanAccessProjects, findsOf, portfolioAccess, projectIds, standingsOfLooks | internal | api-work | `packages/server/supabase/functions/api/routes/ci-upkeep.ts` |
 | GET | `/v1/admin/orgs/:orgId/connector-actions` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-ext | `packages/server/supabase/functions/api/routes/recipe-changes.ts` |
 | POST | `/v1/admin/orgs/:orgId/connector-actions` | `adminOrApiKey` | adminOrApiKey | checked | memberTeams, portfolioAccess | internal | api-ext | `packages/server/supabase/functions/api/routes/recipe-changes.ts` |
 | POST | `/v1/admin/orgs/:orgId/connector-actions/:actionId/approve` | `jwtAuth` | jwt | checked | humanAdmin, portfolioAccess | internal | api-ext | `packages/server/supabase/functions/api/routes/recipe-changes.ts` |
@@ -516,8 +517,9 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/admin/projects/:id/backend/functions` | `jwtAuth` | jwt | checked | resolveOwnedProject | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
 | GET | `/v1/admin/projects/:id/backend/logs` | `jwtAuth` | jwt | checked | resolveOwnedProject | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
 | GET | `/v1/admin/projects/:id/backend/schema` | `jwtAuth` | jwt | checked | resolveOwnedProject | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
-| GET | `/v1/admin/projects/:id/ci-upkeep` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, callerOf | internal | api-work | `packages/server/supabase/functions/api/routes/ci-upkeep.ts` |
+| GET | `/v1/admin/projects/:id/ci-upkeep` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, callerOf, findsOf, projectIds, standingsOfLooks | internal | api-work | `packages/server/supabase/functions/api/routes/ci-upkeep.ts` |
 | POST | `/v1/admin/projects/:id/ci-upkeep/answers` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, callerOf | internal | api-work | `packages/server/supabase/functions/api/routes/ci-upkeep.ts` |
+| POST | `/v1/admin/projects/:id/ci-upkeep/look` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, callerOf, projectIds, standingsOfLooks | internal | api-work | `packages/server/supabase/functions/api/routes/ci-upkeep.ts` |
 | POST | `/v1/admin/projects/:id/ci-upkeep/rules/:rule/on` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, callerOf | internal | api-work | `packages/server/supabase/functions/api/routes/ci-upkeep.ts` |
 | PUT | `/v1/admin/projects/:id/ci-upkeep/settings` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, callerOf | internal | api-work | `packages/server/supabase/functions/api/routes/ci-upkeep.ts` |
 | POST | `/v1/admin/projects/:id/codebase/analyze` | `adminOrApiKey` | adminOrApiKey | checked | allowed, appAccess, assertProjectAccess, callerCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/codebase-understand.ts` |
@@ -1403,6 +1405,7 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/admin/orgs/:orgId/break-even/overrides` | api | api-loop |
 | ALL | `/v1/admin/orgs/:orgId/break-even/sources` | api | api-loop |
 | ALL | `/v1/admin/orgs/:orgId/break-even/team` | api | api-loop |
+| ALL | `/v1/admin/orgs/:orgId/ci-upkeep` | api | api-work |
 | ALL | `/v1/admin/orgs/:orgId/connector-actions` | api | api-ext |
 | ALL | `/v1/admin/orgs/:orgId/connector-actions/:actionId/approve` | api | api-ext |
 | ALL | `/v1/admin/orgs/:orgId/connector-actions/:actionId/execute` | api | api-ext |
@@ -1451,6 +1454,7 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/admin/projects/:id/audit` | api | api-ext |
 | ALL | `/v1/admin/projects/:id/ci-upkeep` | api | api-work |
 | ALL | `/v1/admin/projects/:id/ci-upkeep/answers` | api | api-work |
+| ALL | `/v1/admin/projects/:id/ci-upkeep/look` | api | api-work |
 | ALL | `/v1/admin/projects/:id/ci-upkeep/rules/:rule/on` | api | api-work |
 | ALL | `/v1/admin/projects/:id/ci-upkeep/settings` | api | api-work |
 | ALL | `/v1/admin/projects/:id/codebase/analyze` | api, api-more | api-repo |

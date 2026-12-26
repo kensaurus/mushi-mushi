@@ -90,7 +90,7 @@ export const OPERATOR_FLAGS: readonly OperatorFlag[] = [
   },
   {
     name: 'screens_explore',
-    description: "Screens can explore your app on your own computer as one of your personas: it signs in with a test account, opens every page it can reach and the tabs, dialogs, menus and sections each page opens, and shows which of your app's routes it reached, which need a sign-in or a role, and which were not found.",
+    description: "Screen scores can explore your app on your own computer as one of your test people: it signs in with a test account, opens every page it can reach and the tabs, dialogs, menus and sections each page opens, and shows which of your app's routes it reached, which need a sign-in or a role, and which were not found.",
     why: 'It signs in and clicks through a live app by itself, and a click can reach a page that writes.',
     opensWhen: 'It has explored real apps without changing anything in them, and a person can name the pages it must leave alone.',
   },

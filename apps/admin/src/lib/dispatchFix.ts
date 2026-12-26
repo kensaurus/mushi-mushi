@@ -62,6 +62,8 @@ interface StatusEventPayload {
 
 const POLL_INTERVAL_MS = 2_500
 const POLL_MAX_MS = 10 * 60 * 1000
+/** One lost read says nothing about the fix, so this many in a row are allowed. */
+const MAX_LOST_READS = 5
 /** A run that was asked not to open a pull request ends with no reason of its own. */
 const NO_PR_FALLBACK = 'The agent finished and opened no pull request. What it did is in this bug’s fix history.'
 
@@ -80,14 +82,18 @@ export function useDispatchFix(reportId: string, projectId: string) {
     abortRef.current?.abort()
   }, [])
 
-  const poll = useCallback(async (dispatchId: string, startedAt: number) => {
+  const poll = useCallback(async (dispatchId: string, startedAt: number, lostReads = 0) => {
     if (cancelled.current) return
     if (Date.now() - startedAt > POLL_MAX_MS) {
-      setState(s => ({ ...s, status: 'failed', error: 'The fix did not start within 10 minutes' }))
+      setState(s => ({ ...s, status: 'failed', error: s.status === 'running' ? 'No result after 10 minutes. The agent may still be working: the Fixes page shows it.' : 'The fix did not start within 10 minutes' }))
       return
     }
     const res = await apiFetch<DispatchResponse>(`/v1/admin/fixes/dispatch/${dispatchId}`)
     if (!res.ok || !res.data) {
+      if (lostReads < MAX_LOST_READS) {
+        setTimeout(() => poll(dispatchId, startedAt, lostReads + 1), POLL_INTERVAL_MS)
+        return
+      }
       setState(s => ({ ...s, status: 'failed', error: 'Could not read whether the fix started' }))
       return
     }

@@ -1,21 +1,22 @@
-# Routine upkeep
+# Code clean-up
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/upkeep
 
 ---
-title: Routine upkeep
+title: Code clean-up
 description: Let a coding agent tidy your app in small steps. Each step keeps the behaviour, is checked by your own tests, and goes out in one pull request.
 ---
 
-# Routine upkeep
+# Code clean-up
 
-**Route:** `/health?view=upkeep` (**Mushi Mushi health → Upkeep**)
+**Routes:** `/health?view=upkeep` (sidebar: **Improve › Your code › Code clean-up**) and `/health?view=checks`
+(**Improve › Your code › Wasted check time**)
 
 A coding agent does one small job at a time: it removes a function nothing uses, or gives copied code one place.
 Your tests, and your type check if you have one, run before and after each job. The jobs of a run go out in one pull
 request, and you merge it.
 
-Upkeep is off until you turn it on. It works with any coding agent that can use the
+Clean-up is off until you turn it on. The commands and the tools call it upkeep. It works with any coding agent that can use the
 [MCP server](/quickstart/mcp), or by hand with the CLI. Mushi Mushi needs no AI key for it.
 
 ## What you need
@@ -43,8 +44,8 @@ Upkeep is off until you turn it on. It works with any coding agent that can use 
 
    Each command is a list of words. npm, pnpm and yarn projects install from their lock file, so they need no `install`.
 
-2. In the console, open **Mushi Mushi health → Upkeep** and press **Set up upkeep**. Pick who does the jobs, which kinds,
-   and how many a day.
+2. In the console, open **Code clean-up** and press **Set it up**. Pick who does the jobs, which kinds,
+   and how many a day. Later you find this under **Clean-up settings**.
 3. In the project, send the list the jobs come from. It holds names, places and sizes, never code:
 
    ```bash
@@ -58,7 +59,7 @@ Upkeep is off until you turn it on. It works with any coding agent that can use 
 | `install` | How to install, when npm, pnpm or yarn with a lock file does not fit. |
 | `find` | Your own finder. It prints `{"items": [{"kind": "unused", "names": ["old"], "files": ["src/a.py"], "size": 12}]}`. |
 | `readers` | Extra words for the built-in tools, such as `{"knip": ["--production"]}`. |
-| `neverTouch` | Paths upkeep leaves alone. |
+| `neverTouch` | Paths clean-up leaves alone. |
 | `neverTouchWords` | A file that imports or exports a name with such a word is left to a person. |
 
 ## Who does the jobs
@@ -68,9 +69,9 @@ Upkeep is off until you turn it on. It works with any coding agent that can use 
 
 **A worker on your machine, by itself.** A [worker lane](/sdks/cli#mushi-worker) that runs Cursor in the sandbox takes an upkeep job
 when no bug waits for it. Because it works by itself, Mushi Mushi asks you to verify it's you when you choose a worker, turn
-upkeep on with one, or raise its number of jobs.
+clean-up on with one, or raise its number of jobs.
 
-Upkeep does not close the rows of a backlog yet: that needs a list that shows for each row that everything it asks for
+Clean-up does not close the rows of a backlog yet: that needs a list that shows for each row that everything it asks for
 is done.
 
 **You, with the CLI:**
@@ -125,7 +126,7 @@ A run closes when it is full, when its first change is a week old, or when you c
 | **I merge the branch myself** | Mushi Mushi opens nothing and names the branch. |
 | **Drop it** | Nothing goes out. |
 
-Only a person sends upkeep on. An AI agent's own console account can close a run, drop it or open its pull request,
+Only a person sends a run on. An AI agent's own console account can close a run, drop it or open its pull request,
 but not queue it or merge it.
 
 Your press counts for the commit you saw: **Take along** names it. If there was another one since you opened the page,
@@ -134,12 +135,12 @@ release, the run stays closed with its own pull request until you choose again. 
 merges your base branch in, or if CI fails in a release with this upkeep in it, the row in the merge queue says so
 and waits. Send it on again with **Take along**.
 
-If the pull request cannot open, the page says why. Merged upkeep never counts as a fixed bug.
+If the pull request cannot open, the page says why. A merged run never counts as a fixed bug.
 
-## What slows down your CI
+## Checks that waste time
 
-This part of the page works by itself, and without the rest of upkeep. Press **Look every day**, and once a day
-Mushi Mushi goes through the GitHub Actions jobs of the last two weeks and lists:
+This has a page of its own, **Wasted check time** (`/health?view=checks`), and works while clean-up is off. Press
+**Check now**, and Mushi Mushi goes through the GitHub Actions jobs of the last two weeks and lists:
 
 | It lists | When |
 |---|---|
@@ -151,7 +152,14 @@ Mushi Mushi goes through the GitHub Actions jobs of the last two weeks and lists
 The one that uses the most machine hours a week is first. Each line has one number and a small drawing of the last runs,
 at most 60: which ones were red, which ones ran on files that were already green, how long they took beside the time
 limit, or how long a short job waited. Open a line for the facts, the advice, how to read its drawing and the runs that
-show it. While the rest of upkeep is off, what was found stands first.
+show it.
+
+A check usually takes about a minute. The page shows that it runs, and then what it found, or why it could not finish and
+what to do. You can leave the page meanwhile. After a check, the next one can start two minutes later. Press **Look every
+day** if you want the list to stay fresh by itself: the first look starts at once.
+
+With more than one app in your team, **All your apps** has one line for each app and one button for all that are ticked.
+Three run at a time. Keep the page open until all have started. The app with sample data is not ticked.
 
 **Copy the fix prompt** gives you one text for any coding agent. It has the numbers and the runs, what is not proven, what
 has to stay true, how to prove the change, how to undo it, and how to tell two weeks later whether it helped. It asks for
@@ -173,5 +181,5 @@ The six routes for keys are in the [REST API reference](/reference/rest-api), fr
 ## Related pages
 
 - [CI runners](/operating/ci-runners): where your jobs run and what they wait for
-- [Code size](/admin/code-health): files that got too large
+- [App weight](/admin/code-health): files that got too large
 - [MCP tools](/sdks/mcp-tools): what your agent can call

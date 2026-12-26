@@ -99,12 +99,12 @@ export function dependencyHolesLine(view: Pick<KnownHolesView, 'available' | 'gr
   if (open > 0) {
     // Which of them ship, as App blueprint's tile counts them (review r8 #7: "1" there, "4" here).
     const split = holesSplitWords(holesSplit(openGroups))
-    return { problem: true, text: `${pluralizeWithCount(open, 'package')} in your dependencies ${open === 1 ? 'has' : 'have'} known security holes${split ? ` (${split})` : ''}.`, link: 'Fix them on Full-stack audit' }
+    return { problem: true, text: `${pluralizeWithCount(open, 'package')} in your dependencies ${open === 1 ? 'has' : 'have'} known security holes${split ? ` (${split})` : ''}.`, link: 'Fix them on Front to back check' }
   }
   return {
     problem: false,
     text: view.lastRun ? 'No known security holes in your dependencies.' : 'Your dependencies have not been checked for known security holes yet.',
-    link: 'Open Full-stack audit',
+    link: 'Open Front to back check',
   }
 }
 
@@ -187,10 +187,10 @@ export function CodeHealthPage() {
     return (
       <div className="flex flex-1 flex-col">
         <PageHeaderBar
-          title="Code size"
+          title="App weight"
         />
         <div className="flex flex-1 items-center justify-center">
-          <NoAppState purpose="see its code size" />
+          <NoAppState purpose="see its weight" />
         </div>
       </div>
     )
@@ -218,10 +218,10 @@ export function CodeHealthPage() {
   return (
     <div className={PAGE_CONTENT_STACK}>
       <PageHeaderBar
-        title="Code size"
-        helpTitle="About code size"
+        title="App weight"
+        helpTitle="About App weight"
         helpWhatIsIt="How big your files and your app bundle are, sent from your CI after each push to your main branch. Very large files are hard for you and for AI agents to change safely."
-        helpHowToUse="Create an SDK ingest key under Manage apps, and add MUSHI_API_URL and MUSHI_INGEST_KEY to your CI secrets. In CI, build a JSON body of metrics and findings, then post it with the key to /v1/ingest/metrics; the docs show an example. Security holes in your dependencies are on Full-stack audit."
+        helpHowToUse="Create an SDK ingest key under Manage apps, and add MUSHI_API_URL and MUSHI_INGEST_KEY to your CI secrets. In CI, build a JSON body of metrics and findings, then post it with the key to /v1/ingest/metrics; the docs show an example. Security holes in your dependencies are on Front to back check."
         helpFlowPath="/code-health"
       >
         <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={handleReload}>
@@ -236,13 +236,13 @@ export function CodeHealthPage() {
 
       {loading && !codeHealth && (
         <div className="flex items-center justify-center py-12">
-          <p className="text-sm text-fg-muted">Loading code size…</p>
+          <p className="text-sm text-fg-muted">Loading the numbers…</p>
         </div>
       )}
 
       {!loading && !error && codeHealth && !hasAnyData && !onlyOldSizes && (
         <PageEmpty
-          title="No code size data yet"
+          title="No numbers yet"
           sentence={codeHealthNoDataHint(projectLabel)}
           action={
             <Btn kind="open" size="sm" variant="primary" to={`/projects?tab=list&project=${projectId}`}>
@@ -255,7 +255,7 @@ export function CodeHealthPage() {
 
       {status && (
         <PageStatus
-          ariaLabel="Code size status"
+          ariaLabel="App weight status"
           tone={status.tone}
           sentence={status.sentence}
           action={

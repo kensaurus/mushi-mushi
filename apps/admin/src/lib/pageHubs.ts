@@ -66,13 +66,15 @@ export const HEALTH_HUB: PageHub = {
   title: 'Mushi Mushi health view',
   views: [
     { id: 'integrations', label: 'Mushi Mushi’s AI & jobs', legacyPath: null },
-    { id: 'code', label: 'Code size', legacyPath: '/code-health' },
-    { id: 'schema', label: 'Schema changes', legacyPath: '/drift' },
-    { id: 'spikes', label: 'Unusual spikes', legacyPath: '/anomalies' },
+    { id: 'code', label: 'App weight', legacyPath: '/code-health' },
+    { id: 'schema', label: 'Database changes', legacyPath: '/drift' },
+    { id: 'spikes', label: 'Sudden jumps', legacyPath: '/anomalies' },
     // ADR 0092: automatic safety stops, kill switches and the behaviour trend.
     { id: 'safety', label: 'Safety stops', legacyPath: null },
     // ADR 0161: small changes that keep the behaviour, in one pull request per run.
-    { id: 'upkeep', label: 'Upkeep', legacyPath: null },
+    { id: 'upkeep', label: 'Code clean-up', legacyPath: null },
+    // ADR 0162's finds, on a page of their own since ADR 0166.
+    { id: 'checks', label: 'Wasted check time', legacyPath: null },
   ],
 }
 

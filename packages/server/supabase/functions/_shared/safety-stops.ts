@@ -142,7 +142,7 @@ export class LlmPausedError extends Error {
     super(
       scope === 'platform'
         ? `llm_paused: AI calls are paused for every app by the Mushi Mushi operator${reason ? `: ${reason}` : ''}. They resume when the operator turns them back on.`
-        : `llm_paused: AI calls are paused for this app${reason ? `: ${reason}` : ''}. An owner or admin can turn them back on in Health > Safety stops.`,
+        : `llm_paused: AI calls are paused for this app${reason ? `: ${reason}` : ''}. An owner or admin can turn them back on in Mushi Mushi health > Safety stops.`,
     )
     this.name = 'LlmPausedError'
   }

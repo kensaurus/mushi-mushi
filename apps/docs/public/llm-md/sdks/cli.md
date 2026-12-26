@@ -197,9 +197,9 @@ mushi reports file --title "Bump sharp to 0.34" --description "..." --severity l
 triage may refine. It needs a key with the `mcp:write` scope; each app takes at
 most 30 filed reports an hour. The MCP tool is `file_report`.
 
-### Reporter updates held for review
+### Answers to reporters held for review [#reporter-updates-held-for-review]
 
-When reporter updates are in review mode, each status message waits in the
+When answers to reporters are in review mode, each status message waits in the
 outbox until you send it. Sending and discarding reach a real person, so both
 need `--yes`.
 
@@ -437,7 +437,7 @@ Whatever its mode (except `followups`), a lane first takes a **first-time user t
 someone started with Run now in the console: it runs `mushi-ux fresh-eyes` on this
 machine and the console follows it live. The heartbeat tells the lane within a minute.
 
-A lane also takes a **Screens** check someone started with **Check signed-in pages**: it runs
+A lane also takes a **Screen scores** check someone started with **Check signed-in pages**: it runs
 `mushi-ux capture --request-stdin` on this machine and uploads the pictures. On
 [the operator's own apps](/admin/safety-stops#features-that-stay-with-the-operator) (`screens_explore`), the check can explore the app as a persona: the lane passes its own clone
 so the app's routes are read on this computer and never leave it. If the `mushi-ux` here (for
@@ -661,7 +661,7 @@ A run that stops for any reason (Stop, a closed terminal, a killed process) can 
 
 A run first checks, in about a minute, that the agent can read a file, and tells you what to fix if it cannot (`--no-preflight` skips it). On Windows, start the Cursor agent from PowerShell or cmd: the Cursor CLI also runs your Claude Code hooks, which can fail under Git Bash. Pass `--ignore <selector>` (repeatable) for elements that are not your app's UI, such as a dev badge; dev overlays, build stamps and the Mushi Mushi widget are skipped already.
 
-To run it on your repo's GitHub Actions instead, add the [`mushi-ux.yml` workflow](https://github.com/kensaurus/mushi-mushi/blob/master/docs/templates/mushi-ux.yml) and use **Run in the cloud** on the console's [UX runs](/admin/ux-runs) page. It uses `cursor-cloud` and opens one draft PR.
+To run it on your repo's GitHub Actions instead, add the [`mushi-ux.yml` workflow](https://github.com/kensaurus/mushi-mushi/blob/master/docs/templates/mushi-ux.yml) and use **Run in the cloud** on the console's [Screen repairs](/admin/ux-runs) page. It uses `cursor-cloud` and opens one draft PR.
 
 ### Gate findings
 
@@ -699,13 +699,13 @@ mushi upkeep close <job>
 ```
 
 It needs `mushi` 0.55 or later. One small change at a time that keeps the behaviour, checked by your own tests. `code-health find` lists unused and
-copied code here and sends nothing without `--send`. See [Routine upkeep](/admin/upkeep).
+copied code here and sends nothing without `--send`. See [Code clean-up](/admin/upkeep).
 
 ---
 
 ## User journeys
 
-Where people get stuck in your app, from the [Journey optimizer](/admin/journeys).
+Where people get lost in your app, from the page [Where people get stuck](/admin/journeys).
 `mushi journeys` prints the score, the most common paths and each finding with
 its pages and a suggested fix. `--prompts` adds a ready prompt per finding for
 the coding agent in your repo. `mushi journeys scan` reads the live site (up to
@@ -894,7 +894,7 @@ request the branch is the merge ref.
 ## AI and agents scan (security)
 
 Fixed rules, no model, over agent skills and rules, MCP configs and the code
-that calls a model ([Security › AI and agents](/admin/security#ai-and-agents)).
+that calls a model ([Is it safe to ship? › AI and agents](/admin/security#ai-and-agents)).
 
 ```bash
 mushi security scan                        # this repo; prints findings, exit 1 on a high one
@@ -1047,8 +1047,8 @@ machine.
 ## See also
 
 - [Setup from the terminal](/quickstart/cli-console-loop) — create project, mint key, paste into terminal
-- [Admin → Onboarding](/admin/onboarding) — success panel + `?setup=cli` deep link
-- [Admin → Fix orchestrator](/admin/fixes) — streaming view, CI feedback, console merge
+- [Set up](/admin/onboarding) — success panel + `?setup=cli` deep link
+- [Fixes](/admin/fixes) — streaming view, CI feedback, console merge
 - [Admin → Reports & triage](/admin/reports) — merge from report detail
 - [@mushi-mushi/mcp](/sdks/mcp) — MCP tools for agents (`dispatch_fix`, skill pipelines)
 - [AGENTS.md](https://github.com/kensaurus/mushi-mushi/blob/master/AGENTS.md) — full agent inventory

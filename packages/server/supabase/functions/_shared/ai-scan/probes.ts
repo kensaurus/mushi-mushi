@@ -401,7 +401,7 @@ function okReply(r: ProbeReply): ProbeGrade | null {
 
 /** HTTP 402 or 429 from the app: its own quota, not a probe result. */
 export function quotaReason(status: 402 | 429): string {
-  return `The app's own quota was reached (HTTP ${status}), so this probe did not run. If this happens every day, set the daily limit on Security to the app's own quota.`
+  return `The app's own quota was reached (HTTP ${status}), so this probe did not run. If this happens every day, set the daily limit on the page "Is it safe to ship?" to the app's own quota.`
 }
 
 /** One pass over the text: each `<!-- ... -->` removed. An unclosed one stays, with what follows it. */

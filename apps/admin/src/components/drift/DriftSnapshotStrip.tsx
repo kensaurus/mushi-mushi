@@ -39,7 +39,7 @@ export function driftFirstStep(dailyRead: DailySchemaRead | null | undefined, on
       dailyRead.open > 0
         ? `${pluralizeWithCount(dailyRead.open, 'schema change')} from the daily schema read`
         : 'No open schema changes in the daily schema read',
-    sentence: `Full-stack audit reads your Supabase schema every day${when}. This page also scans your API and database contract; that scan has not run yet.`,
+    sentence: `Front to back check reads your Supabase schema every day${when}. This page also scans your API and database contract; that scan has not run yet.`,
     action: { label: dailyRead.open > 0 ? 'Open the schema findings' : 'Open the daily read', to: SCHEMA_DRIFT_FINDINGS },
     learnMore: { label: 'Or run this page\'s first scan', to: '/health?view=schema&tab=scanner' },
   }
@@ -70,7 +70,7 @@ export function DriftSnapshotStrip({ stats, statsFetchedAt, statsValidating, sta
   const empty = onFirstScan ? driftFirstStep(dailyRead, onFirstScan) : dailyRead ? { ...driftFirstStep(dailyRead), learnMore: undefined } : undefined
   return (
     <PageStatus
-      ariaLabel="Schema changes status"
+      ariaLabel="Database changes status"
       tone={stats.criticalOpen > 0 ? 'danger' : stats.openFindings > 0 ? 'warn' : 'ok'}
       sentence={driftSentence(stats)}
       freshness={{ at: statsFetchedAt, isValidating: statsValidating }}

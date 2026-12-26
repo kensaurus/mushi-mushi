@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/components/settings/VoiceIntakePanel.tsx
- * PURPOSE: Settings → Voice reports (plan docs/execplans/dead-code-voice-agent-loop.md,
+ * PURPOSE: Settings → Report by voice (plan docs/execplans/dead-code-voice-agent-loop.md,
  *          C6 privacy/retention + C7 "Voice intake settings card"). Toggles
  *          `voice_intake_enabled`, audio retention, transcription languages,
  *          the Telegram bot (token → bind code → webhook → status), the GitHub
@@ -206,7 +206,7 @@ export function VoiceIntakePanel() {
   return (
     <>
       <SettingsList
-        title="Voice reports"
+        title="Report by voice"
         description="Say a bug out loud and Mushi Mushi turns it into a report. Off until you turn it on; recordings are deleted after transcription unless you keep them, and you confirm every transcript before anything is sent to a coding agent."
       >
         <SettingsRow

@@ -215,8 +215,9 @@ export function DriftPage() {
   usePublishPageContext({
     route: '/drift',
     title: projectName ? `Drift · ${projectName}` : 'Drift',
-    summary: statsLoading
-      ? 'Loading contract drift…'
+    summary: !statsData
+      // Not read (yet): nothing is known, and "none" would be a claim.
+      ? statsLoading ? 'Loading contract drift…' : undefined
       : stats.snapshotCount === 0
         ? 'No contract snapshot yet'
         : `${stats.openFindings} open · ${stats.snapshotCount} snapshots`,
@@ -273,7 +274,7 @@ export function DriftPage() {
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-drift">
       <PageHeaderBar
-        title={copy?.title ?? 'Schema changes'}
+        title={copy?.title ?? 'Database changes'}
         projectScope={stats.projectName ?? projectName ?? undefined}
         // No unexplained "C Check" stage chip before the heading (round 3): the section bar names the place.
         helpTitle={copy?.help?.title ?? 'Contract drift detection'}

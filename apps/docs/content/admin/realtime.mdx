@@ -68,5 +68,5 @@ Each note shows a relative time ("3 minutes ago").
 
 ## See also
 
-- [Admin → Reports](/admin/reports): the report detail page where this happens.
+- [Bugs](/admin/reports): the report detail page where this happens.
 - [Admin → Teams and Members](/admin/teams): manage who has access to your project.

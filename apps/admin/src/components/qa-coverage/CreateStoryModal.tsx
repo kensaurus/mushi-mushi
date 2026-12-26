@@ -83,7 +83,7 @@ export function CreateStoryModal({ projectId, onClose, onCreated }: CreateStoryM
     })
     setSaving(false)
     if (res.ok) {
-      toastSuccess('Scheduled test created')
+      toastSuccess('Robot test created')
       onCreated()
       onClose()
     } else {
@@ -95,7 +95,7 @@ export function CreateStoryModal({ projectId, onClose, onCreated }: CreateStoryM
     <Modal
       open
       onClose={onClose}
-      title="New scheduled test"
+      title="New robot test"
       size="sm"
       footer={
         <div className="flex flex-wrap items-center justify-end gap-2">

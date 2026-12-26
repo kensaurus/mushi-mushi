@@ -55,13 +55,13 @@ export function UpkeepSettingsDrawer({ projectId, settings: s, onSaved, onClose 
     setSaving(false)
     if (!res) return
     if (!res.ok) return setError(res.error?.message ?? 'Not saved. Try again.')
-    toast.success(enabled ? 'Upkeep is on' : 'Upkeep is off', !enabled && res.data?.givenBack ? 'The open job was given back.' : undefined)
+    toast.success(enabled ? 'Clean-up is on' : 'Clean-up is off', !enabled && res.data?.givenBack ? 'The open job was given back.' : undefined)
     onSaved()
   }
 
   return (
     <>
-      <Drawer padded open onClose={onClose} title="Upkeep settings" width="md">
+      <Drawer padded open onClose={onClose} title="Clean-up settings" width="md">
         <form
           className="flex flex-col gap-5 text-sm"
           onSubmit={(e) => {
@@ -69,7 +69,7 @@ export function UpkeepSettingsDrawer({ projectId, settings: s, onSaved, onClose 
             void save()
           }}
         >
-          <Toggle label="Do routine upkeep for this app" checked={enabled} onChange={setEnabled} />
+          <Toggle label="Clean up this app's code" checked={enabled} onChange={setEnabled} />
 
           <div className="flex flex-col gap-1">
             <SelectField label="Who does the jobs" value={runOn} onChange={(e) => setRunOn(e.target.value as UpkeepSettings['runOn'])}>

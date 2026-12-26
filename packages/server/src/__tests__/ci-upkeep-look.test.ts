@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 import { runCiCollector } from '../../supabase/functions/_shared/ci-collector.ts'
 import { CI_RULE_ID, ruleStandings, type CiAnswerRow } from '../../supabase/functions/_shared/ci-upkeep-answers.ts'
-import { CI_LOOK, runCiLook, type CiLookDeps } from '../../supabase/functions/_shared/ci-upkeep-look.ts'
+import { CI_LOOK, finishLook, runCiLook, startLook, type CiLookDeps } from '../../supabase/functions/_shared/ci-upkeep-look.ts'
 import { GITHUB_CALLS_KEPT } from '../../supabase/functions/_shared/github-blobs.ts'
 import { mintWasBusy, readRequiredChecks } from '../../supabase/functions/_shared/github-required-checks.ts'
 import type { CiFind } from '../../supabase/functions/_shared/ci-upkeep-rules.ts'
@@ -104,6 +104,36 @@ describe('one look', () => {
     expect(await look(db)).toMatchObject({ projectId: B })
     expect(await look(db)).toMatchObject({ projectId: A })
     expect(await look(db)).toBeNull()
+  })
+
+  it('a look that a person started: also where the daily one is off, and the daily one then waits a day', async () => {
+    const off = world({ project_settings: [{ project_id: A, ci_upkeep_enabled: false }] })
+    const run = await startLook(off as never, A, 'person', NOW)
+    expect(await finishLook(off as never, deps().d, run!, NOW)).toEqual({ projectId: A, finds: 1, error: null })
+    expect(off.table('gate_runs')).toMatchObject([{ status: 'pass', triggered_by: 'person' }])
+    const on = world()
+    await finishLook(on as never, deps().d, (await startLook(on as never, A, 'person', NOW))!, NOW)
+    expect(await look(on, undefined, new Date(NOW.getTime() + 60 * 60_000))).toBeNull()
+  })
+
+  it('one look at an app at a time, unless the other one never ended', async () => {
+    const db = world()
+    expect(await startLook(db as never, A, 'person', NOW)).not.toBeNull()
+    expect(await startLook(db as never, A, 'cron', new Date(NOW.getTime() - 60_000))).toBeNull()
+    expect(await startLook(db as never, A, 'person', new Date(NOW.getTime() + CI_LOOK.stuckMs - 1000))).toBeNull()
+    expect(db.table('gate_runs')).toHaveLength(1)
+    expect(await startLook(db as never, A, 'person', new Date(NOW.getTime() + CI_LOOK.stuckMs + 1000))).not.toBeNull()
+  })
+
+  it('a failed look keeps whether it was GitHub or Mushi Mushi', async () => {
+    const why = async (d: CiLookDeps, options = {}) => {
+      const db = world({}, options)
+      await look(db, d)
+      return db.table('gate_runs')[0]!.summary
+    }
+    expect(await why(deps({ resolveToken: async () => { throw new Error('503') } }).d)).toMatchObject({ why: 'github' })
+    expect(await why(deps({ requiredChecks: async () => { throw new Error('502') } }).d)).toMatchObject({ why: 'github' })
+    expect(await why(deps().d, { failWrite: (table: string) => (table === 'gate_findings' ? 'statement timeout' : null) })).toMatchObject({ why: 'mushi' })
   })
 
   it('more apps than a day has turns: each gets one before any gets a second', async () => {

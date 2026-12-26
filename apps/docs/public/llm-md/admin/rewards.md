@@ -1,17 +1,17 @@
-# Tester rewards
+# Thank-you points
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/rewards
 
 ---
-title: Tester rewards
+title: Thank-you points
 description: Set up Mushi Mushi tester rewards from the console, with points for reporter activity, a tier ladder, and the perks your app grants at each tier.
 ---
 
-# Tester rewards
+# Thank-you points
 
-**Route:** `/rewards` (sidebar: **Bugs › Reporters › Tester rewards**)
+**Route:** `/rewards` (sidebar: **Catch › People who report › Thank-you points**; formerly Tester rewards)
 
-Tester rewards in Mushi Mushi give the people who report bugs a reason to come back.
+Thank-you points in Mushi Mushi give the people who report bugs a reason to come back.
 Activity your users send through the SDK earns points when a rule (or a built-in
 default) covers that action. Points advance tiers. Tiers open perks you configure,
 such as a role or a coupon your app grants, and (optionally) monetary payouts via

@@ -50,7 +50,7 @@ import { testAccountMode } from '../../_shared/fresh-eyes-queue.ts'
 
 /** Said by the console and the API alike: a grant without test accounts would change nothing. */
 const NO_TEST_ACCOUNTS =
-  'This app has no test accounts, so automatic captures would still run signed out. Turn them on first: Personas, then Test accounts.'
+  'This app has no test accounts, so automatic captures would still run signed out. Turn them on first: Test people, then Test accounts.'
 
 type Ctx = Context<{ Variables: Variables }>
 type Db = ReturnType<typeof getServiceClient>

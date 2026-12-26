@@ -82,7 +82,7 @@ export function CodeHealthGuide({ topPriority, stats }: Props) {
       <p className="text-xs text-fg-faint">
         Pair with{' '}
         <Link to="/fullstack-audit" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
-          Full-Stack Audit
+          Front to back check
         </Link>{' '}
         for your database and access rules.
       </p>

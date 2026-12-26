@@ -362,7 +362,7 @@ describe('FixesPage', () => {
     mocks.total = 639
     mocks.summary = { ...EMPTY_SUMMARY, inProgress: 1 }
     await render('/fixes')
-    expect(mocks.pageSummary).toMatch(/^639 attempts · 1 in flight · \d+ stopped$/)
+    expect(mocks.pageSummary).toMatch(/^639 attempts: 1 running now, \d+ stopped$/)
   })
 
   it('a pending attempt is in flight in the tab title and the filter', async () => {
@@ -370,7 +370,7 @@ describe('FixesPage', () => {
     mocks.total = 1
     mocks.summary = { ...EMPTY_SUMMARY, inProgress: 1 }
     await render('/fixes')
-    expect(mocks.pageSummary).toContain('1 in flight')
+    expect(mocks.pageSummary).toContain('1 running now')
     const segments = [...document.querySelectorAll('[aria-label="Filter fix attempts by status"] [role="radio"]')]
     expect(segments.find((b) => b.textContent?.startsWith('Running'))?.textContent).toBe('Running1')
     click(segments.find((b) => b.textContent?.startsWith('Running')))
@@ -391,7 +391,7 @@ describe('FixesPage', () => {
     mocks.total = 1
     mocks.summary = { ...EMPTY_SUMMARY, inProgress: 0 }
     await render('/fixes?status=inflight')
-    expect(mocks.pageSummary).toContain('1 in flight')
+    expect(mocks.pageSummary).toContain('1 running now')
     expect(document.body.textContent).toContain('Still running')
   })
 
@@ -407,7 +407,7 @@ describe('FixesPage', () => {
       created_at: '2026-10-31T00:00:00Z',
     }]
     await render('/fixes')
-    expect(mocks.pageSummary).toContain('1 in flight')
+    expect(mocks.pageSummary).toContain('1 running now')
   })
 
   it('a running fix is in the tab title, and the status line has nothing to say', async () => {
@@ -416,7 +416,7 @@ describe('FixesPage', () => {
     mocks.total = 1
     mocks.summary = { ...EMPTY_SUMMARY, inProgress: 0 }
     await render('/fixes')
-    expect(mocks.pageSummary).toContain('1 in flight')
+    expect(mocks.pageSummary).toContain('1 running now')
     expect(document.querySelector('[aria-label="Fixes status"]')).toBeNull()
   })
 
@@ -494,7 +494,7 @@ describe('FixesPage', () => {
     expect(document.body.textContent).not.toContain('Merged fix')
   })
 
-  it('?report= (Voice reports link) narrows the list to that report', async () => {
+  it('?report= (Report by voice link) narrows the list to that report', async () => {
     mocks.fixes = [fix({ id: 'a', report_id: 'r1' }), fix({ id: 'b', report_id: 'r2', report_title: 'Login loops' })]
     mocks.total = 2
     await render('/fixes?report=r2')

@@ -191,7 +191,7 @@ async function callerOf(c: Ctx, action: string | null): Promise<Caller | Respons
   const denied = action && denyViewerWrite(c, access.role, action)
   if (denied) return denied
   const settings = await upkeepSettings(db, parsed.value)
-  if (isKeyCall(c) && !settings.enabled) return jsonError(c, 'UPKEEP_OFF', 'Upkeep is off for this app. A person can turn it on in the console, under Health, Upkeep.', 409)
+  if (isKeyCall(c) && !settings.enabled) return jsonError(c, 'UPKEEP_OFF', 'Clean-up is off for this app. A person can turn it on in the console, under Improve, Code clean-up.', 409)
   return { db, projectId: parsed.value, userId, keyId: isKeyCall(c) ? ((c.get('apiKeyId') as string | undefined) ?? null) : null, settings }
 }
 
@@ -300,7 +300,7 @@ export function registerUpkeepRoutes(app: Hono<{ Variables: Variables }>): void 
           pullRequest: pullRequest && { url: pullRequest.url, number: pullRequest.number, state: pullRequest.state, isProvenCommit: pullRequest.commit === head!.sha },
           jobs: ofRun.map(shownJob(keys)),
         },
-        next: !me.settings.enabled ? { ready: false, why: 'off', text: 'Upkeep is off for this app.' } : noWorker ? { ready: false, why: 'no_worker', text: noWorker } : step.do === 'job' ? { ready: true, item: step.listed.item, kept: step.kept } : step.do === 'take_over' ? { ready: true, item: step.job.item } : { ready: false, why: step.why, text: step.text, kept: step.kept },
+        next: !me.settings.enabled ? { ready: false, why: 'off', text: 'Clean-up is off for this app.' } : noWorker ? { ready: false, why: 'no_worker', text: noWorker } : step.do === 'job' ? { ready: true, item: step.listed.item, kept: step.kept } : step.do === 'take_over' ? { ready: true, item: step.job.item } : { ready: false, why: step.why, text: step.text, kept: step.kept },
       },
     })
   }))
@@ -461,7 +461,7 @@ export function registerUpkeepRoutes(app: Hono<{ Variables: Variables }>): void 
   app.post('/v1/admin/projects/:id/upkeep/put-back', jwtAuth, safely(async (c) => {
     const me = await callerOf(c, 'put upkeep entries back')
     if (me instanceof Response) return me
-    if (isAgentAccount(me.userId)) return jsonError(c, 'PERSON_ONLY', 'Only a person can put back what was left alone. Please ask them to do it on the Upkeep page.', 403)
+    if (isAgentAccount(me.userId)) return jsonError(c, 'PERSON_ONLY', 'Only a person can put back what was left alone. Please ask them to do it on the Code clean-up page.', 403)
     const body = await bodyOf(c, putBackBody)
     if (!body.ok) return body.response
     const done = await putBackUpkeep(me.db, me.projectId, body.value.findingId)
@@ -489,7 +489,7 @@ export function registerUpkeepRoutes(app: Hono<{ Variables: Variables }>): void 
     if (how === 'release' && isAgentAccount(me.userId)) return jsonError(c, 'PERSON_ONLY', UPKEEP_PERSON_ONLY, 403)
     if (run.sealed_at && run.end_as === how) return answer(how)
     if (how === 'pull_request' || how === 'release') {
-      if (!me.settings.enabled) return jsonError(c, 'UPKEEP_OFF', 'Upkeep is off for this app, so no pull request is opened. Turn it on, or drop this run.', 409)
+      if (!me.settings.enabled) return jsonError(c, 'UPKEEP_OFF', 'Clean-up is off for this app, so no pull request is opened. Turn it on, or drop this run.', 409)
       // Their yes is for the commit the page showed.
       if (how === 'release' && body.value.commit !== head.sha) return jsonError(c, 'NEW_COMMIT', UPKEEP_MOVED_ON, 409)
       if (how === 'release' && (await ownerMergesOnly(db, projectId)) !== 'off') return jsonError(c, 'OWNER_MERGES', OWNER_MERGES_MESSAGE, 409)

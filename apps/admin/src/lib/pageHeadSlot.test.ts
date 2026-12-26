@@ -8,6 +8,11 @@ describe('headLines', () => {
     expect(head({})).toEqual({ mode: 'one', tight: false })
   })
 
+  it('gives up the icons of the views when that keeps one line', () => {
+    // Screens at 1440 px: a longer page name moved the tabs to a second line while the page loaded.
+    expect(head({ views: 500, icons: 60 })).toEqual({ mode: 'one', tight: true })
+  })
+
   it('puts views and tools on the next line together while they fit there', () => {
     expect(head({ views: 580, icons: 88, tools: 440 })).toEqual({ mode: 'two', tight: false })
   })

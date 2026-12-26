@@ -17,7 +17,7 @@ Fixes is one queue for every fix. You read it top to bottom:
 | ------- | ------------- |
 | **Needs you** | A pull request to review, a fix that failed, a bug that needs your decision (a PR the review held is a decision), or a serious bug nobody has decided about |
 | **Working on it** | A coding agent is writing the fix |
-| **Shipped by a Mushi fix, last 30 days** | Bugs whose Mushi fix merged in the last 30 days, counted once per bug. Home's "Fixes merged" and Billing count merged fix PRs instead. Releases and the Timeline count bugs closed as fixed however they were fixed ("Live, last 30 days"). None of these says a fix works: only a bug that reads **Confirmed** on Bugs is proved to work ([Live and Confirmed](/admin/reports#live-and-confirmed)) |
+| **Shipped by a Mushi fix, last 30 days** | Bugs whose Mushi fix merged in the last 30 days, counted once per bug. Home's "Fixes merged" and Billing count merged fix PRs instead. The page "What went live" and the Timeline count bugs closed as fixed however they were fixed ("Live, last 30 days"). None of these says a fix works: only a bug that reads **Confirmed** on Bugs is proved to work ([Live and Confirmed](/admin/reports#live-and-confirmed)) |
 
 Each row is one bug. It shows the bug's status, one plain sentence and one main
 button, and the proposed fix in up to three plain sentences, with **Show more** when
@@ -62,7 +62,7 @@ too old to pass your words to its agent, or a safety stop holds fixes, nothing
 closes: the message says what to update, and the pull request stays open.
 
 The **Needs you** count is the same number Home and the sidebar badge show. Machine
-guesses wait on the Signals page (`/signals`), and a bug whose PR was closed without
+guesses wait on **Trouble nobody reported** (`/signals`), and a bug whose PR was closed without
 merging goes back to waiting for a fix; neither is in Needs you, unless the bug is
 serious. **Serious bug** means: critical or high, a person reported it in the last
 30 days, Mushi Mushi knows the likely cause, and nobody has started a fix or closed it.
@@ -88,12 +88,12 @@ A strip shows how the app's AI fixes were supervised over the last 30 days:
 **Shipped before anyone read the diff (all fixes)** (shipped with nobody reading the diff first,
 out of all shipped), **Shipped with no decision (all fixes)** (shipped in a batch or merged
 outside, with no merge or fold decision recorded, out of all shipped). Both count every fix, held
-or not; [Sign-offs](/admin/sign-offs) counts held fixes only, and a read after they shipped.
+or not; [Changes to read](/admin/sign-offs) counts held fixes only, and a read after they shipped.
 Then **N decisions, by** (every merge, fold, rejection and close
 in the window, by a person, an agent folding fixes, a Mushi Mushi rule, or outside Mushi Mushi;
 the parts add up to N), **Broke something after merging**
 (shipped fixes the regression watch flagged: CI failed on the merge, an error rose, or the bug
-returned; the Promises page's "came back" counts only the same problem seen again), **Fixed by hand** (fixes a person made in their
+returned; the Experience goals page's "came back" counts only the same problem seen again), **Fixed by hand** (fixes a person made in their
 own pull request) and **The same, by maker** (AI fixes against hand fixes). With fewer than 10
 watched fixes on a side, the cell says "few" next to the count. A number Mushi Mushi could not
 read says **Not checked yet**, never 0.
@@ -109,7 +109,7 @@ read says **Not checked yet**, never 0.
 | **Timeline** | Your app release by release | `/timeline` |
 
 To-do (`/inbox`) is retired. Its link opens this queue. **Shipped past a hold** is the
-top-level [Sign-offs](/admin/sign-offs) page now; `?view=holds` links open it.
+top-level [Changes to read](/admin/sign-offs) page now; `?view=holds` links open it.
 
 ---
 
@@ -684,8 +684,8 @@ says what to set up and links to it, and the pull request does not wait for it.
 A pull request that changes who may read or write a table (a grant, a revoke,
 a policy or row level security) also has a **Policies** item. It names the
 rules on *other* tables that read what changed, and holds until a person has
-looked. It reads them from your app's last Security scan. With no scan from the
-last 14 days the check says so and links to **Security**, where you start one;
+looked. It reads them from your app's last security scan. With no scan from the
+last 14 days the check says so and links to **Is it safe to ship?**, where you start one;
 the pull request does not wait for it.
 
 If a statement names its table only when it runs, or an SQL file could not be

@@ -130,7 +130,7 @@ const FEATURE_COPY: Record<FeatureFlag, { title: string; tagline: string; bullet
   },
   inventory_v2: {
     // Plain words for what the code does (review 2026-12-18: the title was "Bidirectional inventory (truth layer)").
-    title: 'User stories',
+    title: 'What people can do',
     tagline: 'Write down what people should be able to do in your app, and check every release against it.',
     bullets: [
       'Each story is mapped to the pages, buttons and API calls it needs.',

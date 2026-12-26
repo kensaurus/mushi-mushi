@@ -25,7 +25,7 @@ one bug through the whole loop.
 - To see **Live**: your app's GitHub repository connected, and production deploys Mushi Mushi
   can see. That is a GitHub deployment, a deploy workflow that runs on `main`, `master` or
   your repo's default branch (not `develop` or `staging`), or a version file Mushi Mushi
-  can read ([Releases](/admin/releases)).
+  can read ([What went live](/admin/releases)).
 
 ## The loop
 
@@ -96,7 +96,7 @@ Live is not a failure. It means nobody has proved the fix works yet. To move it 
 A QA story counts only when it was made from this report and runs on a cloud runner
 (Firecrawl or Browserbase) against your deployed address. **Generate test** on a bug's page
 makes a Playwright test that runs on your own computer, so it does not count
-([QA coverage](/admin/qa-coverage)).
+([Robot tests](/admin/qa-coverage)).
 
 ## See also
 

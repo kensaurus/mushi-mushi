@@ -990,9 +990,11 @@ forwardToApiWork([
   '/v1/admin/projects/:id/upkeep/put-back',
   // ci-upkeep.ts (ADR 0162)
   '/v1/admin/projects/:id/ci-upkeep',
+  '/v1/admin/projects/:id/ci-upkeep/look',
   '/v1/admin/projects/:id/ci-upkeep/settings',
   '/v1/admin/projects/:id/ci-upkeep/answers',
   '/v1/admin/projects/:id/ci-upkeep/rules/:rule/on',
+  '/v1/admin/orgs/:orgId/ci-upkeep',
 ]);
 // search-rank.ts; deploy size limit, 2026-10-23.
 forwardToApiExt(['/v1/admin/projects/:id/search-ranks', '/v1/admin/projects/:id/search-ranks/run']);

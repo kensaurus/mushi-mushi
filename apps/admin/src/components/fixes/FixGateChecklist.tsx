@@ -12,7 +12,9 @@ import { Badge, Btn } from '../ui'
 import type { StatusSeverity } from '../../lib/chipTone'
 import { useEntitlements } from '../../lib/useEntitlements'
 import { fetchFixVerification, recheckFixVerification } from '../../lib/fixVerification'
+import { useFollowRun } from '../../lib/useFollowRun'
 import type { FixVerification } from '../../lib/verifyTypes'
+import { RunLine } from '../signal/RunLine'
 import { autoMergeView, gateStatusMeta, gatesSummary, regressionLabel, revertLine } from '../../lib/verifyView'
 
 function StatusChip({ glyph, word, tone }: { glyph: string; word: string; tone: StatusSeverity }) {
@@ -27,43 +29,51 @@ interface Props {
   fixId: string
 }
 
+/** The server looks again by itself every 10 minutes, so a re-check it lost is made up for. */
+const RECHECK_LIMIT_MS = 5 * 60_000
+
 export function FixGateChecklist({ fixId }: Props) {
   const { canEditProject } = useEntitlements()
   const [verification, setVerification] = useState<FixVerification | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [rechecking, setRechecking] = useState(false)
-  const [notice, setNotice] = useState<{ ok: boolean; message: string } | null>(null)
+  const [refused, setRefused] = useState<string | null>(null)
 
-  const load = useCallback(async () => {
-    setLoading(true)
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true)
     const res = await fetchFixVerification(fixId)
-    setLoading(false)
+    if (!quiet) setLoading(false)
     if (res.ok) {
       setVerification(res.verification)
       setError(null)
-    } else {
+    } else if (!quiet) {
       setError(res.error)
     }
   }, [fixId])
+  // The server only queues a re-check: it has ended once the gates carry another time.
+  const checkedAt = verification?.evaluatedAt ?? null
+  const { state: recheckState, start: followRecheck, clear: stopFollowing } = useFollowRun({ mark: checkedAt, read: () => void load(true), limitMs: RECHECK_LIMIT_MS })
 
   useEffect(() => {
     setVerification(null)
-    setNotice(null)
+    setRefused(null)
+    stopFollowing()
     void load()
-  }, [load])
+  }, [load, stopFollowing])
 
   const recheck = async () => {
     setRechecking(true)
-    setNotice(null)
+    setRefused(null)
+    stopFollowing()
     const res = await recheckFixVerification(fixId)
     setRechecking(false)
     if (res.ok) {
       setVerification(res.verification)
       setError(null)
-      setNotice({ ok: true, message: 'Checked again just now.' })
+      followRecheck(checkedAt)
     } else {
-      setNotice({ ok: false, message: res.error })
+      setRefused(res.error)
     }
   }
 
@@ -97,7 +107,7 @@ export function FixGateChecklist({ fixId }: Props) {
           variant="ghost"
           size="sm"
           onClick={() => void recheck()}
-          disabled={rechecking || loading}
+          disabled={rechecking || loading || recheckState === 'running'}
           loading={rechecking}
           title="Check this pull request's latest commit again now"
         >
@@ -187,16 +197,13 @@ export function FixGateChecklist({ fixId }: Props) {
         </div>
       )}
 
-      {notice && (
-        <p
-          role="status"
-          data-testid="fix-gate-notice"
-          className={`text-xs ${notice.ok ? 'text-fg-secondary' : 'text-warn'}`}
-        >
-          <span aria-hidden="true">{notice.ok ? '✓ ' : '! '}</span>
-          {notice.message}
-        </p>
-      )}
+      <RunLine
+        testId="fix-gate-notice"
+        state={refused ? 'ended' : recheckState}
+        running="Checking the latest commit now. This takes a few minutes."
+        ended={refused ? { status: 'failed', text: refused } : { status: 'idle', text: 'Checked again just now.' }}
+        late="No new result yet. Mushi Mushi also checks by itself every 10 minutes."
+      />
     </section>
   )
 }

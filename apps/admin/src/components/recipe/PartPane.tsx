@@ -47,7 +47,7 @@ export function PartPane({ projectId, element, mayChange = true }: { projectId: 
   const changeKey = mayChange && hasChangeForm(element.key) ? element.key : null
 
   // The design system has its own page, whatever the server names.
-  const links = element.key === 'design' && !element.links.some((l) => l.to.startsWith('/design')) ? [...element.links, { label: 'Design system', to: '/design' }] : element.links
+  const links = element.key === 'design' && !element.links.some((l) => l.to.startsWith('/design')) ? [...element.links, { label: 'Matching colors and sizes', to: '/design' }] : element.links
   const owner = links.find((l) => classifyLinkTarget(l.to) === 'internal')
   const others = links.filter((l) => l !== owner)
 

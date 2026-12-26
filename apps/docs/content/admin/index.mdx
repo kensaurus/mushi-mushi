@@ -1,5 +1,5 @@
 ---
-description: Guide to the Mushi Mushi admin console. The Bugs list, fix drafts and pull requests, plain-English questions about your bug data, and links to every page.
+description: Guide to the Mushi Mushi admin console. The five steps of its menu, the note on every page, what a button tells you, and links to every page.
 ---
 
 # Mushi Mushi admin console
@@ -21,42 +21,60 @@ import { LANDING_MEDIA_INTRO } from '@/lib/landing-copy'
 
 - [Bugs](/admin/reports): every bug report, sorted and searchable
 - [Fixes](/admin/fixes): draft pull requests and their checks
-- [SQL query](/admin/query): ask about your bug data in plain English on the **Ask** tab, or write read-only SQL
+- [Changes to read](/admin/sign-offs): what an agent changed, to read before you trust it
 
-## The sidebar
+## The five steps
 
-The sidebar follows the job, top to bottom: [Home](/admin/dashboard) | [Bugs](/admin/reports),
-**Signals** (its own page, `/signals`) | [Fixes](/admin/fixes), [Sign-offs](/admin/sign-offs) |
-[Screens](/admin/screens), [Health](/admin/checks), [Promises](/admin/promises) | [Settings](/admin/settings),
-with a thin rule between each band. Every other page is folded under one of them:
+The console follows a bug from start to finish in five steps. **Catch** shows what is wrong, and
+**Fix** gets it repaired. **Check** is where you read and test what changed, and **Ship** shows it
+live. **Improve** is for making the app better when nothing is on fire.
 
-| Row | What it holds |
+## The menu
+
+A strip across the top of every page lists Home and the five steps, each with what it gets you. On
+Home the strip is drawn in full, with a line that joins the steps and what waits in each one. A step
+shows a count only when it was counted. The menu beside the page lists only the pages of the place you
+are in, each with a short sentence. On a phone there is no strip: the menu lists the same places. Focus
+mode hides the strip.
+
+| Place | What it holds |
 |---|---|
-| Home | [All apps](/admin/portfolio), [Ops](/admin/ops) |
-| Bugs | **Sort & file**: Similar bugs, Voice reports. **Reporters**: Reporter updates, Tester rewards, Spam & abuse |
-| Fixes | Code map, Lessons, Releases, and for operators Research, UX runs and Improvement runs |
-| Health | **Tests**: Scheduled tests, User stories, First-time user test, Personas. **Scans**: Security, Journey optimizer, Content checks, App blueprint, and for operators Full-stack audit and Design system |
-| Settings | **Set up & connect**: Set up, Connect, Integrations, Editor agents. **Account**: Team, Manage apps, Spend credits, then **Choose sidebar pages** |
+| Home | [Home](/admin/dashboard), [All apps](/admin/portfolio) |
+| Catch | [Bugs](/admin/reports), [Same bug, many reports](/admin/graph), **Trouble nobody reported** (`/signals`), [Report by voice](/admin/voice). **People who report**: [Answers to reporters](/admin/notifications), [Thank-you points](/admin/rewards), [Spam](/admin/anti-gaming) |
+| Fix | [Fixes](/admin/fixes), [Rules for your agent](/admin/lessons), [Code map](/admin/explore), and for operators [Fresh docs for a fix](/admin/research), [Screen repairs](/admin/ux-runs) and [Draft and review rounds](/admin/iterate) |
+| Check | [Changes to read](/admin/sign-offs), [Is it safe to ship?](/admin/security), [Robot tests](/admin/qa-coverage), [What people can do](/admin/inventory), [All checks in one list](/admin/checks), [What it is built from](/admin/recipe), and for operators [Front to back check](/admin/fullstack-audit) |
+| Ship | [What went live](/admin/releases), [Alarms](/admin/ops) |
+| Improve | **Your screens**: [Screen scores](/admin/screens), [Experience goals](/admin/promises), [Wrong or weak texts](/admin/content), and for operators [Matching colors and sizes](/admin/design). **Your people**: [First visit test](/admin/ux-runs#first-time-user-test), **Test people** (`/personas`), [Where people get stuck](/admin/journeys). **Your code**: [Wasted check time](/admin/upkeep#checks-that-waste-time), [Code clean-up](/admin/upkeep), [App weight](/admin/code-health), [Database changes](/admin/drift), [Sudden jumps](/admin/anomalies) |
+| Settings | **Set up & connect**: Set up, Connect, Integrations, Editor agents. **Account**: Settings, Team, Manage apps, Spend credits |
 
-A row opens while you are on one of its pages, and a dot on a folded row means something under it needs you.
-Some pages are optional: Ops, Similar bugs, Voice reports, Reporter updates, Tester rewards, Spam & abuse,
-Code map, Releases, Research, UX runs, Improvement runs and Journey optimizer. Under **Settings → Display &
-sidebar → Choose sidebar pages**, a switch shows or hides each one in its own group. All are shown by default
-except Voice reports and Improvement runs. A hidden page still opens from ⌘K and by link.
+A note at the top of each page says what the page is, when to come and how things stand now.
+**Hide** puts it away for that page, and **Explain this page** brings it back.
 
-Mushi Mushi operators also get a folded **Operator** section below Settings: Mushi Mushi health, Processing
-jobs, CI runners, Providers & AI routes, Triage grading, AI prompts, Agent skills, SQL query, and All users
-(super-admins only). **Help & support** stays in the sidebar footer. ⌘K groups its results the same way:
-Home, Bugs, Fixes, Health, Settings, Operator.
+Some pages are optional: Alarms; Same bug, many reports; Report by voice; Answers to reporters; Thank-you
+points; Spam; Code map; Fresh docs for a fix; Screen repairs; Draft and review rounds; and Where people get
+stuck. Under **Settings → Display & sidebar → Choose sidebar pages**, a switch shows or hides each one in its
+own step. All are shown by default except Report by voice and Draft and review rounds. A hidden page still
+opens from ⌘K and by link.
+
+Mushi Mushi operators also get an **Operator** section: Mushi Mushi health, Processing jobs, CI runners,
+Providers & AI routes, Triage grading, AI prompts, Agent skills, SQL query, and All users (super-admins
+only). ⌘K groups its results by the same places, and it still finds a page by its old name.
+
+## What a button tells you
+
+Some buttons start a job that the server finishes later, such as a check or a scan. Such a button
+answers in the same place. First it says that the job runs. Then it says how the job ended, in the
+server's words. If no result comes within a set time, it says that no answer came and where to look.
+It never says that a job failed when nobody reported that.
 
 ## Deeper surfaces
 
 [Agent skills](/admin/skill-pipelines) ·
-[Tester rewards](/admin/rewards) ·
-[Similar bugs](/admin/graph) ·
+[Thank-you points](/admin/rewards) ·
+[Same bug, many reports](/admin/graph) ·
 [Triage grading](/admin/judge) ·
 [Weekly insights](/admin/intelligence) ·
 [Fine-tuning](/admin/fine-tuning) ·
-[Live collaboration](/admin/realtime) ·
+[Real-time collaboration](/admin/realtime) ·
 [Editor agents (MCP)](/admin/mcp) ·
 [Connect](/admin/connect)

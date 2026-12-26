@@ -23,6 +23,7 @@ import { HomeSectionBody } from './HomeSectionBody'
 import { StatusGlyph, type SignalTone } from '../signal/StatusGlyph'
 import { Mascot } from '../mascot/Mascot'
 import { HOME_ALL_CLEAR } from '../../lib/fieldGuide'
+import { useMarkPageEmpty } from '../../lib/pageHelpContext'
 import { useActiveProjectId } from '../ProjectSwitcher'
 import { consoleDate } from '../../lib/format'
 import { getStoredProjectScopeMode, openAppOnly } from '../../lib/projectScope'
@@ -297,7 +298,10 @@ export function NeedsYouCard({ section, fixFirst, leading = [], gates = [], part
   const trulyClear = !hasRootCauses && partial.length === 0 && !pending && hasReports
   // Nothing needs you: one calm line, not a card (ADR 0069). The health
   // lights under it are the app's live status.
-  if (section.status === 'ok' && !hasRootCauses && gates.length + leading.length + (section.data ?? []).length === 0) {
+  const nothingWaits = section.status === 'ok' && !hasRootCauses && gates.length + leading.length + (section.data ?? []).length === 0
+  // Kenji says it here, so the note at the top of the page comes without him.
+  useMarkPageEmpty(nothingWaits && trulyClear)
+  if (nothingWaits) {
     return (
       <div id="home-needs-you" aria-label="Needs you" role="status" data-testid="home-needs-you-clear" className="flex min-w-0 items-center gap-2">
         {trulyClear ? (

@@ -8,7 +8,7 @@ also from `apps/admin/.env`, `MUSHI_API_URL`, `MUSHI_API_ENDPOINT`,
 `MUSHI_ADMIN_URL`) is not on this machine, unless both hold:
 `E2E_ALLOW_PROD=1`, and the live `GET /health` answers `loadFreeze: false` and
 `dbMemory: "ok"`. The load freeze is set and lifted only by the Mushi operator in
-Health > Safety stops, with a reason. An unreachable `/health` refuses. A
+Mushi Mushi health > Safety stops, with a reason. An unreachable `/health` refuses. A
 live run is then paced by `live-guard.ts`: at most 0.7 backend requests a second
 (`E2E_LIVE_RPS` can only go lower), 600 in total (`E2E_LIVE_BUDGET`).
 

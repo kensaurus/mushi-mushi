@@ -41,7 +41,7 @@ export const PAGE_FLOW_LINKS: Record<string, PageFlowLink[]> = {
   // 5 · Ship & watch
   portfolio: [
     { to: '/reports', label: 'Bugs', blurb: 'Open reports for the selected app' },
-    { to: '/releases', label: 'Releases', blurb: 'What shipped, with reporter credit' },
+    { to: '/releases', label: 'What went live', blurb: 'What shipped, with reporter credit' },
     { to: '/projects', label: 'Manage apps', blurb: 'Create, rename and archive apps' },
   ],
   // Account
@@ -58,7 +58,7 @@ export const PAGE_FLOW_LINKS: Record<string, PageFlowLink[]> = {
   dashboard: [
     { to: '/fixes', label: 'Fixes', blurb: 'What needs you: fixes to review and decisions' },
     { to: '/reports', label: 'Bugs', blurb: 'Every report, newest first' },
-    { to: '/releases', label: 'Releases', blurb: 'What shipped' },
+    { to: '/releases', label: 'What went live', blurb: 'What shipped' },
   ],
   inbox: [
     { to: '/dashboard', label: 'Home', blurb: 'How your app is doing' },
@@ -66,14 +66,14 @@ export const PAGE_FLOW_LINKS: Record<string, PageFlowLink[]> = {
     { to: '/fixes', label: 'Fixes', blurb: 'Fix attempts and their PRs' },
   ],
   reports: [
-    { to: '/graph', label: 'Similar bugs', blurb: 'Reports that read alike' },
+    { to: '/graph', label: 'Same bug, many reports', blurb: 'Reports that read alike' },
     { to: '/fixes', label: 'Fixes', blurb: 'Fix attempts for these bugs' },
-    { to: '/lessons', label: 'Lessons', blurb: 'Rules learned from repeats' },
+    { to: '/lessons', label: 'Rules for your agent', blurb: 'Rules learned from repeats' },
   ],
   graph: [
     { to: '/reports', label: 'Bugs', blurb: 'Every report, newest first' },
     { to: '/explore', label: 'Code map', blurb: 'Where a bug lives in the code' },
-    { to: '/lessons', label: 'Lessons', blurb: 'Rules learned from repeats' },
+    { to: '/lessons', label: 'Rules for your agent', blurb: 'Rules learned from repeats' },
   ],
   voice: [
     { to: '/reports', label: 'Bugs', blurb: 'Reports filed by voice' },
@@ -81,7 +81,7 @@ export const PAGE_FLOW_LINKS: Record<string, PageFlowLink[]> = {
   ],
   'anti-gaming': [
     { to: '/reports', label: 'Bugs', blurb: 'Reports from flagged devices' },
-    { to: '/rewards', label: 'Tester rewards', blurb: 'Points the flags hold back' },
+    { to: '/rewards', label: 'Thank-you points', blurb: 'Points the flags hold back' },
   ],
   fixes: [
     { to: '/repo', label: 'Pull requests', blurb: 'Every open PR, with Merge' },
@@ -90,68 +90,68 @@ export const PAGE_FLOW_LINKS: Record<string, PageFlowLink[]> = {
   ],
   repo: [
     { to: '/fixes', label: 'Fixes', blurb: 'Attempts behind each branch' },
-    { to: '/releases', label: 'Releases', blurb: 'What a merge shipped' },
+    { to: '/releases', label: 'What went live', blurb: 'What a merge shipped' },
     { to: '/integrations/config', label: 'Integrations', blurb: 'GitHub connection' },
   ],
   'ux-runs': [
     { to: '/timeline', label: 'Timeline', blurb: 'Every screen, release by release' },
     { to: '/repo', label: 'Pull requests', blurb: 'Merge a run’s PR' },
-    { to: '/design', label: 'Design system', blurb: 'Tokens a run touched' },
+    { to: '/design', label: 'Matching colors and sizes', blurb: 'Tokens a run touched' },
     { to: '/reports', label: 'Bugs', blurb: 'Screens filed as bugs' },
   ],
   timeline: [
-    { to: '/releases', label: 'Releases', blurb: 'Publish the next release' },
+    { to: '/releases', label: 'What went live', blurb: 'Publish the next release' },
     { to: '/reports', label: 'Bugs', blurb: 'The bugs each release fixed' },
   ],
   personas: [
-    { to: '/first-user-test', label: 'First-time user test', blurb: 'Test as one of them' },
+    { to: '/first-user-test', label: 'First visit test', blurb: 'Test as one of them' },
     { to: '/ux-runs?view=scorecard', label: 'UX scorecard', blurb: 'Every page scored' },
     { to: '/settings', label: 'Settings', blurb: 'AI keys and alerts' },
   ],
   iterate: [
-    { to: '/ux-runs', label: 'UX runs', blurb: 'Screen-by-screen agent runs' },
+    { to: '/ux-runs', label: 'Screen repairs', blurb: 'Screen-by-screen agent runs' },
     { to: '/fixes', label: 'Fixes', blurb: 'Fix attempts' },
   ],
   explore: [
     { to: '/reports', label: 'Bugs', blurb: 'Bugs by file' },
     { to: '/fixes', label: 'Fixes', blurb: 'Fixes touching these files' },
-    { to: '/graph', label: 'Similar bugs', blurb: 'The parts several bugs name' },
+    { to: '/graph', label: 'Same bug, many reports', blurb: 'The parts several bugs name' },
   ],
   judge: [
-    { to: '/lessons', label: 'Lessons', blurb: 'Low scores become rules' },
+    { to: '/lessons', label: 'Rules for your agent', blurb: 'Low scores become rules' },
     { to: '/prompt-lab', label: 'AI prompts', blurb: 'The prompts being graded' },
     { to: '/reports', label: 'Bugs', blurb: 'The graded reports' },
   ],
   lessons: [
     { to: '/reports', label: 'Bugs', blurb: 'Reports behind each lesson' },
     { to: '/judge', label: 'Triage grading', blurb: 'Where lessons come from' },
-    { to: '/graph', label: 'Similar bugs', blurb: 'Groups worth a lesson' },
+    { to: '/graph', label: 'Same bug, many reports', blurb: 'Groups worth a lesson' },
   ],
   'prompt-lab': [
     { to: '/judge', label: 'Triage grading', blurb: 'Scores for each prompt' },
-    { to: '/lessons', label: 'Lessons', blurb: 'Rules the prompts follow' },
+    { to: '/lessons', label: 'Rules for your agent', blurb: 'Rules the prompts follow' },
   ],
   recipe: [
-    { to: '/fullstack-audit', label: 'Full-stack audit', blurb: 'Every check, with findings' },
-    { to: '/design', label: 'Design system', blurb: 'Tokens and drift' },
+    { to: '/fullstack-audit', label: 'Front to back check', blurb: 'Every check, with findings' },
+    { to: '/design', label: 'Matching colors and sizes', blurb: 'Tokens and drift' },
     { to: '/health', label: 'Mushi Mushi health', blurb: 'Mushi Mushi’s AI calls and jobs' },
   ],
   'fullstack-audit': [
-    { to: '/recipe', label: 'App blueprint', blurb: 'What the app is made of' },
-    { to: '/inventory', label: 'User stories', blurb: 'The pages being checked' },
+    { to: '/recipe', label: 'What it is built from', blurb: 'What the app is made of' },
+    { to: '/inventory', label: 'What people can do', blurb: 'The pages being checked' },
     { to: '/health', label: 'Mushi Mushi health', blurb: 'Mushi Mushi’s AI calls and jobs' },
   ],
   'qa-coverage': [
     { to: '/reports', label: 'Bugs', blurb: 'Bugs a failing test found' },
-    { to: '/inventory', label: 'User stories', blurb: 'Stories the tests cover' },
+    { to: '/inventory', label: 'What people can do', blurb: 'Stories the tests cover' },
   ],
   design: [
-    { to: '/ux-runs', label: 'UX runs', blurb: 'Fix screens screen by screen' },
-    { to: '/recipe', label: 'App blueprint', blurb: 'Where tokens come from' },
+    { to: '/ux-runs', label: 'Screen repairs', blurb: 'Fix screens screen by screen' },
+    { to: '/recipe', label: 'What it is built from', blurb: 'Where tokens come from' },
   ],
   inventory: [
-    { to: '/fullstack-audit', label: 'Full-stack audit', blurb: 'Crawl and contract checks' },
-    { to: '/qa-coverage', label: 'Scheduled tests', blurb: 'Tests for each story' },
+    { to: '/fullstack-audit', label: 'Front to back check', blurb: 'Crawl and contract checks' },
+    { to: '/qa-coverage', label: 'Robot tests', blurb: 'Tests for each story' },
   ],
   content: [
     { to: '/reports', label: 'Bugs', blurb: 'Reports about content' },
@@ -159,27 +159,27 @@ export const PAGE_FLOW_LINKS: Record<string, PageFlowLink[]> = {
   ],
   health: [
     { to: '/integrations/config', label: 'Integrations', blurb: 'Connections and probes' },
-    { to: '/fullstack-audit', label: 'Full-stack audit', blurb: 'Every check, with findings' },
+    { to: '/fullstack-audit', label: 'Front to back check', blurb: 'Every check, with findings' },
   ],
   releases: [
     { to: '/timeline', label: 'Timeline', blurb: 'Screens before and after each release' },
     { to: '/fixes', label: 'Fixes', blurb: 'Fixes in each release' },
     { to: '/repo', label: 'Pull requests', blurb: 'Merge what ships next' },
-    { to: '/notifications', label: 'Reporter updates', blurb: 'What reporters were told' },
+    { to: '/notifications', label: 'Answers to reporters', blurb: 'What reporters were told' },
   ],
   experiments: [
-    { to: '/releases', label: 'Releases', blurb: 'What shipped' },
-    { to: '/ux-runs', label: 'UX runs', blurb: 'Variants from a UX run' },
+    { to: '/releases', label: 'What went live', blurb: 'What shipped' },
+    { to: '/ux-runs', label: 'Screen repairs', blurb: 'Variants from a screen repair' },
   ],
   research: [
     { to: '/reports', label: 'Bugs', blurb: 'Pin evidence to a bug' },
-    { to: '/lessons', label: 'Lessons', blurb: 'Turn evidence into a rule' },
+    { to: '/lessons', label: 'Rules for your agent', blurb: 'Turn evidence into a rule' },
   ],
   // The Integrations page had its own second "Related:" row; its links live here now.
   integrations: [
     { to: '/mcp', label: 'Editor agents', blurb: 'Connect your editor' },
     { to: '/skills', label: 'Agent skills', blurb: 'Skills your agent can run' },
-    { to: '/notifications', label: 'Reporter updates', blurb: 'What reporters see' },
+    { to: '/notifications', label: 'Answers to reporters', blurb: 'What reporters see' },
     { to: '/health', label: 'Mushi Mushi health', blurb: 'Probe history' },
   ],
   mcp: [
@@ -193,7 +193,7 @@ export const PAGE_FLOW_LINKS: Record<string, PageFlowLink[]> = {
   ],
   notifications: [
     { to: '/integrations/config#alerts', label: 'Alert routing', blurb: 'Which events reach Slack or Discord' },
-    { to: '/releases', label: 'Releases', blurb: 'Tell reporters what shipped' },
+    { to: '/releases', label: 'What went live', blurb: 'Tell reporters what shipped' },
     { to: '/reports', label: 'Bugs', blurb: 'The reports behind each update' },
   ],
   // No marketplace entry: its "Set up from Integrations:" row already links there (2026-11-19:

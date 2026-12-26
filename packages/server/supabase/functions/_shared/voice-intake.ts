@@ -397,7 +397,7 @@ export async function ingestVoice(db: SupabaseClient, input: VoiceIngestInput): 
   const settings = (settingsRow as VoiceSettings | null) ?? null
   if (!settings?.voice_intake_enabled) {
     void trace.end()
-    return failed('', VOICE_FAILURE.disabled, 'Voice intake is turned off for this project. Enable it in Settings → Voice reports.')
+    return failed('', VOICE_FAILURE.disabled, 'Voice intake is turned off for this project. Enable it in Settings → Report by voice.')
   }
   const retentionDays = Math.max(0, Number(settings.voice_audio_retention_days ?? 0))
   const languages = (input.languages?.length ? input.languages : settings.voice_languages) ?? ['en']

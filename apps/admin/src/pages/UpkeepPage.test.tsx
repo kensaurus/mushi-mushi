@@ -12,12 +12,11 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({ data: null as unknown, error: null as string | null, errorCode: null as string | null, may: true, ci: null as unknown, ciLoading: false, reload: vi.fn() }))
+const state = vi.hoisted(() => ({ data: null as unknown, error: null as string | null, errorCode: null as string | null, may: true, reload: vi.fn() }))
 const mocks = vi.hoisted(() => ({ apiFetchMutate: vi.fn(), success: vi.fn(), error: vi.fn(), ask: vi.fn() }))
 
 vi.mock('../lib/usePageData', () => ({
-  // The part about the CI has its own reading and its own tests (CiUpkeepSection.test.tsx).
-  usePageData: (path: string | null) => path?.endsWith('/ci-upkeep') ? { data: state.ci, loading: state.ciLoading, error: null, reload: state.reload } : ({ data: state.data, loading: false, error: state.error, errorCode: state.errorCode, reload: state.reload, lastFetchedAt: null, isValidating: false }),
+  usePageData: () => ({ data: state.data, loading: false, error: state.error, errorCode: state.errorCode, reload: state.reload, lastFetchedAt: null, isValidating: false }),
 }))
 vi.mock('../lib/supabase', () => ({ apiFetchMutate: mocks.apiFetchMutate }))
 vi.mock('../lib/toast', () => ({ useToast: () => ({ success: mocks.success, error: mocks.error }) }))
@@ -53,7 +52,7 @@ beforeEach(() => {
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
-  Object.assign(state, { data: null, error: null, errorCode: null, may: true, ci: null, ciLoading: false })
+  Object.assign(state, { data: null, error: null, errorCode: null, may: true })
   state.reload.mockClear()
   mocks.apiFetchMutate.mockReset()
   mocks.success.mockClear()
@@ -94,8 +93,8 @@ describe('off', () => {
 
   it('shows one thing to do and turns it on with what the form says', async () => {
     render(off)
-    expect(text()).toContain('Upkeep is off')
-    await press('Set up upkeep')
+    expect(text()).toContain('Clean-up is off')
+    await press('Set it up')
     const on = document.querySelector<HTMLElement>('[role="switch"], input[type="checkbox"]')!
     await act(async () => on.click())
     await press('Save')
@@ -103,62 +102,10 @@ describe('off', () => {
     expect(state.reload).toHaveBeenCalled()
   })
 
-  const found = (answer: string | null = null) => ({
-    enabled: true, look: { at: '2026-12-25T00:00:00Z', days: 14, jobs: 900, reposLeftOut: 0, unjudged: [] }, failedAt: null, rules: [],
-    finds: [{ findingId: 'f1', rule: 'often_red', repo: 'example/shop', workflow: 'Checks', job: 'Lint', machineHoursWeek: 2, earlierHoursWeek: 0, waitingHoursWeek: 0, title: '“Lint” is often red', facts: [], advice: '', fixPrompt: '', runs: [], drawn: [], answer }],
-  })
-  const order = (a: string, b: string) => text().indexOf(a) < text().indexOf(b)
-
-  it('with finds in the CI those come first, and turning it on is one line', async () => {
-    state.ci = found()
+  it('has nothing about the CI, which has a page of its own', () => {
     render(off)
-    expect(order('“Lint” is often red', 'Upkeep is off')).toBe(true)
-    expect(document.querySelector('[data-testid="upkeep-status"]')!.textContent).toContain('Upkeep is off.')
-    expect(text()).not.toContain('Your tests check each step')
-    await press('Set up upkeep')
-    expect(document.querySelector('[role="switch"], input[type="checkbox"]')).not.toBeNull()
-  })
-
-  it('that line for a viewer says who can turn it on', () => {
-    Object.assign(state, { may: false, ci: found() })
-    render(off)
-    expect(text()).toContain('An owner, admin or member of this app can turn it on.')
-    expect(button('Set up upkeep')).toBeUndefined()
-  })
-
-  it('finds that nobody has a use for do not take the first place, and nothing jumps while they load', () => {
-    state.ci = found('not_useful')
-    render(off)
-    expect(order('Upkeep is off', '“Lint” is often red')).toBe(true)
-    Object.assign(state, { ci: null, ciLoading: true })
-    render(off)
-    expect(text()).not.toContain('Upkeep is off')
-  })
-
-  it('the finds keep their place, and an open one stays open, when the last one is answered', async () => {
-    state.ci = found()
-    render(off)
-    await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label^="More on"]')!.click())
-    state.ci = found('not_useful')
-    render(off)
-    expect(order('“Lint” is often red', 'Upkeep is off')).toBe(true)
-    expect(document.querySelector('button[aria-label^="More on"]')!.getAttribute('aria-expanded')).toBe('true')
-  })
-
-  it('while upkeep is on, its own state stays first', () => {
-    state.ci = found()
-    render(view({ next: wait('no_list', 'There is no list yet.') }))
-    expect(order('There is no list yet.', '“Lint” is often red')).toBe(true)
-  })
-
-  it('an open find has the filled button only where the next job does not', async () => {
-    state.ci = found()
-    render(view({ next: { ready: true, item } }))
-    await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="mushi-page-upkeep"] button[aria-label*="Lint"]')!.click())
-    expect(button('Copy the fix prompt')).toBeDefined()
-    expect(filled()).toEqual(['Copy for your agent'])
-    render(view({ next: wait('daily_limit') }))
-    expect(filled()).toEqual(['Copy the fix prompt'])
+    expect(document.querySelector('h1')!.textContent).toBe('Code clean-up')
+    expect(text()).not.toMatch(/\bCI\b/)
   })
 
   const worker = () => {
@@ -174,7 +121,7 @@ describe('off', () => {
     mocks.ask.mockReset().mockResolvedValue('verified')
     mocks.apiFetchMutate.mockResolvedValueOnce(refusal)
     render(view())
-    await press('Upkeep settings')
+    await press('Clean-up settings')
     worker()
     await press('Save')
     expect(sent().map((x) => x[2])).toEqual([{ runOn: 'lane', jobsPerDay: 3 }, { runOn: 'lane', jobsPerDay: 3 }])
@@ -186,7 +133,7 @@ describe('off', () => {
     mocks.ask.mockReset().mockResolvedValue('cancelled')
     mocks.apiFetchMutate.mockResolvedValue(refusal)
     render(view())
-    await press('Upkeep settings')
+    await press('Clean-up settings')
     worker()
     await press('Save')
     expect(sent()).toHaveLength(1)
@@ -196,13 +143,13 @@ describe('off', () => {
 
   it('offers unused and copied code, and no other kind', async () => {
     render(view())
-    await press('Upkeep settings')
+    await press('Clean-up settings')
     expect([...document.querySelectorAll('fieldset label')].map((l) => l.textContent)).toEqual(['Unused code', 'Copied code'])
   })
 
   it('sends only what changed, so turning it off beside a worker is never a request for more', async () => {
     render(view({ settings: { ...settings, runOn: 'lane' } }))
-    await press('Upkeep settings')
+    await press('Clean-up settings')
     await act(async () => document.querySelector<HTMLElement>('[role="switch"], input[type="checkbox"]')!.click())
     await press('Save')
     expect(sent().map((x) => x[2])).toEqual([{ enabled: false }])
@@ -210,7 +157,7 @@ describe('off', () => {
 
   it('works with any agent and no key of ours, and asks for Cursor only where a worker does it', async () => {
     render(off)
-    await press('Set up upkeep')
+    await press('Set it up')
     expect(text()).toContain('Any coding agent with the Mushi Mushi MCP server')
     expect(text()).toContain('needs no AI key')
     expect(text()).toContain('Without a GitHub connection you merge the branch yourself.')
@@ -227,12 +174,12 @@ describe('off', () => {
     state.may = false
     render(off)
     expect(text()).toContain('An owner, admin or member of this app can turn it on.')
-    expect(button('Set up upkeep')).toBeUndefined()
+    expect(button('Set it up')).toBeUndefined()
   })
 
   it('still shows a run that is open, and only the ends that work while it is off', async () => {
     render(view({ settings: { ...settings, enabled: false }, next: wait('off'), run: run() }))
-    expect(text()).toContain('Upkeep is off for this app.')
+    expect(text()).toContain('Clean-up is off for this app.')
     await press('Close this run')
     expect([...document.querySelectorAll<HTMLInputElement>('input[name="upkeep-end"]')].map((r) => r.value)).toEqual(['by_hand', 'drop'])
   })
@@ -282,7 +229,7 @@ const filled = () => [...document.querySelectorAll('button')].filter((b) => b.da
 describe('one first action', () => {
   const kept = run()
   it.each([
-    ['off', view({ settings: { ...settings, enabled: false }, next: wait('off') }), ['Set up upkeep']],
+    ['off', view({ settings: { ...settings, enabled: false }, next: wait('off') }), ['Set it up']],
     ['a job is ready', view({ next: { ready: true, item } }), ['Copy for your agent']],
     ['a job is ready for a worker', view({ settings: { ...settings, runOn: 'lane' }, next: { ready: true, item } }), []],
     ['the list is done and the run holds changes', view({ next: wait('nothing_left'), run: kept }), ['Close this run']],
@@ -400,7 +347,7 @@ describe('the open run', () => {
     state.may = false
     render(view({ run: run({ jobs: [job({ state: 'held' })] }), list: { commit: 'c', at: '2026-12-25T00:00:00Z', missing: [], listedOnly: false, total: 1, items: [{ ...item, findingId: 'f1', leftAlone: false, why: null }] } }))
     await openRow('More on oldName in format.ts')
-    for (const name of ['Close this run', 'Stop', 'Leave this one alone', 'Upkeep settings']) expect(button(name), name).toBeUndefined()
+    for (const name of ['Close this run', 'Stop', 'Leave this one alone', 'Clean-up settings']) expect(button(name), name).toBeUndefined()
   })
 })
 
@@ -492,7 +439,7 @@ describe('the list', () => {
     await openRow('More on name1 in format.ts')
     await press('Put it back')
     expect(sent()).toEqual([['POST', '/v1/admin/projects/p1/upkeep/put-back', { findingId: 'f1' }]])
-    expect(mocks.success).toHaveBeenCalledWith('Upkeep may take this one again')
+    expect(mocks.success).toHaveBeenCalledWith('Clean-up may take this one again')
     expect(state.reload).toHaveBeenCalled()
     mocks.apiFetchMutate.mockResolvedValue({ ok: false, error: { code: 'DB_ERROR', message: 'Try later.' } })
     await press('Put it back')
@@ -512,7 +459,7 @@ describe('the server', () => {
   it.each([['404: 404 Not Found (HTTP_ERROR)', 'HTTP_ERROR'], ['No such route. (NOT_FOUND)', 'NOT_FOUND']])('that does not have upkeep is said plainly, with what to do: %s', (error, errorCode) => {
     Object.assign(state, { error, errorCode })
     render()
-    expect(text()).toContain('This server does not have upkeep yet')
+    expect(text()).toContain('This server cannot clean up code yet')
     expect(text()).toContain('Update Mushi Mushi on your server')
   })
 
@@ -520,7 +467,7 @@ describe('the server', () => {
     for (const [error, errorCode] of [['Something broke (DB_ERROR)', 'DB_ERROR'], ['Project not found (NOT_FOUND)', 'NOT_FOUND']]) {
       Object.assign(state, { error, errorCode })
       render()
-      expect(text()).not.toContain('This server does not have upkeep yet')
+      expect(text()).not.toContain('This server cannot clean up code yet')
     }
   })
 })

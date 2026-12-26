@@ -10,7 +10,7 @@ You need your app running locally and a coding agent you are signed in to (Claud
 npx @mushi-mushi/ux ui   # the studio on 127.0.0.1: pick agent, model and pages, then watch each attempt
 ```
 
-Docs: [@mushi-mushi/ux](https://kensaur.us/mushi-mushi/docs/sdks/ux) · [UX runs in the console](https://kensaur.us/mushi-mushi/docs/admin/ux-runs)
+Docs: [@mushi-mushi/ux](https://kensaur.us/mushi-mushi/docs/sdks/ux) · [Screen repairs in the console](https://kensaur.us/mushi-mushi/docs/admin/ux-runs)
 
 ```mermaid
 flowchart LR
@@ -129,7 +129,7 @@ mushi-ux scorecard --url https://example.com/admin/ \
 - **The viewport:** desktop first, 1440×900. Set it per app on the console, or pass `--viewport 390x844`.
 - **Root causes:** problems that come from one shared thing (a component, a banner, a status rule) become one cause with every page it touches. So do two pages that disagree about the same fact. `--file` files at most 5 causes a run, one report per cause. A cause that is already open only gets its pages refreshed.
 - **`--from-captures <dir>`** scores captures another browser driver wrote as `<dir>/pages/<page>/{facts.json, early.png, settled.png}`. Use it when the signed-in profile is already open in another browser.
-- **Output:** `scorecard.md` and `scorecard.json` in the run folder. `--sync` shows the run on the console (UX runs → Scorecard), with each page's trend across runs.
+- **Output:** `scorecard.md` and `scorecard.json` in the run folder. `--sync` shows the run on the console (Screen repairs → Scorecard), with each page's trend across runs.
 
 ### Signed-in captures from a local worker
 
@@ -183,11 +183,11 @@ mushi-ux fresh-eyes --url https://example.com --goal "get my first report" \
 - **Accounts:** the model types `{{email}}` and `{{password}}`; code fills in `MUSHI_FRESH_EYES_EMAIL` / `MUSHI_FRESH_EYES_PASSWORD` (your app's test account) or, for Mushi Mushi itself, `--mint-account` (an operator key; the account is flagged synthetic and deleted after a day). The real values never reach the prompt, the timeline or the console.
 - **Terminal setup:** `--terminal` runs a CLI setup step itself when a screen asks for a terminal: a sample app in a temp folder, the setup command (`--setup-command`, `{projectId}` and `{apiKey}` filled from the screen), one report through the widget, each phase timed.
 - What the model reads: the page's main content first, then its navigation, never a control a mouse user cannot see. A window a click opens on the app (a sign-in popup) is followed. A wait that hits its 20 s cap is marked on its step and never counted as the app's time. `--steps` defaults to 30, or 60 with a test account; the minted account's user id is in the log and timeline (never its password).
-- Output: `timeline.md` (each step, its screenshot, app wait and reading time, where it stalled), `result.json` and `shots/`. `--out <dir>` chooses the folder. `--sync` mirrors the run to the console's First-time user test page (a `--dry-run` too, marked "look around only"). `--request-stdin` reads the run (its id, start page, goal, visitors and test accounts) as JSON on stdin: how a local worker runs a test the console queued, so nothing it was given sits in argv.
+- Output: `timeline.md` (each step, its screenshot, app wait and reading time, where it stalled), `result.json` and `shots/`. `--out <dir>` chooses the folder. `--sync` mirrors the run to the console's First visit test page (a `--dry-run` too, marked "look around only"). `--request-stdin` reads the run (its id, start page, goal, visitors and test accounts) as JSON on stdin: how a local worker runs a test the console queued, so nothing it was given sits in argv.
 
 ## Release-kit clips
 
-`mushi-ux clips` records each flow you name as one short Playwright video (WebM), read-only through the same write guard, and uploads it into a release's kit, where a product-video tool picks it up (Releases → the release → Release kit).
+`mushi-ux clips` records each flow you name as one short Playwright video (WebM), read-only through the same write guard, and uploads it into a release's kit, where a product-video tool picks it up (What went live → the release → Release kit).
 
 ```bash
 mushi-ux clips --url https://staging.example.com --release <releaseId> \
@@ -200,7 +200,7 @@ mushi-ux clips --url https://staging.example.com --release <releaseId> \
 
 ## On GitHub Actions
 
-Copy [`docs/templates/mushi-ux.yml`](https://github.com/kensaurus/mushi-mushi/blob/master/docs/templates/mushi-ux.yml) to `.github/workflows/mushi-ux.yml` and set its `dev-command`. Start it from the Actions tab, or with **Run in the cloud** on the console's [UX runs](https://kensaur.us/mushi-mushi/docs/admin/ux-runs) page. It uses `cursor-cloud`, sees the app signed out, and opens one draft PR. Its pushes go to `mushi-ux/**`, so add `branches-ignore: ['mushi-ux/**']` to any CI that runs on every push.
+Copy [`docs/templates/mushi-ux.yml`](https://github.com/kensaurus/mushi-mushi/blob/master/docs/templates/mushi-ux.yml) to `.github/workflows/mushi-ux.yml` and set its `dev-command`. Start it from the Actions tab, or with **Run in the cloud** on the console's [Screen repairs](https://kensaur.us/mushi-mushi/docs/admin/ux-runs) page. It uses `cursor-cloud`, sees the app signed out, and opens one draft PR. Its pushes go to `mushi-ux/**`, so add `branches-ignore: ['mushi-ux/**']` to any CI that runs on every push.
 
 ## License
 

@@ -348,7 +348,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
   }
   const last = lane.queue.length - 1
   // Conflicts and audit lanes find their own work; they read no queue (the server refuses one).
-  // Takes "Captures only": captures and first-time user tests, never a report. Its queue shows
+  // Takes "Captures only": captures and first visit tests, never a report. Its queue shows
   // only while reports queued before the switch still wait, so they can be moved or removed.
   const capturesOnly = laneCapturesOnly(lane)
   const takesQueue = (c.mode === 'fix' || c.mode === 'followups' || c.mode === 'skill') && (!capturesOnly || lane.queue.length > 0)
@@ -513,7 +513,7 @@ export function WorkerLaneCard({ lane, host, now, showApp, common = null, onPatc
           </SelectField>
           <p className="text-xs text-fg-muted" data-testid={`${testId}-takes-hint`}>
             {capturesOnly
-              ? 'Screens captures and first-time user tests only. It never fixes code, and no report can be sent here.'
+              ? 'Screens captures and first visit tests only. It never fixes code, and no report can be sent here.'
               : queueOnly
               ? 'Only the reports you queue below. It never takes a new report on its own, whatever its severity.'
               : 'Worst first, one report per duplicate group. Reports you queue below go whatever their severity.'}

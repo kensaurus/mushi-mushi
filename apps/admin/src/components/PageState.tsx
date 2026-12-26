@@ -14,7 +14,7 @@ import { PageHeaderBar } from './PageHeaderBar'
 
 export function PageState({ children }: { children: ReactNode }) {
   const { pathname, search } = useLocation()
-  const title = hubViewLabel(pathname, search) ?? routeFallbackTitle(pathname)
+  const title = hubViewLabel(pathname, search) ?? routeFallbackTitle(pathname, search)
   return (
     <div className={PAGE_CONTENT_STACK}>
       {title ? <PageHeaderBar title={title} /> : null}

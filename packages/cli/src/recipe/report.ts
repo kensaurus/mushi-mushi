@@ -81,7 +81,7 @@ export function pushVerdict(answer: RecipePushAnswer, maxScore: number | null, l
   }
   if (d.gate?.enabled) {
     if (d.gate.exceeded) {
-      errors.push(`Deviance score ${d.score} is above this project's limit of ${d.gate.failAbove} (console: Design system → When the score is too high).`)
+      errors.push(`Deviance score ${d.score} is above this project's limit of ${d.gate.failAbove} (console: Matching colors and sizes → When the score is too high).`)
       failed = true
     } else {
       lines.push(`Within the project's limit of ${d.gate.failAbove}.`)

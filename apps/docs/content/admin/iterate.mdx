@@ -1,6 +1,6 @@
 ---
-title: Improvement runs
-description: The Improvement runs page in Mushi Mushi queues runs where one AI critiques a live URL against your goal and a second scores it, iteration by iteration.
+title: Draft and review rounds
+description: Draft and review rounds queues runs where one AI critiques a live URL against your goal and a second AI scores it, round by round.
 robots:
   index: false
   follow: true
@@ -10,9 +10,9 @@ import { Callout, Steps } from 'nextra/components'
 
 <AdminDocHero page="iterate" />
 
-# Improvement runs
+# Draft and review rounds
 
-**Route:** `/iterate` (sidebar: **Fixes › Improvement runs**, for Mushi Mushi operators. It is optional and hidden by default: while it is hidden the page has no sidebar row. Open it from ⌘K or this URL, or show it under **Settings → Display & sidebar → Choose sidebar pages**; formerly Iterate)
+**Route:** `/iterate` (sidebar: **Fix › Draft and review rounds**, for Mushi Mushi operators. It is optional and hidden by default: while it is hidden the page has no sidebar row. Open it from ⌘K or this URL, or show it under **Settings → Display & sidebar → Choose sidebar pages**; formerly Improvement runs, and before that Iterate)
 
 > **Scenario:** Your app's UX scores have been declining in session recordings. You
 > suspect the onboarding flow has friction but don't know where. Instead of spending
@@ -20,7 +20,7 @@ import { Callout, Steps } from 'nextra/components'
 > URL, describe the goal, and let the producer and judge models critique and
 > score it. You come back to a scored report for each iteration.
 
-In Mushi Mushi, the Improvement runs page runs **Plan → Do → Check → Act** scoring loops. The agent
+In Mushi Mushi, the Draft and review rounds page runs **Plan → Do → Check → Act** scoring loops. The agent
 crawls a URL, generates a quality critique across multiple dimensions (UX, performance,
 accessibility, etc.), attempts improvements, re-checks the score, and loops until either
 the target score is reached or the iteration limit is hit.
@@ -29,7 +29,7 @@ the target score is reached or the iteration limit is hit.
 
 ## Understanding the score
 
-The page's **typical score** is the middle final score of your runs, in whole points out of 10, the same way the Timeline says it (not an average in percent). Screens shows a check as a spread over three bands instead of one score.
+The page's **typical score** is the middle final score of your runs, in whole points out of 10, the same way the Timeline says it (not an average in percent). Screen scores shows a check as a spread over three bands instead of one score.
 
 Each run produces a **final score** from 0 to 1. This is the judge model's assessment
 of the target URL against the goal you described. A score of 0.85 means the judge
@@ -137,6 +137,6 @@ POST   /v1/admin/pdca/<id>/trigger (manually trigger queued run)
 
 ## Related pages
 
-- [Schema changes](/admin/drift) — check for regressions before starting an iteration loop
+- [Database changes](/admin/drift) — check for regressions before starting an iteration loop
 - [Mushi Mushi health](/admin/health) — verify LLM keys are working before queuing a run
 - [Fixes](/admin/fixes) — dispatch individual fixes outside the PDCA loop

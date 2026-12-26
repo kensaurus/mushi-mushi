@@ -398,7 +398,7 @@ function policiesItem(files: readonly PrCheckFile[], p: NonNullable<PrCheckInput
     ...item,
     advisory: true,
     label: p.scanWithoutRefsAt ? 'Policies: not checked (scan predates policy references)' : 'Policies: not checked (no Security scan)',
-    detail: `${item.detail} Scan it in Mushi Mushi (Security, Scan now): ${p.setupUrl}`,
+    detail: `${item.detail} Scan it in Mushi Mushi: ${p.setupUrl}`,
     evidence: { ...(item.evidence ?? {}), setup: 'security_scan' },
   }
 }

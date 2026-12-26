@@ -18,18 +18,19 @@ import { useEntitlements } from '../../lib/useEntitlements'
 import { Card, SegmentedControl, Btn } from '../ui'
 import { LINK_ACCENT } from '../../lib/chipTone'
 
-type HubGroup = Extract<NavGroupId, 'health-tests' | 'health-scans' | 'operator'>
+type HubGroup = Extract<NavGroupId, 'check' | 'improve-screens' | 'improve-people' | 'operator'>
 
 /** Same names and order as the sidebar. */
 const HUB_GROUPS: ReadonlyArray<{ id: HubGroup; label: string; hint: string }> = [
-  { id: 'health-tests', label: 'Tests', hint: 'Tests that use your app as a person would: scheduled tests, user stories and a first-time user test.' },
-  { id: 'health-scans', label: 'Scans', hint: 'Scans of your app and its data: security, journeys, content and its blueprint.' },
+  { id: 'check', label: 'Check', hint: 'What to read and test before a release.' },
+  { id: 'improve-screens', label: 'Your screens', hint: 'How your screens look, read and feel to use.' },
+  { id: 'improve-people', label: 'Your people', hint: 'Where new people and regular users get stuck.' },
   { id: 'operator', label: 'Operator', hint: 'Mushi Mushi’s own machinery: its health, jobs, CI runners, AI routes, grading and prompts.' },
 ]
 
 export function CheckVerificationHub() {
   const { isOperator, isSuperAdmin } = useEntitlements()
-  const [activeGroup, setActiveGroup] = useState<HubGroup>('health-tests')
+  const [activeGroup, setActiveGroup] = useState<HubGroup>('check')
 
   const groups = useMemo(() => HUB_GROUPS.filter((g) => g.id !== 'operator' || isOperator), [isOperator])
   const tabOptions = useMemo(() => groups.map((g) => ({ id: g.id, label: g.label })), [groups])
@@ -53,8 +54,8 @@ export function CheckVerificationHub() {
         helpTitle="About verification"
         helpWhatIsIt="A grouped index of the 4 · Verify tools, so you can prove a fix works before you ship it without scanning a long flat list."
         helpUseCases={[
-          'After a fix PR: run Scheduled tests from Tests',
-          'Before release: run the Security check from Scans',
+          'After a fix PR: run the robot tests',
+          'Before release: run the security check',
         ]}
         helpHowToUse="Choose a tab, then open the check you need."
       >
@@ -91,7 +92,7 @@ export function CheckVerificationHub() {
         ))}
       </ul>
 
-      {current.id === 'health-tests' && isOperator ? (
+      {current.id === 'check' && isOperator ? (
         <Card className="p-4">
           <p className="text-xs text-fg-muted">
             Need LLM call rates, cron job status, and provider probes?{' '}

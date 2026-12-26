@@ -207,7 +207,7 @@ export function driftFixTitle(d: DriftDraft): string {
 export function driftFixOutput(d: DriftDraft, targets: { primary: string; mirrors: string[] }, counts: CountEdits & { from?: number } = { files: [], skipped: [] }): FixOutput {
   const list = (xs: string[]) => (xs.length > 4 ? `${xs.slice(0, 4).join(', ')} and ${xs.length - 4} more` : xs.join(', '))
   const decided = d.removed.length
-    ? `On the Security page a person chose to remove ${d.removed.length} (${list(d.removed)}) and keep ${d.kept.length}.`
+    ? `On the page "Is it safe to ship?" a person chose to remove ${d.removed.length} (${list(d.removed)}) and keep ${d.kept.length}.`
     : `Nobody chose to remove any, so all ${d.kept.length} are written down as they are live.`
   const reason = 'Mushi Mushi\'s draft from your live database, unchanged'
   return {
@@ -238,5 +238,5 @@ export function driftRetryBlock(d: DriftDraft, prior: ReadonlyArray<{ summary: s
   const title = driftFixTitle(d)
   const closed = prior.find((a) => a.summary === title && a.pr_state === 'closed')
   if (!closed) return null
-  return `This draft is the same as in PR #${closed.pr_number ?? '?'}, which was closed without merging. Change what to keep or remove on the Security page (Scan now first if the database changed), or reopen that PR.`
+  return `This draft is the same as in PR #${closed.pr_number ?? '?'}, which was closed without merging. Change what to keep or remove on the page "Is it safe to ship?" (Scan now first if the database changed), or reopen that PR.`
 }

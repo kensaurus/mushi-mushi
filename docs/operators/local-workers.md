@@ -260,7 +260,7 @@ a `fix` lane takes the rounds too. Conflicts and audit lanes have no queue.
 ## Screens captures of a phone app
 
 [ADR 0079](../adr/0079-screens-captures-run-on-your-own-computer.md): when
-someone presses **Capture now** on Screens for a phone app, the app's GitHub
+someone presses **Capture now** on Screen scores for a phone app, the app's GitHub
 workflow only builds the debug APK. A worker on a machine with Android
 Studio's emulator takes the screens: any lane of that app claims the capture
 (claim kind `capture`) before its own work, downloads the APK through a
@@ -314,7 +314,7 @@ itself. Set any of it in `worker.json` under `capture`:
 | `enabled` | true | `false` keeps captures off this machine |
 
 Restart the worker after changing it. The worker never prints the build
-address, a key or a process command line. The run on Screens says why a
+address, a key or a process command line. The run on Screen scores says why a
 capture failed or stopped (no build within 90 minutes, a ready build not taken
 within 3 hours, the computer going quiet, or the worker's own reason), and the
 AI budget it held is given back.

@@ -1520,7 +1520,7 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
       return pr ? `Merge conflict on ${pr.repo}#${pr.pr_number}` : 'Merge conflict'
     }
     if (x.kind === 'audit') return 'Code-read audit pass'
-    if (x.kind === 'fresh_eyes') return 'First-time user test'
+    if (x.kind === 'fresh_eyes') return 'First visit test'
     if (x.kind === 'capture') return 'Screens capture'
     if (x.kind === 'upkeep') return 'Upkeep job'
     return title(x.report_id ?? '')

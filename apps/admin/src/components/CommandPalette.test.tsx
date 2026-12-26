@@ -121,8 +121,8 @@ describe('CommandPalette search', () => {
     ['keyboard shortcuts', 'Keyboard shortcuts'],
     ['workers', 'Fix progress'],
     ['prs', 'Pull requests'],
-    ['testers', 'Tester rewards'],
-    ['fresh eyes', 'First-time user test'],
+    ['testers', 'Thank-you points'],
+    ['fresh eyes', 'First visit test'],
     ['delete project', 'Manage apps'],
   ])('finds what "%s" means', async (query, label) => {
     await render()

@@ -9,7 +9,7 @@ description: "Tick several bugs or security findings and get one pull request th
 
 # Fix selected together
 
-**Where:** Bugs → tick two or more → **Fix selected together**. Security → tick two or more → **Fix N together**, or **Fix all**.
+**Where:** Bugs → tick two or more → **Fix selected together**. Is it safe to ship? → tick two or more → **Fix N together**, or **Fix all**.
 
 Five findings that belong together should ship as one change: one pull request, one review, one merge. Tick them and Mushi Mushi asks one agent to fix all of them in one pull request.
 
@@ -21,7 +21,7 @@ Five findings that belong together should ship as one change: one pull request, 
    - **Mushi cloud**: Mushi's cloud fix starts it now. It looks up the code for each finding on its own, by that finding's words and page, so every finding's files are in front of the agent. It reads up to 4 more files for each extra finding, 16 at most.
 3. Press **Start the fix**.
 
-On Security, **Fix N together** and **Fix all** start at once and use your worker when one can take it, else Mushi cloud.
+On **Is it safe to ship?**, **Fix N together** and **Fix all** start at once and use your worker when one can take it, else Mushi cloud.
 
 A worker lane whose machine runs an older Mushi CLI shows "update Mushi on that machine to use it". Update it with `npm i -g @mushi-mushi/cli@latest` and restart `mushi work --daemon`. Until then, pick Mushi cloud.
 

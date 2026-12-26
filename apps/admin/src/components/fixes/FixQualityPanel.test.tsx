@@ -13,6 +13,7 @@
 
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ apiFetch: vi.fn() }))
@@ -72,7 +73,7 @@ afterEach(() => {
 
 async function render() {
   await act(async () => {
-    root.render(createElement(FixQualityPanel, { fixId: 'f1' }))
+    root.render(createElement(MemoryRouter, null, createElement(FixQualityPanel, { fixId: 'f1' })))
   })
   for (let i = 0; i < 4; i++) await act(async () => { await Promise.resolve() })
 }
@@ -279,7 +280,31 @@ describe('FixQualityPanel screens of the fix', () => {
     const btn = q('fix-quality-score-screens') as HTMLButtonElement
     expect(btn.textContent).toBe('Score this fix\u2019s screens'.replace('\u2019', "'"))
     await act(async () => btn.click())
-    expect(q('fix-quality-notice')!.textContent).toContain('a worker of this app serves this fix')
+    expect(q('fix-quality-capture')!.textContent).toContain('a worker of this app serves this fix')
+  })
+
+  it('follows the queued capture to its result, or says that no worker answered', async () => {
+    vi.useFakeTimers()
+    try {
+      let quality = HELD_PAIR
+      mocks.apiFetch.mockImplementation(async (path: string) =>
+        path.endsWith('/quality/score-screens') ? { ok: true, data: { runId: 'r1', queued: true, headSha: 'abcdef1234567' } } : { ok: true, data: view({ quality }) },
+      )
+      await render()
+      const score = () => q('fix-quality-score-screens') as HTMLButtonElement
+      await act(async () => score().click())
+      expect(score().disabled).toBe(true)
+      await act(async () => void vi.advanceTimersByTime(30 * 60_000))
+      expect(q('fix-quality-capture')!.textContent).toContain('A worker of this app has to be on')
+      expect(q('fix-quality-capture')!.querySelector('a')!.getAttribute('href')).toBe('/pipeline?tab=workers')
+      await act(async () => score().click())
+      expect(q('fix-quality-capture')!.getAttribute('data-state')).toBe('running')
+      quality = { ...HELD_PAIR, checks: HELD_PAIR.checks.map((c) => (c.id === 'screens' ? { ...c, status: 'pass' as const, summary: 'No screen got worse.' } : c)) }
+      await act(async () => void vi.advanceTimersByTime(10_000))
+      expect(q('fix-quality-capture')!.textContent).toContain('The screens are compared.')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('a pass names a renamed link', async () => {

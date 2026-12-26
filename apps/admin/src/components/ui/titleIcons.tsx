@@ -45,7 +45,7 @@ const PANELS: Record<string, Icon> = {
   'debug logging (this browser)': IconTerminal,
   'check the connection': IconHealth,
   'install the bug widget': IconBolt,
-  'voice reports': IconMic,
+  'report by voice': IconMic,
   'coding agents': IconTerminal,
   notifications: IconBell, 'notices on your devices': IconBell,
   'for every app': IconProjects,
@@ -76,7 +76,7 @@ const PANELS: Record<string, Icon> = {
   'fixes and ci': IconGit,
   'developer details': IconTerminal,
   // Home
-  'needs you': IconFlag, 'where your bugs stand': IconAnomalies, 'this week vs last week': IconAnomalies, 'seven promises': IconShieldCheck, 'promise health': IconShieldCheck,
+  'needs you': IconFlag, 'where your bugs stand': IconAnomalies, 'this week vs last week': IconAnomalies, 'experience goals': IconShieldCheck,
   'where flow breaks': IconDrift, 'bugs with a fix this month': IconReports, 'screens that moved after a new version': IconCamera,
   'where visits start': IconReports, release: IconReleases, releases: IconReleases, pages: IconReports, screens: IconCamera,
   'access and details': IconKey, 'recent activity': IconClock,
@@ -185,7 +185,7 @@ export function panelIcon(title: string): ReactElement | null {
 /** Tabs by their label. One meaning per word, so "Overview" looks the same on every page. */
 const TABS: Record<string, Icon> = {
   // Settings
-  general: IconSettings, 'ai keys': IconKey, 'web tools': IconGlobe, 'voice reports': IconMic, 'sdk & connection': IconLink,
+  general: IconSettings, 'ai keys': IconKey, 'web tools': IconGlobe, 'report by voice': IconMic, 'sdk & connection': IconLink,
   security: IconShield, 'display & sidebar': IconSidebar,
   // Shared by many pages
   overview: IconDashboard, all: IconCatalog, 'all apps': IconProjects, 'this app': IconUser, history: IconClock, recent: IconClock,
@@ -194,8 +194,8 @@ const TABS: Record<string, Icon> = {
   // Home, team and health hubs
   timeline: IconClock, 'weekly insights': IconIntelligence, members: IconMembers, billing: IconBilling, 'activity log': IconAudit,
   compliance: IconCompliance, 'single sign-on': IconSSO, storage: IconStorage, 'all attempts': IconCatalog, 'pull requests': IconGit,
-  progress: IconNetwork, queue: IconQueue, 'safety stops': IconAlertTriangle, upkeep: IconRefresh, 'unusual spikes': IconAnomalies, 'ai spend': IconCost,
-  'schema changes': IconDrift, 'code size': IconGauge, growth: IconAnomalies, 'users & funnels': IconMembers, 'user activity': IconHealth,
+  progress: IconNetwork, queue: IconQueue, 'safety stops': IconAlertTriangle, 'code clean-up': IconRefresh, 'wasted check time': IconClock, 'sudden jumps': IconAnomalies, 'ai spend': IconCost,
+  'database changes': IconDrift, 'app weight': IconGauge, growth: IconAnomalies, 'users & funnels': IconMembers, 'user activity': IconHealth,
   connections: IconLink, 'mushi mushi’s ai & jobs': IconServer,
   // Bugs and fixes
   bugs: IconReports, signals: IconHealth, workers: IconServer, 'stopped early': IconAlertTriangle,

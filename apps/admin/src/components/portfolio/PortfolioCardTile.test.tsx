@@ -133,7 +133,7 @@ describe("links open the card's own app", () => {
   it.each([
     ['a status chip', () => host.querySelector('[aria-label="Status"] a')],
     ['the next step', () => host.querySelector('[data-testid="portfolio-next-step"]')],
-    ['the Blueprint footer link', () => [...host.querySelectorAll('a')].find((a) => a.textContent === 'Blueprint') ?? null],
+    ['the Built from footer link', () => [...host.querySelectorAll('a')].find((a) => a.textContent === 'Built from') ?? null],
     ['the app name', () => host.querySelector('h3 a')],
   ])("%s navigates with that card's project and leaves All apps", (_label, find) => {
     renderAt(createElement(PortfolioCardTile, { card: mine(), favicon }))

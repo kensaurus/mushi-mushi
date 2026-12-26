@@ -144,7 +144,7 @@ async function record(db: Db, run: EndingRun, kept: UpkeepJobRow[], pr: UpkeepPr
       category: 'other',
       // Fixed words and numbers: names and reasons of the jobs stay in the jobs.
       summary: `Upkeep: ${count}`,
-      description: `${count} that keep the behaviour of the app, one commit each, in one pull request. Nobody reported a bug here. The jobs, their numbers and what was checked are on the page Upkeep, under Health.`,
+      description: `${count} that keep the behaviour of the app, one commit each, in one pull request. Nobody reported a bug here. The jobs, their numbers and what was checked are on the page Code clean-up, under Improve.`,
       severity: 'low',
       status: 'fixing',
       confidence: 1,

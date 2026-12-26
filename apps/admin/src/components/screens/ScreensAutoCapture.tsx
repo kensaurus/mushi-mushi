@@ -26,6 +26,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Btn, Card } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
+import { useFollowRun } from '../../lib/useFollowRun'
 import { usePageData } from '../../lib/usePageData'
 import { useRecheckOnFocus } from '../../lib/useRecheckOnFocus'
 import { inOrder } from '../../lib/stepOrder'
@@ -286,6 +287,16 @@ export interface CaptureRetry {
   platform: 'android' | 'ios'
 }
 
+/** A capture on GitHub takes up to an hour. */
+const GITHUB_CAPTURE_LIMIT_MS = 90 * 60_000
+const GITHUB_CAPTURE_POLL_MS = 60_000
+
+/** Names the newest finished capture; null while GitHub still works on one. */
+function captureMark(a: Pick<Automation, 'lastRun' | 'lastCapture'>): string | null {
+  if (a.lastRun?.status === 'queued' || a.lastRun?.status === 'running') return null
+  return `${a.lastCapture?.at ?? ''} ${a.lastRun?.startedAt ?? ''}`
+}
+
 export function ScreensAutoCapture({ projectId, retry }: { projectId: string; retry?: CaptureRetry | null }) {
   const q = usePageData<Automation>(`/v1/admin/projects/${projectId}/ux-captures/automation`, { timeoutMs: READ_TIMEOUT_MS })
   const handledRetry = useRef(0)
@@ -302,6 +313,13 @@ export function ScreensAutoCapture({ projectId, retry }: { projectId: string; re
   const [error, setError] = useState<string | null>(null)
   const [showSteps, setShowSteps] = useState(false)
   const a = q.data ?? null
+  // A capture no computer of the person's takes: GitHub works on it alone, and the card asks now and then.
+  const onGithub = useFollowRun({ mark: a ? captureMark(a) : undefined, read: q.reload, limitMs: GITHUB_CAPTURE_LIMIT_MS, pollMs: GITHUB_CAPTURE_POLL_MS })
+  const landed = onGithub.state === 'ended'
+  useEffect(() => {
+    // The card's own line says how it ended.
+    if (landed) setNote(null)
+  }, [landed])
   // Back from GitHub (a permission granted, a pull request merged there): check again by itself.
   useRecheckOnFocus(q.reload, !!a?.connected)
 
@@ -309,6 +327,7 @@ export function ScreensAutoCapture({ projectId, retry }: { projectId: string; re
     setBusy('setup')
     setError(null)
     setNote(null)
+    onGithub.clear()
     const r = await apiFetchMutate<SetupResult>(`/v1/admin/projects/${projectId}/ux-captures/automation/setup`, {
       method: 'POST',
       body: JSON.stringify(pickedAppId ? { appId: pickedAppId } : {}),
@@ -332,6 +351,7 @@ export function ScreensAutoCapture({ projectId, retry }: { projectId: string; re
     setBusy(null)
     if (!r.ok) return setError(r.error?.message ?? 'GitHub did not merge the pull request.')
     setNote({ text: `Pull request #${pr.number} is merged.` })
+    onGithub.clear()
     q.reload()
   }
 
@@ -342,6 +362,8 @@ export function ScreensAutoCapture({ projectId, retry }: { projectId: string; re
     setBusy(null)
     if (!r.ok || !r.data) return setError(r.error?.message ?? 'The capture did not start.')
     setNote({ text: captureStartedNote(r.data), href: r.data.actionsUrl })
+    if (r.data.runId) onGithub.clear()
+    else onGithub.start(a ? (captureMark(a) ?? undefined) : undefined)
     q.reload()
   }
 
@@ -537,7 +559,7 @@ export function ScreensAutoCapture({ projectId, retry }: { projectId: string; re
       ) : null}
       {note ? (
         <p className="text-sm text-fg-secondary" role="status">
-          {note.text}{' '}
+          {onGithub.state === 'late' ? 'No screens after 90 minutes. GitHub shows what the capture did.' : note.text}{' '}
           {note.href ? <a href={note.href} target="_blank" rel="noreferrer" className="text-link underline">Open on GitHub</a> : null}
         </p>
       ) : null}

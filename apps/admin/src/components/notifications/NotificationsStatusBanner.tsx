@@ -42,14 +42,14 @@ export function NotificationsStatusBanner({
     return (
       <StatusBannerShell
         tone="warn"
-        title={'Reporter updates are turned off'}
+        title={'Answers to reporters are turned off'}
         subtitle={label}
         action={
           // The switch is on the Setup tab; Settings has no such control.
           onTab ? (
-            <Btn kind="open" size="sm" variant="primary" onClick={() => onTab('setup')}>Turn on reporter updates</Btn>
+            <Btn kind="open" size="sm" variant="primary" onClick={() => onTab('setup')}>Turn on answers to reporters</Btn>
           ) : (
-            <Btn kind="open" to="/notifications?tab=setup" size="sm" variant="primary">Turn on reporter updates</Btn>
+            <Btn kind="open" to="/notifications?tab=setup" size="sm" variant="primary">Turn on answers to reporters</Btn>
           )
         }
       />
@@ -95,7 +95,7 @@ export function NotificationsStatusBanner({
   return (
     <StatusBannerShell
       tone="ok"
-      title={'Reporter updates are working'}
+      title={'Answers to reporters are working'}
       subtitle={label}
       action={
         onTab ? (

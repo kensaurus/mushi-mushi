@@ -87,7 +87,7 @@ An install lifts the plan limits and turns on most plan features. These two stay
 
 | Feature | What it opens |
 | --- | --- |
-| `inventory_v2` | **User stories** in the console, its API and the MCP tools that say "Requires inventory_v2" |
+| `inventory_v2` | The page "What people can do" in the console, its API and the MCP tools that say "Requires inventory_v2" |
 | `soc2` | **Compliance** in the console, under **Team**. The nightly `soc2-evidence` job runs on every install, with or without it |
 
 Turn them on in your database, with the SQL editor of your Supabase project or `psql`:
@@ -99,7 +99,7 @@ set feature_flags = coalesce(feature_flags, '{}'::jsonb) || '{"inventory_v2": tr
 
 Leave out the one you don't want. The server reads the plans again within a minute; then reload the console. To turn one off, run it again with `false`. An upgrade keeps your choice, unless a new migration sets the features of a plan; then run it again.
 
-User stories has one more switch, per app. The job that works out the status of each story every 5 minutes runs only for apps that have it, and the console has no control for it:
+That page has one more switch, per app. The job that works out the status of each story every 5 minutes runs only for apps that have it, and the console has no control for it:
 
 ```sql
 update public.project_settings set inventory_v2_enabled = true where project_id = '<app id>';

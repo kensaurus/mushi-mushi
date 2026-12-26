@@ -27,9 +27,9 @@ const DEFAULT_TITLE = 'Mushi Mushi — the bug button for apps built with AI'
 
 /** The route's sidebar name, plus the hub view when it is not the first ("Team · Billing"). */
 function fallbackTitle(pathname: string, search: string): string | null {
-  const page = routeChromeLabel(pathname)
+  const page = routeChromeLabel(pathname, search)
   const view = page ? hubViewLabel(pathname, search) : null
-  return page && view ? `${page} · ${view}` : page
+  return page && view && view !== page ? `${page} · ${view}` : page
 }
 
 /** Longest page part a tab shows before the browser cuts it; a report title is clipped here. */

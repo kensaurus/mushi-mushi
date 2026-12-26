@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 /**
  * Capture every screen of a Capacitor (WebView) app on an Android emulator or
- * phone, in one command, for the Screens page (ADR 0073, ADR 0075 §11).
+ * phone, in one command, for the Screen scores page (ADR 0073, ADR 0075 §11).
  *
  * For each route it opens the page inside the app, waits for it to settle,
  * reads the page's own words over the WebView's DevTools connection (title,
@@ -27,7 +27,7 @@
  *
  * Needs: adb on PATH, and `npm i -D playwright` in the folder you run it from
  * (Playwright attaches to the app's WebView; no browser is downloaded).
- * Then drop the OUT folder on the Screens page, or upload it:
+ * Then drop the OUT folder on the Screen scores page, or upload it:
  *   npx @mushi-mushi/ux upload ./captures --platform android --score
  *
  * Run it on your own machine or CI runner with an emulator: Mushi never drives
@@ -133,7 +133,7 @@ for (const [name, route] of routes) {
 }
 writeFileSync(join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 1))
 
-// Which build the screens show, in build.json (the Screens page and `mushi-ux upload` read it):
+// Which build the screens show, in build.json (the Screen scores page and `mushi-ux upload` read it):
 // the installed app's versionName and versionCode, Android's version, the device model, and the
 // OTA bundle the WebView runs when the app says (a <meta name="ota"> or window.__OTA_ID__, or OTA_ID).
 const sh = (args) => {

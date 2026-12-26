@@ -85,7 +85,7 @@ export function ScreensStalledReview({
         {progress ? finishingLine(progress) : stalledReviewLine(upload)}
       </p>
       {canEditProject ? <div className="flex flex-wrap items-center gap-2">
-        <Btn kind="run" size="sm" variant="primary" onClick={() => void finish()} disabled={!!busy} data-testid="screens-stalled-finish">
+        <Btn kind="run" size="sm" variant="primary" onClick={() => void finish()} loading={busy === 'finish'} disabled={!!busy} data-testid="screens-stalled-finish">
           {upload.by === 'server' ? (busy === 'finish' ? 'Starting…' : 'Start the review') : busy === 'finish' ? 'Finishing…' : `Finish the review (${upload.total - upload.scored} left)`}
         </Btn>
         <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" onClick={() => void stop()} disabled={!!busy} data-testid="screens-stalled-stop">

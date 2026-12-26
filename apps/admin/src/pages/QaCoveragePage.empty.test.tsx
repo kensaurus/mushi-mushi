@@ -130,7 +130,7 @@ describe('QaCoveragePage while the list is loading under All apps', () => {
       )
     })
     const header = host.querySelector('[data-testid="header"]')!.textContent ?? ''
-    expect(header).toContain('Scheduled tests')
+    expect(header).toContain('Robot tests')
     expect(header).toContain('glot.it')
     expect(host.querySelector('[aria-label="Loading scheduled tests"]')).not.toBeNull()
   })
@@ -302,5 +302,25 @@ describe('the list and the test beside it', () => {
     mocks.runs = [{ id: 'r9', story_id: 'ok', status: 'passed', latency_ms: 900, started_at: '2026-12-01T00:00:00Z', finished_at: null, provider: null, provider_session_url: null, summary: 'Fine', assertion_failures: [], error_message: null, triggered_by: 'manual', created_at: '2026-12-01T00:00:00Z' }]
     await open()
     expect(button('Run now', host)).toBeTruthy()
+  })
+
+  it('shows the press at once, stays Queued well past two minutes, and says when no result came', async () => {
+    vi.useFakeTimers()
+    try {
+      mocks.coverage = [test('ok', 'Search')]
+      let accept: (answer: unknown) => void = () => {}
+      mocks.fetch = () => new Promise((resolve) => { accept = resolve })
+      await open()
+      await act(async () => button('Run now', host)!.click())
+      expect(button('Run now', host)!.disabled).toBe(true)
+      await act(async () => accept({ ok: true, data: { run_id: 'r9', queued: true } }))
+      await act(async () => void vi.advanceTimersByTime(3 * 60_000))
+      expect(button('Queued…', host)).toBeTruthy()
+      await act(async () => void vi.advanceTimersByTime(7 * 60_000))
+      expect(button('Run now', host)!.disabled).toBe(false)
+      expect(host.querySelector('[data-testid="qa-run-late"]')!.textContent).toContain('No result from the last run you started.')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

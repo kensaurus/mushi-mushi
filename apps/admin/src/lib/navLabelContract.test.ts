@@ -11,7 +11,8 @@
  *
  *          Resolution: registry path → <Route path element={<X/>}> in App.tsx
  *          → X's import → page file. Hub pages (/portfolio, /health, /team)
- *          render a PageHubView; their heading is the first view's page.
+ *          render a PageHubView; their heading is the first view's page. A view
+ *          that is a menu page of its own (/health?view=code) resolves to its page.
  */
 
 import { readFileSync } from 'node:fs'
@@ -229,8 +230,26 @@ interface Resolved {
 
 type Resolution = Resolved | { path: string; label: string; skip: string }
 
+/** `view === 'code' ? <CodeHealthPage />` in the hub page → the page that view opens; the last one stands alone (`: <AnomaliesPage />}`). */
+function viewComponent(path: string): { component: string; imports: Map<string, string> } | null {
+  const [base, view] = path.split('?view=')
+  const hubModule = view ? APP_IMPORTS.get(ROUTES.get(base!) ?? '') : undefined
+  if (!hubModule) return null
+  const source = read(moduleToFile('.', hubModule))
+  const chain = source.match(/view === 'code' \?[^\n]*: <(\w+) \/>\}/)
+  const component = source.match(new RegExp(`view === '${view}' \\? <(\\w+)`))?.[1] ?? (view === 'spikes' ? chain?.[1] : undefined)
+  return component ? { component, imports: parseComponentImports(source) } : null
+}
+
 function resolveEntry(entry: { path: string; label: string }): Resolution {
   const { path, label } = entry
+  const view = viewComponent(path)
+  if (view) {
+    const viewModule = view.imports.get(view.component)
+    if (!viewModule) return { path, label, skip: `<${view.component}> for ${path} is not imported by its hub page` }
+    const found = readPageHeadings(moduleToFile('pages', viewModule))
+    return 'skip' in found ? { path, label, skip: found.skip } : { path, label, pageFile: found.file, headings: found.headings }
+  }
   const component = ROUTES.get(path)
   if (!component) return { path, label, skip: `no direct <Route path="${path}"> in App.tsx` }
   const modulePath = APP_IMPORTS.get(component)

@@ -16,7 +16,7 @@ type Db = any
 // deno-lint-ignore no-explicit-any
 type Read = (run: () => PromiseLike<any>) => PromiseLike<any>
 
-const HIDDEN_SCRIPT = 'A hidden script in this repo can start when an agent opens it, so no agent may open the repo. Remove it by hand first: the console names the file under Security, AI and agents. Then press Scan now there.'
+const HIDDEN_SCRIPT = 'A hidden script in this repo can start when an agent opens it, so no agent may open the repo. Remove it by hand first: the console names the file under "Is it safe to ship?", AI and agents. Then press Scan now there.'
 
 /** Every rule has its sentence: a new rule without one does not compile. */
 const REASONS: Record<(typeof NO_AGENT_RULES)[number], string> = {

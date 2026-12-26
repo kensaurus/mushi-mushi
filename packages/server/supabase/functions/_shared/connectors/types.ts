@@ -101,7 +101,7 @@ export interface StoreMediaActs {
 /** Store media actions: never run through the generic execute route (connector-actions.ts). */
 export const STORE_MEDIA_ACTIONS = ['upload_screenshots', 'upload_app_preview', 'upload_listing_images', 'set_promo_video'] as const
 export const isStoreMediaAction = (action: string): boolean => (STORE_MEDIA_ACTIONS as readonly string[]).includes(action)
-export const USE_RELEASE_KIT_MESSAGE = 'Run store uploads from the release\'s kit (Releases → open the release → Ship it → Store uploads).'
+export const USE_RELEASE_KIT_MESSAGE = 'Run store uploads from the release\'s kit (What went live → open the release → Stores).'
 
 export interface ConnectorBinding {
   projectId: string

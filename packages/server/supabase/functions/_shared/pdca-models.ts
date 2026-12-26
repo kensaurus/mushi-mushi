@@ -37,7 +37,7 @@ export function pdcaModelError(field: string, raw: unknown, known: ReadonlySet<s
   if (typeof raw !== 'string' || !CLAUDE_MODEL_ID_RE.test(raw.trim())) return message
   const resolved = resolvePdcaModel(raw)
   if (!resolved.startsWith('claude-') || !known.has(resolved)) {
-    return `${field} "${raw.trim().slice(0, 64)}" is not a Claude model Mushi Mushi knows. Use ${PDCA_DEFAULT_MODEL}, or pick another from the list on the Improvement runs page.`
+    return `${field} "${raw.trim().slice(0, 64)}" is not a Claude model Mushi Mushi knows. Use ${PDCA_DEFAULT_MODEL}, or pick another from the list on the Draft and review rounds page.`
   }
   return null
 }

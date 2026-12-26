@@ -1,15 +1,15 @@
-# Unusual spikes
+# Sudden jumps
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/anomalies
 
 ---
-title: Unusual spikes
-description: The Unusual spikes view in the Mushi Mushi console runs statistical detectors on your metrics and files a bug report when a spike starts right after a release.
+title: Sudden jumps
+description: The Sudden jumps page in the Mushi Mushi console watches your metrics and files a bug report when a jump starts right after a release.
 ---
 
-# Unusual spikes
+# Sudden jumps
 
-**Route:** `/health?view=spikes` (**Mushi Mushi health → Unusual spikes**). The old `/anomalies`
+**Route:** `/health?view=spikes` (sidebar: **Improve › Your code › Sudden jumps**; formerly Unusual spikes). The old `/anomalies`
 link redirects there. Until October 2026 this was its own page, called Anomaly detection.
 
 **First on the page:** one sentence on the spikes to confirm or dismiss. Once metrics
@@ -118,4 +118,4 @@ PATCH /v1/admin/anomalies/<id>
 ## Related pages
 
 - [Bugs](/admin/reports) — auto-filed regression reports appear here
-- [Releases](/admin/releases) — the releases drawn on each metric chart
+- [What went live](/admin/releases) — the releases drawn on each metric chart

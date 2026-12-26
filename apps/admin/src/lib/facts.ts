@@ -141,7 +141,7 @@ export const FACTS: Readonly<Record<FactId, FactDef>> = {
   'supervision.debt_minutes': {
     id: 'supervision.debt_minutes',
     name: 'Waiting for you to read',
-    scope: "The least time it takes to read what waits on you, across your apps: held high-risk fixes nobody read since they shipped (Sign-offs), and open pull requests the AI review held. Each at its reading time's lower bound.",
+    scope: "The least time it takes to read what waits on you, across your apps: held high-risk fixes nobody read since they shipped (Changes to read), and open pull requests the AI review held. Each at its reading time's lower bound.",
     words: (v) => atLeastWords(v.value),
   },
   'supervision.week_minutes': {
@@ -158,7 +158,7 @@ export const FACTS: Readonly<Record<FactId, FactDef>> = {
   'fixes.shipped_before_read_30d': {
     id: 'fixes.shipped_before_read_30d',
     name: 'Shipped before anyone read the diff (all fixes)',
-    scope: 'Every fix shipped in 30 days, held or not, that shipped before a person read its diff. Sign-offs counts a read after shipping.',
+    scope: 'Every fix shipped in 30 days, held or not, that shipped before a person read its diff. Changes to read counts a read after shipping.',
     words: outOf,
   },
 }

@@ -43,8 +43,10 @@ function row(over: Partial<AuditRow> = {}): AuditRow {
 describe('SiteAuditControl', () => {
   let host: HTMLDivElement
   let root: Root
+  const refresh = vi.fn()
 
   beforeEach(() => {
+    refresh.mockReset()
     mocks.apiFetch.mockReset()
     mocks.apiFetch.mockResolvedValue({ ok: true, data: {} })
     host = document.createElement('div')
@@ -71,6 +73,7 @@ describe('SiteAuditControl', () => {
             url: 'https://tsumagoi.kensaur.us',
             firecrawlReady: true,
             onChanged: () => {},
+            refresh,
           }),
         ),
       )
@@ -140,6 +143,24 @@ describe('SiteAuditControl', () => {
     })
     expect(group()?.getAttribute('aria-disabled')).toBeNull()
     expect(radios().every((radio) => radio.disabled)).toBe(false)
+  })
+
+  it('follows a run by itself until its result is there, and says when none came', async () => {
+    vi.useFakeTimers()
+    try {
+      const line = () => host.querySelector('[data-testid="site-audit-run"]')
+      await render(row({ enabled: true, batch_id: 'b1' }))
+      expect(line()!.textContent).toContain('Running now')
+      await act(async () => void vi.advanceTimersByTime(10_000))
+      expect(refresh).toHaveBeenCalled()
+      await act(async () => void vi.advanceTimersByTime(30 * 60_000))
+      expect(line()!.textContent).toContain('No result after 30 minutes.')
+      await render(row({ enabled: true, last_run_at: '2026-10-30T21:29:44Z', last_summary: { pages: 200 } }))
+      expect(line()).toBeNull()
+      expect(host.textContent).toContain('Last run')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('says the run is starting, without Run now, between the click and the worker claiming it', async () => {

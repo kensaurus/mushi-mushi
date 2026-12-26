@@ -1,15 +1,15 @@
-# Screens
+# Screen scores
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/screens
 
 ---
-title: Screens
+title: Screen scores
 description: Your app's screens on one map, with Claude's review beside each and the pages each check reached. Check a website or a phone app in one click.
 ---
 
-# Screens
+# Screen scores
 
-**Route:** `/screens` (sidebar: **Screens**, in the band with Health and Promises)
+**Route:** `/screens` (sidebar: **Improve › Your screens › Screen scores**; formerly Screens)
 
 > **Scenario:** You shipped a release. You want to see your app's screens in one
 > place, know which pages each check reached, see what looks wrong or confusing,
@@ -51,7 +51,7 @@ description: Your app's screens on one map, with Claude's review beside each and
 | --- | --- | --- |
 | **Check my site** | Confirm your app's address and a screen size, press the button | Lists up to 25 pages of the site (only under the address's own path, so apps that share a host stay apart), takes a picture of each with Firecrawl, keeps a copy, has Claude review them. Signed-out pages only. Needs a Firecrawl key |
 | **Set up automatic captures** (phone app) | Enter your app id, open the pull request, add the `MUSHI_API_KEY` secret and `MUSHI_PROJECT_ID` variable it names, merge it | On **Capture now**, your repo's workflow builds the debug app, opens it on an Android emulator (iPhone only when you ask: it bills about 10 times an Android minute), takes the screens, records the version and build, and sends them here |
-| **Check signed-in pages** | Save your app's address, run a worker (`mushi work --daemon`) on a computer of yours, turn on test accounts (Personas) for a signed-in check, press the button | Your computer opens the address in its own browser, signs in with a test account made for this check, takes up to 25 pages (the address and the pages visitors open most) and sends them here. The password goes to your computer only and is never stored. In Mushi Mushi's own sign-in, the test account can view the app it checks (read only) and is deleted within a day. Without test accounts the pages are taken signed out, and the card says why. In early access it can also explore your app as a persona (below) |
+| **Check signed-in pages** | Save your app's address, run a worker (`mushi work --daemon`) on a computer of yours, turn on test accounts (**Test people**) for a signed-in check, press the button | Your computer opens the address in its own browser, signs in with a test account made for this check, takes up to 25 pages (the address and the pages visitors open most) and sends them here. The password goes to your computer only and is never stored. In Mushi Mushi's own sign-in, the test account can view the app it checks (read only) and is deleted within a day. Without test accounts the pages are taken signed out, and the card says why. In early access it can also explore your app as a persona (below) |
 | **Drop screenshots** | Drop a folder of PNGs, set the app version (filled from the last check or the folder's `build.json`) | Reviews each screen. Up to 200 screens go in one check: the console sends them in parts of 60 |
 
 Without GitHub connected, the page says how to connect it; dropping screenshots always works.
@@ -68,7 +68,7 @@ On [the operator's own apps](/admin/safety-stops#features-that-stay-with-the-ope
 
 - **The most visited pages**: the check above, up to 25 pages.
 - **Every page, tab and dialog it can reach**: pick who to explore as under **As** (one of
-  your personas, the visitors of the [First-time user test](/admin/ux-runs#first-time-user-test), or **A plain visitor**). Your computer signs in with
+  your personas, the visitors of the [First visit test](/admin/ux-runs#first-time-user-test), or **A plain visitor**). Your computer signs in with
   that persona's test account, opens every page it can reach, then the tabs, dialogs, menus
   and sections each page opens, and photographs each one. A state is named by its click
   path ("Settings › Billing tab › Change plan dialog").
@@ -147,7 +147,7 @@ whether the problems were grouped. **Check again** reviews what it left out.
 Keep the page open while it sends a dropped folder's pictures (the browser asks before you
 leave). Then you can close it: Mushi Mushi reviews every screen, writes the summary and
 closes the check. A screen that fails is tried once more, then listed with the reason. The
-line at the top of Screens says how far the review is, and **Cancel** stops it.
+line at the top of the page says how far the review is, and **Cancel** stops it.
 
 If every picture was sent but the review did not start, press **Start the review**: nothing is
 sent again. Left alone, Mushi Mushi starts it about 15 minutes after the upload began.

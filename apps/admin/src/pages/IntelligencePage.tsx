@@ -329,8 +329,9 @@ export function IntelligencePage() {
   usePublishPageContext({
     route: '/intelligence',
     title: projectName ? `Intelligence · ${projectName}` : 'Intelligence',
-    summary: statsLoading
-      ? 'Loading intelligence…'
+    summary: !statsData
+      // Not read (yet): nothing is known, and "none" would be a claim.
+      ? statsLoading ? 'Loading intelligence…' : undefined
       : stats.activeJobCount > 0
         ? 'Digest generation running'
         : stats.reportCount === 0

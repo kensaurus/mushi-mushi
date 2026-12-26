@@ -62,7 +62,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe('Code size with sizes from CI', () => {
+describe('App weight with sizes from CI', () => {
   it('leads with the files over budget, and its button opens the largest with how to split it', async () => {
     await open()
     expect(part('code-size-status')!.textContent).toContain('The largest has 2,450 lines. The web bundle is 330.5 KB gzipped.')
@@ -98,7 +98,7 @@ describe('Code size with sizes from CI', () => {
   })
 })
 
-describe('Code size without current sizes', () => {
+describe('App weight without current sizes', () => {
   it('says how to send them when CI never did', async () => {
     h.size = NONE
     await open()
@@ -132,7 +132,7 @@ describe('Code size without current sizes', () => {
   it('asks for an app when none is chosen', async () => {
     h.projectId = null
     await open()
-    expect(text()).toContain('see its code size')
+    expect(text()).toContain('see its weight')
   })
 })
 

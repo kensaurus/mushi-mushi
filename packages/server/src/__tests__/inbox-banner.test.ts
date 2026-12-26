@@ -25,7 +25,7 @@ describe('inboxBannerLabel', () => {
     expect(
       inboxBannerLabel([
         flag('act', hint),
-        flag('ops', 'Run probes in Health — degraded tools may silently drop context.'),
+        flag('ops', 'Run probes in Mushi Mushi health — degraded tools may silently drop context.'),
       ]),
     ).toBe(hint)
   })
@@ -35,7 +35,7 @@ describe('inboxBannerLabel', () => {
       flag('plan', REPORT_HINT),
       flag('do', 'Open each one to read why the last attempt stopped, then retry or hand off to your editor.'),
       flag('act', 'Fix-worker cannot ship PRs until GitHub and routing are healthy.'),
-      flag('ops', 'Run probes in Health — degraded tools may silently drop context.'),
+      flag('ops', 'Run probes in Mushi Mushi health — degraded tools may silently drop context.'),
     ])
     expect(label).toBe(
       'Read each diagnosis, then start a fix or close it as not a code bug. 2 of these 4 are failing connections — reconnect them instead.',

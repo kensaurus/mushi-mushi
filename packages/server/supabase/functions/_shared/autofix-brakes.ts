@@ -498,13 +498,13 @@ export function decideAutomaticFixGate(input: {
   }
   // A person set this security finding for later (Security page, ADR 0095): nothing fixes it on its own before then.
   const later = putOffUntil(input.report.custom_metadata ?? null, input.now ?? new Date())
-  if (later) return { allowed: false, brake: 'autonomy', reason: `Skipped: you set this for later, until ${later}. Fix it yourself any time, or bring it back on Security.` }
+  if (later) return { allowed: false, brake: 'autonomy', reason: `Skipped: you set this for later, until ${later}. Fix it yourself any time, or bring it back on the page "Is it safe to ship?".` }
   // "Made outside your migrations": which objects to keep or remove is the person's call (ADR 0095).
   // A person marked this bug as waiting on the owner (waiting-on-owner.ts): no automatic retries.
   if (waitingOnOwner(input.report.custom_metadata ?? null)) return { allowed: false, brake: 'autonomy', reason: WAITING_ON_OWNER_REASON }
   const personWhy = personOnlyWhy(input.report.custom_metadata ?? null)
-  if (personWhy === 'tenancy') return { allowed: false, brake: 'autonomy', reason: "Skipped: this fix changes who can read or write each tenant's data. Read the finding on Security, then Fix it yourself." }
-  if (personWhy) return { allowed: false, brake: 'autonomy', reason: 'Skipped: only you can choose which of these objects to keep and which to remove. Choose on Security, then Fix it.' }
+  if (personWhy === 'tenancy') return { allowed: false, brake: 'autonomy', reason: `Skipped: this fix changes who can read or write each tenant's data. Read the finding on the page "Is it safe to ship?", then Fix it yourself.` }
+  if (personWhy) return { allowed: false, brake: 'autonomy', reason: 'Skipped: only you can choose which of these objects to keep and which to remove. Choose on the page "Is it safe to ship?", then Fix it.' }
   // Content, not code (a price, a translation, opening hours…): a person checks it, in every position of the dial.
   const claim = contentClaimOf(input.report)
   if (claim) return { allowed: false, brake: 'content_claim', reason: contentClaimReason(claim) }

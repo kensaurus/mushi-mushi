@@ -359,7 +359,7 @@ describe('the button to the page that owns a check', () => {
   const run = (gate: string) => ({ runs: [{ id: 'r', gate, status: 'fail', started_at: '2026-11-21T03:05:00Z' }], findings: [] })
   it('leads to that page, and is not there when the findings live here', () => {
     render(run('code_health'))
-    expect(container.querySelector('a[href="/health?view=code"]')!.textContent).toContain('Open code size')
+    expect(container.querySelector('a[href="/health?view=code"]')!.textContent).toContain('Open App weight')
     render(run('schema_drift'))
     expect(container.querySelector('a[href^="/fullstack-audit"]')).toBeNull()
     expect(container.querySelector('a[href="/health?view=schema"]')).toBeNull()

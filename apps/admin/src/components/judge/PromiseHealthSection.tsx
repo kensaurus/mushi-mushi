@@ -220,11 +220,9 @@ function PromiseDetail({ p, tile, noUserReportsSaid, attention }: { p: PromiseHe
   return (
     <div className="@container/numbers flex min-w-0 flex-col gap-2">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
-        <h3 className="text-base font-semibold text-pretty text-fg">{PROMISE_NAME[p.promise]}</h3>
-        <span className="text-xs text-fg-secondary">
-          {p.promise}
-          {sharedScope ? ` · ${sharedScope}` : ''}
-        </span>
+        {/* The question itself stands in the row this opens from. */}
+        <h3 className="text-base font-semibold text-pretty text-fg">Its numbers</h3>
+        {sharedScope ? <span className="text-xs text-fg-secondary">{sharedScope}</span> : null}
       </div>
       <p className={`flex items-baseline gap-1.5 text-sm font-medium ${TILE_TONE[tile.state].ink}`} data-testid="promise-health-state">
         <Sign char={TILE_CHAR[tile.state]} textless className={TONE_MARK[TILE_SIGN[tile.state]]} />
@@ -339,7 +337,7 @@ export function PromiseHealthView({ data, failed = false, now = Date.now() }: { 
   const noUserReports = noUserReportsLine(promises, { canSwitch })
   return (
     <Section
-      title="Promise health"
+      title="Experience goals"
       action={
         canSwitch ? (
           <SegmentedControl<HeatScope> size="sm" value={scope} options={HEAT_SCOPES} onChange={setScope} ariaLabel="Whose reports to count" />
@@ -350,13 +348,13 @@ export function PromiseHealthView({ data, failed = false, now = Date.now() }: { 
       <p className="mb-1 flex items-center gap-1 text-sm text-fg-secondary" data-testid="promise-health-legend">
         <span>Last {data?.freshDays ?? 7} days, unless a number says otherwise</span>
         <InfoHint
-          content={`Each promise, the numbers that check it, and whether each produced a value in the last ${data?.freshDays ?? 7} days. A planned number is listed but not counted. A first read is Mushi Mushi's quick sort of a report that nobody has checked yet. Each number says whose rows it counts. Numbers are counted when you open this page; the grader's and the nightly ones say when they last ran.${canSwitch ? (scope === 'users' ? " Numbers from reports count your app's users only." : " Numbers from reports count everyone's: your team's, agents' and machines' too.") : ''}`}
+          content={`Each goal, the numbers that check it, and whether each produced a value in the last ${data?.freshDays ?? 7} days. A planned number is listed but not counted. A first read is Mushi Mushi's quick sort of a report that nobody has checked yet. Each number says whose rows it counts. Numbers are counted when you open this page; the grader's and the nightly ones say when they last ran.${canSwitch ? (scope === 'users' ? " Numbers from reports count your app's users only." : " Numbers from reports count everyone's: your team's, agents' and machines' too.") : ''}`}
         />
       </p>
       {failed || !data ? (
         <div className="flex items-center gap-2 text-sm" data-testid="promise-health-failed">
           <StatusWord state="not_checked" />
-          <span className="text-fg-secondary">Promise health could not be read. Refresh the page to try again.</span>
+          <span className="text-fg-secondary">The experience goals could not be read. Refresh the page to try again.</span>
         </div>
       ) : (
         <>

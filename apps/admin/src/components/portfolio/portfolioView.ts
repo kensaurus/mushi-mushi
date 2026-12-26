@@ -24,19 +24,19 @@ export function radarLabel(r: PortfolioRadarColumn, unreadable: readonly Portfol
     return { text: 'Risk checks: not fully read', tone: 'warn', hint: 'Not every risk check result could be read for this app, so its risks are unknown. This is not a pass. Refresh in a minute.' }
   }
   if (r.status === 'never_run' || !r.checkedAt) {
-    return { text: 'Risk checks: not run yet', tone: 'neutral', hint: 'The daily risk checks (expiring domain, store rules, privacy link, unused keys) have not run for this app yet. This is not a pass. Run them from its App blueprint page.' }
+    return { text: 'Risk checks: not run yet', tone: 'neutral', hint: 'The daily risk checks (expiring domain, store rules, privacy link, unused keys) have not run for this app yet. This is not a pass. Run them from its What it is built from page.' }
   }
   if (r.status === 'nothing_to_check') {
     return { text: 'Risk checks: nothing to check', tone: 'neutral', hint: 'The risk checks ran, but this app declares no store ids, domains or privacy link to check. Add a store block to the mushi.recipe.json file at your repo root.' }
   }
   if (r.status === 'error') {
     const n = r.errored > 0 ? ` ${r.errored} check${r.errored === 1 ? '' : 's'} could not run.` : ''
-    return { text: 'Risk checks failed', tone: 'danger', hint: `The last risk check could not finish.${n} This is not a pass. Run it again from the App blueprint page.` }
+    return { text: 'Risk checks failed', tone: 'danger', hint: `The last risk check could not finish.${n} This is not a pass. Run it again under What it is built from.` }
   }
   const total = r.open.error + r.open.warn
   const maybe = r.suspected ? ` ${r.suspected} of them ${r.suspected === 1 ? 'is' : 'are'} only suspected.` : ''
-  if (r.open.error > 0) return { text: `${total} risk${total === 1 ? '' : 's'} to fix`, tone: 'danger', hint: `${r.open.error} serious, ${r.open.warn} to look at.${maybe} Open the App blueprint page for each fix.` }
-  if (r.open.warn > 0) return { text: `${total} risk${total === 1 ? '' : 's'} to look at`, tone: 'warn', hint: `${r.open.warn} to look at.${maybe} Open the App blueprint page for each fix.` }
+  if (r.open.error > 0) return { text: `${total} risk${total === 1 ? '' : 's'} to fix`, tone: 'danger', hint: `${r.open.error} serious, ${r.open.warn} to look at.${maybe} Open What it is built from for each fix.` }
+  if (r.open.warn > 0) return { text: `${total} risk${total === 1 ? '' : 's'} to look at`, tone: 'warn', hint: `${r.open.warn} to look at.${maybe} Open What it is built from for each fix.` }
   const extra = r.unchecked > 0 ? ` ${r.unchecked} check${r.unchecked === 1 ? '' : 's'} could not decide and ${r.unchecked === 1 ? 'is' : 'are'} not counted as passing.` : ''
   return { text: 'No risks found', tone: 'ok', hint: `The last risk check found nothing to fix.${extra}` }
 }
@@ -273,7 +273,7 @@ export function appUrgency(card: PortfolioCard): AppUrgency {
   const others = (shown: number) => Math.max(0, problems.length - shown)
 
   if (card.error) {
-    return { level: 'broken', chip: { text: 'Could not read', tone: 'danger' }, short: 'its blueprint could not be read', next: { text: 'Open the App blueprint to see why', to: '/recipe', more: others(0) } }
+    return { level: 'broken', chip: { text: 'Could not read', tone: 'danger' }, short: 'its parts could not be read', next: { text: 'Open What it is built from to see why', to: '/recipe', more: others(0) } }
   }
   const failing = appProblems.find((p) => p.state === 'error')
   if (failing) {
@@ -296,7 +296,7 @@ export function appUrgency(card: PortfolioCard): AppUrgency {
   }
   // An older server sends no problem list: fall back to the headline state.
   if (card.needsLook === undefined && (card.worst === 'drift' || card.worst === 'error')) {
-    return { level: 'fix', chip: { text: 'Needs a look', tone: 'warn' }, short: 'a part to fix', next: { text: 'Open the App blueprint to see what to fix', to: '/recipe', more: 0 } }
+    return { level: 'fix', chip: { text: 'Needs a look', tone: 'warn' }, short: 'a part to fix', next: { text: 'Open What it is built from to see what to fix', to: '/recipe', more: 0 } }
   }
   const drift = appProblems.find((p) => p.state === 'drift')
   if (drift) {
@@ -323,7 +323,7 @@ export function appUrgency(card: PortfolioCard): AppUrgency {
       level: 'chores',
       chip: { text: stale ? 'Re-run checks' : 'Mushi Mushi setup', tone: 'neutral' },
       short: stale ? 'checks to re-run' : 'Mushi Mushi setup to finish',
-      next: { text: stale ? `${stale.label}: ${stale.reason}` : `Mushi Mushi setup: ${plural(chores.length, 'small fix', 'small fixes')} on the App blueprint page`, to: stale ? pageFor(first) : '/recipe', more: others(1) },
+      next: { text: stale ? `${stale.label}: ${stale.reason}` : `Mushi Mushi setup: ${plural(chores.length, 'small fix', 'small fixes')} under What it is built from`, to: stale ? pageFor(first) : '/recipe', more: others(1) },
     }
   }
   if (!card.radar.checkedAt) {

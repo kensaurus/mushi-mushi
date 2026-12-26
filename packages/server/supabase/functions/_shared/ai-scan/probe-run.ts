@@ -315,14 +315,14 @@ async function signInContext(db: Db, projectId: string, mode: Exclude<ProbeAuthM
   const ref = (ps as { supabase_project_ref?: string | null } | null)?.supabase_project_ref ?? null
   const s = (sc ?? {}) as { public_key?: string | null; test_a_email_ref?: string | null; test_a_password_ref?: string | null }
   if (!ref) return { error: 'Signing in needs your Supabase project connected (Settings \u203a General).' }
-  if (mode === 'test_login' && (!s.test_a_email_ref || !s.test_a_password_ref)) return { error: 'This endpoint is set to send as your test login, but no test login is saved under Security \u203a Live tests.' }
+  if (mode === 'test_login' && (!s.test_a_email_ref || !s.test_a_password_ref)) return { error: 'This endpoint is set to send as your test login, but no test login is saved under Settings \u203a Security, Live tests.' }
   // The ref is typed in Settings: sign in (or make a guest) only on a project the app's token can read.
   const pat = await deps.resolvePat(db, projectId).catch(() => null)
   if (!pat) return { error: 'Signing in needs your Supabase access token under AI keys, so Mushi Mushi knows the project is yours.' }
   if (!(await deps.tokenReadsProject(ref, pat).catch(() => false))) return { error: 'The access token under AI keys cannot read the connected Supabase project, so Mushi Mushi does not sign in to it.' }
   // The saved key, else the one the connected project lists (as the Supabase check reads it).
   const publicKey = s.public_key ?? (await deps.readPublicKey(ref, pat).catch(() => null))
-  if (!publicKey) return { error: 'Mushi Mushi has no publishable key to sign in with. Paste it under Security \u203a Live tests.' }
+  if (!publicKey) return { error: 'Mushi Mushi has no publishable key to sign in with. Paste it under Settings \u203a Security, Live tests.' }
   return { ref, publicKey, s }
 }
 
@@ -338,7 +338,7 @@ async function authorizationFor(db: Db, projectId: string, mode: Exclude<ProbeAu
     return { header: `Bearer ${guest.token}` }
   }
   const [email, password] = await Promise.all([deps.readSecret(db, s.test_a_email_ref!), deps.readSecret(db, s.test_a_password_ref!)])
-  if (!email || !password) return { error: 'The saved test login could not be read. Save it again under Security \u203a Live tests.' }
+  if (!email || !password) return { error: 'The saved test login could not be read. Save it again under Settings \u203a Security, Live tests.' }
   const res = await deps.signIn(ref, publicKey, email, password)
   if ('error' in res) return { error: `Your test login could not sign in: ${res.error.slice(0, 120)}.` }
   return { header: `Bearer ${res.token}` }
@@ -431,7 +431,7 @@ async function extraHeaders(db: Db, target: ProbeTargetRow, deps: ProbeRunDeps):
   } catch {
     // fall through
   }
-  return { error: 'The extra headers saved for this endpoint could not be read. Save them again under Security › Endpoint probes.' }
+  return { error: 'The extra headers saved for this endpoint could not be read. Save them again under Settings › Security, Endpoint probes.' }
 }
 
 /** An endpoint can echo request headers back: no saved header value is ever stored. */
@@ -475,7 +475,7 @@ export async function runProbes(db: Db, projectId: string, trigger: ProbeTrigger
   const nowIso = now.toISOString()
   const target = await loadProbeTarget(db, projectId)
   if (!target) return refuse(db, projectId, trigger, 'Set up an endpoint first.', nowIso)
-  if (!probesAgreed(target)) return refuse(db, projectId, trigger, 'Nobody agreed to probes for this app yet, or the agreement names no company. Agree on Security first.', nowIso)
+  if (!probesAgreed(target)) return refuse(db, projectId, trigger, 'Nobody agreed to probes for this app yet, or the agreement names no company. Agree on the page "Is it safe to ship?" first.', nowIso)
   // Saved before this rule, or edited in the database: checked again before anything is sent.
   const platform = platformEndpointProblem(target.endpoint_url)
   if (platform) return refuse(db, projectId, trigger, platform, nowIso)

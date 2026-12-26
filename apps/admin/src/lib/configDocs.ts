@@ -497,7 +497,7 @@ const SETTINGS_FIRECRAWL: ConfigDoc[] = [
     summary:
       'Your Firecrawl key — lets Mushi Mushi look up docs and release notes while reviewing a bug or drafting a fix.',
     howItWorks:
-      'When set, Research can crawl URLs during review; auto-fix pulls web snippets when local context is thin; a weekly cron checks dependency release notes. Stored encrypted in Vault. Leave unset to skip web research entirely.',
+      'When set, Fresh docs for a fix can crawl URLs during review; auto-fix pulls web snippets when local context is thin; a weekly cron checks dependency release notes. Stored encrypted in Vault. Leave unset to skip web research entirely.',
     default: { value: 'unset (web research disabled)' },
     backend: {
       table: 'project_settings',
@@ -783,9 +783,9 @@ const INTEGRATIONS: ConfigDoc[] = [
     id: 'integrations.sentry.web_vitals_signals',
     label: 'File slow-page web vitals (Poor INP, LCP, CLS) as signals',
     summary:
-      'Sentry issues titled “Poor INP”, “Poor LCP”, “Poor CLS”, “Poor FCP”, “Poor TTFB” or “Poor FID” go to Signals, not Bugs.',
+      'Sentry issues titled “Poor INP”, “Poor LCP”, “Poor CLS”, “Poor FCP”, “Poor TTFB” or “Poor FID” go to Trouble nobody reported, not Bugs.',
     howItWorks:
-      'A signal is listed on the Bugs page under Signals for 14 days. It gets the quick first check but no full diagnosis and does not count against your plan, unless you promote it to a bug. Rage and dead clicks are always signals. Applies to webhook alerts and the auto-import, not to issues you import by hand. Each one is counted on the Sentry card.',
+      'A signal is listed under Trouble nobody reported for 14 days. It gets the quick first check but no full diagnosis and does not count against your plan, unless you promote it to a bug. Rage and dead clicks are always signals. Applies to webhook alerts and the auto-import, not to issues you import by hand. Each one is counted on the Sentry card.',
     default: { value: 'on' },
     backend: {
       table: 'project_settings',
@@ -798,7 +798,7 @@ const INTEGRATIONS: ConfigDoc[] = [
   {
     id: 'integrations.sentry.signal_title_patterns',
     label: 'Also file as signals: titles containing',
-    summary: 'Sentry issues whose title contains any of these words go to Signals, not Bugs.',
+    summary: 'Sentry issues whose title contains any of these words go to Trouble nobody reported, not Bugs.',
     howItWorks:
       'Case-insensitive text, not a regular expression; up to 20, separated by commas. Useful for errors that are not bugs in your code, such as an update download that failed on a bad connection (“Failed to download from”) or a gateway timeout.',
     default: { value: 'none' },
@@ -829,9 +829,9 @@ const INTEGRATIONS: ConfigDoc[] = [
     id: 'integrations.sentry.min_events',
     label: 'Events or users before it is a bug',
     summary:
-      'A Sentry issue seen fewer times (or by fewer users) than this waits in Signals; it becomes a bug, and is diagnosed, once it reaches it.',
+      'A Sentry issue seen fewer times (or by fewer users) than this waits under Trouble nobody reported; it becomes a bug, and is diagnosed, once it reaches it.',
     howItWorks:
-      'Only the automatic import (every 15 minutes) checks the counts again: Sentry alerts carry no counts, and issue webhooks fire once, when the issue is created. With the automatic import off, an issue under the minimum stays in Signals and leaves after 14 days unless you promote it. A delivery with no counts at all (an issue alert) is filed as a bug as before. Either minimum can be empty.',
+      'Only the automatic import (every 15 minutes) checks the counts again: Sentry alerts carry no counts, and issue webhooks fire once, when the issue is created. With the automatic import off, an issue under the minimum stays in Trouble nobody reported and leaves after 14 days unless you promote it. A delivery with no counts at all (an issue alert) is filed as a bug as before. Either minimum can be empty.',
     default: { value: 'no minimum', range: '1–100000' },
     backend: {
       table: 'project_settings',

@@ -3,7 +3,7 @@
 The live-site watch ([ADR 0024](../adr/0024-live-site-watch-files-broken-pages-as-reports.md))
 loads an app's public pages once a day through a Firecrawl monitor on the
 project's own Firecrawl key, and files each newly broken page as a report.
-Users turn it on from **Inventory → Discovery → Watch your live site**; the
+Users turn it on from **What people can do → Discovery → Watch your live site**; the
 user-facing description is in
 [`apps/docs/content/admin/inventory.mdx`](../../apps/docs/content/admin/inventory.mdx).
 

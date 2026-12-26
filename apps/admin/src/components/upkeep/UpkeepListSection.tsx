@@ -37,7 +37,7 @@ export function UpkeepListSection({ projectId, list, mayChange, onChanged }: Pro
     setBusy(false)
     if (!res.ok) return toast.error('Not saved', res.error?.message ?? 'Try again.')
     setLeaving(null)
-    toast.success('Upkeep leaves this one alone')
+    toast.success('Clean-up leaves this one alone')
     onChanged()
   }
 
@@ -46,15 +46,15 @@ export function UpkeepListSection({ projectId, list, mayChange, onChanged }: Pro
     const res = await putUpkeepBack(projectId, entry.findingId)
     setBusy(false)
     if (!res.ok) return toast.error('Not saved', res.error?.message ?? 'Try again.')
-    toast.success('Upkeep may take this one again')
+    toast.success('Clean-up may take this one again')
     onChanged()
   }
 
   return (
-    <Section title="What the tools found" hint="Names, places and sizes from the tools in your project. Upkeep takes one entry at a time.">
+    <Section title="What the tools found" hint="Names, places and sizes from the tools in your project. Clean-up takes one entry at a time.">
       <p className="text-sm text-fg-secondary tabular-nums" data-testid="upkeep-list-line">
         {list.listedOnly
-          ? `${list.total} found, from a file somebody gave. Upkeep makes no jobs from such a list.`
+          ? `${list.total} found, from a file somebody gave. Clean-up makes no jobs from such a list.`
           : `${list.total} found, ${free} of them ready for a job.`}{' '}
         From {consoleDate(list.at, { time: true })}.
       </p>
@@ -93,7 +93,7 @@ export function UpkeepListSection({ projectId, list, mayChange, onChanged }: Pro
       {leaving ? (
         <PromptDialog
           title="Leave this one alone?"
-          body={`Upkeep makes no job from it, also when a later list finds it again: ${itemTitle(leaving)}.`}
+          body={`Clean-up makes no job from it, also when a later list finds it again: ${itemTitle(leaving)}.`}
           label="Why should it stay?"
           placeholder="For example: another repository uses it"
           confirmLabel="Leave it alone"

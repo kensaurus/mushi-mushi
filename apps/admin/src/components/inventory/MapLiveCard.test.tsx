@@ -68,6 +68,16 @@ describe('MapLiveCard', () => {
     expect(onDraft).toHaveBeenCalledWith('d1')
   })
 
+  it('says that no answer came once a crawl runs for over 20 minutes', async () => {
+    const crawl = (minutes: number) => ({ id: 'r1', status: 'running', base_url: 'https://shop.example', pages_crawled: 3, proposal_id: null, error_message: null, started_at: new Date(Date.now() - minutes * 60_000).toISOString() })
+    mocks.runs = { ...mocks.runs, runs: [crawl(5)] }
+    await render()
+    expect(host.querySelector('[data-testid="map-live-late"]')).toBeNull()
+    mocks.runs = { ...mocks.runs, runs: [crawl(21)] }
+    await render()
+    expect(host.querySelector('[data-testid="map-live-late"]')?.textContent).toContain('No answer for over 20 minutes')
+  })
+
   it('says when today’s budget is used up, and what raises it', async () => {
     mocks.runs = { runs: [], quota: { runsToday: 5, pagesToday: 80, maxRuns: 5, maxPages: 100 } }
     await render()

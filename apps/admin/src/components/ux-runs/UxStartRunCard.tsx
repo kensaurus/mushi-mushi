@@ -78,7 +78,7 @@ function MoreLine({ summary, children, testId }: { summary: string; children: Re
   )
 }
 
-export function UxStartRunCard({ hasRuns, projectId }: { hasRuns: boolean; projectId: string }) {
+export function UxStartRunCard({ hasRuns, projectId, newestRun, onRead }: { hasRuns: boolean; projectId: string; newestRun?: string | null; onRead?: () => void }) {
   const [where, setWhere] = useState<UxRunWhere>('local')
   return (
     <section aria-labelledby="ux-start-title" className="layout-section" data-testid="ux-start">
@@ -111,7 +111,7 @@ export function UxStartRunCard({ hasRuns, projectId }: { hasRuns: boolean; proje
           ]}
         />
         {where === 'cloud' ? (
-          <UxCloudRunCard projectId={projectId} embedded />
+          <UxCloudRunCard projectId={projectId} newestRun={newestRun} onRead={onRead} embedded />
         ) : (
         <>
         <div className="flex flex-wrap items-center gap-3">

@@ -619,7 +619,7 @@ async function crawlAndPersist(
           explanation: r.rendered
             ? 'The Firecrawl render is never signed in. Run `mushi-mushi-cli inventory crawl --playwright` signed in.'
             : verdict === 'unverified-auth'
-              ? 'Set a crawler sign-in (Inventory → Settings → crawler auth), or run `mushi-mushi-cli inventory crawl --playwright` signed in.'
+              ? 'Set a crawler sign-in (What people can do → Map file → Crawler settings), or run `mushi-mushi-cli inventory crawl --playwright` signed in.'
               : 'Run `mushi-mushi-cli inventory crawl --playwright`, which renders the page in a browser.',
         },
       })

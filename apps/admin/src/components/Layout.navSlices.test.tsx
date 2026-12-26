@@ -5,7 +5,7 @@
 /**
  * FILE: apps/admin/src/components/Layout.navSlices.test.tsx
  * PURPOSE: Pin which nav-meta slices Layout asks `useNavCounts` for.
- *          The one sidebar asks only for the top level's badges (the
+ *          The strip and the menu ask only for the first pages' badges (the
  *          same for the owner, ADR 0069); sub-pages and the Operator
  *          section read the base counts (ADR 0148). The open page adds nothing when it is not
  *          in the sidebar — that union existed for `layoutHeroFromStats`,
@@ -18,6 +18,9 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { navSlicesForPaths } from '../lib/navBadges'
 import { BUILDER_CORE_NAV_PATHS } from '../lib/navRegistry'
+
+/** What the strip and Settings show a badge for. */
+const SLICES = ['dashboard', 'fixes', 'releases', 'settings']
 
 const state = vi.hoisted(() => ({
   // The owner's account; a builder test sets false. Both get the same sidebar (ADR 0069).
@@ -114,12 +117,11 @@ function expectSlices(expected: readonly string[]): void {
 
 describe('Layout nav-meta slices', () => {
   it('asks only for the sidebar badges, not the open page', () => {
-    renderAt('/releases')
+    renderAt('/ops')
     const expected = navSlicesForPaths(BUILDER_CORE_NAV_PATHS)
     expectSlices(expected)
-    expect(expected).not.toContain('releases')
-    // Pipeline (worker flags) and Integrations are Labs now, off by default (ADR 0069).
-    expect(expected).toEqual(['dashboard', 'fixes', 'settings'])
+    // The strip's Ship step reads the releases slice (ADR 0166).
+    expect(expected).toEqual(SLICES)
   })
 
   it('does not add /billing or /health when those pages are not in the sidebar', () => {
@@ -137,14 +139,14 @@ describe('Layout nav-meta slices', () => {
     state.isOperator = false
     renderAt('/reports')
     expectSlices(navSlicesForPaths(BUILDER_CORE_NAV_PATHS))
-    expect(state.sliceCalls.at(-1)).toEqual(['dashboard', 'fixes', 'settings'])
+    expect(state.sliceCalls.at(-1)).toEqual(SLICES)
   })
 
   it('adds no slice for the Operator section (ADR 0148), so an operator reads what a builder reads', () => {
     renderAt('/queue')
     expect(container!.querySelector('#nav-section-operator a[href="/queue"]')).not.toBeNull()
     expectSlices(navSlicesForPaths(BUILDER_CORE_NAV_PATHS))
-    expect(state.sliceCalls.at(-1)).toEqual(['dashboard', 'fixes', 'settings'])
+    expect(state.sliceCalls.at(-1)).toEqual(SLICES)
   })
 })
 

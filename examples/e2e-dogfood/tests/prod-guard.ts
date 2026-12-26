@@ -87,7 +87,7 @@ export async function prodGuard(opts: {
     return {
       run: false,
       reason: body.loadFreeze === true
-        ? 'The load freeze is on (Health > Safety stops): no test suites against production.'
+        ? 'The load freeze is on (Mushi Mushi health > Safety stops): no test suites against production.'
         : '/health does not say the load freeze is off: refusing a production run.',
     }
   }

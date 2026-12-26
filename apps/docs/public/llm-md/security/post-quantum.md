@@ -52,7 +52,7 @@ Not urgent: start with the first row, and stop where it stops being easy.
 | Use Node.js 22.20, 24.5 or later | From those versions Node offers the new key exchange on its own requests |
 | Don't write your own encryption or add a "quantum-safe" proxy | It adds something that can break, and your platforms are doing this work |
 
-**Security › Encryption** in the console checks these for you, one row per
+**Is it safe to ship? › Encryption** in the console checks these for you, one row per
 layer, and gives your editor a prompt when there is something to do. It only
 checks: it changes no key and no setting. [How each row is
 checked](/admin/security#encryption).

@@ -119,7 +119,7 @@ Cron, billing, retention, and platform hygiene workers live alongside the 19 pip
 | `tremendous-redemption-worker` | Reward payout fulfillment |
 | `mistake-clusterer` / `mistake-summarizer` | Closed-loop mistake clustering + lesson summarization |
 | `release-builder` | Auto-drafts release notes / changelog credit |
-| `promise-snapshot` | Daily (23:40 UTC) keeps each app's N1–N7 numbers in `metric_series` (`promise.*`) for the Promises trend; 400-day retention |
+| `promise-snapshot` | Daily (23:40 UTC) keeps each app's N1–N7 numbers in `metric_series` (`promise.*`) for the Experience goals trend; 400-day retention |
 | `contract-graph-builder` / `drift-walker` | API contract graph + live-route drift crawl |
 | `prompt-auto-tune` | Classifier / prompt A-B tuning from judge feedback |
 | `library-modernizer` | Library modernization proposals |
@@ -289,7 +289,7 @@ Live App URL
   → Accept proposal
   → [Per story] test-gen-from-story (Claude → Playwright spec + Firecrawl YAML)
   → qa_stories (source='test_gen_from_story', approval_status by automation_mode)
-  → [Review/Approve in QA Coverage page or CLI/MCP]
+  → [Review/Approve in Robot tests page or CLI/MCP]
   → qa-story-runner executes on schedule
   → Failures → pdca-runner (mode='qa_story_improve')
   → Improved qa_stories (source='pdca', parent_story_id chain)
@@ -301,7 +301,7 @@ Live App URL
 | Mode | Behavior |
 |------|----------|
 | `auto` | Generated tests enabled immediately, no human review |
-| `review` | Test created with `approval_status='pending_review'`, shown in QA Coverage queue |
+| `review` | Test created with `approval_status='pending_review'`, shown in the Robot tests queue |
 | `approve` | Same as review — alias for explicit human approval workflow |
 
 ### Key Tables
@@ -1145,7 +1145,7 @@ automations it `blocks` and its part. Route in `api/routes/health-checks.ts`
 
 ## Journey optimizer (Nov 2026)
 
-Pillar 2 of [ADR 0058](./docs/adr/0058-one-stop-platform-to-enhance-vibe-coded-apps.md):
+In the console it is **Where people get stuck** (`/journeys`). Pillar 2 of [ADR 0058](./docs/adr/0058-one-stop-platform-to-enhance-vibe-coded-apps.md):
 how people move through the app, and what in the site map gets in their way.
 Console page `/journeys` (`apps/admin/src/pages/JourneysPage.tsx`). Routes in
 `api/routes/journeys.ts`, served by `api-ext` (by `api-loop` from 2026-12-01 to 2026-12-24; `api` forwards these paths).
@@ -1236,7 +1236,7 @@ Plan 017 (`docs/execplans/dead-code-voice-agent-loop.md`, ADRs 0007–0013).
 
 ## Fresh-eyes runs (Oct 27 2026)
 
-ADR 0053 (amended 2026-10-28). In the console it is the **First-time user test**. `mushi ux fresh-eyes --url <landing> --goal "<text>"` (`packages/ux/src/fresh-eyes.ts`, `fresh-eyes-terminal.ts`, `fresh-eyes-report.ts`, `fresh-eyes-request.ts`): a model that has never seen the product tries one goal, signed out; code times app wait plus reading (never model think time) to a code-defined goal check and files measured stalls after a model-free replay, opinions only when 2 sessions agree.
+ADR 0053 (amended 2026-10-28). In the console it is the **First visit test**. `mushi ux fresh-eyes --url <landing> --goal "<text>"` (`packages/ux/src/fresh-eyes.ts`, `fresh-eyes-terminal.ts`, `fresh-eyes-report.ts`, `fresh-eyes-request.ts`): a model that has never seen the product tries one goal, signed out; code times app wait plus reading (never model think time) to a code-defined goal check and files measured stalls after a model-free replay, opinions only when 2 sessions agree.
 
 | Object | Role |
 | --- | --- |
@@ -1246,7 +1246,7 @@ ADR 0053 (amended 2026-10-28). In the console it is the **First-time user test**
 | `synthetic_accounts` | service role only; also listed in `operator_users`; `emitProductEvent` skips them (`is_synthetic_subject`); `retention-sweep` deletes them after 24 h |
 | `ux_runs.kind = 'fresh_eyes'` | timeline, `ttfv_seconds`, steps, `stalled_at`; `PUT/GET /v1/admin/projects/:pid/fresh-eyes[/:runId]`, `…/uploads`, `…/findings` (`reports.source = 'fresh_eyes'`) |
 | `metric_series` | `fresh_eyes.ttfv_seconds`, `fresh_eyes.steps`, one row each per finished run |
-| Console | **First-time user test** page (`/first-user-test`; ⌘K finds it as fresh eyes, onboarding test, new user test; `/ux-runs?tab=fresh-eyes` redirects there): Run now, live status on `ux_runs`, timeline; Home "First-time setup" light once a run exists |
+| Console | **First visit test** page (`/first-user-test`; ⌘K finds it as fresh eyes, onboarding test, new user test; `/ux-runs?tab=fresh-eyes` redirects there): Run now, live status on `ux_runs`, timeline; Home "First-time setup" light once a run exists |
 | Run now on a local worker (amendment 2026-10-28) | Claim kind `fresh_eyes` (`api/routes/work-fresh-eyes.ts`, rules in `_shared/fresh-eyes-queue.ts`): any claiming lane of the app whose daemon sends `takes: ['fresh_eyes']` takes it first; the daemon runs `mushi-ux fresh-eyes --request-stdin --sync [--file \| --dry-run]` with Node, no shell, the run on stdin (`packages/cli/src/worker/fresh-eyes.ts`); test accounts minted at claim time only on the granting operator's own machine, sent once in the claim answer (`no-store`), never stored or logged |
 
 Operator guide: [`docs/operators/fresh-eyes.md`](docs/operators/fresh-eyes.md). A charter-driven `ux` lane mode for other UX runs is still BL-138.
@@ -1275,8 +1275,8 @@ ADRs 0136–0139. User docs: `apps/docs/content/admin/reports.mdx` (Live and Con
 | `PATCH /v1/admin/reports/:id` `closed_reason` | Adds `accepted_risk` (security findings only, with `accepted_until`; nothing reopens it by itself). The bug page's close dialog also offers `not_reproducible` as "Happened once, not reproducible". |
 | `GET /v1/admin/projects/:id/promise-health` | Judge page's Promise health, N1–N7 metrics from `docs/experience/promise-map.md`. Served by `api-loop`. |
 | `GET /v1/admin/projects/:id/experience/heat` | Home's "Where flow breaks" and the breakdown coverage line. Served by `api-loop`. Breakdowns need release flag `ebt_v1` (owner only, ring 0). |
-| `GET /v1/admin/projects/:id/pq-readiness`, `POST …/run` | Security › Encryption, post-quantum readiness by layer (ADR 0136, flag `pq_readiness`, owner only). Served by `api-more`. |
-| `POST /v1/ux/captures/:runId/coverage`, `GET /v1/admin/projects/:pid/ux-captures/coverage` | The Screens explore run's coverage map (ADR 0137, flag `screens_explore`, owner only); the worker claim is `screens_explore`. Served by `api-loop`. |
+| `GET /v1/admin/projects/:id/pq-readiness`, `POST …/run` | Is it safe to ship? › Encryption, post-quantum readiness by layer (ADR 0136, flag `pq_readiness`, owner only). Served by `api-more`. |
+| `POST /v1/ux/captures/:runId/coverage`, `GET /v1/admin/projects/:pid/ux-captures/coverage` | The Screen scores explore run's coverage map (ADR 0137, flag `screens_explore`, owner only); the worker claim is `screens_explore`. Served by `api-loop`. |
 | `byok_keys.base_url` for `firecrawl` | A self-hosted Firecrawl address, checked on save and every call (`_shared/web-fetch-provider.ts`); it cannot take screenshots, run page actions or monitors. |
 | `safety_evaluate` | The regressions stop counts one merge once (`merge_sha`), migration `20261216100000_safety_stop_counts_merges.sql`. |
 | `agent-pr-review` | Re-reviews read only the new commits, an unchanged head is never reviewed twice, at most 3 automatic rounds per PR (ADR 0030 amendment, migration `20261215171500_fix_review_rounds.sql`). |

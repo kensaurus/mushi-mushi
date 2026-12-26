@@ -131,6 +131,23 @@ describe('EncryptionSection', () => {
     render({ ...DATA, checkedAt: '2026-12-09T06:01:00Z' } as PqReadinessResponse)
     await act(async () => {})
     expect(words()).toEqual(['needs_you', 'not_checked', 'not_checked', 'ok', 'ok'])
+    expect(host.querySelector('[data-testid="encryption-run"]')!.textContent).toContain('The check has ended.')
+  })
+
+  it('says so when no new result came, and Check now comes back', async () => {
+    vi.useFakeTimers()
+    try {
+      render(DATA)
+      const check = () => host.querySelector('[data-testid="encryption-check-now"]') as HTMLButtonElement
+      await act(async () => check().click())
+      expect(check().disabled).toBe(true)
+      await act(async () => void vi.advanceTimersByTime(5 * 60_000))
+      expect(host.querySelector('[data-testid="encryption-run"]')!.textContent).toContain('No new result after 5 minutes.')
+      expect(check().disabled).toBe(false)
+      expect(words()).toContain('needs_you')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

@@ -446,7 +446,7 @@ Deno.serve(withSentry('judge-batch', async (req) => {
           driftAlerts.push(alert)
           if (settings.slack_webhook_url) {
             await sendSlackNotification(settings.slack_webhook_url, {
-              text: `⚠️ Prompt drift. ${escapeMrkdwn(alert)} Open the Judge page to compare versions.`,
+              text: `⚠️ Prompt drift. ${escapeMrkdwn(alert)} Open Triage grading to compare versions.`,
             }).catch(e => rootLog.child('judge').error('Slack prompt drift alert failed', { err: String(e) }))
           }
         }

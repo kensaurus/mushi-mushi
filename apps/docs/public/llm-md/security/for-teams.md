@@ -48,7 +48,7 @@ gives the full detail for each one.
 | **Browserbase** | The pages of your app that a QA story visits, when a story runs on Browserbase | US |
 | **GitHub** | Sign-in profile; repo metadata, code index and draft PRs when you connect a repository | US |
 | **Stripe** | Billing name, email, card details and invoices (paid plans only) | US |
-| **Firecrawl** | Public URLs you ask Mushi Mushi to crawl, Research page queries, and the opt-in known-fix search | US |
+| **Firecrawl** | Public URLs you ask Mushi Mushi to crawl, queries on the page Fresh docs for a fix, and the opt-in known-fix search | US |
 | **Tremendous** | Gift-card delivery for Bounties testers | US |
 
 With [bring-your-own-key](/security/byok), diagnosis, fix and review calls run

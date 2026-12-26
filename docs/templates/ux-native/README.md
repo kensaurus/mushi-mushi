@@ -7,7 +7,7 @@ your device: these scripts run on your own machine or CI.
 
 ## The easy way: from the console
 
-You may not need these scripts at all. On the Screens page:
+You may not need these scripts at all. On the Screen scores page:
 
 - **Check my site** captures a public web app from its address (signed-out pages).
 - **Set up automatic captures** opens a pull request that adds a capture
@@ -54,7 +54,7 @@ Settle time and accessibility checks are not measured on a device and show as
 | [`maestro-flow.yaml`](maestro-flow.yaml) | [Maestro](https://maestro.mobile.dev) (Android and iOS) | Walks your onboarding and takes a screenshot per screen; `maestro hierarchy` on a screen adds its words and buttons |
 | [`android-capture.sh`](android-capture.sh) | `adb` | The screen on the connected device or emulator, with its `uiautomator` dump |
 | [`ios-simulator-capture.sh`](ios-simulator-capture.sh) | `xcrun simctl` | The booted iOS simulator's screen |
-| [`capacitor-cdp-capture.mjs`](capacitor-cdp-capture.mjs) | `adb` + the app's WebView (Playwright) | **Every screen of a Capacitor app in one command**: each route from a `routes.json`, the page's own words read from the WebView, the same picture or redirect kept once. Drop the folder on the Screens page. Used on glot.it on 2026-11-30 (37 screens). |
+| [`capacitor-cdp-capture.mjs`](capacitor-cdp-capture.mjs) | `adb` + the app's WebView (Playwright) | **Every screen of a Capacitor app in one command**: each route from a `routes.json`, the page's own words read from the WebView, the same picture or redirect kept once. Drop the folder on the Screen scores page. Used on glot.it on 2026-11-30 (37 screens). |
 
 Run the shell scripts in bash or Git Bash. **Not in Windows PowerShell 5.1:**
 `adb exec-out screencap -p > x.png` there re-encodes the bytes and corrupts the
@@ -73,7 +73,7 @@ is: `appVersion`, `buildNumber`, `otaId`, `commitSha`, `envUrl`, `capturedAt`,
 - `BUNDLE_ID=com.example.app ./ios-simulator-capture.sh home` reads the app's
   `Info.plist`.
 
-The Screens page reads `build.json` from a dropped folder; `mushi-ux upload`
+The Screen scores page reads `build.json` from a dropped folder; `mushi-ux upload`
 reads it too, and `--app-version`, `--build`, `--ota` and `--commit` override
 it (in CI, `GITHUB_SHA` fills the commit).
 
@@ -98,7 +98,7 @@ It needs `MUSHI_API_KEY` (an `mcp:write` key: `mushi login`) and
 `MUSHI_PROJECT_ID`. The public SDK key cannot upload. From an editor, the MCP
 tool `upload_ux_captures` does the same (with `dir` on the stdio server).
 
-The check shows on the Screens page with its platform and build.
+The check shows on the Screen scores page with its platform and build.
 
 ## The SDKs' debug screenshot
 

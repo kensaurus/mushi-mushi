@@ -52,7 +52,7 @@ export function parseGatesInput(arg: string): { gates: string[] } | { error: str
     return {
       error:
         'The crawl gate is not run by the gates command: the server always skips it here. ' +
-        'Start a crawl with Inventory → Reconcile in the console, then run the api_contract gate, which reads its result.',
+        'Start a crawl with What people can do → Crawl the app in the console, then run the api_contract gate, which reads its result.',
     }
   }
   return { gates }

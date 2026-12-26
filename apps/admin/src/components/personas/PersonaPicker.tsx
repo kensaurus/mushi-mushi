@@ -24,7 +24,7 @@ export function PersonaPicker({ personas, value, onChange }: { personas: readonl
           Who visits
         </span>
         <Link to="/personas" className={`text-sm ${LINK_ACCENT}`}>
-          {personas.length ? 'Manage personas' : 'Add personas'}
+          {personas.length ? 'Manage test people' : 'Add test people'}
         </Link>
       </div>
       <div role="radiogroup" aria-labelledby="persona-picker-label" className="flex flex-wrap gap-1.5">

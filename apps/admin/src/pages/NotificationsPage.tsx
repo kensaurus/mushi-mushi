@@ -158,7 +158,7 @@ export function NotificationsPage() {
 
   usePublishPageContext({
     route: '/notifications',
-    title: tabbedPageTitle('Reporter updates', activeMeta.label, activeMeta.id === TABS[0].id),
+    title: tabbedPageTitle('Answers to reporters', activeMeta.label, activeMeta.id === TABS[0].id),
     filters: { tab: activeTab, show: filter, type: type || undefined, project_id: activeProjectId ?? undefined },
     criticalCount: stats.notificationsEnabled ? 0 : 1,
   })
@@ -206,7 +206,7 @@ export function NotificationsPage() {
   const header = (frame: PageFrame, strip: ReactNode, actions: ReactNode = null) => (
     <div className={TOP_LINE_CLASS[frame]}>
       <PageHeaderBar
-        title={copy?.title ?? 'Reporter updates'}
+        title={copy?.title ?? 'Answers to reporters'}
         projectScope={activeProjectId ? (stats.projectName ?? projectName ?? undefined) : undefined}
         strip={strip}
         helpTitle={copy?.help?.title ?? 'About reporter updates'}
@@ -223,7 +223,7 @@ export function NotificationsPage() {
         }
         helpHowToUse={
           copy?.help?.howToUse ??
-          'Filter by type or unread on Inbox, expand a row for the JSON payload, and mark read once verified. Reporter updates must be on (Setup tab).'
+          'Filter by type or unread on Inbox, expand a row for the JSON payload, and mark read once verified. Answers to reporters must be on (Setup tab).'
         }
       >
         {actions}
@@ -274,7 +274,7 @@ export function NotificationsPage() {
             <>
               <ReadOnlyLine />
               {statsData == null ? null : stats.notificationsEnabled ? (
-                <section aria-label="Reporter updates status">
+                <section aria-label="Answers to reporters status">
                   <StatLine
                     className="-mx-1.5"
                     label="Updates"

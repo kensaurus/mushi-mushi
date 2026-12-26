@@ -110,7 +110,7 @@ Add one step to your existing CI job (no new job needed):
           { method: 'POST', body: JSON.stringify(toPushBody(scan, headSha(scan.root), repoToolFindings, hashes)) },
         )
         if (!result.ok) die(result)
-        if (!opts.json) printLine(`Sent to Mushi: ${result.data.sentence} Filed ${result.data.filed}, closed ${result.data.closed}.${result.data.toolsToApprove ? ` ${result.data.toolsToApprove} MCP tools wait for approval on the Security page.` : ''}`)
+        if (!opts.json) printLine(`Sent to Mushi: ${result.data.sentence} Filed ${result.data.filed}, closed ${result.data.closed}.${result.data.toolsToApprove ? ` ${result.data.toolsToApprove} MCP tools wait for approval on the page "Is it safe to ship?".` : ''}`)
       }
 
       if (opts.json) {

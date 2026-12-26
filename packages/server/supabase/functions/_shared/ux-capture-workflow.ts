@@ -72,8 +72,8 @@ export function captureWorkflowYaml(input: CaptureSetupInput, fill: { apiEndpoin
   const lines = [
     CAPTURE_WORKFLOW_MARKER,
     '# Mushi screens: build the debug app here; your computer takes its screens.',
-    '# Added from Mushi (Screens, Set up automatic captures). It runs when you press',
-    '# "Capture now" on Screens, or by hand from the Actions tab.',
+    '# Added from Mushi (Screen scores, Set up automatic captures). It runs when you press',
+    '# "Capture now" on Screen scores, or by hand from the Actions tab.',
     '#',
     '# The Android job builds the debug APK and tells Mushi it is ready. A computer of',
     "# yours that runs the Mushi worker with Android Studio's emulator installs it,",
@@ -375,7 +375,7 @@ export function captureSetupPrBody(input: CaptureSetupInput, projectId: string):
   return [
     `Adds \`${CAPTURE_WORKFLOW_PATH}\`${input.ios ? ` and \`${CAPTURE_IOS_SCRIPT_PATH}\`` : ''}.`,
     '',
-    "When you press **Capture now** on Mushi Mushi's Screens page, this workflow builds the debug app and tells Mushi Mushi it is ready. Your own computer, running the Mushi Mushi worker with Android Studio's emulator, opens it, takes each screen and sends them to Mushi Mushi with the app version and build, so Claude reviews each one. No emulator runs on GitHub." + (input.ios ? ' The iOS job takes iPhone screens on a macOS runner when you ask for iOS.' : ''),
+    "When you press **Capture now** on Mushi Mushi's Screen scores page, this workflow builds the debug app and tells Mushi Mushi it is ready. Your own computer, running the Mushi Mushi worker with Android Studio's emulator, opens it, takes each screen and sends them to Mushi Mushi with the app version and build, so Claude reviews each one. No emulator runs on GitHub." + (input.ios ? ' The iOS job takes iPhone screens on a macOS runner when you ask for iOS.' : ''),
     '',
     'Before you merge:',
     '1. Add the repository secret `MUSHI_API_KEY`: an `mcp:write` key from Mushi Mushi (Manage apps → New key).',

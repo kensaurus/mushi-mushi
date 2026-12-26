@@ -29,7 +29,7 @@ describe('reporterChannelBadge', () => {
 
 describe('notificationsStatusAction', () => {
   it('turns updates on first, then setup, then the unopened inbox', () => {
-    expect(notificationsStatusAction({ topPriority: 'disabled', unread: 3 })).toEqual({ label: 'Turn on reporter updates', tab: 'setup', primary: true })
+    expect(notificationsStatusAction({ topPriority: 'disabled', unread: 3 })).toEqual({ label: 'Turn on answers to reporters', tab: 'setup', primary: true })
     expect(notificationsStatusAction({ topPriority: 'disabled', unread: 3 }, false)).toEqual({ label: 'Open Setup', tab: 'setup', primary: false })
     expect(notificationsStatusAction({ topPriority: 'no_messages', unread: 0 })?.tab).toBe('setup')
     expect(notificationsStatusAction({ topPriority: 'unread_backlog', unread: 2 })).toEqual({ label: 'See the unopened ones', tab: 'inbox', primary: false })

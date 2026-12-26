@@ -283,7 +283,7 @@ export function planAuditGateRefresh(input: {
       continue
     }
     if (input.inventory === 'none') {
-      skip('No current inventory. Ingest inventory.yaml (Inventory → Yaml) first.')
+      skip('No current inventory. Ingest inventory.yaml (What people can do → Map file) first.')
       continue
     }
     if (input.inventory === 'unknown') {
@@ -597,7 +597,7 @@ export function registerFullstackAuditRoutes(parent: Hono<{ Variables: Variables
             severity: 'error',
             category,
             title: `${GATE_TITLES[gate] ?? gate}: ${info.findings_count} issue${info.findings_count > 1 ? 's' : ''}`,
-            detail: `Gate "${gate}" found ${info.findings_count} finding${info.findings_count > 1 ? 's' : ''} in the last 7 days. Open the Inventory → Gates page to review.`,
+            detail: `Gate "${gate}" found ${info.findings_count} finding${info.findings_count > 1 ? 's' : ''} in the last 7 days. Open What people can do → Code checks to review.`,
             fix_available: gate !== 'schema_drift',
           })
         }

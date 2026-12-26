@@ -129,7 +129,7 @@ describe('nothing to look at', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
     await render()
     const step = host.querySelector('[data-testid="content-quality-first-step"]')!
-    expect(step.textContent).toContain('No content checks yet')
+    expect(step.textContent).toContain('No texts yet')
     expect(host.querySelector('[data-testid="content-quality-all-clear"]')).toBeNull()
     expect(host.querySelector('[role="tablist"]')).toBeNull()
     await press(button('Copy the request', step))

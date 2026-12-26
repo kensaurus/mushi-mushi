@@ -48,7 +48,7 @@ export function FirstUserTestPage() {
   return (
     <Frame>
       <div className={PANE_PAD}>
-        <NoAppState purpose="run a first-time user test on it" />
+        <NoAppState purpose="run a first visit test on it" />
       </div>
     </Frame>
   )
@@ -60,9 +60,9 @@ function Frame({ action, children }: { action?: ReactNode; children: ReactNode }
     <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col" data-testid="fresh-eyes-panel">
       <div className={TOP_LINE_CLASS.panes}>
         <PageHeaderBar
-          title="First-time user test"
+          title="First visit test"
           strip={null}
-          helpTitle="What is a first-time user test?"
+          helpTitle="What is a first visit test?"
           helpWhatIsIt="An AI that has never seen your app opens your start page and tries to do one thing, like signing up and using the main feature. It reads only what is on screen, as a new user would. Mushi Mushi times how long your app makes it wait and read, and shows where it got stuck: an error, a dead end, a sign-up it could not pass, or a step that needs an inbox, a key or a terminal."
           helpHowToUse="Press New test, check the start page and the goal, and press Run now. Your own computer runs it; when it cannot, the page says why and gives the command that fixes it. Look around only files nothing. File what stops them turns each problem into a bug report. Pick a test in the list to see every step with its screenshot."
           helpFlowPath="/first-user-test"
@@ -115,7 +115,7 @@ function FirstUserTests({ projectId }: { projectId: string }) {
     </Btn>
   ) : undefined
   const instead = !data ? (
-    error ? <ErrorAlert message={error} onRetry={reload} /> : <PanelSkeleton rows={4} label="Loading first-time user tests" inCard={false} />
+    error ? <ErrorAlert message={error} onRetry={reload} /> : <PanelSkeleton rows={4} label="Loading first visit tests" inCard={false} />
   ) : runs.length === 0 ? (
     <div className="flex flex-col gap-5" data-testid="fresh-eyes-none">
       <EmptyState
@@ -160,7 +160,7 @@ function FirstUserTests({ projectId }: { projectId: string }) {
         }
         list={
           <>
-            <ul aria-label="First-time user tests">
+            <ul aria-label="First visit tests">
               {runs.map((r) => {
                 const persona = personaOf(r.persona_id)
                 return (

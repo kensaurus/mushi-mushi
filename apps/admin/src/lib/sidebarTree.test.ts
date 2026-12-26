@@ -5,28 +5,30 @@ import { OPTIONAL_PAGES } from './sidebarPages'
 import {
   BUILDER_CORE_NAV_PATHS,
   CORE_NAV_PATHS,
-  NAV_BAND_STARTS,
+  JOURNEY_STEPS,
   NAV_GROUPS,
   NAV_PARENTS,
+  NAV_PARENT_ORDER,
   NAV_REGISTRY,
   OPERATOR_ROUTES,
-  SIGNALS_NAV_PATH,
   TOP_LEVEL_NAV_PATHS,
   buildStaticRoutes,
   navGroupEntries,
   navParentOf,
+  routeFallbackTitle,
   routeSection,
 } from './navRegistry'
 import {
   NAV_CHILDREN,
   OPERATOR_NAV_PATHS,
   activeParent,
-  activeTopLevel,
+  activePlace,
   isNavPathActive,
   isSidebarRowCurrent,
   sidebarChildPaths,
   sidebarChildren,
   sidebarOperatorGroups,
+  sidebarPlaces,
 } from './sidebarTree'
 
 const EVERYONE = { isOperator: true, isSuperAdmin: true }
@@ -37,7 +39,6 @@ const NONE = {}
 const FOOTER_NAV_PATHS = ['/feedback']
 
 const registryPaths = new Set(NAV_REGISTRY.map((e) => e.path))
-const labelOf = (path: string) => NAV_REGISTRY.find((e) => e.path === path)?.label
 // Pages hidden from the sidebar until shown (housekeeping 2026-12-06): Voice reports, Improvement runs.
 const HIDDEN_BY_DEFAULT = new Set(OPTIONAL_PAGES.filter((p) => p.defaultHidden).map((p) => p.path))
 const childPaths = (viewer = EVERYONE, choices = NONE) => new Set(sidebarChildPaths(sidebarChildren(viewer, choices)))
@@ -45,59 +46,63 @@ const operatorPaths = (viewer = EVERYONE, choices = NONE) => new Set(sidebarOper
 const groupsOf = (parent: string, viewer = EVERYONE) => sidebarChildren(viewer, NONE)[parent] ?? []
 const pathsOf = (parent: string, viewer = EVERYONE) => groupsOf(parent, viewer).flatMap((g) => g.entries.map((e) => e.path))
 
-// ADR 0148 (owner, 2026-12-18: "the grouping the ordering is weird"): the top level follows the job.
-describe('the top level follows the job (ADR 0148)', () => {
-  it('is Home | Bugs, Signals | Fixes, Sign-offs | Screens, Health, Promises | Settings', () => {
-    expect(TOP_LEVEL_NAV_PATHS).toEqual(['/reports', SIGNALS_NAV_PATH, '/fixes', '/sign-offs', '/screens', '/checks', '/promises', '/settings'])
-    expect(TOP_LEVEL_NAV_PATHS.map(labelOf)).toEqual(['Bugs', 'Signals', 'Fixes', 'Sign-offs', 'Screens', 'Health', 'Promises', 'Settings'])
+// ADR 0166 (owner, 2026-12-26: "steps are not logical, pages are not arranged logically too").
+describe('the places follow the work (ADR 0166)', () => {
+  it('is Home, the five steps, then Settings', () => {
+    expect(JOURNEY_STEPS).toEqual(['catch', 'fix', 'check', 'ship', 'improve'])
+    expect(NAV_PARENT_ORDER).toEqual(['home', ...JOURNEY_STEPS, 'settings', 'operator'])
+    expect(TOP_LEVEL_NAV_PATHS).toEqual(['/reports', '/fixes', '/sign-offs', '/releases', '/screens', '/settings'])
     expect(BUILDER_CORE_NAV_PATHS).toEqual(['/dashboard', ...TOP_LEVEL_NAV_PATHS])
-    expect(SIGNALS_NAV_PATH).toBe('/signals')
   })
 
-  it('starts a band at Bugs, Fixes, Screens and Settings', () => {
-    expect(NAV_BAND_STARTS).toEqual(['/reports', '/fixes', '/screens', '/settings'])
-    for (const p of NAV_BAND_STARTS) expect(BUILDER_CORE_NAV_PATHS).toContain(p)
+  it('says what each step gets you', () => {
+    for (const id of JOURNEY_STEPS) {
+      expect(NAV_PARENTS[id].say, id).toBeTruthy()
+      expect(NAV_PARENTS[id].about, id).toBeTruthy()
+    }
   })
 
-  it('keeps Security under Health and Connect under Settings, and lists no "More pages"', () => {
-    expect(BUILDER_CORE_NAV_PATHS).not.toContain('/security')
-    expect(BUILDER_CORE_NAV_PATHS).not.toContain('/connect')
-    expect(groupsOf('/checks').find((g) => g.id === 'health-scans')!.entries.map((e) => e.path)).toContain('/security')
-    expect(groupsOf('/settings').find((g) => g.id === 'settings-setup')!.entries.map((e) => e.path)).toContain('/connect')
+  it('leads Home and each step with its first page; Settings leads with setting up', () => {
+    for (const { id, groups } of sidebarPlaces(EVERYONE, NONE).filter((p) => p.id !== 'settings')) expect(groups[0]!.entries[0]!.path, id).toBe(NAV_PARENTS[id].path)
   })
 })
 
-describe('the groups under each top-level page', () => {
+describe('the pages of each place', () => {
   it('gives a builder these rows, in this order, under these headings', () => {
-    const tree = Object.fromEntries(
-      Object.entries(sidebarChildren(USER, NONE)).map(([parent, groups]) => [
-        parent,
-        groups.map((g) => [g.title, g.entries.map((e) => e.label)]),
-      ]),
-    )
+    const tree = Object.fromEntries(sidebarPlaces(USER, NONE).map(({ id, groups }) => [id, groups.map((g) => [g.title, g.entries.map((e) => e.label)])]))
     expect(tree).toEqual({
-      '/dashboard': [[null, ['All apps', 'Ops']]],
-      '/reports': [
-        ['Sort & file', ['Similar bugs']],
-        ['Reporters', ['Reporter updates', 'Tester rewards', 'Spam & abuse']],
+      home: [[null, ['Home', 'All apps']]],
+      catch: [
+        [null, ['Bugs', 'Same bug, many reports', 'Trouble nobody reported']],
+        ['People who report', ['Answers to reporters', 'Thank-you points', 'Spam']],
       ],
-      '/fixes': [[null, ['Code map', 'Lessons', 'Releases']]],
-      '/checks': [
-        ['Tests', ['Scheduled tests', 'User stories', 'First-time user test', 'Personas']],
-        ['Scans', ['Security', 'Journey optimizer', 'Content checks', 'App blueprint']],
+      fix: [[null, ['Fixes', 'Rules for your agent', 'Code map']]],
+      check: [[null, ['Changes to read', 'Is it safe to ship?', 'Robot tests', 'What people can do', 'All checks in one list', 'What it is built from']]],
+      ship: [[null, ['What went live', 'Alarms']]],
+      improve: [
+        ['Your screens', ['Screen scores', 'Experience goals', 'Wrong or weak texts']],
+        ['Your people', ['First visit test', 'Test people', 'Where people get stuck']],
+        ['Your code', ['Wasted check time', 'Code clean-up', 'App weight', 'Database changes', 'Sudden jumps']],
       ],
-      '/settings': [
+      settings: [
         ['Set up & connect', ['Set up', 'Connect', 'Integrations', 'Editor agents']],
-        ['Account', ['Team', 'Manage apps', 'Spend credits']],
+        ['Account', ['Settings', 'Team', 'Manage apps', 'Spend credits']],
       ],
     })
   })
 
   it("gives an operator the builder's rows plus the operator tools that act on the builder's own app", () => {
-    expect(pathsOf('/fixes', OPERATOR)).toEqual(['/explore', '/lessons', '/releases', '/research', '/ux-runs'])
-    expect(groupsOf('/checks', OPERATOR).find((g) => g.id === 'health-scans')!.entries.map((e) => e.path)).toEqual([
-      '/security', '/journeys', '/content', '/recipe', '/fullstack-audit', '/design',
-    ])
+    expect(pathsOf('/fixes', OPERATOR)).toEqual(['/lessons', '/explore', '/research', '/ux-runs'])
+    expect(pathsOf('/sign-offs', OPERATOR)).toContain('/fullstack-audit')
+    expect(pathsOf('/screens', OPERATOR)).toContain('/design')
+  })
+
+  it('says what every page of a step is for and when to come, in one short sentence each', () => {
+    for (const e of NAV_REGISTRY.filter((x) => x.inSidebar !== false && JOURNEY_STEPS.some((id) => id === navParentOf(x)))) {
+      expect(e.when, e.path).toBeTruthy()
+      expect(e.paletteDescription.length, e.path).toBeLessThanOrEqual(110)
+      expect(e.when!.length, e.path).toBeLessThanOrEqual(70)
+    }
   })
 
   it('never names a heading after a page (it read "Connect › Connect")', () => {
@@ -153,7 +158,7 @@ describe('every page has a place in the sidebar', () => {
       const n = (BUILDER_CORE_NAV_PATHS.includes(e.path) ? 1 : 0) + (FOOTER_NAV_PATHS.includes(e.path) ? 1 : 0) + (placed.get(e.path) ?? 0)
       expect(n, e.path).toBe(1)
     }
-    expect(Object.keys(NAV_CHILDREN).sort()).toEqual(['/checks', '/dashboard', '/fixes', '/reports', '/settings'])
+    expect(Object.keys(NAV_CHILDREN).sort()).toEqual(['/dashboard', '/fixes', '/releases', '/reports', '/screens', '/settings', '/sign-offs'])
   })
 
   it('puts each sub-page under the parent its navGroup names', () => {
@@ -187,12 +192,12 @@ describe('every page has a place in the sidebar', () => {
   })
 
   it('hides a page the person switched off, and only that page; it stays in its own group', () => {
-    expect(childPaths(EVERYONE, { releases: false }).has('/releases')).toBe(false)
-    expect(childPaths(EVERYONE, { releases: false }).has('/explore')).toBe(true)
+    expect(childPaths(EVERYONE, { 'code-map': false }).has('/explore')).toBe(false)
+    expect(childPaths(EVERYONE, { 'code-map': false }).has('/lessons')).toBe(true)
     // Shown again: back in its group, never in another one.
-    expect(pathsOf('/fixes')).toContain('/releases')
+    expect(pathsOf('/fixes')).toContain('/explore')
     expect(childPaths(EVERYONE, { 'voice-reports': true }).has('/voice')).toBe(true)
-    expect(groupsOf('/reports').find((g) => g.id === 'bugs-sort')!.entries.map((e) => e.path)).not.toContain('/voice')
+    expect(groupsOf('/reports').find((g) => g.id === 'catch-reporters')!.entries.map((e) => e.path)).not.toContain('/voice')
   })
 
   it('makes only sub-pages optional, never a top-level page or an Operator page', () => {
@@ -237,7 +242,7 @@ describe('every page has a place in the sidebar', () => {
 })
 
 describe('pages hidden until shown (housekeeping 2026-12-06)', () => {
-  it('hides Voice reports and Improvement runs by default, for every viewer', () => {
+  it('hides Report by voice and Draft and review rounds by default, for every viewer', () => {
     expect([...HIDDEN_BY_DEFAULT].sort()).toEqual(['/iterate', '/voice'])
     for (const viewer of [EVERYONE, USER]) {
       const rows = new Set([...childPaths(viewer), ...operatorPaths(viewer)])
@@ -265,31 +270,48 @@ describe('which page is open', () => {
     expect(isNavPathActive('/reportsx', '', '/reports')).toBe(false)
   })
 
-  it('marks Signals, not Bugs, on the Signals page (r4 P2-11b: /signals), and Bugs on /reports', () => {
-    expect(activeTopLevel('/signals', '')).toBe(SIGNALS_NAV_PATH)
-    expect(isSidebarRowCurrent('/signals', '', SIGNALS_NAV_PATH)).toBe(true)
+  it('marks one row: the page itself', () => {
+    expect(isSidebarRowCurrent('/signals', '', '/signals')).toBe(true)
     expect(isSidebarRowCurrent('/signals', '', '/reports')).toBe(false)
     expect(isSidebarRowCurrent('/reports', '?status=open', '/reports')).toBe(true)
-    expect(isSidebarRowCurrent('/reports', '?status=open', SIGNALS_NAV_PATH)).toBe(false)
     expect(isSidebarRowCurrent('/reports/abc', '', '/reports')).toBe(true)
   })
 
+  it('keeps a view that is a page of its own apart from the page it is a view of', () => {
+    for (const view of ['checks', 'upkeep', 'code', 'schema', 'spikes']) {
+      expect(isSidebarRowCurrent('/health', `?view=${view}`, `/health?view=${view}`), view).toBe(true)
+      expect(isSidebarRowCurrent('/health', `?view=${view}`, '/health'), view).toBe(false)
+      expect(activePlace('/health', `?view=${view}`), view).toBe('improve')
+      expect(routeSection('/health', `?view=${view}`)?.title, view).toBe('Improve')
+      expect(routeFallbackTitle('/health', `?view=${view}`), view).toBe(NAV_REGISTRY.find((e) => e.path === `/health?view=${view}`)!.label)
+    }
+    expect(isSidebarRowCurrent('/health', '?view=safety', '/health')).toBe(true)
+    expect(activePlace('/health', '')).toBe('operator')
+    expect(routeFallbackTitle('/health')).toBe('Mushi Mushi health')
+  })
+
+  it('names the place a page belongs to', () => {
+    expect(activePlace('/reports/abc', '')).toBe('catch')
+    expect(activePlace('/qa-coverage', '')).toBe('check')
+    expect(activePlace('/portfolio', '?view=apps')).toBe('home')
+    expect(activePlace('/team', '?view=billing')).toBe('settings')
+    expect(activePlace('/nowhere', '')).toBeNull()
+    // A super-admin page looks like a 404 to everyone else.
+    expect(activePlace('/users', '')).toBeNull()
+  })
+
   it('finds the top-level page a sub-page belongs to', () => {
-    expect(activeParent('/qa-coverage', '')).toBe('/checks')
+    expect(activeParent('/qa-coverage', '')).toBe('/sign-offs')
     expect(activeParent('/portfolio', '')).toBe('/dashboard')
     expect(activeParent('/rewards', '')).toBe('/reports')
-    expect(activeParent('/releases', '')).toBe('/fixes')
-    expect(activeParent('/journeys', '')).toBe('/checks')
-    expect(activeParent('/security', '')).toBe('/checks')
+    expect(activeParent('/signals', '')).toBe('/reports')
+    expect(activeParent('/releases', '')).toBe('/releases')
+    expect(activeParent('/journeys', '')).toBe('/screens')
     expect(activeParent('/connect', '')).toBe('/settings')
     expect(activeParent('/team', '?view=billing')).toBe('/settings')
-    expect(activeParent('/graph', '')).toBe('/reports')
     expect(activeParent('/explore', '')).toBe('/fixes')
-    expect(activeParent('/checks', '')).toBe('/checks')
-    expect(activeParent('/signals', '')).toBeNull()
     expect(activeParent('/dashboard', '')).toBe('/dashboard')
     // A super-admin page looks like a 404 to everyone else, so it names no family.
     expect(activeParent('/users', '')).toBeNull()
-    expect(NAV_CHILDREN['/signals']).toBeUndefined()
   })
 })

@@ -87,7 +87,8 @@ const names = () => [...host.querySelectorAll('[data-testid="audit-row"]')].map(
 const inHand = () => host.querySelector('h3.text-xl')?.textContent ?? null
 const button = (text: string) => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim().startsWith(text))
 const press = (b: HTMLElement | undefined | null) => act(async () => b!.click())
-const following = () => (mocks.follow.mock.lastCall![1] as { enabled: boolean }).enabled
+/** The page follows the audit's checks and the dependency check each on its own. */
+const following = () => mocks.follow.mock.calls.slice(-2).some((call) => (call as unknown as [unknown, { enabled: boolean }])[1].enabled)
 
 describe('auditSentence', () => {
   it('states exact counts, never "at least"', () => {
@@ -264,6 +265,19 @@ describe('Run audit', () => {
     expect(pane.textContent).not.toContain('In the list already')
     expect(host.querySelector('[data-testid="audit-running"]')!.textContent).toContain('Running: Unused backend endpoints.')
     expect(following()).toBe(true)
+  })
+
+  it('says which check gave no result in time', async () => {
+    mocks.fetch.mockImplementation(async (path: string) => (path.endsWith('/audit') ? { ok: true, data: AUDIT } : { ok: true, data: null }))
+    vi.useFakeTimers()
+    try {
+      await render()
+      await press(button('Run audit'))
+      await act(async () => void vi.advanceTimersByTime(5 * 60_000))
+      expect(host.querySelector('[data-testid="audit-running"]')!.textContent).toContain('No new result after 5 minutes: Unused backend endpoints.')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('is not offered to a viewer, who reads once who can help', async () => {

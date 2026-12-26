@@ -168,9 +168,9 @@ describe('the vibe-coding cycle (ADR 0027)', () => {
 })
 
 describe('routeSection (breadcrumb)', () => {
-  it('names the top-level page a page sits under (ADR 0148)', () => {
-    expect(routeSection('/graph')).toEqual({ title: 'Bugs', path: '/reports' })
-    expect(routeSection('/reports/abc')).toEqual({ title: 'Bugs', path: '/reports' })
+  it('names the step or the place a page sits in (ADR 0166)', () => {
+    expect(routeSection('/graph')).toEqual({ title: 'Catch', path: '/reports' })
+    expect(routeSection('/reports/abc')).toEqual({ title: 'Catch', path: '/reports' })
     expect(routeSection('/integrations/config')).toEqual({ title: 'Settings', path: '/settings' })
     expect(routeSection('/portfolio')).toEqual({ title: 'Home', path: '/dashboard' })
     // Operator is not a page: an operator page names no parent.

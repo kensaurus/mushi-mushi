@@ -86,8 +86,8 @@ describe('PromiseHealthView', () => {
     expect(rows().map((r) => r.getAttribute('data-promise'))).toEqual(['N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'N7'])
     for (const r of rows()) expect(r.querySelectorAll('[data-testid="promise-health-state"]').length).toBe(1)
     const n7 = rows()[6]
-    expect(n7.textContent).toContain('Join what was felt with what was seen')
-    expect(n7.textContent).toContain('N7')
+    expect(n7.textContent).toContain('Does Mushi Mushi find the right cause?')
+    expect(n7.textContent).not.toContain('N7')
     expect(n7.textContent).toContain('Reports with a breakdown')
     expect(n7.textContent).toContain('5% of 56')
     expect(n7.querySelector('[data-testid="promise-health-state"]')!.textContent).toContain('Needs you')

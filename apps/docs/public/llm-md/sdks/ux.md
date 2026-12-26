@@ -36,7 +36,7 @@ with `--login-url`.
 1. **Studio (your computer).** `mushi ux ui` opens a page on 127.0.0.1.
    Pick the agent, model, skill and pages, then watch each attempt live.
 2. **Console (mirror and review).** With sync on, the run is mirrored to
-   the console's [UX runs](/admin/ux-runs) page as it goes. The studio
+   the console's [Screen repairs](/admin/ux-runs) page as it goes. The studio
    offers sync when you are signed in with the Mushi Mushi CLI; from the
    terminal, add `--sync`.
 3. **Merge.** Open the kept changes as a draft PR from the studio, then
@@ -176,7 +176,7 @@ mushi-ux explore --url https://example.com/admin \
 
 `mushi-ux capture --request-stdin --out <dir>` is what a local worker
 (`mushi work --daemon`) runs when someone presses **Check signed-in pages** on
-[Screens](/admin/screens). It reads one JSON request on stdin (the address,
+[Screen scores](/admin/screens). It reads one JSON request on stdin (the address,
 the viewport, up to 25 pages and, with test accounts on, one account that is
 never an argument, logged or written to the page facts), signs in, and takes
 each page. `mushi-ux upload` then sends the folder.
@@ -193,7 +193,7 @@ On [the operator's own apps](/admin/safety-stops#features-that-stay-with-the-ope
 - `sourceDir` is the worker's clone: the app's routes are read there and
   never leave the computer.
 - It writes `coverage.json`, which `mushi-ux upload` sends to
-  `POST /v1/ux/captures/:runId/coverage` (at most 512 KB) for the Screens
+  `POST /v1/ux/captures/:runId/coverage` (at most 512 KB) for the Screen scores
   coverage map.
 
 ## On GitHub Actions
@@ -202,6 +202,6 @@ Copy
 [`docs/templates/mushi-ux.yml`](https://github.com/kensaurus/mushi-mushi/blob/master/docs/templates/mushi-ux.yml)
 to `.github/workflows/mushi-ux.yml` and set its `dev-command`. Start it from
 the Actions tab, or with **Run in the cloud** on the console's
-[UX runs](/admin/ux-runs) page. It uses `cursor-cloud`, sees the app signed
+[Screen repairs](/admin/ux-runs) page. It uses `cursor-cloud`, sees the app signed
 out, and opens one draft PR. Its pushes go to `mushi-ux/**`, so add
 `branches-ignore: ['mushi-ux/**']` to any CI that runs on every push.

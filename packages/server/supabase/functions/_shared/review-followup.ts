@@ -120,8 +120,8 @@ export const FOLLOWUP_REASONS = {
   cursor_error: 'Cursor did not start the agent.',
   cursor_unavailable: 'Cursor is unavailable or rate limited; trying again later.',
   platform_key: 'Only the platform Cursor key is available, and review changes never spend it.',
-  paused: 'Coding agents are paused for this app, or a safety stop is open; waiting until it is lifted (Health > Safety stops).',
-  repo_needs_a_person: "No agent may open this app's repo right now; waiting until that is cleared under Security, AI and agents.",
+  paused: 'Coding agents are paused for this app, or a safety stop is open; waiting until it is lifted (Mushi Mushi health > Safety stops).',
+  repo_needs_a_person: `No agent may open this app's repo right now; waiting until that is cleared under "Is it safe to ship?", AI and agents.`,
   findings_unread: "Mushi Mushi could not read this app's AI and agents findings, so no agent starts yet; it asks again by itself.",
   no_model: 'No model is chosen for review changes or for this app, and Mushi Mushi never lets Cursor pick one. Choose one in Settings > AI keys or Integrations > Cursor Cloud.',
 } as const

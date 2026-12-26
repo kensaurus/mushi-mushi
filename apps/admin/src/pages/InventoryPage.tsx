@@ -10,19 +10,20 @@
  * Writes: POST …/gates/run, POST …/reconcile, both with { story_node_id } for one story
  */
 
-import { useCallback, useMemo, type ReactNode } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { UpgradePrompt } from '../components/billing/UpgradePrompt'
 import { ActionsView } from '../components/inventory/ActionsView'
 import { APP_MAP_GATES, CodeChecksView, type GateRun } from '../components/inventory/CodeChecksView'
 import { DiscoveryTab } from '../components/inventory/DiscoveryTab'
 import { INVENTORY_HELP } from '../components/inventory/inventoryCopy'
-import { INVENTORY_TABS, inventoryTab, MAP_LIVE, tabSearch, type InventoryTab, type MapFinding } from '../components/inventory/inventoryView'
+import { gateRunState, INVENTORY_TABS, inventoryTab, MAP_LIVE, tabSearch, type InventoryTab, type MapFinding } from '../components/inventory/inventoryView'
 import { joinMap, stateCounts, type StoryNode } from '../components/inventory/mapActions'
 import { MapFilePanel } from '../components/inventory/MapFilePanel'
 import { StoriesView } from '../components/inventory/StoriesView'
 import type { YamlIssue } from '../components/inventory/YamlIssues'
 import { NoAppState } from '../components/NoAppState'
+import { RunLine } from '../components/signal/RunLine'
 import { StatusMark } from '../components/signal/StatusMark'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PageLoadError } from '../components/PageLoadError'
@@ -31,16 +32,17 @@ import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 import { Btn, ErrorAlert, Loading, PanelGroup, SegmentedControl } from '../components/ui'
 import { PageFirstStep } from '../components/ui/page-first-step'
 import { PageEmpty } from '../components/ui/page-layout'
+import { LINK_ACCENT } from '../lib/chipTone'
 import { usePageCopy } from '../lib/copy'
 import { pluralize } from '../lib/format'
 import { PAGE_CONTENT_STACK, PANE_PAD, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { readRememberedProjectName } from '../lib/projectPresence'
 import { useRealtimeReload } from '../lib/realtime'
 import { apiFetch } from '../lib/supabase'
-import { useToast } from '../lib/toast'
 import { useUpgradeTarget } from '../lib/upgradeTarget'
 import { READ_ONLY_LINE, ReadOnlyLine } from '../components/ReadOnlyLine'
 import { useEntitlements } from '../lib/useEntitlements'
+import { useFollowRun } from '../lib/useFollowRun'
 import { usePageData } from '../lib/usePageData'
 import { useScrollToHash } from '../lib/useScrollToHash'
 import { useSetupStatus } from '../lib/useSetupStatus'
@@ -58,6 +60,10 @@ interface FindingsPayload {
 
 const NO_NODES: readonly StoryNode[] = []
 const MAP_GATES: ReadonlySet<string> = new Set(APP_MAP_GATES)
+/** The server cuts a crawl off before this, so no answer by then means none is coming. */
+const CRAWL_LIMIT_MS = 8 * 60_000
+/** A check or a crawl, of one story or (no story) the whole map. */
+interface Started { what: 'gates/run' | 'reconcile'; storyId?: string }
 
 export function InventoryPage() {
   const projectId = useActiveProjectId()
@@ -78,7 +84,7 @@ function Frame({ panes, tabs, appName, children }: { panes: boolean; tabs: React
     <div className={panes ? 'flex min-h-0 w-full min-w-0 flex-1 flex-col' : PAGE_CONTENT_STACK} data-testid="mushi-page-inventory">
       <div className={TOP_LINE_CLASS[panes ? 'panes' : 'page']}>
         <PageHeaderBar
-          title={copy?.title ?? 'User stories'}
+          title={copy?.title ?? 'What people can do'}
           projectScope={appName}
           strip={tabs}
           helpTitle={INVENTORY_HELP.title}
@@ -93,7 +99,6 @@ function Frame({ panes, tabs, appName, children }: { panes: boolean; tabs: React
 }
 
 function UserStories({ projectId }: { projectId: string }) {
-  const toast = useToast()
   const { has, loading: planLoading, planName, canEditProject } = useEntitlements()
   // The plan that unlocks User stories, named on the lock (Screens check f27bd011).
   const upgradeTo = useUpgradeTarget('inventory_v2')
@@ -142,19 +147,32 @@ function UserStories({ projectId }: { projectId: string }) {
     return { open: mine, others: all.length - mine.length, byNode: nodesWith }
   }, [checks.data, runs])
 
+  // The checks answer when they are done; the crawl only starts, and ends as a newer run on the list.
+  const [busy, setBusy] = useState<Started | null>(null)
+  const [checked, setChecked] = useState<string | null>(null)
+  const [refused, setRefused] = useState<{ what: Started['what']; why: string } | null>(null)
+  const lastCrawl = runs?.find((r) => r.gate === 'crawl' && r.status !== 'running' && r.status !== 'queued') ?? null
+  const crawl = useFollowRun({ mark: runs ? (lastCrawl?.id ?? null) : undefined, read: reloadAll, limitMs: CRAWL_LIMIT_MS })
+
   /** Starts the checks or the crawl, for the whole map or one story. */
   const start = async (what: 'gates/run' | 'reconcile', storyId?: string) => {
-    const crawl = what === 'reconcile'
+    if (busy) return
+    const before = runs ? (lastCrawl?.id ?? null) : undefined
+    setBusy({ what, storyId })
+    setRefused(null)
+    if (what === 'gates/run') setChecked(null)
+    else crawl.clear()
     const body = JSON.stringify(storyId ? { story_node_id: storyId } : {})
-    const res = crawl ? await apiFetch(`${base}/reconcile`, { method: 'POST', body }) : await apiFetch(`${base}/gates/run`, { method: 'POST', body })
+    const res = what === 'reconcile' ? await apiFetch(`${base}/reconcile`, { method: 'POST', body }) : await apiFetch(`${base}/gates/run`, { method: 'POST', body })
+    setBusy(null)
     if (!res.ok) {
-      toast.push({ tone: 'error', message: crawl ? 'The crawl did not start' : 'The checks did not start', description: res.error?.message ?? 'Try again in a moment.' })
+      setRefused({ what, why: res.error?.message ?? 'Try again in a moment.' })
       return
     }
-    if (crawl) toast.success(storyId ? 'Crawling this story’s pages' : 'Crawling the app', 'What it finds shows on Code checks.')
+    if (what === 'reconcile') crawl.start(before)
     else {
-      toast.success(storyId ? 'Checking this story' : 'Checking every action', 'Results show on Code checks.')
-      reloadChecks()
+      setChecked((res.data as { overall?: string } | null)?.overall ?? 'done')
+      reloadAll()
     }
   }
 
@@ -202,6 +220,7 @@ function UserStories({ projectId }: { projectId: string }) {
   const regressed = Number(summary.regressed ?? 0)
   const stub = Number(summary.stub ?? 0)
   const states = stateCounts(summary)
+  const toChecks = <Link to={{ search: tabSearch(params, 'gates') }} className={LINK_ACCENT}>See Code checks</Link>
   const headWith = ({ first, quiet }: { first: ReactNode; quiet: boolean }) => hasMap ? (
     <div className="layout-nested flex shrink-0 flex-col bg-surface-raised">
       <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-rule-subtle px-4 py-1.5 text-sm" data-testid="inventory-status">
@@ -210,10 +229,10 @@ function UserStories({ projectId }: { projectId: string }) {
         </p>
         <span className="flex flex-wrap items-center gap-2" data-dav-anchor="inventory:act">
           {first}
-          {locked ? null : <><Btn kind="run" size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={() => void start('gates/run')}>
+          {locked ? null : <><Btn kind="run" size="sm" variant={quiet ? 'ghost' : 'primary'} loading={busy?.what === 'gates/run' && !busy.storyId} disabled={busy !== null} onClick={() => void start('gates/run')}>
             Check every action
           </Btn>
-          <Btn kind="run" size="sm" variant="ghost" onClick={() => void start('reconcile')}>
+          <Btn kind="run" size="sm" variant="ghost" loading={busy?.what === 'reconcile' && !busy.storyId} disabled={busy !== null || crawl.state === 'running'} onClick={() => void start('reconcile')}>
             Crawl the app
           </Btn></>}
         </span>
@@ -228,6 +247,24 @@ function UserStories({ projectId }: { projectId: string }) {
             ))}
           </p>
         ) : null}
+        {locked ? null : <>
+          <RunLine
+            testId="inventory-check-run"
+            className="w-full"
+            state={busy?.what === 'gates/run' ? 'running' : checked || refused?.what === 'gates/run' ? 'ended' : 'idle'}
+            running="Checking the code now. This can take a minute."
+            ended={refused?.what === 'gates/run' ? { status: 'failed', text: `The checks did not run. ${refused.why}` } : checked ? { status: gateRunState(checked).mark, text: <>{checksEnded(checked)} {toChecks}</> } : null}
+            late={null}
+          />
+          <RunLine
+            testId="inventory-crawl-run"
+            className="w-full"
+            state={refused?.what === 'reconcile' ? 'ended' : crawl.state}
+            running="Opening the pages one by one. This takes a few minutes."
+            ended={refused?.what === 'reconcile' ? { status: 'failed', text: `The crawl did not start. ${refused.why}` } : lastCrawl ? { status: gateRunState(lastCrawl.status).mark, text: <>{crawlEnded(lastCrawl)} {toChecks}</> } : null}
+            late={<>The crawl has not answered. {toChecks}, or crawl again.</>}
+          />
+        </>}
       </div>
       {locked ? <div className="border-b border-rule-subtle px-4 py-2"><ReadOnlyLine /></div> : null}
       {main.error ? <div className="border-b border-rule-subtle px-4 py-3"><ErrorAlert message={main.error} onRetry={main.reload} /></div> : null}
@@ -292,10 +329,26 @@ function UserStories({ projectId }: { projectId: string }) {
       {tab === 'tree' ? (
         <ActionsView projectId={projectId} head={head} instead={instead} actions={map.actions} counted={total} findingsOf={byNode} />
       ) : (
-        <StoriesView projectId={projectId} head={headWith} instead={instead} stories={map.stories} findingsOf={byNode} locked={locked} onCheck={(id) => void start('gates/run', id)} onCrawl={(id) => void start('reconcile', id)} />
+        <StoriesView projectId={projectId} head={headWith} instead={instead} stories={map.stories} findingsOf={byNode} locked={locked} starting={busy} crawling={crawl.state === 'running'} onCheck={(id) => void start('gates/run', id)} onCrawl={(id) => void start('reconcile', id)} />
       )}
     </Frame>
   )
+}
+
+/** How the checks ended, in the server's own verdict for the whole run. */
+function checksEnded(overall: string): string {
+  if (overall === 'pass') return 'The checks passed.'
+  if (overall === 'fail') return 'The checks found problems.'
+  if (overall === 'warn') return 'The checks ended with warnings.'
+  return 'The checks ended.'
+}
+
+function crawlEnded(run: GateRun): string {
+  if (run.status === 'pass') return 'The crawl ended: every page matches the map.'
+  if (run.status === 'fail') return 'The crawl ended and found problems.'
+  if (run.status === 'warn') return 'The crawl ended with warnings.'
+  if (run.status === 'skipped') return 'The crawl was skipped: it has no page or address to open.'
+  return 'The crawl could not run.'
 }
 
 /** Exported for tests; page modules are knip entries, so it carries no tag. The status line: what is broken, else how much is proven. The counts under it say how. */

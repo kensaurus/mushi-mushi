@@ -201,14 +201,14 @@ export function nextUpkeepStep(a: UpkeepAsk): UpkeepStep {
   const wait = (why: UpkeepWait, text: string, more: { job?: number } = {}): UpkeepStep => ({ do: 'wait', why, text, ...more })
   if (a.settings.runOn !== a.by) {
     return a.by === 'own_agent'
-      ? wait('worker_lane', 'This app gives its upkeep jobs to a worker. To use your own agent, change that in the upkeep settings of the app.')
-      : wait('own_agent', 'This app gives its upkeep jobs to your own agent. To use a worker, change that in the upkeep settings of the app.')
+      ? wait('worker_lane', 'This app gives its upkeep jobs to a worker. To use your own agent, change that in the clean-up settings of the app.')
+      : wait('own_agent', 'This app gives its upkeep jobs to your own agent. To use a worker, change that in the clean-up settings of the app.')
   }
 
   const jobs = a.run ? a.jobs.filter((j) => j.skill_run_id === a.run!.id) : []
   const kept = jobs.filter(isKept)
   if (a.run?.sealed_at) {
-    if (a.run.stop_reason && !a.run.current_report_id) return wait('no_pull_request', 'This run is closed, but its pull request is not open. Health, Upkeep says why.')
+    if (a.run.stop_reason && !a.run.current_report_id) return wait('no_pull_request', 'This run is closed, but its pull request is not open. The page Code clean-up says why.')
     return wait('run_closed', `This run is closed. Its ${count(kept.length, 'change')} ${kept.length === 1 ? 'goes' : 'go'} out in one pull request. The next run starts when that is merged or closed.`)
   }
 

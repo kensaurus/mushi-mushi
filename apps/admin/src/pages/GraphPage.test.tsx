@@ -9,7 +9,9 @@ import { createRoot, type Root } from 'react-dom/client'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const h = vi.hoisted(() => ({ wide: true, phone: false, groups: [] as unknown[], truncated: false, stats: {} as Record<string, unknown>, sent: [] as unknown[] }))
+const h = vi.hoisted(() => ({ wide: true, phone: false, groups: [] as unknown[], truncated: false, stats: {} as Record<string, unknown>, sent: [] as unknown[], unread: false, said: [] as unknown[] }))
+
+vi.mock('../lib/pageContext', async (real) => ({ ...(await real<object>()), usePublishPageContext: (c: { summary?: string } | null) => void h.said.push(c?.summary) }))
 
 vi.mock('../lib/useWideBody', async () => {
   const { useRef } = await import('react')
@@ -24,7 +26,7 @@ vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: ({ title, strip }
 vi.mock('../components/graph/OntologyPanel', () => ({ OntologyPanel: () => null }))
 vi.mock('../components/graph/GraphBackendPanel', () => ({ GraphBackendPanel: () => null }))
 vi.mock('../lib/usePageData', () => ({
-  usePageData: (path: string) => ({ reload: vi.fn(), lastFetchedAt: null, isValidating: false, loading: false, error: null, data: path.includes('/stats') ? h.stats : { groups: h.groups, truncated: h.truncated } }),
+  usePageData: (path: string) => ({ reload: vi.fn(), lastFetchedAt: null, isValidating: false, loading: false, error: null, data: h.unread ? null : path.includes('/stats') ? h.stats : { groups: h.groups, truncated: h.truncated } }),
 }))
 
 import { ToastProvider } from '../lib/toast'
@@ -50,13 +52,14 @@ const button = (name: string) => [...document.querySelectorAll('button')].find((
 beforeEach(() => {
   Element.prototype.scrollIntoView = () => undefined
   Object.assign(h, {
-    wide: true, phone: false, truncated: false, stats: { hasAnyProject: true, hasIngest: true, projectName: 'Shop', topPriority: 'clear' },
+    wide: true, phone: false, truncated: false, unread: false, stats: { hasAnyProject: true, hasIngest: true, projectName: 'Shop', topPriority: 'clear' },
     groups: [
       group('closed', [report('a', 'fixed'), report('b', 'fixed'), report('c', 'dismissed')]),
       group('open', [report('d', 'classified', { came_back: true }), report('e', 'fixed', { page: '/help' })], { canonical_report_id: 'd' }),
     ],
   })
   h.sent.length = 0
+  h.said.length = 0
   host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
 })
@@ -65,10 +68,21 @@ afterEach(async () => {
   host.remove()
 })
 
+describe('what the page says about right now', () => {
+  it('counts the groups, and says nothing while none has been read', async () => {
+    await open()
+    expect(h.said.at(-1)).toBe('2 problems, 1 still open')
+    h.unread = true
+    await open()
+    // "0 problems" before the answer is a claim nobody checked.
+    expect(h.said.at(-1)).toBeUndefined()
+  })
+})
+
 describe('the groups', () => {
   it('opens the one with something open, and folds the closed ones with their number', async () => {
     await open()
-    expect(host.querySelector('h2')?.textContent).toBe('Similar bugs')
+    expect(host.querySelector('h2')?.textContent).toBe('Same bug, many reports')
     expect(test('groups-headline')?.textContent).toContain('1 of 2 groups has something open.')
     expect(pane()?.getAttribute('data-group')).toBe('open')
     expect(host.querySelector('[data-pane-row="closed"]')).toBeNull()

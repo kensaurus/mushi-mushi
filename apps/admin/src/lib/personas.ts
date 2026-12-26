@@ -226,7 +226,7 @@ type PersonaDraftErrors = Partial<Record<'name' | 'goal' | 'locale' | 'patienceS
 export function draftErrors(d: PersonaDraft): PersonaDraftErrors {
   const out: PersonaDraftErrors = {}
   const name = collapse(d.name)
-  if (!name || name.length > PERSONA_NAME_MAX) out.name = `Give the persona a name (up to ${PERSONA_NAME_MAX} characters).`
+  if (!name || name.length > PERSONA_NAME_MAX) out.name = `Give the test person a name (up to ${PERSONA_NAME_MAX} characters).`
   const goal = collapse(d.goal)
   if (goal && (goal.length > PERSONA_GOAL_MAX || goal.startsWith('-'))) out.goal = `The goal is a few plain words (up to ${PERSONA_GOAL_MAX} characters).`
   const locale = d.locale.trim()
@@ -406,7 +406,7 @@ export function lastResult(runs: readonly PersonaRun[]): { status: 'passed' | 'p
 /** The month's AI budget in one line for the status block. */
 export function budgetLine(b: PersonaBudget | null): string {
   if (!b) return 'Budget unknown: it could not be read just now.'
-  if (b.monthlyUsd == null) return 'No monthly AI budget; each test is capped by its persona.'
+  if (b.monthlyUsd == null) return 'No monthly AI budget; each test is capped by its test person.'
   const held = b.heldUsd != null && b.heldUsd > 0 ? ` · ${formatUsd(Math.round(b.heldUsd * 100) / 100)} held by running tests` : ''
   const calls = b.estimatedCalls ?? 0
   const estimate = (b.estimatedUsd ?? 0) > 0 ? `, including an estimate for ${calls} call${calls === 1 ? '' : 's'} not yet priced` : ''

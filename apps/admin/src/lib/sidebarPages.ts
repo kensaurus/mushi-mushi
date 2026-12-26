@@ -40,7 +40,6 @@ export const OPTIONAL_PAGES: readonly OptionalPage[] = [
   { id: 'tester-rewards', path: '/rewards' },
   { id: 'spam-abuse', path: '/anti-gaming' },
   { id: 'code-map', path: '/explore' },
-  { id: 'releases', path: '/releases' },
   { id: 'research', path: '/research' },
   { id: 'ux-runs', path: '/ux-runs' },
   { id: 'improvement-runs', path: '/iterate', defaultHidden: true },

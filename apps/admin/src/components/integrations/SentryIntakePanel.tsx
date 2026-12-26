@@ -41,7 +41,7 @@ interface Props {
 export function minimumHint(autoImportOn: boolean): string {
   return autoImportOn
     ? 'The automatic import checks the counts every 15 minutes; an issue that reaches the minimum becomes a bug.'
-    : 'Only the automatic import checks the counts again. With it off, an issue under the minimum stays in Signals and leaves after 14 days.'
+    : 'Only the automatic import checks the counts again. With it off, an issue under the minimum stays under Trouble nobody reported and leaves after 14 days.'
 }
 
 export function SentryIntakePanel({ canManage = true, autoImportOn = false }: Props) {
@@ -114,7 +114,7 @@ export function SentryIntakePanel({ canManage = true, autoImportOn = false }: Pr
                 </li>
               ))}
             </ul>
-            <p className="mt-0.5 text-fg-faint">Signals are listed on the Bugs page under Signals for 14 days.</p>
+            <p className="mt-0.5 text-fg-faint">Signals are listed under Trouble nobody reported for 14 days.</p>
           </div>
         )}
       </div>

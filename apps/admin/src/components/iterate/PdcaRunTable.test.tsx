@@ -49,6 +49,12 @@ it('a wide screen keeps the table with its buttons', () => {
   expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toEqual(expect.arrayContaining(['Trigger', 'Abort']))
 })
 
+it('Trigger spins while its run is being started', () => {
+  state.phone = false
+  act(() => root.render(<PdcaRunTable runs={[run]} projectName={null} busyIds={new Set(['r1'])} onOpen={vi.fn()} onAbort={vi.fn()} onTrigger={vi.fn()} />))
+  expect(host.querySelector('tbody button[aria-busy="true"]')?.textContent).toContain('Trigger')
+})
+
 it('a run that has a score shows it beside its target; one that ended without says so, never zero', () => {
   state.phone = false
   const runs = [{ ...run, id: 'a', status: 'succeeded', final_score: 0.86, target_score: 0.8 }, { ...run, id: 'b', status: 'failed', target_score: 0.8 }, { ...run, id: 'c', target_score: 0.8 }] as PdcaRun[]

@@ -65,7 +65,7 @@ const q = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${
 /** Red or amber text anywhere: only a glyph may carry the colour. */
 const TINTED_TEXT = /\btext-(?:danger|warn)(?:-foreground)?\b/
 
-describe('Sign-offs: risk and "came back" are a mark and words in ink', () => {
+describe('Changes to read: risk and "came back" are a mark and words in ink', () => {
   it('a queue row: the glyph is red, the words are not', () => {
     show(createElement('ul', null, createElement(SignOffQueueRow, { row: row(), open: false, onOpen: () => {} })))
     const back = q('fixes-held-row-undone')!

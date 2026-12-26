@@ -113,7 +113,7 @@ export function NewTestDrawer({ projectId, data, askedPersonaId, onStarted, onCl
   ]
 
   return (
-    <Drawer padded open onClose={onClose} title="New first-time user test" width="md">
+    <Drawer padded open onClose={onClose} title="New first visit test" width="md">
       <form
         className="flex flex-col gap-5 text-sm"
         data-testid="fresh-eyes-run-now"
@@ -171,7 +171,7 @@ export function NewTestDrawer({ projectId, data, askedPersonaId, onStarted, onCl
           {!data.canUseTestAccount && accounts?.unavailable ? (
             <p className="text-fg-secondary" data-testid="fresh-eyes-accounts-unavailable">
               {accounts.unavailable}
-              {accounts.mode === 'off' ? <> <Link className={LINK_ACCENT} to="/personas">Open Personas</Link></> : null}
+              {accounts.mode === 'off' ? <> <Link className={LINK_ACCENT} to="/personas">Open Test people</Link></> : null}
             </p>
           ) : null}
         </div>

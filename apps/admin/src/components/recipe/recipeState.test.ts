@@ -212,8 +212,10 @@ describe('worstFirst and partStatus', () => {
 describe('the next step said once (2026-11-18)', () => {
   it("the reason points at this page, and has the product's whole name", async () => {
     const { recipeReasonText } = await import('./recipeState')
-    const reason = '2 problems to fix: Mushi setup check (2). They and their fixes are under Risk checks at the end of the App blueprint page.'
-    expect(recipeReasonText(reason)).toContain('under Risk checks on this page.')
+    const reason = '2 problems to fix: Mushi setup check (2). They and their fixes are on the page "What it is built from", under Risk checks.'
+    expect(recipeReasonText(reason)).toContain('They and their fixes are on this page, under Risk checks.')
+    expect(recipeReasonText('Setup checks are under Risk checks at the end of the page "What it is built from"; the rest are in Front to back check.')).toBe('Setup checks are under Risk checks on this page; the rest are in Front to back check.')
+    expect(recipeReasonText('They are under Risk checks at the end of the App blueprint page.')).toBe('They are under Risk checks on this page.')
     expect(recipeReasonText('Link Supabase so Mushi can read the schema. Mushi Mushi knows it.')).toBe('Link Supabase so Mushi Mushi can read the schema. Mushi Mushi knows it.')
   })
 })

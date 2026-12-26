@@ -118,11 +118,13 @@ export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = fa
   }, [ids])
 
   /** After a change to one app only its row is read again. */
-  const refreshApp = useCallback(async (app: Pick<AppWatch, 'projectId' | 'name'>) => {
+  const refreshApp = useCallback(async (app: Pick<AppWatch, 'projectId' | 'name'>, quiet = false) => {
     const turn = (reads.current.get(app.projectId) ?? 0) + 1
     reads.current.set(app.projectId, turn)
     const [row] = await readApps([{ id: app.projectId, name: app.name }], app.projectId)
     if (!row || reads.current.get(app.projectId) !== turn) return
+    // While a run is followed, one failed read keeps the row; the next one is 10 s away.
+    if (quiet && row.error) return
     setApps((prev) => prev?.map((a) => (a.projectId === row.projectId ? row : a)) ?? prev)
   }, [])
 
@@ -215,6 +217,7 @@ export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = fa
                   openFindings={a.auditFindings}
                   url={url}
                   firecrawlReady={a.firecrawlReady}
+                  refresh={() => void refreshApp(a, true)}
                   onChanged={(m) => {
                     setNotice(m)
                     if (m.ok) void refreshApp(a)
@@ -228,6 +231,7 @@ export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = fa
                   target={a.rankTarget}
                   firecrawlReady={a.firecrawlReady}
                   showChips={!inTable}
+                  refresh={() => void refreshApp(a, true)}
                   onChanged={(m) => {
                     setNotice(m)
                     if (m.ok) void refreshApp(a)

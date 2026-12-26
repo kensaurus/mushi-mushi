@@ -89,12 +89,15 @@ import {
   withDecisions,
   type SecurityCheckResponse,
 } from '../lib/securityCheckView'
-import { LIVE_RUN_POLL_MS } from '../lib/useFocusRefresh'
+import { RunLine } from '../components/signal/RunLine'
+import { useFollowRun } from '../lib/useFollowRun'
+import { LIVE_RUN_POLL_MS, useFocusRefresh } from '../lib/useFocusRefresh'
 
-/** While a check runs, the page refreshes itself until the result lands. */
-const SCAN_POLL_MS = LIVE_RUN_POLL_MS
-/** After a scan starts, keep refreshing this long even before the run says "running". */
-const SCAN_WATCH_MS = 90_000
+/** With no result this long after a press, and nothing running, the page says so. */
+const SCAN_LIMIT_MS = 5 * 60_000
+
+/** The checks a press can start, each with the newest finished run it had before. */
+type Watched = Partial<Record<'sec' | 'ai' | 'probes', string | null>>
 
 type Decision = SecurityDecision
 
@@ -126,7 +129,7 @@ export function SecurityPage() {
   const { canEditProject } = useEntitlements()
   const [busy, setBusy] = useState<string | null>(null)
   const [showClosed, setShowClosed] = useState(false)
-  const [watchingSince, setWatchingSince] = useState<number | null>(null)
+  const [watched, setWatched] = useState<Watched>({})
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [result, setResult] = useState<ActionResult | null>(null)
   // Decisions the server confirmed, shown until the reloaded page data arrives.
@@ -141,28 +144,31 @@ export function SecurityPage() {
   // the view is open (page budget: one job per view).
   const pq = usePageData<PqReadinessResponse>(projectId && pageView === 'encryption' ? `/v1/admin/projects/${projectId}/pq-readiness` : null)
 
-  // A scan's result lands without a reload: refresh while either check runs,
-  // and for a short window after one starts (the first read can come back
-  // before the run is marked running). A hidden tab does no work.
+  // A scan's result lands without a reload: refresh while any check runs, whoever started it.
+  // One started here is followed until every check it started has a newer finished run.
   const reloadsRef = useRef({ sec: reload, ai: ai.reload, probes: probes.reload })
   reloadsRef.current = { sec: reload, ai: ai.reload, probes: probes.reload }
   const anyRunning = Boolean(data?.running || ai.data?.running || probes.data?.running)
-  useEffect(() => {
-    if (watchingSince == null) return
-    const t = setTimeout(() => setWatchingSince(null), SCAN_WATCH_MS)
-    return () => clearTimeout(t)
-  }, [watchingSince])
-  useEffect(() => {
-    if (!anyRunning && watchingSince == null) return
-    const t = setInterval(() => {
-      if (document.visibilityState === 'hidden') return
-      reloadsRef.current.sec()
-      reloadsRef.current.ai()
-      reloadsRef.current.probes()
-    }, SCAN_POLL_MS)
-    return () => clearInterval(t)
-  }, [anyRunning, watchingSince])
-  const watchScan = () => setWatchingSince(Date.now())
+  const finished: Required<Watched> = {
+    sec: data?.lastRun?.finished_at ? data.lastRun.id : null,
+    ai: ai.data?.lastRun?.finishedAt ? ai.data.lastRun.id : null,
+    probes: probes.data?.lastRun?.finishedAt ? probes.data.lastRun.id : null,
+  }
+  const landed = (Object.keys(watched) as Array<keyof Watched>).every((k) => finished[k] !== null && finished[k] !== watched[k])
+  const readChecks = () => {
+    reloadsRef.current.sec()
+    reloadsRef.current.ai()
+    reloadsRef.current.probes()
+  }
+  const { state: watching, start: follow } = useFollowRun({ mark: landed ? 'landed' : 'waiting', read: readChecks, limitMs: SCAN_LIMIT_MS })
+  useFocusRefresh(readChecks, { enabled: anyRunning && watching !== 'running', intervalMs: LIVE_RUN_POLL_MS, live: true })
+  // A fix takes longer than a check: only the list that shows it is read, once a minute.
+  const anyFixing = (ai.data?.findings ?? []).some((f) => f.state === 'fixing')
+  useFocusRefresh(() => reloadsRef.current.ai(), { enabled: anyFixing && !anyRunning && watching !== 'running', intervalMs: 60_000 })
+  const watchRuns = (checks: Array<keyof Watched>) => {
+    setWatched(Object.fromEntries(checks.map((k) => [k, finished[k]])))
+    follow('waiting')
+  }
 
   // One Scan now runs every check that can run, and says what it skipped and why.
   const scanSteps = scanPlan(data ?? null, ai.data ?? null)
@@ -173,18 +179,25 @@ export function SecurityPage() {
     setBusy('scan')
     const started: string[] = []
     const failed: string[] = []
+    const runs: Array<keyof Watched> = []
     if (scanSteps.supabase) {
       const res = await apiFetchMutate(`${path}/scan`, { method: 'POST', body: '{}' })
-      if (res.ok) started.push('your Supabase data')
+      if (res.ok) {
+        started.push('your Supabase data')
+        runs.push('sec')
+      }
       else failed.push(`Supabase: ${res.error?.message ?? 'the check could not start'}`)
     }
     if (scanSteps.ai) {
       const res = await apiFetchMutate(`${aiPath}/scan`, { method: 'POST', body: '{}' })
-      if (res.ok) started.push("your repo's agents, MCP servers and model calls")
+      if (res.ok) {
+        started.push("your repo's agents, MCP servers and model calls")
+        runs.push('ai')
+      }
       else failed.push(`AI and agents: ${res.error?.message ?? 'the scan could not start'}`)
     }
     setBusy(null)
-    if (started.length) watchScan()
+    if (runs.length) watchRuns(runs)
     const skipped = scanSteps.skipped.length ? ` Not checked: ${scanSteps.skipped.join(' ')}` : ''
     if (started.length) toast.success(`Checking ${started.join(' and ')}`, `The result appears here in a minute.${skipped}`)
     if (failed.length) toast.error(failed.join(' '))
@@ -198,7 +211,7 @@ export function SecurityPage() {
     const res = await apiFetchMutate(`${path}/verify`, { method: 'POST', body: JSON.stringify({ reportId: f.reportId }) })
     setBusy(null)
     if (res.ok) {
-      watchScan()
+      watchRuns(['sec'])
       toast.success('Re-testing now', 'It closes only if the re-test no longer finds it.')
     }
     else toast.error(res.error?.message ?? 'The re-test could not start.')
@@ -365,7 +378,7 @@ export function SecurityPage() {
   const header = (
     <div className={TOP_LINE_CLASS[panes ? 'panes' : 'page']}>
       <PageHeaderBar
-        title="Security"
+        title="Is it safe to ship?"
         // From the first paint, with an app chosen: a line that came with the data pushed the page down 40 px.
         strip={
           projectId ? (
@@ -380,13 +393,14 @@ export function SecurityPage() {
             />
           ) : null
         }
-        helpTitle="About Security"
+        helpTitle="About Is it safe to ship?"
         helpWhatIsIt="Mushi Mushi reads your connected Supabase project's settings (read-only), then tests them live with your public key: can anyone read a table, list a bucket, or, with two test logins, read another user's rows. Critical means a live test proved it. It also scans your repo's agent setup and model calls, and, if you agree, sends fixed prompt-injection probes to your own model endpoint. A finding closes only when a re-test proves it closed."
         helpHowToUse="Read Ready to ship? first: one row per check, and where to go for any that blocks or did not run. Scan now runs every check your connections allow. Fix the open findings from the top, or Fix all. Tick the ones that are meant to be this way and accept them with one reason, or set them for later. After a fix merges and the migration is applied, Mushi Mushi re-tests it."
       >
         <PhoneLead>
-        {canEditProject && (scanSteps.supabase || scanSteps.ai) ? (
-          <Btn kind="run" size="sm" variant={primary === 'scan' ? 'primary' : 'ghost'} onClick={scan} disabled={busy === 'scan' || scanSteps.running} aria-busy={busy === 'scan' || undefined}>
+        {/* Its place is kept while the page reads: coming later, it moved the views to a second line and the page down. */}
+        {canEditProject && projectId && ((loading && !data) || scanSteps.supabase || scanSteps.ai) ? (
+          <Btn kind="run" size="sm" variant={primary === 'scan' ? 'primary' : 'ghost'} onClick={scan} loading={busy === 'scan'} disabled={busy === 'scan' || scanSteps.running || !data}>
             Scan now
           </Btn>
         ) : null}
@@ -407,7 +421,19 @@ export function SecurityPage() {
     supabase: <span data-testid="security-status">{status.text}</span>,
     ...(aiStatus ? { ai_scan: <span data-testid="security-status-ai">{aiStatus.text}</span> } : {}),
   }
-  const outcome = result ? <ResultPanel result={result} notChecked={notChecked} onClose={() => setResult(null)} /> : null
+  const outcome = watching !== 'idle' || result ? (
+    <div className="flex flex-col gap-3">
+      <RunLine
+        testId="security-run"
+        // The server ends a stuck run by itself, so "running" stands as long as it says so.
+        state={watching === 'late' && anyRunning ? 'running' : watching}
+        running="Checking now. What it finds shows here by itself."
+        ended={{ status: 'idle', text: 'The check has ended. This page shows its result.' }}
+        late={<>No result after 5 minutes. Try again, or <Link to={securityViewHref('history', location.search)} className={LINK_ACCENT}>see the last run</Link>.</>}
+      />
+      {result ? <ResultPanel result={result} notChecked={notChecked} onClose={() => setResult(null)} /> : null}
+    </div>
+  ) : null
   const connect = data?.available && !data.supabaseConnected ? (
     <EmptyState
       title="Connect Supabase first"
@@ -501,10 +527,10 @@ export function SecurityPage() {
           <ShipLine verdict={verdict} details={details} row={VIEW_ROW[pageView] ?? null} />
 
           {/* ADR 0101: agent skills, MCP servers and model calls. */}
-          {pageView === 'ai' && <AiScanSection projectId={projectId} data={ai.data ?? null} reload={ai.reload} onScanStarted={watchScan} primary={primary === 'ai'} />}
+          {pageView === 'ai' && <AiScanSection projectId={projectId} data={ai.data ?? null} reload={ai.reload} onScanStarted={() => watchRuns(['ai'])} primary={primary === 'ai'} />}
 
           {/* ADR 0107: prompt-injection probes against the app's own model endpoint. Setup is in Settings › Security. */}
-          {pageView === 'probes' && <AiProbesStatus projectId={projectId} data={probes.data ?? null} reload={probes.reload} onRunStarted={watchScan} />}
+          {pageView === 'probes' && <AiProbesStatus projectId={projectId} data={probes.data ?? null} reload={probes.reload} onRunStarted={() => watchRuns(['probes'])} />}
 
           {/* ADR 0136: post-quantum readiness, one row per layer. It checks and explains; it changes nothing. */}
           {pageView === 'encryption' && <EncryptionSection projectId={projectId} data={pq.data ?? null} reload={pq.reload} />}

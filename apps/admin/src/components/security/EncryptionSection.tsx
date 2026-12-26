@@ -9,7 +9,7 @@
  *       POST /v1/admin/projects/:id/pq-readiness/run   (owner or admin, 6/h)
  */
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Btn, Section } from '../ui'
 import { Details } from '../ui/Details'
 import { StatusWord } from '../ui/StatusWord'
@@ -18,12 +18,13 @@ import { apiFetchMutate } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { mayManageActiveOrg } from '../../lib/orgPermissions'
 import { useEntitlements } from '../../lib/useEntitlements'
-import { LIVE_RUN_POLL_MS } from '../../lib/useFocusRefresh'
+import { useFollowRun } from '../../lib/useFollowRun'
+import { RunLine } from '../signal/RunLine'
 import { HelpNote } from '../ui/HelpNote'
 import { pqRows, pqSummary, type PqReadinessResponse } from '../../lib/pqReadinessView'
 
-/** After Check now, refresh until the new result lands, at most this long. */
-const RUN_WATCH_MS = 120_000
+/** With no new result this long after Check now, the page says so. */
+const RUN_WATCH_MS = 5 * 60_000
 
 /** "2026-12-09 05:40 UTC". */
 function whenChecked(iso: string): string {
@@ -49,25 +50,8 @@ export function EncryptionSection({ projectId, data, reload, now = () => new Dat
   const { canEditProject, projectRole } = useEntitlements()
   const mayRun = mayManageActiveOrg(projectRole)
   // The checkedAt shown when Check now was pressed: a different one is the new result (no clock compare).
-  const [runningFrom, setRunningFrom] = useState<{ checkedAt: string | null } | null>(null)
   const checkedAt = data?.checkedAt ?? null
-  const landed = runningFrom != null && checkedAt !== runningFrom.checkedAt
-
-  useEffect(() => {
-    if (runningFrom == null) return
-    if (landed) {
-      setRunningFrom(null)
-      return
-    }
-    const poll = setInterval(() => {
-      if (document.visibilityState !== 'hidden') reload()
-    }, LIVE_RUN_POLL_MS)
-    const stop = setTimeout(() => setRunningFrom(null), RUN_WATCH_MS)
-    return () => {
-      clearInterval(poll)
-      clearTimeout(stop)
-    }
-  }, [runningFrom, landed, reload])
+  const check = useFollowRun({ mark: data ? checkedAt : undefined, read: reload, limitMs: RUN_WATCH_MS })
 
   if (!projectId || !data) return null
   if (!Array.isArray(data.layers)) {
@@ -79,7 +63,7 @@ export function EncryptionSection({ projectId, data, reload, now = () => new Dat
       </div>
     )
   }
-  const running = runningFrom != null && !landed
+  const running = check.state === 'running'
   const rows = pqRows(data, { now: now(), running })
 
   const checkNow = async () => {
@@ -88,7 +72,7 @@ export function EncryptionSection({ projectId, data, reload, now = () => new Dat
     const res = await apiFetchMutate(`/v1/admin/projects/${projectId}/pq-readiness/run`, { method: 'POST', body: '{}' })
     setBusy(false)
     if (res.ok) {
-      setRunningFrom({ checkedAt })
+      check.start(checkedAt)
       toast.success('Checking each layer now', 'The result appears here in a minute.')
     } else toast.error(res.error?.message ?? 'The check could not start.')
     reload()
@@ -99,7 +83,7 @@ export function EncryptionSection({ projectId, data, reload, now = () => new Dat
       <Section
         title="Encryption"
         action={
-          !mayRun ? (canEditProject ? <span className="text-sm text-fg-secondary">An owner or admin can run it.</span> : undefined) : <Btn kind="run" size="sm" variant={checkedAt ? 'ghost' : 'primary'} onClick={() => void checkNow()} disabled={busy || running} aria-busy={busy || running || undefined} data-testid="encryption-check-now">
+          !mayRun ? (canEditProject ? <span className="text-sm text-fg-secondary">An owner or admin can run it.</span> : undefined) : <Btn kind="run" size="sm" variant={checkedAt ? 'ghost' : 'primary'} onClick={() => void checkNow()} loading={busy || running} data-testid="encryption-check-now">
             Check now
           </Btn>
         }
@@ -117,6 +101,14 @@ export function EncryptionSection({ projectId, data, reload, now = () => new Dat
           {pqSummary(rows)}
           {checkedAt ? <span className="font-normal text-fg-secondary"> Last checked {whenChecked(checkedAt)}.</span> : null}
         </p>
+        <RunLine
+          testId="encryption-run"
+          className="mt-2"
+          state={check.state}
+          running="Checking each layer. The result shows here by itself."
+          ended={{ status: 'idle', text: 'The check has ended. Its results are below.' }}
+          late="No new result after 5 minutes. Press Check now to try again."
+        />
         <ul className="mt-2 divide-y divide-rule-subtle" data-testid="encryption-rows">
           {rows.map((r) => {
             const actions = (

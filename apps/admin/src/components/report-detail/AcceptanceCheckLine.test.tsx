@@ -209,6 +209,25 @@ describe('AcceptanceCheckLine', () => {
     expect(container.querySelector('a')?.getAttribute('href')).toBe('/settings?tab=tools#acceptance-checks')
   })
 
+  it('a started run is followed to its result, or says where to look when none came', async () => {
+    vi.useFakeTimers()
+    try {
+      const line = () => container.querySelector('[data-testid="acceptance-run"]')!
+      render({ ...base, check: check({ state: 'waiting_first' }) })
+      await act(async () => { button('Run now')!.click() })
+      expect(line().textContent).toContain('This check runs now.')
+      expect(button('Run now')!.disabled).toBe(true)
+      await act(async () => void vi.advanceTimersByTime(10 * 60_000))
+      expect(reload).toHaveBeenCalled()
+      expect(line().textContent).toContain('No result after 10 minutes.')
+      expect(line().querySelector('a')!.getAttribute('href')).toBe('/qa-coverage?story=story-1')
+      render({ ...base, check: check({ state: 'caught_bug', firstResult: { status: 'failed', at: '2026-12-26T00:00:00Z', runId: 'r1' } }) })
+      expect(line().textContent).toContain('The run has ended.')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('a failed request says why in plain words', async () => {
     apiFetchMutate.mockResolvedValueOnce({ ok: false, error: { code: 'NOT_RUNNABLE', message: 'x' } })
     render(base)

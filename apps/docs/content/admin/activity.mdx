@@ -60,7 +60,7 @@ If numbers are zero after a real install, confirm the SDK has `trackSessions`
 enabled (default on), that **Count visits** is on for the app under **Manage apps** (the page says when it is off),
 and that ingest is healthy under [SDK health](/admin/sdk-health).
 With `trackSessions: 'on-demand'` visits are recorded only while a recording
-window is open on the [Journey optimizer](/admin/journeys) page, or in a tab
+window is open on the page ["Where people get stuck"](/admin/journeys), or in a tab
 opened with `?mushi_journeys=1`.
 
 ---
@@ -68,7 +68,7 @@ opened with `?mushi_journeys=1`.
 ## Related
 
 - [Overview](/admin/overview) — every app in the team
-- [Tester rewards](/admin/rewards) — points and tiers that depend on identified users
+- [Thank-you points](/admin/rewards) — points and tiers that depend on identified users
 - [Bugs](/admin/reports) — triage the bugs counted under “Open reports”
 - Session tracking shipped in `@mushi-mushi/web` / `@mushi-mushi/core` **1.25.0**
   (see `docs/CHANGELOG.md`)

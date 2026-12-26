@@ -14,7 +14,7 @@ from that contract.
 
 ## What v2 adds
 
-- 🌱 **Sketch your app, not just its bugs.** A `User stories · Inventory` page
+- 🌱 **Sketch your app, not just its bugs.** The page "What people can do"
   groups every user-facing action under the story it serves and shows verified /
   unwired / regressed counts at a glance.
 - 🤖 **The SDK proposes the inventory.** Turn on `capture.discoverInventory` and
@@ -141,7 +141,7 @@ contract. A draft fix that the synthetic monitor will then immediately mark
 Define user-story tests as prompts or Playwright scripts and schedule them to run
 automatically.
 
-1. Go to **Check → QA Coverage** in the sidebar.
+1. Go to **Check → Robot tests** in the sidebar.
 2. Click **+ New story** and describe the test in natural language.
 3. Pick a provider (Firecrawl by default — no API key needed).
 4. The story runs hourly and results appear on the page and the Dashboard tile.

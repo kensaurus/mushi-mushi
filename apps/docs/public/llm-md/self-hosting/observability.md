@@ -56,7 +56,7 @@ Functions with several steps have a trace of their own. Any other AI call gets a
 
 ### Viewing traces
 
-In Langfuse: **Traces**, then filter by the project ID in the trace metadata. The **Health** page in the Mushi Mushi admin console lists recent LLM calls from `llm_invocations`, each with its Langfuse trace ID.
+In Langfuse: **Traces**, then filter by the project ID in the trace metadata. The **Mushi Mushi health** page in the Mushi Mushi admin console lists recent LLM calls from `llm_invocations`, each with its Langfuse trace ID.
 
 ## Sentry (error tracking)
 

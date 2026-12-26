@@ -197,7 +197,7 @@ export function publicKeyProblem(toolError: string | null, listed: boolean): str
   return listed ? 'The only key Supabase listed is a secret key, which Mushi Mushi never tests with.' : 'Supabase listed no enabled publishable key for this project.'
 }
 
-const ADD_KEY = 'Paste the publishable (anon) key under Security › Live tests, and the live tests run on the next scan.'
+const ADD_KEY = 'Paste the publishable (anon) key under Settings › Security, Live tests, and the live tests run on the next scan.'
 
 // ── Live MCP ─────────────────────────────────────────────────────────────────
 
@@ -978,8 +978,8 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
       notChecked.push({
         check: 'cross_user_read',
         reason: refs[0] && refs[1]
-          ? 'Add a second test login, account B (Security › Live tests), to test whether one user can read another user’s rows.'
-          : 'Add two test logins (Security › Live tests) to test whether one user can read another user’s rows.',
+          ? 'Add a second test login, account B (Settings › Security, Live tests), to test whether one user can read another user’s rows.'
+          : 'Add two test logins (Settings › Security, Live tests) to test whether one user can read another user’s rows.',
       })
     }
   }

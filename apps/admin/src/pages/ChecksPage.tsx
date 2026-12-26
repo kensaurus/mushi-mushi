@@ -201,7 +201,7 @@ export function ChecksPage() {
 
   usePublishPageContext({
     route: '/checks',
-    title: 'Health',
+    title: 'All checks in one list',
     summary: status.sentence,
     questions: ['Which check needs my attention first?', 'What does each check cover?'],
   })
@@ -209,10 +209,10 @@ export function ChecksPage() {
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-checks">
       <PageHeaderBar
-        title="Health"
+        title="All checks in one list"
         description="Every automatic check on this app, failing ones first."
-        helpTitle="About Health"
-        helpWhatIsIt="Each row is one automatic check Mushi Mushi runs on your app or on its own triage: scheduled browser tests, app health, audits, user stories, the app blueprint, design tokens, content, a first-time user test, and how well the AI graded, learned from and prompted each fix."
+        helpTitle="About All checks in one list"
+        helpWhatIsIt="Each row is one automatic check Mushi Mushi runs on your app or on its own triage: robot tests, app health, audits, what people can do, what it is built from, design tokens, content, a first-time user test, and how well the AI graded, learned from and prompted each fix."
         helpHowToUse={`The check that needs you most leads; the rows under it are the others: failed, findings, or a run older than ${STALE_DAYS} days, each with its ▲/▼ change since your last visit. Each mark at the top is one check: press it to open the check. An empty ring is not set up, not run yet, or could not be read: never a pass. Passing (✓) and watching (a pulsing ●) checks fold into one line. A Pro pill means the check needs a plan upgrade.`}
       />
 

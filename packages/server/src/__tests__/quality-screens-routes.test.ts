@@ -174,7 +174,7 @@ describe('PUT /v1/admin/projects/:id/screens-scoring', () => {
     const r = await call('PUT', `/v1/admin/projects/${P}/screens-scoring`, { signInGrant: { days: 30, reason: 'hold design regressions' } })
     expect(r.status).toBe(409)
     expect(r.json.error).toMatchObject({ code: 'TEST_ACCOUNTS_OFF' })
-    expect(r.json.error.message).toContain('Personas, then Test accounts')
+    expect(r.json.error.message).toContain('Test people, then Test accounts')
     expect(db.table('project_settings')[0]).toMatchObject({ screens_signin_grant_until: null })
     expect(db.table('audit_logs')).toHaveLength(0)
     expect((await call('GET', `/v1/admin/projects/${P}/quality-policy`)).json.data.screens.testAccounts).toBe(false)

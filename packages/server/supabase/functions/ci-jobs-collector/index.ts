@@ -23,11 +23,11 @@ import { getServiceClient } from '../_shared/db.ts'
 import { log } from '../_shared/logger.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
-import { mintInstallationToken, resolveProjectGithubToken } from '../_shared/github.ts'
+import { resolveProjectGithubToken } from '../_shared/github.ts'
 import { startCronRun } from '../_shared/telemetry.ts'
 import { runCiCollector, type CollectorDeps } from '../_shared/ci-collector.ts'
-import { mintWasBusy, readRequiredChecks } from '../_shared/github-required-checks.ts'
 import { runCiLook } from '../_shared/ci-upkeep-look.ts'
+import { ciLookDeps } from '../_shared/ci-upkeep-look-deps.ts'
 import { defaultTimeboxDeps, runTimedReverts } from '../_shared/ci-placement-timebox.ts'
 
 declare const Deno: {
@@ -43,23 +43,7 @@ const liveDeps: CollectorDeps = {
   resolveBillingToken: (db, projectId) => resolveProjectGithubToken(db as never, projectId, null, { allowEnvFallback: false }),
   now: () => new Date(),
   // Where a person switched it on: what upkeep finds in the CI of one app (ADR 0162).
-  look: (db, now) => runCiLook(db, {
-    resolveToken: async (d, projectId, installationId) => {
-      if (installationId) {
-        try {
-          return await mintInstallationToken(installationId)
-        } catch (err) {
-          // A stored token may read less, so a look with it would find less: wait for GitHub instead.
-          if (mintWasBusy(err)) throw err
-        }
-      }
-      return await resolveProjectGithubToken(d as never, projectId)
-    },
-    requiredChecks: (token, repo, branch) => {
-      const [owner, name] = repo.split('/') as [string, string]
-      return readRequiredChecks(token, { owner, repo: name }, branch)
-    },
-  }, now),
+  look: (db, now) => runCiLook(db, ciLookDeps, now),
   // Time-boxed moves to GitHub-hosted runners switch back when due (ADR 0037).
   timedReverts: (db, now) => runTimedReverts(db, now, defaultTimeboxDeps({ fetch: (url, init) => fetch(url, init), now: () => new Date() })),
 }

@@ -264,6 +264,18 @@ describe('OpenPullRequests', () => {
     window.location.hash = ''
   })
 
+  it('reads the list again by itself while a Mushi check runs, and stops when it is done', () => {
+    vi.useFakeTimers()
+    const mushiCheck = { id: 'c9', status: 'running', outcome: 'not_checked', reasons: [], override: null, stale: false, headSha: 'abcdef1', checks: [] }
+    const running = render([{ ...pr(8, [check('gate', 'success')]), mushiCheck }])
+    act(() => void vi.advanceTimersByTime(30_000))
+    expect(running.reload).toHaveBeenCalledTimes(1)
+    const done = render([{ ...pr(8, [check('gate', 'success')]), mushiCheck: { ...mushiCheck, status: 'done', outcome: 'pass' } }])
+    act(() => void vi.advanceTimersByTime(60_000))
+    expect(done.reload).not.toHaveBeenCalled()
+    vi.useRealTimers()
+  })
+
   it('groups PRs by what can be done: mergeable first, then needs a fix, hold, waiting', () => {
     const review = (state: string, verdict: string | null) => ({ state, label: `AI review: ${state}`, fixId: null, verdict })
     render([

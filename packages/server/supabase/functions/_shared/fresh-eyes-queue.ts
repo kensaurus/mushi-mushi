@@ -177,7 +177,7 @@ export function canUseTestAccount(ctx: TestAccountAsker): boolean {
 /** Why test accounts are not offered, in one sentence; null when they are. */
 export function testAccountUnavailable(ctx: TestAccountAsker): string | null {
   if (canUseTestAccount(ctx)) return null
-  if (ctx.mode === 'off') return 'Test accounts are off for this app. An owner or admin can turn them on under Personas → Test accounts.'
+  if (ctx.mode === 'off') return 'Test accounts are off for this app. An owner or admin can turn them on under Test people → Test accounts.'
   if (ctx.authMethod === 'apiKey') return 'Test accounts are granted only from the console, never through an API key.'
   if (ctx.role !== 'owner' && ctx.role !== 'admin') return 'Only an owner or admin of this app can start a test with test accounts.'
   return "Accounts in Mushi Mushi's own sign-in are made only by this Mushi Mushi's operators."

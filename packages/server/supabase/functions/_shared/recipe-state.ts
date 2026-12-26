@@ -145,7 +145,7 @@ export function deriveElementState(input: ElementInput, now: Date = new Date()):
       if (isStale(input.latestSnapshotAt, now, STALE_DAYS.schema)) {
         return { state: 'unknown', reason: 'The last schema scan is more than two days old. It should run daily; check your Supabase link in Settings.' }
       }
-      if (input.openDriftFindings > 0) return { state: 'drift', reason: `${plural(input.openDriftFindings, 'database change')} since the last scan to review on the Schema changes page.` }
+      if (input.openDriftFindings > 0) return { state: 'drift', reason: `${plural(input.openDriftFindings, 'database change')} since the last scan to review on the Database changes page.` }
       return { state: 'ok', reason: 'The database matches the last scan.' }
     }
 
@@ -165,13 +165,13 @@ export function deriveElementState(input: ElementInput, now: Date = new Date()):
       }
       if (input.tokenCount === 0) return { state: 'not_connected', reason: 'Your recipe file lists no design token files Mushi Mushi can read. Add their paths to mushi.recipe.json.' }
       if (errorNewer) return { state: 'error', reason: `The last design check failed: ${input.lastError!.message} Press Refresh to try again.` }
-      if (!input.runAt || !input.runStatus) return { state: 'unknown', reason: 'Design tokens are read, but the design check has not run yet. Run it from the Design system page.' }
+      if (!input.runAt || !input.runStatus) return { state: 'unknown', reason: 'Design tokens are read, but the design check has not run yet. Run it from the Matching colors and sizes page.' }
       if (input.runStatus === 'running') return { state: 'unknown', reason: 'A design check is running now.' }
-      if (input.runStatus === 'error') return { state: 'error', reason: 'The last design check failed. Run it again from the Design system page.' }
-      if (isStale(input.runAt, now, STALE_DAYS.design)) return { state: 'unknown', reason: 'The last design check is more than a week old. Run it again from the Design system page.' }
+      if (input.runStatus === 'error') return { state: 'error', reason: 'The last design check failed. Run it again from the Matching colors and sizes page.' }
+      if (isStale(input.runAt, now, STALE_DAYS.design)) return { state: 'unknown', reason: 'The last design check is more than a week old. Run it again from the Matching colors and sizes page.' }
       if (input.score == null) return { state: 'unknown', reason: 'The last design check found no code to score.' }
       if (input.openFindings > 0) {
-        return { state: 'drift', reason: `${plural(input.openFindings, 'hard-coded style')} marked warn or error to swap for your design tokens (drift score ${input.score}/100). Open the Design system page for each one.` }
+        return { state: 'drift', reason: `${plural(input.openFindings, 'hard-coded style')} marked warn or error to swap for your design tokens (drift score ${input.score}/100). Open the Matching colors and sizes page for each one.` }
       }
       return { state: 'ok', reason: `Code follows your design tokens (drift score ${input.score}/100).` }
     }
@@ -180,17 +180,17 @@ export function deriveElementState(input: ElementInput, now: Date = new Date()):
       if (!input.hasInventory && input.graphNodes === 0) {
         return { state: 'not_connected', reason: 'Not set up. Install the Mushi Mushi SDK in your app, or add an inventory.yaml, so Mushi Mushi learns your pages.' }
       }
-      if (input.validationErrors > 0) return { state: 'drift', reason: `Your inventory.yaml has ${plural(input.validationErrors, 'error')}. Fix them on the User stories page.` }
-      if (!input.lastGateRunAt) return { state: 'unknown', reason: 'Not checked yet. Mushi Mushi knows your pages, but no check has tested them. Run the checks from the User stories page.' }
-      if (isStale(input.lastGateRunAt, now, STALE_DAYS.routes)) return { state: 'unknown', reason: 'The last page check is more than two weeks old. Run the checks again from the User stories page.' }
-      if (input.openFindings > 0) return { state: 'drift', reason: `${plural(input.openFindings, 'page problem')} to fix. Open the User stories page for each one.` }
+      if (input.validationErrors > 0) return { state: 'drift', reason: `Your inventory.yaml has ${plural(input.validationErrors, 'error')}. Fix them on the page "What people can do".` }
+      if (!input.lastGateRunAt) return { state: 'unknown', reason: 'Not checked yet. Mushi Mushi knows your pages, but no check has tested them. Run the checks from the page "What people can do".' }
+      if (isStale(input.lastGateRunAt, now, STALE_DAYS.routes)) return { state: 'unknown', reason: 'The last page check is more than two weeks old. Run the checks again from the page "What people can do".' }
+      if (input.openFindings > 0) return { state: 'drift', reason: `${plural(input.openFindings, 'page problem')} to fix. Open the page "What people can do" for each one.` }
       return { state: 'ok', reason: 'Your pages work the way the checks expect.' }
     }
 
     case 'gates': {
       if (input.runs.length === 0) return { state: 'not_connected', reason: 'Not set up. No automated check has run for this app yet.' }
       const errored = input.runs.filter((r) => r.status === 'error')
-      if (errored.length > 0) return { state: 'error', reason: `The last run of ${joinGates(errored.map((r) => r.gate))} did not finish. Run it again from Code health.` }
+      if (errored.length > 0) return { state: 'error', reason: `The last run of ${joinGates(errored.map((r) => r.gate))} did not finish. Run it again from App weight.` }
       const stale = input.runs.filter((r) => isStale(r.completedAt, now, input.cadenceDays))
       // A result from a check that has not run within its cadence is not a
       // current problem: it is named apart, with "run it again" (crawl and
@@ -208,10 +208,10 @@ export function deriveElementState(input: ElementInput, now: Date = new Date()):
         const setup = openRuns.some((r) => r.gate === MUSHI_SETUP_GATE)
         const others = openRuns.some((r) => r.gate !== MUSHI_SETUP_GATE)
         const where = setup && others
-          ? 'Mushi Mushi setup checks and their fixes are under Risk checks at the end of the App blueprint page; the rest are in Full-stack audit.'
+          ? 'Mushi Mushi setup checks and their fixes are under Risk checks at the end of the page "What it is built from"; the rest are in Front to back check.'
           : setup
-            ? 'They and their fixes are under Risk checks at the end of the App blueprint page.'
-            : 'Open Full-stack audit for each one and its fix.'
+            ? 'They and their fixes are on the page "What it is built from", under Risk checks.'
+            : 'Open Front to back check for each one and its fix.'
         return { state: 'drift', reason: `${plural(open, 'problem')} to fix: ${withOpen.join(', ')}. ${where}${staleNote}` }
       }
       if (stale.length === input.runs.length) return { state: 'unknown', reason: `No automated check has run in the last ${plural(input.cadenceDays, 'day')}.${staleNote}` }

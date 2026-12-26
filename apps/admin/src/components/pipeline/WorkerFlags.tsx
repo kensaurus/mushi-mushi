@@ -19,9 +19,11 @@ import { ConfirmDialog } from '../ConfirmDialog'
 import { Badge, Btn, Callout, CodeValue } from '../ui'
 import { IconExternalLink } from '../icons'
 import { SwitchCursorAccountDialog } from './SwitchCursorAccount'
+import { RunLine } from '../signal/RunLine'
 import { StatusGlyph } from '../signal/StatusGlyph'
+import { useFollowRun } from '../../lib/useFollowRun'
 import { useToast } from '../../lib/toast'
-import { durationLabel, flagTitle, patchLane, recheckAccount, STAGE_LABEL, stopRun, type WorkerFlag, type WorkerFlagAction, type WriteResult } from '../../lib/workers'
+import { durationLabel, flagTitle, patchLane, recheckAccount, STAGE_LABEL, stopRun, type WorkerFlag, type WorkerFlagAction, type WorkerHost, type WriteResult } from '../../lib/workers'
 
 const KIND_LABEL: Record<string, string> = {
   key_ending: 'Worker key',
@@ -63,19 +65,22 @@ function flagHeading(flag: Pick<WorkerFlag, 'id' | 'kind' | 'title' | 'sinceSec'
 /** An agent space, explained once wherever flags show. */
 const AGENT_SPACE = 'An agent space is one coding agent running at a time; each machine allows a set number at once (its limits below).'
 
-function FlagAction({ flag, action, onChanged }: { flag: WorkerFlag; action: WorkerFlagAction; onChanged: () => void }) {
+function FlagAction({ flag, action, onChanged, onAsked }: { flag: WorkerFlag; action: WorkerFlagAction; onChanged: () => void; onAsked: (hostId: string) => void }) {
   const toast = useToast()
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState(false)
   const [switching, setSwitching] = useState(false)
   const testId = `worker-flag-${flag.kind}-${action.kind}`
-  const run = async (write: () => Promise<WriteResult>) => {
+  const run = async (write: () => Promise<WriteResult>, taken?: () => void) => {
     setBusy(true)
     const res = await write()
     setBusy(false)
     setAsking(false)
     ;(res.ok ? toast.success : toast.error)(res.message)
-    if (res.ok) onChanged()
+    if (res.ok) {
+      taken?.()
+      onChanged()
+    }
   }
   switch (action.kind) {
     case 'stop_run':
@@ -105,7 +110,7 @@ function FlagAction({ flag, action, onChanged }: { flag: WorkerFlag; action: Wor
       )
     case 'recheck_account':
       return (
-        <Btn kind="run" size="sm" variant="ghost" loading={busy} onClick={() => void run(() => recheckAccount(action.hostId))} data-testid={testId}>
+        <Btn kind="run" size="sm" variant="ghost" loading={busy} onClick={() => void run(() => recheckAccount(action.hostId), () => onAsked(action.hostId))} data-testid={testId}>
           {action.label}
         </Btn>
       )
@@ -149,7 +154,7 @@ export function isWorkersTabLink(action: WorkerFlagAction): boolean {
   return action.kind === 'open_page' && /^\/pipeline(\?|#|$)/.test(action.to) && /[?&]tab=workers(&|#|$)/.test(action.to)
 }
 
-function FlagItem({ flag, onChanged, mayRun }: { flag: WorkerFlag; onChanged: () => void; mayRun: NonNullable<Props['mayRun']> }) {
+function FlagItem({ flag, onChanged, onAsked, mayRun }: { flag: WorkerFlag; onChanged: () => void; onAsked: (hostId: string) => void; mayRun: NonNullable<Props['mayRun']> }) {
   const commands = flag.actions.filter((a): a is Extract<WorkerFlagAction, { kind: 'copy_command' }> => a.kind === 'copy_command')
   // These cards show on the Workers tab: a button back to it is dropped.
   const buttons = flag.actions.filter((a) => a.kind !== 'copy_command' && !isWorkersTabLink(a) && mayRun(flag, a))
@@ -181,7 +186,7 @@ function FlagItem({ flag, onChanged, mayRun }: { flag: WorkerFlag; onChanged: ()
           {buttons.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
               {buttons.map((a) => (
-                <FlagAction key={`${a.kind}:${a.label}`} flag={flag} action={a} onChanged={onChanged} />
+                <FlagAction key={`${a.kind}:${a.label}`} flag={flag} action={a} onChanged={onChanged} onAsked={onAsked} />
               ))}
             </div>
           )}
@@ -200,6 +205,7 @@ function FlagItem({ flag, onChanged, mayRun }: { flag: WorkerFlag; onChanged: ()
 
 interface Props {
   flags: WorkerFlag[]
+  hosts: WorkerHost[]
   onChanged: () => void
   /** False for an action the server would refuse this person: it is not offered. */
   mayRun?: (flag: WorkerFlag, action: WorkerFlagAction) => boolean
@@ -211,15 +217,55 @@ export function flagsSentence(flags: ReadonlyArray<Pick<WorkerFlag, 'kind' | 'se
   return `${flags.length === 1 ? '1 thing stops' : `${flags.length} things stop`} the workers on your computer from fixing bugs${danger ? ` (${danger} to fix now)` : ''}.`
 }
 
-/** Every flag, worst first, each with its actions. Empty → nothing. */
-export function WorkerFlags({ flags, onChanged, mayRun = () => true }: Props) {
-  if (flags.length === 0) return null
+/** The machine asks for the request once a minute. */
+const ACCOUNT_CHECK_LIMIT_MS = 5 * 60_000
+/** One check's time moves by a few seconds between two reads: it is worked out from its age. */
+const CHECK_JITTER_MS = 20_000
+
+/** When a machine last checked its coding agent's account, by the server's clock, and what it found. */
+function accountCheck(host: WorkerHost): { at: number; result: string } | null {
+  const checks = host.status.checks as Partial<Record<'cursor' | 'claude', { result?: string; ageSec?: number }>> | undefined
+  const last = host.status.agent === 'claude' ? (checks?.claude ?? checks?.cursor) : checks?.cursor
+  if (typeof last?.ageSec !== 'number') return null
+  return { at: Date.parse(host.lastHeartbeatAt) - last.ageSec * 1000, result: last.result ?? '' }
+}
+
+/** Every flag, worst first, each with its actions. Empty → only the last account check's line. */
+export function WorkerFlags({ flags, hosts, onChanged, mayRun = () => true }: Props) {
+  const [asked, setAsked] = useState<{ hostId: string; before: number | null } | null>(null)
+  const host = hosts.find((h) => h.id === asked?.hostId)
+  const check = host ? accountCheck(host) : null
+  const fresh = !!asked && !!check && (asked.before === null || check.at > asked.before + CHECK_JITTER_MS)
+  const { state, start } = useFollowRun({ mark: fresh ? 'new' : 'old', read: onChanged, limitMs: ACCOUNT_CHECK_LIMIT_MS })
+  const onAsked = (hostId: string) => {
+    const h = hosts.find((x) => x.id === hostId)
+    setAsked({ hostId, before: (h && accountCheck(h)?.at) ?? null })
+    start('old')
+  }
+  const name = host?.hostname ?? 'the machine'
+  // Here, not in the card: the card goes away when the check comes back fine.
+  const line = (
+    <RunLine
+      state={state}
+      runningMark="waiting"
+      running={`Asked ${name} to check its account. This takes a minute or two.`}
+      ended={
+        check?.result === 'expected'
+          ? { status: 'passed', text: `${name} checked its account: the right one is signed in.` }
+          : { status: 'idle', text: `${name} checked its account. A problem it still sees is listed here.` }
+      }
+      late={`No answer from ${name} after 5 minutes. Check that it is on and its worker runs.`}
+      testId="worker-account-check"
+    />
+  )
+  if (flags.length === 0) return state === 'idle' ? null : line
   return (
     <section aria-label="Worker problems" className="space-y-2" data-testid="worker-flags">
+      {line}
       {flags.some((f) => f.kind === 'lanes_waiting' || f.kind === 'run_stuck') && <p className="text-xs text-fg-muted">{AGENT_SPACE}</p>}
       <ul className="space-y-2">
         {flags.map((f) => (
-          <FlagItem key={f.id} flag={f} onChanged={onChanged} mayRun={mayRun} />
+          <FlagItem key={f.id} flag={f} onChanged={onChanged} onAsked={onAsked} mayRun={mayRun} />
         ))}
       </ul>
     </section>

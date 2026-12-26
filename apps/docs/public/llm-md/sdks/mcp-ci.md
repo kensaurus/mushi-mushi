@@ -81,7 +81,7 @@ The action fails the step; it does not post a separate GitHub commit status.
 ESLint JSON report made with [`mushi-mushi/eslint`](/sdks/eslint-plugin)).
 A run that asks for them without a report fails, so a missing lint step can
 never pass as "no findings". `crawl` is not run by this command: start a crawl
-with **Reconcile** on the Inventory page; `api_contract` reads its result. A
+with **Crawl the app** on the page "What people can do"; `api_contract` reads its result. A
 skipped gate prints its reason.
 
 ## In your IDE
@@ -89,8 +89,8 @@ skipped gate prints its reason.
 The same commands are exposed as MCP tools via [`@mushi-mushi/mcp`](/sdks/mcp).
 Cursor (now Grok Build), Claude Code, and Copilot can run them on your behalf when the MCP
 server is configured. Inside the admin console you can also click
-**Run gates** / **Run crawler** directly on each row of the User stories
-page; see [Admin → User stories · Inventory](/admin/inventory).
+**Check this story** / **Crawl its pages** on a story of the
+page ["What people can do"](/admin/inventory).
 
 ## Inputs
 

@@ -94,11 +94,11 @@ export function PromisesPage() {
   }
   const header = (
     <PageHeaderBar
-      title={copy?.title ?? 'Promises'}
-      purpose={copy?.description ?? 'Each promise’s numbers, for your users and for everyone, against their targets.'}
+      title={copy?.title ?? 'Experience goals'}
+      purpose={copy?.description ?? 'Seven questions about how your app feels to use, each with a number and a target.'}
       contextChip={null}
-      helpTitle={copy?.help?.title ?? 'About Promises'}
-      helpWhatIsIt={copy?.help?.whatIsIt ?? 'Each of the seven promises has numbers; this table shows each one for your users and for everyone.'}
+      helpTitle={copy?.help?.title ?? 'About Experience goals'}
+      helpWhatIsIt={copy?.help?.whatIsIt ?? 'Each of the seven questions has numbers; this table shows each one for your users and for everyone.'}
       helpUseCases={copy?.help?.useCases}
       helpHowToUse={copy?.help?.howToUse}
     />
@@ -107,12 +107,12 @@ export function PromisesPage() {
     return (
       <div className={PAGE_CONTENT_STACK}>
         {header}
-        <NoAppState purpose="see how its promises are kept" />
+        <NoAppState purpose="see how good it feels to use" />
       </div>
     )
   }
-  if (q.loading && !q.data) return <PageState><TableSkeleton rows={8} columns={8} label="Loading promises" /></PageState>
-  if (q.error && !q.data) return <PageState><PageLoadError error={q.error} resource="the promise numbers" onRetry={q.reload} /></PageState>
+  if (q.loading && !q.data) return <PageState><TableSkeleton rows={8} columns={8} label="Loading the goals" /></PageState>
+  if (q.error && !q.data) return <PageState><PageLoadError error={q.error} resource="the goal numbers" onRetry={q.reload} /></PageState>
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-promises">
       {header}
@@ -166,7 +166,7 @@ function BrokenPromise({ data, now, onOpen }: { data: PromiseHealthData; now: nu
   const metric = row.metrics.find((m) => m.id === n?.id)
   const points = metric && data.trends && anyKeptDay(data.trends, now) ? trendPoints(data.trends[metric.id], metric.value, now) : []
   return (
-    <section aria-label="The promise that needs you" className="min-w-0 lg:col-span-3">
+    <section aria-label="The goal that needs you" className="min-w-0 lg:col-span-3">
       <ProblemRows
         testId="promises-broken"
         problems={[
@@ -174,10 +174,10 @@ function BrokenPromise({ data, now, onOpen }: { data: PromiseHealthData; now: nu
             id: row.promise,
             tone: 'warn',
             title: n?.value ? `${n.short}: ${n.value}` : tile.name,
-            detail: [`${row.promise} ${tile.name}.`, n?.target ? `Target: ${n.target}.` : null, tile.reason ? `${tile.reason}.` : null].filter(Boolean).join(' '),
+            detail: [tile.name, n?.target ? `Target: ${n.target}.` : null, tile.reason ? `${tile.reason}.` : null].filter(Boolean).join(' '),
             action: () => (
               <span className="flex flex-wrap items-center gap-x-6 gap-y-3">
-                <Btn kind="open" variant="primary" onClick={() => onOpen(row.promise)} data-testid="promises-open-broken">Open this promise</Btn>
+                <Btn kind="open" variant="primary" onClick={() => onOpen(row.promise)} data-testid="promises-open-broken">Open this goal</Btn>
                 {points.length >= 2 && metric ? (
                   <span className="flex items-center gap-2">
                     <PromiseTrend points={points} unit={metric.unit} bar={trendBar(metric.id, n?.meter)} dotClass="fill-warn" size="wide" />
@@ -210,8 +210,8 @@ function PromiseStates({ data, now }: { data: PromiseHealthData; now: number }) 
   })).filter((s) => s.value > 0)
   return (
     <div className="min-w-0 space-y-2 lg:col-span-2" data-testid="promises-states">
-      <h2 className="text-sm font-semibold text-fg">{`${states.length} promises by state`}</h2>
-      <StackedShareBar segments={segments} ariaLabel="Promises by state" />
+      <h2 className="text-sm font-semibold text-fg">{`How the ${states.length} goals stand`}</h2>
+      <StackedShareBar segments={segments} ariaLabel="Goals by state" />
     </div>
   )
 }
@@ -249,21 +249,21 @@ export function PromisesTable({ data, now, asked = null }: { data: PromiseHealth
   const everyoneById = new Map<string, PromiseHealthMetric>()
   for (const row of data.everyone ?? []) for (const m of row.metrics) everyoneById.set(`${row.promise}:${m.id}`, m)
   return (
-    <section aria-label="Promise numbers" className="layout-section @container min-w-0">
-      <HelpNote className="mb-2" label="How these numbers are counted" lead={<h2 className="text-sm font-semibold text-fg">The number that decides each promise</h2>}>
+    <section aria-label="Goal numbers" className="layout-section @container min-w-0">
+      <HelpNote className="mb-2" label="How these numbers are counted" lead={<h2 className="text-sm font-semibold text-fg">The number that answers each question</h2>}>
         Counted {consoleDate(data.generatedAt, { time: true })}. {populationWords('your_users')} counts the reports your app’s users sent; {populationWords('everyone')} adds your team, agents and checks. A number not counted from reports spans both columns: it counts {populationWords('all_activity').toLowerCase()}.
       </HelpNote>
       <div className="panel-bleed relative overflow-x-auto">
         {/* Review 2026-12-16: no 896px minimum on a phone; under 640px each row stacks, each cell named. */}
         <table className="w-full text-left text-sm max-sm:block max-sm:px-4 sm:min-w-2xl @4xl:table-fixed" data-testid="promises-table">
-          <caption className="sr-only">Each promise’s numbers for your users and for everyone, with target, window, newest data and state</caption>
+          <caption className="sr-only">Each goal’s numbers for your users and for everyone, with target, days counted, newest data and state</caption>
           <thead className="text-2xs text-fg-secondary max-sm:sr-only">
             <tr className="border-y border-rule-subtle bg-surface-root">
-              <th scope="col" className="min-w-40 @4xl:w-1/4 py-1.5 pr-3 pl-4 font-semibold">Promise and its deciding number</th>
+              <th scope="col" className="min-w-40 @4xl:w-1/4 py-1.5 pr-3 pl-4 font-semibold">Question and its number</th>
               <th scope="col" className="@4xl:w-13/100 py-1.5 pr-3 font-semibold">{REPORTER_GROUP.end_user}</th>
               <th scope="col" className="@4xl:w-9/100 py-1.5 pr-3 font-semibold">Everyone</th>
               <th scope="col" className="@4xl:w-3/25 py-1.5 pr-3 font-semibold">Target</th>
-              <th scope="col" className="@4xl:w-9/100 py-1.5 pr-3 font-semibold">Window</th>
+              <th scope="col" className="@4xl:w-9/100 py-1.5 pr-3 font-semibold">Counted over</th>
               <th scope="col" className="@4xl:w-2/25 py-1.5 pr-3 font-semibold">Newest data</th>
               <th scope="col" className="min-w-28 py-1.5 pr-3 font-semibold">State</th>
               <th scope="col" className="@4xl:w-1/10 py-1.5 pr-4 text-right font-semibold">Other numbers</th>
@@ -326,7 +326,6 @@ function PromiseGroup({ row, data, now, everyoneById, asked }: { asked: object |
       <tr className="align-top max-sm:block max-sm:py-2" data-testid="promises-row" data-metric={lead?.id} data-number-state={lead?.users.state}>
         <th scope="row" className={`${CELL} text-left font-normal sm:pl-4`}>
           <span className="flex items-baseline gap-2">
-            <span className="w-5 shrink-0 text-2xs tabular-nums text-fg-faint">{row.promise}</span>
             <span className="min-w-0">
               <span className="block text-sm font-semibold text-fg">{tile.name}</span>
               {lead ? <NumberName n={lead} className="text-xs text-fg-secondary" /> : null}
@@ -349,7 +348,7 @@ function PromiseGroup({ row, data, now, everyoneById, asked }: { asked: object |
             >
               {alsoNeedYou > 0 ? <span className="inline-flex" title={`${alsoNeedYou} of them ${alsoNeedYou === 1 ? 'needs' : 'need'} you`} data-testid="promises-also-need-you"><Sign char={TILE_CHAR.needs_you} textless className="text-warn" /></span> : null}
               {rest.length} more<span className="sm:sr-only"> {rest.length === 1 ? 'number' : 'numbers'}</span>
-              <span className="sr-only">{`${alsoNeedYou > 0 ? `, ${alsoNeedYou} of them ${alsoNeedYou === 1 ? 'needs' : 'need'} you` : ''}: ${row.promise} ${tile.name}`}</span>
+              <span className="sr-only">{`${alsoNeedYou > 0 ? `, ${alsoNeedYou} of them ${alsoNeedYou === 1 ? 'needs' : 'need'} you` : ''}: ${tile.name}`}</span>
               <span aria-hidden className={`inline-flex motion-safe:transition-transform ${open ? 'rotate-90' : ''}`}><IconChevronRight size={14} /></span>
             </button>
           ) : null}
@@ -441,7 +440,7 @@ function NumberCells({ n, trend = null }: { n: NumberRow; trend?: ReactNode }) {
         {users.target ?? <NoTarget />}
         <span className="mt-1.5 block max-w-36 empty:hidden"><Ruler n={users} /></span>
       </td>
-      <td className={`${META}`} data-meta data-label="Window: ">{isDebt ? 'held fixes 30 days, open held pull requests 60 days' : users.state === 'planned' ? '' : windowWords(users.windowDays, users.windowFrom)}</td>
+      <td className={`${META}`} data-meta data-label="Counted over: ">{isDebt ? 'held fixes 30 days, open held pull requests 60 days' : users.state === 'planned' ? '' : windowWords(users.windowDays, users.windowFrom)}</td>
       <td className={`${META}`} data-meta data-label="Newest data: ">{isDebt ? 'read now' : users.newestAt ? consoleDate(users.newestAt) : users.state === 'planned' ? '' : 'none yet'}</td>
     </>
   )

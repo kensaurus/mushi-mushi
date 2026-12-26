@@ -3,7 +3,7 @@
 > Auto-generated from [`apps/admin/src/lib/configDocs.ts`](../apps/admin/src/lib/configDocs.ts).
 > Do not edit by hand — run `pnpm gen:config-docs` instead.
 
-_129 configuration knobs across 19 sections · last regenerated 2026-12-25._
+_129 configuration knobs across 19 sections · last regenerated 2026-12-26._
 
 Every knob in the admin console has an in-app `i` icon next to it that opens a longer-form explanation. The same content is mirrored here so you can search, link, and review configuration choices outside the app.
 
@@ -361,7 +361,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Summary** — Your Firecrawl key — lets Mushi Mushi look up docs and release notes while reviewing a bug or drafting a fix.
 
-**How it works** — When set, Research can crawl URLs during review; auto-fix pulls web snippets when local context is thin; a weekly cron checks dependency release notes. Stored encrypted in Vault. Leave unset to skip web research entirely.
+**How it works** — When set, Fresh docs for a fix can crawl URLs during review; auto-fix pulls web snippets when local context is thin; a weekly cron checks dependency release notes. Stored encrypted in Vault. Leave unset to skip web research entirely.
 
 **Default** — `unset (web research disabled)`
 
@@ -627,9 +627,9 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 `integrations.sentry.web_vitals_signals`
 
-**Summary** — Sentry issues titled “Poor INP”, “Poor LCP”, “Poor CLS”, “Poor FCP”, “Poor TTFB” or “Poor FID” go to Signals, not Bugs.
+**Summary** — Sentry issues titled “Poor INP”, “Poor LCP”, “Poor CLS”, “Poor FCP”, “Poor TTFB” or “Poor FID” go to Trouble nobody reported, not Bugs.
 
-**How it works** — A signal is listed on the Bugs page under Signals for 14 days. It gets the quick first check but no full diagnosis and does not count against your plan, unless you promote it to a bug. Rage and dead clicks are always signals. Applies to webhook alerts and the auto-import, not to issues you import by hand. Each one is counted on the Sentry card.
+**How it works** — A signal is listed under Trouble nobody reported for 14 days. It gets the quick first check but no full diagnosis and does not count against your plan, unless you promote it to a bug. Rage and dead clicks are always signals. Applies to webhook alerts and the auto-import, not to issues you import by hand. Each one is counted on the Sentry card.
 
 **Default** — `on`
 
@@ -643,7 +643,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 `integrations.sentry.signal_title_patterns`
 
-**Summary** — Sentry issues whose title contains any of these words go to Signals, not Bugs.
+**Summary** — Sentry issues whose title contains any of these words go to Trouble nobody reported, not Bugs.
 
 **How it works** — Case-insensitive text, not a regular expression; up to 20, separated by commas. Useful for errors that are not bugs in your code, such as an update download that failed on a bad connection (“Failed to download from”) or a gateway timeout.
 
@@ -675,9 +675,9 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 `integrations.sentry.min_events`
 
-**Summary** — A Sentry issue seen fewer times (or by fewer users) than this waits in Signals; it becomes a bug, and is diagnosed, once it reaches it.
+**Summary** — A Sentry issue seen fewer times (or by fewer users) than this waits under Trouble nobody reported; it becomes a bug, and is diagnosed, once it reaches it.
 
-**How it works** — Only the automatic import (every 15 minutes) checks the counts again: Sentry alerts carry no counts, and issue webhooks fire once, when the issue is created. With the automatic import off, an issue under the minimum stays in Signals and leaves after 14 days unless you promote it. A delivery with no counts at all (an issue alert) is filed as a bug as before. Either minimum can be empty.
+**How it works** — Only the automatic import (every 15 minutes) checks the counts again: Sentry alerts carry no counts, and issue webhooks fire once, when the issue is created. With the automatic import off, an issue under the minimum stays in Trouble nobody reported and leaves after 14 days unless you promote it. A delivery with no counts at all (an issue alert) is filed as a bug as before. Either minimum can be empty.
 
 **Default** — `no minimum` · range `1–100000`
 

@@ -1,0 +1,640 @@
+{
+ "route": "/health",
+ "search": "?view=checks",
+ "scenario": "lorem ipsum: finds in one app, a list of apps",
+ "responses": {
+  "GET /v1/admin/projects/:project/ci-upkeep": {
+   "ok": true,
+   "data": {
+    "enabled": true,
+    "look": {
+     "at": "2026-12-06T07:30:00.000Z",
+     "days": 14,
+     "jobs": 420,
+     "reposLeftOut": 0,
+     "unjudged": []
+    },
+    "failedAt": null,
+    "finds": [
+     {
+      "findingId": "00000000-0000-4000-8000-000000006301",
+      "rule": "tiny_job",
+      "repo": "example/app",
+      "workflow": ".github/workflows/example.yml",
+      "job": "lorem",
+      "machineHoursWeek": 0,
+      "earlierHoursWeek": 0,
+      "waitingHoursWeek": 3.2,
+      "title": "lorem ipsum dolor sit amet consectetur adipiscing elit",
+      "facts": [
+       "lorem ipsum dolor sit amet consectetur adipiscing elit."
+      ],
+      "advice": "lorem ipsum dolor sit amet consectetur adipiscing elit.",
+      "fixPrompt": "lorem ipsum dolor sit amet consectetur adipiscing elit\nlorem ipsum dolor sit amet consectetur adipiscing elit",
+      "runs": [
+       {
+        "id": 6301,
+        "attempt": 1,
+        "url": "https://github.example.test/example/app/actions/runs/6301"
+       },
+       {
+        "id": 6311,
+        "attempt": 2,
+        "url": "https://github.example.test/example/app/actions/runs/6311"
+       }
+      ],
+      "drawn": [
+       {
+        "is": "green",
+        "seconds": 40
+       },
+       {
+        "is": "again",
+        "seconds": 53
+       },
+       {
+        "is": "green",
+        "seconds": 66
+       },
+       {
+        "is": "green",
+        "seconds": 79
+       },
+       {
+        "is": "green",
+        "seconds": 42
+       },
+       {
+        "is": "green",
+        "seconds": 55
+       },
+       {
+        "is": "green",
+        "seconds": 68
+       },
+       {
+        "is": "green",
+        "seconds": 81
+       },
+       {
+        "is": "again",
+        "seconds": 44
+       },
+       {
+        "is": "green",
+        "seconds": 57
+       },
+       {
+        "is": "green",
+        "seconds": 70
+       },
+       {
+        "is": "green",
+        "seconds": 83
+       },
+       {
+        "is": "green",
+        "seconds": 46
+       },
+       {
+        "is": "green",
+        "seconds": 59
+       },
+       {
+        "is": "green",
+        "seconds": 72
+       },
+       {
+        "is": "again",
+        "seconds": 85
+       },
+       {
+        "is": "green",
+        "seconds": 48
+       },
+       {
+        "is": "green",
+        "seconds": 61
+       },
+       {
+        "is": "green",
+        "seconds": 74
+       },
+       {
+        "is": "green",
+        "seconds": 87
+       },
+       {
+        "is": "green",
+        "seconds": 50
+       },
+       {
+        "is": "green",
+        "seconds": 63
+       },
+       {
+        "is": "again",
+        "seconds": 76
+       },
+       {
+        "is": "green",
+        "seconds": 89
+       }
+      ],
+      "answer": null,
+      "waitSeconds": 95,
+      "runSeconds": 20
+     },
+     {
+      "findingId": "00000000-0000-4000-8000-000000006302",
+      "rule": "repeated_on_main",
+      "repo": "example/app",
+      "workflow": ".github/workflows/example.yml",
+      "job": "lorem",
+      "machineHoursWeek": 6.5,
+      "earlierHoursWeek": 0,
+      "waitingHoursWeek": 0,
+      "title": "lorem ipsum dolor sit amet consectetur adipiscing elit",
+      "facts": [
+       "lorem ipsum dolor sit amet consectetur adipiscing elit."
+      ],
+      "advice": "lorem ipsum dolor sit amet consectetur adipiscing elit.",
+      "fixPrompt": "lorem ipsum dolor sit amet consectetur adipiscing elit\nlorem ipsum dolor sit amet consectetur adipiscing elit",
+      "runs": [
+       {
+        "id": 6302,
+        "attempt": 1,
+        "url": "https://github.example.test/example/app/actions/runs/6302"
+       },
+       {
+        "id": 6312,
+        "attempt": 2,
+        "url": "https://github.example.test/example/app/actions/runs/6312"
+       }
+      ],
+      "drawn": [
+       {
+        "is": "green",
+        "seconds": 40
+       },
+       {
+        "is": "green",
+        "seconds": 53
+       },
+       {
+        "is": "again",
+        "seconds": 66
+       },
+       {
+        "is": "green",
+        "seconds": 79
+       },
+       {
+        "is": "green",
+        "seconds": 42
+       },
+       {
+        "is": "green",
+        "seconds": 55
+       },
+       {
+        "is": "green",
+        "seconds": 68
+       },
+       {
+        "is": "green",
+        "seconds": 81
+       },
+       {
+        "is": "green",
+        "seconds": 44
+       },
+       {
+        "is": "again",
+        "seconds": 57
+       },
+       {
+        "is": "green",
+        "seconds": 70
+       },
+       {
+        "is": "green",
+        "seconds": 83
+       },
+       {
+        "is": "green",
+        "seconds": 46
+       },
+       {
+        "is": "green",
+        "seconds": 59
+       },
+       {
+        "is": "green",
+        "seconds": 72
+       },
+       {
+        "is": "green",
+        "seconds": 85
+       },
+       {
+        "is": "again",
+        "seconds": 48
+       },
+       {
+        "is": "green",
+        "seconds": 61
+       },
+       {
+        "is": "green",
+        "seconds": 74
+       },
+       {
+        "is": "green",
+        "seconds": 87
+       },
+       {
+        "is": "green",
+        "seconds": 50
+       },
+       {
+        "is": "green",
+        "seconds": 63
+       },
+       {
+        "is": "green",
+        "seconds": 76
+       },
+       {
+        "is": "again",
+        "seconds": 89
+       }
+      ],
+      "answer": null
+     },
+     {
+      "findingId": "00000000-0000-4000-8000-000000006303",
+      "rule": "often_red",
+      "repo": "example/app",
+      "workflow": ".github/workflows/example.yml",
+      "job": "lorem",
+      "machineHoursWeek": 0,
+      "earlierHoursWeek": 1.5,
+      "waitingHoursWeek": 0,
+      "title": "lorem ipsum dolor sit amet consectetur adipiscing elit",
+      "facts": [
+       "lorem ipsum dolor sit amet consectetur adipiscing elit."
+      ],
+      "advice": "lorem ipsum dolor sit amet consectetur adipiscing elit.",
+      "fixPrompt": "lorem ipsum dolor sit amet consectetur adipiscing elit\nlorem ipsum dolor sit amet consectetur adipiscing elit",
+      "runs": [
+       {
+        "id": 6303,
+        "attempt": 1,
+        "url": "https://github.example.test/example/app/actions/runs/6303"
+       },
+       {
+        "id": 6313,
+        "attempt": 2,
+        "url": "https://github.example.test/example/app/actions/runs/6313"
+       }
+      ],
+      "drawn": [
+       {
+        "is": "green",
+        "seconds": 40
+       },
+       {
+        "is": "green",
+        "seconds": 53
+       },
+       {
+        "is": "green",
+        "seconds": 66
+       },
+       {
+        "is": "again",
+        "seconds": 79
+       },
+       {
+        "is": "green",
+        "seconds": 42
+       },
+       {
+        "is": "green",
+        "seconds": 55
+       },
+       {
+        "is": "green",
+        "seconds": 68
+       },
+       {
+        "is": "green",
+        "seconds": 81
+       },
+       {
+        "is": "green",
+        "seconds": 44
+       },
+       {
+        "is": "green",
+        "seconds": 57
+       },
+       {
+        "is": "again",
+        "seconds": 70
+       },
+       {
+        "is": "green",
+        "seconds": 83
+       },
+       {
+        "is": "green",
+        "seconds": 46
+       },
+       {
+        "is": "green",
+        "seconds": 59
+       },
+       {
+        "is": "green",
+        "seconds": 72
+       },
+       {
+        "is": "green",
+        "seconds": 85
+       },
+       {
+        "is": "green",
+        "seconds": 48
+       },
+       {
+        "is": "again",
+        "seconds": 61
+       },
+       {
+        "is": "green",
+        "seconds": 74
+       },
+       {
+        "is": "green",
+        "seconds": 87
+       },
+       {
+        "is": "green",
+        "seconds": 50
+       },
+       {
+        "is": "green",
+        "seconds": 63
+       },
+       {
+        "is": "green",
+        "seconds": 76
+       },
+       {
+        "is": "green",
+        "seconds": 89
+       }
+      ],
+      "answer": null
+     },
+     {
+      "findingId": "00000000-0000-4000-8000-000000006304",
+      "rule": "time_limit",
+      "repo": "example/app",
+      "workflow": ".github/workflows/example.yml",
+      "job": "lorem",
+      "machineHoursWeek": 2,
+      "earlierHoursWeek": 0,
+      "waitingHoursWeek": 0,
+      "title": "lorem ipsum dolor sit amet consectetur adipiscing elit",
+      "facts": [
+       "lorem ipsum dolor sit amet consectetur adipiscing elit."
+      ],
+      "advice": "lorem ipsum dolor sit amet consectetur adipiscing elit.",
+      "fixPrompt": "lorem ipsum dolor sit amet consectetur adipiscing elit\nlorem ipsum dolor sit amet consectetur adipiscing elit",
+      "runs": [
+       {
+        "id": 6304,
+        "attempt": 1,
+        "url": "https://github.example.test/example/app/actions/runs/6304"
+       },
+       {
+        "id": 6314,
+        "attempt": 2,
+        "url": "https://github.example.test/example/app/actions/runs/6314"
+       }
+      ],
+      "drawn": [
+       {
+        "is": "green",
+        "seconds": 40
+       },
+       {
+        "is": "green",
+        "seconds": 53
+       },
+       {
+        "is": "green",
+        "seconds": 66
+       },
+       {
+        "is": "green",
+        "seconds": 79
+       },
+       {
+        "is": "again",
+        "seconds": 42
+       },
+       {
+        "is": "green",
+        "seconds": 55
+       },
+       {
+        "is": "green",
+        "seconds": 68
+       },
+       {
+        "is": "green",
+        "seconds": 81
+       },
+       {
+        "is": "green",
+        "seconds": 44
+       },
+       {
+        "is": "green",
+        "seconds": 57
+       },
+       {
+        "is": "green",
+        "seconds": 70
+       },
+       {
+        "is": "again",
+        "seconds": 83
+       },
+       {
+        "is": "green",
+        "seconds": 46
+       },
+       {
+        "is": "green",
+        "seconds": 59
+       },
+       {
+        "is": "green",
+        "seconds": 72
+       },
+       {
+        "is": "green",
+        "seconds": 85
+       },
+       {
+        "is": "green",
+        "seconds": 48
+       },
+       {
+        "is": "green",
+        "seconds": 61
+       },
+       {
+        "is": "again",
+        "seconds": 74
+       },
+       {
+        "is": "green",
+        "seconds": 87
+       },
+       {
+        "is": "green",
+        "seconds": 50
+       },
+       {
+        "is": "green",
+        "seconds": 63
+       },
+       {
+        "is": "green",
+        "seconds": 76
+       },
+       {
+        "is": "green",
+        "seconds": 89
+       }
+      ],
+      "answer": "useful",
+      "limitMinutes": 15
+     }
+    ],
+    "rules": [
+     {
+      "rule": "tiny_job",
+      "answers": 0,
+      "notUseful": 0,
+      "off": false
+     },
+     {
+      "rule": "repeated_on_main",
+      "answers": 0,
+      "notUseful": 0,
+      "off": false
+     },
+     {
+      "rule": "often_red",
+      "answers": 0,
+      "notUseful": 0,
+      "off": false
+     },
+     {
+      "rule": "time_limit",
+      "answers": 1,
+      "notUseful": 0,
+      "off": false
+     }
+    ],
+    "failedWhy": null,
+    "connected": true,
+    "running": null,
+    "restUntil": null,
+    "queue": null
+   }
+  },
+  "GET /v1/admin/orgs/:project/ci-upkeep": {
+   "ok": true,
+   "data": {
+    "apps": [
+     {
+      "projectId": "00000000-0000-4000-8000-000000006301",
+      "name": "lorem ipsum",
+      "slug": "lorem-1",
+      "enabled": true,
+      "connected": true,
+      "mayChange": true,
+      "running": null,
+      "restUntil": null,
+      "failed": null,
+      "look": {
+       "at": "2026-12-06T07:30:00.000Z",
+       "jobs": 420
+      },
+      "finds": 3,
+      "machineHoursWeek": 2.4
+     },
+     {
+      "projectId": "00000000-0000-4000-8000-000000006302",
+      "name": "lorem ipsum",
+      "slug": "lorem-2",
+      "enabled": true,
+      "connected": true,
+      "mayChange": true,
+      "running": null,
+      "restUntil": null,
+      "failed": null,
+      "look": {
+       "at": "2026-12-06T07:30:00.000Z",
+       "jobs": 420
+      },
+      "finds": 0,
+      "machineHoursWeek": 0
+     },
+     {
+      "projectId": "00000000-0000-4000-8000-000000006303",
+      "name": "lorem ipsum",
+      "slug": "lorem-3",
+      "enabled": false,
+      "connected": true,
+      "mayChange": true,
+      "running": null,
+      "restUntil": null,
+      "failed": null,
+      "look": null,
+      "finds": 0,
+      "machineHoursWeek": 0
+     },
+     {
+      "projectId": "00000000-0000-4000-8000-000000006304",
+      "name": "lorem ipsum",
+      "slug": "lorem-4",
+      "enabled": true,
+      "connected": true,
+      "mayChange": true,
+      "running": null,
+      "restUntil": null,
+      "failed": {
+       "at": "2026-12-06T08:30:00.000Z",
+       "why": "github"
+      },
+      "look": {
+       "at": "2026-12-06T07:30:00.000Z",
+       "jobs": 420
+      },
+      "finds": 0,
+      "machineHoursWeek": 0
+     }
+    ]
+   }
+  }
+ }
+}

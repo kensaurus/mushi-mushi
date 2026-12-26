@@ -627,7 +627,7 @@ export async function buildPortfolio(
       return { ...base, worst: response.worst, elements, error: null, needsLook: cardProblems(response.elements, RECIPE_ELEMENT_KEYS) }
     }
     plog.warn('portfolio card failed', { projectId: p.id, err: c.error })
-    return { ...base, worst: 'error', elements: {}, error: 'The recipe for this project could not be composed. Open its App blueprint page for detail.', needsLook: [] }
+    return { ...base, worst: 'error', elements: {}, error: 'The recipe for this project could not be composed. Open the page "What it is built from" for detail.', needsLook: [] }
   })
 
   return {

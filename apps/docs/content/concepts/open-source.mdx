@@ -63,7 +63,7 @@ so embedding the SDK is unaffected.
 Mushi Mushi Cloud runs the code in this repository. Going forward it also keeps **its own
 tuning data**, as configuration in its database rather than code in the repo:
 
-- prompt wording tuned on live traffic (the [Prompt Lab](/admin/prompt-lab) stores the same
+- prompt wording tuned on live traffic (the [AI prompts](/admin/prompt-lab) page stores the same
   kind of override for your project),
 - the evaluation sets that tuning is measured against,
 - judge scoring weights, and later adjustments to spend-down thresholds.

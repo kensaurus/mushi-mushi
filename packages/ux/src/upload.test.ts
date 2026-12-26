@@ -336,7 +336,7 @@ describe('uploadCaptures', () => {
     // Two scored, the third refused once (no retry), the last two never sent.
     expect(scoreCalls).toEqual(['/a', '/b', '/c'])
     expect(r.scored).toBe(2)
-    expect(r.errors).toEqual(['3 screen(s) not scored: the AI budget held for this check covered 2. Press Score the rest on the Screens page to review them.'])
+    expect(r.errors).toEqual(['3 screen(s) not scored: the AI budget held for this check covered 2. Press Score the rest on the Screen scores page to review them.'])
     const pages = (closing as unknown as { pages: Array<{ facts: { key: string }; error?: string }> }).pages
     expect(pages.filter((p) => p.error).map((p) => [p.facts.key, p.error])).toEqual([
       ['/c', budgetNotScoredNote(2)],

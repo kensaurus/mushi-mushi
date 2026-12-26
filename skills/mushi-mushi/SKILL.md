@@ -143,8 +143,8 @@ Tools you will reach for first:
 | Page | Path | Use it for |
 |------|------|-----------|
 | Reports | `/reports` | The bug queue and each diagnosis |
-| Inventory | `/inventory` | Accept story proposals, review map runs |
-| QA Coverage | `/qa-coverage` | Pending generated tests and run history |
+| What people can do | `/inventory` | Accept story proposals, review map runs |
+| Robot tests | `/qa-coverage` | Pending generated tests and run history |
 | Settings → AI keys | `/settings?tab=byok` | Your own LLM and Firecrawl keys |
 
 Something not working? [`mushi-debug`](../mushi-debug/SKILL.md) starts with a

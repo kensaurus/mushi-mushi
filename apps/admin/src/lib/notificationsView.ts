@@ -39,7 +39,7 @@ export type StatusAction = { label: string; tab: 'inbox' | 'setup'; primary: boo
 /** The status row's one action: turn updates on, set up, or open the unopened ones. Who may not change the setup only opens it. */
 export function notificationsStatusAction(stats: Pick<NotificationStats, 'topPriority' | 'unread'>, mayChange = true): StatusAction {
   if (!mayChange && (stats.topPriority === 'disabled' || stats.topPriority === 'no_messages')) return { label: 'Open Setup', tab: 'setup', primary: false }
-  if (stats.topPriority === 'disabled') return { label: 'Turn on reporter updates', tab: 'setup', primary: true }
+  if (stats.topPriority === 'disabled') return { label: 'Turn on answers to reporters', tab: 'setup', primary: true }
   if (stats.topPriority === 'no_messages') return { label: 'Open Setup', tab: 'setup', primary: true }
   if (stats.unread > 0) return { label: 'See the unopened ones', tab: 'inbox', primary: false }
   return null
@@ -53,7 +53,7 @@ export function notificationsStatusSentence(
   stats: Pick<NotificationStats, 'notificationsEnabled' | 'total' | 'unread'>,
   lastRelative: string | null,
 ): string {
-  if (!stats.notificationsEnabled) return 'Reporter updates are off: the people who report bugs do not hear back.'
+  if (!stats.notificationsEnabled) return 'Answers to reporters are off: the people who report bugs do not hear back.'
   if (stats.total === 0) return 'No updates sent to reporters yet.'
   const last = lastRelative ? `Last sent ${lastRelative}.` : 'Sent to reporters.'
   return stats.unread === 0 ? `${last} All opened.` : `${last} Reporters see unopened ones the next time they open the widget.`

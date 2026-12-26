@@ -514,21 +514,21 @@ export function fullstackAuditNavBadge(
   if (!stats) return null
   // A failed read is never "nothing to see": flag it so the page gets opened.
   if (stats.topPriority === 'unknown') {
-    return attentionBadge(1, 'warn', 'Full-stack audit could not read its checks')
+    return attentionBadge(1, 'warn', 'Front to back check could not read its checks')
   }
   if (stats.errorCount > 0 || stats.failedGateCount > 0) {
     const count = Math.max(stats.errorCount, stats.failedGateCount)
     return attentionBadge(
       count,
       'danger',
-      `${count} full-stack audit ${count === 1 ? 'failure' : 'failures'}`,
+      `${count} ${count === 1 ? 'failure' : 'failures'} in the front to back check`,
     )
   }
   if (stats.warnCount > 0) {
     return attentionBadge(
       stats.warnCount,
       'warn',
-      `${stats.warnCount} full-stack audit warning${stats.warnCount === 1 ? '' : 's'}`,
+      `${stats.warnCount} warning${stats.warnCount === 1 ? '' : 's'} in the front to back check`,
     )
   }
   return null
@@ -1066,7 +1066,7 @@ export function checkSectionAttention(slices: NavStatSlices): {
   const codeHealth = codeHealthNavBadge(slices.codeHealth)
   if (codeHealth?.mode === 'attention') {
     count += codeHealth.count
-    parts.push(`${codeHealth.count} code health`)
+    parts.push(`${codeHealth.count} too big`)
   }
   const fullstack = fullstackAuditNavBadge(slices.fullstackAudit)
   if (fullstack?.mode === 'attention') {
@@ -1139,7 +1139,7 @@ export function doSectionAttention(slices: NavStatSlices): {
   const iterate = iterateNavBadge(slices.iterate)
   if (iterate?.mode === 'attention' && iterate.tone !== 'ok') {
     count += iterate.count
-    parts.push(`${iterate.count} improvement runs`)
+    parts.push(`${iterate.count} rounds`)
   }
   const explore = exploreNavBadge(slices.explore)
   if (explore?.mode === 'attention' && explore.tone !== 'ok') {

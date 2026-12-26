@@ -74,7 +74,7 @@ describe('suspected findings', () => {
     expect(radarBadge({ state: 'finding', findings: [suspected, { severity: 'warn', evidence: 'checked' }] }).tone).toBe('warn')
   })
 
-  it('does not turn the App blueprint lead amber, and names the problem', () => {
+  it('does not turn the What it is built from lead amber, and names the problem', () => {
     const v = recipeVerdict({
       detectors: [{ ruleId: 'provider_limit_unset', title: 'AI providers have a spending limit', state: 'finding', findings: [{ severity: 'warn', evidence: 'suspected', fix: 'f' }] }],
       holes: 0,

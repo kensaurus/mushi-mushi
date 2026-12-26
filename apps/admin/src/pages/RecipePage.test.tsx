@@ -172,7 +172,7 @@ describe('the list', () => {
     expect(button('Fix all holes: copy prompt', head())).toBeDefined()
     await render('/recipe?item=privacy')
     expect(host.querySelector('[data-testid="risk-check"]')!.getAttribute('data-rule')).toBe('privacy')
-    await press(button('Back to the blueprint'))
+    await press(button('Back to the list'))
     expect(where).toBe('/recipe')
   })
 })
@@ -210,8 +210,20 @@ describe('Run checks and Refresh', () => {
       expect(mocks.following).toBe(true)
       answer('radar', radar([check('good', 'ok')], '2026-12-20T10:00:00Z'))
       await press(button('Risk checks passing'))
-      expect(host.querySelector('[data-testid="recipe-running"]')).toBeNull()
+      expect(host.querySelector('[data-testid="recipe-running"]')!.textContent).toContain('The checks have ended.')
       expect(mocks.following).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says so when no new result came', async () => {
+    vi.useFakeTimers()
+    try {
+      await render()
+      await press(button('Run checks', host.querySelector('header')!))
+      await act(async () => void vi.advanceTimersByTime(5 * 60_000))
+      expect(host.querySelector('[data-testid="recipe-running"]')!.textContent).toContain('No new results after 5 minutes.')
     } finally {
       vi.useRealTimers()
     }
@@ -222,7 +234,7 @@ describe('Run checks and Refresh', () => {
     await render()
     await press(button('Run checks', host.querySelector('header')!))
     expect(mocks.error.mock.calls[0]![0]).toBe('The checks could not start')
-    expect(host.querySelector('[data-testid="recipe-running"]')).toBeNull()
+    expect(host.querySelector('[data-testid="recipe-running"]')!.textContent).toBe('')
   })
 
   it('says why a refresh failed, also when the answer itself was fine', async () => {
@@ -261,14 +273,14 @@ describe('what could not be read', () => {
     answer('radar', new Error('Down'))
     answer('recipe', new Error('Down'))
     await render()
-    expect(text()).toContain('The blueprint could not be read')
+    expect(text()).toContain('Your app’s parts and risk checks could not be read')
     expect(host.querySelector('[data-testid="recipe-list"]')).toBeNull()
   })
 
   it('without an app asks for one', async () => {
     mocks.project = null
     await render()
-    expect(text()).toContain('Pick an app to see its blueprint')
+    expect(text()).toContain('Pick an app to see what it is built from')
   })
 })
 

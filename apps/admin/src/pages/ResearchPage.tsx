@@ -98,12 +98,13 @@ export function ResearchPage() {
 
   usePublishPageContext({
     route: '/research',
-    title: projectName ? `Research · ${projectName}` : 'Research',
-    summary: statsLoading
-      ? 'Loading research…'
+    title: projectName ? `Fresh docs for a fix · ${projectName}` : 'Fresh docs for a fix',
+    summary: !statsData
+      // Not read (yet): nothing is known, and "none" would be a claim.
+      ? statsLoading ? 'Loading research…' : undefined
       : !stats.firecrawlReady
-        ? 'Firecrawl setup required'
-        : `${stats.sessions} session${stats.sessions === 1 ? '' : 's'} · ${stats.attached} attached`,
+        ? 'It needs a Firecrawl key before it can look anything up'
+        : `${stats.sessions} look-up${stats.sessions === 1 ? '' : 's'}, ${stats.attached} added to a bug`,
     criticalCount: stats.unattachedSnippets,
   })
 
@@ -212,7 +213,7 @@ export function ResearchPage() {
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-research">
       <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
-        title={copy?.title ?? 'Research'}
+        title={copy?.title ?? 'Fresh docs for a fix'}
         projectScope={stats.projectName ?? projectName ?? undefined}
         helpTitle={copy?.help?.title ?? 'About web research'}
         helpWhatIsIt={copy?.help?.whatIsIt ?? 'Search the web while reviewing a bug — look up release notes, Stack Overflow threads, or vendor changelogs and pin the result to a specific report.'}

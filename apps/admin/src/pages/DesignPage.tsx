@@ -120,7 +120,7 @@ function Frame({ view, onView, children }: { view: DesignView; onView?: (next: D
     <div className={panes ? 'flex min-h-0 w-full min-w-0 flex-1 flex-col' : PAGE_CONTENT_STACK} data-testid="mushi-page-design">
       <div className={TOP_LINE_CLASS[panes ? 'panes' : 'page']}>
         <PageHeaderBar
-          title="Design system"
+          title="Matching colors and sizes"
           strip={onView ? <SegmentedControl<DesignView> appearance="tabs" size="sm" value={view} options={VIEW_OPTIONS} onChange={onView} ariaLabel="Design sections" /> : null}
           helpTitle="What is the design system page?"
           helpWhatIsIt="Your app's design: its colours, contrast, type, spacing, radius and motion, read from your token files, plus how far the code has drifted from it. Diagnoses use these so a fix stays in your design."

@@ -249,7 +249,8 @@ export function OpenPullRequests({
   const prs = shown?.pullRequests ?? []
   const mushiMode = shown?.mushiCheckMode ?? null
   const multiRepo = (shown?.repos.length ?? 0) > 1
-  const anyPending = prs.some((p) => uxRequiredChecks(p.checks).some((c) => c.result === 'pending'))
+  // Mushi's own check runs on the server after "Check again": it is followed like a required check on GitHub.
+  const anyPending = prs.some((p) => uxRequiredChecks(p.checks).some((c) => c.result === 'pending') || (!!p.mushiCheck && !p.mushiCheck.stale && p.mushiCheck.status !== 'done'))
   const { reload } = list
   const loaded = shown != null
   const openCount = prs.length

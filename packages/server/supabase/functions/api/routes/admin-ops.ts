@@ -515,7 +515,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
     if (!notificationsEnabled) {
       topPriority = 'disabled';
       topPriorityLabel =
-        'Reporter updates are off, so people who report a bug never hear back in the widget. Turn them on in Setup.';
+        'Answers to reporters are off, so people who report a bug never hear back in the widget. Turn them on in Setup.';
       topPriorityTo = '/notifications?tab=setup';
     } else if (unread > 0) {
       topPriority = 'unread_backlog';

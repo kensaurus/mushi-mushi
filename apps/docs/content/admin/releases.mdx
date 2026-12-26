@@ -1,15 +1,15 @@
 ---
-title: Releases
-description: The Releases page in the Mushi Mushi console drafts a changelog for each version from the bug reports marked fixed, crediting the users who reported them.
+title: What went live
+description: The page "What went live" in Mushi Mushi drafts a changelog for each version from the bug reports marked fixed, crediting the users who reported them.
 ---
 <AdminDocHero page="releases" />
 
 
-# Releases
+# What went live
 
-**Route:** `/releases` (sidebar: **Fixes › Releases**; optional, shown by default, hide it under Settings → Display & sidebar → Choose sidebar pages)
+**Route:** `/releases` (sidebar: **Ship › What went live**; formerly Releases)
 
-The Releases page in Mushi Mushi drafts changelogs for each version of your app,
+The page "What went live" in Mushi Mushi drafts changelogs for each version of your app,
 crediting the reporters whose bug reports were fixed. Publishing tells each credited
 reporter that their fix shipped.
 
@@ -79,7 +79,7 @@ Notes the AI wrote are marked, as the EU AI Act (Art. 50) requires:
 
 1. Open the **Draft** tab.
 2. Enter the **Version** (e.g. `1.2.3`) and, if you like, a **Title (optional)**.
-3. Set the **Report window (days)** (30 by default).
+3. Set the **Days to look back** (30 by default).
 4. Click **Generate draft with AI**.
 5. Open the draft under **Drafts**, edit the **Changelog** and click **Save draft**.
 6. Click **Publish + notify** and confirm.
@@ -98,7 +98,7 @@ with `project_id` (or the `X-Mushi-Project-Id` header).
 ## Release automatically when you ship
 
 Off by default. Turn on **Release automatically when you ship** on the
-Releases overview (project admins only, or
+page "What went live" (project admins only, or
 `PATCH /v1/admin/settings { "auto_release_enabled": true }`). From then on,
 any of these ships a release on its own:
 
@@ -132,7 +132,7 @@ Only one automatic draft can be open per project, so a GitHub release and the
 deploy it triggers cannot both announce the same fixes. If publishing fails
 before the release goes live, the draft stays under **Drafts**, and
 auto-release pauses until you publish or delete that draft. The
-auto-release card on the Releases overview says so and links to it. If the
+auto-release card on that page says so and links to it. If the
 release went live but messaging reporters failed part-way, the log says the
 release is published and some reporters were not told.
 
@@ -200,5 +200,5 @@ through the widget's notifications.
 ## Related pages
 
 - [Fixes](/admin/fixes) — the pull requests behind the fixed reports
-- [Reporter updates](/admin/notifications) — the messages reporters receive
+- [Answers to reporters](/admin/notifications) — the messages reporters receive
 - [Pipeline](/admin/pipeline) — re-run, merge or remove fixes in a release train

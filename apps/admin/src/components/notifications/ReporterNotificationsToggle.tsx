@@ -62,7 +62,7 @@ export function ReporterNotificationsToggle({ enabled, onChanged, mayChange = tr
     } else {
       setOutcome({
         ok: true,
-        text: next ? 'Reporters now get updates in the bug widget.' : 'Reporter updates are off.',
+        text: next ? 'Reporters now get updates in the bug widget.' : 'Answers to reporters are off.',
         at: new Date().toISOString(),
       })
     }
@@ -74,13 +74,13 @@ export function ReporterNotificationsToggle({ enabled, onChanged, mayChange = tr
       {mayChange ? (
         <Toggle
           // The switch shows on or off; the label names it, it doesn't restate it (2026-11-19).
-          label="Reporter updates"
+          label="Answers to reporters"
           checked={enabled}
           disabled={saving}
           onChange={(v) => void setEnabled(v)}
         />
       ) : (
-        <Readout items={[['Reporter updates', enabled ? 'On' : 'Off']]} />
+        <Readout items={[['Answers to reporters', enabled ? 'On' : 'Off']]} />
       )}
       <HelpNote>
         When it is on, people who reported a bug see when it is triaged, fixed and shipped, in the bug widget.

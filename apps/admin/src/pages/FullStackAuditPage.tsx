@@ -28,7 +28,8 @@ import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { PhoneLead } from '../components/phone/PhoneBar'
 import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { StateMarks } from '../components/signal/StateMarks'
-import { StatusMark, StatusPill } from '../components/signal/StatusMark'
+import { RunLine } from '../components/signal/RunLine'
+import { StatusPill } from '../components/signal/StatusMark'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 import { PaneBody } from '../components/split/PaneBody'
 import { PaneItem } from '../components/split/PaneItem'
@@ -44,7 +45,7 @@ import { STATUS_WORD_MARK, STATUS_WORD_TEXT, type StatusWordState } from '../lib
 import { apiFetch, apiFetchMutate, invalidateApiCache } from '../lib/supabase'
 import { useToast } from '../lib/toast'
 import { useEntitlements } from '../lib/useEntitlements'
-import { useFocusRefresh } from '../lib/useFocusRefresh'
+import { useFollowRun, type FollowState } from '../lib/useFollowRun'
 import { usePageData } from '../lib/usePageData'
 import { usePaneList, withParam } from '../lib/usePaneList'
 import { useWideBody } from '../lib/useWideBody'
@@ -70,7 +71,7 @@ interface Row {
 /** Worst first: what blocks, then the rest that needs a look, then what has no answer. */
 const RANK: Record<StatusWordState, number> = { blocks: 0, needs_you: 1, not_checked: 2, running: 3, ok: 4 }
 
-/** How long a run the person started is followed before the page stops asking. */
+/** With no result after this long, the page says so. */
 const FOLLOW_MS = 5 * 60_000
 
 /**
@@ -126,9 +127,9 @@ function Frame({ actions, children }: { actions?: ReactNode; children: ReactNode
     <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col" data-testid="mushi-page-full-stack-audit">
       <div className={TOP_LINE_CLASS.panes}>
         <PageHeaderBar
-          title="Full-stack audit"
+          title="Front to back check"
           strip={null}
-          helpTitle="Full-stack audit"
+          helpTitle="Front to back check"
           helpWhatIsIt="Every check Mushi Mushi runs on this app (API contract, unused endpoints, schema drift, design tokens, setup and hole checks) with its open findings, plus a one-click read of your linked Supabase backend."
           helpUseCases={[
             'Spot broken API contracts before users hit them',
@@ -158,8 +159,6 @@ function Audit({ projectId }: { projectId: string }) {
   const [starting, setStarting] = useState(false)
   const [result, setResult] = useState<AuditResult | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
-  /** The dependency check started here: the result there was before it, and when it was asked for. */
-  const [asked, setAsked] = useState<{ before: string | null; at: number } | null>(null)
 
   const base = `/v1/admin/projects/${projectId}`
   const findingsPath = `/v1/admin/inventory/${encodeURIComponent(projectId)}/findings`
@@ -217,17 +216,23 @@ function Audit({ projectId }: { projectId: string }) {
   }
 
   // ── What was started here is followed until its result is in ──
-  const waiting = result && Date.now() - Date.parse(result.audit_at) < FOLLOW_MS
+  const waiting = result
     ? (result.gate_refresh?.triggered ?? []).filter((gate) => {
         const ranAt = groups.find((g) => g.gate === gate)?.ranAt
         return !ranAt || Date.parse(ranAt) < Date.parse(result.audit_at)
       })
     : []
-  const checking = asked !== null && (holes.data?.lastRun?.checkedAt ?? null) === asked.before && Date.now() - asked.at < FOLLOW_MS
-  useFocusRefresh(() => {
-    reloadFindings()
-    if (checking) holes.reload()
-  }, { enabled: waiting.length > 0 || checking, intervalMs: 15_000, live: true })
+  const gatesRun = useFollowRun({ mark: result ? (waiting.length > 0 ? 'waiting' : 'done') : undefined, read: reloadFindings, limitMs: FOLLOW_MS })
+  const holesAt = holes.data ? (holes.data.lastRun?.checkedAt ?? null) : undefined
+  const holesRun = useFollowRun({
+    mark: holesAt,
+    read: () => {
+      holes.reload()
+      reloadFindings()
+    },
+    limitMs: FOLLOW_MS,
+  })
+  const checking = holesRun.state === 'running'
 
   const runAudit = async () => {
     setAuditing(true)
@@ -236,6 +241,7 @@ function Audit({ projectId }: { projectId: string }) {
       const res = await apiFetch<AuditResult>(`${base}/audit`, { method: 'POST', body: '{}' })
       if (res.ok && res.data) {
         setResult(res.data)
+        if (res.data.gate_refresh?.triggered?.length) gatesRun.start('waiting')
         reloadFindings()
         show(AUDIT)
       } else setFailure(describeApiError(res.error, 'The audit failed').hint)
@@ -250,7 +256,7 @@ function Audit({ projectId }: { projectId: string }) {
     try {
       const res = await apiFetchMutate<{ queued: boolean }>(`${base}/vulnerabilities/scan`, { method: 'POST', body: '{}' })
       // 409 RUN_IN_PROGRESS: a check is already running, so there is one to follow.
-      if (res.ok || res.error?.code === 'RUN_IN_PROGRESS') setAsked({ before: holes.data?.lastRun?.checkedAt ?? null, at: Date.now() })
+      if (res.ok || res.error?.code === 'RUN_IN_PROGRESS') holesRun.start(holesAt)
       else toast.error('The check could not start', apiErrorText(res.error, 'Try again in a moment.'))
     } catch {
       toast.error('The check could not start', 'Check your connection and try again.')
@@ -264,7 +270,9 @@ function Audit({ projectId }: { projectId: string }) {
   // The pane's own button covers the top finding once its check is in hand.
   const topInHand = top !== null && row?.check?.gate === top.gate
   const truncated = findings.data ? findingsReadTruncated(findings.data) : false
-  const running = [...waiting.map(gateLabel), ...(checking ? ['Known holes in your dependencies'] : [])]
+  const named = (state: FollowState) => [...(gatesRun.state === state ? waiting.map(gateLabel) : []), ...(holesRun.state === state ? ['Known holes in your dependencies'] : [])]
+  const running = named('running')
+  const late = named('late')
 
   const instead = !read.current ? (
     <PanelSkeleton rows={5} label="Loading the checks" inCard={false} />
@@ -295,12 +303,14 @@ function Audit({ projectId }: { projectId: string }) {
       )}
       {canEditProject ? null : <div className="border-b border-rule-subtle px-4 py-2"><ReadOnlyLine /></div>}
       {failure ? <div className={strip}><ErrorAlert title="The audit failed" message={failure} onRetry={() => void runAudit()} /></div> : null}
-      {running.length > 0 ? (
-        <p role="status" className="flex items-center gap-2 border-b border-rule-subtle px-4 py-2 text-sm text-fg-secondary" data-testid="audit-running">
-          <StatusMark status="running" />
-          Running: {running.join(', ')}. The results show here by themselves.
-        </p>
-      ) : null}
+      <RunLine
+        testId="audit-running"
+        className="border-b border-rule-subtle px-4 py-2"
+        state={running.length > 0 ? 'running' : late.length > 0 ? 'late' : gatesRun.state === 'ended' || holesRun.state === 'ended' ? 'ended' : 'idle'}
+        running={`Running: ${running.join(', ')}. The results show here by themselves.`}
+        ended={{ status: 'idle', text: 'The checks have ended. Their results are below.' }}
+        late={`No new result after 5 minutes: ${late.join(', ')}. Run it again, or look later.`}
+      />
       {findings.error ? <div className={strip}><ErrorAlert title="The findings could not be read" message={findings.error} onRetry={findings.reload} /></div> : null}
       {truncated ? <p className={`${strip} text-sm text-fg-secondary`}>Only the newest 500 findings were read, so a check may have more than its row says.</p> : null}
       {inHand.missing ? (

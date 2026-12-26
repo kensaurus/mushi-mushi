@@ -182,8 +182,9 @@ export function AnomaliesPage() {
   usePublishPageContext({
     route: '/anomalies',
     title: projectName ? `Anomalies · ${projectName}` : 'Anomalies',
-    summary: statsLoading
-      ? 'Loading anomaly posture…'
+    summary: !statsData
+      // Not read (yet): nothing is known, and "none" would be a claim.
+      ? statsLoading ? 'Loading anomaly posture…' : undefined
       : stats.metricPointCount === 0
         ? 'No metric data yet'
         : `${stats.openAnomalies} open · ${stats.distinctMetrics} metrics`,
@@ -234,7 +235,7 @@ export function AnomaliesPage() {
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-anomalies">
       <PageHeaderBar
-        title={copy?.title ?? 'Unusual spikes'}
+        title={copy?.title ?? 'Sudden jumps'}
         projectScope={stats.projectName ?? projectName ?? undefined}
         // No unexplained "C Check" stage chip before the heading (round 3): the section bar names the place.
         helpTitle={copy?.help?.title ?? 'Anomaly detection'}

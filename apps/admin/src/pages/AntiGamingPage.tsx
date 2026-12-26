@@ -490,10 +490,10 @@ export function AntiGamingPage() {
     <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col" data-testid="mushi-page-anti-gaming">
       <div className={TOP_LINE_CLASS.panes}>
         <PageHeaderBar
-          title="Spam & abuse"
+          title="Spam"
           strip={nothingYet ? null : numbers}
           keepTitle
-          helpTitle="About Spam & abuse"
+          helpTitle="About Spam"
           helpWhatIsIt="Detects abusive reporters: the same device fingerprint registering many distinct reporter tokens (multi-account), or a single token submitting too many reports in a short window (velocity anomaly). Device fingerprint is derived server-side from IP + User-Agent and supplemented by an SDK-supplied stable hash."
           helpUseCases={[
             'See who may be farming reward points',

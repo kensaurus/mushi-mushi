@@ -234,7 +234,7 @@ export function sandboxLine(status: unknown, unsandboxed?: WorkerHost['unsandbox
 const SANDBOX_OFF_WARNING = 'Runs its coding agents without the sandbox, so it takes only low-risk reports (no security report, no report that names no file, no audit). Turn it on with the worker setting "sandbox": "auto".'
 
 /** What a machine with no working sandbox, or none reported, may do (server: hostMayRunCode, ADR 0087). */
-const SANDBOX_CAPTURES_ONLY = 'This machine can only take captures and first-time user tests, never code fixes or review changes'
+const SANDBOX_CAPTURES_ONLY = 'This machine can only take captures and first visit tests, never code fixes or review changes'
 
 /**
  * The one line on a machine's lanes when it has no sandbox: a warning when its owner turned it off
@@ -748,7 +748,7 @@ export function WorkersPanel({ projectId, now }: Props) {
     if (action.kind === 'recheck_account' || action.kind === 'switch_account') return hosts.get(action.hostId)?.mine !== false
     return true
   }
-  const flagList = <WorkerFlags flags={flags} onChanged={reload} mayRun={mayRun} />
+  const flagList = <WorkerFlags flags={flags} hosts={data.hosts} onChanged={reload} mayRun={mayRun} />
   const idleKeys = <IdleWorkerKeys keys={Array.isArray(data.idleKeys) ? data.idleKeys : []} now={now} onChanged={reload} />
 
   if (data.hosts.length === 0) {

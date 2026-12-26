@@ -146,7 +146,7 @@ export function FindingPane({ f, gone, mayChange, primary, busy, onFix, onChoose
       )}
       <div className="flex flex-wrap items-center gap-2">
         {mayChange && action && (
-          <Btn kind={action === 'fix' ? 'fix' : 'run'} size="sm" variant={action === 'fix' && primary ? 'primary' : 'ghost'} onClick={act} disabled={busy} aria-busy={busy || undefined} data-testid="security-fix">
+          <Btn kind={action === 'fix' ? 'fix' : 'run'} size="sm" variant={action === 'fix' && primary ? 'primary' : 'ghost'} onClick={act} loading={busy} data-testid="security-fix">
             {action === 'fix' ? 'Fix it' : 'Re-test'}
           </Btn>
         )}

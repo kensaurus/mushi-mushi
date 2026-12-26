@@ -1,15 +1,15 @@
 ---
-title: Spam & abuse
-description: The Spam & abuse page in Mushi Mushi lists devices that send reports and flags any that look like one person with many accounts or a report flood, for review.
+title: Spam
+description: The Spam page in Mushi Mushi lists devices that send reports and flags any that look like one person with many accounts or a report flood, for review.
 ---
 
 import { Callout } from 'nextra/components'
 
 <AdminDocHero page="anti-gaming" />
 
-# Spam & abuse
+# Spam
 
-**Route:** `/anti-gaming` (sidebar: **Bugs › Reporters › Spam & abuse**; the page was called Anti-gaming before October 2026)
+**Route:** `/anti-gaming` (sidebar: **Catch › People who report › Spam**; formerly Spam & abuse, and Anti-gaming before October 2026)
 
 Mushi Mushi tracks every device that sends reports to your project and flags the ones
 whose pattern looks like abuse: many reporter accounts behind one device, or one reporter
@@ -82,5 +82,5 @@ POST /v1/admin/anti-gaming/devices/:id/trust    { "trusted": true | false }
 
 ## Related pages
 
-- [Reports](/admin/reports): the reports these devices sent
-- [Rewards](/admin/rewards): the reward program that abuse targets
+- [Bugs](/admin/reports): the reports these devices sent
+- [Thank-you points](/admin/rewards): the reward program that abuse targets

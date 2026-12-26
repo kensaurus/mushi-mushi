@@ -74,7 +74,7 @@ describe('checkFixPrompt', () => {
 })
 
 describe('review r8 #7: the blueprint\'s numbers agree with Checks and Health', () => {
-  it("says Checks' App blueprint number beside the parts (77 findings vs 4 parts)", () => {
+  it("says Checks' What it is built from number beside the parts (77 findings vs 4 parts)", () => {
     const elements = [{ state: 'drift', findingsCount: 70 }, { state: 'error', findingsCount: 7 }, { state: 'ok', findingsCount: 5 }, { state: 'unknown', findingsCount: 2 }]
     expect(blueprintFindings(elements)).toBe(77)
     // Review r9 #7: the total is visible text, not only behind an (i).

@@ -25,16 +25,16 @@ interface Props {
 
 function spikesSentence(stats: AnomaliesStats): string {
   if (stats.metricPointCount === 0) return 'No metric data yet.'
-  if (stats.openAnomalies === 0) return `No unusual spikes across ${pluralizeWithCount(stats.distinctMetrics, 'metric')}.`
+  if (stats.openAnomalies === 0) return `No sudden jumps across ${pluralizeWithCount(stats.distinctMetrics, 'metric')}.`
   const release = stats.releaseRegressionOpen > 0 ? `; ${stats.releaseRegressionOpen} started right after a release` : ''
-  return `${pluralizeWithCount(stats.openAnomalies, 'unusual spike')} to confirm or dismiss${release}.`
+  return `${pluralizeWithCount(stats.openAnomalies, 'sudden jump')} to confirm or dismiss${release}.`
 }
 
 export function AnomaliesSnapshotStrip({ stats, statsFetchedAt, statsValidating, statLabels, onAddMetrics, onReview }: Props) {
   const { canEditProject } = useEntitlements()
   return (
     <PageStatus
-      ariaLabel="Unusual spikes status"
+      ariaLabel="Sudden jumps status"
       tone={stats.releaseRegressionOpen > 0 || stats.highScoreOpen > 0 ? 'danger' : stats.openAnomalies > 0 ? 'warn' : 'ok'}
       sentence={spikesSentence(stats)}
       freshness={{ at: statsFetchedAt, isValidating: statsValidating }}

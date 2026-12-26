@@ -120,7 +120,7 @@ export function ReporterOutboxPanel({ projectId, mayChange = true }: { projectId
       <div className="space-y-2 border-t border-edge-subtle pt-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-semibold text-fg">Reporter updates</h3>
+            <h3 className="text-sm font-semibold text-fg">Answers to reporters</h3>
             <HelpNote>
               “Fix in progress”, “Fix is in the app”, “Shipped in vX” and “Closed” messages to the people who reported bugs.
               Your own replies always go out immediately.

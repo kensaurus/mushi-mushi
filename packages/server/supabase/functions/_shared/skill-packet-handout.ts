@@ -30,7 +30,7 @@ interface SkillTextRow {
 }
 
 export function stepNotGiven(step: { step_index: number; skill_slug: string }): string {
-  return `Step ${step.step_index + 1} (\`${step.skill_slug}\`) is not given because its skill is paused or was removed; the Skill Pipelines page in the console says why.`
+  return `Step ${step.step_index + 1} (\`${step.skill_slug}\`) is not given because its skill is paused or was removed; the Agent skills page in the console says why.`
 }
 
 /** Where a slug's section starts, as skill-packet.ts writes its heading. */

@@ -54,7 +54,7 @@ Every metric also says whose rows it counts (Your users or Everyone, whatever th
   - An end user's report closed without a fix (`dismissed`, spam and sample data aside) with no sent close message to the reporter (`dismissed` or `closed`, or `duplicate_linked` for a duplicate), 30 days, bar 0 (review r2 P1-E). Computed: `packages/server/supabase/functions/_shared/promise-health-db.ts` and `promise-health.ts`, route `GET /v1/admin/projects/:id/promise-health`.
   - Recovery rate after an error. Not computed yet.
   - Self-repair rate ([repair.md](repair.md), paths 2 to 3). Not computed yet: a report never shows those paths (see Gaps).
-- **Enforced by:** ADR 0069, ADR 0099, ADR 0107, ADR 0118, ADR 0130, ADR 0131, ADR 0136 (Security › Encryption: each layer says what it is and what to do, with a fix prompt and the steps to check it yourself; `apps/admin/src/components/security/EncryptionSection.tsx`).
+- **Enforced by:** ADR 0069, ADR 0099, ADR 0107, ADR 0118, ADR 0130, ADR 0131, ADR 0136 (Is it safe to ship? › Encryption: each layer says what it is and what to do, with a fix prompt and the steps to check it yourself; `apps/admin/src/components/security/EncryptionSection.tsx`).
 - **Gaps:** `no-missing-page-posture` checks that the component is present, not that it names a next step. A report proves only the code repairs (an AI fix, a fix by the team, a close), so the self-repair rate (paths 2 to 3) needs Signals and journey data; `report_repair` never emits those paths. `fix_decisions` is service-role only (ADR 0124), so the view is read through the API, not by a signed-in user directly.
 
 ## N4 Displays agree with each other and with reality

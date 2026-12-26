@@ -157,6 +157,7 @@ export function normalizeVerification(raw: unknown): FixVerification | null {
     regressions: (Array.isArray(v.regressions) ? v.regressions : [])
       .map((r, i) => normalizeRegression(r, i))
       .filter((r): r is FixRegression => r !== null),
+    evaluatedAt: str(v.evaluatedAt),
   }
 }
 

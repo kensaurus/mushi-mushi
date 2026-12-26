@@ -135,7 +135,7 @@ function DraftForm({ onCreated, projectName }: { onCreated: () => void; projectN
         toast.error('Could not draft the release', apiErrorText(res.error, 'Try again in a minute.'))
         return
       }
-      toast.success('Release draft created')
+      toast.success('Release draft created', 'Read it under Drafts, then publish it.')
       setVersion('')
       setTitle('')
       onCreated()
@@ -150,13 +150,13 @@ function DraftForm({ onCreated, projectName }: { onCreated: () => void; projectN
     // Sized by its own column, not the window: in the Releases side column (30rem) the fields
     // stack; three across only when the card itself is wide (live walk, 2026-12-10).
     <Card className="@container p-4">
-      <h2 className="mb-3 text-xs font-semibold text-fg-secondary">Generate draft with AI</h2>
+      <h2 className="mb-3 text-xs font-semibold text-fg-secondary">Release notes for a new version</h2>
       <div className="flex flex-col gap-4 @2xl:flex-row @2xl:items-end @2xl:justify-between">
         <div className="grid flex-1 grid-cols-1 gap-3 @xl:grid-cols-3">
           <Input label="Version" placeholder="1.2.3" value={version} onChange={(e) => setVersion(e.target.value)} />
           <Input label="Title (optional)" placeholder="Performance update" value={title} onChange={(e) => setTitle(e.target.value)} />
           <Input
-            label="Report window (days)"
+            label="Days to look back"
             type="number"
             min={1}
             max={365}
@@ -346,7 +346,7 @@ function AppVideosView({ projectId }: { projectId: string | null }) {
       <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
         strip={<ReleasesViews />}
-        title={copy?.title ?? 'Releases'}
+        title={copy?.title ?? 'What went live'}
         projectScope={projectName ?? undefined}
         helpTitle="About App videos"
         helpWhatIsIt="Finished videos of your app. They need no release. Lazycow, a free app that runs on your computer, makes them from your store page."
@@ -484,12 +484,15 @@ function ReleaseNotesView() {
 
   usePublishPageContext({
     route: '/releases',
-    title: projectName ? `Releases · ${projectName}` : 'Releases',
-    summary: statsLoading
-      ? 'Loading releases…'
+    title: projectName ? `What went live · ${projectName}` : 'What went live',
+    summary: !statsData
+      // Not read (yet): nothing is known, and "none" would be a claim.
+      ? statsLoading ? 'Loading releases…' : undefined
       : stats.draftCount > 0
-        ? `${stats.draftCount} draft${stats.draftCount === 1 ? '' : 's'} pending publish`
-        : `${stats.publishedCount} published`,
+        ? `${stats.draftCount} release note${stats.draftCount === 1 ? ' waits' : 's wait'} for you to publish ${stats.draftCount === 1 ? 'it' : 'them'}`
+        : stats.publishedCount > 0
+          ? `${stats.publishedCount} release note${stats.publishedCount === 1 ? '' : 's'} published`
+          : 'No release notes written yet',
     criticalCount: stats.draftCount,
   })
 
@@ -638,10 +641,10 @@ function ReleaseNotesView() {
       <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
         strip={<ReleasesViews />}
-        title={copy?.title ?? 'Releases'}
+        title={copy?.title ?? 'What went live'}
         projectScope={stats.projectName ?? projectName ?? undefined}
 
-        helpTitle={copy?.help?.title ?? 'About Releases'}
+        helpTitle={copy?.help?.title ?? 'About What went live'}
         helpWhatIsIt={copy?.help?.whatIsIt ?? 'Release drafts scan fixed bug reports from a time window, attribute them to reporters, and write a plain-English changelog using AI.'}
         helpUseCases={copy?.help?.useCases ?? [
           'Auto-generate changelogs linked to the users who reported each fix',

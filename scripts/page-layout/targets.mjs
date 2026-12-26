@@ -128,6 +128,17 @@ export function crowdedTargets() {
     const hit = { left: c.x - w / 2, right: c.x + w / 2, top: up ? r.bottom - h : c.y - h / 2, bottom: up ? r.bottom : c.y + h / 2 }
     return { e, box, full, r, c, stretched, small: r.width < MIN || r.height < MIN, hit, goes: e.tagName === 'A' ? e.href : null }
   })
+  // The edges of the list a control scrolls in, or null.
+  const paneOf = (e) => {
+    for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight) return { p, r: p.getBoundingClientRect() }
+    return null
+  }
+  // Its middle lies under the list's edge and `b` stands outside the list: nobody can tap it there, and
+  // scrolled into view it is away from `b`.
+  const scrolledAway = (a, b) => {
+    const pane = paneOf(a.e)
+    return Boolean(pane && !pane.p.contains(b.e) && (a.c.y < pane.r.top || a.c.y > pane.r.bottom))
+  }
   const distToRect = (c, r) => Math.hypot(Math.max(r.left - c.x, 0, c.x - r.right), Math.max(r.top - c.y, 0, c.y - r.bottom))
   // Does a tap on the part of `b` under `a`'s hit area land on `a`? Scrolled into view first: a hit
   // test only sees the viewport.
@@ -148,7 +159,7 @@ export function crowdedTargets() {
     for (const b of targets) {
       if (a === b || b.e.contains(a.e) || (a.goes && a.goes === b.goes)) continue
       const centres = Math.hypot(a.c.x - b.c.x, a.c.y - b.c.y)
-      const spacing = distToRect(a.c, b.r) < R - SLACK || (b.small && !inSentence(b.e) && centres < MIN - SLACK)
+      const spacing = !scrolledAway(a, b) && (distToRect(a.c, b.r) < R - SLACK || (b.small && !inSentence(b.e) && centres < MIN - SLACK))
       const over = { left: Math.max(a.hit.left, b.r.left), right: Math.min(a.hit.right, b.r.right), top: Math.max(a.hit.top, b.r.top), bottom: Math.min(a.hit.bottom, b.r.bottom) }
       const covered = over.right - over.left > SLACK && over.bottom - over.top > SLACK && steals(a, b, over)
       if ((covered || spacing) && (!worst || centres < worst.gap)) worst = { what: name(a.e), near: name(b.e), why: covered ? 'covered' : 'spacing', gap: centres }
@@ -174,6 +185,12 @@ export async function crowdedSelfTest(page) {
     await page.setContent(crowdedCase(gap))
     const got = (await page.evaluate(crowdedTargets)).pairs.length
     if (got !== want) return `links ${gap} px apart: ${got} crowded, expected ${want}`
+  }
+  // A bar under a list that scrolls: a link half behind the list's edge is no neighbour of it, one in view is.
+  for (const [top, want] of [[90, 0], [80, 1]]) {
+    await page.setContent(`<main><style>*{margin:0;box-sizing:border-box}a{position:absolute;left:0;width:120px;height:16px;top:${top}px}button{display:block;width:200px;height:40px}</style><div style="position:relative;height:96px;overflow-y:auto"><a href="/x">Link</a><div style="height:400px"></div></div><button>Bar</button></main>`)
+    const got = (await page.evaluate(crowdedTargets)).pairs.length
+    if (got !== want) return `a link ${top} px down a list of 96 px over a bar: ${got} crowded, expected ${want}`
   }
   return null
 }

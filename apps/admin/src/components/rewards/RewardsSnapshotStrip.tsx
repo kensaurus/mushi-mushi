@@ -26,7 +26,7 @@ export function RewardsSnapshotStrip({ stats, statsFetchedAt, statsValidating, a
   const next = lead.next
   return (
     <PageStatus
-      ariaLabel="Tester rewards status"
+      ariaLabel="Thank-you points status"
       tone={lead.tone}
       sentence={lead.sentence}
       freshness={{ at: statsFetchedAt, isValidating: statsValidating }}

@@ -115,7 +115,7 @@ function renderFound(found: readonly FoundItem[], complete: boolean): string[] {
 export function registerCodeHealthCommands(program: Command): void {
   const codeHealth = program
     .command('code-health')
-    .description('Oversized files and bundle size from your CI (Code Health page), and unused or copied code in this clone')
+    .description('Oversized files and bundle size from your CI (App weight page), and unused or copied code in this clone')
 
   codeHealth
     .command('find')

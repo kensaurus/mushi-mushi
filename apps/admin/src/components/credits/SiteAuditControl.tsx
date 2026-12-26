@@ -8,11 +8,13 @@
  *          without alt). One Firecrawl credit per page.
  */
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Btn, FILTER_SELECT_CLASS, SegmentedControl, Toggle } from '../ui'
 import { apiFetch, type ApiResult } from '../../lib/supabase'
 import { relativeTime } from '../../lib/setupGuideSteps'
 import type { AuditCost } from '../../lib/creditPlan'
+import { useFollowRun } from '../../lib/useFollowRun'
+import { RunLine } from '../signal/RunLine'
 
 /** Cadence choices the credits page offers. The API accepts 1–30 days. */
 const CADENCE_PRESETS = [
@@ -45,6 +47,8 @@ interface Props {
   /** False for a viewer: the switches show, and cannot be pressed. */
   canEdit?: boolean
   onChanged: (message: { ok: boolean; message: string }) => void
+  /** Reads this app's row again. */
+  refresh: () => void
 }
 
 function cadenceOptions(days: number): Array<{ id: string; label: string }> {
@@ -82,8 +86,17 @@ function auditLine(a: AuditRow, openFindings: number): string {
   return `${parts.join(', ')}.`
 }
 
-export function SiteAuditControl({ projectId, name, audit, openFindings, url, firecrawlReady, canEdit = true, onChanged }: Props) {
+/** Up to 500 pages. The server itself waits longer, so after this the line says only that it is late. */
+const AUDIT_LIMIT_MS = 30 * 60_000
+
+export function SiteAuditControl({ projectId, name, audit, openFindings, url, firecrawlReady, canEdit = true, onChanged, refresh }: Props) {
   const [busy, setBusy] = useState(false)
+  // Followed however it was started: its line turns into the result by itself.
+  const underWay = audit != null && (!!audit.batch_id || startingSoon(audit))
+  const { state: followed, start: follow } = useFollowRun({ mark: audit ? (underWay ? 'running' : 'ended') : undefined, read: refresh, limitMs: AUDIT_LIMIT_MS })
+  useEffect(() => {
+    if (underWay) follow('running')
+  }, [underWay, follow])
   async function send(request: () => Promise<ApiResult<unknown>>, done: string) {
     setBusy(true)
     const res = await request()
@@ -168,7 +181,16 @@ export function SiteAuditControl({ projectId, name, audit, openFindings, url, fi
           <span className="tabular-nums">Up to {audit.page_limit.toLocaleString()} credits a run, one per page.</span>
         </p>
       )}
-      {audit && <p className="text-xs text-fg-secondary">{auditLine(audit, openFindings)}</p>}
+      {audit && underWay ? (
+        <RunLine
+          testId="site-audit-run"
+          state={followed === 'late' ? 'late' : 'running'}
+          running={auditLine(audit, openFindings)}
+          ended={null}
+          late="No result after 30 minutes. Firecrawl may still be reading; this page keeps looking."
+        />
+      ) : null}
+      {audit && !underWay ? <p className="text-xs text-fg-secondary">{auditLine(audit, openFindings)}</p> : null}
       {audit?.last_error && <p className="text-xs text-warn">{audit.last_error}</p>}
       {/* "Its reports are on Reports; spend-down sends them to Cursor" was repeated
           under every app: it is said once, in the Firecrawl section's ⓘ. */}

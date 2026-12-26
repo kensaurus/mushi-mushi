@@ -189,8 +189,8 @@ describe('reviewRefusal', () => {
     expect(reviewRefusal('HEAD_MOVED', 'moved', null)).toEqual({ state: 'waiting', detail: 'moved', requeueReview: false })
   })
   it.each([
-    ['repo_needs_a_person', 'Security, AI and agents'],
-    ['agents_paused', 'Health, Safety stops'],
+    ['repo_needs_a_person', '"Is it safe to ship?", AI and agents'],
+    ['agents_paused', 'Mushi Mushi health, Safety stops'],
   ])('a newer commit nobody could review (%s) waits for a person: no review is asked for again and again', (skipReason, where) => {
     const r = reviewRefusal('REVIEW_NOT_MERGE', 'x', { verdict: 'merge', stale: true, rerunning: false, skipReason })
     expect(r).toMatchObject({ state: 'blocked', requeueReview: false, detail: expect.stringContaining(where) })

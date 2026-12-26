@@ -117,8 +117,8 @@ describe('statDestinationLabel', () => {
   })
 
   it('reads hub views and retired routes as the view they open', () => {
-    expect(statDestinationLabel('/health?view=schema')).toBe('Schema changes')
-    expect(statDestinationLabel('/drift?tab=findings')).toBe('Schema changes · Changes')
+    expect(statDestinationLabel('/health?view=schema')).toBe('Database changes')
+    expect(statDestinationLabel('/drift?tab=findings')).toBe('Database changes · Changes')
     expect(statDestinationLabel('/cost?tab=breakdown')).toBe('AI spend · Breakdown')
     expect(statDestinationLabel('/repo?tab=branches')).toBe('Pull requests')
     expect(statDestinationLabel('/repo?tab=branches&status=ci_failed')).toBe('Pull requests · Failing CI')
@@ -134,7 +134,7 @@ describe('statDestinationLabel', () => {
     // A retired route is the hub view it opens: on /health?view=schema the
     // Drift links are the same page.
     expect(statLinkLabel('/drift?tab=findings', '/health?view=schema')).toBe('Show Changes')
-    expect(statLinkLabel('/drift?tab=findings', '/health')).toBe('Go to Schema changes · Changes')
+    expect(statLinkLabel('/drift?tab=findings', '/health')).toBe('Go to Database changes · Changes')
     // The filter is named, not just the tab.
     expect(statLinkLabel('/fixes?tab=attempts&status=failed', '/fixes')).toBe('Show All fixes: Stopped')
   })

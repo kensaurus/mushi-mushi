@@ -171,7 +171,7 @@ describe('desktop header actions', () => {
   })
 })
 
-describe('Docs and Code size page headers', () => {
+describe('Docs and App weight page headers', () => {
   it('shows the Docs help action in words at every width', () => {
     render(
       createElement(
@@ -198,7 +198,7 @@ describe('Docs and Code size page headers', () => {
     expect(trigger!.getAttribute('aria-label')).toContain('How this page works')
   })
 
-  it('shows the Code size help action in words and the filtered copy action by name', () => {
+  it('shows the App weight help action in words and the filtered copy action by name', () => {
     window.history.replaceState(null, '', '/health?view=code')
     render(
       createElement(
@@ -206,7 +206,7 @@ describe('Docs and Code size page headers', () => {
         { initialEntries: ['/health?view=code'] },
         createElement(PageHelpProvider, null,
           createElement(PageHeaderBar, {
-            title: 'Code size',
+            title: 'App weight',
             helpTitle: 'About code size',
             helpWhatIsIt: 'How big your files and your app bundle are.',
           }),

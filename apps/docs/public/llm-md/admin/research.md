@@ -1,20 +1,20 @@
-# Research
+# Fresh docs for a fix
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/research
 
 ---
-title: Research
-description: The Research page in the Mushi Mushi console runs a web search through your Firecrawl key and lets you attach useful results to a bug.
+title: Fresh docs for a fix
+description: The Fresh docs for a fix page in Mushi Mushi runs a web search through your Firecrawl key and lets you attach useful results to a bug.
 robots:
   index: false
   follow: true
 ---
 
-# Research
+# Fresh docs for a fix
 
-**Route:** `/research` (sidebar: **Fixes › Research**, operators only; optional and shown by default: hide it under **Settings → Display & sidebar → Choose sidebar pages**)
+**Route:** `/research` (sidebar: **Fix › Fresh docs for a fix**, operators only; formerly Research; optional and shown by default: hide it under **Settings → Display & sidebar → Choose sidebar pages**)
 
-Research in Mushi Mushi is a web search through your own Firecrawl key. Use it while
+This page is a web search through your own Firecrawl key. Use it while
 reviewing a bug to find release notes, Stack Overflow threads or vendor changelogs, and
 attach what helps to the bug. The page has the search box, what it found, and the **Earlier searches**.
 
@@ -72,7 +72,7 @@ When a report carries a real error (a Sentry exception or an error-level console
 
 ## Prerequisites
 
-A Firecrawl API key must be configured in **Settings → AI keys** before Research works. A key shared with every app in your organization works too.
+A Firecrawl API key must be configured in **Settings → AI keys** before this page works. A key shared with every app in your organization works too.
 
 ---
 

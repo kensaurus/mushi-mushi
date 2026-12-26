@@ -509,11 +509,11 @@ async function startRun(c: Context, deps: AiProbeRouteDeps): Promise<Response> {
   const { data: t, error } = await db.from('ai_probe_targets').select(TARGET_COLUMNS).eq('project_id', a.projectId).maybeSingle()
   if (tablesMissing(error)) return jsonError(c, 'NOT_SET_UP', 'Endpoint probes are not set up on this server yet.', 503)
   const target = t as Record<string, unknown> | null
-  if (!target) return jsonError(c, 'NO_ENDPOINT', 'Set up your model endpoint on Security first.', 409)
+  if (!target) return jsonError(c, 'NO_ENDPOINT', 'Set up your model endpoint on the page "Is it safe to ship?" first.', 409)
   if (!target.proof) return jsonError(c, 'NOT_VERIFIED', `Prove you own ${target.host} first (Security \u203a Endpoint probes \u203a Check now).`, 409)
   const nowIso = deps.now().toISOString()
   if (!probesAgreed(target)) {
-    if (body.consent !== true) return jsonError(c, 'NEEDS_CONSENT', 'A person agrees to the probes on Security before the first run.', 409)
+    if (body.consent !== true) return jsonError(c, 'NEEDS_CONSENT', 'A person agrees to the probes on the page "Is it safe to ship?" before the first run.', 409)
     // Consent is a person's: an API key (an agent, CI) cannot give it.
     if (c.get('authMethod') === 'apiKey') return jsonError(c, 'CONSENT_IN_CONSOLE', 'Agree to the probes in the console. An API key cannot agree for a person.', 403)
     const company = typeof body.company === 'string' ? body.company.trim().replace(/\s+/g, ' ') : ''

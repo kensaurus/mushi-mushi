@@ -130,10 +130,10 @@ export function PersonaEditor({
 
   return (
     <div className="flex min-w-0 flex-col gap-4" data-testid="persona-editor">
-      <h3 className="text-xl leading-7 font-semibold tracking-tight text-fg">{persona ? `Edit ${persona.name}` : 'Make your own persona'}</h3>
+      <h3 className="text-xl leading-7 font-semibold tracking-tight text-fg">{persona ? `Edit ${persona.name}` : 'Make your own test person'}</h3>
       <div className="@container/persona-editor">
         <div className="grid gap-4 @3xl/persona-editor:grid-cols-5">
-          <form className="flex min-w-0 flex-col gap-3 @3xl/persona-editor:col-span-3" onSubmit={save} noValidate aria-label={persona ? `Edit ${persona.name}` : 'New persona'}>
+          <form className="flex min-w-0 flex-col gap-3 @3xl/persona-editor:col-span-3" onSubmit={save} noValidate aria-label={persona ? `Edit ${persona.name}` : 'New test person'}>
             <div className="grid gap-3 @lg/persona-editor:grid-cols-2">
               <Input
                 id={fieldId('name')}
@@ -273,7 +273,7 @@ export function PersonaEditor({
 
             <div className="flex flex-wrap items-center gap-2">
               <Btn kind="save" glyph={persona ? undefined : 'plus'} type="submit" size="sm" loading={busy} disabled={unchanged}>
-                {persona ? 'Save changes' : 'Add persona'}
+                {persona ? 'Save changes' : 'Add test person'}
               </Btn>
               <Btn kind="quiet" type="button" size="sm" variant="ghost" onClick={onCancel} disabled={busy}>
                 Cancel

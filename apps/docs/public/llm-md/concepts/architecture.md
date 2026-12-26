@@ -96,7 +96,7 @@ device to a merged PR.
 - **`drift-walker`** fetches the live app (using `contract-graph-builder`) and
   diffs the result against the stored `contract_snapshots` baseline, writing
   `drift_findings`. Errors (builder failed or unreachable, snapshot not found)
-  come back with a plain message and show in the [Drift scanner](/admin/drift) UI.
+  come back with a plain message and show on the [Database changes](/admin/drift) page.
 - **`contract-graph-builder`** builds a contract snapshot from three sources: the
   project's OpenAPI spec URL, the inventory's API dependencies, and the latest
   Supabase schema snapshot from `backend-drift-scanner`. It stores the result in
@@ -116,7 +116,7 @@ device to a merged PR.
   (daily pg_cron + post-publish sync) into `sdk_versions` so freshness chips stay
   accurate between releases.
 - **`skill-sync`** ingests allowlisted `SKILL.md` files (default:
-  `kensaurus/skills`), embeds descriptions, and powers **Skill Pipelines**
+  `kensaurus/skills`), embeds descriptions, and powers **Agent skills**
   (`/skills`) — attach a skill chain to a report and stream step status over Realtime.
 
 ## MCP surface (2026)

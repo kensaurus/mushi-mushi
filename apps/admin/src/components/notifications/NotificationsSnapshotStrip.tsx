@@ -33,7 +33,7 @@ export function NotificationsSnapshotStrip({ stats, fetchedAt, isValidating, sta
   if (!(stats.last24h > 0 || stats.unread > 0 || stats.lastNotificationAt != null || !stats.notificationsEnabled)) return null
   return (
     <PageStatus
-      ariaLabel="Reporter updates status"
+      ariaLabel="Answers to reporters status"
       tone={!stats.notificationsEnabled ? 'warn' : stats.unread > 0 ? 'info' : 'ok'}
       sentence={sentence}
       freshness={{ at: fetchedAt, isValidating }}

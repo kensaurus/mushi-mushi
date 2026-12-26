@@ -31,14 +31,14 @@ function iterateSentence(stats: IterateStats): string {
   if (stats.failed > 0) detail.push(`${stats.failed} failed`)
   // "typical score" (median, out of 10), as Screens and the Timeline say it; never a mean in percent.
   if (stats.typicalScore != null) detail.push(`typical score ${stats.typicalScore}/10`)
-  return `${pluralizeWithCount(stats.total, 'improvement run')}${detail.length ? `: ${detail.join(', ')}` : ''}.`
+  return `${pluralizeWithCount(stats.total, 'round')}${detail.length ? `: ${detail.join(', ')}` : ''}.`
 }
 
 export function IterateSnapshotStrip({ stats, statsFetchedAt, statsValidating, mayStart = true, withAction = true, busy, onTriggerNext, onNewRun }: Props) {
   if (!stats.hasAnyProject) return <NoAppState layout="banner" fallback="none" purpose="run page improvements on it" />
   return (
     <PageStatus
-      ariaLabel="Improvement runs status"
+      ariaLabel="Draft and review rounds status"
       tone={stats.topPriority === 'last_failed' ? 'danger' : stats.queued > 0 ? 'warn' : stats.running > 0 ? 'info' : 'ok'}
       sentence={iterateSentence(stats)}
       freshness={{ at: statsFetchedAt, isValidating: statsValidating }}
@@ -52,7 +52,7 @@ export function IterateSnapshotStrip({ stats, statsFetchedAt, statsValidating, m
         <Btn kind="open" variant="primary" onClick={onNewRun} data-testid="iterate-first-action">Start a run</Btn>
       )}
       empty={mayStart ? {
-        title: 'No improvement runs yet',
+        title: 'No rounds yet',
         sentence: 'Give Mushi Mushi one page of your app: an AI drafts a change and a second AI critiques it until it passes.',
         action: { label: 'Start a run', to: '/iterate?tab=new' },
       } : undefined}

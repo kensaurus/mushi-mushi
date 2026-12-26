@@ -136,6 +136,6 @@ DELETE /v1/admin/sso/domains/:domain
 ## Related pages
 
 - [Sign-in and roles](/security/identity): two-step sign-in and who can change setup
-- [Organization members](/admin/teams): manage roles
+- [Team members](/admin/teams): manage roles
 - [Settings](/admin/settings): other project configuration
 - [Billing](/admin/billing): upgrade to Enterprise to enable SSO

@@ -12,13 +12,20 @@
 import { useSearchParams } from 'react-router-dom'
 import { SegmentedControl } from '../ui'
 import { HEALTH_HUB } from '../../lib/pageHubs'
+import { pageEntryFor } from '../../lib/navRegistry'
 import type { HealthTabId } from './HealthStatsTypes'
 
-export type HealthView = 'integrations' | 'code' | 'schema' | 'spikes' | 'safety' | 'upkeep'
+export type HealthView = 'integrations' | 'code' | 'schema' | 'spikes' | 'safety' | 'upkeep' | 'checks'
 export type HealthSection = HealthTabId | Exclude<HealthView, 'integrations'>
 
 const TAB_IDS: readonly HealthTabId[] = ['overview', 'llm', 'cron', 'activity']
 const VIEW_IDS = HEALTH_HUB.views.map((v) => v.id) as HealthView[]
+
+/**
+ * Views that are pages of the menu's Improve step (ADR 0166): they are about the reader's app, so they
+ * stand alone. The bar is Mushi Mushi's own health, and those pages are not a part of it.
+ */
+export const isAppView = (view: HealthView): boolean => pageEntryFor('/health', `?view=${view}`)?.path === `/health?view=${view}`
 
 /** Default names for the AI & jobs sections; the page copy (lib/copy.ts tabLabels) may rename them. */
 const TAB_LABELS: Record<HealthTabId, string> = {
@@ -59,14 +66,14 @@ export function healthSectionParams(prev: URLSearchParams, section: HealthSectio
   return next
 }
 
-/** @internal Exported for tests. Every section in bar order: the AI & jobs sections, then the other views. */
+/** @internal Exported for tests. Every section in bar order: the AI & jobs sections, then the safety stops. */
 export function healthSectionOptions(
   tabLabels?: Partial<Record<string, string>>,
   counts?: Partial<Record<HealthSection, number>>,
 ): Array<{ id: HealthSection; label: string; count?: number }> {
   const tabs = TAB_IDS.map((id) => ({ id: id as HealthSection, label: tabLabels?.[id] ?? TAB_LABELS[id], count: counts?.[id] }))
   const views = HEALTH_HUB.views
-    .filter((v) => v.id !== 'integrations')
+    .filter((v) => v.id !== 'integrations' && !isAppView(v.id as HealthView))
     .map((v) => ({ id: v.id as HealthSection, label: v.label, count: counts?.[v.id as HealthSection] }))
   return [...tabs, ...views]
 }

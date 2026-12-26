@@ -306,7 +306,7 @@ describe('predicted numbers', () => {
     }
   })
 
-  it('N4 keeps its measured state; the predictions sit apart, in Code size words and order', () => {
+  it('N4 keeps its measured state; the predictions sit apart, in App weight words and order', () => {
     const r = row('N4', [metric({ id: 'told_fixed_before_live', unit: 'count', value: 0, of: 38, windowDays: 30, state: 'ok' })])
     const without = promiseTile(r, NOW)
     const withPredicted = promiseTile(r, NOW, predicted)

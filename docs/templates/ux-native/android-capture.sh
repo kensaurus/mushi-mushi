@@ -43,7 +43,7 @@ fi
 
 # Which build the screens show: with APP_ID set, the installed app's versionName and
 # versionCode, the Android version and the device model go in <out>/build.json, which
-# the Screens page and `mushi-ux upload` read. OTA_ID and GITHUB_SHA are added when set.
+# the Screen scores page and `mushi-ux upload` read. OTA_ID and GITHUB_SHA are added when set.
 if [ -n "${APP_ID:-}" ]; then
   pkg="$(adb shell dumpsys package "$APP_ID" 2>/dev/null | tr -d '\r')"
   vname="$(printf '%s\n' "$pkg" | sed -n 's/.*versionName=\([^ ]*\).*/\1/p' | head -1)"

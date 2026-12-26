@@ -117,7 +117,7 @@ describe('the editor body', () => {
   it('refuses what the server would refuse, in its words', () => {
     const ok = draftFrom(JAPANESE)
     expect(draftErrors(ok)).toEqual({})
-    expect(draftErrors({ ...ok, name: '   ' }).name).toContain('Give the persona a name')
+    expect(draftErrors({ ...ok, name: '   ' }).name).toContain('Give the test person a name')
     expect(draftErrors({ ...ok, locale: 'Japanese' }).locale).toContain('en-US or ja-JP')
     expect(draftErrors({ ...ok, patienceSteps: 4 }).patienceSteps).toContain('5 to 80')
     expect(draftErrors({ ...ok, costCapUsd: 25 }).costCapUsd).toContain('$0.05 to $20')

@@ -298,7 +298,7 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
             ariaLabel="Wait for a person when a screen change has no screen score"
             checked={policy.requireScreens}
             disabled={saving}
-            onChange={(requireScreens) => void save({ requireScreens }, requireScreens ? 'Screen changes without a score now wait for you.' : 'A first-time user test alone is enough again; with neither, a screen change still waits for you.')}
+            onChange={(requireScreens) => void save({ requireScreens }, requireScreens ? 'Screen changes without a score now wait for you.' : 'A first visit test alone is enough again; with neither, a screen change still waits for you.')}
           />
           <label className="block space-y-0.5">
             <span className="text-fg-secondary">Deploy workflow &quot;Roll back&quot; runs (optional)</span>

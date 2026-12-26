@@ -49,8 +49,8 @@ export function JourneysPage() {
       <div className={TOP_LINE_CLASS.page}>
       <PageHeaderBar
         strip={null}
-        title="Journey optimizer"
-        helpTitle="What is the Journey optimizer?"
+        title="Where people get stuck"
+        helpTitle="About Where people get stuck"
         helpWhatIsIt="A map of how people move through your app, built from real visits (the Mushi Mushi SDK) and a scan of your live site. It points out where people get stuck or leave, pages that say the same thing twice, pages nothing links to and pages buried too deep, and tells you what to change."
         helpUseCases={[
           'See the paths people really take from your start page',

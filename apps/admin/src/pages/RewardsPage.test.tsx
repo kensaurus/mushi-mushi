@@ -96,7 +96,7 @@ afterEach(() => {
   host.remove()
 })
 
-describe('Tester rewards: what it says first', () => {
+describe('Thank-you points: what it says first', () => {
   it('a program that runs says who earned what in one line, with no tiles and no banner', async () => {
     answer()
     await render()
@@ -149,7 +149,7 @@ describe('Tester rewards: what it says first', () => {
   })
 })
 
-describe('Tester rewards: the plan', () => {
+describe('Thank-you points: the plan', () => {
   it('without the plan it leads to the plans, and offers no switch', async () => {
     mocks.plan = false
     answer({ projectRewardsEnabled: false, topPriority: 'project_disabled' })
@@ -168,7 +168,7 @@ describe('Tester rewards: the plan', () => {
   })
 })
 
-describe('Tester rewards: its parts', () => {
+describe('Thank-you points: its parts', () => {
   it('opens the part a link names, and an old name is rewritten to the new one', async () => {
     answer()
     await render('/rewards?tab=webhooks&project=p')
