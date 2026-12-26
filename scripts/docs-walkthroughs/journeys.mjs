@@ -82,6 +82,7 @@ export const JOURNEYS = [
     colorScheme: 'light',
     captionAt: 'top',
     posterAt: 9,
+    gif: { width: 900, fps: 10, colors: 128, speed: 1.5, from: 4 },
     steps: [
       { do: 'goto', url: 'https://plant-shop.example/', ready: '#total', settle: 1500 },
       { do: 'wait', target: (p) => widget(p).locator('button.mushi-trigger'), ms: 600 },
@@ -112,6 +113,7 @@ export const JOURNEYS = [
     signInCheckUrl: `${ADMIN}/reports/${REAL_BUG}?project=${APP}`,
     colorScheme: 'light',
     posterAt: 13,
+    gif: { width: 900, fps: 10, colors: 128, speed: 1.5, from: 4 },
     steps: [
       { do: 'goto', url: `${ADMIN}/reports/${REAL_BUG}?project=${APP}`, ready: (p) => p.getByText('Why it broke', { exact: true }), settle: 2500 },
       { do: 'start' },
