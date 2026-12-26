@@ -11,8 +11,8 @@ Thanks for using Mushi Mushi. Here's the fastest way to get the help you need.
    [orchestrator-interop](https://kensaur.us/mushi-mushi/docs/concepts/orchestrator-interop)
    recipes (Cursor, Claude Code, MCP, A2A).
 3. **Skim the [README](../README.md).** The "Where it stops" table is honest about
-   what's still partial, and the "Framework coverage" section has copy-paste
-   snippets for every framework.
+   what's still partial. Copy-paste code for every framework is in the
+   [quickstarts](https://kensaur.us/mushi-mushi/docs/quickstart).
 
 ## How to get help
 

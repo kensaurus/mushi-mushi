@@ -10,47 +10,54 @@ A user taps it; you get the cause in plain English with the file and line, and a
 
 <img src="./docs/media/before-after.gif" alt="Without Mushi Mushi: a user says it is broken, you ask which page, days are lost, you guess at a fix, and they leave. With Mushi Mushi: they tap the button, a screenshot and logs come with their words, the cause is found at cart.tsx line 42, your AI fixes it, and you can tell them it is fixed." width="720" />
 
-In your app's folder:
-
-```bash
-npx mushi-mushi
-```
-
-One command. It signs you in through your browser, installs the report button and shows the few lines to paste. Free for 3 apps and 300 diagnoses a month, no card.
-
-**[Check your live app free](https://kensaur.us/mushi-mushi/docs/check?src=github-readme)** (no sign-up) · **[Add it to Lovable or Bolt with one prompt](https://kensaur.us/mushi-mushi/docs/quickstart/lovable-bolt?src=github-readme)** · **[See a sample diagnosis](https://kensaur.us/mushi-mushi/docs/demo/diagnosis?src=github-readme)**
-
-I'm a solo builder, and I made this for people like me who build with Cursor (now Grok Build), Claude Code, Lovable or Bolt.<br/>
-Sentry starts from the errors your code throws, and can take user feedback too. Mushi Mushi starts from what a user saw, even if nothing crashed. You need neither Sentry nor an AI key.
-
 [![npm](https://img.shields.io/npm/v/mushi-mushi?label=mushi-mushi&color=cb3837)](https://www.npmjs.com/package/mushi-mushi)
 [![Server licence: AGPL-3.0](https://img.shields.io/badge/server-AGPL--3.0-brightgreen.svg)](./packages/server/LICENSE)
 [![npm provenance](https://img.shields.io/badge/npm-provenance-2ea44f?logo=npm)](./.github/SECURITY.md#verifying-a-mushi-mushi-tarball-before-installing)
 
 </div>
 
-## Before and after
+## TL;DR
 
-| | Without Mushi Mushi | With Mushi Mushi |
-| --- | --- | --- |
-| **Someone hits a bug** | They write "it's broken" somewhere, or just leave | They tap the button and write one sentence. Mushi Mushi adds a screenshot, the page, and the console and network log |
-| **You hear about it** | Days later, or never | Right away. Twenty reports of one bug are one row |
-| **You find the cause** | You guess, add logs and ask them for steps | You read it in plain English, with the file and line. It comes from their report and your code, so it can find bugs that never throw an error |
-| **You fix it** | You explain it again to your AI editor | Your editor reads the diagnosis and writes the fix. Or an agent opens a draft pull request you review |
-| **The person who told you** | Never hears back | Can hear when it is fixed |
+- **What it does:** puts a report button in your app. Each report comes back as a cause and a fix prompt for your AI editor.
+- **Who it is for:** the solo builder who ships with Cursor (now Grok Build), Claude Code, Lovable or Bolt. I am one, and I made it for people like me.
+- **Start:** run `npx mushi-mushi` in your app's folder. Free for 3 apps and 300 diagnoses a month, no card. You need neither Sentry nor an AI key.
+- **Try it first, no sign-up:** [check your live app](https://kensaur.us/mushi-mushi/docs/check?src=github-readme) or [see a sample diagnosis](https://kensaur.us/mushi-mushi/docs/demo/diagnosis?src=github-readme).
+- **Where it is live:** the [console](https://kensaur.us/mushi-mushi/admin/?src=github-readme) and the [docs](https://kensaur.us/mushi-mushi/docs?src=github-readme). You can also [run it yourself](#run-it-yourself).
+- **Not finished:** the iOS, Android and Flutter SDKs are previews, and hosted data is in Tokyo only. See [where it stops](#where-it-stops).
 
-<sub>Connect your GitHub repository so it can name your files. It is an AI and can be wrong, so check the fix before you ship it.</sub>
+## How it works
 
-## Which one are you?
+**1. A user reports a bug.** They tap the button and write one sentence. Mushi Mushi adds a screenshot (they see it before it goes), the page, and the console and network log.
 
-- **You build with Cursor or Claude Code.** Run `npx mushi-mushi`, then [connect your editor](#connect-your-editor).
-- **You build in Lovable, Bolt or Replit, with no terminal.** Paste one prompt: [Lovable or Bolt](https://kensaur.us/mushi-mushi/docs/quickstart/lovable-bolt?src=github-readme), [Replit](https://kensaur.us/mushi-mushi/docs/quickstart/replit?src=github-readme).
-- **You run several apps.** See [one list for all of them](https://kensaur.us/mushi-mushi/docs/admin/portfolio?src=github-readme). The free plan covers three.
-- **You already have Sentry.** Keep it. [Its errors join the same list](https://kensaur.us/mushi-mushi/docs/plugins/sentry?src=github-readme).
-- **Your data must stay with you.** [Run it on your own server](#run-it-yourself), free.
-- **Your app is not JavaScript.** Use [React Native, Capacitor or the native previews](https://kensaur.us/mushi-mushi/docs/quickstart?src=github-readme), or [send reports over HTTP](https://kensaur.us/mushi-mushi/docs/quickstart/http-api?src=github-readme).
+<img src="./docs/media/walkthroughs/report-a-bug.gif" width="720" alt="A made-up plant shop. The cart total turns into $NaN. The user taps the bug button in the corner, writes one sentence, attaches a screenshot and presses Send." />
 
-Small team or agency? See [who it's for](https://kensaur.us/mushi-mushi/docs/who-its-for?src=github-readme).
+**2. You read why it broke.** The cause comes from their report and your code, so it can find bugs that never throw an error. Twenty reports of one bug are one row.
+
+**3. Your AI fixes it.** Your editor reads the diagnosis and writes the fix. Or an agent opens a draft pull request you review.
+
+<img src="./docs/media/walkthroughs/bug-to-fix.gif" width="720" alt="A real bug report in the Mushi Mushi console: the title in plain English, why it broke, the suggested fix, the steps to see the bug, the pull request that fixed it, and the button that copies a fix prompt." />
+
+**4. The person who told you can hear when it is fixed.** A fix reads **Live** in production, and [**Confirmed**](https://kensaur.us/mushi-mushi/docs/quickstart/live-to-confirmed?src=github-readme) once the reporter or a check says it works, or the error stays quiet.
+
+Connect your GitHub repository so it can name your files. It is an AI and can be wrong, so check the fix before you ship it.
+
+## Add it to your app
+
+```bash
+npx mushi-mushi
+```
+
+It signs you in through your browser, installs the report button and shows the few lines to paste. Add `--dry-run` to see the plan first; that changes nothing.
+
+<img src="./docs/media/walkthroughs/install-wizard.gif" width="720" alt="A terminal runs npx mushi-mushi --dry-run and lists what a real run would do: find React, sign in, install one package, add two settings and send a test report. Then the report button appears in a made-up shop." />
+
+**Before you deploy:** it writes two settings to `.env.local` (`.env` for Node), which never reaches your host. Add them where your site is built (Vercel, Netlify and so on) and redeploy, or the button won't appear on the live site.
+
+Other ways to start:
+
+- **No terminal (Lovable, Bolt, Replit):** paste one prompt. [Lovable or Bolt](https://kensaur.us/mushi-mushi/docs/quickstart/lovable-bolt?src=github-readme) · [Replit](https://kensaur.us/mushi-mushi/docs/quickstart/replit?src=github-readme)
+- **By hand, or let your AI editor do it:** the code and the prompt are in the [quickstart](https://kensaur.us/mushi-mushi/docs/quickstart?src=github-readme), for React, Vue, Svelte, Angular, Node, React Native and Capacitor.
+- **Not JavaScript:** [send reports over HTTP](https://kensaur.us/mushi-mushi/docs/quickstart/http-api?src=github-readme).
 
 ## Connect your editor
 
@@ -67,13 +74,20 @@ Then ask it: *"Get the latest Mushi Mushi report and fix it."* Other editors: [C
 
 ## Where it plugs in
 
+Already use Sentry, Linear, Jira, GitHub Issues or Slack? They stay. [Sentry's errors join the same list](https://kensaur.us/mushi-mushi/docs/plugins/sentry?src=github-readme), and [several apps share one list](https://kensaur.us/mushi-mushi/docs/admin/portfolio?src=github-readme).
+
 <img src="./docs/media/plug-in.gif" width="720" alt="Reports come into Mushi Mushi from your users, and optionally from Sentry and Slack. Mushi Mushi keeps one list, each bug with its cause. The fix goes to your AI editor, then to a draft pull request on GitHub, then it is released and the user can be told.">
 
-Already use Sentry, Linear, Jira, GitHub Issues or Slack? They stay.
+## Run it yourself
 
-## Built on the experience promise
+Your data stays with you. Everything runs in Docker on one Linux or macOS server:
 
-*Never take the user's flow away from their intent; when it happens, make it visible and recoverable.* So each bug says why it broke and how much evidence the diagnosis has. A fix reads **Live** in production, and **Confirmed** once the reporter or a check says it works, or the error stays quiet. [Live, then Confirmed](https://kensaur.us/mushi-mushi/docs/quickstart/live-to-confirmed?src=github-readme) · [The promise](https://kensaur.us/mushi-mushi/docs/concepts/experience-promise?src=github-readme)
+```bash
+curl -fsSL https://raw.githubusercontent.com/kensaurus/mushi-mushi/master/deploy/selfhost/install.sh -o install.sh
+sh install.sh --email you@example.com
+```
+
+Free, with most features on and no plan limits. You bring your own AI key or model server. Your own Supabase project works too: [self-hosting guide](https://kensaur.us/mushi-mushi/docs/self-hosting?src=github-readme).
 
 ## How it compares
 
@@ -91,64 +105,7 @@ Pick another tool when it fits better: [Sentry](https://kensaur.us/mushi-mushi/d
 <sub>Facts checked 2026-10-29 (Sentry: 2026-12-20; Marker.io, BugHerd and Userback: 2026-11-11) on each vendor's own pages. Every source is on the [comparison pages](https://kensaur.us/mushi-mushi/docs/compare?src=github-readme).</sub>
 <!-- comparison:end -->
 
-## What's next
-
-- **Early access now:** bug guards, where a fixed bug keeps a test so it can't come back unnoticed. Also a trial of local AI models on one small job. [How to switch on early access](https://kensaur.us/mushi-mushi/docs/admin/safety-stops?src=github-readme#widget-on-your-sites-and-early-access).
-- **Being built:** simpler console pages with one job each, lighter page loads, and a report button on every console page.
-- **Planned:** a router that picks the AI model for each job, and a view of what each job costs.
-
-Shipped: [changelog](https://kensaur.us/mushi-mushi/docs/changelog?src=github-readme). Want something else? [Start a discussion](https://github.com/kensaurus/mushi-mushi/discussions).
-
-## More
-
-**Labs, off until you switch them on.** Mushi Mushi can also look for bugs nobody reported, check pull requests and scan for security holes. Some need your own key. [What else it does](https://kensaur.us/mushi-mushi/docs/what-it-does?src=github-readme) · [Every console page, in pictures](./docs/SCREENSHOTS.md#page-by-page) · [REST API](https://kensaur.us/mushi-mushi/docs/reference/rest-api?src=github-readme) · [All packages](https://kensaur.us/mushi-mushi/docs/sdks?src=github-readme)
-
-<details>
-<summary><b>Set it up by hand, or let your AI editor do it</b></summary>
-
-Paste this into Cursor or Claude Code:
-
-```text
-Add Mushi Mushi to this app. In the project folder, first run
-`npx mushi-mushi --dry-run --yes` and tell me what it will change. Then run
-`npx mushi-mushi --yes`. It prints a sign-in link: show it to me and wait while
-I approve it in my browser. It sends a test report at the end. If it prints
-code and names a file, add the code there. Then run `npx mushi-mushi doctor`
-and tell me which file you changed and what doctor says.
-```
-
-Or by hand (`npm install mushi-mushi`; React Native: `npm install @mushi-mushi/react-native`):
-
-```tsx
-import { MushiProvider } from 'mushi-mushi/react';
-
-export function App() {
-  return (
-    <MushiProvider config={{ projectId: 'proj_xxx', apiKey: 'mushi_xxx' }}>
-      <YourApp />
-    </MushiProvider>
-  );
-}
-```
-
-Vue, Svelte, Angular, Node, mobile and plain JavaScript: [quickstarts](https://kensaur.us/mushi-mushi/docs/quickstart?src=github-readme). iOS, Android and Flutter SDKs are previews.
-
-**Before you deploy:** it writes two settings to `.env.local` (`.env` for Node), which never reaches your host. Add them where your site is built (Vercel, Netlify and so on) and redeploy, or the button won't appear on the live site.
-
-</details>
-
-### Run it yourself
-
-Everything in Docker on one Linux or macOS server:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/kensaurus/mushi-mushi/master/deploy/selfhost/install.sh -o install.sh
-sh install.sh --email you@example.com
-```
-
-Most features are on, with no plan limits. You bring your own AI key or model server. Your own Supabase project works too: [self-hosting guide](https://kensaur.us/mushi-mushi/docs/self-hosting?src=github-readme).
-
-### Where it stops
+## Where it stops
 
 | Area | Still partial |
 | --- | --- |
@@ -157,11 +114,19 @@ Most features are on, with no plan limits. You bring your own AI key or model se
 | Region | Hosted data is in Tokyo only. Run it yourself for another region |
 | Busy times | Scans and bulk re-runs can pause when the hosted database is under strain, and say so |
 
-### Contributing and licence
+## Read more
 
-Questions: [Discussions](https://github.com/kensaurus/mushi-mushi/discussions). Bugs: [Issues](https://github.com/kensaurus/mushi-mushi/issues). Security: [SECURITY.md](./.github/SECURITY.md). Code: [CONTRIBUTING.md](./.github/CONTRIBUTING.md) (`pnpm install && pnpm dev`, Node ≥ 22, pnpm ≥ 10).
+- [Who it's for](https://kensaur.us/mushi-mushi/docs/who-its-for?src=github-readme), small teams and agencies included.
+- [What else it does](https://kensaur.us/mushi-mushi/docs/what-it-does?src=github-readme): finding bugs nobody reported, checking pull requests, scanning for security holes. Off until you switch them on; some need your own key.
+- [Every console page, in pictures](./docs/SCREENSHOTS.md#page-by-page), the [REST API](https://kensaur.us/mushi-mushi/docs/reference/rest-api?src=github-readme) and [all packages](https://kensaur.us/mushi-mushi/docs/sdks?src=github-readme).
+- [What's next](./.github/ROADMAP.md#whats-next) and the [changelog](https://kensaur.us/mushi-mushi/docs/changelog?src=github-readme).
+- [The experience promise](https://kensaur.us/mushi-mushi/docs/concepts/experience-promise?src=github-readme) it is built on, and the [vision](./docs/VISION.md).
 
-SDKs, CLI, MCP server and plugins are [MIT](./LICENSE). The server and console are [AGPLv3](./packages/server/LICENSE): run and change them freely. If you offer a changed version as a service, publish your changes or get a [commercial license](./docs/legal/COMMERCIAL-LICENSE.md). [Enterprise features](./packages/server/ee/LICENSE) are paid for production use. The name and logo follow the [trademark policy](./docs/legal/TRADEMARK.md). [Why it is set up this way](./docs/adr/0036-licensing-posture.md) · [Vision](./docs/VISION.md)
+## Contributing and licence
+
+Questions and ideas: [Discussions](https://github.com/kensaurus/mushi-mushi/discussions). Bugs: [Issues](https://github.com/kensaurus/mushi-mushi/issues). Security: [SECURITY.md](./.github/SECURITY.md). Code: [CONTRIBUTING.md](./.github/CONTRIBUTING.md) (`pnpm install && pnpm dev`, Node ≥ 22.22.2, pnpm ≥ 10).
+
+SDKs, CLI, MCP server and plugins are [MIT](./LICENSE). The server and console are [AGPLv3](./packages/server/LICENSE): run and change them freely. If you offer a changed version as a service, publish your changes or get a [commercial license](./docs/legal/COMMERCIAL-LICENSE.md). [Enterprise features](./packages/server/ee/LICENSE) are paid for production use. The name and logo follow the [trademark policy](./docs/legal/TRADEMARK.md). [Why it is set up this way](./docs/adr/0036-licensing-posture.md)
 
 <sub>Repo at a glance (run `pnpm docs-stats`): ~930K TS lines · ~4,200 source files · 45 workspace / 37 npm packages · 86 edge functions · 815 SQL migrations · 19 pipeline agents.</sub>
 
