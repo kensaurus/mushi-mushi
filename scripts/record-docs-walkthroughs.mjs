@@ -377,14 +377,14 @@ function timeMap(t0, fast) {
   }
 }
 
-/** The README / npm GIF: 800 px, 64 colours, a few frames a second. */
+/** The README / npm GIF: 800 px, 64 colours, a few frames a second. `from` skips the title card (seconds). */
 function encodeGif(journey, mp4) {
   const g = journey.gif
   mkdirSync(GIF_DIR, { recursive: true })
   const gif = join(GIF_DIR, `${journey.id}.gif`)
   const r = spawnSync(
     FFMPEG,
-    ['-y', '-loglevel', 'error', '-i', mp4,
+    ['-y', '-loglevel', 'error', '-ss', String(g.from ?? 0), '-i', mp4,
       '-vf', `setpts=PTS/${g.speed ?? 1},fps=${g.fps ?? 6},scale=${g.width ?? 800}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=${g.colors ?? 64}:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle`,
       gif],
     { stdio: 'inherit' },
