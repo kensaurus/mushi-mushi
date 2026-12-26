@@ -47,5 +47,6 @@ export function newestTries(fixes: readonly FixAttempt[], count: number): FixAtt
 
 /** The newest try that failed on a bug nobody has fixed since. */
 export function newestFailedTry(fixes: readonly FixAttempt[]): FixAttempt | null {
-  return [...fixes].sort(byStart).findLast((f) => needsAttention(f) && tryMark(f).status === 'failed') ?? null
+  // `reverse().find`, not `findLast`: that one is ES2023 and the console's `lib` is ES2022.
+  return [...fixes].sort(byStart).reverse().find((f) => needsAttention(f) && tryMark(f).status === 'failed') ?? null
 }
