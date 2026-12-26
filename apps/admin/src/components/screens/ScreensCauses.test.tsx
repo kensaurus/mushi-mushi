@@ -65,6 +65,7 @@ describe('Fix these first after fixes shipped', () => {
           createElement(ScreensCauses, {
             causes,
             rows: [{ key: '/a', label: 'A', sameAs: null }],
+            counts: { all: 2, serious: 0, many: 0 },
             filter: 'all',
             onFilter: vi.fn(),
             onOpenScreen: vi.fn(),
@@ -73,6 +74,11 @@ describe('Fix these first after fixes shipped', () => {
         ),
       ),
     )
+    // Between a phone and 1024 px the title is first and has the whole line; the buttons stand under it.
+    const line = host.querySelector('[data-testid="screens-cause"] > [data-list-row-line]')!
+    expect(line.firstElementChild!.textContent).toContain('Problem open')
+    expect(line.lastElementChild!.querySelector('[data-testid="finding-confirm"]')).not.toBeNull()
+    expect(line.parentElement!.className).toContain('sm:max-lg:[&>[data-list-row-line]>:first-child]:basis-full')
     const heading = host.querySelector('h2')!.textContent
     expect(heading).toBe('Fix these first2')
     const open = [...host.querySelectorAll('ol')[0]!.querySelectorAll('[data-testid="screens-cause"]')].map((li) => li.getAttribute('data-finding'))
@@ -98,7 +104,7 @@ describe('Fix these first after fixes shipped', () => {
           createElement(
             MemoryRouter,
             null,
-            createElement(ScreensCauses, { causes: [cause('open', 'none')], rows: [{ key: '/a', label: 'A', sameAs: null }], filter: 'all', onFilter: vi.fn(), onOpenScreen: vi.fn(), verdicts: { projectId: 'p', runId: 'run', onChanged: vi.fn(), checkedAt: CHECKED } }),
+            createElement(ScreensCauses, { causes: [cause('open', 'none')], rows: [{ key: '/a', label: 'A', sameAs: null }], counts: { all: 1, serious: 0, many: 0 }, filter: 'all', onFilter: vi.fn(), onOpenScreen: vi.fn(), verdicts: { projectId: 'p', runId: 'run', onChanged: vi.fn(), checkedAt: CHECKED } }),
           ),
         ),
       )

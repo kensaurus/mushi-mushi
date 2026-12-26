@@ -36,9 +36,11 @@ describe('the one page width (ADR 0125)', () => {
 
 describe('the frame of a page (ADR 0153)', () => {
   it('gives the whole window to the lists with a pane, and to nothing else', () => {
-    for (const path of ['/reports', '/reports/', '/reports/abc', '/signals', '/sign-offs', '/sign-offs/', '/screens', '/anti-gaming', '/qa-coverage', '/first-user-test', '/content', '/recipe']) expect(pageFrameForPath(path), path).toBe('panes')
+    for (const path of ['/reports', '/reports/', '/reports/abc', '/signals', '/sign-offs', '/sign-offs/', '/screens', '/anti-gaming', '/qa-coverage', '/first-user-test', '/content', '/recipe', '/fullstack-audit']) expect(pageFrameForPath(path), path).toBe('panes')
     expect(pageFrameForPath('/security', '?project=a&finding=b')).toBe('panes')
     expect(pageFrameForPath('/security', '?view=ai')).toBe('page')
+    for (const search of ['', '?item=drift', '?view=tokens']) expect(pageFrameForPath('/design', search), search).toBe('panes')
+    expect(pageFrameForPath('/design', '?view=directions')).toBe('page')
     // User stories: its lists, also under the addresses they had before; the drafting and the map file are pages.
     for (const search of ['', '?tab=tree', '?tab=gates', '?tab=drift', '?action=a']) expect(pageFrameForPath('/inventory', search), search).toBe('panes')
     for (const search of ['?tab=discovery&map=1', '?tab=yaml']) expect(pageFrameForPath('/inventory', search), search).toBe('page')

@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiFetch } from '../../lib/supabase'
 import { apiErrorMessage } from '../../lib/humanizeApiError'
+import { consoleDate } from '../../lib/format'
 import { Btn, Card, Badge } from '../ui'
+import { ExploreAnswersNeed } from './ExploreAnswersNeed'
 import { ExploreUnderstandEmpty } from './ExploreUnderstandEmpty'
 import { readVizToken } from '../../lib/vizTokens'
 import { LAYER_COLORS, LAYER_LABELS } from './exploreLayers'
@@ -14,6 +16,10 @@ import { componentReportsHref } from '../../lib/reportsListFilters'
 
 interface Props {
   node: ExploreNode | null
+  /** False for a viewer: they read the explanation somebody asked for. */
+  mayChange: boolean
+  /** What file explanations and Ask lack, when code indexing is off (exploreAnswersOff). */
+  answersOff?: boolean
   projectId?: string
   onClear: () => void
   /** Called when user clicks "View in graph" — parent should switch to graph view */
@@ -96,6 +102,8 @@ function CodePreview({ content, startLine }: { content: string; startLine: numbe
 
 export function ExploreSymbolPanel({
   node,
+  mayChange,
+  answersOff = false,
   projectId,
   onClear,
   onViewInGraph,
@@ -105,24 +113,33 @@ export function ExploreSymbolPanel({
 }: Props) {
   const [summary, setSummary] = useState<string | null>(null)
   const [summaryLoading, setSummaryLoading] = useState(false)
+  /** When an explanation older than the file was written; null for a current one. */
+  const [summaryFrom, setSummaryFrom] = useState<string | null>(null)
+  const [summaryRead, setSummaryRead] = useState(false)
   const [summaryError, setSummaryError] = useState<CodebaseUnderstandError | null>(null)
 
+  /** The open file: an answer for one that was left is dropped. */
+  const open = useRef<string | null>(null)
   useEffect(() => {
+    open.current = node?.id ?? null
     setSummary(null)
+    setSummaryFrom(null)
+    setSummaryRead(false)
     setSummaryLoading(false)
     setSummaryError(null)
   }, [node?.id])
 
   const loadSummary = useCallback(async () => {
-    if (!node || !projectId) return
+    if (!node || !projectId || answersOff) return
     const { file_path, symbol_name } = node.metadata
     setSummaryLoading(true)
     setSummaryError(null)
     const qs = new URLSearchParams({ file_path })
     if (symbol_name) qs.set('symbol_name', symbol_name)
-    const res = await apiFetch<{ summary: string; cached?: boolean }>(
+    const res = await apiFetch<{ summary: string | null; updated_at?: string | null; outdated?: boolean }>(
       `/v1/admin/projects/${projectId}/codebase/summary?${qs}`,
     )
+    if (open.current !== node.id) return
     setSummaryLoading(false)
     if (!res.ok) {
       // Keep key/index errors as they are (they carry their own fix button);
@@ -136,7 +153,14 @@ export function ExploreSymbolPanel({
       return
     }
     setSummary(res.data?.summary ?? null)
-  }, [node, projectId])
+    setSummaryFrom(res.data?.summary && res.data.outdated ? (res.data.updated_at ?? null) : null)
+    setSummaryRead(true)
+  }, [node, projectId, answersOff])
+
+  // A viewer sees the explanation somebody asked for; asking costs an AI call.
+  useEffect(() => {
+    if (!mayChange) void loadSummary()
+  }, [mayChange, loadSummary])
 
   if (!node) {
     return (
@@ -224,7 +248,7 @@ export function ExploreSymbolPanel({
             href={githubUrl}
             target="_blank"
             rel="noreferrer"
-            className="shrink-0 text-xs text-brand underline"
+            className="shrink-0 text-xs text-link underline"
             data-testid="explore-symbol-github"
           >
             GitHub
@@ -301,24 +325,31 @@ export function ExploreSymbolPanel({
         <div className="px-3 py-2.5 border-b border-edge-subtle/60 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-fg-secondary font-semibold">Plain English</span>
-            {!summary && !summaryLoading && (
+            {mayChange && !answersOff && !summary && !summaryLoading && (
               <Btn kind="run" size="sm" variant="ghost" onClick={() => void loadSummary()} className="h-7 text-xs px-2">
                 Explain this file
               </Btn>
             )}
           </div>
           {summaryError && (
-            <ExploreUnderstandEmpty error={summaryError} onRetry={() => void loadSummary()} />
+            <ExploreUnderstandEmpty mayChange={mayChange} error={summaryError} onRetry={() => void loadSummary()} />
           )}
           {summaryLoading && (
-            <p className="text-xs text-fg-muted animate-pulse">Generating summary…</p>
+            <p className="text-xs text-fg-muted animate-pulse">{mayChange ? 'Generating summary…' : 'Loading…'}</p>
           )}
           {summary && !summaryLoading && (
             <p className={`text-xs text-fg-secondary leading-relaxed ${'line-clamp-6'}`}>
               {summary}
             </p>
           )}
-          {!summary && !summaryLoading && !summaryError && (
+          {summaryFrom && !summaryLoading && (
+            <p className="text-xs text-fg-muted">Written {consoleDate(summaryFrom)}. The file has changed since.</p>
+          )}
+          {!mayChange && summaryRead && !summary && !summaryLoading && !summaryError && (
+            <p className="text-xs text-fg-muted">Nobody has asked for an explanation of this file yet.</p>
+          )}
+          {answersOff && <ExploreAnswersNeed what="An explanation needs" mayChange={mayChange} />}
+          {mayChange && !answersOff && !summary && !summaryLoading && !summaryError && (
             <p className="text-xs text-fg-muted">
               Lazy summary from the indexed chunk — uses your BYOK key once, then caches until the file changes.
             </p>
@@ -328,7 +359,7 @@ export function ExploreSymbolPanel({
 
       {/* Action links */}
       <div className="px-3 py-2 flex flex-wrap items-center gap-2">
-        {onAskAboutFile && (
+        {mayChange && !answersOff && onAskAboutFile && (
           <button
             type="button"
             onClick={() => onAskAboutFile(file_path, symbol_name)}
@@ -350,7 +381,7 @@ export function ExploreSymbolPanel({
             Graph
           </button>
         )}
-        {onFindSimilar && (
+        {mayChange && onFindSimilar && (
           <button
             type="button"
             onClick={() => onFindSimilar(similarityQuery)}
@@ -374,7 +405,7 @@ export function ExploreSymbolPanel({
             Bug reports
           </Link>
         )}
-        <Link
+        {mayChange && <Link
           to="/qa-coverage"
           className="inline-flex items-center gap-1 text-2xs text-fg-secondary hover:text-fg border border-edge-subtle hover:border-edge rounded-sm px-2 py-1 transition-opacity"
         >
@@ -383,7 +414,7 @@ export function ExploreSymbolPanel({
             <path d="M13 8H3a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1z" opacity="0.5" />
           </svg>
           Add QA story
-        </Link>
+        </Link>}
       </div>
     </Card>
   )

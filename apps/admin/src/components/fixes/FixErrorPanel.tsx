@@ -105,7 +105,7 @@ export function FixErrorPanel({ error, agent, category, onRetry, supersededNote 
                 : 'text-danger hover:text-danger/80'
             }`}
           >
-            {action.label}
+            {action.target.kind === 'retry' ? 'Retry' : action.label}
             {action.target.kind === 'external' ? <span aria-hidden="true"> ↗</span> : null}
           </button>
         )}

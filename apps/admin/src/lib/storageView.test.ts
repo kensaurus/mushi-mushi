@@ -5,7 +5,6 @@ import {
   storageHealthCounts,
   isStaleCheck,
   sortStorageCards,
-  sortUsageRows,
   storageFieldsFor,
   storageProblems,
   type StorageRowLike,
@@ -103,15 +102,7 @@ describe('storageFieldsFor', () => {
   })
 })
 
-describe('usage and staleness', () => {
-  it('sorts usage by screenshots, zeros last', () => {
-    expect(sortUsageRows([
-      { name: 'b', objects: 0 },
-      { name: 'a', objects: 7 },
-      { name: 'c', objects: 44 },
-      { name: 'a0', objects: 0 },
-    ]).map((r) => r.name)).toEqual(['c', 'a', 'a0', 'b'])
-  })
+describe('staleness', () => {
   it('flags a check older than a week', () => {
     const now = Date.parse('2026-11-18T00:00:00Z')
     expect(isStaleCheck('2026-05-19T00:00:00Z', now)).toBe(true)

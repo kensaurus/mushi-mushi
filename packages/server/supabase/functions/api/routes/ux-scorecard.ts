@@ -128,6 +128,7 @@ import { CauseMarkBody, chosenFiling, loadCauseMarks, loadShippedFixes, markAccu
 import { loadSdkSeen, movedSiteOrigin } from '../../_shared/site-address.ts'
 import { checkedWithEmptyAccount, EMPTY_ACCOUNT_LINE } from '../../_shared/ux-empty-account.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
+import { NO_UPKEEP_FIXES } from '../../_shared/upkeep-link.ts'
 
 const slog = log.child('ux-scorecard')
 const READ_URL_TTL_SEC = 3600
@@ -831,6 +832,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
       .from('fix_attempts')
       .select('merged_at:shipped_at', { count: 'exact' })
       .eq('project_id', projectId)
+      .or(NO_UPKEEP_FIXES)
       .gt('shipped_at', since)
       .order('shipped_at', { ascending: false })
       .limit(1)

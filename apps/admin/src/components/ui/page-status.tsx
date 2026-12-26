@@ -24,6 +24,7 @@
 import type { ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { statLinkLabel } from '../../lib/statCardLinks'
+import { useInsideCard } from '../../lib/insideCard'
 import { useHandedBannerAction, usePublishPageStatus } from '../../lib/pageStatusPresence'
 import { StatusGlyph, type SignalTone } from '../signal/StatusGlyph'
 import { InfoHint } from './fields'
@@ -118,6 +119,7 @@ export function PageStatus({
 }: PageStatusProps) {
   usePublishPageStatus()
   const handedAction = useHandedBannerAction()
+  const insideCard = useInsideCard()
   const allEmpty = metrics.length > 0 && metrics.every((m) => isEmptyMetricValue(m.value))
   if (allEmpty && empty) return <PageFirstStep {...empty} />
   const shown = allEmpty ? [] : metrics
@@ -130,7 +132,8 @@ export function PageStatus({
       aria-label={ariaLabel}
       data-testid={testId}
       data-tone={tone}
-      className="@container/status layout-section relative w-full min-w-0 phone:w-auto"
+      // Inside a section the section's line is enough.
+      className={`@container/status relative w-full min-w-0 phone:w-auto ${insideCard ? '' : 'layout-section'}`}
     >
       <div className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 ${restates ? 'empty:hidden' : ''}`}>
         {sentence == null ? null : restates ? (

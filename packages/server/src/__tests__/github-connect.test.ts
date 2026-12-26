@@ -338,6 +338,23 @@ describe('repository picker', () => {
     expect(kicked).toEqual([P])
   })
 
+  it('connecting a renamed repository again moves its row first, for this app only, and stores its number (ADR 0165)', async () => {
+    const db = state.db as FakeDb
+    db.table('project_repos').push({ id: 'same', project_id: P, repo_url: 'https://github.com/kensaurus/before', is_primary: true, github_app_installation_id: 3, github_repo_id: 101, reconnect_needed_at: '2026-12-25' })
+    const moves: Array<Record<string, unknown>> = []
+    db.options.rpc = (fn, args) => {
+      if (fn !== 'move_renamed_repository') return null
+      moves.push(args)
+      db.table('project_repos')[0]!.repo_url = `https://github.com/${args.p_new}`
+      return []
+    }
+    const res = await app().request(`/v1/admin/projects/${P}/github/repo`, { method: 'POST', body: JSON.stringify({ grant: await grantFor(), fullName: 'kensaurus/kensaur.us' }) })
+    expect(res.status).toBe(200)
+    expect(moves).toEqual([{ p_github_repo_id: 101, p_installation_id: 7, p_old: null, p_new: 'kensaurus/kensaur.us', p_project_id: P, p_actor_id: USER }])
+    expect(db.table('project_repos')).toHaveLength(1)
+    expect(db.table('project_repos')[0]).toMatchObject({ id: 'same', repo_url: 'https://github.com/kensaurus/kensaur.us', github_app_installation_id: 7, github_repo_id: 101, reconnect_needed_at: null })
+  })
+
   it('an org member sees and saves only the repos they can reach, not every repo the App covers', async () => {
     const list = await app().request(`/v1/admin/projects/${P}/github/repos`, { method: 'POST', body: JSON.stringify({ grant: await grantFor({ r: [101] }) }) })
     const { data } = (await list.json()) as { data: { repos: Array<{ fullName: string }> } }

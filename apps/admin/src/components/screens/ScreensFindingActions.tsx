@@ -6,7 +6,8 @@
  *          among them, with an optional note), Make it a bug, and copy its
  *          address. The verdict is kept per cause, so the same cause on a
  *          later check shows it ("Marked not a problem on 1 Dec") and a "not
- *          a problem" is not counted.
+ *          a problem" is not counted. A viewer sees the verdict and can copy the
+ *          address; the server takes no verdict from a viewer (ux-scorecard.ts).
  *
  * `compact` (the "Fix these first" rows, ADR 0081): the three verdicts stay
  * buttons on the row's line, "Copy its address" moves under More, and the
@@ -20,11 +21,11 @@
 
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { IconCheck, IconLink } from '../icons'
 import { Btn } from '../ui'
 import { MoreActionsMenu } from '../signal/MoreActionsMenu'
 import { FindingWhyDrawer } from './FindingWhyDrawer'
 import { apiFetchMutate } from '../../lib/supabase'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { NOT_A_PROBLEM_REASONS, screensDate, type NotAProblemReason, type UxScorecardCause } from '../../lib/uxScorecard'
 
 /**
@@ -64,10 +65,6 @@ export function findingAddress(href: string, at: { check: string; screen?: strin
   return u.toString()
 }
 
-/** The address, as a small icon after the three verdicts: it changes nothing. */
-const COPY_ICON =
-  'inline-grid size-8 shrink-0 place-items-center rounded-md text-fg-secondary hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:size-11'
-
 /** One part of the compact verdict control: text weight, 32 px tall (40 on a phone), a visible focus ring. */
 const SEGMENT =
   'inline-flex min-h-8 items-center px-2.5 text-xs font-medium text-fg-secondary hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/60 disabled:opacity-50 max-sm:min-h-10'
@@ -79,6 +76,7 @@ export function ScreensFindingActions({
   screenKey,
   onChanged,
   compact = false,
+  lead = false,
   checkedAt = null,
 }: {
   projectId: string
@@ -91,9 +89,12 @@ export function ScreensFindingActions({
   onChanged: () => void
   /** A list row: copy under More, laid out in the caller's flex row. */
   compact?: boolean
+  /** This verdict is the page's one filled button. */
+  lead?: boolean
   /** When the check shown started: a fix that shipped after it says "check again to confirm". */
   checkedAt?: string | null
 }) {
+  const { canEditProject } = useEntitlements()
   const [asking, setAsking] = useState(false)
   const [reason, setReason] = useState<NotAProblemReason>('capture_fault')
   const [note, setNote] = useState('')
@@ -182,7 +183,7 @@ export function ScreensFindingActions({
               Open the bug
             </Link>
           ) : null}
-          {mark.verdict !== 'bug' ? (
+          {mark.verdict !== 'bug' && canEditProject ? (
             <button type="button" className={link} onClick={() => void undo()} disabled={busy != null}>
               {busy === 'undo' ? 'Taking it back…' : 'Undo'}
             </button>
@@ -191,7 +192,7 @@ export function ScreensFindingActions({
       ) : (
         // On a phone the verdicts fill one line; the menu then shares the next with the row's toggle.
         <div className={`flex flex-wrap items-center gap-1.5 ${compact ? 'max-sm:contents sm:shrink-0' : 'gap-x-3!'}`}>
-          {compact ? (
+          {!canEditProject ? null : compact ? (
             // In a list row the three verdicts are one quiet segmented control (ADR 0081,
             // 2026-12-02): three outlined buttons per row read louder than the problem itself.
             <div role="group" aria-label="Your verdict" className="inline-flex divide-x divide-edge-subtle overflow-hidden rounded-md border border-edge-subtle">
@@ -207,13 +208,13 @@ export function ScreensFindingActions({
             </div>
           ) : (
             <>
-              <Btn kind="triage" glyph="check" size="sm" variant="primary" onClick={() => void save('confirmed')} loading={busy === 'confirmed'} disabled={busy != null} data-testid="finding-confirm">
+              <Btn kind="triage" glyph="check" size="sm" variant={lead ? 'primary' : 'ghost'} onClick={() => void save('confirmed')} loading={busy === 'confirmed'} disabled={busy != null} data-testid="finding-confirm">
                 Confirm
               </Btn>
-              <Btn kind="triage" glyph="cross" size="sm" variant="link" onClick={() => setAsking((v) => !v)} disabled={busy != null} aria-expanded={asking} aria-controls={`${id}-why`} data-testid="finding-not-a-problem">
+              <Btn kind="triage" glyph="cross" size="sm" variant="link" className="text-fg!" onClick={() => setAsking((v) => !v)} disabled={busy != null} aria-expanded={asking} aria-controls={`${id}-why`} data-testid="finding-not-a-problem">
                 Not a problem
               </Btn>
-              <Btn kind="triage" glyph="flag" size="sm" variant="link" onClick={() => void makeBug()} loading={busy === 'bug'} disabled={busy != null} data-testid="finding-make-bug">
+              <Btn kind="triage" glyph="flag" size="sm" variant="link" className="text-fg!" onClick={() => void makeBug()} loading={busy === 'bug'} disabled={busy != null} data-testid="finding-make-bug">
                 Make it a bug
               </Btn>
             </>
@@ -232,10 +233,9 @@ export function ScreensFindingActions({
             </span>
           ) : null}
           {compact ? null : (
-            <button type="button" className={COPY_ICON} onClick={() => void copy()} title="Copy its address" data-testid="finding-copy-link">
-              {copied ? <IconCheck size={16} aria-hidden /> : <IconLink size={16} aria-hidden />}
-              <span className="sr-only" role="status">{copied ? 'Address copied' : 'Copy its address'}</span>
-            </button>
+            <Btn kind="bring" glyph="copy" size="sm" variant="link" onClick={() => void copy()} title="Copy its address" data-testid="finding-copy-link">
+              <span role="status">{copied ? 'Address copied' : 'Copy link'}</span>
+            </Btn>
           )}
         </div>
       )}

@@ -48,9 +48,7 @@ beforeAll(async () => {
 
 type Handler = (c: unknown) => Promise<unknown> | unknown
 
-async function stats(rows: Array<Record<string, unknown>>): Promise<Record<string, unknown>> {
-  state.ids = rows.map((r) => r.project_id as string)
-  state.db = makeFakeDb({ project_storage_settings: rows, reports: [] })
+async function answer(path: string): Promise<{ status: number; body: { ok: boolean; data: Record<string, unknown> } }> {
   const handlers = new Map<string, Handler>()
   const app = new Proxy({}, {
     get: (_t, method: string) => (path: string, ...h: Handler[]) => {
@@ -66,8 +64,13 @@ async function stats(rows: Array<Record<string, unknown>>): Promise<Record<strin
     header: () => {},
     json: (body: unknown, status = 200) => ({ body, status }),
   }
-  const res = (await handlers.get('/v1/admin/storage/stats')!(c)) as { body: { data: Record<string, unknown> } }
-  return res.body.data
+  return (await handlers.get(path)!(c)) as Awaited<ReturnType<typeof answer>>
+}
+
+async function stats(rows: Array<Record<string, unknown>>): Promise<Record<string, unknown>> {
+  state.ids = rows.map((r) => r.project_id as string)
+  state.db = makeFakeDb({ project_storage_settings: rows, reports: [] })
+  return (await answer('/v1/admin/storage/stats')).body.data
 }
 
 const DAY = 24 * 60 * 60 * 1000
@@ -83,5 +86,18 @@ describe('GET /v1/admin/storage/stats health counts (walk r9 #36)', () => {
   it('keeps a recent failure, a working bucket and a failure with no check time as they are', async () => {
     const d = await stats([row('a', 'failing', ago(1)), row('b', 'healthy', ago(300)), row('c', 'failing', null), row('e', 'degraded', ago(2))])
     expect(d).toMatchObject({ failingCount: 2, degradedCount: 1, healthyCount: 1, unknownCount: 0, neverProbedCount: 1 })
+  })
+})
+
+describe('a read that failed', () => {
+  it('is an error: never "0 screenshots" and never "built-in storage"', async () => {
+    state.ids = ['a']
+    const failing = (bad: string) => makeFakeDb({ project_storage_settings: [], reports: [] }, { failRead: (table: string) => (table === bad ? 'canceling statement due to statement timeout' : null) })
+    state.db = failing('reports')
+    expect((await answer('/v1/admin/storage/usage')).status).toBeGreaterThanOrEqual(500)
+    state.db = failing('project_storage_settings')
+    expect((await answer('/v1/admin/storage/stats')).status).toBeGreaterThanOrEqual(500)
+    state.db = failing('none')
+    expect((await answer('/v1/admin/storage/usage')).body.data).toEqual({ usage: [{ project_id: 'a', object_count: 0, last_write_at: null }] })
   })
 })

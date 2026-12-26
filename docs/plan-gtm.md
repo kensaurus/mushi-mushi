@@ -42,7 +42,7 @@ Mushi Mushi is a shipped, open-source bug-report → plain-English diagnosis →
 - **Monetization (inherited from repo, not re-asked):** free-first this quarter — `docs/marketing/README.md` "Don't chase paid-Cloud conversion yet"; pricing page and Stripe stay live, get a CTA, no price changes.
 - **License (inherited, never a growth tactic):** SDKs MIT, server AGPLv3, EE commercial (`docs/legal/COMMERCIAL-LICENSE.md`, ADR in `content/blog/agplv3-relicense.mdx`). No change.
 - **Language (assumption, flag to founder):** EN-first; JP is a second, optional track (founder is JP-based, widget already ships `ja`, docs are EN-only).
-- **Support inbox:** kensaurus@gmail.com (ADR 0015); never propose `support@kensaur.us`.
+- **Support inbox:** kensaurus@gmail.com (ADR 0015); never propose `support@kensaur.us`. <!-- owned-domains: ok -->
 
 ## Inventory verdict
 

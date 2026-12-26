@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Badge, Card, EmptyState, RelativeTime } from '../ui'
+import { Badge, RelativeTime, Section } from '../ui'
 import { StatusGlyph, type SignalTone } from '../signal/StatusGlyph'
 import type { DatasetSample } from './types'
 
@@ -45,22 +45,11 @@ export function EvalDatasetCard({ labelled, recentSamples }: EvalDatasetCardProp
   return (
     // The Eval dataset tile links here (?tab=dataset).
     <section id="prompt-lab-dataset" className="scroll-mt-4">
-      <Card elevated className="p-3">
-        <div className="flex items-center justify-between mb-2">
-          <h3 className="text-xs font-semibold text-fg-secondary">
-            Eval dataset · recent classified reports
-          </h3>
-          <span className="text-2xs text-fg-faint tabular-nums">
-            {labelled.toLocaleString()} labelled
-          </span>
-        </div>
+      <Section title="Reports the versions are graded on" action={labelled > 0 ? <span className="text-sm text-fg-secondary tabular-nums">{labelled.toLocaleString()} with a known answer</span> : undefined}>
         {recentSamples.length === 0 ? (
-          <EmptyState
-            title="No labelled reports yet"
-            description="Once Mushi Mushi diagnoses reports, they appear here as the eval dataset for your next prompt experiment."
-          />
+          <p className="text-sm text-fg-secondary">No diagnosed reports yet. They appear here once Mushi Mushi has read some.</p>
         ) : (
-          <ul className="text-xs divide-y divide-edge-subtle" data-testid="eval-dataset-rows">
+          <ul className="divide-y divide-edge-subtle text-sm" data-testid="eval-dataset-rows">
             {recentSamples.map((s) => {
               const expanded = open.has(s.id)
               const text = s.description || '(no description)'
@@ -78,10 +67,10 @@ export function EvalDatasetCard({ labelled, recentSamples }: EvalDatasetCardProp
                     >
                       {sampleTitle(s.description)}
                     </Link>
-                    <RelativeTime value={s.created_at} className="shrink-0 text-2xs text-fg-faint" />
+                    <RelativeTime value={s.created_at} className="shrink-0 text-fg-secondary" />
                     <button
                       type="button"
-                      className="shrink-0 text-xs text-accent-foreground underline underline-offset-2 hover:text-accent"
+                      className="shrink-0 text-accent-foreground underline underline-offset-2 hover:text-accent"
                       aria-expanded={expanded}
                       onClick={() => toggle(s.id)}
                     >
@@ -94,7 +83,7 @@ export function EvalDatasetCard({ labelled, recentSamples }: EvalDatasetCardProp
                         {s.category && <Badge tone="neutral" title="Category">{s.category}</Badge>}
                         {s.component && <Badge tone="neutral" title="Area">{s.component}</Badge>}
                       </div>
-                      <p className="whitespace-pre-line break-words text-xs text-fg-secondary" data-testid="eval-dataset-body">
+                      <p className="whitespace-pre-line break-words text-fg-secondary" data-testid="eval-dataset-body">
                         {text}
                       </p>
                     </div>
@@ -104,7 +93,7 @@ export function EvalDatasetCard({ labelled, recentSamples }: EvalDatasetCardProp
             })}
           </ul>
         )}
-      </Card>
+      </Section>
     </section>
   )
 }

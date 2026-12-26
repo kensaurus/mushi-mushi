@@ -221,7 +221,7 @@ export function SpendLedgerCard({
                     {apps.map((a) => {
                       const total = ledgerTotal(a)
                       return (
-                        <tr key={a.projectId} className="ci-rise">
+                        <tr key={a.projectId}>
                           <td className="max-w-48 font-semibold text-fg">
                             <span className="flex min-w-0 items-center gap-1.5">
                               {iconFor && <ProjectFavicon {...iconFor(a.projectId)} size={12} />}

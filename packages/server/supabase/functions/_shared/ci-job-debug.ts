@@ -15,6 +15,7 @@
  */
 
 import { z } from 'npm:zod@3'
+import { PAST_TIME_LIMIT } from './ci-infra.ts'
 import { scrubPii } from './pii-scrubber.ts'
 import { extractCiLogExcerpt } from './review-followup.ts'
 import type { CiJobNote } from './ci-jobs.ts'
@@ -253,8 +254,10 @@ export function ruleExplanation(row: Pick<CiJobDebugRow, 'ci_kind' | 'infra' | '
       return {
         cause: row.infra
           ? `The job was cancelled by the test machine${detail ? ` (${detail.slice(0, 160)})` : ''}.`
-          : 'The job was cancelled, usually because a newer push to the same branch replaced this run.',
-        nextStep: row.infra ? 'Re-run the failed jobs.' : 'Nothing to fix: the newer run tests the latest code. Re-run this one only if you need its result.',
+          : detail === PAST_TIME_LIMIT
+            ? 'The job ran past its time limit, so GitHub stopped it. Your code was not tested to the end.'
+            : 'The job was cancelled, usually because a newer push to the same branch replaced this run.',
+        nextStep: row.infra ? 'Re-run the failed jobs.' : detail === PAST_TIME_LIMIT ? 'Look at which step took the time. If green runs come close to the limit too, make the job shorter or raise its timeout-minutes.' : 'Nothing to fix: the newer run tests the latest code. Re-run this one only if you need its result.',
         kind: 'cancelled',
         source: 'rule',
         model: null,

@@ -10,6 +10,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffe
 import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router-dom'
 import { appChromeHeaderClass } from '../../lib/appChrome'
+import { isMushiSelfEnabled } from '../../lib/mushi-self'
 import { AT_REST, slide, usePhone, type SlideState } from '../../lib/phone'
 import { IconMenu } from '../icons'
 import { OrgSwitcher } from '../OrgSwitcher'
@@ -174,7 +175,7 @@ export function PhoneBar({ onMenu, fallbackTitle, menuTeamSlot }: { onMenu: () =
   const team = <OrgSwitcher />
   const at = menuTeamSlot ?? teamSlot ?? parked
   return (
-    <header ref={line} data-phone-bar="" data-away={away || undefined} className={`no-print pt-[var(--safe-top)] border-b border-edge/60 ${appChromeHeaderClass}`}>
+    <header ref={line} data-phone-bar="" data-report-in-frame={isMushiSelfEnabled() ? '' : undefined} data-away={away || undefined} className={`no-print pt-[var(--safe-top)] border-b border-edge/60 ${appChromeHeaderClass}`}>
       {at ? createPortal(team, at) : null}
       <div className="phone-bar-row flex h-12 items-center px-1">
         <div className={alone ? 'hidden' : 'contents'}>

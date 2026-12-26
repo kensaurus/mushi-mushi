@@ -80,7 +80,7 @@ export function WithheldRedemptionRow({
         ) : null}
       </div>
       <div className="flex gap-1.5 flex-shrink-0">
-        <Btn kind="send" glyph="pay" size="sm" variant="primary" disabled={!!acting} onClick={() => setConfirming('approve')}>
+        <Btn kind="send" glyph="pay" size="sm" variant="ghost" disabled={!!acting} onClick={() => setConfirming('approve')}>
           {acting === 'approve' ? '…' : 'Approve'}
         </Btn>
         <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" disabled={!!acting} onClick={() => setConfirming('deny')}>

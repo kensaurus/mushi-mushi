@@ -25,6 +25,7 @@ import {
   useSetProjectScopeMode,
   type ProjectScope,
 } from './projectScope'
+import { PHONE_QUERY } from './phone'
 import { ACTIVE_PROJECT_STORAGE_KEY, getActiveProjectIdSnapshot } from './activeProject'
 
 const PROJECT_A = '450e6ba8-cf2b-4841-bb38-08141e1ebe77'
@@ -79,6 +80,29 @@ describe('adoptLinkedAppScope', () => {
     setStoredProjectScopeMode('project')
     expect(adoptLinkedAppScope(`?project=${PROJECT_A}`)).toBe(false)
     expect(getStoredProjectScopeMode()).toBe('project')
+  })
+})
+
+describe('a phone', () => {
+  const width = window.matchMedia
+  afterEach(() => { window.matchMedia = width })
+  const on = (phone: boolean) => { window.matchMedia = ((q: string) => ({ matches: phone && q === PHONE_QUERY, media: q })) as never }
+
+  it('combines Home and the Fixes queue, and nothing else more than a wide screen', () => {
+    for (const [path, search, kind] of [['/dashboard', '', 'combined'], ['/fixes', '', 'combined'], ['/fixes', '?view=queue', 'combined'], ['/fixes', '?view=prs', 'single'], ['/reports/123', '', 'single'], ['/lessons', '', 'single']] as const) expect(allAppsSupportFor(path, search, true), path + search).toBe(kind)
+    expect([allAppsSupportFor('/dashboard', ''), allAppsSupportFor('/fixes', '')]).toEqual(['single', 'single'])
+  })
+
+  it('a notice that opens one bug keeps All apps; a link to a list of one app, or a wide screen, does not', () => {
+    const link = `?project=${PROJECT_A}&from=notice`
+    on(true)
+    setStoredProjectScopeMode('all')
+    expect(adoptLinkedAppScope(link, '/reports/abc')).toBe(false)
+    expect(getStoredProjectScopeMode()).toBe('all')
+    expect(adoptLinkedAppScope(link, '/reports')).toBe(true)
+    on(false)
+    setStoredProjectScopeMode('all')
+    expect(adoptLinkedAppScope(link, '/reports/abc')).toBe(true)
   })
 })
 

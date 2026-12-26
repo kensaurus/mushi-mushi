@@ -114,6 +114,36 @@ describe('SegmentedControl tabs on a 390 px screen', () => {
     expect(strip.className).toContain('mask-image:linear-gradient(to_right,transparent,')
   })
 
+  it('brings a middle tab clear of both arrows, not just to the edge under one', () => {
+    // "Progress" spans 300–400 in a 300 px strip: 100 px brings it to the edge, 32 more past the arrow.
+    expect(render('pipeline').scrollLeft).toBe(132)
+  })
+
+  it('brings the chosen tab back when the tabs grow, until the person scrolls the strip', () => {
+    const watched: { run: () => void; off: boolean }[] = []
+    vi.stubGlobal('ResizeObserver', class {
+      me: { run: () => void; off: boolean }
+      constructor(run: () => void) {
+        this.me = { run, off: false }
+        watched.push(this.me)
+      }
+      observe() {}
+      disconnect() {
+        this.me.off = true
+      }
+    })
+    const grow = () => act(() => watched.filter((w) => !w.off).forEach((w) => w.run()))
+    const strip = render('pipeline')
+    strip.scrollLeft = 0
+    grow()
+    expect(strip.scrollLeft).toBe(132)
+    strip.dispatchEvent(new Event('wheel', { bubbles: true }))
+    strip.scrollLeft = 0
+    grow()
+    expect(strip.scrollLeft).toBe(0)
+    vi.unstubAllGlobals()
+  })
+
   it('no arrow and no fade when every tab fits', () => {
     const strip = render('queue', 300)
     expect(arrow('right')).toBeNull()

@@ -12,6 +12,7 @@ Amends:
 
 Amended by [0147](0147-one-level-of-panel-and-text-in-three-steps.md) decision 7: "Fix it" in the Bugs panel only opens
 the checklist, so it is the black primary. The button that starts the agent is still red.
+Amended by [0163](0163-one-white-sheet-one-dark-button-and-the-bugs-way.md) (2026-12-25): the filled button is ink for every kind, and the kind is in the icon, without a cell.
 
 Code: `apps/admin/src/lib/buttonKind.ts`, `components/ui/forms.tsx` (`Btn`), `components/ui/button-glyph.tsx`,
 tokens `--color-act-*`. Checks: `pnpm check:button-kinds`, `packages/server/src/__tests__/button-kind-contrast.test.ts`.

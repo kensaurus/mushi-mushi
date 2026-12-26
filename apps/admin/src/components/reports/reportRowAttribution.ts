@@ -7,7 +7,6 @@ import { CHIP_TONE } from '../../lib/chipTone'
 import { isReporterKeyHash } from '../report-detail/reporterPresence'
 import type { ReportRow } from './types'
 
-export type ReportLayer = 'frontend' | 'backend' | 'server' | 'mobile'
 
 function locationLabel(env: ReportRow['environment']): string | null {
   if (!env) return null
@@ -32,26 +31,6 @@ export function routePathname(raw: string | null | undefined): string | null {
   } catch {
     return raw.split(/[?#]/, 1)[0] || null
   }
-}
-
-/** FE / BE / API / RN from inventory path or SDK family. */
-export function inferReportLayer(row: ReportRow): ReportLayer | null {
-  const comp = row.component?.toLowerCase() ?? ''
-  if (comp.startsWith('frontend/') || comp.startsWith('fe/')) return 'frontend'
-  if (comp.startsWith('backend/') || comp.startsWith('be/')) return 'backend'
-  if (comp.startsWith('mobile/') || comp.startsWith('rn/')) return 'mobile'
-
-  const pkg = row.sdk_package?.toLowerCase() ?? ''
-  if (pkg.includes('node')) return 'server'
-  if (pkg.includes('react-native')) return 'mobile'
-  if (pkg.includes('web') || pkg.includes('react')) return 'frontend'
-
-  const trigger = row.proactive_trigger ?? ''
-  if (trigger.startsWith('node-') || trigger === 'captureException' || trigger === 'captureMessage') {
-    return 'server'
-  }
-
-  return null
 }
 
 const LAYER_PREFIX_RE = /^(frontend|backend|fe|be)\//i
@@ -249,30 +228,4 @@ export function reporterWho(row: ReportRow): { label: string; tooltip: string; v
     }
   }
   return { label: 'anon', tooltip: 'Anonymous reporter' }
-}
-
-export const LAYER_PILL: Record<
-  ReportLayer,
-  { label: string; tone: string; tooltip: string }
-> = {
-  frontend: {
-    label: 'FE',
-    tone: CHIP_TONE.info,
-    tooltip: 'Frontend / browser surface',
-  },
-  backend: {
-    label: 'BE',
-    tone: CHIP_TONE.warn,
-    tooltip: 'Backend inventory surface',
-  },
-  server: {
-    label: 'API',
-    tone: CHIP_TONE.warn,
-    tooltip: 'Server-side SDK capture',
-  },
-  mobile: {
-    label: 'RN',
-    tone: CHIP_TONE.accent,
-    tooltip: 'React Native mobile surface',
-  },
 }

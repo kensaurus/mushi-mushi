@@ -42,14 +42,14 @@ function MarkRead({ onClick }: { onClick: () => void }) {
   )
 }
 
-function UpdatePane({ update: n, gone, onMarkRead }: { update: ReporterNotification; gone: boolean; onMarkRead: () => void }) {
+function UpdatePane({ update: n, gone, onMarkRead }: { update: ReporterNotification; gone: boolean; onMarkRead: (() => void) | null }) {
   return (
     <div className="@container flex min-w-0 flex-col gap-3" data-testid="notifications-sent-pane" data-update={n.id}>
       <div className="flex min-w-0 flex-col gap-1">
         <OpenedSign read={!!n.read_at || gone} />
         <h3 className="text-xl leading-7 font-semibold tracking-tight text-fg text-pretty wrap-break-word">{sentRowTitle(n)}</h3>
       </div>
-      {n.read_at || gone ? null : <div><MarkRead onClick={onMarkRead} /></div>}
+      {n.read_at || gone || !onMarkRead ? null : <div><MarkRead onClick={onMarkRead} /></div>}
       <BugFactsBeside
         facts={
           <>
@@ -61,7 +61,7 @@ function UpdatePane({ update: n, gone, onMarkRead }: { update: ReporterNotificat
         }
       >
         {n.report_id ? (
-          <Link to={`/reports/${n.report_id}`} className="inline-flex min-h-8 items-center self-start text-sm font-semibold text-accent-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60">
+          <Link to={`/reports/${n.report_id}`} className="inline-flex min-h-8 items-center self-start text-sm font-semibold text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60">
             Open the bug<span aria-hidden="true" className="ml-1">›</span>
           </Link>
         ) : null}
@@ -71,7 +71,7 @@ function UpdatePane({ update: n, gone, onMarkRead }: { update: ReporterNotificat
   )
 }
 
-export function SentUpdates({ projectId, updates, loading, error, onRetry, show, type, onFilter, unread, bulking, onMarkRead, onMarkAllRead, status, empty }: {
+export function SentUpdates({ projectId, updates, loading, error, onRetry, show, type, onFilter, unread, bulking, mayChange = true, onMarkRead, onMarkAllRead, status, empty }: {
   projectId: string
   /** Null until the first answer. */
   updates: readonly ReporterNotification[] | null
@@ -83,6 +83,8 @@ export function SentUpdates({ projectId, updates, loading, error, onRetry, show,
   onFilter: (key: 'show' | 'type', value: string) => void
   unread: number
   bulking: boolean
+  /** False: a viewer reads the updates and marks none. */
+  mayChange?: boolean
   /** Resolves to whether it was saved. */
   onMarkRead: (id: string) => Promise<boolean>
   onMarkAllRead: () => void
@@ -116,9 +118,9 @@ export function SentUpdates({ projectId, updates, loading, error, onRetry, show,
           <FilterSelect id="filter-type" label="types" value={type} options={TYPE_OPTIONS} optionLabel={sentTypeWord} onChange={(e) => onFilter('type', e.currentTarget.value)} />
           <ConfigHelp helpId="notifications.type_filter" />
         </span>
-        <Btn kind="save" variant="ghost" size="sm" className="ml-auto" onClick={onMarkAllRead} disabled={bulking || unread === 0} loading={bulking}>
+        {mayChange ? <Btn kind="save" variant="ghost" size="sm" className="ml-auto" onClick={onMarkAllRead} disabled={bulking || unread === 0} loading={bulking}>
           Mark all read
-        </Btn>
+        </Btn> : null}
       </div>
     </div>
   )
@@ -162,7 +164,7 @@ export function SentUpdates({ projectId, updates, loading, error, onRetry, show,
               {open ? 'Hide payload' : 'Show payload'}
             </Btn>
           ) : null}
-          {n.read_at ? null : <MarkRead onClick={() => void markRead(n.id)} />}
+          {n.read_at || !mayChange ? null : <MarkRead onClick={() => void markRead(n.id)} />}
         </div>
         {open && hasPayload(n) ? <Received update={n} /> : null}
       </li>
@@ -197,7 +199,7 @@ export function SentUpdates({ projectId, updates, loading, error, onRetry, show,
       paneTestId="notifications-side-pane"
       pane={
         inHand.row ? (
-          <UpdatePane update={inHand.row} gone={inHand.gone} onMarkRead={() => void markRead(inHand.row!.id)} />
+          <UpdatePane update={inHand.row} gone={inHand.gone} onMarkRead={mayChange ? () => void markRead(inHand.row!.id) : null} />
         ) : (
           <p className="text-sm text-fg-secondary">{loading ? 'Reading the updates.' : 'Pick an update to read it here.'}</p>
         )

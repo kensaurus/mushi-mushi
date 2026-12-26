@@ -23,6 +23,7 @@ import { langfuseTraceUrl } from '../../lib/env'
 import { consoleDate, pluralizeWithCount } from '../../lib/format'
 import { apiErrorText } from '../../lib/apiErrorText'
 import { apiFetch } from '../../lib/supabase'
+import { ReadOnlyNote } from '../ReadOnlyLine'
 import { useToast } from '../../lib/toast'
 import { refreshNavCounts } from '../../lib/useNavCounts'
 import { ConfirmDialog } from '../ConfirmDialog'
@@ -30,6 +31,7 @@ import { StatusPill } from '../signal/StatusMark'
 import { Btn, RelativeTime } from '../ui'
 import { CodeBlock } from '../ui/CodeBlock'
 import { HelpNote } from '../ui/HelpNote'
+import { Reading, Readings } from './Readings'
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -37,20 +39,6 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
       <h4 className="text-sm font-semibold text-fg">{title}</h4>
       {children}
     </section>
-  )
-}
-
-/** One share of 100, as its number and a bar. */
-function Share({ label, value, words }: { label: string; value: number; words?: string }) {
-  const pct = Math.round(Math.max(0, Math.min(1, value)) * 100)
-  return (
-    <div className="flex items-center gap-3 text-sm">
-      <span className="w-24 shrink-0 text-fg-secondary">{label}</span>
-      <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-overlay" aria-hidden="true">
-        <span className={`block h-full rounded-full ${pct >= 70 ? 'bg-ok' : pct >= 50 ? 'bg-warn' : 'bg-danger'}`} style={{ width: `${pct}%` }} />
-      </span>
-      <span className="w-20 shrink-0 text-right tabular-nums text-fg">{words ?? `${pct}%`}</span>
-    </div>
   )
 }
 
@@ -72,7 +60,7 @@ export function IssuePane({ issue, gone, locked, onChanged, onSettled }: {
   /** It left the list since it was opened. */
   gone: boolean
   /** Why nothing can be changed here; null when it can. */
-  locked: string | null
+  locked: boolean
   onChanged: () => void
   /** Resolved, dismissed or reopened: the next one may take its place. */
   onSettled: (id: string) => void
@@ -153,7 +141,7 @@ export function IssuePane({ issue, gone, locked, onChanged, onSettled }: {
       </header>
 
       {locked ? (
-        <p className="text-sm text-fg-secondary">{locked}</p>
+        <ReadOnlyNote />
       ) : (
         <div className="flex flex-col items-start gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -204,8 +192,10 @@ export function IssuePane({ issue, gone, locked, onChanged, onSettled }: {
           ) : scores ? (
             <>
               <p className="text-sm text-fg">{scores.live ? 'The new version scored better and is live.' : 'The new version did not score better, so the old one stays.'}{took != null ? ` It took ${took}\u00a0s.` : ''}</p>
-              <Share label="Before" value={scores.before} />
-              <Share label="After" value={scores.after} />
+              <Readings>
+                <Reading label="Before" value={scores.before} />
+                <Reading label="After" value={scores.after} />
+              </Readings>
             </>
           ) : (
             <p className="text-sm text-fg">{issue.regen_status === 'failed' ? 'It failed: your app did not write a new version.' : 'Your app answered without scores.'}</p>
@@ -215,10 +205,15 @@ export function IssuePane({ issue, gone, locked, onChanged, onSettled }: {
       ) : null}
 
       <Part title="Why it is here">
-        {issue.judge_score != null ? <Share label="Source score" value={issue.judge_score} /> : null}
-        {stars != null ? <Share label="User stars" value={stars / 5} words={`${stars.toFixed(1)} of 5`} /> : null}
-        {approval != null ? <Share label="Approval" value={approval} /> : null}
-        {issue.judge_score == null && stars == null && approval == null ? <p className="text-sm text-fg-secondary">{issue.flag_count > 0 ? 'Your users flagged it. Your app sent no score.' : 'Your app sent no score.'}</p> : null}
+        {issue.reason === 'user_flag' ? <p className="text-sm text-fg">{issue.flag_count > 1 ? `Your users flagged it ${issue.flag_count.toLocaleString()} times.` : 'Your users flagged it.'}</p> : null}
+        {issue.judge_score != null || stars != null || approval != null ? (
+          <Readings>
+            {issue.judge_score != null ? <Reading label="Source score" value={issue.judge_score} why={issue.reason === 'low_judge_score'} /> : null}
+            {stars != null ? <Reading label="User stars" value={stars} max={5} words={`${stars.toFixed(1)} of 5`} why={issue.reason === 'low_star_rating'} /> : null}
+            {approval != null ? <Reading label="Like it" value={approval} why={issue.reason === 'high_downvote_ratio'} /> : null}
+          </Readings>
+        ) : null}
+        {issue.judge_score == null && stars == null && approval == null ? <p className="text-sm text-fg-secondary">Your app sent no score.</p> : null}
         {counts.length > 0 ? <p className="text-sm text-fg-secondary">{counts.join(' · ')}</p> : null}
         {issue.judge_score != null ? (
           <HelpNote label="What the source score is" className="text-sm">The score your app sent. It can be an AI judge&apos;s grade or, for some apps, a share of up and down votes.</HelpNote>

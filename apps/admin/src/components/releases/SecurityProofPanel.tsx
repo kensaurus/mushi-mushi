@@ -20,6 +20,7 @@
 import { useCallback, useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { apiFetch, apiFetchMutate } from '../../lib/supabase'
+import { ServerUpdateWords } from './ServerUpdateWords'
 import { actionErrorText } from '../../lib/actionErrorText'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import {
@@ -47,6 +48,7 @@ import { Details } from '../ui/Details'
 import { PageLoadError } from '../PageLoadError'
 import { HelpNote } from '../ui/HelpNote'
 import type { DeployRow } from './DeployTimeline'
+import { ConnectGithubAgain } from '../ConnectGithubAgain'
 
 interface Props {
   projectId: string
@@ -106,7 +108,7 @@ export function SecurityProofPanel({ projectId, releaseId, canEdit, deploys, onS
 
       {load.kind === 'pending' && (
         <Callout tone="neutral">
-          <span role="status">The Security proof is not switched on for this server yet (its database update is not applied). Releases still ship as before.</span>
+          <span role="status">The Security proof is not switched on for this server yet. <ServerUpdateWords /> Releases still ship as before.</span>
         </Callout>
       )}
 
@@ -335,7 +337,7 @@ function PinCommit({ projectId, releaseId, canEdit, deploys = [], onPinned }: { 
 function WorkflowSetup({ projectId, canEdit, workflowPath }: { projectId: string; canEdit: boolean; workflowPath: string }) {
   const [yaml, setYaml] = useState<string | null>(null)
   const [busy, setBusy] = useState<'copy' | 'pr' | null>(null)
-  const [notice, setNotice] = useState<{ tone: 'ok' | 'danger'; text: string; href?: string } | null>(null)
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'danger'; text: string; href?: string; code?: string } | null>(null)
 
   const showWorkflow = async () => {
     setBusy('copy')
@@ -354,7 +356,7 @@ function WorkflowSetup({ projectId, canEdit, workflowPath }: { projectId: string
     try {
       const res = await apiFetchMutate<{ prUrl: string }>(`/v1/admin/projects/${projectId}/security-workflow/pr`, { method: 'POST', body: '{}' })
       if (res.ok && res.data) setNotice({ tone: 'ok', text: 'Pull request opened. Merge it, add the MUSHI_API_KEY secret, and the next PR is scanned.', href: res.data.prUrl })
-      else setNotice({ tone: 'danger', text: actionErrorText(res.error, 'GitHub did not open the pull request.') })
+      else setNotice({ tone: 'danger', text: actionErrorText(res.error, 'GitHub did not open the pull request.'), code: res.error?.code })
     } finally {
       setBusy(null)
     }
@@ -372,7 +374,8 @@ function WorkflowSetup({ projectId, canEdit, workflowPath }: { projectId: string
       {notice && (
         <Callout tone={notice.tone}>
           <span role="status">
-            {notice.text}{' '}
+            {notice.text}
+            <ConnectGithubAgain code={notice.code} projectId={projectId} />{' '}
             {notice.href && (
               <a href={notice.href} target="_blank" rel="noreferrer" className={LINK_ACCENT}>Open the PR</a>
             )}

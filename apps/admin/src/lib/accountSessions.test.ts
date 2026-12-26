@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   hardNavigate: vi.fn(),
 }))
 
+// The client the other account is asked for on (sessionOfStoredAccount); twoAccounts.test.ts runs the real one.
+vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ auth: { setSession: mocks.setSession } }) }))
 vi.mock('./supabase', () => ({
   supabase: { auth: { setSession: mocks.setSession, getSession: vi.fn() } },
   invalidateApiCache: vi.fn(),

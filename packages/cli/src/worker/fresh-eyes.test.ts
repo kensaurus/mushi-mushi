@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { uxFolder } from '../commands/ux.js'
 import { freshEyesEnv, freshEyesOutcome, freshEyesStdin, runFreshEyesClaim } from './fresh-eyes.js'
 import type { FreshEyesTarget } from './protocol.js'
 
@@ -17,7 +18,7 @@ const proc = (over: Partial<{ code: number | null; stdout: string; stderr: strin
 
 describe('a first-time user test on this machine (ADR 0053 amendment)', () => {
   it('starts mushi-ux with fixed arguments and no shell; the run, its goal and accounts go on stdin', async () => {
-    const seen: Array<{ cmd: string; argv: readonly string[]; input?: string; env?: NodeJS.ProcessEnv }> = []
+    const seen: Array<{ cmd: string; argv: readonly string[]; input?: string; env?: NodeJS.ProcessEnv; cwd?: string }> = []
     const out = await runFreshEyesClaim(target(), {
       projectId: 'p1',
       apiKey: 'mushi_worker123456',
@@ -26,12 +27,13 @@ describe('a first-time user test on this machine (ADR 0053 amendment)', () => {
       log: () => {},
       env: { MUSHI_UX_BIN: '/repo/packages/ux/dist/cli.js', PATH: '/usr/bin' },
       run: async (cmd, argv, o) => {
-        seen.push({ cmd, argv, input: o?.input, env: o?.env })
+        seen.push({ cmd, argv, input: o?.input, env: o?.env, cwd: o?.cwd })
         return proc({ stdout: 'Synced\n1 of 2 session(s) reached the goal; time to first value 61 s; 9 step(s) (median).\n' })
       },
     })
     expect(out).toEqual({ result: 'ran', detail: '1 of 2 session(s) reached the goal; time to first value 61 s; 9 step(s) (median).' })
     expect(seen[0]!.cmd).toBe(process.execPath)
+    expect(seen[0]!.cwd).toBe(uxFolder())
     expect(seen[0]!.argv).toEqual(['/repo/packages/ux/dist/cli.js', 'fresh-eyes', '--request-stdin', '--sync', '--file'])
     // Nothing the server chose is in argv.
     expect(seen[0]!.argv.join(' ')).not.toContain('glot.it')

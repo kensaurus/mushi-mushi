@@ -292,6 +292,7 @@ export const GATE_MEANINGS: Readonly<Record<string, { label: string; meaning: st
   portfolio_radar_ci: { label: 'Hole check (CI)', meaning: 'A hole found by the scan your CI ran on the repo, for example an outdated store SDK target.' },
   portfolio_radar_vulns: { label: 'Known hole in a dependency', meaning: 'A package or runtime version your app ships has a published security advisory (OSV.dev), or the runtime line no longer gets security fixes.' },
   store_review: { label: 'Store review', meaning: 'The store listing checked against the code and the live stores: claims the code contradicts, privacy labels, screenshots, length limits.' },
+  upkeep: { label: 'Upkeep', meaning: 'Something small a tool on your machine found, such as code that nothing uses. It is work that can be done, not a problem.' },
   radar: { label: 'Mushi Mushi setup check', meaning: 'Part of the Mushi Mushi setup itself is not working: a rejected AI key, a webhook that never arrives, no spend cap on autofix.' },
 }
 

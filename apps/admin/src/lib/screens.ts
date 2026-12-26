@@ -11,6 +11,7 @@
  *          to add screens, and the server reviews it (ux-upload-review.ts).
  */
 
+import { uploadStopped } from './connection'
 import { apiFetch, apiFetchMutate } from './supabase'
 
 /** One upload's cap (POST /v1/ux/captures) and the bucket's own file cap. */
@@ -792,7 +793,8 @@ export async function uploadScreens(
       // Never skip a picture quietly: a screen with no upload would be reviewed blind.
       if (!s) throw new Error(`The server named a screen this upload does not have (${u.page.slice(0, 80)}). Start over and try again.`)
       // Storage keeps the Cache-Control it is sent (else no-cache), so the Screens page can read the picture from the browser's cache.
-      const put = await fetch(u.signedUrl, { method: 'PUT', headers: { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=31536000' }, body: s.file })
+      const put = await fetch(u.signedUrl, { method: 'PUT', headers: { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=31536000' }, body: s.file }).catch(() => null)
+      if (!put) throw new Error(uploadStopped())
       if (!put.ok) throw new Error(`Screen ${s.key} was not stored (${put.status}). Try again.`)
       onProgress({ step: 'uploading', done: ++up, total })
     }

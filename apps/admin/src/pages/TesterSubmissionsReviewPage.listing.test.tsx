@@ -12,10 +12,10 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ listing: null as unknown }))
+const mocks = vi.hoisted(() => ({ listing: null as unknown, items: [] as unknown[] }))
 
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
-vi.mock('../lib/supabase', () => ({ apiFetch: vi.fn(async () => ({ ok: true, data: { items: [], total: 0 } })) }))
+vi.mock('../lib/supabase', () => ({ apiFetch: vi.fn(async () => ({ ok: true, data: { items: mocks.items, total: mocks.items.length } })) }))
 vi.mock('../lib/pageContext', () => ({ usePublishPageContext: () => undefined }))
 vi.mock('../lib/usePageData', () => ({
   usePageData: () => ({ data: mocks.listing, loading: false, error: null, reload: vi.fn() }),
@@ -23,7 +23,7 @@ vi.mock('../lib/usePageData', () => ({
 vi.mock('../components/PageHeaderBar', () => ({
   PageHeaderBar: ({ title, children }: { title: string; children?: unknown }) => createElement('header', null, createElement('h1', null, title), children as never),
 }))
-vi.mock('../components/report-detail/TesterSubmissionCard', () => ({ TesterSubmissionCard: () => null }))
+vi.mock('../components/report-detail/TesterSubmissionCard', () => ({ TesterStatusChip: () => null, GRADE_RULES: '', TesterSubmissionCard: ({ first }: { first?: boolean }) => createElement('i', { 'data-first': String(!!first) }) }))
 
 import { TesterSubmissionsReviewPage } from './TesterSubmissionsReviewPage'
 
@@ -67,5 +67,21 @@ describe('TesterSubmissionsReviewPage listing state', () => {
     await render()
     expect(host.querySelector('[data-testid="tester-review-unpublished"]')).toBeNull()
     expect(host.textContent).toContain('Nothing to review')
+  })
+
+  it('puts the tester who has waited longest first, and only there the filled button', async () => {
+    mocks.listing = { visibility: 'public' }
+    const one = (id: string, hours: number) => ({ id, title: id, description: null, status: 'pending', severity: null, points_awarded: 0, tester_handle: null, app_name: null, reviewer_note: null, submitted_at: new Date(Date.now() - hours * 3_600_000).toISOString() })
+    mocks.items = [one('new', 1), one('old', 90), one('middle', 30)]
+    try {
+      await render()
+      const rows = [...host.querySelectorAll('[data-testid="tester-review-row"]')]
+      expect(rows.map((r) => r.querySelector('h3')!.textContent)).toEqual(['old', 'middle', 'new'])
+      expect(rows.map((r) => r.querySelector('[data-first]')?.getAttribute('data-first'))).toEqual(['true', 'false', 'false'])
+      // 90 hours is 3.75 days: ages round, as RelativeTime does.
+      expect(rows[0]!.textContent).toContain('Waits 4 days')
+    } finally {
+      mocks.items = []
+    }
   })
 })

@@ -15,6 +15,7 @@ import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { usePageCopy } from '../lib/copy'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { PageState } from '../components/PageState'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { Card, Btn, EmptyState, SegmentedControl, ProseBlock } from '../components/ui'
@@ -53,6 +54,7 @@ import type {
   ModernizationFinding,
 } from '../components/intelligence/types'
 import { tabVisible } from '../lib/useFocusRefresh'
+import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 
 const TABS: Array<{ id: IntelligenceTabId; label: string; description: string }> = [
   {
@@ -89,6 +91,8 @@ export function IntelligencePage() {
   const toast = useToast()
   const entitlements = useEntitlements()
   const intelligenceUnlocked = entitlements.has('intelligence_reports')
+  // Each change here is refused to a viewer (intelligence-synthetic.ts, modernization-health-super.ts).
+  const { canEditProject } = entitlements
 
   const [generating, setGenerating] = useState(false)
   const [benchmark, setBenchmark] = useState<BenchmarkSettings>({ optIn: false, optInAt: null })
@@ -304,7 +308,7 @@ export function IntelligencePage() {
       }
       setTimeout(() => URL.revokeObjectURL(url), 60_000)
     } catch (e) {
-      toast.push({ tone: 'error', message: `Could not open report: ${String(e)}` })
+      toast.push({ tone: 'error', message: `Could not open report: ${e instanceof Error ? e.message : String(e)}` })
     }
   }, [toast])
 
@@ -336,17 +340,7 @@ export function IntelligencePage() {
   })
 
   if (statsLoading && !statsData) {
-    return (
-      <div className="space-y-4 animate-pulse" aria-hidden role="status" aria-label="Loading intelligence">
-        <div className="h-8 w-48 rounded bg-surface-raised" />
-        <div className="h-16 rounded bg-surface-raised/60" />
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-20 rounded bg-surface-raised" />
-          ))}
-        </div>
-      </div>
-    )
+    return <PageState><PanelSkeleton label="Loading the weekly insights" inCard={false} /></PageState>
   }
 
   // A read past the 15 s GET limit is "not checked" with a retry, never an
@@ -396,7 +390,7 @@ export function IntelligencePage() {
                 onTab={setActiveTab}
                 onRefresh={reloadAll}
                 refreshing={statsValidating}
-                onGenerate={() => void generateNow()}
+                onGenerate={canEditProject ? () => void generateNow() : undefined}
                 generating={generating}
               />
             ),
@@ -415,6 +409,8 @@ export function IntelligencePage() {
           },
         ]}
       />
+
+      <ReadOnlyLine />
 
       {!intelligenceUnlocked && !entitlements.loading && (
         <UpgradePrompt flag="intelligence_reports" currentPlan={entitlements.planName} />
@@ -443,20 +439,20 @@ export function IntelligencePage() {
               ) : (
                 <>
                   {activeJob && (
-                    <ActiveJobCard job={activeJob} onCancel={() => void cancelJob(activeJob.id)} />
+                    <ActiveJobCard job={activeJob} onCancel={canEditProject ? () => void cancelJob(activeJob.id) : undefined} />
                   )}
                   {!activeJob && (
                     <LastFailureNote
                       jobs={recentJobs}
                       sentence={stats.topPriority === 'job_failed' ? stats.topPriorityLabel : null}
-                      onRetry={() => void generateNow()}
+                      onRetry={canEditProject ? () => void generateNow() : undefined}
                       retrying={generating}
                     />
                   )}
                 </>
               )}
 
-              <BenchmarkOptInCard benchmark={benchmark} onToggle={(v) => void toggleOptIn(v)} />
+              <BenchmarkOptInCard benchmark={benchmark} onToggle={(v) => void toggleOptIn(v)} mayChange={canEditProject} />
             </div>
           )}
 
@@ -480,7 +476,7 @@ export function IntelligencePage() {
                     'Benchmark comparison requires opt-in on Overview',
                   ]}
                   action={
-                    <Btn kind="run"
+                    canEditProject ? <Btn kind="run"
                       size="sm"
                       variant="primary"
                       onClick={() => void generateNow()}
@@ -488,7 +484,7 @@ export function IntelligencePage() {
                       loading={generating}
                     >
                       Generate this week
-                    </Btn>
+                    </Btn> : undefined
                   }
                 />
               ) : (
@@ -515,6 +511,7 @@ export function IntelligencePage() {
                 loading={findingsLoading}
                 onDispatch={(id) => void dispatchFinding(id)}
                 onDismiss={(id) => void dismissFinding(id)}
+                mayChange={canEditProject}
               />
               <RecentJobsList jobs={recentJobs} projectName={projectName} loading={jobsLoading} />
               {jobsError && <PageLoadError error={jobsError} code={jobsErrorCode} resource="recent jobs" onRetry={reloadJobs} />}

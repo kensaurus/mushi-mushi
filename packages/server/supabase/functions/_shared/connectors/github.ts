@@ -37,6 +37,7 @@ import { parseSupabaseAuthConfig, type DeclaredAuthSettings } from '../supabase-
 import { failureOfStatus, fetchJson, statusReason, vendorError } from './http-util.ts'
 import { parseBillingCatalog, type BillingCatalog } from '../monetization/catalog.ts'
 import { ConnectorError, notConnected, type ApprovedConnectorAction, type ConnectorActionResult, type ConnectorContext, type DriftFinding, type FileEdit, type RecipeConnector } from './types.ts'
+import { GithubApiError } from '../github-api-error.ts'
 import { canonicalJson } from './canonical.ts'
 import { sha256Hex } from './jwt.ts'
 import {
@@ -275,14 +276,21 @@ function repoPath(repo: string): string {
   return repo.split('/').map(encodeURIComponent).join('/')
 }
 
-async function ghWrite(ctx: ConnectorContext, token: string, method: 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<number> {
+async function ghWrite(ctx: ConnectorContext, token: string, method: 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<{ status: number; refused?: GithubApiError }> {
   const res = await ctx.fetch(`${API}${path}`, {
     method,
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'mushi-mushi-ci', ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   })
-  return res.status
+  return { status: res.status, refused: await refusedBy(res, path, token) }
 }
+
+/** GitHub's own answer to a refused call; connector-actions.ts reads the reason from it. */
+async function refusedBy(res: Response, path: string, token: string): Promise<GithubApiError | undefined> {
+  return res.ok ? undefined : new GithubApiError(`GitHub answered ${res.status}`, `${API}${path}`, res, await res.text().catch(() => ''), token)
+}
+
+const variablesRefused = (refused?: GithubApiError): ConnectorActionResult => ({ ok: false, code: 'GITHUB_VARIABLES_PERMISSION', status: 403, detail: VARIABLES_PERMISSION, refused })
 
 /** A repo variable as GitHub has it now; null when GitHub refused to say. */
 export async function readActionsVariable(
@@ -290,12 +298,12 @@ export async function readActionsVariable(
   token: string,
   repo: string,
   name: string,
-): Promise<{ status: number; state: VariableState | null }> {
+): Promise<{ status: number; state: VariableState | null; refused?: GithubApiError }> {
   const res = await ctx.fetch(`${API}/repos/${repoPath(repo)}/actions/variables/${encodeURIComponent(name)}`, {
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'mushi-mushi-ci' },
   })
   if (res.status === 404) return { status: 404, state: { exists: false, value: null, updatedAt: null } }
-  if (res.status !== 200) return { status: res.status, state: null }
+  if (res.status !== 200) return { status: res.status, state: null, refused: await refusedBy(res, `/repos/${repo}/actions/variables`, token) }
   const body = (await res.json().catch(() => null)) as { value?: unknown; updated_at?: unknown } | null
   return { status: 200, state: { exists: true, value: typeof body?.value === 'string' ? body.value : '', updatedAt: typeof body?.updated_at === 'string' ? body.updated_at : null } }
 }
@@ -335,8 +343,8 @@ async function actOnRunnerVariable(ctx: ConnectorContext, action: ApprovedConnec
 
   // Compare-and-set: the variable must be exactly what the person saw.
   const now = await readActionsVariable(ctx, token, p.repo, p.name)
-  if (now.status === 403) return { ok: false, code: 'GITHUB_VARIABLES_PERMISSION', status: 403, detail: VARIABLES_PERMISSION }
-  if (!now.state) return { ok: false, detail: statusReason('GitHub', now.status) }
+  if (now.status === 403 || now.status === 429) return variablesRefused(now.refused)
+  if (!now.state) return { ok: false, detail: statusReason('GitHub', now.status), refused: now.refused }
   if (!variableMatches(p.expected, now.state)) {
     return {
       ok: false,
@@ -346,13 +354,14 @@ async function actOnRunnerVariable(ctx: ConnectorContext, action: ApprovedConnec
     }
   }
 
-  let status: number
-  if (action.action === 'delete_actions_variable') status = await ghWrite(ctx, token, 'DELETE', `/repos/${repoPath(p.repo)}/actions/variables/${encodeURIComponent(p.name)}`)
-  else if (now.state.exists) status = await ghWrite(ctx, token, 'PATCH', `/repos/${repoPath(p.repo)}/actions/variables/${encodeURIComponent(p.name)}`, { name: p.name, value: p.value })
-  else status = await ghWrite(ctx, token, 'POST', `/repos/${repoPath(p.repo)}/actions/variables`, { name: p.name, value: p.value })
-  if (status === 403) return { ok: false, code: 'GITHUB_VARIABLES_PERMISSION', status: 403, detail: VARIABLES_PERMISSION }
+  let wrote: Awaited<ReturnType<typeof ghWrite>>
+  if (action.action === 'delete_actions_variable') wrote = await ghWrite(ctx, token, 'DELETE', `/repos/${repoPath(p.repo)}/actions/variables/${encodeURIComponent(p.name)}`)
+  else if (now.state.exists) wrote = await ghWrite(ctx, token, 'PATCH', `/repos/${repoPath(p.repo)}/actions/variables/${encodeURIComponent(p.name)}`, { name: p.name, value: p.value })
+  else wrote = await ghWrite(ctx, token, 'POST', `/repos/${repoPath(p.repo)}/actions/variables`, { name: p.name, value: p.value })
+  const { status, refused } = wrote
+  if (status === 403 || status === 429) return variablesRefused(refused)
   if (status === 404 || status === 409) return { ok: false, code: 'VARIABLE_MOVED', status: 409, detail: `${p.name} changed while Mushi Mushi was writing it. Preview again.` }
-  if (status < 200 || status >= 300) return { ok: false, detail: statusReason('GitHub', status) }
+  if (status < 200 || status >= 300) return { ok: false, detail: statusReason('GitHub', status), refused }
 
   const after = await readActionsVariable(ctx, token, p.repo, p.name)
   return {

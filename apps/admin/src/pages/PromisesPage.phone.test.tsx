@@ -56,6 +56,8 @@ describe('Promises table on a phone', () => {
     expect(classes).toContain('sm:min-w-2xl')
     expect(classes).toContain('max-sm:block')
     expect(container.querySelector('thead')!.className).toContain('max-sm:sr-only')
+    // The box that scrolls holds the hidden words too: without a position of its own they widened the page.
+    expect(table.parentElement!.className.split(/\s+/)).toEqual(expect.arrayContaining(['relative', 'overflow-x-auto']))
     const row = container.querySelector('[data-testid="promises-row"]')!
     expect(row.className).toContain('max-sm:block')
     const labels = Array.from(row.querySelectorAll('td[data-label]')).map((td) => td.getAttribute('data-label'))
@@ -83,7 +85,7 @@ describe('Promises table on a phone', () => {
     const tile = promiseTile(two.promises[0]!, NOW)
     expect(rows()[0]!.getAttribute('data-metric')).toBe(leadNumber(tile)!.id)
     const more = container.querySelector('[data-testid="promises-show-more"]') as HTMLButtonElement
-    expect(more.textContent).toContain('1 more')
+    expect(more.textContent).toMatch(/^1 more number/)
     act(() => more.click())
     expect(rows()).toHaveLength(2)
     const hidden = rows()[1]!.getAttribute('data-number-state') === 'needs_you'
@@ -93,7 +95,7 @@ describe('Promises table on a phone', () => {
 
 // Console review 2026-12-18 G1: each number's last 30 days, and every day as a table.
 describe('Promises trend', () => {
-  it('draws the kept days ending on today, with every day in a list under "Days"', () => {
+  it('draws the kept days ending on today, and opens every day as a list', () => {
     const kept = [3, 2, 1].map((d, i) => ({ day: new Date(NOW - d * 86_400_000).toISOString().slice(0, 10), value: 0.7 + i * 0.03 }))
     act(() => root.render(createElement(MemoryRouter, null, createElement(PromisesTable, { data: { ...data, trends: { diagnosis_agreement: kept } }, now: NOW }))))
     const trend = container.querySelector('[data-testid="promises-trend"]')!

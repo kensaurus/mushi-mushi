@@ -57,6 +57,9 @@ const PUBLIC_BY_DESIGN: Record<string, string> = {
   // The fourth overflow half (2026-12-09): the Codebase Atlas, the codebase diagram and digest,
   // and SDK upgrade PRs, each route with its own gate on the forwarded headers.
   'api-repo': 'Per-route JWT / API-key auth via _shared/auth middlewares (routes forwarded from api)',
+  // The fifth overflow half (2026-12-25): local workers and upkeep, each route with its own gate on
+  // the forwarded headers.
+  'api-work': 'Per-route JWT / API-key auth via _shared/auth middlewares (routes forwarded from api)',
   // Health check — verify_jwt=false by design so external monitors, load
   // balancers, and synthetic checks can reach it without credentials. Exposes
   // no user data (only {status, db, version}); DB probe is a no-table

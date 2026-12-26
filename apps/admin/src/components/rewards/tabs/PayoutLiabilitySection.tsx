@@ -26,8 +26,8 @@ const PAYOUT_BADGE: Record<string, string> = {
   pending:    CHIP_TONE.warn,
   processing: CHIP_TONE.info,
   failed:     CHIP_TONE.danger,
-  withheld:   'bg-surface-overlay text-fg-muted',
-  cancelled:  'bg-surface-overlay text-fg-muted',
+  withheld:   'bg-surface-overlay text-fg-secondary',
+  cancelled:  'bg-surface-overlay text-fg-secondary',
 }
 
 export function PayoutLiabilitySection() {
@@ -46,7 +46,7 @@ export function PayoutLiabilitySection() {
   return (
     <Section title="Payout ledger" icon={<IconBilling />}>
       {/* The KYC rule before money moves stays on screen (text walls round 3, regression fix). */}
-      <div className="mb-3 flex flex-wrap items-center gap-1 text-2xs text-fg-secondary">
+      <div className="mb-3 flex flex-wrap items-center gap-1 text-xs text-fg-secondary">
         <span>KYC must be complete and anti-fraud flags clear before any payout.</span>
         <HelpNote>Monetary payouts via Stripe Connect Express. The payout run is set for the 1st of each month. It is not switched on in the hosted service.</HelpNote>
       </div>
@@ -61,8 +61,8 @@ export function PayoutLiabilitySection() {
             <div key={p.id} className="flex items-center justify-between py-2.5">
               <div>
                 <span className="font-medium text-fg">${Number(p.amount_usd).toFixed(2)} {p.currency.toUpperCase()}</span>
-                {p.tier_slug && <span className="text-fg-muted ml-2 capitalize">{p.tier_slug}</span>}
-                <div className="text-2xs text-fg-faint mt-0.5">
+                {p.tier_slug && <span className="text-fg-secondary ml-2 capitalize">{p.tier_slug}</span>}
+                <div className="text-xs text-fg-secondary mt-0.5">
                   <RelativeTime value={p.requested_at} />
                   {p.paid_at && <> → paid <RelativeTime value={p.paid_at} /></>}
                 </div>

@@ -50,7 +50,7 @@ export function CursorReachLine({ reach, onCheckAgain, checking }: { reach: Curs
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className={tone}>{line.text}</span>
         {line.connect ? (
-          <a href={CURSOR_GITHUB_URL} target="_blank" rel="noreferrer" className="font-medium text-brand underline">
+          <a href={CURSOR_GITHUB_URL} target="_blank" rel="noreferrer" className="font-medium text-link underline">
             Connect GitHub in Cursor
           </a>
         ) : null}
@@ -61,7 +61,7 @@ export function CursorReachLine({ reach, onCheckAgain, checking }: { reach: Curs
       {line.worker ? (
         <p className="text-fg-muted">
           Can't reach your repos through Cursor Cloud.{' '}
-          <Link to={WORKERS_PATH} className="text-brand underline">
+          <Link to={WORKERS_PATH} className="text-link underline">
             Use these credits on your worker instead →
           </Link>
         </p>

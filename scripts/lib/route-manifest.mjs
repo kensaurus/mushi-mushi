@@ -1,6 +1,6 @@
 /**
  * The route manifest as data: every route, middleware and forwarder the five api functions
- * (api, api-ext, api-loop, api-more, api-repo) register, each with
+ * (api, api-ext, api-loop, api-more, api-repo, api-work) register, each with
  *   - its auth kind: public, apiKey, jwt, adminOrApiKey, service, or delegated (a forwarder);
  *   - whether and how it checks that the caller may reach the project it names;
  *   - its stability: public (in the OpenAPI contract) or internal.
@@ -24,15 +24,15 @@ const ROOT = path.resolve(__dirname, '..', '..')
 const FUNCTIONS = path.join(ROOT, 'packages/server/supabase/functions')
 const ROUTES_DIR = path.join(FUNCTIONS, 'api/routes')
 
-const API_FUNCTIONS = ['api', 'api-ext', 'api-loop', 'api-more', 'api-repo']
+const API_FUNCTIONS = ['api', 'api-ext', 'api-loop', 'api-more', 'api-repo', 'api-work']
 
 /**
- * The functions that carry the per-request route guard (_shared/route-guard.ts): all five. A
+ * The functions that carry the per-request route guard (_shared/route-guard.ts): all six. A
  * function carries it only while it keeps at least 8 KB of its upload budget free with the guard
  * in; api-more joined once three GET-only route groups moved to api-repo. Every function is also
  * held to the manifest by the build check and route-manifest-runtime.test.ts.
  */
-export const GUARDED_FUNCTIONS = ['api', 'api-ext', 'api-loop', 'api-more', 'api-repo']
+export const GUARDED_FUNCTIONS = ['api', 'api-ext', 'api-loop', 'api-more', 'api-repo', 'api-work']
 
 /** Auth labels (gen-route-manifest.mjs) → the manifest's auth kinds. */
 const AUTH_KIND = {
@@ -315,7 +315,7 @@ function routeFunctions() {
   }
 }
 
-const FORWARD_TARGET = { ApiExt: 'api-ext', ApiLoop: 'api-loop', ApiMore: 'api-more', ApiRepo: 'api-repo' }
+const FORWARD_TARGET = { ApiExt: 'api-ext', ApiLoop: 'api-loop', ApiMore: 'api-more', ApiRepo: 'api-repo', ApiWork: 'api-work' }
 /** The quoted strings of an array literal's text, comments left out. */
 const strings = (text) =>
   [...text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '').matchAll(/['"`]([^'"`\n]+)['"`]/g)].map((m) => m[1])
@@ -331,7 +331,7 @@ function indexEntries(fn, source = readFileSync(path.join(FUNCTIONS, fn, 'index.
   const out = []
   for (const r of routesOf(source, rel)) out.push({ ...r, functions: [fn], kind: 'route', body: r.body })
   for (const m of middlewareOf(source, rel)) out.push({ ...m, functions: [fn], kind: 'middleware' })
-  const fwd = /\bforwardTo(ApiExt|ApiLoop|ApiMore|ApiRepo)\(\s*\[([\s\S]*?)\]\s*(?:,\s*\[([^\]]*)\])?\s*\)/g
+  const fwd = /\bforwardTo(ApiExt|ApiLoop|ApiMore|ApiRepo|ApiWork)\(\s*\[([\s\S]*?)\]\s*(?:,\s*\[([^\]]*)\])?\s*\)/g
   for (const m of source.matchAll(fwd)) {
     const methods = m[3] ? strings(m[3]) : ['ALL']
     for (const p of pathsIn(m[2])) {

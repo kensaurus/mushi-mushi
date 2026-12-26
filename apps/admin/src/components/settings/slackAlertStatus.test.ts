@@ -11,6 +11,12 @@ describe('slackAlertStatus', () => {
     expect(slackAlertStatus({}).state).toBe('not_connected')
   })
 
+  it('says nobody has checked while the summary is not read, never that there is no bot', () => {
+    expect(slackAlertStatus({ canPost: null })).toEqual({ state: 'checking', mark: 'idle', label: 'Not checked yet' })
+    expect(slackAlertStatus({ canPost: null, channelId: 'C1' }).label).toBe('Not checked yet')
+    expect(slackAlertStatus({ canPost: null, webhookSet: true }).label).not.toBe('Not checked yet')
+  })
+
   it('does not offer a test when only a channel id is saved', () => {
     const view = slackAlertStatus({ channelId: 'C123' })
     expect(view.state).toBe('attention')

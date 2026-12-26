@@ -75,10 +75,11 @@ import { logAudit } from '../../_shared/audit.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { captureRepoAccess, type CaptureRepoAccess } from '../../_shared/screens-capture-github.ts'
 import { createPrFromFiles } from '../../_shared/github-pr.ts'
+import { githubRefusalOf, isPermissionRefusal } from '../../_shared/github-refusal.ts'
 import { checkRuns, requiredChecks } from '../../_shared/github-pr-checks.ts'
 import { summarizeChecks, type PrChecks } from '../../_shared/ux-runs.ts'
 import { mintProjectApiKey } from '../../_shared/api-key-mint.ts'
-import { readActionsSecret, readActionsVariable, writeActionsSecret, writeActionsVariable } from '../../_shared/github-actions-secrets.ts'
+import { readActionsSecret, readActionsVariable, writeActionsSecret, writeActionsVariable, type GhRefused, type GhWrite } from '../../_shared/github-actions-secrets.ts'
 import {
   appMissingWrites,
   captureRunStatus,
@@ -115,6 +116,7 @@ import { expireQueuedCaptures, failQueuedCapture, readCaptureRunner, settleStale
 import { queueWorkerCapture } from '../../_shared/screens-capture-plan.ts'
 import { captureBuildFailure, captureRunnerLine, captureRunnerUpdate, readWorkerCaptureProgress, workerCaptureView } from '../../_shared/screens-capture-queue.ts'
 import { retryAfter } from '../../_shared/retry-after.ts'
+import { githubRefusalError } from '../github-refusal-error.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 
 const slog = log.child('ux-capture-setup')
@@ -345,9 +347,6 @@ async function openCapturePr(db: Db, projectId: string, userId: string, r: RepoA
   return pr
 }
 
-/** GitHub refuses writes under .github/workflows without the workflows permission. */
-const isWorkflowRefusal = (message: string) => /→ (403|404)/.test(message)
-
 /** Pure: the app id to use without asking, or the choices when the repo names none or several. @internal Exported for tests. */
 export function pickAppId(found: readonly FoundAppId[]): { appId: string; bundleId: string | null } | null {
   const android = [...new Set(found.filter((f) => f.platform !== 'ios').map((f) => f.id))]
@@ -459,10 +458,12 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
       return c.json({ ok: true, data: { prUrl: pr.url, prNumber: pr.number, branch: pr.branch } }, 201)
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
-      if (isWorkflowRefusal(message)) {
-        return jsonError(c, 'GITHUB_WORKFLOWS_WRITE_MISSING', `Mushi Mushi's GitHub access cannot add workflow files. Give the Mushi Mushi GitHub App "Workflows: Read and write", or add the files from docs/templates/ux-native/ yourself.`, 403)
+      const why = githubRefusalOf(err)
+      slog.warn('screens capture PR failed', { projectId, code: why?.code ?? null, err: message.slice(0, 200) })
+      if (why?.code === 'GITHUB_WORKFLOWS_WRITE_MISSING') {
+        return githubRefusalError(c, why, `Mushi Mushi's GitHub access cannot add workflow files. Give the Mushi Mushi GitHub App "Workflows: Read and write", or add the files from docs/templates/ux-native/ yourself.`)
       }
-      slog.warn('screens capture PR failed', { projectId, err: message.slice(0, 200) })
+      if (why) return githubRefusalError(c, why)
       return jsonError(c, 'GITHUB_ERROR', 'GitHub did not open the pull request. Try again.', 502)
     }
   })
@@ -547,7 +548,13 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
       : null
     const ctx = { source: r.source, repo, installationId: r.installationId, owner: r.owner, ownerIsOrg: ownerType === 'Organization' }
     const steps: SetupStepResult[] = []
-    const refuse = (step: SetupStepResult['step'], area: Parameters<typeof githubRefusal>[0], status: number) => {
+    const refuse = (step: SetupStepResult['step'], area: Parameters<typeof githubRefusal>[0], status: number, answer?: GhRefused['why']) => {
+      // A 404 here is a missing permission: Mushi Mushi can read this repo. A
+      // limit, a suspended App or an archived repo has its own sentence.
+      if (answer && !isPermissionRefusal(answer) && answer.code !== 'GITHUB_REPO_NOT_FOUND') {
+        steps.push({ step, ok: false, message: answer.message, permission: null, fixUrl: null, code: answer.code })
+        return
+      }
       const why = githubRefusal(area, status, ctx)
       steps.push({ step, ok: false, message: why.message, permission: why.permission, fixUrl: why.fixUrl })
     }
@@ -562,7 +569,7 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
     else {
       const v = await writeActionsVariable(r.owner, r.repo, SCREENS_VARIABLE_NAME, projectId, r.token)
       if (v.ok) steps.push({ step: 'variable', ok: true, message: `${SCREENS_VARIABLE_NAME} is set in ${repo}.` })
-      else refuse('variable', 'variables', v.status)
+      else refuse('variable', 'variables', v.status, v.why)
     }
 
     // 2. The key, as the secret MUSHI_API_KEY: mint, save, and only then revoke the one it replaces.
@@ -574,7 +581,7 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
         steps.push({ step: 'key', ok: false, message: 'Mushi Mushi could not make the capture key. Try again in a minute.' })
       } else {
         keyPrefix = mint.minted.prefix
-        const saved = await writeActionsSecret(r.owner, r.repo, SCREENS_SECRET_NAME, mint.minted.key, r.token).catch(() => ({ ok: false as const, status: 0 }))
+        const saved = await writeActionsSecret(r.owner, r.repo, SCREENS_SECRET_NAME, mint.minted.key, r.token).catch((): GhWrite => ({ ok: false, status: 0 }))
         const revokeAt = new Date().toISOString()
         if (saved.ok) {
           // The older capture keys stop working now that GitHub holds the new one.
@@ -587,7 +594,7 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
           // GitHub refused: the new key was never handed to anyone, so it goes.
           const drop = db.from('project_api_keys').update({ is_active: false, revoked_at: revokeAt }).eq('project_id', projectId)
           await (mint.minted.id ? drop.eq('id', mint.minted.id) : drop.eq('key_prefix', mint.minted.prefix))
-          refuse('key', 'secrets', saved.status)
+          refuse('key', 'secrets', saved.status, saved.why)
         }
       }
     }
@@ -634,11 +641,10 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
               steps.push({ step: 'workflow', ok: true, message: outdated ? `Pull request #${pr.number} updates the workflow so your computer takes the screens: merge it.` : `Pull request #${pr.number} adds the workflow: merge it.` })
             } catch (err) {
               const message = err instanceof Error ? err.message : String(err)
-              if (isWorkflowRefusal(message)) refuse('workflow', 'workflows', 403)
-              else {
-                slog.warn('screens capture PR failed', { projectId, err: message.slice(0, 200) })
-                steps.push({ step: 'workflow', ok: false, message: 'GitHub did not open the pull request. Try again in a minute.' })
-              }
+              const why = githubRefusalOf(err)
+              slog.warn('screens capture PR failed', { projectId, code: why?.code ?? null, err: message.slice(0, 200) })
+              if (why?.code === 'GITHUB_WORKFLOWS_WRITE_MISSING') refuse('workflow', 'workflows', 403)
+              else steps.push({ step: 'workflow', ok: false, message: why?.message ?? 'GitHub did not open the pull request. Try again in a minute.', code: why?.code })
             }
           }
         }

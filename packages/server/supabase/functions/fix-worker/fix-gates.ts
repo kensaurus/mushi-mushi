@@ -27,6 +27,9 @@ import { readOpenFixPrs } from '../_shared/open-fix-prs-db.ts';
 import { storeAutoPause } from '../_shared/report-auto-budget-db.ts';
 import { effectiveAutofixMode } from '../_shared/autofix-mode.ts';
 import { noAgentReason } from '../_shared/ai-scan/no-agent.ts';
+import { togetherReportIdsOf } from '../_shared/fix-together.ts';
+import { UPKEEP_NO_CHANGES } from '../_shared/upkeep-link.ts';
+import { upkeepReports } from '../_shared/upkeep-link-db.ts';
 
 /** The job row the gates read (fix_dispatch_jobs, as step 1 selected it). */
 export interface GateDispatch {
@@ -68,6 +71,18 @@ export async function runFixGates(
       .update({ status: 'skipped', error: reason, finished_at: new Date().toISOString() })
       .eq('id', dispatch.id);
     log.info('job.skipped_local_claim', { dispatchId: dispatch.id, reportId: dispatch.report_id, held });
+    return { run: false, outcome: 'skipped', reason };
+  }
+
+  // ---- The report of an upkeep run (ADR 0161) -----------------------------
+  // The routes refuse it before a job is written; this is the last check, for every way a job comes about.
+  if ((await upkeepReports(db, [dispatch.report_id, ...togetherReportIdsOf(dispatch.dispatch_metadata, dispatch.report_id)])).size) {
+    const reason = `Skipped: ${UPKEEP_NO_CHANGES.charAt(0).toLowerCase()}${UPKEEP_NO_CHANGES.slice(1)}`;
+    await db
+      .from('fix_dispatch_jobs')
+      .update({ status: 'skipped', error: reason, finished_at: new Date().toISOString() })
+      .eq('id', dispatch.id);
+    log.info('job.skipped_upkeep', { dispatchId: dispatch.id, reportId: dispatch.report_id });
     return { run: false, outcome: 'skipped', reason };
   }
 

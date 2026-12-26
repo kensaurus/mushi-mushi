@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ProviderAccount } from './kensaurusOpsTypes'
 import { groupHistory, makeAppNamer, makeAppProjectFinder, plainChanges, providerColumns, spendEmptyLine, type HistoryRow } from './providersView'
-import { checksLine, severityParts } from '../components/gates/GateFindingsSection'
+import { checksLine, severityParts } from '../components/fullstack-audit/checkWords'
 
 const account = (id: string, status: Partial<NonNullable<ProviderAccount['status']>> | null = null): ProviderAccount =>
   ({ id, provider: 'openai', label: id, host_project: 'kenji', probe_kind: 'balance', secret_name: null, depends: [], thresholds: {}, enabled: true, is_test: false, updated_at: '', updated_by: '', status }) as unknown as ProviderAccount

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { codeIsRead, hitsToAskFor, keepReadable, loadCodeReading } from './code-index-use.ts'
 import { createEmbedding } from './embeddings.ts'
 import { textForModel } from './report-for-model.ts'
 import { indexAgeLine } from './index-age.ts'
@@ -22,10 +23,17 @@ export interface CodeContext {
 
 export type RagSkipReason =
   | 'disabled'
+  /** The app's repo, or the repo the matching files are from, has its indexing switched off. */
+  | 'switched_off'
+  /** Whether the code may be read could not be checked. */
+  | 'not_checked'
   | 'empty_query'
   | 'embedding_failed'
   | 'rpc_failed'
   | 'no_matches'
+
+/** Files a diagnosis gets from the search. */
+const MATCHES = 5
 
 export interface RagResult {
   files: CodeContext[]
@@ -48,15 +56,11 @@ export async function getRelevantCodeWithReason(
   projectId: string,
   extraction: { symptom?: string; action?: string; component?: string },
 ): Promise<RagResult> {
-  const { data: settings } = await db
-    .from('project_settings')
-    .select('codebase_index_enabled')
-    .eq('project_id', projectId)
-    .single()
-
-  if (!settings?.codebase_index_enabled) {
-    return { files: [], reason: 'disabled' }
-  }
+  // Before the embedding: an app without code pays for none.
+  const reading = await loadCodeReading(db, projectId)
+  if (reading.use === 'unknown') return { files: [], reason: 'not_checked' }
+  if (reading.use === 'off') return { files: [], reason: 'switched_off' }
+  if (!codeIsRead(reading.use)) return { files: [], reason: 'disabled' }
 
   // Report text: it leaves for the embedding provider cleaned, like every prompt.
   const queryText = [extraction.symptom, extraction.action, extraction.component]
@@ -80,7 +84,7 @@ export async function getRelevantCodeWithReason(
   const { data: files, error } = await db.rpc('match_codebase_files', {
     query_embedding: embedding,
     match_project: projectId,
-    match_count: 5,
+    match_count: hitsToAskFor(reading, MATCHES),
     path_prefix: null,
   })
 
@@ -107,7 +111,10 @@ export async function getRelevantCodeWithReason(
   if (mapped.length === 0) {
     return { files: [], reason: 'no_matches' }
   }
-  return { files: mapped, reason: 'ok' }
+  const kept = await keepReadable(db, projectId, reading, mapped, (f: CodeContext) => f.filePath)
+  if (kept === null) return { files: [], reason: 'not_checked' }
+  if (kept.length === 0) return { files: [], reason: 'switched_off', detail: 'the matching files are from a repo whose indexing is off' }
+  return { files: kept.slice(0, MATCHES), reason: 'ok' }
 }
 
 /**

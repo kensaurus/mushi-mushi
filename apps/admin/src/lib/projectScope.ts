@@ -27,6 +27,7 @@
 
 import { useCallback, useSyncExternalStore } from 'react'
 import { createSearchParams, useLocation, useNavigate, useSearchParams, type SetURLSearchParams } from 'react-router-dom'
+import { PHONE_QUERY } from './phone'
 import {
   ACTIVE_PROJECT_QUERY_PARAM,
   getActiveProjectIdSnapshot,
@@ -61,6 +62,9 @@ type ProjectScopeMode = ProjectScope['mode']
  *         /reports/stats?apps=all. The page omits the project pin; rows carry
  *         the app name. Report detail (/reports/:id) stays one report.
  *         Stats aggregate only when that query is sent.
+ *
+ * On a phone also Home and the Fixes queue: one list of what needs you in every app
+ * (lib/allAppsNeedYou.ts). Wide screens keep one app there.
  *
  * Not opted in (their list APIs drop to "all projects" without a project id,
  * but the pages assume one app: rows carry no app name, and actions, filters
@@ -113,14 +117,20 @@ const APPS_ONE_APP_VIEWS: readonly string[] = ['users', 'funnels', 'insights']
  */
 const MIXED_SCOPE_EXACT: readonly string[] = ['/checks']
 
+/** Home, and Fixes without another view. */
+function phoneCombines(pathname: string, view: string | null): boolean {
+  return pathname === '/dashboard' || (pathname === '/fixes' && (view ?? 'queue') === 'queue')
+}
+
 /**
  * How a route behaves in all-apps mode. `search` defaults to the current URL's
  * query; it only matters for the Team and Apps pages' views.
  */
-export function allAppsSupportFor(pathname: string, search?: string): AllAppsSupport {
+export function allAppsSupportFor(pathname: string, search?: string, phone = false): AllAppsSupport {
   // `/projects/:pid/qa-coverage/:storyId` is one app's story (a redirect).
   if (/^\/projects\/[^/]+\//.test(pathname)) return 'single'
   const query = () => search ?? (typeof window !== 'undefined' ? window.location.search : '')
+  if (phone && phoneCombines(pathname, new URLSearchParams(query()).get('view'))) return 'combined'
   if (pathname === '/portfolio' && APPS_ONE_APP_VIEWS.includes(new URLSearchParams(query()).get('view') ?? '')) return 'single'
   if (pathname === '/team') {
     // No `view` is the first view, Members (lib/pageHubs.ts drops it from the URL).
@@ -196,7 +206,9 @@ export function setStoredProjectScopeMode(mode: ProjectScopeMode): void {
  *
  * Returns whether it left All apps.
  */
-export function adoptLinkedAppScope(search: string): boolean {
+export function adoptLinkedAppScope(search: string, pathname = ''): boolean {
+  // On a phone a link to one bug (a notice) opens that bug alone, with no list round it: the choice stays.
+  if (/\/reports\/[^/]+\/?$/.test(pathname) && window.matchMedia?.(PHONE_QUERY).matches) return false
   const params = new URLSearchParams(search)
   if (params.get(PROJECT_SCOPE_QUERY_PARAM) === ALL_APPS_VALUE) return false
   if (!isValidProjectId(params.get(ACTIVE_PROJECT_QUERY_PARAM))) return false

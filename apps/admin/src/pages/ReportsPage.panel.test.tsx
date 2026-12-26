@@ -28,7 +28,7 @@ vi.mock('../lib/supabase', async (importOriginal) => ({
     if (path.startsWith('/v1/admin/reports?') && path.endsWith('limit=200')) return { ok: true, data: { reports: [], total: 0 } }
     if (path.startsWith('/v1/admin/reports?')) return server.list ?? { ok: true, data: { reports: ROWS, total: 3, facets: { total: 3, openCount: 3 } } }
     if (path.startsWith('/v1/admin/reports/stats')) return { ok: true, data: { ...EMPTY_REPORTS_STATS, hasAnyProject: true, hasIngest: true, topPriority: 'clear', totalAllTime: 3, ...server.stats } }
-    if (/^\/v1\/admin\/reports\/[abc]$/.test(path)) return { ok: true, data: { ...ROWS.find((r) => path.endsWith(r.id)), fix_packet: 'Fix this' } }
+    if (/^\/v1\/admin\/reports\/[abc]\?seen=0$/.test(path)) return { ok: true, data: { ...ROWS.find((r) => path.endsWith(`/${r.id}?seen=0`)), fix_packet: 'Fix this' } }
     if (path.startsWith('/v1/org')) return { ok: true, data: { organizations: [{ id: 'o1', role: server.role }] } }
     if (path.startsWith('/v1/admin/setup')) return { ok: true, data: { has_any_project: true, projects: [] } }
     return { ok: true, data: {} }
@@ -88,7 +88,7 @@ const key = async (k: string, target: Element = document.body) => {
 const panel = () => host.querySelector('[data-testid="bug-side-panel"]')
 const inPanel = () => panel()?.querySelector('h3')?.textContent
 const current = () => host.querySelector('tr[aria-current="true"] [data-testid="report-row-title"]')?.textContent
-const wholeReads = () => server.calls.filter((p) => /^\/v1\/admin\/reports\/[abc]$/.test(p))
+const wholeReads = () => server.calls.filter((p) => /^\/v1\/admin\/reports\/[abc](\?seen=0)?$/.test(p))
 const WIDE = 1140
 const NARROW = 900
 
@@ -116,18 +116,27 @@ describe('the panel beside the list', () => {
     await settle()
     expect(at).toContain('preview=c')
     expect(inPanel()).toBe('Gamma')
-    expect(wholeReads()).toEqual(['/v1/admin/reports/c'])
-    expect(panel()!.textContent).toContain('Copy fix prompt')
+    expect(wholeReads()).toEqual(['/v1/admin/reports/c?seen=0'])
+    expect(panel()!.textContent).toContain('Copy the fix prompt')
     expect(document.querySelector('[role="dialog"]')).toBeNull()
     await key('k')
     expect(inPanel()).toBe('Alpha')
     expect(at).not.toContain('preview')
   })
 
+  // It never shows the answer, so looking at it is not reading it (2026-12-25).
+  it('keeps "New reply" on a bug that was only previewed', async () => {
+    server.list = { ok: true, data: { reports: [ROWS[0], { ...ROWS[2], last_reporter_reply_at: '2026-10-03T10:00:00Z', admin_seen_at: null }], total: 2, facets: { total: 2, openCount: 2 } } }
+    await open(WIDE, `/reports?project=${APP}&preview=c`)
+    expect(wholeReads()).toEqual(['/v1/admin/reports/c?seen=0'])
+    expect(host.querySelector('tbody')!.textContent).toContain('New reply')
+    expect(panel()!.textContent).toContain('New reply')
+  })
+
   it('a preview link reads its bug once, also one this page of the list does not hold', async () => {
     await open(WIDE, `/reports?project=${APP}&preview=c`)
     expect([inPanel(), current()]).toEqual(['Gamma', 'Gamma'])
-    expect(wholeReads()).toEqual(['/v1/admin/reports/c'])
+    expect(wholeReads()).toEqual(['/v1/admin/reports/c?seen=0'])
   })
 
   it('keeps the checkbox, the menu and Space on a button their own', async () => {
@@ -175,7 +184,7 @@ describe('a page too narrow for it', () => {
     expect(panel()).toBeNull()
     await key(' ')
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Alpha')
-    expect(wholeReads()).toEqual(['/v1/admin/reports/a'])
+    expect(wholeReads()).toEqual(['/v1/admin/reports/a?seen=0'])
     await act(async () => host.querySelectorAll<HTMLElement>('tbody td:nth-child(4)')[1]!.click())
     expect(at).toContain('/reports/c')
   })
@@ -239,7 +248,7 @@ describe('situations', () => {
   it('nothing open, though there were bugs: says so, with the way to all of them', async () => {
     server.list = { ok: true, data: { reports: [], total: 0, facets: { total: 3, openCount: 0 } } }
     await open(WIDE)
-    expect(host.textContent).toContain('No open bugs.')
+    expect(host.textContent).toContain('No open bugs')
     expect(panel()).toBeNull()
   })
 })

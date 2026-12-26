@@ -5,7 +5,7 @@
  *          whether it runs on Mushi Cloud or a self-hosted backend
  *          (owner, 2026-11-19).
  *
- *          ■ Hosted   v0.1.687 · 11-19 14:32
+ *          ■ Hosted · v0.1.687  11-19 14:32
  *
  *          The mode is what the server's GET /health says (lib/buildInfo.ts);
  *          until it answers, the console's build-time guess is shown dimmed.
@@ -94,10 +94,8 @@ export function SidebarBuildStamp({ compact = false }: { compact?: boolean }) {
         <span aria-hidden className="text-fg-faint">·</span>
         <span className="shrink-0 tabular-nums text-fg-secondary">v{build.version}</span>
         {builtShort ? (
-          <>
-            <span aria-hidden className="text-fg-faint">·</span>
-            <span className="shrink-0 tabular-nums">{builtShort}</span>
-          </>
+          // No dot before it: where the date takes the next line, the dot hung alone at the end of this one.
+          <span className="shrink-0 tabular-nums">{builtShort}</span>
         ) : null}
       </div>
     </Tooltip>

@@ -63,7 +63,7 @@ export function isCostFixInFlight(job: Pick<CiCostFixJob, 'status'> | null): boo
 export function costFixErrorText(code: string | undefined, message: string | undefined): string {
   switch (code) {
     case 'REPO_NOT_IN_PROJECT':
-      return 'This repository is not connected to the project any more. Connect it on the Projects page.'
+      return 'This repository is not connected to the app any more. Connect it on the Connect page.'
     case 'RATE_LIMITED':
       return message ?? 'Mushi Mushi opened several fix pull requests in the last hour. Try again later.'
     case 'COST_FIX_IN_PROGRESS':

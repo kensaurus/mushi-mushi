@@ -59,11 +59,11 @@ export function checkFindingsFixPrompt(findings: readonly PromptFinding[]): stri
 
 export function CopyFixPromptButton({
   finding,
-  variant = 'ghost',
+  variant = 'tonal',
   label = 'Copy fix prompt',
 }: {
   finding: PromptFinding
-  variant?: 'ghost' | 'primary'
+  variant?: 'tonal' | 'primary'
   label?: string
 }) {
   return <CopyPromptButton text={findingFixPrompt(finding)} variant={variant} label={label} testId="copy-fix-prompt" />
@@ -75,13 +75,13 @@ export function CopyFixPromptButton({
  */
 export function CopyPromptButton({
   text,
-  variant = 'ghost',
+  variant = 'tonal',
   label = 'Copy fix prompt',
   title,
   testId = 'copy-prompt',
 }: {
   text: string
-  variant?: 'ghost' | 'primary'
+  variant?: 'tonal' | 'primary'
   label?: string
   title?: string
   testId?: string

@@ -47,6 +47,14 @@ describe('PageLoadError', () => {
     expect(buttons).toEqual(['Retry', 'Open projects'])
   })
 
+  it('is an ordinary section with the alarm mark: no tint, no stripe, words in the reading colour', () => {
+    const el = render({ error: 'Something broke (INTERNAL)', resource: 'your bugs', onRetry: () => {} })
+    expect(el.querySelector('svg[data-tone="danger"]')).not.toBeNull()
+    const section = el.querySelector('[data-layout="section"]')!
+    expect(section.className).not.toMatch(/border-(l|danger)|bg-danger/)
+    expect(el.querySelector('h4')?.className).toContain('text-fg')
+  })
+
   it('renders nothing without an error', () => {
     expect(render({ error: null }).textContent).toBe('')
   })

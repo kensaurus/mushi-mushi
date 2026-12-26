@@ -17,6 +17,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ apiFetch: vi.fn() }))
+vi.mock('../../lib/useEntitlements', () => ({ useEntitlements: () => ({ projectRole: 'owner', canEditProject: true }) }))
 vi.mock('../../lib/supabase', () => ({ apiFetch: mocks.apiFetch }))
 
 import { QualityGateSettings } from './QualityGateSettings'

@@ -11,6 +11,13 @@
  */
 
 import type { SignalTone } from '../signal/StatusGlyph'
+import { shortAge } from './cronJobState'
+
+/** The jobs that stand in when the scheduler's own list could not be read. */
+export const KNOWN_JOBS = ['judge-batch', 'intelligence-report', 'data-retention'] as const
+
+/** The jobs a person may start by hand. */
+export type RunnableJob = 'judge-batch' | 'intelligence-report'
 
 /** One row of `jobs` from GET /v1/admin/health/cron. */
 export interface ScheduledJobRow {
@@ -24,6 +31,9 @@ export interface ScheduledJobRow {
   lastRunAt: string | null
   failed: boolean
   late: boolean
+  /** Minutes between its runs, and after how many without one it is late. Older servers send neither. */
+  everyMin?: number | null
+  lateAfterMin?: number | null
 }
 
 export interface ScheduledJobsSummary {
@@ -54,5 +64,31 @@ export function summarizeScheduledJobs(rows: ReadonlyArray<ScheduledJobRow>): Sc
     overdue: rows.filter((r) => r.word === 'Needs you' && r.late).map((r) => r.key),
     neverRun: rows.filter((r) => r.word === 'Not checked').map((r) => r.key),
     marks: notOk.slice(0, MAX_MARKS).map((r) => ({ job: r.key, tone: r.tone, label: `${r.word}: ${r.reason}` })),
+  }
+}
+
+/** The time since a job's last run, for a TargetMeter. */
+export interface JobGap {
+  /** 0 to 1: 1 is where the job counts as late. */
+  value: number
+  /** Where its next run was due, on the same scale. */
+  target: number
+  /** "Last ran 5h ago, runs every 24h, late after 3d". */
+  label: string
+}
+
+/**
+ * How long ago a job last ran, held against its own schedule: a nightly job after 5 hours and a job of every
+ * minute after 5 hours look nothing alike. The runs themselves are not drawn: the answer carries the last 30
+ * of all jobs together, about ten minutes of them. Null when a run, or how often it runs, is not known.
+ */
+export function jobGap(row: Pick<ScheduledJobRow, 'word' | 'lastRunAt' | 'everyMin' | 'lateAfterMin'>, now: number): JobGap | null {
+  const last = row.lastRunAt ? Date.parse(row.lastRunAt) : NaN
+  if (row.word === 'Off' || !row.everyMin || !row.lateAfterMin || !Number.isFinite(last)) return null
+  const since = Math.max(0, (now - last) / 60_000)
+  return {
+    value: Math.min(1, since / row.lateAfterMin),
+    target: row.everyMin / row.lateAfterMin,
+    label: `Last ran ${shortAge(since)} ago, runs every ${shortAge(row.everyMin)}, late after ${shortAge(row.lateAfterMin)}`,
   }
 }

@@ -263,7 +263,11 @@ export function signalNodes(report: ReportDetail): DiagnosisNode[] {
       needsLook: !grounded,
       why: grounded
         ? 'The diagnosis was grounded in the files your repository index returned for this symptom.'
-        : 'The diagnosis was written without reading your code. Index the repository (Connect › GitHub) so the next diagnosis can name a file.',
+        : ctx.status === 'switched_off'
+          ? 'Code indexing is switched off for the repo, so the diagnosis was written without its code. Turn it on under Integrations and the next one can name a file.'
+          : ctx.status === 'not_checked'
+            ? 'Mushi Mushi could not check whether your code may be read, so it read none. Run the diagnosis again.'
+            : 'The diagnosis was written without reading your code. Index the repository (Connect › GitHub) so the next diagnosis can name a file.',
       source: 'stage2_analysis.code_context',
     })
   }

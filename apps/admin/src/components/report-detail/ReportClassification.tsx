@@ -154,7 +154,7 @@ export function ScreenshotHero({ url, reportId, className = '' }: { url: string;
       />
       <figcaption className="flex items-center gap-1.5 pt-1.5 text-2xs text-fg-faint">
         <IconCamera />
-        <span>What the reporter saw — click to zoom</span>
+        <span>What the reporter saw. Press it to zoom.</span>
       </figcaption>
     </figure>
   )

@@ -89,6 +89,7 @@ export default {
   '-- Operator': { type: 'separator', title: 'Operator' },
   health: 'Mushi Mushi health',
   'code-health': 'Code size',
+  upkeep: 'Routine upkeep',
   drift: 'Schema changes',
   anomalies: 'Unusual spikes',
   'safety-stops': 'Safety stops',

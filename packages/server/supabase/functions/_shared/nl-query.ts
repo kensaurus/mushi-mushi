@@ -2,7 +2,7 @@ import { withPlainWriting } from './plain-writing.ts'
 import { z } from 'npm:zod@3'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { createTrace } from './observability.ts'
-import type { ResolvedKey } from './byok.ts'
+import { strictestPrivacyProject, type ResolvedKey } from './byok.ts'
 import { detectGraphQuery, executeGraphQuery } from './graph-nl.ts'
 import {
   NL_QUERY_PLANNER_EFFORT,
@@ -256,13 +256,15 @@ export async function executeNaturalLanguageQuery(
     }
   }
 
-  // §3a: the first project the user owns picks the keys: its own Claude key,
+  // §3a: one app picks the keys for both calls, because the summary reads rows of
+  // all of them: the one with the strictest AI privacy setting, else the first.
+  // Its own Claude key,
   // then its own OpenAI key, then the platform keys through the nl-query-plan
   // and nl-query-summary routes (provider and model from kenji; wallet and
   // budget checked in withAnthropicOrOpenAi). With no project there is no
   // organization to check, so it refuses.
   if (projectIds.length === 0) throw new Error('No app to query, so no AI provider to check')
-  const projectId0 = projectIds[0]
+  const projectId0 = await strictestPrivacyProject(db, projectIds)
   // The Sonnet planner goes through claude-messages.ts (Sonnet 5.5 rejects the
   // AI SDK v4 call shape); the Haiku summariser on the app's own key and the
   // OpenAI pool stay on the AI SDK, which loads here rather than at boot.

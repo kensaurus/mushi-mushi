@@ -62,7 +62,44 @@ export function ownCardGridLines(source: string): number[] {
   return out
 }
 
+/**
+ * What sticks to the top by itself: inside a scroller of its own, or on a page without the console's views.
+ * Anything else stands under a phone's views (ADR 0158): `top-[var(--under-views,0px)]`.
+ */
+const STICKS_AT_THE_TOP: Record<string, string> = {
+  'lib/pageLayout.ts': 'the views themselves',
+  'components/DataTable.tsx': 'its table scrolls in its own box',
+  'components/StagedChangesBanner.tsx': 'Bugs: the list pane scrolls, the views stand above it',
+  'components/fixes/FixDiffReader.tsx': 'a file name inside the diff, which scrolls in its own box',
+  'components/fixes/FixesTable.tsx': 'its table scrolls in its own box; a phone gets cards',
+  'components/reports/BulkBar.tsx': 'Bugs: the list pane scrolls, the views stand above it',
+  'components/reports/OpenBugPane.tsx': 'the open bug scrolls in its own pane',
+  'components/split/PaneList.tsx': 'a heading in a pane that scrolls',
+  'pages/PublicIntegrationsPage.tsx': 'public page, no console views',
+}
+
+/** Lines with something that sticks to the top at every width, and not under a phone's views. */
+export function sticksOverViews(source: string): number[] {
+  return source.split('\n').flatMap((line, i) =>
+    [...line.matchAll(STRINGS)].some((m) => {
+      const s = (m[1] ?? m[2] ?? m[3] ?? '').split(/\s+/)
+      return s.includes('sticky') && s.some((c) => /^(?:top|inset-y|inset)-/.test(c) && !c.includes('--under-views'))
+    }) ? [i + 1] : [],
+  )
+}
+
 const SRC = join(__dirname, '..')
+
+const PANEL = /(?:^|\s)(?:layout-section|card-flat|panel|page-block|notice|alert-cell)(?=\s|$)/
+
+/** Lines whose class string makes a panel 100% wide, also on a phone. */
+export function shortOnAPhone(source: string): number[] {
+  return source.split('\n').flatMap((line, i) =>
+    [...line.matchAll(STRINGS)].some((m) => {
+      const s = m[1] ?? m[2] ?? m[3] ?? ''
+      return PANEL.test(s) && /(?:^|\s)w-full(?=\s|$)/.test(s) && !/(?:^|\s)phone:w-auto(?=\s|$)/.test(s)
+    }) ? [i + 1] : [])
+}
 
 function sourceFiles(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
@@ -101,6 +138,26 @@ describe('one page width (ADR 0125)', () => {
   it('card lists beside AlertCards use CARD_GRID, so their columns line up', () => {
     const hits = files.flatMap((f) => ownCardGridLines(f.source).map((l) => `${f.path}:${l}`))
     expect(hits).toEqual([])
+  })
+
+  it('what sticks to the top stands under a phone\'s views, never over them', () => {
+    const hits = files.filter((f) => sticksOverViews(f.source).length > 0)
+    expect(hits.filter((f) => !(f.path in STICKS_AT_THE_TOP)).flatMap((f) => sticksOverViews(f.source).map((l) => `${f.path}:${l}`))).toEqual([])
+    expect(Object.keys(STICKS_AT_THE_TOP).filter((p) => !hits.some((f) => f.path === p)), 'no longer sticks there: drop it from the list').toEqual([])
+    // Settings, Fixes and Lessons as they were on 2026-12-25.
+    expect(sticksOverViews('<div className="sticky top-0 z-10 -mx-1 bg-page px-1 py-1.5 sm:hidden">')).toEqual([1])
+    expect(sticksOverViews("className={`panel-bleed sticky top-0 z-20 flex ${on ? 'a' : 'b'}`}")).toEqual([1])
+    expect(sticksOverViews('<div className="sticky top-[var(--under-views,0px)] z-10">\n<aside className="lg:sticky lg:top-3">')).toEqual([])
+  })
+
+  // On a phone a panel reaches both edges with a margin of -1rem on each side (styles/components.css), so a
+  // width of 100% leaves it 32 px short on the right: the shared empty page did that until 2026-12-25.
+  it('a full-width panel lets go of its width on a phone', () => {
+    const hits = files.flatMap((f) => shortOnAPhone(f.source).map((l) => `${f.path}:${l}`))
+    expect(hits).toEqual([])
+    expect(shortOnAPhone('<div className="page-block flex min-h-72 w-full min-w-0">')).toEqual([1])
+    expect(shortOnAPhone('<div className={`card-flat w-full ${on ? "a" : ""}`}>')).toEqual([1])
+    expect(shortOnAPhone('<div className="layout-section relative w-full min-w-0 phone:w-auto">\n<div className="sm:w-full panel">')).toEqual([])
   })
 
   // RED on the markup the owner saw: the rules catch the old /checks list, the old detail body and

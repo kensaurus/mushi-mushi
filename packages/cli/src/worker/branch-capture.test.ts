@@ -5,6 +5,7 @@
  * names the step and the side.
  */
 
+import { uxFolder } from '../commands/ux.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -140,6 +141,7 @@ describe('runBranchCaptureClaim', () => {
     expect(upload.where).toBe('host')
     expect(upload.args).toEqual(expect.arrayContaining(['--confirm-changed', '--commit', r.head, '--platform', 'web']))
     expect(upload.env?.MUSHI_API_KEY).toBe('mk_worker')
+    expect(upload.cwd).toBe(uxFolder())
     // Host git: the repo's hooks off, only a fetch may ask for a credential, and never started in a checkout an app ran in
     // (the checkout itself is made before anything runs there). Reading the machine's settings is the one plain call.
     const git = calls.filter((c) => c.where === 'host' && c.cmd === 'git' && c.args.join(' ') !== 'config --null --list')
@@ -153,7 +155,7 @@ describe('runBranchCaptureClaim', () => {
   it('stops at an app that never answers, names the side, and uploads nothing', async () => {
     const r = repo()
     const other: string[] = []
-    const run = async (cmd: string, args: readonly string[], o: Parameters<typeof runProc>[2] = {}) => (cmd === 'git' ? runProc(cmd, args, o) : (other.push(cmd), proc(0)))
+    const run = async (cmd: string, args: readonly string[], o: Parameters<typeof runProc>[2] = {}) => (cmd === 'git' ? runProc(cmd, args, o) : (other.push(args[1]!), proc(0)))
     const box = () => async (_c: string, args: readonly string[]) => (args[1]!.startsWith('set -u') ? proc(3, 'The app did not answer on port 43117 within 3 minutes.') : proc(0))
     const out = await runBranchCaptureClaim({ ...target, headSha: r.head }, {
       projectId: 'p1', repoDir: r.clone, apiKey: 'k', endpoint: 'e', signal: new AbortController().signal, log: () => {},
@@ -161,7 +163,24 @@ describe('runBranchCaptureClaim', () => {
     })
     expect(out.result).toBe('failed')
     expect(out.detail).toContain('(the base)')
-    expect(other).toEqual([])
+    expect(other).toEqual(['install-browser'])
+  }, 30_000)
+
+  it('installs the browser on this computer before the sandbox, and a failed install starts nothing', async () => {
+    const r = repo()
+    const order: string[] = []
+    const run = async (cmd: string, args: readonly string[], o: Parameters<typeof runProc>[2] = {}) => {
+      if (cmd === 'git') return runProc(cmd, args, o)
+      order.push(args[1]!)
+      return { ...proc(1), stderr: 'The browser this Playwright needs could not be installed: ENOSPC: no space left on device. Install it by hand' }
+    }
+    const box = () => async () => (order.push('box'), proc(0))
+    const out = await runBranchCaptureClaim({ ...target, headSha: r.head }, {
+      projectId: 'p1', repoDir: r.clone, apiKey: 'k', endpoint: 'e', signal: new AbortController().signal, log: () => {},
+      sandbox: { state: 'bwrap', repo: box, screens: box } as unknown as Sandbox, run: run as never, env: { MUSHI_UX_BIN: '/opt/ux/cli.js' }, browsersDir: null,
+    })
+    expect(order).toEqual(['install-browser'])
+    expect(out).toMatchObject({ result: 'failed', failureKind: 'infra', detail: expect.stringContaining('ENOSPC') })
   }, 30_000)
 })
 
@@ -195,6 +214,7 @@ describe.skipIf(process.platform === 'win32')('what a fix branch can do to this 
     const uploads: string[] = []
     const run = async (cmd: string, args: readonly string[], o: Parameters<typeof runProc>[2] = {}) => {
       if (cmd === 'git') return runProc(cmd, args, o)
+      if (args[1] === 'install-browser') return proc(0)
       // What the upload would send.
       const pages = join(args[args.indexOf('upload') + 1] as string, 'pages')
       for (const p of readdirSync(pages).sort()) for (const f of readdirSync(join(pages, p)).sort()) uploads.push(`${p}/${f}: ${readFileSync(join(pages, p, f), 'utf8')}`)

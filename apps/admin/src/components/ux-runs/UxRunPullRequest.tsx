@@ -13,10 +13,12 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
-import { Badge, Btn, Callout, Card, SelectField } from '../ui'
+import { Badge, Btn, Callout, SelectField } from '../ui'
+import { StatusMark, type RunStatus } from '../signal/StatusMark'
 import { IconExternalLink } from '../icons'
 import { PR_STATE_TONE_KEY } from '../../lib/chipTone'
 import { apiFetchMutate } from '../../lib/supabase'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { usePageData } from '../../lib/usePageData'
 import { uxMergeBlocker, uxRequiredChecks, type UxCheckResult, type UxPullRequest, type UxRunListItem } from '../../lib/uxRuns'
 import { mergeRefusalFrom, type MergeRefusal } from '../../lib/mergeGates'
@@ -36,10 +38,10 @@ const STATE_META: Record<PrState, { label: string; tone: (typeof PR_STATE_TONE_K
   closed: { label: 'Closed', tone: PR_STATE_TONE_KEY.closed },
 }
 
-const CHECK_META: Record<UxCheckResult, { mark: string; label: string; className: string }> = {
-  pass: { mark: '✓', label: 'passed', className: 'text-ok-foreground' },
-  fail: { mark: '✗', label: 'failing', className: 'text-danger-foreground' },
-  pending: { mark: '○', label: 'running', className: 'text-fg-muted' },
+const CHECK_META: Record<UxCheckResult, { mark: RunStatus; label: string }> = {
+  pass: { mark: 'passed', label: 'passed' },
+  fail: { mark: 'failed', label: 'failing' },
+  pending: { mark: 'running', label: 'running' },
 }
 
 const METHOD_PHRASE: Record<MergeMethod, string> = {
@@ -52,12 +54,15 @@ interface Props {
   projectId: string
   runId: string
   run: Pick<UxRunListItem, 'pr_url' | 'pr_number' | 'pr_state'>
+  /** This is the page's first action: its button is the filled one. */
+  first: boolean
   /** Called after GitHub merged the PR, so the page can refresh the run. */
   onMerged: () => void
 }
 
-export function UxRunPullRequest({ projectId, runId, run, onMerged }: Props) {
+export function UxRunPullRequest({ projectId, runId, run, first, onMerged }: Props) {
   const base = `/v1/admin/projects/${projectId}/ux-runs/${runId}`
+  const { canEditProject } = useEntitlements()
   const mergedOnRow = run.pr_state === 'merged'
   // Fetched once even when merged, for the title and base branch; polling stays off then.
   const pr = usePageData<UxPullRequest>(`${base}/pull-request`)
@@ -87,6 +92,8 @@ export function UxRunPullRequest({ projectId, runId, run, onMerged }: Props) {
   const url = data?.url ?? run.pr_url ?? undefined
   const baseRef = data?.baseRef ?? 'the default branch'
   const blocker = state === 'merged' ? null : data ? uxMergeBlocker(data) : (pr.errorMessage ?? pr.error ?? 'Checking the PR on GitHub…')
+
+  const mayMerge = first && canEditProject && blocker == null && !confirming
 
   async function merge() {
     if (inFlight.current) return
@@ -119,10 +126,10 @@ export function UxRunPullRequest({ projectId, runId, run, onMerged }: Props) {
   }
 
   return (
-    <Card className="flex flex-col gap-3 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="flex min-w-0 flex-col gap-2 text-sm" data-testid="ux-run-pr">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <a href={url} target="_blank" rel="noreferrer" className="inline-flex min-w-0 items-center gap-1 text-sm font-semibold text-fg hover:underline">
-          <span className="truncate">
+          <span className="truncate" title={data?.title ?? undefined}>
             PR #{number ?? '?'}
             {data?.title ? ` ${data.title}` : ''}
           </span>
@@ -132,26 +139,25 @@ export function UxRunPullRequest({ projectId, runId, run, onMerged }: Props) {
       </div>
 
       {state !== 'merged' && data && (
-        <div className="flex flex-col gap-1">
-          <h3 className="text-xs font-medium text-fg">Required checks</h3>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-fg-secondary">
           {checks.length === 0 ? (
-            <p className="text-xs text-fg-muted">{baseRef} has no required checks.</p>
+            <p>{baseRef} has no required checks.</p>
           ) : (
-            <ul className="flex flex-col gap-0.5 text-xs">
+            <ul className="flex flex-wrap items-center gap-x-4 gap-y-1" aria-label="Required checks">
               {checks.map((c) => (
                 <li key={c.name} className="flex items-center gap-1.5">
-                  <span aria-hidden="true" className={CHECK_META[c.result].className}>{CHECK_META[c.result].mark}</span>
+                  <StatusMark status={CHECK_META[c.result].mark} />
                   {c.url ? (
                     <a href={c.url} target="_blank" rel="noreferrer" className="text-fg hover:underline">{c.name}</a>
                   ) : (
                     <span className="text-fg">{c.name}</span>
                   )}
-                  <span className="text-xs text-fg-muted">{CHECK_META[c.result].label}</span>
+                  <span>{CHECK_META[c.result].label}</span>
                 </li>
               ))}
             </ul>
           )}
-          <p className="text-xs text-fg-muted">
+          <p>
             {data.mergeable === true ? 'GitHub can merge it.' : data.mergeable === false ? 'GitHub cannot merge it yet.' : 'GitHub is still working out whether it can merge.'}
             {polling ? ' Checking again every 30 seconds.' : ''}
           </p>
@@ -162,10 +168,13 @@ export function UxRunPullRequest({ projectId, runId, run, onMerged }: Props) {
         <Callout tone="ok">Merged{data?.baseRef ? ` into ${data.baseRef}` : ''}. Your repository’s CI runs on it now.</Callout>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
-          <Btn kind="send" glyph="merge" size="sm" variant="success" disabled={blocker != null || merging} aria-expanded={confirming} onClick={() => { setConfirming(true); setMergeError(null); setRefusal(null); setOverride(false); setOverrideReason('') }}>
+          {canEditProject ? <Btn kind="send" glyph="merge" size="md" variant={mayMerge ? 'primary' : 'ghost'} disabled={blocker != null || merging} aria-expanded={confirming} onClick={() => { setConfirming(true); setMergeError(null); setRefusal(null); setOverride(false); setOverrideReason('') }}>
             Merge to {baseRef}
-          </Btn>
-          {blocker && <span className="text-xs text-fg-secondary">{blocker}</span>}
+          </Btn> : null}
+          {url ? <Btn kind="open" size="md" variant={first && !confirming && !mayMerge ? 'primary' : 'ghost'} href={url}>
+            Read it on GitHub
+          </Btn> : null}
+          {blocker && <span className="text-fg-secondary">{blocker}</span>}
           {/* GitHub hiccups clear on their own; a missing PR or connection does not. */}
           {!data && pr.error && pr.errorCode !== 'NO_PR' && pr.errorCode !== 'GITHUB_NOT_CONNECTED' && (
             <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => asUserRetry(reload)}>Try again</Btn>
@@ -185,7 +194,7 @@ export function UxRunPullRequest({ projectId, runId, run, onMerged }: Props) {
                 <option value="merge">Merge commit</option>
                 <option value="rebase">Rebase</option>
               </SelectField>
-              <Btn kind="send" glyph="merge" size="sm" variant="success" loading={merging} disabled={merging || (override && !overrideReason.trim())} onClick={() => void merge()}>
+              <Btn kind="send" glyph="merge" size="sm" variant="primary" loading={merging} disabled={merging || (override && !overrideReason.trim())} onClick={() => void merge()}>
                 {merging ? 'Merging…' : override ? 'Merge anyway' : 'Confirm merge'}
               </Btn>
               <Btn kind="quiet" size="sm" variant="ghost" disabled={merging} onClick={() => setConfirming(false)}>
@@ -206,6 +215,6 @@ export function UxRunPullRequest({ projectId, runId, run, onMerged }: Props) {
       )}
 
       {mergeError && <Callout tone="danger">{mergeError}</Callout>}
-    </Card>
+    </div>
   )
 }

@@ -32,22 +32,6 @@ export function ModelChip({
   )
 }
 
-export function TokenIn({ value }: { value: number }) {
-  return (
-    <span className="tabular-nums text-2xs text-ok" title="Input tokens">
-      {value.toLocaleString()}
-    </span>
-  )
-}
-
-export function TokenOut({ value }: { value: number }) {
-  return (
-    <span className="tabular-nums text-2xs text-rose" title="Output tokens">
-      {value.toLocaleString()}
-    </span>
-  )
-}
-
 export function UsdAmount({ value, digits = 4 }: { value: number; digits?: number }) {
   return (
     <span className="tabular-nums text-2xs font-medium text-fg">

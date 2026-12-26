@@ -1,6 +1,6 @@
 /**
  * FILE: CostSnapshotStrip.tsx
- * PURPOSE: LLM spend KPI strip using MetricStrip — replaces hand-rolled grids on CostPage.
+ * PURPOSE: The AI spend page's totals as one line.
  */
 
 import { StatLineSection, useStatLineItems } from '../ui'
@@ -14,6 +14,7 @@ import {
   operationsTooltip,
   keySourceTooltip,
 } from '../../lib/costStatTooltips'
+import { resolveOperation } from '../../lib/llmOperations'
 import { costLinks } from '../../lib/statCardLinks'
 import { costTileDetails, formatSpendUsd as fmtSpend, keySourceView } from '../../lib/costView'
 
@@ -54,13 +55,13 @@ export function CostSnapshotStrip({
     { key: 'month', label: statLabels?.month ?? 'This month', value: fmtSpend(stats.spendMonthUsd), tooltip: spendMonthTooltip(stats), detail: details.month, to: costLinks.spendMonth },
     {
       key: 'top-driver',
-      label: statLabels?.topDriver ?? 'Top driver',
-      value: stats.topOperation ? stats.topOperation.split(':')[0] : '—',
+      label: statLabels?.topDriver ?? 'Top driver · 30 days',
+      value: stats.topOperation ? resolveOperation(stats.topOperation.split(':')[0]!).label : '—',
       tooltip: topDriverTooltip(stats),
       detail: details.topDriver,
       to: costLinks.topDriver,
     },
-    { key: 'operations', label: statLabels?.operations ?? 'Steps · models', value: `${stats.operationsCount} · ${stats.modelsCount}`, tooltip: operationsTooltip(stats), detail: details.operations, to: costLinks.operations },
+    { key: 'operations', label: statLabels?.operations ?? 'Tasks · models · 30 days', value: `${stats.operationsCount} · ${stats.modelsCount}`, tooltip: operationsTooltip(stats), detail: details.operations, to: costLinks.operations },
     {
       key: 'key-source',
       label: statLabels?.keySource ?? 'Key source · 24h',

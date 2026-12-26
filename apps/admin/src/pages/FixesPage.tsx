@@ -22,7 +22,8 @@ import { useRealtimeReload } from '../lib/realtime'
 import { usePublishPageContext } from '../lib/pageContext'
 import { usePlatformIntegrations } from '../lib/usePlatformIntegrations'
 import { pluralize, pluralizeWithCount } from '../lib/format'
-import { Btn, Card, DisclosurePanel, SegmentedControl, ErrorAlert, FreshnessPill, Badge, PanelGroup, SelectField } from '../components/ui'
+import { Btn, Card, DisclosurePanel, SegmentedControl, ErrorAlert, FreshnessPill, PanelGroup, SelectField } from '../components/ui'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { EmptySectionMessage } from '../components/report-detail/ReportClassification'
@@ -37,6 +38,7 @@ import { useVerifyItsYou } from '../components/security/VerifyItsYouDialog'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { FIX_VIEWER_LINE, useFixGate } from '../lib/fixGate'
+import { codeIndexUseOf, type CodeIndexUse } from '../lib/codebaseCoverage'
 import type { FixTimelineEvent } from '../components/FixGitGraph'
 import { FixRecommendation } from '../components/fixes/FixRecommendation'
 import { InflightDispatches } from '../components/fixes/InflightDispatches'
@@ -70,24 +72,24 @@ import { FixesPipelineGuide } from '../components/fixes/FixesPipelineGuide'
 import { FixesStartCard } from '../components/fixes/FixesStartCard'
 import { AgentCreditsOutCard } from '../components/AgentCreditsOutCard'
 import { useAgentCredits } from '../lib/agentCredits'
-import { FixesSnapshotStrip } from '../components/fixes/FixesSnapshotStrip'
+import { FixesSnapshotStrip, fixesStripHasNews } from '../components/fixes/FixesSnapshotStrip'
 import { FixesFailedSummary } from '../components/fixes/FixesFailedSummary'
 import { EMPTY_FIXES_STATS, type FixesStats } from '../components/fixes/FixesStatsTypes'
 import { usePageCopy } from '../lib/copy'
 import { countRepoFilters, matchesRepoFilter } from '../lib/repoBranches'
 import { ciFailingFromRows } from '../lib/ciFailingCount'
 import { fixRowDomId, readFixDeepLinkId } from '../lib/fixDeepLink'
+import { newestFailedTry } from '../lib/fixTries'
+import { TryLine } from '../components/fixes/TryMarks'
 import { usePageData } from '../lib/usePageData'
 import { statsWithProjectPresence } from '../lib/projectPresence'
 import { trackSelf } from '../lib/track'
-import { FixesReadyToMerge, FixesReleaseTrain, FixesStoppedReasons } from '../components/fixes/FixesFirstView'
+import { FixesReadyToMerge, FixesReleaseTrain, FixesStoppedReasons, fixesToQueue } from '../components/fixes/FixesFirstView'
 import type { PipelineData } from '../lib/pipeline'
 import {
   collectInFlightReportIds,
   inFlightHeadline,
   isLiveFixAttempt,
-  isReadyToMerge,
-  pipelineApprovedGreen,
 } from '../lib/countDefinitions'
 import { Sign } from '../components/signal/Sign'
 interface InventoryActionNode {
@@ -165,6 +167,7 @@ function inStatusBucket(fix: FixAttempt, bucket: StatusBucket): boolean {
 
 interface CodebaseStats {
   codebase_index_enabled: boolean
+  code_index_use?: CodeIndexUse
   indexed_files: number
 }
 
@@ -174,6 +177,8 @@ export function FixesPage() {
   // Retry starts a fix: a viewer is told who can, no button (lib/fixGate). Nothing while the role loads.
   const fixGate = useFixGate(activeProjectId)
   const mayStartFix = fixGate === 'can'
+  // What a viewer is not offered: picking fixes, merging them, turning on indexing.
+  const mayChange = fixGate !== 'viewer'
   const setup = useSetupStatus(activeProjectId)
   const projectName = setup.activeProject?.project_name ?? null
   const copy = usePageCopy('/fixes')
@@ -501,6 +506,21 @@ export function FixesPage() {
     setSearchParams(next, { replace: true, preventScrollReset: true })
   }, [searchParams, setSearchParams])
 
+  /** Opens one try in the list: in the visible filter, unfolded and in sight. */
+  const showTry = useCallback((target: FixAttempt) => {
+    if (!visibleFixes.some((f) => f.id === target.id)) setStatusBucket('all')
+    setExpanded(target.id)
+    let tries = 0
+    const scroll = () => {
+      const row = document.getElementById(fixRowDomId(target.id))
+      if (row) row.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+      else if (++tries < 10) window.setTimeout(scroll, 50)
+    }
+    window.setTimeout(scroll, 0)
+  }, [visibleFixes])
+  // The page's first step: the newest try that failed on a bug nobody has fixed since.
+  const failedTry = useMemo(() => newestFailedTry(scopedFixes), [scopedFixes])
+
   // A link to one fix (command palette, Activity drawer, Ask Mushi, Slack):
   // make sure the fix is in the visible filter, expand it and
   // scroll to it. Once per id, so the user can collapse it afterwards. The
@@ -519,16 +539,8 @@ export function FixesPage() {
       )
       return
     }
-    if (!inStatusBucket(target, statusBucket)) setStatusBucket('all')
-    setExpanded(target.id)
-    let tries = 0
-    const scroll = () => {
-      const row = document.getElementById(fixRowDomId(target.id))
-      if (row) row.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
-      else if (++tries < 10) window.setTimeout(scroll, 50)
-    }
-    window.setTimeout(scroll, 0)
-  }, [deepLinkFixId, loading, error, fixes, statusBucket, toast])
+    showTry(target)
+  }, [deepLinkFixId, loading, error, fixes, showTry, toast])
 
   // (Page context publish moved below retryAllFailed so the action
   // closures bind to the live function reference without TDZ issues.)
@@ -918,16 +930,14 @@ export function FixesPage() {
   // while fixes exist. A missing code index does not block a fix (Autofix
   // writes stub PRs), so it is one line inside Automation (ADR 0069).
   const statusBlocker = fixesStats.topPriority === 'no_project' || (fixesStats.topPriority === 'no_github' && !emptyAsksForGithub)
+  const indexUse = codebaseStats ? codeIndexUseOf(codebaseStats.code_index_use, codebaseStats.codebase_index_enabled) : null
   const indexOff =
     fixesStats.topPriority === 'no_index' ||
     (codebaseStats != null &&
-      (!codebaseStats.codebase_index_enabled || codebaseStats.indexed_files === 0) &&
+      (indexUse === 'off' || indexUse === 'none' || codebaseStats.indexed_files === 0) &&
       fixesStats.topPriority !== 'no_github')
-  // Same rule as the Ready to merge list below, with /pipeline's CI read.
-  const readyCount = useMemo(() => {
-    const approvedGreen = pipelineApprovedGreen(pipelineData ?? null)
-    return new Set(fixes.filter((f) => isReadyToMerge(f, approvedGreen)).map((f) => f.pr_url)).size
-  }, [fixes, pipelineData])
+  // While a fix is ready, "Merge … when ready" is the page's one filled button; a failed attempt's row has its Retry.
+  const canMergeNow = mayChange && fixesToQueue(fixes, pipelineData ?? null).length > 0
 
   // Automation (ADR 0069): the operator machinery in one section, closed by
   // default and remembered per app, like the Settings disclosures.
@@ -976,19 +986,18 @@ export function FixesPage() {
         helpHowToUse={copy?.help?.howToUse ?? 'The list shows every attempt. Filter by status; Running shows runs still going. Automation holds the merge queue, merge batches and why fixes stopped.'}
       >
         <FreshnessPill at={lastFetchedAt ?? statsFetchedAt} isValidating={isValidating || statsValidating} channel={channelState} />
-        {/* "0 attempts" beside "No fixes in the last 30 days" was noise (round-2 review). */}
-        {fixes.length > 0 && (
-          <Badge
-            tone="neutral"
-            className="whitespace-nowrap tabular-nums"
-            title={fixesTotal != null && fixesTotal > fixes.length ? `The counts on this page cover the ${fixes.length} newest attempts, not all ${fixesTotal}.` : undefined}
-          >
-            {fixesTotal != null && fixesTotal > fixes.length
-              ? `${fixes.length} of ${pluralizeWithCount(fixesTotal, 'attempt')}`
-              : pluralizeWithCount(fixes.length, 'attempt')}
-          </Badge>
-        )}
+        {/* Only while part of the list is loaded: "All 16" on the filter already says a whole one. */}
+        {fixesTotal != null && fixesTotal > fixes.length ? (
+          <span className="whitespace-nowrap text-sm tabular-nums text-fg-secondary" title={`The counts on this page cover the ${fixes.length} newest attempts, not all ${fixesTotal}.`}>
+            {`${fixes.length} of ${pluralizeWithCount(fixesTotal, 'attempt')}`}
+          </span>
+        ) : null}
+        {failedTry && !canMergeNow ? (
+          <Btn kind="open" size="sm" variant="primary" onClick={() => showTry(failedTry)} data-testid="open-failed-try">Open the newest failed attempt</Btn>
+        ) : null}
       </PageHeaderBar>
+
+      <ReadOnlyLine />
 
       {/* Out of credits: say so, with the remedy, where Retry would have been (audit 2026-11-11). */}
       {agentCredits.state?.out && (
@@ -1018,10 +1027,10 @@ export function FixesPage() {
           },
           {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
+            show: fixesStripHasNews(snapshotStats, inFlightCount),
             children: (
               <FixesSnapshotStrip
                 stats={snapshotStats}
-                ready={readyCount}
                 inFlight={inFlightCount}
               />
             ),
@@ -1049,7 +1058,7 @@ export function FixesPage() {
           fixes={fixes}
           pipeline={pipelineData ?? null}
           busy={bulkBusy || retryingAll}
-          onQueue={(list) => void queueFixes(list)}
+          onQueue={mayChange ? (list) => void queueFixes(list) : undefined}
         />
       )}
 
@@ -1123,15 +1132,15 @@ export function FixesPage() {
                 <p className="max-w-reading text-xs text-fg-secondary" role="status" data-testid="fixes-codebase-unindexed-banner">
                   <Sign char="⚠" className="mr-1 text-warn" />
                   <strong className="font-semibold text-fg">Autofix writes stub PRs until your code is indexed</strong>:{' '}
-                  {codebaseStats?.codebase_index_enabled
+                  {indexUse !== 'off' && codebaseStats?.codebase_index_enabled
                     ? 'the codebase index is empty, so the agent has nothing to read.'
                     : 'codebase indexing is off, so the agent has nothing to read.'}{' '}
-                  <Link
+                  {mayChange && <Link
                     to={fixesStats.topPriority === 'no_index' && fixesStats.topPriorityTo ? fixesStats.topPriorityTo : '/integrations/config'}
                     className="font-medium text-link underline-offset-2 hover:underline"
                   >
                     Turn on indexing →
-                  </Link>
+                  </Link>}
                 </p>
               )}
               {fixes.length > 0 && (
@@ -1174,7 +1183,7 @@ export function FixesPage() {
 
       {fixes.length === 0 ? null : (
         // The list, its filter and its bulk line are one panel (ADR 0147).
-        <Card className="flex flex-col gap-3">
+        <Card className="@container flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <SegmentedControl<StatusBucket>
               scrollable
@@ -1183,13 +1192,7 @@ export function FixesPage() {
               options={STATUS_BUCKETS.map((b) => ({ id: b.id, label: b.label, count: bucketCounts[b.id] }))}
               onChange={setStatusBucket}
             />
-            <Link
-              to="/fixes?view=prs"
-              className="text-xs font-medium text-link underline-offset-2 hover:underline"
-              title="Counts here are fix attempts. PR open counts every attempt with an open PR, as Pull requests does."
-            >
-              See pull requests →
-            </Link>
+            <TryLine fixes={scopedFixes} openId={expanded} onOpen={showTry} />
           </div>
           {statusBucket === 'failed' && (
             <FixesFailedSummary fixes={scopedFixes} onReviewCategory={reviewFailedCause} />
@@ -1241,7 +1244,7 @@ export function FixesPage() {
             />
           ) : (
             <>
-              <FixBulkActionBar
+              {mayChange && <FixBulkActionBar
                 visibleCount={visibleFixes.length}
                 filterLabel={activeBucketLabel}
                 allVisibleSelected={allVisibleSelected}
@@ -1258,11 +1261,12 @@ export function FixesPage() {
                   setRetryRequest({ kind: 'selected', agent: commonRetryAgent(selectedFailed.map((f) => f.agent)) })
                   : undefined}
                 onClear={clearSelection}
-              />
+              />}
               <FixesTable
                 // A new filter starts again from the first rows.
                 key={`${statusBucket}:${causeFilter ?? ''}`}
                 fixes={visibleFixes}
+                allTries={fixes}
                 expandedId={expanded}
                 timelines={timelines}
                 baseBranches={baseBranches}
@@ -1273,7 +1277,7 @@ export function FixesPage() {
                 onRetry={mayStartFix ? requestRetryOne : undefined}
                 onRefreshed={loadFixes}
                 selectedIds={selectedIds}
-                onSelectFix={toggleSelectFix}
+                onSelectFix={mayChange ? toggleSelectFix : undefined}
                 selectionDisabled={bulkBusy}
               />
               {fixesTotal != null && fixesTotal > fixes.length ? (

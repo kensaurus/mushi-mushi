@@ -3,7 +3,6 @@
   "components/FunnelBuilder.tsx": 2,
   "components/PageLoadError.tsx": 1,
   "components/RotateKeyDialog.tsx": 1,
-  "components/design/DesignRulesConfig.tsx": 2,
   "components/drift/DriftReadout.tsx": 2,
   "components/explore/ExploreCanvas.tsx": 1,
   "components/explore/ExploreDiagramCanvas.tsx": 1,
@@ -47,7 +46,6 @@
   "components/report-detail/ReportPipelineStrip.tsx": 1,
   "components/reports/DispatchFixPreflight.tsx": 1,
   "components/reports/HelpOverlay.tsx": 1,
-  "components/research/ResearchSnippetCard.tsx": 1,
   "components/rewards/tabs/ContributorsTab.tsx": 1,
   "components/rewards/tabs/IdentityProvidersSection.tsx": 1,
   "components/rewards/tabs/SettingsTab.tsx": 1,
@@ -57,13 +55,12 @@
   "components/settings/FirecrawlPanel.tsx": 1,
   "components/settings/SettingsChangeHint.tsx": 1,
   "components/settings/VerifiedMergeCard.tsx": 3,
-  "components/skill-pipeline/SkillStepNode.tsx": 1,
+  "components/skills/SkillDetailPanel.tsx": 1,
   "components/ui/fields.tsx": 1,
   "components/ui/metrics.tsx": 1,
   "components/ui/misc.tsx": 1,
   "pages/CliAuthPage.tsx": 2,
   "pages/LessonsPage.tsx": 1,
   "pages/PublicIntegrationsPage.tsx": 16,
-  "pages/ReportDetailPage.tsx": 1,
-  "pages/SkillPipelinesPage.tsx": 1
+  "pages/ReportDetailPage.tsx": 1
 }

@@ -38,33 +38,41 @@ function AlertBarRow({ bar, max }: { bar: CiAlertBar; max: number }) {
   )
 }
 
-const LABEL_CHIP = 'rounded-sm border border-edge-subtle bg-surface-overlay px-1.5 py-px text-2xs font-bold text-fg'
+/** The page's one chip: a runner label. An app and a PR are words. */
+export const LABEL_CHIP = 'rounded-sm border border-edge bg-surface-raised px-1.5 text-xs font-medium text-fg'
 
 /**
- * The waiting card's label gap as chips: "needs kensaurus-local · has it: overseas-ci ·
- * missing: alienware-ci, alienwarex16". The sentence stays for screen readers only.
+ * The waiting card's label gap as a sentence with its machines drawn: "They ask for [local]. ✓ overseas-ci
+ * has it. ✕ alienware-ci ✕ alienwarex16 do not." Screen readers get the server's own sentence.
  */
 function WaitLabelChips({ alert, labels }: { alert: CiAlert; labels: NonNullable<CiAlert['labels']> }) {
   return (
     <span className="flex flex-col gap-1">
       <span className="sr-only">{alert.detail}</span>
-      <span className="flex flex-wrap items-center gap-1 text-2xs" aria-hidden="true" data-testid="ci-alert-wait-labels">
-        needs
+      <span className="flex flex-wrap items-center gap-1 text-sm" aria-hidden="true" data-testid="ci-alert-wait-labels">
+        They ask for
         {labels.needs.map((l) => (
           <span key={l} className={LABEL_CHIP} data-testid="ci-alert-needs">
             {l}
           </span>
         ))}
-        <span className="ml-1">has it:</span>
-        {labels.has.map((m) => (
-          <StatusPill key={m} status="passed" label={m} />
-        ))}
         {/* No machine has the label: the most actionable case, so it is said, not left blank. */}
-        {labels.has.length === 0 && <StatusPill status="failed" label="none" />}
-        {labels.missing.length > 0 && <span className="ml-1">missing:</span>}
-        {labels.missing.map((m) => (
-          <StatusPill key={m} status="failed" label={m} />
-        ))}
+        {labels.has.length === 0 ? <StatusPill status="failed" label="No machine has it." /> : (
+          <>
+            {labels.has.map((m) => (
+              <StatusPill key={m} status="passed" label={m} />
+            ))}
+            {labels.has.length === 1 ? 'has it.' : 'have it.'}
+          </>
+        )}
+        {labels.has.length > 0 && labels.missing.length > 0 && (
+          <>
+            {labels.missing.map((m) => (
+              <StatusPill key={m} status="failed" label={m} />
+            ))}
+            {labels.missing.length === 1 ? 'does not.' : 'do not.'}
+          </>
+        )}
       </span>
     </span>
   )
@@ -73,7 +81,9 @@ function WaitLabelChips({ alert, labels }: { alert: CiAlert; labels: NonNullable
 /** The card's picture: a bar per app for a grouped cause, one rate bar, or the waiting card's label chips. */
 function AlertDetail({ alert }: { alert: CiAlert }) {
   if (alert.labels) return <WaitLabelChips alert={alert} labels={alert.labels} />
-  if (alert.bars && alert.bars.length > 0) {
+  // One app: its bar would be full by definition and repeat the row's number. Its name says it.
+  if (alert.bars?.length === 1) return <>{alert.detail} <span className="font-medium text-fg">{alert.bars[0]!.label}</span></>
+  if (alert.bars && alert.bars.length > 1) {
     const max = Math.max(...alert.bars.map((b) => b.value))
     return (
       <span className="flex flex-col gap-1">
@@ -143,7 +153,6 @@ export function CiAlertStrip({ overview, status, now, alerts: given, emptyText =
         ...a,
         detail: <AlertDetail alert={a} />,
         hrefLabel: 'Open the log on GitHub',
-        jumpLabel: 'Show the evidence',
         // "Why it failed" opens the newest job behind the card in the debug drawer (2026-11-19):
         // the log and the cause in place, GitHub only as the secondary icon link.
         ...(debug && a.debugJobId
@@ -159,6 +168,7 @@ export function CiAlertStrip({ overview, status, now, alerts: given, emptyText =
       emptyText={emptyText}
       maxShown={maxShown}
       columns={columns}
+      rows
       testIdPrefix={testIdPrefix}
       pinWithoutKeys
       showPinned={showPinned}

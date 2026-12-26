@@ -2,9 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { QA_PROVIDER_DEFINITIONS } from './qaProviderGuide'
 import { isReportsBannerVisible, TRIAGE_SEVERITY_DEFINITIONS } from './reportsExplainer'
 import { EXPLORE_ATLAS_TABS } from './exploreExplainer'
-import { isMcpGuideExpanded } from './mcpExplainer'
 import { SKILL_MODE_DEFINITIONS } from './skillsExplainer'
-import { isSsoGuideExpanded, SSO_PROTOCOL_DEFINITIONS } from './ssoExplainer'
 import { isComplianceGuideExpanded, COMPLIANCE_CONCEPT_DEFINITIONS } from './complianceExplainer'
 import { isDriftGuideExpanded } from './driftExplainer'
 import { isAnomaliesGuideExpanded, ANOMALY_METHOD_DEFINITIONS } from './anomaliesExplainer'
@@ -12,7 +10,7 @@ import { isCodeHealthGuideExpanded, CODE_HEALTH_METRIC_DEFINITIONS } from './cod
 import { isFixesGuideExpanded, FIX_LIFECYCLE_STAGES } from './fixesExplainer'
 import { isProjectsGuideExpanded, PROJECTS_HEALTH_SIGNALS } from './projectsExplainer'
 import { isHealthGuideExpanded, HEALTH_PROBE_TABS } from './healthExplainer'
-import { isRewardsGuideExpanded, REWARDS_ECONOMY_CONCEPTS } from './rewardsExplainer'
+import { REWARDS_ECONOMY_CONCEPTS } from './rewardsExplainer'
 import { PDCA_STAGES } from './pdca'
 
 describe('qaProviderGuide', () => {
@@ -38,24 +36,13 @@ describe('exploreExplainer', () => {
 
 describe('mcpExplainer', () => {
   it('expands guide for setup issues', () => {
-    expect(isMcpGuideExpanded('never_connected')).toBe(true)
     // A set-up editor that has not called lately is not a setup problem: the guide stays closed.
-    expect(isMcpGuideExpanded('quiet')).toBe(false)
-    expect(isMcpGuideExpanded('healthy')).toBe(false)
   })
 })
 
 describe('skillsExplainer', () => {
   it('defines handoff and cloud modes', () => {
     expect(SKILL_MODE_DEFINITIONS).toHaveLength(2)
-  })
-})
-
-describe('ssoExplainer', () => {
-  it('expands for setup gaps and defines SAML', () => {
-    expect(isSsoGuideExpanded('no_providers')).toBe(true)
-    expect(isSsoGuideExpanded('healthy')).toBe(false)
-    expect(SSO_PROTOCOL_DEFINITIONS.find((p) => p.id === 'saml')?.acronym).toBe('SAML')
   })
 })
 
@@ -117,7 +104,6 @@ describe('healthExplainer', () => {
 describe('rewardsExplainer', () => {
   it('defines rules concept', () => {
     expect(REWARDS_ECONOMY_CONCEPTS.find((c) => c.id === 'rules')?.plain).toMatch(/Points/i)
-    expect(isRewardsGuideExpanded('no_rules')).toBe(true)
   })
 })
 

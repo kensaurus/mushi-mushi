@@ -657,7 +657,7 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
             limit !== null &&
             u.reports >= limit &&
             !plan.overage_price_lookup_key,
-          // Used by the QuotaBanner to render at >=80% / >=100%.
+          // Share of the report limit, for a plan that has one.
           usage_pct: limit ? Math.round((u.reports / limit) * 100) : null,
           // Phase 2 — diagnoses metering fields. The quota is the team's:
           // `diagnoses_used` is every app in the team this month (pooled), while

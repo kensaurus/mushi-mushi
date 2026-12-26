@@ -76,12 +76,14 @@ export function useSpendDown(keysToken: string | null) {
 
 interface Props {
   canManageShared: boolean;
+  /** An owner or admin of this app: the server lets them change the plan of a key only this app uses. */
+  canManageApp: boolean;
   status: ReturnType<typeof useSpendDown>;
   /** The key whose plan is open. */
   keyId: string;
 }
 
-export function SpendDownSection({ canManageShared, status, keyId }: Props) {
+export function SpendDownSection({ canManageShared, canManageApp, status, keyId }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
@@ -141,7 +143,7 @@ export function SpendDownSection({ canManageShared, status, keyId }: Props) {
       <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-fg-faint">
         <span>Sends open bugs to Cursor, best first.</span>
         <InfoHint content="Mushi Mushi only uses the apps this key already pays for, never goes past their auto-fix limits, and every fix opens a draft pull request for you to review." />
-        <Link className="text-brand underline-offset-2 hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center" to="/credits">
+        <Link className="text-link underline-offset-2 hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center" to="/credits">
           Other ways to use credits →
         </Link>
       </p>
@@ -153,7 +155,7 @@ export function SpendDownSection({ canManageShared, status, keyId }: Props) {
           const score = spendDownScoreLine(k);
           const pauses = spendDownPauses(k);
           const readOnly =
-            (k.scope === 'organization' && !canManageShared) || (k.scope === 'universal' && !k.ownedByMe);
+            k.scope === 'universal' ? !k.ownedByMe : k.scope === 'organization' ? !canManageShared : !canManageApp;
           const open = editing === k.id && draft;
           return (
             <div key={k.id} className="space-y-1.5">
@@ -232,13 +234,13 @@ export function SpendDownSection({ canManageShared, status, keyId }: Props) {
                       wait until new bugs come in.
                     </HelpNote>
                   <p className="flex flex-wrap gap-x-3 gap-y-1">
-                    <Link className="text-brand underline-offset-2 hover:underline" to="/reports">
+                    <Link className="text-link underline-offset-2 hover:underline" to="/reports">
                       See open reports
                     </Link>
-                    <Link className="text-brand underline-offset-2 hover:underline" to="/inventory?tab=discovery">
+                    <Link className="text-link underline-offset-2 hover:underline" to="/inventory?tab=discovery">
                       Watch a live site for broken pages
                     </Link>
-                    <Link className="text-brand underline-offset-2 hover:underline" to="/qa-coverage">
+                    <Link className="text-link underline-offset-2 hover:underline" to="/qa-coverage">
                       Add QA stories
                     </Link>
                   </p>
@@ -248,7 +250,9 @@ export function SpendDownSection({ canManageShared, status, keyId }: Props) {
                 <p className="text-xs text-fg-faint">
                   {k.scope === 'universal'
                     ? "Another owner's key for all of their apps. Only they can change it."
-                    : 'Shared by your organization. An owner or admin can change it.'}
+                    : k.scope === 'organization'
+                      ? 'Shared by your organization. An owner or admin can change it.'
+                      : 'An owner or admin can change it.'}
                 </p>
               )}
               {!readOnly && !open && (

@@ -163,6 +163,17 @@ describe('Telegram connect needs an owner or admin', () => {
 describe('SSO setup', () => {
   const saml = { providerType: 'saml', providerName: 'Okta', metadataUrl: 'https://idp.test/metadata', domains: ['Acme.com'] }
 
+  it('a failed read of the providers is an error, never "none set up"', async () => {
+    const real = db
+    const failing: Record<string, unknown> = { then: (ok: (r: unknown) => unknown) => ok({ data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } }) }
+    for (const step of ['select', 'eq', 'limit']) failing[step] = () => failing
+    db = { ...real, from: (table: string) => (table === 'enterprise_sso_configs' ? failing : real.from(table)) } as never
+    for (const path of ['/v1/admin/sso', '/v1/admin/sso/stats']) {
+      const res = await call(OWNER, 'GET', path)
+      expect(res.status, path).toBeGreaterThanOrEqual(500)
+    }
+  })
+
   it('a member cannot register or remove a provider', async () => {
     const res = await call(MEMBER, 'POST', '/v1/admin/sso', saml)
     expect(res.status).toBe(403)

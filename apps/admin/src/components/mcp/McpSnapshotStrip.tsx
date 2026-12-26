@@ -1,69 +1,50 @@
 /**
  * FILE: McpSnapshotStrip.tsx
- * PURPOSE: Editor agents status: is your editor talking to Mushi, and when did
- *          it last call (PageStatus, P1). Key scopes stay on the Setup tab.
+ * PURPOSE: Editor agents, first line: is your editor talking to Mushi, when did it last call, and what is in
+ *          the way (mcpLead.ts). One line; it used to be a banner with a status line under it.
  */
 
-import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { PageStatus } from '../ui'
-import type { McpStats } from './types'
-import { formatRelative } from '../ui'
+import { Btn, PageStatus } from '../ui'
 import { pluralizeWithCount } from '../../lib/format'
-import { mcpToolCountLine } from '../../lib/mcpPageHelpers'
 import { appKeysHref } from '../../lib/projectKeys'
 import { LINK_ACCENT } from '../../lib/chipTone'
-import { editorCallIsConnected } from './connectedEditors'
+import { mcpLead, type McpLeadInput } from './mcpLead'
+import type { McpTabId } from './types'
 
-interface Props {
-  stats: McpStats
+interface Props extends McpLeadInput {
   statsFetchedAt: string | null
   statsValidating?: boolean
+  /** The open tab: a step that leads to it is not offered. */
+  active?: McpTabId
+  onTab?: (tab: McpTabId) => void
 }
 
-function liveConnectedCount(stats: McpStats, now = Date.now()): number {
-  if (stats.connectedKeyCount <= 0) return 0
-  if (stats.lastSeenAt && !editorCallIsConnected(stats.lastSeenAt, now)) return 0
-  return stats.connectedKeyCount
-}
-
-function mcpSentence(stats: McpStats, now = Date.now()): ReactNode {
-  const connected = liveConnectedCount(stats, now)
-  if (connected === 0) {
-    if (stats.lastSeenAt && !editorCallIsConnected(stats.lastSeenAt, now)) {
-      return `No editor has called in the last 7 days. Last call ${formatRelative(stats.lastSeenAt)}.`
-    }
-    return stats.activeKeyCount > 0
-      ? 'No editor has called Mushi Mushi yet.'
-      : 'No editor is connected yet.'
-  }
-  const last = stats.lastSeenAt ? `, last call ${formatRelative(stats.lastSeenAt)}` : ''
-  const mismatch = stats.endpointMismatch ? ' Your editor is calling a different Mushi Mushi address than this console.' : ''
-  // "147 tools available" while an editor gets the 12 core tools (live walk 2026-12-01).
-  const tools = mcpToolCountLine(stats)
-  const start = `${pluralizeWithCount(connected, 'editor')} connected${last}`
-  const end = `${tools ? `; tools: ${tools}` : ''}.${mismatch}`
-  if (stats.neverConnectedCount === 0) return start + end
-  // The keys no editor has called with open this app's key list, where one can be revoked.
-  const idle = `${pluralizeWithCount(stats.neverConnectedCount, 'key')} not used yet`
-  return (
-    <>
-      {start}; {stats.projectId ? <Link to={appKeysHref(stats.projectId)} className={LINK_ACCENT}>{idle}</Link> : idle}
-      {end}
-    </>
-  )
-}
-
-export function McpSnapshotStrip({ stats, statsFetchedAt, statsValidating }: Props) {
-  const connectedCount = liveConnectedCount(stats)
-  // Zero-only strips hide until there is data (owner's sieve rule, ADR 0081 amended 2026-12-06):
-  // the page's empty state comes first.
-  if (!(stats.activeKeyCount > 0 || stats.connectedKeyCount > 0 || stats.lastSeenAt != null || stats.endpointMismatch)) return null
+export function McpSnapshotStrip({ stats, accountKey, mayMakeKey, statsFetchedAt, statsValidating, active, onTab }: Props) {
+  // Nothing read and no app: the page's empty state comes first (owner's sieve rule, ADR 0081 amended 2026-12-06).
+  if (!stats.hasAnyProject && stats.projectId == null) return null
+  const lead = mcpLead({ stats, accountKey, mayMakeKey })
+  const idle = `${pluralizeWithCount(lead.unused, 'key')} not used yet`
+  const next = lead.next && active !== 'setup' ? lead.next : null
   return (
     <PageStatus
       ariaLabel="Editor agents status"
-      tone={stats.endpointMismatch ? 'warn' : connectedCount > 0 ? 'ok' : 'neutral'}
-      sentence={mcpSentence(stats)}
+      tone={lead.tone}
+      // The keys no editor has called with open this app's key list, where one can be revoked.
+      sentence={lead.unused > 0 ? (
+        <>{lead.sentence}; {stats.projectId ? <Link to={appKeysHref(stats.projectId)} className={LINK_ACCENT}>{idle}</Link> : idle}.</>
+      ) : lead.tone === 'ok' ? `${lead.sentence}.` : lead.sentence}
+      action={next ? (
+        <Btn
+          kind="open"
+          size="sm"
+          variant="ghost"
+          data-testid="mcp-next-step"
+          {...(next.to === 'setup' && onTab ? { onClick: () => onTab('setup') } : { to: next.to === 'setup' ? '/mcp?tab=setup' : '/mcp?tab=setup#mcp-account-key' })}
+        >
+          {next.label}
+        </Btn>
+      ) : undefined}
       freshness={{ at: statsFetchedAt, isValidating: statsValidating }}
     />
   )

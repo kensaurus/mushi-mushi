@@ -1,7 +1,7 @@
 /**
  * FILE: apps/admin/src/components/journeys/JourneyCanvas.tsx
  * PURPOSE: The Journey optimizer's flow map (journeyLayout.ts): every page as a card with its
- *          visits, how many leave and its worst problem, on a line from the page most people came
+ *          visits, how many end there and its worst problem (said in a sentence on hover, focus and pick), on a line from the page most people came
  *          from. It fits its frame whole at any width, at full type size: nothing to drag or zoom.
  *          On a narrow screen the same cards are an indented list. Picking a page lists where
  *          people come from and go next, all of it, and filters the problems below.
@@ -9,8 +9,8 @@
 
 import { useMemo, type CSSProperties, type ReactNode } from 'react'
 import { StatusGlyph } from '../signal/StatusGlyph'
-import { Btn } from '../ui'
-import { KIND_LABEL, percent, type JourneyFinding, type JourneyMap } from '../../lib/journeys'
+import { Btn, Tooltip } from '../ui'
+import { KIND_LABEL, KIND_SENTENCE, percent, type JourneyFinding, type JourneyMap } from '../../lib/journeys'
 import { buildJourneyTree, MAP_CARD, type JourneyTree, type MapPage } from './journeyLayout'
 
 interface Props {
@@ -75,7 +75,7 @@ function PageCard({ page: p, selected, onSelect, counted }: { page: MapPage; sel
   const { node, severity } = p
   const issue = node.issues[0]
   const tone = severity === 'high' ? 'danger' : severity === 'medium' ? 'warn' : null
-  const facts = [counted ? `${node.visits} ${node.visits === 1 ? 'visit' : 'visits'}` : null, node.exitRate != null ? `${percent(node.exitRate)} leave` : null].filter(Boolean).join(' · ')
+  const facts = [counted ? `${node.visits} ${node.visits === 1 ? 'visit' : 'visits'}` : null, node.exitRate != null ? `${percent(node.exitRate)} end here` : null].filter(Boolean).join(' · ')
   const border = selected ? 'border-accent-edge bg-accent-muted ring-2 ring-accent-edge' : tone === 'danger' ? 'border-danger bg-surface-raised' : tone === 'warn' ? 'border-warn bg-surface-raised' : 'border-edge bg-surface-raised hover:bg-surface-overlay'
   return (
     <li
@@ -89,11 +89,11 @@ function PageCard({ page: p, selected, onSelect, counted }: { page: MapPage; sel
           <span className="@3xl/map:sr-only"> from {p.from.path}</span>
         </span>
       )}
+      <Tooltip className="w-full" content={[node.path, ...issueSentences(node)].join('. ')}>
       <button
         type="button"
         onClick={() => onSelect(selected ? null : node.path)}
         aria-pressed={selected}
-        title={node.path}
         className={`flex min-h-(--map-card) w-full flex-col justify-center overflow-hidden rounded-sm border px-2 py-1 @3xl/map:h-(--map-card) @3xl/map:px-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 ${border}`}
         data-testid="journey-page"
       >
@@ -107,8 +107,15 @@ function PageCard({ page: p, selected, onSelect, counted }: { page: MapPage; sel
           </span>
         )}
       </button>
+      </Tooltip>
     </li>
   )
+}
+
+/** What the page's short words mean, worst first, each once. */
+function issueSentences(node: JourneyMap['nodes'][number]): string[] {
+  const kinds = new Set([...(node.broken ? ['broken' as const] : []), ...node.issues])
+  return [...kinds].map((k) => `${KIND_LABEL[k]}: ${KIND_SENTENCE[k].replace(/\.$/, '')}`)
 }
 
 /** Every way in and out of the picked page, drawn on the map or not. */
@@ -120,7 +127,7 @@ function PickedPage({ map, path, hasScan, counted, onClear }: { map: JourneyMap;
   const unused = map.edges.filter((e) => e.from === path && e.to !== path && e.moves === 0)
   const facts = [
     counted && node.visits > 0 ? `${node.visits} visits, ${node.entries} started here` : null,
-    node.exitRate != null ? `${percent(node.exitRate)} leave from here` : null,
+    node.exitRate != null ? `${percent(node.exitRate)} of them end here` : null,
     node.depth != null && node.depth > 0 ? `${node.depth} ${node.depth === 1 ? 'click' : 'clicks'} from the start page` : null,
     node.inScan ? `${node.inbound ?? 0} links in, ${node.outbound ?? 0} out` : hasScan ? 'not found by the scan' : null,
   ].filter(Boolean)
@@ -134,6 +141,7 @@ function PickedPage({ map, path, hasScan, counted, onClear }: { map: JourneyMap;
         </Btn>
       </div>
       {facts.length > 0 && <p className="text-fg-secondary">{facts.join(' · ')}</p>}
+      {issueSentences(node).map((words) => <p key={words} className="text-fg">{words}.</p>)}
       <dl className="flex flex-col gap-1">
         {came.length > 0 && <Way label="People come from">{list(came, 'from')}</Way>}
         {went.length > 0 && <Way label="People go to">{list(went, 'to')}</Way>}

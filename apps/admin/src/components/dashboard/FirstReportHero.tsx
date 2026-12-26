@@ -1,13 +1,9 @@
 /**
  * FILE: apps/admin/src/components/dashboard/FirstReportHero.tsx
- * PURPOSE: When the SDK is installed but no real bug reports have landed
- *          yet, the regular dashboard collapses into a wall of zeros which
- *          buries the user's real next action ("send a test report").
- *
- *          This hero promotes that single CTA above the metric grid for
- *          the brief window where the user is "almost live" — addressing
- *          the audit P1 finding that new accounts couldn't tell what to
- *          do next on their freshly-set-up project.
+ * PURPOSE: The report button has been seen in the app but no report has come
+ *          yet. Home then asks for one thing above the numbers: a report from
+ *          the user's own app, in the words Set up has. The console's test
+ *          report is the same for everyone, so it is the second choice.
  */
 
 import { useState } from 'react'
@@ -69,21 +65,17 @@ export function FirstReportHero({ projectId, projectName, onReportSent }: Props)
   return (
     <section aria-labelledby="first-report-hero-title" className={HERO_CLASS}>
       <div className="flex items-start gap-3 flex-wrap">
-        <span className="inline-flex items-center justify-center w-8 h-8 rounded-md bg-brand text-brand-fg font-bold text-sm shrink-0">
-          P
-        </span>
         <div className="min-w-0 flex-1">
           <SignalChip tone="brand" className="text-3xs font-semibold">
-            Plan · Start here
+            Start here
           </SignalChip>
           <h2 id="first-report-hero-title" className="text-sm font-semibold text-fg mt-1.5">
-            Send a test report from{' '}
-            <span className="text-fg">{projectName}</span>
+            Report something now from your app
           </h2>
           <ContainedBlock tone="muted" className="mt-2">
             <HelpNote>
-              Your SDK is wired up, but no real users have flagged a bug yet. Fire a synthetic
-              report so you can watch one full Plan → Do → Check loop without waiting on traffic.
+              Open {projectName}, press the report button, write one line and send it. It shows here
+              within a minute, with a plain-English diagnosis.
             </HelpNote>
             <p className="mt-1.5 flex items-center gap-1.5 text-xs text-fg-muted" aria-live="polite">
               <span aria-hidden className="inline-block h-1.5 w-1.5 rounded-full bg-brand motion-safe:animate-pulse" />
@@ -95,7 +87,7 @@ export function FirstReportHero({ projectId, projectName, onReportSent }: Props)
           <div className="flex items-center gap-2 mt-2.5 flex-wrap">
             <Btn kind="run" glyph="plane"
               size="sm"
-              variant={status === 'pass' ? 'ghost' : 'primary'}
+              variant="ghost"
               onClick={send}
               loading={status === 'running'}
               // "Send another" must stay clickable (QA 286): only a send in flight blocks it.

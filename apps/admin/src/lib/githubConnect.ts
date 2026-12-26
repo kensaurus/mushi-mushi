@@ -55,6 +55,7 @@ const MESSAGES: Record<string, string> = {
   no_installation: 'GitHub shows no installation of the Mushi Mushi GitHub App you can use. If you installed it on an organization, an owner there may need to approve it first. Then press Connect GitHub again.',
   installation_suspended: 'The Mushi Mushi GitHub App is suspended on your GitHub account. Unsuspend it in GitHub → Settings → Applications, then connect again.',
   not_allowed: 'You can no longer change this app (your role changed). Ask an owner or admin to connect GitHub.',
+  role_not_read: 'Mushi Mushi could not check your role in this app, so nothing was connected. Press Connect GitHub again.',
   missing_installation_id: 'GitHub did not say which installation was used. Press Connect GitHub again.',
   link_failed: 'The connection could not be saved. Try again in a minute.',
   GRANT_EXPIRED: 'That GitHub sign-in is older than 30 minutes. Press Connect GitHub again.',

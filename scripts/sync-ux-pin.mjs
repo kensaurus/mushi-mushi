@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
  * FILE: scripts/sync-ux-pin.mjs
- * PURPOSE: `mushi ux` runs @mushi-mushi/ux through npx, on the range written in
- *          packages/cli/src/commands/ux.ts. This writes that range from the version in
- *          packages/ux/package.json, so a CLI always runs the ux it is released with:
- *            0.8.2                  -> ^0.8.0 (any 0.8.x; a 0.x caret stays in one minor)
- *            0.8.0-next.2026...     -> that build exactly (no plain range takes a prerelease)
+ * PURPOSE: `mushi ux` runs @mushi-mushi/ux through npx, on the version written in
+ *          packages/cli/src/commands/ux.ts. This writes it from packages/ux/package.json, exactly
+ *          (no range), so a CLI always runs the ux it is released with, in and outside the
+ *          worker's sandbox. A change of ux therefore reaches CLI users with a CLI release:
+ *          scripts/check-release-version.mjs refuses a release of ux without one of the CLI.
  *
  *          Runs in `pnpm version-packages` and in `pnpm release:next`, right after
  *          `changeset version`. scripts/check-release-version.mjs runs it on every PR.
@@ -20,9 +20,8 @@ const PIN_LINE = /^(export const UX_PACKAGE = )'[^']*'$/gm
 
 /** Pure. The npx spec for this ux version. */
 export function uxPin(version) {
-  const m = /^(\d+)\.(\d+)\.\d+(-[\w.]+)?$/.exec(version)
-  if (!m) throw new Error(`packages/ux/package.json version "${version}" is not semver`)
-  return `@mushi-mushi/ux@${m[3] ? version : `^${m[1]}.${m[2]}.0`}`
+  if (!/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(version)) throw new Error(`packages/ux/package.json version "${version}" is not semver`)
+  return `@mushi-mushi/ux@${version}`
 }
 
 /** Pure. The source with the pin written; throws when it does not hold exactly one. */

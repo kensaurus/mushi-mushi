@@ -11,8 +11,11 @@ import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-route
 import { Input, SelectField, SegmentedControl, Checkbox, Callout, Btn } from '../components/ui'
 import { IconKey } from '../components/icons'
 import { EntryPage } from '../components/entry/EntryPage'
+import { WhichServer } from '../components/entry/WhichServer'
 import { MailOnItsWay } from '../components/MailOnItsWay'
+import { noNetwork } from '../lib/connection'
 import { isCloudMode, RESOLVED_SUPABASE_URL } from '../lib/env'
+import { mayUseOwnServer, readServerChoice } from '../lib/serverChoice'
 import { nextPathFromLoginState, type LinkProblem } from '../lib/authRedirect'
 import { signupLandingPath } from '../lib/firstRun'
 import { adoptLinkedAppScope } from '../lib/projectScope'
@@ -135,6 +138,16 @@ export function LoginPage() {
   // Detect ?as=tester URL param (linked from marketplace "Join to test" CTA)
   const [track] = useState<LoginTrack>(initialTrack)
 
+  // Asked when the app on the home screen is opened by itself. A link, a notice or an email used here
+  // before says already that this is the right server; the sign-in page has the way back to the question.
+  const [asksServer, setAsksServer] = useState(() => {
+    if (!mayUseOwnServer() || track === 'tester' || linkProblem || location.pathname !== '/login') return false
+    const wanted = nextPathFromLoginState(location.state, searchParams.get('next'), '/').split('?')[0]
+    if (wanted !== '/' && wanted !== '/dashboard') return false
+    const kept = readServerChoice()
+    return kept ? kept !== window.location.origin : !initialRememberedEmail
+  })
+
   const supabaseHost = getSupabaseHost()
   // Fresh signups land on the wizard (first action = send a test report);
   // returning users go to Home (/dashboard), as `/` does. An explicit
@@ -158,7 +171,8 @@ export function LoginPage() {
       headers: anonKey ? { apikey: anonKey } : {},
     })
       .then((res) => setHealth(res.ok || res.status === 401 ? 'ok' : 'error'))
-      .catch(() => setHealth('error'))
+      // Leaving the page aborts the check: that says nothing about the server.
+      .catch(() => { if (!controller.signal.aborted) setHealth(noNetwork() ? 'unknown' : 'error') })
     return () => controller.abort()
   }, [])
 
@@ -169,9 +183,12 @@ export function LoginPage() {
   if (session) {
     // A deep link that waited for sign-in (`next=/reports?project=<id>`) names
     // one app: open that app, not the stored All apps choice.
-    adoptLinkedAppScope(new URL(nextPath, 'https://console.invalid').search)
+    const next = new URL(nextPath, 'https://console.invalid')
+    adoptLinkedAppScope(next.search, next.pathname)
     return <Navigate to={nextPath} replace />
   }
+
+  if (asksServer) return <WhichServer onOurs={() => setAsksServer(false)} />
 
   const switchMode = (next: FormMode) => {
     setMode(next)
@@ -445,6 +462,7 @@ export function LoginPage() {
         // Someone who followed a shared link lands here knowing nothing: let them look before signing up.
         cloud ? (
           <nav aria-label="About Mushi Mushi" className="flex flex-wrap items-center justify-center gap-x-4" data-testid="login-explore">
+            {mayUseOwnServer() ? <Btn kind="open" type="button" variant="link" size="sm" onClick={() => setAsksServer(true)} className="text-sm max-sm:min-h-10" data-testid="login-own-server">My own server</Btn> : null}
             {EXPLORE_LINKS.map((l) => (
               <a key={l.href} href={l.href} className="inline-flex min-h-8 items-center rounded-sm text-sm text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand max-sm:min-h-10">
                 {l.label}
@@ -457,7 +475,7 @@ export function LoginPage() {
       {phone ? notices : null}
       <form onSubmit={handleSubmit} className="flex flex-col gap-3.5 max-sm:gap-2.5">
         {!cloud && (
-          <div className="flex items-center justify-between gap-3 border-b border-rule-subtle pb-3 text-xs text-fg-secondary">
+          <div className="flex items-center justify-between gap-3 border-b border-rule-subtle pb-3 text-sm text-fg-secondary">
             <span className="min-w-0 truncate" title={`Supabase: ${supabaseHost}`}>{supabaseHost}</span>
             <span className="flex shrink-0 items-center gap-1.5">
               <span aria-hidden="true" className={`inline-block size-2 rounded-full ${healthDot}`} />
@@ -528,12 +546,12 @@ export function LoginPage() {
               )}
             </div>
             {offersPasskey && !passkeyAvailable && (
-              <p className="text-center text-xs text-fg-secondary">This browser has no passkeys. Use the email link or your password.</p>
+              <p className="text-center text-sm text-fg-secondary">This browser has no passkeys. Use the email link or your password.</p>
             )}
             {cloud && mode === 'login' && (authProviders.google || authProviders.github) && <TermsNotice mode="login" />}
             <div className="flex items-center gap-2 pt-1">
               <div className="h-px flex-1 bg-rule-subtle" />
-              <span className="text-xs text-fg-secondary">or</span>
+              <span className="text-sm text-fg-secondary">or</span>
               <div className="h-px flex-1 bg-rule-subtle" />
             </div>
           </div>
@@ -638,8 +656,8 @@ export function LoginPage() {
         {!cloud && health === 'error' && !error && (
           <Callout tone="warn">
             <p className="text-sm text-fg">
-              Cannot connect to <code className="font-mono text-xs">{supabaseHost}</code>.
-              Verify your <code className="font-mono text-xs">VITE_SUPABASE_URL</code> and
+              Cannot connect to <code className="font-mono">{supabaseHost}</code>.
+              Verify your <code className="font-mono">VITE_SUPABASE_URL</code> and
               make sure the Supabase project is running.
             </p>
           </Callout>
@@ -708,7 +726,7 @@ export function LoginPage() {
         </div>
 
         {mode === 'signup' && !signupClosed && (
-          <p className="text-xs text-fg-secondary">
+          <p className="text-sm text-fg-secondary">
             {cloud ? LOGIN_HERO.signupReassurance : 'This creates an account on this server only.'}
           </p>
         )}

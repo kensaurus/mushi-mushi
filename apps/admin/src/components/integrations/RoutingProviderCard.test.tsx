@@ -85,7 +85,7 @@ describe('RoutingProviderCard', () => {
       root.render(createElement(RoutingProviderCard, baseProps({ existing: { ...EXISTING, is_active: false }, latestProbe: down, sparkline: [down, down], onTogglePause }) as never))
     })
     expect(container.querySelector('[data-testid="status-pill"]')?.getAttribute('data-status')).toBe('paused')
-    expect(container.querySelector('[aria-label="Recent health history"]')).toBeNull()
+    expect(container.querySelector('[data-testid="answer-marks"]')).toBeNull()
     expect(container.innerHTML).not.toContain('border-l-danger')
     const resume = [...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Resume')!
     act(() => resume.click())

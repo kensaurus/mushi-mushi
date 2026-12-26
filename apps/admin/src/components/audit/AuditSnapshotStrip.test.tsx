@@ -64,6 +64,9 @@ describe('AuditSnapshotStrip', () => {
     expect(labels).toEqual(['Changes, last 24 hours', 'Failures, last 24 hours'])
     expect(host.textContent).not.toContain('18/0/0')
     expect(host.textContent).not.toContain('65')
-    expect(host.querySelectorAll('dd a')).toHaveLength(2)
+    expect(host.querySelectorAll('dt + dd a')).toHaveLength(2)
+    // 2026-12-25: who made them is one bar under the number, and each part opens its own list.
+    expect(host.querySelectorAll('[data-segment]')).toHaveLength(1)
+    expect([...host.querySelectorAll('li a')].map((a) => a.textContent)).toEqual(['by people', 'by agents', 'by jobs and webhooks'])
   })
 })

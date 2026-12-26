@@ -1,8 +1,8 @@
 /**
  * @vitest-environment jsdom
  *
- * The bug panel's progress steps. Each bar must be able to grow (2026-10-04: every bar was 0 px wide,
- * because Tooltip's wrapper, not the bar, is the flex item), and a screen reader hears the step once.
+ * The bug panel's progress steps, drawn as the bug's way (signal/BugWay), and a screen reader hears the
+ * step once.
  */
 
 import { act, createElement } from 'react'
@@ -24,22 +24,21 @@ afterEach(() => {
   host.remove()
 })
 const show = (status: string) => act(() => root.render(createElement(StatusStepper, { status })))
-const bars = () => [...host.querySelectorAll<HTMLElement>('[role="img"] > span > [aria-hidden="true"]')]
+/** The marks on the line, in the order of the steps, and the line as far as the bug has come. */
+const marks = () => [...host.querySelectorAll<HTMLElement>('[role="img"] > span')].map((m) => m.className)
+const line = () => host.querySelectorAll('[role="img"] > svg path')[2]!.getAttribute('class')
 
 describe('StatusStepper', () => {
-  it('gives every bar a wrapper that grows', () => {
+  it('has a mark for every step, and one of them holds the icon of where it is', () => {
     show('fixing')
-    expect(bars()).toHaveLength(5)
-    for (const bar of bars()) {
-      expect(bar.className).toContain('w-full')
-      expect(bar.parentElement?.className).toContain('flex-1')
-    }
+    expect(marks()).toHaveLength(5)
+    expect(host.querySelectorAll('[role="img"] > span > svg')).toHaveLength(1)
   })
 
   it.each([
     ['new', 'Received', 1],
-    ['classified', 'Classified', 2],
-    ['reopened', 'Classified', 2],
+    ['classified', 'Sorted', 2],
+    ['reopened', 'Sorted', 2],
     ['fixing', 'Fixing', 3],
     // ADR 0139: Live, never "Fixed", and then Confirmed once it is shown to work.
     ['fixed', 'Live', 4],
@@ -54,13 +53,15 @@ describe('StatusStepper', () => {
     expect(host.textContent).not.toContain(`${step}/5`)
   })
 
-  it('draws done in green, the step it is on in the accent; only a confirmed bug is all done', () => {
+  it('draws where it has been in ink; only a confirmed bug is green, and all of it', () => {
     show('fixing')
-    expect(bars().map((b) => /bg-[\w-]+/.exec(b.className)![0])).toEqual(['bg-ok', 'bg-ok', 'bg-accent', 'bg-edge-subtle', 'bg-edge-subtle'])
+    expect(marks().map((c) => /bg-[\w-]+/.exec(c)![0])).toEqual(['bg-fg', 'bg-fg', 'bg-fg', 'bg-surface-raised', 'bg-surface-raised'])
     show('fixed')
-    expect(bars().map((b) => b.className.includes('bg-ok'))).toEqual([true, true, true, false, false])
+    expect(line()).toBe('stroke-fg')
+    expect(marks().some((c) => c.includes('bg-ok'))).toBe(false)
     show('verified')
-    expect(bars().every((b) => b.className.includes('bg-ok'))).toBe(true)
+    expect(line()).toBe('stroke-ok')
+    expect(marks().every((c) => c.includes('bg-ok'))).toBe(true)
   })
 
   it('says Dismissed in words, with its mark, instead of steps', () => {

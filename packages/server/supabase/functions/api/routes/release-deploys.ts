@@ -17,9 +17,10 @@ import { dbError, resolveOwnedProject } from '../shared.ts'
 import { buildDeployTimeline, DEPLOY_TIMELINE_DAYS, type DeployObservationRow, type TimelineAttemptRow, type TimelineReportRow, type TimelineTrainRow } from '../../_shared/deploy-timeline.ts'
 import type { CiJobRow } from '../../_shared/fix-live.ts'
 import { markDefaultBranch } from '../../_shared/release-branch.ts'
+import { isBugFix } from '../../_shared/upkeep-link.ts'
 
 const OBSERVATION_COLUMNS = 'observed_at, observed_commit, observed_version, source, environment, ok, target_id'
-const ATTEMPT_COLUMNS = 'id, report_id, pr_number, pr_url, merged_at, shipped_at, live_at, live_commit, merge_commit_sha, merged_via_pr_number, merged_via_pr_url'
+const ATTEMPT_COLUMNS = 'id, agent, report_id, pr_number, pr_url, merged_at, shipped_at, live_at, live_commit, merge_commit_sha, merged_via_pr_number, merged_via_pr_url'
 const CI_JOB_COLUMNS = 'project_id, repo, run_id, run_attempt, workflow_name, job_name, event, head_branch, head_sha, status, conclusion, completed_at, html_url'
 /** Report ids per `in` filter: keeps the request URL short. */
 const ID_CHUNK = 150
@@ -67,7 +68,7 @@ export function registerReleaseDeploysRoutes(app: Hono<{ Variables: Variables }>
     if (observations.error) return dbError(c, observations.error)
     if (attempts.error) return dbError(c, attempts.error)
 
-    const attemptRows = (attempts.data ?? []) as TimelineAttemptRow[]
+    const attemptRows = ((attempts.data ?? []) as Array<TimelineAttemptRow & { agent?: string | null }>).filter(isBugFix)
     const reportIds = [...new Set(attemptRows.map((a) => a.report_id).filter((x): x is string => !!x))]
     const reports = await readReports(db, reportIds)
     if (reports.error) return dbError(c, reports.error)

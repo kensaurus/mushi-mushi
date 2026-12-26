@@ -98,6 +98,12 @@ describe('FixCiFeedback', () => {
     expect(button('Re-run tests')!.disabled).toBe(true)
   })
 
+  it('passed: says what passed, and promises nothing about the merge', async () => {
+    await render({ ciConclusion: 'success', ciStatus: 'completed' })
+    expect(host.textContent).toContain('All required checks passed.')
+    expect(host.textContent).not.toMatch(/safe/i)
+  })
+
   it('a plain cancel stays neutral', async () => {
     await render({ ciConclusion: 'cancelled' })
     expect(host.textContent).toContain('Cancelled (a newer push or a person stopped it).')
@@ -164,6 +170,14 @@ describe('FixCiFeedback', () => {
     expect(host.querySelector('[role="alert"]')!.textContent).toMatch(/Actions: write/)
     expect(button('Re-run tests')!.disabled).toBe(true)
     expect(button('Re-run tests')!.title).toMatch(/Actions: write/)
+  })
+
+  it('Re-run with a token GitHub no longer accepts links to the GitHub connection', async () => {
+    mocks.apiFetchMutate.mockResolvedValue({ ok: false, error: { code: 'GITHUB_ACCESS_ENDED', message: 'GitHub no longer accepts the token.' } })
+    await render({ ciConclusion: 'cancelled', ciInfra: verdict({}), projectId: 'p1' })
+    await act(async () => button('Re-run tests')!.click())
+    expect(host.querySelector('[role="alert"] a')?.getAttribute('href')).toBe('/integrations/config?project=p1#platform-card-github')
+    expect(button('Re-run tests')!.disabled).toBe(false)
   })
 
   it('a transient Re-run error (409) leaves the button usable', async () => {

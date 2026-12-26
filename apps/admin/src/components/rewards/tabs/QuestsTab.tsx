@@ -140,12 +140,12 @@ export function QuestsTab({ canEdit, paused = false, projectId = null }: { canEd
           />
           <div>
             <Checkbox label="Repeatable" checked={form.repeatable} onChange={(repeatable) => setForm((f) => ({ ...f, repeatable }))} />
-            <p className="mt-0.5 text-xs text-fg-muted">
+            <p className="mt-0.5 text-xs text-fg-secondary">
               Pays at most once per person and day (UTC). Only accepted events count as steps.
             </p>
           </div>
           <div>
-            <div className="text-2xs font-medium text-fg-secondary mb-1.5">Steps (in order)</div>
+            <div className="text-xs font-medium text-fg-secondary mb-1.5">Steps (in order)</div>
             {form.steps.map((step, i) => (
               <div key={i} className="flex gap-2 items-end mb-1.5">
                 <div className="flex-1">
@@ -167,7 +167,7 @@ export function QuestsTab({ canEdit, paused = false, projectId = null }: { canEd
       )}
 
       {otherApps > 0 && (
-        <p className="text-xs text-fg-muted mb-3" data-testid="rewards-quests-other-apps">
+        <p className="text-xs text-fg-secondary mb-3" data-testid="rewards-quests-other-apps">
           {otherApps} more {otherApps === 1 ? 'quest belongs' : 'quests belong'} to your other apps. Switch app to see {otherApps === 1 ? 'it' : 'them'}.
         </p>
       )}
@@ -189,15 +189,15 @@ export function QuestsTab({ canEdit, paused = false, projectId = null }: { canEd
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="font-medium text-xs text-fg">{q.name}</span>
                     <Badge
-                      className={state.tone === 'on' ? `text-2xs ${CHIP_TONE.ok}` : `text-2xs ${CHIP_TONE.neutral}`}
+                      className={state.tone === 'on' ? `text-xs ${CHIP_TONE.ok}` : `text-xs ${CHIP_TONE.neutral}`}
                       title={state.tone === 'paused' ? 'Rewards are off for this app, so this quest awards nothing until you turn them on.' : undefined}
                     >
                       {state.label}
                     </Badge>
-                    <Badge tone="neutral" className="text-2xs">+{q.completion_points} pts</Badge>
-                    {q.repeatable && <Badge tone="info" className="text-2xs">Repeatable</Badge>}
+                    <Badge tone="neutral" className="text-xs">+{q.completion_points} pts</Badge>
+                    {q.repeatable && <Badge tone="info" className="text-xs">Repeatable</Badge>}
                   </div>
-                  {q.description && <p className="text-xs text-fg-muted mt-0.5">{q.description}</p>}
+                  {q.description && <p className="text-xs text-fg-secondary mt-0.5">{q.description}</p>}
                   <div className="flex gap-1.5 flex-wrap mt-1.5">
                     {q.steps.map((s, i) => (
                       <Badge tone="neutral" key={i}>
@@ -207,11 +207,11 @@ export function QuestsTab({ canEdit, paused = false, projectId = null }: { canEd
                   </div>
                   {(q.server_only_steps ?? []).length > 0 && (
                     <p className="text-xs text-warn-foreground mt-1.5" data-testid="rewards-quest-impossible">
-                      Nobody can complete this: only Mushi Mushi records “{q.server_only_steps!.join('”, “')}”. Make a new quest with steps your app sends.
+                      Nobody can complete this: only Mushi Mushi records “{q.server_only_steps!.join('”, “')}”.{canEdit ? ' Make a new quest with steps your app sends.' : ''}
                     </p>
                   )}
                   {q.expires_after_days && (
-                    <p className="text-xs text-fg-faint mt-0.5">Expires {q.expires_after_days}d after start</p>
+                    <p className="text-xs text-fg-secondary mt-0.5">Expires {q.expires_after_days}d after start</p>
                   )}
                 </div>
                 {canEdit && (

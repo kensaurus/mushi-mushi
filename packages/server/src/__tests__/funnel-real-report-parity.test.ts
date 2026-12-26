@@ -71,7 +71,8 @@ describe('is_activation_candidate_report matches isActivationCandidate', () => {
   })
 
   it('leaves out the same custom_metadata.source values', () => {
-    expect([...sqlNotFirst].sort()).toEqual([...NOT_FIRST_REPORT_SOURCES].sort())
+    // The row behind an upkeep pull request has `source` 'skill_run', which the function never takes (a case below).
+    expect([...sqlNotFirst, 'upkeep'].sort()).toEqual([...NOT_FIRST_REPORT_SOURCES].sort())
     expect(sqlNotFirst).toContain('cli_wizard')
   })
 
@@ -84,6 +85,7 @@ describe('is_activation_candidate_report matches isActivationCandidate', () => {
   const cases: Array<[string, string | null, Record<string, unknown> | null, string | null]> = [
     ['wizard test, old CLI (no metadata source)', 'widget', null, 'cli://wizard'],
     ['wizard test, new CLI', 'widget', { source: 'cli_wizard' }, 'cli://wizard'],
+    ['the row behind an upkeep pull request', 'skill_run', { source: 'upkeep' }, null],
     ['dev server on localhost', 'widget', {}, 'http://localhost:5299/checkout'],
     ['phone on the dev Wi-Fi', 'sdk', {}, 'http://192.168.1.20:8081/'],
     ['*.test host', null, {}, 'https://shop.test/'],

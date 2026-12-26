@@ -18,17 +18,20 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
-import { panelIcon } from '../components/ui/titleIcons'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
+import { useEntitlements } from '../lib/useEntitlements'
+import { MayChangeReport } from '../lib/reportWrite'
 import { usePublishPageContext } from '../lib/pageContext'
 import { plainApiError } from '../lib/humanizeApiError'
-import { EmptyState, ErrorAlert, Btn, PanelGroup, RelativeTime, Section, SegmentedControl, SeverityPill } from '../components/ui'
+import { EmptyState, ErrorAlert, Btn, PageEmpty, PageStatus, PanelGroup, RelativeTime, Section, SegmentedControl, SeverityPill } from '../components/ui'
 import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { GRADE_RULES, TesterStatusChip, TesterSubmissionCard } from '../components/report-detail/TesterSubmissionCard'
 import { usePageData } from '../lib/usePageData'
 import { listingState, reviewEmptyCopy } from '../components/rewards/rewardsView'
-import { Sign } from '../components/signal/Sign'
+import { BarCell } from '../components/signal/BarCell'
+import { shortAge } from '../components/reports/types'
 
 interface QueueItem {
   id: string
@@ -55,6 +58,7 @@ export function reviewPageCount(total: number, pageSize = REVIEW_PAGE_SIZE): num
 
 export function TesterSubmissionsReviewPage() {
   const projectId = useActiveProjectId()
+  const { canEditProject } = useEntitlements()
   const [status, setStatus] = useState<StatusFilter>('pending')
   // The queue used to fetch page 1 only: with more than 20 submissions the
   // badge said "35" while 20 rendered and the rest were unreachable.
@@ -116,6 +120,12 @@ export function TesterSubmissionsReviewPage() {
   // second "once your listing is published" line (2026-11-19).
   const quietUnpublished = listing === 'unpublished' && status === 'pending' && total === 0 && !loading && !error
 
+  // The tester who has waited longest comes first, with the page's one filled button; graded ones keep the server's order.
+  const shown = status === 'pending' ? [...items].sort((a, b) => a.submitted_at.localeCompare(b.submitted_at)) : items
+  const firstPending = shown.find((i) => i.status === 'pending')?.id ?? null
+  const waited = (at: string) => Math.max(0, Date.now() - Date.parse(at))
+  const longest = Math.max(0, ...items.filter((i) => i.status === 'pending').map((i) => waited(i.submitted_at)))
+
   const countLabel = `${total} submission${total === 1 ? '' : 's'}`
 
   usePublishPageContext({
@@ -174,20 +184,24 @@ export function TesterSubmissionsReviewPage() {
       </PageHeaderBar>
       </div>
 
+      <ReadOnlyLine />
       {listing === 'unpublished' && (
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-secondary" role="status" data-testid="tester-review-unpublished">
-          {/* The mark stays on the sentence's first line at 390. */}
-          <span>
-            <Sign char="○" className="mr-1.5 text-fg-secondary" />
-            Your listing is not published, so testers cannot send submissions yet.
-          </span>
-          <Link
-            to="/rewards?tab=publishing"
-            className="font-medium text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity"
-          >
-            Publish it on Bounties
-          </Link>
-        </p>
+        <div data-testid="tester-review-unpublished">
+          {quietUnpublished ? (
+            <PageEmpty
+              title="Your listing is not published"
+              kind="off"
+              sentence="Testers cannot find your app yet, so there is nothing to review."
+              action={canEditProject ? <Btn kind="open" variant="primary" to="/rewards?tab=publishing">Publish it on Bounties</Btn> : undefined}
+            />
+          ) : (
+            <PageStatus
+              ariaLabel="Listing"
+              sentence="Your listing is not published, so no new submissions come in."
+              action={canEditProject ? <Btn kind="open" variant="ghost" size="sm" to="/rewards?tab=publishing">Publish it on Bounties</Btn> : undefined}
+            />
+          )}
+        </div>
       )}
 
       {loading && <TableSkeleton rows={4} />}
@@ -198,10 +212,11 @@ export function TesterSubmissionsReviewPage() {
       )}
 
       {!loading && !error && items.length > 0 && (
+        <div data-first-section="">
         <PanelGroup>
-          <Section title={countLabel} icon={panelIcon('Submissions')}>
+          <Section title="Submissions" action={<span className="text-sm text-fg-secondary tabular-nums">{countLabel}{status === 'pending' && total > 1 ? ', longest wait first' : ''}</span>}>
             <ul className="flex flex-col divide-y divide-rule-subtle">
-              {items.map((item) => (
+              {shown.map((item) => (
                 <li key={item.id} className="flex flex-col gap-1.5 py-2.5" data-testid="tester-review-row">
                   <div className="flex items-start justify-between gap-3">
                     <h3 className="min-w-0 text-sm font-medium text-fg wrap-break-word">{item.title}</h3>
@@ -215,11 +230,15 @@ export function TesterSubmissionsReviewPage() {
                       : <span>{item.points_awarded.toLocaleString()} points</span>}
                     {item.tester_handle && <span>Tester {item.tester_handle}</span>}
                     {item.app_name && <span>App {item.app_name}</span>}
-                    <RelativeTime value={item.submitted_at} />
+                    {item.status === 'pending' ? (
+                      <BarCell value={waited(item.submitted_at)} max={longest} text={<span className="text-fg">Waits {shortAge(item.submitted_at)}</span>} widthClass="w-24" />
+                    ) : <RelativeTime value={item.submitted_at} />}
                   </p>
                   {item.reviewer_note && <p className="text-xs text-fg-secondary">Reviewer note: {item.reviewer_note}</p>}
+                  <MayChangeReport value={canEditProject}>
                   <TesterSubmissionCard
                     inQueue
+                    first={item.id === firstPending}
                     submission={{
                       id: item.id,
                       status: item.status,
@@ -230,14 +249,16 @@ export function TesterSubmissionsReviewPage() {
                     }}
                     onReviewed={handleReviewed}
                   />
+                  </MayChangeReport>
                 </li>
               ))}
             </ul>
-            {items.some((i) => i.status === 'pending') && (
+            {canEditProject && items.some((i) => i.status === 'pending') && (
               <p className="text-xs text-fg-secondary">Points and reputation are credited at once. {GRADE_RULES}</p>
             )}
           </Section>
         </PanelGroup>
+        </div>
       )}
 
       {!loading && !error && pageCount > 1 && (

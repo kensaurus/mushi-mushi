@@ -9,8 +9,8 @@
  *                     and return a diff. No writes.
  *   runRecipeChange   one job per repo: dedupe against an open Mushi PR on the
  *                     same element, re-check every path, then createPrFromFiles
- *                     with markReady:false so the host's CI does not run until
- *                     the owner chooses. Listing PRs are published by the
+ *                     with markReady:false, so it stays a draft until the owner
+ *                     chooses. Listing PRs are published by the
  *                     host's own CI after merge (Plan 020 S-1).
  *                     It is createRecipeChangeJob + executeRecipeChangeJob;
  *                     the console runs the second half in the background and
@@ -231,7 +231,7 @@ export async function executeRecipeChangeJob(db: Db, jobId: string, input: Recip
         input.element === 'store' || input.element === 'release'
           ? 'After you merge, your own CI publishes the listing with your own key. Mushi Mushi never publishes to a store.'
           : 'Nothing runs until you merge.',
-        'This PR stays a **draft** so your CI does not run until you mark it ready for review.',
+        'This PR stays a **draft** until you mark it ready for review.',
         `Job ${jobId}, requested by ${input.requestedBy}.`,
       ].join('\n'),
       files: plan.files.map((f) => ({ path: f.path, contents: f.after, reason: f.reason })),

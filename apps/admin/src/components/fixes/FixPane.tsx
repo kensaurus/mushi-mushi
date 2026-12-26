@@ -8,12 +8,14 @@
 import { Link } from 'react-router-dom'
 import { RelativeTime, SeverityPill } from '../ui'
 import { bugTitle } from '../../lib/plainTitle'
-import { queueRowLabel, type FixQueueRow } from '../../lib/fixQueue'
+import { queueRowLabel, wayOfFix, type FixQueueRow } from '../../lib/fixQueue'
 import { TitleWithId } from '../TitleWithId'
+import { BugWay } from '../signal/BugWay'
 import { BugFactsBeside, Fact } from '../reports/BugFacts'
 import { ProposedFix, proposedFixContent } from './ProposedFix'
 import { BugStateBadge } from './BugStateBadge'
-import { FixRowAction, FixRowLine } from './FixRowParts'
+import { FixRowLine } from './FixRowLine'
+import { FixRowAction } from './FixRowParts'
 
 export function FixPane({ row, bugPath, projectId, gone, onChanged }: {
   row: FixQueueRow
@@ -26,6 +28,7 @@ export function FixPane({ row, bugPath, projectId, gone, onChanged }: {
   const state = row.bug_state
   const fix = row.attempt
   const content = proposedFixContent(fix)
+  const way = wayOfFix(row)
   return (
     <div className="flex min-w-0 flex-col gap-3" data-testid="fix-pane" data-fix={row.report_id}>
       <div className="flex min-w-0 flex-col gap-1">
@@ -38,6 +41,7 @@ export function FixPane({ row, bugPath, projectId, gone, onChanged }: {
         </h3>
       </div>
 
+      {way ? <BugWay {...way} when={{ fixing: fix?.id ? row.at : null, live: state.live_since }} /> : null}
       <FixRowLine state={state} whole combined={row.combined} />
       {gone ? (
         <p role="status" className="text-sm text-fg-secondary" data-testid="fix-pane-gone">
@@ -45,7 +49,7 @@ export function FixPane({ row, bugPath, projectId, gone, onChanged }: {
         </p>
       ) : (
         <div className="flex flex-wrap items-center gap-2 empty:hidden">
-          <FixRowAction row={row} bugPath={bugPath} projectId={projectId} onChanged={onChanged} primary />
+          <FixRowAction row={row} bugPath={bugPath} projectId={projectId} onChanged={onChanged} primary inPane />
         </div>
       )}
 

@@ -15,7 +15,7 @@ describe('a queued run on stdin (ADR 0053 amendment)', () => {
   it('reads the persona the console picked (ADR 0073), and refuses a malformed one', () => {
     const persona = { name: 'Japanese visitor', brief: 'You are "Japanese visitor". You are on a phone.', locale: 'ja-JP', device: 'mobile', needs: ['reduced_motion', 'reduced_motion'], steps: 30 }
     expect(parseStdinRequest(req({ persona })).persona).toEqual({ ...persona, needs: ['reduced_motion'] })
-    for (const bad of [{ ...persona, locale: 'Japanese' }, { ...persona, device: 'watch' }, { ...persona, steps: 200 }, { ...persona, needs: ['x-ray'] }, { ...persona, brief: 'ab' }]) {
+    for (const bad of [{ ...persona, locale: 'Japanese' }, { ...persona, device: 'watch' }, { ...persona, steps: 200 }, { ...persona, needs: ['x-ray'] }, { ...persona, brief: 'a\u0007b' }]) {
       expect(() => parseStdinRequest(req({ persona: bad }))).toThrow(/persona/)
     }
   })

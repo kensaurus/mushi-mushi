@@ -12,6 +12,7 @@ import { closedUnmergedReportStatus, PR_CLOSED_UNMERGED_LABEL, shouldRevertRepor
 import { forEachCombinedChild } from './fix-together-fanout.ts';
 import { log } from './logger.ts';
 import { dispatchPluginEventDetached } from './plugins.ts';
+import { isUpkeepFix } from './upkeep-link-db.ts';
 
 type Db = ReturnType<typeof getServiceClient>;
 
@@ -217,7 +218,9 @@ async function closeUnmergedBookkeeping(
 
   // ADR 0063: never back to `new`; a rejected fix of Mushi's own finding waits for a recheck.
   const now = new Date().toISOString();
-  const next = closedUnmergedReportStatus(report, attempt, now);
+  // Upkeep (ADR 0161) is no bug: its report is done with, and goes to no lane and into no notice.
+  const upkeep = await isUpkeepFix(db as never, attempt);
+  const next = upkeep ? { status: 'dismissed' as const, fixRejected: null } : closedUnmergedReportStatus(report, attempt, now);
   const nextStatus = next.status;
   const { data: reverted, error: revertErr } = await db
     .from('reports')
@@ -237,6 +240,7 @@ async function closeUnmergedBookkeeping(
     return { justClosed, reportStatus: report.status, unsaved: unsaved ?? revertErr };
   }
   if (!reverted) return { justClosed, reportStatus: report.status, unsaved };
+  if (upkeep) return { justClosed, reportStatus: nextStatus, unsaved };
 
   dispatchPluginEventDetached(db, attempt.project_id, 'report.status_changed', {
     report: { id: attempt.report_id, status: nextStatus },

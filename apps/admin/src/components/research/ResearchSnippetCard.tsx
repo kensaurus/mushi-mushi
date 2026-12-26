@@ -8,7 +8,8 @@
 
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Card, Btn, Badge } from '../ui'
+import { Btn } from '../ui'
+import { LINK_ACCENT } from '../../lib/chipTone'
 import { ReportPicker, type PickableReport } from '../reports/ReportPicker'
 import type { Snippet } from './types'
 
@@ -16,9 +17,11 @@ interface Props {
   snippet: Snippet
   /** Saves the finding on the picked bug; resolves true when it was attached. */
   onAttach: (report: PickableReport) => Promise<boolean>
+  /** False for a viewer: the result is there to read. */
+  mayAttach?: boolean
 }
 
-export function ResearchSnippetCard({ snippet, onAttach }: Props) {
+export function ResearchSnippetCard({ snippet, onAttach, mayAttach = true }: Props) {
   const [picking, setPicking] = useState(false)
   const [picked, setPicked] = useState<PickableReport | null>(null)
   const [busy, setBusy] = useState(false)
@@ -35,41 +38,19 @@ export function ResearchSnippetCard({ snippet, onAttach }: Props) {
   }
 
   return (
-    <Card className="p-4">
-      <div className="mb-2 flex items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          <a
-            href={snippet.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="block truncate text-sm font-medium text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity"
-          >
-            {snippet.title ?? snippet.url}
-          </a>
-          <div className="truncate font-mono text-xs text-fg-secondary">{snippet.url}</div>
-        </div>
-        {snippet.attached_to_report_id ? (
-          <Badge tone="ok" className="shrink-0">Attached</Badge>
-        ) : (
-          <Badge className="shrink-0">Not attached</Badge>
-        )}
-      </div>
-
-      {snippet.snippet && (
-        <p className="mb-3 line-clamp-4 text-xs leading-relaxed text-fg-secondary">{snippet.snippet}</p>
-      )}
+    <li className="py-3 text-sm">
+      <a href={snippet.url} target="_blank" rel="noopener noreferrer" className={`font-medium wrap-anywhere ${LINK_ACCENT}`}>
+        {snippet.title ?? snippet.url}
+      </a>
+      <p className="truncate text-fg-secondary" title={snippet.url}>{snippet.url}</p>
+      {snippet.snippet && <p className="mt-1 mb-2 line-clamp-3 max-w-reading text-fg">{snippet.snippet}</p>}
 
       {snippet.attached_to_report_id ? (
-        <div className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
-          <span>Saved on bug</span>
-          <Link
-            to={`/reports/${snippet.attached_to_report_id}`}
-            className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity"
-          >
-            {snippet.attached_to_report_id.slice(0, 8)}…
-          </Link>
-        </div>
-      ) : !picking ? (
+        <p className="text-fg-secondary">
+          Saved on bug{' '}
+          <Link to={`/reports/${snippet.attached_to_report_id}`} className={LINK_ACCENT}>{snippet.attached_to_report_id.slice(0, 8)}</Link>
+        </p>
+      ) : !mayAttach ? null : !picking ? (
         <Btn kind="open" size="sm" variant="ghost" onClick={() => setPicking(true)}>
           Attach to bug
         </Btn>
@@ -77,7 +58,7 @@ export function ResearchSnippetCard({ snippet, onAttach }: Props) {
         <div className="space-y-2" data-testid="research-attach">
           <ReportPicker label="Which bug does this help?" value={picked} onChange={setPicked} disabled={busy} />
           <div className="flex flex-wrap items-center gap-2">
-            <Btn kind="save" size="sm" variant="primary" onClick={() => void attach()} disabled={!picked} loading={busy}>
+            <Btn kind="save" size="sm" variant="ghost" onClick={() => void attach()} disabled={!picked} loading={busy}>
               Attach to this bug
             </Btn>
             <Btn kind="quiet"
@@ -94,6 +75,6 @@ export function ResearchSnippetCard({ snippet, onAttach }: Props) {
           </div>
         </div>
       )}
-    </Card>
+    </li>
   )
 }

@@ -11,6 +11,7 @@
  * events in @mushi-mushi/web), lazy-loaded so it never weighs the main chunk.
  */
 import { useEffect, useRef, useState } from 'react'
+import { NO_CONNECTION, noNetwork } from '../../lib/connection'
 import { apiFetch } from '../../lib/supabase'
 import { Card, Btn } from '../ui'
 
@@ -22,7 +23,7 @@ interface Props {
   bare?: boolean
 }
 
-type FetchState = 'idle' | 'loading' | 'error'
+type FetchState = 'idle' | 'loading' | 'error' | 'offline'
 
 export function ReportReplayPlayer({ reportId, events, replayPath, bare = false }: Props) {
   const hostRef = useRef<HTMLDivElement>(null)
@@ -67,7 +68,7 @@ export function ReportReplayPlayer({ reportId, events, replayPath, bare = false 
           setFetchState('error')
         }
       } catch {
-        if (!cancelled) setFetchState('error')
+        if (!cancelled) setFetchState(noNetwork() ? 'offline' : 'error')
       }
     })()
     return () => {
@@ -128,7 +129,9 @@ export function ReportReplayPlayer({ reportId, events, replayPath, bare = false 
           ? 'Fetching stored replay…'
           : fetchState === 'error'
             ? 'Stored replay could not be fetched — it may have expired with the retention window.'
-            : `${loadedEvents?.length ?? 0} buffered events · inputs masked client-side`}
+            : fetchState === 'offline'
+              ? `${NO_CONNECTION}. Open this report again when you are back online.`
+              : `${loadedEvents?.length ?? 0} buffered events · inputs masked client-side`}
       </p>
     </>
   )

@@ -29,7 +29,7 @@ describe('shell chrome static contract', () => {
     expect(project).not.toMatch(/ActiveProjectStatusChip/)
   })
 
-  it('OrgSwitcher uses HeaderContextChip with responsive density props', () => {
+  it('OrgSwitcher is a HeaderContextChip that carries only what the name cannot say', () => {
     const org = readFileSync(resolve(root, 'components/OrgSwitcher.tsx'), 'utf8')
     expect(org).toContain('HeaderContextChip')
     // Density is now carried by a constant-width icon rather than a kicker
@@ -37,6 +37,8 @@ describe('shell chrome static contract', () => {
     // breakpoint, so the responsive-hide prop is no longer the mechanism.
     expect(org).toMatch(/icon=\{\s*<IconMembers\s*\/>\s*\}/)
     expect(org).toContain('badgeHiddenBelowXl')
+    // The plan stands once, at the foot of the sidebar; "guest" is said here (ADR 0163).
+    expect(org).toMatch(/badge=\{active\.role === GUEST_ROLE \?/)
   })
 
   it('header switchers spend no width on kicker words that force truncation', () => {

@@ -918,3 +918,58 @@ describe('continuing a pull request with what a person asked for (MB-007)', () =
     }
   })
 })
+
+describe('upkeep jobs (ADR 0161)', () => {
+  const upkeep = { id: '9100000a-0000-4000-8000-000000000000', number: 3, holdId: '9200000a-0000-4000-8000-000000000000', heldUntil: '2026-10-27T12:45:00Z', job: { id: 'aaaaaaaa-3', start: 'a'.repeat(40), item: { kind: 'unused', names: ['old'], files: ['src/a.ts'], size: 3 } } }
+  const upkeepReply = ok({ claim: { id: CLAIM, kind: 'upkeep', laneId: LANE, projectId: P1, model: 'grok-4.7-xhigh-fast', agent: 'cursor', upkeep } })
+  type Run = NonNullable<DaemonDeps['runUpkeepJob']>
+  const takes = (calls: Array<{ path: string; body: unknown }>, n = 0) => (calls.filter((c) => c.path === '/v1/worker/heartbeat')[n]!.body as { host: { takes: string[] } }).host.takes
+  const doneOf = (calls: Array<{ path: string; body: unknown }>) => calls.find((c) => c.path === `/v1/worker/claims/${CLAIM}/done`)?.body
+
+  it('says it takes them only while Cursor is signed in and its runs are in the sandbox', async () => {
+    const good = harness()
+    await good.daemon.tick()
+    await good.daemon.tick()
+    // The first heartbeat goes out before the sign-in is known.
+    expect([takes(good.calls, 0).includes('upkeep'), takes(good.calls, 1).includes('upkeep')]).toEqual([false, true])
+    const others: Array<Parameters<typeof harness>[0]> = [
+      { readings: { cursor: 'signed_out' } },
+      { readings: { cursor: 'unknown' } },
+      { extra: { sandbox: { ...FAKE_SANDBOX, state: 'off' } as Sandbox } },
+      { extra: { sandbox: undefined } },
+      { extra: { agent: 'claude' } },
+    ]
+    for (const o of others) {
+      const h = harness(o)
+      await h.daemon.tick()
+      await h.daemon.tick()
+      expect(takes(h.calls, 1), JSON.stringify(o)).not.toContain('upkeep')
+    }
+  })
+
+  it("runs one in the lane's clone with Cursor and reports how it ended", async () => {
+    const runs: Array<Parameters<Run>> = []
+    const { daemon, calls } = harness({ claim: [upkeepReply], extra: { runUpkeepJob: async (...a) => { runs.push(a); return { result: 'pushed', detail: 'job 3', headAfter: 'b'.repeat(40) } } } })
+    await daemon.tick()
+    await daemon.settle()
+    expect(runs[0]![0]).toMatchObject({ jobId: upkeep.id, holdId: upkeep.holdId, number: 3 })
+    expect(runs[0]![1]).toMatchObject({ repoDir: '/home/u/glot', projectId: P1, model: 'grok-4.7-xhigh-fast', sandbox: FAKE_SANDBOX })
+    expect(doneOf(calls)).toMatchObject({ outcome: 'pushed', headAfter: 'b'.repeat(40), ranAs: { agent: 'cursor' } })
+  })
+
+  it('gives one back untouched where Cursor cannot run it: never on another agent, never outside the sandbox', async () => {
+    const never: Run = async () => { throw new Error('unexpected upkeep run') }
+    const cases: Array<Parameters<typeof harness>[0]> = [
+      // A Claude Code machine whose Cursor is signed out would fall back to Claude Code.
+      { extra: { agent: 'claude', agentWatch: { ready: () => 'signed_out', poll: () => undefined, recheck: () => undefined, report: () => ({ agentChecks: {}, models: {} }) } as never } },
+      { extra: { sandbox: { ...FAKE_SANDBOX, state: 'off' } as Sandbox } },
+      { lane: { mode: 'skill' } },
+    ]
+    for (const o of cases) {
+      const { daemon, calls } = harness({ ...o, claim: [upkeepReply], extra: { ...o!.extra, runUpkeepJob: never } })
+      await daemon.tick()
+      await daemon.settle()
+      expect(doneOf(calls)).toMatchObject({ outcome: 'skipped', failureKind: null })
+    }
+  })
+})

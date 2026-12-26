@@ -12,7 +12,7 @@
  * DEPENDENCIES:
  * - apiFetch  (admin API client)
  * - discordWebhookUrl validator from lib/validators.ts
- * - HealthSparkline component
+ * - AnswerMarks component
  * - useToast
  *
  * USAGE:
@@ -33,7 +33,7 @@ import { ConfirmDialog } from '../ConfirmDialog'
 import { ConnectionStatus } from '../ui/ConnectionStatus'
 import { connectionFromProbe, newestProbe, probeFromTestSend, type ProbeLike } from '../../lib/integrationConnection'
 import { discordWebhookUrl } from '../../lib/validators'
-import { HealthSparkline } from './HealthSparkline'
+import { AnswerMarks } from './AnswerMarks'
 import { CardHead } from './cardParts'
 import type { HealthRow } from './types'
 
@@ -219,7 +219,7 @@ export function DiscordIntegrationCard({
             className="hidden sm:flex"
             title={probeStatus ? `Discord health: ${probeStatus}` : undefined}
           >
-            <HealthSparkline rows={sparkline} />
+            <AnswerMarks rows={sparkline} />
           </span>
         )}
 

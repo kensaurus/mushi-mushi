@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describeNewPolicy, describeRetentionChange } from './retentionChange'
+import { describeNewPolicy, describeRetentionChange, holdReviewWords } from './retentionChange'
 
 describe('describeRetentionChange', () => {
   it('warns that a shorter window deletes data', () => {
@@ -33,5 +33,14 @@ describe('describeNewPolicy', () => {
     expect(text).toContain('90 days')
     expect(text).toContain('730 days')
     expect(text).toContain('365 days')
+  })
+})
+
+describe('holdReviewWords', () => {
+  // "Hold reviewed on 3 Jan" told a member that a review still to come had been done (2026-12-25).
+  it('says that a review is still to come, or was missed, and never that it was done', () => {
+    expect(holdReviewWords('2027-01-03', '2026-12-25')).toMatch(/^Review on /)
+    expect(holdReviewWords('2026-12-25', '2026-12-25')).toMatch(/^Review on /)
+    expect(holdReviewWords('2026-12-24', '2026-12-25')).toMatch(/^Review overdue since /)
   })
 })

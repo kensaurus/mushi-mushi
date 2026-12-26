@@ -166,7 +166,7 @@ describe('a body that came encoded', () => {
 
 describe('the entrances', () => {
   const FUNCTIONS = resolve(__dirname, '../../supabase/functions')
-  it.each(['api', 'api-ext', 'api-loop', 'api-more', 'api-repo'])('%s has the default limit before its first route', (fn) => {
+  it.each(['api', 'api-ext', 'api-loop', 'api-more', 'api-repo', 'api-work'])('%s has the default limit before its first route', (fn) => {
     const src = readFileSync(resolve(FUNCTIONS, fn, 'index.ts'), 'utf8')
     const at = src.search(/^app\.use\('\*', defaultBodyLimit\(\)\)/m)
     expect(at).toBeGreaterThan(-1)

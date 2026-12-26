@@ -169,6 +169,8 @@ export interface SetupStepResult {
   message: string
   permission?: string | null
   fixUrl?: string | null
+  /** Why GitHub refused, when it was not a missing permission. */
+  code?: string
 }
 
 /** Pure: the run a "Capture now" press started, as GitHub lists the workflow's runs. */

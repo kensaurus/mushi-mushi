@@ -461,7 +461,7 @@ export interface IndexDoctorRepo {
 
 export interface IndexDoctorCheck {
   name: string
-  status: 'pass' | 'warn' | 'fail'
+  status: 'pass' | 'info' | 'warn' | 'fail'
   summary: string
   hint?: string
   /** Human check name; the console and CLI show it instead of `name`. */
@@ -484,6 +484,36 @@ export function codebaseIndexDoctorCheck(
   appName: string | null = null,
 ): IndexDoctorCheck {
   return { ...codebaseIndexVerdict(repo), name: `codebase_index:${projectId}`, label: 'Code index', projectId, appName, fixHref: '/explore' }
+}
+
+/**
+ * Why diagnoses read no code, or not all of it. `off`: the repos whose indexing a person switched off;
+ * null when that could not be read. `all`: no other repo of the app is on.
+ */
+export function codeNotReadDoctorCheck(
+  projectId: string,
+  off: ReadonlyArray<{ repo_url: string | null }> | null,
+  all: boolean,
+  appName: string | null = null,
+): IndexDoctorCheck {
+  const at = { name: `codebase_index_off:${projectId}`, label: 'Code index', projectId, appName }
+  if (off === null) {
+    return { ...at, status: 'warn', summary: 'Could not read whether diagnoses may use this app\'s code. Run the check again.', fixHref: '/explore' }
+  }
+  const names = off.map((r) => (r.repo_url ?? '').replace(/^https:\/\/github\.com\//i, '') || 'a repo without an address').join(', ')
+  return {
+    ...at,
+    // A choice somebody made, not a fault.
+    status: 'info',
+    summary: `Code indexing is switched off for ${names}, so diagnoses do not read its code.`,
+    ...(all ? { hint: 'Turn it on under Integrations, Codebase indexing.' } : {}),
+    fixHref: '/integrations/config#integrations-codebase',
+  }
+}
+
+/** The same line for an app whose code came with `mushi index`: no sweep reads it, so none is missing. */
+export function uploadedCodeDoctorCheck(projectId: string, appName: string | null = null): IndexDoctorCheck {
+  return { status: 'pass', summary: 'Diagnoses read the code sent with mushi index. Run it again after bigger changes.', name: `codebase_index:${projectId}`, label: 'Code index', projectId, appName, fixHref: '/explore' }
 }
 
 function codebaseIndexVerdict(repo: IndexDoctorRepo | null | undefined): Pick<IndexDoctorCheck, 'status' | 'summary' | 'hint'> {

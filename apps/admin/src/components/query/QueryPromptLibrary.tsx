@@ -1,41 +1,26 @@
-import { useState, type ReactNode } from 'react'
-import { Btn, Card, Kbd, SegmentedControl, Tooltip } from '../ui'
-import {
-  IconClock,
-  IconReports,
-  IconUser,
-  IconCamera,
-  IconJudge,
-} from '../icons'
+/**
+ * FILE: apps/admin/src/components/query/QueryPromptLibrary.tsx
+ * PURPOSE: Questions to start with, all of them in view by what they are about: the words put one in the
+ *          field to change it, Run asks it as it is. They were behind five tabs, three at a time.
+ */
+
+import { Btn, Section } from '../ui'
 
 interface PromptItem {
   prompt: string
+  /** Why it is worded so; the tooltip of its words. */
   why: string
 }
 interface PromptCategory {
   id: string
   label: string
-  icon: ReactNode
-  /** Tailwind tone class — applied as bg/text on the active tab + the
-   *  category icon swatch so the user can tell categories apart at a
-   *  glance even after the tab strip scrolls out of view. */
-  tone:
-    | 'text-info'
-    | 'text-brand'
-    | 'text-ok'
-    | 'text-warn'
-    | 'text-fg-secondary'
-  blurb: string
   prompts: PromptItem[]
 }
 
-export const PROMPT_CATEGORIES: readonly PromptCategory[] = [
+const PROMPT_CATEGORIES: readonly PromptCategory[] = [
   {
     id: 'trends',
     label: 'Trends',
-    icon: <IconClock />,
-    tone: 'text-info',
-    blurb: 'Time-bucketed deltas — phrase the comparison explicitly.',
     prompts: [
       {
         prompt: 'How many P0/P1 reports landed this week vs last week?',
@@ -54,9 +39,6 @@ export const PROMPT_CATEGORIES: readonly PromptCategory[] = [
   {
     id: 'components',
     label: 'Components',
-    icon: <IconReports />,
-    tone: 'text-brand',
-    blurb: 'Group reports by surface, package, or feature.',
     prompts: [
       {
         prompt: 'Which component has the most bugs?',
@@ -75,9 +57,6 @@ export const PROMPT_CATEGORIES: readonly PromptCategory[] = [
   {
     id: 'reporters',
     label: 'Reporters',
-    icon: <IconUser />,
-    tone: 'text-ok',
-    blurb: 'Slice by who reported, with reputation + agreement signals.',
     prompts: [
       {
         prompt: 'Which reporters have the highest agreement rate with the judge?',
@@ -92,9 +71,6 @@ export const PROMPT_CATEGORIES: readonly PromptCategory[] = [
   {
     id: 'telemetry',
     label: 'Telemetry',
-    icon: <IconCamera />,
-    tone: 'text-warn',
-    blurb: 'Coverage of screenshots, console logs, repro steps.',
     prompts: [
       {
         prompt: 'Reports with screenshots but no console logs in the last 7 days',
@@ -109,9 +85,6 @@ export const PROMPT_CATEGORIES: readonly PromptCategory[] = [
   {
     id: 'quality',
     label: 'Quality',
-    icon: <IconJudge />,
-    tone: 'text-fg-secondary',
-    blurb: 'Judge scores, classification agreement, fix outcomes.',
     prompts: [
       {
         prompt: 'Average judge score by week (last 4 weeks)',
@@ -125,81 +98,33 @@ export const PROMPT_CATEGORIES: readonly PromptCategory[] = [
   },
 ]
 
-// The categorised "Prompt library" panel. Replaces the previous wall of
-// buttons (`SUGGESTIONS`) + bullet list (`SQL_HINTS`) which together
-// rendered the same hint twice — once as a flat pill, once as a list
-// item with an italic caption underneath. Hick's Law: chunk by user
-// intent, show the "why" only on hover. Click a prompt to insert into
-// the composer (so the operator can edit before running). Run-on-click
-// is still available via the per-row run button when in a hurry.
-export function QueryPromptLibrary({
-  onInsert,
-  onRun,
-}: {
+export function QueryPromptLibrary({ busy, onInsert, onRun }: {
+  /** A question is being answered: another one waits. */
+  busy: boolean
   onInsert: (prompt: string) => void
   onRun: (prompt: string) => void
 }) {
-  const [activeCat, setActiveCat] = useState<string>(PROMPT_CATEGORIES[0]!.id)
-  const cat = PROMPT_CATEGORIES.find((c) => c.id === activeCat) ?? PROMPT_CATEGORIES[0]!
   return (
-    <Card>
-      <div className="flex items-center justify-between gap-2 mb-2">
-        <h3 className="text-sm font-semibold text-fg">
-          Prompt library
-        </h3>
-        <span className="text-xs text-fg-secondary hidden sm:inline">
-          Click to edit · <Kbd>↵</Kbd> to run from composer
-        </span>
-      </div>
-
-      {/* Wraps at 390 instead of scrolling "Quality" out of view (round 3). */}
-      <div className="mb-2 pb-1">
-        <SegmentedControl
-          value={activeCat}
-          onChange={setActiveCat}
-          ariaLabel="Prompt library categories"
-          size="md"
-          wrap
-          options={PROMPT_CATEGORIES.map((c) => ({
-            id: c.id,
-            label: c.label,
-            count: c.prompts.length,
-          }))}
-        />
-      </div>
-
-      <p className="text-xs text-fg-secondary mb-2 leading-relaxed">{cat.blurb}</p>
-
-      <ul className="divide-y divide-rule-subtle border-t border-rule-subtle">
-        {cat.prompts.map((p) => (
-          <li
-            key={p.prompt}
-            className="flex items-center gap-2 hover:bg-surface-overlay"
-          >
-            <button
-              type="button"
-              onClick={() => onInsert(p.prompt)}
-              title={p.why}
-              className="flex-1 min-w-0 text-left py-2 text-sm text-fg"
-            >
-              <span className="block">{p.prompt}</span>
-            </button>
-            <Tooltip content="Run now" side="left">
-              <Btn kind="run"
-                size="sm"
-                variant="link"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onRun(p.prompt)
-                }}
-                aria-label={`Run prompt: ${p.prompt}`}
-              >
-                Run
-              </Btn>
-            </Tooltip>
-          </li>
+    <Section title="Questions to start with">
+      <div className="columns-1 gap-x-8 lg:columns-2">
+        {PROMPT_CATEGORIES.map((c) => (
+          <div key={c.id} className="mb-4 break-inside-avoid">
+            <h3 className="border-b border-rule-subtle pb-1 text-sm font-semibold text-fg-secondary">{c.label}</h3>
+            <ul className="divide-y divide-rule-subtle">
+              {c.prompts.map((p) => (
+                <li key={p.prompt} className="flex items-center gap-2 hover:bg-surface-overlay">
+                  <button type="button" onClick={() => onInsert(p.prompt)} title={p.why} className="min-w-0 flex-1 py-2 text-left text-sm text-fg">
+                    {p.prompt}
+                  </button>
+                  <Btn kind="run" size="sm" variant="link" disabled={busy} onClick={() => onRun(p.prompt)} aria-label={`Run prompt: ${p.prompt}`}>
+                    Run
+                  </Btn>
+                </li>
+              ))}
+            </ul>
+          </div>
         ))}
-      </ul>
-    </Card>
+      </div>
+    </Section>
   )
 }

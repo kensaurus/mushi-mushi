@@ -27,6 +27,7 @@ export function ScanBar({
   projectId,
   onStarted,
   fallbackUrl = null,
+  lead = true,
 }: {
   data: JourneysData
   projectId: string
@@ -38,6 +39,8 @@ export function ScanBar({
    * field reads it until the user types.
    */
   fallbackUrl?: string | null
+  /** Scanning is the page's next step: nothing found yet asks first. */
+  lead?: boolean
 }) {
   const toast = useToast()
   const [typed, setTyped] = useState<string | null>(null)
@@ -78,6 +81,7 @@ export function ScanBar({
           />
         </label>
         <Btn kind="run"
+          variant={lead ? 'primary' : 'ghost'}
           onClick={start}
           loading={busy || running}
           disabled={!url.trim() || running}
@@ -106,7 +110,7 @@ export function ScanBar({
           {scan.error.includes('AI keys') && (
             <>
               {' '}
-              <Link className="text-brand underline" to="/settings?tab=byok">Open AI keys</Link>
+              <Link className="text-link underline" to="/settings?tab=byok">Open AI keys</Link>
             </>
           )}
         </Callout>
@@ -179,7 +183,7 @@ export function RecordingCard({ data, projectId, onChanged }: { data: JourneysDa
           <span className="text-3xs font-medium text-fg-muted">Sample of visitors</span>
           <SegmentedControl size="sm" value={sample} onChange={setSample} ariaLabel="Sample of visitors" options={RECORDING_SAMPLES.map((o) => ({ id: o.id, label: o.label }))} />
         </div>
-        <Btn kind="run" size="sm" onClick={() => save(Number(hours))} loading={busy}>
+        <Btn kind="run" size="sm" variant="ghost" onClick={() => save(Number(hours))} loading={busy}>
           {until ? 'Restart' : 'Start'}
         </Btn>
         {until && (

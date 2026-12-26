@@ -3,8 +3,9 @@
  * PURPOSE: "Start a cloud UX run" from the console (Plan 021 Phase 4).
  *
  *   POST /v1/admin/projects/:pid/ux-runs/cloud
+ *   GET  /v1/admin/projects/:pid/ux-runs/cloud   is the workflow file there? (reads only)
  *
- * Fires a `repository_dispatch` (event `mushi-ux-run`) at the project's front
+ * POST fires a `repository_dispatch` (event `mushi-ux-run`) at the project's front
  * end repo. The host's `.github/workflows/mushi-ux.yml` runs the pass on its
  * own runner and syncs it back, so the run shows up on /ux-runs like a local
  * one. The pass ends in a draft PR at most; nothing merges (ADR 0016/0017).
@@ -36,7 +37,75 @@ import { callerCanAccessProject, jsonError } from '../shared.ts'
 
 const RUNS_PER_HOUR = 3
 
+type Db = ReturnType<typeof getServiceClient>
+
+/** The repo a cloud run would use, or null when none is linked. */
+async function readUxRepo(db: Db, projectId: string) {
+  const [{ data: repoRows }, { data: settings }] = await Promise.all([
+    db
+      .from('project_repos')
+      .select('repo_url, role, is_primary, default_branch, github_app_installation_id')
+      .eq('project_id', projectId),
+    db.from('project_settings').select('github_repo_url').eq('project_id', projectId).maybeSingle(),
+  ])
+  const choice = pickUxRepo((repoRows ?? []) as UxRepoRow[], (settings as { github_repo_url?: string | null } | null)?.github_repo_url ?? null)
+  const ref = parseGithubRepoUrl(choice?.repoUrl ?? null)
+  return choice && ref ? { choice, ...ref } : null
+}
+type UxRepo = NonNullable<Awaited<ReturnType<typeof readUxRepo>>>
+
+/** Never the platform token: it could reach repos this project does not own. */
+const uxRepoToken = (db: Db, projectId: string, repo: UxRepo) =>
+  resolveProjectGithubToken(db, projectId, repo.choice.installationId, { allowEnvFallback: false })
+
+/**
+ * Is the workflow file in the repo? Only a 404 from a repo we can see is "missing"; a timeout or a
+ * refusal is "unreadable", never a file that is not there. repository_dispatch only runs the
+ * workflow on the default branch, so that is where the file has to be.
+ */
+async function lookForWorkflow(repo: UxRepo, token: string) {
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+  }
+  const api = `https://api.github.com/repos/${repo.owner}/${repo.repo}`
+  const read = (url: string) => fetch(url, { headers, signal: AbortSignal.timeout(10_000) }).catch(() => null)
+  const info = await read(api)
+  const seen = { api, headers, branch: repo.choice.defaultBranch ?? 'main' }
+  // GitHub also answers 403 or 429 when the hour's calls are used up: that is not a lost connection.
+  const spent = info?.headers.get('x-ratelimit-remaining') === '0' || info?.headers.has('retry-after')
+  if (info && !info.ok && spent) return { ...seen, state: 'unreadable' as const }
+  if (info?.status === 404 || info?.status === 403) return { ...seen, state: 'no_access' as const }
+  const repoInfo = info?.ok ? ((await info.json()) as { default_branch?: string }) : null
+  const branch = repoInfo?.default_branch ?? seen.branch
+  const wf = await read(`${api}/contents/${UX_WORKFLOW_PATH}?ref=${encodeURIComponent(branch)}`)
+  const state = wf?.ok ? ('found' as const) : wf?.status === 404 && info?.ok ? ('missing' as const) : ('unreadable' as const)
+  return { ...seen, branch, state }
+}
+
 export function registerUxCloudRoutes(app: Hono<{ Variables: Variables }>): void {
+  // Before a run: found, missing or not readable (and why), so nobody finds out by starting one (BL-219).
+  app.get('/v1/admin/projects/:pid/ux-runs/cloud', jwtAuth, async (c) => {
+    const userId = c.get('userId') as string
+    const projectId = c.req.param('pid')!
+    const db = getServiceClient()
+    const access = await callerCanAccessProject(c, db, userId, projectId)
+    if (!access.allowed) return jsonError(c, 'FORBIDDEN', 'Not a member of this project', 403)
+    const answer = (workflow: 'found' | 'missing' | 'unreadable', more: Record<string, string>) =>
+      c.json({ ok: true, data: { workflow, template_url: UX_TEMPLATE_URL, ...more } })
+
+    const repo = await readUxRepo(db, projectId)
+    if (!repo) return answer('unreadable', { why: 'no_repo' })
+    const name = `${repo.owner}/${repo.repo}`
+    const token = await uxRepoToken(db, projectId, repo)
+    if (!token) return answer('unreadable', { why: 'no_token', repo: name })
+    const { state, branch } = await lookForWorkflow(repo, token)
+    if (state === 'no_access') return answer('unreadable', { why: 'no_access', repo: name })
+    if (state === 'unreadable') return answer('unreadable', { why: 'github', repo: name })
+    return answer(state, { repo: name, branch })
+  })
+
   app.post('/v1/admin/projects/:pid/ux-runs/cloud', jwtAuth, async (c) => {
     const userId = c.get('userId') as string
     const projectId = c.req.param('pid')!
@@ -49,35 +118,17 @@ export function registerUxCloudRoutes(app: Hono<{ Variables: Variables }>): void
     if (!parsed.success) return jsonError(c, 'VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid run settings')
     const input = parsed.data
 
-    const [{ data: repoRows }, { data: settings }] = await Promise.all([
-      db
-        .from('project_repos')
-        .select('repo_url, role, is_primary, default_branch, github_app_installation_id')
-        .eq('project_id', projectId),
-      db.from('project_settings').select('github_repo_url').eq('project_id', projectId).maybeSingle(),
-    ])
-    const choice = pickUxRepo((repoRows ?? []) as UxRepoRow[], (settings as { github_repo_url?: string | null } | null)?.github_repo_url ?? null)
-    const ref = parseGithubRepoUrl(choice?.repoUrl ?? null)
-    if (!choice || !ref) return jsonError(c, 'NO_REPO', 'Link the app’s GitHub repo first (Code → Repos).', 409)
-    const { owner, repo } = ref
+    const linked = await readUxRepo(db, projectId)
+    if (!linked) return jsonError(c, 'NO_REPO', 'Link the app’s GitHub repo first (Code → Repos).', 409)
+    const { owner, repo } = linked
     const fallback = { command: fallbackCommand(owner, repo, input), template_url: UX_TEMPLATE_URL }
 
-    // Never the platform token: it could reach repos this project does not own.
-    const token = await resolveProjectGithubToken(db, projectId, choice.installationId, { allowEnvFallback: false })
+    const token = await uxRepoToken(db, projectId, linked)
     if (!token) {
       return c.json({ ok: false, error: { code: 'NO_GITHUB_TOKEN', message: 'Connect GitHub for this project, or run the command yourself.' }, data: { fallback } }, 409)
     }
-    const headers = {
-      Authorization: `Bearer ${token}`,
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-    }
-    const api = `https://api.github.com/repos/${owner}/${repo}`
-
-    // repository_dispatch only runs the workflow on the default branch, so
-    // that is where the file has to be.
-    const info = await fetch(api, { headers, signal: AbortSignal.timeout(10_000) }).catch(() => null)
-    if (info?.status === 404 || info?.status === 403) {
+    const { api, headers, branch, state } = await lookForWorkflow(linked, token)
+    if (state === 'no_access') {
       return c.json(
         {
           ok: false,
@@ -87,20 +138,14 @@ export function registerUxCloudRoutes(app: Hono<{ Variables: Variables }>): void
         409,
       )
     }
-    const repoInfo = info?.ok ? ((await info.json()) as { default_branch?: string }) : null
-    const branch = repoInfo?.default_branch ?? choice.defaultBranch ?? 'main'
-    const wf = await fetch(`${api}/contents/${UX_WORKFLOW_PATH}?ref=${encodeURIComponent(branch)}`, {
-      headers,
-      signal: AbortSignal.timeout(10_000),
-    }).catch(() => null)
-    if (!wf?.ok) {
+    if (state !== 'found') {
       return c.json(
         {
           ok: false,
-          error: {
-            code: 'WORKFLOW_MISSING',
-            message: `${owner}/${repo} has no ${UX_WORKFLOW_PATH} on ${branch}. Add the template, then try again.`,
-          },
+          error:
+            state === 'missing'
+              ? { code: 'WORKFLOW_MISSING', message: `${owner}/${repo} has no ${UX_WORKFLOW_PATH} on ${branch}. Add the template, then try again.` }
+              : { code: 'WORKFLOW_UNREADABLE', message: `GitHub did not let Mushi Mushi read ${UX_WORKFLOW_PATH} in ${owner}/${repo}. Try again in a minute, or run the command yourself.` },
           data: { fallback },
         },
         409,

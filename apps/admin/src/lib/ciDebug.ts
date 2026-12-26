@@ -46,6 +46,8 @@ export function ciDebugErrorView(code: string | null | undefined, message: strin
         text: "Mushi Mushi's GitHub access can read CI but not re-run or cancel it. Add a fine-grained token with Actions: Read and write in the GitHub connection.",
         fix: githubAccessFix(projectId),
       }
+    case 'GITHUB_ACCESS_ENDED':
+      return { text: message?.trim() || 'GitHub no longer accepts this connection. Connect GitHub again.', fix: { ...githubAccessFix(projectId), label: 'Connect GitHub again' } }
     case 'NO_GITHUB_TOKEN':
     case 'REPO_NOT_CONNECTED':
       return { text: message?.trim() || 'Connect GitHub for this app first.', fix: githubAccessFix(projectId) }

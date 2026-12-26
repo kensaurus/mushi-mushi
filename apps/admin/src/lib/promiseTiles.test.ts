@@ -101,6 +101,15 @@ describe('promise tile states', () => {
     expect(tileStateWords(few)).toContain('too few visits measured yet')
   })
 
+  it('N2 has a ruler: its good line in the middle, twice that at the end', () => {
+    const meter = (id: string, unit: 'ms' | 'score', value: number | null) => promiseTile(row('N2', [metric({ id, unit, value, of: 54, windowFrom: 'visited' })]), NOW).numbers[0]!.meter
+    expect(meter('visit_lcp_p75', 'ms', 4000)).toEqual({ value: 0.8, target: 0.5 })
+    expect(meter('visit_inp_p75', 'ms', 200)).toEqual({ value: 0.5, target: 0.5 })
+    expect(meter('visit_cls_p75', 'score', 0.05)).toEqual({ value: 0.25, target: 0.5 })
+    expect(meter('visit_lcp_p75', 'ms', 9000)).toEqual({ value: 1, target: 0.5 })
+    expect(meter('visit_lcp_p75', 'ms', null)).toBeNull()
+  })
+
   it('N2 in an app whose SDK sends no page vitals says what it needs', () => {
     const t = promiseTile(row('N2', [metric({ id: 'visit_lcp_p75', unit: 'ms', value: null, of: 0, lastAt: null, producedLately: false, state: 'not_checked', notMeasuredReason: 'empty_window' })]), NOW)
     expect(tileStateWords(t)).toBe('Not measured: needs @mushi-mushi/web 1.48 or later in this app')
@@ -360,6 +369,9 @@ describe('supervision debt (N6 first number)', () => {
   })
 
   it('a debt that could not be read is Not measured, never 0; other promises never show it', () => {
+    // Its reason is never another number's: "could be 35% to 65%" stood beside a number of hours (2026-12-25).
+    const unsure = row('N6', [metric({ id: 'decisions_by_person', value: 0.5, of: 40, ownerTarget: 0.8, state: 'needs_you' })])
+    expect(promiseTile(unsure, NOW, null, attention(120, 510)).reason).toBeNull()
     expect(promiseTile(n6, NOW, null, attention(120, null)).numbers[0]).toMatchObject({ state: 'not_measured', value: null })
     expect(promiseTile(row('N3', [metric({ id: 'closed_untold', unit: 'count', value: 0, of: 4, windowDays: 30 })]), NOW, null, attention(120, 510)).numbers.map((n) => n.id)).toEqual(['closed_untold'])
     // No attention from an older server: N6 is as before.

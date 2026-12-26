@@ -1,5 +1,5 @@
 /**
- * Visible rewards economy guide.
+ * How points flow, in the page's help panel.
  */
 
 import { FeatureExplainPanel } from '../FeatureExplainPanel'
@@ -7,27 +7,24 @@ import { WorkflowStageRow } from '../workflow/WorkflowStageRow'
 import {
   REWARDS_ECONOMY_CONCEPTS,
   REWARDS_EXPLAINER_SUMMARY,
-  isRewardsGuideExpanded,
 } from '../../lib/rewardsExplainer'
 import { rewardsConceptOverlay } from '../../lib/guideLiveOverlay'
-import type { RewardsStats, RewardsTopPriority } from './types'
+import type { RewardsStats } from './types'
 
 interface Props {
-  topPriority?: RewardsTopPriority
-  stats?: Pick<RewardsStats, 'topPriority' | 'enabledRulesCount'>
+  stats: Pick<RewardsStats, 'topPriority' | 'enabledRulesCount'>
 }
 
-export function RewardsEconomyGuide({ topPriority, stats }: Props) {
+export function RewardsEconomyGuide({ stats }: Props) {
   const live = {
-    topPriority: stats?.topPriority ?? topPriority ?? 'healthy',
-    openRules: stats?.enabledRulesCount,
+    topPriority: stats.topPriority,
+    openRules: stats.enabledRulesCount,
   }
 
   return (
     <FeatureExplainPanel
-      title="Rules, tiers, and webhooks — how points flow"
+      title="How points flow"
       summary={REWARDS_EXPLAINER_SUMMARY}
-      defaultOpen={isRewardsGuideExpanded(topPriority)}
     >
       <div className="grid gap-1 sm:grid-cols-2">
         {REWARDS_ECONOMY_CONCEPTS.map((concept) => {

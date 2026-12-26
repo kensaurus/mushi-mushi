@@ -71,7 +71,7 @@ export function FindingsMatrix({ rows, appOrder, iconFor }: { rows: readonly Fix
             const affectedHere = new Set(r.projectIds)
             return (
               <Fragment key={r.ruleId}>
-                <tr className="ci-rise border-b border-edge-subtle hover:bg-surface-overlay/60" data-testid={`fix-once-row-${r.ruleId}`} data-severity={r.severity} data-evidence={r.evidence}>
+                <tr className="border-b border-edge-subtle hover:bg-surface-overlay/60" data-testid={`fix-once-row-${r.ruleId}`} data-severity={r.severity} data-evidence={r.evidence}>
                   <th scope="row" className="w-px whitespace-nowrap px-1.5 py-1 text-left font-normal">
                     <button
                       type="button"

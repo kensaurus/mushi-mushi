@@ -330,6 +330,27 @@ describe('MergeFixPreflight — a person reads a high-risk diff first', () => {
     await act(async () => button('Merge PR in console').click())
   }
 
+  it('on a phone "Verify it\'s you" stands over the sheet, and Cancel there gives the sheet back', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('639.98'), media: q, addEventListener: () => {}, removeEventListener: () => {} }))
+    read = true
+    respondDiff(unread)
+    const sheets = () => [...document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]')]
+    const inSheet = (box: HTMLElement, text: string) => [...box.querySelectorAll('button')].find((b) => b.textContent?.trim() === text)!
+    await act(async () => root.render(createElement(MergeFixPreflight, { fixId: 'fix-1', prUrl: 'https://github.com/a/b/pull/1', prNumber: 1, agent: 'cursor_cloud', atFoot: true })))
+    await act(async () => button('Merge').click())
+    expect(sheets()).toHaveLength(1)
+    await act(async () => inSheet(sheets()[0]!, 'Squash merge →').click())
+    // The later one in the page is drawn on top: both have the same layer.
+    expect(sheets()).toHaveLength(2)
+    expect(sheets()[1]!.textContent).toContain("Verify it's you")
+    expect(mocks.apiFetch.mock.calls.filter(([url]) => String(url).endsWith('/merge'))).toHaveLength(0)
+    await act(async () => inSheet(sheets()[1]!, 'Cancel').click())
+    await act(async () => { await new Promise((r) => setTimeout(r, 400)) })
+    expect(sheets()).toHaveLength(1)
+    expect(inSheet(sheets()[0]!, 'Squash merge →').disabled).toBe(false)
+    vi.unstubAllGlobals()
+  })
+
   beforeEach(() => {
     read = false
     mocks.apiFetch.mockReset()

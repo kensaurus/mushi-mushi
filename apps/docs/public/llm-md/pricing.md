@@ -22,6 +22,8 @@ developers are below.
 
 ## All plans
 
+A diagnosis is one completed plain-English root cause — the moment Mushi Mushi finishes reading a report and can hand your editor a paste-ready fix prompt. Noise filtered out or duplicate reports collapsed to one row do not count. You pay for comprehension, not volume.
+
 A plan sets how many **apps** your team can have: three on Free and Builder, ten on Studio. Diagnoses are the allowance under it. Reports are always captured and are never billed.
 
 **More than one app?** A plan belongs to your team. Upgrade from any app's card on the Billing page and every app in the team is on the plan: the diagnoses a month are shared by all of them, and so are the overage, the spend cap, the app limit, seats, history, plugins and the widget without a Mushi Mushi mark. Eight apps on Studio cost $79 a month, not eight times that.
@@ -91,7 +93,7 @@ Sentry meters errors. We meter diagnoses: one per plain-English root cause and p
 
 No plan needs a key of your own. On every Cloud plan, Free included, you can add one under **Settings → AI keys**, and the rule is the same everywhere:
 
-- **An Anthropic or OpenAI key** is used first for that app's AI work: the diagnosis, fix drafts, fix grading and the weekly summary. Mushi Mushi's own key is the fallback when you have added none. You pay the vendor directly at list rate, and we never mark up tokens.
+- **An Anthropic or OpenAI key** is used first for that app's AI work: the diagnosis, fix drafts, fix grading and the weekly summary. If your own keys fail, or you have added none, Mushi Mushi's keys are used, unless AI privacy is set to **Keep nothing**. You pay the vendor directly at list rate, and we never mark up tokens.
 - **A diagnosis written on your own key still counts** against your plan's diagnoses.
 - **The second AI that reviews each fix pull request** runs only on your own Anthropic or OpenAI key. Without one, that review is skipped.
 - **A Cursor key** is what lets a Cursor cloud agent write fixes.

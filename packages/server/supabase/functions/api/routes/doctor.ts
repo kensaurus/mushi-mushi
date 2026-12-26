@@ -32,7 +32,8 @@ import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { adminOrApiKey } from '../../_shared/auth.ts';
 import { callerProjectIds, isOneAppKey, ownedProjectIds } from '../shared.ts';
-import { codebaseIndexDoctorCheck, type IndexDoctorRepo } from '../../_shared/index-coverage.ts';
+import { loadCodeReading } from '../../_shared/code-index-use.ts';
+import { codebaseIndexDoctorCheck, codeNotReadDoctorCheck, uploadedCodeDoctorCheck, type IndexDoctorRepo } from '../../_shared/index-coverage.ts';
 import { getUserRole, SUPER_ADMIN_ROLE } from '../../_shared/super-admin.ts';
 import { loadScheduledJobs } from '../../_shared/scheduled-jobs.ts';
 import { platformGaps } from '../../_shared/platform-setup-checks.ts';
@@ -230,9 +231,14 @@ export async function runDoctorChecks(
   const repoByProject = new Map(
     ((reposRes.data ?? []) as DoctorRepoRow[]).map((r) => [r.project_id, r]),
   );
-  for (const pid of enabledProjects) {
-    checks.push(codebaseIndexDoctorCheck(pid, repoByProject.get(pid), appName.get(pid) ?? null));
-  }
+  const readings = await Promise.all(projectIds.map((pid) => loadCodeReading(db, pid, settingsRes.error ? undefined : enabledProjects.has(pid))));
+  projectIds.forEach((pid, i) => {
+    const { use, off } = readings[i];
+    if (use === 'upload') checks.push(uploadedCodeDoctorCheck(pid, appName.get(pid) ?? null));
+    if (use === 'repo') checks.push(codebaseIndexDoctorCheck(pid, repoByProject.get(pid), appName.get(pid) ?? null));
+    // Also when another repo of the app is read: a diagnosis without code can be about this one.
+    if (use === 'unknown' || off.length > 0) checks.push(codeNotReadDoctorCheck(pid, use === 'unknown' ? null : off, use === 'off', appName.get(pid) ?? null));
+  });
 
   // ── Observability transports ───────────────────────────────────────
   const env = (name: string) => Deno.env.get(name);

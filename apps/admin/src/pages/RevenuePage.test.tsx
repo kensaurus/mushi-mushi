@@ -126,12 +126,33 @@ describe('RevenuePage', () => {
     expect([...host!.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Refresh'])
   })
 
-  it('says no sales yet and names the apps', async () => {
+  it('says no sales yet, and names no app it was not sent', async () => {
     await render(data(empty))
     expect(host!.textContent).toContain('No sales yet, in any app.')
-    expect(part('revenue-figures')).toBeNull()
-    expect(part('revenue-quiet-apps')?.textContent).toMatch(/lets-talk.*yen-yen/)
+    expect(part('revenue-month-JPY')).toBeNull()
+    expect(part('revenue-by-app')).toBeNull()
+    expect(host!.textContent).not.toMatch(/tsumagoi|yen-yen|lets-talk/i)
     expect(part('revenue-payments')?.textContent).toContain('No payments yet.')
+  })
+
+  it('draws what an app kept and gave back this month, on a scale of its own currency', async () => {
+    await render(data())
+    const yen = [...part('revenue-month-JPY')!.querySelectorAll('[data-testid="revenue-app-row"]')]
+    expect(yen).toHaveLength(2)
+    expect(yen[0].querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('¥35,100 kept, ¥13,700 given back')
+    const widths = [...yen[0].querySelectorAll<HTMLElement>('[role="img"] > span')].map((x) => Number.parseFloat(x.style.width))
+    expect(widths[0] + widths[1]).toBeCloseTo(100)
+    expect([...part('revenue-month-USD')!.querySelectorAll<HTMLElement>('[role="img"] > span')][0].style.width).toBe('100%')
+  })
+
+  it('a payment that gave nothing has the one filled button, and opens where that payment is', async () => {
+    const opened = vi.spyOn(window, 'open').mockReturnValue(null)
+    await render(data({ exceptions: [{ at: '2026-12-20T00:00:00Z', app: 'tsumagoi', provider: 'stripe', ref: 'pi_1', reason: 'unknown_pack', amount: 500, currency: 'JPY' }, { at: '2026-12-19T00:00:00Z', app: 'yen-yen', provider: 'revenuecat', ref: 'GPA.7', reason: 'unknown_product', amount: null, currency: null }] }))
+    expect(host!.querySelectorAll('button.bg-brand')).toHaveLength(1)
+    await act(async () => (part('revenue-first-action') as HTMLButtonElement).click())
+    expect(opened).toHaveBeenCalledWith('https://dashboard.stripe.com/payments/pi_1', '_blank', 'noreferrer')
+    expect(part('revenue-exceptions')!.querySelector('a')?.textContent).toBe('Look it up in RevenueCat')
+    opened.mockRestore()
   })
 
   it('refreshes past the server’s hold', async () => {

@@ -42,8 +42,8 @@ export function ScreensCard({ projectId }: { projectId: string }) {
       title="Screens"
       id="home-screens"
       action={
-        <Link to="/screens" className="text-2xs text-accent-foreground hover:text-accent underline underline-offset-2 max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
-          Open Screens →
+        <Link to="/screens" className="text-sm text-fg-secondary hover:text-fg hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
+          Open Screens
         </Link>
       }
     >

@@ -215,6 +215,10 @@ export const ROLE_WORD: Record<ProviderRole, string> = {
 
 export interface OverviewCell {
   role: ProviderRole
+  /** Whether the app's default order has a step for it, turned on or off. */
+  inDefault: boolean
+  /** Its place among the steps that are tried, from 0; -1 when it is not tried. */
+  pos: number
   /** Why it is off: a step turned off, or the provider switched off for every app. */
   offReason: 'step' | 'provider' | null
   /** Features with their own order that try this provider (turned on), beside the default. */
@@ -230,6 +234,10 @@ export interface OverviewCell {
 export interface OverviewRow {
   app: string
   cells: Map<string, OverviewCell>
+  /** The default order's chain, for its Edit button; null when the app has none. */
+  defaultChainId: string | null
+  /** Features that do not follow the default order. */
+  ownOrders: number
   incidents: number
   calls: number
   cost: number
@@ -300,9 +308,10 @@ export function buildOverview(snapshot: OpsSnapshot, providers: readonly string[
       rowIncidents += inc?.total ?? 0
       rowCalls += u.calls
       rowCost += u.cost
-      cells.set(p, { role, offReason, overrides, ...u, incidents: inc?.total ?? 0, crit: inc?.crit ?? false })
+      cells.set(p, { role, inDefault, pos, offReason, overrides, ...u, incidents: inc?.total ?? 0, crit: inc?.crit ?? false })
     }
-    return { app, cells, incidents: rowIncidents, calls: rowCalls, cost: rowCost }
+    const ownOrders = chains.filter((c) => !c.isDefault).reduce((n, c) => n + c.members.length, 0)
+    return { app, cells, defaultChainId: def?.id ?? null, ownOrders, incidents: rowIncidents, calls: rowCalls, cost: rowCost }
   })
 }
 
@@ -327,18 +336,6 @@ export function chainStepStates(steps: readonly Pick<ChainStep, 'provider' | 'en
   const live = states.filter((s) => s.off === null).length
   const line = live === steps.length ? null : live === 0 ? 'No step can run' : `${live} of ${steps.length} ${steps.length === 1 ? 'step' : 'steps'} can run`
   return { steps: states, line }
-}
-
-/**
- * The page's one line: each routed provider in a word or two, then open incidents.
- * "OpenAI working · OpenRouter not checked yet · Anthropic off for all apps · 0 open incidents".
- */
-export function routesStatusLine(health: readonly ProviderHealth[], openIncidents: number): { text: string; tone: 'ok' | 'warn' | 'danger' } {
-  const parts = health.map((h) => `${providerName(h.provider)} ${h.word.charAt(0).toLowerCase() + h.word.slice(1)}`)
-  parts.push(`${openIncidents} open incident${openIncidents === 1 ? '' : 's'}`)
-  const down = health.some((h) => h.kind === 'down')
-  const warn = health.some((h) => h.kind === 'warn' || h.kind === 'stale' || h.kind === 'unknown' || h.kind === 'off')
-  return { text: parts.join(' · '), tone: down ? 'danger' : warn || openIncidents > 0 ? 'warn' : 'ok' }
 }
 
 export interface KillImpact {
@@ -816,4 +813,32 @@ export function scoutSuggestions(events: ReadonlyArray<{ kind: string; body: str
   read(SCOUT_LINE, false)
   read(SCOUT_SMALLER_LINE, true)
   return { at: latest.occurred_at, items: all.filter((s) => !s.smaller), smaller: all.filter((s) => s.smaller) }
+}
+
+export interface FallbackLead {
+  sentence: string
+  /** The order with nothing left to try, or the provider to stop trying first. */
+  act: { kind: 'open-order'; app: string; chainId: string } | { kind: 'switch-off'; provider: string }
+}
+
+/** What to do about a provider that is down: give a stranded order a next step, else stop trying it first. Null when none is down. */
+export function fallbackLead(routes: readonly AiRoute[], health: ReadonlyMap<string, ProviderHealth>, appName: (app: string) => string): FallbackLead | null {
+  const isDown = (p: string) => health.get(p)?.kind === 'down'
+  const apps = groupChains(routes)
+  const down = [...health.values()].filter((h) => h.kind === 'down')
+  if (down.length === 0) return null
+  const names = down.map((h) => providerName(h.provider)).join(' and ')
+  const verb = down.length === 1 ? 'is' : 'are'
+  const live = (c: RouteChain) => c.steps.filter((s) => s.enabled && !(health.get(s.provider)?.killed ?? false))
+  const stranded = apps.flatMap(({ app, chains }) => chains.filter((c) => live(c).length > 0 && live(c).every((s) => isDown(s.provider))).map((c) => ({ app, c })))
+  if (stranded.length > 0) {
+    const first = stranded.find((x) => x.c.isDefault) ?? stranded[0]!
+    const others = new Set(stranded.map((x) => x.app)).size - 1
+    const who = `${appName(first.app)}${others > 0 ? ` and ${others} more` : ''}`
+    return { sentence: `${names} ${verb} down, and ${who} ${others > 0 ? 'have' : 'has'} nothing to try after it.`, act: { kind: 'open-order', app: first.app, chainId: first.c.id } }
+  }
+  const provider = down[0]!.provider
+  const firstFor = apps.filter(({ chains }) => chains.some((c) => c.isDefault && live(c)[0]?.provider === provider)).length
+  if (firstFor === 0) return null
+  return { sentence: `${providerName(provider)} is down. ${firstFor === 1 ? '1 app tries' : `${firstFor} apps try`} it first, then the next one.`, act: { kind: 'switch-off', provider } }
 }

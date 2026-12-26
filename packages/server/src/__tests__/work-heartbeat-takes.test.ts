@@ -38,10 +38,12 @@ describe('storeHost', () => {
 // `local_infer` was accepted by the server for a release and never by the database.
 it('the database accepts every ability the server does (the newest work_hosts_takes_check)', () => {
   const dir = new URL('../../supabase/migrations/', import.meta.url)
-  const lists = readdirSync(dir)
-    .sort()
-    .flatMap((f) => [...readFileSync(new URL(f, dir), 'utf8').replace(/^\s*--.*$/gm, '').matchAll(/add constraint work_hosts_takes_check\s+check \(takes <@ array\[([^\]]+)\]/gi)].map((m) => m[1]!))
+  const files = readdirSync(dir).sort().map((f) => readFileSync(new URL(f, dir), 'utf8').replace(/^\s*--.*$/gm, ''))
+  const lists = files.flatMap((sql, at) => [...sql.matchAll(/add constraint work_hosts_takes_check\s+check \(takes <@ array\[([^\]]+)\]/gi)].map((m) => ({ at, words: m[1]! })))
   expect(lists.length).toBeGreaterThan(1)
-  const allowed = [...lists.at(-1)!.matchAll(/'([a-z_]+)'/g)].map((m) => m[1])
-  expect([...allowed].sort()).toEqual([...HOST_TAKES].sort())
+  const last = lists.at(-1)!
+  const wordsOf = (list: string) => [...list.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]!)
+  // A later file may read the list from the database and extend it (upkeep-runs-migration.runtime.test.ts runs that one).
+  const extended = files.slice(last.at + 1).filter((sql) => sql.includes("'work_hosts_takes_check'")).flatMap((sql) => [...sql.matchAll(/v_vals \|\| array\[([^\]]+)\]/g)].flatMap((m) => wordsOf(m[1]!)))
+  expect([...wordsOf(last.words), ...extended].sort()).toEqual([...HOST_TAKES].sort())
 })

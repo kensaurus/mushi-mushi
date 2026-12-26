@@ -342,7 +342,11 @@ async function exportData(c: Context): Promise<Response> {
     if (!appId) {
       const { data, error } = await db.auth.admin.getUserById(userId);
       if (error) throw new Error(error.message);
-      return c.json({ ok: true, data: { account: { id: userId, email: data.user?.email ?? null, created_at: data.user?.created_at ?? null }, apps: plan.apps.map((a) => ({ id: a.id, name: a.name, slug: a.slug })) } });
+      const [devices, settings] = await Promise.all([
+        rows(db.from('user_push_subscriptions').select('user_agent, created_at').eq('user_id', userId)),
+        rows(db.from('user_notice_settings').select('serious, ready, stuck, critical_at_night, time_zone, quiet_from, quiet_to, last_sent_at, told').eq('user_id', userId)),
+      ]);
+      return c.json({ ok: true, data: { account: { id: userId, email: data.user?.email ?? null, created_at: data.user?.created_at ?? null }, notices: { devices, settings: settings[0] ?? null }, apps: plan.apps.map((a) => ({ id: a.id, name: a.name, slug: a.slug })) } });
     }
     if (!plan.apps.some((a) => a.id === appId)) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'App not found' } }, 404);
     const after = c.req.query('after') || '00000000-0000-0000-0000-000000000000';

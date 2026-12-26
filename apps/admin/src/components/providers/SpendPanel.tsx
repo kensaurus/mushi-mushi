@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/components/providers/SpendPanel.tsx
- * PURPOSE: The Spend tab. KPI tiles (cost, sold, margin, credits users
+ * PURPOSE: The Spend tab. One line (cost, sold, margin, credits users
  *          hold), an app × provider heat grid of cost for 24 h or 30 d with
  *          a red outline where cost beat what was sold and the margin as a
  *          ▲/▼ chip, a totals row, and a 48 h hourly stacked bar per
@@ -14,7 +14,7 @@ import { buildHourlyBars, buildSpendGrid, cellKey, formatMicroUsd, hourlyEmptyTe
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { heatClass } from '../../lib/ciWeek'
 import { Card, SegmentedControl } from '../ui'
-import { Chip } from '../signal/Chip'
+import { providerName } from '../../lib/routeChains'
 import { ChangeChip } from '../signal/AgeChips'
 
 /** Margin as the kit's change chip; "—" when there is nothing to compare. */
@@ -32,15 +32,6 @@ const WINDOWS = [
 
 /** Stack colours per app: the validated teal ramp, darkest last. */
 const APP_FILL = ['bg-viz-heat-3', 'bg-viz-heat-5', 'bg-viz-heat-2', 'bg-viz-heat-6', 'bg-viz-heat-4', 'bg-viz-heat-1']
-
-function Kpi({ label, value, tone = 'plain', testId }: { label: string; value: string; tone?: 'plain' | 'bad'; testId?: string }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-0.5 border-t border-rule-subtle pt-1.5" data-testid={testId}>
-      <span className="text-xs font-semibold text-fg-secondary">{label}</span>
-      <span className={`text-lg leading-none font-extrabold tabular-nums ${tone === 'bad' ? 'text-danger-foreground' : 'text-fg'}`}>{value}</span>
-    </div>
-  )
-}
 
 export function SpendPanel({ snapshot, appName = (a: string) => a }: { snapshot: OpsSnapshot; appName?: (app: string) => string }) {
   const [win, setWin] = useState<Window>('24h')
@@ -73,30 +64,28 @@ export function SpendPanel({ snapshot, appName = (a: string) => a }: { snapshot:
           )}
         </p>
       ) : (
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-        <Kpi label="Cost" value={formatMicroUsd(t.cost)} tone={t.cost > t.sell ? 'bad' : 'plain'} />
-        <Kpi label="Sold" value={formatMicroUsd(t.sell)} />
-        <div className="flex min-w-0 flex-col gap-0.5 border-t border-rule-subtle pt-1.5">
-          <span className="text-xs font-semibold text-fg-secondary">Margin</span>
-          <span className="text-lg leading-none">
-            <MarginChip value={t.margin} />
+        <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-base text-fg" data-testid="spend-sums">
+          <span>
+            The calls cost <b className={`tabular-nums ${t.cost > t.sell ? 'text-danger-foreground' : ''}`}>{formatMicroUsd(t.cost)}</b> and sold for <b className="tabular-nums">{formatMicroUsd(t.sell)}</b>
           </span>
-        </div>
-        <Kpi label="Credits held" value={formatMicroUsd(liability)} testId="spend-liability" />
-      </div>
+          <MarginChip value={t.margin} />
+          <span className="text-sm text-fg-secondary" data-testid="spend-liability">
+            Your users hold {formatMicroUsd(liability)} in credits.
+          </span>
+        </p>
       )}
 
       {empty ? null : (
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-xs" data-testid="spend-grid">
+          <table className="w-full border-collapse text-sm" data-testid="spend-grid">
             <thead>
-              <tr className="bg-surface-overlay">
+              <tr>
                 <th className="px-2 py-1 text-left font-bold text-fg-secondary" scope="col">
                   App
                 </th>
                 {grid.providers.map((p) => (
                   <th key={p} className="px-2 py-1 text-left font-bold text-fg-secondary" scope="col">
-                    {p}
+                    {providerName(p)}
                   </th>
                 ))}
                 <th className="px-2 py-1 text-right font-bold text-fg-secondary" scope="col">
@@ -140,7 +129,7 @@ export function SpendPanel({ snapshot, appName = (a: string) => a }: { snapshot:
                   </tr>
                 )
               })}
-              <tr className="border-t-2 border-edge bg-surface-overlay" data-testid="spend-totals">
+              <tr className="border-t-2 border-edge" data-testid="spend-totals">
                 <th scope="row" className="px-2 py-1 text-left font-bold text-fg">
                   Total
                 </th>
@@ -183,7 +172,7 @@ export function SpendPanel({ snapshot, appName = (a: string) => a }: { snapshot:
         {hourly.providers.map((p) => (
           <div key={p} className="flex items-end gap-2">
             <span className="w-24 shrink-0">
-              <Chip>{p}</Chip>
+              <span className="text-sm text-fg">{providerName(p)}</span>
             </span>
             <div className="flex h-8 flex-1 items-end gap-px" role="img" aria-label={`${p}: cost per hour`}>
               {hourly.bars.get(p)!.map((b) => (

@@ -41,11 +41,12 @@ describe('RunDetail evidence', () => {
     expect(host.textContent).toContain('No evidence captured for this run.')
   })
 
-  it('shows a screenshot that has a file, and counts only those', async () => {
-    data.evidence = [row({ id: 'a' }), row({ id: 'c', signed_url: 'https://files.example/a.png?token=t' })]
+  it('shows a screenshot that has a file, and counts only the files there are', async () => {
+    data.evidence = [row({ id: 'a' }), row({ id: 'c', signed_url: 'https://files.example/a.png?token=t' }), row({ id: 'd', kind: 'console' }), row({ id: 'e', kind: 'console', signed_url: 'https://files.example/c.txt?token=t' })]
     await show()
     expect(host.querySelectorAll('img')).toHaveLength(1)
-    expect(host.textContent).toContain('Evidence (1)')
+    expect(host.textContent).toContain('Other evidence (1)')
+    expect(host.textContent).not.toContain('No evidence captured')
     expect(host.textContent).not.toContain('qa-evidence/')
   })
 })

@@ -5,10 +5,11 @@
  *          instead (DependencyHolesTable). A check that never ran is never shown as passing.
  */
 
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { SUSPECTED_HINT } from '../../lib/findingEvidence'
 import { CopyPromptButton } from '../gates/CopyFixPromptButton'
 import { StatusPill } from '../signal/StatusMark'
+import { PanePart } from '../split/PanePart'
 import { Btn, RelativeTime } from '../ui'
 import { Details } from '../ui/Details'
 import { HelpNote } from '../ui/HelpNote'
@@ -17,21 +18,12 @@ import { fixAllHolesPrompt, holesSplit, holesSplitWords, type HoleRow } from './
 import { DEPENDENCY_RULE } from './recipeVerdict'
 import { checkFixPrompt, findingPlace, riskCheckCause, riskCheckMark, type RiskCheck } from './riskChecks'
 
-export function PanePart({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section aria-label={title} className="flex min-w-0 flex-col gap-2 border-t border-rule-subtle pt-3">
-      <h4 className="text-sm font-semibold text-fg">{title}</h4>
-      {children}
-    </section>
-  )
-}
-
 export function RiskCheckPane({ check, holes, locked, running, onRun }: {
   check: RiskCheck
   /** Open dependency holes as rows (dev-only included, worst first); null while unread. */
   holes: HoleRow[] | null
-  /** Why the checks cannot be run from here; null when they can. */
-  locked: string | null
+  /** A viewer cannot run the checks; the page says so once. */
+  locked: boolean
   running: boolean
   onRun: () => void
 }) {
@@ -53,7 +45,7 @@ export function RiskCheckPane({ check, holes, locked, running, onRun }: {
 
       {check.state === 'error' ? (
         <>
-          {locked ? <p className="text-sm text-fg-secondary">{locked}</p> : (
+          {locked ? null : (
             <div>
               <Btn kind="run" size="sm" variant="primary" onClick={onRun} loading={running} disabled={running}>
                 Run again

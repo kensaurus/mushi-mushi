@@ -27,7 +27,7 @@ export function ReportSourceTag({ report, className = '', reporterKind }: { repo
       data-source-kind={kind}
     >
       <Sign char={meta.glyph} />
-      {who ?? reportSourceLabel(report)}
+      <span data-word="">{who ?? reportSourceLabel(report)}</span>
     </Badge>
   )
 }

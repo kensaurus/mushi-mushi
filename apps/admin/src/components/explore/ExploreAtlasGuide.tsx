@@ -10,14 +10,16 @@ import { exploreTabOverlay } from '../../lib/guideLiveOverlay'
 import type { ExploreStats, ExploreTopPriority } from './ExploreStatsTypes'
 
 interface Props {
+  /** False for a viewer: no way to connect the repo. */
+  mayChange?: boolean
   topPriority?: ExploreTopPriority
   stats?: Pick<
     ExploreStats,
-    'indexedFiles' | 'symbolCount' | 'topPriority' | 'codebaseIndexEnabled'
+    'indexedFiles' | 'symbolCount' | 'topPriority' | 'codebaseIndexEnabled' | 'codeIndexUse'
   >
 }
 
-export function ExploreAtlasGuide({ topPriority, stats }: Props) {
+export function ExploreAtlasGuide({ topPriority, stats, mayChange = true }: Props) {
   const needsGuidance =
     topPriority === 'not_enabled' ||
     topPriority === 'empty' ||
@@ -59,10 +61,15 @@ export function ExploreAtlasGuide({ topPriority, stats }: Props) {
         <Link to="/explore?tab=index" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
           Index
         </Link>{' '}
-        tab or connect your repo on{' '}
-        <Link to="/connect" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
-          Connect
-        </Link>
+        tab
+        {mayChange && (
+          <>
+            {' '}or connect your repo on{' '}
+            <Link to="/connect" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
+              Connect
+            </Link>
+          </>
+        )}
         .
       </p>
     </FeatureExplainPanel>

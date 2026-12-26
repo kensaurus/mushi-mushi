@@ -106,7 +106,7 @@ The console's **Design system** page (`/design`) shows:
 
 **Editing a token** opens a draft pull request that changes only your source token
 file. Editing a rule opens one that changes only `mushi.recipe.json`. The pull
-request stays a draft, so your CI does not run until you mark it ready. Mushi Mushi never
+request stays a draft until you mark it ready. Mushi Mushi never
 writes to your default branch, to workflow files, lockfiles, env files or generated
 exports.
 
@@ -333,7 +333,7 @@ A recipe change is always a **draft pull request** to files the recipe allows
 in `change.allowPaths`: token files, budgets in `mushi.recipe.json`,
 `.env.example`, and store listing text under `store.listingDir`. Workflows,
 env files, lockfiles, generated exports and migrations are never written. The
-draft stays a draft, so your CI does not run until you mark it ready. A
+draft stays a draft until you mark it ready. A
 listing change is published by your own CI after you merge.
 
 ### From the console

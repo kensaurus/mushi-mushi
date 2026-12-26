@@ -42,6 +42,9 @@
   "components/explore/ExploreDiagramPublishCard.tsx": {
     "noVariant": 1
   },
+  "components/explore/ExploreIndexTab.tsx": {
+    "noVariant": 1
+  },
   "components/explore/ExploreUnderstandEmpty.tsx": {
     "secondFilled": 2
   },
@@ -298,9 +301,6 @@
     "noVariant": 1
   },
   "pages/CompliancePage.tsx": {
-    "noVariant": 1
-  },
-  "pages/ExplorePage.tsx": {
     "noVariant": 1
   },
   "pages/FeedbackPage.tsx": {

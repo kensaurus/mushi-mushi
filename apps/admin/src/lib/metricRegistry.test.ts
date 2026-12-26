@@ -27,7 +27,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { PipelineGroup, PipelineStage } from './pipeline'
 import { needsYouCount, stuckByProject } from './pipelineSignals'
-import { splitEmptyStages, stageStuckWords } from '../components/pipeline/PipelineFunnel'
+import { stageStuckWords } from '../components/pipeline/PipelineFunnel'
 import { FIXED_NAMES } from './numberNames'
 import { heldRiskWords } from './heldCounts'
 import { lastShipOf } from './appSignals'
@@ -39,7 +39,7 @@ import { screensImprovedTile } from './timeline'
 import { blueprintFindings } from './checkCardStatus'
 import { holesSplit, holesSplitWords } from '../components/recipe/dependencyHoles'
 import { deciderSegments } from '../components/fixes/FixSupervisionStrip'
-import { healthLead } from '../components/health/HealthSnapshotStrip'
+import { healthProblems } from '../components/health/healthProblems'
 import { summarizeScheduledJobs, type ScheduledJobRow } from '../components/health/scheduledJobs'
 import { deployAge } from './deployAge'
 import { heldCountsLine } from './heldCounts'
@@ -84,7 +84,7 @@ const METRIC_REGISTRY: readonly RegisteredMetric[] = [
     forbidden: [
       { file: 'components/projects/projectNextSteps.ts', pattern: /stuck\s*=.*pdca_bottleneck_count/, why: 'Apps read the PDCA bottleneck count as "stuck" (5 beside 12, r8 #3)' },
       { file: 'components/projects/ProjectNextStepsPanel.tsx', pattern: /pdca_bottleneck_count/, why: 'the stuck column is the pipeline split (r8 #3)' },
-      { file: 'components/pipeline/PipelineFunnel.tsx', pattern: /s\.count === 0 && s\.id !== selected/, why: 'a stage with stuck work folded into "Empty now" (r8 #4)' },
+      { file: 'components/pipeline/PipelineFunnel.tsx', pattern: /empty = s\.count === 0(?! && !words)/, why: 'a stage with stuck work drawn as an empty stop (r8 #4)' },
     ],
     serverChecks: [{ file: '_shared/pipeline-view.ts', pattern: /byProject: countByProject\(items\)/, why: 'per-app counts over every item, not the cut list' }],
   },
@@ -269,7 +269,7 @@ const METRIC_REGISTRY: readonly RegisteredMetric[] = [
     id: 'screens_improved_30d',
     name: 'Screens improved, 30 days (score up 2+ points after a new version)',
     server: '_shared/ux-timeline.ts monthSummary screens_up / screens_down: every mover across two builds, before the top-5 slice',
-    shows: [{ file: 'pages/TimelinePage.tsx', uses: 'screensImprovedTile', from: 'lib/timeline' }, { file: 'pages/TimelinePage.tsx', uses: 'typicalScoreDetail', from: 'lib/timeline' }],
+    shows: [{ file: 'pages/TimelinePage.tsx', uses: 'screensImprovedTile', from: 'lib/timeline' }, { file: 'pages/TimelinePage.tsx', uses: 'betterLine', from: 'lib/timeline' }],
     forbidden: [{ file: 'pages/TimelinePage.tsx', pattern: /value=\{m\.screens_improved\}/, why: 'improve-loop changes (0) beside two screens that rose 2 points (r8 #16)' }],
     serverChecks: [{ file: '_shared/ux-timeline.ts', pattern: /screens_up: movers\.filter\(\(m\) => m\.to > m\.from\)\.length/, why: 'counted before the top-5 slice' }],
   },
@@ -279,9 +279,13 @@ const METRIC_REGISTRY: readonly RegisteredMetric[] = [
     server: 'api/routes/project-codebase.ts codeFilesIndexed = project_repos.index_files_indexed (the status banner\'s number)',
     shows: [
       { file: 'pages/ExplorePage.tsx', uses: 'codeFilesCount', from: 'lib/exploreCounts' },
+      { file: 'components/explore/ExploreGlance.tsx', uses: 'codeFilesCount', from: 'lib/exploreCounts' },
       { file: 'lib/statTooltips/explore.ts', uses: 'codeFilesCount', from: 'lib/exploreCounts' },
     ],
-    forbidden: [{ file: 'pages/ExplorePage.tsx', pattern: /value=\{stats\.indexedFiles\}/, why: '"Files 1141" whole-file rows under "5,000 of 6,577 code files" (r8 #8)' }],
+    forbidden: [
+      { file: 'pages/ExplorePage.tsx', pattern: /value=\{stats\.indexedFiles\}/, why: '"Files 1141" whole-file rows under "5,000 of 6,577 code files" (r8 #8)' },
+      { file: 'components/explore/ExploreGlance.tsx', pattern: /value=\{stats\.indexedFiles\}/, why: '"Files 1141" whole-file rows under "5,000 of 6,577 code files" (r8 #8)' },
+    ],
     serverChecks: [{ file: 'api/routes/project-codebase.ts', pattern: /primaryRepo\?\.index_files_indexed/, why: 'the sweep count, not the whole-file rows' }],
   },
   {
@@ -317,10 +321,8 @@ const METRIC_REGISTRY: readonly RegisteredMetric[] = [
     id: 'open_accounts',
     name: 'Accounts open now (closed and synthetic test accounts not counted)',
     server: 'super_admin_metrics (migration 20261216220000): auth.users less synthetic_accounts',
-    shows: [
-      { file: 'components/users/UsersSnapshotStrip.tsx', uses: 'OPEN_ACCOUNTS_LABEL', from: 'lib/statTooltips/users' },
-      { file: 'components/users/UsersReadout.tsx', uses: 'OPEN_ACCOUNTS_LABEL', from: 'lib/statTooltips/users' },
-    ],
+    // 2026-12-25: once on the page; the developer details no longer repeat the page's numbers.
+    shows: [{ file: 'components/users/UsersSnapshotStrip.tsx', uses: 'OPEN_ACCOUNTS_LABEL', from: 'lib/statTooltips/users' }],
     forbidden: [{ file: 'lib/statTooltips/users.ts', pattern: /Every account ever created/, why: '"all time" over a count that fell 29 → 26 (r9 NEW 2)' }],
     serverChecks: [{ file: '../migrations/20261216220000_super_admin_metrics_open_accounts.sql', pattern: /not exists \(select 1 from public\.synthetic_accounts s where s\.user_id = u\.id\)/, why: 'the 24-hour test accounts the sweep deletes are not counted' }],
   },
@@ -418,13 +420,12 @@ describe('metric registry: the selectors agree on the walk fixture', () => {
     { id: 'ci', label: 'Tests', count: 0, stuck: 0, oldestAt: null, groups: [] },
   ]
 
-  it('stuck: the header, the stage boxes, Home\'s stations and the per-app split are one number', () => {
+  it('stuck: the header, the stops on the line, Home\'s stations and the per-app split are one number', () => {
     const total = needsYouCount(stages).total
     expect(total).toBe(15)
     // Home's "N stuck." line (ReleaseCard releaseStuckLine) adds the stations' stuck and the reverts.
     expect(releaseProgress(stationsFromStages(stages)).stuck).toBe(total)
-    const boxes = splitEmptyStages(stages, null).boxes
-    expect(boxes.reduce((n, s) => n + (stageStuckWords(s) ? Number.parseInt(stageStuckWords(s)!.lead, 10) : 0), 0)).toBe(total)
+    expect(stages.reduce((n, s) => n + (stageStuckWords(s) ? Number.parseInt(stageStuckWords(s)!.lead, 10) : 0), 0)).toBe(total)
     expect(stuckByProject(stages).get('mm')).toBe(total)
   })
 
@@ -469,8 +470,8 @@ describe('metric registry: the selectors agree on the walk fixture', () => {
     // NEW 3: the banner's total is the doctor card's (every Needs you row).
     const job = (key: string, late: boolean): ScheduledJobRow => ({ key, jobname: key, schedule: '0 * * * *', word: 'Needs you', tone: late ? 'warn' : 'danger', reason: '', lastRunAt: null, failed: !late, late })
     const jobs = summarizeScheduledJobs([job('a', false), job('b', false), job('cron-history-prune', true), { ...job('ok', false), word: 'OK', tone: 'ok' }])
-    const lead = healthLead({ stats: { errorRatePct: 0, fallbackRatePct: 0, totalCalls: 1 }, failing: jobs.failing, overdue: jobs.overdue, window: '24h' })
-    expect(lead.sentence).toMatch(/^3 scheduled jobs need you: 2 failed/)
+    const [lead] = healthProblems({ stats: { errorRatePct: 0, fallbackRatePct: 0, totalCalls: 1 }, failing: jobs.failing, overdue: jobs.overdue, window: '24h' })
+    expect(`${lead?.title}: ${lead?.detail}`).toMatch(/^3 scheduled jobs are not OK: 2 failed/)
     // NEW 11: one deploy, one age on Home, Apps and Progress.
     const now = Date.parse('2026-12-11T03:56:37Z')
     expect(deployAge('2026-12-09T14:56:37Z', now)).toMatchObject({ short: '37h', words: '37 hours ago', days: 1 })

@@ -19,7 +19,7 @@
  */
 
 import { designRulesCheck, isUiPath, noDiffLine, screensCheck, type QualityMode, type QualityPolicy } from './quality-gate.ts'
-import { carriesFacts, factChanges, prRuleHits, RULE_GROUP, type PrCheckFile, type PrRuleGroup, type PrRuleHit, type PrRulesResult } from './pr-check-rules.ts'
+import { carriesFacts, factChanges, isRuntimeCode, isScreenCode, prRuleHits, RULE_GROUP, type PrCheckFile, type PrRuleGroup, type PrRuleHit, type PrRulesResult } from './pr-check-rules.ts'
 import { isCiConfigPath } from './pr-check-read.ts'
 import { onlyAdvisoryGaps, type PrCheckItem, type PrCheckItemStatus, type PrCheckOutcome } from './pr-check-types.ts'
 export type { PrCheckItem, PrCheckItemId, PrCheckItemStatus, PrCheckOutcome } from './pr-check-types.ts'
@@ -27,6 +27,7 @@ import type { PairPage } from './screen-pair.ts'
 import { blastRadiusItem, type PolicyScan } from './rls-blast-radius.ts'
 import { expectationMarkdown, type Expectation } from './expectation-contract.ts'
 import { migrationSafetyItem } from './migration-safety.ts'
+import { diffIsWhole } from './sql-reader.ts'
 import { testWeakeningItem } from './test-weakening.ts'
 import { guardsItem, type LiveGuard } from './bug-guards.ts'
 import { areaWords, type DiffReadNeed, type DiffReadStatus } from './diff-read-gate.ts'
@@ -175,6 +176,10 @@ function ruleItem(group: PrRuleGroup, hits: readonly PrRuleHit[], touched: boole
   if (!touched) return { id: group, status: 'not_needed', label: `${w.name}: nothing to check`, detail: w.none }
   if (group === 'comprehension' && unread.length > 0) {
     return { id: group, status: 'not_checked', label: `${w.name}: not all read`, detail: noDiffLine(allUnread) }
+  }
+  // The rule only advises (ADVISORY_RULE_ITEMS), so a file it could not read never stops the merge either (ADR 0127).
+  if (group === 'destructive' && unread.length > 0) {
+    return { id: group, status: 'not_checked', advisory: true, label: `${w.name}: not all read`, detail: `GitHub sent no whole diff for ${unread.length} code ${unread.length === 1 ? 'file' : 'files'} (${unread.slice(0, 3).join(', ')}${unread.length > 3 ? ` and ${unread.length - 3} more` : ''}), so ${unread.length === 1 ? 'it was' : 'they were'} not checked.` }
   }
   return { id: group, status: 'pass', label: `${w.name}: kept`, detail: w.pass }
 }
@@ -385,8 +390,10 @@ const SERVER_CODE = /\.([cm]?[jt]sx?|py|go|rb|php)$/i
  * an advisory Not checked that links to the scan and counts in policies coverage (lead 2026-12-06).
  */
 function policiesItem(files: readonly PrCheckFile[], p: NonNullable<PrCheckInput['policyScan']>, now: Date): PrCheckItem {
-  const item: PrCheckItem = { id: 'policies', ...blastRadiusItem(files, p.scan, now, { scanWithoutRefsAt: p.scanWithoutRefsAt ?? null }) }
-  if (item.status !== 'not_checked' || !p.setupUrl) return item
+  const { gap, ...found } = { gap: undefined, ...blastRadiusItem(files, p.scan, now, { scanWithoutRefsAt: p.scanWithoutRefsAt ?? null }) }
+  const item: PrCheckItem = { id: 'policies', ...found }
+  // A file or a statement Mushi could not read is not a setup step: it waits for a person.
+  if (gap !== 'scan' || !p.setupUrl) return item
   return {
     ...item,
     advisory: true,
@@ -457,7 +464,7 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
     screens,
     designItem,
     ruleItem('comprehension', rules.hits, screenCode, rules.unread, unreadUi.length >= rules.unread.length ? unreadUi : rules.unread),
-    ruleItem('destructive', rules.hits, anyCode, rules.unread),
+    ruleItem('destructive', rules.hits, anyCode, files.filter((f) => (isScreenCode(f.filename) || isRuntimeCode(f.filename)) && !diffIsWhole(f)).map((f) => f.filename)),
     ciConfigItem(files),
     factsItem(files, input.headDate, unreadUi),
     foldedItem(input.folded ?? []),

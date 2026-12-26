@@ -41,6 +41,20 @@ export interface Diagnosis {
   rootCause: string | null
 }
 
+/**
+ * The diagnosis "Send test report" brings, word for word (server: _shared/demo-report-fixtures.json,
+ * `ipad-safari-login`), so the example a new person reads first is the one they then get.
+ */
+export const SAMPLE_DIAGNOSIS = {
+  title: 'Sign in does nothing on iPad Safari',
+  summary:
+    'On iPad Safari the Sign in button registers the tap but the login request never starts, so the user is stuck on /login with no feedback. Chrome on the same iPad works.',
+  rootCause:
+    "Three taps on the submit button are recorded but no request follows and nothing is logged, so the submit handler never runs in Safari. The likely cause is login code that relies on something WebKit handles differently: a handler on the button's click or touch events instead of the form's submit event, or a touch listener that calls preventDefault and swallows the tap.",
+  suggestedFix:
+    "Move the login logic to the form's onSubmit handler (with event.preventDefault() there), drop any touchstart/touchend handlers on the button, and confirm in Safari's Web Inspector that the POST fires. Add a WebKit run to your end-to-end tests so this cannot come back.",
+} as const
+
 /** @internal Exported for unit tests only. */
 export type ReportReading =
   | { kind: 'queued' }

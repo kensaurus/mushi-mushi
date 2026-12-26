@@ -5,8 +5,9 @@
  *          all, and one pass in one worker came to 1.9; now each step has a worker's time to itself.
  *
  *          What stops one step never stops the others: a cut, an error and a late answer are written
- *          down with the step's name and time, and the pass goes on. When the time or the calls run
- *          out, the next pass starts with the step this one did not reach.
+ *          down with the step's name and time, and the pass goes on. The checks come first in every
+ *          pass. When the time or the calls run out, the next pass goes on after them with the step
+ *          this one did not reach.
  *
  * Platform limits this counts with (read 2026-12-24):
  *   https://supabase.com/docs/guides/functions/limits               2 s of computing time per worker, an answer within 150 s
@@ -21,9 +22,10 @@ import { log as rootLog } from './logger.ts'
 
 const log = rootLog.child('ci-sync')
 
-/** In this order: a person waits for a check, nobody for the release search. */
-export const CI_STEPS = ['attempts', 'fixing', 'checks', 'ships', 'reverts', 'pairwise', 'expectations'] as const
+/** The checks come first in every pass: a person waits for a check, nobody for the release search. The others take turns. */
+export const CI_STEPS = ['checks', 'attempts', 'fixing', 'ships', 'reverts', 'pairwise', 'expectations'] as const
 export type CiStep = (typeof CI_STEPS)[number]
+const [CHECKS, ...OTHERS] = CI_STEPS
 
 /** Attempts one step reads; the pass calls it until MUSHI_CI_SYNC_BATCH are read. */
 export const ATTEMPTS_PER_STEP = 10
@@ -65,7 +67,7 @@ export interface PassResult {
   ran: number
   steps: Array<{ step: CiStep; is: StepAnswer['is']; ms: number; data?: Record<string, unknown> }>
   failed: Array<{ step: CiStep; why: string }>
-  /** The step this pass did not reach; the next one starts there. */
+  /** The step this pass did not reach; the next one goes on there, after the checks. */
   next: CiStep | null
 }
 
@@ -78,8 +80,16 @@ export async function runCiPass(db: SupabaseClient, call: CallStep, opts: { only
     return { ...out, held: true }
   }
   const began = clock()
-  const first = CI_STEPS.indexOf((mark.payload as { next?: CiStep } | null)?.next as CiStep)
-  const order = opts.only ? [opts.only] : [...CI_STEPS.slice(Math.max(first, 0)), ...CI_STEPS.slice(0, Math.max(first, 0))]
+  const stored = (mark.payload as { next?: CiStep } | null)?.next
+  const first = Math.max(OTHERS.findIndex((s) => s === stored), 0)
+  const order: CiStep[] = opts.only ? [opts.only] : [CHECKS, ...OTHERS.slice(first), ...OTHERS.slice(0, first)]
+  /** A step that had a call in this pass gives its turn to the one after it: one long step never keeps the rest waiting. */
+  const nextFrom = (step: CiStep, calledBefore: boolean): CiStep => {
+    if (opts.only) return step
+    const at = OTHERS.findIndex((s) => s === step)
+    if (at < 0) return OTHERS[first]!
+    return calledBefore ? OTHERS[(at + 1) % OTHERS.length]! : step
+  }
   let calls = 0
   try {
     pass: for (const step of order) {
@@ -87,7 +97,7 @@ export async function runCiPass(db: SupabaseClient, call: CallStep, opts: { only
       const times = step === 'attempts' && opts.batch ? Math.ceil(opts.batch / ATTEMPTS_PER_STEP) : plan.calls
       for (let i = 0; i < times; i++) {
         if (calls >= PASS_CALLS || clock() - began + plan.waitMs > PASS_MS) {
-          out.next = step
+          out.next = nextFrom(step, i > 0)
           break pass
         }
         calls++
@@ -105,7 +115,7 @@ export async function runCiPass(db: SupabaseClient, call: CallStep, opts: { only
           if (noted > 0) continue
         } else if (a.is === 'limited') {
           log.warn('ci step not started', { step, ms, why: a.why })
-          out.next = step
+          out.next = nextFrom(step, i > 0)
           break pass
         } else if (a.is === 'failed') {
           log.error('ci step failed', { step, ms, why: a.why })

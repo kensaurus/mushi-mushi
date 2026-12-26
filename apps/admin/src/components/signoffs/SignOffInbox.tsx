@@ -5,7 +5,8 @@
  *            1. why the AI review held it, in one paragraph (the review's own words, labelled);
  *            2. up to 3 things to look at in the diff, as checkboxes (lib/signOffs.ts
  *               signOffLookFor: the review's findings, then the high-risk files; never padded);
- *            3. the decisions: "I read it: fine" and "Needs a fix" (R4-2), and "Revert it" (review
+ *            3. what each decision does, then the decisions, of equal weight: the filled button is the
+ *               one that opens the diff, never an answer (ADR 0163): "I read it: fine" and "Needs a fix" (R4-2), and "Revert it" (review
  *               r4 §6.3, 2026-12-15): a fix that came back needs a way out other than reading. It
  *               opens a revert pull request through the console's one revert path (POST
  *               /v1/admin/fixes/:id/revert, owner or admin, with a reason), after "Verify it's you";
@@ -97,7 +98,7 @@ export function SignOffQueueRow({
   const undone = heldUndoneWords(row)
   return (
     <li
-      className={`flex items-center gap-2 px-4 py-2 ${open ? 'bg-accent-muted' : 'hover:bg-surface-hover'}`}
+      className={`flex items-center gap-2 px-4 py-2 ${open ? 'row-chosen' : 'hover:bg-surface-hover'}`}
       data-testid="fixes-held-row"
       data-high={row.high ? 'yes' : 'no'}
       data-person={row.person ?? 'none'}
@@ -215,7 +216,7 @@ export function SignOffDetail({
   inPane?: boolean
   /** It left the list while it was being read: its words stay, its buttons do not. */
   gone?: boolean
-  /** Another button on the page is the one to press (several fixes are ticked). */
+  /** Another button on the page is the filled one (several fixes are ticked). */
   quiet?: boolean
 }) {
   const phone = usePhone()
@@ -236,6 +237,9 @@ export function SignOffDetail({
   const when = relativeTime(row.shippedAt)
   const why = signOffWhy(row)
   const lookFor = signOffLookFor(row)
+  const deciding = canEditProject && heldUnread(row) && !gone
+  const readHere = row.prUrl != null && (sampled || (row.high && heldUnread(row)))
+  const readVariant = deciding && !quiet ? 'primary' : 'ghost'
   const decide = async (outcome: 'fine' | 'needs_fix') => {
     setStep('saving')
     setMessage(null)
@@ -281,7 +285,7 @@ export function SignOffDetail({
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-3">
           <StatusWord state={heldRowState(row)} className="shrink-0" />
-          {row.diffUrl ? (
+          {row.diffUrl && (readHere || !deciding) ? (
             <Btn kind="open" size="sm" variant="link" href={row.diffUrl}>
               Open the diff
             </Btn>
@@ -304,7 +308,7 @@ export function SignOffDetail({
         <p className="text-xs text-fg-secondary" data-testid="sign-off-read-time">
           {signOffReadTime(row)}
         </p>
-        {row.prUrl && (sampled || (row.high && heldUnread(row))) ? (
+        {readHere && row.prUrl ? (
           <div data-testid="sign-off-diff">
             {showDiff ? (
               <>
@@ -314,11 +318,15 @@ export function SignOffDetail({
                 </p>
               </>
             ) : (
-              <Btn kind="open" size="sm" variant="ghost" onClick={() => setShowDiff(true)} data-testid="sign-off-open-diff">
+              <Btn kind="open" size="sm" variant={readVariant} onClick={() => setShowDiff(true)} data-testid="sign-off-open-diff">
                 Read the diff here
               </Btn>
             )}
           </div>
+        ) : row.diffUrl && deciding ? (
+          <Btn kind="open" size="sm" variant={readVariant} href={row.diffUrl} data-testid="sign-off-open-diff">
+            Open the diff
+          </Btn>
         ) : null}
       </div>
 
@@ -374,6 +382,11 @@ export function SignOffDetail({
       </div>
 
       {row.note ? <p className="text-xs text-fg-secondary">Note: {row.note}</p> : null}
+      {deciding ? (
+        <p className="text-sm text-fg-secondary" data-testid="sign-off-what-happens">
+          {maySettle ? (row.pending ? 'Fine lets it ship. ' : 'Fine keeps it as it shipped. ') : null}Needs a fix opens the bug again with your note.
+        </p>
+      ) : null}
       {/* The decisions stay in view while the pane is read; Revert it sits apart, at the far end (ADR 0147). */}
       {/* mushi-mushi-allowlist: a sticky decision bar, not a card: opaque so the pane scrolls under it, its bottom corners the panel's own */}
       <div className={`flex flex-wrap items-center gap-2 border-t bg-surface-raised ${inPane ? PANE_FOOT : 'panel-bleed -mb-3 rounded-b-md border-rule-subtle px-4 py-2 lg:sticky lg:bottom-0'}`} data-launcher-clear={phone && inPane ? 'foot' : undefined} data-testid="sign-off-decide">
@@ -408,7 +421,7 @@ export function SignOffDetail({
                 Needs a fix
               </Btn>
               {maySettle ? (
-                <Btn kind="save" size="sm" variant={quiet ? 'ghost' : undefined} loading={step === 'saving'} onClick={() => void decide('fine')} data-testid="fixes-held-fine">
+                <Btn kind="save" size="sm" variant="ghost" loading={step === 'saving'} onClick={() => void decide('fine')} data-testid="fixes-held-fine">
                   I read it: fine
                 </Btn>
               ) : (

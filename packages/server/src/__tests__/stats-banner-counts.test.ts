@@ -6,6 +6,8 @@
  *   costs/stats     `.limit(10000)` returned at most 1,000 rows, so spend and
  *                   call counts stopped at the 1,000th call; older all-time
  *                   spend was a second capped read.
+ *   costs/summary   `.limit(5000)` stopped at the same 1,000 rows, so the day
+ *                   chart and the task and model sums were short.
  *   releases/stats  read every release row and every credit row unbounded.
  *   judge/stats     read up to 200 prompt rows to count them.
  */
@@ -162,6 +164,50 @@ describe('costs/stats', () => {
       { failRead: (t) => (t === 'llm_invocations' ? 'boom' : null) },
     )
     const { status, body } = await get(`/v1/admin/costs/stats?project_id=${P}`)
+    expect(status).toBe(500)
+    expect(body.ok).toBe(false)
+  })
+})
+
+describe('costs/summary', () => {
+  it('sums every call by day, task and model, and agrees with costs/stats', async () => {
+    db = makeFakeDb(
+      {
+        projects: [{ id: P, name: 'glot.it' }],
+        project_settings: [{ project_id: P, byok_anthropic_key_ref: 'ref' }],
+        llm_invocations: [
+          ...Array.from({ length: 1500 }, (_, i) => invocation(i)),
+          ...Array.from({ length: 800 }, (_, i) => invocation(1500 + i, { function_name: 'fix-worker', used_model: 'gpt-made-up-1', cost_usd: 0.02 })),
+          ...Array.from({ length: 5 }, (_, i) => invocation(2300 + i, { cost_usd: null })),
+        ],
+        llm_cost_usd: Array.from({ length: 1200 }, (_, i) => ({
+          id: `old-${i}`, project_id: P, operation: 'embed', model: 'old-model', cost_usd: 0.001, occurred_at: iso(3 * HOUR + i * 1000),
+        })),
+      },
+      { maxRows: 1000 },
+    )
+    const summary = (await get(`/v1/admin/costs/summary?project_id=${P}`)).body.data as unknown as Array<{
+      operation: string; model: string; total_cost_usd: number; calls: number; unpriced_calls: number
+    }>
+    const of = (operation: string, field: 'calls' | 'total_cost_usd' | 'unpriced_calls') =>
+      summary.filter((r) => r.operation === operation).reduce((sum, r) => sum + r[field], 0)
+    expect(of('classify-report', 'calls')).toBe(1505)
+    expect(of('classify-report', 'unpriced_calls')).toBe(5)
+    expect(of('classify-report', 'total_cost_usd')).toBeCloseTo(15, 6)
+    expect(of('fix-worker', 'total_cost_usd')).toBeCloseTo(16, 6)
+    expect(of('embed', 'calls')).toBe(1200)
+
+    const stats = (await get(`/v1/admin/costs/stats?project_id=${P}`)).body.data
+    expect(summary.reduce((sum, r) => sum + r.calls, 0)).toBe(stats.totalCalls)
+    expect(summary.reduce((sum, r) => sum + r.total_cost_usd, 0)).toBeCloseTo(stats.totalSpendUsd, 4)
+  })
+
+  it('answers a failed read with an error, never with a part of the sum', async () => {
+    db = makeFakeDb(
+      { projects: [{ id: P, name: 'glot.it' }], llm_invocations: [invocation(1)], llm_cost_usd: [] },
+      { failRead: (t) => (t === 'llm_cost_usd' ? 'boom' : null) },
+    )
+    const { status, body } = await get(`/v1/admin/costs/summary?project_id=${P}`)
     expect(status).toBe(500)
     expect(body.ok).toBe(false)
   })

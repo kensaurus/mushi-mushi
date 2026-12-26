@@ -77,7 +77,7 @@ Every step below sends the report from the Mushi Mushi server, never from the br
 | **Reviewing a pull request** | OpenAI or Anthropic | The code change and the report it is for |
 | **Voice report**, if you turn it on | OpenAI, always | The audio clip |
 
-- **OpenAI or Anthropic.** On Mushi Mushi's keys the call goes to OpenAI today; Anthropic is the fallback. On your own keys it goes to Anthropic first and to OpenAI when that fails, on your account with them. Set **Run AI on** to OpenAI in [Settings](/admin/settings) and nothing goes to Anthropic.
+- **OpenAI or Anthropic.** On Mushi Mushi's keys the call goes to OpenAI today; Anthropic is the fallback. On your own keys it goes to Anthropic first and to OpenAI when that fails, on your account with them. If your own keys fail, Mushi Mushi's keys take over, unless AI privacy is set to **Keep nothing**. Search and finding similar bugs need OpenAI. Without an OpenAI or OpenRouter key of your own, they run on Mushi Mushi's key, with the same exception. The console's assistant can still run on Mushi Mushi's keys. Set **Run AI on** to OpenAI in [Settings](/admin/settings) and nothing goes to Anthropic.
 - **OpenRouter** passes a call on to one of these companies, when the others fail or when you add an OpenRouter key.
 - **Page inventory**, if you turn it on, goes to OpenAI or Anthropic too, also without a report: routes, page titles, summaries, test ids and request paths, to propose a list of what your app does.
 - **Cursor** runs the model saved for the app. That can be a model of another company, such as Grok (xAI) or Gemini (Google), which then gets the same content.

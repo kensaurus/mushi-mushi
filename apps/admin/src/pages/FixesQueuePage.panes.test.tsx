@@ -76,6 +76,21 @@ describe('the fix queue in two panes', () => {
     expect([...host.querySelectorAll('[data-testid="fixes-queue-action"]')].map((b) => b.textContent)).toEqual(['Review a ↗'])
   })
 
+  it('draws how far each fix is, and never the seal: the queue cannot tell that somebody saw it work', () => {
+    const failed = row('b', 'fix_failed', { action: { kind: 'retry', label: 'Try again' } })
+    update(queue([review('a'), failed, asks('c'), row('d', 'diagnosed')], [], [row('e', 'merged'), row('f', 'live')]))
+    expect([...host.querySelectorAll('[data-pane-row] [data-testid="bug-way-mark"]')].map((m) => m.getAttribute('data-step'))).toEqual(['fixing', 'fixing', 'fixing', 'classified', 'fixing', 'live'])
+    const way = () => host.querySelector<HTMLElement>('[data-testid="fix-pane"] [data-testid="bug-way"]')!
+    expect([way().dataset.step, way().dataset.hold]).toEqual(['fixing', 'person'])
+    click(host.querySelector('[data-pane-row="b"] a'))
+    expect(way().dataset.hold).toBe('failed')
+  })
+
+  it('a serious bug nobody decided on leads with its prompt, as in the Bugs panel', () => {
+    update(queue([row('d', 'diagnosed', { action: { kind: 'fix', label: 'Fix it' } })]))
+    expect([...host.querySelectorAll('[data-testid="fix-pane"] button')].map((b) => b.textContent)).toEqual(['Copy the fix prompt'])
+  })
+
   it('a click and j / k move the pick, and the address names it', () => {
     update(queue([review('a'), review('b')], [row('c', 'drafting')]))
     click(host.querySelector('[data-pane-row="b"] a'))

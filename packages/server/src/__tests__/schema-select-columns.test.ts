@@ -42,7 +42,7 @@ const FUNCTIONS_DIR = join(SERVER_ROOT, 'supabase/functions')
 const PENDING_COLUMNS: Record<string, { migration: string; columns: string[] }> = {
   automation_switches: { migration: '20261207130000_load_freeze_switch', columns: ['load_frozen'] },
   cli_auth_requests: { migration: '20261223100000_device_sign_in_client', columns: ['client'] },
-  ci_jobs: { migration: '20261218310000_ci_jobs_run_end', columns: ['run_updated_at'] },
+  ci_jobs: { migration: '20261218310000_ci_jobs_run_end, 20261227130000_ci_upkeep_looks', columns: ['run_updated_at', 'from_fork'] },
   reports: {
     migration: '20261207140000_reports_reporter_kind, 20261212600000_legal_hold_before_erasure, 20261213300000_reports_experience_breakdown, 20261216180000_person_proofs, 20261218210000_report_provenance',
     columns: ['reporter_kind', 'restricted_at', 'eb_primary', 'eb_secondary', 'experience', 'reporter_feeling', 'category_confirmed_evidence', 'known_by', 'risk_kind', 'detector', 'evidence_checks', 'author_model', 'checked_by'],
@@ -58,9 +58,19 @@ const PENDING_COLUMNS: Record<string, { migration: string; columns: string[] }> 
   },
   projects: { migration: '20261207200000_projects_no_live_site', columns: ['no_live_site'] },
   project_settings: {
-    migration: '20261209300100_local_model_shadow, 20261212400000_cursor_accounts_take_turns, 20261215110000_reporter_fix_link_setting, 20261217130000_fix_role_router, 20261218260000_owner_merges_only',
-    columns: ['ai_task_policies', 'cursor_turn_key_ids', 'reporter_fix_link', 'fix_plan_model', 'fix_write_model', 'fix_review_model', 'fix_plan_mode', 'owner_merges_only'],
+    migration: '20261209300100_local_model_shadow, 20261212400000_cursor_accounts_take_turns, 20261215110000_reporter_fix_link_setting, 20261217130000_fix_role_router, 20261218260000_owner_merges_only, 20261226100000_upkeep_runs, 20261227130000_ci_upkeep_looks',
+    columns: ['ai_task_policies', 'cursor_turn_key_ids', 'reporter_fix_link', 'fix_plan_model', 'fix_write_model', 'fix_review_model', 'fix_plan_mode', 'owner_merges_only', 'ci_upkeep_enabled', 'upkeep_enabled', 'upkeep_kinds', 'upkeep_run_on', 'upkeep_jobs_per_day', 'upkeep_stop_percent', 'upkeep_window'],
   },
+  // ADR 0165: which repository an app has, by GitHub's own number.
+  project_repos: { migration: '20261227140000_repo_identity', columns: ['github_repo_id', 'former_names', 'renamed_at', 'reconnect_needed_at'] },
+  // ADR 0161: upkeep runs and their jobs.
+  work_claims: { migration: '20261226100000_upkeep_runs', columns: ['skill_run_round_id'] },
+  skill_runs: { migration: '20261226100000_upkeep_runs', columns: ['kind', 'run_on', 'base_sha', 'head_sha', 'branch', 'sealed_at', 'end_as', 'end_by'] },
+  skill_run_rounds: {
+    migration: '20261226100000_upkeep_runs',
+    columns: ['id', 'skill_run_id', 'project_id', 'job', 'item_kind', 'item', 'finding_key', 'state', 'reason', 'detail', 'hold_id', 'held_by', 'held_by_key', 'held_until', 'holds', 'start_sha', 'commit_sha', 'branch', 'server_check', 'machine_proof', 'proof_by_key', 'proof_at', 'created_at', 'updated_at', 'finished_at'],
+  },
+  gate_findings: { migration: '20261226100000_upkeep_runs', columns: ['finding_key'] },
   project_retention_policies: { migration: '20261212600000_legal_hold_before_erasure', columns: ['legal_hold_ended_at'] },
   // F4: the report page reads them in their own query, so a database without them still serves it.
   fix_attempts: { migration: '20261215130100_fix_attempts_pr_mergeable_state, 20261217130000_fix_role_router', columns: ['pr_mergeable_state', 'pr_base_ref', 'fix_plan'] },
@@ -436,9 +446,12 @@ const OUTSIDE_SNAPSHOT: Record<string, string> = {
   // the URL: it needs a project filter and a join or RPC, not a rename.
   judge_results: 'missing table; labelled_judge_only needs a designed read',
   // Remove once the migration is live and fixtures/public-columns.json is refreshed.
+  user_notice_settings: 'new table in 20261225120000_user_notice_settings, not live yet',
   project_videos: 'new table in 20261222100000_project_videos, not live yet',
   project_video_voices: 'new table in 20261222140000_project_video_voices, not live yet',
   ci_step_marks: 'new table in 20261224210000_ci_step_marks, not live yet',
+  ci_commit_trees: 'new table in 20261227130000_ci_upkeep_looks, not live yet',
+  ci_upkeep_answers: 'new table in 20261227130000_ci_upkeep_looks, not live yet',
 }
 
 describe('Edge Function selects name columns that exist', () => {

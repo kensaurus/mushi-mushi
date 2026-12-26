@@ -20,17 +20,6 @@ export const fixesLinks = {
   prsCiPassing: '/fixes?tab=attempts&status=pr_open',
 } as const
 
-/* ── Health ────────────────────────────────────────────────────────────── */
-
-export const healthLinks = {
-  totalCalls: '/health?tab=llm',
-  errorRate: '/health?tab=llm',
-  fallbackRate: '/health?tab=llm',
-  latency: '/health?tab=llm',
-  cron: '/health?tab=cron',
-  lastCall: '/health?tab=activity',
-} as const
-
 /* ── Cost ──────────────────────────────────────────────────────────────── */
 
 export const costLinks = {
@@ -65,17 +54,6 @@ export const repoLinks = {
   stuck: '/fixes?tab=attempts&status=failed',
 } as const
 
-/* ── Judge ─────────────────────────────────────────────────────────────── */
-
-export const judgeLinks = {
-  week: '/judge?tab=trend',
-  total: '/judge?tab=evaluations',
-  disagree: '/judge?tab=evaluations&filter=disagreement',
-  drift: '/judge?tab=trend',
-  classified: '/reports',
-  prompts: '/judge?tab=prompts',
-} as const
-
 /* ── Integrations / Settings / Onboarding / Billing / MCP ────────────── */
 
 export const settingsLinks = {
@@ -85,17 +63,6 @@ export const settingsLinks = {
   routing: '/integrations/config#integrations-routing',
   classifier: '/settings?tab=general',
 } as const
-
-export const rewardsLinks = {
-  contributors30d: '/rewards?tab=contributors',
-  points30d: '/rewards?tab=overview',
-  rulesTiers: '/rewards?tab=rules',
-  quests: '/rewards?tab=quests',
-  webhooks: '/rewards?tab=settings',
-  pendingPayout: '/rewards?tab=settings',
-} as const
-
-/* ── Secondary pages ─────────────────────────────────────────────────────── */
 
 export const anomaliesLinks = {
   open: '/anomalies?tab=anomalies',
@@ -122,13 +89,6 @@ export const exploreLinks = {
   embedded: '/explore?tab=search',
 } as const
 
-export const feedbackLinks = {
-  total: '/feedback?tab=all',
-  active: '/feedback?tab=active',
-  shipped: '/feedback?tab=shipped',
-  mix: '/feedback?tab=all',
-} as const
-
 /** @internal Exported for tests. */
 export const qaCoverageLinks = {
   stories: '/qa-coverage?tab=stories',
@@ -137,37 +97,6 @@ export const qaCoverageLinks = {
   avgPassRate: '/qa-coverage?tab=stories',
   runs24h: '/qa-coverage?tab=stories',
   noData: '/qa-coverage?tab=no_data',
-} as const
-
-export const queryLinks = {
-  runs24h: '/query?tab=history',
-  errors24h: '/query?tab=history',
-  saved: '/query?tab=history',
-  latency: '/query?tab=ask',
-} as const
-
-export const researchLinks = {
-  sessions: '/research?tab=history',
-  snippets: '/research?tab=history',
-  attached: '/reports',
-  unattached: '/research?tab=history',
-  firecrawl: '/settings?tab=byok#key-firecrawl',
-  domains: '/research?tab=search',
-} as const
-
-export const storageLinks = {
-  healthy: '/storage?tab=configure',
-  screenshots: '/storage?tab=usage',
-  provider: '/storage?tab=configure',
-  unconfigured: '/storage?tab=configure',
-} as const
-
-export const ssoLinks = {
-  // /sso has no tabs: the cards scroll to the providers list (Layout's ScrollToHashAnchor).
-  registered: '/sso#sso-providers',
-  pendingFailed: '/sso#sso-providers',
-  emailDomains: '/sso#sso-providers',
-  planGate: '/billing?tab=plans',
 } as const
 
 export const usersLinks = {
@@ -210,24 +139,6 @@ export const intelligenceLinks = {
   findings: '/intelligence?tab=pipeline',
   fixAttempts: '/fixes?tab=attempts',
   benchmarking: '/intelligence?tab=overview',
-} as const
-
-export const iterateLinks = {
-  total: '/iterate?tab=runs',
-  active: '/iterate?tab=runs',
-  succeeded: '/iterate?tab=runs',
-  failed: '/iterate?tab=runs',
-  avgScore: '/iterate?tab=runs',
-  iterations: '/iterate?tab=runs',
-} as const
-
-export const lessonsLinks = {
-  activeLessons: '/lessons?tab=lessons',
-  critical: '/lessons?tab=lessons',
-  candidates: '/lessons?tab=clusters',
-  promoted: '/lessons?tab=clusters',
-  reportsClustered: '/reports',
-  highCoherence: '/lessons?tab=clusters',
 } as const
 
 export const notificationsLinks = {

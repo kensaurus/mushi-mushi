@@ -12,7 +12,8 @@ import { IconRewards } from '../../icons'
 import { TableSkeleton } from '../../skeletons/TableSkeleton'
 import type { RewardTier } from './panelShared'
 
-export function TierLadderTab({ canEdit }: { canEdit: boolean }) {
+/** `needsPlan`: the team's plan has no rewards. With the plan, only a role is missing, and the page says so. */
+export function TierLadderTab({ canEdit, needsPlan = !canEdit }: { canEdit: boolean; needsPlan?: boolean }) {
   const toast = useToast()
   const { data: tiers, loading, error, reload } = usePageData<RewardTier[]>(
     `/v1/admin/rewards/tiers`,
@@ -45,8 +46,8 @@ export function TierLadderTab({ canEdit }: { canEdit: boolean }) {
 
   return (
     <div className="space-y-4">
-      {!canEdit && (
-        <div className="rounded-xl p-3 text-xs bg-warn-muted/50 text-warn-foreground border border-warn/25">
+      {needsPlan && (
+        <div className="text-sm text-warn-foreground">
           Upgrade to Builder or higher to edit tier thresholds.
         </div>
       )}
@@ -80,6 +81,16 @@ export function TierLadderTab({ canEdit }: { canEdit: boolean }) {
             {allTiers.map((tier) => {
               const e = edited[tier.id] ?? {}
               const cur = { ...tier, ...e }
+              if (!canEdit) {
+                return (
+                  <div key={tier.id} className="py-3 first:pt-0 last:pb-0 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs">
+                    <span className="text-sm font-semibold text-fg">{cur.display_name}</span>
+                    <span className="text-fg-secondary">
+                      {cur.points_threshold} points{cur.monetary_reward_usd != null ? ` · $${cur.monetary_reward_usd}` : ''} · {cur.enabled ? 'On' : 'Off'}
+                    </span>
+                  </div>
+                )
+              }
               return (
                 <div key={tier.id} className="py-3 first:pt-0 last:pb-0 flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-3">
                   <div className="flex items-center justify-between gap-3 sm:w-36 sm:shrink-0 sm:flex-col sm:items-start">
@@ -89,7 +100,6 @@ export function TierLadderTab({ canEdit }: { canEdit: boolean }) {
                         type="checkbox"
                         checked={Boolean(cur.enabled)}
                         onChange={(ev) => patch(tier.id, 'enabled', ev.target.checked)}
-                        disabled={!canEdit}
                         className="h-3.5 w-3.5 rounded border-edge text-brand focus:ring-brand/50"
                       />
                       Enabled
@@ -102,7 +112,6 @@ export function TierLadderTab({ canEdit }: { canEdit: boolean }) {
                       type="number"
                       value={String(cur.points_threshold)}
                       onChange={(ev) => patch(tier.id, 'points_threshold', parseInt(ev.target.value, 10))}
-                      disabled={!canEdit}
                       // mushi-mushi-allowlist: threshold input sized to its digits (8 digits, never clipped)
                       className="min-w-[8ch]"
                     />
@@ -111,7 +120,6 @@ export function TierLadderTab({ canEdit }: { canEdit: boolean }) {
                       id={`tier-${tier.id}-name`}
                       value={cur.display_name}
                       onChange={(ev) => patch(tier.id, 'display_name', ev.target.value)}
-                      disabled={!canEdit}
                     />
                     {cur.monetary_reward_usd != null && (
                       <Input
@@ -121,7 +129,6 @@ export function TierLadderTab({ canEdit }: { canEdit: boolean }) {
                         step="0.01"
                         value={String(cur.monetary_reward_usd)}
                         onChange={(ev) => patch(tier.id, 'monetary_reward_usd', parseFloat(ev.target.value))}
-                        disabled={!canEdit}
                         // mushi-mushi-allowlist: threshold input sized to its digits (8 digits, never clipped)
                         className="min-w-[8ch]"
                       />

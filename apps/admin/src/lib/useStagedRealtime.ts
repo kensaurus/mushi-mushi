@@ -24,6 +24,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import type { RealtimeChannelState } from './realtime'
+import { onIdleResume, useIdleState } from './userIdle'
 
 interface UseStagedRealtimeOptions {
   /** Tables to subscribe to. INSERT events stage; UPDATE / DELETE events
@@ -59,6 +60,9 @@ export function useStagedRealtime({
 }: UseStagedRealtimeOptions): StagedRealtime {
   const [stagedCount, setStagedCount] = useState(0)
   const [channelState, setChannelState] = useState<RealtimeChannelState>('idle')
+  // Nobody at the window: no channel (realtime.ts says why).
+  const paused = useIdleState() === 'paused'
+  const missedRef = useRef(false)
 
   // Keep callbacks fresh without resubscribing on every render.
   const applyRef = useRef(onApply)
@@ -87,8 +91,11 @@ export function useStagedRealtime({
 
   const tablesKey = tables.join(',')
 
+  useEffect(() => (paused && enabled ? onIdleResume(apply) : undefined), [paused, enabled, apply])
+
   useEffect(() => {
-    if (!enabled) {
+    if (!enabled || paused) {
+      if (paused) missedRef.current = true
       setChannelState('idle')
       return
     }
@@ -101,7 +108,12 @@ export function useStagedRealtime({
       if (arr.some((s) => s === 'CHANNEL_ERROR' || s === 'TIMED_OUT' || s === 'CLOSED')) {
         return setChannelState('dropped')
       }
-      if (arr.every((s) => s === 'SUBSCRIBED')) return setChannelState('live')
+      if (arr.every((s) => s === 'SUBSCRIBED')) {
+        // Back at the window: what changed before the channel was live is read once more.
+        if (missedRef.current) fireDebounced()
+        missedRef.current = false
+        return setChannelState('live')
+      }
       setChannelState('idle')
     }
 
@@ -157,7 +169,7 @@ export function useStagedRealtime({
       for (const ch of channels) supabase.removeChannel(ch)
       setChannelState('idle')
     }
-  }, [enabled, tablesKey, fireDebounced, projectId])
+  }, [enabled, paused, tablesKey, fireDebounced, projectId])
 
   return { stagedCount, apply, discard, channelState }
 }

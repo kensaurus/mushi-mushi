@@ -30,6 +30,12 @@ type Icon = ComponentType<{ size?: number; className?: string }>
 /** Panels by their title, Settings first. A title that names a service resolves to its logo instead. */
 const PANELS: Record<string, Icon> = {
   'your app': IconProjects,
+  'when did each editor last call?': IconClock, 'ask your editor one of these': IconChat, 'what to ask your editor': IconChat,
+  'what can your editor do here?': IconTerminal, 'get an agent talking in 60 seconds': IconBolt, 'connected apps': IconLink, 'account key': IconKey,
+  'look something up on the web': IconGlobe, 'earlier searches': IconClock,
+  'who stands where on the ladder?': IconRewards, 'what earned points in the last 24 hours, all apps': IconGauge,
+  'which version reads the reports?': IconSliders, 'grades week by week': IconClock, 'ready to switch: needs your approval': IconCheck,
+  'reports the versions are graded on': IconInbox,
   connections: IconLink,
   'bug sorting': IconSliders,
   'daily limits': IconGauge,
@@ -41,7 +47,7 @@ const PANELS: Record<string, Icon> = {
   'install the bug widget': IconBolt,
   'voice reports': IconMic,
   'coding agents': IconTerminal,
-  notifications: IconBell,
+  notifications: IconBell, 'notices on your devices': IconBell,
   'for every app': IconProjects,
   'choose sidebar pages': IconSidebar,
   'ci cost': IconCost,
@@ -51,6 +57,8 @@ const PANELS: Record<string, Icon> = {
   'starting point': IconFlag,
   'self-host setup': IconServer,
   'your account': IconUser,
+  'your authenticator app': IconKey, 'your passkeys and authenticator apps': IconKey,
+  'ai spend each day': IconCost, 'by task': IconGraph, 'by model': IconIntelligence, 'month-end forecast': IconGauge,
   'alert rules': IconBell,
   'endpoint probes': IconShield,
   'live tests': IconPlay,
@@ -68,19 +76,35 @@ const PANELS: Record<string, Icon> = {
   'fixes and ci': IconGit,
   'developer details': IconTerminal,
   // Home
-  'needs you': IconFlag, 'this week vs last week': IconAnomalies, 'seven promises': IconShieldCheck, 'promise health': IconShieldCheck,
-  'where flow breaks': IconDrift, 'where visits start': IconReports, release: IconReleases, releases: IconReleases, pages: IconReports, screens: IconCamera,
+  'needs you': IconFlag, 'where your bugs stand': IconAnomalies, 'this week vs last week': IconAnomalies, 'seven promises': IconShieldCheck, 'promise health': IconShieldCheck,
+  'where flow breaks': IconDrift, 'bugs with a fix this month': IconReports, 'screens that moved after a new version': IconCamera,
+  'where visits start': IconReports, release: IconReleases, releases: IconReleases, pages: IconReports, screens: IconCamera,
   'access and details': IconKey, 'recent activity': IconClock,
   'each app: sdk and stuck reports': IconProjects,
   // Integrations
   'your code': IconGit, alerts: IconBell, 'alert events': IconBell, 'fix agent': IconTerminal, 'issue trackers': IconCatalog,
   'errors you already catch (optional)': IconAlertTriangle, 'connected sources': IconLink, 'native app ci secrets': IconLock,
   'update center': IconRefresh, 'sdk health': IconHealth, 'widget on your sites': IconChat, 'setup gaps': IconAlertTriangle, 'add an app': IconProjects,
+  // Sign-in, storage, notices and journeys
+  'sign-in domains': IconGlobe, 'identity providers': IconSSO, 'add a provider': IconSSO, 'registered. one step is left, in your provider': IconSSO,
+  'your apps': IconProjects, 'needs attention': IconAlertTriangle, setup: IconSliders, 'did reporters hear back?': IconBell,
+  'where people get stuck': IconAlertTriangle, 'large files': IconGauge,
   // Credits, spend and payments
   'what the credit bought': IconCost, 'who fixes your bugs, and who pays': IconMembers, 'workers on your computer: models': IconServer,
   'try a local model': IconServer, 'break-even: paying customers each app needs': IconBilling, 'payments across apps': IconBilling,
   'payout budget': IconBilling, 'spend per app (30 days)': IconCost, 'per-function breakdown': IconGraph, 'per-model breakdown': IconGraph,
   'ai stages, last 30 days': IconNetwork, 'token use': IconGauge, 'store and payment actions': IconBilling,
+  // SQL query and processing jobs
+  'tables you can ask about': IconStorage, 'questions to start with': IconChat, 'where the jobs are': IconNetwork,
+  'daily throughput · last 14 days': IconAnomalies,
+  // Providers and AI routes
+  'who is tried first, and what steps in': IconNetwork, 'each provider, for every app': IconSliders, 'cheaper models': IconCost,
+  'newer model ready': IconIntelligence, 'fallback orders by feature': IconNetwork, 'cost per hour, last 48 hours': IconAnomalies,
+  // Payments
+  'paid for, not given': IconAlertTriangle, subscriptions: IconRefresh, payments: IconBilling, 'last heard from': IconClock,
+  'refund or look up': IconLink, 'not on this page': IconEye,
+  // Upkeep
+  'this run': IconPlay, 'what the tools found': IconCatalog,
   // Security and safety
   'ai and agents': IconIntelligence, 'ai and agents: closed': IconIntelligence, encryption: IconLock, 'open findings': IconAlertTriangle,
   'open findings by check': IconAlertTriangle, 'known holes in your dependencies': IconShield, 'risk checks': IconShield, tenancy: IconShield,
@@ -93,7 +117,7 @@ const PANELS: Record<string, Icon> = {
   'how often the grader agrees': IconJudge, 'score distribution': IconGraph, 'prompt versions by step': IconChat,
   // Apps, stores and reporters
   'store review': IconMobile, 'listing details': IconMobile, 'reporter inbox': IconInbox, 'how reporters hear back': IconBell,
-  'daily digest': IconInbox, 'what mushi mushi heard': IconMic, 'early access to mushi mushi changes': IconFlag, directory: IconMembers,
+  'daily digest': IconInbox, 'what mushi mushi heard': IconMic, 'early access to mushi mushi changes': IconFlag, everyone: IconMembers,
   'mushi mushi bounties': IconRewards, 'bounty schedule': IconClock, 'tester targeting': IconMembers,
   // Rewards
   'point rules': IconSliders, profile: IconUser, disputes: IconAlertTriangle, 'identity verification': IconShieldCheck, 'tier distribution': IconGraph,
@@ -105,7 +129,7 @@ const PANELS: Record<string, Icon> = {
   // Ops and all apps
   'needs a look': IconAlertTriangle, today: IconClock, 'is every app reporting?': IconHealth, feed: IconAudit,
   'incoming reports and deploys': IconInbox, 'merge batches, last 7 days': IconGit, 'on the way to a release': IconReleases,
-  "what's stuck": IconAlertTriangle, 'set up a worker': IconServer, 'flow map': IconNetwork, 'oversized files': IconGauge, 'token files': IconSliders,
+  "what's stuck": IconAlertTriangle, 'set up a worker': IconServer, workers: IconServer, 'flow map': IconNetwork, 'oversized files': IconGauge, 'token files': IconSliders,
   // The bug page and voice
   'recommended skills': IconSkills, environment: IconGlobe, 'device & build': IconMobile, evidence: IconShieldCheck,
   'bugs that share a cause': IconGraph, 'first steps': IconFlag, 'dismissed bugs': IconCheck, 'others who hit this': IconMembers,
@@ -123,13 +147,13 @@ const PANELS: Record<string, Icon> = {
   'hard-coded styles by file': IconNote, library: IconCatalog, 'queued token edits': IconPencil, 'your colours': IconSliders, 'database health': IconStorage,
   // Runs and operators
   answered: IconCheck, 'waiting for your ok': IconInbox, submissions: IconInbox, 'looking for something else?': IconLink,
-  history: IconClock, 'run history': IconClock, 'invocation log': IconAudit, 'queue new run': IconPlay, 'pipeline checklist': IconCheck,
+  history: IconClock, 'did the page get better?': IconIterate, 'every ai call': IconAudit, 'queue new run': IconPlay, 'pipeline checklist': IconCheck,
   'test the ai providers': IconHealth, 'what the calls were for': IconNetwork, 'which models answered': IconIntelligence, 'changes to review': IconDrift,
   'provider probes': IconHealth, 'new worker key': IconKey, 'console help index (only you see this)': IconQuery, 'server doctor (only you see this)': IconServer,
   // Testers' pages
-  'how it works': IconLessons, 'what points are worth': IconRewards, 'activate your tester profile': IconUser, 'next tier': IconRewards,
-  'ytd gift cards': IconBilling, 'gift card milestone': IconBilling, 'redeem points': IconRewards, 'redemptions on their way': IconSend,
-  guide: IconLessons, 'the guide': IconLessons, waiting: IconClock, 'apps that fit you': IconProjects,
+  'how it works': IconLessons, 'what points are worth': IconRewards, 'activate your tester profile': IconUser, 'where you stand': IconRewards, 'your points': IconRewards, 'apps you test': IconProjects, 'apps open for testing': IconProjects,
+  'gift card milestone': IconBilling, 'redeem points': IconRewards, 'redemptions on their way': IconSend,
+  guide: IconLessons, 'the guide': IconLessons, 'waiting for an answer': IconClock, 'apps that fit you': IconProjects,
   'before you submit': IconCheck, 'your first points are one app away': IconFlag, 'public profile': IconUser,
   'identity verification (kyc)': IconShieldCheck, 'send feedback': IconChat, 'data & privacy': IconLock, 'report a bug': IconReports,
   'sent so far': IconInbox,
@@ -170,13 +194,13 @@ const TABS: Record<string, Icon> = {
   // Home, team and health hubs
   timeline: IconClock, 'weekly insights': IconIntelligence, members: IconMembers, billing: IconBilling, 'activity log': IconAudit,
   compliance: IconCompliance, 'single sign-on': IconSSO, storage: IconStorage, 'all attempts': IconCatalog, 'pull requests': IconGit,
-  progress: IconNetwork, queue: IconQueue, 'safety stops': IconAlertTriangle, 'unusual spikes': IconAnomalies, 'ai spend': IconCost,
+  progress: IconNetwork, queue: IconQueue, 'safety stops': IconAlertTriangle, upkeep: IconRefresh, 'unusual spikes': IconAnomalies, 'ai spend': IconCost,
   'schema changes': IconDrift, 'code size': IconGauge, growth: IconAnomalies, 'users & funnels': IconMembers, 'user activity': IconHealth,
   connections: IconLink, 'mushi mushi’s ai & jobs': IconServer,
   // Bugs and fixes
   bugs: IconReports, signals: IconHealth, workers: IconServer, 'stopped early': IconAlertTriangle,
   // Credits
-  'what the credit bought': IconCost, 'who fixes and who pays': IconMembers,
+  'your credits': IconCost, 'who fixes and who pays': IconMembers,
   // Analytics, cost, quality
   funnels: IconSliders, paths: IconNetwork, people: IconMembers, retention: IconRefresh, 'ai stages': IconNetwork, evaluations: IconJudge,
   prompts: IconChat, spikes: IconAnomalies, changes: IconDrift, scans: IconEye, 'run a scan': IconPlay,
@@ -229,12 +253,6 @@ export function PageIcon({ pathname }: { pathname: string }): ReactElement | nul
     if (item) return <item.icon />
   }
   return null
-}
-
-/** Whether PageIcon has one, so a header draws no empty slot. */
-export function hasPageIcon(pathname: string): boolean {
-  const parts = pathname.replace(/\/+$/, '').split('/').slice(1)
-  return parts.some((_, i) => NAV_ITEM_BY_PATH.has(`/${parts.slice(0, i + 1).join('/')}`))
 }
 
 /**

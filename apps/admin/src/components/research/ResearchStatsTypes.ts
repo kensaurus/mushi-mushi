@@ -1,9 +1,7 @@
 /**
  * FILE: apps/admin/src/components/research/ResearchStatsTypes.ts
- * PURPOSE: Research shell stats — banner + RESEARCH SNAPSHOT strip.
+ * PURPOSE: What the server says about Research: the key, the searches and the findings.
  */
-
-export type ResearchTabId = 'overview' | 'search' | 'history'
 
 type ResearchTopPriority =
   | 'no_project'

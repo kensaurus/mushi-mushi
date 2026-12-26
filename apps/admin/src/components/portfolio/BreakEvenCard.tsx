@@ -266,7 +266,7 @@ function KnownTotalForm({ current, onSave }: { current: number | null; onSave: (
 /**
  * The cost importer runs on the owner's machine with their own vendor keys
  * (ADR 0098); Mushi only needs a key it accepts. This mints that key (an
- * account key with write access, shown once, revocable under MCP → Setup →
+ * account key with write access, shown once, revocable under Editor agents → Setup →
  * Account keys) and shows the command with this team's id filled in.
  */
 function CostImporterPanel({ orgId }: { orgId: string }) {
@@ -288,7 +288,7 @@ function CostImporterPanel({ orgId }: { orgId: string }) {
         <p>It reads what your apps use from Supabase, GitHub, Sentry and AWS with your own keys, on your computer, and posts measured cost lines here. Mushi Mushi never holds those keys.</p>
         <ol className="list-decimal space-y-2 pl-5">
           <li>
-            <span>Create a key for it. It is shown once; revoke it under MCP → Setup → Account keys.</span>{' '}
+            <span>Create a key for it. It is shown once; revoke it under Editor agents → Setup → Account keys.</span>{' '}
             {!key && <Btn kind="save" glyph="key" size="sm" variant="ghost" loading={busy} onClick={() => void mint()}>Create an importer key</Btn>}
             {key && <span className="mt-1 block" data-testid="break-even-importer-key"><CodeValue value={key} /></span>}
             {error && <span className="mt-1 block text-danger" role="alert">{error}</span>}

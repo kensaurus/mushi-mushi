@@ -1,3 +1,4 @@
+// mushi-mushi-allowlist: opens with what needs a look, no posture stack (award console 2026-12-25)
 /**
  * OpsPage — /ops, "Ops" (docs/execplans/ops-hub-slack.md §5).
  *
@@ -20,11 +21,13 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
+import { useEntitlements } from '../lib/useEntitlements'
+import { mayManageActiveOrg } from '../lib/orgPermissions'
 import { PhoneLead } from '../components/phone/PhoneBar'
 import { PageLoadError } from '../components/PageLoadError'
-import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { HelpNote } from '../components/ui/HelpNote'
-import { Badge, Btn, Callout, EmptyState, FilterSelect, Loading, PanelGroup, Section, Toggle } from '../components/ui'
+import { Badge, Btn, EmptyState, FilterSelect, Loading, PageEmpty, PanelGroup, Section, Toggle } from '../components/ui'
 import { IconAlertTriangle, IconBell, IconClock, IconGauge, IconRefresh } from '../components/icons'
 import { OpsCoverageMatrix, OpsTodayStrip } from '../components/ops/OpsCoverage'
 import { OpsFeed, OpsNeedsLook } from '../components/ops/OpsFeed'
@@ -60,6 +63,8 @@ export function opsFeedPath(orgId: string, params: URLSearchParams, before?: str
 
 export function OpsPage() {
   const orgId = useActiveOrgId()
+  const { canEditProject, projectRole } = useEntitlements()
+  const mayConnect = mayManageActiveOrg(projectRole)
   const [params, setParams] = useSearchParams()
   const now = useNow(30_000)
   const toast = useToast()
@@ -173,7 +178,6 @@ export function OpsPage() {
       <PageHeaderBar
         strip={null}
         title="Ops"
-        icon={<IconBell />}
         description="Payments, releases and alerts from every app, in one place and in your team's Slack."
         helpTitle="About Ops"
         helpWhatIsIt="Each app sends its payments, releases and alerts to Mushi Mushi with its own ops key; Mushi Mushi also adds production deploys, Sentry errors and site checks it already sees. Everything is kept here and posted to your team's Slack with your own bot, which replies in threads and answers a slash command."
@@ -191,39 +195,14 @@ export function OpsPage() {
 
       {!orgId && <EmptyState title="Pick a team" description="Ops shows one team's apps at a time. Choose a team in the switcher at the top of the sidebar." />}
 
-      <PagePosture
-        slots={[
-          {
-            id: 'ops-migration',
-            priority: POSTURE_PRIORITY.status,
-            show: pending,
-            children: (
-              <Callout tone="warn" label="Waiting for a database update">
-                Ops starts working once database update 20261117120000_ops_hub is applied.
-              </Callout>
-            ),
-          },
-          {
-            id: 'ops-slack-off',
-            priority: POSTURE_PRIORITY.status,
-            show: Boolean(coverage.data && !coverage.data.slack.enabled),
-            children: (
-              <Callout tone="info" label="Slack bot is off">
-                <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span>Events are kept here only. Connect your team's own Slack bot to get them in #payments, #releases and #alerts, with buttons and a slash command.</span>
-                  <Link to="/settings?tab=slack-bot" className={`font-medium ${LINK_ACCENT}`}>
-                    Connect the Slack bot
-                  </Link>
-                </span>
-              </Callout>
-            ),
-          },
-        ]}
-      />
+      {orgId && <ReadOnlyLine />}
+
+      {pending && <PageEmpty title="Waiting for a database update" sentence="Ops starts working once database update 20261117120000_ops_hub is applied." />}
 
       {!pending && coverage.error && <PageLoadError error={coverage.error} resource="Ops" endpoint="/v1/admin/ops/coverage" onRetry={coverage.reload} />}
       {orgId && coverage.loading && !coverage.data && <Loading text="Reading your apps…" />}
 
+      <div data-first-section="">
       <PanelGroup>
         {orgId && !pending && look.count > 0 && (
           <Section
@@ -244,12 +223,19 @@ export function OpsPage() {
           <>
             <Section title="Today" id="ops-today" icon={<IconClock />}>
               <OpsTodayStrip data={coverage.data} needsLook={lookReady ? look.count : null} />
+              {/* An optional feature that is off is one quiet line, not a coloured box above the page's work. */}
+              {!coverage.data.slack.enabled && (
+                <p className="mt-1.5 text-sm text-fg-secondary" data-testid="ops-slack-off">
+                  The Slack bot is off. Events are kept here only.{' '}
+                  {mayConnect ? <Link to="/settings?tab=slack-bot" className={`font-medium ${LINK_ACCENT}`}>Connect the Slack bot</Link> : 'An owner or admin can connect it.'}
+                </p>
+              )}
             </Section>
             <Section title="Is every app reporting?" id="ops-coverage" icon={<IconGauge />}>
               {/* text walls round 3: the step stays one line; what the grid shows is behind the (i). */}
               <div className={`${HINT} flex items-start gap-1`}>
-                <span>Hatched = never sent: give that app its ops key.</span>
-                <HelpNote>When each app last sent each kind of event. A hatched row has never sent one: give that app its ops key.</HelpNote>
+                <span>Hatched = never sent{canEditProject ? ': give that app its ops key' : ''}.</span>
+                <HelpNote>When each app last sent each kind of event. A hatched row has never sent one{canEditProject ? ': give that app its ops key' : ''}.</HelpNote>
               </div>
               <OpsCoverageMatrix data={coverage.data} now={now} />
             </Section>
@@ -269,7 +255,7 @@ export function OpsPage() {
             {feed.data && events.length === 0 && (
               <EmptyState
                 title="No events yet"
-                description="Give an app its ops key (Manage apps → Ops key) and send one event, or connect GitHub deployments and Sentry: Mushi Mushi adds those itself."
+                description={canEditProject ? 'Give an app its ops key (Manage apps → Ops key) and send one event, or connect GitHub deployments and Sentry: Mushi Mushi adds those itself.' : 'What your apps send shows up here.'}
                 action={
                   <Btn kind="open" size="sm" variant="ghost" href={docsUrl('/integrations/ops-hub')}>
                     How to send events
@@ -290,6 +276,7 @@ export function OpsPage() {
           </Section>
         )}
       </PanelGroup>
+      </div>
     </div>
   )
 }

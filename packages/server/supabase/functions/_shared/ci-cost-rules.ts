@@ -65,12 +65,24 @@ const lc = (s: string) => s.toLowerCase()
 export interface ReadStep {
   name: string | null
   run: string | null
+  uses: string | null
+  /** A setup action that also keeps a cache for later runs. */
+  cache: boolean
 }
 
 export interface ReadJob {
   id: string
   name: string | null
   steps: ReadStep[]
+  needs: string[]
+  /** The job's `if:`, else null. */
+  cond: string | null
+  environment: boolean
+  /** Rights with `write`, from the job's `permissions:` or else the workflow's. */
+  writes: string[]
+  timeoutMinutes: number | null
+  /** Names of the secrets it reads, without GITHUB_TOKEN. */
+  secrets: string[]
 }
 
 export interface ReadWorkflow {
@@ -114,9 +126,13 @@ export function readWorkflow(w: CostRulesInput['workflows'][number]): ReadWorkfl
   for (const [id, j] of Object.entries(doc.jobs as Obj)) {
     if (!isObj(j)) continue
     const steps = Array.isArray(j.steps)
-      ? j.steps.filter(isObj).map((s) => ({ name: typeof s.name === 'string' ? s.name : null, run: typeof s.run === 'string' ? s.run : null }))
+      ? j.steps.filter(isObj).map((s) => ({ name: typeof s.name === 'string' ? s.name : null, run: typeof s.run === 'string' ? s.run : null, uses: typeof s.uses === 'string' ? s.uses : null, cache: isObj(s.with) && !!s.with.cache }))
       : []
-    jobs.push({ id, name: typeof j.name === 'string' ? j.name : null, steps })
+    const needs = (Array.isArray(j.needs) ? j.needs : [j.needs]).filter((n): n is string => typeof n === 'string')
+    const rights = j.permissions ?? doc.permissions
+    const writes = rights === 'write-all' ? ['write-all'] : isObj(rights) ? Object.entries(rights).filter(([, v]) => v === 'write').map(([k]) => k) : []
+    const secrets = [...new Set([...JSON.stringify([j, doc.env]).matchAll(/\bsecrets\.(\w+)/g)].map((m) => m[1]))].filter((s) => s !== 'GITHUB_TOKEN')
+    jobs.push({ id, name: typeof j.name === 'string' ? j.name : null, steps, needs, cond: j.if == null ? null : String(j.if), environment: j.environment != null, writes, secrets, timeoutMinutes: typeof j['timeout-minutes'] === 'number' ? j['timeout-minutes'] : null })
   }
   const refusals = predictableRefusals(w.text, w.path)
   return { projectId: w.projectId, repo: w.repo, path: w.path, name: typeof doc.name === 'string' ? doc.name : null, triggers: t.names, triggerConfig: t.config, crons, jobs, ...refusals }

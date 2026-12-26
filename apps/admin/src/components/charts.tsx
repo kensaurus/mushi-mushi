@@ -2,13 +2,9 @@
  * FILE: apps/admin/src/components/charts.tsx
  * PURPOSE: Shared visual primitives used across Dashboard, Judge, Queue,
  *          Fixes, and Prompt Lab. Extracted so every page speaks the same
- *          visual language — Kpi tiles, sparklines, status pills.
+ *          visual language — sparklines, histograms, legend dots.
  */
 
-import { Link } from 'react-router-dom'
-import type { CSSProperties } from 'react'
-import { Card, Tooltip } from './ui'
-import { SignalChip } from './report-detail/ReportSurface'
 import { useBrushSelection } from '../lib/useBrushSelection'
 import { ChartFrame } from './charts/ChartFrame'
 import {
@@ -22,10 +18,6 @@ import {
   clampPlotTopPercent,
   summarizeSeriesValues,
 } from './charts/ChartSeriesSummary'
-import {
-  ChartAccessibleSummary,
-  sparklineSummaryRows,
-} from './charts/ChartAccessibleSummary'
 import { ChartInlineDataLabels } from './charts/ChartInlineDataLabels'
 import {
   buildYTickValues,
@@ -36,250 +28,6 @@ import {
   resolveChartMax,
   resolvePlotChartMax,
 } from './charts/chartAxis'
-
-/* ── KpiTile ────────────────────────────────────────────────────────────── */
-
-export type Tone = 'ok' | 'warn' | 'danger' | 'brand' | 'muted' | 'info'
-
-const TONE_TEXT: Record<Tone, string> = {
-  ok: 'text-ok',
-  warn: 'text-warn',
-  danger: 'text-danger',
-  brand: 'text-brand',
-  muted: 'text-fg-muted',
-  info: 'text-info',
-}
-
-const ARROW: Record<'up' | 'down' | 'flat', string> = {
-  up: '↑',
-  down: '↓',
-  flat: '·',
-}
-
-export interface KpiDelta {
-  value: string
-  direction: 'up' | 'down' | 'flat'
-  tone: Tone
-  /** What the change compares, with its numbers ("4 filed in the last 7 days vs 9 the 7 days before"). */
-  title?: string
-}
-
-export interface KpiTileProps {
-  label: string
-  value: string | number
-  sublabel?: string
-  to?: string
-  accent?: Tone
-  delta?: KpiDelta | null
-  /** One-line "what does this number mean for me?" copy. Renders as a
-   *  cursor-help hint on the tile so the dashboard answers a question
-   *  rather than dumping a number. Audit P0 from 2026-04-19. */
-  meaning?: string
-  /** Optional trend series rendered as a tiny sparkline footer. Round 2
-   *  polish: every KPI row now shows momentum, not just a snapshot.
-   *  Series should be in chronological order (oldest → newest). */
-  series?: number[]
-  /** Optional accent class for the sparkline (Tailwind `text-*`). Defaults to
-   *  matching the tile accent so the spark visually anchors to the number. */
-  seriesAccent?: string
-  /** Optional aria label for the sparkline. Defaults to `${label} trend`. */
-  seriesAriaLabel?: string
-  /** Hold the sparkline footer's height while `series` is still loading. A
-   *  tile whose spark only appears once the fetch lands otherwise grows by a
-   *  row and pushes the whole page down (layout shift). */
-  reserveSeriesSpace?: boolean
-  /** ISO day strings aligned 1:1 with `series` — enables labeled axes. */
-  seriesDays?: string[]
-  /** Optional Y-axis caption for the sparkline (e.g. "runs / day"). */
-  seriesYAxisCaption?: string
-  /** Hero emphasis — larger value + subtle ring. Does not widen the grid cell. */
-  variant?: 'default' | 'primary'
-  /** `flat` = diet panel cell (no gradient card). */
-  density?: 'default' | 'flat'
-  /** When true, spans two columns at lg+ (opt-in — default keeps equal-width rows). */
-  wide?: boolean
-  /** Forwarded to the card root (the actual grid item). Lets a parent grid
-   *  (e.g. `MetricStrip` with `stagger`) inject entrance-animation classes
-   *  onto the tile itself. */
-  className?: string
-  /** Inline style forwarded to the card root — e.g. the `animationDelay` that
-   *  `MetricStrip`'s stagger injects via `cloneElement`. */
-  style?: CSSProperties
-}
-
-/** Plot height of a KPI tile's axis-less sparkline, in px. The reserved
- *  placeholder matches it exactly so the tile box never changes height. */
-const KPI_SPARK_HEIGHT = 18
-
-const TONE_SPARK_ACCENT: Record<Tone, string> = {
-  ok: 'text-ok/70',
-  warn: 'text-warn/70',
-  danger: 'text-danger/70',
-  brand: 'text-brand/70',
-  muted: 'text-fg-faint',
-  info: 'text-info/70',
-}
-
-export function KpiTile({
-  label,
-  value,
-  sublabel,
-  to,
-  accent,
-  delta,
-  meaning,
-  series,
-  seriesAccent,
-  seriesAriaLabel,
-  seriesDays,
-  reserveSeriesSpace = false,
-  variant = 'default',
-  wide = false,
-  density = 'default',
-  className,
-  style,
-}: KpiTileProps) {
-  const isPrimary = variant === 'primary'
-  const isFlat = density === 'flat'
-  // The card root is the real grid item, so column-span + any parent-injected
-  // entrance class/style must live here — not on the inner padding wrapper
-  // (where `lg:col-span-2` is inert because it isn't a grid child).
-  // ADR 0099: the lead tile is marked by a brand rule on top, not a ring around a box.
-  const cardClassName = [isPrimary ? 'border-t-2 border-t-brand' : '', wide ? 'lg:col-span-2' : '', className ?? '']
-    .filter(Boolean)
-    .join(' ')
-    .trim()
-  const cardClassNameOrUndefined = cardClassName || undefined
-  const hasSeries = Array.isArray(series) && series.length >= 2
-  const showSparkAxes = hasSeries && Array.isArray(seriesDays) && seriesDays.length === series!.length
-  const showSpark = hasSeries && (series!.some((v) => v > 0) || showSparkAxes)
-  const sparkColour = seriesAccent ?? (accent ? TONE_SPARK_ACCENT[accent] : 'text-fg-faint')
-  const sparkAria = seriesAriaLabel ?? `${label} trend`
-  const summaryRows = showSpark ? sparklineSummaryRows(seriesDays, series!) : []
-  const inner = (
-    <div className="px-3 py-2">
-      {/* Primary marks emphasis with the ring and a larger numeral only: the box
-          (padding, numeral line, sparkline) is the default's, so a tile that
-          turns primary when its data lands does not move the page (the Bugs
-          Critical tile, layout shift 2026-10-24). */}
-      <div>
-        <div className="flex items-center gap-1 truncate">
-          <div className="text-2xs text-fg-secondary truncate font-semibold">{label}</div>
-          {meaning && (
-            <Tooltip content={meaning} side="auto" portal nowrap={false}>
-              {/* A bare span is generic, and axe aria-prohibited-attr rejects
-                  aria-label on that role. role="img" may be named. A button
-                  would nest inside the Reports severity tiles, which are
-                  already buttons. */}
-              <span
-                role="img"
-                aria-label={meaning}
-                className="inline-flex h-3 w-3 items-center justify-center rounded-full border border-edge text-3xs text-fg-faint hover:text-fg-muted hover:border-fg-faint cursor-help"
-              >
-                <span aria-hidden="true" className="leading-none italic font-serif">i</span>
-              </span>
-            </Tooltip>
-          )}
-        </div>
-      </div>
-      <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
-        {/* Display numerals stay in the sans face with plain tabular figures:
-            the system monospace (Consolas, SF Mono) and the compact density's
-            `slashed-zero` both draw 0 as a struck-through glyph that reads as
-            "∅ / null" at KPI size. Mono + slashed zero is for small IDs. */}
-        <div
-          className={`flex-1 min-w-0 font-semibold font-sans tabular-nums truncate ${
-            isPrimary ? 'text-2xl sm:text-3xl leading-7' : 'text-lg'
-          } ${accent ? TONE_TEXT[accent] : 'text-fg'}`}
-        >
-          {value}
-        </div>
-        {delta && (
-          <span className="ml-auto shrink-0" title={delta.title ?? 'vs prior period'}>
-            <SignalChip tone={delta.tone === 'muted' ? 'neutral' : delta.tone}>
-              {ARROW[delta.direction]}
-              {delta.value}
-            </SignalChip>
-          </span>
-        )}
-      </div>
-      {sublabel && (
-        // A caption, not a tag: "2 filed · 2 closed" in a box read as a highlighter (ADR 0077).
-        <span className="mt-0.5 block truncate text-2xs font-medium text-fg-muted" data-testid="kpi-sublabel">
-          {sublabel}
-        </span>
-      )}
-      {showSpark && (
-        <div className="-mx-1 mt-1.5 w-full min-w-0 overflow-visible">
-          <LineSparkline
-            values={series!}
-            timestamps={showSparkAxes ? seriesDays : undefined}
-            accent={sparkColour}
-            ariaLabel={sparkAria}
-            showAxes={showSparkAxes}
-            scaleToData={showSparkAxes}
-            valueFormat="count"
-            showRangeSummary={showSparkAxes}
-            seriesLabel={label}
-            maxXTicks={2}
-            height={showSparkAxes ? 44 : KPI_SPARK_HEIGHT}
-          />
-          <ChartAccessibleSummary
-            caption={sparkAria}
-            columns={[
-              { key: 'period', label: 'Period' },
-              { key: 'value', label: label },
-            ]}
-            rows={summaryRows}
-          />
-        </div>
-      )}
-      {!showSpark && reserveSeriesSpace && (
-        <div
-          data-testid="kpi-spark-reserve"
-          aria-hidden="true"
-          className="mt-1.5 w-full"
-          style={{ height: `${KPI_SPARK_HEIGHT}px` }}
-        />
-      )}
-    </div>
-  )
-  if (to) {
-    const linkInner = (
-      <Link
-        to={to}
-        className={`block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 ${isFlat ? 'rounded-none' : 'rounded-md'}`}
-        aria-label={`${label}: ${value}`}
-      >
-        {inner}
-      </Link>
-    )
-    if (isFlat) {
-      return (
-        <div className={`stat-card-link min-w-0 ${cardClassNameOrUndefined ?? ''}`} style={style}>
-          {linkInner}
-        </div>
-      )
-    }
-    return (
-      <Card elevated interactive className={cardClassNameOrUndefined} style={style}>
-        {linkInner}
-      </Card>
-    )
-  }
-  if (isFlat) {
-    return (
-      <div className={`min-w-0 ${cardClassNameOrUndefined ?? ''}`} style={style}>
-        {inner}
-      </div>
-    )
-  }
-  return (
-    <Card elevated className={cardClassNameOrUndefined} style={style}>
-      {inner}
-    </Card>
-  )
-}
 
 /* ── LegendDot ──────────────────────────────────────────────────────────── */
 
@@ -709,7 +457,8 @@ export function BarSparkline({
               <div
                 data-mark-value={v}
                 className={`${sparseBars ? '' : 'w-full'} min-w-[3px] ${accent} rounded-t-sm motion-safe:transition-[transform,opacity] ${
-                  isPeak || isHovered
+                  // The highest bar stands out only with its number on it; alone, a dark bar says nothing.
+                  (isPeak && label) || isHovered
                     ? 'opacity-100 shadow-sm shadow-brand/40'
                     : 'opacity-80 group-hover:opacity-100'
                 } ${isToday && v > 0 ? 'ring-1 ring-brand/40 ring-offset-1 ring-offset-transparent' : ''}`}

@@ -28,6 +28,8 @@ import {
 import { Badge, Btn, ErrorAlert, InfoHint, Textarea, Toggle } from '../ui'
 import { reporterChannelBadge } from '../../lib/notificationsView'
 import { HelpNote } from '../ui/HelpNote'
+import { AdminOnlyLine } from '../settings/AdminOnlyLine'
+import { Readout, SettingValue } from '../settings/SettingsRow'
 
 /**
  * Server first, then the switch: a channel switched OFF reads "Off" in grey,
@@ -45,7 +47,7 @@ function ChannelBadge({ enabled, provider }: { enabled: boolean; provider: 'conf
   )
 }
 
-export function ReporterChannelsCard({ projectId }: { projectId: string }) {
+export function ReporterChannelsCard({ projectId, mayChange }: { projectId: string; /** False: the saved choices in words. */ mayChange: boolean }) {
   const toast = useToast()
   const path = `/v1/admin/projects/${encodeURIComponent(projectId)}/reporter-settings`
   const { data, loading, error, reload } = usePageData<ReporterSettingsView>(path, { deps: [projectId] })
@@ -90,18 +92,23 @@ export function ReporterChannelsCard({ projectId }: { projectId: string }) {
         Email and push updates
         <InfoHint content="Reporters always see updates in your app. Turn these on to let them also ask for an email or a browser notification. Nobody gets one unless they opt in, and every email has a one-click unsubscribe." />
       </h3>
+      <AdminOnlyLine />
 
       <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Toggle
-              label="Email updates"
-              checked={data.email_enabled}
-              disabled={saving !== null}
-              onChange={(next) =>
-                void save('email', { email_enabled: next }, next ? 'Reporters can now ask for email updates.' : 'Email updates are off.')
-              }
-            />
+            {mayChange ? (
+              <Toggle
+                label="Email updates"
+                checked={data.email_enabled}
+                disabled={saving !== null}
+                onChange={(next) =>
+                  void save('email', { email_enabled: next }, next ? 'Reporters can now ask for email updates.' : 'Email updates are off.')
+                }
+              />
+            ) : (
+              <SettingValue>Email updates: {data.email_enabled ? 'on' : 'off'}</SettingValue>
+            )}
             <ChannelBadge enabled={data.email_enabled} provider={data.providers.email} />
           </div>
           <p className="text-xs text-fg-muted">
@@ -113,14 +120,18 @@ export function ReporterChannelsCard({ projectId }: { projectId: string }) {
 
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Toggle
-              label="Browser push"
-              checked={data.push_enabled}
-              disabled={saving !== null}
-              onChange={(next) =>
-                void save('push', { push_enabled: next }, next ? 'Reporters can now turn on browser notifications.' : 'Browser push is off.')
-              }
-            />
+            {mayChange ? (
+              <Toggle
+                label="Browser push"
+                checked={data.push_enabled}
+                disabled={saving !== null}
+                onChange={(next) =>
+                  void save('push', { push_enabled: next }, next ? 'Reporters can now turn on browser notifications.' : 'Browser push is off.')
+                }
+              />
+            ) : (
+              <SettingValue>Browser push: {data.push_enabled ? 'on' : 'off'}</SettingValue>
+            )}
             <ChannelBadge enabled={data.push_enabled} provider={data.providers.push} />
           </div>
           <p className="text-xs text-fg-muted">
@@ -149,9 +160,10 @@ export function ReporterChannelsCard({ projectId }: { projectId: string }) {
 
       <div className="space-y-2">
         <Btn kind="open" glyph="down" size="sm" variant="ghost" aria-expanded={showWording} onClick={() => setShowWording((v) => !v)}>
-          {showWording ? 'Hide message wording' : 'Change the wording of automatic messages'}
+          {showWording ? 'Hide message wording' : `${mayChange ? 'Change' : 'Read'} the wording of automatic messages`}
         </Btn>
-        {showWording && (
+        {showWording && !mayChange ? <Readout items={TEMPLATE_KEYS.map((key) => [TEMPLATE_LABEL[key], data.templates[key] || data.default_copy[key]] as const)} /> : null}
+        {showWording && mayChange && (
           <div className="space-y-3">
             <HelpNote>
               Leave a box empty to keep the default. You can use {'{version}'}, {'{app}'} and {'{n}'} (how many reports a

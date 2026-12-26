@@ -3,13 +3,12 @@
  * PURPOSE: The Design system page's work list (owner, 2026-11-19): the real hard-coded-style
  *          findings grouped by file, worst file first, with a fix prompt per file and one for
  *          all of them; the token-file format notes folded into one row; and the lead's
- *          sentence, numbers and next step. Pure: no React.
+ *          sentence and next step. Pure: no React.
  */
 
-import type { ReactNode } from 'react'
-import type { PageStatusMetric, PageStatusTone } from '../ui/page-status'
 import type { DesignPlaneResponse, DevianceFinding, RecipeIssue } from '../../lib/recipeTypes'
 import { issueCodeLabel } from '../recipe/recipeIssueLabels'
+import { driftState, staleDays } from './designStates'
 
 export interface FileGroup {
   file: string
@@ -100,12 +99,11 @@ export function totalFindings(run: DesignPlaneResponse['deviance']['latest']): n
 }
 
 interface DesignLead {
-  tone: PageStatusTone
   sentence: string
-  metrics: PageStatusMetric[]
   next: 'fix-all' | 'run' | null
 }
 
+/** The page's first line, and the one thing to do next. */
 export function designLead(input: {
   latest: DesignPlaneResponse['deviance']['latest']
   lastError: DesignPlaneResponse['lastError']
@@ -114,53 +112,37 @@ export function designLead(input: {
   /** Token-file problems that are not format notes (errors and warnings). */
   tokenProblems: number
   formatNotes: number
-  /** Drawn under the hard-coded styles number (the page's spread bar). */
-  stylesVisual?: ReactNode
+  now?: number
 }): DesignLead {
-  const { latest, lastError, files, tokenProblems, formatNotes, stylesVisual } = input
+  const { latest, lastError, files, tokenProblems, formatNotes, now = Date.now() } = input
+  const problems = `${tokenProblems} problem${tokenProblems === 1 ? '' : 's'}`
   const total = totalFindings(latest)
-  const metrics: PageStatusMetric[] = []
-  if (total) metrics.push({ label: total === 1 ? 'Hard-coded style' : 'Hard-coded styles', value: total.toLocaleString(), tone: 'warn', ...(stylesVisual ? { visual: stylesVisual } : {}) })
-  if (files) metrics.push({ label: files === 1 ? 'File' : 'Files', value: files })
-  // A partial scan says so beside its numbers (Screens check 2026-12-04: "161 places" and "Drift score 5"
-  // read as the whole repo while the scan stopped at 1,500 of 1,551 files).
+  // A partial scan says so beside its numbers (Screens check 2026-12-04: "161 places" read as the whole
+  // repo while the scan stopped at 1,500 of 1,551 files).
   const partial = latest?.truncated ? `${latest.scannedFiles.toLocaleString()} of ${latest.matchedFiles.toLocaleString()} files scanned` : null
-  // The strip shows three numbers at most, so a partial scan is said on the score's own tile.
-  if (latest?.score != null)
-    metrics.push({
-      label: partial ? `Drift score, ${partial} (lower is better)` : 'Drift score (lower is better)',
-      value: Math.round(latest.score),
-      hint: partial
-        ? 'How much of the scanned code uses values outside your design, 0 to 100. The file or size cap stopped the scan early: files past it were not checked.'
-        : 'How much of the scanned code uses values outside your design, 0 to 100.',
-      ...(partial ? { tone: 'warn' as const } : {}),
-    })
-  if (lastError) {
-    return { tone: 'danger', sentence: `The last design check failed: ${lastError.message.replace(/\.$/, '')}. Run it again.`, metrics, next: 'run' }
-  }
-  if (!latest) {
-    return { tone: 'neutral', sentence: 'No drift check has run yet. Run one to find code that uses colours, sizes or fonts outside your design.', metrics, next: 'run' }
-  }
-  if (latest.status === 'error') {
-    return { tone: 'warn', sentence: `The newest drift check could not finish${latest.error ? `: ${latest.error.replace(/\.$/, '')}` : ''}. Run it again.`, metrics, next: 'run' }
-  }
+  if (lastError) return { sentence: `The last design check failed: ${lastError.message.replace(/\.$/, '')}. Run it again.`, next: 'run' }
+  if (!latest) return { sentence: 'No drift check has run yet. Run one to find code that uses colours, sizes or fonts outside your design.', next: 'run' }
+  if (latest.status === 'error') return { sentence: `The newest drift check could not finish${latest.error ? `: ${latest.error.replace(/\.$/, '')}` : ''}. Run it again.`, next: 'run' }
+  const tail = tokenProblems > 0 ? ` Your token files also have ${problems}.` : ''
   if (total && total > 0) {
-    const tail = tokenProblems > 0 ? ` Your token files also have ${tokenProblems} problem${tokenProblems === 1 ? '' : 's'}.` : ''
     const scope = partial ? ` (${partial}: there may be more)` : ''
     return {
-      tone: latest.status === 'fail' ? 'danger' : 'warn',
       sentence: `${total.toLocaleString()} place${total === 1 ? '' : 's'} in ${files || 'your'} file${files === 1 ? '' : 's'} use a hard-coded style instead of your design tokens${scope}.${tail}`,
-      metrics,
       next: files > 0 ? 'fix-all' : 'run',
     }
   }
-  if (tokenProblems > 0) {
-    return { tone: 'warn', sentence: `The code follows your design, but your token files have ${tokenProblems} problem${tokenProblems === 1 ? '' : 's'} to fix (listed below).`, metrics, next: null }
+  // Nothing found proves nothing when the check itself reads "Not checked" (driftState): too old, without a
+  // score, or stopped at its size limit, where another run stops at the same place.
+  if (latest.status === 'running') return { sentence: `The drift check is still running.${tail}`, next: null }
+  if (driftState(latest, false, now).state === 'not_checked') {
+    const old = staleDays(latest, now)
+    if (old !== null) return { sentence: `The last drift check found nothing, but it was ${old} days ago. Run it again.${tail}`, next: 'run' }
+    if (latest.score === null) return { sentence: `The newest drift check gave no score, so it says nothing about your code. Run it again.${tail}`, next: 'run' }
+    return { sentence: `Nothing found in the part of your code that was read: ${partial}.${tail}`, next: null }
   }
+  if (tokenProblems > 0) return { sentence: `The code follows your design, but your token files have ${problems} to fix.`, next: null }
   return {
-    tone: 'ok',
     sentence: `The code follows your design tokens.${formatNotes > 0 ? ` ${formatNotes} token${formatNotes === 1 ? ' is' : 's are'} written in an older format; nothing is broken.` : ''}`,
-    metrics,
     next: null,
   }
 }

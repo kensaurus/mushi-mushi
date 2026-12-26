@@ -34,6 +34,7 @@ const NO_FIX_BY_CODE: ReadonlyMap<string, string> = new Map([
   ['SIGNAL_NOT_PROMOTED', 'No fix was started, because no person reported this problem. Promote it to a bug first.'],
   ['FEATURE_REQUEST', 'No fix was started, because the report is a feature request. Change its category if it is a bug.'],
   ['DRIFT_CONFIRM_FIRST', 'No fix was started, because the removals this finding saved are not confirmed yet. Confirm them on Security first.'],
+  ['UPKEEP_FIX', 'No fix was started, because this is an upkeep pull request, and no agent changes it. Change its branch on GitHub, or close it.'],
   ['REPORT_DISMISSED', 'No fix was started, because the report was dismissed. Reopen it to start one.'],
   ['ALREADY_FIXED', 'No fix was started, because the report is already fixed. Reopen it to start another.'],
   ['PROJECT_PAUSED', 'No fix was started, because fixes are paused for this app.'],

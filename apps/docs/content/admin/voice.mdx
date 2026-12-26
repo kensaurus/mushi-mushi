@@ -33,7 +33,6 @@ turn on **Accept voice reports**. In the same tab you set:
 | **iPhone Shortcut or any phone** | **Make a voice key**: a key that can only send voice requests, for a phone Shortcut. |
 | **Telegram bot** | Optional. Enables the Telegram inbox described below. |
 | **GitHub cloud agent** | Optional token. Needed only for GitHub-hosted cloud agent tasks. |
-| **Push to this device** | Get told on this device when a fix you started by voice is ready, failed or merged, and when a reporter writes back. |
 
 Transcription uses your OpenAI key from **Settings → AI keys**. Without one,
 audio intake fails with a message telling you so; typed intake still works.
@@ -52,8 +51,8 @@ audio intake fails with a message telling you so; typed intake still works.
 | **Telegram / Slack** | Send a voice note to your Telegram bot, or use the Slack inbox. |
 
 <Callout type="info">
-  Install the console to your Home Screen to get the share target, offline shell
-  and push notifications. On iOS, notifications only work after installing —
+  Install the console to your Home Screen to get the share target, push
+  notifications, and your last lists and bugs without a connection. On iOS, notifications only work after installing —
   that is an Apple restriction, and the page says so where it matters.
 </Callout>
 
@@ -90,7 +89,9 @@ When the draft pull request opens, when it is merged, or when a fix fails, Mushi
 tells you on whichever surface you used:
 
 - **Push to this phone**: tap *Notify this device* on the voice page. Uses Web
-  Push, so it reaches you with the console closed. A transcript that waits for you
+  Push, so it reaches you with the console closed. A ready or failed fix comes
+  with your [other notices](/admin/settings#notices-on-your-devices), so it is told
+  once and keeps to your quiet hours; a merge comes at once. A transcript that waits for you
   sends no push: you confirm it on the page where you recorded it.
 - **Slack**: in the thread. The transcript card carries Confirm and Cancel buttons.
 - **Telegram**: as an answer to your message, with the same two buttons.

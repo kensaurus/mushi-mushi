@@ -176,20 +176,26 @@ export async function noteUploadedFile(db: SupabaseClient, projectId: string, pa
 
 /**
  * `mushi index ./src` once stored `app.ts` for the file it now calls `src/app.ts`; the command names
- * that path when the repo has no file there. Marks the old entry as deleted, in an app whose entries
- * can only come from the command: with a connected repo, reading the repo settles what is gone. Best
- * effort, like `noteUploadedFile`; a read that fails removes nothing.
+ * that path when the repo has no file there. That entry may go only in an app whose entries can only
+ * come from the command: with a connected repo, reading the repo settles what is gone. 'held': the
+ * index lists it as sent; 'may go': it is not listed; null: leave it. Throws on a read error.
  */
+export async function formerUpload(db: SupabaseClient, projectId: string, path: string, formerPath: string): Promise<'held' | 'may go' | null> {
+  if (!formerPath || !path.endsWith(`/${formerPath}`)) return null
+  const { data: repos, error } = await db.from('project_repos').select('id').eq('project_id', projectId).limit(1)
+  if (error) throw new Error(error.message)
+  if (repos.length > 0) return null
+  const { data: listed, error: listErr } = await db.from(STATE_TABLE).select('repo_id')
+    .eq('project_id', projectId).eq('file_path', formerPath)
+  if (listErr) throw new Error(listErr.message)
+  if (listed.some((r: { repo_id: string | null }) => r.repo_id)) return null
+  return listed.length > 0 ? 'held' : 'may go'
+}
+
+/** Marks that old entry as deleted. Best effort, like `noteUploadedFile`; a read that fails removes nothing. */
 export async function clearFormerUpload(db: SupabaseClient, projectId: string, path: string, formerPath: string): Promise<void> {
-  if (!formerPath || !path.endsWith(`/${formerPath}`)) return
   try {
-    const { data: repos, error } = await db.from('project_repos').select('id').eq('project_id', projectId).limit(1)
-    if (error) throw new Error(error.message)
-    if (repos.length > 0) return
-    const { data: read, error: readErr } = await db.from(STATE_TABLE).select('file_path')
-      .eq('project_id', projectId).eq('file_path', formerPath).not('repo_id', 'is', null).limit(1)
-    if (readErr) throw new Error(readErr.message)
-    if (read.length === 0) await removeFromIndex(db, projectId, [formerPath])
+    if (await formerUpload(db, projectId, path, formerPath)) await removeFromIndex(db, projectId, [formerPath])
   } catch (err) {
     log.warn('former path of an uploaded file not cleared', { projectId, err: dbDiagnosticMessage(err instanceof Error ? err.message : String(err)) })
   }
@@ -225,7 +231,8 @@ export async function indexFiles(
   db: SupabaseClient,
   args: {
     projectId: string
-    repoId: string
+    /** Null: a file sent with `mushi index`; the caller notes it (noteUploadedFile). */
+    repoId: string | null
     files: readonly TreeFile[]
     state: IndexState
     budget: IndexBudget
@@ -392,9 +399,10 @@ export async function indexFiles(
 /** Record the blob ids of finished files, and when the others failed. Null, or why it did not work. */
 async function recordFiles(
   db: SupabaseClient,
-  args: { projectId: string; repoId: string; state: IndexState },
+  args: { projectId: string; repoId: string | null; state: IndexState },
   files: { complete: Array<{ path: string; sha: string | null; parts: number }>; failed: string[] },
 ): Promise<string | null> {
+  if (args.repoId === null) return null
   const now = new Date().toISOString()
   const key = { project_id: args.projectId, repo_id: args.repoId }
   const onConflict = 'project_id,repo_id,file_path'

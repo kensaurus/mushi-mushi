@@ -136,6 +136,11 @@ describe('classifyCiJob', () => {
     expect(v).toMatchObject({ kind: 'cancelled', infra: false })
   })
 
+  it('says when the time limit stopped a job: GitHub calls that cancelled too', () => {
+    const v = classifyCiJob(GLOT_OOM_JOB, { annotations: ['The job has exceeded the maximum execution time of 20m0s', 'The operation was canceled.'], now: NOW })
+    expect(v).toMatchObject({ kind: 'cancelled', infra: false, detail: 'The job ran past its time limit.' })
+  })
+
   it('reads a never-picked-up job cancelled after a long self-hosted wait as queue_expired', () => {
     const v = classifyCiJob(
       { status: 'completed', conclusion: 'cancelled', created_at: '2026-10-21T08:00:00Z', completed_at: '2026-10-21T08:40:00Z', labels: ['self-hosted'] },

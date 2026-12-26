@@ -242,6 +242,8 @@ export const TOOL_FEATURE_MAP: Record<string, FeatureGroup> = {
   run_fullstack_audit: 'audit',
   get_backend_health: 'audit',
   get_code_health: 'audit',
+  get_next_upkeep_job: 'audit',
+  finish_upkeep_job: 'audit',
   get_timeline: 'audit',
   get_surface_history: 'audit',
   get_ux_run: 'audit',

@@ -22,6 +22,7 @@ import { NOT_FIRST_REPORT_SOURCES } from './first-report.ts'
 import { combineOrGroups } from './report-list-filters.ts'
 import { LOCAL_DEV_URL_PATTERN, reportOriginFilter } from './report-origin.ts'
 import { SAMPLE_REPORT_OR_FILTER } from './sample-report.ts'
+import { NO_UPKEEP_FIXES } from './upkeep-link.ts'
 
 type Db = SupabaseClient
 
@@ -124,6 +125,7 @@ export async function loadActivationSteps(db: Db, organizationId: string, onlyPr
       // The first fix that reached the app, through its own PR or a batch (2026-12-05).
       .select('merged_at:shipped_at')
       .in('project_id', projectIds)
+      .or(NO_UPKEEP_FIXES)
       .not('shipped_at', 'is', null)
       .order('shipped_at', { ascending: true })
       .limit(1),

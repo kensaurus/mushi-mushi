@@ -284,6 +284,20 @@ const UX_STATUS_ORDER: UxSurfaceStatus[] = [
   'pending',
 ]
 
+/** The screens of a run nobody opened yet: only how many ended in each state, the ones to look at first. */
+export const statusesOf = (counts: UxRunListItem['counts']): UxSurfaceStatus[] => UX_STATUS_ORDER.flatMap((s) => Array.from({ length: counts?.[s] ?? 0 }, () => s))
+
+/** What a run did, in one line: how many screens it improved, and how many need a person. */
+export function uxRunSentence(run: Pick<UxRunListItem, 'status' | 'counts'>): string {
+  const n = (s: UxSurfaceStatus) => run.counts?.[s] ?? 0
+  const total = statusesOf(run.counts).length
+  const running = run.status === 'running'
+  if (total === 0) return running ? 'The run is starting.' : run.status === 'failed' ? 'The run stopped before any screen.' : 'The run had no screen to work on.'
+  const look = n('regressed') + n('reverted') + n('blocked')
+  const improved = `${n('accepted')} of ${total} ${total === 1 ? 'screen' : 'screens'} improved${running ? ' so far' : ''}.`
+  return look === 0 ? improved : `${improved} ${look} ${look === 1 ? 'needs' : 'need'} a look.`
+}
+
 export function sortSurfaces(rows: readonly UxSurfaceRow[]): UxSurfaceRow[] {
   return [...rows].sort((a, b) => UX_STATUS_ORDER.indexOf(a.status) - UX_STATUS_ORDER.indexOf(b.status))
 }

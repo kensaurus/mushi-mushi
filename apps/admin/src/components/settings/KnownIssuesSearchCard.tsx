@@ -14,10 +14,12 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
+import { mayManageActiveOrg } from '../../lib/orgPermissions'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { ErrorAlert, InfoHint, Toggle } from '../ui'
-import { SettingsRow } from './SettingsRow'
+import { SettingsRow, SettingValue } from './SettingsRow'
 
 interface KnownIssuesSettings {
   known_issues_search_enabled?: boolean
@@ -25,6 +27,8 @@ interface KnownIssuesSettings {
 
 export function KnownIssuesSearchCard({ projectId, id }: { projectId: string | null; id?: string }) {
   const toast = useToast()
+  // The server takes this from an owner or admin; anyone else reads what is saved.
+  const maySettle = mayManageActiveOrg(useEntitlements().projectRole)
   const [enabled, setEnabled] = useState<boolean | null>(null)
   // False when the server has no such column yet (migration not applied).
   const [available, setAvailable] = useState(true)
@@ -74,13 +78,18 @@ export function KnownIssuesSearchCard({ projectId, id }: { projectId: string | n
           <InfoHint content="Off by default. Searches GitHub and Stack Overflow for fixes to the same error, through Firecrawl. When on, Mushi Mushi sends the error message from each error report to Firecrawl, with IDs, URLs and long numbers removed, to search GitHub and Stack Overflow (issues, merged fixes, docs) for known fixes, after classification and when someone presses Search again. The top results appear on the report under “Others who hit this”. A fix started with little code context sends the same error message to find related fixes. The report's summary and description never go to Firecrawl." />
         </span>
       }
+      note={maySettle ? undefined : 'Only an owner or admin can change this.'}
       action={
-        <Toggle
-          ariaLabel="Search the web for known fixes"
-          checked={enabled === true}
-          disabled={enabled === null || saving || !available}
-          onChange={(next) => void change(next)}
-        />
+        maySettle ? (
+          <Toggle
+            ariaLabel="Search the web for known fixes"
+            checked={enabled === true}
+            disabled={enabled === null || saving || !available}
+            onChange={(next) => void change(next)}
+          />
+        ) : enabled !== null && available ? (
+          <SettingValue>{enabled ? 'On' : 'Off'}</SettingValue>
+        ) : null
       }
       below={
         <>

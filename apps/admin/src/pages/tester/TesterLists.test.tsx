@@ -123,7 +123,7 @@ describe('the apps to test', () => {
     state.answers[APPS] = [app('Tally', points)]
     await open(TesterAppsPage, '/tester/apps')
     await settle(() => text().includes('Tally'))
-    expect(/median ~?([\d,.]+)/.exec(text())?.[1]).toBe(middle)
+    expect(/median ([\d,.]+)/.exec(text())?.[1]).toBe(middle)
   })
 
   it('names no middle when the app lists no payments', async () => {

@@ -933,6 +933,8 @@ html[data-mushi-signed-in] .mushi-auth-signed-out {
   color: var(--mushi-ink);
   letter-spacing: -0.015em;
   flex: 1;
+  /* Over `main h3`, whose top margin left an empty band in the card. */
+  margin-top: 0 !important;
 }
 
 .dark .docs-quickstart-card__title {

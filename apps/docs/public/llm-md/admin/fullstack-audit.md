@@ -14,59 +14,94 @@ robots:
 
 **Route:** `/fullstack-audit` (sidebar: **Health › Scans › Full-stack audit**, operators only)
 
-The Full-stack audit reads your app's Supabase backend and every Mushi Mushi check in one pass.
+Full-stack audit is one list of every check Mushi Mushi runs on your app, with the
+worst first. Pick a check and its open findings stand beside the list. On a phone
+the list has the page, and a check opens in its place.
 
 **First on the page:** one sentence with the exact number of open errors and
-warnings (counted on the server, not from the capped list) and **Copy fix prompt
-for the top finding**: the check, the file and line, the rule and what to do, ready
-to paste into your editor. Every finding in the list has its own **Copy fix
-prompt**. The list says "at least" only when it could not get an exact count, and
-then says why (only the newest 500 findings were read).
+warnings (counted on the server, not from the list) and **Copy fix prompt for the
+top finding**: the check, the file and line, the rule and what to do, ready to
+paste into your editor.
 
-**Known holes in your dependencies** (vuln-watch, [known holes](/concepts/known-holes))
-are listed and managed at the end of this page (`#dependency-holes`). Mushi Mushi health →
-Code size links here instead of repeating them.
-
-> **Scenario:** It's Monday standup. You need a PM-readable health scorecard —
-> RLS gaps, recent backend errors, API contract drift — without opening five
+> **Scenario:** It's Monday standup. You need a readable health summary (RLS
+> gaps, recent backend errors, API contract drift) without opening five
 > different tabs.
 
-One **Run audit** button calls `POST /v1/admin/projects/:id/audit` and
-returns a severity-ranked scorecard.
+---
+
+## The list
+
+| Group | What is in it |
+|-------|---------------|
+| **Checks to look at** | Checks with open findings, checks whose last run could not finish, and results that are too old to trust. **Known holes in your dependencies** is one of them. |
+| **Your backend** | **Database health** of the linked Supabase project, and **Audit result** right after you run an audit. |
+| **Checks OK** | Checks whose newest run found nothing. The group is folded. |
+
+Every row says **Needs you**, **OK** or **Not checked**, and why. A
+check that could not finish, or whose result is old, reads **Not checked**: no
+finding there is not a pass. An app no check has seen yet says so too.
+
+The list has the newest run of every check, by name: the eight inventory gates,
+schema drift, code health, the drift checks for design, CI, deploy and env vars,
+Mushi Mushi setup checks, the app hole checks and the store review checklist.
+
+Each row has its own address (`/fullstack-audit?item=schema_drift`), so you can
+send a check to someone. Older links with `#check-…`, `#dependency-holes` and
+`#database-health` still open the right row.
 
 ---
 
-## Scorecard sections
+## A check and its findings
 
-| Check | What it surfaces |
-|-------|------------------|
-| **Backend link** | Supabase PAT + project ref configured |
-| **DB advisors** | Security + performance findings from Supabase MCP |
-| **RLS gaps** | Tables without row-level security |
-| **Error log** | Recent backend ERROR-level log count |
-| **Gate runs** | The newest run of every check in the last 7 days, by name: the eight inventory gates, schema drift, code health, the recipe drift checks (design, CI, deploy, env vars), Mushi Mushi setup checks, the app hole checks and the store review checklist |
+A check says when it last ran and on which commit, what it looks at, and lists
+every open finding under the rule it breaks, with the file and line. Ten show at
+first; **Show more** opens the rest. **Fix all N: copy prompt** makes one prompt for
+every finding of that check, each finding has its own **Copy fix prompt**, and
+**Dismiss** takes one away and asks for the reason.
 
-If a part of the audit could not be read (the settings, the advisors, the logs,
-the table list or the gate runs), the page lists it and the verdict reads
-**Incomplete**, never **All clear**. A count Mushi Mushi could not read is shown as
-`—`, not `0`.
+This list is available on **every plan**. It reads
+`GET /v1/admin/inventory/:projectId/findings`, the same data as the MCP tool
+`list_gate_findings`. If only the newest 500 findings could be read, the page says
+so. Running gates, crawls and test generation still need a plan with the
+inventory features.
+
+### Known holes in your dependencies [#dependency-holes]
+
+Published security holes in the exact versions your app uses, as one upgrade per
+package ([known holes](/concepts/known-holes)). What ships to your users comes
+first; packages used only in development, and the ones you dismissed, are folded.
+Each upgrade has its report, a fix prompt and its advisories. **Check now** reads the
+lockfiles again, and the result shows here by itself. **Reports a day**, at the end,
+sets how many bug reports the daily check may file.
+
+### Database health [#database-health]
+
+A live read of the linked Supabase project: its size against the compute tier,
+how much is read from memory, the open connections, what to do about it, and the
+top issues of the Supabase advisors with their fix links. The busiest queries, the
+biggest tables and the unused indexes open on request. When several apps share
+one project, it names them.
 
 ---
 
-## Open findings by check
+## Run audit
 
-Below the scorecard, every open finding of each check's newest run is listed
-with its rule, file and line. Each check leads with a status mark (▲ failing,
-◆ needs a look, ○ could not finish, ● passing) and, when it has more than one
-open finding, **Fix all N: copy prompt**: one prompt for every finding in that
-check. Lists longer than three findings stay folded. The audit's backend
-findings are rows with a mark, folded past five, and each known dependency
-hole keeps its advisories behind **Show the advisories**. This list is available on **every plan**; it
-reads `GET /v1/admin/inventory/:projectId/findings`, the same data as the MCP
-tool `list_gate_findings`. Running gates, crawls and test generation still need
-a plan with the inventory features.
+**Run audit** calls `POST /v1/admin/projects/:id/audit`. It reads the linked
+backend, starts the old checks again and opens **Audit result**:
 
-### Mushi Mushi setup checks and "Apply suggested caps" [#mushi-setup-checks-and-apply-suggested-caps]
+| Part | What it surfaces |
+|------|------------------|
+| **Your backend** | Whether a Supabase project and token are linked |
+| **Problems in your backend** | Security and performance findings of the Supabase advisors, tables without row-level security, and recent backend errors |
+| **Could not be read** | Every part that failed (the settings, the advisors, the logs, the table list or the gate runs) |
+| **Started again** | The old checks the audit started. Their new results show in the list by themselves. |
+
+If a part could not be read, the verdict is **Incomplete**, never **All clear**. The
+result shows only right after the run; press **Run audit** for a new one.
+
+---
+
+## Mushi Mushi setup checks and "Apply suggested caps" [#mushi-setup-checks-and-apply-suggested-caps]
 
 Once a day Mushi Mushi checks its own setup for each app (gate `radar`): a provider
 key the provider now rejects, a webhook that never delivered, a stale code

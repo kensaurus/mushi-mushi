@@ -36,6 +36,7 @@ describe('which jobs can publish', () => {
     const viaInput = { jobs: { a: { ...oidc, steps: [{ uses: 'x/y@v1', with: { publish: 'pnpm release' } }] } } }
     assert.deepEqual(publisherJobs(viaRun, scripts), ['a'])
     assert.deepEqual(publisherJobs(viaInput, scripts), ['a'])
+    assert.deepEqual(publisherJobs(viaRun, { release: 'tsc && node scripts/publish-in-order.mjs' }), ['a'])
   })
 
   it('counts every OIDC job of a workflow that publishes, and no other job', () => {

@@ -302,7 +302,7 @@ export function CliAuthPage() {
     title: lazycow ? 'Check that Lazycow shows this code' : 'Check that this code matches what your terminal printed',
     body: (
       <>
-        <code className="block select-all font-mono text-3xl font-bold tracking-[0.15em] text-fg">{userCode}</code>
+        <code className="block select-all font-mono text-4xl font-bold tracking-[0.1em] text-fg">{userCode}</code>
         <p className="text-fg-secondary">
           {lazycow ? (
             "Expires in 10 minutes. If it doesn't match, deny it."

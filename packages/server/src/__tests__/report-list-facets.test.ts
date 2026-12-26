@@ -41,6 +41,13 @@ describe('listFacets', () => {
     expect(f.hiddenTest).toBe(0)
   })
 
+  it('has the row behind an upkeep pull request on neither list', () => {
+    const upkeep = { status: 'fixed', severity: 'low', metadata_source: 'upkeep' }
+    for (const testReports of [false, true]) {
+      expect(listFacets([...rows, upkeep], '', testReports)).toEqual(listFacets(rows, '', testReports))
+    }
+  })
+
   it('counts hidden rows under the status the list is on', () => {
     expect(listFacets(rows, 'fixed', false).hiddenTest).toBe(0)
     expect(listFacets(rows, 'new', false).hiddenTest).toBe(2)
@@ -106,7 +113,7 @@ describe('list route wiring', () => {
   it('keeps test reports out unless the person asks for them, and counts facets from the same filters', () => {
     expect(src).toContain("const includeNonReal = sourceKindParam === 'test';")
     expect(src).toContain('if (!includeNonReal && !skip.nonReal) orGroups.push(REAL_REPORT_OR_FILTER);')
-    expect(src).toContain("query = query.in('custom_metadata->>source', [...NON_REAL_REPORT_SOURCES]);")
+    expect(src).toContain("query = query.in('custom_metadata->>source', [...TEST_REPORT_SOURCES]);")
     expect(src).toContain('{ status: true, severity: true, nonReal: true }')
     expect(src).toContain('const fb = (await applyFilters(listQuery(), { nonReal: true })) as ListResult;')
     expect(src).toContain('...(wantFacets ? { facets, testFallback, breakdownsShown: showBreakdowns } : {})')

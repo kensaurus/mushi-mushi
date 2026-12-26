@@ -27,40 +27,26 @@ import { log as rootLog } from './logger.ts';
 import { createTrace } from './observability.ts';
 import { markKeyUsed, resolveLlmKey } from './byok.ts';
 import { monitorScrapeBody, untagMonitorUrl, type MonitorJobKind } from './monitor-url.ts';
-import { MUSHI_CAPTURE_CHECK_SCRIPT, MUSHI_CAPTURE_PREP_SCRIPT, readCaptureGuard, type CaptureGuard } from './mushi-capture-guard.ts';
+import { readCaptureGuard } from './mushi-capture-guard.ts';
 import { isProviderUrl, providerFetch, requireCap, webFetchProviderOf, type WebFetchProvider } from './web-fetch-provider.ts';
+import {
+  SCREENSHOT_WAITS,
+  scrapeActions,
+  type FirecrawlBatchPage,
+  type FirecrawlBatchState,
+  type FirecrawlMapOptions,
+  type FirecrawlScrapeOptions,
+  type FirecrawlScrapeResult,
+  type FirecrawlSearchOptions,
+  type FirecrawlSearchResult,
+  type ScreenshotWait,
+} from './firecrawl-types.ts';
+
+export { SCREENSHOT_WAITS, scrapeActions, type FirecrawlScrapeResult, type FirecrawlSearchResult } from './firecrawl-types.ts';
 
 const log = rootLog.child('firecrawl');
 
 const CACHE_TTL_HOURS = 24;
-
-export interface FirecrawlSearchResult {
-  url: string;
-  title: string;
-  snippet: string;
-  markdown?: string;
-}
-
-export interface FirecrawlScrapeResult {
-  url: string;
-  title?: string;
-  markdown: string;
-  html?: string;
-  metadata?: Record<string, unknown>;
-  /** Every link on the page (absolute URLs), only when asked for with `links: true`. */
-  links?: string[];
-  /** A screenshot's address (expires in 24 hours: copy it at once), only when asked for with `screenshot`. */
-  screenshot?: string;
-  /** Whether Mushi's own report sheet was open, and would have been in the picture (Screens captures only). */
-  captureGuard?: CaptureGuard | null;
-  /**
-   * Where the page ended up, without Mushi's monitor marker: the guard's
-   * location.href (after a client-side redirect), else Firecrawl's
-   * metadata.url (whether that is the post-redirect address is unverified).
-   * Screens captures only.
-   */
-  finalUrl?: string;
-}
 
 export interface ResolvedFirecrawl {
   keyId?: string;
@@ -211,24 +197,6 @@ async function writeCache(
     );
 }
 
-export interface FirecrawlSearchOptions {
-  /** Hard upper bound on returned snippets. Capped by the project's max_pages_per_call. */
-  limit?: number;
-  /** Restrict to a subset of domains (intersected with the project allow-list). */
-  domains?: string[];
-  /** Bypass the 24h cache when true. */
-  bypassCache?: boolean;
-  /**
-   * `developer`: Firecrawl's index of GitHub issues, merged pull requests,
-   * READMEs and docs. For an error message it finds the PR that fixed it,
-   * where a web search finds generic how-to pages. It cannot be combined
-   * with `domains` (v2 rule), so results are not domain-filtered.
-   */
-  category?: 'developer';
-  /** Also fetch each result page as markdown: 1 more credit per result. Default true. */
-  scrape?: boolean;
-}
-
 /** The host part of an allow-list entry ("https://github.com/x" → "github.com"). */
 function bareHost(entry: string): string {
   // includeDomains takes hostnames: drop a scheme, path, "*." wildcard or port.
@@ -345,15 +313,6 @@ export async function firecrawlSearch(
   }
 }
 
-export interface FirecrawlScrapeOptions {
-  bypassCache?: boolean;
-  /**
-   * Also return the page's links, from the whole page (menu and footer
-   * included), so the markdown is the whole page too. Same credit cost.
-   */
-  links?: boolean;
-}
-
 /** "www.example.com" and "example.com" are one site; the bare host covers both. */
 function siteHost(siteUrl: string): string {
   return new URL(siteUrl).hostname.toLowerCase().replace(/^www./, '');
@@ -420,15 +379,6 @@ export function firecrawlScrapeOwnSite(
   return scrapeAllowed(db, projectId, url, { bypassCache: true, fresh: true, monitorKind: 'qa', links: opts.links }, [siteHost(siteUrl)]);
 }
 
-/** How long a check's capture waits for a page to load: the first try, and the one retry of a page that had not loaded. */
-export const SCREENSHOT_WAITS = {
-  /** waitFor (after Firecrawl's own smart wait), then a second short wait action. */
-  normal: { waitFor: 2_500, then: 1_500 },
-  /** A page still loading after the normal wait gets one more try with these. */
-  long: { waitFor: 6_000, then: 4_000 },
-} as const;
-export type ScreenshotWait = keyof typeof SCREENSHOT_WAITS;
-
 /**
  * Screens' "Check my site": one page of the project's own app with a
  * screenshot at the given viewport (`mobile` for the phone size), live, with
@@ -458,17 +408,6 @@ export function firecrawlScreenshotOwnSite(
     { bypassCache: true, fresh: true, monitorKind: 'qa', screenshot: { width: shot.width, height: shot.height }, mobile: shot.mobile, html: true, waitFor: wait.waitFor, waitAfter: wait.then, guard: true },
     [siteHost(siteUrl)],
   );
-}
-
-/**
- * Pure: the scrape's actions, run in order before the screenshot format is
- * taken. A guarded capture hides Mushi's own report sheet first, then waits,
- * then checks the sheet right before the picture. @internal Exported for tests.
- */
-export function scrapeActions(opts: { waitAfter?: number; guard?: boolean }): Array<Record<string, unknown>> {
-  const wait = opts.waitAfter ? [{ type: 'wait', milliseconds: opts.waitAfter }] : [];
-  if (!opts.guard) return wait;
-  return [{ type: 'executeJavascript', script: MUSHI_CAPTURE_PREP_SCRIPT }, ...wait, { type: 'executeJavascript', script: MUSHI_CAPTURE_CHECK_SCRIPT }];
 }
 
 async function scrapeAllowed(
@@ -603,22 +542,6 @@ async function scrapeAllowed(
   }
 }
 
-/** One page of a finished batch scrape of the project's own app. */
-export interface FirecrawlBatchPage {
-  /** The page as requested, without the mushi_monitor marker. */
-  url: string;
-  title: string | null;
-  markdown: string;
-  /** Every link on the page, unmarked. */
-  links: string[];
-  statusCode: number | null;
-}
-
-export type FirecrawlBatchState =
-  | { status: 'scraping'; completed: number; total: number }
-  | { status: 'completed'; pages: FirecrawlBatchPage[] }
-  | { status: 'failed'; error: string };
-
 /**
  * Start a batch scrape of pages of the project's own app (Journey optimizer
  * site scan): markdown plus every link, from the whole page. Firecrawl runs
@@ -703,11 +626,6 @@ export async function firecrawlBatchStatus(db: SupabaseClient, projectId: string
     next = typeof body.next === 'string' ? body.next : null;
   }
   return { status: 'completed', pages };
-}
-
-export interface FirecrawlMapOptions {
-  /** Most links to return. Default 50, at most 500. */
-  limit?: number;
 }
 
 /**

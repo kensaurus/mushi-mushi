@@ -99,8 +99,3 @@ export function skillSourcesEmptyLine(catalogTotal: number): string {
   }
   return `No skill sources yet. Add ${DEFAULT_SKILL_SOURCE} above, then sync it to fill the catalog.`
 }
-
-/** Nothing running, waiting or failed: the runs card below says so once. */
-export function skillsIdle(stats: { activeRuns: number; awaitingCheckin: number; failedRuns: number }): boolean {
-  return stats.activeRuns === 0 && stats.awaitingCheckin === 0 && stats.failedRuns === 0
-}

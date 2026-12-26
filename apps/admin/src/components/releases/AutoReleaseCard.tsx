@@ -35,7 +35,7 @@ interface BlockingAutoDraft {
   stale: boolean
 }
 
-export function AutoReleaseCard({ projectId }: { projectId: string }) {
+export function AutoReleaseCard({ projectId, canManage = true }: { projectId: string; /** Owners and admins switch it; the others read On or Off. */ canManage?: boolean }) {
   const toast = useToast()
   const [enabled, setEnabled] = useState<boolean | null>(null)
   // False when the server has no such column yet (migration not applied).
@@ -106,12 +106,16 @@ export function AutoReleaseCard({ projectId }: { projectId: string }) {
             </p>
           </details>
         </div>
-        <Toggle
-          ariaLabel="Auto-release"
-          checked={enabled === true}
-          disabled={enabled === null || saving || !available}
-          onChange={(next) => void change(next)}
-        />
+        {canManage ? (
+          <Toggle
+            ariaLabel="Auto-release"
+            checked={enabled === true}
+            disabled={enabled === null || saving || !available}
+            onChange={(next) => void change(next)}
+          />
+        ) : enabled !== null && available ? (
+          <p className="text-sm text-fg" data-testid="auto-release-state">{enabled ? 'On' : 'Off'}</p>
+        ) : null}
       </div>
       {!available && enabled !== null ? (
         <p className="text-xs text-fg-faint">Auto-release becomes available after the next server update.</p>

@@ -4,6 +4,8 @@
  *          in the confirm dialog before the change is saved.
  */
 
+import { consoleDate } from '../../lib/format'
+
 export type RetentionField =
   | 'reports_retention_days'
   | 'audit_retention_days'
@@ -59,4 +61,9 @@ export function describeNewPolicy(projectName: string, reportsDays: number): str
     'today those are kept indefinitely. The reports window then stays fixed at this value (a later plan change no longer moves it) ' +
     'until you edit it, and you can change every window after the policy is created.'
   )
+}
+
+/** The day a legal hold is due for review: still to come, or missed. The same words for everybody who sees it. */
+export function holdReviewWords(reviewAt: string, today = new Date().toISOString().slice(0, 10)): string {
+  return reviewAt < today ? `Review overdue since ${consoleDate(reviewAt)}` : `Review on ${consoleDate(reviewAt)}`
 }

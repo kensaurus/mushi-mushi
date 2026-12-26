@@ -25,8 +25,11 @@ import type { DesignDirectionsResponse } from '../../lib/recipeTypes'
 
 const api = vi.hoisted(() => ({ apiFetch: vi.fn(), apiFetchMutate: vi.fn() }))
 vi.mock('../../lib/supabase', () => api)
+const role = vi.hoisted(() => ({ canEditProject: true }))
+vi.mock('../../lib/useEntitlements', () => ({ useEntitlements: () => role }))
+vi.mock('../../lib/usePageData', () => ({ usePageData: () => ({ data: DATA, loading: false, error: null, reload: () => {} }) }))
 
-import { DirectionsBoardView } from './DirectionsBoard'
+import { DirectionsBoard, DirectionsBoardView } from './DirectionsBoard'
 import { resolveDirectionRoles } from './directionMock'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -62,6 +65,16 @@ describe('DirectionsBoard', () => {
       root.render(createElement(DirectionsBoardView, { projectId: 'glot', data }))
     })
   }
+
+  it('offers a viewer no change, and says who can help', () => {
+    const saves = () => container.querySelectorAll('[data-button-kind="save"]').length
+    for (const canEditProject of [true, false]) {
+      role.canEditProject = canEditProject
+      act(() => root.render(createElement(DirectionsBoard, { key: String(canEditProject), projectId: 'glot' })))
+      expect(saves() > 0).toBe(canEditProject)
+      expect(container.textContent!.includes('An owner or admin of your team can give you access.')).toBe(!canEditProject)
+    }
+  })
 
   it('(a) renders the three glot directions, one Active, ratios, and one CTA per phone mock', () => {
     render()

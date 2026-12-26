@@ -31,12 +31,15 @@ import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { toSseEvent, sanitizeSseString, sseHeartbeat } from '../../_shared/sse.ts'
+import { githubRefusalError } from '../github-refusal-error.ts'
+import { viewerOnly } from '../viewer-gate.ts'
 import { dbErrorAs, dbError, callerCanAccessProject, stillHasAccess, STREAM_ACCESS_RECHECK_MS } from '../shared.ts'
 import { runSdkUpgradeJob } from '../../_shared/sdk-upgrade-runner.ts'
 import { log } from '../../_shared/logger.ts'
 import { findOpenPrByHeadPrefix, ghFetchOptional } from '../../_shared/github-pr.ts'
 import { pickSdkUpgradeRepo, type SdkUpgradeRepoRow } from '../../_shared/sdk-upgrade-repo.ts'
 import { lockfileHelperState, openLockfileHelperPr } from '../../_shared/sdk-lockfile-helper-pr.ts'
+import { githubRefusalOf } from '../../_shared/github-refusal.ts'
 import { sameRepo } from '../../_shared/github-pr-checks.ts'
 import {
   evaluateSdkUpgradePostGate,
@@ -259,7 +262,8 @@ export function registerSdkUpgradeRoutes(app: Hono<{ Variables: Variables }>): v
       .limit(1)
       .maybeSingle()
 
-    if (active?.status === 'queued') {
+    // Someone who may change the app sets a waiting job off by looking; the rest only see it.
+    if (active?.status === 'queued' && !(await viewerOnly(db, userId, [projectId]))) {
       void scheduleSdkUpgradeRun(active.id)
     }
 
@@ -349,6 +353,8 @@ export function registerSdkUpgradeRoutes(app: Hono<{ Variables: Variables }>): v
     } catch (err) {
       const message = (err as Error).message.slice(0, 300)
       log.warn('lockfile helper PR failed', { scope: 'sdk-upgrade', projectId, err: message })
+      const why = githubRefusalOf(err)
+      if (why) return githubRefusalError(c, why)
       return c.json({ ok: false, error: { code: 'PR_FAILED', message: `GitHub refused the PR: ${message}` } }, 502)
     }
   })
@@ -400,7 +406,7 @@ export function registerSdkUpgradeRoutes(app: Hono<{ Variables: Variables }>): v
       if (!job) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404)
 
       // Ensure the runner is scheduled when the UI opens SSE on a queued job.
-      if (job.status === 'queued') {
+      if (job.status === 'queued' && !(await viewerOnly(db, userId, [projectId]))) {
         scheduleSdkUpgradeRun(jobId)
       }
 

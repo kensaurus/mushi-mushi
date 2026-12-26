@@ -17,7 +17,7 @@
 import { useEntitlements } from '../../lib/useEntitlements'
 import { useState } from 'react'
 import { Card, PageStatus, ResultChip, Btn } from '../ui'
-import { PanelGroup } from '../ui/page-layout'
+import { PageEmpty, PanelGroup } from '../ui/page-layout'
 import { apiFetch } from '../../lib/supabase'
 import { describeByokError } from '../../lib/byokErrors'
 import { creditCountdowns, cursorCreditsEndedNote, type CreditCountdown, type FirecrawlPace } from '../../lib/creditPlan'
@@ -99,18 +99,25 @@ export function CreditCountdowns({ keys, balance, canManageOrg, now, onChanged, 
     if (res.ok) onChanged()
   }
 
+  if (keys.length === 0 && cards.length === 0) {
+    // With no key at all, "None of your keys has an expiry date" spoke of keys that do not exist
+    // (Screens check r8, run b8b5a817, /credits: "the leading key message gives the wrong setup sequence").
+    return (
+      <PageEmpty
+        title="No Cursor key yet"
+        sentence="Add one with its expiry date, and Mushi Mushi spends its credits on your bugs before they lapse."
+        action={<Btn kind="open" variant="primary" to="/settings?tab=byok">Add a Cursor key</Btn>}
+        data-testid="credit-countdowns"
+      />
+    )
+  }
   if (cards.length === 0) {
     return (
       <PageStatus
         tone="neutral"
-        // With no key at all, "None of your keys has an expiry date" spoke of keys that do not exist
-        // (Screens check r8, run b8b5a817, /credits: "the leading key message gives the wrong setup sequence").
-        sentence={
-          keys.length === 0
-            ? 'No Cursor key yet, so no credits can lapse. Add one in Settings → AI keys with its expiry date, and Mushi Mushi can spend it on your bugs before then.'
-            : 'None of your keys has an expiry date yet. Add one to a Cursor key in Settings → AI keys and Mushi Mushi can spend it on your bugs before it lapses.'
-        }
+        sentence="None of your keys has an expiry date yet. With one, its credits fix bugs before they lapse."
         ariaLabel="Expiring credits"
+        action={<Btn kind="open" size="sm" variant="primary" to="/settings?tab=byok">Set an expiry date</Btn>}
         data-testid="credit-countdowns"
       />
     )
@@ -195,7 +202,7 @@ function liveFirst<T extends CreditCountdown>(cards: readonly T[]): T[] {
 }
 
 /** One row a key: whose it is, when it ends, how much of today is used, and the days left at the end of the line. */
-const ROW = 'grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 py-2 sm:grid-cols-[minmax(0,1.3fr)_8rem_minmax(0,1.6fr)_5rem]'
+const ROW = 'grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 py-2 sm:grid-cols-[minmax(0,1.3fr)_9rem_minmax(0,1.6fr)_5rem]'
 
 function CountdownRow({ card }: { card: CreditCountdown }) {
   const tone = countdownDisplayTone(card)

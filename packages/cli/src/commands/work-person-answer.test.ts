@@ -57,6 +57,6 @@ describe('the person section of the local prompt', () => {
 
   it('the daemon tells the server it takes person answers', () => {
     const daemon = readFileSync(resolve(__dirname, '../worker/daemon.ts'), 'utf8')
-    expect(daemon).toMatch(/'fix_together', 'person_answer', 'continue_pr'\]/)
+    expect(daemon).toMatch(/'fix_together', 'person_answer', 'continue_pr'[,\]]/)
   })
 })

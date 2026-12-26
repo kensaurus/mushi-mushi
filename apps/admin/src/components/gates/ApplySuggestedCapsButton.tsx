@@ -65,7 +65,7 @@ export function ApplySuggestedCapsButton({ projectId, values, onApplied }: Props
 
   if (phase === 'applied' || phase === 'already_set') {
     return (
-      <span className="text-2xs text-ok" role="status">
+      <span className="text-sm text-ok" role="status">
         {phase === 'applied' ? 'Applied.' : 'These caps are already set.'} This check clears on its next daily run.{' '}
         <Link to={SPEND_LIMITS_PATH} className="text-accent-foreground hover:text-accent underline underline-offset-2">Spend limits</Link>
       </span>
@@ -74,7 +74,7 @@ export function ApplySuggestedCapsButton({ projectId, values, onApplied }: Props
 
   if (!canManage) {
     return (
-      <span className="text-2xs text-fg-muted">
+      <span className="text-sm text-fg-secondary">
         Only team owners and admins can set spend caps. Ask one of them to apply these.
       </span>
     )

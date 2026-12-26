@@ -68,6 +68,7 @@ let covered = false
 let roles: [string, string] = ['owner', 'owner']
 /** How GET /v1/org answers: with the list, not yet, or never. */
 let teamList: 'ok' | 'loading' | 'failed' = 'ok'
+let seatsRead = true
 // A guest of a team gets its app and its counts, and no plan.
 const COVERED = { billing_mode: 'complimentary' as const, subscription: null, customer: null }
 const seen = () => APPS.map((a) => (covered && a.organization_id === 'team-a' ? { ...a, ...COVERED } : a)).map((a) => ((a.organization_id === 'team-a' ? roles[0] : roles[1]) === 'guest' ? { ...a, tier: undefined, subscription: null, customer: null, limit_diagnoses: null, diagnoses_used: undefined } : a))
@@ -89,6 +90,7 @@ beforeEach(async () => {
   sent = []
   used = 20
   covered = false
+  seatsRead = true
   api.apiFetch.mockImplementation(async (path: string, init?: { method?: string; body?: string }) => {
     if (init?.method && init.method !== 'GET') {
       sent.push([init.method, path, JSON.parse(init.body ?? 'null')])
@@ -97,6 +99,7 @@ beforeEach(async () => {
     }
     if (path === '/v1/org' && teamList === 'loading') return new Promise(() => {})
     if (path === '/v1/org' && teamList === 'failed') return { ok: false, error: { code: 'TEST', message: 'no answer' } }
+    if (path.endsWith('/members/stats') && !seatsRead) return { ok: false, error: { code: 'TEST', message: 'no answer' } }
     return { ok: true, data: answer(path) }
   })
   host = document.createElement('div')
@@ -198,6 +201,31 @@ describe('what the Billing summary sends', () => {
   })
 })
 
+// 2026-12-25: a failed read of the totals took the whole page away, with Manage and the cancelling.
+it('keeps the plan, Manage and the ruler when only the totals cannot be read', async () => {
+  const normal = api.apiFetch.getMockImplementation()!
+  api.apiFetch.mockImplementation(async (path: string, init?: { method?: string }) =>
+    path === '/v1/admin/billing/stats' ? { ok: false, error: { code: 'TEST', message: 'no answer' } } : normal(path, init))
+  await open(['owner', 'owner'])
+  const text = host.textContent ?? ''
+  expect(text).toContain("Could not read whether a payment failed, and the team's totals.")
+  expect(buttons(host, /^Manage/)).toHaveLength(1)
+  expect(host.querySelector('[data-testid="allowance-ruler"] [role="img"]')?.getAttribute('aria-label')).toContain('20 of 1,000 diagnoses used')
+  // Nothing it does not know is said: no "add your first app", no seats, no spend cap tile.
+  expect(host.querySelector('[data-testid^="billing-meter-"]')).toBeNull()
+  expect(text).not.toMatch(/first app|No app/)
+})
+
+describe('the one filled button', () => {
+  const filled = () => [...host.querySelectorAll('[data-button-strength="main"]')].map((b) => b.textContent)
+  it('there is none while all is fine, and at the cap it is the way out', async () => {
+    expect(filled()).toEqual([])
+    used = 5000
+    await open(['owner', 'owner'])
+    expect(filled()).toEqual(['Change the cap'])
+  })
+})
+
 describe('who may not change billing', () => {
   const panels = () => [...host.querySelectorAll('[data-testid="billing-team"]')]
   const off = (el: Element, name: RegExp) => buttons(el, name).map((b) => b.disabled)
@@ -235,5 +263,15 @@ describe('who may not change billing', () => {
     expect(text).toContain('open-app')
     expect(text).toContain('You are a guest in this team')
     expect(text).not.toMatch(/\bFree\b|Builder|Upgrade team|Manage|Spend/)
+  })
+})
+
+describe('Billing, seats not read', () => {
+  it('says that the seats could not be read, and draws none as used or free', async () => {
+    expect(host.querySelector('[data-testid="billing-meter-seats"]')).not.toBeNull()
+    seatsRead = false
+    await open(['owner', 'owner'])
+    expect(host.querySelector('[data-testid="billing-meter-seats"]')).toBeNull()
+    expect(host.querySelector('[data-testid="numbers-unread"]')?.textContent).toMatch(/Could not read how many seats are used.*Retry/)
   })
 })

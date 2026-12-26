@@ -453,7 +453,7 @@ export function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFind
                     <p className="flex items-start gap-2 text-sm font-semibold text-fg">
                       <StatusGlyph tone={i.dismissed ? 'off' : isSerious(i) ? 'danger' : 'warn'} className="mt-1" />
                       <span className="min-w-0">
-                        <span className="sr-only">{isSerious(i) ? 'Serious: ' : 'Other: '}</span>
+                        <span className="sr-only">{isSerious(i) ? 'Serious: ' : 'Worth fixing: '}</span>
                         {i.title}
                       </span>
                     </p>

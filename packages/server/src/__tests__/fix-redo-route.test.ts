@@ -116,6 +116,21 @@ function setup(seed: Record<string, Array<Record<string, unknown>>>, opts: { clo
 }
 
 describe('POST /v1/admin/projects/:id/fixes/redo (Ask for changes)', () => {
+  it('refuses the pull request of an upkeep run and leaves it open; only the run itself says that it is one', async () => {
+    const fixes = combined({ agent: 'upkeep' })
+    const s = setup({ fix_attempts: fixes, skill_runs: [{ id: F(1), kind: 'upkeep' }] })
+    expect(await s.post({ fixId: F(1), answer: ASK })).toMatchObject({ status: 409, body: { error: { code: 'UPKEEP_FIX', message: expect.stringContaining('Change its branch on GitHub, or close it') } } })
+    expect([s.github, s.db.table('work_queue'), s.db.table('fix_attempts')[0]!.pr_state]).toEqual([[], [], 'draft'])
+    expect((await setup({ fix_attempts: fixes, skill_runs: [{ id: F(1), kind: 'scope' }] }).post({ fixId: F(1), answer: ASK })).status).toBe(200)
+  })
+
+  it('refuses another fix on the report of an upkeep run as well, and leaves it open', async () => {
+    const fixes = combined()
+    const s = setup({ fix_attempts: fixes, skill_runs: [{ id: fixes[0]!.report_id, kind: 'upkeep' }] })
+    expect((await s.post({ fixId: F(1), answer: ASK })).body.error?.code).toBe('UPKEEP_FIX')
+    expect([s.github, s.db.table('work_queue')]).toEqual([[], []])
+  })
+
   it('closes the combined PR and queues the same reports on the lane that made it, with the text for the agent', async () => {
     const s = setup({})
     const res = await s.post({ fixId: F(1), answer: ASK })

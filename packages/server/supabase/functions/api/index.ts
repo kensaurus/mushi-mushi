@@ -41,7 +41,6 @@ import { registerSyncRoutes } from './routes/sync.ts';
 import { registerPdcaRoutes } from './routes/pdca.ts';
 import { registerDriftRoutes } from './routes/drift.ts';
 import { registerAnomaliesRoutes } from './routes/anomalies.ts';
-import { registerFindingExplainRoutes } from './routes/finding-explain.ts';
 import { registerGateFindingDismissRoutes } from './routes/gate-finding-dismiss.ts';
 import { registerWorkspaceNavMetaRoutes } from './routes/workspace-nav-meta.ts';
 import { registerActivationRoutes } from './routes/activation.ts';
@@ -95,12 +94,16 @@ function forwardToApiMore(paths: string[]): void {
 function forwardToApiRepo(paths: string[], methods?: ForwardMethod[]): void {
   forwardTo('api-repo', paths, methods);
 }
+/** Work on a person's own machine runs in `api-work` (2026-12-25): api-more was at its upload budget. */
+function forwardToApiWork(paths: string[]): void {
+  forwardTo('api-work', paths);
+}
 type ForwardMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 /**
  * Forwards every method on `paths`, or only `methods` when given: a parameter path such as
  * `/v1/admin/byok/:provider` must not catch another method's route registered later in api.
  */
-function forwardTo(fn: 'api-ext' | 'api-loop' | 'api-more' | 'api-repo', paths: string[], methods?: ForwardMethod[]): void {
+function forwardTo(fn: 'api-ext' | 'api-loop' | 'api-more' | 'api-repo' | 'api-work', paths: string[], methods?: ForwardMethod[]): void {
   for (const path of paths) {
     const forward = (c: { req: { raw: Request; path: string } }) =>
       proxyToFunction(c.req.raw, fn, c.req.path.replace(/^\/api(?=\/)/, ''), {
@@ -974,6 +977,23 @@ forwardToApiExt(['/v1/admin/reports/:id/sentry/close']);
 forwardToApiExt(['/v1/admin/projects/:id/local-followups', '/v1/admin/fixes/:id/local-followup', '/v1/admin/fixes/:id/local-followup/done']);
 // skill-runs.ts (ADR 0042): api-ext from 2026-10-23 (deploy size limit), api-repo since 2026-12-16 (api-ext's upload budget).
 forwardToApiRepo(['/v1/admin/skill-runs', '/v1/admin/projects/:id/skill-runs', '/v1/admin/projects/:id/skill-runs/:runId/stop']);
+// upkeep.ts (ADR 0161): api-work, beside the local workers, whose claims load the same modules.
+forwardToApiWork([
+  '/v1/admin/projects/:id/upkeep',
+  '/v1/admin/projects/:id/upkeep/items',
+  '/v1/admin/projects/:id/upkeep/next',
+  '/v1/admin/projects/:id/upkeep/jobs/:jobId/send',
+  '/v1/admin/projects/:id/upkeep/jobs/:jobId/prove',
+  '/v1/admin/projects/:id/upkeep/jobs/:jobId/give-back',
+  '/v1/admin/projects/:id/upkeep/settings',
+  '/v1/admin/projects/:id/upkeep/close',
+  '/v1/admin/projects/:id/upkeep/put-back',
+  // ci-upkeep.ts (ADR 0162)
+  '/v1/admin/projects/:id/ci-upkeep',
+  '/v1/admin/projects/:id/ci-upkeep/settings',
+  '/v1/admin/projects/:id/ci-upkeep/answers',
+  '/v1/admin/projects/:id/ci-upkeep/rules/:rule/on',
+]);
 // search-rank.ts; deploy size limit, 2026-10-23.
 forwardToApiExt(['/v1/admin/projects/:id/search-ranks', '/v1/admin/projects/:id/search-ranks/run']);
 // firecrawl-apps.ts: /credits reads every app's watch, audit and ranks in one request, 2026-12-23.
@@ -1051,7 +1071,8 @@ forwardToApiExt([
 forwardToApiLoop(['/v1/admin/projects/:id/store', '/v1/admin/projects/:id/store/review']);
 // Where dismissed bugs and signals went (bug-trail.ts): served by api-loop (api size budget, 2026-12-02).
 forwardToApiLoop(['/v1/admin/bug-trail/dismissals', '/v1/admin/bug-trail/signals']);
-registerFindingExplainRoutes(app);
+// finding-explain.ts (one gate finding, explained): api-repo since 2026-12-25 (api's upload budget).
+forwardToApiRepo(['/v1/admin/findings/:findingId']);
 registerGateFindingDismissRoutes(app);
 // portfolio-funnel.ts: served by api-ext, beside events-admin.ts (api upload budget, release 15).
 forwardToApiExt(['/v1/admin/orgs/:orgId/funnel']);
@@ -1196,11 +1217,13 @@ forwardToApiExt([
 registerLifecycleEmailRoutes(app);
 registerSlackEventsRoutes(app);
 // needs-you-counts.ts: the app switcher's per-app Needs-you counts (r9): api-ext since 2026-12-24 (api-more upload budget).
-forwardToApiExt(['/v1/admin/needs-you/counts']);
+forwardToApiExt(['/v1/admin/needs-you', '/v1/admin/needs-you/counts']);
 // fix-agent.ts (who writes an app's fixes, r9): api-loop since release 16 (api-more upload budget).
 forwardToApiLoop(['/v1/admin/projects/:id/fix-agent']);
 // cursor-payers.ts (Who pays): api-repo since 2026-12-24 (api-loop upload budget).
 forwardToApiRepo(['/v1/admin/projects/:id/cursor-payers']);
+// bug-notices.ts (one round of notices on phones): pg_cron calls api-repo directly; forwarded for parity.
+forwardToApiRepo(['/v1/internal/notices/tick']);
 // fix-roles.ts (ADR 0140: the models that plan, write and review each fix): api-repo, the overflow with room.
 forwardToApiRepo(['/v1/admin/projects/:id/fix-roles']);
 // audit-pipelines.ts (read-only audit steps on the pool, routed like a plan step): api-repo, beside fix-roles.
@@ -1212,7 +1235,7 @@ forwardToApiMore(['/v1/admin/projects/:id/cursor-turns']);
 forwardToApiMore(['/v1/admin/telegram/bind-code', '/v1/admin/telegram/bindings/:chatId', '/v1/admin/telegram/setup', '/v1/admin/telegram/status']);
 registerIntakeVoiceRoutes(app);
 // push.ts (browser notifications): served by api-ext (api upload budget, release 15).
-forwardToApiExt(['/v1/push/vapid-public-key', '/v1/push/subscriptions', '/v1/push/test']);
+forwardToApiExt(['/v1/push/vapid-public-key', '/v1/push/subscriptions', '/v1/push/settings', '/v1/push/test']);
 // Sentry issue import (sentry-import.ts): served by api-ext (api-loop size budget, 2026-12-04).
 forwardToApiExt(['/v1/admin/projects/:id/sentry/import']);
 // Sentry noise and verdict settings (sentry-policy.ts, ADR 0076): served by api-ext too.
@@ -1331,8 +1354,8 @@ forwardToApiExt(['/v1/admin/health-checks']);
 // before the /v1/worker/* forward, so it costs one edge invocation, not two.
 registerWorkerHeartbeatRoute(app);
 // api-loop since 2026-12-02: work.ts pulls in the native config checks (ADR 0086), past api-ext's upload budget;
-// api-more since release 8 (2026-12-06): api-loop was within 4 KB of its upload budget.
-forwardToApiMore(['/v1/worker/*', '/v1/admin/work/*']);
+// api-more since release 8 (2026-12-06), api-work since 2026-12-25, each for the upload budget of the one before.
+forwardToApiWork(['/v1/worker/*', '/v1/admin/work/*']);
 // repo-housekeeping.ts (ADR 0051, console ops plan P4): repo clean-up from /repo; deploy size limit, 2026-10-27;
 // api-loop since 2026-11-30 (api-ext size budget).
 forwardToApiLoop(['/v1/admin/projects/:id/repo-cleanup', '/v1/admin/projects/:id/repo-cleanup/*']);

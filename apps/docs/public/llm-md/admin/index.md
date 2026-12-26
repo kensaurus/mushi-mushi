@@ -8,7 +8,11 @@ description: Guide to the Mushi Mushi admin console. The Bugs list, fix drafts a
 
 # Mushi Mushi admin console
 
+The console shows what your users reported, what broke and what is fixed.
+
 ## See it
+
+The Mushi Mushi dashboard, the report button on a real app (glot.it), and light and dark screenshots. Click a picture to open the live page.
 
 ## Day-to-day
 

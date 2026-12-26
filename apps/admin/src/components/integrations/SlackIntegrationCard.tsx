@@ -15,7 +15,7 @@ import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { describeApiFailure } from '../../lib/humanizeApiError'
 import { isNotificationWebhookHost } from '../../lib/notificationWebhookHosts'
-import { HealthSparkline } from './HealthSparkline'
+import { AnswerMarks } from './AnswerMarks'
 import { CardHead } from './cardParts'
 import type { HealthRow } from './types'
 import { CHIP_TONE } from '../../lib/chipTone'
@@ -64,6 +64,8 @@ interface Props {
   channelId?: string | null
   /** A webhook, or a channel plus a bot token: something can actually post. */
   canPost?: boolean
+  /** Owners and admins of the team: only they are asked to pick a channel, and only they get the list. */
+  mayChange?: boolean
   /**
    * Re-read the settings stats after a save. The card's status line comes
    * from those props, so without this a saved channel or webhook kept showing
@@ -98,6 +100,7 @@ export function SlackIntegrationCard({
   sparkline = [],
   channelId: savedChannelId,
   canPost = false,
+  mayChange = true,
   onChanged,
 }: Props) {
   const toast = useToast()
@@ -127,7 +130,7 @@ export function SlackIntegrationCard({
   const probeStatus = latestProbe?.status
 
   const loadChannels = () => {
-    if (!slackConfigured || !projectId) return
+    if (!mayChange || !slackConfigured || !projectId) return
     setLoadingChannels(true)
     setChannelLoadError(null)
     setChannelErrorCode(null)
@@ -154,7 +157,7 @@ export function SlackIntegrationCard({
     loadChannels()
     // loadChannels is intentionally omitted: only re-fetch when the connection
     // state or project changes, not on every render-stable closure identity.
-  }, [slackConfigured, projectId])
+  }, [mayChange, slackConfigured, projectId])
 
   const handleAddToSlack = async () => {
     if (!projectId) return
@@ -322,7 +325,7 @@ export function SlackIntegrationCard({
             className="hidden sm:flex"
             title={probeStatus ? `Slack health: ${probeStatus}` : undefined}
           >
-            <HealthSparkline rows={sparkline} />
+            <AnswerMarks rows={sparkline} />
           </span>
         )}
         {/* Header buttons stay for the always-available actions; when the
@@ -365,6 +368,10 @@ export function SlackIntegrationCard({
                 </strong>
               ) : loadingChannels ? (
                 <span className="text-fg-muted">your saved channel…</span>
+              ) : !mayChange ? (
+                <span>
+                  the channel <code className="text-fg">{channelId}</code>
+                </span>
               ) : (
                 <span title={`Channel ID ${channelId}`}>
                   a channel Mushi Mushi can&apos;t list (private, or the bot isn&apos;t in it){' '}
@@ -374,7 +381,7 @@ export function SlackIntegrationCard({
             </p>
           ) : null}
 
-          <div>
+          {mayChange && <div>
             <label className="block text-xs font-medium text-fg-secondary mb-1.5">
               {channelId ? 'Change notification channel' : 'Select notification channel'}
             </label>
@@ -469,7 +476,7 @@ export function SlackIntegrationCard({
                 No channels found — invite the Mushi Mushi bot to at least one Slack channel first, then retry.
               </p>
             )}
-          </div>
+          </div>}
         </div>
       )}
 

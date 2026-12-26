@@ -8,7 +8,6 @@
  *          latest run. Only a full page of findings (500) makes totals a floor.
  */
 
-import type { GateFinding } from '../components/inventory/GateFindingCard'
 
 interface GateRunRow {
   id: string
@@ -58,7 +57,16 @@ export function latestRunPerGate(runs: readonly GateRunRow[]): Map<string, GateR
   return latest
 }
 
-interface GateFindingRow extends GateFinding {
+interface GateFindingRow {
+  id: string
+  message: string
+  severity?: string
+  /** `suspected`: inferred from text or a missing declaration, never drawn red. Absent on an older server (then checked). */
+  evidence?: 'checked' | 'suspected'
+  file_path?: string | null
+  line?: number | null
+  rule_id?: string | null
+  gate?: string
   gate_run_id: string
   allowlisted?: boolean | null
   suggested_fix?: unknown

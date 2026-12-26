@@ -1,7 +1,7 @@
 /**
  * FILE: apps/admin/src/components/first-user-test/TestDetail.tsx
- * PURPOSE: The first-time user test in hand: how it ended, what stopped the visitors and the bugs filed for
- *          it, then each visitor's steps. A waiting test can be cancelled; a failed one says why.
+ * PURPOSE: The first-time user test in hand: how it ended, each visitor's try on a line, what stopped them
+ *          and the bugs filed for it, then the picked visitor's steps. A waiting test can be cancelled; a failed one says why.
  */
 
 import { useState } from 'react'
@@ -20,8 +20,9 @@ import { LINK_ACCENT } from '../../lib/chipTone'
 import { apiFetch } from '../../lib/supabase'
 import { PersonaAvatar } from '../personas/PersonaAvatar'
 import { StatusPill, type RunStatus } from '../signal/StatusMark'
-import { Btn, ErrorAlert, Loading, RelativeTime, SegmentedControl } from '../ui'
+import { Btn, ErrorAlert, Loading, RelativeTime } from '../ui'
 import { TestSteps } from './TestSteps'
+import { TryLines } from './TryLines'
 
 const SEVERITY: Record<'high' | 'medium' | 'low', { status: RunStatus; label: string }> = {
   high: { status: 'failed', label: 'High' },
@@ -43,9 +44,9 @@ export function TestDetail({ projectId, run, detail, error, onRetry, persona, ru
   onChanged: () => void
 }) {
   const sessions = detail?.run.timeline ?? []
-  const [picked, setPicked] = useState<string | null>(null)
+  const [picked, setPicked] = useState<number | null>(null)
   // The visitor who got stuck is what the test is read for.
-  const session = sessions.find((s) => String(s.index) === picked) ?? sessions.find((s) => s.outcome === 'stalled') ?? sessions[0]
+  const session = sessions.find((s) => s.index === picked) ?? sessions.find((s) => s.outcome === 'stalled') ?? sessions[0]
   const findings = run.findings ?? []
   const mark = runMark(run)
 
@@ -82,6 +83,10 @@ export function TestDetail({ projectId, run, detail, error, onRetry, persona, ru
 
       <State projectId={projectId} run={run} started={sessions.length > 0} runner={runner} canCancel={canCancel} onChanged={onChanged} />
 
+      {error && !detail ? <ErrorAlert message={`Its steps could not be read: ${error}`} onRetry={onRetry} /> : null}
+      {!detail && !error ? <Loading text="Loading its steps…" /> : null}
+      {session && detail ? <TryLines sessions={sessions} lookAround={run.dry_run === true} picked={session.index} onPick={setPicked} /> : null}
+
       {run.status === 'done' || findings.length > 0 ? (
         <section aria-label="What it found" className="flex flex-col gap-1">
           <h4 className="text-sm font-semibold text-fg">What it found</h4>
@@ -111,22 +116,9 @@ export function TestDetail({ projectId, run, detail, error, onRetry, persona, ru
         </section>
       ) : null}
 
-      {error && !detail ? <ErrorAlert message={`Its steps could not be read: ${error}`} onRetry={onRetry} /> : null}
-      {!detail && !error ? <Loading text="Loading its steps…" /> : null}
       {session && detail ? (
         <section aria-label="Step by step" className="flex min-w-0 flex-col gap-3">
-          <h4 className="text-sm font-semibold text-fg">Step by step</h4>
-          {sessions.length > 1 ? (
-            <SegmentedControl
-              size="sm"
-              wrap
-              className="self-start"
-              ariaLabel="Visitors"
-              value={String(session.index)}
-              options={sessions.map((s) => ({ id: String(s.index), label: `Visitor ${s.index}` }))}
-              onChange={setPicked}
-            />
-          ) : null}
+          <h4 className="text-sm font-semibold text-fg">Step by step{sessions.length > 1 ? `, visitor ${session.index}` : ''}</h4>
           <TestSteps key={session.index} session={session} shots={detail.shots} designedStop={run.dry_run === true && session.stall?.reason === 'signup_wall'} />
         </section>
       ) : null}

@@ -28,7 +28,7 @@ import { spawn } from 'node:child_process'
 import { closeSync, existsSync, fstatSync, ftruncateSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync, writeSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
-import { uxCommandLine } from '../commands/ux.js'
+import { uxCommandLine, uxFolder } from '../commands/ux.js'
 import { failureTail, runProc, type Proc } from '../commands/work.js'
 import { freshEyesEnv } from './fresh-eyes.js'
 import { apkFromZip, navigateExpression, openCdp, type CdpSession } from './capture-io.js'
@@ -493,7 +493,7 @@ export async function runCaptureClaim(t: CaptureTarget, o: RunOpts): Promise<Cap
     const args = ['upload', out, '--platform', 'android', '--source', source, '--device', device, ...(scale ? ['--scale', String(scale)] : [])]
     const line = uxCommandLine(args, o.env ?? process.env)
     if (line.shell) throw new Stop('upload', "npm's npx was not found next to Node on this computer. Install @mushi-mushi/ux (npm i -g @mushi-mushi/ux) and set MUSHI_UX_BIN to its cli.js.")
-    const up: Proc = await run(line.cmd, line.argv, { env: freshEyesEnv(o.env ?? process.env, { apiKey: o.apiKey, projectId: o.projectId, endpoint: o.endpoint }), timeoutMs: Math.max(60_000, deadline - Date.now()), signal: o.signal })
+    const up: Proc = await run(line.cmd, line.argv, { cwd: uxFolder(), env: freshEyesEnv(o.env ?? process.env, { apiKey: o.apiKey, projectId: o.projectId, endpoint: o.endpoint }), timeoutMs: Math.max(60_000, deadline - Date.now()), signal: o.signal })
     if (o.signal.aborted) return captureOutcome(stage, { aborted: true })
     if (up.timedOut) return captureOutcome(stage, { timedOut: true })
     if (up.code !== 0) throw new Stop('upload', failureTail(up, 400) || `mushi-ux ended with code ${up.code}`)

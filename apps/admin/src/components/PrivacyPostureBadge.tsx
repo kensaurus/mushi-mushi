@@ -182,7 +182,7 @@ export function PrivacyPostureBadge({ compact = false }: Props) {
           <p className="font-semibold text-fg text-xs">{labelLong}</p>
 
           {error ? (
-            <p className="text-danger-foreground leading-snug">{error}</p>
+            <p className="text-danger-foreground leading-snug">{errorMessage ?? error}</p>
           ) : (
             <div className="space-y-1 text-fg-muted">
               <div className="flex justify-between">

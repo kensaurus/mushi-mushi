@@ -5,7 +5,9 @@
  *          Shown on Prompt Lab and Triage grading.
  */
 
-import { Card, EmptyState } from '../ui'
+import { Section } from '../ui'
+import { BarCell } from '../signal/BarCell'
+import { StatusGlyph } from '../signal/StatusGlyph'
 import { useActiveProjectId } from '../ProjectSwitcher'
 import { usePageData } from '../../lib/usePageData'
 import { STAGE_LABELS } from './types'
@@ -22,56 +24,50 @@ export function PromptDriftCard() {
 
   return (
     <section data-testid="prompt-drift-card">
-      <Card elevated className="p-3">
-        <div className="flex items-center justify-between mb-2">
-          <h3 className="text-xs font-semibold text-fg-secondary">Grades by prompt version, week by week</h3>
-          <span className="text-2xs text-fg-faint">last 6 weeks</span>
-        </div>
+      <Section title="Grades week by week" action={<span className="text-sm text-fg-secondary">last 6 weeks</span>}>
         {alerts.length > 0 && (
           <ul className="mb-2 space-y-1" data-testid="prompt-drift-alerts">
             {alerts.map((a) => (
-              <li key={`${a.stage}|${a.promptVersion}|${a.model}`} role="status" className="text-xs text-warn leading-snug">
-                {a.message}
+              <li key={`${a.stage}|${a.promptVersion}|${a.model}`} role="status" className="flex items-baseline gap-1.5 text-sm text-warn-foreground">
+                <StatusGlyph tone="warn" />
+                <span>{a.message}</span>
               </li>
             ))}
           </ul>
         )}
         {loading ? (
-          <p className="text-xs text-fg-muted">Loading grades…</p>
+          <p className="text-sm text-fg-secondary">Loading grades…</p>
         ) : rows.length === 0 ? (
-          <EmptyState
-            title="No grades yet"
-            description="Once Triage grading has graded reports, each prompt version's weekly grade shows here, so a drop after a prompt or model change is easy to spot."
-          />
+          <p className="text-sm text-fg-secondary">No grades yet. Each version's weekly grade shows here once Triage grading has run.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-xs" data-testid="prompt-drift-rows">
+            <table className="data-table data-table-flush w-full" data-testid="prompt-drift-rows">
               <thead>
-                <tr className="text-left text-fg-faint">
-                  <th className="py-1 pr-2 font-normal">Step</th>
-                  <th className="py-1 pr-2 font-normal">Version</th>
-                  <th className="py-1 pr-2 font-normal">Model</th>
-                  <th className="py-1 pr-2 font-normal text-right">Latest grade</th>
-                  <th className="py-1 pr-2 font-normal">Against the week before</th>
-                  <th className="py-1 font-normal text-right">Graded</th>
+                <tr>
+                  <th>Step</th>
+                  <th>Version</th>
+                  <th className="hidden lg:table-cell">Model</th>
+                  <th>Latest score</th>
+                  <th>Against the week before</th>
+                  <th className="text-right">Reports graded</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-edge-subtle">
+              <tbody>
                 {rows.map((r) => (
                   <tr key={r.key}>
-                    <td className="py-1 pr-2 text-fg-secondary">{STAGE_LABELS[r.stage] ?? r.stage}</td>
-                    <td className="py-1 pr-2 text-fg truncate max-w-48" title={r.version}>{r.version}</td>
-                    <td className="py-1 pr-2 text-fg-muted">{r.model}</td>
-                    <td className="py-1 pr-2 text-right tabular-nums text-fg">{r.latestScore.toFixed(2)}</td>
-                    <td className={`py-1 pr-2 ${r.change != null && r.change <= -0.05 ? 'text-warn' : 'text-fg-muted'}`}>{changeWords(r.change)}</td>
-                    <td className="py-1 text-right tabular-nums text-fg-muted">{r.latestGrades}</td>
+                    <td className="font-medium text-fg">{STAGE_LABELS[r.stage] ?? r.stage}</td>
+                    <td className="max-w-48 truncate text-fg-secondary" title={r.version}>{r.version}</td>
+                    <td className="hidden text-fg-secondary lg:table-cell">{r.model}</td>
+                    <td><BarCell value={Math.round(r.latestScore * 100)} max={100} text={`${Math.round(r.latestScore * 100)}%`} widthClass="w-16" /></td>
+                    <td className={r.change != null && r.change <= -0.05 ? 'text-warn-foreground' : 'text-fg-secondary'}>{changeWords(r.change)}</td>
+                    <td className="text-right tabular-nums text-fg-secondary">{r.latestGrades}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
-      </Card>
+      </Section>
     </section>
   )
 }

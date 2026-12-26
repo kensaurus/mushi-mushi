@@ -81,7 +81,7 @@ const CHECK = RADAR.detectors[0]!
 const onRun = vi.fn()
 async function render(o: Partial<Parameters<typeof RiskCheckPane>[0]> = {}) {
   await act(async () => {
-    root.render(createElement(MemoryRouter, { key: o.check?.ruleId }, createElement(RiskCheckPane, { check: CHECK, holes: [], locked: null, running: false, onRun, ...o })))
+    root.render(createElement(MemoryRouter, { key: o.check?.ruleId }, createElement(RiskCheckPane, { check: CHECK, holes: [], locked: false, running: false, onRun, ...o })))
   })
 }
 const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === text)
@@ -146,9 +146,8 @@ describe('a check with nothing to fix', () => {
     expect(host.querySelector('details')!.textContent).toContain('ETIMEDOUT')
     await act(async () => button('Run again')!.click())
     expect(onRun).toHaveBeenCalledTimes(1)
-    await render({ check: { ...CHECK, state: 'error', findings: [] }, locked: 'Viewers have read-only access.' })
+    await render({ check: { ...CHECK, state: 'error', findings: [] }, locked: true })
     expect(button('Run again')).toBeUndefined()
-    expect(host.textContent).toContain('Viewers have read-only access.')
   })
 
   it('that never ran reads Not checked, never OK', async () => {

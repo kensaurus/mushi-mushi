@@ -28,37 +28,37 @@ afterEach(() => {
   container.remove()
 })
 
+const picked: string[] = []
+const show = (over: Partial<QueueSummary>, lane: 'dead_letter' | 'pending' = 'dead_letter') =>
+  act(async () => {
+    picked.length = 0
+    const summary = { byStatus: {}, byStage: {}, stages: [], ...over } as QueueSummary
+    root.render(createElement(MemoryRouter, null, createElement(QueueStageBreakdown, { summary, lane, selectedStage: '', onPick: (l, s) => void picked.push(`${l}/${s}`) })))
+  })
+
 describe('QueueStageBreakdown', () => {
-  it('draws no bar for a stage with no backlog and a bar for one with backlog', async () => {
-    const summary = {
-      stages: ['fast_filter', 'classify'],
-      byStage: { fast_filter: { completed: 2 }, classify: { pending: 1, failed: 1 } },
-    } as unknown as QueueSummary
-    await act(async () => {
-      root.render(createElement(MemoryRouter, null, createElement(QueueStageBreakdown, { summary, selectedStage: '', onSelect: () => {} })))
-    })
-    const rows = [...container.querySelectorAll('button[type="button"]')].filter((b) => b.querySelector('[data-testid^="stage-bar"]'))
-    expect(rows).toHaveLength(2)
-    expect(rows[0]!.querySelector('[data-testid="stage-bar"]')).toBeNull()
-    expect(rows[0]!.querySelector('[data-testid="stage-bar-empty"]')).not.toBeNull()
-    expect(rows[1]!.querySelector('[data-testid="stage-bar"]')).not.toBeNull()
+  it('draws every step on one scale, and no bar for a step where nothing waits', async () => {
+    await show({ stages: ['stage1', 'stage2', 'judge'], byStage: { stage1: { completed: 9 }, stage2: { pending: 2, failed: 6 }, judge: { dead_letter: 4 } } })
+    expect(container.querySelectorAll('[data-testid="stage-bar-empty"]')).toHaveLength(1)
+    // The step with 4 is half as long as the one with 8: each filled its own row before.
+    expect([...container.querySelectorAll<HTMLElement>('[data-testid="stage-bar"] > span')].map((b) => b.style.width)).toEqual(['100%', '50%'])
   })
 
-  it('says in words what each colour in the bars means, and only the ones drawn', async () => {
-    const summary = { stages: ['stage1', 'stage2'], byStage: { stage1: { completed: 2, pending: 1 }, stage2: { dead_letter: 3 } } } as unknown as QueueSummary
-    await act(async () => {
-      root.render(createElement(MemoryRouter, null, createElement(QueueStageBreakdown, { summary, selectedStage: '', onSelect: () => {} })))
-    })
-    const key = [...container.querySelectorAll('[data-testid="stage-bar-key"] li')].map((li) => li.textContent)
-    expect(key).toEqual(['Pending', 'Gave up'])
+  it('names each state with its number, and a state or a step opens exactly its jobs', async () => {
+    await show({ byStatus: { pending: 1, dead_letter: 3, completed: 40 }, stages: ['stage1', 'stage2'], byStage: { stage1: { completed: 40, pending: 1 }, stage2: { dead_letter: 3 } } })
+    const key = [...container.querySelectorAll<HTMLButtonElement>('[data-testid="stage-bar-key"] button')]
+    expect(key.map((b) => b.textContent)).toEqual(['Gave up3', 'Failed0', 'Pending1', 'Running0', 'Completed40'])
+    expect(key.filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent)).toEqual(['Gave up3'])
+    await act(async () => key[2]!.click())
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Classify: 3 gave up"]')!.click())
+    expect(picked).toEqual(['pending/', 'dead_letter/stage2'])
   })
 
-  it('draws nothing when no stage has backlog (a card of 0 rows)', async () => {
-    const summary = { stages: ['fast_filter'], byStage: { fast_filter: { completed: 4 } } } as unknown as QueueSummary
-    expect(stageBacklog(summary, 'fast_filter')).toBe(0)
-    await act(async () => {
-      root.render(createElement(MemoryRouter, null, createElement(QueueStageBreakdown, { summary, selectedStage: '', onSelect: () => {} })))
-    })
-    expect(container.textContent).toBe('')
+  it('draws no rows of 0 when nothing waits anywhere', async () => {
+    const byStage = { stage1: { completed: 4 } }
+    expect(stageBacklog({ stages: ['stage1'], byStage }, 'stage1')).toBe(0)
+    await show({ stages: ['stage1'], byStage, byStatus: { completed: 4 } })
+    expect(container.querySelector('[data-testid^="stage-bar"]:not([data-testid="stage-bar-key"])')).toBeNull()
+    expect(container.textContent).toContain('Completed4')
   })
 })

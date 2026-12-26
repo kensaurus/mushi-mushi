@@ -15,6 +15,8 @@ interface Props {
   /** `group: 'minor'` sends every pending minor/patch bump of the finding's repo as one report. */
   onDispatch: (id: string, group?: 'minor') => void
   onDismiss: (id: string) => void
+  /** False for a viewer: the upgrades are there to read. */
+  mayChange: boolean
 }
 
 /** Findings grouped by library, in first-seen order. */
@@ -35,6 +37,7 @@ export function ModernizationFindings({
   loading,
   onDispatch,
   onDismiss,
+  mayChange,
 }: Props) {
   if (loading) return null
 
@@ -100,7 +103,7 @@ export function ModernizationFindings({
                       <p className="mt-0.5 max-w-prose leading-relaxed">{f.summary}</p>
                     </details>
                   </div>
-                  <div className="flex shrink-0 gap-2">
+                  {mayChange ? <div className="flex shrink-0 gap-2">
                     <Btn kind="fix"
                       size="sm"
                       variant="ghost"
@@ -125,7 +128,7 @@ export function ModernizationFindings({
                     <Btn kind="save" glyph="cross" size="sm" variant="cancel" onClick={() => onDismiss(f.id)}>
                       Dismiss
                     </Btn>
-                  </div>
+                  </div> : null}
                 </li>
               ))}
             </ul>

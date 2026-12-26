@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { usePageData } from '../../lib/usePageData'
 import { useToast } from '../../lib/toast'
 import { apiErrorMessage } from '../../lib/humanizeApiError'
@@ -15,6 +16,7 @@ interface OntologyTag {
 
 export function OntologyPanel() {
   const toast = useToast()
+  const { canEditProject } = useEntitlements()
   const { data, loading, error, reload } = usePageData<{ tags: OntologyTag[] }>('/v1/admin/ontology')
   const [adding, setAdding] = useState(false)
   const [tag, setTag] = useState('')
@@ -68,12 +70,12 @@ export function OntologyPanel() {
             Project-specific tags the LLM can apply to reports during Stage 2 classification.
           </p>
         </div>
-        <Btn kind="open" glyph="down" size="sm" variant={adding ? 'ghost' : 'primary'} onClick={() => setAdding((v) => !v)} className="shrink-0 whitespace-nowrap">
+        {canEditProject && <Btn kind="open" glyph="down" size="sm" variant={adding ? 'ghost' : 'primary'} onClick={() => setAdding((v) => !v)} className="shrink-0 whitespace-nowrap">
           {adding ? 'Cancel' : 'Add tag'}
-        </Btn>
+        </Btn>}
       </div>
 
-      {adding && (
+      {adding && canEditProject && (
         <div className="mb-3 space-y-2 border border-edge-subtle rounded-sm p-2 bg-surface-overlay">
           <Input
             label="Tag"

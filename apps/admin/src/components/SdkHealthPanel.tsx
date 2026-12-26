@@ -15,6 +15,8 @@
 
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { mayManageActiveOrg } from '../lib/orgPermissions'
+import { useEntitlements } from '../lib/useEntitlements'
 import { Btn, Callout, Card, CopyButton } from './ui'
 import { ConfirmDialog } from './ConfirmDialog'
 import { StatusGlyph } from './signal/StatusGlyph'
@@ -94,6 +96,9 @@ export function SdkHealthPanel({ projectId, bare, nativeApp = false }: SdkHealth
   const { reload } = health
   // After every fix SDK health is read again, so a fixed problem leaves the list.
   const fixes = useSdkHealthFixes(projectId, reload)
+  // An upgrade is for members and up; keys and tasks for the app are its owners' and admins'.
+  const { projectRole, canEditProject } = useEntitlements()
+  const may = (kind: SdkHealthFixKind) => (kind === 'upgrade_pr' ? canEditProject : mayManageActiveOrg(projectRole))
   const [confirm, setConfirm] = useState<SdkHealthFixKind[] | null>(null)
   // A filed task reads what happens next from the app's Autofix and GitHub state.
   const taskFiled = Object.values(fixes.tasks).some((t) => t.status === 'filed')
@@ -117,7 +122,7 @@ export function SdkHealthPanel({ projectId, bare, nativeApp = false }: SdkHealth
   // Never checked in and only setup steps listed: steps left, not something broken.
   const settingUp = Boolean(health.data) && !health.data?.lastSeenAt && problems.every((p) => SETUP_STEPS.has(p.id))
   const plan = fixAllPlan(problems)
-  const pending = plan.filter((k) => !fixStarted(fixes, k))
+  const pending = plan.filter((k) => may(k) && !fixStarted(fixes, k))
   const busy = fixes.runningAll || fixes.running !== null
   // Results of fixes whose problem is gone after the re-read.
   const done = FIX_KINDS.filter((k) => fixStarted(fixes, k) && !problems.some((p) => p.fix?.kind === k))
@@ -194,7 +199,7 @@ export function SdkHealthPanel({ projectId, bare, nativeApp = false }: SdkHealth
       {problems.length > 0 && (
         <ul className="divide-y divide-edge-subtle/60 rounded-md border border-edge-subtle">
           {problems.map((p) => (
-            <ProblemRow key={p.id} problem={p} result={resultProps} busy={busy} settingUp={settingUp} onFix={(k) => start([k])} />
+            <ProblemRow key={p.id} problem={p} result={resultProps} busy={busy} settingUp={settingUp} may={may} onFix={(k) => start([k])} />
           ))}
         </ul>
       )}
@@ -272,12 +277,14 @@ function ProblemRow({
   result,
   busy,
   settingUp,
+  may,
   onFix,
 }: {
   problem: SdkHealthProblem
   result: ResultProps
   busy: boolean
   settingUp: boolean
+  may: (k: SdkHealthFixKind) => boolean
   onFix: (k: SdkHealthFixKind) => void
 }) {
   const kind = problem.fix?.kind ?? null
@@ -293,7 +300,7 @@ function ProblemRow({
           {kind && fixStarted(fixes, kind) && <FixResult kind={kind} {...result} />}
         </div>
       </div>
-      {kind && problem.fix && !fixStarted(fixes, kind) && (
+      {kind && problem.fix && may(kind) && !fixStarted(fixes, kind) && (
         <Btn kind="send"
           size="sm"
           variant="ghost"

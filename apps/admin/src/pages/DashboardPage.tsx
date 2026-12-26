@@ -31,16 +31,21 @@ import { Card, FreshnessPill, KpiRow, RefreshIconButton } from '../components/ui
 import { PageLoadError } from '../components/PageLoadError'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { PageState } from '../components/PageState'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { SetupChecklist } from '../components/SetupChecklist'
 import { CONNECTIONS_VIEW_HREF, ConnectionsAttentionLink, useConnectionsAttention } from '../components/connections/ConnectionsView'
 import { FirstReportHero } from '../components/dashboard/FirstReportHero'
-import { QuotaBanner } from '../components/dashboard/QuotaBanner'
+import { AllAppsHome } from '../components/home/AllAppsHome'
 import { AppCard, AppCardSkeleton } from '../components/home/AppCard'
 import { HealthStrip } from '../components/home/HealthStrip'
 import { NeedsYouCard, NeedsYouSkeleton } from '../components/home/NeedsYouCard'
+import { AllowanceRow } from '../components/home/AllowanceRow'
+import { NoticeOffer } from '../components/home/NoticeOffer'
+import { RunDone } from '../components/home/RunDone'
 import { needsYouWithoutSetupStep } from '../lib/homeSetupFocus'
+import { useOtherAppsRow } from '../lib/otherAppsNeedYou'
 import { waitingDecisionsGate } from '../lib/delegatedDecisions'
 import { heldShipsGate, ownerGateRows } from '../lib/homeOwnerGates'
 import { useSignOffCounts } from '../lib/useSignOffCounts'
@@ -48,7 +53,7 @@ import { SignOffHero } from '../components/home/SignOffHero'
 import { SecurityLine, useSecurityLine } from '../components/home/SecurityLine'
 import { securityNeeds } from '../lib/securityLine'
 import { VoiceBar } from '../components/home/VoiceBar'
-import { ConfirmedTile } from '../components/home/ConfirmedTile'
+import { WhereBugsStand } from '../components/home/WhereBugsStand'
 import { PromiseTiles, usePromiseTileReads } from '../components/home/PromiseTiles'
 import { isMushiSelfProject } from '../lib/projectMushiEnv'
 import { ReleaseCard } from '../components/home/ReleaseCard'
@@ -65,10 +70,10 @@ import { firstStepsChecklist } from '../lib/firstStepsCopy'
 import { rememberGoalFirstStepDone, rememberStartingPointFlag, setStartingPoint, useStartingPoint } from '../lib/startingPoint'
 import type { NeedsYouItem, ProjectHome } from '../lib/projectHome'
 import { usePhone } from '../lib/phone'
+import { useShowsAllApps } from '../lib/allAppsNeedYou'
 import { ctaTarget, dedupeHomeSections, healthWithoutRepeatedConnects, homeCardsWithContent } from '../lib/homeView'
 import { homeViewRedirect } from '../lib/pageHubs'
 import { usePageCopy } from '../lib/copy'
-import { IconDashboard } from '../components/icons'
 import type { PageFlowLink } from '../lib/pageLinks'
 import { HOME_RELOAD_TABLES, HOME_RELOAD_TIMING } from '../lib/homeRealtime'
 
@@ -79,7 +84,11 @@ export function DashboardPage() {
   const { search } = useLocation()
   const moved = homeViewRedirect(search)
   if (moved) return <Navigate to={moved} replace />
-  return <HomeToday />
+  return <HomeOfOneOrAll />
+}
+
+function HomeOfOneOrAll() {
+  return useShowsAllApps() ? <AllAppsHome /> : <HomeToday />
 }
 
 function HomeToday() {
@@ -174,6 +183,7 @@ function HomeToday() {
   )
   const phone = usePhone()
   const attention = useConnectionsAttention()
+  const otherApps = useOtherAppsRow(phone, activeProjectId, setup.data?.projects ?? [])
   const partial = useMemo(() => [...(data?.partial ?? []), ...(heldFailed ? ['holds'] : []), ...(security.error && !security.data ? ['security'] : [])], [data?.partial, heldFailed, security.error, security.data])
   const needs = [...gates, ...(data?.needsYou.data ?? [])]
   const summary = useMemo(() => {
@@ -204,7 +214,7 @@ function HomeToday() {
 
   const project = setup.activeProject
   const sdkInstalled = project ? !setup.isStepIncomplete('sdk_installed') : false
-  const showFirstReportHero = !sdkFree && !!project && sdkInstalled && project.report_count === 0
+  const showFirstReportHero = ent.canEditProject && !sdkFree && !!project && sdkInstalled && project.report_count === 0
   const setupIncomplete = !!project && !setup.selectors.done && setup.selectors.required_complete < setup.selectors.required_total
   // While a required step is open the checklist leads the page and marks it
   // "Do this next" with its fix. A hero card above it named the same step with
@@ -250,15 +260,19 @@ function HomeToday() {
   const attentionRow: NeedsYouItem | null = phone && attention && needsYou
     ? { id: 'gate_connections', impact: 90, text: attention, action: { label: 'Open Connections', to: CONNECTIONS_VIEW_HREF } }
     : null
-  const shownGates = [...(attentionRow ? [attentionRow] : []), ...securityRows, ...gates]
+  const shownGates = [...securityRows, ...(attentionRow ? [attentionRow] : []), ...gates, ...(otherApps ? [otherApps] : [])]
   const needsYouHasItems = shownGates.length > 0 || (needsYou?.status === 'ok' && (needsYou.data ?? []).length > 0)
+
+  // Needs you beside where the bugs stand and the week. The health lights close the short column, so "is it up"
+  // is on the first screen; without the second column they go across the page.
+  const leadColumns = Boolean(showTrend && needsYou && !needsRowEmpty && needsYouHasItems)
+  const healthStrip = data ? <HealthStrip section={health ?? data.health} hideSetupConnect={sdkStepOpen} projectId={activeProjectId} onChanged={reload} /> : null
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-dashboard">
       <Confetti triggerKey={confettiKey} />
       <PageHeaderBar
         title={copy?.title ?? 'Home'}
-        icon={<IconDashboard />}
         description={copy?.description ?? (projectName ? `How ${projectName} is doing right now` : undefined)}
         helpTitle={copy?.help?.title ?? 'About Home'}
         helpWhatIsIt={
@@ -293,9 +307,10 @@ function HomeToday() {
         />
       </PageHeaderBar>
 
+      <ReadOnlyLine />
       <PagePosture
         slots={[
-          { id: 'quota', priority: POSTURE_PRIORITY.nudge, children: <QuotaBanner /> },
+          { id: 'quota', priority: POSTURE_PRIORITY.nudge, children: <AllowanceRow projectId={activeProjectId} /> },
           {
             id: 'first-report',
             priority: POSTURE_PRIORITY.recommended,
@@ -337,27 +352,21 @@ function HomeToday() {
               startingPoint={startingPointOn ? { goal, onChoose: (g) => void setStartingPoint(g, 'home') } : undefined}
             />
           )}
-          {/* Four numbers in fixed places (ADR 0147): open security findings first (owner's review r5), what
-              shipped unread, who is heard, what is proven fixed. A new app has none of them yet: its setup
-              steps lead instead, with the security tile alone if an audit already found something. */}
-          {!sparse ? (
-            <KpiRow label="This app's numbers" pairs>
-              <SecurityLine read={security} projectId={activeProjectId} />
-              <SignOffHero state={held.state} projectId={activeProjectId} />
-              <VoiceBar />
-              <ConfirmedTile read={promiseReads.health} />
-            </KpiRow>
-          ) : securityOpen > 0 || (security.data?.unsorted ?? 0) > 0 || (security.error && !security.data) ? (
+          {/* A new app has no numbers yet: its setup steps lead, with the security tile alone if an audit
+              already found something. The numbers of an app with bugs stand under Needs you. */}
+          {phone ? <RunDone /> : null}
+          {!sparse ? null : securityOpen > 0 || (security.data?.unsorted ?? 0) > 0 || (security.error && !security.data) ? (
             <KpiRow label="This app's numbers">
               <SecurityLine read={security} projectId={activeProjectId} />
             </KpiRow>
           ) : null}
           {/* What to act on, beside what changed. With nothing to do, Needs you is one calm line and the
               trend takes the room (ADR 0147). */}
-          <div className={`grid grid-cols-1 items-start gap-[var(--page-gap,1rem)] [&>*]:min-w-0 ${showTrend && needsYou && !needsRowEmpty && needsYouHasItems ? 'xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]' : ''}`} data-testid="home-lead">
+          <div className={`grid grid-cols-1 items-start gap-[var(--page-gap,1rem)] [&>*]:min-w-0 xl:gap-x-10 ${leadColumns ? 'xl:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]' : ''}`} data-first-section="" data-testid="home-lead">
+          <div className="flex flex-col gap-[var(--page-gap,1rem)]">
           {/* Needs you (ADR 0069), one button per item. */}
-          {needsYou && (!needsRowEmpty || attentionRow) && (
-            <div data-testid="home-needs-row">
+          {needsYou && (!needsRowEmpty || attentionRow || otherApps) && (
+            <div data-first-section="" data-testid="home-needs-row">
               <NeedsYouCard
                 section={needsYou}
                 fixFirst={data.fixFirst}
@@ -371,10 +380,24 @@ function HomeToday() {
               />
             </div>
           )}
-          {showTrend && <WeekCard section={data.week} visitsOffFor={data.visitsOff ? activeProjectId : null} />}
+          {leadColumns ? healthStrip : null}
           </div>
-          {/* Is it working (spec §3.6 item 5): the health lights, one line across the page. */}
-          <HealthStrip section={health ?? data.health} hideSetupConnect={sdkStepOpen} projectId={activeProjectId} onChanged={reload} />
+          <div className="flex min-w-0 flex-col gap-[var(--page-gap,1rem)] xl:border-l xl:border-rule-subtle xl:pl-10" data-first-section="">
+            {!sparse && <WhereBugsStand section={data.release} promises={promiseReads.health.data ?? null} projectId={activeProjectId} />}
+            {showTrend && <WeekCard section={data.week} visitsOffFor={data.visitsOff ? activeProjectId : null} />}
+          </div>
+          </div>
+          {/* Three numbers in fixed places, open security findings first. Across the page, so each number has
+              room for its words. What is proven fixed stands in the picture above. */}
+          {!sparse ? (
+            <KpiRow label="This app's numbers" pairs three>
+              <SecurityLine read={security} projectId={activeProjectId} />
+              <SignOffHero state={held.state} projectId={activeProjectId} />
+              <VoiceBar />
+            </KpiRow>
+          ) : null}
+          {user?.id && canAct ? <NoticeOffer userId={user.id} newDevice={phone && hasFixes} /> : null}
+          {leadColumns ? null : healthStrip}
           {/* The seven promises (spec §3.6 item 3), once the app has reports: on a new app they would
               only say "not measured" beside the setup steps. */}
           {!sparse && <PromiseTiles projectId={activeProjectId} reads={promiseReads} />}
@@ -387,8 +410,10 @@ function HomeToday() {
           <div className={`grid items-start gap-[var(--page-gap,1rem)] [&>*]:min-w-0 ${showLeft ? 'lg:grid-cols-2' : ''}`} data-testid="home-columns">
             {showLeft && cards && (
               <div className="flex flex-col gap-[var(--page-gap,1rem)]">
-                {cards.release && <ReleaseCard section={data.release} projectId={activeProjectId} />}
+                {cards.release && sparse && <ReleaseCard section={data.release} projectId={activeProjectId} />}
                 {cards.sitemap && <SitemapCard section={(shown ?? data).sitemap} visitsOffFor={data.visitsOff ? activeProjectId : null} />}
+                {cards.activity && <ActivityCard section={(shown ?? data).activity} />}
+                <ScreensCard projectId={activeProjectId} />
               </div>
             )}
             <div className="flex flex-col gap-[var(--page-gap,1rem)]">
@@ -407,9 +432,9 @@ function HomeToday() {
                   />
                 </div>
               </Card>
-              {cards?.activity && <ActivityCard section={(shown ?? data).activity} />}
+              {!showLeft && cards?.activity && <ActivityCard section={(shown ?? data).activity} />}
               {/* The last Screens check in one line, with a link (re-check 2026-12-01, N12). No check yet: nothing. */}
-              <ScreensCard projectId={activeProjectId} />
+              {!showLeft && <ScreensCard projectId={activeProjectId} />}
             </div>
           </div>
 

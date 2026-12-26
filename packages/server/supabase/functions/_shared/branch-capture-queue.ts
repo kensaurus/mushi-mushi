@@ -101,6 +101,21 @@ async function phoneAddresses(db: Db, projectId: string, serve: string, known: r
   return phoneAppAddresses(known, [...layouts!, ...web, ...configs, ...screens.flatMap((s) => s ?? [])], serve)
 }
 
+/** A capture its computer could not take (no browser, no disk) runs again by itself, this often at most for one commit. */
+const MACHINE_TRIES = 3
+const MACHINE_RETRY_MS = 30 * 60_000
+
+type PriorCapture = { id: string; local_run_id: string; status?: string; finished_at?: string | null }
+
+/** True when the newest capture of this commit failed on the worker's computer and may be tried again now. Newest first. */
+async function mayTryAgain(db: Db, prior: readonly PriorCapture[], now: Date): Promise<boolean> {
+  const last = prior[0]
+  if (last?.status !== 'failed' || prior.length >= MACHINE_TRIES) return false
+  if (!(now.getTime() - Date.parse(last.finished_at ?? '') >= MACHINE_RETRY_MS)) return false
+  const { data } = await db.from('work_claims').select('failure_kind').eq('ux_run_id', last.id).order('claimed_at', { ascending: false }).limit(1)
+  return ((data ?? []) as Array<{ failure_kind?: string | null }>)[0]?.failure_kind === 'infra'
+}
+
 async function queueCapture(
   db: Db,
   input: QueueInput & { subject: { fixAttemptId: string } | { prCheckId: string }; repo: string; branch: string | null },
@@ -123,16 +138,17 @@ async function queueCapture(
   if (!input.again) {
     let q = db
       .from('ux_runs')
-      .select('id, local_run_id')
+      .select('id, local_run_id, status, finished_at')
       .eq('project_id', input.projectId)
       .eq('kind', 'scorecard')
       .eq('current_progress->>kind', 'branch_capture')
       .eq(`current_progress->>${subjectKey}`, subjectId)
       .eq('current_progress->>head_sha', input.headSha)
     if (input.retryFailed) q = q.in('status', ['queued', 'running', 'done'])
-    const { data: prior } = await q.order('started_at', { ascending: false }).limit(1)
-    const p = (prior ?? [])[0] as { id: string; local_run_id: string } | undefined
-    if (p) return { ok: true, runId: p.local_run_id, uxRunId: p.id, created: false }
+    const { data: prior } = await q.order('started_at', { ascending: false }).limit(MACHINE_TRIES)
+    const rows = (prior ?? []) as PriorCapture[]
+    const p = rows[0]
+    if (p && !(await mayTryAgain(db, rows, input.now))) return { ok: true, runId: p.local_run_id, uxRunId: p.id, created: false }
   }
   const visits = await pageVisits(db, input.projectId, input.now).catch(() => [])
   const known = visits.map((v) => v.route)

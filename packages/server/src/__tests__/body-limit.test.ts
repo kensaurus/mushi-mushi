@@ -184,6 +184,8 @@ describe('every way in', () => {
     ['POST', '/v1/admin/projects/p1/recipe/changes', 'recipeChange'],
     ['POST', '/v1/admin/orgs/o1/portfolio/changes', 'portfolioChange'],
     ['POST', '/v1/admin/inventory/p1/gates/run', 'ci'],
+    ['POST', '/v1/admin/projects/p1/upkeep/items', 'ci'],
+    ['POST', '/v1/admin/projects/p1/upkeep/jobs/j1/prove', 'ci'],
   ]
   const FUNCTIONS: Array<[name: string, way: WayIn]> = [
     ['webhooks-github-indexer', 'github'],
@@ -199,7 +201,7 @@ describe('every way in', () => {
     const served: Array<(req: Request) => Promise<Response>> = []
     ;(globalThis as { Deno?: unknown }).Deno = { env: { get: (k: string) => (k === 'SUPABASE_URL' ? 'https://db.test' : 'fake') }, serve: (fn: never) => { served.push(fn) } }
     const at = '../../supabase/functions'
-    for (const file of ['public', 'fine-tuning', 'slack-events', 'ops', 'intake-voice', 'report-file', 'rewards', 'sessions', 'reporter-prefs', 'ci-runner-ingest', 'radar', 'recipe-ingest', 'tester-marketplace', 'sdk-assistant', 'ai-scan', 'sync', 'codebase', 'a2a-tasks', 'content-quality', 'discovery', 'mcp-oauth', 'production-check', 'cli-auth', 'ux-captures', 'ux-capture-build', 'ux-capture-coverage', 'ux-scorecard', 'ux-runs', 'fresh-eyes', 'work', 'recipe-changes', 'inventory']) {
+    for (const file of ['public', 'fine-tuning', 'slack-events', 'ops', 'intake-voice', 'report-file', 'rewards', 'sessions', 'reporter-prefs', 'ci-runner-ingest', 'radar', 'recipe-ingest', 'tester-marketplace', 'sdk-assistant', 'ai-scan', 'sync', 'codebase', 'a2a-tasks', 'content-quality', 'discovery', 'mcp-oauth', 'production-check', 'cli-auth', 'ux-captures', 'ux-capture-build', 'ux-capture-coverage', 'ux-scorecard', 'ux-runs', 'fresh-eyes', 'work', 'recipe-changes', 'inventory', 'upkeep']) {
       const mod = (await import(`${at}/api/routes/${file}.ts`)) as Record<string, unknown>
       for (const [name, fn] of Object.entries(mod)) if (/^register\w*Routes?$/.test(name)) (fn as (a: Hono) => void)(app)
     }
@@ -225,13 +227,13 @@ describe('every way in', () => {
   })
 
   it('has its limit on the route that answers, so no body is read and then forwarded', () => {
-    for (const fn of ['api', 'api-ext', 'api-more', 'api-loop', 'api-repo'])
+    for (const fn of ['api', 'api-ext', 'api-more', 'api-loop', 'api-repo', 'api-work'])
       expect(readFileSync(resolve(__dirname, '../../supabase/functions', fn, 'index.ts'), 'utf8'), fn).not.toMatch(/limitBody|withinBodyLimit/)
   })
 
   it('reads a refused body away at the entrance of each function that can get a large one', () => {
     const webhooks = ['webhooks-github-indexer', 'stripe-webhooks', 'telegram-webhook', 'cursor-webhook', 'slack-interactions', 'webhooks-linear', 'webhooks-linear-agent', 'webhooks-cloudwatch']
-    for (const fn of ['api', 'api-ext', 'api-more', 'api-loop', 'api-repo', 'mcp', ...webhooks, 'classify-report', 'inventory-gates'])
+    for (const fn of ['api', 'api-ext', 'api-more', 'api-loop', 'api-repo', 'api-work', 'mcp', ...webhooks, 'classify-report', 'inventory-gates'])
       expect(readFileSync(resolve(__dirname, '../../supabase/functions', fn, 'index.ts'), 'utf8'), fn).toMatch(/Deno\.serve\(\s*answerAfterBody\(/)
   })
 

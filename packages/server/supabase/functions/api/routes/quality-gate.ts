@@ -472,6 +472,8 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
       requestedBy: userId,
       pressedBy: role === 'owner' || role === 'admin' ? userId : null,
       again: body.again === true,
+      // A press after a failed capture takes the pages again; without this it answered "already waiting".
+      retryFailed: true,
       now: new Date(),
     })
     if (!q.ok) return jsonError(c, q.code, q.message, q.code === 'DB_ERROR' ? 500 : 409)

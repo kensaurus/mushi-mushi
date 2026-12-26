@@ -12,7 +12,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { buildLlmsArtifacts } from './generate-llms-full.mjs'
-import { mdxToPlainMarkdown } from './lib/mdx-prose.mjs'
+import { mdxToPlainMarkdown, sharedSentences } from './lib/mdx-prose.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const SCRIPT = join(ROOT, 'scripts', 'generate-llms-full.mjs')
@@ -67,6 +67,16 @@ test('inline code keeps its placeholders while prose loses its tags', () => {
   const out = mdxToPlainMarkdown(page)
   assert.match(out, /`Mushi report: <id>` line for each report, then read this\./)
   assert.match(out, /`<a>` and ``code with ` inside <b>``, and a bare  tag\./)
+})
+
+test('a shared sentence is written out, not dropped and not left as {NAME}', () => {
+  const sentences = sharedSentences("export const A_LEDE =\n  'It\\'s one sentence.'\nexport const LIST = ['x']\n")
+  assert.deepEqual([...sentences], [['A_LEDE', "It's one sentence."]])
+  assert.equal(mdxToPlainMarkdown('<Lede>{A_LEDE}</Lede>\n\n  {A_LEDE}\n\n{LIST}', sentences), "It's one sentence.\n\n  It's one sentence.")
+  assert.throws(() => mdxToPlainMarkdown('<Lede>{GONE}</Lede>', sentences), /GONE/)
+
+  const twin = readFileSync(join(ROOT, 'apps/docs/public/llm-md/quickstart/index.md'), 'utf8')
+  assert.match(twin, /^Four steps: install it/m)
 })
 
 test('the generated fixes page keeps "Mushi report: <id>"', () => {

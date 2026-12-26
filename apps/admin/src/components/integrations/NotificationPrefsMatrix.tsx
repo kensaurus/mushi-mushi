@@ -224,12 +224,16 @@ export function NotificationPrefsMatrix({ projectId, channelConnected = true, ca
               <p className="text-xs font-semibold text-fg">{event.label}</p>
               {event.description ? <p className="mt-0.5 text-xs leading-snug text-fg-muted">{event.description}</p> : null}
             </div>
-            <Toggle
-              checked={channelConnected ? prefs[event.key] : false}
-              onChange={() => toggle(event.key)}
-              ariaLabel={event.label}
-              disabled={!channelConnected || !canEdit}
-            />
+            {canEdit ? (
+              <Toggle
+                checked={channelConnected ? prefs[event.key] : false}
+                onChange={() => toggle(event.key)}
+                ariaLabel={event.label}
+                disabled={!channelConnected}
+              />
+            ) : (
+              <span className="text-sm font-medium text-fg" data-testid="notification-pref-value">{channelConnected && prefs[event.key] ? 'On' : 'Off'}</span>
+            )}
           </div>
         ))}
       </div>
@@ -240,10 +244,10 @@ export function NotificationPrefsMatrix({ projectId, channelConnected = true, ca
             <div className="min-w-0 flex-1">
               <p className="text-xs font-semibold text-fg">Minimum severity for report alerts</p>
               <p className="text-xs text-fg-muted leading-snug mt-0.5">
-                Only send report-classified notifications at or above this level
+                Bugs below it send no alert
               </p>
             </div>
-            <select
+            {canEdit ? <select
               className="w-full sm:w-auto shrink-0 bg-surface-raised border border-edge-subtle rounded-sm px-2.5 py-1.5 max-sm:min-h-10 text-xs text-fg-secondary hover:border-edge focus-visible:outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/40 motion-safe:transition-opacity"
               value={prefs.report_severity_min}
               onChange={(e) =>
@@ -253,14 +257,16 @@ export function NotificationPrefsMatrix({ projectId, channelConnected = true, ca
                 }))
               }
               aria-label="Minimum severity for report alerts"
-              disabled={!channelConnected || !canEdit}
+              disabled={!channelConnected}
             >
               {SEVERITY_OPTIONS.map((s) => (
                 <option key={s} value={s}>
                   {s.charAt(0).toUpperCase() + s.slice(1)}
                 </option>
               ))}
-            </select>
+            </select> : (
+              <span className="text-sm font-medium text-fg">{prefs.report_severity_min.charAt(0).toUpperCase() + prefs.report_severity_min.slice(1)}</span>
+            )}
           </div>
         )}
       </div>

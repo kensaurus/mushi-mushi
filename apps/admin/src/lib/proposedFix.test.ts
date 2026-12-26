@@ -17,6 +17,25 @@ describe('plainText keeps what the agent quoted (live 2026-12-05)', () => {
     )
     expect(plainText('* one\n* two')).toBe('one two')
   })
+
+  it('line marks, links and bold go only where Markdown reads them', () => {
+    expect(plainText('# Title\n\n> quoted\n\n1. first\n2) second: - third')).toBe('Title quoted first second: third')
+    // Not at the start of a line: kept, and the line after it still loses its own mark.
+    expect(plainText('see # ##\n# next')).toBe('see # ## next')
+    expect(plainText('a > b, 2 - 1')).toBe('a > b, 2 - 1')
+    expect(plainText('[a [b](u) ![alt](v) [c] (d) [open](x')).toBe('a [b alt [c] (d) [open](x')
+    expect(plainText('**one** **two** a**b** **no\nend** __x__')).toBe('one two ab no end x')
+  })
+
+  it('reads a text of 100,000 characters once (BL-294)', () => {
+    for (const part of ['\n', '\n ', '[', '![', '[a](', '**a ', ' __a', ' *a', '`a', '- ']) {
+      const text = part.repeat(100_000 / part.length)
+      const start = performance.now()
+      plainText(`x${text}y`)
+      // It took 1 to 23 seconds; now 40 ms at most. The limit is wide for a busy machine.
+      expect(performance.now() - start, JSON.stringify(part)).toBeLessThan(500)
+    }
+  })
 })
 
 describe('proposedFixSentences', () => {

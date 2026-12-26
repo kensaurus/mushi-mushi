@@ -172,6 +172,37 @@ describe('dispatchFixForReport: the floor and the cap on every app', () => {
     expect(d.table('fix_dispatch_jobs')).toEqual([])
   })
 
+  it('upkeep (ADR 0161) waits for a person and takes no place of a fix', async () => {
+    const upkeep = () => {
+      const d = db({ asks: 2 })
+      d.table('fix_attempts')[0]!.agent = 'upkeep'
+      return d
+    }
+    // The name alone proves nothing: the run does.
+    upkeep()
+    expect(await run('automatic')).toMatchObject({ ok: false, code: 'READY_TO_DRAFT' })
+    askDb.resetAskCountCache()
+    upkeep().table('skill_runs').push({ id: 'fa-0', kind: 'upkeep' })
+    expect(await run('automatic')).toMatchObject({ ok: true })
+  })
+
+  it('starts no fix on the report of an upkeep run, whoever asks; while runs cannot be read, the report says it', async () => {
+    for (const trigger of ['manual', 'automatic'] as const) {
+      const d = db()
+      d.table('skill_runs').push({ id: NEW, kind: 'upkeep' })
+      expect(await run(trigger)).toMatchObject({ ok: false, code: 'UPKEEP_FIX', message: expect.stringMatching(/^This is an upkeep pull request, and no agent changes it or does it again\./) })
+      expect(d.table('fix_dispatch_jobs')).toEqual([])
+    }
+    const broken = (custom_metadata: Record<string, unknown> | null) => {
+      const d = db()
+      Object.assign(d.table('reports')[0]!, { custom_metadata })
+      d.options.failRead = (t: string) => (t === 'skill_runs' ? 'canceling statement due to statement timeout' : null)
+      return run('manual')
+    }
+    expect(await broken({ source: 'upkeep' })).toMatchObject({ ok: false, code: 'UPKEEP_FIX' })
+    expect(await broken(null)).toMatchObject({ ok: true })
+  })
+
   it('counts asks across every app of the owner', async () => {
     db({ asks: 2, otherApp: true })
     expect(await run('automatic')).toMatchObject({ ok: false, code: 'READY_TO_DRAFT' })

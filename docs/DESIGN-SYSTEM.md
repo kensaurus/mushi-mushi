@@ -136,7 +136,7 @@ class strings in `lib/pageLayout.ts`:
 | Body | `PageColumns`: the page's job in the main column, an `aside` for context, filters, history and secondary panels | from a 56rem body (`@4xl`, a 1280 px screen with the sidebar open), main + `--container-aside` (20rem) | one column, aside after main; `asideFirst` puts it first when it says what the main column is about (which check, which run, the page map). `asideWidth="panel"` (30rem, from a 64rem body) for an aside holding a table (Releases' notes) |
 | Lists | `ListRows` + `ListRow`: mark · title (its reason on one muted line) · meta · actions, columns shared by every row (subgrid) | one line a row; detail opens on a click on the row or its ▸ | wraps: mark and title, then meta and actions |
 | Card collections | `CARD_GRID` (`lib/pageLayout.ts`) inside its own `@container` wrapper | 2 columns from a 36rem container, 3 from 56rem | one column |
-| Empty page or view | `PageEmpty`, or `PageFirstStep placement="page"` | centred in the body, one sentence, one next step | the same |
+| Empty page or view | `PageEmpty`, or `PageFirstStep placement="page"` | centred in the body: Kenji on the bug's line (`kind`: `new`, `clear`, `none`, `off`; docs/mascot/README.md), one sentence, one next step. An empty part inside a page is `EmptyState`: text, no picture | the same |
 
 - A row's warning (checks failing, a stopped fix) is a chip in its meta column and its full
   sentence in the row's detail, open from the start (`defaultOpen`, read on every render, so a
@@ -155,6 +155,30 @@ class strings in `lib/pageLayout.ts`:
   (`LIMITS.reach`) of its inked lines reach: most of the page is one left column over less than
   60 % of the width. On 2026-12-10 the ten measured views read 0.20–0.48 on master and 0.52–0.93 after.
 
+### One white sheet, one dark button, one picture (ADR 0163)
+
+The owner, 2026-12-25, on the drawn pages: "this uiux is so much better and graphical". It overrides the
+two sections below where they disagree.
+
+- **Surface.** From 640 px the page is one white ground. A `Section` or `Card` stands on it under a
+  hairline; the shared styles draw it, and take it away where nothing stands above. Write no border,
+  fill or radius round a part. A phone keeps white sheets on grey (ADR 0158).
+- **Bar.** `PageHeaderBar` holds the name, the views (`strip`) and the actions. Set no widths in it.
+- **One filled button in a view** (`variant="primary"`), in ink for every kind: the first thing to do
+  there. The rest are `ghost` or `link`. A dialog is a view of its own.
+- **Amber says "look here"** (`warn`), and more of something is amber only when it is bad. For the word
+  mark there is `brand-mark`.
+- **A bug's way** is `BugWay` (large) or `BugWayMark` (in a row), only for a bug with a known state.
+  Steps of anything else are `StepLine`.
+- **A page's picture** comes from data the page already loads, stands once, costs no row at 1440 x 900,
+  and draws nothing it has not counted.
+- **The chosen row** has a pale tint and a thin line at its left edge, in every list and table, and that
+  look means "chosen" only. `PaneRow` and `PaneItem` draw it; any other row, also a `<tr>`, takes
+  `row-chosen`.
+- **Coloured words lead to another page** (`text-link`; `LINK_ACCENT` has the underline too, and
+  `Btn kind="open" variant="link" to` takes it by itself). A small action that acts here ("Refresh",
+  "Copy link") is ink, with the hue in its icon only.
+
 ### One level of panel, and place follows priority (ADR 0147)
 
 The owner, 2026-12-18, on the drawn pages: "looks so much better - please proceed with the
@@ -162,9 +186,9 @@ enhancement thoroughly, keeping in mind for visualization, data display, layout,
 smart placement of items based on user priority and context." Every page has it but the
 maps (`pageSurfaceForPath` in `lib/pageLayout.ts`); it overrides the section below where they disagree.
 
-- **Surface.** A top-level `Card` or `Section` is a white panel on the grey page: 1 px edge, 6 px
-  corners, no shadow. One CSS rule draws it and skips anything inside another section, so never
-  write a panel by hand. A table that runs to the panel's edges sits in `panel-bleed`.
+- **Surface.** Since ADR 0163 a panel only on a phone; on a wide screen a hairline. One CSS rule draws
+  both and skips anything inside another section, so never write a panel by hand. A table that runs
+  to the panel's edges sits in `panel-bleed`.
 - **Order.** Is it all right? (`KpiRow` of `KpiTile`s, fixed places) → what next? ("Needs you", one
   black button) → what changed? (one trend). All three inside the first 900 px at 1440 wide.
 - **The page follows the situation.** A new app shows its setup steps, not zeros. Nothing to do is
@@ -384,7 +408,7 @@ page uses the same ones. The CI runners page (`/ci`) is the reference build.
 | --- | --- | --- |
 | Problems that need the user | `AlertCards` | Worst first: severity shape, the app, the problem, one big number, one action |
 | A run state | `StatusMark`, `StatusPill`, `RunBar` | running, passed, failed, waiting, slow, idle or cancelled, each with its own colour and glyph; running also pulses |
-| A severity with no run state | `StatusGlyph` | ▲ critical, ◆ serious, ● ok, ■ info, ○ off |
+| A severity with no run state | `StatusGlyph` | ▲ critical (largest, with "!"), ◆ serious, ● ok (small dot), □ info and ○ off (outlines). Solid means a person is needed; the box is 12 px for all |
 | A label (a state, a tag, Beta, a plan, a platform) | `Badge` | `info`, `success`, `warning`, `danger`: a dot and the word; `neutral`: an outlined tag on the panel colour |
 | A score | `ScoreBadge` | `4/10` as a numeric pill, its band (poor, fair, good) as the dot |
 | A bug's severity as words | `SeverityPill` | ▲ Critical, ◆ High, ● Medium, ○ Low: the glyph in the severity colour, then the word |
@@ -401,13 +425,14 @@ page uses the same ones. The CI runners page (`/ci`) is the reference build.
 Rules:
 
 - **Red means a failure, or the action that fixes one (2026-11-18, amended 2026-11-27,
-  [ADR 0071](./adr/0071-chips-have-an-edge-and-actions-take-an-intent-colour.md)).** On the
-  light console `--color-brand` is ink, so primary buttons, links, active tabs and crumbs are
-  near-black. Selection (a selected segment, an on switch, an unread dot) uses the violet
+  [ADR 0071](./adr/0071-chips-have-an-edge-and-actions-take-an-intent-colour.md)).** `--color-brand`
+  is ink: near-black on light and near-white with dark words on dark, for primary buttons,
+  active tabs and crumbs. Amber is left for warnings and, on dark, the word mark (`brand-mark`). Selection (a selected segment, an on switch, an unread dot) uses the violet
   `accent`, as an edge, not a wash. Vermillion stays the docs, marketing and widget colour.
-  The Fix action is the Critical red (`Btn intent="fix"`); any other red element is a bug. One
-  exception: "Fix it" in the Bugs panel is the page's black next step, because it only opens the
-  checklist; the button there that starts the agent is red ([ADR 0147](./adr/0147-one-level-of-panel-and-text-in-three-steps.md) decision 7).
+  A filled "Fix it" is ink like every first action, also where it starts the agent; only its icon is
+  red, and only while it is not the filled one ([ADR 0163](./adr/0163-one-white-sheet-one-dark-button-and-the-bugs-way.md) §3).
+  On a wide screen "Copy the fix prompt" is the filled one for a bug, on a phone "Fix it" (§7). Any
+  other red element is a bug.
 - **A label is never a tinted box (2026-12-01,
   [ADR 0077](./adr/0077-labels-are-a-dot-and-a-word-not-a-tinted-box.md)).** A tint hugging
   12px words read as a highlighter mark, with or without its edge. A state or severity is a
@@ -420,11 +445,11 @@ Rules:
 - **A button says what kind of action it is (2026-12-07, [ADR 0130](./adr/0130-a-button-shows-what-kind-of-action-it-is.md)).**
   Every `Btn` has a `kind`: `save`, `fix`, `triage`, `run`, `send` (merge, message, publish, pay),
   `bring` (refresh, copy, import), `open`, `destructive` or `quiet`. `variant` only says how strong it is. Pick the kind
-  from what the handler does, not from the label. `pnpm check:button-kinds` fails a new `Btn` without one.
+  from what the handler does, not from the label. Since ADR 0163 the kind shows in the icon and its hue,
+  not in the fill. `pnpm check:button-kinds` fails a new `Btn` without one.
 - **Actions take an intent, not a colour (2026-11-27).** Row and inline actions pass
-  `intent` to `Btn` (or `btnClassName({ intent })`): `fix` red, `triage` amber with dark
-  ink, `primary` brand, `neutral` ghost, `destructive` red confirm. The hues are the
-  severity hues, so a Critical chip and its Fix button match (`lib/actionIntent.ts`).
+  `intent` to `Btn` (or `btnClassName({ intent })`): `fix`, `triage`, `primary`, `neutral`, `destructive`
+  (`lib/actionIntent.ts`). The hue is the severity's hue and stands in the icon; the fill is ink (ADR 0163).
 - **Colour never works alone.** Every status has a shape or glyph too, so it
   reads without colour vision. Motion stops under `prefers-reduced-motion`.
 - **Say a state once.** If a mark shows it, no sentence repeats it. Group

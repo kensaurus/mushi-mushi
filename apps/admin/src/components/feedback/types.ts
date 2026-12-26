@@ -1,9 +1,9 @@
 /**
  * FILE: apps/admin/src/components/feedback/types.ts
- * PURPOSE: My feedback shell stats — banner + KPI strip.
+ * PURPOSE: What the server counts about your messages, and the page's tabs.
  */
 
-export type FeedbackTabId = 'overview' | 'active' | 'shipped' | 'all'
+export type FeedbackTabId = 'all' | 'active' | 'shipped'
 
 type FeedbackTopPriority = 'reply' | 'active' | 'clear' | 'first_submit'
 

@@ -71,6 +71,8 @@ export const HEALTH_HUB: PageHub = {
     { id: 'spikes', label: 'Unusual spikes', legacyPath: '/anomalies' },
     // ADR 0092: automatic safety stops, kill switches and the behaviour trend.
     { id: 'safety', label: 'Safety stops', legacyPath: null },
+    // ADR 0161: small changes that keep the behaviour, in one pull request per run.
+    { id: 'upkeep', label: 'Upkeep', legacyPath: null },
   ],
 }
 

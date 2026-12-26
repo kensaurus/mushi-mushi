@@ -115,7 +115,7 @@ export async function initMushiSelf(options?: {
           // The console ships the SDK it was built with: no "is there a newer one?" read per page load.
           outdatedBanner: 'off',
           // Set on <html> only while a modal is actually open (see the watch).
-          hideOnSelector: CONSOLE_MODAL_SELECTOR,
+          hideOnSelector: `${CONSOLE_MODAL_SELECTOR}, [data-report-in-frame]`,
           // Never over a toast's buttons or the settings Save bar.
           avoidSelectors: LAUNCHER_CLEAR_SELECTORS,
           smartHide: false,

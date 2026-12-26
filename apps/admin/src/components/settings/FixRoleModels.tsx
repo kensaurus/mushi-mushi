@@ -19,9 +19,10 @@ import { apiFetch } from '../../lib/supabase'
 import { consoleDate } from '../../lib/format'
 import { useToast } from '../../lib/toast'
 import { InfoHint } from '../ui'
+import { NumbersUnread } from '../ui/numbers-unread'
 import { cursorModelName } from './reviewFollowups'
 import { BrandName, modelBrand } from '../ui/titleIcons'
-import { SettingsRow, SettingValue } from './SettingsRow'
+import { SETTINGS_ROWS, SettingsRow, SettingValue } from './SettingsRow'
 
 type Role = 'plan' | 'write' | 'review'
 const ROLES: ReadonlyArray<{ id: Role; label: string; does: string }> = [
@@ -125,8 +126,11 @@ export function FixRoleModels({ projectId }: { projectId: string }) {
   const [state, setState] = useState<FixRoles | null>(null)
   const [saving, setSaving] = useState<Role | null>(null)
 
+  const [failed, setFailed] = useState(false)
+
   const load = useCallback(async () => {
     const res = await apiFetch<FixRoles>(path, { cache: 'no-store' })
+    setFailed(!(res.ok && res.data))
     if (res.ok && res.data) setState(res.data)
   }, [path])
 
@@ -164,12 +168,13 @@ export function FixRoleModels({ projectId }: { projectId: string }) {
     toast.success('Saved', model ? `${cursorModelName(model)} for ${role} from the next fix.` : `Mushi Mushi picks the ${role} model from the next fix.`)
   }
 
+  if (!state && failed) return <NumbersUnread what="which model does which part of a fix" failed onRetry={() => void load()} />
   if (!state?.on || !state.roles) return null
   const disabled = state.can_change !== true
   const field = 'h-8 rounded-sm border border-edge bg-surface-raised px-2 text-sm text-fg max-sm:h-10 disabled:opacity-60'
   return (
     <div data-testid="fix-role-models">
-      <div className="-mx-4 divide-y divide-rule-subtle [&>*]:px-4">
+      <div className={SETTINGS_ROWS}>
         {ROLES.map(({ id, label, does }) => {
           const r = state.roles![id]
           // A saved spec with params (`claude-opus-5-5?effort=high`) is its own option beside the bare ids.

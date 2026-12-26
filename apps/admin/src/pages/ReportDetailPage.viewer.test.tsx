@@ -81,6 +81,7 @@ const BUG = {
   bug_state: { state: 'diagnosed', label: 'Diagnosed', line: 'The cause is known and a fix can start.', action: { kind: 'fix', label: 'Copy the fix prompt' }, fix_offered: true },
 } as unknown as ReportDetail
 
+const PR = { id: '6000000e-0000-4000-8000-000000000001', agent: 'cursor_cloud', status: 'completed', pr_url: 'https://github.com/acme/tally/pull/7', pr_number: 7, pr_state: 'open', merged_at: null, check_run_conclusion: 'success', check_run_status: 'completed', started_at: '2026-12-10T01:00:00Z' }
 /** The same bug in the states whose button sends a change. */
 const STATES: Array<[string, Partial<Record<string, unknown>>]> = [
   ['a diagnosed bug', {}],
@@ -88,6 +89,9 @@ const STATES: Array<[string, Partial<Record<string, unknown>>]> = [
   ['a failed fix', { bug_state: { state: 'fix_failed', label: 'Fix failed', line: 'It stopped.', action: { kind: 'retry', label: 'Try again' }, fix_offered: true, close_offered: true, repo_check: { checks: ['lint'], others: 1, since: '2026-12-01T00:00:00Z' } } }],
   ['a refused key', { bug_state: { state: 'fix_failed', label: 'Fix failed', line: 'The key was refused.', action: { kind: 'connect_key', label: 'Connect a key', provider: 'openai' }, fix_offered: true } }],
   ['a merged batch', { bug_state: { state: 'needs_you', label: 'Needs you', line: 'It merged without this fix.', action: { kind: 'link_shipped', label: 'Say which PR shipped it' }, fix_offered: false } }],
+  ['a pull request to merge', { status: 'fixing', fix_attempts: [PR], bug_state: { state: 'ready_to_review', label: 'Ready to review', line: 'Its checks passed.', action: { kind: 'review_pr', label: 'Review the pull request', url: PR.pr_url }, fix_offered: false } }],
+  ['a fix that failed its checks', { status: 'fixing', fix_attempts: [{ ...PR, check_run_conclusion: 'failure' }], bug_state: { state: 'needs_you', label: 'Needs you', line: 'Its checks failed.', action: { kind: 'review_pr', label: 'Review the pull request', url: PR.pr_url }, fix_offered: false } }],
+  ['a fix being written', { status: 'fixing', fix_attempts: [{ ...PR, status: 'running', pr_url: null, pr_number: null, pr_state: null, check_run_conclusion: null, check_run_status: null }], bug_state: { state: 'drafting', label: 'Drafting', line: 'A coding agent is writing a fix.', action: { kind: 'none', label: '' }, fix_offered: false } }],
   ['a closed bug', { status: 'dismissed', bug_state: { state: 'closed', label: 'Closed', line: 'Closed as expected.', action: { kind: 'none', label: '' }, fix_offered: false } }],
 ]
 

@@ -10,11 +10,11 @@
 import { MIN_LINE_DAYS, trendValueWords, trendWords, type TrendPoint } from '../../lib/promiseTrend'
 import type { PromiseHealthMetric } from '../../lib/promiseHealth'
 
-const W = 64
-const H = 20
+const SIZE = { word: { W: 64, H: 20 }, wide: { W: 208, H: 40 } } as const
 const PAD = 3
 
-export function PromiseTrend({ points, unit, bar, dotClass = 'fill-fg' }: { points: readonly TrendPoint[]; unit: PromiseHealthMetric['unit']; bar: number | null; dotClass?: string }) {
+export function PromiseTrend({ points, unit, bar, dotClass = 'fill-fg', size = 'word' }: { points: readonly TrendPoint[]; unit: PromiseHealthMetric['unit']; bar: number | null; dotClass?: string; /** `wide`: the page's own picture, not a mark in a row. */ size?: keyof typeof SIZE }) {
+  const { W, H } = SIZE[size]
   const words = trendWords(points, unit)
   if (points.length < 2) {
     return (
@@ -46,14 +46,16 @@ export function PromiseTrend({ points, unit, bar, dotClass = 'fill-fg' }: { poin
   )
 }
 
-/** The trend and, under "Days", every kept day as a table: the values reachable without the picture. */
+/** The trend, which opens every kept day as a table: the values reachable without the picture. */
 export function PromiseTrendWithDays({ points, unit, bar, dotClass }: { points: readonly TrendPoint[]; unit: PromiseHealthMetric['unit']; bar: number | null; dotClass?: string }) {
   return (
-    <span className="mt-1 flex flex-wrap items-start gap-x-2" data-testid="promises-trend">
-      <PromiseTrend points={points} unit={unit} bar={bar} dotClass={dotClass} />
+    <span className="mt-1 block" data-testid="promises-trend">
       {points.length >= 2 ? (
         <details className="text-2xs text-fg-secondary">
-          <summary className="cursor-pointer whitespace-nowrap text-link hover:underline">Days</summary>
+          <summary className="-mx-1 flex min-h-7 w-fit cursor-pointer list-none items-center rounded-sm px-1 hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none phone:min-h-10">
+            <PromiseTrend points={points} unit={unit} bar={bar} dotClass={dotClass} />
+            <span className="sr-only">. Show every day</span>
+          </summary>
           <ul className="mt-1 tabular-nums" aria-label={trendWords(points, unit)} data-testid="promises-trend-days">
             {points.map((p) => (
               <li key={p.day} className="flex justify-between gap-3 whitespace-nowrap">
@@ -63,7 +65,9 @@ export function PromiseTrendWithDays({ points, unit, bar, dotClass }: { points: 
             ))}
           </ul>
         </details>
-      ) : null}
+      ) : (
+        <PromiseTrend points={points} unit={unit} bar={bar} dotClass={dotClass} />
+      )}
     </span>
   )
 }

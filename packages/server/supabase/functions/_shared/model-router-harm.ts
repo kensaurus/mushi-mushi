@@ -13,6 +13,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { changeRisk, riskSeverity } from './quality-gate.ts'
 import { tierValue, type RiskTier, type TierHarmCount, type TierValue } from './model-router.ts'
 import { OUTCOME_WINDOW_MS } from './model-router-db.ts'
+import { isBugFix } from './upkeep-link.ts'
 
 /** A merged fix counts once its 30 days have passed: a regression or reopen inside them is harm. */
 const HARM_WINDOW_MS = 30 * 86_400_000
@@ -72,13 +73,13 @@ async function loadTierHarm(db: SupabaseClient, now = new Date()): Promise<Parti
   const until = new Date(now.getTime() - HARM_WINDOW_MS).toISOString()
   const since = new Date(now.getTime() - HARM_WINDOW_MS - OUTCOME_WINDOW_MS).toISOString()
   const [fixes, regs, reopens] = await Promise.all([
-    db.from('fix_attempts').select('id, report_id, merged_at, files_changed').gte('merged_at', since).lte('merged_at', until).not('files_changed', 'is', null).limit(MAX_ROWS),
+    db.from('fix_attempts').select('id, agent, report_id, merged_at, files_changed').gte('merged_at', since).lte('merged_at', until).not('files_changed', 'is', null).limit(MAX_ROWS),
     db.from('fix_regressions').select('fix_attempt_id, created_at').gte('created_at', since).limit(MAX_ROWS),
     db.from('reports').select('id, reopened_at').gte('reopened_at', since).limit(MAX_ROWS),
   ])
   if (fixes.error || regs.error || reopens.error) return {}
   const counts = countTierHarm(
-    ((fixes.data ?? []) as Array<{ id: string; report_id: string | null; merged_at: string; files_changed: unknown }>).map((r) => ({
+    ((fixes.data ?? []) as Array<{ id: string; agent?: string | null; report_id: string | null; merged_at: string; files_changed: unknown }>).filter(isBugFix).map((r) => ({
       id: r.id,
       reportId: r.report_id,
       mergedAt: r.merged_at,

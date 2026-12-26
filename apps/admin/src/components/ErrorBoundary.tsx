@@ -31,6 +31,7 @@ import { Component } from 'react'
 import type { ReactNode, ErrorInfo } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Sentry } from '../lib/sentry'
+import { noNetwork } from '../lib/connection'
 import { isCloudMode } from '../lib/env'
 import { EditorialErrorState } from './EditorialErrorState'
 import { CRASH_GUIDE } from '../lib/fieldGuide'
@@ -80,11 +81,13 @@ export class ErrorBoundary extends Component<Props, State> {
     // A page's code failed to download (CDN 503, a deploy removed the old file, the network
     // dropped): reload once by itself. lib/chunkReload.ts keeps it to once a minute, so a
     // chunk that keeps failing shows "Try again" instead of looping.
-    if (isChunkLoadError(error) && claimAutoReload(sessionMarkerStore())) {
+    if (isChunkLoadError(error) && !noNetwork() && claimAutoReload(sessionMarkerStore())) {
       this.setState({ reloading: true })
       reloadPage()
       return
     }
+    // Nothing is broken: this page is not on the phone, and there is no connection to get it.
+    if (isChunkLoadError(error) && noNetwork()) return
     console.error('[mushi:admin] ErrorBoundary caught render error', {
       error: error.message,
       stack: error.stack,
@@ -125,7 +128,11 @@ export class ErrorBoundary extends Component<Props, State> {
             </>
           }
           // Only the two actions below: try again (a full reload) or go home.
-          lead="The console could not download this page. The network may have dropped, or a new version shipped a moment ago. Try again; nothing you saved is lost."
+          lead={
+            noNetwork()
+              ? 'There is no connection, and this page is not kept on this device. Home, Bugs and the bugs you opened are.'
+              : 'The console could not download this page. The network may have dropped, or a new version shipped a moment ago. Try again; nothing you saved is lost.'
+          }
           primary={{ href: '/', label: 'Try again', onClick: reloadPage }}
           secondary={{ href: '/', label: 'Back to home' }}
         />

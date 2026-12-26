@@ -33,7 +33,8 @@ import { log } from '../../_shared/logger.ts'
 import { sanitizeForLLM } from '../../_shared/sanitize.ts'
 import { OPENAI_MINI } from '../../_shared/models.ts'
 import { boundRepos } from '../../_shared/ci-collector.ts'
-import { cancelRun, ciGithub, fetchJobLogTail, fetchJobNotes, fetchJobResult, rerunFailedJobs, type CiGithub } from '../../_shared/ci-jobs.ts'
+import { cancelRun, ciGithub, fetchJobLogTail, fetchJobNotes, fetchJobResult, rerunFailedJobs, rerunRefusal, type CiGithub } from '../../_shared/ci-jobs.ts'
+import { isPermissionRefusal } from '../../_shared/github-refusal.ts'
 import { extractCiLogExcerpt } from '../../_shared/review-followup.ts'
 import {
   buildCiExplainPrompt,
@@ -56,6 +57,7 @@ import {
   type CiJobDebugRow,
   type CiJobExplanation,
 } from '../../_shared/ci-job-debug.ts'
+import { githubRefusalError } from '../github-refusal-error.ts'
 import { jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import type { CiRouteDeps } from './ci.ts'
@@ -373,9 +375,12 @@ async function runAction(c: Context, deps: AllDeps, action: 'rerun' | 'cancel'):
 
   const token = await deps.resolveRepoToken(db, row.project_id, row.repo)
   if ('error' in token) return tokenRefusal(c, row.project_id, token.error)
-  const call = (t: string) => {
+  let why: CiGithub['refusal'] = null
+  const call = async (t: string) => {
     const gh = ciGithub(t, 1, deps.fetchImpl)
-    return action === 'rerun' ? rerunFailedJobs(gh, row.repo, row.run_id) : cancelRun(gh, row.repo, row.run_id)
+    const answer = await (action === 'rerun' ? rerunFailedJobs(gh, row.repo, row.run_id) : cancelRun(gh, row.repo, row.run_id))
+    why = gh.refusal
+    return answer
   }
   let status = await call(token.token)
   let storedRefused = token.source === 'stored'
@@ -389,6 +394,10 @@ async function runAction(c: Context, deps: AllDeps, action: 'rerun' | 'cancel'):
   }
   const ok = action === 'rerun' ? status === 201 || status === 204 : status === 202 || status === 204
   if (!ok) {
+    if ([401, 403, 429].includes(status) && why && !isPermissionRefusal(why)) {
+      const about = action === 'rerun' ? rerunRefusal(why) : null
+      return about ? jsonError(c, about.code, about.message, 409) : githubRefusalError(c, why)
+    }
     if (status === 403) {
       return jsonError(c, 'GITHUB_ACTIONS_WRITE_MISSING', storedRefused ? STORED_WRITE_MISSING : WRITE_MISSING, 403, { fix: CI_DEBUG_FIX.githubAccess(row.project_id) })
     }

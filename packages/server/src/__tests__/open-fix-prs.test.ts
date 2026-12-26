@@ -69,6 +69,14 @@ describe("the owner's two cases (2026-12-16)", () => {
   })
 })
 
+it('upkeep (ADR 0161) never takes a place of a fix; when nobody can tell, it counts', async () => {
+  const seed = { fix_attempts: [attempt(1, { agent: 'upkeep' }), ...five.slice(1)], skill_runs: [{ id: 'fa-1', kind: 'upkeep' }] }
+  expect(await readOpenFixPrs(db(seed), P, NOW)).toEqual({ counted: 4, waitingForRead: 0 })
+  expect(await openPrBrake(db(seed), P)).toEqual({ allowed: true })
+  expect(await readOpenFixPrs(db(seed, (t) => (t === 'skill_runs' ? 'timeout' : null)), P, NOW)).toEqual({ counted: 5, waitingForRead: 0 })
+  expect(await readOpenFixPrs(db({ ...seed, skill_runs: [] }), P, NOW)).toEqual({ counted: 5, waitingForRead: 0 })
+})
+
 it('an app outside early access counts every open PR, as before', async () => {
   const seed = { fix_attempts: five, fix_reviews: five.map((_, i) => review(i + 1, 'hold')), project_settings: [{ project_id: P, autofix_max_open_prs: 5, release_ring: 1 }] }
   expect(await readOpenFixPrs(db(seed), P, NOW)).toEqual({ counted: 5, waitingForRead: 0 })

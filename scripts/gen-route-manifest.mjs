@@ -356,7 +356,7 @@ export function renderMarkdown(routes, manifest) {
 
   let body = `# API route manifest (generated)
 
-> Auto-generated from the api functions (\`api\`, \`api-ext\`, \`api-loop\`, \`api-more\`, \`api-repo\`):
+> Auto-generated from the api functions (\`api\`, \`api-ext\`, \`api-loop\`, \`api-more\`, \`api-repo\`, \`api-work\`):
 > \`packages/server/supabase/functions/api/routes/*.ts\` and each function's \`index.ts\`.
 > Do not edit by hand — run \`pnpm gen:route-manifest\`. What the code cannot say is declared in
 > \`scripts/route-declarations.mjs\`. Machine-readable: \`docs/api-route-manifest.generated.json\`.

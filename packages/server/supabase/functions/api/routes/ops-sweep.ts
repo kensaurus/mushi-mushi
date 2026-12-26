@@ -27,6 +27,7 @@ import { requireServiceRoleAuth } from '../../_shared/auth.ts'
 import { log as rootLog } from '../../_shared/logger.ts'
 import { notifyOperator, type NotifyArgs } from '../../_shared/operator-notify.ts'
 import { putOffUntil } from '../../_shared/security-check/later.ts'
+import { SAMPLE_REPORT_METADATA_SOURCES } from '../../_shared/report-close-reasons.ts'
 import { AUTOMATED_REPORT_SOURCES } from '../../_shared/team-card-gate.ts'
 import {
   deliverOpsEvent,
@@ -407,8 +408,8 @@ const PERSON_REPORT_SOURCES = ['widget', 'store_review']
 
 /**
  * People's reports nobody finished within three days: one line for all the
- * workspace's apps, once a week, into the digest. Left out: a report put off
- * on purpose, and one whose fix is written and waits to go live. A reopened
+ * workspace's apps, once a week, into the digest. Left out: sample data, a
+ * report put off on purpose, and one whose fix is written and waits to go live. A reopened
  * report counts again, because its fix did not hold.
  */
 export async function alertWaitingReports(db: Db, organizationId: string, now: Date, deps: SweepDeps): Promise<number> {
@@ -426,7 +427,7 @@ export async function alertWaitingReports(db: Db, organizationId: string, now: D
     .limit(500)
   if (error) return 0
   const open = ((data as Array<{ id: string; project_id: string; status: string; created_at: string; custom_metadata?: Record<string, unknown> | null }> | null) ?? [])
-    .filter((r) => putOffUntil(r.custom_metadata, now) === null)
+    .filter((r) => putOffUntil(r.custom_metadata, now) === null && !SAMPLE_REPORT_METADATA_SOURCES.has(String(r.custom_metadata?.source)))
   const fixed = new Set<string>()
   const ids = open.filter((r) => r.status !== 'reopened').map((r) => r.id)
   for (let i = 0; i < ids.length; i += 100) {

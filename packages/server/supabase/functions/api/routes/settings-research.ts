@@ -11,8 +11,7 @@ import type { Context, Hono } from 'npm:hono@4';
 import { askSettingGuard, sendSettingMarks, type SettingChange } from '../../_shared/setting-guard.ts';
 import { isSpendLimitField, SPEND_LIMIT_FIELDS, validateSpendLimit } from '../../_shared/autofix-budget.ts';
 import type { Variables } from '../types.ts';
-import { denyViewerWrite } from '../viewer-gate.ts';
-import { requireOrgRole } from '../../_shared/org-role.ts';
+import { isOrgAdminRole, requireOrgRole } from '../../_shared/org-role.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
 import { jwtAuth, adminOrApiKey } from '../../_shared/auth.ts';
@@ -24,6 +23,7 @@ import {
   resolveOwnedProject,
   requireProjectAdmin,
   callerCanAccessProject,
+  userCanAccessProject,
 } from '../shared.ts';
 import {
   isSecretSettingsColumn,
@@ -208,13 +208,13 @@ function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
   return diff === 0;
 }
 
-async function signSlackState(projectId: string, secret: string): Promise<string> {
-  const payload = `${projectId}:${crypto.randomUUID()}:${Date.now() + STATE_TTL_MS}`;
+async function signSlackState(projectId: string, userId: string, secret: string): Promise<string> {
+  const payload = `${projectId}:${crypto.randomUUID()}:${Date.now() + STATE_TTL_MS}:${userId}`;
   const sig = await hmacSign(payload, secret);
   return `${b64urlEncode(new TextEncoder().encode(payload))}.${b64urlEncode(sig)}`;
 }
 
-async function verifySlackState(state: string, secret: string): Promise<string | null> {
+async function verifySlackState(state: string, secret: string): Promise<{ projectId: string; userId: string } | null> {
   const dot = state.indexOf('.');
   if (dot < 0) return null;
   const payloadPart = state.slice(0, dot);
@@ -229,10 +229,10 @@ async function verifySlackState(state: string, secret: string): Promise<string |
   }
   const expectedSig = await hmacSign(payload, secret);
   if (!timingSafeEqual(providedSig, expectedSig)) return null;
-  const [projectId, , expStr] = payload.split(':');
+  const [projectId, , expStr, userId] = payload.split(':');
   const exp = Number(expStr);
-  if (!projectId || !Number.isFinite(exp) || Date.now() > exp) return null;
-  return projectId;
+  if (!projectId || !userId || !Number.isFinite(exp) || Date.now() > exp) return null;
+  return { projectId, userId };
 }
 
 export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables }>): void {
@@ -974,7 +974,7 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
   // Why JSON, not a 302: this route is jwtAuth-gated, but the "Add to Slack"
   // button is a full-page navigation that cannot attach an Authorization header
   // — a top-level GET here would 401 before Slack is ever reached.
-  // The `state` encodes the project ID + a random nonce (HMAC-verified on callback).
+  // The `state` encodes the project ID, the person and a random nonce (HMAC-verified on callback).
   app.get('/v1/admin/integrations/slack/install', jwtAuth, async (c) => {
     // A server without a Slack app is a setup state, not a crash: 503 with a
     // sentence the console can show, never an env var name (report 2d5e2bd7).
@@ -1016,9 +1016,12 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
       );
     }
     const projectId = resolvedProject.project.id;
+    // Connecting Slack is an integration write: owners and admins only (ADR 0093).
+    const refused = requireOrgRole(c, (await userCanAccessProject(db, userId, projectId)).role, 'connect Slack');
+    if (refused) return refused;
 
-    // state = b64url(projectId:nonce:exp).b64url(HMAC) — verified on callback
-    const state = await signSlackState(projectId, stateSecret);
+    // state = b64url(projectId:nonce:exp:userId).b64url(HMAC) — verified on callback
+    const state = await signSlackState(projectId, userId, stateSecret);
     const redirectUri = slackRedirectUri();
     const scopes = [
       'chat:write',
@@ -1051,13 +1054,23 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
     const clientSecret = Deno.env.get('SLACK_CLIENT_SECRET');
     if (!clientId || !clientSecret) return c.redirect(`${failRedirect}server_misconfigured`, 302);
 
-    // Verify the HMAC-signed state and extract the project ID. A forged or
+    // Verify the HMAC-signed state and extract the project ID and the person. A forged or
     // expired state is rejected here — this is what prevents an attacker from
     // binding their Slack workspace token to another tenant's project.
     const stateSecret = slackStateSecret();
     if (!stateSecret) return c.redirect(`${failRedirect}server_misconfigured`, 302);
-    const projectId = await verifySlackState(state, stateSecret);
-    if (!projectId) return c.redirect(`${failRedirect}invalid_state`, 302);
+    const opened = await verifySlackState(state, stateSecret);
+    if (!opened) return c.redirect(`${failRedirect}invalid_state`, 302);
+    const { projectId } = opened;
+
+    // The person's role may have changed between starting and finishing: the start's rule again.
+    const db = getServiceClient();
+    try {
+      if (!isOrgAdminRole((await userCanAccessProject(db, opened.userId, projectId)).role)) return c.redirect(`${failRedirect}not_allowed`, 302);
+    } catch (err) {
+      log.error('slack oauth: could not read the role', { projectId, err: String(err) });
+      return c.redirect(`${failRedirect}role_not_read`, 302);
+    }
 
     const redirectUri = slackRedirectUri();
     const form = new URLSearchParams({
@@ -1088,7 +1101,6 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
     }
 
     // Vault the bot token and write project_settings
-    const db = getServiceClient();
     // vault_store_secret(secret_name, secret_value[, p_project_id]) returns the
     // secret's uuid. This call used to pass `{ secret, name, description }`,
     // which matches no signature: the RPC failed, the error was ignored, and
@@ -1128,10 +1140,10 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
     const db = getServiceClient();
     const resolvedProject = await resolveOwnedProject(c, db, userId);
     if ('response' in resolvedProject) return resolvedProject.response;
-    // Channel names (private ones included) are for those who may pick one (review r5).
-    const viewer = denyViewerWrite(c, resolvedProject.project.organization_role, 'list Slack channels');
-    if (viewer) return viewer;
     const projectId = resolvedProject.project.id;
+    // Channel names (private ones included) are for those who may pick one (review r5).
+    const refused = requireOrgRole(c, (await userCanAccessProject(db, userId, projectId)).role, 'list Slack channels');
+    if (refused) return refused;
 
     // The project's own install, or the operator bot for operator-owned
     // projects only (resolveProjectSlackBot).

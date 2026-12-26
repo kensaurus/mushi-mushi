@@ -8,7 +8,7 @@
 import { Card, Btn, Input, SecretInput, RelativeTime, Tooltip } from '../ui'
 import { ConfigHelp } from '../ConfigHelp'
 import { resolveValidator } from '../../lib/validators'
-import { HealthSparkline } from './HealthSparkline'
+import { AnswerMarks } from './AnswerMarks'
 import { IconPause, IconPlay, IconPencil, IconClose, IconExternalLink, IconRefresh } from '../icons'
 import { InlineProof } from '../report-detail/ReportSurface'
 import type { HealthRow, RoutingIntegration, RoutingProviderDef } from './types'
@@ -37,6 +37,8 @@ interface Props {
   onDisconnect: () => void
   /** False for members and viewers: routing writes are owner/admin only. */
   canManage?: boolean
+  /** False for a viewer: the server refuses a connection test too. */
+  canEdit?: boolean
 }
 
 export function RoutingProviderCard({
@@ -56,6 +58,7 @@ export function RoutingProviderCard({
   onTogglePause,
   onDisconnect,
   canManage = true,
+  canEdit = true,
 }: Props) {
   // Status comes only from the probe history. A saved, active row used to read
   // as "ok" with no check at all; that is "not checked yet".
@@ -73,11 +76,11 @@ export function RoutingProviderCard({
       : paused
         ? canManage ? { label: 'Resume', kind: 'save' as const, glyph: 'play' as const, onClick: togglePause } : undefined
         : connection.state === 'checking'
-          ? { label: 'Test now', kind: 'run' as const, glyph: 'refresh' as const, onClick: onTest }
+          ? canEdit ? { label: 'Test now', kind: 'run' as const, glyph: 'refresh' as const, onClick: onTest } : undefined
           : connection.state === 'attention'
             ? probeFailing
               ? canManage ? { label: 'Edit credentials', kind: 'open' as const, glyph: 'edit' as const, onClick: onStartEdit } : undefined
-              : { label: 'Test again', kind: 'run' as const, glyph: 'refresh' as const, onClick: onTest }
+              : canEdit ? { label: 'Test again', kind: 'run' as const, glyph: 'refresh' as const, onClick: onTest } : undefined
             : undefined
 
   return (
@@ -120,7 +123,7 @@ export function RoutingProviderCard({
           {existing && (
             <>
               {/* While a check is due the state offers it itself. */}
-              {connectionAction?.kind !== 'run' && <Tooltip content={testing ? 'Testing…' : 'Test connection'}>
+              {canEdit && connectionAction?.kind !== 'run' && <Tooltip content={testing ? 'Testing…' : 'Test connection'}>
                 <Btn kind="run" glyph="none"
                   variant="ghost"
                   onClick={onTest}
@@ -210,7 +213,7 @@ export function RoutingProviderCard({
             {latestProbe?.latency_ms != null && (
               <span>Answered in {latestProbe.latency_ms} ms</span>
             )}
-            {!paused && sparkline.length > 1 && <HealthSparkline rows={sparkline.slice(0, 14)} />}
+            {!paused && sparkline.length > 1 && <AnswerMarks rows={sparkline} />}
           </div>
         )}
       </div>

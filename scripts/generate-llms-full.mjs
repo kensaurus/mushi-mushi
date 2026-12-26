@@ -50,7 +50,7 @@ import { join, relative, dirname, basename } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildRssFeed } from './lib/blog-feed.mjs';
 import { parseFrontmatter } from './lib/frontmatter.mjs';
-import { mdxToPlainMarkdown } from './lib/mdx-prose.mjs';
+import { mdxToPlainMarkdown, sharedSentences } from './lib/mdx-prose.mjs';
 import { MUSHI_TAGLINE_V2 } from '../packages/brand/src/index.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -65,6 +65,9 @@ const MD_TWINS_DIR = join(PUBLIC_DIR, 'llm-md');
 const BLOG_FEED = join(PUBLIC_DIR, 'blog', 'feed.xml');
 /** Byline on every post (the posts carry it in their body, not their front matter). */
 const BLOG_AUTHOR = 'Kenji Sakuramoto';
+
+/** Copy modules whose sentences the pages show as `{NAME}`. */
+const COPY_MODULES = ['lib/public-copy.ts', 'lib/landing-copy.ts'];
 
 const BASE_URL = 'https://kensaur.us/mushi-mushi/docs';
 const DRY_RUN = process.argv.includes('--dry-run');
@@ -178,6 +181,9 @@ export function twinMarkdown(page) {
  */
 export function buildLlmsArtifacts() {
   const files = collectMdxFiles(CONTENT_DIR);
+  const sentences = new Map(
+    COPY_MODULES.flatMap((f) => [...sharedSentences(readFileSync(join(DOCS_ROOT, f), 'utf8'))]),
+  );
 
   // Build llms.txt parity set — all URL paths mentioned in the existing llms.txt
   const llmsTxtPaths = new Set();
@@ -198,7 +204,7 @@ export function buildLlmsArtifacts() {
     const urlPath = fileToUrlPath(file);
     const fullUrl = `${BASE_URL}${urlPath}`;
     const title = parseFrontmatter(src).data.title || basename(file, '.mdx');
-    const prose = mdxToPlainMarkdown(src);
+    const prose = mdxToPlainMarkdown(src, sentences);
 
     if (llmsTxtPaths.size > 0 && !llmsTxtPaths.has(urlPath || '/')) {
       missingFromLlmsTxt.push(`  ${urlPath || '/'} (${file.replace(ROOT, '')})`);

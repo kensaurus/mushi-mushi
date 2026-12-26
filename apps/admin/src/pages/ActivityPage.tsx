@@ -24,7 +24,6 @@ import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { PageLoadError } from '../components/PageLoadError'
 import { LineSparkline } from '../components/charts'
 import { ChartAccessibleSummary, sparklineSummaryRows } from '../components/charts/ChartAccessibleSummary'
-import { IconHealth } from '../components/icons'
 import { identitySplit, type UserSplitPayload } from '../lib/activityIdentitySplit'
 import { PEOPLE_HINTS, signedInPeople } from '../lib/numberNames'
 
@@ -91,7 +90,6 @@ export function ActivityPage() {
             'End-user sessions and engagement for this project over the last 30 days.'
           }
           projectScope={projectName ?? undefined}
-          icon={<IconHealth />}
           helpTitle={copy?.help?.title ?? 'About User activity'}
           helpWhatIsIt={
             copy?.help?.whatIsIt ??

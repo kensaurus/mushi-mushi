@@ -70,6 +70,8 @@ export interface FixPacketContext {
   suggestedFix: string | null
   /** RAG code hints (best-effort; may be empty). */
   ragFiles?: FixPacketFile[]
+  /** No code was looked for (the reader may only view the app): the packet says so instead of naming files. */
+  codeLeftOut?: boolean
   /** Blast-radius / inventory anchor label, when known. */
   blastRadius?: string | null
   bugOntologyTags?: string[] | null
@@ -78,6 +80,8 @@ export interface FixPacketContext {
   /** What the agent is told before the report block (fixPacketNotice); '' when nothing was found. */
   agentNotice?: string
 }
+
+const CODE_LEFT_OUT = '## Relevant code\nSimilar code is left out here: a team member who may change the app gets it.'
 
 export interface FixPacketOptions {
   /** Max chars for each code snippet. */
@@ -187,6 +191,8 @@ export function composeFixPacket(ctx: FixPacketContext, options: FixPacketOption
       return `### ${fenceUntrustedText(f.path, { max: 300, kind: 'code' }).replace(/\s+/g, ' ')}\n${age ? `${age}\n` : ''}${fence}\n${snippet}\n${fence}`
     })
     rest.push(`## Relevant code\n${ragLines.join('\n\n')}`)
+  } else if (ctx.codeLeftOut) {
+    rest.push(CODE_LEFT_OUT)
   }
 
   if (ctx.nativePlaybook?.trim()) {
@@ -264,7 +270,7 @@ export function fixPacketNotice(row: Record<string, unknown>, notices = agentNot
 export function fixPacketContextFromReport(
   row: Record<string, unknown>,
   /** `agentNotice`: fixPacketNotice for this row, when the caller has it already. */
-  extras: { ragFiles?: FixPacketFile[]; blastRadius?: string | null; nativePlaybook?: string | null; agentNotice?: string } = {},
+  extras: { ragFiles?: FixPacketFile[]; blastRadius?: string | null; nativePlaybook?: string | null; agentNotice?: string; codeLeftOut?: boolean } = {},
 ): FixPacketContext {
   const stored = (row.stage2_analysis as Record<string, unknown> | null) ?? {}
   // Only the texts the packet uses: the row also carries whole logs, for the warnings.
@@ -294,6 +300,7 @@ export function fixPacketContextFromReport(
     reproTimeline: timelineSteps(clean.repro_timeline),
     suggestedFix: (s2.suggestedFix as string | null) ?? null,
     ragFiles: extras.ragFiles ?? [],
+    codeLeftOut: extras.codeLeftOut,
     blastRadius: extras.blastRadius ?? null,
     bugOntologyTags: (row.bug_ontology_tags as string[] | null) ?? null,
     nativePlaybook: extras.nativePlaybook ?? null,

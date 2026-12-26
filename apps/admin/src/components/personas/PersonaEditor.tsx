@@ -130,7 +130,7 @@ export function PersonaEditor({
 
   return (
     <div className="flex min-w-0 flex-col gap-4" data-testid="persona-editor">
-      <h3 className="text-xl leading-7 font-semibold tracking-tight text-fg">{persona ? `Edit ${persona.name}` : 'New persona'}</h3>
+      <h3 className="text-xl leading-7 font-semibold tracking-tight text-fg">{persona ? `Edit ${persona.name}` : 'Make your own persona'}</h3>
       <div className="@container/persona-editor">
         <div className="grid gap-4 @3xl/persona-editor:grid-cols-5">
           <form className="flex min-w-0 flex-col gap-3 @3xl/persona-editor:col-span-3" onSubmit={save} noValidate aria-label={persona ? `Edit ${persona.name}` : 'New persona'}>

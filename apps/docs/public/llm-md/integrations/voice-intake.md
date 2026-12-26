@@ -128,7 +128,7 @@ Two ways in, both need the Mushi Mushi Slack app installed with `files:read`, `c
 
 ## Installed console (PWA)
 
-Install the console to your Home Screen (Chrome on Android: *Install app*; Safari on iOS: *Add to Home Screen*). The **Voice reports** page has a tap-to-talk button (max 120 s) and, on Android, the console appears in the share sheet for audio files; Google Recorder's `.m4a` works. The recording is uploaded through a short-lived signed URL into the private `voice-intake` bucket and deleted after transcription. Confirmation is a button on the page; the PR link arrives as a web push notification when you granted permission.
+Install the console to your Home Screen (Chrome on Android: *Install app*; Safari on iOS: *Add to Home Screen*). The **Voice reports** page has a tap-to-talk button (max 120 s) and, on Android, the console appears in the share sheet for audio files; Google Recorder's `.m4a` works. Pictures can be shared the same way: they open **Report an issue** on Bugs, not a voice report. A shared file stays on the phone only until the console opens it. One that nobody opens is not used any more after an hour and is removed the next time the console starts; signing out removes it at once. The recording is uploaded through a short-lived signed URL into the private `voice-intake` bucket and deleted after transcription. Confirmation is a button on the page; the PR link arrives as a web push notification when you granted permission.
 
 ## What voice intake refuses
 

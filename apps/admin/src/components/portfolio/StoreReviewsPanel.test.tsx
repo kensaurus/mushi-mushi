@@ -119,16 +119,14 @@ describe('StoreReviewsPanel', () => {
     state.canManage = false
     state.canPull = false
     await render()
-    expect(pullButton().disabled).toBe(true)
-    expect(pullButton().title).toBe('Viewers cannot pull store reviews.')
-    expect(container.querySelector('[data-testid="store-pull-blocker"]')?.textContent).toBe('Viewers cannot pull store reviews.')
+    expect(pullButton()).toBeUndefined()
+    expect(container.querySelector('[data-testid="store-pull-blocker"]')).toBeNull()
   })
 
   it('disables Pull now only for a real reason', () => {
-    const on = { settings: { enabled: true }, sources: [{ connected: true }], canPull: true }
+    const on = { settings: { enabled: true }, sources: [{ connected: true }] }
     expect(pullBlocker(on)).toBeNull()
     expect(pullBlocker(null)).toBe('Reading the settings…')
-    expect(pullBlocker({ ...on, canPull: false })).toBe('Viewers cannot pull store reviews.')
     expect(pullBlocker({ ...on, settings: { enabled: false } })).toContain('Turn on')
     // Nothing to pull from: no source, or only sources whose key could not be read.
     expect(pullBlocker({ ...on, sources: [] })).toBe('Connect App Store Connect or Google Play first.')

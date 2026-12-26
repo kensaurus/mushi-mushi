@@ -12,7 +12,11 @@
  *                                               503 SERVER_MISCONFIGURED when VAPID_* unset
  *   POST   /v1/push/subscriptions      jwtAuth  body { endpoint, keys: { p256dh, auth },
  *                                               user_agent?, project_id? } → upsert on (user, endpoint)
- *   DELETE /v1/push/subscriptions      jwtAuth  body { endpoint } → { ok, removed }
+ *   GET    /v1/push/subscriptions      jwtAuth  → { ok, endpoints }: the person's own devices, so the console
+ *                                               knows whose notices a browser gets that several accounts use
+ *   DELETE /v1/push/subscriptions      jwtAuth  body { endpoint } or { all: true } → { ok, removed }: the person's own rows only
+ *   GET    /v1/push/settings           jwtAuth  → { ok, settings | null }: the person's notice settings (ADR 0159)
+ *   PUT    /v1/push/settings           jwtAuth  body: what changes; the first one needs time_zone
  *   POST   /v1/push/test               jwtAuth  → { ok, sent, failed } (5 / min / user)
  *
  * SSRF: the endpoint host is allow-listed (`isAllowedPushEndpoint`) before it
@@ -29,6 +33,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { log as rootLog } from '../../_shared/logger.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
+import { validTimeZone } from '../../_shared/ops-rules.ts'
 import { jsonError } from '../shared.ts'
 import {
   base64UrlDecode,
@@ -116,7 +121,23 @@ export function parsePushSubscriptionBody(body: unknown): ParsePushSubscriptionR
   }
 }
 
-const deleteBodySchema = z.object({ endpoint: z.string().trim().min(1).max(2048) })
+const hour = z.number().int().min(0).max(23)
+/** PUT /v1/push/settings: only what changes. */
+const settingsBodySchema = z
+  .object({
+    serious: z.boolean(),
+    ready: z.boolean(),
+    stuck: z.boolean(),
+    critical_at_night: z.boolean(),
+    time_zone: z.string().trim().min(1).max(64),
+    quiet_from: hour,
+    quiet_to: hour,
+  })
+  .partial()
+  .strict()
+const SETTINGS_COLUMNS = 'serious, ready, stuck, critical_at_night, time_zone, quiet_from, quiet_to'
+
+const deleteBodySchema = z.union([z.object({ endpoint: z.string().trim().min(1).max(2048), all: z.undefined() }), z.object({ all: z.literal(true) }).strict()])
 
 // ── Route registration ───────────────────────────────────────────────────────
 
@@ -206,25 +227,81 @@ export function registerPushRoutes(
     })
   })
 
+  app.get('/v1/push/subscriptions', deps.jwtAuth, async (c) => {
+    const { data, error } = await deps
+      .getServiceClient()
+      .from('user_push_subscriptions')
+      .select('endpoint')
+      .eq('user_id', c.get('userId') as string)
+    if (error) {
+      log.error('subscriptions_read_failed', { err: error.message })
+      return jsonError(c, 'DB_ERROR', 'Your devices could not be read', 500)
+    }
+    return c.json({ ok: true, endpoints: ((data ?? []) as Array<{ endpoint: string }>).map((d) => d.endpoint) })
+  })
+
   app.delete('/v1/push/subscriptions', deps.jwtAuth, async (c) => {
     const userId = c.get('userId') as string
     const read = await readJson(c)
     if (!read.ok) return read.response
     const parsed = deleteBodySchema.safeParse(read.body)
-    if (!parsed.success) return jsonError(c, 'VALIDATION_ERROR', 'endpoint is required', 400)
+    if (!parsed.success) return jsonError(c, 'VALIDATION_ERROR', 'Send the endpoint of one device, or all: true for every device of yours', 400)
 
     const db = deps.getServiceClient()
-    const { data, error } = await db
-      .from('user_push_subscriptions')
-      .delete()
-      .eq('user_id', userId)
-      .eq('endpoint', parsed.data.endpoint)
-      .select('id')
+    const own = db.from('user_push_subscriptions').delete().eq('user_id', userId)
+    const { data, error } = await ('endpoint' in parsed.data ? own.eq('endpoint', parsed.data.endpoint) : own).select('id')
     if (error) {
       log.error('subscription_delete_failed', { userId, err: error.message })
       return jsonError(c, 'DB_ERROR', 'Could not remove the push subscription', 500)
     }
     return c.json({ ok: true, removed: Array.isArray(data) ? data.length : 0 })
+  })
+
+  // Null: this person has no settings yet. The console then sends its time zone, which makes them.
+  app.get('/v1/push/settings', deps.jwtAuth, async (c) => {
+    const { data, error } = await deps
+      .getServiceClient()
+      .from('user_notice_settings')
+      .select(SETTINGS_COLUMNS)
+      .eq('user_id', c.get('userId') as string)
+      .maybeSingle()
+    if (error) {
+      log.error('notice_settings_read_failed', { err: error.message })
+      return jsonError(c, 'DB_ERROR', 'Your notice settings could not be read', 500)
+    }
+    return c.json({ ok: true, settings: data ?? null })
+  })
+
+  app.put('/v1/push/settings', deps.jwtAuth, async (c) => {
+    const userId = c.get('userId') as string
+    const read = await readJson(c)
+    if (!read.ok) return read.response
+    const parsed = settingsBodySchema.safeParse(read.body)
+    if (!parsed.success || Object.keys(parsed.data).length === 0) {
+      const issue = parsed.success ? undefined : parsed.error.issues[0]
+      return jsonError(c, 'VALIDATION_ERROR', issue ? `${issue.path.join('.')}: ${issue.message}` : 'Nothing to change', 400)
+    }
+    const change = parsed.data
+    if (change.time_zone !== undefined && !validTimeZone(change.time_zone)) {
+      return jsonError(c, 'UNKNOWN_TIME_ZONE', `This server doesn't know the time zone "${change.time_zone}". Choose one such as Asia/Tokyo.`, 400)
+    }
+
+    const db = deps.getServiceClient()
+    const save = () => db.from('user_notice_settings').update(change).eq('user_id', userId).select(SETTINGS_COLUMNS).maybeSingle()
+    let { data, error } = await save()
+    if (!error && !data) {
+      if (!change.time_zone) {
+        return jsonError(c, 'TIME_ZONE_NEEDED', 'Send your time zone first, so that quiet hours are yours.', 400)
+      }
+      // Two tabs at once: the second finds the row and changes it.
+      const made = await db.from('user_notice_settings').upsert({ user_id: userId, time_zone: change.time_zone }, { onConflict: 'user_id', ignoreDuplicates: true })
+      ;({ data, error } = made.error ? { data: null, error: made.error } : await save())
+    }
+    if (error || !data) {
+      log.error('notice_settings_save_failed', { userId, err: error?.message ?? 'no row' })
+      return jsonError(c, 'DB_ERROR', 'Your notice settings could not be saved', 500)
+    }
+    return c.json({ ok: true, settings: data })
   })
 
   app.post('/v1/push/test', deps.jwtAuth, async (c) => {

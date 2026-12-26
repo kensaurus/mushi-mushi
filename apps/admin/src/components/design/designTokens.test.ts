@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from 'vitest'
 import type { DesignEditability, DesignRuleConfig, DesignToken } from '../../lib/recipeTypes'
-import { diffRuleDraft, parseEditValue, ruleToDraft, swatchColor, tokenEditBlocker, tokenPx, tokenSection } from './designTokens'
+import { diffRuleDraft, parseEditValue, ruleToDraft, swatchColor, swatchTokens, tokenEditBlocker, tokenPx, tokenSection } from './designTokens'
 
 function token(overrides: Partial<DesignToken>): DesignToken {
   return {
@@ -88,6 +88,17 @@ describe('diffRuleDraft', () => {
   })
   it('rejects a malformed primitive map', () => {
     expect(diffRuleDraft(rule, { ...ruleToDraft(rule), primitives: 'button' }).ok).toBe(false)
+  })
+})
+
+describe('swatchTokens', () => {
+  it('keeps colour tokens with a drawable colour, up to the cap', () => {
+    const colour = (path: string, display: string) => token({ path, type: 'color', display, hex: null, px: null })
+    const tokens = [colour('color.a', 'rgb(255 0 0)'), token({ path: 'space.1' }), colour('color.alias', 'var(--x)'), colour('color.b', 'oklch(0.7 0.1 200)'), colour('color.c', 'rgb(0 255 0)')]
+    expect(swatchTokens(tokens, 2)).toEqual([
+      { path: 'color.a', color: 'rgb(255 0 0)' },
+      { path: 'color.b', color: 'oklch(0.7 0.1 200)' },
+    ])
   })
 })
 

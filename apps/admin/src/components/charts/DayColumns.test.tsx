@@ -51,6 +51,13 @@ describe('DayColumns by who filed', () => {
     expect(container.querySelector('[data-testid="day-columns"]')!.getAttribute('aria-label')).toContain('62 (2 from people, 0 from your team, 60 from audits and agents)')
   })
 
+  it('fills the column when the parts add up to less than 1, such as $0.63', () => {
+    const cents: DayPart[] = [{ ...parts[0]!, values: [0.4] }, { ...parts[1]!, values: [0.23] }]
+    act(() => root.render(createElement(DayColumns, { values: [0.63], label: 'AI spend', now: NOW, parts: cents, format: (n: number) => `$${n.toFixed(2)}` })))
+    const grow = Array.from(container.querySelectorAll<HTMLElement>('[data-part]')).map((e) => Number(e.style.flexGrow))
+    expect(grow.reduce((a, b) => a + b, 0)).toBeCloseTo(100)
+  })
+
   it('without parts it draws one column per day, as before', () => {
     act(() => root.render(createElement(DayColumns, { values, label: 'Bug reports', now: NOW })))
     expect(container.querySelector('[data-stack]')).toBeNull()

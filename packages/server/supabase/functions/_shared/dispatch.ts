@@ -34,6 +34,8 @@ import { reportHasActiveWorkClaim } from './work-claims.ts'
 import { emitFirstFixDispatched } from './funnel-steps.ts'
 import { safetyCheck, safetyStopFromDbError } from './safety-stops.ts'
 import { driftConfirmBlocks } from './security-check/drift-confirm.ts'
+import { UPKEEP_NO_CHANGES } from './upkeep-link.ts'
+import { upkeepReports } from './upkeep-link-db.ts'
 import { askBrakeForReport } from './ask-cap-db.ts'
 import { attentionWait, clearAttentionWait } from './attention-gate.ts'
 
@@ -57,6 +59,8 @@ export interface DispatchResult {
     | 'SAFETY_UNAVAILABLE'
     // A drift finding's saved removals wait for a person on Security (drift-confirm.ts).
     | 'DRIFT_CONFIRM_FIRST'
+    // The report of an upkeep run (ADR 0161).
+    | 'UPKEEP_FIX'
     // A fix Mushi would start on its own waits: its source rarely ships, or enough of its fixes wait on a person.
     | 'READY_TO_DRAFT'
     // A fix Mushi would start on its own that is likely to need a person waits for the owner's weekly reading time.
@@ -179,6 +183,9 @@ export async function dispatchFixForReport(input: DispatchInput): Promise<Dispat
   const driftBlock = (await driftConfirmBlocks(db, [input.reportId])).get(input.reportId)
   if (driftBlock) {
     return { ok: false, code: 'DRIFT_CONFIRM_FIRST', message: driftBlock }
+  }
+  if ((await upkeepReports(db, [input.reportId])).size) {
+    return { ok: false, code: 'UPKEEP_FIX', message: UPKEEP_NO_CHANGES }
   }
 
   // Same guard as POST /v1/admin/fixes/dispatch: a report a merged PR fixed,

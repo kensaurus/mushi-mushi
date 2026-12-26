@@ -26,6 +26,7 @@ import { isCheckedSecurity, RANK, RANK_COLUMNS, rankName, rankOf, severityOrder,
 import { fixRiskOf, personReads, storedPathRisk, type PathRisk } from './fix-risk.ts'
 import { changeRisk } from './quality-gate.ts'
 import { REPORT_TIER_COLUMNS, reportTier, worstTier, type ReportText, type ReportTier } from './report-risk.ts'
+import { withoutUpkeep } from './upkeep-link-db.ts'
 
 type Db = Pick<SupabaseClient, 'from' | 'rpc'>
 
@@ -229,7 +230,7 @@ async function openHeldMinutes(db: Db, projectIds: readonly string[]): Promise<{
   const since = new Date(Date.now() - OPEN_HELD_MAX_AGE_MS).toISOString()
   const { data, error } = await db
     .from('fix_attempts')
-    .select('id, project_id, commit_sha, files_changed, expectation, lines_changed, pr_url, pr_state, merged_at, status')
+    .select('id, project_id, agent, commit_sha, files_changed, expectation, lines_changed, pr_url, pr_state, merged_at, status')
     .in('project_id', projectIds as string[])
     .not('pr_url', 'is', null)
     .is('merged_at', null)
@@ -237,8 +238,8 @@ async function openHeldMinutes(db: Db, projectIds: readonly string[]): Promise<{
     .gte('created_at', since)
     .limit(1000)
   if (error) return null
-  type A = { id: string; project_id: string; commit_sha: string | null; files_changed: unknown; expectation: unknown; lines_changed: number | null; pr_url: string | null; pr_state: string | null; merged_at: string | null; status: string | null }
-  const open = ((data ?? []) as A[]).filter((a) => isOpenFixPr(a))
+  type A = { id: string; project_id: string; agent: string | null; commit_sha: string | null; files_changed: unknown; expectation: unknown; lines_changed: number | null; pr_url: string | null; pr_state: string | null; merged_at: string | null; status: string | null }
+  const open = await withoutUpkeep(db, ((data ?? []) as A[]).filter((a) => isOpenFixPr(a)))
   if (open.length === 0) return { minutes: 0, count: 0 }
   const verdicts = new Map<string, { verdict: string; risk: string | null }>()
   const ids = open.map((a) => a.id)

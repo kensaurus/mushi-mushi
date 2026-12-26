@@ -42,20 +42,11 @@ describe('projectCapabilities (QA #128, #129)', () => {
     }
   })
 
-  it('a project-only member sees no Rename/Delete (organization_role was null and read as owner)', () => {
-    expect(projectCapabilities({ ...base, projectRole: 'member' })).toEqual({
-      my_role: 'member',
-      can_manage: false,
-      can_delete: false,
-    })
-  })
-
-  it('a project-only admin can manage keys but cannot delete an org-backed project', () => {
-    expect(projectCapabilities({ ...base, projectRole: 'admin' })).toEqual({
-      my_role: 'admin',
-      can_manage: true,
-      can_delete: false,
-    })
+  it('an app row without the team only reads, whatever its role', () => {
+    for (const projectRole of ['owner', 'admin', 'member', 'viewer']) {
+      expect(projectCapabilities({ ...base, projectRole })).toEqual({ my_role: 'viewer', can_manage: false, can_delete: false })
+    }
+    expect(projectCapabilities(base)).toMatchObject({ my_role: null, can_manage: false })
   })
 
   it('a direct owner outside the org manages, but only the org can delete an org-backed project', () => {

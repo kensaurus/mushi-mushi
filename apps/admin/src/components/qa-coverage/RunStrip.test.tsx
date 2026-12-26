@@ -57,6 +57,14 @@ describe('RunStrip', () => {
     expect(squares[0]!.querySelector('[data-testid="status-mark"]')).toBeNull()
   })
 
+  it('colours only the day that broke, and names the weekdays when it is large', () => {
+    act(() => root.render(createElement(RunStrip, { large: true, days: [{ day: '2026-10-21', passed: 5, failed: 0 }, { day: '2026-10-22', passed: 4, failed: 1 }] })))
+    const [passed, failed] = [...host.querySelectorAll<HTMLElement>('li')]
+    expect(passed!.querySelector('.sig-cell')!.className).not.toMatch(/st-passed/)
+    expect(failed!.querySelector('.sig-cell')!.className).toMatch(/st-failed/)
+    expect([passed, failed].map((d) => d!.querySelector('[aria-hidden].text-xs')!.textContent)).toEqual(['Wed', 'Thu'])
+  })
+
   it('says a skipped day was skipped, with its own glyph', () => {
     act(() => root.render(createElement(RunStrip, { days: [{ day: '2026-10-21', passed: 0, failed: 0, skipped: 24 }] })))
     const square = host.querySelector<HTMLElement>('li')!

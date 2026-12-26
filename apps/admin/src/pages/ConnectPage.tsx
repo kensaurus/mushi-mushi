@@ -1,9 +1,9 @@
 /**
  * FILE: apps/admin/src/pages/ConnectPage.tsx
  * PURPOSE: Connect, one step at a time (ADR 0069): 1. the report button,
- *          2. the editor, 3. GitHub. Only the step to do now is open; done
- *          steps are one ✓ line with "Change", later ones one line you can
- *          open. The Update center and SDK health show once the app has
+ *          2. the editor, 3. GitHub. The steps are stations on a line
+ *          (components/signal/Stations). Only the step to do now is open; done
+ *          steps offer "Change", later ones open too. The Update center and SDK health show once the app has
  *          checked in, as one line while all is well.
  *
  *          Links into the page keep working: #connect-sdk, #connect-studio and
@@ -12,6 +12,8 @@
  */
 
 import { ReadOnlyLine } from '../components/ReadOnlyLine'
+import { mayManageActiveOrg } from '../lib/orgPermissions'
+import { useEntitlements } from '../lib/useEntitlements'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { humanizeApiError } from '../lib/humanizeApiError'
@@ -24,10 +26,11 @@ import {
 } from '../lib/activeProject'
 import { usePageData } from '../lib/usePageData'
 import { Section, Card, Btn, HelpBanner } from '../components/ui'
+import { NumbersUnread } from '../components/ui/numbers-unread'
 import { PanelGroup } from '../components/ui/page-layout'
 import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { STEP_LIST_CLASS, StepRow } from '../components/StepRow'
+import { Stations } from '../components/signal/Stations'
 import { usePageCopy } from '../lib/copy'
 import { SdkInstallCard } from '../components/SdkInstallCard'
 import { SdkNativeConnectivityCard } from '../components/SdkNativeConnectivityCard'
@@ -44,7 +47,7 @@ import { StatusMark, type RunStatus } from '../components/signal/StatusMark'
 import { LINK_ACCENT } from '../lib/chipTone'
 import { useDispatchPreflight } from '../lib/useDispatchPreflight'
 import { usePublishPageContext } from '../lib/pageContext'
-import { IconAlertTriangle, IconLink } from '../components/icons'
+import { IconAlertTriangle } from '../components/icons'
 import type { SdkStatus } from '../components/SdkVersionBadge'
 import { isSdkKeyScopes, latestHeartbeatAt } from '../lib/heartbeat'
 import { mintMcpKeyHref } from '../components/mcp/McpStatusBanner'
@@ -165,6 +168,9 @@ function NativeCiSection({
   )
 }
 
+/** A step whose state could not be read: neither done nor missing. */
+const NOT_READ = 'Could not be read'
+
 export function ConnectPage() {
   const copy = usePageCopy('/connect')
   usePublishPageContext({
@@ -181,6 +187,7 @@ export function ConnectPage() {
   const preflight = useDispatchPreflight(activeProjectId)
   const goal = useActiveGoal(activeProjectId)
   const steps = connectStepsFor(goal)
+  const mayMakeKeys = mayManageActiveOrg(useEntitlements().projectRole)
 
   useEffect(() => {
     if (searchParams.get('section') === 'mcp') {
@@ -239,11 +246,20 @@ export function ConnectPage() {
     editor: connectStepState(done.editor, editor?.lastSeenAt) === 'silent',
     github: false,
   }
+  const guide = activeProjectId && mcpStatsQuery.data && !mcpStatsQuery.loading
+    ? editorConnectGuide(mcpStats.topPriority, { appCheckedIn: Boolean(sdkLastSeenAt), appSilent: silent.sdk })
+    : null
   // A step whose state is still being read is neither done nor next (Screens check r8: "Start" on load).
+  // The same for a state that could not be read: "not connected" would be an answer nobody gave.
+  const unread: Record<StepKey, boolean> = {
+    sdk: Boolean(feedError) && !project,
+    editor: mcpStatsQuery.error != null && !mcpStatsQuery.data,
+    github: preflight.error != null && !github.repoUrl,
+  }
   const checking: Record<StepKey, boolean> = {
-    sdk: Boolean(activeProjectId) && projectsFeed.loading && !project,
-    editor: stepsLoading,
-    github: github.loading,
+    sdk: unread.sdk || (Boolean(activeProjectId) && projectsFeed.loading && !project),
+    editor: unread.editor || stepsLoading,
+    github: unread.github || github.loading,
   }
   const firstOpen = nextConnectStep(steps, done, checking)
   const hashStep = stepForHash(location.hash, sdkCheckedIn)
@@ -262,13 +278,13 @@ export function ConnectPage() {
   )
 
   const summary: Record<StepKey, string> = {
-    sdk: checking.sdk ? 'Checking…' : done.sdk ? `App checked in ${pillValue('heartbeat')}` : 'Lets users report bugs in one tap',
-    editor: stepsLoading
+    sdk: unread.sdk ? NOT_READ : checking.sdk ? 'Checking…' : done.sdk ? `App checked in ${pillValue('heartbeat')}` : 'Lets users report bugs in one tap',
+    editor: unread.editor ? NOT_READ : stepsLoading
       ? 'Checking…'
       : done.editor
         ? pillValue('editor')
         : 'Lets your editor read each bug',
-    github: github.loading
+    github: unread.github ? NOT_READ : github.loading
       ? 'Checking…'
       : done.github
         ? repoSlug(github.repoUrl) ?? 'Connected'
@@ -324,11 +340,11 @@ export function ConnectPage() {
         {mcpOptional && project ? (
           <p className="mt-2 text-xs text-fg-muted" data-testid="connect-mcp-optional">
             <Link
-              to={mintMcpKeyHref(project.id)}
+              to={mayMakeKeys ? mintMcpKeyHref(project.id) : '/mcp?tab=setup#mcp-account-key'}
               className={LINK_ACCENT}
               title="Optional. An MCP key with mcp:read lets your editor's coding agent read this app's reports. Your SDK key only sends bug reports, which is all the app needs."
             >
-              Add an MCP key
+              {mayMakeKeys ? 'Add an MCP key' : 'Add an account key'}
             </Link>{' '}
             (optional) so your editor can read these reports.
           </p>
@@ -348,7 +364,6 @@ export function ConnectPage() {
       <PageHeaderBar
         strip={null}
         title={copy?.title ?? 'Connect'}
-        icon={<IconLink />}
         description={
           copy?.description ??
           'Connect your app, one step at a time.'
@@ -372,21 +387,25 @@ export function ConnectPage() {
       />
       </div>
 
+      <ReadOnlyLine />
+
       <PagePosture
         slots={[
           {
             id: 'connect-mcp-problem',
             priority: POSTURE_PRIORITY.heroOrSnapshot,
             show: mcpStats.topPriority === 'endpoint_mismatch' || mcpStats.topPriority === 'never_connected',
-            children: <McpStatusBanner stats={mcpStats} />,
+            children: <McpStatusBanner stats={mcpStats} mayMakeKey={mayMakeKeys} />,
           },
         ]}
       />
 
       {/* The field guide's next step, once the MCP state is known. With no app the no-app state
           below is the one next step, so the guide's "Pick or create an app first" stands down. */}
-      {activeProjectId && mcpStatsQuery.data && !mcpStatsQuery.loading ? (
-        <Mascot {...editorConnectGuide(mcpStats.topPriority, { appCheckedIn: Boolean(sdkLastSeenAt), appSilent: silent.sdk })} size="sm" data-testid="connect-editor-guide" />
+      {guide ? (
+        <div className="phone:hidden">
+          <Mascot {...guide} size="sm" data-testid="connect-editor-guide" />
+        </div>
       ) : null}
 
       {feedError && (
@@ -403,6 +422,10 @@ export function ConnectPage() {
         </HelpBanner>
       )}
 
+      {activeProjectId && !feedError && (unread.editor || unread.github) ? (
+        <NumbersUnread what="which steps are done" failed onRetry={() => { mcpStatsQuery.reload(); preflight.reload() }} />
+      ) : null}
+
       {/* Every step connects to an app. With none picked, the page sent a person with no app to the
           switcher and left GitHub on "Checking…", with no way to add one (Screens check r8, run
           b8b5a817): now the shared no-app state, whose one action adds the first app. */}
@@ -410,35 +433,31 @@ export function ConnectPage() {
 
       {activeProjectId ? (
       <Card>
-      <ol className={`${STEP_LIST_CLASS} -my-3`} aria-label="Connect your app" data-testid="connect-steps">
-        {steps.map((step, i) => {
-          const open = expanded === step.key
-          const isDone = done[step.key]
-          const isNext = !isDone && firstOpen === step.key
-          const mark: RunStatus = silent[step.key] ? 'slow' : isDone ? 'passed' : isNext ? 'waiting' : 'idle'
-          const verb = connectStepVerb({ open, done: isDone, next: isNext, checking: checking[step.key], verbObject: step.verbObject })
-          return (
-            <StepRow
-              key={step.key}
-              id={step.id}
-              step={step.key}
-              number={i + 1}
-              label={step.label}
-              summary={silent[step.key] ? `Silent for over a week: ${summary[step.key]}` : summary[step.key]}
-              mark={mark}
-              verb={verb}
-              open={open}
-              done={isDone}
-              current={isNext}
-              onToggle={() => setChoice({ nav: location.key, step: open ? null : step.key })}
+        <Stations
+          label="Connect your app"
+          data-testid="connect-steps"
+          stations={steps.map((step) => {
+            const open = expanded === step.key
+            const isDone = done[step.key]
+            const isNext = !isDone && firstOpen === step.key
+            const status: RunStatus = silent[step.key] ? 'slow' : isDone ? 'passed' : isNext ? 'waiting' : 'idle'
+            return {
+              id: step.id,
+              step: step.key,
+              label: step.label,
+              summary: silent[step.key] ? `Silent for over a week: ${summary[step.key]}` : summary[step.key],
+              status,
+              verb: connectStepVerb({ open, done: isDone, next: isNext, checking: checking[step.key], verbObject: step.verbObject }),
+              open,
+              done: isDone,
+              current: isNext,
+              onToggle: () => setChoice({ nav: location.key, step: open ? null : step.key }),
               // SDK health links land here until there is an SDK to check.
-              before={step.key === 'sdk' && !sdkCheckedIn ? <span id={SDK_HEALTH_ANCHOR} className="block" aria-hidden="true" /> : null}
-            >
-              {body[step.key]}
-            </StepRow>
-          )
-        })}
-      </ol>
+              alsoAt: step.key === 'sdk' && !sdkCheckedIn ? SDK_HEALTH_ANCHOR : undefined,
+              body: () => body[step.key],
+            }
+          })}
+        />
       </Card>
       ) : null}
 
@@ -503,7 +522,6 @@ function SdkUpkeep({
   return (
     <PanelGroup>
       <Section title="Update center" id="connect-update" className="scroll-mt-chrome">
-        <ReadOnlyLine />
         <UpdateCenter project={project} preflight={preflight} />
       </Section>
       <Section title="SDK health" id={SDK_HEALTH_ANCHOR} className="scroll-mt-chrome">

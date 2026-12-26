@@ -91,6 +91,7 @@ export function securityUnit(d: SecurityLineData): string {
  * The steps a person can take on them now, most serious first, as the first rows of Needs you.
  * Each row opens the Bugs list on exactly the findings it counts (review 2026-12-18 J2: "3 fixes
  * ready" opened all 32 findings, while 20 high-severity ones had no fix started).
+ * No second line: this read has counts only, and the row has already said them.
  */
 export function securityNeeds(d: SecurityLineData | null | undefined, projectId: string): NeedsYouItem[] {
   if (!d) return []
@@ -98,18 +99,21 @@ export function securityNeeds(d: SecurityLineData | null | undefined, projectId:
   const critical = d.notStartedCritical ?? 0
   const high = d.notStartedHigh ?? 0
   const findings = (n: number) => (n === 1 ? 'finding' : 'findings')
+  const fixes = (n: number) => (n === 1 ? 'fix' : 'fixes')
+  // The button says what opens, in the number the row counts.
+  const open = (what: string, to: string) => ({ label: `Open the ${what}`, to })
   if (critical > 0) {
-    out.push({ id: 'security_critical_not_started', impact: 100, count: critical, unit: findings(critical), text: 'Start the critical security findings nobody has started', detail: 'Critical, and no fix has been started.', action: { label: 'Open', to: securityStatePath(projectId, 'not_started', 'critical') } })
+    out.push({ id: 'security_critical_not_started', impact: 100, count: critical, unit: findings(critical), text: `Start the critical security ${findings(critical)} nobody has started`, action: open(findings(critical), securityStatePath(projectId, 'not_started', 'critical')) })
   }
   if (high > 0) {
-    out.push({ id: 'security_high_not_started', impact: 100, count: high, unit: findings(high), text: 'Start the high-severity security findings nobody has started', detail: 'High severity, and no fix has been started.', action: { label: 'Open', to: securityStatePath(projectId, 'not_started', 'high') } })
+    out.push({ id: 'security_high_not_started', impact: 100, count: high, unit: findings(high), text: `Start the high-severity security ${findings(high)} nobody has started`, action: open(findings(high), securityStatePath(projectId, 'not_started', 'high')) })
   }
   if (d.fixWaiting > 0) {
-    out.push({ id: 'security_fixes_waiting', impact: 100, count: d.fixWaiting, unit: d.fixWaiting === 1 ? 'fix' : 'fixes', text: 'Merge the security fixes that are ready', detail: 'Written, and waiting for a person to read and merge.', action: { label: 'Open', to: securityStatePath(projectId, 'fix_waiting') } })
+    out.push({ id: 'security_fixes_waiting', impact: 100, count: d.fixWaiting, unit: fixes(d.fixWaiting), text: d.fixWaiting === 1 ? 'Merge the security fix that is ready' : 'Merge the security fixes that are ready', action: open(fixes(d.fixWaiting), securityStatePath(projectId, 'fix_waiting')) })
   }
   // The rest of the new ones only when nothing above asks first: Needs you stays short.
   if (out.length === 0 && d.notStarted > 0) {
-    out.push({ id: 'security_not_started', impact: 100, count: d.notStarted, unit: findings(d.notStarted), text: 'Start or dismiss the new security findings', detail: 'Nobody has started a fix for these.', action: { label: 'Open', to: securityStatePath(projectId, 'not_started') } })
+    out.push({ id: 'security_not_started', impact: 100, count: d.notStarted, unit: findings(d.notStarted), text: `Start or dismiss the new security ${findings(d.notStarted)}`, action: open(findings(d.notStarted), securityStatePath(projectId, 'not_started')) })
   }
   return out
 }

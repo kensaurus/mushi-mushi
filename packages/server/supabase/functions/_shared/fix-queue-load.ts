@@ -14,7 +14,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { BUG_STATE_LIST_COLUMNS, bugStateReportInput, deriveBugState } from './bug-state.ts'
 import { isAttemptMerged } from './fix-report-truth.ts'
 import { fixTruthWindowStart, loadRecentFixTruths, loadReportFixTruths, reportTitle } from './fix-report-truth-load.ts'
-import { buildFixQueue, SERIOUS_SEVERITIES, sentryQuiet, type FixQueue, type FixQueueAttempt, type FixQueueRow, type SentryLinkState } from './fix-queue.ts'
+import { buildFixQueue, SERIOUS_SEVERITIES, answeredWithoutPr, withSentryQuiet, type FixQueue, type FixQueueAttempt, type FixQueueRow, type SentryLinkState } from './fix-queue.ts'
 import { reportedByPerson } from './reporter-kind.ts'
 import { loadFixOutcomeStrata } from './fix-outcome-strata-db.ts'
 
@@ -167,6 +167,7 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
     const row: FixQueueRow = {
       report_id: rid,
       title: reportTitle(r as { summary?: string | null; description?: string | null }),
+      title_by_ai: typeof r.summary === 'string' && r.summary.trim() !== '',
       severity: (r.severity as string | null) ?? null,
       bug_state,
       attempt,
@@ -197,11 +198,11 @@ export async function loadFixQueues(db: SupabaseClient, projectIds: readonly str
 
 /**
  * The agent answered without a PR and every linked Sentry issue is archived or resolved, not seen
- * since (fix-queue.ts sentryQuiet, F8): the row says so and leads with the close. Optional: a failed
+ * since (fix-queue.ts withSentryQuiet, F8): the row says so and leads with the close. Optional: a failed
  * read leaves the rows as they were.
  */
 async function markSentryQuiet(db: SupabaseClient, rows: FixQueueRow[]): Promise<void> {
-  const asked = rows.filter((r) => r.bug_state.state === 'needs_you' && r.bug_state.agent_verdict)
+  const asked = rows.filter((r) => answeredWithoutPr(r.bug_state))
   if (asked.length === 0) return
   const links = new Map<string, SentryLinkState[]>()
   try {
@@ -219,8 +220,5 @@ async function markSentryQuiet(db: SupabaseClient, rows: FixQueueRow[]): Promise
   } catch {
     return
   }
-  for (const r of asked) {
-    const quiet = sentryQuiet(links.get(r.report_id) ?? [])
-    if (quiet) r.bug_state = { ...r.bug_state, sentry_quiet: quiet }
-  }
+  for (const r of asked) r.bug_state = withSentryQuiet(r.bug_state, links.get(r.report_id) ?? [])
 }

@@ -104,10 +104,6 @@ describe('the team line', () => {
     expect(await renderLine(pays)).not.toMatch(/\$|pace|rate/)
   })
 
-  it('a team with no meters (not the open one) gets its count here', async () => {
-    expect(await renderLine({ showCount: true })).toContain('24 / 3,000 diagnoses')
-  })
-
   // Billing screen review 2026-12-18: "AI cost $0.0412" and "Classifier tokens" were Mushi Mushi's
   // own cost of running the AI, not anything the customer pays.
   it("shows no AI cost or token count, and points to AI spend for the team's own key", async () => {

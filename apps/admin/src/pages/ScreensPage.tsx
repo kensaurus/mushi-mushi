@@ -45,60 +45,51 @@
  */
 
 import { NoAppState } from '../components/NoAppState'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { Badge, Btn, Callout, Card, Loading, SegmentedControl } from '../components/ui'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
+import { Btn, Callout, Loading, SegmentedControl } from '../components/ui'
 import { PaneBody, PaneFoot } from '../components/split/PaneBody'
-import { ScoreHistogram } from '../components/charts/ScoreHistogram'
 import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { ScreensSetupDrawer } from '../components/screens/ScreensSetupDrawer'
-import { ScreensDownload } from '../components/screens/ScreensDownload'
 import type { SiteRetry } from '../components/screens/ScreensSiteCheck'
 import type { CaptureRetry } from '../components/screens/ScreensAutoCapture'
-import { causeGroups, ScreensCauseRows, ScreensCauses, type CauseFilter } from '../components/screens/ScreensCauses'
+import { causeGroups, ScreensCauseRows, ScreensCauses } from '../components/screens/ScreensCauses'
 import { ScreensCausePane } from '../components/screens/ScreensCausePane'
 import { ScreensNumbers } from '../components/screens/ScreensNumbers'
-import { ScreensCompareChecks } from '../components/screens/ScreensCompareChecks'
 import { ScreensRunningCheck } from '../components/screens/ScreensRunningCheck'
-import { ScreensStalledReview } from '../components/screens/ScreensStalledReview'
 import { ScreensScoreAnyway, ScreensScoreTheRest } from '../components/screens/ScreensScoreTheRest'
 import { ScreensStatusLine, statusLead } from '../components/screens/ScreensStatusLine'
 import { failedNewestRun, failedRetryKind, ScreensFailedCheck, siteRetryViewport } from '../components/screens/ScreensFailedCheck'
-import { labelOf, ScreenReview, ScreensMap, type MapScreen } from '../components/screens/ScreensMap'
-import { ScreensCoverage } from '../components/screens/ScreensCoverage'
+import { labelOf, ScreenReview, ScreensMap } from '../components/screens/ScreensMap'
+import { mapScreens, type ScreensData } from '../components/screens/mapScreens'
+import { PastChecks } from '../components/screens/PastChecks'
+import { ThisCheck } from '../components/screens/ThisCheck'
+import { useHashPictures } from '../components/screens/useHashPictures'
+import { useEntitlements } from '../lib/useEntitlements'
 import { usePageData } from '../lib/usePageData'
-import { apiFetchMutate } from '../lib/supabase'
 import { PANE_FROM_REM, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { usePaneList, withParam } from '../lib/usePaneList'
 import { useWideBody } from '../lib/useWideBody'
-import { downloadScreensZip, keepShotUrls, lastAttemptFor } from '../lib/screens'
-import { afterDeployOf, checkAgain, isUploadedCheck, launchOnly, runProvenance, stoppedEarly } from '../lib/screensProvenance'
-import { screensBandsLine,
+import { downloadScreensZip, lastAttemptFor } from '../lib/screens'
+import { checkAgain, isUploadedCheck, launchOnly, stoppedEarly } from '../lib/screensProvenance'
+import {
   accuracyLabel,
   causeCounted,
   causeFixedSince,
   causeIsSerious,
   compareSummary,
   downloadAllLabel,
-  isNotLoaded,
   manyScreenCauses,
-  PAGES_KNOWN_HINT,
-  notCheckedReason,
-  notReachedLink,
   pagesKnownLine,
-  runInProgress,
-  runPlatformLabel,
-  runStateWord,
   runTypical,
   screenProblems,
   screensDate,
   smallerThanLast,
   newerPartialCheck,
   type UxScorecardCause,
-  type UxScorecardData,
-  type UxScorecardRun,
 } from '../lib/uxScorecard'
 import { HelpNote } from '../components/ui/HelpNote'
 
@@ -109,7 +100,6 @@ const VIEWS: Array<{ id: View; label: string }> = [
   { id: 'add', label: 'Add screens' },
 ]
 
-type ScreensData = UxScorecardData & { shots?: Record<string, string> }
 type ProjectsList = { projects?: Array<{ id: string; name: string }> } | Array<{ id: string; name: string }>
 
 /** The project's name from GET /v1/admin/projects (either envelope shape). */
@@ -157,37 +147,9 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const [filesReady, setFilesReady] = useState(false)
   // Closing "Set up checks" on a first visit stays closed until they open it again.
   const [setupDismissed, setSetupDismissed] = useState(false)
-  // An older phone check has screenshots and no picture hash. The page read never hashes; this
-  // calls the small hashing route until none is left, then reads once (Mushi's review of #1415:
-  // one batch left the rest unchecked). One retry for a failed call; a viewer is refused and stops.
-  const hashedRuns = useRef(new Set<string>())
-  useEffect(() => {
-    const id = q.data?.run?.local_run_id
-    const left = q.data?.picturesLeft ?? 0
-    if (!id || left <= 0 || hashedRuns.current.has(id)) return
-    hashedRuns.current.add(id)
-    let cancelled = false
-    void (async () => {
-      const path = `/v1/admin/projects/${projectId}/ux-scorecard/${encodeURIComponent(id)}/pictures`
-      let hashed = 0
-      let retried = false
-      // At most 200 screens a check, a batch of 1 or more each call: 200 calls is the ceiling.
-      for (let i = 0; i < 200 && !cancelled; i++) {
-        const r = await apiFetchMutate<{ hashed: number; remaining: number }>(path, { method: 'POST', body: '{}' })
-        if (!r.ok) {
-          if (retried || r.error?.code === 'FORBIDDEN') break
-          retried = true
-          continue
-        }
-        hashed += r.data?.hashed ?? 0
-        if ((r.data?.remaining ?? 0) <= 0) break
-      }
-      if (!cancelled && hashed > 0) q.reload()
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [projectId, q.data?.run?.local_run_id, q.data?.picturesLeft, q.reload])
+
+  const { canEditProject } = useEntitlements()
+  useHashPictures({ projectId, runId: q.data?.run?.local_run_id, left: q.data?.picturesLeft ?? 0, canEditProject, reload: q.reload })
 
   const set = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params)
@@ -209,42 +171,13 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   }, [q.data])
   const data = q.data ?? kept
   const run = data?.run ?? null
-  const screens: MapScreen[] = useMemo(() => {
-    if (!data) return []
-    const rows = new Map(data.rows.map((r) => [r.key, r]))
-    // A reload keeps each picture's URL while it lives, so the browser does not download it again (an ended check only).
-    const shots = keepShotUrls(data.shots, { ended: !runInProgress(data.run) })
-    const keys = [...new Set([...data.rows.map((r) => r.key), ...(data.unscored ?? []).map((u) => u.key), ...Object.keys(shots ?? {})])]
-    return keys.map((key) => {
-      const row = rows.get(key) ?? null
-      const unscored = data.unscored?.find((u) => u.key === key)
-      const label = row?.label ?? unscored?.label ?? key
-      // A capture that landed on another screen is shown, never scored as the page it was asked for.
-      const missed = notReachedLink(unscored)
-      // A page that did not finish loading is shown, never scored or counted (batch 4).
-      // An address that showed the site's not-found page is shown the same way (live re-score 2026-12-04).
-      return {
-        key,
-        label,
-        url: shots?.[key] ?? null,
-        row: missed != null ? null : row,
-        notReached: missed,
-        looksLikeHome: missed == null && !row && unscored?.looksLikeHome === true,
-        notLoaded: missed == null && !row && isNotLoaded(unscored),
-        notFound: missed == null && !row && unscored?.notFound === true,
-        notChecked: missed == null && !row && unscored?.notChecked ? notCheckedReason(unscored.note) : null,
-        budgetLeft: missed == null && !row && unscored?.budgetLeft === true,
-        // A website check's tag: a public page, signed out, a redirect, look-alikes (glot.it 2026-12-09).
-        site: data.run?.siteCheck?.pages?.[key] ?? null,
-      }
-    })
-  }, [data])
+  const screens = useMemo(() => mapScreens(data), [data])
   // The app's own name, for Claude's review ("glot.it", not "this app") and the zip's
   // file name. A first upload has no earlier run to read it from (live test 2026-11-30).
   const projects = usePageData<ProjectsList>('/v1/admin/projects')
   const appName = projectName(projects.data, projectId) ?? 'this app'
 
-  // A tile counts exactly what its list shows: both are read from the same causes, in the
+  // A filter counts exactly what its list shows: both are read from the same causes, in the
   // server's order (serious first, then what one fix is worth on distinct screens). The
   // server's summary.serious counts the same causes.
   // A cause marked "not a problem" is listed greyed and never counted (R5).
@@ -316,7 +249,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   // Retrying, the line has done its job: the check's own progress (or the files) take over.
   const retriedCapture = !!captureRetry && captureRetry.forRun === failed?.local_run_id
   const showFailed = !siteRetry && !retriedCapture && !(view === 'add' && params.get('retry'))
-  const failedLine = failed && retryKind && showFailed ? <ScreensFailedCheck run={failed} kind={retryKind} onRetry={retry} /> : null
+  const failedLine = failed && retryKind && showFailed ? <ScreensFailedCheck run={failed} kind={retryKind} onRetry={canEditProject ? retry : null} /> : null
   const newest = data?.runs[0] ?? null
   const setup = (open: boolean) => (
     <ScreensSetupDrawer
@@ -349,7 +282,19 @@ function ProjectScreens({ projectId }: { projectId: string }) {
 
   // First visit (or only checks that saved nothing): how to add screens, in the drawer.
   const noScreens = !run || (run.saved === 0 && !runId)
-  if (noScreens || view === 'add') {
+  // Every way to add screens is refused to a viewer (ux-site-check.ts, ux-capture-setup.ts, ux-scorecard.ts).
+  if (noScreens && !canEditProject) {
+    return frame(null, {
+      instead: (
+        <>
+          {failedLine}
+          <h2 className="text-lg font-semibold text-fg">No screens checked yet</h2>
+          <ReadOnlyLine />
+        </>
+      ),
+    })
+  }
+  if (noScreens || (view === 'add' && canEditProject)) {
     const setupOpen = view === 'add' || !setupDismissed
     return frame(setupOpen ? null : <Btn kind="open" size="sm" onClick={() => { setSetupDismissed(false); set({ view: 'add' }) }}>Set up checks</Btn>, {
       instead: (
@@ -389,8 +334,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const compared = compare ? compareSummary(compare) : null
   // A cause whose bug's fix shipped since the check is listed apart and not counted either (owner 2026-12-04).
   const liveCount = (list: readonly UxScorecardCause[]) => list.filter((c) => causeCounted(c, run.started_at)).length
-  // The tile's detail counts only rows its list shows.
-  const contradictions = manyCauses.filter((c) => c.kind === 'contradiction' && causeCounted(c, run.started_at)).length
+  const causeCounts = { all: liveCount(causes), serious: liveCount(seriousCauses), many: liveCount(manyCauses) }
   const accuracy = accuracyLabel(data!.accuracy)
   // R9: the newest check is the headline (it shows the newest build), and says when it covers less than the last one.
   const smaller = smallerThanLast(run, data!.runs)
@@ -405,13 +349,6 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       if (runId) q.reload()
       else set({ check: run.local_run_id })
     },
-  }
-  const filterLink = (f: CauseFilter) => {
-    const next = new URLSearchParams(params)
-    if (f === 'all') next.delete('causes')
-    else next.set('causes', f)
-    const s = next.toString()
-    return `/screens${s ? `?${s}` : ''}`
   }
   const shotsWithUrl = screens.filter((s) => s.url).map((s) => ({ key: s.key, url: s.url! }))
   const pagesLine = pagesKnownLine(run, screens.filter((s) => s.notChecked).length)
@@ -470,23 +407,25 @@ function ProjectScreens({ projectId }: { projectId: string }) {
 
   const lines = (
     <>
+      <ReadOnlyLine />
       {failedLine}
       {runningLine}
       {readyLine}
     </>
   )
-  // One dark button: the status line's action leads instead.
-  const checkNew = (
-    <Btn kind="open" size="sm" variant={noticeQuiet || (noticeLead && noticeLead !== 'launch') ? 'ghost' : 'primary'} onClick={() => { setSetupDismissed(false); set({ view: 'add' }) }}>Check new screens</Btn>
+  // One dark button: the status line's action leads, then the verdict on the problem beside the list.
+  const noticeLeads = noticeQuiet || (!!noticeLead && noticeLead !== 'launch')
+  const checkNew = (quiet: boolean) => !canEditProject ? null : (
+    <Btn kind="open" size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={() => { setSetupDismissed(false); set({ view: 'add' }) }}>Check new screens</Btn>
   )
   if (view === 'checks') {
-    return frame(checkNew, {
+    return frame(checkNew(noticeLeads), {
       instead: (
         <>
           {lines}
           <PastChecks
             projectId={projectId}
-            data={data!}
+            runs={data!.runs}
             current={run.local_run_id}
             appName={appName}
             onOpen={(id) => openCheck(id, { view: null })}
@@ -500,52 +439,27 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   const focused = focus ? (screens.find((s) => s.key === focus) ?? null) : null
   const cause = inHand.row
   const paneShows = focused ? 'screen' : params.get('show') === 'check' || !cause ? 'check' : 'cause'
-  const scoreAnyway = (key: string) => <ScreensScoreAnyway key={key} {...scoreProps} keys={[key]} />
-  // Which check this is, what it covered and how it compares; its pictures to download.
+  const verdictLeads = !noticeLeads && !!wide && paneShows === 'cause' && !cause!.mark
   const thisCheck = (
-    <div className="flex min-w-0 flex-col gap-3">
-      {/* Which check this is, whole (it was one line cut at the edge). */}
-      <p
-        className="text-sm text-fg-secondary wrap-break-word"
-        title={[`Check from ${screensDate(run.started_at, { time: true })}`, afterDeployOf(run.detail), runProvenance(run, appName), pagesLine, run.status !== 'done' ? runStateWord(run) : null].filter(Boolean).join(' · ')}
-        data-testid="screens-check-line"
-      >
-        <span className="font-medium text-fg">Check from {screensDate(run.started_at, { time: true })}</span>
-        {afterDeployOf(run.detail) ? ` · ${afterDeployOf(run.detail)}` : ''} · {runProvenance(run, appName)}
-        {pagesLine ? (
-          <>
-            {' · '}
-            <span title={run.siteCheck ? PAGES_KNOWN_HINT : undefined} data-testid="screens-coverage">{pagesLine}</span>
-          </>
-        ) : ''}
-        {run.status !== 'done' ? ` · ${runStateWord(run)}` : ''}
-        {run.partial ? ` · partial (${run.saved ?? 0} ${run.saved === 1 ? 'screen' : 'screens'})` : ''}
-      </p>
-      {compare && compared && compare.compared > 0 ? (
-        <p className="text-sm text-fg-secondary" data-testid="screens-compare">
-          Compared {compare.compared} {compare.compared === 1 ? 'screen' : 'screens'} with the check on {screensDate(compare.at, { time: true })}. {compared.text}.
-        </p>
-      ) : null}
-      {data!.oldRule ? <p className="text-sm text-fg-secondary">Some screens were scored with the old rule and show their first score.</p> : null}
-      <ScreensDownload
-        label={downloadAllLabel(screens, { notReached: summary.notReached, looksLikeHome: summary.looksLikeHome })}
-        busy={zipping}
-        disabled={!shotsWithUrl.length}
-        onDownload={() => void zip()}
-      />
-      {counted.length > 1 ? (
-        // The bar above the list carries the three bands and their counts; this is each score on its own.
-        <figure className="max-w-md" data-testid="screens-score-spread">
-          <figcaption className="text-sm text-fg-secondary">Screens by score{again ? `, ${screensDate(run.started_at)}` : ''}</figcaption>
-          <ScoreHistogram scores={counted.map((r) => r.overall)} label="Screens by score" />
-        </figure>
-      ) : null}
-      {/* ADR 0137: how much of the app the newest explore run reached; nothing while the flag is off. */}
-      <ScreensCoverage projectId={projectId} />
-    </div>
+    <ThisCheck
+      projectId={projectId}
+      run={run}
+      appName={appName}
+      pagesLine={pagesLine}
+      compare={compare}
+      compared={compared}
+      oldRule={data!.oldRule}
+      scores={counted.map((r) => r.overall)}
+      accuracy={accuracy}
+      outOfDate={!!again}
+      downloadLabel={downloadAllLabel(screens, { notReached: summary.notReached, looksLikeHome: summary.looksLikeHome })}
+      zipping={zipping}
+      canDownload={shotsWithUrl.length > 0}
+      onDownload={() => void zip()}
+    />
   )
-
-  return frame(checkNew, {
+  const scoreAnyway = (key: string) => <ScreensScoreAnyway key={key} {...scoreProps} keys={[key]} />
+  return frame(checkNew(noticeLeads || verdictLeads), {
     label: paneShows === 'screen' ? 'Screen review' : paneShows === 'cause' ? 'Problem' : 'This check',
     itemId: paneShows === 'screen' ? `screen:${focus}` : paneShows === 'cause' ? inHand.rowId : 'check',
     foot: (
@@ -568,7 +482,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
           scoreAnyway={scoreAnyway}
         />
       ) : paneShows === 'cause' ? (
-        <ScreensCausePane cause={cause!} screens={screens} verdicts={verdicts} fixed={groups.fixed.includes(cause!)} onOpenScreen={setFocus} />
+        <ScreensCausePane cause={cause!} screens={screens} verdicts={verdicts} lead={verdictLeads} fixed={groups.fixed.includes(cause!)} onOpenScreen={setFocus} />
       ) : (
         <section aria-label="This check" className="flex flex-col gap-3">
           <h2 className="text-xl font-semibold tracking-tight text-fg">This check</h2>
@@ -594,12 +508,6 @@ function ProjectScreens({ projectId }: { projectId: string }) {
           help={[summary.duplicates ? `${summary.duplicates} ${summary.duplicates === 1 ? 'duplicate' : 'duplicates'} set aside` : 'No duplicates', summary.notReached ? `${summary.notReached} didn't reach` : null, 'Scores run from 1 to 10: 1–4 need work, 5–6 OK with problems, 7–10 good'].filter(Boolean).join('. ')}
           bands={bands}
           notGrouped={notGrouped}
-          serious={liveCount(seriousCauses)}
-          many={liveCount(manyCauses)}
-          contradictions={contradictions}
-          accuracy={accuracy}
-          seriousTo={filterLink('serious')}
-          manyTo={filterLink('many')}
         />
         {/* The one notice of the page, under the numbers it is about; they carry their own date (ADR 0147). */}
         <div className="flex flex-col gap-3 px-4 pb-3 empty:hidden">
@@ -645,6 +553,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
               <ScreensCauseRows
                 groups={groups}
                 rows={data!.rows}
+                counts={causeCounts}
                 filter={causeFilter}
                 onFilter={(f) => set({ causes: f === 'all' ? null : f })}
                 current={paneShows === 'cause' ? inHand.rowId : null}
@@ -657,6 +566,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
               key={causeFilter}
               causes={listedCauses}
               rows={data!.rows}
+              counts={causeCounts}
               filter={causeFilter}
               onFilter={(f) => set({ causes: f === 'all' ? null : f })}
               onOpenScreen={setFocus}
@@ -691,102 +601,3 @@ function ProjectScreens({ projectId }: { projectId: string }) {
     ),
   })
 }
-
-/** A check that can be compared: finished, with screens. */
-function comparable(r: UxScorecardRun): boolean {
-  return r.status === 'done' && (r.saved ?? r.counts?.pages ?? 0) > 0
-}
-
-/**
- * Every past check, each told apart by its date and time, version, address
- * and score (live walk 2026-12-01: rows read the same except their age).
- * Tick two to compare them side by side.
- */
-function PastChecks({
-  projectId,
-  data,
-  current,
-  appName,
-  onOpen,
-  onStalledChanged,
-}: {
-  projectId: string
-  data: ScreensData
-  current: string
-  appName: string
-  onOpen: (id: string) => void
-  /** A folder review that lost its page was finished (open it), or started on the server or stopped (reload). */
-  onStalledChanged: (id: string, finished: boolean) => void
-}) {
-  const [ticked, setTicked] = useState<string[]>([])
-  const [comparing, setComparing] = useState<[UxScorecardRun, UxScorecardRun] | null>(null)
-  // A third tick replaces the oldest of the two.
-  const tick = (id: string) => setTicked((t) => (t.includes(id) ? t.filter((x) => x !== id) : [...t, id].slice(-2)))
-  const pair = ticked.map((id) => data.runs.find((r) => r.local_run_id === id)).filter((r): r is UxScorecardRun => !!r)
-  return (
-    <Card className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <Btn kind="open" size="sm" variant="ghost" disabled={pair.length !== 2} onClick={() => pair.length === 2 && setComparing([pair[0]!, pair[1]!])} data-testid="screens-compare-two">
-          Compare
-        </Btn>
-        <span className="text-sm text-fg-secondary">{pair.length === 2 ? 'Compare the two ticked checks, screen by screen.' : `Tick two checks to compare (${pair.length} of 2 ticked).`}</span>
-      </div>
-      {comparing ? <ScreensCompareChecks key={comparing.map((r) => r.local_run_id).join('|')} projectId={projectId} runs={comparing} onClose={() => setComparing(null)} /> : null}
-      <ol className="panel-bleed divide-y divide-rule-subtle border-t border-rule-subtle" data-testid="screens-checks">
-        {data.runs.map((r) => {
-          // ADR 0133 / P2-12: a past check says how its screens spread over the bands, never one typical number.
-          const bands = r.counts?.bands ?? null
-          const shown = r.local_run_id === current
-          const canTick = comparable(r)
-          const screensSaved = r.saved ?? r.counts?.pages ?? 0
-          return (
-            <li key={r.local_run_id} className={`flex flex-wrap items-center gap-3 px-4 py-2 ${shown ? 'bg-surface-overlay' : 'hover:bg-surface-hover'}`}>
-              <input
-                type="checkbox"
-                checked={ticked.includes(r.local_run_id)}
-                disabled={!canTick}
-                onChange={() => tick(r.local_run_id)}
-                aria-label={`Select: compare the check from ${screensDate(r.started_at, { time: true })}`}
-                title={canTick ? undefined : 'Only a finished check with screens can be compared'}
-              />
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium text-fg">
-                  {screensDate(r.started_at, { time: true })}
-                  {runPlatformLabel(r) ? ` · ${runPlatformLabel(r)}` : ''}
-                </span>
-                <span className="block truncate text-xs text-fg-muted">
-                  {runProvenance(r, appName)}
-                  {pagesKnownLine(r) ? ` · ${pagesKnownLine(r)}` : ''}
-                </span>
-              </span>
-              {/* What was saved, not what was sent: a refused upload of 24 saved 0. */}
-              <span className="text-sm text-fg-secondary">
-                {r.partial ? 'partial (' : ''}
-                {screensSaved} {screensSaved === 1 ? 'screen' : 'screens'}
-                {r.partial ? ')' : ''}
-              </span>
-              {bands ? (
-                <span className="text-xs text-fg-secondary" data-testid="screens-check-bands">{screensBandsLine(bands)}</span>
-              ) : r.upload?.stalled ? (
-                <Badge tone="warn">review stopped</Badge>
-              ) : r.status !== 'done' ? (
-                <Badge tone="neutral">{r.upload?.sending ? 'receiving pictures' : runInProgress(r) ? 'checking now' : runStateWord(r)}</Badge>
-              ) : null}
-              {shown ? (
-                <Badge tone="brand">Showing</Badge>
-              ) : (
-                <Btn kind="open" variant="ghost" size="sm" onClick={() => onOpen(r.local_run_id)}>
-                  Open
-                </Btn>
-              )}
-              {r.upload?.stalled ? (
-                <ScreensStalledReview projectId={projectId} runId={r.local_run_id} startedAt={r.started_at} appName={appName} upload={r.upload} onChanged={onStalledChanged} />
-              ) : null}
-            </li>
-          )
-        })}
-      </ol>
-    </Card>
-  )
-}
-

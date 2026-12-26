@@ -62,7 +62,7 @@ interface FakeDbOptions {
    * PostgREST does. A select with `*` or an alias still returns whole rows.
    */
   selectedOnly?: boolean
-  /** table → the column defaults an insert fills in (mimics `DEFAULT now()` and serial ids). */
+  /** table → the column defaults an insert (or an upsert's insert) fills in (mimics `DEFAULT now()` and serial ids). */
   defaults?: Record<string, () => Row>
   /**
    * Called with a delete's rows just before they go, as a BEFORE DELETE trigger sees them. Suites
@@ -195,7 +195,12 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
     return this
   }
   /** `contains(col, '[{"id":"x"}]')` on a jsonb array of objects (Postgres `@>`): some element has every key given. */
-  contains(key: string, value: string | Row): this {
+  contains(key: string, value: string | string[] | Row): this {
+    if (Array.isArray(value)) {
+      // `contains(col, ['a'])` on a text[] column: it has every element given.
+      this.filters.push((r) => Array.isArray(r[key]) && value.every((v) => (r[key] as unknown[]).includes(v)))
+      return this
+    }
     if (typeof value === 'object') {
       // `contains(col, { a: 1 })` on a jsonb object: it has every key given.
       this.filters.push((r) => Object.entries(value).every(([k, v]) => (r[key] as Row | null)?.[k] === v))
@@ -441,6 +446,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
             Object.assign(existing, item)
             stored.push(existing)
           } else {
+            for (const [k, v] of Object.entries(this.db.options.defaults?.[this.table]?.() ?? {})) if (item[k] === undefined) item[k] = v
             if (this.db.options.autoId && item.id === undefined) item.id = crypto.randomUUID()
             const row = { ...item }
             rows.push(row)

@@ -77,15 +77,16 @@ describe('emptyCopy', () => {
     expect(emptyCopy([s({ state: 'not_collected' }), s({ id: 'code_audit', state: 'not_collected' })]).title).toBe('Nothing is collected yet')
     expect(emptyCopy([s({}), s({ id: 'code_audit', state: 'not_collected' })])).toEqual({
       title: 'No signals in the last 14 days',
-      description: 'Looking in 1 place (below), none found. A signal shows here for 14 days.',
+      sentence: 'Looking in 1 place, none found. A signal shows here for 14 days.',
+      kind: 'clear',
     })
-    expect(emptyCopy([s({}), s({ id: 'sentry_kinds', state: 'error' })]).description).toContain('could not be read')
+    expect(emptyCopy([s({}), s({ id: 'sentry_kinds', state: 'error' })]).sentence).toContain('could not be read')
     // Rage clicks are counted, not listed: a count there does not mean rows left the list.
     expect(emptyCopy([s({ id: 'sdk_rage', state: 'found', found: 3 })]).title).toBe('No signals in the last 14 days')
     expect(emptyCopy([s({ state: 'found', found: 3 })]).title).toBe('No signals on the list now')
     // Points at "Keeps coming back" only when it lists something (every code-audit group of Dec 2026 came on one day).
-    expect(emptyCopy([s({ state: 'found', found: 3 })]).description).not.toContain('below')
-    expect(emptyCopy([s({ state: 'found', found: 3 })], { comingBack: true }).description).toContain('Those that keep coming back are below.')
+    expect(emptyCopy([s({ state: 'found', found: 3 })]).sentence).not.toContain('coming back')
+    expect(emptyCopy([s({ state: 'found', found: 3 })], { comingBack: true }).sentence).toContain('“Keeps coming back”')
   })
 })
 

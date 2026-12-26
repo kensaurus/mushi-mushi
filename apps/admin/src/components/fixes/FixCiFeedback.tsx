@@ -23,6 +23,7 @@ import { queuePositionForPr, queuePositionLine, repoFromPrUrl, type CiQueuePosit
 import { loadPipelineFix, runPipelineAction } from '../../lib/pipeline'
 import { useMayChangeReport } from '../../lib/reportWrite'
 import { PipelineActionDialog } from '../pipeline/PipelineActionDialog'
+import { ConnectGithubAgain } from '../ConnectGithubAgain'
 
 interface Props {
   fixId: string
@@ -69,6 +70,7 @@ export function FixCiFeedback({
   const [refreshing, setRefreshing] = useState(false)
   const [rerunning, setRerunning] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [errorCode, setErrorCode] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [queue, setQueue] = useState<CiQueuePosition | null>(null)
   const [failingChecks, setFailingChecks] = useState<string[]>([])
@@ -118,6 +120,7 @@ export function FixCiFeedback({
   const handleRefresh = async () => {
     setRefreshing(true)
     setError(null)
+    setErrorCode(null)
     setNotice(null)
     const res = await apiFetch<{
       check_run_conclusion?: string | null
@@ -128,6 +131,7 @@ export function FixCiFeedback({
     setRefreshing(false)
     if (!res.ok) {
       setError(res.error?.message ?? 'Could not refresh CI')
+      setErrorCode(res.error?.code ?? null)
       return
     }
     const next = {
@@ -146,12 +150,14 @@ export function FixCiFeedback({
   const handleRerun = async () => {
     setRerunning(true)
     setError(null)
+    setErrorCode(null)
     setNotice(null)
     const res = await apiFetchMutate<CiRerunResult>(`/v1/admin/fixes/${fixId}/ci/rerun`, { method: 'POST', body: '{}' })
     setRerunning(false)
     if (!res.ok) {
       const text = rerunErrorText(res.error?.code, res.error?.message)
       setError(text)
+      setErrorCode(res.error?.code ?? null)
       if (res.error?.code === 'GITHUB_ACTIONS_WRITE_MISSING' || res.error?.code === 'GITHUB_ACTIONS_READ_MISSING') setRerunRefused(text)
       return
     }
@@ -165,6 +171,7 @@ export function FixCiFeedback({
   const handleRepair = async () => {
     setRepairing(true)
     setError(null)
+    setErrorCode(null)
     setNotice(null)
     try {
       const out = await runPipelineAction('ci_repair', [fixId])
@@ -213,7 +220,6 @@ export function FixCiFeedback({
       {(!compact || reading.infra) && (
         <p className="text-xs text-fg-muted leading-relaxed" role={reading.infra ? 'status' : undefined}>
           {reading.detail}
-          {reading.state === 'passed' && !compact ? ' Safe to squash-merge from the console.' : ''}
         </p>
       )}
 
@@ -280,7 +286,7 @@ export function FixCiFeedback({
       </div>
 
       {notice && <p className="text-xs text-fg-secondary" role="status">{notice}</p>}
-      {error && <p className="text-xs text-danger" role="alert">{error}</p>}
+      {error && <p className="text-xs text-danger" role="alert">{error}<ConnectGithubAgain code={errorCode} projectId={projectId} /></p>}
       {confirmRepair && (
         <PipelineActionDialog
           pending={{ action: 'ci_repair', fixIds: [fixId], target: prNumber ? `PR #${prNumber}` : 'this pull request' }}

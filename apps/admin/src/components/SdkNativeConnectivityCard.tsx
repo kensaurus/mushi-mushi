@@ -24,6 +24,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Card, Btn, Tooltip, CopyButton, Badge } from './ui'
 import { IconAlertTriangle, IconCheck, IconGit, IconKey, IconRefresh } from './icons'
 import { apiFetch } from '../lib/supabase'
+import { mayManageActiveOrg } from '../lib/orgPermissions'
+import { useEntitlements } from '../lib/useEntitlements'
 import { useCiSecretSync } from '../lib/useCiSecretSync'
 import { ConfirmDialog } from './ConfirmDialog'
 import { RESOLVED_EXTERNAL_API_URL } from '../lib/env'
@@ -138,8 +140,12 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
   const fallback = syncState.fallback ?? null
   const minted = syncState.rawKey ? { rawKey: syncState.rawKey, prefix: syncState.keyPrefix } : null
 
+  // Writing the secrets makes a new key: for the app's owners and admins.
+  const mayManage = mayManageActiveOrg(useEntitlements().projectRole)
   const isSyncing = syncState.status === 'syncing'
   const syncDone = syncState.status === 'ok' || syncState.status === 'partial'
+  // GitHub took none of the values (a rate limit, an archived repo): not a success.
+  const nothingWritten = syncDone && !syncState.written?.length && !!syncState.failed?.length
   const syncFailed = ['forbidden', 'no-repo', 'failed'].includes(syncState.status)
 
   return (
@@ -241,22 +247,25 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
 
         {/* Sync result */}
         {syncDone && (
-          <div className={`rounded-sm px-3 py-2 text-xs space-y-1 ${CHIP_TONE.ok}`}>
+          <div className={`rounded-sm px-3 py-2 text-xs space-y-1 ${nothingWritten ? CHIP_TONE.warn : CHIP_TONE.ok}`}>
             <p className="font-medium">
               {syncState.written && syncState.written.length > 0
                 ? `Written to GitHub: ${syncState.written.join(', ')}`
-                : 'Sync complete (all vars already present or written).'}
+                : nothingWritten
+                  ? 'Nothing was written to GitHub.'
+                  : 'Sync complete (all vars already present or written).'}
             </p>
             {syncState.failed && syncState.failed.length > 0 && (
               <p className="text-warn-foreground">
-                Partial: {syncState.failed.map((f) => f.name).join(', ')} could not be written.
+                {nothingWritten ? '' : 'Partial: '}{syncState.failed.map((f) => f.name).join(', ')} could not be written.{' '}
+                {[...new Set(syncState.failed.map((f) => f.reason))].join(' ')}{' '}
                 Use the copy commands below.
               </p>
             )}
             {syncState.priorKeysRevoked === null ? (
               <p className="text-warn-foreground">
-                The previous CI key could not be revoked and still works. Revoke it under Projects → Your
-                projects → Keys once your new store build ships.
+                The previous CI key could not be revoked and still works. Revoke it under Manage apps →
+                Your apps → Keys once your new store build ships.
               </p>
             ) : syncState.priorKeysRevoked && syncState.priorKeysRevoked.length > 0 ? (
               <p>
@@ -410,7 +419,8 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
         )}
 
         {/* CTAs */}
-        <div className="flex flex-wrap items-center gap-2 pt-1">
+        {!mayManage && diag && status !== 'healthy' ? <p className="text-xs text-fg-secondary">An owner or admin of this app sets this up.</p> : null}
+        {mayManage && <div className="flex flex-wrap items-center gap-2 pt-1">
           {status === 'banner-disabled' ? (
             <Btn kind="open" to="/projects" size="sm" variant="primary">
                 {meta.cta}
@@ -453,7 +463,7 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
               {hasGithubTokenFallbackLabel(diag?.hasGithubToken ?? false)}
             </Btn>
           )}
-        </div>
+        </div>}
 
         {confirmSync && diag && (
           <ConfirmDialog confirmKind="send"

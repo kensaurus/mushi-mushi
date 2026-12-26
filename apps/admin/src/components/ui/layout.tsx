@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ConfigHelp } from '../ConfigHelp';
 import { isDevFacingHint } from '../../lib/devHintCopy';
@@ -18,6 +18,7 @@ import {
   type BadgeVariant,
   type ChipToneKey,
 } from '../../lib/chipTone';
+import { PanelErrorBoundary } from '../PanelErrorBoundary';
 import { ContainedBlock } from '../report-detail/ReportSurface';
 import { InsideCardContext, useInsideCard } from '../../lib/insideCard';
 import { flattenLayoutClasses } from '../../lib/flatLayout';
@@ -25,7 +26,7 @@ import { InfoHint } from './fields';
 import { panelIcon } from './titleIcons';
 import { RelativeTime, formatRelative } from './metrics';
 import { noteUserInput, useIdleState } from '../../lib/userIdle';
-import { consoleDate } from '../../lib/format';
+import { consoleClock, consoleDate } from '../../lib/format';
 import { Sign } from '../signal/Sign'
 
 
@@ -202,7 +203,7 @@ export function SeverityPill({
       className={`${BADGE_DOT_LABEL} shrink-0 whitespace-nowrap ${className}`.trim()}
     >
       <Sign char={s.glyph} className={GLYPH_TONE[s.tone]} />
-      {short ? s.short : s.label}
+      <span data-word="">{short ? s.short : s.label}</span>
     </span>
   )
 }
@@ -288,7 +289,8 @@ export function Card({
       id={id}
       {...interactiveProps}
     >
-      <InsideCardContext.Provider value>{children}</InsideCardContext.Provider>
+      {/* A part that breaks says so in its own place (Section keeps its heading too); its neighbours stay. */}
+      <InsideCardContext.Provider value>{nested ? children : <PanelErrorBoundary label={title ?? id} headed>{children}</PanelErrorBoundary>}</InsideCardContext.Provider>
     </div>
   )
 }
@@ -340,18 +342,20 @@ function PanelHeader({
       {/* flex-wrap + max-w-full: a wide action (a segmented control plus a
           search field on Spam & abuse) drops under the title on a phone
           instead of scrolling <main> sideways. */}
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+      {/* Two sections side by side: their titles stand level whatever is at the end of the line. A button
+          grows up into the space above the title, never pushes the title down. */}
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 sm:items-start">
         <TitleTag className={`flex min-w-0 items-center gap-1.5 ${titleCls}`}>
           {icon && (
             <span className="shrink-0 text-fg-muted [&>svg]:h-4 [&>svg]:w-4">{icon}</span>
           )}
-          <span className="truncate">{title}</span>
+          <span className="truncate phone:whitespace-normal">{title}</span>
           {hint ? <InfoHint content={hint} /> : null}
         </TitleTag>
         {/* Header links ("All reports →") were 16px-tall text; give a bare
             link child a 24px target without restyling every caller. */}
         {action != null && (
-          <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2 [&>a]:inline-flex [&>a]:min-h-6 [&>a]:items-center max-sm:[&>a]:min-h-10">
+          <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2 sm:-mt-1.5 sm:min-h-8 [&>a]:inline-flex [&>a]:min-h-6 [&>a]:items-center max-sm:[&>a]:min-h-10">
             {action}
           </div>
         )}
@@ -470,7 +474,7 @@ export function Section({ title, hint, children, className = '', action, icon, f
           </>
         }
       />
-      {children}
+      <PanelErrorBoundary label={title} headed>{children}</PanelErrorBoundary>
     </Card>
   )
 }
@@ -563,9 +567,8 @@ interface FreshnessPillProps extends SectionFreshness {
  *     the data on screen. No timestamp = neutral "Loading…".
  *   - `motion-safe:animate-pulse` on the dot while `isValidating` so a
  *     background refetch is visible without flashing the panel.
- *   - Red ring + assertive aria-live when the realtime channel has
- *     dropped, so users know the live affordance has gone silent and
- *     the data may already be stale.
+ *   - When the realtime channel has dropped it says so as a note, "Updates paused, last 12:04":
+ *     the numbers on screen are the ones just read. Red only once they are old (STALE_MS).
  *
  * Cheap to render; safe to mount on every Section. Use directly via the
  * `<Section freshness={...}>` prop, or render inline next to bespoke
@@ -647,10 +650,34 @@ function freshWithinMinute(at: string | Date, now: number = Date.now()): boolean
   return Number.isFinite(t) && now - t < 60_000
 }
 
+/** Without live updates, what was read this long ago can no longer be taken for what is. */
+const STALE_MS = 10 * 60_000
+
+/** @internal The words both places use (here, and beside the severities on a narrow Bugs page). */
+export function pausedWords(at: string | Date | null | undefined): string {
+  return at ? `Updates paused, last ${consoleClock(at)}` : 'Updates paused'
+}
+
+/** True once data without live updates is old. Counts by itself: nothing else redraws the line then. */
+function useStale(at: string | Date | null | undefined, dropped: boolean): boolean {
+  const read = at ? new Date(at).getTime() : null
+  const [, redraw] = useState(0)
+  useEffect(() => {
+    if (!dropped || read == null) return
+    const wait = read + STALE_MS - Date.now()
+    if (wait <= 0) return
+    const t = setTimeout(() => redraw((n) => n + 1), wait + 50)
+    return () => clearTimeout(t)
+  }, [dropped, read])
+  return dropped && (read == null || Date.now() - read >= STALE_MS)
+}
+
 export function FreshnessPill({ at, isValidating, channel, verb = 'Updated', className = '', saidOnPage = false }: FreshnessPillProps) {
   // Nobody has used the console for 15 minutes: live updates are paused (lib/userIdle.ts). Say so,
   // quietly, with one way back; any click or key also resumes and refreshes.
   const idle = useIdleState()
+  const dropped = channel === 'dropped'
+  const stale = useStale(at, dropped)
   if (idle === 'paused') {
     return (
       <span
@@ -667,21 +694,22 @@ export function FreshnessPill({ at, isValidating, channel, verb = 'Updated', cla
       </span>
     )
   }
-  const dropped = channel === 'dropped'
   // Nothing until there is a time to say (owner 2026-12-06): with no data it drew a lone dot and
   // "—" beside "How this page works", which read as a stray glyph.
   if (!at && !dropped) return null
-  const dotClass = dropped
+  const dotClass = stale
     ? 'bg-danger'
+    : dropped
+    ? 'bg-fg-faint'
     : isValidating
     ? 'bg-info motion-safe:animate-pulse'
     : channel === 'live'
     ? 'bg-ok'
     : 'bg-fg-faint'
   // A status line, not a box (ADR 0077): the dot carries the state, the words say it.
-  const wordClass = dropped ? 'text-danger-foreground font-medium' : 'text-fg-muted'
+  const wordClass = stale ? 'text-danger-foreground font-medium' : 'text-fg-muted'
   const label = dropped
-    ? 'Realtime channel dropped — data may be stale'
+    ? `${pausedWords(at)}. Changes do not show by themselves; load the page again to see them.`
     : isValidating
     ? 'Refreshing data…'
     : at
@@ -692,14 +720,13 @@ export function FreshnessPill({ at, isValidating, channel, verb = 'Updated', cla
   return (
     <span
       role="status"
-      aria-live={dropped ? 'assertive' : 'polite'}
+      aria-live="polite"
       aria-label={label}
       title={label}
-      data-notice={dropped && !saidOnPage ? 'live updates stopped' : undefined}
+      data-notice={stale && !saidOnPage ? 'live updates stopped' : undefined}
       className={`inline-flex items-center gap-1.5 whitespace-nowrap py-px text-3xs leading-tight ${wordClass} ${className}`}
     >
       <span aria-hidden="true" className={`inline-block h-1.5 w-1.5 rounded-full ${dotClass}`} />
-      {dropped ? <span className="hidden in-[.phone-more-panel]:inline">Not live.</span> : null}
       {/* The box is sized for a settled "x minutes ago" from the first paint:
           the pill sits in a wrapping header actions row, so growing from "—"
           to the timestamp used to re-wrap the row and drop the page by a
@@ -708,7 +735,9 @@ export function FreshnessPill({ at, isValidating, channel, verb = 'Updated', cla
       {/* 2026-11-18 (fresh-eyes): a grey filled box around a lone "now" read as a loading
           skeleton. No fill now, and the word "Updated" says what the time is. */}
       <span className="inline-block text-left tabular-nums" style={{ minWidth: '4.5rem' }}>
-        {at ? (
+        {dropped ? (
+          pausedWords(at)
+        ) : at ? (
           // Under a minute it says "just now": each re-render moved "now" to "1 second ago", "3 seconds ago"…,
           // so the header kept changing while the page loaded (Screens check 2026-12-05: Home settled at 6.9 s).
           freshWithinMinute(at) ? (

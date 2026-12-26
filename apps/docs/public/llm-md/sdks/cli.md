@@ -463,7 +463,7 @@ mushi worker install --lanes-conf lanes.conf --key-stdin --yes < worker.key
 # This machine's lanes and service, then every worker the console sees
 mushi worker status
 
-# Run it in the foreground (the service runs exactly this)
+# What the service runs. Day to day, run the worker as the service
 mushi work --daemon
 
 # Revoke this machine's key and stop the service
@@ -684,7 +684,22 @@ Oversized files and bundle size that your CI posts to `POST /v1/ingest/metrics`.
 ```bash
 mushi code-health show [--days 30]
 mushi code-health stats
+mushi code-health find [--send]
 ```
+
+### Upkeep
+
+```bash
+mushi upkeep next
+mushi upkeep open <job>
+mushi upkeep send <job>
+mushi upkeep prove <job>
+mushi upkeep give-back <job> --reason <code>
+mushi upkeep close <job>
+```
+
+It needs `mushi` 0.55 or later. One small change at a time that keeps the behaviour, checked by your own tests. `code-health find` lists unused and
+copied code here and sends nothing without `--send`. See [Routine upkeep](/admin/upkeep).
 
 ---
 
@@ -965,7 +980,7 @@ poorly, then sends one test fix a day until they recover
 ## Indexing, sourcemaps & deploy
 
 ```bash
-mushi index ./src                    # upload codebase chunks to RAG
+mushi index ./src                    # upload code that diagnoses and the Code map page read
 mushi sourcemaps upload --release 1.4.2 --dir ./dist   # record which source maps a release has
 mushi deploy check                   # edge-function health + latency
 mushi test                           # synthetic report end-to-end

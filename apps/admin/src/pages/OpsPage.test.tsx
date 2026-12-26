@@ -207,6 +207,19 @@ describe('OpsPage', () => {
     expect(order).toEqual(['ops-needs-look', 'ops-today', 'ops-coverage'])
   })
 
+  it('fills only the Acknowledge of the worst one, and keeps a long list short without losing its count', () => {
+    state.feed = { ...feed(), events: Array.from({ length: 9 }, (_, i) => ev({ id: `f${i}`, title: `Deploy ${i} failed`, thread_key: null, severity: i < 7 ? 'urgent' : 'warn', occurred_at: `2026-11-17T04:0${i}:00Z` })) }
+    render('/ops?event=f0')
+    const box = host.querySelector('[data-testid="ops-needs-look"]')!
+    expect([...host.querySelectorAll('button.bg-brand')].map((b) => b.getAttribute('aria-label'))).toEqual(['Acknowledge: Deploy 6 failed'])
+    expect(box.querySelector('[data-testid="ops-needs-look-danger-count"]')!.textContent).toBe('7')
+    // The five newest, and the one the Slack link points to.
+    expect([...box.querySelectorAll('[data-testid="ops-needs-look-danger"] li')]).toHaveLength(6)
+    const more = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Show 2 more')!
+    act(() => more.click())
+    expect([...box.querySelectorAll('li')]).toHaveLength(9)
+  })
+
   // Scorecard 2026-12-02: an open "A live call was rejected" above a resolved one with the same
   // title read as one incident shown both failing and resolved.
   it('says an open problem is a new incident when the last one like it ended, and what Acknowledge does', () => {

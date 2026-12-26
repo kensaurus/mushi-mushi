@@ -909,7 +909,7 @@ export interface ConnectorSearchHit {
 export const CONNECTOR_FETCH_MAX_CHARS = 20_000
 
 /** What `search` says when its reports could not be looked up: an empty list alone would read as "no such reports". */
-export const REPORT_SEARCH_FAILED_NOTE = 'The search for similar reports failed, so this list may be incomplete.'
+const REPORT_SEARCH_FAILED_NOTE = 'The search for similar reports failed, so this list may be incomplete.'
 
 function oneLine(v: string): string {
   return v.replace(/\s+/g, ' ').trim()

@@ -44,10 +44,10 @@ test('every page names its kind', () => {
 })
 
 test('a status page that renders a setup form fails; the same page as settings passes', () => {
-  const asStatus = checkStatusForms(ROOT, { kinds: new Map([['/design', 'status']]), known: new Map() })
-  assert.ok(asStatus.found.get('/design')?.some((h) => h.startsWith('components/design/')))
-  const asSettings = checkStatusForms(ROOT, { kinds: new Map([['/design', 'settings']]), known: new Map() })
-  assert.equal(asSettings.found.has('/design'), false)
+  const asStatus = checkStatusForms(ROOT, { kinds: new Map([['/ci', 'status']]), known: new Map() })
+  assert.ok(asStatus.found.get('/ci')?.some((h) => h.startsWith('components/ci/')))
+  const asSettings = checkStatusForms(ROOT, { kinds: new Map([['/ci', 'settings']]), known: new Map() })
+  assert.equal(asSettings.found.has('/ci'), false)
 })
 
 test('search, filters and overlays are allowed; a plain input is not', () => {

@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { useEntitlements } from '../../lib/useEntitlements'
-import { Badge, Btn, Card, CodeValue, ErrorAlert, Tooltip } from '../ui'
+import { Badge, Btn, Card, CodeValue, ErrorAlert, InfoHint, Tooltip } from '../ui'
 import { ContainedBlock, SignalChip, ActionPill, ActionPillRow } from '../report-detail/ReportSurface'
 import { githubAppConnectPath } from '../integrations/GitHubAppInstallButton'
 import { IconGit, IconPencil, IconTrash } from '../icons'
@@ -39,6 +39,11 @@ interface ProjectRepo {
   is_primary: boolean
   created_at: string
   updated_at: string | null
+  /** Earlier names on GitHub, oldest first (older servers omit these three). */
+  former_names?: string[] | null
+  renamed_at?: string | null
+  /** GitHub delivers for this repo under another installation, or for another repo under this name. */
+  reconnect_needed_at?: string | null
 }
 
 interface Props {
@@ -248,6 +253,7 @@ export function ProjectReposCard({ projectId }: Props) {
                 <ActionPill href={repo.repo_url} tone="neutral">Open on GitHub ↗</ActionPill>
               </ActionPillRow>
             </div>
+            <RepoNameNotice repo={repo} />
             {repo.path_globs && repo.path_globs.length > 0 && (
               <p className="text-xs text-fg-faint">globs: {repo.path_globs.join(', ')}</p>
             )}
@@ -309,6 +315,27 @@ export function ProjectReposCard({ projectId }: Props) {
         </HelpNote>
       )}
     </Card>
+  )
+}
+
+/** A rename stays on the row for this long; a missing connection stays until somebody connects again. */
+const RENAME_NOTICE_MS = 30 * 24 * 60 * 60 * 1000
+
+function RepoNameNotice({ repo }: { repo: ProjectRepo }) {
+  if (repo.reconnect_needed_at) {
+    return (
+      <p role="status" className="text-xs text-warn">
+        This repo moved or was made again on GitHub. Connect GitHub again to keep fixes running.
+      </p>
+    )
+  }
+  const from = repo.former_names?.at(-1)
+  if (!from || !repo.renamed_at || Date.now() - Date.parse(repo.renamed_at) > RENAME_NOTICE_MS) return null
+  return (
+    <p role="status" className="text-xs text-fg-muted">
+      Renamed on GitHub from {from}.{' '}
+      <InfoHint content={`Mushi Mushi follows the new name. If a worker runs this app, run this in its clone: git remote set-url origin ${repo.repo_url}`} />
+    </p>
   )
 }
 

@@ -23,11 +23,12 @@
  *          apiFetch directly with toast feedback.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { ZodType } from 'zod'
 import { apiFetch } from './supabase'
 import { inUserRetry } from './userRetry'
 import { peekLastGood } from './lastGoodCache'
+import { onAskAgain, showsKept } from './connection'
 import { useActiveProjectSignal, useProjectDataEpoch } from './activeProject'
 import { useActiveOrgSignal } from './activeOrg'
 
@@ -187,11 +188,24 @@ export function usePageData<T>(
 
   // A person pressed Retry: the next read skips the server-failure backoff (userRetry.ts, MB-089).
   const userAsked = useRef(false)
+  // Without a connection: this shows what the phone kept (`at`), or nothing at all (null).
+  const [unreached, setUnreached] = useState<{ at: number | null } | null>(null)
+  const hookId = useId()
 
   const reload = useCallback(() => {
     if (inUserRetry()) userAsked.current = true
     setTick((t) => t + 1)
   }, [])
+
+  useEffect(() => {
+    if (!unreached) return
+    showsKept(hookId, unreached.at)
+    const stop = onAskAgain(() => setTick((t) => t + 1))
+    return () => {
+      stop()
+      showsKept(hookId, null)
+    }
+  }, [unreached, hookId])
 
   // We intentionally serialise deps to a string so consumers can pass arrays
   // of primitives without worrying about identity churn.
@@ -278,10 +292,12 @@ export function usePageData<T>(
           if (superseded()) return
           if (res.ok && res.data !== undefined) {
             setData(res.data as T)
-            setLastFetchedAt(new Date().toISOString())
+            setLastFetchedAt(new Date(res.keptAt ?? Date.now()).toISOString())
+            setUnreached(res.keptAt ? { at: res.keptAt } : null)
             hasLoadedOnce.current = true
           } else {
             const code = res.error?.code ?? null
+            setUnreached(code === 'NETWORK_ERROR' ? { at: null } : null)
             const message = res.error?.message ?? 'Request failed'
             const rid = res.error?.requestId ?? res.requestId ?? null
             setErrorCode(code)

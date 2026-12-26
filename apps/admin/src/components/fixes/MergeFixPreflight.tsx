@@ -26,11 +26,13 @@
  * other merge goes without it and is recorded as not verified.
  */
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type SyntheticEvent } from 'react'
 import { mergeFixAttempt, mergeProofView, type MergeMethod } from '../../lib/mergeFix'
 import { withPersonProof } from '../../lib/personProof'
 import { inModalDialog, useVerifyItsYou } from '../security/VerifyItsYouDialog'
 import { fetchFixReview, rerunFixReview, reviewBlocksMerge, type FixReview } from '../../lib/fixReview'
+import { usePhone } from '../../lib/phone'
+import { Modal } from '../Modal'
 import { Btn, Checkbox, Input } from '../ui'
 import { StatusWord } from '../ui/StatusWord'
 import { FixDiffReader } from './FixDiffReader'
@@ -68,6 +70,8 @@ interface Props {
   /** GitHub's mergeable_state ('dirty' = conflicts with the base, F4) and the base branch. */
   mergeableState?: string | null
   baseRef?: string | null
+  /** At the foot of a phone (BugStateBar): the one main step there. */
+  atFoot?: boolean
 }
 
 export function MergeFixPreflight({
@@ -87,7 +91,9 @@ export function MergeFixPreflight({
   compact = false,
   mergeableState = null,
   baseRef = null,
+  atFoot = false,
 }: Props) {
+  const phone = usePhone()
   const [open, setOpen] = useState(false)
   const [merging, setMerging] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -228,33 +234,251 @@ export function MergeFixPreflight({
 
   const disabled = busy || merging
 
-  return (
-    <div className="relative inline-flex">
-      {proof.dialog}
-      <button
-        type="button"
-        ref={triggerRef}
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        aria-controls={popoverId}
-        onClick={(e) => {
-          e.stopPropagation()
-          if (disabled) return
-          setOpen((v) => !v)
-          setError(null)
-        }}
-        disabled={disabled}
-        // At least 40 px tall: a phone tap target (live walk 2026-12-01, N4).
-        className={
-          compact
-            ? 'inline-flex min-h-10 items-center text-ok hover:text-ok font-medium underline-offset-2 hover:underline disabled:opacity-50 text-xs'
-            : `inline-flex min-h-10 items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-sm hover:bg-ok-muted/40 disabled:opacity-50 disabled:cursor-wait ${CHIP_TONE.ok}`
-        }
-      >
-        {merging ? 'Merging…' : compact ? 'Merge in console' : 'Merge PR in console →'}
-      </button>
+  const toggle = (e: SyntheticEvent) => {
+    e.stopPropagation()
+    if (disabled) return
+    setOpen((v) => !v)
+    setError(null)
+  }
 
-      {open && (
+  const title = `${prState === 'draft' ? 'Merge draft PR' : 'Merge PR'}${prNumber ? ` #${prNumber}` : ''}`
+  const checks = (
+    <>
+      {/* What the merge does stays one visible line; the details sit in the (i) (text walls round 3, regression fix). */}
+      <HelpNote lead={<>Squash-merges via GitHub and closes the report as Merged.</>} className="text-2xs text-fg-secondary">
+          Squash-merge into your default branch via GitHub. This closes the linked report as{' '}
+          <span className="font-medium text-fg">Merged</span>, tells the reporter, and runs
+          your connected integrations (Sentry resolve, Jira done, etc.).{' '}
+          <span className="text-fg-faint">You confirm — nothing merges automatically.</span>
+        </HelpNote>
+
+      {summary && (
+        <p className="mt-2 text-xs text-fg-secondary line-clamp-2" title={summary}>
+          {summary}
+        </p>
+      )}
+
+      <div className="mt-2">
+        <FixReviewSummary
+          review={review}
+          loading={reviewLoading}
+          error={reviewError}
+          rerunning={rerunning}
+          onRerun={() => void handleRerun()}
+          reusedNote={reusedNote}
+          onRerunAnyway={() => void handleRerun(true)}
+        />
+      </div>
+
+      <div className="mt-2">
+        {agent == null || CLOUD_FIX_AGENTS.has(agent) ? (
+          <FixGateChecklist fixId={fixId} />
+        ) : (
+          <HelpNote data-testid="fix-gate-local">
+            Merge checks: a fix from your own lane is checked by its AI review above and its CI. The extra gates run on cloud agents&apos; pull requests.
+          </HelpNote>
+        )}
+      </div>
+
+      {diffRead?.required && (
+        <div className="mt-2" data-testid="diff-read-gate">
+          <div className="flex flex-wrap items-center gap-1.5 text-2xs">
+            <StatusWord state={diffBlocks ? 'needs_you' : 'ok'} />
+            {diffBlocks ? (
+              <Btn kind="open"
+                type="button"
+                size="sm"
+                variant="ghost"
+                aria-expanded={diffOpen}
+                onClick={() => setDiffOpen((v) => !v)}
+              >
+                Open the diff to review
+              </Btn>
+            ) : (
+              <span className="text-fg">{diffRead.via === 'github_review' ? 'Reviewed on GitHub.' : 'Diff read.'}</span>
+            )}
+            <span className="text-fg-muted">It touches {diffAreaWords(diffRead.areas)}.</span>
+          </div>
+          {diffBlocks && diffOpen && <FixDiffReader fixId={fixId} prUrl={prUrl} onRead={reloadDiffRead} />}
+        </div>
+      )}
+
+      {reviewPending && (
+        <p className={`mt-2 rounded-sm px-2 py-1.5 text-xs ${CHIP_TONE.warn}`}>
+          The AI review is still running. Wait a few minutes for it; an owner or admin can merge anyway with a reason.
+        </p>
+      )}
+
+      {reviewBlocksMerge(review) && !refusal && (
+        <div className={`mt-2 rounded-sm px-2 py-1.5 text-2xs ${CHIP_TONE.danger}`}>
+          {/* The warning before the merge stays on screen as one line (text walls round 3, regression fix). */}
+          <div className="mb-1 flex flex-wrap items-center gap-1">
+            <span>The review says hold: no merge until an owner or admin overrides it.</span>
+            <HelpNote>
+              Mushi Mushi will not merge this until an owner or admin overrides the hold. Fix the findings and re-run the
+              review, or merge anyway if you have checked them yourself.
+            </HelpNote>
+          </div>
+          <Checkbox label="Merge anyway (override the hold)" checked={overrideHold} onChange={setOverrideHold} />
+          {overrideHold && (
+            <div className="mt-1.5">
+              <Input
+                label="Why (kept in the audit log)"
+                value={overrideReason}
+                maxLength={500}
+                onChange={(e) => setOverrideReason(e.target.value)}
+                placeholder="Checked the findings by hand"
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      {refusal && (
+        <div className="mt-2">
+          <MergeGateRefusal
+            refusal={refusal}
+            override={overrideHold}
+            reason={overrideReason}
+            onOverrideChange={setOverrideHold}
+            onReasonChange={setOverrideReason}
+          />
+        </div>
+      )}
+
+      <div className="mt-2">
+        <FixCiFeedback
+          fixId={fixId}
+          prUrl={prUrl}
+          prNumber={prNumber}
+          ciConclusion={liveCiConclusion}
+          ciStatus={ciStatus}
+          ciUpdatedAt={ciUpdatedAt}
+          ciInfra={ciInfra}
+          projectId={projectId}
+          onRefresh={({ conclusion }) => setLiveCiConclusion(conclusion)}
+          mergeableState={mergeableState}
+          baseRef={baseRef}
+        />
+      </div>
+
+      <ul className="mt-2 space-y-1 text-2xs text-fg-secondary">
+        <li className="flex items-start gap-1">
+          <span aria-hidden="true" className="text-fg-faint mt-0.5">→</span>
+          <span>
+            <a
+              href={prUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-accent hover:underline"
+            >
+              Review diff on GitHub
+            </a>{' '}
+            before merging.
+          </span>
+        </li>
+        {ciPassed && (
+          <li className="flex items-start gap-1 text-ok">
+            <Sign char="✓" className="mt-0.5" />
+            <span>CI passed.</span>
+          </li>
+        )}
+        {conflicts && (
+          <li className="flex items-start gap-1 text-danger" data-testid="merge-preflight-conflict">
+            <span aria-hidden="true" className="mt-0.5">!</span>
+            <span>Conflicts with {baseRef?.trim() || 'its base branch'}. GitHub cannot merge it until the branch is updated.</span>
+          </li>
+        )}
+        {ciFailed && (
+          <li className="flex items-start gap-1 text-warn">
+            <span aria-hidden="true" className="mt-0.5">!</span>
+            <span>
+              CI is failing. Mushi Mushi will not merge until it passes; an owner or admin can merge
+              anyway with a reason.
+            </span>
+          </li>
+        )}
+        {error?.includes('draft') && (
+          <li className="flex items-start gap-1 text-warn">
+            <span aria-hidden="true" className="mt-0.5">→</span>
+            <span>
+              Draft PRs are auto-marked ready on merge — if this persists, refresh the page
+              or use &quot;View GitHub Actions log&quot; to confirm PR state on GitHub.
+            </span>
+          </li>
+        )}
+        {!liveCiConclusion && (
+          <li className="flex items-start gap-1">
+            <span aria-hidden="true" className="text-fg-faint mt-0.5">→</span>
+            <span>CI status unknown — refresh above or review checks on the PR before merging.</span>
+          </li>
+        )}
+      </ul>
+
+      {error && !refusal && (
+        <p className={`mt-2 rounded-sm px-2 py-1 text-xs ${CHIP_TONE.danger}`}>
+          {error}
+        </p>
+      )}
+    </>
+  )
+  const buttons = (
+    <>
+      <Btn kind="quiet"
+        type="button"
+        variant="ghost"
+        size="sm"
+        onClick={() => setOpen(false)}
+        disabled={merging}
+      >
+        Cancel
+      </Btn>
+      <Btn kind="send" glyph="merge"
+        type="button"
+        size="sm"
+        variant="success"
+        onClick={() => void handleMerge('squash')}
+        disabled={merging || holdBlocks || diffBlocks}
+        loading={merging}
+      >
+        {merging ? 'Merging…' : overrideHold ? 'Merge anyway →' : 'Squash merge →'}
+      </Btn>
+    </>
+  )
+
+  return (
+    <div className={atFoot ? 'flex min-w-0 flex-1 basis-32' : 'relative inline-flex'}>
+      {proof.dialog}
+      {atFoot ? (
+        <Btn kind="send" glyph="merge" variant="primary" size="md" className="min-h-11 flex-1" aria-haspopup="dialog" aria-expanded={open} aria-controls={popoverId} loading={merging} disabled={disabled} onClick={toggle}>
+          {merging ? 'Merging…' : 'Merge'}
+        </Btn>
+      ) : (
+        <button
+          type="button"
+          ref={triggerRef}
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          aria-controls={popoverId}
+          onClick={toggle}
+          disabled={disabled}
+          // At least 40 px tall: a phone tap target (live walk 2026-12-01, N4).
+          className={
+            compact
+              ? 'inline-flex min-h-10 items-center text-ok hover:text-ok font-medium underline-offset-2 hover:underline disabled:opacity-50 text-xs'
+              : `inline-flex min-h-10 items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-sm hover:bg-ok-muted/40 disabled:opacity-50 disabled:cursor-wait ${CHIP_TONE.ok}`
+          }
+        >
+          {merging ? 'Merging…' : compact ? 'Merge in console' : 'Merge PR in console →'}
+        </button>
+      )}
+
+      {open && phone ? (
+        // A sheet on the bottom edge: the popover would open past the edge of the screen.
+        <Modal open onClose={() => setOpen(false)} title={title} dismissible={!merging} footer={buttons}>
+          <div id={popoverId} onClick={(e) => e.stopPropagation()}>{checks}</div>
+        </Modal>
+      ) : open ? (
         <div
           id={popoverId}
           ref={popoverRef}
@@ -263,209 +487,11 @@ export function MergeFixPreflight({
           onClick={(e) => e.stopPropagation()}
           className="absolute right-0 top-full mt-1 z-30 w-80 sm:w-96 rounded-md border border-edge-subtle bg-surface-raised shadow-xl p-3 text-left"
         >
-          <div className="text-xs font-medium text-fg mb-1">
-            {prState === 'draft' ? 'Merge draft PR' : 'Merge PR'}{prNumber ? ` #${prNumber}` : ''}
-          </div>
-          {/* What the merge does stays one visible line; the details sit in the (i) (text walls round 3, regression fix). */}
-          <HelpNote lead={<>Squash-merges via GitHub and closes the report as Merged.</>} className="text-2xs text-fg-secondary">
-              Squash-merge into your default branch via GitHub. This closes the linked report as{' '}
-              <span className="font-medium text-fg">Merged</span>, tells the reporter, and runs
-              your connected integrations (Sentry resolve, Jira done, etc.).{' '}
-              <span className="text-fg-faint">You confirm — nothing merges automatically.</span>
-            </HelpNote>
-
-          {summary && (
-            <p className="mt-2 text-xs text-fg-secondary line-clamp-2" title={summary}>
-              {summary}
-            </p>
-          )}
-
-          <div className="mt-2">
-            <FixReviewSummary
-              review={review}
-              loading={reviewLoading}
-              error={reviewError}
-              rerunning={rerunning}
-              onRerun={() => void handleRerun()}
-              reusedNote={reusedNote}
-              onRerunAnyway={() => void handleRerun(true)}
-            />
-          </div>
-
-          <div className="mt-2">
-            {agent == null || CLOUD_FIX_AGENTS.has(agent) ? (
-              <FixGateChecklist fixId={fixId} />
-            ) : (
-              <HelpNote data-testid="fix-gate-local">
-                Merge checks: a fix from your own lane is checked by its AI review above and its CI. The extra gates run on cloud agents&apos; pull requests.
-              </HelpNote>
-            )}
-          </div>
-
-          {diffRead?.required && (
-            <div className="mt-2" data-testid="diff-read-gate">
-              <div className="flex flex-wrap items-center gap-1.5 text-2xs">
-                <StatusWord state={diffBlocks ? 'needs_you' : 'ok'} />
-                {diffBlocks ? (
-                  <Btn kind="open"
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    aria-expanded={diffOpen}
-                    onClick={() => setDiffOpen((v) => !v)}
-                  >
-                    Open the diff to review
-                  </Btn>
-                ) : (
-                  <span className="text-fg">{diffRead.via === 'github_review' ? 'Reviewed on GitHub.' : 'Diff read.'}</span>
-                )}
-                <span className="text-fg-muted">It touches {diffAreaWords(diffRead.areas)}.</span>
-              </div>
-              {diffBlocks && diffOpen && <FixDiffReader fixId={fixId} prUrl={prUrl} onRead={reloadDiffRead} />}
-            </div>
-          )}
-
-          {reviewPending && (
-            <p className={`mt-2 rounded-sm px-2 py-1.5 text-xs ${CHIP_TONE.warn}`}>
-              The AI review is still running. Wait a few minutes for it; an owner or admin can merge anyway with a reason.
-            </p>
-          )}
-
-          {reviewBlocksMerge(review) && !refusal && (
-            <div className={`mt-2 rounded-sm px-2 py-1.5 text-2xs ${CHIP_TONE.danger}`}>
-              {/* The warning before the merge stays on screen as one line (text walls round 3, regression fix). */}
-              <div className="mb-1 flex flex-wrap items-center gap-1">
-                <span>The review says hold: no merge until an owner or admin overrides it.</span>
-                <HelpNote>
-                  Mushi Mushi will not merge this until an owner or admin overrides the hold. Fix the findings and re-run the
-                  review, or merge anyway if you have checked them yourself.
-                </HelpNote>
-              </div>
-              <Checkbox label="Merge anyway (override the hold)" checked={overrideHold} onChange={setOverrideHold} />
-              {overrideHold && (
-                <div className="mt-1.5">
-                  <Input
-                    label="Why (kept in the audit log)"
-                    value={overrideReason}
-                    maxLength={500}
-                    onChange={(e) => setOverrideReason(e.target.value)}
-                    placeholder="Checked the findings by hand"
-                  />
-                </div>
-              )}
-            </div>
-          )}
-
-          {refusal && (
-            <div className="mt-2">
-              <MergeGateRefusal
-                refusal={refusal}
-                override={overrideHold}
-                reason={overrideReason}
-                onOverrideChange={setOverrideHold}
-                onReasonChange={setOverrideReason}
-              />
-            </div>
-          )}
-
-          <div className="mt-2">
-            <FixCiFeedback
-              fixId={fixId}
-              prUrl={prUrl}
-              prNumber={prNumber}
-              ciConclusion={liveCiConclusion}
-              ciStatus={ciStatus}
-              ciUpdatedAt={ciUpdatedAt}
-              ciInfra={ciInfra}
-              projectId={projectId}
-              onRefresh={({ conclusion }) => setLiveCiConclusion(conclusion)}
-              mergeableState={mergeableState}
-              baseRef={baseRef}
-            />
-          </div>
-
-          <ul className="mt-2 space-y-1 text-2xs text-fg-secondary">
-            <li className="flex items-start gap-1">
-              <span aria-hidden="true" className="text-fg-faint mt-0.5">→</span>
-              <span>
-                <a
-                  href={prUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-accent hover:underline"
-                >
-                  Review diff on GitHub
-                </a>{' '}
-                before merging.
-              </span>
-            </li>
-            {ciPassed && (
-              <li className="flex items-start gap-1 text-ok">
-                <Sign char="✓" className="mt-0.5" />
-                <span>CI passed.</span>
-              </li>
-            )}
-            {conflicts && (
-              <li className="flex items-start gap-1 text-danger" data-testid="merge-preflight-conflict">
-                <span aria-hidden="true" className="mt-0.5">!</span>
-                <span>Conflicts with {baseRef?.trim() || 'its base branch'}. GitHub cannot merge it until the branch is updated.</span>
-              </li>
-            )}
-            {ciFailed && (
-              <li className="flex items-start gap-1 text-warn">
-                <span aria-hidden="true" className="mt-0.5">!</span>
-                <span>
-                  CI is failing. Mushi Mushi will not merge until it passes; an owner or admin can merge
-                  anyway with a reason.
-                </span>
-              </li>
-            )}
-            {error?.includes('draft') && (
-              <li className="flex items-start gap-1 text-warn">
-                <span aria-hidden="true" className="mt-0.5">→</span>
-                <span>
-                  Draft PRs are auto-marked ready on merge — if this persists, refresh the page
-                  or use &quot;View GitHub Actions log&quot; to confirm PR state on GitHub.
-                </span>
-              </li>
-            )}
-            {!liveCiConclusion && (
-              <li className="flex items-start gap-1">
-                <span aria-hidden="true" className="text-fg-faint mt-0.5">→</span>
-                <span>CI status unknown — refresh above or review checks on the PR before merging.</span>
-              </li>
-            )}
-          </ul>
-
-          {error && !refusal && (
-            <p className={`mt-2 rounded-sm px-2 py-1 text-xs ${CHIP_TONE.danger}`}>
-              {error}
-            </p>
-          )}
-
-          <div className="mt-3 flex items-center justify-end gap-2">
-            <Btn kind="quiet"
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setOpen(false)}
-              disabled={merging}
-            >
-              Cancel
-            </Btn>
-            <Btn kind="send" glyph="merge"
-              type="button"
-              size="sm"
-              variant="success"
-              onClick={() => void handleMerge('squash')}
-              disabled={merging || holdBlocks || diffBlocks}
-              loading={merging}
-            >
-              {merging ? 'Merging…' : overrideHold ? 'Merge anyway →' : 'Squash merge →'}
-            </Btn>
-          </div>
+          <div className="text-xs font-medium text-fg mb-1">{title}</div>
+          {checks}
+          <div className="mt-3 flex items-center justify-end gap-2">{buttons}</div>
         </div>
-      )}
+      ) : null}
     </div>
   )
 }

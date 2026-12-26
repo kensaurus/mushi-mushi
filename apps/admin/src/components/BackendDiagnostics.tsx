@@ -7,6 +7,7 @@
 
 import { useState, useCallback } from 'react'
 import { Btn } from './ui'
+import { NO_CONNECTION, noNetwork } from '../lib/connection'
 import { STATUS_WORD, StatusMark, type RunStatus } from './signal/StatusMark'
 import {
   isCloudMode,
@@ -60,6 +61,11 @@ export function BackendDiagnostics({ compact, className = '' }: BackendDiagnosti
   }, [])
 
   const runChecks = useCallback(async () => {
+    // Without a network nothing is known about the services.
+    if (noNetwork()) {
+      setChecks((prev) => prev.map((c) => ({ ...c, status: 'pending' as const, detail: NO_CONNECTION, latencyMs: undefined })))
+      return
+    }
     setRunning(true)
     setChecks((prev) => prev.map((c) => ({ ...c, status: 'running' as const, detail: undefined, latencyMs: undefined })))
 
@@ -157,8 +163,8 @@ export function BackendDiagnostics({ compact, className = '' }: BackendDiagnosti
                 )}
               </div>
               <p className="text-xs text-fg-muted">{check.description}</p>
-              {check.detail && check.status === 'fail' && (
-                <p className="text-xs text-danger mt-1 wrap-break-word">{check.detail}</p>
+              {check.detail && (check.status === 'fail' || check.status === 'pending') && (
+                <p className={`text-xs mt-1 wrap-break-word ${check.status === 'fail' ? 'text-danger' : 'text-fg-secondary'}`}>{check.detail}</p>
               )}
             </div>
           </div>

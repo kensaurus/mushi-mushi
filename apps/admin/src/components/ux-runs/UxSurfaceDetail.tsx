@@ -10,9 +10,11 @@ import { useState } from 'react'
 import { Badge, Btn, Callout, Card, SegmentedControl } from '../ui'
 import { IconCheck } from '../icons'
 import { apiFetchMutate } from '../../lib/supabase'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { SideBySide } from './SideBySide'
+import { UxScreenState } from './UxScreenState'
 import { VitalText } from '../signal/VitalText'
-import { foldSteps, problemLines, UX_PLAN_STEP_META, UX_STATUS_META, type UxIterationRow, type UxSurfaceRow, type UxViewport } from '../../lib/uxRuns'
+import { foldSteps, problemLines, UX_PLAN_STEP_META, type UxIterationRow, type UxSurfaceRow, type UxViewport } from '../../lib/uxRuns'
 
 const OUTCOME: Record<UxIterationRow['outcome'], { label: string; tone: 'ok' | 'danger' | 'neutral' }> = {
   accepted: { label: 'Kept', tone: 'ok' },
@@ -71,8 +73,8 @@ export function UxSurfaceDetail({ projectId, runId, surface, iterations, working
   const [view, setView] = useState<CompareView>('side')
   const [showDiff, setShowDiff] = useState(false)
   const [filing, setFiling] = useState(false)
+  const { canEditProject } = useEntitlements()
   const [error, setError] = useState<string | null>(null)
-  const meta = UX_STATUS_META[surface.status]
 
   // Attempts with a screenshot at this width; default to the kept one, else the latest.
   const shotOf = (it: UxIterationRow, slot: 'after' | 'diff') => it.thumb_urls?.[`${slot}-${vp}`] ?? null
@@ -117,9 +119,9 @@ export function UxSurfaceDetail({ projectId, runId, surface, iterations, working
             {surface.path} · {surface.kind}
           </p>
         </div>
-        <Badge tone={meta.tone} title={meta.hint}>{meta.label}</Badge>
+        <UxScreenState status={surface.status} />
       </div>
-      {surface.note && <p className="text-xs text-fg-secondary">{surface.note}</p>}
+      {surface.note && <p className="text-sm text-fg-secondary">{surface.note}</p>}
 
       <div className="flex flex-wrap items-center gap-2">
         <SegmentedControl value={vp} onChange={setVp} options={VIEWPORTS} ariaLabel="Screen width" size="sm" />
@@ -303,7 +305,7 @@ export function UxSurfaceDetail({ projectId, runId, surface, iterations, working
       ))}
 
       {error && <Callout tone="danger"><span role="alert">{error}</span></Callout>}
-      {worthFiling && (
+      {worthFiling && (canEditProject || surface.report_id) && (
       <div className="flex flex-wrap items-center gap-2">
         {surface.report_id ? (
           <Btn kind="open" to={`/reports/${surface.report_id}`} size="sm" variant="ghost">Open the filed report</Btn>
@@ -312,7 +314,7 @@ export function UxSurfaceDetail({ projectId, runId, surface, iterations, working
             File as bug
           </Btn>
         )}
-        <span className="text-xs text-fg-muted">Adds it to the bug queue with the measurements above. No AI call.</span>
+        {canEditProject ? <span className="text-xs text-fg-muted">Adds it to the bug queue with the measurements above. No AI call.</span> : null}
       </div>
       )}
     </Card>

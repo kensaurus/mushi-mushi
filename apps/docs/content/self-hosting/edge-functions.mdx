@@ -37,7 +37,7 @@ curl -s "https://<your-ref>.supabase.co/functions/v1/api/v1/health"
 
 | Function | Trigger | What it does |
 | --- | --- | --- |
-| `api` | HTTP (Hono gateway) | All admin console + SDK API calls — routes under `/v1/`. Some route groups are served by `api-ext`, `api-loop`, `api-more` and `api-repo` (below); `api` forwards them, so public URLs never change |
+| `api` | HTTP (Hono gateway) | All admin console + SDK API calls — routes under `/v1/`. Some route groups are served by `api-ext`, `api-loop`, `api-more`, `api-repo` and `api-work` (below); `api` forwards them, so public URLs never change |
 | `fast-filter` | Invoked by `api` | Stage-1 cheap triage before full classification |
 | `classify-report` | `reports` INSERT | LLM triage: severity, category, blast-radius |
 | `mcp` | HTTP | Hosted MCP transport for Cursor (now Grok Build) / Claude |
@@ -66,7 +66,7 @@ curl -s "https://<your-ref>.supabase.co/functions/v1/api/v1/health"
 
 ### The API's overflow functions
 
-Supabase caps how large one function can be, so the admin API is split across five
+Supabase caps how large one function can be, so the admin API is split across six
 functions. `api` is the one your console and SDKs call; it forwards the moved route groups
 to the others with the caller's headers:
 
@@ -74,22 +74,24 @@ to the others with the caller's headers:
 | --- | --- |
 | `api-ext` | CI runner, verified fixes, inventory, per-app Home, release batches, server doctor |
 | `api-loop` | UX runs, Screens captures and coverage, personas and test accounts, the live-site watch, Home's "Where flow breaks", Promise health |
-| `api-more` | The Security page (security check, AI and agents, endpoint probes, Encryption), quality gate and rollback, lessons, local workers |
+| `api-more` | The Security page (security check, AI and agents, endpoint probes, Encryption), quality gate and rollback, the Costs page |
 | `api-repo` | Anything that reads or changes an app's connected repo: the Codebase Atlas, the codebase diagram and digest, SDK upgrade pull requests |
+| `api-work` | Work on your own machine: local workers (`mushi work`) and upkeep |
 
-`selfhost up` deploys all of them. When you redeploy by hand, deploy `api-repo` first and
+`selfhost up` deploys all of them. When you redeploy by hand, deploy `api-repo` and `api-work` first and
 `api` last, so `api` never forwards a path to a function that is not there yet:
 
 ```bash
 cd packages/server
 npx supabase functions deploy api-repo
+npx supabase functions deploy api-work
 npx supabase functions deploy api-ext
 npx supabase functions deploy api-loop
 npx supabase functions deploy api-more
 npx supabase functions deploy api
 ```
 
-`node scripts/edge-fns-affected.mjs --order api api-repo api-more` prints this order for any set of functions.
+`node scripts/edge-fns-affected.mjs --order api api-repo api-work api-more` prints this order for any set of functions.
 
 The remaining workers (billing, retention, SDK upgrade, skill-sync, rewards payout, …) live alongside these. Full list: `ls packages/server/supabase/functions/` or `pnpm docs-stats`.
 

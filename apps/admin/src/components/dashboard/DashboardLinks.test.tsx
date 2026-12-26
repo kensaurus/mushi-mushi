@@ -51,6 +51,10 @@ describe('FirstReportHero', () => {
       )
       await flush()
     })
+    // A report from the user's own app leads; the test report, the same for everyone, comes second.
+    expect(container.querySelector('h2')?.textContent).toBe('Report something now from your app')
+    expect(container.textContent).toContain('Open glot.it, press the report button, write one line and send it.')
+    expect(container.querySelector('[data-button-strength="main"]')).toBeNull()
     await act(async () => {
       button('Send test report')?.click()
       await flush()

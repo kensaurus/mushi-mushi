@@ -43,6 +43,7 @@ export function screenDetail(raw: string | null | undefined): string | null {
 export function plainTriageError(raw: string | null | undefined): string | null {
   if (!raw || !raw.trim()) return null
   const m = raw.toLowerCase()
+  if (m.includes('llm_privacy_unavailable')) return 'Mushi Mushi could not read the AI privacy setting. It tries again by itself.'
   if (/stage2 handoff failed/.test(m)) return 'The quick check worked, but handing the report to the full diagnosis failed.'
   if (/budget|spend cap|spend limit|quota|\b402\b|insufficient_quota|credit/.test(m)) return 'The AI budget or quota is used up, so triage stopped.'
   if (/\b(401|403)\b|unauthori[sz]ed|forbidden|invalid[ _-]?api[ _-]?key|incorrect api key|authentication/.test(m)) return 'The AI key or the internal worker token was refused.'

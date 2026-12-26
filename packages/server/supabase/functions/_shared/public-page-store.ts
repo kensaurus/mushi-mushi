@@ -10,7 +10,7 @@
  * the CloudFront rewrite finds no object, the docs 404 page renders the
  * diagram client-side with status 404, and nothing is indexed.
  *
- * Signing reuses storage.ts's inline SigV4 (no AWS SDK on the edge runtime).
+ * Signing reuses storage-sigv4.ts (no AWS SDK on the edge runtime).
  * Path-style URLs, because the bucket name contains dots.
  *
  * It also keeps `mushi-mushi/r/sitemap.xml` (every page whose static file

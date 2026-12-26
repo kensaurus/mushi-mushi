@@ -26,8 +26,10 @@ interface CloseFrom {
   source?: string | null
   /** A person sent it: a close without a fix asks what they read (ReportCloseDialog). */
   hasReporter?: boolean
-  /** The report was closed: read it again. */
-  onClosed: () => void
+  /** The report was closed: read it again (as ReportCloseDialog's onClosed). */
+  onClosed: (line: string) => boolean | void
+  /** It is deleted. True: the phone went on to the next bug that needs you. */
+  onDeleted?: () => boolean
 }
 
 export function DeleteReportMenu({ reportId, close }: { reportId: string; close?: CloseFrom }) {
@@ -57,7 +59,7 @@ export function DeleteReportMenu({ reportId, close }: { reportId: string; close?
     setAsking(false)
     if (res.data?.message) toast.warn(res.data.message, 'Mushi Mushi tries again every day until it is gone. The report and its files are deleted.')
     else toast.success('Deleted', 'The pull request on GitHub stays.')
-    navigate('/reports', { replace: true })
+    if (!close?.onDeleted?.()) navigate('/reports', { replace: true })
   }
 
   const actions: MoreAction[] = [
@@ -68,7 +70,7 @@ export function DeleteReportMenu({ reportId, close }: { reportId: string; close?
   return (
     <>
       {inPhoneMore ? inPhoneMore(actions.map((a) => (
-        <button key={a.key} type="button" onClick={a.onSelect} className={`rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 ${a.danger ? 'text-danger-foreground' : 'text-fg'}`} data-testid={a.testId}>{a.label}</button>
+        <button key={a.key} type="button" onClick={a.onSelect} className={`rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 ${a.danger ? 'order-last text-danger-foreground' : 'text-fg'}`} data-testid={a.testId}>{a.label}</button>
       ))) : <MoreActionsMenu label="This report" testId="report-more-actions" actions={actions} />}
       {closing && close && (
         <ReportCloseDialog
@@ -76,9 +78,9 @@ export function DeleteReportMenu({ reportId, close }: { reportId: string; close?
           kind={closing}
           hasReporter={close.hasReporter}
           onCancel={() => setClosing(null)}
-          onClosed={() => {
+          onClosed={(line) => {
             setClosing(null)
-            close.onClosed()
+            return close.onClosed(line)
           }}
         />
       )}

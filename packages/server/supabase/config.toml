@@ -32,6 +32,8 @@ additional_redirect_urls = [
 enable_signup = true
 enable_confirmations = true
 max_frequency = "60s"
+# How long a link in these mails works, in seconds. The mails say "one hour": change both together.
+otp_expiry = 3600
 
 [auth.email.template.confirmation]
 subject = "Confirm your Mushi Mushi account"
@@ -41,12 +43,20 @@ content_path = "./supabase/templates/confirmation.html"
 subject = "Reset your Mushi Mushi password"
 content_path = "./supabase/templates/recovery.html"
 
+[auth.email.template.magic_link]
+subject = "Your Mushi Mushi sign-in link"
+content_path = "./supabase/templates/magic-link.html"
+
+[auth.email.template.email_change]
+subject = "Confirm your new Mushi Mushi email"
+content_path = "./supabase/templates/email-change.html"
+
 # Team invitations. Body uses {{ .Data.inviter_name }},
 # {{ .Data.org_name }}, {{ .Data.role }}, {{ .Data.note }}, and
 # {{ .Data.reminder }} (1 = day-3 nudge, 2 = day-6 final) — set
 # server-side by the api function and the invitation-reminders cron.
 [auth.email.template.invite]
-subject = "You've been invited to a Mushi Mushi workspace"
+subject = "You're invited to a team on Mushi Mushi"
 content_path = "./supabase/templates/invite-user.html"
 
 [storage]
@@ -91,6 +101,11 @@ verify_jwt = false
 # digest, SDK upgrade PRs). api forwards them; the public diagram page has no
 # JWT, and API-key callers bring no JWT either.
 [functions.api-repo]
+verify_jwt = false
+
+# The fifth overflow half (api-work/index.ts, 2026-12-25): local workers and
+# upkeep. api forwards them; a worker brings its own key, not a JWT.
+[functions.api-work]
 verify_jwt = false
 
 # Internal pipeline functions invoked server-to-server from `api` using the

@@ -58,10 +58,11 @@ describe('ExploreHeatPanel', () => {
   it('draws the top folders, opens one, and lists a file\'s open reports', async () => {
     await render(HEAT)
     expect(apiFetch).toHaveBeenCalledWith('/v1/admin/projects/p1/codebase/heat', { cache: 'no-store' })
-    expect(container.textContent).toContain('1 open report on files, 2 not on any file')
+    expect(container.textContent).toContain('app/cart has the most open bugs, 1 of 1.')
+    expect(container.textContent).toContain('2 more open bugs on no file')
     expect(container.textContent).not.toContain('some files missing')
     const folders = [...container.querySelectorAll('[data-testid="heat-tile-folder"]')]
-    expect(folders.map((b) => b.getAttribute('aria-label')?.split(' · ')[0])).toEqual(['app', 'lib'])
+    expect(folders.map((b) => b.getAttribute('aria-label')?.split(' · ')[0])).toEqual(['app', 'app/cart', 'app/home', 'lib'])
 
     click(folders[0])
     // app holds cart/ and home/; the crumb shows where we are.
@@ -77,7 +78,31 @@ describe('ExploreHeatPanel', () => {
 
     // Back to the root from the crumb.
     click([...container.querySelectorAll('nav[aria-label="Folder"] button')].find((b) => b.textContent === 'All files'))
-    expect(container.querySelectorAll('[data-testid="heat-tile-folder"]')).toHaveLength(2)
+    expect(container.querySelectorAll('[data-testid="heat-tile-folder"]')).toHaveLength(4)
+  })
+
+  it('leads to the folder with the most bugs, then to its worst file, then to that file\'s bugs', async () => {
+    await render(HEAT)
+    const lead = () => container.querySelector('[data-testid="explore-heat-lead"]')!
+    expect(lead().querySelector('button')!.textContent).toBe('Open cart')
+    click(lead().querySelector('button'))
+    expect(lead().textContent).toContain('Cart.tsx has the most open bugs here, 1 of 1.')
+    click(lead().querySelector('button'))
+    expect(lead().textContent).toBe('Cart.tsx has 1 open bug.')
+    expect(container.querySelector('[data-testid="explore-heat-file"] a[href="/reports/rep-1"]')).not.toBeNull()
+  })
+
+  it('shows what is inside a big folder, and leaves the folded small files uncoloured', async () => {
+    const n = 200
+    await render({ ...HEAT, paths: ['tests/a.ts', ...Array.from({ length: n }, (_, i) => `src/f${i}/a.ts`)], lines: [40, ...Array(n).fill(20)], reports: [0, ...Array(n).fill(1)], fixes: Array(n + 1).fill(0), findings: Array(n + 1).fill(0), report_list: Array.from({ length: n }, (_, i) => ({ id: `r${i}`, summary: null, severity: null, status: null, paths: [i + 1] })) })
+    expect(container.querySelector('[aria-label^="src ·"]')!.textContent).toContain('200 bugs')
+    expect(container.querySelector('[aria-label^="src/f0 ·"]')!.className).toContain('ci-fail-5')
+    expect(container.querySelector('[title*="smaller files"]')!.className).toContain('ci-nodata')
+  })
+
+  it('has no first action when no bug points at a file', async () => {
+    await render({ ...HEAT, reports: [0, 0, 0, 0], report_list: [] })
+    expect(container.querySelector('[data-testid="explore-heat-lead"]')!.textContent).toBe('No open bug points at a file here.')
   })
 
   it('lists the hottest files with their bug and fix counts', async () => {

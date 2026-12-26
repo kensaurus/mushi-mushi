@@ -31,6 +31,8 @@ export interface ProjectSnapshot {
   icon_url?: string | null
   /** The app's live address (project_settings.crawler_base_url); null when none is saved. */
   site_url?: string | null
+  /** Your role on the app's team; null when you are not on it. */
+  organization_role?: 'owner' | 'admin' | 'member' | 'viewer' | null
   last_report_at: string | null
   pdca_bottleneck: PdcaStageId | null
   pdca_bottleneck_label: string | null

@@ -1,6 +1,7 @@
 /**
  * FILE: apps/admin/src/components/reports/ReportsFilterBar.tsx
- * PURPOSE: Bugs' one filter row: search, severity, how it broke, where it came from, and More. What is
+ * PURPOSE: Bugs' one filter row: search, how it broke, where it came from, More, and the numbers by
+ *          severity, which are that filter (ReportsQuickFilters). What is
  *          on shows under it as chips a person can take off one by one, wherever it was set (here, a
  *          link from another page, a saved view), so a filter under a closed More is never hidden.
  */
@@ -15,7 +16,7 @@ import { EB_CODES, EB_FAMILY, EB_FAMILY_LABEL, ebLabel } from '../../lib/experie
 import { BREAKDOWN_FAMILIES, breakdownFilterLabel } from '../../lib/experienceView'
 import { ORIGIN_FILTER_OPTIONS } from '../../lib/reportOrigin'
 import { REPORT_SOURCE_FILTER_OPTIONS } from '../../lib/reportSourceKind'
-import { DEFAULT_REPORT_STATUS, OPEN_PARTS, PLATFORM_FILTER_OPTIONS, SDK_FILTER_OPTIONS, SEVERITY_CHIPS, STATUS_CHIPS, optionLabel, statusChipCount, statusFilterLabel, type ReportListFacets } from '../../lib/reportsListFilters'
+import { DEFAULT_REPORT_STATUS, OPEN_PARTS, PLATFORM_FILTER_OPTIONS, SDK_FILTER_OPTIONS, STATUS_CHIPS, optionLabel, statusChipCount, statusFilterLabel, type ReportListFacets } from '../../lib/reportsListFilters'
 
 export interface ContextChip {
   key: string
@@ -51,8 +52,8 @@ interface Props {
   /** This list has a "How it broke" to pick from. The filter also stands while it is set, so it can be cleared. */
   showBroke: boolean
   contextChips: ContextChip[]
-  /** On a phone, what stands before "Filters" on its line. */
-  phoneLead?: ReactNode
+  /** The bugs by severity: each number filters the list, so there is no Severity menu. On a phone they stand before "Filters". */
+  counts?: ReactNode
   onSetFilter: (key: string, value: string) => void
   onClearAll: () => void
   savedViews?: ReactNode
@@ -90,7 +91,7 @@ function sourceOptionLabel(label: string, kind: string, source: string, facets: 
   return source || !facets?.bySourceKind ? label : `${label} (${(facets.bySourceKind[kind] ?? 0).toLocaleString('en-US')})`
 }
 
-export function ReportsFilterBar({ searchInput, onSearchInputChange, searchInputRef, filters, facets, showBroke, contextChips, onSetFilter, onClearAll, savedViews, recent, phoneLead }: Props) {
+export function ReportsFilterBar({ searchInput, onSearchInputChange, searchInputRef, filters, facets, showBroke, contextChips, onSetFilter, onClearAll, savedViews, recent, counts }: Props) {
   const [moreOpen, setMoreOpen] = useState(false)
   const { status, severity, breakdown, source, category, platform, sdkPackage, origin, verdict, days } = filters
   const part = OPEN_PARTS.includes(status) ? status : ''
@@ -114,8 +115,8 @@ export function ReportsFilterBar({ searchInput, onSearchInputChange, searchInput
   const onCount = on.length + (searchInput ? 1 : 0)
 
   return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <PhoneCollapse lead={phoneLead} label="Filters" hint={onCount > 0 ? `${onCount} on` : null} testId="reports-filters-collapse">
+    <div className="@container flex min-w-0 flex-col gap-2">
+      <PhoneCollapse lead={counts} label="Filters" hint={onCount > 0 ? `${onCount} on` : null} testId="reports-filters-collapse">
         <div className="flex min-w-0 flex-wrap items-center gap-2" data-testid="reports-filter-row">
           <Input
             ref={searchInputRef}
@@ -127,12 +128,9 @@ export function ReportsFilterBar({ searchInput, onSearchInputChange, searchInput
             autoComplete="off"
             aria-label="Search reports by summary or description"
             title="Press / to search"
-            containerClassName="min-w-0 flex-1 basis-36 sm:max-w-72 max-sm:basis-full"
+            containerClassName="min-w-0 flex-1 basis-24 sm:max-w-72 max-sm:basis-full"
             className="h-8 text-sm! max-sm:min-h-10"
           />
-          <Select name="severity" value={severity} off="Severity" ariaLabel="Filter by severity" onSetFilter={onSetFilter}>
-            {options(SEVERITY_CHIPS)}
-          </Select>
           {showBroke || breakdown ? (
             <Select name="breakdown" value={breakdown} off="How it broke" ariaLabel="Filter by how it broke" onSetFilter={onSetFilter}>
               {BREAKDOWN_FAMILIES.map((f) => (

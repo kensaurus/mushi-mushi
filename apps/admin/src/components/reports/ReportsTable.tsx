@@ -17,7 +17,7 @@ import { ReportRowCard } from './ReportRowCard'
 import { SortHeader } from './SortHeader'
 import { PAGE_SIZE, type ReportRow, type SortDir, type SortField } from './types'
 import type { DisplayRow, ListBlock } from './reportDisplayRows'
-import { REPORTS_CELL, REPORTS_TABLE_COL } from './reportsTableLayout'
+import { REPORTS_CELL, REPORTS_TABLE_COL, WORDS_WHEN_WIDE } from './reportsTableLayout'
 
 interface Props {
   blocks: ListBlock[]
@@ -181,7 +181,7 @@ function ReportsTableHead({ srOnly = false, showStatus, showBroke, sort, dir, on
   const name = 'pl-2 text-left text-2xs font-semibold text-fg-secondary'
   const column = (label: string, field: SortField, align: 'left' | 'right' = 'left') =>
     onSetSort ? (
-      <SortHeader label={label} field={field} align={align} current={sort} dir={dir} onSort={onSetSort} cellPx="pl-2 text-2xs" />
+      <SortHeader label={label} field={field} align={align} current={sort} dir={dir} onSort={onSetSort} cellPx="pl-2 text-2xs" className={field === 'severity' ? WORDS_WHEN_WIDE : ''} />
     ) : (
       <th scope="col" className={`${name} py-2 ${align === 'right' ? 'text-right' : ''}`}>{label}</th>
     )
@@ -193,6 +193,7 @@ function ReportsTableHead({ srOnly = false, showStatus, showBroke, sort, dir, on
         <col className={REPORTS_TABLE_COL.title} />
         {showBroke ? <col className={broke} /> : null}
         {showStatus ? <col className={REPORTS_TABLE_COL.status} /> : null}
+        <col className={REPORTS_TABLE_COL.way} />
         <col className={REPORTS_TABLE_COL.age} />
         <col className={REPORTS_TABLE_COL.more} />
       </colgroup>
@@ -218,6 +219,7 @@ function ReportsTableHead({ srOnly = false, showStatus, showBroke, sort, dir, on
           <th scope="col" className={name}>Bug</th>
           {showBroke ? <th scope="col" className={`${name} pl-3 ${broke}`}>How it broke</th> : null}
           {showStatus ? column('Status', 'status') : null}
+          <th scope="col" className={`${name} pl-3`} title="How far each bug is on its way to fixed">Progress</th>
           {column('Age', 'created_at', 'right')}
           <th scope="col" className={name}><span className="sr-only">More</span></th>
         </tr>
@@ -240,6 +242,7 @@ export function ReportsTableSkeleton({ showStatus, showBroke, sort, dir }: { sho
               <td className={REPORTS_CELL}><Skeleton className={`h-3 ${['w-11/12', 'w-3/4', 'w-5/6', 'w-2/3'][i % 4]}`} /></td>
               {showBroke ? <td className={`${REPORTS_CELL} ${showStatus ? REPORTS_TABLE_COL.brokeBesideStatus : REPORTS_TABLE_COL.broke}`}><Skeleton className="h-3 w-28" /></td> : null}
               {showStatus ? <td className={REPORTS_CELL}><Skeleton className="h-3 w-16" /></td> : null}
+              <td className={REPORTS_CELL}><Skeleton className="h-3 w-12" /></td>
               <td className={REPORTS_CELL}><Skeleton className="ml-auto h-3 w-6" /></td>
               <td className={REPORTS_CELL} />
             </tr>

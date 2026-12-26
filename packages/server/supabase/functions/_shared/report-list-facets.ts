@@ -12,17 +12,18 @@
  * followed the "From" filter.
  *
  * Now the list leaves out the console test report, the marketing seed and the
- * new-project sample (NON_REAL_REPORT_SOURCES) unless the person filters to
+ * new-project sample (TEST_REPORT_SOURCES) unless the person filters to
  * test reports, and these facets are counted from the same filters with the
  * status and severity filters lifted, so each chip shows what its click lists.
  *
  * Pure: vitest imports it directly.
  */
 
-import { NON_REAL_REPORT_SOURCES } from './first-report.ts'
+import { TEST_REPORT_SOURCES } from './first-report.ts'
 import { OPEN_REPORT_STATUSES } from './open-bugs.ts'
 import { NEW_BUCKET_STATUSES } from './report-list-filters.ts'
 import { reportSourceKindOf } from './report-source-kind.ts'
+import { UPKEEP_REPORT_SOURCE } from './upkeep-link.ts'
 
 /** Legacy stored statuses folded into the canonical chips, as /v1/admin/stats folds them. */
 const STATUS_ALIAS: Readonly<Record<string, string>> = {
@@ -43,7 +44,7 @@ const NEW_BUCKET = new Set<string>(NEW_BUCKET_STATUSES)
 
 /** True for the console test report, the marketing seed and the new-project sample. */
 export function isNonRealSource(metadataSource: string | null | undefined): boolean {
-  return typeof metadataSource === 'string' && NON_REAL_REPORT_SOURCES.has(metadataSource)
+  return typeof metadataSource === 'string' && TEST_REPORT_SOURCES.has(metadataSource)
 }
 
 /**
@@ -101,6 +102,8 @@ export interface ListFacets {
 export function listFacets(rows: ReadonlyArray<ListFacetRow>, statusFilter: string, includeNonReal: boolean): ListFacets {
   const out: ListFacets = { total: 0, openCount: 0, byStatus: {}, bySeverity: {}, bySeverityOpen: {}, hiddenTest: 0, bySourceKind: {} }
   for (const r of rows) {
+    // The row behind an upkeep pull request is on neither list: no bug, and no test report.
+    if (r.metadata_source === UPKEEP_REPORT_SOURCE) continue
     const status = r.status ?? ''
     if (!includeNonReal && isNonRealSource(r.metadata_source)) {
       if (statusFilterMatches(statusFilter, status)) out.hiddenTest++

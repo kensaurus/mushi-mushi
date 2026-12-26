@@ -12,6 +12,7 @@
  *   - live site_url equals config.toml's [auth] site_url;
  *   - each [auth.email.template.*] in config.toml: live subject and body equal the repo's
  *     (line endings and trailing whitespace ignored);
+ *   - the live lifetime of a link equals [auth.email] otp_expiry, because the mails state it;
  *   - every {{ .SiteURL }} link in each LIVE template, rendered with the live site_url, stays
  *     on that origin; the confirmation link opens /auth/confirm.
  *
@@ -21,7 +22,7 @@
  * Usage:
  *   SUPABASE_ACCESS_TOKEN=… SUPABASE_PROJECT_REF=… node scripts/check-auth-email-drift.mjs
  *   … --apply             write the repo's subjects and bodies to the live project (never
- *                         site_url), then check again
+ *                         site_url or the lifetime of a link), then check again
  *   … --templates-dir <d> read template bodies from <d> (by file name) instead of the repo
  */
 import { createHash } from 'node:crypto'
@@ -46,6 +47,8 @@ function readRepo() {
   const authSection = toml.split(/^\[auth\]\s*$/m)[1]?.split(/^\[/m)[0] ?? ''
   const siteUrl = authSection.match(/^site_url\s*=\s*"([^"]*)"/m)?.[1]
   if (!siteUrl) throw new Error('config.toml: no [auth] site_url')
+  const otpExpiry = Number(toml.match(/^otp_expiry\s*=\s*(\d+)/m)?.[1])
+  if (!otpExpiry) throw new Error('config.toml: no [auth.email] otp_expiry')
   const templates = []
   for (const m of toml.matchAll(/^\[auth\.email\.template\.([a-z_]+)\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/gm)) {
     const [, name, body] = m
@@ -56,7 +59,7 @@ function readRepo() {
     templates.push({ name, subject, content: readFileSync(file, 'utf8') })
   }
   if (!templates.length) throw new Error('config.toml: no [auth.email.template.*] sections')
-  return { siteUrl, templates }
+  return { siteUrl, otpExpiry, templates }
 }
 
 const norm = (s) => String(s ?? '').replace(/\r\n/g, '\n').trimEnd()
@@ -99,6 +102,7 @@ async function api(method, body) {
 function check(repo, live) {
   const problems = []
   if (live.site_url !== repo.siteUrl) problems.push('site_url: live differs from config.toml')
+  if (live.mailer_otp_exp !== repo.otpExpiry) problems.push(`link lifetime: live differs from otp_expiry in config.toml (${repo.otpExpiry} s), and the mails state it`)
   let siteOrigin = null
   try {
     siteOrigin = new URL(live.site_url).origin
@@ -144,7 +148,7 @@ if (problems.length) {
   for (const p of problems) console.error(`::error::auth email drift: ${p}`)
   console.error(
     'Fix: make the repo right, then run `node scripts/check-auth-email-drift.mjs --apply` with ' +
-      'SUPABASE_ACCESS_TOKEN and SUPABASE_PROJECT_REF set (it never changes site_url; change that ' +
+      'SUPABASE_ACCESS_TOKEN and SUPABASE_PROJECT_REF set (it never changes site_url or the link lifetime; change those ' +
       'in the dashboard or with PATCH config/auth, together with config.toml).',
   )
   process.exit(1)

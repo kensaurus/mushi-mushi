@@ -7,8 +7,8 @@
 import { useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
+import { copyTextFrom } from '../../lib/copyText'
 import {
-  copyTextFrom,
   DEFAULT_DIGEST_BUDGET,
   DIGEST_BUDGET_OPTIONS,
   digestCopiedSummary,

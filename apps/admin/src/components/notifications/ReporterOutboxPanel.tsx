@@ -21,8 +21,10 @@ import { useToast } from '../../lib/toast'
 import { Badge, Btn, Card, ErrorAlert, RelativeTime, SegmentedControl } from '../ui'
 import { TableSkeleton } from '../skeletons/TableSkeleton'
 import { ReporterViewPanel } from '../report-detail/ReporterViewPanel'
+import { NumbersUnread } from '../ui/numbers-unread'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { HelpNote } from '../ui/HelpNote'
+import { SettingValue } from '../settings/SettingsRow'
 
 interface OutboxMessage {
   id: string
@@ -50,11 +52,11 @@ const TYPE_LABEL: Record<string, string> = {
 
 const OVERRIDE_MAX = 1000
 
-export function ReporterOutboxPanel({ projectId }: { projectId: string }) {
+export function ReporterOutboxPanel({ projectId, mayChange = true }: { projectId: string; /** False: what waits, and nothing to decide. */ mayChange?: boolean }) {
   const toast = useToast()
   const modePath = `/v1/admin/reporter-updates-mode?project_id=${encodeURIComponent(projectId)}`
   const listPath = `/v1/admin/reporter-outbox?project_id=${encodeURIComponent(projectId)}`
-  const { data: modeData, reload: reloadMode } = usePageData<{ mode: Mode }>(modePath, { deps: [projectId] })
+  const { data: modeData, error: modeError, reload: reloadMode } = usePageData<{ mode: Mode }>(modePath, { deps: [projectId] })
   const { data, loading, error, reload } = usePageData<{ messages: OutboxMessage[] }>(listPath, { deps: [projectId] })
   const [busy, setBusy] = useState<string | null>(null)
   const [editing, setEditing] = useState<Record<string, string>>({})
@@ -124,7 +126,7 @@ export function ReporterOutboxPanel({ projectId }: { projectId: string }) {
               Your own replies always go out immediately.
             </HelpNote>
           </div>
-          <SegmentedControl<Mode>
+          {!modeData ? null : mayChange ? <SegmentedControl<Mode>
             ariaLabel="Reporter update mode"
             value={mode}
             onChange={(next) => void setMode(next)}
@@ -132,8 +134,9 @@ export function ReporterOutboxPanel({ projectId }: { projectId: string }) {
               { id: 'auto', label: savingMode && mode !== 'auto' ? 'Saving…' : 'Send automatically' },
               { id: 'review', label: savingMode && mode !== 'review' ? 'Saving…' : 'Review first' },
             ]}
-          />
+          /> : <SettingValue>{mode === 'review' ? 'Reviewed before they go out' : 'Sent automatically'}</SettingValue>}
         </div>
+        {modeError && !modeData ? <NumbersUnread what="whether updates wait for your review" failed onRetry={reloadMode} /> : null}
       </div>
 
       {error ? (
@@ -184,10 +187,10 @@ export function ReporterOutboxPanel({ projectId }: { projectId: string }) {
                     <p className="text-xs text-fg">{msg.body_override || msg.text}</p>
                   )}
                   <div className="flex flex-wrap gap-2">
-                    <Btn kind="send" variant="ghost" size="sm" onClick={() => void act(msg, 'release')} loading={busy === msg.id} disabled={busy !== null && busy !== msg.id}>
+                    {mayChange ? <Btn kind="send" variant="ghost" size="sm" onClick={() => void act(msg, 'release')} loading={busy === msg.id} disabled={busy !== null && busy !== msg.id}>
                       {draft !== undefined ? 'Send edited' : 'Send'}
-                    </Btn>
-                    {draft === undefined && (
+                    </Btn> : null}
+                    {mayChange && draft === undefined && (
                       <Btn kind="save" glyph="edit"
                         size="sm"
                         variant="ghost"
@@ -197,9 +200,9 @@ export function ReporterOutboxPanel({ projectId }: { projectId: string }) {
                         Edit
                       </Btn>
                     )}
-                    <Btn kind="destructive" size="sm" variant="ghost" onClick={() => setPendingDiscard(msg)} disabled={busy !== null}>
+                    {mayChange ? <Btn kind="destructive" size="sm" variant="ghost" onClick={() => setPendingDiscard(msg)} disabled={busy !== null}>
                       Discard
-                    </Btn>
+                    </Btn> : null}
                     {msg.report_id && (
                       <Btn kind="open" glyph="down"
                         size="sm"

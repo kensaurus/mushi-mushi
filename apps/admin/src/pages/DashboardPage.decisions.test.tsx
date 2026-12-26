@@ -93,11 +93,13 @@ vi.mock('../lib/delegatedDecisions.generated.json', () => ({
   ],
 }))
 const connections = vi.hoisted(() => ({ path: '/v1/admin/connections', data: null as { needsAttention: number; apps: never[] } | null }))
+const elsewhere = vi.hoisted(() => ({ data: null as { counts: Record<string, number> } | null }))
 const security = vi.hoisted(() => ({ data: null as Record<string, number> | null }))
 vi.mock('../lib/usePageData', () => ({
   usePageData: (path: string | null) => {
     if (/\/home(\?|$)/.test(path ?? '')) return pageData(home)
     if (path?.endsWith('/security-line')) return pageData(security.data)
+    if (path === '/v1/admin/needs-you/counts') return pageData(elsewhere.data)
     if (path === connections.path) return pageData(connections.data)
     if (path && /\/held-fixes\?view=counts$/.test(path)) {
       heldCounts.asked.push(path)
@@ -132,7 +134,6 @@ vi.mock('../components/PagePosture', () => ({
 }))
 vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: () => null }))
 vi.mock('../components/Confetti', () => ({ Confetti: () => null }))
-vi.mock('../components/dashboard/QuotaBanner', () => ({ QuotaBanner: () => null }))
 // Home's own reads (whose voice, promise tiles, where flow breaks) as markers: this file checks
 // where they sit, their own tests check what they say.
 vi.mock('../components/home/VoiceBar', () => ({ VoiceBar: () => createElement('div', { 'data-testid': 'mock-voice' }) }))
@@ -198,19 +199,40 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
     expect(href('security_fixes_waiting')).toContain('fix_state=fix_waiting')
   })
 
-  // Phone review 2026-12-24: the header's link to the apps with a broken connection hid behind "…".
-  it('on a phone the apps that need attention are the first row, with the link the header has on a wide page', async () => {
+  // Phone review 2026-12-24: the header's link to the apps with a broken connection hid behind "…". Worst first
+  // on every width (ADR 0163, 2026-12-25): it stood above a high-severity security finding.
+  it('on a phone the apps that need attention are a row after the security steps, with the link the header has on a wide page', async () => {
+    security.data = { open: 1, reproduced: 0, verified: 0, suspected: 0, notRated: 1, held: 0, beingFixed: 0, fixWaiting: 0, waitingForRelease: 0, notStarted: 1, notStartedHigh: 1, notStartedCritical: 0 }
     const width = window.matchMedia
     connections.data = { needsAttention: 1, apps: [] }
     window.matchMedia = ((q: string) => ({ matches: q.includes('639.98'), media: q, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia
     try {
       await mount(false, '2026-12-19T08:00:00Z')
-      expect(gateIds()[0]).toBe('home-needs-you-gate_connections')
+      expect(gateIds().slice(0, 2)).toEqual(['home-needs-you-security_high_not_started', 'home-needs-you-gate_connections'])
       const row = container.querySelector('[data-testid="home-needs-you-gate_connections"]')!
       expect(row.textContent).toContain('1 app needs attention')
       expect(row.querySelector('a')?.getAttribute('href')).toBe('/portfolio?view=connections')
     } finally {
       connections.data = null
+      window.matchMedia = width
+    }
+  })
+
+  it('on a phone what needs you in another app is a row after the rows of this one', async () => {
+    const width = window.matchMedia
+    const apps = setup.data.projects
+    elsewhere.data = { counts: { [PROJECT]: 5, other: 2 } }
+    setup.data.projects = [...apps, { ...project, project_id: 'other', project_name: 'Shop' }]
+    window.matchMedia = ((q: string) => ({ matches: q.includes('639.98'), media: q, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia
+    try {
+      await mount(false, '2026-12-19T08:00:00Z')
+      expect(gateIds().at(-1)).toBe('home-needs-you-gate_other_apps')
+      const row = container.querySelector('[data-testid="home-needs-you-gate_other_apps"]')!
+      expect(row.textContent).toContain('2 bugs need you in Shop.')
+      expect(row.querySelector('a')?.getAttribute('href')).toBe('/fixes?project=other')
+    } finally {
+      elsewhere.data = null
+      setup.data.projects = apps
       window.matchMedia = width
     }
   })
@@ -288,7 +310,7 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
     expect(container.querySelector('[data-testid="home-needs-you-gate_authenticator"] a')!.getAttribute('href')).toBe('/settings?tab=security')
   })
 
-  it('counts the high-risk held fixes nobody read above Needs you, which says what to do about them (spec §3.6 item 1)', async () => {
+  it('counts the high-risk held fixes nobody read under Needs you, which says what to do about them (spec §3.6 item 1)', async () => {
     home.ownerGates = [
       { id: 'gate_authenticator', state: 'none', text: 'Add your authenticator app. Without it you cannot say a held fix is fine or merge a batch.', action: { label: 'Add it', to: '/settings?tab=security' } },
     ]
@@ -299,16 +321,16 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
     expect(hero.querySelector('[data-testid="stacked-share-bar"]')!.getAttribute('aria-label')).toBe('Fixes shipped past a hold that nobody read: read first 17, can wait 44')
     expect(hero.querySelector('a')!.getAttribute('href')).toBe(`/sign-offs?project=${PROJECT}`)
     expect(gateIds()).toEqual(['home-needs-you-gate_authenticator', 'home-needs-you-gate_held_ships', 'home-needs-you-delegated_decisions'])
-    // It comes before Needs you in the page.
+    // What to do comes first, the number under it.
     const needs = container.querySelector('[data-testid="home-needs-row"]')!
-    expect(hero.compareDocumentPosition(needs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(needs.compareDocumentPosition(hero) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('reads top to bottom: the numbers, Needs you, health, the promises, where flow breaks (ADR 0147)', async () => {
+  it('reads top to bottom in one column: Needs you, where the bugs stand, the numbers, health, the promises, where flow breaks', async () => {
     heldCounts.data = { counts: { shipped: 3, unreviewed: 3, high: 1, highUnreviewed: 1 } }
     await mount(false, '2026-12-23T08:00:00Z')
-    const ids = ['home-sign-off-hero', 'mock-voice', 'home-confirmed', 'home-needs-row', 'home-health', 'mock-promises', 'mock-flow-breaks']
-    const els = ids.map((id) => container.querySelector(`[data-testid="${id}"]`))
+    const ids = ['home-needs-row', 'home-way', 'home-sign-off-hero', 'mock-voice', 'home-health', 'mock-promises', 'mock-flow-breaks']
+    const els = ids.map((id) => container.querySelector(`[data-testid="${id}"], #${id}`))
     els.forEach((el, i) => expect(el, ids[i]).not.toBeNull())
     for (let i = 1; i < els.length; i++) {
       expect(els[i - 1]!.compareDocumentPosition(els[i]!) & Node.DOCUMENT_POSITION_FOLLOWING, `${ids[i - 1]} before ${ids[i]}`).toBeTruthy()

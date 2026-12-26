@@ -123,15 +123,15 @@ export function MapLiveCard({ projectId, locked, first, className, onDraft }: {
             </p>
           ) : (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <Btn kind="run" size="sm" variant={first ? 'primary' : 'ghost'} disabled={locked !== null || spent} title={locked ?? (spent ? 'Today’s crawl budget is used up' : undefined)} onClick={() => setForm(true)}>
+              {locked ? null : <Btn kind="run" size="sm" variant={first ? 'primary' : 'ghost'} disabled={spent} title={spent ? 'Today’s crawl budget is used up' : undefined} onClick={() => setForm(true)}>
                 Map my live site
-              </Btn>
+              </Btn>}
               {quota ? <span className="tabular-nums text-fg-secondary" data-testid="map-live-quota">Today: {quota.pagesToday} of {quota.maxPages} pages, {quota.runsToday} of {quota.maxRuns} crawls</span> : null}
             </div>
           )}
           {spent ? (
             <p className="max-w-reading text-fg" data-testid="map-live-spent">
-              Today’s crawl budget is used up. It starts again at 00:00 UTC, or <Link to="/settings?tab=general" className={LINK_ACCENT}>raise the limit</Link>.
+              Today’s crawl budget is used up. It starts again at 00:00 UTC{locked ? null : <>, or <Link to="/settings?tab=general" className={LINK_ACCENT}>raise the limit</Link></>}.
             </p>
           ) : null}
           {error && !data ? <ErrorAlert message={error} onRetry={reload} /> : null}

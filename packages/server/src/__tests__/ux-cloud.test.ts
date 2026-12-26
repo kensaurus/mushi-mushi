@@ -59,21 +59,22 @@ vi.mock('../../supabase/functions/api/shared.ts', () => ({
 type Res = { status: number; body: { ok: boolean; data?: Record<string, unknown>; error?: { code: string } } }
 type Handler = (c: unknown) => Promise<unknown>
 let handler: Handler
+let preflight: Handler
 
 beforeAll(async () => {
   const { registerUxCloudRoutes } = await import('../../supabase/functions/api/routes/ux-cloud.ts')
-  const app = { post: (_p: string, ...hs: Handler[]) => (handler = hs[hs.length - 1]) }
+  const app = { post: (_p: string, ...hs: Handler[]) => (handler = hs[hs.length - 1]), get: (_p: string, ...hs: Handler[]) => (preflight = hs[hs.length - 1]) }
   registerUxCloudRoutes(app as never)
 })
 
-async function call(body: unknown): Promise<Res> {
+async function call(body: unknown, route: Handler = handler): Promise<Res> {
   const c = {
     req: { json: async () => body, param: (k: string) => ({ pid: P })[k as 'pid'] },
     get: (k: string) => ({ userId: 'u1', userEmail: 'a@b.c' })[k as 'userId'],
     header: () => {},
     json: (b: unknown, status = 200) => ({ body: b, status }),
   }
-  return (await handler(c)) as Res
+  return (await route(c)) as Res
 }
 
 const repos = [
@@ -82,12 +83,12 @@ const repos = [
 ]
 
 let calls: Array<{ url: string; method: string; body?: unknown }> = []
-function stubGithub(opts: { workflow?: boolean; dispatchStatus?: number } = {}) {
+function stubGithub(opts: { workflow?: boolean | number; dispatchStatus?: number } = {}) {
   calls = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     calls.push({ url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : undefined })
     if (url === 'https://api.github.com/repos/o/web') return new Response(JSON.stringify({ default_branch: 'master' }))
-    if (url.includes('/contents/')) return new Response('{}', { status: opts.workflow === false ? 404 : 200 })
+    if (url.includes('/contents/')) return new Response('{}', { status: typeof opts.workflow === 'number' ? opts.workflow : opts.workflow === false ? 404 : 200 })
     if (url.endsWith('/dispatches')) return new Response(null, { status: opts.dispatchStatus ?? 204 })
     return new Response('{}', { status: 404 })
   })
@@ -173,6 +174,14 @@ describe('POST /v1/admin/projects/:pid/ux-runs/cloud', () => {
     expect(calls.some((c) => c.method === 'POST')).toBe(false)
   })
 
+  it('does not call a file missing that GitHub did not let it read', async () => {
+    stubGithub({ workflow: 500 })
+    const res = await call({})
+    expect(res.status).toBe(409)
+    expect(res.body.error?.code).toBe('WORKFLOW_UNREADABLE')
+    expect(calls.some((c) => c.method === 'POST')).toBe(false)
+  })
+
   it('falls back when GitHub refuses the dispatch or no token exists', async () => {
     stubGithub({ dispatchStatus: 403 })
     const refused = await call({})
@@ -214,5 +223,40 @@ describe('POST /v1/admin/projects/:pid/ux-runs/cloud', () => {
     const res = await call({})
     expect(res.status).toBe(429)
     expect(calls.some((c) => c.method === 'POST')).toBe(false)
+  })
+})
+
+describe('GET /v1/admin/projects/:pid/ux-runs/cloud', () => {
+  const ask = async () => (await call(null, preflight)).body.data
+
+  it('says whether the workflow file is on the default branch, and starts nothing', async () => {
+    stubGithub()
+    expect(await ask()).toMatchObject({ workflow: 'found', repo: 'o/web', branch: 'master' })
+    stubGithub({ workflow: false })
+    expect(await ask()).toMatchObject({ workflow: 'missing', repo: 'o/web', branch: 'master', template_url: expect.stringContaining('mushi-ux.yml') })
+    expect(calls.every((c) => c.method === 'GET')).toBe(true)
+    expect(state.audits).toHaveLength(0)
+    expect(state.tokenOpts).toEqual([{ allowEnvFallback: false }, { allowEnvFallback: false }])
+  })
+
+  it('says why it could not read it, never that it is missing', async () => {
+    stubGithub({ workflow: 403 })
+    expect(await ask()).toMatchObject({ workflow: 'unreadable', why: 'github' })
+    // GitHub's hourly limit is no reason to connect again.
+    vi.stubGlobal('fetch', async () => new Response('{}', { status: 403, headers: { 'x-ratelimit-remaining': '0' } }))
+    expect(await ask()).toMatchObject({ workflow: 'unreadable', why: 'github' })
+    vi.stubGlobal('fetch', async () => new Response('{}', { status: 404 }))
+    expect(await ask()).toMatchObject({ workflow: 'unreadable', why: 'no_access', repo: 'o/web' })
+    state.token = null
+    expect(await ask()).toMatchObject({ workflow: 'unreadable', why: 'no_token' })
+    state.db = makeFakeDb({ project_repos: [], project_settings: [] })
+    expect(await ask()).toMatchObject({ workflow: 'unreadable', why: 'no_repo' })
+  })
+
+  it('answers members only', async () => {
+    stubGithub()
+    state.members = new Set()
+    expect((await call(null, preflight)).status).toBe(403)
+    expect(calls).toHaveLength(0)
   })
 })

@@ -72,8 +72,9 @@ interface MascotProps {
    * watercolour reads on both the light and the dark console.
    * `paper`: an editorial (washi) surface that is already paper, such as the
    * 404 and crash screens; no spot, editorial ink for the line.
+   * `line`: he stands on a drawn line (signal/EmptyWay); the spot is an arch on that line, in the dark theme only.
    */
-  surface?: 'console' | 'paper'
+  surface?: 'console' | 'paper' | 'line'
   /** `row`: figure beside the line. `stack`: figure above a centred line. */
   layout?: 'row' | 'stack'
   className?: string
@@ -105,7 +106,7 @@ export function Mascot({
         // `key` replays the entrance when the pose changes (diagnosing → found).
         <span key={pose} aria-hidden="true" className={`mushi-mascot-figure relative shrink-0 ${box}`}>
           {!paper && (
-            <span className="absolute bottom-0 left-1/2 aspect-square w-5/6 -translate-x-1/2 rounded-full bg-editorial-paper ring-1 ring-editorial-rule/60" />
+            <span className={`absolute left-1/2 aspect-square w-5/6 -translate-x-1/2 bg-editorial-paper ${surface === 'line' ? 'bottom-1.5 hidden rounded-t-full dark:block' : 'bottom-0 rounded-full ring-1 ring-editorial-rule/60'}`} />
           )}
           <img
             src={px > 100 ? art.full : art.small}

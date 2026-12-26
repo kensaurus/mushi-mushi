@@ -1,14 +1,16 @@
 /** @vitest-environment jsdom */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 
 const role = vi.hoisted(() => ({ canEditProject: true }))
 vi.mock('../lib/useEntitlements', () => ({ useEntitlements: () => role }))
 
-import { DeviancePanel } from './design/DeviancePanel'
+import { DriftPane } from './design/DriftPane'
 import { ReadOnlyLine } from './ReadOnlyLine'
 
+type DriftPaneProps = Parameters<typeof DriftPane>[0]
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 function text(el: React.ReactNode): string {
@@ -29,8 +31,12 @@ describe('what a viewer sees instead of buttons the server refuses', () => {
   })
 
   it('a panel without its action shows no button', () => {
-    const deviance = { latest: null, history: [], findings: [] } as unknown as Parameters<typeof DeviancePanel>[0]['deviance']
-    expect(text(<DeviancePanel deviance={deviance} running={false} runningSince={null} notice={null} onRun={() => {}} compact />)).toContain('Check for drift')
-    expect(text(<DeviancePanel deviance={deviance} running={false} runningSince={null} notice={null} compact />)).not.toContain('Check for drift')
+    const drift = {
+      projectId: 'p1', deviance: { latest: null, trend: [], topFindings: [] }, rules: [], files: 0, running: false, runFirst: true,
+      settings: { data: null, loading: false, error: null, reload: () => {} }, onRules: () => {}, notice: null,
+    } as unknown as DriftPaneProps
+    const pane = (over: Partial<DriftPaneProps>) => text(<MemoryRouter><DriftPane {...drift} {...over} /></MemoryRouter>)
+    expect(pane({ onRun: () => {} })).toContain('Check for drift')
+    expect(pane({})).not.toContain('Check for drift')
   })
 })

@@ -6,7 +6,7 @@ import { useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { TesterHowItWorks, TesterPointsWorth } from '../../components/tester/TesterVisuals'
 import { TesterJoinForm } from '../../components/tester/TesterJoinForm'
-import { TesterFold, TesterPageIntro } from '../../components/tester/tester-ui'
+import { TesterFold, TesterPageName } from '../../components/tester/tester-ui'
 import { Btn, PageColumns, Section } from '../../components/ui'
 import { useTesterStatus } from '../../lib/useTesterStatus'
 import { PAGE_CONTENT_STACK } from '../../lib/pageLayout'
@@ -135,7 +135,7 @@ export function TesterLearnPage() {
 
   return (
     <div className={PAGE_CONTENT_STACK}>
-      <TesterPageIntro title="How Bounties works" description="Open a topic to read more." />
+      <TesterPageName>How Bounties works</TesterPageName>
 
       <PageColumns
         asideLabel="How it works and what points are worth"
@@ -156,6 +156,13 @@ export function TesterLearnPage() {
             />
           </Section>
         ) : null}
+
+        <Section title="Your first points are one app away">
+          <p className="mb-3 text-sm text-fg">Pick an app you already use, join it, and send one clear bug report.</p>
+          <Btn kind="open" variant={canJoin ? 'ghost' : 'primary'} to={browse.to}>
+            {browse.label}
+          </Btn>
+        </Section>
 
         <Section title="Before you submit">
           <ul className="list-disc space-y-1 pl-5 text-sm text-fg">
@@ -187,13 +194,6 @@ export function TesterLearnPage() {
               </TesterFold>
             ))}
           </div>
-        </Section>
-
-        <Section title="Your first points are one app away">
-          <p className="mb-3 text-sm text-fg">Pick an app you already use, join it, and send one clear bug report.</p>
-          <Btn kind="open" variant={canJoin ? 'ghost' : 'primary'} to={browse.to}>
-            {browse.label}
-          </Btn>
         </Section>
       </PageColumns>
     </div>

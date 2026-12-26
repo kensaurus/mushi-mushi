@@ -1,6 +1,6 @@
 /**
- * The marks a Bugs row and its panel share: the severity (shape and word), how many people it reached,
- * and "Check the evidence".
+ * The marks a Bugs row and its panel share: the severity (shape and word) and
+ * "Check the evidence".
  */
 
 import { SeverityPill, Tooltip } from '../ui'
@@ -8,11 +8,6 @@ import { BADGE_DOT_LABEL, severityTone } from '../../lib/chipTone'
 import { mayBeRed } from '../../lib/reportProvenance'
 import { reportSourceKind, showsSeverity } from '../../lib/reportSourceKind'
 import { ReportSourceTag } from './ReportSourceTag'
-import {
-  blastRadiusBlockTone,
-  blastRadiusFilledBlocks,
-  blastRadiusIntensity,
-} from './reportMetricViz'
 import { gradedHappenedEvidence } from '../../lib/assessment'
 import type { ReportRow } from './types'
 import type { BugState } from '../../lib/bugState'
@@ -60,52 +55,33 @@ export function LookFirstChip({ bugState, row, className = '' }: LookFirstChipPr
  * The row's severity, drawn once: its shape and its word. A finding read in code that nobody checked
  * keeps the shape in grey, never its colour (ADR 0143), and a question mark after the word. A setup task or a test is not a bug, so it
  * says what it is instead.
+ * `explain` (the panel): the question mark's sentence opens on focus and on a tap too. A row has it on hover
+ * only: its tap opens the bug, and a stop per row would double the way through the list with the keyboard.
  */
-export function RowSeverity({ row }: { row: ReportRow }) {
+export function RowSeverity({ row, explain = false }: { row: ReportRow; explain?: boolean }) {
   if (!showsSeverity(reportSourceKind(row))) return <ReportSourceTag report={row} className="border-0! px-0!" />
   if (!row.severity) return <span className="text-sm text-fg-muted" title="Not scored yet">—</span>
   if (mayBeRed(row)) return <SeverityPill severity={row.severity} />
   const s = severityTone(row.severity)
-  return (
-    <span className="relative inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-medium text-fg-muted" title="Not checked yet, so not shown in colour" data-testid="severity-unchecked">
+  const word = (
+    <>
       <Sign char={s.glyph} />
-      {s.label}
-      <span aria-hidden="true" className="-ml-1.5">?</span>
-      <span className="sr-only">, not checked yet</span>
-    </span>
+      <span data-word="">{s.label}</span>
+      <span data-word="" aria-hidden="true" className="-ml-1.5">?</span>
+      {/* A row has no stop of its own for the sentence, so it is read with the row. */}
+      <span className="sr-only">{explain ? ', not sure yet' : `. ${NOT_SURE}`}</span>
+    </>
   )
-}
-
-interface BlastRadiusMeterProps {
-  value: number
-  /** Tooltip body (caller supplies dedup vs unique-user copy). */
-  tooltip: string
-}
-
-const BLAST_BLOCKS = 5
-
-/** Block heatmap for blast radius (×N felt). */
-export function BlastRadiusMeter({ value, tooltip }: BlastRadiusMeterProps) {
-  if (value <= 1) return null
-
-  const intensity = blastRadiusIntensity(value)
-  const filled = blastRadiusFilledBlocks(value, BLAST_BLOCKS)
-
+  const look = 'relative inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-medium text-fg-muted cursor-help'
   return (
-    <Tooltip portal content={tooltip}>
-      <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border border-edge-subtle bg-surface-overlay/30 px-1.5 py-0.5 cursor-help">
-        <span className="inline-flex gap-px shrink-0" aria-hidden="true">
-          {Array.from({ length: BLAST_BLOCKS }, (_, i) => (
-            <span
-              key={i}
-              className={`h-2 w-1 rounded-hairline ${blastRadiusBlockTone(intensity, i < filled)}`}
-            />
-          ))}
-        </span>
-        <span className="text-2xs tabular-nums text-fg-secondary whitespace-nowrap">
-          ×{value}
-        </span>
-      </span>
+    <Tooltip portal content={NOT_SURE} tapToOpen={explain}>
+      {explain ? (
+        <button type="button" aria-description={NOT_SURE} className={`${look} tap rounded-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60`} data-testid="severity-unchecked">{word}</button>
+      ) : (
+        <span className={look} data-testid="severity-unchecked">{word}</span>
+      )}
     </Tooltip>
   )
 }
+
+const NOT_SURE = 'Not sure yet: Mushi Mushi read this in the code, and nobody has checked it.'

@@ -23,6 +23,8 @@
  * _shared/signal-history.ts and migration 20261216201000.
  */
 
+import type { EmptyKind } from '../components/signal/EmptyWay'
+
 type CollectionState = 'not_collected' | 'collecting' | 'found' | 'unknown' | 'error'
 
 export interface CollectionSource {
@@ -208,26 +210,28 @@ export function emptyCopy(
   sources: readonly CollectionSource[] | null | undefined,
   /** Whether "Keeps coming back" lists anything: only then may the words point at it. */
   opts: { comingBack?: boolean } = {},
-): { title: string; description: string } {
+): { title: string; sentence: string; kind: EmptyKind } {
   if (!sources || sources.length === 0) {
-    return { title: 'No signals listed', description: 'Could not check what is collected, so this does not mean none were found.' }
+    return { title: 'No signals listed', sentence: 'Could not check what is collected, so this does not mean none were found.', kind: 'new' }
   }
   if (sources.some((s) => s.state === 'found' && s.id !== 'sdk_rage')) {
     return {
       title: 'No signals on the list now',
-      description: `Some arrived in the last 30 days and were promoted, dismissed or left after 14 days.${opts.comingBack ? ' Those that keep coming back are below.' : ''}`,
+      sentence: `Some arrived in the last 30 days and were promoted, dismissed or left after 14 days.${opts.comingBack ? ' Those that keep coming back are listed under “Keeps coming back”.' : ''}`,
+      kind: 'clear',
     }
   }
   if (sources.some((s) => s.state === 'error')) {
-    return { title: 'No signals listed', description: 'Some sources could not be read (see above), so this may not mean none were found.' }
+    return { title: 'No signals listed', sentence: 'Some sources could not be read (“Where signals come from” says which), so this may not mean none were found.', kind: 'new' }
   }
   const looking = sources.filter((s) => s.state === 'collecting' || s.state === 'found' || s.state === 'unknown').length
   if (looking === 0) {
-    return { title: 'Nothing is collected yet', description: 'No source of signals is on for this view. The list above says what each one needs.' }
+    return { title: 'Nothing is collected yet', sentence: 'No source of signals is on for this view. “Where signals come from” says what each one needs.', kind: 'off' }
   }
   return {
     title: 'No signals in the last 14 days',
-    description: `Looking in ${plural(looking, 'place')} (below), none found. A signal shows here for 14 days.`,
+    sentence: `Looking in ${plural(looking, 'place')}, none found. A signal shows here for 14 days.`,
+    kind: 'clear',
   }
 }
 

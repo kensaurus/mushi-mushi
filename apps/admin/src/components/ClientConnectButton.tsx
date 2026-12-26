@@ -46,6 +46,8 @@ import { RESOLVED_MCP_HTTP_URL, RESOLVED_MCP_OAUTH_URL } from '../lib/env'
 import { useForApp } from '../lib/useForApp'
 import { useToast } from '../lib/toast'
 import { getOrMintMcpKey, getPublishedMcpPinSpec, scopesForAccess, type McpAccess } from '../lib/mcpConnect'
+import { Link } from 'react-router-dom'
+import { LINK_ACCENT } from '../lib/chipTone'
 import { Btn, CodeValue } from './ui'
 import { HelpNote } from './ui/HelpNote'
 
@@ -81,6 +83,8 @@ interface ClientConnectButtonProps {
   /** Style override for the trigger button. */
   variant?: 'primary' | 'ghost'
   size?: 'sm' | 'md'
+  /** False for a member or viewer: only owners and admins make an app's keys. Their own account key reaches it too. */
+  mayMakeKey?: boolean
   /** If true, immediately shows the config block without a button (e.g. already expanded). */
   expanded?: boolean
   /**
@@ -109,6 +113,7 @@ export function ClientConnectButton({
   variant = 'primary',
   size = 'md',
   expanded = false,
+  mayMakeKey = true,
   mcpOAuthUrl = RESOLVED_MCP_OAUTH_URL,
 }: ClientConnectButtonProps) {
   const toast = useToast()
@@ -123,7 +128,8 @@ export function ClientConnectButton({
   /** Which install the open block shows: the OAuth one, or the one with a key. */
   const [withKey, setWithKey] = useState(false)
   // A keyless client (Lovable) signs in with OAuth on first use: no key is minted.
-  const mints = !preMintedKey && Boolean(projectId) && client.keyless !== true
+  const needsKey = !preMintedKey && Boolean(projectId) && client.keyless !== true
+  const mints = needsKey && mayMakeKey
   const mintScopes = scopes ?? scopesForAccess(access)
 
   function showOAuthInstall() {
@@ -187,6 +193,17 @@ export function ClientConnectButton({
         : client.keyless
           ? `Add to ${client.label}`
           : `Show ${client.label} config`
+
+  if (needsKey && !mints && !oauthFirst) {
+    return (
+      <p className="text-xs text-fg-secondary">
+        Owners and admins make this app&rsquo;s keys. Your own account key works here too.{' '}
+        <Link to="/mcp?tab=setup#mcp-account-key" className={LINK_ACCENT}>
+          Use an account key
+        </Link>
+      </p>
+    )
+  }
 
   return (
     <div>
@@ -263,7 +280,7 @@ export function ClientConnectButton({
               {oauthFirst && withKey && (
                 <HelpNote className="mt-2">
                   A key was created for this command and is part of it. Keep it out of shared logs; revoke it under
-                  Projects, Keys.
+                  Manage apps, Your apps, Keys.
                 </HelpNote>
               )}
               <Btn kind="quiet"

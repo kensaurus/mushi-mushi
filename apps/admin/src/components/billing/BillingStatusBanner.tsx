@@ -22,6 +22,8 @@ interface Props {
   /** Goes to the spend cap, for a team that has reached it. */
   onRaiseCap?: () => void
   onTab?: (tab: BillingTabId) => void
+  /** The button here is the view's one filled button. False where the view has its own (Plans, an open plan picker). */
+  leads?: boolean
 }
 
 type BillingNotice = 'no-app' | 'past-due' | 'allowance' | 'over' | 'approaching' | 'ending' | 'payment-method' | 'unused-free'
@@ -44,7 +46,9 @@ export function billingNotice(stats: BillingStats): BillingNotice | null {
   return null
 }
 
-export function BillingStatusBanner({ stats, owedInvoice = null, onManage, onUpgrade, onRaiseCap, onTab }: Props) {
+export function BillingStatusBanner({ stats, owedInvoice = null, onManage, onUpgrade, onRaiseCap, onTab, leads = true }: Props) {
+  // Filled only where the allowance stops something, or is about to.
+  const first = leads ? 'primary' : 'ghost'
   const notice = billingNotice(stats)
   const copy = usePageCopy('/billing')
   const actions = copy?.actionLabels ?? {}
@@ -98,15 +102,15 @@ export function BillingStatusBanner({ stats, owedInvoice = null, onManage, onUpg
         subtitle={allowance.text}
         action={
           capped && onRaiseCap ? (
-            <Btn kind="open" size="sm" variant="ghost" onClick={onRaiseCap}>
+            <Btn kind="open" size="sm" variant={first} onClick={onRaiseCap}>
               Change the cap
             </Btn>
           ) : onUpgrade && allowance.state !== 'near' ? (
-            <Btn kind="send" glyph="pay" size="sm" variant="ghost" onClick={onUpgrade}>
+            <Btn kind="send" glyph="pay" size="sm" variant={first} onClick={onUpgrade}>
               {actions.upgrade ?? 'Upgrade plan'}
             </Btn>
           ) : onTab && !stats.isComplimentary ? (
-            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('plans')}>
+            <Btn kind="open" size="sm" variant={first} onClick={() => onTab('plans')}>
               {actions.plans ?? 'Compare plans'}
             </Btn>
           ) : null
@@ -123,11 +127,11 @@ export function BillingStatusBanner({ stats, owedInvoice = null, onManage, onUpg
         subtitle={`${limitLine} this period on ${stats.planDisplayName}. Upgrade or wait for the next billing cycle.`}
         action={
           onUpgrade ? (
-            <Btn kind="send" glyph="pay" size="sm" variant="ghost" onClick={onUpgrade}>
+            <Btn kind="send" glyph="pay" size="sm" variant={first} onClick={onUpgrade}>
               {actions.upgrade ?? 'Upgrade plan'}
             </Btn>
           ) : onTab ? (
-            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('plans')}>
+            <Btn kind="open" size="sm" variant={first} onClick={() => onTab('plans')}>
               {actions.plans ?? 'Compare plans'}
             </Btn>
           ) : null
@@ -144,7 +148,7 @@ export function BillingStatusBanner({ stats, owedInvoice = null, onManage, onUpg
         subtitle={`${limitLine} on ${projectLabel}. Headroom is shrinking this period.`}
         action={
           onTab ? (
-            <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('plans')}>
+            <Btn kind="open" size="sm" variant={first} onClick={() => onTab('plans')}>
               {actions.plans ?? 'View plans'}
             </Btn>
           ) : null

@@ -56,7 +56,7 @@ describe('the state tabs and severity numbers', () => {
     show()
     expect(tabs().map((t) => t.textContent)).toEqual(['Open63', 'Fixing12', 'Live299', 'All469'])
     expect(tab('Open').getAttribute('aria-selected')).toBe('true')
-    expect(tab('Open').title).toContain('1 new and 62 classified')
+    expect(tab('Open').title).toContain('1 new and 62 sorted')
     expect(asked.paths.every((p) => p === null)).toBe(true)
   })
 
@@ -75,6 +75,14 @@ describe('the state tabs and severity numbers', () => {
     expect(again).toHaveBeenLastCalledWith('severity', '')
   })
 
+  it('shows the four usual tabs while the counts load, so they do not jump when these come', () => {
+    show({ facets: undefined })
+    expect(tabs().map((t) => t.textContent)).toEqual(['Open…', 'Reopened…', 'Fixing…', 'All…'])
+    expect(host.textContent).not.toContain('Any status:')
+    show({ facets: undefined, status: 'dismissed' })
+    expect(tab('Dismissed').getAttribute('aria-selected')).toBe('true')
+  })
+
   it('says when the numbers count closed bugs too, and keeps Open chosen on a part of it', () => {
     show({ status: 'fixing' })
     expect(host.textContent).toContain('Any status:')
@@ -89,11 +97,12 @@ describe('the state tabs and severity numbers', () => {
     expect(set).toHaveBeenLastCalledWith('status', 'reopened')
   })
 
-  it('says in words that live updates stopped, and nothing while they run', () => {
+  it('says as a note that live updates are paused, and nothing while they run', () => {
     show()
-    expect(host.textContent).not.toContain('Not live')
-    show({ notLive: true })
-    expect(host.textContent).toContain('Not live')
+    expect(host.textContent).not.toContain('Updates paused')
+    show({ paused: { at: '2026-12-25T03:04:00' } })
+    expect(host.textContent).toContain('Updates paused, last 03:04')
+    expect(host.querySelector('[data-testid="reports-not-live"]')!.className).not.toContain('danger')
   })
 
   it('asks for the app totals only when the API sent no counts with the list', () => {
@@ -137,12 +146,12 @@ describe('the filter row', () => {
     expect(onSetFilter).toHaveBeenCalledWith('breakdown', '')
   })
 
-  it('is one row: search, severity, how it broke, from, More; the rest is read only once More opens', () => {
+  it('is one row: search, how it broke, from and More; the severities stand beside the views, and the rest is read only once More opens', () => {
     recent.mockClear()
     show()
     const row = host.querySelector('[data-testid="reports-filter-row"]')!
     expect([...row.querySelectorAll('input, select, button')].map((e) => e.getAttribute('aria-label') ?? e.textContent)).toEqual([
-      'Search reports by summary or description', 'Filter by severity', 'Filter by how it broke', 'Filter by where the bug came from', 'More',
+      'Search reports by summary or description', 'Filter by how it broke', 'Filter by where the bug came from', 'More',
     ])
     expect(host.querySelector('[data-testid="reports-more-filters"]')).toBeNull()
     expect(recent).not.toHaveBeenCalled()
@@ -173,10 +182,10 @@ describe('the filter row', () => {
     expect(select('source')!.selectedOptions[0]!.textContent).toBe('Sentry')
   })
 
-  it('reaches New and Classified as parts of Open, and back', () => {
+  it('reaches New and Sorted as parts of Open, and back', () => {
     const set = show()
     act(() => more().click())
-    expect([...select('part')!.options].map((o) => o.textContent)).toEqual(['Part of Open', 'New (1)', 'Classified (62)'])
+    expect([...select('part')!.options].map((o) => o.textContent)).toEqual(['Part of Open', 'New (1)', 'Sorted (62)'])
     pick(select('part')!, 'classified')
     expect(set).toHaveBeenLastCalledWith('status', 'classified')
     const back = show({ status: 'classified' })

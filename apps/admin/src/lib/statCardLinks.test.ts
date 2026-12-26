@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { fixesLinks, judgeLinks, repoLinks, researchLinks, settingsLinks, ssoLinks } from './statCardLinks'
+import { fixesLinks, repoLinks, settingsLinks } from './statCardLinks'
 
 import { mintMcpKeyHref } from '../components/mcp/McpStatusBanner'
 import { isScopePresetId, SCOPE_PRESETS } from '../components/projects/project-models'
@@ -61,14 +61,10 @@ function check(link: string) {
 }
 
 describe('snapshot tile links', () => {
-  it('every /judge, /fixes and /repo tile opens a real tab and filter', () => {
-    for (const link of [...Object.values(judgeLinks), ...Object.values(fixesLinks), ...Object.values(repoLinks)]) {
+  it('every /fixes and /repo tile opens a real tab and filter', () => {
+    for (const link of [...Object.values(fixesLinks), ...Object.values(repoLinks)]) {
       check(link)
     }
-  })
-
-  it('the judge Disagreements tile opens the filtered evaluations', () => {
-    expect(judgeLinks.disagree).toBe('/judge?tab=evaluations&filter=disagreement')
   })
 
   it('the fixes Failed tile opens the failed filter', () => {
@@ -86,7 +82,7 @@ import { SETTINGS_TAB_IDS } from '../components/settings/types'
 
 describe('settingsLinks', () => {
   it('points every ?tab= link at a tab Settings renders', () => {
-    for (const to of [...Object.values(settingsLinks), researchLinks.firecrawl]) {
+    for (const to of [...Object.values(settingsLinks), '/settings?tab=byok#key-firecrawl']) {
       const url = new URL(to, 'https://console.test')
       if (url.pathname !== '/settings') continue
       const tab = url.searchParams.get('tab')
@@ -96,14 +92,6 @@ describe('settingsLinks', () => {
 
   it('sends the bug-widget card to SDK & connection, where the widget controls are', () => {
     expect(settingsLinks.sdk).toBe('/settings?tab=sdk')
-  })
-})
-
-describe('ssoLinks', () => {
-  it('scrolls to the providers list instead of a tab that does not exist', () => {
-    for (const to of [ssoLinks.registered, ssoLinks.pendingFailed, ssoLinks.emailDomains]) {
-      expect(to).toBe('/sso#sso-providers')
-    }
   })
 })
 

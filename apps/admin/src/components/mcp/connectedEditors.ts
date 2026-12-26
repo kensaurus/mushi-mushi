@@ -2,7 +2,7 @@
  * FILE: apps/admin/src/components/mcp/connectedEditors.ts
  * PURPOSE: The editors that actually talk to Mushi, for the top of Editor
  *          agents (console journeys 2026-10-27): every live key with an MCP
- *          scope that has called at least once, newest call first. A key is
+ *          scope, newest call first and the ones not used yet at the end. A key is
  *          connected only when that call was in the last 7 days. The same window
  *          is EDITOR_CONNECTED_WITHIN_MS in
  *          packages/server/supabase/functions/_shared/editor-connection.ts.
@@ -19,7 +19,9 @@ const EDITOR_CONNECTED_WITHIN_MS = 7 * 24 * 60 * 60 * 1000
 export interface ConnectedEditor {
   id: string
   name: string
-  lastCallAt: string
+  /** Null: a key made and not used yet. */
+  lastCallAt: string | null
+  madeAt: string
   host: string | null
   canWrite: boolean
   /** True only when lastCallAt is inside the last 7 days. */
@@ -62,16 +64,17 @@ function editorName(k: McpKeyRow): string {
 
 export function connectedEditors(keys: readonly McpKeyRow[], now = Date.now()): ConnectedEditor[] {
   const rows = keys
-    .filter((k) => k.is_active && !k.revoked && isEditorKey(k) && k.last_seen_at)
+    .filter((k) => k.is_active && !k.revoked && isEditorKey(k))
     .map((k) => ({
       id: k.id,
       name: editorName(k),
-      lastCallAt: k.last_seen_at as string,
+      lastCallAt: k.last_seen_at ?? null,
+      madeAt: k.created_at,
       host: k.last_seen_endpoint_host ?? null,
       canWrite: (k.scopes ?? []).includes('mcp:write'),
       prefix: k.key_prefix.trim(),
     }))
-    .sort((a, b) => b.lastCallAt.localeCompare(a.lastCallAt))
+    .sort((a, b) => (b.lastCallAt ?? '').localeCompare(a.lastCallAt ?? ''))
 
   const nameCount = new Map<string, number>()
   for (const row of rows) nameCount.set(row.name, (nameCount.get(row.name) ?? 0) + 1)

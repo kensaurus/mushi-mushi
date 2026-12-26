@@ -24,6 +24,8 @@ interface Props {
    * index still says so (answers only cover those files); the rest goes.
    */
   compact?: boolean
+  /** False for a viewer: the state, without the request to set it up. */
+  mayChange?: boolean
 }
 
 /**
@@ -31,7 +33,7 @@ interface Props {
  * only see those files." → "Partly indexed: 5,000 of 5,341 files." Null for
  * any other ready label (a complete index's counts).
  */
-function partialCoverageLine(label: string | null | undefined): string | null {
+export function partialCoverageLine(label: string | null | undefined): string | null {
   if (!label?.startsWith('Partly indexed:')) return null
   const counts = label.match(/^Partly indexed: (.+? of .+? files)\b/)
   if (counts) return `Partly indexed: ${counts[1]}.`
@@ -50,7 +52,7 @@ function withNote(line: ReactNode, note: string | null | undefined): ReactNode {
   )
 }
 
-export function ExploreStatusBanner({ stats, onTab, onRefresh, refreshing, plainBanner = false, hideCounts = false, compact = false }: Props) {
+export function ExploreStatusBanner({ stats, onTab, onRefresh, refreshing, plainBanner = false, hideCounts = false, compact = false, mayChange = true }: Props) {
   const copy = usePageCopy('/explore')
   const actions = copy?.actionLabels ?? {}
   const projectLabel = stats.projectName ?? 'workspace'
@@ -68,9 +70,9 @@ export function ExploreStatusBanner({ stats, onTab, onRefresh, refreshing, plain
       <StatusBannerShell
         tone="brand"
         title={plainBanner ? 'Code indexing is off' : `Indexing not enabled on ${projectLabel}`}
-        subtitle={stats.topPriorityLabel}
+        subtitle={mayChange ? stats.topPriorityLabel : undefined}
         action={
-          stats.topPriorityTo ? (
+          !mayChange ? null : stats.topPriorityTo ? (
             <Btn kind="open" to={stats.topPriorityTo} size="sm" variant="ghost">{actions.index ?? 'Open Index tab'}</Btn>
           ) : onTab ? (
             <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('index')}>
@@ -124,10 +126,8 @@ export function ExploreStatusBanner({ stats, onTab, onRefresh, refreshing, plain
       <StatusBannerShell
         tone="warn"
         title={plainBanner ? 'No code indexed yet' : `No files indexed on ${projectLabel}`}
-        subtitle={stats.topPriorityLabel}
-        action={
-          <Btn kind="open" to="/settings" size="sm" variant="ghost">{actions.settings ?? 'Open Settings'}</Btn>
-        }
+        subtitle={mayChange ? stats.topPriorityLabel : undefined}
+        action={mayChange ? <Btn kind="open" to="/settings" size="sm" variant="ghost">{actions.settings ?? 'Open Settings'}</Btn> : null}
       />
     )
   }
@@ -155,7 +155,7 @@ export function ExploreStatusBanner({ stats, onTab, onRefresh, refreshing, plain
         title={plainBanner ? 'Code map may be outdated' : 'Index may be stale'}
         subtitle={withNote(
           <>
-            {stats.topPriorityLabel}
+            {mayChange ? stats.topPriorityLabel : stats.topPriorityLabel?.replace(/ — re-index.*$/, '')}
             {stats.lastIndexedAt ? (
               <> · last indexed <RelativeTime value={stats.lastIndexedAt} /></>
             ) : null}

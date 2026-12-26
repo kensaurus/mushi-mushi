@@ -133,6 +133,15 @@ What we followed:
      decision 3): the check links to Security and the pull request does not wait. A scan that
      could not be read still blocks.
    - Limits: policy expressions are read up to 400 characters, and only the public schema.
+   - Amended 2026-12-25: the item reads `DO` blocks through the reader it shares with Migrations
+     (0127, decision 1). When a statement names its object only when it runs, the item is Not checked,
+     and it waits for a person. It is a note only when the statement can neither open nor take away
+     access: a grant or a new policy for `service_role` alone, row level security turned on, or a
+     function's `search_path`. A file not read to its end is Not checked too. Neither is a setup gap.
+     A change to a schema, a sequence, a type, a role or another schema's tables is named as one the
+     scan does not cover. It is Not checked when it opens data whatever the policies say: `BYPASSRLS`
+     or `SUPERUSER`, a role granted to `anon`, `authenticated` or `PUBLIC`, or more than `USAGE` on a
+     schema or a sequence for `anon` or `PUBLIC`.
 
 9. **Change failure rate per model.** Health > Safety shows, per model and report source, the
    fixes that shipped in the last 30 days (ADR 0119 `shipped_at`) and how many had a

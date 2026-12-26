@@ -81,6 +81,7 @@ import { groupsView, type GroupReportRow, type GroupRow } from '../../_shared/re
 import { readAllPages, type PagedRead } from '../../_shared/paged-read.ts';
 import { noPrCategoryFromError, noPrErrorText, parseDeclaredVerdict } from '../../_shared/cloud-agent-no-pr.ts';
 import type { NoPrCategory } from '../../_shared/agent-verdict.ts';
+import { viewerOnly } from '../viewer-gate.ts';
 import { dbError, ownedProjectIds, callerProjectIds, callerReachableProjectIds, resolveOwnedProject, scopedOwnedProjectIds, callerCanAccessProject, callerCanAccessProjects } from '../shared.ts';
 import {
   canManageProjectSdkConfig,
@@ -99,6 +100,9 @@ import {
   markSupersededFailures,
   isProjectRepoRole,
 } from '../../_shared/repo-branch-counts.ts';
+import { isBugFix, UPKEEP_AGENT, UPKEEP_NO_CHANGES } from '../../_shared/upkeep-link.ts';
+import { upkeepReports } from '../../_shared/upkeep-link-db.ts';
+import { OUTSIDE_FIX_AGENT } from '../../_shared/auto-decide.ts';
 
 function repoRoleMessage(role: unknown): string {
   return `"${String(role).slice(0, 32)}" is not a repo role. Use one of: ${PROJECT_REPO_ROLES.join(', ')}.`;
@@ -575,7 +579,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     const skipped = Promise.resolve({ data: null, count: 0, error: null })
     const [attemptsRes, integrationRes, codebaseRes, inflightRes] = await Promise.all([
       db.from('fix_attempts')
-        .select('id, report_id, check_run_conclusion, ci_infra, spec_validation_warnings')
+        .select('id, report_id, agent, check_run_conclusion, ci_infra, spec_validation_warnings')
         .eq('project_id', pid)
         .gte('created_at', since.toISOString())
         .limit(500),
@@ -596,7 +600,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
         .limit(200),
     ])
 
-    const attempts = attemptsRes.data ?? []
+    const attempts = (attemptsRes.data ?? []).filter(isBugFix)
     // Counts are per REPORT and from its current state (fix-report-truth.ts):
     // a report fixed by a merged PR never counts as failed or open, however
     // many earlier attempts failed (glot.it 2026-10-04).
@@ -851,6 +855,11 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
       return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Report not found' } }, 404);
     const unclaimed = await workerClaimDenial(c, db, report.id);
     if (unclaimed) return unclaimed;
+    // Both names say who wrote a pull request, and numbers and merges go by them: only the server gives them.
+    if ([UPKEEP_AGENT, OUTSIDE_FIX_AGENT].includes(String(body.agent ?? '').trim().toLowerCase())) {
+      return c.json({ ok: false, error: { code: 'AGENT_RESERVED', message: `"${String(body.agent).trim()}" is a name that only Mushi Mushi gives. Send the name of the agent that makes the fix, such as cursor or claude_code.` } }, 400);
+    }
+    if ((await upkeepReports(db, [report.id])).size) return c.json({ ok: false, error: { code: 'UPKEEP_FIX', message: UPKEEP_NO_CHANGES } }, 409);
 
     const { data: fix, error } = await db
       .from('fix_attempts')
@@ -933,14 +942,14 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     const { data: rows } = await db
       .from('fix_attempts')
       .select(
-        'id, report_id, status, pr_url, pr_number, pr_state, merged_at, check_run_conclusion, ci_infra, started_at, completed_at, created_at, spec_validation_warnings, failure_category',
+        'id, report_id, agent, status, pr_url, pr_number, pr_state, merged_at, check_run_conclusion, ci_infra, started_at, completed_at, created_at, spec_validation_warnings, failure_category',
       )
       .in('project_id', projectIds)
       .gte('created_at', since.toISOString())
       .order('created_at', { ascending: true })
       .limit(500);
 
-    const list = rows ?? [];
+    const list = (rows ?? []).filter(isBugFix);
     // Headline counts are per REPORT from its current state, the same rule
     // as /fixes/stats (fix-report-truth.ts). The per-day series below stays
     // per attempt: it is the history of runs, not the current state.
@@ -1411,6 +1420,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     // ADR 0035: the merge gates for the current head, the automatic-merge
     // outcome and any regression after a Mushi merge.
     // ADR 0132: whether this change needs a person to read its diff before it merges, and whether one did.
+    const readOnly = await viewerOnly(db, userId, [fix.project_id as string]);
     const [review, verification, diff_read] = await Promise.all([
       loadFixReview(db, prAttemptId, (fix.commit_sha as string | null) ?? null),
       loadFixVerification(db, prAttemptId, (fix.commit_sha as string | null) ?? null),
@@ -1419,7 +1429,9 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
         attemptIds: [...new Set([fix.id as string, prAttemptId])],
         headSha: (fix.commit_sha as string | null) ?? null,
         // GitHub's reviews only for a person in the console (an MCP client polls this route), never via the platform token.
-        github: c.get('authMethod') === 'jwt' ? async () => {
+        // Finding one is stored and frees the merge queue's row, so not for who only reads the app.
+        readOnly,
+        github: c.get('authMethod') === 'jwt' && !readOnly ? async () => {
           const pr = parsePullRequestUrl(canonicalPrUrl(fix.pr_url as string | null) ?? '');
           if (!pr) return null;
           const token = await resolveProjectGithubToken(db, fix.project_id as string, await installationIdForAttempt(db, fix as never), {
@@ -2189,7 +2201,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     }
     const { data, error } = await db
       .from('project_repos')
-      .select('id, repo_url, default_branch, github_app_installation_id, indexing_enabled, last_indexed_at, index_swept_at, index_coverage_state, index_files_indexed, index_files_eligible, role, path_globs, is_primary, created_at, updated_at')
+      .select('id, repo_url, default_branch, github_app_installation_id, indexing_enabled, last_indexed_at, index_swept_at, index_coverage_state, index_files_indexed, index_files_eligible, role, path_globs, is_primary, created_at, updated_at, former_names, renamed_at, reconnect_needed_at')
       .eq('project_id', projectId)
       .order('is_primary', { ascending: false })
       .order('created_at', { ascending: true });
@@ -2241,7 +2253,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
         project_id: body.projectId,
         repo_url: repoUrl,
         role,
-        path_globs: body.pathGlobs ?? null,
+        path_globs: body.pathGlobs ?? [],
         default_branch: defaultBranch,
         is_primary: false,
         indexing_enabled: true,
@@ -2290,6 +2302,13 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     }
     const updates: Record<string, unknown> = {};
     if (body.repoUrl !== undefined) updates.repo_url = body.repoUrl.trim().replace(/\.git$/, '').replace(/\/$/, '');
+    if (updates.repo_url !== undefined) {
+      const { data: before, error: beforeErr } = await db.from('project_repos').select('repo_url').eq('id', repoId).eq('project_id', body.projectId).maybeSingle();
+      if (beforeErr) return dbError(c, beforeErr);
+      // Another repository by hand: what GitHub said about the old one no longer counts (ADR 0165). The form
+      // sends the address every time, so an unchanged one keeps it.
+      if (before && before.repo_url !== updates.repo_url) Object.assign(updates, { github_repo_id: null, former_names: null, renamed_at: null, reconnect_needed_at: null });
+    }
     if (body.role !== undefined) updates.role = body.role;
     if (body.pathGlobs !== undefined) updates.path_globs = body.pathGlobs;
     if (body.defaultBranch !== undefined) {

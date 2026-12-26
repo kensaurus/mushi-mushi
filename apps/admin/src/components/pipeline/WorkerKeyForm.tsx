@@ -17,6 +17,7 @@ import { HelpNote } from '../ui/HelpNote'
 import { consoleDate } from '../../lib/format'
 import { docsUrl } from '../../lib/docsUrl'
 import { cliCommand } from '../../lib/cliSetupCommands'
+import { useMayChangeApps } from './useMayChangeApps'
 
 interface Props {
   projects: Array<{ id: string; name: string }>
@@ -27,7 +28,7 @@ interface Props {
 const DEFAULT_DAYS = 30
 
 /**
- * Every app the person can open, with the page's own first: one machine usually
+ * Every app the person may change (the server makes no key for an app they only view), with the page's own first: one machine usually
  * fixes several apps. On an app's page the form used to list only that app, so a
  * key for a multi-app machine meant finding "All apps" first (P4, 2026-12-04).
  */
@@ -39,10 +40,18 @@ function workerKeyApps(
   return [...page, ...(all ?? []).filter((p) => !seen.has(p.id)).sort((a, b) => a.name.localeCompare(b.name))]
 }
 
-export function WorkerKeyForm({ projects: pageProjects, onCreated }: Props) {
+/** The apps a worker key can name; none = this person cannot make one, so nothing offers it. */
+export function useWorkerKeyApps(pageProjects: Array<{ id: string; name: string }>): Array<{ id: string; name: string }> {
   const { data: allPayload } = usePageData<{ projects?: Array<{ id: string; name: string }> }>('/v1/admin/projects?view=switcher')
-  const projects = useMemo(() => workerKeyApps(pageProjects, allPayload?.projects), [pageProjects, allPayload])
-  const [chosen, setChosen] = useState<Set<string>>(() => new Set(pageProjects.length === 1 ? [pageProjects[0]!.id] : []))
+  const mayChange = useMayChangeApps()
+  return useMemo(() => workerKeyApps(pageProjects, allPayload?.projects).filter((p) => mayChange(p.id)), [pageProjects, allPayload, mayChange])
+}
+
+export function WorkerKeyForm({ projects: pageProjects, onCreated }: Props) {
+  const projects = useWorkerKeyApps(pageProjects)
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(pageProjects.length === 1 ? [pageProjects[0]!.id] : []))
+  // An app that turned out to be view only is off the list, so it is not sent either.
+  const chosen = useMemo(() => new Set(projects.filter((p) => picked.has(p.id)).map((p) => p.id)), [projects, picked])
   const [label, setLabel] = useState('')
   const [days, setDays] = useState<number | null>(DEFAULT_DAYS)
   const [busy, setBusy] = useState(false)
@@ -93,7 +102,7 @@ export function WorkerKeyForm({ projects: pageProjects, onCreated }: Props) {
             label={p.name}
             checked={chosen.has(p.id)}
             onChange={(on) =>
-              setChosen((prev) => {
+              setPicked((prev) => {
                 const next = new Set(prev)
                 if (on) next.add(p.id)
                 else next.delete(p.id)

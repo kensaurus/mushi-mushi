@@ -97,7 +97,6 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
   const [busy, setBusy] = useState<string | null>(null)
   const [done, setDone] = useState<Map<string, Done>>(new Map())
   const stuck = causes.filter((c) => !c.setAside)
-  const total = stuck.reduce((n, c) => n + c.count, 0)
   // One solid button in the section (ADR 0099): the first reason a button clears. The rest are quiet,
   // so four black buttons in a column no longer compete (live walk 2026-12-05).
   // The row marked Start here holds it, whatever its button does (opening its list included), so the
@@ -189,8 +188,8 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
             <p className="text-xs text-fg-secondary" data-testid="whats-stuck-lead">
               {stuck.length === 0
                 ? 'Nothing is stuck.'
-                : // Counts, not a sentence (text walls round 3): each row carries its own next step.
-                  `${total} stuck · ${stuck.length} ${stuck.length === 1 ? 'reason' : 'reasons'}`}
+                : // The status line above says how many are stuck; here only how many reasons.
+                  `${stuck.length} ${stuck.length === 1 ? 'reason' : 'reasons'}`}
             </p>
           )}
           <ListRows aria-label="What's stuck" data-testid="whats-stuck-list">

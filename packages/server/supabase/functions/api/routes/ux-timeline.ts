@@ -45,6 +45,7 @@ import { runBuild } from '../../_shared/ux-scorecard-stats.ts'
 import { FIX_REPAIR_PATHS } from '../../_shared/report-repair.ts'
 import { retryAfter } from '../../_shared/retry-after.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
+import { UPKEEP_AGENT } from '../../_shared/upkeep-link.ts'
 
 const tlog = log.child('ux-timeline')
 const READ_URL_TTL_SEC = 3600
@@ -105,7 +106,11 @@ async function readFixes(db: Db, projectId: string, since: string): Promise<Time
     tlog.warn('could not read the repairs', { err: error.message })
     return null
   }
-  return ((data ?? []) as Array<{ report_id: string; path: string | null; repaired_at: string | null }>).map((r) => ({ id: r.report_id, title: 'Report', path: r.path, repaired_at: r.repaired_at }))
+  // Upkeep repairs no bug. Its report has the id of its fix, so the few ids are read by name.
+  const { data: upkeep, error: unread } = await db.from('fix_attempts').select('report_id').eq('project_id', projectId).eq('agent', UPKEEP_AGENT).gte('shipped_at', since).limit(1000)
+  if (unread) return null
+  const out = new Set(((upkeep ?? []) as Array<{ report_id: string }>).map((r) => r.report_id))
+  return ((data ?? []) as Array<{ report_id: string; path: string | null; repaired_at: string | null }>).filter((r) => !out.has(r.report_id)).map((r) => ({ id: r.report_id, title: 'Report', path: r.path, repaired_at: r.repaired_at }))
 }
 
 /** The titles of the reports the timeline shows (at most 5 a stop), read once after it is built. */

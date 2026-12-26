@@ -122,7 +122,7 @@ export function SentryImportPanel({ sentryProjects, onImported, showHeading = tr
         <div className="flex items-center justify-between gap-2">
           <div className="text-xs font-medium text-fg">Import existing Sentry issues</div>
           {/* The same import sits on the Bugs page, where the imported reports land. */}
-          <Link to="/reports?import=sentry" className="text-2xs text-accent hover:underline shrink-0">
+          <Link to="/reports?import=sentry" className="text-xs text-link hover:underline shrink-0">
             Import from the Bugs page →
           </Link>
         </div>
@@ -220,7 +220,7 @@ export function SentryImportPanel({ sentryProjects, onImported, showHeading = tr
                   {OUTCOME_LABEL[item.outcome] ?? item.outcome}
                 </span>
                 {item.reportId ? (
-                  <Link to={`/reports/${item.reportId}`} className="text-accent hover:underline shrink-0">
+                  <Link to={`/reports/${item.reportId}`} className="text-link hover:underline shrink-0">
                     Open report
                   </Link>
                 ) : null}

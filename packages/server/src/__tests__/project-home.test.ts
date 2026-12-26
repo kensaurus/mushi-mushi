@@ -376,7 +376,7 @@ describe('buildNeedsYou', () => {
     const hold = items.find((i) => i.id === 'pipeline_hold')!
     expect(hold.text).toBe('45 PRs: the review says do not merge; you decide.')
     expect(hold.action.to).toBe('/pipeline?project=p1&group=hold')
-    expect(items.find((i) => i.id === 'critical_waiting')!.action.to).toBe('/reports?status=open&severity=critical')
+    expect(items.find((i) => i.id === 'critical_waiting')!.action).toEqual({ label: 'Open the bugs', to: '/reports?status=open&severity=critical' })
   })
 
   it('F4 and J8b: no "merged, not deployed" ask for an app with no live site; a failed fix run is still asked', () => {

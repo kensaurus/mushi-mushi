@@ -45,6 +45,7 @@ const log = rootLog.child('bug-guards')
 
 export { BUG_GUARD_FLAGS } from './bug-guards-ship.ts'
 import { recordRecurrence } from './bug-guards-recurrence.ts'
+import { isBugFix } from './upkeep-link.ts'
 
 /** The most live guards Mushi check reads for one repository. */
 export const MAX_LIVE_GUARDS = 500
@@ -261,7 +262,7 @@ export async function applyGuardMerge(
  * Any merged pull request (the GitHub webhook): apply it to the guards of every app whose
  * Mushi check stored a `guards` item for its head. Background; never throws.
  */
-export async function applyGuardMergeForPr(db: SupabaseClient, input: { repo: string; prNumber: number; headSha: string }): Promise<void> {
+export async function applyGuardMergeForPr(db: SupabaseClient, input: { repo: string; prNumber: number; headSha: string; foreign?: ReadonlySet<string> }): Promise<void> {
   try {
     const { data } = await db
       .from('pr_checks')
@@ -271,7 +272,7 @@ export async function applyGuardMergeForPr(db: SupabaseClient, input: { repo: st
       .eq('head_sha', input.headSha)
       .limit(10)
     const projects = [...new Set(((data ?? []) as Array<{ project_id: string }>).map((r) => r.project_id))]
-    for (const projectId of projects) await applyGuardMerge(db, { projectId, repo: input.repo, prNumber: input.prNumber, headSha: input.headSha })
+    for (const projectId of projects) if (!input.foreign?.has(projectId)) await applyGuardMerge(db, { projectId, repo: input.repo, prNumber: input.prNumber, headSha: input.headSha })
   } catch (err) {
     log.warn('Applying a merged pull request to bug guards failed', { repo: input.repo, pr: input.prNumber, err: String(err) })
   }
@@ -414,12 +415,12 @@ function toListRow(g: Record<string, unknown>): GuardListRow {
 export async function guardSummary(db: SupabaseClient, projectId: string, days = 90, now = new Date()): Promise<{ coverage: GuardCoverage; removed: GuardListRow[]; lax: GuardListRow[]; days: number }> {
   const since = new Date(now.getTime() - days * 86_400_000).toISOString()
   const [{ data: shipped }, { data: guards }] = await Promise.all([
-    db.from('fix_attempts').select('report_id').eq('project_id', projectId).not('shipped_at', 'is', null).gte('shipped_at', since).not('report_id', 'is', null).limit(2000),
+    db.from('fix_attempts').select('report_id, agent').eq('project_id', projectId).not('shipped_at', 'is', null).gte('shipped_at', since).not('report_id', 'is', null).limit(2000),
     db.from('bug_guards').select(LIST_COLUMNS).eq('project_id', projectId).order('created_at', { ascending: false }).limit(2000),
   ])
   const rows = ((guards ?? []) as Array<Record<string, unknown>>).map(toListRow)
   const coverage = guardCoverage({
-    shipped: ((shipped ?? []) as Array<{ report_id: string }>).map((s) => ({ reportId: s.report_id })),
+    shipped: ((shipped ?? []) as Array<{ report_id: string; agent?: string | null }>).filter(isBugFix).map((s) => ({ reportId: s.report_id })),
     guards: rows.map((g) => ({ reportId: g.reportId, state: g.state, reasonChecked: g.reasonChecked, retiredReason: g.retiredReason })),
   })
   return {

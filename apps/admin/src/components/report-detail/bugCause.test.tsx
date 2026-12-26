@@ -4,8 +4,9 @@
 
 /**
  * FILE: apps/admin/src/components/report-detail/bugCause.test.tsx
- * PURPOSE: The open bug reads in the panel's order (ADR 0153 §6): the title, its status and one button, who
- *          reported it and where, then what is going on and why. The cards below then do not say it again, and lose nothing the title card does not show.
+ * PURPOSE: The open bug reads top to bottom: the title, what is going on, how far it is with one button, why it
+ *          broke beside what fixes it, then who reported it and where.
+ *          The cards below do not say any of it again, and keep what the page's top does not show.
  */
 
 import { act, createElement } from 'react'
@@ -20,6 +21,7 @@ vi.mock('./DeleteReportMenu', () => ({ DeleteReportMenu: () => null }))
 vi.mock('./FixWithAgentPanel', () => ({ FixWithAgentPanel: () => null }))
 
 import { bugCause } from './bugCause'
+import { CauseAndFix } from './CauseAndFix'
 import { DiagnosisFixHero } from './DiagnosisFixHero'
 import { ReportDetailHeader } from './ReportDetailHeader'
 
@@ -52,30 +54,32 @@ const page = (report: ReportDetail) =>
   act(() =>
     root.render(
       createElement(MemoryRouter, null,
-        createElement(ReportDetailHeader, { report, reporterShort: 'a', stateInHeader: true, state: createElement('p', { 'data-testid': 'the-status' }) }),
+        createElement(ReportDetailHeader, { report, reporterShort: 'a', stateInHeader: true, state: createElement('div', { 'data-testid': 'the-status' }, createElement(CauseAndFix, bugCause(report, TITLE))) }),
         createElement('div', { id: 'below' }, createElement(DiagnosisFixHero, { report, above: bugCause(report, TITLE) }))),
     ),
   )
 const times = (text: string) => host.textContent!.split(text).length - 1
 
-describe('what happened and why, in the title card', () => {
-  it('follows the title, the status and the facts, as in the panel beside the list', () => {
+describe('what happened and why, at the top of the bug', () => {
+  it('the story follows the title, the cause and the fix stand with the status, the facts come last', () => {
     page(r())
     const cause = host.querySelector('[data-testid="bug-cause"]')!
     const title = host.querySelector('[data-testid="report-detail-title"]')!
     const facts = [...host.querySelectorAll('[data-testid="bug-facts"] dt')]
     expect(facts.map((f) => f.textContent)).toEqual(['Filed by', 'App', 'Where', 'See also'])
-    const order = [title, host.querySelector('[data-testid="the-status"]')!, ...facts, cause]
+    const order = [title, host.querySelector('[data-testid="bug-cause-story"]')!, cause, ...facts]
     for (let i = 1; i < order.length; i++) expect(order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING, String(i)).toBeTruthy()
-    expect(cause.textContent).toContain(STORY)
+    expect(host.querySelector('[data-testid="the-status"]')!.contains(cause)).toBe(true)
+    expect(order[1]!.textContent).toContain(STORY)
     expect(cause.textContent).toContain(CAUSE)
+    expect(cause.textContent).toContain('Lock the button.')
   })
 
-  it('says each once, and the diagnosis card keeps the fix and the steps', () => {
+  it('says each once, the fix too, and the diagnosis card keeps the steps', () => {
     page(r())
-    expect([times(CAUSE), times(STORY), times(TITLE)]).toEqual([1, 1, 1])
+    expect([times(CAUSE), times(STORY), times(TITLE), times('Lock the button.')]).toEqual([1, 1, 1, 1])
     const below = host.querySelector('#below')!.textContent!
-    for (const kept of ['Suggested fix', 'Lock the button.', 'How to reproduce', 'Press it again']) expect(below).toContain(kept)
+    for (const kept of ['How to reproduce', 'Press it again']) expect(below).toContain(kept)
   })
 
   it('marks a shaky cause as low confidence, and a sure one not', () => {
@@ -87,7 +91,7 @@ describe('what happened and why, in the title card', () => {
 
   it('draws `code` instead of its backticks, and two sentences without the dash that joined them', () => {
     page(r({ stage2_analysis: null, summary: 'After `mushi login` the saved key goes to a project folder. — The project setting replaces the address.' }))
-    const story = host.querySelector('[data-testid="bug-cause-story"] p')!
+    const story = host.querySelector('[data-testid="bug-cause-story"]')!
     expect(story.textContent).toBe('After mushi login the saved key goes to a project folder. The project setting replaces the address.')
     expect(story.querySelector('code')!.textContent).toBe('mushi login')
   })

@@ -52,7 +52,7 @@ import type { CiAlert } from '../../lib/ciAlerts'
 import { buildCiAppGroups, type CiAppGroup } from '../../lib/ciDebug'
 import { AppGroupSection } from '../ui/app-group'
 import { CiAlertStrip } from './CiAlertStrip'
-import { CiWhyButton } from './CiJobDebug'
+import { CiWhyButton, useCiMayChange } from './CiJobDebug'
 import { ciDataIsCurrent, fixLinkKey, type CiFixLinks } from '../../lib/ciView'
 import { ciJobKey, ciJobKeys, ciRepoKey, ciRunnerKey, useCiLink, type CiKey } from '../../lib/ciHighlight'
 import { LINK_ACCENT } from '../../lib/chipTone'
@@ -60,6 +60,8 @@ import { useNow } from '../../lib/useNow'
 import { DataTableCell, DataTableHead } from '../ui'
 import { IconExternalLink } from '../icons'
 import { BarCell } from '../signal/BarCell'
+import { LABEL_CHIP } from './CiAlertStrip'
+import { CiTimeline } from './CiTimeline'
 import { RunBar, StatusMark, StatusPill, type RunStatus } from '../signal/StatusMark'
 
 /**
@@ -67,9 +69,10 @@ import { RunBar, StatusMark, StatusPill, type RunStatus } from '../signal/Status
  * two thirds of a wide Now view, or a phone. 1 → 2 → 3 → 4 → 5 columns.
  */
 export const MACHINE_GRID = '@xl:grid-cols-2 @4xl:grid-cols-3 @min-[88rem]:grid-cols-4 @min-[120rem]:grid-cols-5'
-const BOARD_SPAN = '@min-[72rem]:col-span-2'
+const BOARD_SPAN = '@5xl:col-span-2'
 const H3 = 'mb-1.5 flex items-center gap-2 text-xs font-semibold text-fg'
-const CHIP = 'inline-flex max-w-full items-center gap-1 truncate rounded-sm border border-edge bg-surface-raised px-1.5 py-px text-2xs font-semibold text-fg'
+/** An app, a PR or a branch is words; the page's one chip is a runner label (LABEL_CHIP). */
+const CHIP = 'inline-flex max-w-full items-center gap-1 truncate text-xs text-fg-secondary'
 const labelKey = (l: string): CiKey => `label:${l.toLowerCase()}`
 
 /** The tile's left edge: the only frame a machine gets inside its section (one level of card, 2026-11-18). */
@@ -133,6 +136,36 @@ export function MissingLabelsLine({ shared }: { shared: Map<string, string[]> })
   )
 }
 
+/** The machine beside its bars on the timeline: name and state, what it is, how full it is. */
+function MachineLabel({ m, sharedMissing }: { m: MachineNow; sharedMissing: ReadonlyMap<string, string[]> }) {
+  const ownMissing = (m.missingLabels ?? []).filter((l) => !sharedMissing.has(l))
+  const keys = [...(m.runnerNames ?? []).map(ciRunnerKey), ...(m.labels ?? []).map(labelKey), ...(m.missingLabels ?? []).map(labelKey), `machine:${m.id}`]
+  const link = useCiLink(keys, keys[0] ?? `machine:${m.id}`)
+  const status = machineStatus(m)
+  return (
+    <div {...link} className={`${link.className} space-y-0.5`} data-testid={`ci-machine-${m.id}`} data-status={status}>
+      <div className="flex min-w-0 items-center gap-1.5">
+        <StatusMark status={status} size={12} />
+        <span className="truncate text-sm font-semibold text-fg">{m.name}</span>
+        <span className={`ml-auto shrink-0 text-xs font-medium ${status === 'failed' ? 'text-st-failed-ink' : status === 'running' ? 'text-st-running-ink' : 'text-fg-secondary'}`}>{machineWord(m)}</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-4.5 text-xs text-fg-secondary">
+        {m.detail && <span>{m.detail}{m.kind === 'github' ? ' · billed by GitHub' : ''}</span>}
+        {(m.labels ?? []).map((l) => <span key={l} className={LABEL_CHIP}>{l}</span>)}
+        {ownMissing.map((l) => (
+          <span key={`x${l}`} title={`Jobs wait for “${l}”, and this idle machine has no runner with it`} data-testid="ci-machine-missing-label"><StatusPill status="failed" label={`missing ${l}`} /></span>
+        ))}
+      </div>
+      {(m.busyPct != null || m.memPct != null) && (
+        <div className="grid grid-cols-2 gap-3 pl-4.5">
+          <Gauge label="CPU" pct={m.busyPct} />
+          <Gauge label="Mem" pct={m.memPct} />
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function MachineCard({ m, testId, sharedMissing }: { m: MachineNow; testId?: string; sharedMissing?: ReadonlyMap<string, string[]> }) {
   const ownMissing = (m.missingLabels ?? []).filter((l) => !sharedMissing?.has(l))
   const keys = [...(m.runnerNames ?? []).map(ciRunnerKey), ...(m.labels ?? []).map(labelKey), ...(m.missingLabels ?? []).map(labelKey), `machine:${m.id}`]
@@ -180,7 +213,7 @@ export function MachineCard({ m, testId, sharedMissing }: { m: MachineNow; testI
               </span>
             ))}
             {(m.labels ?? []).map((l) => (
-              <span key={l} className="rounded-sm border border-edge-subtle bg-surface-overlay px-1.5 py-px text-3xs text-fg-secondary">
+              <span key={l} className={LABEL_CHIP}>
                 {l}
               </span>
             ))}
@@ -251,10 +284,11 @@ export function sharedLiveOrigin(jobs: ReadonlyArray<{ app: string; job: { prNum
 function RunningRow({ r, fixLinks, hideOrigin = false }: { r: RunningNow; fixLinks?: CiFixLinks; hideOrigin?: boolean }) {
   const link = useCiLink(ciJobKeys(r.job), ciJobKey(r.job.repo, r.job.jobName))
   const status: RunStatus = r.slow ? 'slow' : 'running'
+  const mayChange = useCiMayChange()(r.job.projectId)
   return (
     <li
       {...link}
-      className={`${link.className} grid grid-cols-1 items-center gap-x-3 gap-y-1 px-2.5 py-1.5 @xl:grid-cols-2`}
+      className={`${link.className} grid grid-cols-1 items-center gap-x-3 gap-y-1 py-1.5 @xl:grid-cols-2`}
       data-testid={`ci-running-${r.job.id}`}
       data-status={status}
       title={r.machine ? `On ${r.machine.name}` : undefined}
@@ -265,9 +299,11 @@ function RunningRow({ r, fixLinks, hideOrigin = false }: { r: RunningNow; fixLin
         {!hideOrigin && <span className={CHIP}>{r.app}</span>}
         {!hideOrigin && r.job.prNumber != null && <span className={`${CHIP}`}>#{r.job.prNumber}</span>}
         <FixLink job={r.job} fixLinks={fixLinks} />
-        <CiWhyButton jobId={r.job.id} label="Inspect" title="The live steps, and Cancel run" />
       </span>
-      {r.elapsedS != null && <RunBar elapsedS={r.elapsedS} usualS={r.usualS} label={runLabel(r)} />}
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="min-w-0 flex-1">{r.elapsedS != null && <RunBar elapsedS={r.elapsedS} usualS={r.usualS} label={runLabel(r)} />}</span>
+        <CiWhyButton jobId={r.job.id} label="Inspect" title={mayChange ? 'The live steps, and Cancel run' : 'The live steps'} />
+      </span>
     </li>
   )
 }
@@ -275,15 +311,16 @@ function RunningRow({ r, fixLinks, hideOrigin = false }: { r: RunningNow; fixLin
 /** One job waiting for a machine, under its group's header: mark, job, app, PR, wait. */
 function WaitingRow({ w, fixLinks, hideOrigin = false }: { w: WaitingNow; fixLinks?: CiFixLinks; hideOrigin?: boolean }) {
   const link = useCiLink([...ciJobKeys(w.job), ...w.needs.map(labelKey)], ciJobKey(w.job.repo, w.job.jobName))
+  const mayChange = useCiMayChange()(w.job.projectId)
   return (
-    <li {...link} className={`${link.className} flex min-w-0 flex-wrap items-center gap-1.5 py-1.5 pr-2.5 pl-6`} data-testid={`ci-waiting-${w.job.id}`} data-status="waiting">
+    <li {...link} className={`${link.className} flex min-w-0 flex-wrap items-center gap-1.5 py-1.5 pl-4.5`} data-testid={`ci-waiting-${w.job.id}`} data-status="waiting">
       <StatusMark status="waiting" label="Waiting for a machine" />
       <JobName name={w.job.jobName} url={w.job.htmlUrl} />
       {!hideOrigin && <span className={CHIP}>{w.app}</span>}
       {!hideOrigin && w.job.prNumber != null && <span className={`${CHIP}`}>#{w.job.prNumber}</span>}
       <FixLink job={w.job} fixLinks={fixLinks} />
       <span className="ml-auto text-xs font-bold text-st-waiting-ink tabular-nums">{durationWords(w.waitS)}</span>
-      <CiWhyButton jobId={w.job.id} label="Inspect" title="What it waits for, and Cancel run" />
+      <CiWhyButton jobId={w.job.id} label="Inspect" title={mayChange ? 'What it waits for, and Cancel run' : 'What it waits for'} />
     </li>
   )
 }
@@ -298,7 +335,7 @@ function WaitingGroupHeader({ g }: { g: WaitingGroup }) {
   const link = useCiLink(keys, keys[0] ?? `waiting:${g.key}`)
   const n = g.jobs.length
   return (
-    <li {...link} className={`${link.className} flex min-w-0 flex-wrap items-center gap-1.5 px-2.5 py-1`} data-testid={`ci-waiting-group-${g.key || 'cloud'}`} data-status="waiting">
+    <li {...link} className={`${link.className} flex min-w-0 flex-wrap items-center gap-1.5 py-1`} data-testid={`ci-waiting-group-${g.key || 'cloud'}`} data-status="waiting">
       <StatusMark status="waiting" />
       <span className="text-xs font-bold text-st-waiting-ink tabular-nums">
         {n} waiting for{g.needs.length === 0 ? ' a machine' : ''}
@@ -308,7 +345,7 @@ function WaitingGroupHeader({ g }: { g: WaitingGroup }) {
       {g.needs.map((l) => (
         <span
           key={l}
-          className="inline-flex items-center gap-1 rounded-sm border border-edge-subtle bg-surface-raised px-1.5 py-px text-2xs font-semibold text-st-waiting-ink"
+          className={LABEL_CHIP}
           title={g.mismatch ? `Needs “${l}”: an idle machine is not set up for it` : `Needs a “${l}” machine`}
           data-testid="ci-waiting-label"
           data-mismatch={g.mismatch || undefined}
@@ -418,12 +455,14 @@ function SingleRow({ group: g, failure: f, step }: { group: FailureGroup; failur
   const link = useCiLink([ciRepoKey(g.repo), ...ciJobKeys(f.job)], ciJobKey(f.job.repo, f.job.jobName))
   const what = f.kind === 'code' ? step ?? 'failed' : f.kind === 'machine' ? 'machine stopped · re-run' : 'cancelled before a machine took it'
   return (
-    <li {...link} className={`${link.className} flex min-w-0 flex-wrap items-center gap-1.5 px-2.5 py-1.5`} data-testid={`ci-broke-${g.key}`}>
-      <StatusMark status={failureStatus(f)} label={f.kind === 'code' ? 'Failed' : 'Did not finish'} />
-      <span className={CHIP}>{g.app}</span>
-      <span className={`${CHIP}`}>{g.prNumber != null ? `#${g.prNumber}` : g.branch ?? 'branch'}</span>
-      <span className="truncate text-xs font-bold text-fg">{f.job.jobName}</span>
-      <span className="truncate text-xs text-fg-secondary">{what}</span>
+    <li {...link} className={`${link.className} flex min-w-0 items-start gap-1.5 py-1.5`} data-testid={`ci-broke-${g.key}`}>
+      <span className="mt-1"><StatusMark status={failureStatus(f)} label={f.kind === 'code' ? 'Failed' : 'Did not finish'} /></span>
+      <span className="flex min-h-7 min-w-0 flex-1 flex-wrap items-center gap-x-1.5">
+        <span className="truncate text-xs font-bold text-fg">{f.job.jobName}</span>
+        <span className="text-xs text-fg">{what}</span>
+        <span className={CHIP}>{g.app}</span>
+        <span className={CHIP}>{g.prNumber != null ? `#${g.prNumber}` : g.branch ?? 'branch'}</span>
+      </span>
       <span className="ml-auto flex items-center gap-1.5">
         <CiWhyButton jobId={f.job.id} />
         {f.job.htmlUrl && (
@@ -701,7 +740,7 @@ export function CiStatusBoard({ overview, fixLinks, groupByApp = false, alerts =
   return (
     // The wrapper is the container: a container query never matches the container element itself.
     <div className="@container">
-      <div className="grid grid-cols-1 items-start gap-4 @min-[72rem]:grid-cols-2" data-testid="ci-status-board">
+      <div className="grid grid-cols-1 items-start gap-4 @5xl:grid-cols-2 @5xl:gap-x-10" data-testid="ci-status-board">
         {/* The one-sentence answer, for screen readers; the tiles below say it as pictures. */}
         <p className="sr-only" data-testid="ci-status-headline" role="status">
           {status.headline}
@@ -709,32 +748,25 @@ export function CiStatusBoard({ overview, fixLinks, groupByApp = false, alerts =
 
         {/* 1. Which machine is doing what? */}
         <section aria-labelledby="ci-machines-now" className={BOARD_SPAN}>
-          <h3 id="ci-machines-now" className={H3}>
-            {current ? 'Machines right now' : 'Machines'}
-            {/* The key to the cards' marks: nothing to explain where there is no card. */}
-            {machines.length > 0 && (
-              <span className="flex items-center gap-2 font-normal text-fg-secondary">
-                <span className="inline-flex items-center gap-1"><StatusMark status="running" size={9} /> running</span>
-                <span className="inline-flex items-center gap-1"><StatusMark status="idle" size={9} /> idle</span>
-                <span className="inline-flex items-center gap-1"><StatusMark status="failed" size={9} /> offline</span>
-              </span>
-            )}
-          </h3>
-          {machines.length > 0 ? (
-            <ul className={`grid grid-cols-1 gap-2 ${MACHINE_GRID}`} data-testid="ci-machines-now">
-              {machines.map((m) => (
-                <MachineCard key={m.id} m={m} sharedMissing={sharedMissing} />
-              ))}
-            </ul>
-          ) : (
-            <p className="text-xs text-fg-secondary" data-testid="ci-no-machines">
-              {askFor === 'own'
-                ? 'No machine has reported in.'
-                : askFor === 'github'
-                  ? `${groupByApp ? "These apps' tests run" : "This app's tests run"} on GitHub's machines.`
-                  : 'No recent job to show a machine for.'}
-            </p>
+          {machines.length > 0 ? null : (
+            <>
+              <h3 id="ci-machines-now" className={H3}>{current ? 'Machines right now' : 'Machines'}</h3>
+              <p className="mb-2 text-xs text-fg-secondary" data-testid="ci-no-machines">
+                {askFor === 'own'
+                  ? 'No machine has reported in.'
+                  : askFor === 'github'
+                    ? `${groupByApp ? "These apps' tests run" : "This app's tests run"} on GitHub's machines.`
+                    : 'No recent job to show a machine for.'}
+              </p>
+            </>
           )}
+          <div id="ci-timeline" data-testid="ci-machines-now">
+            <CiTimeline
+              jobs={overview.jobs}
+              title={machines.length > 0 ? <h3 id="ci-machines-now" className="sr-only">Machines</h3> : null}
+              machines={machines.map((m) => ({ id: m.id, runners: m.runnerNames ?? [], label: <MachineLabel m={m} sharedMissing={sharedMissing} /> }))}
+            />
+          </div>
           <MissingLabelsLine shared={sharedMissing} />
         </section>
 

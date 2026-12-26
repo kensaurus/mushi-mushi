@@ -89,7 +89,7 @@ export function ExploreDiagramPanel({ projectId }: Props) {
   }
 
   if (loading && !data) {
-    return <div className="h-[560px] animate-pulse rounded-md bg-surface-raised" role="status" aria-label="Loading diagram" />
+    return <div className="h-[560px] motion-safe:animate-pulse rounded-md bg-surface-overlay" role="status" aria-label="Loading diagram" />
   }
   if (error) return <ErrorAlert message={error} onRetry={() => void load()} />
 
@@ -177,7 +177,7 @@ export function ExploreDiagramPanel({ projectId }: Props) {
           {selected.description && <p className="text-xs text-fg-secondary">{selected.description}</p>}
           {selected.path ? (
             <a
-              className="inline-block text-xs text-brand underline"
+              className="inline-block text-xs text-link underline"
               href={githubPathUrl(diagram.repo_owner, diagram.repo_name, diagram.commit_sha, selected.path)}
               target="_blank"
               rel="noreferrer"
@@ -199,7 +199,7 @@ export function ExploreDiagramPanel({ projectId }: Props) {
               <ul className="space-y-0.5 text-xs">
                 {selectedOverlay.reports.map((r) => (
                   <li key={r.id}>
-                    <Link className="text-brand underline" to={`/reports/${r.id}`}>
+                    <Link className="text-link underline" to={`/reports/${r.id}`}>
                       {r.summary || `Report ${r.id.slice(0, 8)}`}
                     </Link>
                     {r.severity && <span className="ml-1 text-fg-faint">· {r.severity}</span>}
@@ -224,7 +224,7 @@ export function ExploreDiagramPanel({ projectId }: Props) {
                     <span className="font-medium text-fg-secondary">{f.rule_id}</span>
                     <span className="text-fg-muted">: {f.message} </span>
                     <a
-                      className="text-brand underline"
+                      className="text-link underline"
                       href={`${githubPathUrl(diagram.repo_owner, diagram.repo_name, diagram.commit_sha, f.file_path)}${f.line ? `#L${f.line}` : ''}`}
                       target="_blank"
                       rel="noreferrer"

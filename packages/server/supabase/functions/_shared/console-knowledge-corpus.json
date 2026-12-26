@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-24T11:39:11.892Z",
+  "generatedAt": "2026-12-25T00:57:59.760Z",
   "docs": [
     {
       "doc_path": "recipes/clear-whats-stuck.md",
@@ -348,10 +348,10 @@
       "doc_path": "pages/recipe.md",
       "section": "main",
       "title": "App blueprint",
-      "body": "# App blueprint\n\nWhat this app is built from — database, design system, routes, CI, deploy, env and integrations — and what changed.\n\nRoute: /recipe\nSection: health\n\nKeywords: recipe, app recipe, blueprint, stack, design system, tokens, gates, ci, deploy, env, integrations, manifest, mushi.recipe.json\n\nUse this page when the user asks about: recipe, app recipe, blueprint, stack, design system, tokens",
+      "body": "# App blueprint\n\nWhat your app is built from, such as its database and hosting, and what changed.\n\nRoute: /recipe\nSection: health\n\nKeywords: recipe, app recipe, blueprint, stack, design system, tokens, gates, ci, deploy, env, integrations, manifest, mushi.recipe.json\n\nUse this page when the user asks about: recipe, app recipe, blueprint, stack, design system, tokens",
       "route_path": "/recipe",
       "kind": "page",
-      "content_hash": "de44af7ed9f1861aa774b092a529209c4b256c91dcaa880c112695017005106a"
+      "content_hash": "1fec04f9a970b2257ff8b62457f9508aa634003a6ae8794006ddbf91d5646b3b"
     },
     {
       "doc_path": "pages/ci.md",
@@ -393,10 +393,10 @@
       "doc_path": "pages/design.md",
       "section": "main",
       "title": "Design system",
-      "body": "# Design system\n\nDesign tokens, contrast pairs, type scale and the deviance score for off-token code; token and rule edits open a draft PR.\n\nRoute: /design\nSection: health\n\nKeywords: design, design system, tokens, dtcg, colors, contrast, typography, spacing, radius, deviance, off-token, rules\n\nUse this page when the user asks about: design, design system, tokens, dtcg, colors, contrast",
+      "body": "# Design system\n\nThe colors, type sizes and spacing of your app, and where the code does not follow them.\n\nRoute: /design\nSection: health\n\nKeywords: design, design system, tokens, dtcg, colors, contrast, typography, spacing, radius, deviance, off-token, rules\n\nUse this page when the user asks about: design, design system, tokens, dtcg, colors, contrast",
       "route_path": "/design",
       "kind": "page",
-      "content_hash": "e88981d3c6bb5426f46bdc0c187dfbfde5bf3b8ded75b79fb5f526dd443fed3b"
+      "content_hash": "d5e3e902bd75a2220a2b3f7ecf4df7fb8fb190bde037c93c6db9492f3d1a9305"
     },
     {
       "doc_path": "pages/content.md",
@@ -586,6 +586,15 @@
       "route_path": "/health",
       "kind": "page",
       "content_hash": "a8a554c29bcb1185c6f62dd6fa07a66f2ba4f8133c261e25d8fadafedf22aec6"
+    },
+    {
+      "doc_path": "pages/health--view-upkeep.md",
+      "section": "main",
+      "title": "Upkeep",
+      "body": "# Upkeep\n\nYour agent tidies the code in small steps: unused and copied code, one pull request per run.\n\nRoute: /health?view=upkeep\nSection: health\n\nKeywords: upkeep, unused code, copied code, dead code, clean up, refactor, duplicate\n\nUse this page when the user asks about: upkeep, unused code, copied code, dead code, clean up, refactor",
+      "route_path": "/health",
+      "kind": "page",
+      "content_hash": "eb832adfd634e6e483a5c46c86350145a81f221102f35b22cd640663220432c6"
     },
     {
       "doc_path": "pages/health--view-schema.md",

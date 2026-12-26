@@ -27,7 +27,7 @@ describe('paging parameters', () => {
   })
 
   it('runs in all five functions; in api after every cors()', () => {
-    for (const fn of ['api-ext', 'api-loop', 'api-more', 'api-repo']) {
+    for (const fn of ['api-ext', 'api-loop', 'api-more', 'api-repo', 'api-work']) {
       expect(readFileSync(join(FN, fn, 'index.ts'), 'utf8'), fn).toContain("app.use('*', wholeNumberPaging())")
     }
     const api = readFileSync(join(FN, 'api/index.ts'), 'utf8')

@@ -22,6 +22,9 @@ export interface OAuthReturn {
   consumedKeys: string[]
 }
 
+/** The person's role could not be read on the way back, so nothing was connected. */
+const ROLE_NOT_READ = 'could not check your role in this app, so nothing was connected.'
+
 /** Slack OAuth `slack_error` reasons → what happened and what to do. */
 function slackErrorText(reason: string): string {
   const r = reason.replace(/^Error:\s*/i, '').trim()
@@ -30,6 +33,10 @@ function slackErrorText(reason: string): string {
       return 'The Slack install was cancelled, so nothing changed. Click "Add to Slack" again and choose Allow.'
     case 'invalid_state':
       return 'The install link expired or was opened in another tab. Click "Add to Slack" again from this page.'
+    case 'not_allowed':
+      return 'You can no longer change this app (your role changed). Ask an owner or admin to connect Slack.'
+    case 'role_not_read':
+      return `Mushi Mushi ${ROLE_NOT_READ} Click "Add to Slack" again.`
     case 'missing_params':
       return 'Slack sent us back without an install code. Click "Add to Slack" again.'
     case 'server_misconfigured':
@@ -52,6 +59,8 @@ function githubErrorText(reason: string): string {
 }
 
 function linearErrorText(reason: string): string {
+  if (reason === 'not_allowed') return 'You can no longer change this app (your role changed). Ask an owner or admin to connect Linear.'
+  if (reason === 'role_not_read') return `Mushi Mushi ${ROLE_NOT_READ} Click "Connect workspace" again.`
   if (/denied|cancel/i.test(reason)) {
     return 'The Linear install was cancelled, so nothing changed. Click "Connect workspace" again and approve it.'
   }

@@ -128,7 +128,6 @@ vi.mock('../components/PagePosture', () => ({
 // Chrome the setup state does not depend on.
 vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: () => null }))
 vi.mock('../components/Confetti', () => ({ Confetti: () => null }))
-vi.mock('../components/dashboard/QuotaBanner', () => ({ QuotaBanner: () => null }))
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 

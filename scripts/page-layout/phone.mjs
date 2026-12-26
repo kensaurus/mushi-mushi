@@ -118,6 +118,41 @@ export function phoneFrame() {
   return { top: round(first?.getBoundingClientRect().top ?? top), views: Boolean(views), left: round(left), right: round(right), boxes, short, deep, atInset }
 }
 
+/**
+ * A page's views stay in reach while it scrolls (ADR 0158): nothing slides over them, and they do not leave.
+ * Goes down the page in half screens and asks what lies on top of them. Layout answers at once, so it needs no
+ * frame of the (stopped) clock.
+ * @returns {string | null} what is wrong, in words
+ */
+export function phoneViewsHidden() {
+  const main = document.querySelector('#main-content')
+  const views = [...(main?.querySelectorAll('[data-phone-views]') ?? [])].find((el) => el.getBoundingClientRect().height > 0)
+  if (!views) return null
+  const line = views.closest('[data-phone-line]') ?? views
+  const from = main.scrollTop
+  const most = main.scrollHeight - main.clientHeight
+  const step = Math.max(main.clientHeight / 2, most / 24)
+  const at = (y) => {
+    main.scrollTo({ top: y, behavior: 'instant' })
+    const r = views.getBoundingClientRect()
+    const low = main.getBoundingClientRect()
+    if (r.bottom < low.top + r.height - 2 || r.top > low.bottom) return `the views leave the screen ${Math.round(y)} px down`
+    for (const fx of [0.05, 0.3, 0.5, 0.7, 0.95]) {
+      for (const py of [r.top + 5, (r.top + r.bottom) / 2, r.bottom - 5]) {
+        const on = document.elementFromPoint(r.left + r.width * fx, py)
+        if (!on || line.contains(on) || on.contains(line)) continue
+        const bar = on.closest('[data-testid], [role="region"]') ?? on
+        return `${bar.tagName.toLowerCase()}${bar.dataset.testid ? `[${bar.dataset.testid}]` : ''} "${bar.textContent.trim().replace(/\s+/g, ' ').slice(0, 30)}" covers the views ${Math.round(y)} px down`
+      }
+    }
+    return null
+  }
+  let found = null
+  for (let y = 0; !found && y < most + step; y += step) found = at(Math.min(y, most))
+  main.scrollTo({ top: from, behavior: 'instant' })
+  return found
+}
+
 /** Room above the first section: the line (48 + its rule), its views (44 + a rule), and one 8 px band. */
 const PHONE_TOP = { plain: 58, views: 102 }
 /** Words start and end this far from the edge. */
@@ -159,6 +194,16 @@ const FRAME_CASES = [
   [`${SECTION}<section class="panel" style="padding-left:32px">Another one, further in than the first.</section>`, 'off the 16 px'],
 ]
 
+/** A long page with views that stay, and what sticks under them. [views' style, bar's style, a word of the finding or null] */
+const VIEWS_PAGE = (views, bar) => `<style>*{box-sizing:border-box;margin:0}main{height:500px;overflow-y:auto}button{height:44px}</style><main id="main-content"><div data-phone-line style="height:45px;background:#fff;${views}"><div data-phone-views><button>General</button><button>Keys</button></div></div><p style="height:200px">Words</p><div data-testid="bar" style="height:48px;background:#eee;${bar}">Jump to</div><p style="height:2000px">Words</p></main>`
+const VIEWS_CASES = [
+  ['position:sticky;top:0;z-index:10', '', null],
+  ['position:sticky;top:0;z-index:10', 'position:sticky;top:45px;z-index:20', null],
+  ['position:sticky;top:0;z-index:10', 'position:sticky;top:0;z-index:20', 'div[bar] "Jump to" covers the views'],
+  ['position:sticky;top:0;z-index:10', 'position:sticky;top:20px;z-index:20', 'covers the views'],
+  ['', '', 'leave the screen'],
+]
+
 /** Runs the cases in `page`; returns what went wrong, or null. */
 export async function phoneFrameSelfTest(page) {
   await page.setViewportSize({ width: 390, height: 844 })
@@ -166,6 +211,11 @@ export async function phoneFrameSelfTest(page) {
     await page.setContent(FRAME_PAGE(body))
     const got = phoneFrameProblems(await page.evaluate(phoneFrame))
     if (want ? !got.some((g) => g.includes(want)) : got.length) return `case ${i}: ${got.join(' | ') || 'nothing found'}, expected ${want ?? 'nothing'}`
+  }
+  for (const [i, [views, bar, want]] of VIEWS_CASES.entries()) {
+    await page.setContent(VIEWS_PAGE(views, bar))
+    const got = await page.evaluate(phoneViewsHidden)
+    if (want ? !got?.includes(want) : got) return `views case ${i}: ${got ?? 'nothing found'}, expected ${want ?? 'nothing'}`
   }
   return null
 }

@@ -1,7 +1,8 @@
 /**
  * FILE: apps/admin/src/pages/FeedbackPage.tsx
- * PURPOSE: My feedback hub — tab shell (Overview | Active | Shipped | All)
- *          with stats banner, KPI strip, and support ticket list.
+ * PURPOSE: Help & support: what became of the bugs and ideas you sent the Mushi Mushi team. The answer that
+ *          waits leads, then every message with its dates: sent, answered, shipped. Tabs: All, Active,
+ *          Shipped (`?tab=overview` was one more and opens All).
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -13,22 +14,12 @@ import { tabbedPageTitle } from '../lib/pageTitle'
 import { usePageCopy } from '../lib/copy'
 import { useEntitlements } from '../lib/useEntitlements'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
-import {
-  type SupportTicket,
-  TICKET_STATUS_LABEL,
-  TICKET_STATUS_TONE,
-  CATEGORY_LABEL,
-  hasUnreadReply,
-  isShipped,
-  releaseForTicket,
-} from '../lib/supportTickets'
-import { TicketCategoryIcon } from '../components/support/TicketCategoryIcon'
+import { type SupportTicket } from '../lib/supportTickets'
 import { FeedbackModal } from '../components/FeedbackModal'
 import { getMushiSelf, isMushiSelfEnabled, reportMushiBug } from '../lib/mushi-self'
 import { SupportTicketDetailModal } from '../components/support/SupportTicketDetailModal'
-import { FeedbackStatusBanner } from '../components/feedback/FeedbackStatusBanner'
-import { FeedbackSnapshotStrip } from '../components/feedback/FeedbackSnapshotStrip'
-import { EmptySectionMessage } from '../components/report-detail/ReportClassification'
+import { answerWaits, FeedbackLead } from '../components/feedback/FeedbackLead'
+import { TicketList, TICKETS_PAGE_SIZE, type ListFilter } from '../components/feedback/TicketList'
 import { EMPTY_FEEDBACK_STATS, type FeedbackStats, type FeedbackTabId } from '../components/feedback/types'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PhoneLead } from '../components/phone/PhoneBar'
@@ -37,50 +28,25 @@ import { MoreActionsMenu } from '../components/signal/MoreActionsMenu'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import {
-  Badge,
   Btn,
   EmptyState,
-  ErrorAlert,
   FreshnessPill,
-  ListRow,
-  ListRows,
   PanelGroup,
-  RelativeTime,
   Section,
   SegmentedControl,
 } from '../components/ui'
 import { PageLoadError } from '../components/PageLoadError'
+import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 
-type ListFilter = 'all' | 'bug' | 'feature'
-
-const FEEDBACK_TABS: Array<{ id: FeedbackTabId; label: string; description: string }> = [
-  {
-    id: 'overview',
-    label: 'Overview',
-    description: 'Posture banner, top priority, and how feedback differs from user bug Reports.',
-  },
-  {
-    id: 'active',
-    label: 'Active',
-    description: 'Open and in-progress tickets — look for the pulsing “New reply” badge.',
-  },
-  {
-    id: 'shipped',
-    label: 'Shipped',
-    description: 'Ideas linked to a release — version chip shows where your request landed.',
-  },
-  {
-    id: 'all',
-    label: 'All',
-    description: 'Full history with bug vs feature filters.',
-  },
+const FEEDBACK_TABS: Array<{ id: FeedbackTabId; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'active', label: 'Active' },
+  { id: 'shipped', label: 'Shipped' },
 ]
 
 function isFeedbackTab(value: string | null): value is FeedbackTabId {
   return FEEDBACK_TABS.some((t) => t.id === value)
 }
-
-const TICKETS_PAGE_SIZE = 50
 
 function buildTicketsUrl(tab: FeedbackTabId, listFilter: ListFilter, page: number): string {
   const params = new URLSearchParams({ limit: String(TICKETS_PAGE_SIZE), page: String(page) })
@@ -97,7 +63,7 @@ export function FeedbackPage() {
   const copy = usePageCopy('/feedback')
   const [searchParams, setSearchParams] = useSearchParams()
   const tabParam = searchParams.get('tab')
-  const activeTab: FeedbackTabId = isFeedbackTab(tabParam) ? tabParam : 'overview'
+  const activeTab: FeedbackTabId = isFeedbackTab(tabParam) ? tabParam : 'all'
   const activeTabMeta = FEEDBACK_TABS.find((t) => t.id === activeTab) ?? FEEDBACK_TABS[0]
 
   const [listFilter, setListFilter] = useState<ListFilter>('all')
@@ -120,8 +86,6 @@ export function FeedbackPage() {
   useEffect(() => setTicketPage(0), [activeTab, listFilter])
   const ticketsUrl = buildTicketsUrl(activeTab, listFilter, ticketPage)
   const ticketsQuery = usePageData<{ tickets: SupportTicket[]; total?: number; limit?: number }>(ticketsUrl)
-  const ticketsTotal = ticketsQuery.data?.total ?? null
-  const ticketPageCount = ticketsTotal !== null ? Math.max(1, Math.ceil(ticketsTotal / TICKETS_PAGE_SIZE)) : 1
   const projectsQuery = usePageData<{ projects: { id: string; name: string }[] }>('/v1/admin/projects?view=switcher')
 
   const tickets = ticketsQuery.data?.tickets ?? []
@@ -150,7 +114,7 @@ export function FeedbackPage() {
   const setActiveTab = useCallback(
     (id: FeedbackTabId) => {
       const next = new URLSearchParams(searchParams)
-      if (id === 'overview') next.delete('tab')
+      if (id === 'all') next.delete('tab')
       else next.set('tab', id)
       setSearchParams(next, { replace: true, preventScrollReset: true })
     },
@@ -194,23 +158,8 @@ export function FeedbackPage() {
     actions: [{ id: 'feedback-refresh', label: 'Refresh', hint: 'Re-fetch stats + tickets', run: reloadAll }],
   })
 
-  const tabOptions = useMemo(
-    () => [
-      { id: 'overview' as const, label: 'Overview' },
-      {
-        id: 'active' as const,
-        label: 'Active',
-        count: stats.activeTickets > 0 ? stats.activeTickets : undefined,
-      },
-      {
-        id: 'shipped' as const,
-        label: 'Shipped',
-        count: stats.shippedTickets > 0 ? stats.shippedTickets : undefined,
-      },
-      { id: 'all' as const, label: 'All', count: stats.totalTickets > 0 ? stats.totalTickets : undefined },
-    ],
-    [stats],
-  )
+  const countOf: Record<FeedbackTabId, number> = { all: stats.totalTickets, active: stats.activeTickets, shipped: stats.shippedTickets }
+  const tabOptions = FEEDBACK_TABS.map((t) => ({ ...t, count: countOf[t.id] > 0 ? countOf[t.id] : undefined }))
 
   function openFeedback(type: 'bug' | 'feature') {
     // Console bugs go to the dogfood SDK widget (one real report with console
@@ -229,17 +178,7 @@ export function FeedbackPage() {
   }
 
   if (statsLoading && !statsData) {
-    return (
-      <div className="space-y-4 animate-pulse" aria-hidden role="status" aria-label="Loading feedback">
-        <div className="h-8 w-48 rounded bg-surface-raised" />
-        <div className="h-16 rounded bg-surface-raised/60" />
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-20 rounded bg-surface-raised" />
-          ))}
-        </div>
-      </div>
-    )
+    return <PageState><PanelSkeleton label="Loading the feedback" inCard={false} /></PageState>
   }
   if (statsError) return <PageState><PageLoadError error={statsError} resource="feedback stats" onRetry={reloadAll} /></PageState>
 
@@ -275,7 +214,7 @@ export function FeedbackPage() {
         helpUseCases={
           copy?.help?.useCases ?? [
             'Check Active tab for tickets still in triage',
-            'Look for pulsing “New reply” badges when the team responds',
+            'Read what the team answered, and when',
             'Shipped tab shows release version chips for credited ideas',
           ]
         }
@@ -285,7 +224,6 @@ export function FeedbackPage() {
         }
         helpFlowPath="/feedback"
       >
-        {/* The status panel below says how fresh the page is; with nothing sent there is no such panel. */}
         {nothingSent && (
           <span className="hidden sm:inline-flex">
             <FreshnessPill at={statsFetchedAt} isValidating={statsValidating || ticketsQuery.isValidating} />
@@ -295,7 +233,7 @@ export function FeedbackPage() {
         {!nothingSent && (
         <>
         <PhoneLead>
-        <Btn kind="open" size="sm" className="whitespace-nowrap" onClick={() => openFeedback('bug')}>
+        <Btn kind="open" size="sm" variant={answerWaits(stats) ? 'ghost' : 'primary'} className="whitespace-nowrap" onClick={() => openFeedback('bug')}>
           Report a bug
         </Btn>
         </PhoneLead>
@@ -318,36 +256,29 @@ export function FeedbackPage() {
 
       <PanelGroup>
       <PagePosture
-        slots={[
-          {
-            priority: POSTURE_PRIORITY.status,
-            children: (
-              <FeedbackStatusBanner
-                stats={stats}
-                onTab={setActiveTab}
-                onRefresh={reloadAll}
-                refreshing={statsValidating || ticketsQuery.isValidating}
-              />
-            ),
-          },
-          {
-            priority: POSTURE_PRIORITY.heroOrSnapshot,
-            show: !nothingSent,
-            children: (
-              <FeedbackSnapshotStrip
-                stats={stats}
-                statsFetchedAt={statsFetchedAt}
-                statsValidating={statsValidating}
-                statLabels={copy?.statLabels}
-              />
-            ),
-          },
-        ]}
+        slots={[{ priority: POSTURE_PRIORITY.status, children: <FeedbackLead stats={stats} onRead={setOpenTicketId} /> }]}
       />
 
-      {!nothingSent && activeTab === 'overview' && (
+      {!nothingSent && (
+        <TicketList
+          tab={activeTab}
+          tickets={displayTickets}
+          total={ticketsQuery.data?.total ?? null}
+          page={ticketPage}
+          onPage={setTicketPage}
+          listFilter={listFilter}
+          onListFilter={setListFilter}
+          query={ticketsQuery}
+          onRefresh={reloadAll}
+          projectName={projectName}
+          activeProjectId={activeProjectId}
+          onOpen={setOpenTicketId}
+        />
+      )}
+
+      {!nothingSent && activeTab === 'all' && (
         <Section title="Looking for something else?">
-          <ul className="flex flex-col gap-1 text-xs text-fg-secondary">
+          <ul className="flex flex-col gap-1 text-sm text-fg-secondary">
             <li>
               Bugs your own app&apos;s users sent are under{' '}
               <Link to="/reports" className="font-medium text-accent-foreground hover:text-accent">
@@ -373,97 +304,6 @@ export function FeedbackPage() {
             )}
           </ul>
         </Section>
-      )}
-
-      {!nothingSent && (activeTab === 'active' || activeTab === 'shipped' || activeTab === 'all') && (
-        <div className="layout-section flex flex-col gap-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            {activeTab === 'all' ? (
-              <SegmentedControl
-                value={listFilter}
-                onChange={(v) => setListFilter(v as ListFilter)}
-                options={[
-                  { id: 'all', label: 'All types' },
-                  { id: 'bug', label: 'Bugs' },
-                  { id: 'feature', label: 'Features' },
-                ]}
-                ariaLabel="Filter ticket type"
-                size="sm"
-              />
-            ) : (
-              <h2 className="text-sm font-semibold text-fg">
-                {activeTab === 'active' ? 'Open & in progress' : 'Shipped in releases'}
-              </h2>
-            )}
-            <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reloadAll} loading={ticketsQuery.isValidating}>
-              Refresh
-            </Btn>
-          </div>
-
-          {ticketsQuery.error && (
-            <ErrorAlert message={ticketsQuery.error} onRetry={() => ticketsQuery.reload()} />
-          )}
-
-          {ticketsQuery.loading && displayTickets.length === 0 && (
-            <p className="py-6 text-center text-xs text-fg-secondary">Loading your submissions…</p>
-          )}
-
-          {!ticketsQuery.loading && displayTickets.length === 0 && (
-            <div className="space-y-3 py-4">
-              <EmptySectionMessage
-                text={
-                  activeTab === 'active'
-                    ? 'No active submissions'
-                    : activeTab === 'shipped'
-                      ? 'Nothing shipped yet'
-                      : 'No submissions in this view'
-                }
-                hint={
-                  activeTab === 'shipped'
-                    ? 'When we credit your idea in a release, it appears here with a version chip.'
-                    : activeTab === 'active'
-                      ? 'Everything you sent is closed or shipped.'
-                      : 'Nothing of this type yet.'
-                }
-              />
-            </div>
-          )}
-
-          {displayTickets.length > 0 && (
-            <ListRows aria-label="What you sent">
-              {displayTickets.map((t) => (
-                <TicketRow
-                  key={t.id}
-                  ticket={t}
-                  projectLabel={projectName(t.project_id)}
-                  isCurrentProject={t.project_id === activeProjectId}
-                  onOpen={() => setOpenTicketId(t.id)}
-                />
-              ))}
-            </ListRows>
-          )}
-
-          {ticketsTotal !== null && ticketPageCount > 1 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rule-subtle pt-2 text-xs text-fg-secondary">
-              <span className="tabular-nums">
-                {ticketPage * TICKETS_PAGE_SIZE + 1}–{Math.min(ticketsTotal, (ticketPage + 1) * TICKETS_PAGE_SIZE)} of {ticketsTotal}
-              </span>
-              <div className="flex gap-1">
-                <Btn kind="open" glyph="none" size="sm" variant="ghost" disabled={ticketPage === 0} onClick={() => setTicketPage((p) => Math.max(0, p - 1))}>
-                  Newer
-                </Btn>
-                <Btn kind="open" glyph="none"
-                  size="sm"
-                  variant="ghost"
-                  disabled={ticketPage + 1 >= ticketPageCount}
-                  onClick={() => setTicketPage((p) => p + 1)}
-                >
-                  Older
-                </Btn>
-              </div>
-            </div>
-          )}
-        </div>
       )}
       </PanelGroup>
 
@@ -502,51 +342,5 @@ export function FeedbackPage() {
         />
       )}
     </div>
-  )
-}
-
-function TicketRow({
-  ticket: t,
-  projectLabel,
-  isCurrentProject,
-  onOpen,
-}: {
-  ticket: SupportTicket
-  projectLabel: string
-  isCurrentProject: boolean
-  onOpen: () => void
-}) {
-  const release = releaseForTicket(t)
-  const shipped = isShipped(t)
-  const reply = hasUnreadReply(t)
-
-  return (
-    <ListRow
-      // The whole row opens the ticket: the title's button is stretched over it.
-      className="relative hover:bg-surface-hover"
-      mark={<TicketCategoryIcon category={t.category} />}
-      title={
-        <button type="button" onClick={onOpen} className="max-w-full truncate text-left after:absolute after:inset-0 max-sm:whitespace-normal" title={t.subject}>
-          {t.subject}
-        </button>
-      }
-      sub={
-        <span className="max-sm:whitespace-normal">
-          {CATEGORY_LABEL[t.category] ?? t.category}
-          {' · '}
-          <RelativeTime value={t.created_at} />
-          {' · '}
-          {projectLabel}
-          {isCurrentProject && t.project_id ? ' (this app)' : ''}
-          {shipped && release ? ` · Shipped in v${release.version}, ${release.title}` : ''}
-        </span>
-      }
-      actions={
-        <>
-          {reply && (t.status === 'open' || t.status === 'in_progress') && <Badge tone="info">New reply</Badge>}
-          <Badge className={TICKET_STATUS_TONE[t.status]}>{TICKET_STATUS_LABEL[t.status]}</Badge>
-        </>
-      }
-    />
   )
 }

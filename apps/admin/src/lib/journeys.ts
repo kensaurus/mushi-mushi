@@ -7,7 +7,6 @@
  */
 
 import { consoleDate } from './format'
-import type { BadgeTone } from '../components/ui/layout'
 
 export type JourneyFindingKind =
   | 'broken'
@@ -147,7 +146,7 @@ export function testLink(liveUrl: string | null): string | null {
 export const KIND_LABEL: Record<JourneyFindingKind, string> = {
   broken: 'Broken page',
   dead_end: 'Dead end',
-  high_exit: 'People leave',
+  high_exit: 'Visits end here',
   loop: 'Wrong door',
   reload: 'Reloaded',
   duplicate_page: 'Duplicate pages',
@@ -156,6 +155,21 @@ export const KIND_LABEL: Record<JourneyFindingKind, string> = {
   orphan: 'Nothing links here',
   deep_page: 'Too deep',
   unvisited: 'Never opened',
+}
+
+/** What each short name means, in a sentence: beside the map's cards and the chips, whose two words cannot say it. */
+export const KIND_SENTENCE: Record<JourneyFindingKind, string> = {
+  broken: 'The live-site watch found this page failing.',
+  dead_end: 'Most visits end here, and the page links nowhere but the menu.',
+  high_exit: 'Most visits that reach the page end on it.',
+  loop: 'People open a page, come back within seconds and pick a different one.',
+  reload: 'People open the same page again right away.',
+  duplicate_page: 'Two or more pages share most of their text.',
+  route_variant: 'One page answers at more than one address.',
+  duplicate_title: 'Two or more pages have the same title, so nobody can tell them apart.',
+  orphan: 'No page of the site links to it.',
+  deep_page: 'It takes 4 or more clicks from the start page.',
+  unvisited: 'The scan found it, and no visit opened it.',
 }
 
 /** Which source a kind needs, so the empty state can say what to turn on. */
@@ -173,16 +187,17 @@ export const KIND_SOURCE: Record<JourneyFindingKind, 'visits' | 'scan' | 'watch'
   unvisited: 'scan',
 }
 
-export const SEVERITY_TONE: Record<JourneySeverity, BadgeTone> = {
-  high: 'danger',
-  medium: 'warn',
-  low: 'neutral',
-}
-
 export const SEVERITY_LABEL: Record<JourneySeverity, string> = {
   high: 'Fix first',
   medium: 'Worth fixing',
   low: 'Tidy up',
+}
+
+const SEVERITY_ORDER: Record<JourneySeverity, number> = { high: 0, medium: 1, low: 2 }
+
+/** The problem to start with: the first of the worst severity, in the server's order. */
+export function worstFinding(findings: readonly JourneyFinding[]): JourneyFinding | null {
+  return findings.reduce<JourneyFinding | null>((worst, f) => (worst && SEVERITY_ORDER[worst.severity] <= SEVERITY_ORDER[f.severity] ? worst : f), null)
 }
 
 /** The worst severity among a node's issues, for its colour on the map. */
@@ -281,7 +296,7 @@ export function pageChangesNote(data: Pick<JourneysData, 'pageChanges' | 'map'>,
       label: 'Ways between pages: not measured yet',
       sentence: visitsOff
         ? seen
-        : `${seen} Mushi Mushi missed pages opened by a full page load; new visits count them. Pages per visit and the map follow once ${LONG_VISITS_NEEDED} newer ones are in (${pc.newerVisits ?? 0} of ${LONG_VISITS_NEEDED}).`,
+        : `${seen} Mushi Mushi may have missed pages opened by a full page load (new visits count them); an app with only one page looks like this too. Pages per visit and the map follow once ${LONG_VISITS_NEEDED} newer ones are in (${pc.newerVisits ?? 0} of ${LONG_VISITS_NEEDED}).`,
       hint: LONGER_VISIT,
     }
   }

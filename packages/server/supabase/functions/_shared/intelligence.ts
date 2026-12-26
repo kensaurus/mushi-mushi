@@ -7,6 +7,7 @@
 // =============================================================================
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { NO_UPKEEP_FIXES, NO_UPKEEP_REPORTS } from './upkeep-link.ts'
 
 export interface ReportStats {
   total: number
@@ -82,6 +83,7 @@ export async function computeWeeklyStats(
       .from('reports')
       .select(TYPICAL_REPORT_FIELDS.join(','))
       .eq('project_id', projectId)
+      .or(NO_UPKEEP_REPORTS)
       .gte('created_at', start.toISOString())
       .lt('created_at', end.toISOString())
       .limit(2000),
@@ -89,6 +91,7 @@ export async function computeWeeklyStats(
       .from('fix_attempts')
       .select('status, started_at, completed_at')
       .eq('project_id', projectId)
+      .or(NO_UPKEEP_FIXES)
       .gte('started_at', start.toISOString())
       .lt('started_at', end.toISOString())
       .limit(1000),

@@ -47,6 +47,7 @@ import {
   fetchJobResult,
   fetchRepoVisibility,
   needsAnnotations,
+  runFromFork,
   upsertCiJobs,
   listClosedPullRequests,
   listRepoRunners,
@@ -62,6 +63,7 @@ import {
 import { evaluateWatch, type WatchJob } from './ci-placement.ts'
 import { markDefaultBranch } from './release-branch.ts'
 import type { TimeboxSummary } from './ci-placement-timebox.ts'
+import type { CiLookResult } from './ci-upkeep-look.ts'
 import { billingRowsFromUsage, fetchBillingUsage, isGithubLogin, monthsToSync, nextCoveredFrom, type BillingOwnerType } from './ci-billing.ts'
 
 // deno-lint-ignore no-explicit-any
@@ -121,6 +123,8 @@ export interface CollectorDeps {
   now: () => Date
   /** Switches time-boxed placement changes back (ADR 0037); unset = not this tick. */
   timedReverts?: (db: Db, now: Date) => Promise<TimeboxSummary>
+  /** Upkeep's look at the CI of one app (ADR 0162); unset = not this tick. */
+  look?: (db: Db, now: Date) => Promise<CiLookResult | null>
 }
 
 interface RepoBinding {
@@ -274,6 +278,7 @@ async function collectRepo(
   }
 
   const due = await runsToRead(db, binding.projectId, binding.repo, runs)
+  await keepTrees(db, binding, due)
   const out = await collectRunJobs(db, gh, {
     projectId: binding.projectId,
     repo: binding.repo,
@@ -282,7 +287,35 @@ async function collectRepo(
     now,
     maxAnnotationCalls: opts.mode === 'live' ? 1 : 3,
   })
+  await keepOrigins(db, binding, runs)
   return { jobs: jobsState, runners: runnersState, visibility, stored: out.rows.length, error: out.error }
+}
+
+const GIT_HASH = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
+
+/** Which files each commit holds, as GitHub's hash of them (ADR 0162). It comes with the run list, so it costs no call. */
+export async function keepTrees(db: Db, binding: Pick<RepoBinding, 'projectId' | 'repo'>, runs: readonly GhRun[]): Promise<Array<{ sha: string; tree: string }>> {
+  const rows = new Map<string, { project_id: string; repo: string; sha: string; tree: string }>()
+  for (const { head_sha: sha, head_commit: commit } of runs) {
+    if (sha && commit?.id === sha && commit.tree_id && GIT_HASH.test(sha) && GIT_HASH.test(commit.tree_id)) {
+      rows.set(sha, { project_id: binding.projectId, repo: binding.repo, sha, tree: commit.tree_id })
+    }
+  }
+  // Best effort: the table may not be there yet, and the jobs matter more.
+  if (rows.size > 0) await db.from('ci_commit_trees').upsert([...rows.values()], { onConflict: 'project_id,repo,sha', ignoreDuplicates: true })
+  return [...rows.values()]
+}
+
+/**
+ * Which jobs belong to a run from a fork (ADR 0162). The run list says it, a job and the webhook of a job do not, so
+ * it is written here for every job of the listed runs that has no answer yet, whoever stored it.
+ */
+export async function keepOrigins(db: Db, binding: Pick<RepoBinding, 'projectId' | 'repo'>, runs: readonly GhRun[]): Promise<void> {
+  for (const fork of [true, false]) {
+    const ids = runs.filter((r) => runFromFork(r) === fork).map((r) => r.id)
+    // Best effort, and apart from the jobs: the column may not be there yet, and the jobs matter more.
+    if (ids.length > 0) await db.from('ci_jobs').update({ from_fork: fork }).eq('project_id', binding.projectId).eq('repo', binding.repo).in('run_id', ids).is('from_fork', null)
+  }
 }
 
 function mergePermissions(
@@ -323,6 +356,8 @@ export interface CollectorSummary {
   watches: number
   /** Time-boxed placement changes switched back this tick. */
   timedReverts?: TimeboxSummary
+  /** The app upkeep looked at this tick. */
+  look?: CiLookResult
   /** Closed pull requests listed and PR file lists read this tick. */
   prs: { repos: number; stored: number; classified: number }
   /** GitHub bills read this tick (once a day per owner). */
@@ -424,6 +459,14 @@ export async function runCiCollector(db: Db, deps: CollectorDeps, opts: { projec
   summary.watches = await runPlacementWatches(db, now).catch(() => 0)
   if (deps.timedReverts) summary.timedReverts = await deps.timedReverts(db, now).catch(() => ({ due: 0, reverted: 0, failed: 1 }))
   summary.deleted = await deleteExpiredCiRows(db, now)
+  if (deps.look) {
+    try {
+      summary.look = (await deps.look(db, now)) ?? undefined
+    } catch (err) {
+      // Its tables may not be there yet; the jobs above are stored either way.
+      summary.look = { projectId: '', finds: 0, error: (err instanceof Error ? err.message : String(err)).slice(0, 300) }
+    }
+  }
   return summary
 }
 
@@ -772,6 +815,7 @@ export async function deleteExpiredCiRows(db: Db, now: Date): Promise<{ jobs: nu
   const samples = await db.from('ci_runner_job_samples').delete({ count: 'exact' }).lt('at', cutoff)
   // Best effort: these tables may not be applied yet.
   await db.from('ci_pull_requests').delete().lt('updated_at', cutoff)
+  await db.from('ci_commit_trees').delete().lt('created_at', cutoff)
   await db.from('ci_billing_daily').delete().lt('day', new Date(now.getTime() - BILLING_RETENTION_DAYS * 24 * 60 * 60_000).toISOString().slice(0, 10))
   return { jobs: jobs?.error ? null : jobs?.count ?? null, samples: samples?.error ? null : samples?.count ?? null }
 }

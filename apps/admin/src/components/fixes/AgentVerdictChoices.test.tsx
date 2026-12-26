@@ -49,6 +49,7 @@ beforeEach(() => {
   state.mutate = { ok: true }
   state.payers = { ok: true, data: { cursor: false, accounts: [], auto: true, note: null } }
   state.gate = 'can'
+  state.errors = []
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
@@ -82,7 +83,7 @@ describe('AgentVerdictChoices', () => {
   it('offers ONE recommended action, the rest in ⋯ with "Not a code bug" last; closing only after asking', async () => {
     const done = await render('needs_human', vi.fn(), false, 'Which plan gets it?')
     const buttons = [...q('fixes-queue-decide')!.querySelectorAll(':scope > button, :scope > span > button')].map((b) => b.textContent)
-    expect(buttons).toEqual(['Answer and try again', '⋯'])
+    expect(buttons).toEqual(['Answer and retry', '⋯'])
     expect(q('fixes-queue-decide-worker')).toBeNull()
     await openMore()
     expect([...document.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent)).toEqual(['It is fixed: close', 'Happened once, not reproducible', 'Not a code bug'])
@@ -180,7 +181,7 @@ describe('AgentVerdictChoices', () => {
   }
   const confirmBtn = () => [...document.querySelectorAll('button')].find((b) => b.hasAttribute('data-primary')) as HTMLButtonElement
 
-  it('"Answer and try again" shows the question, takes the answer and retries once with it', async () => {
+  it('"Answer and retry" shows the question, takes the answer and retries once with it', async () => {
     const done = await render('needs_human', vi.fn(), false, 'The version named in the report is unverified.')
     await click(q('fixes-queue-answer'))
     expect(q('fixes-queue-answer-question')?.textContent).toContain('The version named in the report is unverified.')
@@ -194,7 +195,7 @@ describe('AgentVerdictChoices', () => {
   })
 
   // mushi-report: e25e66ef-f0d0-4b7d-b57e-7a009e234766
-  it('Answer and try again sends the Cursor account the person picks, and waits when it could not be read', async () => {
+  it('Answer and retry sends the Cursor account the person picks, and waits when it could not be read', async () => {
     state.payers = { ok: true, data: { cursor: true, auto: true, note: null, accounts: [{ id: 'k1', label: 'First', remaining: 80 }, { id: 'k2', label: 'Second', remaining: 12 }] } }
     await render('needs_human', vi.fn(), false, 'Which file?')
     expect(state.calls).toEqual([])
@@ -237,24 +238,40 @@ describe('AgentVerdictChoices', () => {
 // F10/F17 (owner walk 2026-12-09): the agent answered "needs a person" or "not actionable" because the
 // default branch already had the fix. The row leads with the close; answering stays one click away.
 describe('AgentVerdictChoices: notes that say it is already fixed', () => {
-  it('leads with "It is fixed: close" and keeps "Answer and try again" in the menu', async () => {
+  it('leads with "It is fixed: close" and keeps "Answer and retry" in the menu', async () => {
     await act(async () => {
       root.render(createElement(MemoryRouter, null, createElement(AgentVerdictChoices, { reportId: 'r1', projectId: 'p1', verdict: 'needs_human', onDone: vi.fn(), saysFixed: true, question: 'Which plan gets it?' })))
     })
     expect(q('fixes-queue-decide')!.querySelector('button')!.textContent).toBe('It is fixed: close')
     await openMore()
-    expect([...document.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent)).toContain('Answer and try again')
+    expect([...document.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent)).toContain('Answer and retry')
   })
 })
 
 describe('AgentVerdictChoices: Sentry archived it and has not seen it since (F8)', () => {
   it('leads with "Not a code bug"; answering stays in the menu', async () => {
     await act(async () => {
-      root.render(createElement(MemoryRouter, null, createElement(AgentVerdictChoices, { reportId: 'r1', projectId: 'p1', verdict: 'not_actionable', onDone: vi.fn(), quietClose: 'dismissed', question: 'Which plan gets it?' })))
+      root.render(createElement(MemoryRouter, null, createElement(AgentVerdictChoices, { reportId: 'r1', projectId: 'p1', verdict: 'not_actionable', onDone: vi.fn(), quietClose: { as: 'dismissed', since: '20 Dec' }, question: 'Which plan gets it?' })))
     })
-    expect(q('fixes-queue-decide')!.querySelector('button')!.textContent).toBe('Not a code bug')
+    const close = q('fixes-queue-decide')!.querySelector('button')!
+    expect(close.textContent).toBe('Close: not seen since 20 Dec')
     await openMore()
-    expect([...document.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent)).toContain('Answer and try again')
+    expect([...document.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent)).toContain('Answer and retry')
+    // The question names the reason and the status behind it.
+    await act(async () => { close.click() })
+    expect(document.querySelector('[role="dialog"], [role="alertdialog"]')!.textContent).toContain('Archived in Sentry on 20 Dec, and not seen there since. Closes this bug as not a code bug')
+  })
+})
+
+describe('AgentVerdictChoices without a network', () => {
+  it('says at once that nothing is sent later, instead of a dialog whose button stays grey', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    await render('needs_human')
+    await act(async () => { q('fixes-queue-answer')!.click() })
+    expect(document.querySelector('[role="dialog"], [role="alertdialog"]')).toBeNull()
+    expect(state.errors).toEqual([expect.stringMatching(/^Not started: .*not sent later by itself/)])
+    expect(state.calls).toEqual([])
+    online.mockRestore()
   })
 })
 
@@ -275,12 +292,12 @@ describe('AgentVerdictChoices for a viewer (lead, 2026-12-18)', () => {
 
 // Report 818d37be: the row asked for an answer to findings that asked for nothing.
 describe('AgentVerdictChoices: the agent asked for nothing', () => {
-  it.each(['needs_human', 'not_actionable'])('%s: leads with Try again, never an answer or a close', async (verdict) => {
+  it.each(['needs_human', 'not_actionable'])('%s: leads with Retry, never an answer or a close', async (verdict) => {
     await render(verdict)
     const lead = q('fixes-queue-decide')!.querySelector('button')!
-    expect(lead.textContent).toBe('Try again')
+    expect(lead.textContent).toBe('Retry')
     await openMore()
-    expect([...document.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent)).not.toContain('Answer and try again')
+    expect([...document.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent)).not.toContain('Answer and retry')
   })
 
   it('the dialog says there is no question and starts with an empty box', async () => {

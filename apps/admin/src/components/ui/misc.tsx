@@ -10,7 +10,9 @@ import { TOOLTIP_POPOVER_SHELL } from '../../lib/pageHelpSurfaces';
 import { CHIP_TONE, GLYPH_TONE } from '../../lib/chipTone'
 import { InsideCardContext, useInsideCard } from '../../lib/insideCard'
 import { asUserRetry } from '../../lib/userRetry'
+import { parsePageDataError } from '../../lib/humanizeApiError'
 import { Sign } from '../signal/Sign'
+import { StatusGlyph } from '../signal/StatusGlyph'
 
 
 /* ── FilterChip ─────────────────────────────────────────────────────────── */
@@ -192,7 +194,7 @@ export function DisclosurePanel({
 
 export function Skeleton({ className = '' }: { className?: string }) {
   return (
-    <div className={`motion-safe:animate-pulse rounded-sm bg-surface-overlay/50 ${className}`} />
+    <div className={`motion-safe:animate-pulse rounded-sm bg-surface-overlay ${className}`} />
   )
 }
 
@@ -577,6 +579,7 @@ export function Tooltip({
       onFocusCapture={show}
       onBlurCapture={hide}
       onClick={tapToOpen ? () => { hide(); setPinned((p) => !p) } : undefined}
+      data-tooltip=""
       data-tip-open={tapToOpen ? (visible ? 'true' : 'false') : undefined}
     >
       {children}
@@ -714,27 +717,24 @@ export function ErrorAlert({
   actions,
   children,
 }: ErrorAlertProps) {
+  // A page read hands over "sentence (CODE)": the sentence is for the person, the code belongs in the small line.
+  const parsed = parsePageDataError(message)
+  const shownCode = code ?? parsed?.code
   const captionParts = [
-    code ? `code: ${code}` : null,
+    shownCode ? `code: ${shownCode}` : null,
     endpoint ? `endpoint: ${endpoint}` : null,
     requestId ? `request: ${requestId}` : null,
   ].filter(Boolean)
 
   return (
     <div role="alert" aria-live="polite">
-    <Card
-      className="p-4 border-danger/30 bg-danger-muted/10"
-    >
-      <div className="flex items-start gap-3">
-        <div
-          aria-hidden="true"
-          className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${CHIP_TONE.danger} text-xs font-bold`}
-        >
-          !
-        </div>
+    {/* An ordinary section: the alarm mark and the words say it, no tint and no stripe. */}
+    <Card>
+      <div className="flex items-start gap-2.5">
+        <StatusGlyph tone="danger" className="mt-1" />
         <div className="min-w-0 flex-1 space-y-1">
-          {title && <h4 className="text-sm font-semibold text-danger">{title}</h4>}
-          <p className="text-sm text-danger leading-relaxed">{message}</p>
+          {title && <h4 className="text-sm font-semibold text-fg">{title}</h4>}
+          <p className={`text-sm leading-relaxed ${title ? 'text-fg-secondary' : 'text-fg'}`}>{parsed?.message ?? message}</p>
           {captionParts.length > 0 && (
             <p className="font-mono text-2xs text-fg-secondary break-all">
               {captionParts.join(' · ')}

@@ -7,8 +7,10 @@
  */
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import brandMark from '../assets/brand/mushi-mark.webp'
 import { EntryFacts, EntryFoot, EntryPage, EntryWaiting } from '../components/entry/EntryPage'
 import { Btn } from '../components/ui'
+import { BrandIcon } from '../components/ui/BrandIcon'
 import { useAuth } from '../lib/auth'
 import { confirmSlackLink, previewSlackLink, SLACK_LINK_INVALID, type SlackLinkPreview } from '../lib/slackLink'
 
@@ -43,12 +45,12 @@ export function SlackLinkPage() {
   }
 
   // Inside the console: its sidebar carries the name.
-  const frame = { framed: true, brand: false, 'data-testid': 'slack-link-page' } as const
+  const frame = { framed: true, brand: false, width: 'wide', 'data-testid': 'slack-link-page' } as const
 
   if (done) {
     return (
       <EntryPage {...frame} mark="ok" announce="status" title="Slack account linked" lead="Go back to Slack and press the button again.">
-        <Link to="/settings?tab=general#slack-links" className="text-sm text-brand underline">
+        <Link to="/settings?tab=general#slack-links" className="text-sm text-link underline">
           See linked Slack accounts
         </Link>
       </EntryPage>
@@ -68,13 +70,22 @@ export function SlackLinkPage() {
         </>
       }
     >
-      <EntryFacts
-        items={[
-          { label: 'Slack user ID', value: <code className="font-mono">{preview.slackUserId}</code> },
-          { label: 'Slack workspace ID', value: <code className="font-mono">{preview.slackTeamId}</code> },
-          ...(session?.user?.email ? [{ label: 'Signed in as', value: session.user.email }] : []),
-        ]}
-      />
+      {/* The two accounts, side by side: who acts, and as whom. */}
+      <div className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
+        <section className="space-y-2">
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-fg"><BrandIcon brand="slack" size={18} decorative />This Slack user</h2>
+          <EntryFacts
+            items={[
+              { label: 'Slack user ID', value: <code className="font-mono">{preview.slackUserId}</code> },
+              { label: 'Slack workspace ID', value: <code className="font-mono">{preview.slackTeamId}</code> },
+            ]}
+          />
+        </section>
+        <section className="space-y-2">
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-fg"><img src={brandMark} alt="" width={18} height={18} draggable={false} />Your Mushi Mushi account</h2>
+          {session?.user?.email ? <EntryFacts items={[{ label: 'Signed in as', value: session.user.email }]} /> : null}
+        </section>
+      </div>
       <p className="text-sm font-semibold text-fg">Only link it if this is your own Slack account.</p>
       <EntryFoot afterText fill={false} className="sm:gap-4">
         <Btn kind="save" glyph="link" onClick={() => void confirm()} disabled={busy} loading={busy}>

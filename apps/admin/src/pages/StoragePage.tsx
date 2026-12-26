@@ -9,6 +9,9 @@
  *          first save creates the override automatically.
  */
 
+import { canManageProject, canChangeProject, type Project } from '../components/projects/project-models'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
+import { useEntitlements } from '../lib/useEntitlements'
 import { NoAppState } from '../components/NoAppState'
 import { useCallback, useMemo, useState } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
@@ -20,24 +23,21 @@ import { usePublishPageContext } from '../lib/pageContext'
 import { useRealtimeReload } from '../lib/realtime'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { StorageSnapshotStrip } from '../components/storage/StorageSnapshotStrip'
-import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { StatusBannerShell } from '../components/StatusBannerShell'
 import { PanelGroup } from '../components/ui/page-layout'
 import { IconChevronRight } from '../components/icons'
-import { storageVerdict } from '../components/storage/storageVerdict'
-import { StorageReadout } from '../components/storage/StorageReadout'
-import { EMPTY_STORAGE_STATS, type StorageStats, type StorageTabId } from '../components/storage/types'
-import { Card, Btn, Badge, ErrorAlert, Input, InfoHint, SecretInput, SelectField, SegmentedControl } from '../components/ui'
+import { EMPTY_STORAGE_STATS, type StorageStats } from '../components/storage/types'
+import { Btn, Badge, ErrorAlert, Input, DetailRows, SecretInput, Section, SelectField } from '../components/ui'
+import { NumbersUnread } from '../components/ui/numbers-unread'
 import { StatusPill, type RunStatus } from '../components/signal/StatusMark'
 import { relativeTime } from '../lib/setupGuideSteps'
-import { currentHealth, isStaleCheck, plainStorageError, sortStorageCards, sortUsageRows, storageFieldsFor, storageHealthCounts, storageProblems } from '../lib/storageView'
+import { currentHealth, isStaleCheck, plainStorageError, sortStorageCards, storageFieldsFor, storageHealthCounts, storageProblems } from '../lib/storageView'
 import { SettingDefaultActions } from '../components/settings/SettingDefaultActions'
 import { describeApiFailure } from '../lib/humanizeApiError'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PageState } from '../components/PageState'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { useToast } from '../lib/toast'
-import { CHIP_TONE, chipToneKeyOf } from '../lib/chipTone'
 import { PageLoadError } from '../components/PageLoadError'
 import { consoleDate } from '../lib/format'
 import { Sign } from '../components/signal/Sign'
@@ -74,6 +74,9 @@ interface StorageSetting {
 interface OwnedProject {
   id: string
   name: string
+  /** The caller's role in the app's team; null or absent for a guest. */
+  organization_role: Project['organization_role']
+  can_manage?: Project['can_manage']
 }
 
 interface StorageUsageRow {
@@ -170,45 +173,34 @@ function validateProvider(m: StorageSetting & StorageSecretDraft): ValidationHin
   return hints
 }
 
-const STORAGE_CHIP_TONE = {
-  neutral: CHIP_TONE.neutral,
-  ok: CHIP_TONE.ok,
-  info: CHIP_TONE.neutral,
-  warn: CHIP_TONE.warn,
-  danger: CHIP_TONE.danger,
-} as const
+/** Owners and admins of the app's team save its storage; unknown stays true and the server decides. */
+function mayManageApp(p: OwnedProject): boolean {
+  return (p.can_manage == null && !p.organization_role) || canManageProject(p)
+}
 
-const STORAGE_TABS: Array<{ id: StorageTabId; label: string; description: string }> = [
-  {
-    id: 'overview',
-    label: 'Overview',
-    description: 'Bucket health summary, snapshot KPIs, and active-project posture.',
-  },
-  {
-    id: 'configure',
-    label: 'Configure',
-    description: 'Per-project provider, bucket, access keys (stored in Vault), and health-probe debug log.',
-  },
-  {
-    id: 'usage',
-    label: 'Usage',
-    description: 'Screenshot object counts and last-write timestamps per owned project.',
-  },
-]
-
-function isStorageTab(value: string | null): value is StorageTabId {
-  return STORAGE_TABS.some((t) => t.id === value)
+/** The saved settings in words, for someone who may not change them. A key is only "Saved". */
+function savedStorage(m: StorageSetting): Array<{ label: string; value: string }> {
+  const fields = storageFieldsFor(m)
+  return [
+    { label: 'Provider', value: PROVIDER_LABEL[m.provider] },
+    { label: 'Bucket', value: m.bucket },
+    ...(fields.region ? [{ label: 'Region', value: m.region ?? 'Not set' }] : []),
+    ...(fields.endpoint ? [{ label: 'Endpoint', value: m.endpoint ?? 'Not set' }] : []),
+    { label: 'Path prefix', value: m.path_prefix || 'None' },
+    { label: 'Signed links last', value: `${m.signed_url_ttl_secs} s` },
+    ...(fields.accessKeys ? [{ label: 'Access keys', value: m.access_key_vault_ref && m.secret_key_vault_ref ? 'Saved' : 'Not set' }] : []),
+    ...(fields.serviceAccount ? [{ label: 'Service-account key', value: m.service_account_vault_ref ? 'Saved' : 'Not set' }] : []),
+    ...(fields.kms ? [{ label: 'KMS key', value: m.kms_key_id ?? 'None' }] : []),
+    { label: 'Signed URLs', value: m.use_signed_urls ? 'On' : 'Off' },
+    { label: 'Require encryption', value: m.encryption_required ? 'On' : 'Off' },
+  ]
 }
 
 export function StoragePage() {
   const copy = usePageCopy('/storage')
   const activeProjectId = useActiveProjectId()
+  const { canEditProject } = useEntitlements()
   const [searchParams, setSearchParams] = useSearchParams()
-
-  const tabParam = searchParams.get('tab')
-  // Usage is part of Overview now (it repeated the same table); old ?tab=usage links land there.
-  const activeTab: StorageTabId = isStorageTab(tabParam) && tabParam !== 'usage' ? tabParam : 'overview'
-  const activeTabMeta = STORAGE_TABS.find((t) => t.id === activeTab) ?? STORAGE_TABS[0]
 
   const statsPath = activeProjectId ? '/v1/admin/storage/stats' : null
   const {
@@ -216,8 +208,6 @@ export function StoragePage() {
     loading: statsLoading,
     error: statsError,
     reload: reloadStats,
-    lastFetchedAt: statsFetchedAt,
-    isValidating: statsValidating,
   } = usePageData<StorageStats>(statsPath)
   const stats = statsData ?? EMPTY_STORAGE_STATS
 
@@ -232,7 +222,6 @@ export function StoragePage() {
   )
   const settings = settingsQuery.data?.settings ?? []
   const projects = projectsQuery.data?.projects ?? []
-  const usageRows = usageQuery.data?.usage ?? []
   const loading = settingsQuery.loading || projectsQuery.loading
   const error = settingsQuery.error ?? projectsQuery.error
   const reloadAll = useCallback(() => {
@@ -244,19 +233,10 @@ export function StoragePage() {
 
   useRealtimeReload(['project_storage_settings'], reloadAll, { projectId: activeProjectId })
 
-  const setActiveTab = useCallback(
-    (id: StorageTabId) => {
-      const next = new URLSearchParams(searchParams)
-      if (id === 'overview') next.delete('tab')
-      else next.set('tab', id)
-      setSearchParams(next, { replace: true, preventScrollReset: true })
-    },
-    [searchParams, setSearchParams],
-  )
-
+  // Null until the counts are read: an app then shows no count, never "0".
   const usageByProject = useMemo(
-    () => new Map(usageRows.map((u) => [u.project_id, u])),
-    [usageRows],
+    () => (usageQuery.data ? new Map(usageQuery.data.usage.map((u) => [u.project_id, u])) : null),
+    [usageQuery.data],
   )
 
   // Drafts only carry fields the user has touched. We merge them on top of the
@@ -271,14 +251,12 @@ export function StoragePage() {
   // One app's form open at a time (`?app=` keeps it across reloads and links).
   const openAppId = searchParams.get('app')
   const setOpenApp = useCallback(
-    (id: string | null, tab?: StorageTabId) => {
+    (id: string | null) => {
       const next = new URLSearchParams(searchParams)
       if (id) next.set('app', id)
       else next.delete('app')
-      if (tab) {
-        if (tab === 'overview') next.delete('tab')
-        else next.set('tab', tab)
-      }
+      // The tab of the two-tab page, in an old link.
+      next.delete('tab')
       setSearchParams(next, { replace: true, preventScrollReset: true })
     },
     [searchParams, setSearchParams],
@@ -298,10 +276,19 @@ export function StoragePage() {
     })
   }, [settings, projects])
 
+  const mayFix = (id: string) => {
+    const app = projects.find((p) => p.id === id)
+    return !app || mayManageApp(app)
+  }
+  const mayCheckApp = (id: string) => {
+    const app = projects.find((p) => p.id === id)
+    return !app || canChangeProject(app)
+  }
   const nameOf = useCallback((id: string) => projects.find((p) => p.id === id)?.name ?? id, [projects])
   const sortedCards = useMemo(() => sortStorageCards(cards, (c) => nameOf(c.setting.project_id)), [cards, nameOf])
   // One source for "failing": the saved rows themselves, drawn as rows at the top.
   const problems = useMemo(() => storageProblems(settings, nameOf), [settings, nameOf])
+  const worst = problems[0]
   const teamCounts = useMemo(() => storageHealthCounts(settings), [settings])
 
   const draftFor = (projectId: string): StorageDraft => drafts[projectId] ?? {}
@@ -361,95 +348,17 @@ export function StoragePage() {
 
   usePublishPageContext({
     route: '/storage',
-    title: `${activeTabMeta.label} · Storage`,
-    summary: activeTabMeta.description,
-    filters: { tab: activeTab, project_id: activeProjectId ?? undefined },
+    title: 'Storage',
+    summary: 'Where each app keeps its screenshots, how many it has and whether its bucket answers.',
+    filters: { app: openAppId ?? undefined, project_id: activeProjectId ?? undefined },
     criticalCount,
   })
 
-  const tabOptions = useMemo(
-    () => [
-      { id: 'overview' as const, label: 'Overview' },
-      {
-        id: 'configure' as const,
-        label: 'Configure',
-        count: problems.length > 0 ? problems.length : undefined,
-      },
-    ],
-    [problems.length],
-  )
-
-  const usageList = sortUsageRows(
-    projects.map((p) => {
-      const u = usageByProject.get(p.id)
-      return { id: p.id, name: p.name, objects: u?.object_count ?? 0, lastWrite: u?.last_write_at ?? null }
-    }),
-  )
-
-  const usageTable = (
-    <Card>
-      <div className="mb-2 flex items-center gap-1" data-dav-anchor="storage:verify">
-        <h3 className="text-sm font-semibold text-fg">Screenshots per app</h3>
-        <InfoHint content="Uploaded screenshots and the most recent write, per app. Use it to spot an app burning through storage, or to confirm a quiet app before changing its provider." />
-      </div>
-      {usageRows.length === 0 ? (
-        <p className="text-xs text-fg-muted">No screenshot uploads recorded yet.</p>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs">
-            <thead className="text-fg-secondary text-3xs font-semibold">
-              <tr className="border-b border-edge-subtle">
-                <th className="py-1.5 text-left">App</th>
-                <th className="text-right">Screenshots</th>
-                <th className="text-left pl-3">Last saved</th>
-              </tr>
-            </thead>
-            <tbody>
-              {usageList.map((r) => {
-                const isActive = r.id === activeProjectId
-                return (
-                  <tr
-                    key={r.id}
-                    className={`border-b border-edge-subtle/40 ${r.objects === 0 ? 'text-fg-faint' : ''} ${isActive ? 'bg-surface-overlay' : ''}`}
-                  >
-                    <td className="py-1.5">
-                      {r.name}
-                      {isActive ? <span className="ml-1.5 text-3xs font-semibold text-fg-secondary">This app</span> : null}
-                    </td>
-                    <td className="text-right tabular-nums">{r.objects.toLocaleString()}</td>
-                    <td className="pl-3 whitespace-nowrap">
-                      {r.lastWrite ? (
-                        <time dateTime={r.lastWrite} title={consoleDate(r.lastWrite, { time: true })} className="text-fg-muted">
-                          {relativeTime(r.lastWrite) ?? consoleDate(r.lastWrite)}
-                        </time>
-                      ) : (
-                        <span>—</span>
-                      )}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-            <tfoot>
-              <tr className="font-semibold">
-                <td className="pt-1.5">All apps</td>
-                <td className="pt-1.5 text-right tabular-nums">
-                  {usageList.reduce((n, r) => n + r.objects, 0).toLocaleString()}
-                </td>
-                <td />
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-      )}
-    </Card>
-  )
-
-  /** Failing buckets lead the page, worst first, each with a Fix button. */
+  /** Failing buckets lead the page, worst first: check it again, or open its settings. */
   const problemRows =
     problems.length > 0 ? (
       <ul className="space-y-2" aria-label="Storage problems" data-testid="storage-problems">
-        {problems.map((pr) => {
+        {problems.map((pr, i) => {
           // A failure from a check over a week old reads "Not checked yet", with its age first
           // (lib/storageView currentHealth, walk r9 #36).
           const shown = HEALTH_STATUS[pr.stale ? 'unknown' : pr.status]
@@ -472,9 +381,15 @@ export function StoragePage() {
                 )
               }
               action={
-                <Btn kind="open" size="sm" variant="ghost" onClick={() => setOpenApp(pr.projectId, 'configure')}>
-                  Fix
-                </Btn>
+                <span className="flex flex-wrap gap-2">
+                  {/* The worst one's check is the section's own button. */}
+                  {i > 0 && mayCheckApp(pr.projectId) ? (
+                    <Btn kind="run" size="sm" variant="ghost" onClick={() => checkHealth(pr.projectId)} loading={checkingId === pr.projectId} disabled={checkingId !== null}>
+                      Check again
+                    </Btn>
+                  ) : null}
+                  {mayFix(pr.projectId) ? <Btn kind="open" size="sm" variant="ghost" onClick={() => setOpenApp(pr.projectId)}>Open its settings</Btn> : null}
+                </span>
               }
             />
           </li>
@@ -494,12 +409,21 @@ export function StoragePage() {
         const debugSteps = liveDebug[s.project_id] ?? s.last_health_debug ?? null
         const isDebugOpen = debugOpen[s.project_id] ?? false
         const fields = storageFieldsFor(m)
+        const app = projects.find((p) => p.id === s.project_id)
+        const mayCheck = mayCheckApp(s.project_id)
+        const mayManage = !app || mayManageApp(app)
 
         return (
           <div key={s.project_id} className="pb-3 pt-2 md:pl-5" role="group" aria-label={`Storage settings for ${projectName}`}>
-            <div className="mb-2 text-3xs text-fg-muted">
+            <div className="mb-2 text-xs text-fg-secondary">
               App ID <code className="font-mono wrap-anywhere">{s.project_id}</code>
             </div>
+            {!mayManage ? (
+              <>
+                <DetailRows items={savedStorage(m)} />
+                <p className="mt-2 text-sm text-fg-secondary">An owner or admin of this app changes where its screenshots are stored.</p>
+              </>
+            ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <SelectField className="min-h-9"
                 label="Provider"
@@ -598,7 +522,7 @@ export function StoragePage() {
                 />
               ) : null}
               <div className="flex flex-wrap gap-x-6 gap-y-2 md:col-span-2">
-                <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
+                <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={m.use_signed_urls}
@@ -607,10 +531,10 @@ export function StoragePage() {
                   />
                   <span>
                     Use signed URLs
-                    <span className="ml-1 text-fg-muted text-2xs">(serve uploads via short-lived links)</span>
+                    <span className="ml-1 text-fg-secondary">(serve uploads via short-lived links)</span>
                   </span>
                 </label>
-                <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
+                <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={m.encryption_required}
@@ -619,22 +543,23 @@ export function StoragePage() {
                   />
                   <span>
                     Require encryption
-                    <span className="ml-1 text-fg-muted text-2xs">(reject uploads without server-side encryption)</span>
+                    <span className="ml-1 text-fg-secondary">(reject uploads without server-side encryption)</span>
                   </span>
                 </label>
               </div>
             </div>
+            )}
 
-            {(blockingHints.length > 0 || warnHints.length > 0) && (
+            {mayManage && (blockingHints.length > 0 || warnHints.length > 0) && (
               <div className="mt-3 space-y-1">
                 {blockingHints.map((h) => (
-                  <p key={h.field} className="text-2xs text-danger flex items-start gap-1">
+                  <p key={h.field} className="text-sm text-danger-foreground flex items-start gap-1">
                     <Sign char="✕" className="mt-0.5" />
                     {h.message}
                   </p>
                 ))}
                 {warnHints.map((h) => (
-                  <p key={h.field} className="text-2xs text-warn flex items-start gap-1">
+                  <p key={h.field} className="text-sm text-warn-foreground flex items-start gap-1">
                     <span className="shrink-0 font-bold">!</span>
                     {h.message}
                   </p>
@@ -642,8 +567,8 @@ export function StoragePage() {
               </div>
             )}
 
-            {existing && s.last_health_error ? (
-              <p className="mt-2 text-xs text-danger">Last error: {plainStorageError(s.last_health_error, s.provider)}</p>
+            {existing && s.last_health_error && !problems.some((p) => p.projectId === s.project_id) ? (
+              <p className="mt-2 text-sm text-danger-foreground">Last error: {plainStorageError(s.last_health_error, s.provider)}</p>
             ) : null}
 
             {existing && debugSteps && debugSteps.length > 0 && (
@@ -677,37 +602,36 @@ export function StoragePage() {
             )}
 
             <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
-              {!existing ? (
-                <span className="text-2xs text-fg-muted">Save first to run a health check.</span>
+              {!existing && mayManage ? (
+                <span className="text-sm text-fg-secondary">Save first to run a health check.</span>
               ) : null}
-              <Btn kind="run"
+              {mayCheck && (existing || mayManage) && <Btn kind="run"
                 variant="ghost"
                 size="sm"
                 onClick={() => checkHealth(s.project_id)}
                 disabled={!existing || savingId === s.project_id || checkingId === s.project_id}
                 loading={checkingId === s.project_id}
                 title={!existing ? 'Save the configuration first to enable health checks' : undefined}
-                data-dav-anchor="storage:act"
               >
                 Health check
-              </Btn>
-              <Btn kind="save"
+              </Btn>}
+              {mayManage && <Btn kind="save"
                 size="sm"
                 onClick={() => save(s.project_id, !existing)}
                 disabled={saveBlocked || savingId === s.project_id || checkingId === s.project_id}
                 loading={savingId === s.project_id}
               >
                 {existing ? 'Save' : 'Save & enable'}
-              </Btn>
+              </Btn>}
             </div>
           </div>
         )
   }
 
-  /** One compact row per app (provider, bucket, status); the form opens on click. */
+  /** One row per app: where it stores, how many screenshots, the last one, its state. The form opens on click. */
+  const total = usageByProject && projects.length > 1 ? projects.reduce((n, p) => n + (usageByProject.get(p.id)?.object_count ?? 0), 0) : null
   const storageList = (
-    <div data-dav-anchor="storage:decide">
-    <Card>
+    <Section title="Your apps" action={total !== null ? <span className="text-sm text-fg-secondary"><span className="font-semibold tabular-nums text-fg">{total.toLocaleString()}</span> screenshots in all</span> : undefined}>
       <ul className="divide-y divide-edge-subtle" aria-label="Storage per app" data-testid="storage-app-list">
         {sortedCards.map((card) => {
           const st = card.setting
@@ -717,49 +641,64 @@ export function StoragePage() {
           const isActive = st.project_id === activeProjectId
           const health = HEALTH_STATUS[currentHealth(st.health_status, st.last_health_check_at)]
           const stale = isStaleCheck(st.last_health_check_at)
+          const usage = usageByProject?.get(st.project_id)
+          const count = usage?.object_count ?? 0
           return (
             <li key={st.project_id}>
               <button
                 type="button"
+                data-testid={`storage-app-${st.project_id}`}
                 aria-expanded={open}
                 onClick={() => setOpenApp(open ? null : st.project_id)}
                 // mushi-mushi-allowlist: row columns line up with the table header
-                className="grid w-full min-w-0 grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 py-2 text-left text-sm hover:bg-surface-overlay focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 md:grid-cols-[minmax(8rem,1.2fr)_minmax(8rem,1fr)_minmax(8rem,1fr)_8rem]"
+                className="grid w-full min-w-0 grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 py-2 text-left text-sm hover:bg-surface-overlay focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 lg:grid-cols-[minmax(8rem,1.2fr)_minmax(9rem,1.4fr)_9rem_8rem_8.5rem]"
               >
                 <span className="flex min-w-0 items-center gap-1.5 font-medium text-fg">
                   <span aria-hidden="true" className={`inline-flex shrink-0 text-fg-secondary motion-safe:transition-transform ${open ? 'rotate-90' : ''}`}>
                     <IconChevronRight size={14} />
                   </span>
-                  <span className="min-w-0 truncate max-md:whitespace-normal max-md:wrap-break-word">{name}</span>
+                  <span className="min-w-0 truncate max-lg:whitespace-normal max-lg:wrap-break-word">{name}</span>
                   {isActive ? <span className="shrink-0 text-xs font-normal text-fg-secondary">This app</span> : null}
                 </span>
-                <span className="justify-self-end md:order-last">
+                <span className="justify-self-end lg:order-last">
                   {card.existing ? (
                     <StatusPill status={health.status} label={health.label} />
                   ) : (
-                    <span className="text-xs text-fg-secondary whitespace-nowrap">Built-in</span>
+                    <span className="text-fg-secondary whitespace-nowrap">Built-in</span>
                   )}
                 </span>
-                <span className="min-w-0 truncate text-xs text-fg-secondary max-md:col-span-full max-md:pl-5">{PROVIDER_LABEL[m.provider]}</span>
-                {/* On a phone the built-in bucket's name is no news; the row stays two lines. */}
-                <span className={`min-w-0 truncate text-xs text-fg-secondary max-md:col-span-full max-md:pl-5 ${card.existing ? '' : 'max-md:hidden'}`}>
-                  {m.bucket}
+                <span className="min-w-0 text-fg-secondary max-lg:col-span-full max-lg:pl-5">
+                  <span className="block truncate">{PROVIDER_LABEL[m.provider]}{card.existing ? `, ${m.bucket}` : ''}</span>
                   {card.existing && st.last_health_check_at ? (
-                    <span className={`ml-2 font-sans whitespace-nowrap ${stale ? 'text-warn-foreground' : ''}`}>
+                    <span className={`block text-xs whitespace-nowrap ${stale ? 'text-warn-foreground' : ''}`}>
                       checked {relativeTime(st.last_health_check_at) ?? consoleDate(st.last_health_check_at)}
                     </span>
                   ) : null}
                 </span>
+                {usageByProject ? (
+                  <>
+                    <span className="text-fg-secondary max-lg:pl-5 lg:text-right" data-testid="storage-count">
+                      {count > 0 ? <><span className="font-semibold tabular-nums text-fg">{count.toLocaleString()}</span> {count === 1 ? 'screenshot' : 'screenshots'}</> : 'No screenshots yet'}
+                    </span>
+                    <span className="whitespace-nowrap text-fg-secondary">
+                      {usage?.last_write_at ? (
+                        <time dateTime={usage.last_write_at} title={`Last screenshot saved ${consoleDate(usage.last_write_at, { time: true })}`}>
+                          saved {relativeTime(usage.last_write_at) ?? consoleDate(usage.last_write_at)}
+                        </time>
+                      ) : null}
+                    </span>
+                  </>
+                ) : (
+                  <><span className="max-lg:hidden" /><span className="max-lg:hidden" /></>
+                )}
               </button>
               {open ? renderProjectCard(card) : null}
             </li>
           )
         })}
       </ul>
-    </Card>
-    </div>
+    </Section>
   )
-
 
   if (!activeProjectId) {
     return (
@@ -781,7 +720,7 @@ export function StoragePage() {
           }
           helpHowToUse={
             copy?.help?.howToUse ??
-            'Configure tab saves provider + bucket. Health check runs a write probe and shows step-by-step debug output.'
+            'Open an app to choose its provider and bucket. Health check writes a test file and shows each step.'
           }
         />
         <NoAppState purpose="set where its screenshots are stored" />
@@ -819,72 +758,39 @@ export function StoragePage() {
         }
         helpHowToUse={
           copy?.help?.howToUse ??
-          'Configure tab saves provider + bucket. Health check runs a write probe and shows step-by-step debug output.'
+          'Open an app to choose its provider and bucket. Health check writes a test file and shows each step.'
         }
-      >
-        {/* Scoped to the active project in words: next to the team-wide
-            "Healthy buckets" count, a bare "UNKNOWN" read as a contradiction. */}
-        {/* Built-in storage is said by the status line; the chip only marks a configured bucket. */}
-        {storageVerdict(stats).action !== 'configure' && (
-          <Badge tone={chipToneKeyOf(STORAGE_CHIP_TONE[storageVerdict(stats).tone])}>This app: {storageVerdict(stats).chip}</Badge>
-        )}
-      </PageHeaderBar>
+      />
 
+      <ReadOnlyLine />
       <PanelGroup>
-      {problemRows ? <Card>{problemRows}</Card> : null}
+      {problemRows ? (
+        <Section
+          title="Needs attention"
+          action={worst && mayCheckApp(worst.projectId) ? (
+            <Btn kind="run" size="sm" variant="primary" onClick={() => checkHealth(worst.projectId)} loading={checkingId === worst.projectId} disabled={checkingId !== null}>
+              {problems.length > 1 ? `Check ${worst.name} again` : 'Check again'}
+            </Btn>
+          ) : undefined}
+        >
+          {problemRows}
+        </Section>
+      ) : null}
 
-      <PagePosture
-        slots={[
-          {
-            id: 'storage-status',
-            priority: POSTURE_PRIORITY.status,
-            children: (
-              <StorageSnapshotStrip
-                stats={stats}
-                statsFetchedAt={statsFetchedAt}
-                statsValidating={statsValidating}
-                onTab={setActiveTab}
-                onHealthCheck={activeProjectId ? () => checkHealth(activeProjectId) : undefined}
-                checking={checkingId === activeProjectId}
-              />
-            ),
-          },
-        ]}
-      />
-
-      <SegmentedControl appearance="tabs"
-        value={activeTab}
-        onChange={setActiveTab}
-        options={tabOptions}
-        ariaLabel="Storage sections"
-        size="sm"
-        scrollable
-      />
-
-      {activeTab === 'overview' && (
-        <>
-          {usageTable}
-          {cards.length === 0 ? (
-            <NoAppState fallback="none" purpose="set where its screenshots are stored" />
-          ) : null}
-          <StorageReadout
-            stats={stats}
-            teamCounts={settings.length ? teamCounts : undefined}
-            fetchedAt={statsFetchedAt}
-            isValidating={statsValidating}
-          />
-        </>
+      {/* The rows above already say it when this app is one of them. */}
+      {problems.some((p) => p.projectId === activeProjectId) ? null : (
+        <StorageSnapshotStrip
+          stats={stats}
+          onOpenSettings={() => setOpenApp(activeProjectId)}
+          onHealthCheck={activeProjectId && canEditProject ? () => checkHealth(activeProjectId) : undefined}
+          mayConfigure={activeProjectId ? mayFix(activeProjectId) : false}
+          checking={checkingId === activeProjectId}
+        />
       )}
 
-      {activeTab === 'configure' && (
-        <>
-          {cards.length === 0 ? (
-            <NoAppState fallback="none" purpose="set where its screenshots are stored" />
-          ) : (
-            storageList
-          )}
-        </>
-      )}
+      {usageByProject ? null : <NumbersUnread what="how many screenshots each app has" failed={Boolean(usageQuery.error)} onRetry={usageQuery.reload} />}
+
+      {cards.length === 0 ? <NoAppState fallback="none" purpose="set where its screenshots are stored" /> : storageList}
       </PanelGroup>
     </div>
   )

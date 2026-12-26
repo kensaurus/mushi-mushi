@@ -68,6 +68,13 @@ describe('Home request budget (an attended tab, one app)', () => {
     expect(reloadsPerMinute(events, HOME_RELOAD_TABLES) * HOME_READS_PER_LOAD).toBe(44)
   })
 
+  it('a new upkeep list of 2,000 entries reloads the menu counts and the map once each', () => {
+    // Written 500 at a time (upkeep-store.ts); one event per entry, a batch every 400 ms.
+    const list = Array.from({ length: 2_000 }, (_, i) => Math.floor(i / 500) * 400 + (i % 500) / 10)
+    expect(simulatedReloads(list, 1500)).toHaveLength(1) // useNavCounts.ts
+    expect(simulatedReloads(list, 1200)).toHaveLength(1) // InventoryPage.tsx
+  })
+
   it('Home no longer listens to fix_events', () => {
     expect(HOME_RELOAD_TABLES).not.toContain('fix_events')
   })

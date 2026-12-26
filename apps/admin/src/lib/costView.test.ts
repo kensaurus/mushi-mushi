@@ -18,6 +18,7 @@ describe('formatSpendUsd', () => {
     expect(formatSpendUsd(0.00608)).toBe('$0.0061')
     expect(formatSpendUsd(0.0203)).toBe('$0.0203')
     expect(formatSpendUsd(12.4)).toBe('$12.40')
+    expect(formatSpendUsd(0.5)).toBe('$0.50')
   })
 
   it('says <$0.0001 for dust and $0 for nothing', () => {

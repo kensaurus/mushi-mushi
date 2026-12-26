@@ -1,69 +1,42 @@
 /**
  * FILE: RewardsSnapshotStrip.tsx
- * PURPOSE: Tester rewards status from /v1/admin/rewards/stats, on every
- *          Rewards tab: is the program on, who earned what in 30 days, and
- *          what you owe (PageStatus, P1).
+ * PURPOSE: The one line above every Rewards tab: does the program run, what waits for a person, and the button
+ *          that settles it. It leads with what the server calls most pressing; a program that runs says who
+ *          earned what in 30 days.
  */
 
-import type { ReactNode } from 'react'
-import { PageStatus } from '../ui'
-import type { RewardsStats } from './types'
-import { pluralizeWithCount } from '../../lib/format'
-import { rewardsLinks } from '../../lib/statCardLinks'
+import { Btn, PageStatus } from '../ui'
+import type { RewardsStats, RewardsTabId } from './types'
+import { rewardsLead, type RewardsLeadInput } from './rewardsLead'
 
-interface Props {
+interface Props extends Omit<RewardsLeadInput, 'stats'> {
   stats: RewardsStats
   statsFetchedAt: string | null
   statsValidating?: boolean
-  statLabels?: Record<string, string>
-  /** The one next step, when the page has one (e.g. "Turn on rewards"). */
-  action?: ReactNode
+  /** The open tab: the button goes when it would lead there, and is filled on the Overview only. */
+  active?: RewardsTabId
+  onTab: (tab: RewardsTabId) => void
+  onEnable?: () => void
+  enabling?: boolean
 }
 
-/** @internal Exported for tests. States the program's state; the counts sit in the metrics (2026-11-18). */
-export function rewardsSentence(stats: RewardsStats): string {
-  // Off is about this app's new activity: points already earned still count (report 5f2ab6c5),
-  // and the team's other apps keep earning, so the counts below are not this app's (2026-11-19:
-  // "Rewards are off" over a feed earning +41 pts from other apps).
-  if (!stats.projectRewardsEnabled) {
-    return `Rewards are off for ${stats.projectName ?? 'this app'}, so its new activity earns no points. The counts cover all your apps.`
-  }
-  const parts = [stats.activeContributors30d > 0 ? 'Rewards are on' : 'Rewards are on; nobody earned points in the last 30 days']
-  if (stats.pendingPayoutLiabilityUsd > 0) parts.push('payouts are waiting')
-  if (stats.webhooksFailing > 0) parts.push(`${pluralizeWithCount(stats.webhooksFailing, 'webhook')} failing`)
-  return `${parts.join('; ')}.`
-}
-
-export function RewardsSnapshotStrip({ stats, statsFetchedAt, statsValidating, statLabels, action }: Props) {
+export function RewardsSnapshotStrip({ stats, statsFetchedAt, statsValidating, active = 'overview', onTab, onEnable, enabling, ...input }: Props) {
+  const lead = rewardsLead({ stats, ...input })
+  const variant = active === 'overview' ? 'primary' : 'ghost'
+  const next = lead.next
   return (
     <PageStatus
       ariaLabel="Tester rewards status"
-      tone={stats.webhooksFailing > 0 ? 'danger' : !stats.projectRewardsEnabled ? 'warn' : stats.pendingPayoutLiabilityUsd > 0 ? 'warn' : 'ok'}
-      sentence={rewardsSentence(stats)}
-      action={action}
+      tone={lead.tone}
+      sentence={lead.sentence}
       freshness={{ at: statsFetchedAt, isValidating: statsValidating }}
-      metrics={[
-        {
-          // Short labels: "Testers (30 / days)" wrapped at 390 (2026-11-19).
-          label: statLabels?.contributors30d ?? 'Testers · 30d',
-          value: stats.activeContributors30d,
-          hint: 'People in any of your apps who earned points in the last 30 days.',
-          to: rewardsLinks.contributors30d,
-        },
-        {
-          label: statLabels?.points30d ?? 'Points · 30d',
-          value: stats.pointsAwarded30d.toLocaleString(),
-          hint: 'Points awarded across all your apps for reports, quests and other actions in the last 30 days.',
-          to: rewardsLinks.points30d,
-        },
-        {
-          label: statLabels?.pendingPayout ?? 'Payouts due',
-          value: `$${stats.pendingPayoutLiabilityUsd.toFixed(2)}`,
-          tone: stats.pendingPayoutLiabilityUsd > 0 ? 'warn' : 'neutral',
-          hint: 'Money earned by testers and not paid out yet.',
-          to: rewardsLinks.pendingPayout,
-        },
-      ]}
+      action={
+        !next ? undefined
+          : next.kind === 'plans' ? <Btn kind="open" to="/billing" size="sm" variant={variant}>View plans</Btn>
+            : next.kind === 'enable' ? <Btn kind="save" size="sm" variant={variant} loading={enabling} onClick={onEnable}>Turn on rewards</Btn>
+              : next.tab === active ? undefined
+                : <Btn kind="open" size="sm" variant={variant} onClick={() => onTab(next.tab)} data-testid="rewards-first-action">{next.label}</Btn>
+      }
     />
   )
 }

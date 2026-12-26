@@ -20,6 +20,7 @@ import { PagedReadError, readAllPages, type PageCount, type PageResult } from '.
 import { mapBounded } from './portfolio.ts'
 import { isAutomatedReportSource } from './report-sources.ts'
 import { projectsWithoutEvents } from './count-visits.ts'
+import { NO_UPKEEP_REPORTS } from './upkeep-link.ts'
 
 /**
  * Report statuses that still wait on a decision. Same list as
@@ -274,7 +275,7 @@ export async function collectDigest(db: Db, organizationId: string, now: Date, o
   const [reports, openReports, latestRuns, drafts, published, spend] = ids.length
     ? await Promise.all([
       readAllOrThrow<ProjectRef>('reports', truncated, (from, to, count) =>
-        db.from('reports').select('id, project_id', { count }).in('project_id', ids).gte('created_at', day).order('id', { ascending: true }).range(from, to)),
+        db.from('reports').select('id, project_id', { count }).in('project_id', ids).or(NO_UPKEEP_REPORTS).gte('created_at', day).order('id', { ascending: true }).range(from, to)),
       readAllOrThrow<ProjectRef>('open reports', truncated, (from, to, count) =>
         db.from('reports').select('id, project_id, source', { count }).in('project_id', ids).in('status', [...DIGEST_OPEN_STATUSES]).order('id', { ascending: true }).range(from, to)),
       newestRuns(),

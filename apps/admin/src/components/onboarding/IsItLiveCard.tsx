@@ -55,7 +55,7 @@ export function liveCopy(v: Verdict, now = Date.now()): { state: StatusWordState
       const where = hostOf(v.sample)
       return {
         state: 'needs_you',
-        text: `Seen only on your computer${where ? ` (${where})` : ''}. Deploy the change, then open your live site once: that is all Mushi Mushi needs to see it.`,
+        text: `Seen only on your computer${where ? ` (${where})` : ''}. You can report from there now: press the button, write one line and send it. For your users, deploy the change, then open your live site once.`,
       }
     }
     case 'server_only':

@@ -78,6 +78,7 @@ const REVIEWED = new Map<string, 'keyed' | 'stored' | 'sentinel'>([
   ['_shared/security-proof-db.ts reporter_token_hash', 'sentinel'], // 'ci:mushi-security' (ADR 0074): the host's own CI scan found it, no person reported it
   ['skill-runs/index.ts reporter_token_hash', 'sentinel'], // 'cron:skill-runs' (ADR 0042: a skill-run round has no reporter)
   ['api/routes/work-audit.ts reporter_token_hash', 'sentinel'], // 'code-audit' (ADR 0050: a reproduced code-audit finding has no reporter)
+  ['_shared/upkeep-end.ts reporter_token_hash', 'sentinel'], // 'cron:skill-runs' (ADR 0161): the report of an upkeep run, no person reported it
   ['status-reconciler/index.ts reporter_token_hash', 'sentinel'], // 'cron:status-reconciler'
   ['webhooks-linear-agent/index.ts reporter_token_hash', 'sentinel'], // 'linear-agent'
   ['_shared/security-check/run.ts reporter_token_hash', 'sentinel'], // 'cron:security-check' (ADR 0095): a finding the security check reproduced, no person reported it

@@ -16,6 +16,7 @@ import { Badge, ListRow, ListRows, Loading, PageColumns, PageEmpty, Sparkline, S
 import { formatRelative } from '../ui/metrics'
 import { PageLoadError } from '../PageLoadError'
 import { apiFetchMutate } from '../../lib/supabase'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { usePageData } from '../../lib/usePageData'
 import {
   crossCuttingCauses,
@@ -52,6 +53,8 @@ function PlatformBadge({ label }: { label: string }) {
 function ViewportSetting({ projectId, value, onSaved }: { projectId: string; value: string; onSaved: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const { canEditProject } = useEntitlements()
+  if (!canEditProject) return <span>Next run at {value}</span>
   const options = (VIEWPORTS as readonly string[]).includes(value) ? VIEWPORTS : [value, ...VIEWPORTS]
   return (
     <label className="flex items-center gap-1.5">
@@ -229,7 +232,7 @@ export function UxScorecardView({ projectId, runId, onPickRun }: { projectId: st
                   }
                   actions={
                     report ? (
-                      <Link className="text-xs text-brand underline underline-offset-2" to={`/reports/${report.id}`}>
+                      <Link className="text-xs text-link underline underline-offset-2" to={`/reports/${report.id}`}>
                         Bug · {report.status}
                       </Link>
                     ) : null

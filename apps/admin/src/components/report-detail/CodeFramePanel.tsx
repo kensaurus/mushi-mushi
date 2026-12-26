@@ -141,7 +141,7 @@ export function CodeFramePanel({
                   href={f.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-brand underline-offset-2 hover:underline truncate block"
+                  className="text-link underline-offset-2 hover:underline truncate block"
                   title={`Open ${f.file}:${f.line} in GitHub`}
                 >
                   {f.label}

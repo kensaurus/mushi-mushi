@@ -13,6 +13,7 @@ import { runInBackground } from '../../_shared/background.ts';
 import { getDemoReportFixture, materializeDemoReport, precomputedClassification } from '../../_shared/demo-report-fixtures.ts';
 import { checkIngestQuota } from '../../_shared/quota.ts';
 import { log } from '../../_shared/logger.ts';
+import { codeIsRead, loadCodeIndexUse } from '../../_shared/code-index-use.ts';
 import { registerAutofixRoutes } from './autofix.ts';
 import { classifyIngestRateLimitError } from './ingest-rate-limit.ts';
 // Pure readiness → dry-run shaping lives in its own import-free module so it
@@ -65,13 +66,15 @@ export async function loadDispatchReadiness(
     new Date(),
   ).catch(() => null);
 
+  const codeIndexUse = await loadCodeIndexUse(db, projectId, settings?.codebase_index_enabled ?? null);
   return {
     repoUrl,
     agent: agent ? { ready: agent.ready, label: agent.label, hint: agent.hint } : null,
     hasGithub: Boolean(settings?.github_repo_url) || repos.length > 0,
     hasAnthropic: Boolean(anthropicKey),
     anthropicSource: anthropicKey?.source ?? null,
-    hasCodebase: Boolean(settings?.codebase_index_enabled),
+    hasCodebase: codeIsRead(codeIndexUse),
+    codeIndexUse,
     hasAutofix: Boolean(settings?.autofix_enabled),
     hasEmbedding: Boolean(embeddingKey),
     embeddingSource: embeddingKey?.source ?? null,
@@ -155,7 +158,8 @@ export function registerProjectIntegrationsRoutes(app: Hono<{ Variables: Variabl
     // Same rule as the setup checklist: a repo to patch AND a credential
     // (project, org default, GitHub App install, or platform token).
     const hasGithub = integrationSignals.get(projectId)?.hasGithub ?? false;
-    const hasCodebase = Boolean(settings?.codebase_index_enabled);
+    const codeIndexUse = await loadCodeIndexUse(db, projectId, settings?.codebase_index_enabled ?? null);
+    const hasCodebase = codeIsRead(codeIndexUse);
     const hasAutofix = Boolean(settings?.autofix_enabled);
 
     type Check = {
@@ -180,7 +184,11 @@ export function registerProjectIntegrationsRoutes(app: Hono<{ Variables: Variabl
         key: 'codebase',
         ready: hasCodebase,
         label: 'Codebase indexed',
-        hint: 'Enable codebase indexing so the AI can read your source files.',
+        hint: codeIndexUse === 'unknown'
+          ? 'Mushi Mushi could not check the code index just now. Try again in a minute.'
+          : codeIndexUse === 'off'
+            ? 'Code indexing is switched off for the app\'s repo. Turn it on so the AI can read your source files.'
+            : 'Enable codebase indexing, or run `mushi index .` in the app\'s folder, so the AI can read your source files.',
         fixHref: '/integrations/config#integrations-codebase',
       },
       {

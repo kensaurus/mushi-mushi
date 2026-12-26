@@ -114,7 +114,7 @@ export function DiagnosisFixHero({
         </div>
 
         {stage2 ? (
-          <Stage2DiagnosisBody diagnosis={stage2} summary={summary ?? null} streaming={view.kind === 'streaming'} showInternals={showInternals} evidence={evidence} causeAbove={Boolean(above && (stage2.rootCause ? above.cause : above.story))} />
+          <Stage2DiagnosisBody diagnosis={stage2} summary={summary ?? null} streaming={view.kind === 'streaming'} showInternals={showInternals} evidence={evidence} causeAbove={Boolean(above && (stage2.rootCause ? above.cause : above.story))} fixAbove={Boolean(above?.fix)} />
         ) : isConfident ? (
           summaryInHeading ? null : <p className="text-sm leading-relaxed text-fg-secondary"><VitalText text={summary ?? ''} /></p>
         ) : (
@@ -182,6 +182,7 @@ function Stage2DiagnosisBody({
   showInternals,
   evidence,
   causeAbove,
+  fixAbove,
 }: {
   diagnosis: Stage2Diagnosis
   summary: string | null
@@ -191,6 +192,8 @@ function Stage2DiagnosisBody({
   evidence: EvidenceLadderValue
   /** The title card says why it broke. */
   causeAbove: boolean
+  /** It says what fixes it, too. */
+  fixAbove: boolean
 }) {
   const meta = [diagnosis.component ? `Component: ${diagnosis.component}` : null, modelLine(diagnosis.model, showInternals)].filter(
     (x): x is string => Boolean(x),
@@ -200,7 +203,7 @@ function Stage2DiagnosisBody({
     <div className="space-y-2 text-sm leading-relaxed text-fg-secondary">
       {streaming && <p className="text-xs text-fg-faint italic">Full diagnosis still running — fields fill in as they arrive.</p>}
       {causeAbove ? null : <DiagnosisField label="Why it broke">{inlineMarkdown(roundLongDecimals(diagnosis.rootCause ?? summary ?? 'No root cause yet.'))}</DiagnosisField>}
-      {diagnosis.suggestedFix && (
+      {diagnosis.suggestedFix && !fixAbove && (
         <DiagnosisField label="Suggested fix">
           <span className="whitespace-pre-line">{inlineMarkdown(roundLongDecimals(diagnosis.suggestedFix))}</span>
         </DiagnosisField>
@@ -278,7 +281,9 @@ export function Stage2AbsentNote({ report }: { report: ReportDetail }) {
 
 /** Why grounding was absent, per RagSkipReason, with what to do about it. */
 const CODE_CONTEXT_HINTS: Record<string, string> = {
-  disabled: 'No code context — codebase indexing is off. Enable it under Integrations for file-level diagnoses.',
+  disabled: 'The app\'s code was not indexed. Turn on codebase indexing under Integrations, or run mushi index . in the app\'s folder; the next diagnosis reads it.',
+  switched_off: 'Code indexing is switched off for the app\'s repo, so its code was not read. Turn it on under Integrations; the next diagnosis reads it.',
+  not_checked: 'Mushi Mushi could not check whether the app\'s code may be read, so it read none. Run the diagnosis again.',
   empty_query: 'No code context — the report had too little signal to search the codebase.',
   embedding_failed: 'Code lookup failed while embedding the query — check your LLM keys under Integrations.',
   rpc_failed: 'Code lookup failed against the index — check indexing status under Integrations.',

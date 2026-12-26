@@ -26,13 +26,12 @@ import { PaneItem } from '../components/split/PaneItem'
 import { Btn, EmptyState, ErrorAlert, FilterSelect, Input, SegmentedControl } from '../components/ui'
 import { formatRelative } from '../components/ui/metrics'
 import { PageFirstStep } from '../components/ui/page-first-step'
-import { contentLanguage, contentReasonWords, contentState, contentTitle, contentTypeWords, isRegenerating, REASON_LABELS, SCORE_BANDS, type ContentIssue } from '../lib/contentIssues'
+import { contentLanguage, contentReading, contentReasonWords, contentState, contentTitle, contentTypeWords, isRegenerating, REASON_LABELS, SCORE_BANDS, type ContentIssue } from '../lib/contentIssues'
 import { docsUrl } from '../lib/docsUrl'
 import { RESOLVED_EXTERNAL_API_URL } from '../lib/env'
 import { pluralizeWithCount } from '../lib/format'
 import { PANE_FROM_REM, PANE_PAD, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { useToast } from '../lib/toast'
-import { READ_ONLY_LINE } from '../components/ReadOnlyLine'
 import { useEntitlements } from '../lib/useEntitlements'
 import { useFocusRefresh } from '../lib/useFocusRefresh'
 import { usePageData } from '../lib/usePageData'
@@ -315,6 +314,7 @@ function ContentChecks({ projectId }: { projectId: string }) {
           <ul aria-label={kind}>
             {issues.map((item) => {
               const state = contentState(item)
+              const reading = contentReading(item)
               return (
                 <PaneItem
                   key={item.id}
@@ -330,6 +330,12 @@ function ContentChecks({ projectId }: { projectId: string }) {
                   {/* On a tab of one state the tab says it. */}
                   {status === 'all' || state.label === 'Regeneration failed' || state.label === 'No answer' ? <StatusPill status={state.status} label={state.label} strike={false} /> : null}
                   <span>{contentReasonWords(item)}</span>
+                  {/* The number stands beside it; the bar lets the eye find the worst of fifty. */}
+                  {reading != null ? (
+                    <span className="ml-auto h-1.5 w-16 shrink-0 self-center overflow-hidden rounded-full bg-surface-overlay" aria-hidden="true" data-testid="content-reading-bar">
+                      <span className="block h-full rounded-full bg-fg-secondary" style={{ width: `${Math.round(reading * 100)}%` }} />
+                    </span>
+                  ) : null}
                 </PaneItem>
               )
             })}
@@ -372,7 +378,7 @@ function ContentChecks({ projectId }: { projectId: string }) {
               key={issue.id}
               issue={issue}
               gone={inHand.gone && !elsewhere}
-              locked={canEditProject ? null : READ_ONLY_LINE}
+              locked={!canEditProject}
               onChanged={reloadAll}
               onSettled={(id) => {
                 inHand.settled(id)

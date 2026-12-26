@@ -1,6 +1,7 @@
 /**
- * Raw LLM cost log — Claude Console–style toolbar: search, page size,
- * sortable columns, and paginated range indicator.
+ * Every AI call: search, page size, and one row per call with its task in words. A table with sortable
+ * columns; where that has no room (a phone, a small window) a list, so nothing hides behind a sideways
+ * scroll.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -17,8 +18,8 @@ import {
 } from '../ui'
 import { PageLoadError } from '../PageLoadError'
 import { SINCE_HOURS, costLogQuery } from './costLogQuery'
-import { OperationChip } from '../OperationChip'
-import { ModelChip, TokenIn, TokenOut, UsdAmount } from './CostDisplayChips'
+import { formatSpendUsd } from '../../lib/costView'
+import { TaskName } from './SpendList'
 import { DataTable, type ColumnDef } from '../DataTable'
 import { TableSkeleton } from '../skeletons/TableSkeleton'
 
@@ -59,6 +60,40 @@ const SORT_ID_TO_PARAM: Record<string, string> = {
   output_tokens: 'output_tokens',
   cost_usd: 'cost_usd',
   occurred_at: 'occurred_at',
+}
+
+function CallCost({ row }: { row: CostRow }) {
+  return row.cost_usd == null ? (
+    <span className="font-medium text-st-slow-ink" title={row.unpriced_reason ?? 'No price in the price book'}>No price</span>
+  ) : (
+    <span className="font-medium tabular-nums text-fg">{formatSpendUsd(row.cost_usd)}</span>
+  )
+}
+
+function CallResult({ row }: { row: CostRow }) {
+  if (!row.status) return <span className="text-fg-faint">—</span>
+  if (row.status === 'success') return <span className="text-fg-muted">OK</span>
+  return <Badge tone="danger" title={row.error_message ?? 'The call failed.'}>Failed</Badge>
+}
+
+/** One call where the table has no room: the task and its cost, then the model, the tokens and when. */
+function CallLines({ row }: { row: CostRow }) {
+  return (
+    <li className="space-y-0.5 py-2 text-xs">
+      <span className="flex items-baseline justify-between gap-3">
+        <span className="min-w-0 text-sm text-fg [overflow-wrap:anywhere]"><TaskName operation={row.operation} /></span>
+        <span className="shrink-0"><CallCost row={row} /></span>
+      </span>
+      <span className="flex flex-wrap items-baseline justify-between gap-x-3 text-fg-muted">
+        <span>{row.model}</span>
+        <RelativeTime value={row.occurred_at} />
+      </span>
+      <span className="flex flex-wrap items-baseline justify-between gap-x-3 tabular-nums text-fg-muted">
+        <span>{row.input_tokens.toLocaleString()} tokens in, {row.output_tokens.toLocaleString()} out</span>
+        {row.status && row.status !== 'success' ? <CallResult row={row} /> : null}
+      </span>
+    </li>
+  )
 }
 
 export function CostRawLogTable({ projectId }: { projectId: string }) {
@@ -128,11 +163,11 @@ export function CostRawLogTable({ projectId }: { projectId: string }) {
     () => [
       {
         id: 'operation',
-        header: 'Operation',
+        header: 'Task',
         accessorKey: 'operation',
         enableSorting: true,
         cell: ({ row }) => (
-          <OperationChip operation={row.original.operation} maxWidthClass="max-w-40" />
+          <span className="text-xs text-fg"><TaskName operation={row.original.operation} /></span>
         ),
       },
       {
@@ -141,28 +176,28 @@ export function CostRawLogTable({ projectId }: { projectId: string }) {
         accessorKey: 'model',
         enableSorting: true,
         cell: ({ row }) => (
-          <ModelChip model={row.original.model} maxWidthClass="max-w-40" />
+          <span className="whitespace-nowrap text-xs text-fg-secondary">{row.original.model}</span>
         ),
       },
       {
         id: 'input_tokens',
-        header: 'In',
+        header: 'Tokens in',
         accessorKey: 'input_tokens',
         enableSorting: true,
         cell: ({ row }) => (
-          <div className="text-right">
-            <TokenIn value={row.original.input_tokens} />
+          <div className="text-right text-xs tabular-nums text-fg-secondary">
+            {row.original.input_tokens.toLocaleString()}
           </div>
         ),
       },
       {
         id: 'output_tokens',
-        header: 'Out',
+        header: 'Tokens out',
         accessorKey: 'output_tokens',
         enableSorting: true,
         cell: ({ row }) => (
-          <div className="text-right">
-            <TokenOut value={row.original.output_tokens} />
+          <div className="text-right text-xs tabular-nums text-fg-secondary">
+            {row.original.output_tokens.toLocaleString()}
           </div>
         ),
       },
@@ -173,13 +208,7 @@ export function CostRawLogTable({ projectId }: { projectId: string }) {
         enableSorting: true,
         cell: ({ row }) => (
           <div className="text-right">
-            {row.original.cost_usd == null ? (
-              <span className="text-2xs font-medium text-st-slow-ink" title={row.original.unpriced_reason ?? 'No price in the price book'}>
-                unpriced
-              </span>
-            ) : (
-              <UsdAmount value={row.original.cost_usd} digits={5} />
-            )}
+            <span className="text-xs"><CallCost row={row.original} /></span>
           </div>
         ),
       },
@@ -187,16 +216,7 @@ export function CostRawLogTable({ projectId }: { projectId: string }) {
         id: 'status',
         header: 'Result',
         enableSorting: false,
-        cell: ({ row }) => {
-          const status = row.original.status
-          if (!status) return <span className="text-fg-faint">—</span>
-          if (status === 'success') return <span className="text-2xs text-fg-muted">OK</span>
-          return (
-            <Badge tone="danger" title={row.original.error_message ?? 'The call failed.'}>
-              Failed
-            </Badge>
-          )
-        },
+        cell: ({ row }) => <span className="text-xs"><CallResult row={row.original} /></span>,
       },
       {
         id: 'occurred_at',
@@ -204,7 +224,7 @@ export function CostRawLogTable({ projectId }: { projectId: string }) {
         accessorKey: 'occurred_at',
         enableSorting: true,
         cell: ({ row }) => (
-          <span className="text-fg-muted whitespace-nowrap">
+          <span className="text-xs text-fg-muted whitespace-nowrap">
             <RelativeTime value={row.original.occurred_at} />
           </span>
         ),
@@ -232,12 +252,12 @@ export function CostRawLogTable({ projectId }: { projectId: string }) {
     <div className="space-y-2">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0 flex-1 space-y-1">
-          <p className="text-xs font-semibold text-fg-secondary">Raw log</p>
-          <p className="text-xs text-fg-faint">
-            {total === 0
-              ? 'No calls match your filters'
+          <p className="text-xs text-fg-secondary">
+            {/* Nothing before the answer, or without one: "No calls" would be a claim. */}
+            {!data || error || total === 0
+              ? null
               : `Showing ${rangeStart}–${rangeEnd} of ${total.toLocaleString()}${capped ? '+' : ''}`}
-            {q ? ` · filtered by “${q}”` : ''}
+            {q ? `${data && !error && total > 0 ? ' · ' : ''}filtered by “${q}”` : ''}
           </p>
           {(failedOnly || since) && (
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
@@ -259,7 +279,7 @@ export function CostRawLogTable({ projectId }: { projectId: string }) {
           <div className="min-w-48 flex-1 sm:flex-none sm:w-56">
             <Input
               label="Search"
-              placeholder="Operation, model, id…"
+              placeholder="Task, model or ID"
               value={searchDraft}
               onChange={(e) => setSearchDraft(e.target.value)}
               onKeyDown={(e) => {
@@ -300,17 +320,22 @@ export function CostRawLogTable({ projectId }: { projectId: string }) {
         <PageLoadError error={error} code={errorCode} resource="the cost log" onRetry={reload} />
       ) : rows.length === 0 ? (
         <EmptyState
-          title={failedOnly ? 'No failed calls' : q ? 'No matching calls' : 'No cost records'}
+          title={failedOnly ? 'No failed calls' : q ? 'No matching calls' : 'No AI calls yet'}
           description={
             failedOnly
-              ? `No LLM call failed${since ? ` in the last ${since}` : ''}.`
+              ? `No AI call failed${since ? ` in the last ${since}` : ''}.`
               : q
-                ? 'Try a different search term or clear filters.'
-                : 'LLM calls will appear here once edge functions run.'
+                ? 'Try another word, or clear the search.'
+                : 'Each AI call is listed here once it is made.'
           }
         />
       ) : (
         <>
+          <div className="@container">
+            <ul className="divide-y divide-rule-subtle @3xl:hidden" aria-label="AI calls" data-testid="cost-log-lines">
+              {rows.map((r) => <CallLines key={r.id} row={r} />)}
+            </ul>
+            <div className="hidden @3xl:block">
           <DataTable
             data={rows}
             columns={columns}
@@ -318,12 +343,14 @@ export function CostRawLogTable({ projectId }: { projectId: string }) {
             sorting={sorting}
             onSortingChange={onSortingChange}
             density="compact"
-            ariaLabel="LLM cost raw log"
-            className="overflow-visible border-edge-subtle"
+            ariaLabel="AI calls"
+            className="overflow-visible border-0!"
           />
+            </div>
+          </div>
           {capped && (
             <p className="text-3xs text-fg-faint px-1">
-              Results capped at 5,000 merged rows — narrow with search or export from summary for full history.
+              Only the first 5,000 matches are listed. Search for something narrower.
             </p>
           )}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">

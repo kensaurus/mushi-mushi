@@ -21,7 +21,7 @@ describe('Triage grading layout', () => {
     // Since 2026-12-24 one line at the end of Overview, no longer behind an (i).
     const said = 'A bug pattern that keeps coming back across reports becomes a rule under'
     expect(src.split(said)).toHaveLength(2)
-    const overview = src.lastIndexOf("{activeTab === 'overview' && (", src.indexOf(said))
+    const overview = src.lastIndexOf("{activeTab === 'overview' && !emptyHere && (", src.indexOf(said))
     expect(src.slice(overview, src.indexOf(said))).not.toMatch(/^ {6}\)\}/m)
   })
 
@@ -53,7 +53,8 @@ describe('Triage grading layout', () => {
   })
 
   it('shows the verdict sentence on Overview only and stacks grades on a phone', () => {
-    expect(src).toContain("showSentence={activeTab === 'overview'}")
+    // The other tabs open with their own list or chart (2026-12-25), so the line is drawn on Overview alone.
+    expect(src).toMatch(/activeTab === 'overview' \? \(\s*<JudgeSnapshotStrip/)
     expect(src).toContain('<JudgeGradeRows evals={evals} />')
   })
 

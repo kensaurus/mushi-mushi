@@ -17,6 +17,7 @@
  */
 
 import { StatLineSection, useStatLineItems } from '../ui'
+import { BarCell } from '../signal/BarCell'
 import type { UsersStats } from './UsersStatsTypes'
 import {
   OPEN_ACCOUNTS_LABEL,
@@ -54,13 +55,16 @@ export function UsersSnapshotStrip({
   isValidating,
   loading = false,
   error = null,
-  sectionTitle = 'Users snapshot',
+  sectionTitle = 'Who pays',
 }: Props) {
   // Six numbers on one line (wrapping on a phone), not two rows of three tiles in a card (ADR 0081).
   // Missing metrics are placeholders only while the request is still in flight. A failure
   // with no data is unavailable, so a stuck request cannot keep reading as "Loading…".
   const pending = !stats && !error && (loading || Boolean(isValidating))
-  const items = useStatLineItems(stats ? loadedTiles(stats) : pending ? LOADING_TILES : UNAVAILABLE_TILES)
+  const items = useStatLineItems(stats ? loadedTiles(stats) : pending ? LOADING_TILES : UNAVAILABLE_TILES).map((i) =>
+    // The share that pays, drawn on the whole of the accounts.
+    i.key === 'paid-users' && stats && stats.total_users > 0 ? { ...i, trailing: <BarCell value={stats.paid_users} max={stats.total_users} label={`${stats.paid_users} of ${stats.total_users} accounts pay`} widthClass="w-24" /> } : i,
+  )
   // Zero-only strips hide until there is data (owner's sieve rule, ADR 0081 amended 2026-12-06):
   // the page's empty state comes first.
   if (stats && !(stats.total_users > 0 || stats.signups_last_30d > 0 || stats.paid_users > 0 || stats.mrr_usd > 0)) return null

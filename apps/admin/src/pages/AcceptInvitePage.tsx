@@ -221,7 +221,7 @@ export function AcceptInvitePage() {
       {note && (
         <figure className="border-l-2 border-edge pl-3">
           <blockquote className="text-sm text-fg wrap-anywhere">&ldquo;{note}&rdquo;</blockquote>
-          <figcaption className="mt-0.5 text-xs text-fg-secondary">{inviterLabel}</figcaption>
+          <figcaption className="mt-0.5 text-sm text-fg-secondary">{inviterLabel}</figcaption>
         </figure>
       )}
 

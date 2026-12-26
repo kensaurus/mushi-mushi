@@ -151,19 +151,25 @@ function queuedFixIds(pipeline: PipelineData | null): Set<string> {
   return out
 }
 
+/** Ready to merge and not queued yet: while there is one, merging is the page's first step. */
+export function fixesToQueue(fixes: FixAttempt[], pipeline: PipelineData | null): FixAttempt[] {
+  const queued = queuedFixIds(pipeline)
+  return readyFixes(fixes, pipeline).filter((f) => !queued.has(f.id))
+}
+
 interface ReadyProps {
   fixes: FixAttempt[]
   pipeline: PipelineData | null
   busy: boolean
-  /** Queue these PRs to merge when ready (ADR 0041). */
-  onQueue: (fixes: FixAttempt[]) => void
+  /** Queue these PRs to merge when ready (ADR 0041). Absent for a viewer: the list, no buttons. */
+  onQueue?: (fixes: FixAttempt[]) => void
 }
 
 export function FixesReadyToMerge({ fixes, pipeline, busy, onQueue }: ReadyProps) {
   const ready = readyFixes(fixes, pipeline)
   if (ready.length === 0) return null
   const queued = queuedFixIds(pipeline)
-  const toQueue = ready.filter((f) => !queued.has(f.id))
+  const toQueue = fixesToQueue(fixes, pipeline)
   return (
     <Section
       // "Fixes": Pull requests' "Ready to merge (any PR)" also counts PRs that are not fixes.
@@ -171,7 +177,7 @@ export function FixesReadyToMerge({ fixes, pipeline, busy, onQueue }: ReadyProps
       id="fixes-ready"
       icon={<IconCheck />}
       action={
-        toQueue.length > 0 ? (
+        onQueue && toQueue.length > 0 ? (
           <Btn kind="send" glyph="merge" size="sm" variant="primary" loading={busy} onClick={() => onQueue(toQueue)} data-testid="fixes-ready-queue-all">
             Merge {toQueue.length === 1 ? 'it' : `${toQueue.length}`} when ready
           </Btn>
@@ -181,7 +187,7 @@ export function FixesReadyToMerge({ fixes, pipeline, busy, onQueue }: ReadyProps
       <ul className="divide-y divide-edge-subtle" data-testid="fixes-ready-list">
         {ready.map((f) => (
           <li key={f.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2" data-testid={`fixes-ready-${f.id}`}>
-            <Link to={`/reports/${f.report_id}`} title={f.report_title ?? undefined} className="min-w-0 flex-1 basis-48 wrap-break-word text-xs font-medium text-fg hover:underline">
+            <Link to={`/reports/${f.report_id}`} title={f.report_title ?? undefined} className="min-w-0 flex-1 basis-48 wrap-break-word text-xs font-medium text-fg hover:underline phone:basis-full">
               <VitalText text={fixReportLabel(f)} />
             </Link>
             <a href={f.pr_url} target="_blank" rel="noreferrer" className="font-mono text-2xs text-fg-secondary hover:underline">
@@ -194,7 +200,8 @@ export function FixesReadyToMerge({ fixes, pipeline, busy, onQueue }: ReadyProps
               <span data-testid={`fixes-ready-${f.id}-queued`}>
                 <StatusPill status="waiting" label="In the merge queue" />
               </span>
-            ) : (
+            ) : onQueue && ready.length > 1 && (
+              // One fix: the heading's button already merges it.
               <Btn kind="send" glyph="merge" size="sm" variant="ghost" disabled={busy} onClick={() => onQueue([f])} data-testid={`fixes-ready-${f.id}-queue`}>
                 Merge when ready
               </Btn>

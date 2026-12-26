@@ -15,6 +15,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb, type Row } from './__stubs__/fake-supabase.ts'
+import { refusedCall, WORKFLOW_REFUSED_BY_NAME } from './__stubs__/github-answers.ts'
 
 const fakeLog = vi.hoisted(() => {
   // github.ts reads Deno.env when it loads.
@@ -229,7 +230,7 @@ describe('runCiCostFixJob', () => {
       [{ resolveToken: async () => null }, jobRow(), 'GITHUB_NOT_CONNECTED'],
       [{ readFile: async () => ({ kind: 'absent' }) }, jobRow(), 'WORKFLOW_NOT_FOUND'],
       [{ readFile: async () => ({ kind: 'unreadable', detail: 'x' }) }, jobRow(), 'WORKFLOW_UNREADABLE'],
-      [{ createPr: async () => { throw new Error('GitHub PUT https://api.github.com/repos/acme/app/contents/x → 403: refusing to allow a GitHub App to create or update workflow') } }, jobRow(), 'GITHUB_WORKFLOWS_WRITE_MISSING'],
+      [{ createPr: async () => { throw refusedCall(WORKFLOW_REFUSED_BY_NAME) } }, jobRow(), 'GITHUB_WORKFLOWS_WRITE_MISSING'],
       [{ createPr: async () => { throw new Error('GitHub POST x → 502: bad gateway') } }, jobRow(), 'GITHUB_ERROR'],
     ]
     for (const [over, job, code] of cases) {

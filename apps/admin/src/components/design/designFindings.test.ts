@@ -93,43 +93,40 @@ describe('designLead', () => {
     const lead = designLead({ latest: run({}), lastError: null, files: 23, tokenProblems: 0, formatNotes: 67 })
     expect(lead.sentence).toBe('106 places in 23 files use a hard-coded style instead of your design tokens.')
     expect(lead.next).toBe('fix-all')
-    expect(lead.metrics.map((m) => [m.label, m.value])).toEqual([
-      ['Hard-coded styles', '106'],
-      ['Files', 23],
-      ['Drift score (lower is better)', 42],
-    ])
   })
 
-  it('asks for a run with no scan or a failed one, and is green only when nothing is open', () => {
+  it('asks for a run with no scan or a failed one, and claims nothing is open only then', () => {
     expect(designLead({ latest: null, lastError: null, files: 0, tokenProblems: 0, formatNotes: 0 }).next).toBe('run')
-    expect(designLead({ latest: run({}), lastError: { at: 'x', message: 'Repo not readable.' }, files: 1, tokenProblems: 0, formatNotes: 0 })).toMatchObject({ tone: 'danger', next: 'run' })
+    expect(designLead({ latest: run({}), lastError: { at: 'x', message: 'Repo not readable.' }, files: 1, tokenProblems: 0, formatNotes: 0 })).toMatchObject({ next: 'run', sentence: 'The last design check failed: Repo not readable. Run it again.' })
     expect(designLead({ latest: run({ status: 'error', error: 'timeout' }), lastError: null, files: 0, tokenProblems: 0, formatNotes: 0 }).sentence).toContain('could not finish: timeout')
-    const ok = designLead({ latest: run({ counts: {}, storedFindings: 0, status: 'pass' }), lastError: null, files: 0, tokenProblems: 0, formatNotes: 67 })
-    expect(ok.tone).toBe('ok')
+    const now = Date.parse('2026-11-20T00:00:00Z')
+    const ok = designLead({ latest: run({ counts: {}, storedFindings: 0, status: 'pass' }), lastError: null, files: 0, tokenProblems: 0, formatNotes: 67, now })
+    expect(ok.next).toBeNull()
     expect(ok.sentence).toContain('67 tokens are written in an older format; nothing is broken.')
-    expect(designLead({ latest: run({ counts: {}, storedFindings: 0, status: 'pass' }), lastError: null, files: 0, tokenProblems: 2, formatNotes: 0 }).tone).toBe('warn')
+    expect(designLead({ latest: run({ counts: {}, storedFindings: 0, status: 'pass' }), lastError: null, files: 0, tokenProblems: 2, formatNotes: 0, now }).sentence).toBe('The code follows your design, but your token files have 2 problems to fix.')
     expect(totalFindings(null)).toBeNull()
   })
 })
 
-describe('designLead styles visual', () => {
-  it('draws the visual under the hard-coded styles number only', () => {
-    const lead = designLead({ latest: run({}), lastError: null, files: 23, tokenProblems: 0, formatNotes: 0, stylesVisual: 'bar' })
-    expect(lead.metrics.find((m) => m.label === 'Hard-coded styles')?.visual).toBe('bar')
-    expect(lead.metrics.find((m) => m.label === 'Files')?.visual).toBeUndefined()
+describe('designLead when nothing was found', () => {
+  const lead = (over: Partial<DevianceRun>, now = '2026-11-20T00:00:00Z', tokenProblems = 0) =>
+    designLead({ latest: run({ counts: {}, storedFindings: 0, status: 'pass', ...over }), lastError: null, files: 0, tokenProblems, formatNotes: 0, now: Date.parse(now) })
+
+  it('says that the code follows the design only when the whole code was read, lately, with a score', () => {
+    expect(lead({ score: 0 })).toEqual({ sentence: 'The code follows your design tokens.', next: null })
+    expect(lead({ score: 0 }, '2026-12-01T00:00:00Z')).toEqual({ sentence: 'The last drift check found nothing, but it was 11 days ago. Run it again.', next: 'run' })
+    expect(lead({ score: null })).toEqual({ sentence: 'The newest drift check gave no score, so it says nothing about your code. Run it again.', next: 'run' })
+    expect(lead({ score: null, status: 'running' })).toEqual({ sentence: 'The drift check is still running.', next: null })
+    expect(lead({ score: 0, truncated: true, scannedFiles: 1500, matchedFiles: 1551 }, undefined, 1)).toEqual({
+      sentence: 'Nothing found in the part of your code that was read: 1,500 of 1,551 files scanned. Your token files also have 1 problem.', next: null,
+    })
   })
 })
 
 // Screens check 2026-12-04: the headline read as the whole repo while the scan stopped at 1,500 of 1,551 files.
 describe('designLead on a partial scan', () => {
-  it('says the counts and the score cover only the files scanned', () => {
+  it('says the counts cover only the files scanned', () => {
     const lead = designLead({ latest: run({ truncated: true, scannedFiles: 1500, matchedFiles: 1551 }), lastError: null, files: 20, tokenProblems: 0, formatNotes: 0 })
     expect(lead.sentence).toBe('106 places in 20 files use a hard-coded style instead of your design tokens (1,500 of 1,551 files scanned: there may be more).')
-    expect(lead.metrics.map((m) => [m.label, m.value])).toEqual([
-      ['Hard-coded styles', '106'],
-      ['Files', 20],
-      ['Drift score, 1,500 of 1,551 files scanned (lower is better)', 42],
-    ])
-    expect(lead.metrics[2]!.tone).toBe('warn')
   })
 })

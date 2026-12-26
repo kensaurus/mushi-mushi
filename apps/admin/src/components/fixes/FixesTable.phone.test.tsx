@@ -145,7 +145,8 @@ describe('FixesTable on a phone', () => {
     setPhone(false)
     render(3, 'f2')
     expect(host.querySelector('ul[data-testid="fixes-card-list"]')).toBeNull()
-    expect(host.querySelectorAll('table thead th')).toHaveLength(5)
+    // State, report, start, action: the coloured stripe is gone, the mark and its word say the state (ADR 0163).
+    expect(host.querySelectorAll('table thead th')).toHaveLength(4)
     expect(host.querySelector('[data-testid="fix-detail-panel"]')!.closest('td')).not.toBeNull()
   })
 })

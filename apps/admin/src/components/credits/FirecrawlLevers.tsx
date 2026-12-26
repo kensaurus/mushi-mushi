@@ -193,7 +193,7 @@ export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = fa
                   // text walls round 3: the setup step is one visible line again (regression from #1498).
                   <p className="text-xs text-fg-secondary" data-testid="firecrawl-no-key">
                     This app has no Firecrawl key it can use. Add or share one in{' '}
-                    <Link className="text-brand underline underline-offset-2" to="/settings?tab=tools">Settings → Web tools</Link>.
+                    <Link className="text-link underline underline-offset-2" to="/settings?tab=byok#key-firecrawl">Settings → AI keys</Link>.
                   </p>
                 ) : !canEdit ? null : (
                   <div className="max-w-md">
@@ -251,7 +251,7 @@ export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = fa
       ) : (
         <p className="text-sm text-fg-muted">
           No Firecrawl key yet.{' '}
-          <Link className="text-brand underline underline-offset-2" to="/settings?tab=tools">Add one in Settings → Web tools</Link>.
+          <Link className="text-link underline underline-offset-2" to="/settings?tab=byok#key-firecrawl">Add one in Settings → AI keys</Link>.
         </p>
       )}
       {apps && <p className="text-xs text-fg-secondary tabular-nums">{paceLine(pace, balance?.periodEnd ?? null)}</p>}
@@ -290,7 +290,7 @@ export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = fa
                     {apps.filter(notSetUp).length} {apps.filter(notSetUp).length === 1 ? 'app has' : 'apps have'} no live site address
                   </span>
                   <span className="min-w-0 truncate text-fg-secondary">({apps.filter(notSetUp).map((a) => a.name).join(', ')})</span>
-                  <span className="font-medium text-brand underline underline-offset-2">Add address</span>
+                  <span className="font-medium text-fg underline underline-offset-2">Add address</span>
                 </summary>
                 <div className="mt-2 divide-y divide-edge-subtle">
                   {apps.filter(notSetUp).map((a) => (

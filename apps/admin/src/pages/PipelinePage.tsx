@@ -1,11 +1,9 @@
 /**
  * PipelinePage — /pipeline, "Pipeline".
  *
- * Every bug from report to deploy as one picture: Reported → Triaged → Fix
- * PR → Reviewed → CI → Release train → Merged → Deployed, one segmented bar
- * (2026-11-18) where only the jam takes a colour (lib/pipelineSignals.ts).
- * Each stage shows how many items sit in it, how many are stuck and the
- * oldest one's age; under it, how long the stuck work has waited (0–3 d,
+ * Every bug from report to deploy as one line (PipelineFunnel, ADR 0163),
+ * right under the status; only the jam takes a colour, and with nothing stuck
+ * there is none. Under what is stuck, how long the stuck work has waited (0–3 d,
  * 3–7 d, 7–30 d, 30 d+; the server's per-group `ages`). Each stuck group
  * has one primary button and a "More" menu for the rest.
  * A status line names the biggest stuck group and offers its first action
@@ -52,7 +50,7 @@ import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { useNow } from '../lib/useNow'
 import { useScrollToHash } from '../lib/useScrollToHash'
 import { useToast } from '../lib/toast'
-import { FunnelLegend, PipelineFunnel } from '../components/pipeline/PipelineFunnel'
+import { PipelineFunnel } from '../components/pipeline/PipelineFunnel'
 import { PipelineGroups, isClosingAction, sectionOf, sectionRun, type PipelineGroupsProps } from '../components/pipeline/PipelineGroups'
 import { PipelineSkeleton } from '../components/pipeline/PipelineSkeleton'
 import { PipelineActionDialog, type CloseListItem, type PendingAction } from '../components/pipeline/PipelineActionDialog'
@@ -69,6 +67,7 @@ import { startGroup, stuckCauses } from '../lib/stuckCauses'
 import {
   ACTION_KIND, ACTION_META,
   ageLabel,
+  STAGE_PLAIN,
   openerSplit,
   openerSummary,
   openerSummaryLine,
@@ -264,7 +263,8 @@ export function PipelinePage() {
   // cards at the bottom; they need you, so they lead, and only when they are not zero (2026-11-18).
   const nobodyApps = waitingForFix > 0 ? (openers?.nobody ?? 0) : 0
   const statusMetrics = [
-    { label: 'Stuck', value: needYou, tone: counted.failing > 0 ? 'danger' : needYou > 0 ? 'warn' : 'neutral', hint: `${COUNT_HINTS.stuck} Includes bugs diagnosed over 3 days ago with no fix started. These are steps of fixes, not the bugs Home and Fixes say need you.` },
+    // Nothing stuck is the sentence, not also a 0.
+    ...(needYou > 0 ? [{ label: 'Stuck', value: needYou, tone: counted.failing > 0 ? 'danger' : needYou > 0 ? 'warn' : 'neutral', hint: `${COUNT_HINTS.stuck} Includes bugs diagnosed over 3 days ago with no fix started. These are steps of fixes, not the bugs Home and Fixes say need you.` }] : []),
     ...(nobodyApps > 0
       ? [{ label: 'Apps no one fixes, 24 hours', value: nobodyApps, tone: 'warn', to: '#pipeline-openers', hint: 'Apps where neither the cloud agent nor the Mushi Mushi worker on your computer started a fix in the last 24 hours, while bugs wait for one. Who opens fixes, below, has each app.' }]
       : []),
@@ -399,12 +399,9 @@ export function PipelinePage() {
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-pipeline">
       <PageHeaderBar
         title="Fix progress"
-        icon={<IconNetwork />}
-        // Six words; what the page does is its help's first line (text walls round 3).
-        purpose="Each bug's stage, report to deploy"
         helpTitle="About fix progress"
         helpWhatIsIt="Every bug from report to deploy, where it is stuck, and the one button that moves it. Each bug moves from a report to a fix PR, an AI review, CI, a release batch, a merge and a deploy. This page shows how many are in each step now, which are stuck, and why."
-        helpHowToUse="Start with the coloured stage: ▲ red is the bottleneck, ◆ amber is nearly as stuck; the rest show their stuck count in plain ink. The age bar shows how long stuck work has waited. What's stuck lists every reason once, the first to do on top, each with its count, its longest wait and its button. Open a reason to see its PRs with the failing checks or review findings, and the other things you can do. When one fix clears several reasons, the open row has one button for all of them. Press a stage to list everything in it. Every action asks first."
+        helpHowToUse="Start with the red stop on the line (▲): most of the stopped work waits there. What's stuck lists every reason once, the first to do on top, each with its count, its longest wait and its button. Open a reason to see its PRs with the failing checks or review findings, and the other things you can do. When one fix clears several reasons, the open row has one button for all of them. The age bar shows how long stuck work has waited. Press a stop on the line to list everything in it. Every action asks first."
       >
         {tab === 'workers' ? null : page.isValidating && !page.loading ? (
           <span className="text-2xs text-fg-muted">Updating…</span>
@@ -435,8 +432,9 @@ export function PipelinePage() {
       {/* A local worker that stopped doing useful work is loud here too: the Workers tab is not the default. */}
       {tab === 'pipeline' && <WorkerFlagsStrip flags={workerFlags} workersHref={workersHref} />}
 
-      {phone ? null : <SegmentedControl<Tab> appearance="tabs" value={tab} options={tabOptions} onChange={setTab} ariaLabel="Fix progress or workers" size="sm" className="self-start" />}
+      {phone ? null : <SegmentedControl<Tab> appearance="tabs" value={tab} options={tabOptions} onChange={setTab} ariaLabel="Fix progress or workers" size="sm" />}
 
+      {tab === 'workers' && readOnly && <ReadOnlyLine />}
       {tab === 'workers' && <WorkersPanel projectId={scope === 'project' ? projectId : null} now={now} />}
 
       {tab === 'pipeline' && page.error && <PageLoadError error={page.error} resource="fix progress" endpoint={path} onRetry={reload} />}
@@ -459,7 +457,8 @@ export function PipelinePage() {
                     ariaLabel="Fix progress status"
                     // Red only for work that failed (or nothing can open a fix, or reports are lost at
                     // intake); stuck backlog alone is a warning (2026-11-18).
-                    tone={counted.failing > 0 || nothingOpens || rejectedTotal > 0 ? 'danger' : needYou > 0 || waitingForFix > 0 ? 'warn' : 'ok'}
+                    // With nothing stuck there is no colour at all (ADR 0163).
+                    tone={counted.failing > 0 || nothingOpens || rejectedTotal > 0 ? 'danger' : needYou > 0 ? 'warn' : 'neutral'}
                     sentence={
                       top && !heroRun
                         ? // No one button runs the top group (its choices are per report, or it closes reports):
@@ -487,9 +486,7 @@ export function PipelinePage() {
                           ? agentCredits.state?.out
                             ? `${agentCreditsTitle(agentCredits.state)}, so nothing opens fixes. Nothing already open is stuck.`
                             : 'Nothing already open is stuck, but nothing opened a fix in the last day.'
-                          : waitingForFix > 0
-                            ? 'Nothing is stuck. Bugs wait for a fix: see the pace below.'
-                            : 'Nothing is stuck. Every fix is moving.'
+                          : 'Nothing is stuck.'
                     }
                     // Each number once: "Waiting for a fix" is the Triaged stage's count and "Merged, 7 days"
                     // the pace row's, so they are not repeated here. Who opens fixes and intake rejections
@@ -532,25 +529,11 @@ export function PipelinePage() {
               },
             ]}
           />
-          {/* Every stuck group as one cause with one button (Home's and All apps' "Stuck N" open here). */}
-          {readOnly && <ReadOnlyLine />}
-          <div id="pipeline-stuck" className="scroll-mt-20">
-            <StuckCausesPanel causes={causes} now={now} workerLanes={workerLanes} showApps={showApp} onChanged={reload} groupHref={groupHref} heroGroupIds={heroGroupIds} leadInStatus={Boolean(top && !heroRun) || (!top && needYou > 0 && stuckReasons > 0)} startGroupId={top && !heroRun ? top.group.id : null} list={groupList(stuckGroups)} />
-          </div>
-
-          {/* Where the work stands: the stages, how long it has waited and the pace, in one panel (ADR 0147). */}
-          <section className="layout-section space-y-3" aria-label="Stages">
-            <h2 className="text-sm font-semibold text-fg">Where the bugs are now</h2>
-            <PipelineFunnel stages={stages} openers={nobodyApps > 0 ? null : openers} selected={stage} onSelect={setStage} now={now} />
-            <FunnelLegend stages={stages} selected={stage} />
-            {/* One stuck group already shows its count and oldest age: the bar would say the same number again. */}
-            {stuckGroupCount > 1 && <StuckAgeBar ages={ages} />}
-            {/* Who opens fixes is said once: while the "Apps no one fixes" tile shows, the pace row,
-                the Fix PR box and the card below don't repeat it (round-3 review, 2026-11-19). */}
-            {pace && <PaceRow pace={pace} openersInTile={nobodyApps > 0} />}
+          <section className="layout-section" aria-label="Where the bugs are now">
+            <PipelineFunnel stages={stages} selected={stage} onSelect={setStage} now={now} />
           </section>
 
-          {/* One stage's groups, moving ones too, right under the boxes that choose it. */}
+          {/* One stage's groups, moving ones too, right under the line that chooses it. */}
           {stage ? (
             <Section
               title={`${stages.find((s) => s.id === stage)?.label ?? 'Stage'}: every group`}
@@ -561,9 +544,27 @@ export function PipelinePage() {
                 </Btn>
               }
             >
+              <p className="mb-2 text-sm text-fg-secondary" data-testid="pipeline-stage-plain">{STAGE_PLAIN[stage as keyof typeof STAGE_PLAIN]}.</p>
               <PipelineGroups {...groupList(stages.find((s) => s.id === stage)?.groups ?? [])} focusGroupId={null} />
             </Section>
           ) : null}
+
+          {/* Every stuck group as one cause with one button (Home's and All apps' "Stuck N" open here). */}
+          {readOnly && <ReadOnlyLine />}
+          {causes.length > 0 && <div id="pipeline-stuck" className="scroll-mt-20">
+            <StuckCausesPanel causes={causes} now={now} workerLanes={workerLanes} showApps={showApp} onChanged={reload} groupHref={groupHref} heroGroupIds={heroGroupIds} leadInStatus={Boolean(top && !heroRun) || (!top && needYou > 0 && stuckReasons > 0)} startGroupId={top && !heroRun ? top.group.id : null} list={groupList(stuckGroups)} />
+          </div>}
+
+          {/* How long the stuck work has waited, and the pace. One stuck group already shows its count and
+              oldest age: the bar would say the same number again. */}
+          {(stuckGroupCount > 1 || pace) && (
+            <section className="layout-section space-y-3" aria-label="How long it takes">
+              {stuckGroupCount > 1 && <StuckAgeBar ages={ages} />}
+              {/* Who opens fixes is said once: while the "Apps no one fixes" tile shows, the pace row
+                  and the card below don't repeat it (round-3 review, 2026-11-19). */}
+              {pace && <PaceRow pace={pace} openersInTile={nobodyApps > 0} />}
+            </section>
+          )}
 
           {!data.ciReadable && (
             <Callout tone="warn" label="CI jobs">

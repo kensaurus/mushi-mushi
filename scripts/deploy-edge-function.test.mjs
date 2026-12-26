@@ -157,7 +157,7 @@ describe('readVerifyJwtFromConfig', () => {
 // size known to deploy, so CI fails here instead of the deploy failing after
 // merge. Over budget: move a self-contained route group to `api-repo` (or a
 // new overflow function), see _shared/edge-proxy.ts.
-const UPLOAD_BUDGET_BYTES = { api: 4_540_000, 'api-ext': 4_540_000, 'api-loop': 4_540_000, 'api-more': 4_540_000, 'api-repo': 4_540_000 }
+const UPLOAD_BUDGET_BYTES = { api: 4_540_000, 'api-ext': 4_540_000, 'api-loop': 4_540_000, 'api-more': 4_540_000, 'api-repo': 4_540_000, 'api-work': 4_540_000 }
 
 describe('api upload size', () => {
   for (const [slug, budget] of Object.entries(UPLOAD_BUDGET_BYTES)) {

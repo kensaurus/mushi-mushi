@@ -36,14 +36,11 @@ function emitViewport() {
 export interface LocationChromeFlags {
   /** Breadcrumb shows project name — suppress mid-title projectScope. */
   suppressProjectScope: boolean
-  /** Breadcrumb shows route — PDCA chip lives in PageHeaderBar only on mobile. */
-  suppressContextChip: boolean
 }
 
 export function useLocationChrome(): LocationChromeFlags {
   const breadcrumbVisible = useBreadcrumbVisible()
   return {
     suppressProjectScope: breadcrumbVisible,
-    suppressContextChip: breadcrumbVisible,
   }
 }

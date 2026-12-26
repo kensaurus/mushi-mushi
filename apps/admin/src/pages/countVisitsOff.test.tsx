@@ -204,6 +204,10 @@ describe('Journeys', () => {
     const text = await show(OFF, 12)
     expect(notice()?.textContent).toContain('The numbers below are from before.')
     expect(text).toContain('24 page views')
+    // Five numbers on a phone: the visits have a line of their own, so none is left alone in half a line.
+    const figures = [...container.querySelectorAll('[data-testid="journeys-figures"] > div')]
+    expect(figures).toHaveLength(5)
+    expect(figures[0]!.className).toContain('max-sm:first:col-span-2')
     expect(container.querySelector('[data-canvas]')?.getAttribute('data-canvas')).toBe('true')
   })
 

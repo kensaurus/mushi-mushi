@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom'
 import { App } from './App'
 import { initSentry } from './lib/sentry'
 import { installButtonPress } from './lib/buttonKind'
+import { installCutTextTitle } from './lib/cutTextTitle'
 import { hydrateDensity } from './lib/useDensity'
 import { hydrateTheme } from './lib/useTheme'
 import { sanitizeTenantUrlParams } from './lib/tenantUrlSanitize'
@@ -16,9 +17,10 @@ initSentry()
 hydrateDensity()
 hydrateTheme()
 installButtonPress()
+installCutTextTitle()
 sanitizeTenantUrlParams()
 // After the sanitiser, so only a valid `?project=` can leave All apps.
-adoptLinkedAppScope(window.location.search)
+adoptLinkedAppScope(window.location.search, window.location.pathname)
 
 // Defer web-vitals observation until after first paint so it has zero cost
 // on the critical render path. The dynamic import is intentional — the
@@ -39,6 +41,15 @@ window.addEventListener('load', () => {
     .catch(() => {
       /* non-fatal: the console works without a service worker */
     })
+  // The app from the home screen keeps its code, so it starts without a connection too. Late: it
+  // loads three pages that may not be open.
+  setTimeout(() => {
+    import('./lib/keepCode')
+      .then(({ keepCodeOnPhone }) => keepCodeOnPhone())
+      .catch(() => {
+        /* non-fatal: tried again at the next start */
+      })
+  }, 5_000)
 })
 
 createRoot(document.getElementById('root')!).render(

@@ -64,16 +64,18 @@ const isWorthAnotherLookup = (err: DbError, tries: number) => isWorthAnotherTry(
 const again = (run: () => PromiseLike<QueryResult>) => retryTransientRead(run, TWO_MORE_TRIES_MS, isWorthAnotherLookup)
 
 /** Escape LIKE wildcards; repo names may contain `_`. */
-function likeLiteral(s: string): string {
+export function likeLiteral(s: string): string {
   return s.replace(/[\\%_]/g, (c) => `\\${c}`)
 }
 
 /**
  * Project ids bound to `fullName` (`owner/repo`). Empty when the payload has
  * no repository or no project bound it. Throws on a read error so the
- * delivery fails and GitHub redelivers it.
+ * delivery fails and GitHub redelivers it. `foreign` are the apps that bound
+ * this name to another repository (repo-identity.ts); they never match, and
+ * an organization default of theirs under this name does not either.
  */
-export async function projectIdsForRepo(db: Db, fullName: string | null | undefined): Promise<string[]> {
+export async function projectIdsForRepo(db: Db, fullName: string | null | undefined, foreign: ReadonlySet<string> = new Set()): Promise<string[]> {
   if (!fullName || !fullName.includes('/')) return []
   const pattern = `%github.com/${likeLiteral(fullName)}%`
   const viaRpc = await candidatesViaRpc(db, pattern)
@@ -85,7 +87,7 @@ export async function projectIdsForRepo(db: Db, fullName: string | null | undefi
       if (typeof row.project_id === 'string') ids.add(row.project_id)
       if (typeof row.organization_id === 'string') orgIds.add(row.organization_id)
     }
-    return withOrgProjects(db, ids, orgIds)
+    return withOrgProjects(db, ids, orgIds, foreign)
   }
   const sources: Array<{ table: string; column: string }> = [
     { table: 'project_repos', column: 'repo_url' },
@@ -110,7 +112,7 @@ export async function projectIdsForRepo(db: Db, fullName: string | null | undefi
       if (typeof row.organization_id === 'string') orgIds.add(row.organization_id)
     }
   })
-  return withOrgProjects(db, ids, orgIds)
+  return withOrgProjects(db, ids, orgIds, foreign)
 }
 
 /**
@@ -118,12 +120,17 @@ export async function projectIdsForRepo(db: Db, fullName: string | null | undefi
  * project with a repository of its own does not inherit the default, so the
  * default's CI runs and pushes are not its business.
  */
-async function withOrgProjects(db: Db, ids: Set<string>, orgIds: Set<string>): Promise<string[]> {
+async function withOrgProjects(db: Db, ids: Set<string>, orgIds: Set<string>, foreign: ReadonlySet<string>): Promise<string[]> {
+  for (const id of foreign) ids.delete(id)
   if (orgIds.size === 0) return [...ids]
   const read = async (what: string, query: () => PromiseLike<QueryResult>): Promise<Array<Record<string, unknown>>> => {
     const res = await again(query)
     if (res.error) throw new RepoLookupError(`${what} lookup failed`, res.error)
     return res.data ?? []
+  }
+  if (foreign.size > 0) {
+    for (const row of await read('projects', () => db.from('projects').select('organization_id').in('id', [...foreign]))) orgIds.delete(String(row.organization_id))
+    if (orgIds.size === 0) return [...ids]
   }
   const inherit = new Set<string>()
   for (const row of await read('projects', () => db.from('projects').select('id').in('organization_id', [...orgIds]))) {

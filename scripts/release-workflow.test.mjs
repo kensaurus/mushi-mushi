@@ -26,6 +26,16 @@ function pin(text, key) {
   return m?.[1]
 }
 
+describe('release.yml signature audit', () => {
+  it('installs each package as a dependency, so npm audits the package itself', () => {
+    const step = release.split('- name: Audit signatures of installed dependencies')[1].split('\n      - name:')[0]
+    assert.ok(step.indexOf('> package.json') > 0)
+    assert.ok(step.indexOf('> package.json') < step.indexOf('install_with_retry "$pkg" "$ver"'))
+    assert.match(step, /npm install --ignore-scripts "/)
+    assert.doesNotMatch(step, /npm install[^\n]*--no-save/)
+  })
+})
+
 describe('release.yml publish credentials', () => {
   it('has no long-lived npm token anywhere in the file', () => {
     assert.doesNotMatch(release, /secrets\.NPM_TOKEN/)
@@ -177,13 +187,13 @@ describe('staged npm release (ADR 0062 amendment 2026-12-05)', () => {
   const config = JSON.parse(read('.changeset/config.json'))
 
   it('a stable release still goes to latest, with no custom dist-tag', () => {
-    assert.match(pkg.scripts.release, /&& changeset publish$/)
+    assert.match(pkg.scripts.release, /&& node scripts\/publish-in-order\.mjs$/)
     assert.doesNotMatch(release, /NPM_PUBLISH_TAG/)
   })
 
   it('a soak build is X.Y.Z-next.<datetime> on the next dist-tag, never committed or tagged', () => {
     assert.deepEqual(config.snapshot, { useCalculatedVersion: true, prereleaseTemplate: '{tag}.{datetime}' })
-    assert.match(pkg.scripts['release:next'], /^changeset version --snapshot next && .*&& changeset publish --tag next --no-git-tag$/)
+    assert.match(pkg.scripts['release:next'], /^changeset version --snapshot next && .*&& node scripts\/publish-in-order\.mjs --tag next --no-git-tag$/)
     const s = step('Publish the soak build to next')
     assert.match(s, /\n {8}if: steps\.changesets\.outputs\.hasChangesets == 'true'\n/)
     assert.match(s, /git checkout --force "\$GITHUB_SHA"/)

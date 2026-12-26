@@ -1,36 +1,34 @@
 /**
  * FILE: apps/admin/src/components/ux-runs/UxRunProgress.tsx
- * PURPOSE: Where a `mushi ux` run is, live: phase, what it is doing now (the
- *          screen and attempt), how many screens are finished, and the agent,
- *          model, skill and branch it runs with. Fed by the run row, which the
+ * PURPOSE: What the open run did, in one line, with one mark per screen that
+ *          opens it. While it runs: its phase, what it is doing now (the
+ *          screen and attempt) and how many screens are finished. Then the
+ *          agent, model, skill and branch it runs with, and the page's first
+ *          action (`children`). Fed by the run row, which the
  *          CLI updates as it goes and at least every 30 s while the agent
  *          works (Realtime reloads the page). A run that stops checking in
  *          is called out, so a dead run never looks live.
  */
 
-import { Badge, Callout, Card } from '../ui'
+import type { ReactNode } from 'react'
+import { StateMarks } from '../signal/StateMarks'
+import { Callout, RelativeTime } from '../ui'
 import { useNow } from '../../lib/useNow'
 import {
+  sortSurfaces,
   UX_PHASE_LABEL,
-  UX_STATUS_META,
   uxDuration,
   uxRunQuietMinutes,
+  uxRunSentence,
   type UxRunListItem,
   type UxSurfaceRow,
   type UxSurfaceStatus,
 } from '../../lib/uxRuns'
+import { screenMark, UxRunState } from './UxScreenState'
 
 const FINISHED: UxSurfaceStatus[] = ['accepted', 'reverted', 'skipped', 'regressed', 'blocked']
-const SEGMENTS: Array<{ status: UxSurfaceStatus; className: string }> = [
-  { status: 'accepted', className: 'bg-ok' },
-  { status: 'regressed', className: 'bg-warn' },
-  { status: 'reverted', className: 'bg-danger' },
-  { status: 'skipped', className: 'bg-fg-muted/40' },
-  { status: 'blocked', className: 'bg-fg-muted/40' },
-  { status: 'iterating', className: 'bg-info' },
-]
 
-export function UxRunProgress({ run, surfaces }: { run: UxRunListItem; surfaces: UxSurfaceRow[] }) {
+export function UxRunProgress({ run, surfaces, onOpen, children }: { run: UxRunListItem; surfaces: UxSurfaceRow[]; onOpen: (surfaceKey: string) => void; children?: ReactNode }) {
   const total = surfaces.length
   const counts: Partial<Record<UxSurfaceStatus, number>> = {}
   for (const s of surfaces) counts[s.status] = (counts[s.status] ?? 0) + 1
@@ -51,64 +49,42 @@ export function UxRunProgress({ run, surfaces }: { run: UxRunListItem; surfaces:
     .join(' · ')
 
   return (
-    <Card className="p-3">
-      <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1" aria-live="polite">
-        <Badge tone={phase === 'failed' ? 'danger' : phase === 'done' ? 'ok' : 'info'}>
-          {live && <span className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-current motion-safe:animate-pulse" aria-hidden />}
-          {UX_PHASE_LABEL[phase] ?? phase}
-        </Badge>
-        {now && <span className="text-xs text-fg-secondary">{now}</span>}
-        <span className="ml-auto text-xs text-fg-muted">
-          {total ? `${done} of ${total} screens done` : live ? 'Mapping screens…' : 'No screens'}
-        </span>
-      </div>
-      {total > 0 && (
-        <div className="flex h-2 overflow-hidden rounded-full bg-surface-overlay" role="img" aria-label={`${done} of ${total} screens finished`}>
-          {SEGMENTS.map(({ status, className }) =>
-            counts[status] ? (
-              <span
-                key={status}
-                className={className}
-                style={{ width: `${((counts[status] ?? 0) / total) * 100}%` }}
-                title={`${UX_STATUS_META[status].label}: ${counts[status]}`}
-              />
-            ) : null,
-          )}
-        </div>
-      )}
-      {step && (
-        <div className="flex min-w-0 flex-col gap-0.5 text-xs text-fg-secondary">
-          <span className="min-w-0 truncate">
-            {uxDuration(nowMs - Date.parse(step.started_at))}
-            {step.timeout_ms ? ` of ${uxDuration(step.timeout_ms)}` : ''}
-            {' · '}
-            {step.steps ? `${step.steps} step${step.steps === 1 ? '' : 's'}` : 'Reading the brief'}
-            {step.last_step && <span className="text-fg-muted"> · {step.last_step}</span>}
-          </span>
-          {step.files.length > 0 && (
-            <span className="min-w-0 truncate text-xs text-fg-muted" title={step.files.join('\n')}>
-              Changed so far: {step.files.slice(0, 6).join(', ')}
-              {step.files.length > 6 ? ` +${step.files.length - 6} more` : ''}
+    <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4" data-testid="ux-run-lead">
+      <div className="flex min-w-0 flex-1 basis-80 flex-col gap-2 text-sm">
+        <h2 className="text-lg leading-7 font-semibold text-fg text-pretty">{uxRunSentence({ status: run.status, counts })}</h2>
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-fg-secondary" aria-live="polite">
+          <UxRunState status={run.status} label={live ? (UX_PHASE_LABEL[phase] ?? phase) : undefined} />
+          {now ? <span>{now}</span> : null}
+          {live ? <span className="tabular-nums">{total ? `${done} of ${total} screens done` : 'Mapping screens…'}</span> : <RelativeTime value={run.finished_at ?? run.started_at} />}
+        </p>
+        {step ? (
+          <p className="min-w-0 text-fg-secondary">
+            <span className="block truncate">
+              {uxDuration(nowMs - Date.parse(step.started_at))}
+              {step.timeout_ms ? ` of ${uxDuration(step.timeout_ms)}` : ''}
+              {' · '}
+              {step.steps ? `${step.steps} step${step.steps === 1 ? '' : 's'}` : 'Reading the brief'}
+              {step.last_step ? ` · ${step.last_step}` : null}
             </span>
-          )}
-        </div>
-      )}
-      {quiet > 0 && (
-        <Callout tone="warn">
-          <span className="text-xs">
+            {step.files.length > 0 ? (
+              <span className="block truncate" title={step.files.join('\n')}>
+                Changed so far: {step.files.slice(0, 6).join(', ')}
+                {step.files.length > 6 ? ` +${step.files.length - 6} more` : ''}
+              </span>
+            ) : null}
+          </p>
+        ) : null}
+        {quiet > 0 ? (
+          <Callout tone="warn">
             No update for {quiet} min. The run may have stopped. Press Resume in the studio (<code className="font-mono">mushi ux ui</code>), or run{' '}
             <code className="font-mono">mushi ux run --resume {run.local_run_id}</code>: it carries on from the first unfinished screen.
-          </span>
-        </Callout>
-      )}
-      <p className="text-xs text-fg-muted">{who}</p>
-      {run.error && (
-        <Callout tone="danger">
-          <span className="text-xs">{run.error.split('\n')[0]}</span>
-        </Callout>
-      )}
+          </Callout>
+        ) : null}
+        {run.error ? <Callout tone="danger">{run.error.split('\n')[0]}</Callout> : null}
+        {children}
+        <p className="text-fg-secondary wrap-anywhere">{who}</p>
       </div>
-    </Card>
+      <StateMarks label="Screens of this run" marks={sortSurfaces(surfaces).map((s) => screenMark(s.id, s.label, s.status, () => onOpen(s.surface_key)))} className="max-w-md" />
+    </div>
   )
 }

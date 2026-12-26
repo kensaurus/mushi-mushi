@@ -1,3 +1,4 @@
+// mushi-mushi-allowlist: opens with the record button, no posture stack (award console 2026-12-25)
 /**
  * FILE: apps/admin/src/pages/VoicePage.tsx
  * PURPOSE: Phone-first voice intake (plan docs/execplans/dead-code-voice-agent-loop.md,
@@ -13,13 +14,14 @@ import { NoAppState } from '../components/NoAppState'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
+import { useEntitlements } from '../lib/useEntitlements'
 import { usePageData } from '../lib/usePageData'
 import { usePublishPageContext } from '../lib/pageContext'
 import { useRealtimeReload } from '../lib/realtime'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { useToast } from '../lib/toast'
-import { takeSharedAudio } from '../lib/pwa'
+import { takeShared } from '../lib/sharedFile'
 import {
   VOICE_SESSIONS_PATH,
   canConfirmVoiceSession,
@@ -29,21 +31,24 @@ import {
   isVoiceIntakeEnabled,
   submitVoiceTranscript,
   uploadAndSubmitVoice,
+  wasUnanswered,
   voiceActionLabel,
   voiceStatusLabel,
   voiceStatusTone,
   type VoiceSession,
 } from '../lib/voiceIntake'
-import { Badge, Btn, DisclosurePanel, FreshnessPill, PanelGroup, Section } from '../components/ui'
-import { ContainedBlock, SignalChip } from '../components/report-detail/ReportSurface'
+import { Badge, Btn, DisclosurePanel, FreshnessPill, PageEmpty, PanelGroup, Section } from '../components/ui'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { PhoneLead } from '../components/phone/PhoneBar'
-import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { StatusBannerShell } from '../components/StatusBannerShell'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
-import { VoiceRecorderCard, type SubmitStage } from '../components/voice/VoiceRecorderCard'
+import { VoiceRecorderCard, WaitingChip, type SubmitStage, type VoiceApp, type WaitingRecording } from '../components/voice/VoiceRecorderCard'
 import { VoiceSessionsList } from '../components/voice/VoiceSessionsList'
+import { voiceSteps } from '../lib/voiceSteps'
+import { StatusMark } from '../components/signal/StatusMark'
+import { StepLine } from '../components/signal/StepLine'
 import { fixesForReportPath } from '../lib/fixDeepLink'
+import { LINK_ACCENT } from '../lib/chipTone'
 import { PushNotifyCard } from '../components/voice/PushNotifyCard'
 import { PageLoadError } from '../components/PageLoadError'
 
@@ -68,6 +73,7 @@ interface VoiceProjectSettings {
 export function VoicePage() {
   const toast = useToast()
   const activeProjectId = useActiveProjectId()
+  const { canEditProject } = useEntitlements()
   const setup = useSetupStatus(activeProjectId)
   const projectName = setup.activeProject?.project_name ?? null
   const [searchParams, setSearchParams] = useSearchParams()
@@ -91,11 +97,23 @@ export function VoicePage() {
   const intakeEnabled = isVoiceIntakeEnabled(settings)
   const settingsKnown = settings != null
 
-  const [current, setCurrent] = useState<VoiceSession | null>(null)
+  const app: VoiceApp = { id: activeProjectId ?? '', name: projectName ?? `app ${activeProjectId?.slice(0, 8)}` }
+  const openApp = useRef(app.id)
+  openApp.current = app.id
+  const [current, setCurrent] = useState<{ session: VoiceSession; appId: string } | null>(null)
   const [busyStage, setBusyStage] = useState<SubmitStage | null>(null)
   const [pendingId, setPendingId] = useState<string | null>(null)
-  const [sharedFile, setSharedFile] = useState<File | null>(null)
+  const [waiting, setWaiting] = useState<WaitingRecording[]>([])
+  const unansweredText = useRef<{ text: string; externalId: string } | null>(null)
   const sharedHandled = useRef(false)
+  // Typed words belong to the app they were typed for; shared ones have none until somebody edits or sends them.
+  const [typed, setTyped] = useState<Record<string, string>>({})
+  const [sharedWords, setSharedWords] = useState(searchParams.get('text') ?? '')
+  const text = typed[app.id] ?? sharedWords
+  const setText = useCallback((appId: string, words: string) => {
+    setTyped((all) => ({ ...all, [appId]: words }))
+    setSharedWords('')
+  }, [])
 
   const sessions = useMemo(() => sessionsData?.sessions ?? [], [sessionsData])
   const awaitingCount = sessions.filter((s) => effectiveVoiceStatus(s) === 'awaiting_confirm').length
@@ -108,60 +126,77 @@ export function VoicePage() {
     criticalCount: awaitingCount,
   })
 
+  const arrived = useCallback(
+    (session: VoiceSession, app: VoiceApp) => {
+      if (app.id !== openApp.current) {
+        toast.success(`Sent for ${app.name}`, `Open ${app.name} to read the words and confirm them.`)
+        return
+      }
+      setCurrent({ session, appId: app.id })
+      reload()
+    },
+    [reload, toast],
+  )
+
   const submitFile = useCallback(
-    async (file: File) => {
-      if (busyStage) return
+    async (file: File, app: VoiceApp) => {
+      const keep = () => setWaiting((all) => (all.some((w) => w.file === file) ? all.map((w) => (w.file === file ? { file, app } : w)) : [...all, { file, app }]))
+      // Another app was opened while it was being spoken.
+      if (app.id !== openApp.current || busyStage) return keep()
       setCurrent(null)
-      const res = await uploadAndSubmitVoice(file, setBusyStage)
+      const res = await uploadAndSubmitVoice(file, app.id, setBusyStage)
       setBusyStage(null)
       if (!res.ok) {
+        keep()
         toast.error(
           res.code === 'VOICE_INTAKE_DISABLED' ? 'Voice intake is off for this project' : 'Voice request failed',
           res.message,
         )
         return
       }
-      setCurrent(res.session)
-      setSharedFile((shared) => (shared === file ? null : shared))
-      reload()
+      setWaiting((all) => all.filter((w) => w.file !== file))
+      arrived(res.session, app)
     },
-    [busyStage, reload, toast],
+    [arrived, busyStage, toast],
   )
 
   const submitText = useCallback(
-    async (text: string) => {
+    async (text: string, app: VoiceApp) => {
       if (busyStage) return
+      setText(app.id, text)
       setCurrent(null)
       setBusyStage('transcribing')
-      const res = await submitVoiceTranscript({ transcript: text, externalId: crypto.randomUUID() })
+      const key = `${app.id}:${text}`
+      const externalId = unansweredText.current?.text === key ? unansweredText.current.externalId : crypto.randomUUID()
+      const res = await submitVoiceTranscript({ transcript: text, externalId, projectId: app.id })
+      unansweredText.current = wasUnanswered(res) ? { text: key, externalId } : null
       setBusyStage(null)
       if (!res.ok || !res.data?.session) {
         toast.error('Request failed', res.error?.message ?? 'The server rejected the request')
         return
       }
-      setCurrent(res.data.session)
-      reload()
+      setText(app.id, '')
+      arrived(res.data.session, app)
     },
-    [busyStage, reload, toast],
+    [arrived, busyStage, setText, toast],
   )
 
   // Web Share Target landing: the SW stashed the shared file; take it once.
   const shared = searchParams.get('shared')
-  const sharedText = searchParams.get('text') ?? undefined
   useEffect(() => {
     if (shared !== '1' || sharedHandled.current) return
     sharedHandled.current = true
-    void takeSharedAudio().then((file) => {
+    void takeShared('audio').then((file) => {
       const next = new URLSearchParams(searchParams)
       next.delete('shared')
       setSearchParams(next, { replace: true })
       if (!file) {
-        toast.info('Nothing to send', 'The shared file was empty or already used.')
+        toast.info('Nothing to send', 'The shared file was empty, already used, or shared more than an hour ago.')
         return
       }
       // Never sent on its own: another site can post a file to the share address too, and the
       // two look the same here. The person sees the file and presses Send.
-      setSharedFile(file)
+      setWaiting((all) => [...all, { file, app: null }])
     })
   }, [shared, searchParams, setSearchParams, toast])
 
@@ -175,7 +210,7 @@ export function VoicePage() {
       return
     }
     const next = res.data?.session ?? { ...session, status: res.data?.status ?? 'confirmed', confirm_token: null, message: res.data?.message ?? null }
-    if (current?.id === session.id) setCurrent(next)
+    setCurrent((c) => (c?.session.id === session.id ? { ...c, session: next } : c))
     toast.success('Confirmed', res.data?.message ?? 'The agent is on it — you will get a push when the draft PR is up.')
     reload()
   }
@@ -189,7 +224,7 @@ export function VoicePage() {
       toast.error('Could not cancel', res.error?.message)
       return
     }
-    if (current?.id === session.id) setCurrent({ ...session, status: 'cancelled', confirm_token: null })
+    setCurrent((c) => (c?.session.id === session.id ? { ...c, session: { ...session, status: 'cancelled', confirm_token: null } } : c))
     toast.info('Cancelled', 'Nothing was started.')
     reload()
   }
@@ -206,19 +241,11 @@ export function VoicePage() {
     )
   }
 
-  const statusBanner = settingsKnown && !intakeEnabled ? (
-    // An optional feature that is off is not a warning: a neutral ink mark, not amber (2026-11-19).
-    <StatusBannerShell
-      tone="brand"
-      title="Voice intake is off"
-      subtitle="Recordings are refused until the project turns it on."
-      action={
-        <Btn kind="open" variant="primary" size="sm" to="/settings?tab=voice">
-          Turn on voice intake
-        </Btn>
-      }
-    />
-  ) : null
+  const here = waiting.filter((w) => !w.app || w.app.id === app.id)
+  const elsewhere = waiting.flatMap((w) => (w.app && w.app.id !== app.id ? [{ file: w.file, app: w.app }] : []))
+
+  const off = settingsKnown && !intakeEnabled
+  const asks = current?.appId === app.id && canConfirmVoiceSession(current.session)
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-voice">
@@ -237,7 +264,7 @@ export function VoicePage() {
         {awaitingCount > 0 && <Badge tone="warn">{awaitingCount} to confirm</Badge>}
         </PhoneLead>
         {/* Nothing to refresh while intake is off: no "Updated now" and Refresh over an empty page. */}
-        {!(settingsKnown && !intakeEnabled) && (
+        {!off && (
           <>
             <FreshnessPill at={lastFetchedAt} isValidating={isValidating} />
             <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reload} title="Reload voice requests">
@@ -248,42 +275,61 @@ export function VoicePage() {
       </PageHeaderBar>
       </div>
 
+      <div data-first-section="">
       <PanelGroup>
-      <PagePosture slots={[{ id: 'intake-off', priority: POSTURE_PRIORITY.status, show: statusBanner != null, children: statusBanner }]} />
-
-          {settingsKnown && !intakeEnabled ? (
-            // Off: the recorder only refuses, and the banner above says so: no dead
+          {off ? (
+            // An optional feature that is off is not a warning (2026-11-19): one sentence and the switch.
+            <PageEmpty
+              title="Voice reports are off"
+              kind="off"
+              sentence={canEditProject ? 'Say a bug or a fix request, read the exact words, and confirm before anything starts.' : 'Someone who can edit this app can turn them on.'}
+              action={canEditProject ? <Btn kind="open" variant="primary" to="/settings?tab=voice">Turn on voice reports</Btn> : undefined}
+            />
+          ) : null}
+          {!canEditProject ? <ReadOnlyLine /> : off ? (
+            // Off: the recorder only refuses, and the lines above say so: no dead
             // "Talk" accordion (round-2 review). A memo shared into the app while
             // off still shows, so it is not silently lost.
-            sharedText || sharedFile ? (
-            <DisclosurePanel title="Shared recording (turn on voice intake to send it)">
+            text || here.length > 0 ? (
+            <DisclosurePanel title="Not sent yet (turn on voice intake to send it)">
               <VoiceRecorderCard
-                onFile={(file) => void submitFile(file)}
-                onTranscript={(text) => void submitText(text)}
+                app={app}
+                onFile={(file, spokenFor) => void submitFile(file, spokenFor)}
+                onTranscript={(words) => void submitText(words, app)}
                 busyStage={busyStage}
                 disabled
-                initialText={sharedText}
-                pendingFile={sharedFile}
+                text={text}
+                onText={(words) => setText(app.id, words)}
+                waiting={here}
               />
             </DisclosurePanel>
             ) : null
           ) : (
             <VoiceRecorderCard
-              onFile={(file) => void submitFile(file)}
-              onTranscript={(text) => void submitText(text)}
+              app={app}
+              onFile={(file, spokenFor) => void submitFile(file, spokenFor)}
+              onTranscript={(words) => void submitText(words, app)}
               busyStage={busyStage}
               disabled={false}
-              initialText={sharedText}
-              pendingFile={sharedFile}
+              text={text}
+              onText={(words) => setText(app.id, words)}
+              waiting={here}
+              quiet={asks}
             />
           )}
-          {current && <VoiceSessionResult session={current} pending={pendingId === current.id} onConfirm={() => void confirm(current)} onCancel={() => void cancel(current)} />}
+          {elsewhere.map(({ file, app: spoken }, i) => (
+            <p key={`${file.name}-${i}`} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2 text-sm text-fg" data-testid="voice-other-app">
+              <WaitingChip file={file} app={spoken} />
+              <span><Link to={`/voice?project=${spoken.id}`} className={LINK_ACCENT}>Open {spoken.name}</Link> to send it.</span>
+            </p>
+          ))}
+          {current?.appId === app.id && <VoiceSessionResult session={current.session} pending={pendingId === current.session.id} onConfirm={() => void confirm(current.session)} onCancel={() => void cancel(current.session)} />}
 
       {loading ? (
         <PanelSkeleton rows={4} label="Loading voice requests" />
       ) : error ? (
         <PageLoadError error={error} resource="voice requests" onRetry={reload} />
-      ) : settingsKnown && !intakeEnabled && sessions.length === 0 ? null : (
+      ) : off && sessions.length === 0 ? null : (
         // Off with nothing recorded: the banner is the whole story; an empty list
         // saying "turn on voice intake first" again is not drawn.
         <VoiceSessionsList sessions={sessions} onConfirm={(s) => void confirm(s)} onCancel={(s) => void cancel(s)} pendingId={pendingId} intakeEnabled={!settingsKnown || intakeEnabled} />
@@ -296,6 +342,7 @@ export function VoicePage() {
         </DisclosurePanel>
       )}
       </PanelGroup>
+      </div>
     </div>
   )
 }
@@ -307,46 +354,42 @@ function VoiceSessionResult({ session, pending, onConfirm, onCancel }: { session
   return (
     <Section title="What Mushi Mushi heard" action={<Badge tone={voiceStatusTone(status)}>{voiceStatusLabel(status)}</Badge>}>
       <div className="space-y-3" data-testid="voice-session-result">
-        <div>
-          <p className="text-xs font-semibold text-fg-secondary">Transcript (verbatim)</p>
-          <p className="text-sm leading-relaxed text-fg whitespace-pre-wrap">{session.transcript?.trim() || '—'}</p>
-        </div>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <ContainedBlock tone="neutral" label="Action">
-            {voiceActionLabel(session.action)}
-          </ContainedBlock>
-          <ContainedBlock tone="neutral" label="Summary">
-            {session.summary?.trim() || '—'}
-          </ContainedBlock>
-        </div>
+        <StepLine label="This request" steps={voiceSteps(session)} names />
+        {/* The person's own words, exactly: they decide on these. */}
+        <p className="max-w-reading text-base leading-relaxed text-fg whitespace-pre-wrap">{session.transcript?.trim() ? `“${session.transcript.trim()}”` : 'Nothing was heard.'}</p>
+        <p className="max-w-reading text-sm text-fg-secondary">
+          <span className="font-semibold text-fg">{voiceActionLabel(session.action)}</span>
+          {session.summary?.trim() ? `: ${session.summary.trim()}` : ''}
+        </p>
         {session.message && (
-          <SignalChip tone={refused ? 'danger' : session.status === 'failed' ? 'danger' : 'info'} className="whitespace-normal">
+          <p className="max-w-reading text-sm text-fg">
+            {refused || session.status === 'failed' ? <StatusMark status="failed" className="mr-1.5" /> : null}
             {session.message}
-          </SignalChip>
+          </p>
         )}
         {awaiting && (
           <div className="flex flex-wrap items-center gap-2">
-            <Btn kind="run" variant="success" onClick={onConfirm} loading={pending} disabled={pending} title="Start exactly what the transcript says">
+            <Btn kind="run" variant="primary" onClick={onConfirm} loading={pending} disabled={pending} title="Start exactly what the transcript says">
               Confirm and start
             </Btn>
-            <Btn kind="quiet" variant="cancel" onClick={onCancel} disabled={pending} title="Discard this request">
+            <Btn kind="quiet" variant="ghost" onClick={onCancel} disabled={pending} title="Discard this request">
               Cancel
             </Btn>
-            <span className="text-xs text-fg-secondary">The token expires in 10 minutes.</span>
+            <span className="text-sm text-fg-secondary">You have 10 minutes to confirm.</span>
           </div>
         )}
         {session.report_id && (
-          <Link to={`/reports/${session.report_id}`} className="text-xs font-medium text-brand underline-offset-2 hover:underline">
+          <Link to={`/reports/${session.report_id}`} className={`mr-4 text-sm ${LINK_ACCENT}`}>
             Open the report
           </Link>
         )}
         {session.report_id && session.dispatch_id && (
-          <Link to={fixesForReportPath(session.report_id)} className="text-xs font-medium text-brand underline-offset-2 hover:underline">
+          <Link to={fixesForReportPath(session.report_id)} className={`mr-4 text-sm ${LINK_ACCENT}`}>
             See the fix attempt
           </Link>
         )}
         {session.pr_url && (
-          <a href={session.pr_url} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-brand underline-offset-2 hover:underline">
+          <a href={session.pr_url} target="_blank" rel="noopener noreferrer" className={`mr-4 text-sm ${LINK_ACCENT}`}>
             Open the draft PR
           </a>
         )}

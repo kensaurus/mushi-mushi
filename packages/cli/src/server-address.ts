@@ -77,6 +77,7 @@ export async function addressProblem(cwd: string, endpoint: string | undefined):
 
 /** True when an env file of the app names a server that is not ours. */
 function envAddress(cwd: string, name: string): boolean {
+  const literal = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   return ENV_FILES.some((file) => {
     let text: string
     try {
@@ -84,7 +85,7 @@ function envAddress(cwd: string, name: string): boolean {
     } catch {
       return false
     }
-    const value = new RegExp(`^\\s*(?:export\\s+)?${name}\\s*=\\s*["']?([^"'\\s#]+)`, 'm').exec(text)?.[1]
+    const value = new RegExp(`^\\s*(?:export\\s+)?${literal}\\s*=\\s*["']?([^"'\\s#]+)`, 'm').exec(text)?.[1]
     return Boolean(value) && !sameOrigin(value!, CLOUD_API_ENDPOINT)
   })
 }

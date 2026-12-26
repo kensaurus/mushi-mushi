@@ -8,6 +8,9 @@
 import type { RunStatus } from '../signal/StatusMark'
 import { ownServerAddress } from '../../lib/ownServer'
 
+/** Where an app without a map starts: its live site, crawled and drafted. */
+export const MAP_LIVE = '/inventory?tab=discovery&map=1#map-live'
+
 /** The discovery switch on the current SDK package; the React provider takes the same block. */
 export function discoverySnippet(projectId: string, endpoint?: string): string {
   const own = ownServerAddress(endpoint)

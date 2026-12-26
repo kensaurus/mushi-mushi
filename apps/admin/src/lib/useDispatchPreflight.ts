@@ -15,8 +15,10 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { onAskAgain } from './connection'
 import { apiFetch } from './supabase'
 import { supabase } from './supabase'
+import { useIdleState } from './userIdle'
 
 /** 'agent' since 2026-11-11 (the agent that runs the fix); 'anthropic' from older servers. */
 type PreflightKey = 'github' | 'codebase' | 'agent' | 'anthropic' | 'autofix'
@@ -104,8 +106,10 @@ export function useDispatchPreflight(projectId: string | null | undefined): Pref
     }
   }, [])
 
+  // Nobody at the window: no channel and no poll (realtime.ts says why). Coming back asks again.
+  const paused = useIdleState() === 'paused'
   useEffect(() => {
-    if (!projectId) return
+    if (!projectId || paused) return
     aliveRef.current = true
 
     void fetchOnce()
@@ -144,6 +148,7 @@ export function useDispatchPreflight(projectId: string | null | undefined): Pref
     // Focus refresh — user may have fixed a prereq in another tab
     const onFocus = () => { void fetchOnce() }
     window.addEventListener('focus', onFocus)
+    const stopAsking = onAskAgain(onFocus)
 
     // Start polling fallback immediately; if realtime connects within 3s we stop it
     startPollFallback()
@@ -153,9 +158,10 @@ export function useDispatchPreflight(projectId: string | null | undefined): Pref
       realtimeHealthy.current = false
       void supabase.removeChannel(channel)
       window.removeEventListener('focus', onFocus)
+      stopAsking()
       stopPollFallback()
     }
-  }, [projectId, fetchOnce, startPollFallback, stopPollFallback])
+  }, [projectId, paused, fetchOnce, startPollFallback, stopPollFallback])
 
   return {
     // No app, nothing to read: the effect never fetches, so the initial `loading: true` never

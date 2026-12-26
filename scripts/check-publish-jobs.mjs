@@ -35,7 +35,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 // packages/server declares `yaml`; pnpm does not hoist it to the root.
 const { parse } = createRequire(join(ROOT, 'packages/server/package.json'))('yaml')
 
-const PUBLISH = /(?:^|[\s/@])(?:changeset|npm|pnpm|yarn|mcp-publisher)\b[^\n|;&]*\bpublish\b/m
+const PUBLISH = /(?:^|[\s/@])(?:changeset|npm|pnpm|yarn|mcp-publisher)\b[^\n|;&]*\bpublish\b|\bpublish-in-order\.mjs\b/m
 const PUBLISH_TOKEN = /\bsecrets\b[^}]*\b\w*(?:NPM|VSCE|OVSX)\w*|\bNODE_AUTH_TOKEN\b|toJSON\(\s*secrets\s*\)/i
 const REMOTE_CACHE = /\bTURBO_(?:TOKEN|API|TEAM\w*|REMOTE\w*)\b|--cache-(?:from|to)\b/
 const PINNED = /@[0-9a-f]{40}$|^docker:\/\/[^@]+@sha256:[0-9a-f]{64}$/

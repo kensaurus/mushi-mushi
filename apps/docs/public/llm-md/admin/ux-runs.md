@@ -29,8 +29,10 @@ mushi ux ui      # pick the agent, a model from your account, a skill and the pa
 mushi ux run --dev "pnpm dev --port {port}" --agent claude-code --sync
 ```
 
-A synced run shows here as it goes: its phase (installing, mapping, working on
-"Home, attempt 2"), a progress bar by outcome, and the screen the agent is on.
+The page leads with the open run: how many screens it improved, how many need a
+look, and one mark per screen that opens it. Every other run in the list has the
+same marks. A synced run shows here as it goes: its phase (installing, mapping,
+working on "Home, attempt 2") and the screen the agent is on.
 While an attempt runs you see its step count, the file it last read or edited,
 the files changed so far, and the time used out of its time box. A running
 run checks in every 30 seconds; when it stops, the page says how long it has
@@ -60,6 +62,10 @@ draft PR. You need, in the app's front end repo:
 3. **Settings → Actions → General → Allow GitHub Actions to create pull requests**, or
    the run ends with a compare link instead of a draft PR.
 
+Before you start, step 1 on the card says whether the workflow file is there: **Found**,
+**Missing** (with a link to the file to add) or **Could not check**, with the reason. It
+does not check the secrets.
+
 Pick the model from your Cursor account's list (with its settings, such as
 effort and context; this needs a Cursor key under Settings → AI keys) and,
 optionally, a skill from the synced skills catalog. Mushi Mushi starts it with a
@@ -67,8 +73,8 @@ optionally, a skill from the synced skills catalog. Mushi Mushi starts it with a
 at most three times an hour per app. When it cannot (no workflow, no connection,
 GitHub refused), the card shows the `gh workflow run` command to start it yourself.
 
-  A cloud run sees your app signed out: screens behind sign-in show as **Could not
-  load**. Each attempt is a commit Cursor pushes to `mushi-ux/<run id>`; if your CI runs
+  A cloud run sees your app signed out: screens behind sign-in show as **No
+  result**. Each attempt is a commit Cursor pushes to `mushi-ux/<run id>`; if your CI runs
   on every push, add `branches-ignore: ['mushi-ux/**']` to it.
 
 ---
@@ -79,7 +85,7 @@ GitHub refused), the card shows the `gh workflow run` command to start it yourse
 |--------|---------|------------|
 | **Moved by another fix** | A change kept on another screen (often a shared component or token) changed this one. | Check it first. |
 | **Rolled back** | Every attempt made a measured problem worse, so it was undone. | File it as a bug, or run again with a different model. |
-| **Could not load** | The screen did not render for capture. | Run `mushi ux login` for signed-in screens, or allow the reads your app makes with POST (`--allow`). |
+| **No result** | The screen did not render for capture, or the agent never finished an attempt. | Run `mushi ux login` for signed-in screens, or allow the reads your app makes with POST (`--allow`). |
 | **Improved** | An edit was kept. | Review it on the run's branch. |
 | **No change needed** | The agent made no edit, or nothing visible changed. | Nothing. |
 
@@ -154,12 +160,13 @@ forms and anything labelled delete or revoke are refused. Without an account it 
 your sign-up page and says so; `--dry-run` never writes to your app.
 
 The line above the tests says how the last one went: how many visitors reached the goal,
-the time to first value, and its trend over 90 days. The newest 30 tests are a list, each
-with a state mark (reached ✓, stalled ✕, running, waiting, stopped) and its goal. Pick one to
-read what it found, the bugs filed for it, and each visitor's steps: a screenshot, what the
-visitor did, and a bar for how long the app made them wait and read, on one scale. A visitor
-who got stuck opens first, with the step that stopped them marked red and its screen shown
-large. A waiting test can be cancelled; a failed one says why. The address keeps the open
+the time to the goal, and how much faster or slower that is than the test before. The newest
+30 tests are a list, each with a state mark (reached ✓, stalled ✕, running, waiting, stopped),
+its goal, and a bar for its time, all on one scale. Pick one to see each visitor's try on a
+line: every step as long as it took, ending at the goal or, in red, where the visitor stopped.
+Under it are what the test found, the bugs filed for it, and the steps of the visitor you
+pick: a screenshot, what they did, and how long the app made them wait and read. A visitor
+who got stuck opens first, with the screen that stopped them shown large. A waiting test can be cancelled; a failed one says why. The address keeps the open
 test (`?run=…`), so you can send the link. Once an app has a finished test, Home shows a
 **First-time setup** light with the minutes and steps.
 

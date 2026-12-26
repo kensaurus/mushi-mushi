@@ -4,6 +4,8 @@ import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { latestEvidenceByControl as latestSoc2Evidence } from '../lib/soc2Controls'
 import { useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
+import { useMayChangeApp } from '../lib/fixGate'
+import { useEntitlements } from '../lib/useEntitlements'
 import { usePageData } from '../lib/usePageData'
 import { useMergedErrors } from '../lib/useMergedErrors'
 import { usePageCopy } from '../lib/copy'
@@ -37,6 +39,7 @@ import {
   describeRetentionChange,
   RETENTION_FIELD_LABELS,
   type RetentionField,
+  holdReviewWords,
 } from '../components/compliance/retentionChange'
 import { useToast } from '../lib/toast'
 import { useSetupStatus } from '../lib/useSetupStatus'
@@ -45,6 +48,7 @@ import { ComplianceStatusBanner, isComplianceStatusBannerCritical } from '../com
 import { ComplianceGuide } from '../components/compliance/ComplianceGuide'
 import { HoldReplyDialog } from '../components/compliance/HoldReplyDialog'
 import { PlaceHoldDialog } from '../components/compliance/PlaceHoldDialog'
+import { ControlMarks } from '../components/compliance/ControlMarks'
 import { ComplianceSnapshotStrip } from '../components/compliance/ComplianceSnapshotStrip'
 import { ComplianceReadout } from '../components/compliance/ComplianceReadout'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
@@ -55,6 +59,7 @@ import {
 } from '../components/compliance/types'
 import { CHIP_TONE, runStatusChipTone, runStatusTone } from '../lib/chipTone'
 import { consoleDate } from '../lib/format'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { HelpNote } from '../components/ui/HelpNote'
 import { ListRow, ListRows, PanelGroup } from '../components/ui/page-layout'
 
@@ -99,8 +104,6 @@ interface ResidencyProject {
   /** Owner/admin of the project's team (server-computed); others may only read. */
   can_manage?: boolean
 }
-
-const OWNER_ADMIN_ONLY = 'Only team owners and admins can change this. Ask one of them to make the change.'
 
 interface Evidence {
   id: string
@@ -246,6 +249,11 @@ export function CompliancePage() {
   const dsars = useMemo(() => dsarsQuery.data?.requests ?? [], [dsarsQuery.data])
   const evidence = useMemo(() => evidenceQuery.data?.evidence ?? [], [evidenceQuery.data])
   const residency = useMemo(() => residencyQuery.data?.projects ?? [], [residencyQuery.data])
+  // A request can be of another app of the team, so each row asks for its own app. Exporting and
+  // erasing a person's data is for an owner or admin (dsar-actions.ts); the rest is not for a viewer.
+  const { canEditProject } = useEntitlements()
+  const mayChange = useMayChangeApp()
+  const mayManage = (projectId: string) => mayChange(projectId) && residency.find((p) => p.id === projectId)?.can_manage !== false
 
   const effectiveWindowById = useMemo(() => {
     const map = new Map<string, number>()
@@ -781,7 +789,8 @@ export function CompliancePage() {
                 stats={stats}
                 onTab={setActiveTab}
                 onFilter={setFilterFromBanner}
-                onRefreshEvidence={refreshEvidence}
+                // The evidence section has the button wherever it stands.
+                onRefreshEvidence={canEditProject && !showEvidenceSection ? refreshEvidence : undefined}
                 refreshing={refreshing}
               />
             ),
@@ -832,6 +841,7 @@ export function CompliancePage() {
         ariaLabel="Compliance sections"
         size="sm"
       />
+      <ReadOnlyLine />
 
       {activeTab === 'overview' && (
       <>
@@ -907,10 +917,11 @@ export function CompliancePage() {
                     </SignalChip>
                   )}
                 </div>
-                <Btn kind="run" size="sm" variant="ghost" onClick={refreshEvidence} loading={refreshing} disabled={refreshing} data-dav-anchor="compliance:act">
+                {canEditProject ? <Btn kind="run" size="sm" variant="ghost" onClick={refreshEvidence} loading={refreshing} disabled={refreshing} data-dav-anchor="compliance:act">
                   Refresh evidence
-                </Btn>
+                </Btn> : null}
               </div>
+              <ControlMarks controls={latestEvidenceByControl.map((ev) => ({ id: ev.id, status: ev.status, name: evidenceName(ev) }))} />
               {visibleEvidence.length === 0 ? (
                 <EmptyState
                   title={
@@ -920,11 +931,11 @@ export function CompliancePage() {
                         ? 'No warning controls'
                         : filter === 'open'
                           ? 'No open controls'
-                          : 'No evidence rows yet'
+                          : 'Not checked yet'
                   }
                   description={
                     filter === 'all'
-                      ? 'Click Refresh evidence to generate the first snapshot.'
+                      ? (canEditProject ? 'Press Refresh evidence to check now.' : 'The first check fills this list.')
                       : 'Switch to All to see the full evidence pack.'
                   }
                 />
@@ -1006,27 +1017,24 @@ export function CompliancePage() {
                           </div>
                         </div>
                         <div className="inline-flex flex-wrap items-center gap-1">
-                          {p.legal_hold && (
+                          {p.can_manage === false && p.legal_hold && p.legal_hold_review_at ? (
+                            <span className="text-xs text-fg-secondary">{holdReviewWords(p.legal_hold_review_at)}</span>
+                          ) : null}
+                          {p.can_manage !== false && p.legal_hold && (
                             <Btn
                               kind="open"
                               size="sm"
                               variant="ghost"
-                              disabled={policyBusy || p.can_manage === false}
-                              title={p.can_manage === false ? OWNER_ADMIN_ONLY : undefined}
+                              disabled={policyBusy}
                               onClick={() => setPlaceHoldTarget({ projectId: p.project_id, name: projectNameById.get(p.project_id) ?? 'this app', extend: true })}
                             >
-                              {!p.legal_hold_review_at
-                                ? 'Set review date'
-                                : p.legal_hold_review_at < new Date().toISOString().slice(0, 10)
-                                  ? `Review overdue since ${consoleDate(p.legal_hold_review_at)}`
-                                  : `Review on ${consoleDate(p.legal_hold_review_at)}`}
+                              {p.legal_hold_review_at ? holdReviewWords(p.legal_hold_review_at) : 'Set review date'}
                             </Btn>
                           )}
-                          <Btn kind={p.legal_hold ? 'destructive' : 'open'} glyph={p.legal_hold ? 'stop' : undefined}
+                          {p.can_manage === false ? null : <Btn kind={p.legal_hold ? 'destructive' : 'open'} glyph={p.legal_hold ? 'stop' : undefined}
                             size="sm"
                             variant={p.legal_hold ? 'danger' : 'ghost'}
-                            disabled={policyBusy || p.can_manage === false}
-                            title={p.can_manage === false ? OWNER_ADMIN_ONLY : undefined}
+                            disabled={policyBusy}
                             onClick={() =>
                               p.legal_hold
                                 ? setLiftHoldTarget(p)
@@ -1034,7 +1042,7 @@ export function CompliancePage() {
                             }
                           >
                             {p.legal_hold ? 'Lift legal hold' : 'Place on legal hold'}
-                          </Btn>
+                          </Btn>}
                           <ConfigHelp helpId="compliance.legal_hold" />
                         </div>
                       </div>
@@ -1090,12 +1098,11 @@ export function CompliancePage() {
                               : 'No policy yet. Reports follow the plan window.'}
                           </p>
                         </div>
-                        <div className="inline-flex items-center gap-1">
+                        {locked ? null : <div className="inline-flex items-center gap-1">
                           <Btn kind="open"
                             size="sm"
                             variant="ghost"
-                            disabled={policyBusy || planWindow == null || locked}
-                            title={locked ? OWNER_ADMIN_ONLY : undefined}
+                            disabled={policyBusy || planWindow == null}
                             onClick={() => setNewPolicyTarget(project)}
                           >
                             Set a custom policy
@@ -1103,13 +1110,12 @@ export function CompliancePage() {
                           <Btn kind="open"
                             size="sm"
                             variant="ghost"
-                            disabled={policyBusy || planWindow == null || locked}
-                            title={locked ? OWNER_ADMIN_ONLY : undefined}
+                            disabled={policyBusy || planWindow == null}
                             onClick={() => startPolicy(project, true)}
                           >
                             Place on legal hold
                           </Btn>
-                        </div>
+                        </div>}
                       </div>
                     )
                   })}
@@ -1138,7 +1144,7 @@ export function CompliancePage() {
               {/* Filing form is hidden on focused views — the user clicked
                   "Open" because they want to clear work, not file new
                   requests. Available again on the All view. */}
-              {effectiveFilter === 'all' && (
+              {effectiveFilter === 'all' && canEditProject && (
                 <div className="mb-3 grid grid-cols-1 gap-2 md:grid-cols-4">
                   <SelectField className="min-h-9"
                     label="Request type"
@@ -1229,7 +1235,7 @@ export function CompliancePage() {
                             ) : null
                           }
                           actions={
-                            open ? (
+                            open && !mayChange(d.project_id) ? null : open ? (
                         <>
                           {d.status === 'waiting_legal_hold' && (
                             <Btn kind="open" size="sm" variant="ghost" onClick={() => setHoldReplyFor(d)}>
@@ -1254,7 +1260,7 @@ export function CompliancePage() {
                               Complete
                             </Btn>
                           )}
-                          {d.subject_id && (
+                          {d.subject_id && mayManage(d.project_id) && (
                             <Btn kind="bring" glyph="download"
                               size="sm"
                               variant="ghost"
@@ -1264,7 +1270,7 @@ export function CompliancePage() {
                               {exportingId === d.id ? 'Exporting…' : 'Export data'}
                             </Btn>
                           )}
-                          {d.subject_id && d.request_type === 'deletion' && (
+                          {d.subject_id && d.request_type === 'deletion' && mayManage(d.project_id) && (
                             <Btn kind="destructive" size="sm" variant="danger" onClick={() => setErasingDsar(d)}>
                               Erase data…
                             </Btn>
@@ -1514,6 +1520,19 @@ function RetentionInput({
     setDraft(String(value))
   }, [value, revision])
 
+  // Who may not change it reads the value; a field nobody here can edit is not shown.
+  if (readOnly) {
+    return (
+      <div className="flex flex-col gap-1 self-start text-xs">
+        <span className="inline-flex items-center gap-1 font-medium text-fg-secondary">
+          {label}
+          {helpId && <ConfigHelp helpId={helpId} />}
+        </span>
+        <span className="font-semibold tabular-nums text-fg">{value === 1 ? '1 day' : `${value} days`}</span>
+      </div>
+    )
+  }
+
   return (
     <label className="flex flex-col gap-1 text-2xs">
       <span className="inline-flex items-center gap-1 text-xs font-medium text-fg-secondary">
@@ -1524,12 +1543,9 @@ function RetentionInput({
         ref={inputRef}
         type="number"
         min={1}
-        readOnly={readOnly}
-        title={readOnly ? OWNER_ADMIN_ONLY : undefined}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={() => {
-          if (readOnly) return
           const n = parseInt(draft, 10)
           if (Number.isFinite(n) && n > 0 && n !== value) onChange(n)
           else setDraft(String(value))

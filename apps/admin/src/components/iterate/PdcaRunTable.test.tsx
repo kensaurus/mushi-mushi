@@ -48,3 +48,13 @@ it('a wide screen keeps the table with its buttons', () => {
   expect(host.querySelector('table')).not.toBeNull()
   expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toEqual(expect.arrayContaining(['Trigger', 'Abort']))
 })
+
+it('a run that has a score shows it beside its target; one that ended without says so, never zero', () => {
+  state.phone = false
+  const runs = [{ ...run, id: 'a', status: 'succeeded', final_score: 0.86, target_score: 0.8 }, { ...run, id: 'b', status: 'failed', target_score: 0.8 }, { ...run, id: 'c', target_score: 0.8 }] as PdcaRun[]
+  act(() => root.render(<PdcaRunTable runs={runs} projectName={null} onOpen={vi.fn()} onAbort={vi.fn()} onTrigger={vi.fn()} />))
+  const score = [...host.querySelectorAll('tbody tr')].map((r) => r.querySelectorAll('td')[3]!)
+  expect(score[0]!.querySelector('[role="img"]')!.getAttribute('aria-label')).toBe('86%, target 80%')
+  expect(score[1]!.textContent).toBe('Not scored')
+  expect(score[2]!.textContent).toBe('')
+})

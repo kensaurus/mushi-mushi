@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/components/ops/OpsKeyRow.tsx
- * PURPOSE: Projects → "Ops key" (docs/execplans/ops-hub-slack.md §5): mint the
+ * PURPOSE: Manage apps → "Ops key" (docs/execplans/ops-hub-slack.md §5): mint the
  *          server-side key an app uses to send its payments, releases and
  *          alerts to the Ops hub (scope ops:write only). The key shows once,
  *          with copy-ready lines for a Supabase secret and a GitHub secret.

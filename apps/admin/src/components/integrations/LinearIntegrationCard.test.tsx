@@ -79,7 +79,7 @@ it('paused: it says that nothing is sent, and a person can resume it', () => {
   render({ teamId: 'team-1', paused: true, onTogglePause, sparkline: [CHECK], latestProbe: CHECK })
   expect(host.querySelector('[data-testid="status-pill"]')?.getAttribute('data-status')).toBe('paused')
   // One state, one sign: no bar of old checks, and Resume is the way on, not Reconnect.
-  expect(host.querySelector('[aria-label="Recent health history"]')).toBeNull()
+  expect(host.querySelector('[data-testid="answer-marks"]')).toBeNull()
   expect(host.textContent).not.toContain('Reconnect')
   expect(host.textContent).toContain('Nothing is sent to Linear.')
   expect(host.textContent).not.toContain('✓ Opens an issue')
@@ -91,7 +91,7 @@ it('paused: it says that nothing is sent, and a person can resume it', () => {
 
 it('running: shows its recent checks and Reconnect, and claims no MCP tools', () => {
   render({ teamId: 'team-1', sparkline: [CHECK], latestProbe: CHECK })
-  expect(host.querySelector('[aria-label="Recent health history"]')).not.toBeNull()
+  expect(host.querySelector('[data-testid="answer-marks"]')).not.toBeNull()
   expect(host.textContent).toContain('Reconnect')
   expect(host.textContent).not.toContain('MCP')
 })

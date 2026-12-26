@@ -62,7 +62,7 @@ Implementation approach (if non-obvious).
 - [ ] Prefer `<Card>` / `<Panel>` over hand-rolled `rounded border bg-surface-*` (`prefer-card-primitive`)
 - [ ] Avoid new non-`var(--…)` Tailwind arbitraries (`no-arbitrary-length-value`) — allowlist with reason if essential
 - [ ] Chrome budget: visible `[data-page-posture]` rows ≤ 2 (Beginner) / ≤ 3 (Advanced) — see `examples/e2e-dogfood/tests/admin-chrome-budget.spec.ts`
-- [ ] App-header chrome: `pnpm check:chrome-budget` passes (wrap/`min-w-0`/VersionBadge; Connect SDK card uses `@container/sdk`) — see `docs/admin/CONSOLE-UIUX-UNIFICATION-WAVE2.md`
+- [ ] App-header chrome: `pnpm check:chrome-budget` passes (wrap/`min-w-0`; Connect SDK card uses `@container/sdk`) — see `docs/admin/CONSOLE-UIUX-UNIFICATION-WAVE2.md`
 - [ ] Selected chips use `SELECTED_TONE` / `<FilterChip>` — not hand-rolled `bg-brand/12 text-brand border-brand/28`
 - [ ] Do not append `border border-*/NN` onto `CHIP_TONE.*Subtle` (already includes a border) — lint `no-redundant-border-on-chip-tone`
 - [ ] Nested grids: prefer named `@container` queries over nesting viewport `*:grid-cols-*` inside another equal/smaller breakpoint

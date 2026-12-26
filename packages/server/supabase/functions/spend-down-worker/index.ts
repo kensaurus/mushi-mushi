@@ -43,6 +43,7 @@ import { releaseFlagOn } from '../_shared/rollout.ts'
 import { automaticFixRefusal } from '../_shared/report-auto-budget.ts'
 import { loadFixOutcomeStrata, spendDownPurposeFor } from '../_shared/fix-outcome-strata-db.ts'
 import { contentClaimOf } from '../_shared/content-claim.ts'
+import { upkeepReports } from '../_shared/upkeep-link-db.ts'
 import { personOnly, putOffUntil } from '../_shared/security-check/later.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { getServiceClient } from '../_shared/db.ts'
@@ -257,8 +258,10 @@ async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): 
         stage2_model: r.stage2_model ?? null,
       }, strata, purpose),
   )
+  // The report of an upkeep run (ADR 0161) takes no fix, so it takes no place here either.
+  const upkeep = await upkeepReports(db, raw.map((r) => r.id))
   const fixing = new Set(raw.filter((r) => r.status === 'fixing').map((r) => r.id))
-  const rows = raw.map(spendDownCandidateFromReport)
+  const rows = raw.filter((r) => !upkeep.has(r.id)).map(spendDownCandidateFromReport)
   if (rows.length === 0) return []
 
   const since = new Date(now.getTime() - SPEND_DOWN_REDISPATCH_COOLDOWN_DAYS * 86_400_000).toISOString()

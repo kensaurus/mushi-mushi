@@ -8,7 +8,8 @@ import { JOB_STATUS_TONE, type IntelligenceJob } from './types'
 
 interface ActiveJobProps {
   job: IntelligenceJob
-  onCancel: () => void
+  /** Absent for a viewer. */
+  onCancel?: () => void
 }
 
 function elapsedSeconds(job: IntelligenceJob): number | null {
@@ -45,9 +46,9 @@ export function ActiveJobCard({ job, onCancel }: ActiveJobProps) {
             <div className="h-full w-1/3 animate-pulse rounded-full bg-brand motion-safe:transition-[transform,opacity]" />
           </div>
         </div>
-        <Btn kind="destructive" glyph="stop" variant="danger" size="sm" onClick={onCancel} className="shrink-0">
+        {onCancel ? <Btn kind="destructive" glyph="stop" variant="danger" size="sm" onClick={onCancel} className="shrink-0">
           Cancel job
-        </Btn>
+        </Btn> : null}
       </div>
     </Card>
   )

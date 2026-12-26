@@ -1,6 +1,9 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import * as Sentry from '@sentry/react'
+import { noNetwork } from './connection'
 import { noteMailFailure } from './mailFailure'
+import { wipeDevice } from './onDevice'
+import { isUnreached, wholeStoredSession } from './storedSession'
 import { supabase } from './supabase'
 import type { Session, User } from '@supabase/supabase-js'
 import { authRedirectUrl, detectRecoveryFromUrl, readLinkProblem, type LinkProblem } from './authRedirect'
@@ -8,6 +11,7 @@ import { notifySignOut, subscribeAuthBroadcast } from './authBroadcast'
 import { signInWithPasskey as signInWithPasskeyApi } from './passkeys'
 import { getMushiSelf } from './mushi-self'
 import { clearRecentEntities } from './recentEntities'
+import { clearRun } from './needsYouRun'
 import { endSessionOnThisDevice, SIGN_OUT_FAILED_EVENT } from './endSession'
 import { upsertAccount } from './accountSessions'
 import { syncSignedInHint } from './signedInHint'
@@ -121,7 +125,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // that supabase-js dispatches while resolving the URL token. The previous
     // ordering registered the listener after getSession()'s promise was kicked
     // off, which on a slow render could miss the event entirely.
+    // Without a network the library needs up to 30 s to say that it could not renew the session, and then
+    // says there is none. The stored one opens the app at once; the first request with a network renews it.
+    const stored = noNetwork() ? wholeStoredSession(supabase.auth['storageKey']) : null
+    if (stored) {
+      setSession(stored)
+      setLoading(false)
+    }
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      // No answer is not "signed out": what the library refuses it also removes. getSession() below decides.
+      if (event === 'INITIAL_SESSION' && !session && wholeStoredSession(supabase.auth['storageKey'])) return
       setSession(session)
       syncSentryUser(session)
       // Tell the public site whether to show "Open console" (non-secret hint cookie).
@@ -149,15 +162,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     })
 
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    supabase.auth.getSession().then(({ data: { session: answered }, error }) => {
+      const session = answered ?? (isUnreached(error) ? wholeStoredSession(supabase.auth['storageKey']) : null)
       setSession(session)
       syncSentryUser(session)
       if (session) upsertAccount(session, true)
+      else if (!error) void wipeDevice({ keepShared: true })
       setLoading(false)
     }).catch(() => setLoading(false))
 
     const unsubscribeBroadcast = subscribeAuthBroadcast((event) => {
       if (event === 'SIGNED_OUT') {
+        clearRun()
         setSession(null)
         syncSentryUser(null)
         setIsPasswordRecovery(false)
@@ -276,6 +292,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return false
     }
     clearRecentEntities()
+    clearRun()
     // The console's own report widget too: its "Your reports" are this person's.
     getMushiSelf()?.reset()
     setSession(null)

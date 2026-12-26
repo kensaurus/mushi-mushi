@@ -8,6 +8,7 @@ import { LOW_CONFIDENCE } from '../../lib/reportDiagnosisModel'
 import { roundLongDecimals } from '../../lib/format'
 import { reportDiagnosisView } from '../../lib/reportDiagnosis'
 import { bugStory, sentenceStart } from '../reports/bugStory'
+import { pickPrimaryFixAttempt } from '../../lib/mergeFix'
 import type { ReportDetail } from './types'
 
 export { LOW_CONFIDENCE }
@@ -17,6 +18,8 @@ export interface BugCause {
   story: string | null
   /** The full diagnosis's root cause. */
   cause: string | null
+  /** What to change, from the same diagnosis. */
+  fix: string | null
   /** The cause is a guess: the page says so beside it. */
   unsure: boolean
 }
@@ -34,12 +37,26 @@ const withoutJoins = (text: string) => text.replace(/([.!?…。])\s+[—–]\s+
 export function bugCause(report: ReportDetail, shownTitle: string): BugCause {
   const view = reportDiagnosisView(report)
   const cause = view.kind === 'full' || view.kind === 'streaming' ? view.diagnosis.rootCause?.trim() || null : null
+  const fix = view.kind === 'full' || view.kind === 'streaming' ? view.diagnosis.suggestedFix?.trim() || null : null
   const summary = report.summary?.trim() || null
   // With no title the heading is the summary itself, whole on hover.
   const news = summary && report.title?.trim() ? bugStory({ title: report.title, summary, description: '' }, shownTitle) : null
   return {
     story: news ? roundLongDecimals(withoutJoins(afterTitle(summary!, shownTitle))) : null,
     cause: cause ? roundLongDecimals(cause) : null,
+    fix: fix ? roundLongDecimals(fix) : null,
     unsure: report.confidence != null && report.confidence < LOW_CONFIDENCE,
+  }
+}
+
+/** When the bug reached each step of its way; a step the server has no time for shows none. */
+export function stepTimes(report: ReportDetail) {
+  const fix = pickPrimaryFixAttempt(report.fix_attempts)
+  return {
+    received: report.created_at,
+    classified: report.classified_at,
+    fixing: fix ? (fix.started_at ?? fix.created_at) : null,
+    live: report.fixed_at ?? null,
+    confirmed: report.verified_at ?? null,
   }
 }

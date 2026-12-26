@@ -55,7 +55,8 @@ jobs:
   deno-check:
     name: deno check (edge functions)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # A guard against a job that hangs, not a target: the check used to need most of 10 minutes.
+    timeout-minutes: 20
 
     steps:
       - name: Harden Runner
@@ -100,17 +101,20 @@ jobs:
             --node-modules-dir \
             $(ls _shared/*.ts | grep -v '\.README\.ts' | tr '\n' ' ')
 
+      # One process for all of them: the functions share most of their modules, and one process
+      # per function read and checked those again each time, until the job hit its time limit.
+      # It needs more than V8's default heap (measured 2026-12-25: 5.7 GB at its highest).
+      # An error names its file; the list above it names the functions.
       - name: Type-check all function entry points
         working-directory: packages/server/supabase/functions
+        env:
+          DENO_V8_FLAGS: --max-old-space-size=8192
         run: |
-          FUNCTIONS=$(find . -maxdepth 2 -name 'index.ts' ! -path './_shared/*')
+          FUNCTIONS=$(find . -maxdepth 2 -name 'index.ts' ! -path './_shared/*' | sort)
           echo "Checking functions:"
           echo "$FUNCTIONS"
           echo ""
-          for f in $FUNCTIONS; do
-            echo "--- deno check $f ---"
-            deno check --no-lock --node-modules-dir "$f"
-          done
+          deno check --no-lock --node-modules-dir $FUNCTIONS
 
       - name: Run Deno unit tests (pure parsers, no network/DB)
         working-directory: packages/server/supabase/functions

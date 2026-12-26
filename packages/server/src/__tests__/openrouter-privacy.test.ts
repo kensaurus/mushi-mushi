@@ -11,6 +11,7 @@
  *     never moved to a less private route (Mushi's own key).
  *   - zero_retention never runs on Mushi's own keys; `platform: false` (the
  *     SDK assistant) never does either.
+ *   - A setting that cannot be read stops the call; a missing row is 'off'.
  *   - Embeddings carry the same fields (OpenRouter reads `provider` on
  *     /embeddings; checked live 2026-12-02).
  *
@@ -33,6 +34,16 @@ vi.mock('../../supabase/functions/_shared/hosted-llm-billing.ts', () => ({
 vi.mock('../../supabase/functions/_shared/observability.ts', () => ({
   createTrace: () => ({ id: 't', span: () => ({ end: () => {} }), end: async () => {} }),
 }))
+// A route called with an app's own key; the app is the one the header names.
+vi.mock('../../supabase/functions/_shared/auth.ts', () => {
+  const pass = async (c: { req: { header: (n: string) => string | undefined }; set: (k: string, v: unknown) => void }, next: () => Promise<void>) => {
+    c.set('authMethod', 'apiKey')
+    c.set('userId', 'u1')
+    c.set('projectId', c.req.header('x-test-app'))
+    await next()
+  }
+  return { jwtAuth: pass, apiKeyAuth: pass, adminOrApiKey: () => pass, requireApiKeyScope: () => pass }
+})
 // The schema-mismatch check in nextCanCover; never true here.
 vi.mock('../../supabase/functions/_shared/ai-sdk.ts', () => ({ NoObjectGeneratedError: { isInstance: () => false } }))
 const seen: Array<{ baseURL?: string; fetch?: typeof fetch }> = []
@@ -48,7 +59,17 @@ vi.mock('npm:@ai-sdk/openai@1', () => ({
 }
 
 let settingsRow: Record<string, unknown> | null = null
-vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => fakeDb({ ownRouterKey: true }) }))
+/** What reading `openrouter_privacy` answers instead of the row, when set. */
+let settingsError: { code?: string; message: string } | null = null
+/** Reading the app's keys throws. */
+let keysDown = false
+/** The app embeddings run for has its own OpenRouter key. */
+let embedsOnOwnKey = true
+/** The app that owns that key; each test starts with the app under test. */
+let keyApp = ''
+/** Every llm_invocations row written. */
+let recorded: Array<Record<string, unknown>> = []
+vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => fakeDb({ ownRouterKey: embedsOnOwnKey }) }))
 
 const failover = await import('../../supabase/functions/_shared/llm-failover.ts')
 const routes = await import('../../supabase/functions/_shared/kensaurus-ai-routes-client.ts')
@@ -66,23 +87,26 @@ const FAST = { feature: 'ask-mushi', tier: 'fast' as const }
 function fakeDb(opts: { ownRouterKey?: boolean } = {}) {
   const keys = opts.ownRouterKey
     ? [{
-        id: 'own-router', provider_slug: 'openrouter', project_id: P, organization_id: null, vault_secret_id: 'own-router',
+        id: 'own-router', provider_slug: 'openrouter', project_id: keyApp, organization_id: null, vault_secret_id: 'own-router',
         label: null, priority: 1, status: 'active', cooldown_until: null, test_status: 'ok', base_url: null,
       }]
     : []
   return {
     from(table: string) {
+      if (table === 'byok_keys' && keysDown) throw new Error('connection reset')
       const filters: Record<string, unknown> = {}
+      let columns = ''
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const b: any = {
-        select: () => b, order: () => b, or: () => b, is: () => b, update: () => b,
+        select: (c: string) => ((columns = c), b), order: () => b, or: () => b, is: () => b, update: () => b,
         eq: (col: string, v: unknown) => ((filters[col] = v), b),
         in: (col: string, v: unknown[]) => ((filters[col] = v), b),
-        insert: () => Promise.resolve({ error: null }),
+        insert: (row: Record<string, unknown>) => (table === 'llm_invocations' && recorded.push(row), Promise.resolve({ error: null })),
         single: () => Promise.resolve({ data: null, error: null }),
         maybeSingle: () => {
           if (table === 'projects') return Promise.resolve({ data: { organization_id: ORG }, error: null })
           if (table === 'organizations') return Promise.resolve({ data: { ai_provider: 'openai' }, error: null })
+          if (table === 'project_settings' && columns === 'openrouter_privacy' && settingsError) return Promise.resolve({ data: null, error: settingsError })
           if (table === 'project_settings') return Promise.resolve({ data: settingsRow, error: null })
           return Promise.resolve({ data: null, error: null })
         },
@@ -94,7 +118,7 @@ function fakeDb(opts: { ownRouterKey?: boolean } = {}) {
       }
       return b
     },
-    rpc: (_fn: string, args: { secret_id: string }) => Promise.resolve({ data: `secret-${args.secret_id}`, error: null }),
+    rpc: (fn: string, args: { secret_id: string }) => Promise.resolve({ data: fn.startsWith('match_') ? [] : `secret-${args.secret_id}`, error: null }),
   } as never
 }
 
@@ -145,6 +169,11 @@ beforeEach(() => {
   routes.resetRoutesClient()
   byok.clearOpenRouterPrivacyCache()
   settingsRow = null
+  settingsError = null
+  keysDown = false
+  embedsOnOwnKey = true
+  keyApp = P
+  recorded = []
   sent = []
   answer = () => new Response('{"choices":[]}')
   process.env.OPENAI_API_KEY = 'sk-openai-platform'
@@ -309,15 +338,279 @@ describe('embeddings on OpenRouter carry the same fields', () => {
   })
 })
 
-describe('every direct OpenAI/OpenRouter key lookup is reviewed for the privacy setting', () => {
+describe('a setting that cannot be read stops the call', () => {
+  const DOWN = { code: '57014', message: 'canceling statement due to statement timeout' }
+  const STOPPED = { name: 'LlmPrivacyUnavailableError', code: 'LLM_PRIVACY_UNAVAILABLE', message: expect.stringContaining('did not call the model. Try again') }
+  const embedded = () => new Response(JSON.stringify({ data: [{ embedding: [0.5], index: 0 }] }))
+
+  it('key list: neither the platform key nor the own OpenRouter key is used', async () => {
+    settingsError = DOWN
+    await expect(failover.withLlmFailover(fakeDb(), P, 'openai', openAiCall)).rejects.toMatchObject(STOPPED)
+    await expect(failover.withAnthropicOrOpenAi(fakeDb({ ownRouterKey: true }), P, null, openAiCall, FAST)).rejects.toMatchObject(STOPPED)
+    expect(sent).toEqual([])
+  })
+
+  it('platform route: no candidate runs', async () => {
+    settingsError = DOWN
+    await expect(failover.withPlatformRoute(fakeDb(), P, FAST, { openai: openAiCall })).rejects.toMatchObject(STOPPED)
+    expect(sent).toEqual([])
+  })
+
+  it('embeddings: nothing is sent, with or without an own key', async () => {
+    settingsError = DOWN
+    answer = embedded
+    await expect(createEmbedding('one', { projectId: 'embed-own' })).rejects.toMatchObject(STOPPED)
+    embedsOnOwnKey = false
+    await expect(createEmbedding('two', { projectId: 'embed-none' })).rejects.toMatchObject(STOPPED)
+    expect(sent).toEqual([])
+  })
+
+  it('embeddings: the setting is also read when the key lookup itself fails', async () => {
+    keysDown = true
+    answer = embedded
+    settingsRow = { openrouter_privacy: 'zero_retention' }
+    await expect(createEmbedding('three', { projectId: 'embed-down-1' })).rejects.toThrow(/zero data retention/)
+    settingsError = DOWN
+    await expect(createEmbedding('four', { projectId: 'embed-down-2' })).rejects.toMatchObject(STOPPED)
+    expect(sent).toEqual([])
+    settingsError = null
+    settingsRow = null
+    await createEmbedding('five', { projectId: 'embed-down-3' })
+    expect(sent.map((r) => r.key)).toEqual(['sk-openai-platform'])
+  })
+
+  it('fine-tuning: app data goes to the platform key only when the setting allows it', async () => {
+    const { getAdapter } = await import('../../supabase/functions/_shared/fine-tune-vendor.ts')
+    const job = { id: 'job-1', project_id: P, base_model: 'openai:gpt-4o-mini', export_storage_path: 'x.jsonl', metrics: { vendor_job_id: 'ftjob-1' }, fine_tuned_model_id: 'ft:m' } as never
+    const example = { description: 'd', user_category: 'bug' } as never
+    answer = () => new Response('{"status":"running","choices":[]}')
+    settingsError = DOWN
+    await expect(getAdapter('openai').predict(fakeDb(), job, example)).rejects.toMatchObject(STOPPED)
+    await expect(getAdapter('openai').submit(fakeDb(), job)).rejects.toMatchObject(STOPPED)
+    settingsError = null
+    settingsRow = { openrouter_privacy: 'zero_retention' }
+    await expect(getAdapter('openai').predict(fakeDb(), job, example)).rejects.toThrow(/zero data retention/)
+    await expect(getAdapter('openai').submit(fakeDb(), job)).rejects.toThrow(/zero data retention/)
+    expect(sent).toEqual([])
+    // The state of a job that already runs is still read: its file is deleted when it ends.
+    await getAdapter('openai').poll(fakeDb(), job)
+    byok.clearOpenRouterPrivacyCache()
+    settingsRow = null
+    await getAdapter('openai').predict(fakeDb(), job, example)
+    expect(sent.map((r) => r.path)).toEqual(['/v1/fine_tuning/jobs/ftjob-1', '/v1/chat/completions'])
+  })
+
+  it("fine-tuning on Bedrock runs on the server's own AWS account: the setting decides", async () => {
+    vi.stubEnv('MUSHI_BEDROCK_FINETUNE_ENABLED', '1')
+    vi.stubEnv('AWS_ACCESS_KEY_ID', 'AKIATEST')
+    vi.stubEnv('AWS_SECRET_ACCESS_KEY', 'secret')
+    vi.stubEnv('BEDROCK_ROLE_ARN', 'arn:aws:iam::1:role/r')
+    vi.stubEnv('BEDROCK_OUTPUT_S3_URI', 's3://bucket/out/')
+    const { getAdapter } = await import('../../supabase/functions/_shared/fine-tune-vendor.ts')
+    const job = { id: 'job-1', project_id: P, base_model: 'bedrock:anthropic.claude-3-haiku', export_storage_path: 'x.jsonl', metrics: { vendor_job_id: 'arn:job/1' }, fine_tuned_model_id: 'arn:m' } as never
+    const example = { description: 'd', user_category: 'bug' } as never
+    answer = () => new Response('{"completion":"{}","jobArn":"arn:job/1","status":"InProgress"}')
+    try {
+      settingsError = DOWN
+      await expect(getAdapter('bedrock').predict(fakeDb(), job, example)).rejects.toMatchObject(STOPPED)
+      await expect(getAdapter('bedrock').submit(fakeDb(), job)).rejects.toMatchObject(STOPPED)
+      settingsError = null
+      settingsRow = { openrouter_privacy: 'zero_retention' }
+      await expect(getAdapter('bedrock').predict(fakeDb(), job, example)).rejects.toThrow(/zero data retention/)
+      await expect(getAdapter('bedrock').submit(fakeDb(), job)).rejects.toThrow(/zero data retention/)
+      expect(sent).toEqual([])
+      // The state of a job that already runs is still read.
+      await getAdapter('bedrock').poll(fakeDb(), job)
+      byok.clearOpenRouterPrivacyCache()
+      settingsRow = null
+      await getAdapter('bedrock').predict(fakeDb(), job, example)
+      expect(sent.map((r) => r.path)).toEqual(['/model-customization-jobs/arn%3Ajob%2F1', '/model/arn%3Am/invoke'])
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it("the console guide's search follows the setting of the app that is open", async () => {
+    const { retrieveConsoleHelp } = await import('../../supabase/functions/_shared/console-knowledge.ts')
+    embedsOnOwnKey = false
+    answer = embedded
+    settingsRow = { openrouter_privacy: 'zero_retention' }
+    expect(await retrieveConsoleHelp(fakeDb(), 'where are my keys?', 'guide-1')).toEqual({ chunks: [], citations: [] })
+    settingsError = DOWN
+    expect(await retrieveConsoleHelp(fakeDb(), 'where are my keys?', 'guide-2')).toEqual({ chunks: [], citations: [] })
+    expect(sent).toEqual([])
+    settingsError = null
+    settingsRow = null
+    await retrieveConsoleHelp(fakeDb(), 'where are my keys?', 'guide-3')
+    await retrieveConsoleHelp(fakeDb(), 'where are my keys?', null)
+    expect(sent.map((r) => r.key)).toEqual(['sk-openai-platform', 'sk-openai-platform'])
+  })
+
+  it("a missing row, or a server without the column yet, is still 'off'", async () => {
+    await failover.withLlmFailover(fakeDb(), P, 'openai', openAiCall)
+    byok.clearOpenRouterPrivacyCache()
+    settingsError = { code: '42703', message: 'column does not exist' }
+    await failover.withLlmFailover(fakeDb(), P, 'openai', openAiCall)
+    expect(sent.map((r) => r.key)).toEqual(['sk-openai-platform', 'sk-openai-platform'])
+  })
+
+  it('it is read again for the next call', async () => {
+    settingsError = DOWN
+    await expect(failover.withLlmFailover(fakeDb(), P, 'openai', openAiCall)).rejects.toMatchObject(STOPPED)
+    settingsError = null
+    await failover.withLlmFailover(fakeDb(), P, 'openai', openAiCall)
+    expect(sent).toHaveLength(1)
+  })
+
+  it('a status check still sees the own key, under the strictest level, and never the platform key', async () => {
+    settingsError = DOWN
+    expect(await byok.projectHasOwnLlmKey(fakeDb({ ownRouterKey: true }), P)).toBe(true)
+    expect(await byok.resolveLlmKey(fakeDb({ ownRouterKey: true }), P, 'openai', { purpose: 'probe' })).toMatchObject({ source: 'byok', openRouterPrivacy: 'zero_retention' })
+    expect(await byok.resolveLlmKey(fakeDb(), P, 'openai', { purpose: 'probe' })).toBeNull()
+  })
+
+  it('a bug waits for the next try: no fixed-rule triage, and no try is counted', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { fileURLToPath } = await import('node:url')
+    const read = (f: string) => readFileSync(fileURLToPath(new URL(`../../supabase/functions/${f}/index.ts`, import.meta.url)), 'utf8')
+    const { LlmPrivacyUnavailableError } = await import('../../supabase/functions/_shared/openrouter-privacy.ts')
+    expect(failover.isStage1LlmUnavailable(new LlmPrivacyUnavailableError())).toBe(false)
+    const first = read('fast-filter')
+    expect(first.slice(first.indexOf('stage1_unhandled: ${message'))).toMatch(/err instanceof LlmPrivacyUnavailableError \? \{\} : \{ processing_attempts: failureAttempts \+ 1 \}/)
+    const second = read('classify-report')
+    expect(second.match(/if \(isAiStop\((llmErr|err)\)\)/g)).toHaveLength(3)
+    const stamp = second.slice(second.indexOf('async function stampAiStop('), second.indexOf('// ── Skill recommendation'))
+    expect(stamp).toContain('processing_error')
+    expect(stamp).not.toContain('processing_attempts')
+  })
+})
+
+describe('lesson search reads the AI privacy setting', () => {
+  const DOWN = { code: '57014', message: 'canceling statement due to statement timeout' }
+  const embedded = () => new Response(JSON.stringify({ data: [{ embedding: [0.5], index: 0 }], usage: { prompt_tokens: 7 } }))
+  // A new app per call: embeddings keep the key they found for a minute.
+  let n = 0
+  async function search(diff = 'const a = 1') {
+    const { Hono } = await import('hono')
+    const { registerLessonsRoutes } = await import('../../supabase/functions/api/routes/lessons.ts')
+    const app = new Hono()
+    registerLessonsRoutes(app as never)
+    keyApp = `1000000a-0000-4000-8000-0000000001${String(++n).padStart(2, '0')}`
+    const res = await app.request('/v1/admin/lessons/query', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-test-app': keyApp },
+      body: JSON.stringify({ diff_text: diff }),
+    })
+    const body = (await res.json()) as { data?: unknown; error?: { code: string; message: string } }
+    return { status: res.status, ...body }
+  }
+
+  beforeEach(() => {
+    answer = embedded
+  })
+
+  it('keep nothing, no own key: nothing is sent, and the answer names what to add', async () => {
+    embedsOnOwnKey = false
+    settingsRow = { openrouter_privacy: 'zero_retention' }
+    expect(await search()).toMatchObject({
+      status: 409,
+      error: { code: 'OWN_AI_KEY_NEEDED', message: 'Lesson search needs a working OpenAI or OpenRouter key of your own, because AI privacy is set to "Keep nothing". Add a key, or change AI privacy, in Settings → AI keys.' },
+    })
+    expect(sent).toEqual([])
+  })
+
+  it('keep nothing, own key: that key is used, with the setting', async () => {
+    settingsRow = { openrouter_privacy: 'zero_retention' }
+    expect(await search('x'.repeat(9_000))).toMatchObject({ status: 200, data: { lessons: [] } })
+    expect(sent.map((r) => r.key)).toEqual(['secret-own-router'])
+    expect(sent[0].body).toMatchObject({ provider: { data_collection: 'deny', zdr: true }, input: 'x'.repeat(8_000) })
+  })
+
+  it('the setting cannot be read: nothing is sent, and the answer says to try again', async () => {
+    settingsError = DOWN
+    for (const own of [true, false]) {
+      embedsOnOwnKey = own
+      expect(await search()).toMatchObject({ status: 503, error: { code: 'LLM_PRIVACY_UNAVAILABLE', message: expect.stringContaining('Try again in a minute.') } })
+    }
+    expect(sent).toEqual([])
+  })
+
+  it('no provider meets the setting: the answer says so, not "try again"', async () => {
+    settingsRow = { openrouter_privacy: 'zero_retention' }
+    answer = () => new Response(JSON.stringify({ error: { message: 'No endpoints found', code: 404 } }), { status: 404 })
+    const res = await search()
+    expect(res).toMatchObject({ status: 409, error: { code: 'AI_PRIVACY_NO_PROVIDER' } })
+    expect(res.error!.message).not.toMatch(/Try again|No endpoints found/)
+  })
+
+  it('setting off, no own key: our key serves it, recorded once with its tokens and not billed', async () => {
+    embedsOnOwnKey = false
+    expect(await search()).toMatchObject({ status: 200, data: { lessons: [] } })
+    expect(sent.map((r) => [r.key, r.path])).toEqual([['sk-openai-platform', '/v1/embeddings']])
+    await vi.waitFor(() => expect(recorded).toHaveLength(1))
+    expect(recorded[0]).toMatchObject({ function_name: 'lessons-query', stage: 'embedding', key_source: 'env', input_tokens: 7 })
+  })
+
+  it('"not set up on this server" only without an own key and without ours', async () => {
+    delete process.env.OPENAI_API_KEY
+    expect((await search()).status).toBe(200)
+    expect(sent.map((r) => r.key)).toEqual(['secret-own-router'])
+    embedsOnOwnKey = false
+    expect(await search()).toMatchObject({ status: 503, error: { code: 'EMBEDDINGS_UNAVAILABLE' } })
+  })
+
+  it('a provider that is down is asked once, and its answer stays on the server', async () => {
+    embedsOnOwnKey = false
+    answer = () => new Response('upstream detail', { status: 503 })
+    const res = await search()
+    expect(res).toMatchObject({ status: 502, error: { code: 'EMBEDDINGS_FAILED' } })
+    expect(JSON.stringify(res)).not.toContain('upstream detail')
+    expect(sent).toHaveLength(1)
+  })
+})
+
+describe('a search over several apps follows the strictest AI privacy setting', () => {
+  /** Settings per app; an app without an entry has no row. */
+  const apps = (levels: Record<string, string | Error>) => ({
+    from: () => {
+      let id = ''
+      const b = {
+        select: () => b,
+        eq: (_c: string, v: string) => ((id = v), b),
+        maybeSingle: async () => {
+          const level = levels[id]
+          return level instanceof Error ? { data: null, error: { message: level.message } } : { data: level ? { openrouter_privacy: level } : null, error: null }
+        },
+      }
+      return b
+    },
+  }) as never
+
+  it('the strictest app decides, the first of them when several are equal', async () => {
+    const pick = byok.strictestPrivacyProject
+    expect(await pick(apps({}), ['a', 'b'])).toBe('a')
+    byok.clearOpenRouterPrivacyCache()
+    expect(await pick(apps({ b: 'no_training', c: 'zero_retention', d: 'zero_retention' }), ['a', 'b', 'c', 'd'])).toBe('c')
+    byok.clearOpenRouterPrivacyCache()
+    expect(await pick(apps({ b: 'no_training' }), ['a', 'b'])).toBe('b')
+  })
+
+  it('one setting that cannot be read stops the search', async () => {
+    await expect(byok.strictestPrivacyProject(apps({ b: new Error('timeout') }), ['a', 'b'])).rejects.toMatchObject({ code: 'LLM_PRIVACY_UNAVAILABLE' })
+  })
+})
+
+describe('every direct AI key lookup is reviewed for the privacy setting', () => {
   // A key resolved outside withLlmFailover must run its model call under
   // runWithKeyPrivacy (or never reach OpenRouter). A new caller fails here
   // until it is added with the reason it is safe.
   const REVIEWED: Record<string, string> = {
     'agent-pr-review/index.ts': 'model call wrapped in runWithKeyPrivacy',
+    'api/routes/anthropic-models.ts': 'probe only; lists models',
     'api/routes/byok-review-followups.ts': 'checks a key exists; no model call',
     'api/routes/codebase-understand.ts': 'checks a key exists; calls run through withAnthropicOrOpenAi',
     'api/routes/project-integrations.ts': 'probe only',
+    'qa-story-runner/index.ts': 'Firecrawl and Browserbase keys only; no model call',
     '_shared/agent-credits-load.ts': 'probe only',
     '_shared/embeddings.ts': 'sends the key\'s privacy fields itself (fetchEmbedding)',
     '_shared/fine-tune-files.ts': 'openAiOnly: never an OpenRouter key; deletes files, no model call',
@@ -326,7 +619,24 @@ describe('every direct OpenAI/OpenRouter key lookup is reviewed for the privacy 
     '_shared/integration-probes.ts': 'probe only',
   }
 
-  it('the list of callers matches the reviewed list', async () => {
+  // A file that names one of the server's own AI keys can read it from the
+  // environment, past the setting. The reason says why that sends no app data
+  // against it.
+  const ENV_KEYS_REVIEWED: Record<string, string> = {
+    '_shared/byok.ts': 'the key lookup itself; reads the setting first',
+    '_shared/embeddings.ts': 'reads the setting first (resolveOpenAiUncached)',
+    '_shared/fine-tune-files.ts': 'compares keys and deletes files; no model call',
+    '_shared/fine-tune-vendor.ts': 'reads the setting before it sends data (resolveOpenAIKey, sendsData)',
+    '_shared/integration-probes.ts': 'health checks of the key; no app data',
+    '_shared/integration-settings.ts': 'says whether a key is set; no model call',
+    '_shared/mushi-claude-workflow.ts': "names the secret of the app's own GitHub workflow; not read here",
+    'api/routes/codebase-understand.ts': 'says whether a key is set; calls run through withAnthropicOrOpenAi',
+    'api/routes/doctor.ts': 'says whether a key is set; no model call',
+    'integration-health-probe/index.ts': 'says whether a key is set, for the health checks',
+    'skill-sync/index.ts': 'says whether a key is set; the call runs through createEmbedding',
+  }
+
+  async function functionFiles(): Promise<Array<{ file: string; src: string }>> {
     const { readdirSync, readFileSync, statSync } = await import('node:fs')
     const { join, relative, sep } = await import('node:path')
     const { fileURLToPath } = await import('node:url')
@@ -336,11 +646,23 @@ describe('every direct OpenAI/OpenRouter key lookup is reviewed for the privacy 
       const p = join(dir, name)
       return statSync(p).isDirectory() ? walk(p) : name.endsWith('.ts') && !name.endsWith('.test.ts') ? [p] : []
     })
-    const callers = walk(root)
-      .filter((f) => /resolveLlmKeys?\([^)]*'(openai|openrouter)'/.test(readFileSync(f, 'utf8')))
-      .map((f) => relative(root, f).split(sep).join('/'))
+    return walk(root).map((f) => ({ file: relative(root, f).split(sep).join('/'), src: readFileSync(f, 'utf8') }))
+  }
+
+  it('the list of callers matches the reviewed list', async () => {
+    const callers = (await functionFiles())
+      .filter(({ src }) => [...src.matchAll(/^(?!\s*(?:\/\/|\*)).*\bresolveLlmKeys?\(([^)]*)\)/gm)].some(([, args]) => !/'(cursor|firecrawl|browserbase)'/.test(args!)))
+      .map(({ file }) => file)
       .filter((f) => f !== '_shared/byok.ts' && f !== '_shared/llm-failover.ts')
       .sort()
     expect(callers).toEqual(Object.keys(REVIEWED).sort())
+  })
+
+  it("the files that name the server's own AI keys match the reviewed list", async () => {
+    const files = (await functionFiles())
+      .filter(({ src }) => /['"](OPENAI|OPENROUTER|ANTHROPIC|TOGETHER)_API_KEY['"]/.test(src))
+      .map(({ file }) => file)
+      .sort()
+    expect(files).toEqual(Object.keys(ENV_KEYS_REVIEWED).sort())
   })
 })

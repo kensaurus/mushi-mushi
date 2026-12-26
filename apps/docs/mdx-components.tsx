@@ -50,8 +50,13 @@ import {
   LandingInstall,
 } from './components/landing'
 
+const docsComponents = getDocsComponents()
+
 export const useMDXComponents = (components?: Record<string, unknown>) => ({
-  ...getDocsComponents(),
+  ...docsComponents,
+  // A shared sentence (`{SOME_LEDE}`) alone on a line renders without a <p>,
+  // so it has no space above it. `<Lede>{SOME_LEDE}</Lede>` is a normal paragraph.
+  Lede: docsComponents.p,
   Steps,
   LoopPipeline,
   Playground,

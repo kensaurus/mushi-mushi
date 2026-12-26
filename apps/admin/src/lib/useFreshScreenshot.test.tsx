@@ -28,7 +28,7 @@ describe('a screenshot whose link has expired', () => {
     const img = () => host.querySelector('img')!
     await act(async () => img().dispatchEvent(new Event('error')))
     expect(api.apiFetch).toHaveBeenCalledTimes(1)
-    expect(api.apiFetch).toHaveBeenCalledWith('/v1/admin/reports/r1', { cache: 'no-store' })
+    expect(api.apiFetch).toHaveBeenCalledWith('/v1/admin/reports/r1?seen=0', { cache: 'no-store' })
     expect(img().getAttribute('src')).toContain('token=fresh')
     // The fresh link fails too: no loop.
     await act(async () => img().dispatchEvent(new Event('error')))

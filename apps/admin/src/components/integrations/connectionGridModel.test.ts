@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { alertChannelGap, brokenConnections, buildConnectionGrid, connectionGridSentence, connectionTally, type ConnectionGridInput } from './connectionGridModel'
+import { NOT_READ_LABEL, alertChannelGap, brokenConnections, buildConnectionGrid, connectionGridSentence, connectionTally, type ConnectionGridInput } from './connectionGridModel'
 import { sentryConnectionFromPageData } from '../../lib/useSentryConnection'
 import type { HealthRow, PlatformResponse } from './types'
 
@@ -195,6 +195,34 @@ describe('connectionGridSentence', () => {
     const slack = buildConnectionGrid(input({ slack: { configured: null, canPost: false, channelId: null } })).find((t) => t.id === 'slack')!
     expect(slack.view.state).toBe('checking')
     expect(slack.view.detail).toBe('Reading your Slack settings…')
+  })
+})
+
+describe('a state that could not be read', () => {
+  const tileOf = (id: string, over: Partial<ConnectionGridInput>) => buildConnectionGrid(input(over)).find((t) => t.id === id)!
+
+  it('is neither connected nor missing, and no alert channel is said to be missing', () => {
+    const tiles = buildConnectionGrid(input({ channelsUnread: true, githubUnread: true }))
+    for (const id of ['github', 'slack', 'discord', 'teams']) {
+      expect(tiles.find((t) => t.id === id)).toMatchObject({ unread: true, view: { state: 'checking', label: NOT_READ_LABEL }, answers: [] })
+    }
+    expect(alertChannelGap(tiles, 8)).toBe(false)
+    // Counted as nothing: only Sentry is known to work here.
+    expect(connectionTally(tiles)).toEqual({ working: 1, unchecked: 0, paused: 0 })
+  })
+
+  it('Discord and Teams wait for their answer like Slack', () => {
+    expect(tileOf('discord', { discordConfigured: null }).view.state).toBe('checking')
+    expect(tileOf('teams', { teamsConfigured: null }).view.state).toBe('checking')
+    expect(tileOf('teams', { teamsConfigured: false }).view.state).toBe('not_connected')
+  })
+})
+
+describe('the last answers', () => {
+  it('go to the tool they are about, and only while it is set up', () => {
+    const tiles = buildConnectionGrid(input({ history: [probe('github'), probe('jira'), probe('github', 'down')] }))
+    expect(tiles.find((t) => t.id === 'github')!.answers.map((a) => a.status)).toEqual(['ok', 'down'])
+    expect(tiles.find((t) => t.id === 'jira')!.answers).toEqual([])
   })
 })
 

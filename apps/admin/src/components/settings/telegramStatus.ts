@@ -14,7 +14,10 @@ export interface TelegramStatusData {
   bindings?: unknown[]
 }
 
-export function telegramRowStatus(tokenSaved: boolean, data: TelegramStatusData | null | undefined): RowStatusValue {
+/** `read` is how the server's answer stands: a webhook that was not read is not a webhook that is missing. */
+export function telegramRowStatus(tokenSaved: boolean, data: TelegramStatusData | null | undefined, read: 'ok' | 'loading' | 'failed' = 'ok'): RowStatusValue {
+  if (!data && read === 'failed') return { state: 'checking', label: 'Could not be read', detail: 'Whether Telegram is connected could not be read.' }
+  if (!data && read === 'loading' && tokenSaved) return { state: 'checking', label: 'Checking…' }
   if (!tokenSaved) return { state: 'not_connected' }
   if (data?.webhook_registered !== true) {
     return { state: 'attention', detail: 'Connect the webhook so Telegram can deliver voice notes to Mushi Mushi.' }

@@ -3,7 +3,7 @@
  *
  * Agent skills opens on what is running on this app (console journeys
  * 2026-10-27): skill runs (ADR 0042) with their round and bug, pipelines
- * with their step; with nothing running, the last run. The one action is
+ * with their step, each drawn as marks on a line; with nothing going, the last run. The one action is
  * "Run a skill on a bug".
  */
 
@@ -57,11 +57,12 @@ const pipeline = (over: Record<string, unknown>) => ({
 })
 
 describe('runningItems', () => {
-  it("lists this app's running work, newest first, with the round or step", () => {
+  it("lists this app's running work, what waits for a person first, with the round or step", () => {
     const items = runningItems({ projectId: 'p1', skillRuns: [run({}), run({ id: 'other', project_id: 'p2' })], pipelines: [pipeline({})] })
     expect(items.map((i) => [i.kind, i.where])).toEqual([
+      // What waits for a person stands first, although the skill run is newer.
+      ['pipeline', 'Step 2 of 2, Step 2: waits for you'],
       ['skill_run', 'Round 2 of 3'],
-      ['pipeline', 'Step 2 of 2 · waiting on your editor'],
     ])
   })
 
@@ -85,7 +86,43 @@ describe('runningItems', () => {
       pipelines: [pipeline({ status: 'completed' })],
     })
     expect(items).toHaveLength(1)
-    expect(items[0]).toMatchObject({ kind: 'pipeline', running: false, where: 'Done · 2 steps' })
+    expect(items[0]).toMatchObject({ kind: 'pipeline', state: 'over', where: 'Done, 2 steps' })
+  })
+})
+
+describe('the order and the drawing of the runs', () => {
+  const steps = (...st: string[]) => st.map((status, i) => ({ step_index: i, skill_slug: ['debug-error', 'test-unit', 'docs-writer'][i], status }))
+
+  it('waiting, running, failed; a finished run only when there is nothing else', () => {
+    const items = runningItems({
+      projectId: 'p1', skillRuns: [],
+      pipelines: [
+        pipeline({ id: 'done', status: 'completed', created_at: '2026-10-27T09:00:00Z' }),
+        pipeline({ id: 'failed', status: 'failed', created_at: '2026-10-27T08:00:00Z', steps: steps('passed', 'failed', 'pending') }),
+        pipeline({ id: 'cloud', mode: 'cloud', created_at: '2026-10-27T07:00:00Z', steps: steps('running', 'pending', 'pending') }),
+        pipeline({ id: 'editor', created_at: '2026-10-27T06:00:00Z', steps: steps('passed', 'pending', 'pending') }),
+      ],
+    })
+    expect(items.map((i) => [i.id, i.where])).toEqual([
+      ['editor', 'Step 2 of 3, Test unit: waits for you'],
+      ['cloud', 'Step 1 of 3, Debug error: running'],
+      ['failed', 'Step 2 of 3, Test unit: failed'],
+    ])
+    expect(items[0]!.steps.map((s) => s.status)).toEqual(['passed', 'waiting', 'idle'])
+    expect(items[2]!.steps.map((s) => s.status)).toEqual(['passed', 'failed', 'idle'])
+  })
+
+  it('a skill run is drawn by its rounds; a round without a merge is not a tick', () => {
+    const [item] = runningItems({
+      projectId: 'p1', pipelines: [],
+      skillRuns: [run({ round: 3, rounds_max: 4, history: [{ round: 1, reportId: 'a', outcome: 'merged' }, { round: 2, reportId: 'b', outcome: 'closed' }] })],
+    })
+    expect(item!.steps.map((s) => s.status)).toEqual(['passed', 'cancelled', 'running', 'idle'])
+  })
+
+  it('a stopped run draws no round as running', () => {
+    const [item] = runningItems({ projectId: 'p1', pipelines: [], skillRuns: [run({ status: 'stopped', stop_reason: 'Stopped by you.', history: [{ round: 1, reportId: 'a', outcome: 'merged' }] })] })
+    expect(item!.steps.map((s) => s.status)).toEqual(['passed', 'idle', 'idle'])
   })
 })
 
@@ -120,6 +157,27 @@ describe('SkillsRunningNow', () => {
     expect(onRunOnBug).toHaveBeenCalled()
   })
 
+  it('says how many wait, run and failed, draws the steps, and cuts a long list with the way to the rest', async () => {
+    state.pipelines = Array.from({ length: 8 }, (_, i) => pipeline({ id: `p${i}`, status: i === 7 ? 'failed' : 'running', mode: i === 0 ? 'handoff' : 'cloud' }))
+    await act(async () => {
+      root.render(createElement(MemoryRouter, null, createElement(SkillsRunningNow, { projectId: 'p1', onRunOnBug: () => {} })))
+    })
+    expect(host.textContent).toContain('1 waits for you, 6 running, 1 failed')
+    expect(host.querySelectorAll('li')).toHaveLength(5)
+    expect(host.querySelectorAll('li [data-testid="step-line"]')).toHaveLength(5)
+    const all = Array.from(host.querySelectorAll('a')).find((a) => a.textContent === 'See all 8')!
+    expect(all.getAttribute('href')).toBe('/skills?tab=pipelines')
+  })
+
+  it('the button is the filled one until something else is the first action', async () => {
+    const button = () => Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Run a skill on a bug')!
+    const show = (quiet: boolean) => act(async () => root.render(createElement(MemoryRouter, null, createElement(SkillsRunningNow, { projectId: 'p1', onRunOnBug: () => {}, quiet }))))
+    await show(false)
+    const filled = button().className
+    await show(true)
+    expect(button().className).not.toBe(filled)
+  })
+
   it('says nothing has run yet on an app with no runs', async () => {
     state.runs = []
     state.pipelines = []
@@ -129,23 +187,23 @@ describe('SkillsRunningNow', () => {
     expect(host.textContent).toContain('Nothing has run on this app yet.')
   })
 
-  it('hides on the Pipeline Runs tab when empty, which has its own empty state (round-3 review 2026-11-19)', async () => {
+  it('hides on the Pipeline Runs tab without a skill run: that tab lists the pipelines itself', async () => {
     state.runs = []
-    state.pipelines = []
+    state.pipelines = [pipeline({})]
     await act(async () => {
       root.render(
-        createElement(MemoryRouter, null, createElement(SkillsRunningNow, { projectId: 'p1', onRunOnBug: () => {}, hideWhenEmpty: true })),
+        createElement(MemoryRouter, null, createElement(SkillsRunningNow, { projectId: 'p1', onRunOnBug: () => {}, skillRunsOnly: true })),
       )
     })
     expect(host.querySelector('[data-testid="skills-running-now"]')).toBeNull()
   })
 
-  it('still shows runs on that tab when there are some', async () => {
+  it('still shows the skill runs on that tab when there are some', async () => {
     state.runs = [run({})]
     state.pipelines = []
     await act(async () => {
       root.render(
-        createElement(MemoryRouter, null, createElement(SkillsRunningNow, { projectId: 'p1', onRunOnBug: () => {}, hideWhenEmpty: true })),
+        createElement(MemoryRouter, null, createElement(SkillsRunningNow, { projectId: 'p1', onRunOnBug: () => {}, skillRunsOnly: true })),
       )
     })
     expect(host.textContent).toContain('Running now')
@@ -177,7 +235,7 @@ describe('SkillsRunningNow', () => {
     state.pipelines = []
     await act(async () => {
       root.render(
-        createElement(MemoryRouter, null, createElement(SkillsRunningNow, { projectId: 'p1', onRunOnBug: () => {}, hideWhenEmpty: true })),
+        createElement(MemoryRouter, null, createElement(SkillsRunningNow, { projectId: 'p1', onRunOnBug: () => {}, skillRunsOnly: true })),
       )
     })
     const heading = host.querySelector('[data-testid="skills-running-now"] h2')

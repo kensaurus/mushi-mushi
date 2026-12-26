@@ -447,6 +447,9 @@ describe('missed alerts and the weekly findings digest', () => {
         old('w6', { source: 'ux_scorecard' }),
         old('w7', { source: 'api' }),
         old('w8', { status: 'triaged' }),
+        // Sample data: nobody waits for an answer.
+        old('w9', { custom_metadata: { source: 'mushi-marketing-seed' } }),
+        old('w10', { custom_metadata: { source: 'admin_test_report' } }),
       ],
       fix_attempts: [
         { id: 'f1', report_id: 'w8', status: 'completed', pr_url: 'https://github.test/pull/1' },

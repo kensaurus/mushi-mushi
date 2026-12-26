@@ -30,6 +30,12 @@ export const DEVIANCE_POLL_MS = LIVE_RUN_POLL_MS
 const MAX_POLLS = 100
 const MAX_CONSECUTIVE_FAILURES = 3
 
+/** How a scan started here ended, for the page's status line. */
+export interface DevianceRunNotice {
+  tone: 'info' | 'warn' | 'danger'
+  text: string
+}
+
 export type DevianceSettle =
   /** The watched scan finished (pass / warn / fail / error). */
   | { kind: 'finished'; run: DevianceRun }
@@ -143,7 +149,7 @@ export function useDeviancePoll({ projectId, onSettled }: UseDeviancePollOptions
 /** One plain sentence for how a scan ended. Never calls an unfinished scan done. */
 export function describeDevianceSettle(
   outcome: DevianceSettle,
-): { tone: 'info' | 'warn' | 'danger'; text: string } {
+): DevianceRunNotice {
   switch (outcome.kind) {
     case 'finished': {
       const run = outcome.run

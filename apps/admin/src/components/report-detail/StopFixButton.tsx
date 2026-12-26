@@ -34,7 +34,8 @@ async function stop(target: StopTarget): Promise<WriteResult> {
   return res.ok ? { ok: true, message: res.data?.message ?? 'Stopped.' } : { ok: false, message: res.error?.message ?? 'The fix was not stopped.' }
 }
 
-export function StopFixButton({ target, onDone }: { target: StopTarget; onDone: () => void }) {
+/** `onDone`: asked and answered; `stopped` is false when the server refused. */
+export function StopFixButton({ target, onDone }: { target: StopTarget; onDone: (stopped: boolean) => void }) {
   const toast = useToast()
   // The run the person was asked about, kept while the page reads the bug again underneath.
   const [asking, setAsking] = useState<StopTarget | null>(null)
@@ -60,7 +61,7 @@ export function StopFixButton({ target, onDone }: { target: StopTarget; onDone: 
             setAsking(null)
             if (res.ok) toast.success(res.message)
             else toast.error(res.message)
-            onDone()
+            onDone(res.ok)
           }}
         />
       ) : null}

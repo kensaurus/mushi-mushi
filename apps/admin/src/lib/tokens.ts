@@ -88,7 +88,7 @@ export function statusGlowClass(status: string | null | undefined): string {
 export const STATUS_LABELS: Record<string, string> = {
   new:        'New',
   queued:     'Queued',
-  classified: 'Classified',
+  classified: 'Sorted',
   fixing:     'Fixing',
   // ADR 0139: a done bug is Live below E4 and Confirmed at E4, never "Fixed".
   fixed:      DONE_STATUS_WORDS.fixed,
@@ -97,9 +97,9 @@ export const STATUS_LABELS: Record<string, string> = {
   dismissed:  'Dismissed',
   submitted:  'New',
   pending:    'New',
-  triaged:    'Classified',
-  grouped:    'Classified',
-  dispatched: 'Classified',
+  triaged:    'Sorted',
+  grouped:    'Sorted',
+  dispatched: 'Sorted',
   resolved:   DONE_STATUS_WORDS.resolved,
   completed:  DONE_STATUS_WORDS.completed,
 }

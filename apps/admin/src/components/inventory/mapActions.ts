@@ -74,6 +74,10 @@ const WORDS: Record<string, Word> = {
 /** Worst first: what a person has to look at before what is fine. */
 const ORDER = ['regressed', 'stub', 'mocked', 'unknown', 'wired', 'verified']
 
+/** How many actions are in each state, the worst first, as the server counts them. */
+export const stateCounts = (summary: Record<string, unknown>): Array<{ state: string; mark: RunStatus; words: string; count: number }> =>
+  ORDER.map((state) => ({ state, mark: WORDS[state]!.mark, words: WORDS[state]!.many, count: Number(summary[state] ?? 0) })).filter((c) => c.count > 0)
+
 export const statusWord = (status: string | null | undefined): Word => WORDS[(status ?? 'unknown').toLowerCase()] ?? WORDS.unknown!
 
 const rankOf = (a: MapAction) => {
@@ -240,4 +244,4 @@ export function storyStanding(story: Story): { mark: RunStatus; label: string } 
   return { mark, label: `${same} ${many}` }
 }
 
-export const provenCount = (actions: readonly MapAction[]) => actions.filter((a) => a.status === 'verified').length
+export const isBroken = (story: Story): boolean => story.actions[0] !== undefined && statusWord(story.actions[0].status).mark === 'failed'

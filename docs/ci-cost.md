@@ -28,7 +28,7 @@ These match `scripts/check-workflow-cost.mjs`. Rules 1 to 5 are checked mechanic
 1. Every workflow triggered by push or pull_request has a `concurrency` group. PR runs use `cancel-in-progress: true`; deploys never cancel.
 2. Every job has `timeout-minutes`.
 3. Every `actions/upload-artifact` sets `retention-days` of at most 14.
-4. Schedules run at most once a day.
+4. Schedules run at most once a day. A scheduled run that cannot reach its first test is set up or removed, not left red.
 5. Every job's `runs-on` is one standard GitHub-hosted label (`ubuntu-latest`, `ubuntu-24.04`, `ubuntu-24.04-arm`, `ubuntu-slim`, `windows-latest`, `windows-11-arm`, `macos-26`, `macos-15-intel`, and so on): no larger runner, no runner group, no label list, no expression. This is the `larger` rule.
 6. In review: do not re-run on push to `master` what the PR already proved, and gate heavy jobs by what changed with a job-level `if:`.
 

@@ -1,5 +1,6 @@
 import { ConfigHelp } from '../ConfigHelp'
 import { AccentField } from './AccentField'
+import { DetailRows } from '../ui/fields'
 import { MUSHI_COPY } from '@mushi-mushi/core'
 import { SELECTED_TONE, SELECTED_TONE_IDLE } from '../../lib/chipTone'
 import {
@@ -13,6 +14,7 @@ import {
   type SdkPreviewConfig,
   type WidgetPosition,
   type WidgetTheme,
+  type WidgetTrigger,
 } from '../../lib/sdkSnippets'
 
 const POSITIONS: WidgetPosition[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
@@ -41,6 +43,37 @@ const SCREENSHOT_LABEL: Record<ScreenshotMode, string> = {
   'on-report': 'When report opens',
   auto: 'Always',
   off: 'Never',
+}
+
+const LAUNCHERS: ReadonlyArray<{ value: WidgetTrigger; label: string; hint: string }> = [
+  { value: 'banner',   label: 'Header banner',          hint: 'A slim strip pinned to the top (or bottom) of the viewport. Less obtrusive than a FAB.' },
+  { value: 'attach',   label: 'Attach to my button',    hint: 'Your button opens the reporter. No floating stamp.' },
+  { value: 'auto',     label: 'Floating stamp (FAB)',    hint: 'SDK renders a bug-stamp in the chosen corner on desktop, and a slim edge tab on phones.' },
+  { value: 'edge-tab', label: 'Edge tab',               hint: 'A slim tab flush with the screen edge on every screen size. Visitors can drag it along the edge.' },
+  { value: 'manual',   label: 'Headless (manual)',       hint: 'Use <MushiTrigger> anywhere in your JSX.' },
+  // The server already stores 'hidden'; without an option here a
+  // project set to it showed no selected mode (QA bug 121).
+  { value: 'hidden',   label: 'Hidden',                  hint: 'No launcher at all. Open the reporter from code with Mushi.open().' },
+]
+
+/** The saved settings in words, for whoever may not change them. */
+export function SdkSavedSettings({ config, enabled }: { config: SdkPreviewConfig; enabled: boolean }) {
+  const { capture } = config
+  const sent = [capture.console && 'console logs', capture.network && 'network calls', capture.performance && 'performance', capture.elementSelector && 'the picked element'].filter(Boolean)
+  return (
+    <DetailRows
+      items={[
+        { label: 'Served to your app', value: enabled ? 'Yes, at startup' : 'No, it keeps its own settings' },
+        { label: 'Position', value: POSITION_LABEL[config.position] },
+        { label: 'Theme', value: THEME_TITLE[config.theme], wrap: true },
+        { label: 'Launcher', value: LAUNCHERS.find((l) => l.value === config.trigger)?.label ?? config.trigger },
+        ...(config.triggerText ? [{ label: 'Its text', value: config.triggerText }] : []),
+        { label: 'Brand colour', value: config.accent || 'Matches your site', mono: Boolean(config.accent) },
+        { label: 'Screenshot', value: SCREENSHOT_LABEL[capture.screenshot] },
+        { label: 'Sent with a report', value: sent.length > 0 ? sent.join(', ') : 'Nothing extra' },
+      ]}
+    />
+  )
 }
 
 export function SdkInstallConfigurator({
@@ -131,16 +164,7 @@ export function SdkInstallConfigurator({
               attach first (best headless UX), then auto (easy default), then
               manual / edge-tab for advanced hosts. */}
           <div className="space-y-1.5">
-            {([
-              { value: 'banner',   label: 'Header banner',          hint: 'A slim strip pinned to the top (or bottom) of the viewport. Less obtrusive than a FAB.' },
-              { value: 'attach',   label: 'Attach to my button',    hint: 'Your button opens the reporter. No floating stamp.' },
-              { value: 'auto',     label: 'Floating stamp (FAB)',    hint: 'SDK renders a bug-stamp in the chosen corner on desktop, and a slim edge tab on phones.' },
-              { value: 'edge-tab', label: 'Edge tab',               hint: 'A slim tab flush with the screen edge on every screen size. Visitors can drag it along the edge.' },
-              { value: 'manual',   label: 'Headless (manual)',       hint: 'Use <MushiTrigger> anywhere in your JSX.' },
-              // The server already stores 'hidden'; without an option here a
-              // project set to it showed no selected mode (QA bug 121).
-              { value: 'hidden',   label: 'Hidden',                  hint: 'No launcher at all. Open the reporter from code with Mushi.open().' },
-            ] as const).map(({ value, label, hint }) => (
+            {LAUNCHERS.map(({ value, label, hint }) => (
               <button
                 key={value}
                 type="button"

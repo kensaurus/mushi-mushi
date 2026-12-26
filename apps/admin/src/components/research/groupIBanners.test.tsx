@@ -4,19 +4,14 @@
 
 /**
  * FILE: apps/admin/src/components/research/groupIBanners.test.tsx
- * PURPOSE: Status-banner actions that used to go nowhere:
- *          - Research "Attach evidence" opened an empty Search tab; it now
- *            opens the session whose snippets need attaching.
- *          - Intelligence "Check LLM keys" opened Settings → General.
+ * PURPOSE: A status-banner action that used to go nowhere: Intelligence "Check LLM keys" opened Settings → General.
  */
 
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { ResearchStatusBanner } from './ResearchStatusBanner'
-import { EMPTY_RESEARCH_STATS } from './ResearchStatsTypes'
 import { IntelligenceStatusBanner } from '../intelligence/IntelligenceStatusBanner'
 import { EMPTY_INTELLIGENCE_STATS } from '../intelligence/IntelligenceStatsTypes'
 
@@ -37,35 +32,6 @@ afterEach(() => {
 
 const findByText = (text: string) =>
   [...container.querySelectorAll('a,button')].find((el) => el.textContent?.trim() === text)
-
-describe('ResearchStatusBanner', () => {
-  it('"Attach evidence" opens the session with unattached snippets', () => {
-    const onAttach = vi.fn()
-    const onTab = vi.fn()
-    act(() =>
-      root.render(
-        createElement(
-          MemoryRouter,
-          null,
-          createElement(ResearchStatusBanner, {
-            stats: {
-              ...EMPTY_RESEARCH_STATS,
-              hasAnyProject: true,
-              topPriority: 'unattached_snippets',
-              unattachedSnippets: 3,
-              latestUnattachedSessionId: 's1',
-            },
-            onTab,
-            onAttach,
-          }),
-        ),
-      ),
-    )
-    act(() => (findByText('Attach evidence') as HTMLButtonElement).click())
-    expect(onAttach).toHaveBeenCalledTimes(1)
-    expect(onTab).not.toHaveBeenCalledWith('search')
-  })
-})
 
 describe('IntelligenceStatusBanner', () => {
   it('"Check LLM keys" opens the AI keys tab', () => {

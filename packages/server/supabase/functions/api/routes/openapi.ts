@@ -2778,7 +2778,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           operationId: 'getReport',
           tags: ['reports'],
           security: MCP_READ,
-          parameters: [P('ReportId')],
+          parameters: [P('ReportId'), { name: 'seen', in: 'query', description: '`0`: read it without marking the reporter’s newest reply as seen. Only a read from the console marks it.', schema: { type: 'string', enum: ['0'] } }],
           responses: {
             '200': ok(
               'The report',
@@ -4042,6 +4042,17 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
         },
       },
       '/v1/push/subscriptions': {
+        get: {
+          summary: 'Web Push — the devices registered for the signed-in user',
+          description: 'By endpoint. A browser has one endpoint for all accounts on it, so this says whose notices it gets.',
+          operationId: 'pushDevices',
+          tags: ['push'],
+          security: [{ bearerAuth: [] }],
+          responses: {
+            '200': answer('The devices', obj({ ok: YES, endpoints: list(URI) }), { ok: true, endpoints: ['https://fcm.googleapis.com/fcm/send/example'] }),
+            ...SESSION,
+          },
+        },
         post: {
           summary: 'Web Push — register this device for the signed-in console user',
           description:
@@ -4075,12 +4086,12 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           },
         },
         delete: {
-          summary: 'Web Push — unregister one endpoint for the signed-in user',
-          description: 'Safe to repeat: `removed` is 0 when the endpoint was not registered.',
+          summary: 'Web Push — unregister one or all devices of the signed-in user',
+          description: 'Send `endpoint` for one device, or `all: true` for every device of yours. Safe to repeat: `removed` is 0 when nothing was registered.',
           operationId: 'pushUnsubscribe',
           tags: ['push'],
           security: [{ bearerAuth: [] }],
-          requestBody: body(obj({ endpoint: URI }), { endpoint: 'https://fcm.googleapis.com/fcm/send/example' }),
+          requestBody: body(obj({}, { endpoint: URI, all: YES }), { endpoint: 'https://fcm.googleapis.com/fcm/send/example' }),
           responses: {
             '200': answer('Unregistered', obj({ ok: YES, removed: INT }), { ok: true, removed: 1 }),
             '400': fail('INVALID_JSON or VALIDATION_ERROR.'),

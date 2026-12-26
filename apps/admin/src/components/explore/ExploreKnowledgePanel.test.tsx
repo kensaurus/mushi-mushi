@@ -57,7 +57,7 @@ function mockSources(sources: unknown[]) {
 }
 
 function render() {
-  act(() => root.render(createElement(MemoryRouter, null, createElement(ExploreKnowledgePanel, { projectId: 'p1' }))))
+  act(() => root.render(createElement(MemoryRouter, null, createElement(ExploreKnowledgePanel, { projectId: 'p1', mayChange: true }))))
 }
 
 describe('ExploreKnowledgePanel', () => {

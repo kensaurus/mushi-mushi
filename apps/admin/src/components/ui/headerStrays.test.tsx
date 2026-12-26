@@ -32,6 +32,18 @@ afterEach(() => {
 })
 
 describe('header strays', () => {
+  it('without live updates it says since when, as a note, and turns red only once the numbers are old', () => {
+    const show = (minutes: number) => {
+      act(() => root.render(createElement(FreshnessPill, { at: new Date(Date.now() - minutes * 60_000).toISOString(), channel: 'dropped' })))
+      return host.querySelector<HTMLElement>('[role="status"]')!
+    }
+    expect(show(1).textContent).toMatch(/^Updates paused, last \d\d:\d\d$/)
+    expect(show(1).className).not.toContain('danger')
+    expect(show(1).dataset.notice).toBeUndefined()
+    expect(show(20).className).toContain('text-danger-foreground')
+    expect(show(20).dataset.notice).toBe('live updates stopped')
+  })
+
   it('the freshness line draws nothing until it has a time', () => {
     act(() => root.render(createElement(FreshnessPill, { at: null })))
     expect(host.innerHTML).toBe('')

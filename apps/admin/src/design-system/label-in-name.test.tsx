@@ -10,32 +10,8 @@
 
 Object.assign(globalThis, {
   __APP_VERSION__: '0.1.794',
-  __SDK_WEB_VERSION__: '1.41.0',
-  __SDK_RN_VERSION__: '0.26.1',
   __BUILD_SHA__: 'abc1234',
-  __BUILD_DATE__: '2026-12-06',
   __BUILD_TIME__: '2026-12-06T00:00:00Z',
-  __SDK_CORE_VERSION__: '1.0.0',
-  __SDK_REACT_VERSION__: '1.0.0',
-  __SDK_VUE_VERSION__: '1.0.0',
-  __SDK_SVELTE_VERSION__: '1.0.0',
-  __SDK_ANGULAR_VERSION__: '1.0.0',
-  __SDK_CLI_VERSION__: '1.0.0',
-  __SDK_MCP_VERSION__: '1.0.0',
-  __SDK_NODE_VERSION__: '1.0.0',
-  __SDK_CAPACITOR_VERSION__: '1.0.0',
-  __SDK_PLUGIN_SDK_VERSION__: '1.0.0',
-  __SDK_PLUGIN_JIRA_VERSION__: '1.0.0',
-  __SDK_PLUGIN_LINEAR_VERSION__: '1.0.0',
-  __SDK_PLUGIN_PAGERDUTY_VERSION__: '1.0.0',
-  __SDK_PLUGIN_SENTRY_VERSION__: '1.0.0',
-  __SDK_PLUGIN_SLACK_VERSION__: '1.0.0',
-  __SDK_PLUGIN_ZAPIER_VERSION__: '1.0.0',
-  __SDK_ADAPTERS_VERSION__: '1.0.0',
-  __SDK_WASM_VERSION__: '1.0.0',
-  __CREATE_MUSHI_VERSION__: '1.0.0',
-  __LAUNCHER_VERSION__: '1.0.0',
-  __SERVER_VERSION__: '1.0.0',
 })
 
 import { act, createElement, type ReactNode } from 'react'
@@ -70,8 +46,6 @@ vi.mock('../lib/auth', () => ({ useAuth: () => ({ signInWithGoogle: async () => 
 vi.mock('../components/PlanBadge', () => ({ PlanBadge: () => null }))
 
 import { labelInNameProblems, nameWords, readableText } from '../lib/labelInName'
-import { resetPublishedVersionCacheForTests } from '../lib/publishedVersion'
-import { VersionBadge } from '../components/VersionBadge'
 import { OrgSwitcher, orgPillLabel } from '../components/OrgSwitcher'
 import { SidebarUserCard } from '../components/SidebarUserCard'
 import { HeaderContextChip, headerChipName } from '../components/ui/chrome'
@@ -85,7 +59,6 @@ beforeEach(() => {
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
-  resetPublishedVersionCacheForTests()
 })
 
 afterEach(() => {
@@ -136,28 +109,10 @@ describe('header chrome on every page', () => {
   it('the team switcher chip', () => {
     render(createElement(OrgSwitcher))
     const chip = container.querySelector('button[aria-haspopup="listbox"]')
-    expect(chip?.getAttribute('aria-label')).toBe(`Personal workspace, ${orgPillLabel(TEAM)} — switch team`)
+    // The plan left the chip with the one bar over every page, so the name leaves it out too.
+    expect(chip?.getAttribute('aria-label')).toBe('Personal workspace — switch team')
+    expect(chip?.textContent).not.toContain(orgPillLabel(TEAM))
     expect(labelInNameProblems(container)).toEqual([])
-  })
-
-  it('the versions chip, with and without unread notes, and its open popover', async () => {
-    for (const unread of [0, 2]) {
-      const whatsNew = { entries: [], hasUnread: unread > 0, unreadCount: unread, open: false, openPanel: vi.fn(), closePanel: () => {}, newest: '' }
-      render(createElement(VersionBadge, { whatsNew, projectSdk: null }))
-      // The chip shows no version until the catalog read answers (Screens check r8); its loading
-      // name passes too. The mocked read gives no version, so the chip then names the build's.
-      expect(labelInNameProblems(container)).toEqual([])
-      await act(async () => {
-        await Promise.resolve()
-        await Promise.resolve()
-      })
-      const trigger = container.querySelector('button[aria-haspopup="dialog"]') as HTMLButtonElement
-      expect(trigger.getAttribute('aria-label')).toMatch(/^Latest stable 1\.41\.0, Admin 0\.1\.794\. /)
-      expect(labelInNameProblems(container)).toEqual([])
-      act(() => trigger.click())
-      expect(labelInNameProblems(container)).toEqual([])
-      act(() => trigger.click())
-    }
   })
 
   it('the account card and its menu', () => {

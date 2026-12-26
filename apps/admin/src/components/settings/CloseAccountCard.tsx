@@ -42,7 +42,7 @@ const emailNote = (sent: boolean | undefined) => {
 
 /** Everything that would be deleted, page by page, as one JSON file. */
 async function downloadData(): Promise<string | null> {
-  const head = await apiFetch<{ account: unknown; apps: Array<{ id: string; name: string }> }>(EXPORT, { scope: 'none' })
+  const head = await apiFetch<{ account: unknown; notices?: unknown; apps: Array<{ id: string; name: string }> }>(EXPORT, { scope: 'none' })
   if (!head.ok || !head.data) return head.error?.message ?? 'Try again in a minute.'
   const apps: unknown[] = []
   for (const app of head.data.apps) {
@@ -59,7 +59,7 @@ async function downloadData(): Promise<string | null> {
     }
     apps.push(all)
   }
-  const url = URL.createObjectURL(new Blob([JSON.stringify({ account: head.data.account, apps }, null, 2)], { type: 'application/json' }))
+  const url = URL.createObjectURL(new Blob([JSON.stringify({ account: head.data.account, notices: head.data.notices, apps }, null, 2)], { type: 'application/json' }))
   const a = document.createElement('a')
   a.href = url
   a.download = 'mushi-mushi-data.json'

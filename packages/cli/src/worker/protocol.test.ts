@@ -131,13 +131,14 @@ glot             glot      glot.it      542b34e0-019e-41fe-b900-7b637717bb86   c
   it('writes a systemd unit with no key in it, and a logon task on Windows', () => {
     const unit = systemdUnit({ node: '/usr/bin/node', cli: '/home/u/cli/dist/index.js', path: '/usr/bin:/bin' })
     expect(unit).toContain('ExecStart=/usr/bin/node /home/u/cli/dist/index.js work --daemon')
+    expect(unit).toMatch(/^WorkingDirectory=%h$/m)
     expect(unit).toContain('Restart=on-failure')
     // A revoked key exits 2: systemd must not bring it back every 5 minutes.
     expect(unit).toContain('RestartPreventExitStatus=2')
     // The daemon exits 143 after SIGTERM (signals.ts): a systemctl stop or restart is a clean stop, not
     // "Failed with result 'exit-code'". A crash (other codes) still restarts.
     expect(unit).toMatch(/^SuccessExitStatus=143$/m)
-    expect(unit).not.toMatch(/^RestartPreventExitStatus=.*143/m)
+    expect(unit).not.toMatch(/^RestartPreventExitStatus=.*\b143\b/m)
     expect(unit).not.toMatch(/mushi_[A-Za-z0-9]/)
     expect(windowsTaskArgs({ node: 'C:\\Program Files\\nodejs\\node.exe', cli: 'C:\\m\\index.js' })).toEqual([
       '/Create', '/TN', 'Mushi worker', '/SC', 'ONLOGON', '/RL', 'LIMITED', '/F', '/TR', '"C:\\Program Files\\nodejs\\node.exe" C:\\m\\index.js work --daemon',

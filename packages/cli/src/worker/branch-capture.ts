@@ -28,13 +28,13 @@ import { randomBytes } from 'node:crypto'
 import { lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { uxCommandLine } from '../commands/ux.js'
+import { uxCommandLine, uxFolder } from '../commands/ux.js'
 import { failureTail, hostGitRun, runProc, type Proc } from '../commands/work.js'
 import { freshEyesEnv } from './fresh-eyes.js'
 import { dropRun, openRun, runSource } from './run-store.js'
 import type { Sandbox } from './sandbox.js'
 import type { BranchCaptureTarget } from './capture-protocol.js'
-import { browsersDirFor } from './capture-browser.js'
+import { browsersDirFor, installCaptureBrowser } from './capture-browser.js'
 import { isPlainDirInside, readBytesInside } from './worktree-files.js'
 
 /** @internal Exported for tests. The app's loopback port inside the sandbox (its own network: no clash with this computer's). */
@@ -196,7 +196,6 @@ export async function runBranchCaptureClaim(t: BranchCaptureTarget, opts: Opts):
   const base = opts.env ?? process.env
   let source = ''
   const git = (args: string[]) => hostGitRun('git', args, { cwd: source, timeoutMs: GIT_TIMEOUT_MS, signal: opts.signal }, run)
-  const browsers = opts.browsersDir === undefined ? browsersDirFor(base) : opts.browsersDir
   const workRoot = join(homedir(), '.cache', 'mushi', 'work', `branch-${t.runId}`)
   const combined = mkdtempSync(join(tmpdir(), 'mushi-branch-capture-'))
   const trees: string[] = []
@@ -216,6 +215,14 @@ export async function runBranchCaptureClaim(t: BranchCaptureTarget, opts: Opts):
     const mb = await git(['merge-base', t.headSha, tip.stdout.trim()])
     if (mb.code !== 0 || !/^[0-9a-f]{40}$/.test(mb.stdout.trim())) return branchOutcome('git', mb)
     const baseSha = mb.stdout.trim()
+
+    // The sandbox can neither download a browser nor write one, so it has to be there before (2026-12-25).
+    // The install is shared with other captures, so a stop leaves it running and stops waiting.
+    const stopped = new Promise<null>((r) => opts.signal.addEventListener('abort', () => r(null), { once: true }))
+    const noBrowser = await Promise.race([installCaptureBrowser({ env: base, run }), stopped])
+    if (opts.signal.aborted) return branchOutcome('capture', null, { aborted: true })
+    if (noBrowser) return { result: 'failed', failureKind: 'infra', detail: noBrowser }
+    const browsers = opts.browsersDir === undefined ? browsersDirFor(base) : opts.browsersDir
 
     for (const [side, sha] of [['base', baseSha], ['head', t.headSha]] as const) {
       const wt = join(workRoot, side)
@@ -247,7 +254,7 @@ export async function runBranchCaptureClaim(t: BranchCaptureTarget, opts: Opts):
     // 4. Upload here (the worker key, never in the sandbox), judging changed pairs twice.
     const up = uxCommandLine(['upload', combined, '--platform', 'web', '--source', 'playwright', '--device', 'Fix branch (base and head)', '--commit', t.headSha, '--confirm-changed'], base)
     if (up.shell) return { result: 'failed', failureKind: 'infra', detail: "npm's npx was not found next to Node on this computer." }
-    const u = await run(up.cmd, up.argv, { env: freshEyesEnv(base, { apiKey: opts.apiKey, projectId: opts.projectId, endpoint: opts.endpoint }), timeoutMs: UPLOAD_TIMEOUT_MS, signal: opts.signal })
+    const u = await run(up.cmd, up.argv, { cwd: uxFolder(), env: freshEyesEnv(base, { apiKey: opts.apiKey, projectId: opts.projectId, endpoint: opts.endpoint }), timeoutMs: UPLOAD_TIMEOUT_MS, signal: opts.signal })
     if (opts.signal.aborted) return branchOutcome('upload', null, { aborted: true })
     if (u.timedOut || u.code !== 0) return branchOutcome('upload', u)
     const summary = u.stdout.split('\n').map((l) => l.trim()).find((l) => /^Run \d{8}-\d{6}-[a-z0-9]{4}:/.test(l)) ?? null

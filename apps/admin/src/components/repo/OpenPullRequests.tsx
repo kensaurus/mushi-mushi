@@ -31,13 +31,13 @@
  * "Details" link (#mushi-check-<id>) opens its row.
  */
 
-import { ReadOnlyLine } from '../ReadOnlyLine'
 import { useEntitlements } from '../../lib/useEntitlements'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge, Btn, Callout, Card, ListRow, ListRows, SelectField } from '../ui'
 import { InfoHint } from '../ui/fields'
 import { StatusMark, type RunStatus } from '../signal/StatusMark'
+import { StepLine } from '../signal/StepLine'
 import { StatusWord } from '../ui/StatusWord'
 import { IconExternalLink } from '../icons'
 import { formatRelative } from '../ui/metrics'
@@ -51,6 +51,7 @@ import { diffAreaWords, diffReadBlocksMerge, fetchDiffRead, type DiffReadView } 
 import { MergeGateRefusal } from '../fixes/MergeGateRefusal'
 import { FixDiffReader } from '../fixes/FixDiffReader'
 import { AskForChanges } from '../fixes/AskForChanges'
+import { prSteps, prWaitsFor, type PrStanding } from './prSteps'
 import { SeeTheScreens } from './CheckScreens'
 import { MushiCheckLine, shortReason } from './MushiCheckLine'
 import { mushiCheckBlocker, mushiCheckState, screensNeedLook, type MushiCheckMode, type MushiCheckView } from '../../lib/mushiCheck'
@@ -173,18 +174,37 @@ function openPrGroup(pr: Pick<OpenPullRequest, 'checks' | 'review' | 'draft' | '
   // ADR 0116: in block mode a held or unchecked commit waits for a fix or an owner's override.
   const mushi = pr.mushiCheck
   if (mushiCheckBlocker(mushi, mode) && mushi?.status === 'done') return 'hold'
-  const checks = uxRequiredChecks(pr.checks)
-  if (checks.some((c) => c.result === 'fail') || state === 'fix_first') return 'needs_fix'
-  if (pr.draft || checks.some((c) => c.result === 'pending') || state === 'queued' || state === 'stale' || pr.review?.pending) return 'waiting'
+  // Ready means green: with no required checks, every check of the commit counts (prCiChip).
+  const ci = prCiChip(pr.checks).label
+  if (ci === 'CI failing' || state === 'fix_first') return 'needs_fix'
+  if (pr.draft || ci === 'CI running' || state === 'queued' || state === 'stale' || pr.review?.pending) return 'waiting'
   return 'mergeable'
+}
+
+/** Where it stands, for the drawing of its steps and the line under its title. */
+function prStanding(pr: OpenPullRequest, mode: MushiCheckMode | null): PrStanding & { checksText: string } {
+  const mushi = pr.mushiCheck && mode !== 'off' ? mushiCheckState(pr.mushiCheck, mode).word : null
+  const required = uxRequiredChecks(pr.checks)
+  const ci = prCiChip(pr.checks).label
+  const named = required.filter((c) => c.result === (ci === 'CI failing' ? 'fail' : 'pending')).map((c) => c.name)
+  return {
+    draft: pr.draft,
+    ci,
+    review: pr.review ? (pr.review.verdict === 'hold' && pr.review.state !== 'merge' ? 'hold' : pr.review.state) : null,
+    reviewRuns: pr.review?.pending === true,
+    // Where the check only reports, nothing waits for it (ADR 0116): then it is no step of the way, only a chip.
+    mushi: mushi === 'OK' ? 'ok' : !mushiCheckBlocker(pr.mushiCheck, mode) ? null : mushi === 'Needs you' ? 'held' : mushi === 'Running' ? 'running' : 'not_checked',
+    checksText: checksPassedText(required.filter((c) => c.result === 'pass').length, required.length, pr.baseRef),
+    checkNames: named.length || ci !== 'CI failing' ? named : pr.checks.items.filter(isRed).map((i) => i.name),
+  }
 }
 
 const GROUP_MARK: Record<OpenPrGroup, RunStatus> = { mergeable: 'passed', needs_fix: 'failed', hold: 'slow', waiting: 'waiting' }
 
 const GROUPS: Array<{ id: OpenPrGroup; title: string; hint: string }> = [
   // "Any PR": Fixes' Queue counts only Mushi Mushi fixes ready to merge (re-check 2026-12-01 night: 2 there, 4 here).
-  { id: 'mergeable', title: 'Ready to merge (any PR)', hint: 'Every open PR whose required checks passed, yours included; a Mushi Mushi fix also needs an AI review "merge" on its latest commit.' },
-  { id: 'needs_fix', title: 'Needs a fix', hint: 'A required check fails, or the AI review said fix first. Open the fix to send it back.' },
+  { id: 'mergeable', title: 'Ready to merge (any PR)', hint: 'Every open PR whose checks are green and that nothing holds, yours included; a Mushi Mushi fix also needs an AI review "merge" on its latest commit.' },
+  { id: 'needs_fix', title: 'Needs a fix', hint: 'A check fails, or the AI review said fix first. Open the fix to send it back.' },
   { id: 'hold', title: 'Hold', hint: 'The AI review or Mushi check said hold: a person decides. Each row says why.' },
   { id: 'waiting', title: 'Waiting', hint: 'CI or a review is still running, or the PR is a draft.' },
 ]
@@ -253,7 +273,6 @@ export function OpenPullRequests({
         {loaded ? <span className="font-normal tabular-nums text-fg-muted">{openCount}</span> : null}
         <InfoHint content="Every open PR in this app’s repositories. Merge one here once its required checks pass; your repository’s release workflow runs on the merge." />
       </h2>
-      {prs.length > 0 ? <ReadOnlyLine /> : null}
       {settings}
       {list.error && (
         <Callout tone={list.errorCode === 'GITHUB_NOT_CONNECTED' ? 'info' : 'danger'}>{list.errorMessage ?? list.error}</Callout>
@@ -353,12 +372,16 @@ function OpenPullRequestRow({
     if (confirming) loadDiffRead()
   }, [confirming, loadDiffRead])
   const unread = diffReadBlocksMerge(diffRead) || refusal?.gates.some((g) => g.code === 'DIFF_NOT_READ') === true
-  const checks = uxRequiredChecks(pr.checks)
   const blocker = openPrMergeBlocker(pr, mushiMode)
   const blockerWord = mergeBlockerWord(pr, mushiMode)
   // Any linked review still running (the server says which); older servers only send the shown state.
   const reviewPending = pr.review?.pending === true || pr.review?.state === 'queued'
   const ci = prCiChip(pr.checks)
+  const ready = openPrGroup(pr, mushiMode) === 'mergeable'
+  const standing = prStanding(pr, mushiMode)
+  const { checksText } = standing
+  // As Sign-offs writes it: "AI: hold", never a bare word beside a button of the same name.
+  const verdict = pr.review?.label.replace(/^AI review: /, 'AI: ')
 
   async function merge() {
     if (inFlight.current) return
@@ -413,11 +436,16 @@ function OpenPullRequestRow({
     if (linkedId) document.getElementById(`mushi-check-${linkedId}`)?.scrollIntoView?.({ block: 'center' })
   }, [linkedId])
 
+  // In the row where a line has room for it; under 1024 px in the opened row, so the title keeps its width.
+  const askable = mayMerge && !merged && pr.review?.fixId != null
+  const askForChanges = askable ? <AskForChanges fix={askForChangesFix(projectId, pr, pr.review!.fixId!)} onDone={onMerged} /> : null
+
   return (
     <>
     <ListRow
       toggleLabel={`More on #${pr.number} ${pr.title}`}
       defaultOpen={linked}
+      mark={<StepLine label={`#${pr.number}`} steps={prSteps(standing, ready)} />}
       title={
         <a href={pr.url} target="_blank" rel="noreferrer" title={pr.title} className="text-fg hover:underline">
           #{pr.number} {withoutBugId(pr.title)}
@@ -431,27 +459,26 @@ function OpenPullRequestRow({
             <span className="min-w-0 truncate">{mushiWhy}</span>
             <SeeTheScreens link projectId={projectId} number={pr.number} checkId={pr.mushiCheck.id} />
           </span>
-        ) : mushiWhy
+        ) : (mushiWhy ?? (merged ? null : prWaitsFor(standing, ready)))
       }
       meta={
         <>
           {pr.draft && <span title="Draft: mark it ready on GitHub first."><Badge tone="neutral">Draft</Badge></span>}
-          {pr.review && (
+          {/* What passed is drawn at the row's start; a chip says what did not. */}
+          {pr.review && pr.review.state !== 'merge' && (
             <Badge tone={reviewTone({ state: pr.review.state, verdict: pr.review.verdict ?? null })}>
-              {pr.review.fixId ? <Link to={fixDeepLinkPath(pr.review.fixId)} className="hover:underline">{pr.review.label}</Link> : pr.review.label}
+              {pr.review.fixId ? <Link to={fixDeepLinkPath(pr.review.fixId)} className="hover:underline">{verdict}</Link> : verdict}
             </Badge>
           )}
-          {mushi && <span title={mushi.line}><Badge tone={mushi.tone}>Mushi check: {mushi.word}</Badge></span>}
+          {mushi && mushi.word !== 'OK' && <span title={mushi.line}><Badge tone={mushi.tone}>Mushi check: {mushi.word}</Badge></span>}
           {ci.optionalFailing && <span title="A check GitHub does not require failed."><Badge tone="neutral">Optional ✕</Badge></span>}
-          <span title={checksPassedText(checks.filter((c) => c.result === 'pass').length, checks.length, pr.baseRef)}><Badge tone={ci.tone}>{ci.label}</Badge></span>
+          {ci.label === 'CI passing' ? null : <span title={checksText}><Badge tone={ci.tone}>{ci.label}</Badge></span>}
         </>
       }
       actions={
         <>
           {/* A review path beside Merge (user walk 2026-12-06): the same dialog as the fix panel, for a Mushi Mushi fix PR. */}
-          {mayMerge && !merged && pr.review?.fixId && (
-            <AskForChanges fix={askForChangesFix(projectId, pr, pr.review.fixId)} onDone={onMerged} />
-          )}
+          {askable ? <span className="max-lg:hidden">{askForChanges}</span> : null}
           {merged ? (
             <Badge tone="ok">Merged</Badge>
           ) : blocker != null ? (
@@ -460,7 +487,7 @@ function OpenPullRequestRow({
               Merge off<span className="sr-only"> · {blockerWord ?? 'Blocked'}</span>
             </span>
           ) : !mayMerge ? null : (
-            <Btn kind="send" glyph="merge" size="sm" variant={primary ? 'primary' : 'ghost'} className="whitespace-nowrap" disabled={merging} aria-expanded={confirming} onClick={() => { setConfirming(true); setError(null); setRefusal(null); setOverride(false); setOverrideReason('') }}>
+            <Btn kind="send" glyph="merge" size="sm" variant={primary && !confirming ? 'primary' : 'ghost'} className="whitespace-nowrap" disabled={merging} aria-expanded={confirming} onClick={() => { setConfirming(true); setError(null); setRefusal(null); setOverride(false); setOverrideReason('') }}>
               Merge
             </Btn>
           )}
@@ -473,7 +500,12 @@ function OpenPullRequestRow({
             <code>{pr.headRef}</code> → <code>{pr.baseRef}</code>
             {pr.author ? ` · ${pr.author}` : ''} · updated {formatRelative(pr.updatedAt)}
           </p>
+          <p className="text-sm text-fg-secondary">
+            {checksText.charAt(0).toUpperCase() + checksText.slice(1)}.
+            {pr.review ? <>{' '}{pr.review.fixId ? <Link to={fixDeepLinkPath(pr.review.fixId)} className="text-link underline-offset-2 hover:underline">{pr.review.label}</Link> : pr.review.label}.</> : null}
+          </p>
           {blocker && !merged ? <p className="text-sm text-fg-secondary">Merge is off. {blocker}</p> : null}
+          {askable ? <p className="text-sm lg:hidden">{askForChanges}</p> : null}
           {!merged && !pr.draft && (
             <MushiCheckLine projectId={projectId} repo={pr.repo} number={pr.number} check={pr.mushiCheck} mode={mushiMode} canCheck={mayMerge} onChanged={onMerged} />
           )}
@@ -496,7 +528,7 @@ function OpenPullRequestRow({
                 <option value="merge">Merge commit</option>
                 <option value="rebase">Rebase</option>
               </SelectField>
-              <Btn kind="send" glyph="merge" size="sm" variant="success" loading={merging} disabled={merging || (unread && fixId != null) || (override && !overrideReason.trim())} onClick={() => void merge()}>
+              <Btn kind="send" glyph="merge" size="sm" variant="primary" loading={merging} disabled={merging || (unread && fixId != null) || (override && !overrideReason.trim())} onClick={() => void merge()}>
                 {merging ? 'Merging…' : override ? 'Merge anyway' : 'Confirm merge'}
               </Btn>
               <Btn kind="quiet" size="sm" variant="ghost" disabled={merging} onClick={() => setConfirming(false)}>

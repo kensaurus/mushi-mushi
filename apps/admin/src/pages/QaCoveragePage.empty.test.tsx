@@ -217,7 +217,39 @@ describe('the list and the test beside it', () => {
     expect(names()).toEqual(['Checkout', 'Login', 'Waits', 'Search', 'Old'])
     expect(inPane()).toBe('Checkout')
     expect(host.querySelector('[data-testid="qa-status"]')!.textContent).toBe('2 tests failing in the last 24 hours.')
-    expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual(['All5', 'To review1', 'Failing2', 'Passing1', 'Nothing checked in 24h1', 'Turned off1'])
+    expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual(['All5', 'To review1', 'Failing2', 'Passing1', 'Nothing checked in 24h0', 'Turned off1'])
+  })
+
+  // 2026-12-25: New test, Run all in the cloud and Approve were filled at the same time.
+  it('has one filled button at a time: the test in hand, then the line above the list, then New test', async () => {
+    const filled = () => [...host.querySelectorAll('[data-button-strength="main"]')].map((b) => b.textContent)
+    mocks.coverage = [failing('bad', 'Login', 10), test('ok', 'Search')]
+    mocks.pending = [review('w1', 'Waits')]
+    await open()
+    expect(inPane()).toBe('Login')
+    expect(filled()).toEqual(['Run now'])
+    expect(host.querySelector('[data-testid="qa-open-worst"]')).toBeNull()
+    const row = (name: string) => [...host.querySelectorAll<HTMLElement>('[data-testid="qa-test-row"] a')].find((a) => a.textContent === name)!
+    await act(async () => row('Waits').click())
+    expect(filled()).toEqual(['Approve'])
+    await act(async () => row('Search').click())
+    expect(filled()).toEqual(['Open the failed test'])
+    await act(async () => host.querySelector<HTMLElement>('[data-testid="qa-open-worst"]')!.click())
+    expect(inPane()).toBe('Login')
+    await act(async () => root.unmount())
+    root = createRoot(host)
+    mocks.coverage = [test('ok', 'Search')]
+    mocks.pending = []
+    await open()
+    expect(filled()).toEqual(['New test'])
+  })
+
+  it('on a phone the line above the list opens the failed test, from another tab too', async () => {
+    mocks.wide = false
+    mocks.coverage = [failing('bad', 'Login', 10), test('ok', 'Search')]
+    await open('/qa-coverage?tab=passing')
+    await act(async () => host.querySelector<HTMLElement>('[data-testid="qa-open-worst"]')!.click())
+    expect(inPane()).toBe('Login')
   })
 
   it('opens the test an older link names, and says when a link names none of the list', async () => {

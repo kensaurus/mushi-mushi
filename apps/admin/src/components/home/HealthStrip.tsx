@@ -6,6 +6,7 @@
  *          one that is not connected says how to connect it.
  */
 
+import { useEntitlements } from '../../lib/useEntitlements'
 import { isSdkSetupHref } from '../../lib/homeSetupFocus'
 import { Link } from 'react-router-dom'
 import { Btn, RelativeTime } from '../ui'
@@ -122,6 +123,7 @@ function HealthTile({
     ...(server.connect ? { connect: { ...server.connect, label: PLAIN_CONNECT[server.connect.label] ?? server.connect.label } } : {}),
   }
   const tone = healthDisplayTone(s)
+  const { canEditProject } = useEntitlements()
   return (
     <div
       className="min-w-0"
@@ -147,10 +149,10 @@ function HealthTile({
             {healthAtLabel(s.id, s.headline)} <RelativeTime value={s.at} />
           </span>
         )}
-        {s.liveSite && projectId ? (
+        {s.liveSite && projectId && canEditProject ? (
           <LiveSiteChoice projectId={projectId} noLiveSite={s.liveSite === 'suggest'} label={s.liveSite === 'suggest' ? 'No live site' : 'It has a live site'} onChanged={onChanged} />
         ) : null}
-        {s.connect && (
+        {s.connect && canEditProject && (
           <Btn kind="open" size="sm" variant="link" to={homeConnectHref(s.connect)}>
             {s.connect.label}
           </Btn>

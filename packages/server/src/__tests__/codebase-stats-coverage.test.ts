@@ -130,6 +130,17 @@ describe('codebase stats', () => {
     expect(d.push_webhook_path).toBe('/v1/webhooks/github')
   })
 
+  it('says that files are left and it goes on by itself, unless the last run ended in an error', async () => {
+    const stats = async (repo: Record<string, unknown>) => {
+      currentDb = fakeDb({ project_settings: { codebase_index_enabled: true }, project_repos: { ...REPO, ...repo } }, 10)
+      return (await callStats(PID)).body.data
+    }
+    // What the sweep leaves when few GitHub calls are left (code-index-sweep.test.ts).
+    expect(await stats({ index_continue: true, index_files_behind: 40 })).toMatchObject({ continues: true, files_behind: 40 })
+    expect(await stats({ index_continue: true, last_index_error: 'no_token: x' })).toMatchObject({ continues: false, files_behind: null })
+    expect(await stats({ index_continue: false, index_files_behind: 0 })).toMatchObject({ continues: false, files_behind: 0 })
+  })
+
   it('a plan read error keeps the last sweep cap and says so', async () => {
     planError = true
     currentDb = fakeDb({ project_settings: { codebase_index_enabled: true }, project_repos: { ...REPO, index_file_cap: 900 } }, 10)

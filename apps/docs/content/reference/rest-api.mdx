@@ -13,21 +13,21 @@ import { Callout } from 'nextra/components'
 
 The API lives at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api`. It has two layers:
 
-- **The contract** (OpenAPI 2.3.0): 113 operations that are stable. Changes to them are additive; removing or renaming one needs a new major version. Download [openapi.json](https://kensaur.us/mushi-mushi/docs/openapi.json), or read it from the API itself at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/openapi.json`.
-- **The reference**: every other route an API key or nobody can call (385 routes). They work, but they are shaped for the console, the CLI or the MCP server and may change between releases. The machine-readable list is [api-routes.json](https://kensaur.us/mushi-mushi/docs/api-routes.json).
+- **The contract** (OpenAPI 2.3.0): 114 operations that are stable. Changes to them are additive; removing or renaming one needs a new major version. Download [openapi.json](https://kensaur.us/mushi-mushi/docs/openapi.json), or read it from the API itself at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/openapi.json`.
+- **The reference**: every other route an API key or nobody can call (391 routes). They work, but they are shaped for the console, the CLI or the MCP server and may change between releases. The machine-readable list is [api-routes.json](https://kensaur.us/mushi-mushi/docs/api-routes.json).
 
 Routes that only the console's signed-in session can call are not listed here. Send an API key in the `X-Mushi-Api-Key` header; [Project ID and API keys](/concepts/credentials) explains the scopes.
 
 | Status | Routes | Meaning |
 | --- | ---: | --- |
-| `contract` | 104 | In the OpenAPI contract (listed below). Stable. The other 9 contract operations need a console session. |
+| `contract` | 104 | In the OpenAPI contract (listed below). Stable. The other 10 contract operations need a console session. |
 | `contract-debt` | 233 | Works with an API key, but is not a stable contract yet: it can change between releases. Routes move into the contract over time; the gate fails if this count grows past its recorded maximum. |
 | `console-only` | 77 | Only the Mushi Mushi console calls it. It is shaped for one screen and changes with it, so it is no promise to anyone else. |
 | `repo-script` | 2 | Only a script in this repository calls it, for our own upkeep. |
 | `no-known-caller` | 11 | Nothing in this repository calls it, and none of these 11 routes was called in the 7 days of logs to 2026-12-23. That does not prove it is unused, so it stays, but it is not promised to anyone (BL-293). |
 | `no-api-key` | 44 | Called without a project API key: discovery and health, public pages, sign-in and OAuth steps, signed links, and routes that check their own credential inside the handler. |
 | `webhook-receiver` | 8 | Called by another service (GitHub, Sentry, Slack and others), which proves itself with a signature or an OAuth exchange. |
-| `worker` | 10 | Called by a Mushi Mushi worker daemon with its worker:run key. |
+| `worker` | 16 | Called by a Mushi Mushi worker daemon with its worker:run key. |
 
 ## The contract
 
@@ -95,7 +95,8 @@ Routes that only the console's signed-in session can call are not listed here. S
 | POST | `/v1/ops/events` | Record one operational event from an app server (payment, release, alert) and post it to the team Slack | ops:write |
 | POST | `/v1/ops/slack/commands` | The team's Slack slash command (status, sales, releases, alerts, bugs, ci, apps, mute, unmute, help) | none |
 | POST | `/v1/ops/slack/interactions` | Ops message buttons: Acknowledge, Mute 24h | none |
-| DELETE | `/v1/push/subscriptions` | Web Push — unregister one endpoint for the signed-in user | console session |
+| DELETE | `/v1/push/subscriptions` | Web Push — unregister one or all devices of the signed-in user | console session |
+| GET | `/v1/push/subscriptions` | Web Push — the devices registered for the signed-in user | console session |
 | POST | `/v1/push/subscriptions` | Web Push — register this device for the signed-in console user | console session |
 | POST | `/v1/push/test` | Web Push — send a test notification to every device registered for the signed-in user | console session |
 | GET | `/v1/push/vapid-public-key` | Web Push — the applicationServerKey the browser needs before it can subscribe | none |
@@ -273,7 +274,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/admin/findings/{findingId}` | API key or console session | `contract-debt` | api |
+| GET | `/v1/admin/findings/{findingId}` | API key or console session | `contract-debt` | api-repo |
 
 ### admin/fixes
 
@@ -517,6 +518,12 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | GET | `/v1/admin/projects/{id}/store/reviews` | API key or console session | `contract-debt` | api-loop |
 | POST | `/v1/admin/projects/{id}/store/reviews/pull` | API key or console session | `contract-debt` | api-loop |
 | PUT | `/v1/admin/projects/{id}/store/reviews/settings` | API key or console session | `contract-debt` | api-loop |
+| GET | `/v1/admin/projects/{id}/upkeep` | API key or console session | `worker` | api-work |
+| POST | `/v1/admin/projects/{id}/upkeep/items` | API key or console session | `worker` | api-work |
+| POST | `/v1/admin/projects/{id}/upkeep/jobs/{jobId}/give-back` | API key or console session | `worker` | api-work |
+| POST | `/v1/admin/projects/{id}/upkeep/jobs/{jobId}/prove` | API key or console session | `worker` | api-work |
+| POST | `/v1/admin/projects/{id}/upkeep/jobs/{jobId}/send` | API key or console session | `worker` | api-work |
+| POST | `/v1/admin/projects/{id}/upkeep/next` | API key or console session | `worker` | api-work |
 | GET | `/v1/admin/projects/{id}/verify-workflow` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/projects/{id}/vulnerabilities` | API key or console session | `console-only` | api-loop |
 | POST | `/v1/admin/projects/{id}/vulnerabilities/scan` | API key or console session | `console-only` | api-loop |
@@ -662,11 +669,11 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/admin/work/code-audit/backlog` | API key or console session | `contract-debt` | api-more |
-| POST | `/v1/admin/work/code-audit/collapse` | API key or console session | `contract-debt` | api-more |
-| POST | `/v1/admin/work/key` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/work/lanes` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/work/stats` | API key or console session | `console-only` | api-ext, api-more |
+| GET | `/v1/admin/work/code-audit/backlog` | API key or console session | `contract-debt` | api-work |
+| POST | `/v1/admin/work/code-audit/collapse` | API key or console session | `contract-debt` | api-work |
+| POST | `/v1/admin/work/key` | API key or console session | `contract-debt` | api-work |
+| GET | `/v1/admin/work/lanes` | API key or console session | `contract-debt` | api-work |
+| GET | `/v1/admin/work/stats` | API key or console session | `console-only` | api-work |
 
 ### agent-card
 
@@ -836,12 +843,12 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| POST | `/v1/worker/claim` | API key or console session | `worker` | api-more |
-| POST | `/v1/worker/claims/{id}/apk` | API key or console session | `worker` | api-more |
-| POST | `/v1/worker/claims/{id}/done` | API key or console session | `worker` | api-more |
-| POST | `/v1/worker/claims/{id}/findings` | API key or console session | `worker` | api-more |
-| GET | `/v1/worker/claims/{id}/recheck` | API key or console session | `worker` | api-more |
-| POST | `/v1/worker/claims/{id}/recheck` | API key or console session | `worker` | api-more |
-| POST | `/v1/worker/claims/{id}/renew` | API key or console session | `worker` | api-more |
-| POST | `/v1/worker/heartbeat` | API key or console session | `worker` | api, api-more |
-| POST | `/v1/worker/revoke` | API key or console session | `worker` | api-more |
+| POST | `/v1/worker/claim` | API key or console session | `worker` | api-work |
+| POST | `/v1/worker/claims/{id}/apk` | API key or console session | `worker` | api-work |
+| POST | `/v1/worker/claims/{id}/done` | API key or console session | `worker` | api-work |
+| POST | `/v1/worker/claims/{id}/findings` | API key or console session | `worker` | api-work |
+| GET | `/v1/worker/claims/{id}/recheck` | API key or console session | `worker` | api-work |
+| POST | `/v1/worker/claims/{id}/recheck` | API key or console session | `worker` | api-work |
+| POST | `/v1/worker/claims/{id}/renew` | API key or console session | `worker` | api-work |
+| POST | `/v1/worker/heartbeat` | API key or console session | `worker` | api, api-work |
+| POST | `/v1/worker/revoke` | API key or console session | `worker` | api-work |

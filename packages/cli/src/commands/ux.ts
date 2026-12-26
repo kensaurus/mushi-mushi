@@ -1,20 +1,18 @@
 import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 import type { Command } from 'commander'
 import { requireConfig } from '../cli-shared.js'
 import { loadConfig } from '../config.js'
 import { printErrText } from '../print.js'
 
 /** `mushi ux …` runs the `mushi-ux` bin of @mushi-mushi/ux (kept out of this CLI: it ships Playwright). MUSHI_UX_BIN = local build. */
-// The ux minor this CLI is released with. On 0.x a caret range stays in one minor, so ^0.5.0
-// never reached 0.6/0.7: a worker's branch capture ran `mushi-ux capture` on 0.5.2 and failed
-// with "unknown command 'capture'" (N14, 2026-12-05). scripts/sync-ux-pin.mjs writes it with each
-// release, so do not raise it by hand: an unpublished floor breaks every `mushi ux` run
-// (MUSHI_UX_BIN runs a local build). ux.test.ts fails when the workspace's ux leaves this range.
-/** @internal Exported for tests. */
-// The explorer (ADR 0137) ships as a 0.7 patch so this range reaches it; an older 0.7 under MUSHI_UX_BIN is caught by the worker (web-capture.ts).
-export const UX_PACKAGE = '@mushi-mushi/ux@^0.8.0'
+// The tool starts in the version named here. scripts/sync-ux-pin.mjs writes it with each release, so do
+// not raise it by hand: an unpublished version breaks every `mushi ux` run (MUSHI_UX_BIN runs a local
+// build). ux.test.ts fails when it is not the workspace's ux.
+/** The worker's captures and their browser install run it too. */
+export const UX_PACKAGE = '@mushi-mushi/ux@0.8.0'
 
 interface UxSpawn {
   cmd: string
@@ -45,12 +43,25 @@ export function uxCommandLine(
   hasFile: (p: string) => boolean = existsSync,
 ): UxSpawn {
   const local = env.MUSHI_UX_BIN?.trim()
-  if (local) return { cmd: process.execPath, argv: [local, ...args], shell: false }
+  // Absolute, because the worker starts it from uxFolder().
+  if (local) return { cmd: process.execPath, argv: [isAbsolute(local) ? local : resolve(local), ...args], shell: false }
   const npxArgs = ['--yes', '--package', UX_PACKAGE, 'mushi-ux', ...args]
   const found = (typeof npxCli === 'string' ? [npxCli] : npxCli).find((p) => hasFile(p))
   if (found) return { cmd: process.execPath, argv: [found, ...npxArgs], shell: false }
   if (platform === 'win32') return { cmd: 'npx', argv: npxArgs.map(cmdQuote), shell: true }
   return { cmd: 'npx', argv: npxArgs, shell: false }
+}
+
+/** The tool starts in its own folder. */
+export function uxFolder(home = homedir()): string {
+  const dir = join(home, '.cache', 'mushi', 'ux')
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
+  chmodSync(dir, 0o700)
+  for (const name of readdirSync(dir)) if (name !== 'package.json') rmSync(join(dir, name), { recursive: true, force: true })
+  const manifest = join(dir, 'package.json')
+  // Only when it differs: another mushi-ux may be starting from here.
+  if (!existsSync(manifest) || readFileSync(manifest, 'utf8') !== '{}\n') writeFileSync(manifest, '{}\n')
+  return dir
 }
 
 export function registerUxCommands(program: Command): void {

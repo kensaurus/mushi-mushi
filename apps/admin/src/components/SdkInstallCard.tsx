@@ -26,7 +26,7 @@
  *          `lib/sdkSnippets.ts` and this file owns the visual shell.
  *
  *          `compact` shrinks vertical padding so the card sits comfortably
- *          inside an already-busy card (Projects row, MCP page) instead of
+ *          inside an already-busy card (Manage apps row, Editor agents) instead of
  *          dominating it.
  */
 
@@ -52,7 +52,7 @@ import {
 } from '../lib/sdkInstallDefaults'
 import { usePageData } from '../lib/usePageData'
 import { fromRemoteConfig, toRemoteConfig } from './sdk-install/sdk-install-config-mappers'
-import { SdkInstallConfigurator } from './sdk-install/SdkInstallConfigurator'
+import { SdkInstallConfigurator, SdkSavedSettings } from './sdk-install/SdkInstallConfigurator'
 import { SdkInstallKeyPanel } from './sdk-install/SdkInstallKeyPanel'
 import { SdkInstallPreview } from './sdk-install/SdkInstallPreview'
 import { SdkInstallSnippetColumn } from './sdk-install/SdkInstallSnippetColumn'
@@ -100,6 +100,8 @@ export function SdkInstallCard({
   const [savedConfig, setSavedConfig] = useState<SdkPreviewConfig>(DEFAULT_SDK_CONFIG)
   const [enabled, setEnabled] = useState(true)
   const [savedEnabled, setSavedEnabled] = useState(true)
+  // The server says who may save these and make this app's keys: its owners and admins.
+  const [mayManage, setMayManage] = useState(true)
   const [loadingConfig, setLoadingConfig] = useState(false)
   const [savingConfig, setSavingConfig] = useState(false)
   const [saveMessage, setSaveMessage] = useState<string | null>(null)
@@ -119,7 +121,7 @@ export function SdkInstallCard({
   const snippetKey = apiKey ?? rotatedKey ?? null
   // Set up holds the code until a key is in hand (codeAfterKey), unless the user has their key.
   const [showWithoutKey, setShowWithoutKey] = useState(false)
-  const holdCode = codeAfterKey && !snippetKey && !showWithoutKey
+  const holdCode = codeAfterKey && mayManage && !snippetKey && !showWithoutKey
 
   const bundler = snippetBundler(framework, reactSetup)
   const askSetup = framework === 'react' && reactSetup === null
@@ -163,9 +165,7 @@ export function SdkInstallCard({
         setEnabled(nextEnabled)
         setSavedEnabled(nextEnabled)
         // Members read the settings since 2026-11-22; saving stays with owners and admins.
-        if (res.data.canEdit === false) {
-          setSaveMessage('Read-only: only project owners and admins can save these settings.')
-        }
+        setMayManage(res.data.canEdit !== false)
       } else {
         setSaveMessage(res.error?.message ?? 'Could not load saved SDK config')
       }
@@ -276,6 +276,7 @@ export function SdkInstallCard({
         onRotatedKeyChange={handleRotatedKeyChange}
         onError={handleKeyError}
         onKeyMade={onKeyMade}
+        mayMakeKeys={mayManage}
         // UW-6: a fresh key's env block uses the names this method reads; the Script tag has none.
         sdkEnv={bundler ? mushiEnvVarsForBundler(bundler) : null}
         // Always rows with dividers: this card is already the frame, so a bordered keys card with
@@ -291,9 +292,7 @@ export function SdkInstallCard({
           </HelpNote>
         </div>
       )}
-      {/* Three install paths as one labelled list, not five stacked
-          paragraphs (round-2 review 2026-11-18). The no-coding path leads
-          (ADR 0056: Lovable / Bolt lead wherever install paths are listed). */}
+      {/* The path without coding is the Script tag, the first choice over the code below; it is not said here too. */}
       <dl
         // mushi-mushi-allowlist: label / value pairs: the label column sizes to its words
         className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5 text-xs text-fg-secondary"
@@ -301,8 +300,6 @@ export function SdkInstallCard({
       >
         {/* No "Key" row: the key panel right above has the button and says the key shows once
             (it said so twice, ADR 0069 word budget). */}
-        <dt className="font-medium text-fg">No coding</dt>
-        <dd className="min-w-0">The Script tag, or pick Lovable / Bolt below</dd>
         <dt className="font-medium text-fg">Terminal</dt>
         <dd className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
           <CodeValue value={cliCommand('npx mushi-mushi')} inline />
@@ -326,7 +323,7 @@ export function SdkInstallCard({
       <div className="@container/sdk">
       {/* Compact (setup): snippet first, one column, widget settings folded
           away; the defaults work, so minute two is one copy, not 14 choices. */}
-      <div className={`grid gap-4 ${isServerFramework(framework) || compact ? '' : '@2xl/sdk:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]'}`}>
+      <div className={`grid grid-cols-1 gap-4 ${isServerFramework(framework) || compact ? '' : '@2xl/sdk:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]'}`}>
         {/* ─── LEFT COLUMN: live preview + configurator ─── */}
         {/* Hidden for server frameworks — the widget only runs in browsers. */}
         {isServerFramework(framework) ? (
@@ -345,11 +342,11 @@ export function SdkInstallCard({
             </p>
           </SdkInstallShell>
         ) : (
-        <WidgetCustomizeColumn compact={compact}>
+        <WidgetCustomizeColumn compact={compact} readOnly={!mayManage}>
           <div>
             <div className="flex items-center justify-between">
               <span className="text-2xs text-fg-secondary font-semibold">Preview: press the button to try it</span>
-              {!isDefault && (
+              {mayManage && !isDefault && (
                 <button
                   type="button"
                   onClick={reset}
@@ -362,6 +359,8 @@ export function SdkInstallCard({
             <SdkInstallPreview config={config} assistant={assistantPreview} />
           </div>
 
+          {mayManage ? (
+          <>
           <SdkInstallConfigurator
             config={config}
             enabled={enabled}
@@ -388,6 +387,13 @@ export function SdkInstallCard({
               {savingConfig ? 'Saving…' : isDirty ? 'Save config' : 'Saved'}
             </button>
           </div>
+          </>
+          ) : (
+            <>
+              <SdkSavedSettings config={config} enabled={enabled} />
+              <p className="text-xs text-fg-secondary">Only owners and admins of this app can change these.</p>
+            </>
+          )}
         </WidgetCustomizeColumn>
         )}
 
@@ -476,7 +482,7 @@ function SdkInstallShell({
  * renders nothing inside (ADR 0069): the settings live in the card's state, so
  * opening it again shows what was picked.
  */
-function WidgetCustomizeColumn({ compact, children }: { compact?: boolean; children: React.ReactNode }) {
+function WidgetCustomizeColumn({ compact, readOnly, children }: { compact?: boolean; readOnly: boolean; children: React.ReactNode }) {
   const [open, setOpen] = useState(false)
   if (!compact) return <div className="space-y-3">{children}</div>
   return (
@@ -489,7 +495,7 @@ function WidgetCustomizeColumn({ compact, children }: { compact?: boolean; child
         className="w-full cursor-pointer select-none px-3 py-2 text-left text-xs text-fg-secondary hover:text-fg"
         data-testid="sdk-customize-toggle"
       >
-        Customize the report button (optional)
+        {readOnly ? 'How the report button looks' : 'Customize the report button (optional)'}
       </button>
       {open && (
         <div id="sdk-customize-button" className="space-y-3 border-t border-edge-subtle p-3">

@@ -9,6 +9,7 @@ import { apiFetch } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { useToast } from '../../lib/toast'
 import { Btn } from '../ui'
+import { NumbersUnread } from '../ui/numbers-unread'
 import { SettingsRow, SettingValue } from '../settings/SettingsRow'
 
 interface TeamSecurity {
@@ -30,10 +31,11 @@ function teamSignInLine(s: TeamSecurity): string {
 }
 
 export function TeamSignInRulesCard({ orgId }: { orgId: string | null }) {
-  const { data, reload } = usePageData<TeamSecurity>(orgId ? `/v1/org/${orgId}/security` : null)
+  const { data, error, reload } = usePageData<TeamSecurity>(orgId ? `/v1/org/${orgId}/security` : null)
   const [saving, setSaving] = useState(false)
   const toast = useToast()
-  if (!orgId || !data) return null
+  if (!orgId) return null
+  if (!data) return error ? <NumbersUnread what="whether this team requires two-step sign-in" failed onRetry={reload} /> : null
 
   const toggle = async () => {
     setSaving(true)

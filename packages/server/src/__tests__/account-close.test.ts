@@ -91,6 +91,8 @@ beforeEach(() => {
     ],
     byok_audit_log: [{ id: 'b', actor_user_id: ME }],
     end_users: [{ id: 'person', external_user_id: ME }],
+    user_push_subscriptions: [{ user_id: ME, user_agent: 'Phone', created_at: '2026-12-01' }, { user_id: MATE, user_agent: 'Theirs', created_at: '2026-12-02' }],
+    user_notice_settings: [{ user_id: ME, time_zone: 'Asia/Tokyo' }, { user_id: MATE, time_zone: 'UTC' }],
   })
   const realRpc = db.rpc.bind(db)
   Object.assign(db as unknown as Record<string, unknown>, {
@@ -142,6 +144,8 @@ describe('before closing', () => {
   it('exports the apps that would go, and no other app', async () => {
     const head = await call('GET', '/v1/admin/me/export')
     expect((head.json.data!.apps as Array<{ id: string }>).map((a) => a.id)).toEqual([P1, P2])
+    // The devices and choices of this person, and nobody else's.
+    expect(head.json.data!.notices).toMatchObject({ devices: [{ user_agent: 'Phone' }], settings: { time_zone: 'Asia/Tokyo' } })
     const page = await call('GET', `/v1/admin/me/export?app=${P1}`)
     expect(page.json.data).toMatchObject({ reports: [{ project_id: P1 }], comments: [{ body: 'hi' }], next: null })
     expect((await call('GET', `/v1/admin/me/export?app=${SHARED}`)).status).toBe(404)

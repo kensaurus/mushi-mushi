@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   resolveLlmKey: vi.fn(async (): Promise<unknown> => null),
   resolveLlmKeys: vi.fn(async (): Promise<unknown[]> => []),
   resolveProjectGithubToken: vi.fn(async (..._args: unknown[]): Promise<string | null> => null),
+  installationIdForRepo: vi.fn(async (..._args: unknown[]): Promise<number | null> => null),
   fetchPullRequestFiles: vi.fn(async (..._args: unknown[]): Promise<unknown> => null),
 }))
 
@@ -42,6 +43,7 @@ vi.mock('../../supabase/functions/_shared/github.ts', () => ({
   },
   resolveProjectGithubToken: (...args: unknown[]) => mocks.resolveProjectGithubToken(...args),
   prNumberFromUrl: (url: string) => Number(url.split('/pull/')[1]?.split('/')[0]) || null,
+  installationIdForRepo: (...args: unknown[]) => mocks.installationIdForRepo(...args),
   fetchPullRequestFiles: (...args: unknown[]) => mocks.fetchPullRequestFiles(...args),
   fetchPullRequestCommits: async () => null,
 }))
@@ -776,9 +778,8 @@ describe('applyCloudAgentOutcome', () => {
 
 describe('inspectCloudAgentPr', () => {
   it('reads the files with the token of the App installation bound to that repo', async () => {
-    const { db, queries } = createFakeDb((q) =>
-      q.table === 'project_repos' ? { data: { github_app_installation_id: 4242 } } : { data: null },
-    )
+    const { db } = createFakeDb(() => ({ data: null }))
+    mocks.installationIdForRepo.mockResolvedValueOnce(4242)
     mocks.resolveProjectGithubToken.mockResolvedValue('ghs_x')
     mocks.fetchPullRequestFiles.mockResolvedValue({
       files: [{ filename: 'a.ts', status: 'modified', additions: 1, deletions: 0, patch: '+x' }],
@@ -790,9 +791,7 @@ describe('inspectCloudAgentPr', () => {
       complete: true,
       files: [{ filename: 'a.ts', status: 'modified', additions: 1, deletions: 0, patch: '+x' }],
     })
-    const repoQuery = findQueries(queries, 'project_repos', 'select')[0]
-    expect(eqValue(repoQuery, 'repo_url')).toBe('https://github.com/acme/web')
-    expect(eqValue(repoQuery, 'project_id')).toBe(PROJECT)
+    expect(mocks.installationIdForRepo).toHaveBeenCalledWith(db, PROJECT, 'acme/web')
     expect(mocks.resolveProjectGithubToken).toHaveBeenCalledWith(db, PROJECT, 4242)
     expect(mocks.fetchPullRequestFiles).toHaveBeenCalledWith('ghs_x', { owner: 'acme', repo: 'web' }, 7)
   })
@@ -1778,6 +1777,7 @@ describe('discloseCloudPr', () => {
   afterEach(() => mocks.resolveProjectGithubToken.mockReset().mockResolvedValue(null))
 
   it('adds the label and puts the line first in the description', async () => {
+    mocks.installationIdForRepo.mockResolvedValueOnce(7)
     mocks.resolveProjectGithubToken.mockResolvedValue('tok')
     const gh = fakeGithub('Fixes the cart total.')
     await discloseCloudPr(db() as never, { projectId: 'p1' }, PR_URL, gh.fetchImpl)

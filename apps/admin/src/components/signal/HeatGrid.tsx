@@ -117,20 +117,18 @@ function Row({
   columns,
   maxes,
   darkFroms,
-  index,
   renderLabel,
 }: {
   row: HeatRow
   columns: readonly HeatColumn[]
   maxes: number[]
   darkFroms: number[]
-  index: number
   renderLabel?: (row: HeatRow) => ReactNode
 }) {
   const keys = row.keys ?? []
   const link = useLinked(keys, keys[0] ?? row.id, keys.length > 0)
   return (
-    <tr {...link} className={`${link.className} ci-rise ${keys.length > 0 ? 'cursor-pointer' : ''}`} style={{ animationDelay: `${index * 30}ms` }} data-testid={`heat-row-${row.id}`}>
+    <tr {...link} className={`${link.className} ${keys.length > 0 ? 'cursor-pointer' : ''}`} data-testid={`heat-row-${row.id}`}>
       <th scope="row" className="max-w-56 py-0.5 pr-2 text-left align-middle font-normal">
         <span className="block truncate text-sm font-medium text-fg">{renderLabel ? renderLabel(row) : row.label}</span>
         {row.sub && <span className="block truncate text-2xs text-fg-secondary">{row.sub}</span>}
@@ -143,8 +141,7 @@ function Row({
           <td key={col.id} className="p-0.5 align-middle">
             {/* mushi-mushi-allowlist: a graded heat cell (the fill is the data), not a label */}
             <span
-              className={`sig-cell ci-pop flex h-6 min-w-12 items-center justify-center gap-1 rounded-xs px-1 text-xs font-semibold tabular-nums ${cls}`}
-              style={{ animationDelay: `${index * 30 + ci * 15}ms` }}
+              className={`sig-cell flex h-6 min-w-12 items-center justify-center gap-1 rounded-xs px-1 text-xs font-semibold tabular-nums ${cls}`}
               title={cell?.title ?? `${col.label}: ${typeof shown === 'string' ? shown : (cell?.value ?? 'no data')}`}
               data-col={col.id}
             >
@@ -203,8 +200,8 @@ export function HeatGrid({
             </tr>
           </thead>
           <tbody>
-            {rows.map((r, i) => (
-              <Row key={r.id} row={r} columns={columns} maxes={maxes} darkFroms={darkFroms} index={i} renderLabel={renderLabel} />
+            {rows.map((r) => (
+              <Row key={r.id} row={r} columns={columns} maxes={maxes} darkFroms={darkFroms} renderLabel={renderLabel} />
             ))}
           </tbody>
         </table>

@@ -38,7 +38,7 @@ const KIND_WORD: Record<WhoFixesData['accounts'][number]['kind'], string> = {
   server: 'Server key',
 }
 
-const linkClass = 'font-medium text-brand underline underline-offset-2 max-sm:inline-flex max-sm:min-h-10 max-sm:items-center'
+const linkClass = 'font-medium text-link underline underline-offset-2 max-sm:inline-flex max-sm:min-h-10 max-sm:items-center'
 
 export function WhoFixesSection({ data, lanes, now }: Props) {
   const phone = useMediaQuery('(max-width: 639.98px)')

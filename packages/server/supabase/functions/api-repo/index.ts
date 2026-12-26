@@ -87,7 +87,9 @@ import { registerPullRequestRoutes } from '../api/routes/pull-requests.ts'
 import { registerOpenApiRoute } from '../api/routes/openapi.ts'
 import { registerRecipeRoutes } from '../api/routes/recipe.ts'
 import { registerFirecrawlAppsRoutes } from '../api/routes/firecrawl-apps.ts'
+import { registerBugNoticeRoutes } from '../api/routes/bug-notices.ts'
 import { registerCursorPayerRoutes } from '../api/routes/cursor-payers.ts'
+import { registerFindingExplainRoutes } from '../api/routes/finding-explain.ts'
 
 ensureSentry('api-repo')
 
@@ -171,6 +173,10 @@ registerRecipeRoutes(app)
 registerFirecrawlAppsRoutes(app)
 // Who pays on the fix dialogs, from api-loop on 2026-12-24 (its upload budget): what it reads already ships here.
 registerCursorPayerRoutes(app)
+// One gate finding, explained, from api on 2026-12-25 (its upload budget): what it reads already ships here.
+registerFindingExplainRoutes(app)
+// One round of notices on phones, called by pg_cron: here because api-more had 25 kB left (2026-12-24).
+registerBugNoticeRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

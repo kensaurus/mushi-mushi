@@ -3,8 +3,9 @@
  * PURPOSE: UX runs (Plan 021, ADR 0020). `mushi ux run --sync` runs a coding
  *          agent over every screen of the app on the developer's machine (or
  *          "Run in the cloud" on the repo's GitHub Actions) and mirrors the
- *          burndown here, live: which screens were improved, rolled back,
- *          moved by another fix, or could not load.
+ *          burndown here, live. The open run leads: what it did in one line,
+ *          one mark per screen, and its pull request to read and merge; every
+ *          other run has the same marks in the list.
  *
  * Data: GET /v1/admin/projects/:pid/ux-runs, GET …/ux-runs/:runId
  * Live: Realtime on ux_runs + ux_surfaces for the active project.
@@ -17,23 +18,27 @@
  */
 
 import { NoAppState } from '../components/NoAppState'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { Badge, Loading, SegmentedControl, StatCard, StatGrid, PanelGroup } from '../components/ui'
+import { Btn, Loading, SegmentedControl, PanelGroup } from '../components/ui'
 import { formatRelative } from '../components/ui/metrics'
 import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
+import { StateMarks } from '../components/signal/StateMarks'
+import { screenMark, UxRunState, UxScreenState } from '../components/ux-runs/UxScreenState'
 import { UxStartRunCard } from '../components/ux-runs/UxStartRunCard'
 import { UxRunProgress } from '../components/ux-runs/UxRunProgress'
 import { UxRunPullRequest } from '../components/ux-runs/UxRunPullRequest'
 import { UxSurfaceDetail } from '../components/ux-runs/UxSurfaceDetail'
 import { UxScorecardView } from '../components/ux-runs/UxScorecardView'
+import { useEntitlements } from '../lib/useEntitlements'
 import { usePageData } from '../lib/usePageData'
 import { useRealtimeReload } from '../lib/realtime'
 import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
-import { sortSurfaces, UX_RUN_STATUS_LABEL, UX_STATUS_META, uxKeptEdits, type UxRunDetail, type UxRunListItem } from '../lib/uxRuns'
+import { sortSurfaces, statusesOf, uxKeptEdits, type UxRunDetail, type UxRunListItem } from '../lib/uxRuns'
 import { HelpNote } from '../components/ui/HelpNote'
 
 export function UxRunsPage() {
@@ -91,6 +96,7 @@ function ProjectUxScorecard({ projectId }: { projectId: string }) {
       />
       </div>
       <PanelGroup>
+      <ReadOnlyLine />
       <UxScorecardView
         projectId={projectId}
         runId={params.get('run')}
@@ -107,6 +113,8 @@ function ProjectUxScorecard({ projectId }: { projectId: string }) {
 
 function ProjectUxRuns({ projectId }: { projectId: string }) {
   const listPath = `/v1/admin/projects/${projectId}/ux-runs`
+  // A viewer starts, mirrors, merges and files nothing (ux-runs.ts, ux-cloud.ts).
+  const { canEditProject } = useEntitlements()
   const list = usePageData<{ runs: UxRunListItem[] }>(listPath)
   const runs = list.data?.runs ?? []
   // ?run=<local run id> opens that run; the studio links here with it.
@@ -140,7 +148,17 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
   const currentKey = live ? (run?.current_surface ?? null) : null
   // Follow the screen the agent is on until someone picks one.
   const selected = surfaces.find((s) => s.surface_key === selectedKey) ?? surfaces.find((s) => s.surface_key === currentKey) ?? surfaces[0] ?? null
-  const counts = detail.data?.run.counts ?? {}
+  const hasRuns = runs.length > 0
+  const [starting, setStarting] = useState(false)
+  // One filled button: the open pull request's, else "Start another run", else the one in the card it opens.
+  const prWaits = Boolean(run?.pr_url) && run?.pr_state !== 'merged'
+  const detailRef = useRef<HTMLDivElement>(null)
+  const openScreen = (key: string) => {
+    setSelectedKey(key)
+    // Where the screen is under the list, it is out of sight: bring it up.
+    const at = detailRef.current
+    if (at && at.getBoundingClientRect().top > window.innerHeight - 160) at.scrollIntoView({ block: 'start' })
+  }
   const keptEdits = uxKeptEdits(detail.data?.iterations ?? [])
 
   return (
@@ -151,7 +169,7 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
         title="UX runs"
         helpTitle="What is a UX run?"
         helpWhatIsIt="Your coding agent (Claude Code, Cursor, Codex) works through every page, tab and dialog of your app on your machine, or on your repo's GitHub Actions with a Cursor Cloud agent, one screen at a time, in a separate git branch. An edit is kept only if accessibility, layout and console measurements did not get worse. Screens a kept change moved elsewhere are flagged."
-        helpHowToUse="Start a run from the card at the top: the studio (mushi ux ui) runs on your own computer, or start a cloud run. This page mirrors the run and merges its PR; it cannot open the studio for you. Start with screens marked Moved by another fix or Rolled back. File anything you want fixed as a bug. Review the branch, open it as a draft PR from the studio, and merge it here once its required checks pass. Nothing merges until you confirm."
+        helpHowToUse="Press Start another run: the studio (mushi ux ui) runs on your own computer, or start a cloud run. This page mirrors the run and merges its PR; it cannot open the studio for you. Start with screens marked Moved by another fix or Rolled back. File anything you want fixed as a bug. Review the branch, open it as a draft PR from the studio, and merge it here once its required checks pass. Nothing merges until you confirm."
         helpFlowPath="/ux-runs"
       />
       </div>
@@ -161,19 +179,35 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
           slots={[
             {
               priority: POSTURE_PRIORITY.status,
-              show: detail.data != null,
-              children: (
-                <StatGrid>
-                  <StatCard
-                    label="Edits kept"
-                    value={keptEdits}
-                    detail={`on ${counts.accepted ?? 0} improved screen${(counts.accepted ?? 0) === 1 ? '' : 's'}`}
-                  />
-                  <StatCard label={UX_STATUS_META.regressed.label} value={counts.regressed ?? 0} detail="check these first" />
-                  <StatCard label={UX_STATUS_META.reverted.label} value={counts.reverted ?? 0} detail="made something worse" />
-                  <StatCard label={UX_STATUS_META.blocked.label} value={counts.blocked ?? 0} detail="the screen note says why" />
-                </StatGrid>
-              ),
+              show: detail.data != null && run != null,
+              children: run && detail.data ? (
+                <div data-first-section="">
+                  <UxRunProgress run={run} surfaces={detail.data.surfaces} onOpen={openScreen}>
+                    {run.pr_url && runId ? (
+                      <UxRunPullRequest
+                        key={runId}
+                        projectId={projectId}
+                        runId={runId}
+                        run={run}
+                        first={prWaits && !starting}
+                        onMerged={() => {
+                          detail.reload()
+                          list.reload()
+                        }}
+                      />
+                    ) : run.branch ? (
+                      <HelpNote className="text-sm text-fg-secondary" label="How to open a draft PR" lead={keptEdits > 0 ? <>{keptEdits} {keptEdits === 1 ? 'edit is' : 'edits are'} kept on <code className="font-mono">{run.branch}</code>.</> : <>Kept changes are on <code className="font-mono">{run.branch}</code>.</>}>
+                        When you are happy with them, open a draft PR with the Open draft PR button in the studio (<code className="font-mono">mushi ux ui</code>).
+                      </HelpNote>
+                    ) : null}
+                    {canEditProject ? (
+                      <Btn kind="run" size="md" variant={prWaits || starting || live ? 'ghost' : 'primary'} className="self-start" aria-expanded={starting} onClick={() => setStarting((v) => !v)}>
+                        Start another run
+                      </Btn>
+                    ) : null}
+                  </UxRunProgress>
+                </div>
+              ) : null,
             },
           ]}
         />
@@ -181,8 +215,10 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
         {list.error && <PageLoadError error={list.error} resource="UX runs" endpoint={listPath} onRetry={list.reload} />}
         {list.loading && !list.data && <Loading text="Loading UX runs…" />}
 
-        {list.data && <UxStartRunCard hasRuns={runs.length > 0} projectId={projectId} />}
-        {list.data && runs.length === 0 && (
+        <ReadOnlyLine />
+        {canEditProject && list.data && (!hasRuns || starting) && <UxStartRunCard hasRuns={hasRuns} projectId={projectId} />}
+        {!canEditProject && list.data && runs.length === 0 && <p className="text-sm text-fg-secondary">No runs yet.</p>}
+        {canEditProject && list.data && runs.length === 0 && (
           <p className="text-sm text-fg-secondary">
             Exploring your app never sends a write request. Sign-in screens: run <code>mushi ux login --url http://localhost:5173</code> first.
           </p>
@@ -190,26 +226,27 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
 
         {runs.length > 0 && (
           <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
-            <nav aria-label="Runs" className="layout-section flex shrink-0 flex-col gap-1 lg:w-64">
+            <nav aria-label="Runs" className="layout-section flex shrink-0 flex-col gap-1 lg:w-72">
               {shownRuns.map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => {
-                    setChosen(r.local_run_id)
-                    setSelectedKey(null)
-                  }}
-                  aria-current={r.local_run_id === runId}
-                  className={`rounded-sm px-3 py-2 text-left text-sm ${r.local_run_id === runId ? 'bg-accent-muted' : 'hover:bg-surface-hover'}`}
-                >
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-fg">{formatRelative(r.started_at)}</span>
-                    <Badge tone={r.status === 'running' ? 'info' : r.status === 'done' ? 'ok' : r.status === 'failed' ? 'danger' : 'warn'}>
-                      {UX_RUN_STATUS_LABEL[r.status] ?? r.status}
-                    </Badge>
-                  </span>
-                  <span className="mt-0.5 block text-xs text-fg-secondary">{runSummary(r)}</span>
-                </button>
+                <div key={r.id} className={`relative rounded-sm px-3 py-2 text-sm ${r.local_run_id === runId ? 'bg-accent-muted' : 'hover:bg-surface-hover'}`} data-testid="ux-run-row">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setChosen(r.local_run_id)
+                      setSelectedKey(null)
+                    }}
+                    aria-current={r.local_run_id === runId}
+                    // The whole row opens the run; the marks under the words are a picture of it.
+                    className="flex w-full flex-col gap-0.5 text-left after:absolute after:inset-0 after:rounded-sm focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-brand"
+                  >
+                    <span className="flex w-full items-center justify-between gap-2">
+                      <span className="font-medium text-fg">{formatRelative(r.started_at)}</span>
+                      <UxRunState status={r.status} />
+                    </span>
+                    <span className="text-fg-secondary">{runSummary(r)}</span>
+                  </button>
+                  <StateMarks label="Its screens" counts={false} className="-ml-1.5" marks={statusesOf(r.counts).map((s, i) => screenMark(String(i), `Screen ${i + 1}`, s))} />
+                </div>
               ))}
               {runs.length > RUN_LIST_LIMIT && (
                 <button type="button" onClick={() => setShowOlder((v) => !v)} className="px-3 py-1 text-left text-xs text-fg-muted underline">
@@ -220,55 +257,32 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
 
             <div className="flex min-w-0 flex-1 flex-col gap-3">
               {detail.error && <PageLoadError error={detail.error} resource="this run" endpoint={`${listPath}/${runId}`} onRetry={detail.reload} />}
-              {detail.data && <UxRunProgress run={detail.data.run} surfaces={detail.data.surfaces} />}
-              {run?.pr_url && runId ? (
-                <UxRunPullRequest
-                  key={runId}
-                  projectId={projectId}
-                  runId={runId}
-                  run={run}
-                  onMerged={() => {
-                    detail.reload()
-                    list.reload()
-                  }}
-                />
-              ) : (
-                run?.branch && (
-                  <HelpNote className="text-sm text-fg-secondary" label="How to open a draft PR" lead={<>Kept changes are on <code className="font-mono">{run.branch}</code>.</>}>
-                    When you are happy with them, open a draft PR with the Open draft PR button in the studio (<code className="font-mono">mushi ux ui</code>).
-                  </HelpNote>
-                )
-              )}
               <div className="flex flex-col gap-3 xl:flex-row xl:items-start">
                 <ul aria-label="Screens" className="flex shrink-0 flex-col gap-1 xl:w-80">
                   {surfaces.map((s) => {
-                    const meta = UX_STATUS_META[s.status]
-                    const active = s.surface_key === selected?.surface_key
+                                        const active = s.surface_key === selected?.surface_key
                     return (
                       <li key={s.id}>
                         <button
                           type="button"
-                          onClick={() => setSelectedKey(s.surface_key)}
+                          onClick={() => openScreen(s.surface_key)}
                           aria-current={active}
                           className={`flex w-full items-center justify-between gap-2 rounded-sm px-3 py-2 text-left text-sm ${active ? 'bg-accent-muted' : 'hover:bg-surface-hover'}`}
                         >
                           <span className="min-w-0">
                             <span className="flex items-center gap-1.5 truncate font-medium text-fg">
-                              {s.surface_key === currentKey && (
-                                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-info motion-safe:animate-pulse" aria-label="Agent working here" />
-                              )}
                               <span className="truncate">{s.label}</span>
                             </span>
                             <span className="block truncate text-xs text-fg-muted">{s.path}</span>
                           </span>
-                          <Badge tone={meta.tone} title={meta.hint} className="shrink-0">{meta.label}</Badge>
+                          <UxScreenState status={s.status} />
                         </button>
                       </li>
                     )
                   })}
                 </ul>
                 {selected && runId && (
-                  <div className="min-w-0 flex-1">
+                  <div ref={detailRef} className="min-w-0 flex-1">
                     <UxSurfaceDetail
                       key={selected.id}
                       projectId={projectId}
@@ -285,7 +299,7 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
           </div>
         )}
       <p className="text-sm text-fg-secondary">
-        Want to know if a new user gets through your app? That is the <Link className="text-brand underline underline-offset-2" to="/first-user-test">first-time user test</Link>.
+        Want to know if a new user gets through your app? That is the <Link className="text-link underline underline-offset-2" to="/first-user-test">first-time user test</Link>.
       </p>
       </PanelGroup>
     </div>

@@ -136,7 +136,7 @@ export function SettingsTab({ canEdit }: { canEdit: boolean }) {
               validate={token({ minLength: 16, optional: true })}
             />
             {/* A secret shown once: that warning stays visible (text walls round 3, regression fix). */}
-            <HelpNote lead={<>The secret is shown once after saving: copy it immediately.</>} className="text-2xs text-fg-secondary">
+            <HelpNote lead={<>The secret is shown once after saving: copy it immediately.</>} className="text-xs text-fg-secondary">
                 Leave blank to auto-generate a secret. Wire it as <code className="font-mono text-fg-secondary">MUSHI_REWARD_WEBHOOK_SECRET</code> in your server environment to verify the HMAC signature.
               </HelpNote>
             <div className="flex gap-2 justify-end pt-1">
@@ -154,7 +154,7 @@ export function SettingsTab({ canEdit }: { canEdit: boolean }) {
           <div key={w.id} className="flex items-center justify-between py-2.5 border-b border-edge-subtle last:border-0">
             <div className="min-w-0">
               <div className="text-xs font-medium text-fg truncate max-w-sm font-mono">{w.url}</div>
-              <div className="text-2xs text-fg-faint mt-0.5">
+              <div className="text-xs text-fg-secondary mt-0.5">
                 Events: {w.events.join(', ')} ·{' '}
                 {w.last_status != null ? (
                   <span className={w.last_status >= 200 && w.last_status < 300 ? 'text-ok' : 'text-danger'}>

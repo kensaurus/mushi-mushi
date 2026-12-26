@@ -16,6 +16,7 @@
  */
 
 import { scopeIsOnlyObjection } from './scope-decision.ts'
+import { UPKEEP_FINDINGS, upkeepRedText } from './upkeep-link.ts'
 
 export const MERGE_QUEUE_STATES = ['queued', 'waiting', 'resolving', 'blocked', 'merged', 'removed'] as const
 export type MergeQueueState = (typeof MERGE_QUEUE_STATES)[number]
@@ -131,7 +132,7 @@ export type QueueStep =
  * superseded; failed checks block (a CI-repair follow-up may fix them, and
  * the queue looks again on every tick).
  */
-export function nextQueueStep(pr: PullView, checks: ChecksView, opts: { mergeWithoutCi?: boolean; queuedByPerson?: boolean } = {}): QueueStep {
+export function nextQueueStep(pr: PullView, checks: ChecksView, opts: { mergeWithoutCi?: boolean; queuedByPerson?: boolean; upkeep?: boolean } = {}): QueueStep {
   if (pr.merged) return { do: 'done' }
   if (pr.state && pr.state !== 'open') return { do: 'drop', reason: 'The pull request was closed without merging.' }
   if (pr.draft) return opts.queuedByPerson === false ? { do: 'wait', reason: DRAFT_WAITS_FOR_PERSON } : { do: 'ready' }
@@ -140,6 +141,7 @@ export function nextQueueStep(pr: PullView, checks: ChecksView, opts: { mergeWit
   if (s === 'behind') return { do: 'update' }
   if (pr.mergeable == null || s === 'unknown') return { do: 'wait', reason: 'GitHub is still working out whether it can merge.' }
   if (checks.failed.length) {
+    if (opts.upkeep) return { do: 'blocked', reason: upkeepRedText(checkNameList(checks.failed)) }
     return { do: 'blocked', reason: `CI failed: ${checkNameList(checks.failed)}. A CI-repair agent may fix it (review changes); the queue looks again after each push.` }
   }
   if (checks.stopped?.length) return { do: 'wait', reason: `CI did not finish on this commit: ${checks.stopped.slice(0, 3).join(', ')} stopped without a result. Re-run it on GitHub; it merges once it passes.` }
@@ -160,6 +162,7 @@ export function reviewRefusal(
   code: string,
   message: string,
   review: { verdict?: string | null; stale?: boolean; rerunning?: boolean; needsHumanDecision?: string | null; skipReason?: string | null } | null,
+  upkeep = false,
 ): { state: 'waiting' | 'blocked'; detail: string; requeueReview: boolean } {
   if (code === 'OWNER_MERGES' || code === 'AGENT_NEEDS_SHIP') return { state: 'blocked', detail: message, requeueReview: false }
   if (code === 'HEAD_MOVED' || code === 'REVIEW_PENDING') return { state: 'waiting', detail: message, requeueReview: false }
@@ -196,6 +199,7 @@ export function reviewRefusal(
     return { state: 'waiting', detail: 'The AI review is checking the updated commit; it merges once the review says merge.', requeueReview: !review?.rerunning }
   }
   if (scopeIsOnlyObjection(review)) return { state: 'blocked', detail: 'A person decides: ' + review!.needsHumanDecision, requeueReview: false }
+  if (verdict === 'fix_first' && upkeep) return { state: 'blocked', detail: UPKEEP_FINDINGS, requeueReview: false }
   if (verdict === 'fix_first') {
     return {
       state: 'blocked',

@@ -67,7 +67,7 @@ export function AnomaliesSnapshotStrip({ stats, statsFetchedAt, statsValidating,
           to: anomaliesLinks.metricPoints,
         },
       ]}
-      empty={{
+      empty={!canEditProject ? undefined : {
         title: 'No metric data yet',
         sentence: anomaliesNoMetricsHint(),
         action: onAddMetrics ? { label: 'Add metrics', onClick: onAddMetrics } : { label: 'Add metrics', to: '/health?view=spikes&tab=metrics' },

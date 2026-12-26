@@ -10,6 +10,8 @@ import { readVizToken } from '../../lib/vizTokens'
 
 interface Props {
   projectId: string
+  /** False for a viewer: they search by name. By meaning costs an AI call. */
+  mayChange: boolean
   /** Called with matched node ids so the canvas can highlight them. */
   onHighlight: (ids: Set<string>) => void
   /** Called when the user clicks a result row */
@@ -54,9 +56,10 @@ function SimilarityBar({ score }: { score: number }) {
 
 type SearchMode = 'semantic' | 'name'
 
-export function ExploreSearchBar({ projectId, onHighlight, onSelectHit, seedQuery, onSeedConsumed }: Props) {
+export function ExploreSearchBar({ projectId, mayChange, onHighlight, onSelectHit, seedQuery, onSeedConsumed }: Props) {
   const [query, setQuery] = useState(seedQuery ?? '')
-  const [mode, setMode] = useState<SearchMode>('semantic')
+  const [picked, setMode] = useState<SearchMode>('semantic')
+  const mode = mayChange ? picked : 'name'
   const [results, setResults] = useState<ExploreSearchHit[]>([])
   const [searching, setSearching] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -142,7 +145,7 @@ export function ExploreSearchBar({ projectId, onHighlight, onSelectHit, seedQuer
 
   return (
     <div className="space-y-3">
-      <div className="flex gap-2">
+      {mayChange && <div className="flex gap-2">
         <button
           type="button"
           onClick={() => setMode('semantic')}
@@ -165,7 +168,7 @@ export function ExploreSearchBar({ projectId, onHighlight, onSelectHit, seedQuer
         >
           Name
         </button>
-      </div>
+      </div>}
       {/* Search input */}
       <div className="relative">
         <div className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-secondary pointer-events-none" aria-hidden="true">
@@ -179,9 +182,9 @@ export function ExploreSearchBar({ projectId, onHighlight, onSelectHit, seedQuer
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Describe what you're looking for…"
+          placeholder={mode === 'name' ? 'A file or symbol name…' : "Describe what you're looking for…"}
           className="w-full rounded-md border border-edge bg-surface-raised pl-9 pr-9 py-2.5 text-sm text-fg placeholder:text-fg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:border-brand/50"
-          aria-label="Semantic codebase search"
+          aria-label={mode === 'name' ? 'Search the code by name' : 'Semantic codebase search'}
         />
         {searching && (
           <div className="absolute right-3 top-1/2 -translate-y-1/2 text-fg-secondary" aria-label="Searching…">
@@ -255,7 +258,7 @@ export function ExploreSearchBar({ projectId, onHighlight, onSelectHit, seedQuer
 
           <InlineProof>
             {filteredResults.length} result{filteredResults.length !== 1 ? 's' : ''}
-            {activeLayer ? ` in ${LAYER_LABELS[activeLayer]}` : ''} — most relevant first
+            {activeLayer ? ` in ${LAYER_LABELS[activeLayer]}` : ''}{mode === 'name' ? '' : ' — most relevant first'}
           </InlineProof>
 
           <div className="space-y-1.5">
@@ -281,7 +284,7 @@ export function ExploreSearchBar({ projectId, onHighlight, onSelectHit, seedQuer
                     </div>
                     <div className="text-xs text-fg-secondary font-mono mt-0.5 truncate">{hit.file_path}</div>
                   </div>
-                  <SimilarityBar score={hit.similarity} />
+                  {mode === 'semantic' && <SimilarityBar score={hit.similarity} />}
                 </div>
                 {hit.content_preview && (
                   <pre className="mushi-code-block mushi-code-body text-xs font-mono rounded-sm px-2.5 py-1.5 overflow-hidden max-h-16 whitespace-pre-wrap break-words leading-5">
@@ -301,7 +304,7 @@ export function ExploreSearchBar({ projectId, onHighlight, onSelectHit, seedQuer
       )}
 
       {/* Empty state with examples */}
-      {!query && (
+      {!query && mayChange && (
         <ContainedBlock tone="muted" className="space-y-3">
           <div>
             <div className="text-xs font-semibold text-fg mb-0.5">Semantic search</div>

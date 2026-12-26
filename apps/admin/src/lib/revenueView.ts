@@ -85,9 +85,6 @@ export const RAIL_NAME: Record<Rail, string> = {
   play_store: 'Google Play',
 }
 
-/** The apps that sell something, so an app with no sale is named instead of missing. */
-const SELLING_APPS = ['how-to-talk-to-girls', 'yen-yen', 'glot-it', 'the-wanting-mind', 'help-her-take-photo', 'tsumagoi', 'mushi-mushi'] as const
-
 export const PAYMENT_STATUS: Record<PaymentStatus, { label: string; key: RunStatus }> = {
   paid: { label: 'Paid', key: 'passed' },
   partly_refunded: { label: 'Partly refunded', key: 'slow' },
@@ -150,12 +147,6 @@ export function revenueLead(data: RevenueData): { tone: 'danger' | 'ok' | 'neutr
   return { tone: 'ok', sentence: `${kept} kept in ${monthName(data.month)}${back.length > 0 ? `, after ${listed(back)} refunded` : ''}.` }
 }
 
-/** Apps that could sell and have not. */
-export function appsWithoutSales(totals: readonly RevenueTotal[], name: (app: string) => string): string[] {
-  const sold = new Set(totals.map((t) => t.app))
-  return SELLING_APPS.filter((a) => !sold.has(a)).map(name)
-}
-
 /** What the page cannot see, in words. The last two are always true. */
 export function blindSpots(data: RevenueData): string[] {
   const out: string[] = []
@@ -167,7 +158,7 @@ export function blindSpots(data: RevenueData): string[] {
       out.push(`${g.count} store ${g.count === 1 ? 'purchase has' : 'purchases have'} no price on record and ${g.count === 1 ? 'is' : 'are'} not in the totals. Find ${g.count === 1 ? 'it' : 'them'} in RevenueCat.`)
     }
   }
-  out.push("Tsumagoi's PayPay payments never pass through Stripe, so they are not here.")
+  out.push('Payments that pass through neither Stripe nor a store, such as PayPay, are not here.')
   out.push('Amounts are before card and store fees. Payouts are in Stripe, App Store Connect and Play Console.')
   return out
 }
@@ -187,7 +178,7 @@ export function exceptionReason(code: string): string {
 
 /** Where a payment is refunded or looked up. Refunds happen there, never here. */
 export const MANAGE_LINKS = [
-  { label: 'Stripe payments', href: 'https://dashboard.stripe.com/payments', note: 'Refund a web payment or a Tsumagoi booking.' },
+  { label: 'Stripe payments', href: 'https://dashboard.stripe.com/payments', note: 'Refund a web payment.' },
   { label: 'RevenueCat', href: 'https://app.revenuecat.com/', note: 'Find a store buyer by order number.' },
   { label: 'App Store sales', href: 'https://appstoreconnect.apple.com/trends', note: 'Apple handles refunds itself.' },
   { label: 'Google Play orders', href: 'https://play.google.com/console/', note: 'Open Order management to refund.' },

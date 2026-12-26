@@ -41,7 +41,6 @@ const LEAD_ONLY: Array<[file: string, anchor: string, nth?: number]> = [
   ['webhooks-github-indexer/index.ts', ".eq('report_id', parsed.reportId)"],
   ['webhooks-github-indexer/index.ts', ".in('pr_url', prUrlForms)", 0],
   ['webhooks-github-indexer/index.ts', ".in('pr_url', prUrlForms)", 1],
-  ['webhooks-github-indexer/index.ts', ".in('pr_url', prUrlForms)", 2],
   ['webhooks-github-indexer/index.ts', "select('id, project_id, check_run_status, check_run_conclusion, ci_infra')"],
   ['webhooks-github-indexer/index.ts', ".eq('branch', branch)"],
   ['_shared/agent-adapters.ts', ".neq('id', target.attemptId)"],
@@ -90,6 +89,16 @@ describe("one report's own fix and a combined PR", () => {
     const pr = (id: string, agent: string) => ({ id, project_id: 'p', report_id: 'r1', agent, pr_url: `https://github.com/o/r/pull/${id}`, pr_state: 'open', combined_into: null, created_at: '2026-12-07T00:00:00Z' })
     const db = makeFakeDb({ fix_attempts: [pr('1', 'outside'), pr('2', 'cursor_cloud')] })
     expect((await loadReportFixPrs(db as never, 'p', 'r1'))!.map((r) => r.id)).toEqual(['2'])
+  })
+
+  it('never pushes to nor closes the pull request of an upkeep run (ADR 0161), known by its run', async () => {
+    const pr = (id: string, agent: string, n: number) => ({ id, project_id: 'p', report_id: 'run', agent, pr_url: `https://github.com/o/r/pull/${n}`, pr_state: 'open', combined_into: null, created_at: '2026-12-07T00:00:00Z' })
+    const rows = () => ({ fix_attempts: [pr('run', 'upkeep', 1), pr('2', 'cursor_cloud', 2)] })
+    const ids = async (db: unknown) => (await loadReportFixPrs(db as never, 'p', 'run'))!.map((r) => r.id)
+    expect(await ids(makeFakeDb({ ...rows(), skill_runs: [{ id: 'run', kind: 'upkeep' }] }))).toEqual(['2'])
+    // Not readable: left alone. A name without a run is a fix like any other.
+    expect(await ids(makeFakeDb(rows(), { failRead: (t) => (t === 'skill_runs' ? 'statement timeout' : null) }))).toEqual(['2'])
+    expect((await ids(makeFakeDb({ ...rows(), skill_runs: [] }))).sort()).toEqual(['2', 'run'])
   })
 
   it('refuses a single fix of a report inside an open combined PR', () => {

@@ -249,7 +249,7 @@ export function ProjectCreatedSuccessPanel({
             setLivePrefix(rotated.prefix)
             onKeyChange?.({ apiKey: rotated.key, apiKeyId: rotated.id, keyPrefix: rotated.prefix })
             if (rotated.oldKeyStillActive) {
-              toast.error('New key created, but the old key is still active', 'Revoke it under Projects → Your projects → Keys.')
+              toast.error('New key created, but the old key is still active', 'Revoke it under Manage apps → Your apps → Keys.')
             } else {
               toast.success('Key regenerated — copy the new key above.')
             }
@@ -265,7 +265,7 @@ export function ProjectCreatedSuccessPanel({
           </Btn>
         ) : null}
         <Btn kind="open" size="sm" variant={liveKey ? 'primary' : 'ghost'} to={`/connect?project=${project.id}`}>
-          {liveKey ? 'Continue to Connect hub' : 'Open Connect & Update'}
+          {liveKey ? 'Continue to Connect' : 'Open Connect'}
         </Btn>
         {onDismiss ? (
           <Btn kind="quiet" size="sm" variant="ghost" onClick={onDismiss}>

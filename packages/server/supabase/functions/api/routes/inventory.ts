@@ -42,7 +42,7 @@ import {
 } from '../../_shared/inventory.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { dbError } from '../shared.ts'
-import { GATE_IDS } from '../../_shared/gate-ids.ts'
+import { CI_UPKEEP_GATE, GATE_IDS, UPKEEP_GATE } from '../../_shared/gate-ids.ts'
 import { cappedSeverity, evidenceTier, storedTier } from '../../_shared/finding-evidence.ts'
 import { gateEvidenceFromBody } from '../../_shared/gate-evidence.ts'
 import { loadLatestGateRuns } from '../../_shared/latest-gate-runs.ts'
@@ -234,6 +234,8 @@ export function registerInventoryRoutes(app: Hono<{ Variables: Variables }>): vo
         .from('gate_runs')
         .select('started_at')
         .eq('project_id', activeProject.id)
+        .neq('gate', UPKEEP_GATE)
+        .neq('gate', CI_UPKEEP_GATE)
         .order('started_at', { ascending: false })
         .limit(1)
         .maybeSingle(),
@@ -736,6 +738,8 @@ export function registerInventoryRoutes(app: Hono<{ Variables: Variables }>): vo
         'id, gate, status, summary, findings_count, started_at, completed_at, commit_sha, pr_number',
       )
       .eq('project_id', projectId)
+      .neq('gate', UPKEEP_GATE)
+      .neq('gate', CI_UPKEEP_GATE)
       .order('started_at', { ascending: false })
       .limit(50)
     if (gate) runsQuery = runsQuery.eq('gate', gate)

@@ -152,6 +152,8 @@ export interface HomeRelease {
   seenInApp?: SeenInApp | null
   waiting: { counts: Record<SeverityKey, number>; total: number } | null
   waitingError: string | null
+  /** Bugs with the status "fixing", the same count as the Bugs page's Fixing tab. Absent from an older API, null when it could not be counted. */
+  fixing?: number | null
 }
 
 export interface SitemapNode {
@@ -314,10 +316,10 @@ export function siteLabel(url: string | null): string | null {
   }
 }
 
-/** "+3", "−2" or "same" for a week row. */
-export function weekDelta(row: Pick<WeekRow, 'thisWeek' | 'lastWeek' | 'moreIsBetter'>): { text: string; tone: 'ok' | 'warn' | 'neutral' } {
+/** "+3", "−2" or "same" for a week row. More reports are not bad by themselves: only critical bugs get amber. */
+export function weekDelta(row: Pick<WeekRow, 'id' | 'thisWeek' | 'lastWeek' | 'moreIsBetter'>): { text: string; tone: 'ok' | 'warn' | 'neutral' } {
   const d = row.thisWeek - row.lastWeek
   if (d === 0) return { text: 'same', tone: 'neutral' }
   const better = d > 0 === row.moreIsBetter
-  return { text: `${d > 0 ? '+' : '−'}${Math.abs(d)}`, tone: better ? 'ok' : 'warn' }
+  return { text: `${d > 0 ? '+' : '−'}${Math.abs(d)}`, tone: row.id === 'reports' ? 'neutral' : better ? 'ok' : row.id === 'critical' ? 'warn' : 'neutral' }
 }

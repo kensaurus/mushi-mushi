@@ -51,6 +51,7 @@ vi.mock('../../supabase/functions/api/shared.ts', async (importOriginal) => {
     ...actual,
     callerCanAccessProject: async () => ({ allowed: true, role: accessRole }),
     scopedOwnedProjectIds: async () => [P],
+    resolveOwnedProject: async () => ({ project: { id: P } }),
   }
 })
 
@@ -241,5 +242,22 @@ describe('reconciliation', () => {
     // Idempotent: a second read changes nothing more.
     const again = await call('GET', '/v1/admin/modernization')
     expect(again.json.data.findings).toHaveLength(2)
+  })
+})
+
+describe('the last answers of the connected services', () => {
+  const answering = (result: { data: unknown; error: unknown }) => {
+    const q: Record<string, unknown> = { limit: async () => result }
+    for (const step of ['select', 'eq', 'order']) q[step] = () => q
+    db = { from: () => q } as never
+  }
+
+  it('a failed read is an error, never an empty history', async () => {
+    answering({ data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } })
+    const failed = await call('GET', '/v1/admin/health/history')
+    expect(failed.status).toBeGreaterThanOrEqual(500)
+    expect(failed.json.ok).toBe(false)
+    answering({ data: [], error: null })
+    expect((await call('GET', '/v1/admin/health/history')).json).toEqual({ ok: true, data: { history: [] } })
   })
 })

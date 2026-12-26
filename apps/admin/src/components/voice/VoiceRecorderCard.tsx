@@ -8,7 +8,7 @@
 
 import { useRef, useState, type ChangeEvent } from 'react'
 import { Btn, Section, Textarea } from '../ui'
-import { InlineProof, SignalChip } from '../report-detail/ReportSurface'
+import { StatusMark } from '../signal/StatusMark'
 import { IconMic } from '../icons'
 import { useVoiceRecorder } from './useVoiceRecorder'
 import {
@@ -28,28 +28,52 @@ const STAGE_LABEL: Record<SubmitStage, string> = {
   transcribing: 'Transcribing…',
 }
 
+export interface VoiceApp {
+  id: string
+  name: string
+}
+
+/** A recording that is not with the server: sent without success for `app`, or shared into Mushi Mushi, with no app yet. */
+export interface WaitingRecording {
+  file: File
+  app: VoiceApp | null
+}
+
+export function WaitingChip({ file, app }: WaitingRecording) {
+  return (
+    <span className="min-w-0 text-sm break-words text-fg">
+      {app ? `Not sent, for ${app.name}` : 'Shared'}: {file.name} · {formatBytes(file.size)}
+    </span>
+  )
+}
+
 interface VoiceRecorderCardProps {
-  onFile: (file: File) => void
+  /** The app that is open. A recording belongs to the one that was open when it began. */
+  app: VoiceApp
+  onFile: (file: File, app: VoiceApp) => void
   onTranscript: (text: string) => void
+  /** The typed request. The page keeps it for the app it was typed for. */
+  text: string
+  onText: (text: string) => void
   /** Non-null while the page is uploading / transcribing a clip. */
   busyStage: SubmitStage | null
   /** Voice intake is off for this project — capture stays visible but inert. */
   disabled?: boolean
-  /** Pre-filled text from a share_target text/title share. */
-  initialText?: string
-  /** File handed over by the share target; shown as "ready to send". */
-  pendingFile?: File | null
+  /** Only what may be sent from here: for the open app, or with no app yet. */
+  waiting?: ReadonlyArray<WaitingRecording>
+  /** Something else is the page's first step (a request waits for a yes): the record button is not the filled one. */
+  quiet?: boolean
 }
 
-export function VoiceRecorderCard({ onFile, onTranscript, busyStage, disabled, initialText, pendingFile }: VoiceRecorderCardProps) {
+export function VoiceRecorderCard({ app, onFile, onTranscript, text, onText, busyStage, disabled, waiting = [], quiet = false }: VoiceRecorderCardProps) {
   const [fileError, setFileError] = useState<string | null>(null)
-  const [text, setText] = useState(initialText ?? '')
-  const [showTyped, setShowTyped] = useState(Boolean(initialText))
+  const [showTyped, setShowTyped] = useState(text !== '')
+  const spokenFor = useRef(app)
   const inputRef = useRef<HTMLInputElement | null>(null)
 
   const recorder = useVoiceRecorder((file) => {
     setFileError(null)
-    onFile(file)
+    onFile(file, spokenFor.current)
   })
 
   const busy = busyStage !== null
@@ -69,14 +93,17 @@ export function VoiceRecorderCard({ onFile, onTranscript, busyStage, disabled, i
       return
     }
     setFileError(null)
-    onFile(file)
+    onFile(file, app)
+  }
+
+  function startRecording() {
+    spokenFor.current = app
+    void recorder.start()
   }
 
   function submitTyped() {
     const trimmed = text.trim()
-    if (!trimmed) return
-    onTranscript(trimmed)
-    setText('')
+    if (trimmed) onTranscript(trimmed)
   }
 
   const micTitle = disabled
@@ -92,14 +119,14 @@ export function VoiceRecorderCard({ onFile, onTranscript, busyStage, disabled, i
   return (
     <Section title="Talk" icon={<IconMic className="h-4 w-4" />}>
       {/* EU AI Act Art. 50(1): say an AI answers before the person speaks. */}
-      <p className="text-center text-xs text-fg-secondary" data-ai-interaction-notice>
+      <p className="text-sm text-fg-secondary" data-ai-interaction-notice>
         {"You're talking to Mushi Mushi's AI, not a person. It writes down what you say and files a report."}
       </p>
-      <div className="flex flex-col items-center gap-3 py-2">
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
         <Btn
-          variant={recording ? 'danger' : 'primary'}
+          variant={recording ? 'danger' : quiet ? 'ghost' : 'primary'}
           size="md"
-          onClick={() => (recording ? recorder.stop() : void recorder.start())}
+          onClick={() => (recording ? recorder.stop() : startRecording())}
           disabled={disabled || busy || !recorder.supported || recorder.state === 'requesting' || recorder.state === 'stopping'}
           loading={recorder.state === 'requesting' || recorder.state === 'stopping' || busy}
           // The name is the words on the button ("Tap to talk", "Stop · 0:12"): a name of
@@ -122,7 +149,7 @@ export function VoiceRecorderCard({ onFile, onTranscript, busyStage, disabled, i
                 style={{ width: `${Math.round(recorder.level * 100)}%` }}
               />
             </div>
-            <p className="text-center text-xs text-fg-secondary">
+            <p className="text-sm text-fg-secondary tabular-nums">
               Auto-stops in {formatDuration(remainingMs)} · {recorder.mimeType?.split(';')[0] ?? 'audio'}
             </p>
           </div>
@@ -134,23 +161,21 @@ export function VoiceRecorderCard({ onFile, onTranscript, busyStage, disabled, i
           </HelpNote>
         )}
 
-        {recorder.error && <SignalChip tone="danger">{recorder.error}</SignalChip>}
-        {fileError && <SignalChip tone="danger">{fileError}</SignalChip>}
-        {pendingFile && !busy && (
-          <div className="flex flex-wrap items-center justify-center gap-2" data-testid="voice-shared-file">
-            <InlineProof>
-              Shared: {pendingFile.name} · {formatBytes(pendingFile.size)}
-            </InlineProof>
+        {[recorder.error, fileError].map((words) => (words ? <p key={words} className="basis-full text-sm text-fg"><StatusMark status="failed" className="mr-1.5" />{words}</p> : null))}
+        {!busy && waiting.map(({ file, app: spoken }, i) => (
+          <div key={`${file.name}-${i}`} className="flex basis-full flex-wrap items-center gap-2" data-testid={spoken ? 'voice-unsent-file' : 'voice-shared-file'}>
+            <WaitingChip file={file} app={spoken} />
             {!disabled && (
-              <Btn kind="run" size="sm" variant="primary" onClick={() => sendFile(pendingFile)} title="Upload this recording and write it out">
-                Send
+              <Btn kind="run" size="sm" variant="ghost" onClick={() => sendFile(file)} title="Upload this recording and write it out">
+                {spoken ? 'Send again' : 'Send'}
               </Btn>
             )}
           </div>
-        )}
+        ))}
+        {!busy && waiting.some((w) => w.app) && <p className="basis-full text-sm text-fg-secondary">It stays here until you leave this page.</p>}
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center justify-center gap-2 border-t border-edge-subtle pt-3">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         <input
           ref={inputRef}
           type="file"
@@ -186,7 +211,7 @@ export function VoiceRecorderCard({ onFile, onTranscript, busyStage, disabled, i
           <Textarea
             label="Typed request"
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => onText(e.target.value)}
             rows={3}
             placeholder="e.g. The login button does nothing on Safari — open a draft PR"
             disabled={disabled || busy}

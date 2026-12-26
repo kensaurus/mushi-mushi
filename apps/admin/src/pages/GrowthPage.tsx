@@ -37,7 +37,6 @@ import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { PageLoadError } from '../components/PageLoadError'
 import { LineSparkline } from '../components/charts'
-import { IconGauge } from '../components/icons'
 import { DailyScorecard } from '../components/growth/DailyScorecard'
 import { headlineAllZero, isAllZero, orderWeeksAscending, shortDateTime, splitEmptyWeeks, stagesWithData } from '../lib/growthView'
 import { consoleDate } from '../lib/format'
@@ -167,7 +166,6 @@ export function GrowthPage() {
             strip="hub"
             title={copy?.title ?? 'Growth'}
             description="Activated external projects per week."
-            icon={<IconGauge />}
           />
         </div>
         <Card className="px-4 py-10">
@@ -203,7 +201,6 @@ export function GrowthPage() {
             copy?.description ??
             'Activated external projects per week — the company funnel from visit to paid, by signup source.'
           }
-          icon={<IconGauge />}
           helpTitle={copy?.help?.title ?? 'About Growth'}
           helpWhatIsIt={
             copy?.help?.whatIsIt ??

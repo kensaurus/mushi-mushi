@@ -117,6 +117,8 @@ import { hostOnline } from '../../_shared/work-lanes.ts';
 import { mapWithConcurrency } from '../../_shared/concurrency.ts';
 import { buildStations } from '../../_shared/project-home.ts';
 import { textOnly } from '../../_shared/outbound-text.ts';
+import { isBugFix, UPKEEP_CONFLICT } from '../../_shared/upkeep-link.ts';
+import { isUpkeepFix } from '../../_shared/upkeep-link-db.ts';
 
 const plog = log.child('pipeline-routes');
 
@@ -736,7 +738,7 @@ export async function readDispatchers(db: Db, projectIds: string[], projects: Di
       autofixOn: new Set(((settingsRes.data ?? []) as Array<{ project_id: string; autofix_enabled: boolean | null }>).filter((r) => r.autofix_enabled).map((r) => r.project_id)),
       cursorKeys: (keysRes.data ?? []) as AgentKeyRow[],
       jobs: (jobsRes.data ?? []) as Array<{ project_id: string; created_at: string }>,
-      attempts: (attemptsRes.data ?? []) as Array<{ project_id: string; agent: string | null; status: string; created_at: string }>,
+      attempts: ((attemptsRes.data ?? []) as Array<{ project_id: string; agent: string | null; status: string; created_at: string }>).filter(isBugFix),
       lanes,
     });
   } catch (err) {
@@ -1352,6 +1354,7 @@ async function runAction(
       const noteErr = await note(db, a, `Removed from the merge queue: ${reason}`, author);
       return { id: a.id, ok: true, message: noteErr ? `Taken out of the queue. ${noteErr}` : 'Taken out of the queue; the reason is a note on the report.', url };
     }
+    if (await isUpkeepFix(db, a)) return { id: a.id, ok: false, message: UPKEEP_CONFLICT, url };
     if ((q.conflict_agents ?? 0) >= CONFLICT_AGENT_CAP) {
       return { id: a.id, ok: false, message: `Both conflict agents (${CONFLICT_AGENT_CAP} of ${CONFLICT_AGENT_CAP}) were used on this PR. Update the branch, or resolve it on GitHub.`, url };
     }

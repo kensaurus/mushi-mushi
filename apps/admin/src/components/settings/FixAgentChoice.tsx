@@ -9,7 +9,7 @@
  *
  *          user-walk 2026-12-06: nothing in the console set this, so an app with a working
  *          Cursor key stayed on Mushi Mushi's fixer, and switching took a database edit. Start a
- *          fix and Answer and try again run the chosen agent; a Retry can still pick its own.
+ *          fix and Answer and retry run the chosen agent; a Retry can still pick its own.
  *          Local workers are not chosen here: they take an app's reports through their lanes.
  */
 
@@ -19,6 +19,7 @@ import { useToast } from '../../lib/toast'
 import { SegmentedControl } from '../ui'
 import { BrandIcon } from '../ui/BrandIcon'
 import { BrandName } from '../ui/titleIcons'
+import { NumbersUnread } from '../ui/numbers-unread'
 import { SettingsRow, SettingValue } from './SettingsRow'
 import { fixAgentKind } from '../../lib/fixAgentName'
 
@@ -47,8 +48,11 @@ export function FixAgentChoice({ projectId, asRow = false, cursorRows }: { proje
   const [state, setState] = useState<FixAgentState | null>(null)
   const [saving, setSaving] = useState(false)
 
+  const [failed, setFailed] = useState(false)
+
   const load = useCallback(async () => {
     const res = await apiFetch<FixAgentState>(`/v1/admin/projects/${projectId}/fix-agent`)
+    setFailed(!(res.ok && res.data))
     if (res.ok && res.data) setState(res.data)
   }, [projectId])
 
@@ -71,6 +75,7 @@ export function FixAgentChoice({ projectId, asRow = false, cursorRows }: { proje
     toast.success('Saved', `${OPTIONS.find((o) => o.id === next)!.label} writes this app's fixes from now on.`)
   }
 
+  if (!state && failed) return <NumbersUnread what="who writes this app's fixes" failed onRetry={() => void load()} />
   if (!state) return null
   const value = isFixAgent(state.agent) ? state.agent : ('' as FixAgent)
   const control =
@@ -104,7 +109,7 @@ export function FixAgentChoice({ projectId, asRow = false, cursorRows }: { proje
           <SettingsRow
             title="Who writes the fixes"
             tag="Default for Start a fix"
-            purpose="The coding agent Start a fix and Answer and try again use. A Retry can pick another."
+            purpose="The coding agent Start a fix and Answer and retry use. A Retry can pick another."
             action={control}
             below={noKey}
           />

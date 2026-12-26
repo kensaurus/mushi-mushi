@@ -52,6 +52,7 @@ export function SdkInstallKeyPanel({
   onKeyMade,
   flat = false,
   sdkEnv,
+  mayMakeKeys = true,
 }: {
   projectId: string
   projectSlug?: string | null
@@ -65,6 +66,8 @@ export function SdkInstallKeyPanel({
   flat?: boolean
   /** The env names the chosen install method reads; null when its snippet holds the values (UW-6). */
   sdkEnv?: ProjectMushiEnvVars | null
+  /** False for a member or viewer: an app's keys are made, replaced and revoked by its owners and admins. */
+  mayMakeKeys?: boolean
 }) {
   const Box = flat ? FlatBox : Card
   const [fetchedKeys, setFetchedKeys] = useState<SdkHealthApiKey[]>([])
@@ -162,7 +165,7 @@ export function SdkInstallKeyPanel({
    * Mint a fresh least-privilege (report:write) SDK key without touching
    * existing keys. This is the "I just want to integrate" path — the minted
    * secret flows into the snippet via onRotatedKeyChange so users copy one
-   * paste-ready block instead of hopping to the Projects page. Rotate stays
+   * paste-ready block instead of hopping to Manage apps. Rotate stays
    * for the revoke-and-replace case.
    */
   async function mintSdkKey() {
@@ -208,7 +211,7 @@ export function SdkInstallKeyPanel({
             <span className="text-2xs font-medium text-fg-secondary">
               Active API key{activeKeys.length > 1 ? 's' : ''}
             </span>
-            <div className="flex items-center gap-1.5">
+            {mayMakeKeys && <div className="flex items-center gap-1.5">
               {staleKeys.length > 0 && (
                 <Tooltip content="SDK keys no app has used for over 7 days. The key your app used last stays. You confirm first." side="top">
                   <Btn kind="destructive" size="sm" variant="ghost" onClick={() => setConfirmStale(true)} data-testid="revoke-stale-keys">
@@ -224,7 +227,7 @@ export function SdkInstallKeyPanel({
                   {minting ? 'Making a key…' : 'Make a key and fill it in'}
                 </Btn>
               </Tooltip>
-            </div>
+            </div>}
           </div>
           <ul className={flat ? 'divide-y divide-edge-subtle' : 'space-y-1.5'} aria-label="Active API keys">
             {visibleKeys.map((k) => {
@@ -276,7 +279,7 @@ export function SdkInstallKeyPanel({
                         </span>
                       </Tooltip>
                     )}
-                    {canRotateKey(k) && (
+                    {mayMakeKeys && canRotateKey(k) && (
                       <Tooltip
                         content="Replace this one key. You confirm first; your other keys keep working."
                         side="top"
@@ -319,11 +322,11 @@ export function SdkInstallKeyPanel({
       {!apiKey && activeKeys.length === 0 && keysRead && (
         <Box className={flat ? 'flex flex-wrap items-center justify-between gap-2' : 'px-3 py-2.5 flex flex-wrap items-center justify-between gap-2'}>
           <span className="text-2xs text-fg-secondary">
-            No key yet. Make one and it fills into the snippet below.
+            {mayMakeKeys ? 'No key yet. Make one and it fills into the snippet below.' : 'No key yet. An owner or admin of this app makes one.'}
           </span>
-          <Btn kind="save" glyph="key" size="sm" variant="primary" disabled={minting} onClick={() => void mintSdkKey()}>
+          {mayMakeKeys && <Btn kind="save" glyph="key" size="sm" variant="primary" disabled={minting} onClick={() => void mintSdkKey()}>
             {minting ? 'Making a key…' : 'Make a key and fill it in'}
-          </Btn>
+          </Btn>}
         </Box>
       )}
 
@@ -391,7 +394,7 @@ export function SdkInstallKeyPanel({
             invalidateApiCache('/v1/admin/projects')
             if (rotated.oldKeyStillActive) {
               onError(
-                `New key created, but ${old.key_prefix}… is still active. Revoke it under Projects → Your projects → Keys.`,
+                `New key created, but ${old.key_prefix}… is still active. Revoke it under Manage apps → Your apps → Keys.`,
               )
             }
           }}

@@ -15,6 +15,8 @@
  * `diagnosis_viewed` with `surface` and `sample: true` (lib/diagnosisViewed.ts).
  */
 
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
@@ -30,6 +32,8 @@ vi.mock('../ClientConnectButton', () => ({ ClientConnectButton: () => null }))
 vi.mock('../FirstRunTour', () => ({ startFirstRunTour: vi.fn() }))
 vi.mock('@mushi-mushi/mcp/clients', () => ({ getMcpClient: () => ({ id: 'cursor' }) }))
 
+import type { SetupProgress } from './SetupCount'
+import { SAMPLE_DIAGNOSIS } from '../../lib/firstDiagnosis'
 import { FirstDiagnosisInline, FirstDiagnosisScreen } from './FirstDiagnosisScreen'
 
 const REPORT = '22222222-2222-4222-8222-222222222222'
@@ -94,7 +98,7 @@ describe('FirstDiagnosisScreen — diagnosis_viewed', () => {
     vi.useRealTimers()
   })
 
-  function renderScreen(extra: { setupProgress?: { done: number; total: number }; hasRealReport?: boolean; tourRetired?: boolean } = {}): void {
+  function renderScreen(extra: { setupProgress?: SetupProgress; hasRealReport?: boolean; tourRetired?: boolean } = {}): void {
     act(() => {
       root.render(
         createElement(
@@ -167,6 +171,9 @@ describe('FirstDiagnosisScreen — diagnosis_viewed', () => {
         ),
       )
     })
+    // The first page a new user sees has the drawing every other empty page has.
+    expect(container.querySelector('[data-page-empty] [data-empty-kind="new"]')).not.toBeNull()
+    expect(container.textContent).toContain('No reports yet')
     const send = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes('Send test report'))
     expect(send).toBeTruthy()
     await act(async () => {
@@ -202,7 +209,32 @@ describe('FirstDiagnosisScreen — diagnosis_viewed', () => {
     expect(container.textContent).not.toContain('Connect GitHub')
     expect(container.querySelector('[data-testid="onboarding-cursor-card"]')).toBeNull()
     expect(container.querySelector('[data-testid="onboarding-after-first-report"]')?.textContent).toContain('After your first real report')
-    expect(container.querySelector('h2')?.textContent).toBe('See a sample diagnosis')
+    expect(container.querySelector('h2')?.textContent).toBe('A sample diagnosis')
+  })
+
+  // The step line said "Add the report button" while the screen said "See a sample": two answers to "what now?".
+  it('says why the example comes before the button, and shows it, marked as made up', () => {
+    serveDiagnosis()
+    renderScreen({ setupProgress: { done: 2, total: 4, steps: [{ id: 'sdk', label: 'Add the report button', status: 'waiting', word: 'Next' }] } })
+    expect(container.querySelector('h2')?.textContent).toBe('Before you add the button: see what a diagnosis looks like')
+    const sample = container.querySelector('[data-testid="sample-diagnosis"]')!.textContent!
+    expect(sample).toMatch(/^Made-up example.*What broke.*Why.*Where the fix starts/)
+  })
+
+  it('the example is the diagnosis the test report brings, word for word', () => {
+    const fixtures = JSON.parse(readFileSync(resolve(__dirname, '../../../../../packages/server/supabase/functions/_shared/demo-report-fixtures.json'), 'utf8')) as Array<{ id: string; diagnosis?: Record<string, unknown> }>
+    expect(fixtures.find((f) => f.id === 'ipad-safari-login')!.diagnosis).toMatchObject(SAMPLE_DIAGNOSIS)
+  })
+
+  it('links the first real report when it arrives, also before the sample was tried', async () => {
+    api.apiFetch.mockResolvedValue({ ok: true, data: { keyMintedAt: null, firstDiagnosisAt: null, ms: null, firstReportId: REPORT } })
+    renderScreen()
+    expect(container.querySelector('[data-testid="onboarding-first-real-report"]')).toBeNull()
+    renderScreen({ hasRealReport: true })
+    await act(flush)
+    const link = container.querySelector('[data-testid="onboarding-first-real-report"] a')
+    expect(link?.getAttribute('href')).toContain(`/reports/${REPORT}`)
+    expect(link?.textContent).toBe('Open it')
   })
 
   it('offers GitHub and the editor once a real report has arrived', async () => {

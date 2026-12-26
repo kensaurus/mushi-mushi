@@ -21,9 +21,9 @@ Regular org admins cannot use it: the API returns an opaque `404 NOT_FOUND`
 
 ---
 
-## Metrics row
+## Who pays
 
-Six stat cards at the top of the page:
+One line at the top of the page, with the share of paying accounts drawn as a bar:
 
 | Metric | Description |
 |--------|-------------|
@@ -38,15 +38,15 @@ Six stat cards at the top of the page:
 
 ## User directory
 
-The **Directory** is a searchable, filterable table of all users:
+**Everyone** is a searchable, filterable table of all users:
 
 | Column | Description |
 |--------|-------------|
 | **Email** | User's email address |
 | **Signed up** | Relative timestamp |
 | **Plan** | Current plan badge |
-| **Projects** | Number of projects the user owns |
-| **Reports · 30d** | Reports submitted across all projects in the last 30 days |
+| **Apps** | Number of apps the user owns |
+| **Bug reports, 30 days** | Reports across all their apps in the last 30 days, with a bar on the scale of the page's highest |
 | **Last report** | Relative timestamp of their most recent report |
 | **Last sign-in** | Relative timestamp |
 | **→** | Hover chevron — click to open user detail drawer |

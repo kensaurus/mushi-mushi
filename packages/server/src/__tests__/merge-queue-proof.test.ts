@@ -82,8 +82,37 @@ describe('POST /v1/admin/merge-queue with "Verify it\'s you"', () => {
     expect(res.status).toBe(200)
     expect(res.json.data).toMatchObject({ queued: 1, verified: false })
     expect(mocks.claims).toEqual([])
-    expect(db.table('fix_merge_queue')[0]!.queued_proof_id).toBeUndefined()
+    expect(db.table('fix_merge_queue')[0]!.queued_proof_id).toBeNull()
     expect(db.table('fix_verified_reads')).toEqual([])
+  })
+
+  it('each time a fix is queued, its row holds the check of that time', async () => {
+    db = makeFakeDb({ fix_attempts: [attempt(FA, 11), attempt(FB, 12)], fix_merge_queue: [], fix_verified_reads: [] }, { autoId: true, uniques: { fix_merge_queue: ['fix_attempt_id'] } })
+    await queue({ fixIds: [FA], personProof: true })
+    expect(db.table('fix_merge_queue')).toMatchObject([{ queued_proof_id: 'proof-q' }])
+    // Another person queues it again, without the check: the merge is then recorded as not verified.
+    const res = await queue({ fixIds: [FA] })
+    expect(res.json.data).toMatchObject({ queued: 1, verified: false })
+    expect(db.table('fix_merge_queue')).toMatchObject([{ fix_attempt_id: FA, queued_proof_id: null }])
+  })
+
+  it('for upkeep, the verified read is for the commit the page showed', async () => {
+    db.tables.fix_attempts = [{ ...attempt(FA, 11), agent: 'upkeep', commit_sha: 'a-newer-one' }]
+    db.tables.skill_runs = [{ id: FA, kind: 'upkeep', head_sha: 'the-one-they-saw' }]
+    expect((await queue({ fixIds: [FA], commits: { [FA]: 'the-one-they-saw' }, personProof: true })).json.data).toMatchObject({ queued: 1, verified: true })
+    expect(db.table('fix_verified_reads').map((r) => r.head_sha)).toEqual(['the-one-they-saw'])
+  })
+
+  it('on a database without the column, a fix is queued without the check, and never with it', async () => {
+    const older = (over: object) => makeFakeDb({ fix_attempts: [attempt(FA, 11)], fix_merge_queue: [], fix_verified_reads: [] }, { autoId: true, ...over })
+    let writes = 0
+    db = older({ failWrite: (t: string) => (t === 'fix_merge_queue' && writes++ === 0 ? { code: 'PGRST204', message: "Could not find the 'queued_proof_id' column" } : null) })
+    expect((await queue({ fixIds: [FA] })).json.data).toMatchObject({ queued: 1, verified: false })
+    expect('queued_proof_id' in db.table('fix_merge_queue')[0]!).toBe(false)
+    writes = 0
+    db = older({ failWrite: (t: string) => (t === 'fix_merge_queue' && writes++ === 0 ? { code: 'PGRST204', message: "Could not find the 'queued_proof_id' column" } : null) })
+    expect((await queue({ fixIds: [FA], personProof: true })).status).toBeGreaterThanOrEqual(400)
+    expect(db.table('fix_merge_queue')).toEqual([])
   })
 
   it('a refused check queues nothing and says why', async () => {

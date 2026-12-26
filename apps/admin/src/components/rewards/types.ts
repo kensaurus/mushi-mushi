@@ -13,7 +13,7 @@ export type RewardsTabId =
   | 'settings'
   | 'publishing'
 
-export type RewardsTopPriority =
+type RewardsTopPriority =
   | 'no_org'
   | 'project_disabled'
   | 'webhooks_failing'

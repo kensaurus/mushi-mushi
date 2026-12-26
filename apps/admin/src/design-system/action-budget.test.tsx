@@ -35,8 +35,8 @@ const html = (s: string) => {
 
 describe('action budget checker', () => {
   it('flags a row with more than 2 visible actions (the old /fixes row)', () => {
-    const el = html('<div data-action-row><button>Not a code bug</button><button>It is fixed: close</button><button>Answer and try again</button><button>Send to my worker</button></div>')
-    expect(actionBudgetProblems(el)).toEqual(['row: 4 visible actions (Not a code bug | It is fixed: close | Answer and try again | Send to my worker)'])
+    const el = html('<div data-action-row><button>Not a code bug</button><button>It is fixed: close</button><button>Answer and retry</button><button>Send to my worker</button></div>')
+    expect(actionBudgetProblems(el)).toEqual(['row: 4 visible actions (Not a code bug | It is fixed: close | Answer and retry | Send to my worker)'])
   })
 
   it('flags two filled primaries in one dialog, and counts nothing inside a menu', () => {

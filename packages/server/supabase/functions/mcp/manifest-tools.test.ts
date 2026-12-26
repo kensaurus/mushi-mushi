@@ -233,6 +233,26 @@ Deno.test('run-now tools POST to their run routes for the hinted project', async
   }
 });
 
+Deno.test('an upkeep job is taken, and finished with a commit or with a reason (ADR 0161)', async () => {
+  const { tools, calls } = recordingTools();
+  const [jobId, holdId, commit] = ['5000000a-0000-4000-8000-000000000001', '5000000a-0000-4000-8000-000000000002', 'c'.repeat(40)];
+  await tools.get_next_upkeep_job.handler({}, CTX);
+  await tools.finish_upkeep_job.handler({ jobId, holdId, commit }, CTX);
+  await tools.finish_upkeep_job.handler({ jobId, holdId, reason: 'still_used', nothingToDo: true, detail: 'A script calls it.' }, CTX);
+  const base = `/v1/admin/projects/${CTX.projectIdHint}/upkeep`;
+  assertEquals(
+    calls.map((c) => [c.init.method, c.path, JSON.parse(String(c.init.body))]),
+    [
+      ['POST', `${base}/next`, {}],
+      ['POST', `${base}/jobs/${jobId}/send`, { holdId, commit }],
+      ['POST', `${base}/jobs/${jobId}/give-back`, { holdId, reason: 'still_used', nothingToDo: true, detail: 'A script calls it.' }],
+    ],
+  );
+  for (const both of [{ jobId, holdId }, { jobId, holdId, commit, reason: 'x' }]) {
+    await assertRejects(() => tools.finish_upkeep_job.handler(both, CTX), TestMcpError, 'not both');
+  }
+});
+
 Deno.test('get_release_calendar, get_code_health and explain_finding read their routes', async () => {
   const { tools, calls } = recordingTools(() => ({}));
   await tools.get_release_calendar.handler({}, CTX);

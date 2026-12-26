@@ -1,32 +1,28 @@
 /**
  * FILE: StorageSnapshotStrip.tsx
- * PURPOSE: Storage status (PageStatus, P1): the open app's verdict
- *          (storageVerdict) in one sentence, its one next step, and up to
- *          three numbers. It replaces the status banner and the four-tile
- *          strip whose team-wide "Healthy buckets 0/1" contradicted the
- *          app's own state.
+ * PURPOSE: How the open app's storage stands (storageVerdict) in one sentence, with its one next step.
+ *          How many screenshots it has and when the last came is on its own row below.
  */
 
 import { Btn, PageStatus } from '../ui'
-import { relativeTime } from '../../lib/setupGuideSteps'
-import type { StorageStats, StorageTabId } from './types'
+import type { StorageStats } from './types'
 import { storageVerdict } from './storageVerdict'
-import { storageLinks } from '../../lib/statCardLinks'
 
 interface Props {
   stats: StorageStats
-  statsFetchedAt: string | null
-  statsValidating?: boolean
-  onTab: (tab: StorageTabId) => void
+  /** Opens the app's own row, where the bucket is chosen. */
+  onOpenSettings: () => void
   onHealthCheck?: () => void
   checking?: boolean
+  /** Owners and admins set a bucket of the app's own. */
+  mayConfigure?: boolean
 }
 
-export function StorageSnapshotStrip({ stats, statsFetchedAt, statsValidating, onTab, onHealthCheck, checking }: Props) {
+export function StorageSnapshotStrip({ stats, onOpenSettings, onHealthCheck, checking, mayConfigure = true }: Props) {
   const verdict = storageVerdict(stats)
   const action =
-    verdict.action === 'configure' ? (
-      <Btn kind="open" size="sm" variant="ghost" onClick={() => onTab('configure')}>
+    verdict.action === 'configure' ? mayConfigure && (
+      <Btn kind="open" size="sm" variant="ghost" onClick={onOpenSettings}>
         Use your own bucket
       </Btn>
     ) : (verdict.action === 'probe' || verdict.action === 'reprobe') && onHealthCheck ? (
@@ -34,22 +30,5 @@ export function StorageSnapshotStrip({ stats, statsFetchedAt, statsValidating, o
         {verdict.action === 'probe' ? 'Check bucket' : 'Check again'}
       </Btn>
     ) : null
-  // Built-in storage with nothing saved yet is one line, not a chip, a sentence and two empty
-  // tiles saying it four ways (2026-11-19).
-  const builtInEmpty = verdict.action === 'configure' && stats.activeProjectObjects === 0 && !stats.activeProjectLastWrite
-  return (
-    <PageStatus
-      ariaLabel="Storage status"
-      tone={verdict.tone}
-      sentence={builtInEmpty ? `${stats.projectName ?? 'This app'} · built-in storage · no screenshots yet` : verdict.sentence}
-      action={action}
-      freshness={{ at: statsFetchedAt, isValidating: statsValidating }}
-      // This app's numbers only: the team total is the usage table's own
-      // "All apps" row, so 63 is shown once, with its unit.
-      metrics={builtInEmpty ? [] : [
-        { label: 'Screenshots', value: stats.activeProjectObjects.toLocaleString(), to: storageLinks.screenshots, hint: 'Screenshots stored for this app.' },
-        { label: 'Last saved', value: relativeTime(stats.activeProjectLastWrite) ?? 'Never', hint: 'When this app last stored a screenshot.' },
-      ]}
-    />
-  )
+  return <PageStatus ariaLabel="Storage status" tone={verdict.tone} sentence={verdict.sentence} action={action || undefined} />
 }

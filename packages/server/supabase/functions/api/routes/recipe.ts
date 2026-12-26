@@ -690,7 +690,7 @@ export function registerRecipeRoutes(app: Hono<{ Variables: Variables }>, deps: 
       '',
       ...files.map((x) => `- \`${textOnly(x.ch.path)}\`: ${textOnly(x.ch.reason)}`),
       '',
-      'This PR stays a **draft** so your CI does not run until you mark it ready for review.',
+      'This PR stays a **draft** until you mark it ready for review.',
       `Requested by ${c.get('authMethod') === 'apiKey' ? `API key ${String(c.get('apiKeyPrefix') ?? '')}` : `console user ${userId}`}.`,
     ].join('\n')
     try {

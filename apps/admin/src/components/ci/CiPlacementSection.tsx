@@ -53,6 +53,7 @@ import { IconAlertTriangle, IconLock, IconShield } from '../icons'
 import { RepoVisibilityBadge } from './RepoVisibilityBadge'
 import { machinePresenceWord, machinesWithLabel, type MachineNow } from '../../lib/ciStatus'
 import { HelpNote } from '../ui/HelpNote'
+import { ConnectGithubAgain } from '../ConnectGithubAgain'
 
 /**
  * Who serves a runner label, from the one machine status every CI tab uses (the machines' own
@@ -365,17 +366,18 @@ function RepoCard({ projectId, repo, data, onChanged, machines = [] }: { project
           {repo.profile && <ProfileControl projectId={projectId} repo={repo} data={data} onChanged={onChanged} />}
         </>
       )}
-      {error && <ChangeError error={error} />}
+      {error && <ChangeError error={error} projectId={projectId} />}
       {notice && <ResultChip tone="success">{notice}</ResultChip>}
     </li>
   )
 }
 
 /** A failed change; GitHub's missing permission gets the page that fixes it. */
-function ChangeError({ error }: { error: { message: string; code: string | null } }) {
+function ChangeError({ error, projectId }: { error: { message: string; code: string | null }; projectId: string }) {
   return (
     <div className="flex flex-col gap-1">
       <ErrorAlert title="Not done" message={error.message} />
+      <ConnectGithubAgain code={error.code} projectId={projectId} />
       {error.code === 'GITHUB_VARIABLES_PERMISSION' && (
         <a className="text-xs underline underline-offset-2" href={GITHUB_INSTALLATIONS_URL} target="_blank" rel="noreferrer">
           Open GitHub → Applications → Mushi Mushi App → Review request
@@ -506,7 +508,7 @@ function ProfileControl({ projectId, repo, data, onChanged }: { projectId: strin
           ))}
         </div>
       )}
-      {error && <ChangeError error={error} />}
+      {error && <ChangeError error={error} projectId={projectId} />}
       {notice && <ResultChip tone="success">{notice}</ResultChip>}
     </fieldset>
   )

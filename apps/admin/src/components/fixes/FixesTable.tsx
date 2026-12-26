@@ -7,7 +7,7 @@
  * the rest. A row opened by a deep link is always drawn, however far down it sits.
  */
 
-import { Fragment, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import type { FixTimelineEvent } from '../FixGitGraph'
 import { ResponsiveTable } from '../ResponsiveTable'
 import { FixRowCard, FixRowView } from './FixRowView'
@@ -15,8 +15,9 @@ import { FixDetailPanel } from './FixDetailPanel'
 import type { FixAttempt } from './types'
 import { pluralizeWithCount } from '../../lib/format'
 import { useMediaQuery } from '../../lib/useMediaQuery'
+import { triesByReport } from '../../lib/fixTries'
 import { plainTitle } from '../../lib/plainTitle'
-import { FIXES_STICKY_LEAD, FIXES_TABLE_COL, TABLE_CELL } from './fixesTableLayout'
+import { FIXES_TABLE_COL, TABLE_CELL } from './fixesTableLayout'
 import { Btn } from '../ui'
 
 interface InventoryActionSummary {
@@ -75,6 +76,8 @@ function inventoryActionFor(
 
 interface Props {
   fixes: FixAttempt[]
+  /** Every loaded try, also those the filter hides: a row draws all tries on its bug. */
+  allTries?: readonly FixAttempt[]
   expandedId: string | null
   timelines: Record<string, FixTimelineEvent[]>
   /** Per-fix `base_branch` from the timeline endpoint. */
@@ -111,6 +114,7 @@ function sameSummaryAsAbove(above: FixAttempt, fix: FixAttempt): boolean {
 
 export function FixesTable({
   fixes,
+  allTries,
   expandedId,
   timelines,
   baseBranches,
@@ -129,7 +133,8 @@ export function FixesTable({
   // Report header kept its 28rem width, so at 390 px the table was 664 px in a 348 px scroll box
   // and an opened row's detail scrolled sideways with it (2026-12-04).
   const phone = useMediaQuery('(max-width: 639.98px)')
-  const columnCount = 5
+  const columnCount = 4
+  const triesOf = useMemo(() => triesByReport(allTries ?? fixes), [allTries, fixes])
   const [requested, setRequested] = useState(FIXES_FIRST_ROWS)
   const drawn = fixRowsToDraw(fixes.length, requested, expandedId ? fixes.findIndex((f) => f.id === expandedId) : -1)
   const notShown = fixes.length - drawn
@@ -144,6 +149,7 @@ export function FixesTable({
     onSelectChange: onSelectFix ? (on: boolean) => onSelectFix(fix.id, on) : undefined,
     selectionDisabled,
     actionLabels,
+    tries: triesOf.get(fix.report_id),
     repeatsAbove: idx > 0 && sameSummaryAsAbove(fixes[idx - 1]!, fix),
   })
   const detail = (fix: FixAttempt) => (
@@ -175,16 +181,13 @@ export function FixesTable({
       ) : (
         <ResponsiveTable
           ariaLabel="Fix attempts"
-          stickyLeadColumns={3}
-          stickyOffsets={FIXES_STICKY_LEAD}
         >
           <table
             // mushi-mushi-allowlist: the table's columns need this width before it scrolls sideways inside its panel
-            className="w-full min-w-[44rem] table-fixed border-collapse text-sm"
+            className="w-full table-fixed lg:min-w-[44rem] border-collapse text-sm"
             aria-label="Fix attempts"
           >
             <colgroup>
-              <col className={FIXES_TABLE_COL.stripe} />
               <col className={FIXES_TABLE_COL.status} />
               <col className={FIXES_TABLE_COL.report} />
 
@@ -193,11 +196,10 @@ export function FixesTable({
             </colgroup>
             <thead className="bg-surface-raised text-2xs text-fg-secondary sticky top-0 z-10 font-semibold">
               <tr>
-                <th scope="col" className={`${FIXES_TABLE_COL.stripe} p-0`}><span className="sr-only">Status stripe</span></th>
                 <th scope="col" className={`${FIXES_TABLE_COL.status} ${TABLE_CELL.pxMeta} py-2 text-left font-medium`}>Status</th>
                 <th scope="col" className={`${FIXES_TABLE_COL.report} ${TABLE_CELL.pxLead} py-2 text-left font-medium`}>Report</th>
 
-                <th scope="col" className={`${FIXES_TABLE_COL.started} ${TABLE_CELL.pxMeta} py-2 text-right font-medium`}>Started</th>
+                <th scope="col" className={`${FIXES_TABLE_COL.started} ${TABLE_CELL.pxMeta} py-2 text-right font-medium max-lg:p-0`}><span className="max-lg:hidden">Started</span></th>
                 <th scope="col" className={`${FIXES_TABLE_COL.action} py-2 pr-4 pl-1 text-right font-medium`}>
                   {actionLabels?.nextStepHeader ?? 'Actions'}
                 </th>

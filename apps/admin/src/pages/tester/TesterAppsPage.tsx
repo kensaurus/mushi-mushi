@@ -1,6 +1,6 @@
 /**
- * TesterAppsPage: every app that is open for testing. One panel per app: what it is, what it pays,
- * how quickly reports are answered, who can join, and the button.
+ * TesterAppsPage: every app that is open for testing, one row each: how often its developers accept a
+ * report and what it pays, on one scale. A row opens what each bug pays, who can join, and the links.
  */
 import { useState, useMemo, useEffect, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -9,10 +9,11 @@ import { TESTER_API_OPTS } from '../../lib/tester-page-data'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { plainApiError } from '../../lib/humanizeApiError'
-import { Btn, Badge, Callout, Card, Input, PageEmpty, SegmentedControl } from '../../components/ui'
+import { Btn, Badge, Callout, Input, ListRow, ListRows, PageEmpty, Section, SegmentedControl } from '../../components/ui'
 import { PageLoadError } from '../../components/PageLoadError'
 import { PanelSkeleton } from '../../components/skeletons/PanelSkeleton'
-import { TesterFold, TesterPageIntro } from '../../components/tester/tester-ui'
+import { TesterPageName } from '../../components/tester/tester-ui'
+import { BarCell } from '../../components/signal/BarCell'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { RESOLVED_PUBLIC_ORIGIN } from '../../lib/env'
 import { PAGE_CONTENT_STACK } from '../../lib/pageLayout'
@@ -91,7 +92,7 @@ function medianPoints(schedule: readonly BountyTier[]): number | null {
 function lastAccepted(at: string | null): string {
   if (!at) return 'No report accepted yet'
   const hours = Math.floor((Date.now() - new Date(at).getTime()) / 3_600_000)
-  return hours < 48 ? `Last report accepted ${hours}h ago` : `Last report accepted ${Math.floor(hours / 24)} days ago`
+  return hours < 48 ? `Last one accepted ${hours}h ago` : `Last one accepted ${Math.floor(hours / 24)} days ago`
 }
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
@@ -103,10 +104,12 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-function AppCard({ app, picked, onJoin, onLeave, acting }: {
+function AppRow({ app, picked, topPoints, onJoin, onLeave, acting }: {
   app: TesterApp
-  /** The app a link named. An outline, not a ring: page cards draw no shadow (components.css). */
+  /** The app a link named: open, framed, and its Join is the page's first step. */
   picked: boolean
+  /** The most any app pays: the shared scale of the bars. */
+  topPoints: number
   onJoin: (slug: string) => void
   onLeave: (slug: string) => void
   acting: string | null
@@ -119,118 +122,120 @@ function AppCard({ app, picked, onJoin, onLeave, acting }: {
     { label: 'Play Store', url: app.playStoreUrl },
     { label: 'Public listing', url: `${RESOLVED_PUBLIC_ORIGIN}/mushi-mushi/testers/apps/${app.slug}/` },
   ].filter((link): link is { label: string; url: string } => Boolean(link.url))
+  const pays = `Up to ${app.maxBountyPoints.toLocaleString()} pts`
 
   return (
-    <Card id={`tester-app-${app.slug}`} className={`scroll-mt-4 ${picked ? 'outline outline-2 -outline-offset-2 outline-brand' : ''}`}>
-      <div className="flex flex-col gap-3 py-1">
-        <div className="flex flex-wrap items-start gap-3">
-          <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface-overlay text-base font-semibold text-fg-secondary">
-            {app.heroUrl ? <img src={app.heroUrl} alt="" className="size-full object-cover" /> : app.name.slice(0, 1)}
-          </span>
-          <div className="min-w-0 flex-1 basis-48">
-            <h2 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-base font-semibold text-fg">
-              <span className="min-w-0 wrap-anywhere">{app.name}</span>
-              {picked ? <Badge tone="accent">You picked this</Badge> : null}
-              {app.joined ? <Badge tone="ok">Joined</Badge> : null}
-              {app.meetsReputationGate ? null : <Badge tone="warn">Needs {app.reputationMin} reputation</Badge>}
-            </h2>
-            {app.tagline ? <p className="text-sm text-fg">{app.tagline}</p> : null}
-            <p className="text-sm text-fg-secondary" data-testid="tester-app-platforms">
-              {app.platforms.map((name) => platformLabel(name)).join(' · ')}
-            </p>
-          </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            {app.joined ? (
+    <ListRow
+      id={`tester-app-${app.slug}`}
+      className={`scroll-mt-4 ${picked ? 'outline outline-2 outline-offset-2 outline-brand' : ''}`}
+      defaultOpen={picked}
+      mark={
+        <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-surface-overlay text-base font-semibold text-fg-secondary">
+          {app.heroUrl ? <img src={app.heroUrl} alt="" className="size-full object-cover" /> : app.name.slice(0, 1)}
+        </span>
+      }
+      title={
+        <span className="inline-flex max-w-full flex-wrap items-center gap-x-2">
+          <span className="min-w-0 truncate" title={app.name}>{app.name}</span>
+          {picked ? <Badge tone="accent">You picked this</Badge> : null}
+          {app.joined ? <Badge tone="ok">Joined</Badge> : null}
+          {app.joined || app.meetsReputationGate ? null : <Badge tone="warn">Needs {app.reputationMin} reputation</Badge>}
+        </span>
+      }
+      sub={
+        <>
+          <span data-testid="tester-app-platforms">{app.platforms.map((name) => platformLabel(name)).join(' · ')}</span>
+          {app.tagline ? ` · ${app.tagline}` : null}
+        </>
+      }
+      meta={
+        <span className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm sm:justify-end">
+          <span className="inline-flex items-center gap-2 tabular-nums lg:w-56">
+            {app.submitted30d > 0 ? (
               <>
-                <Btn kind="open" glyph="plus" variant="ghost" size="sm" to={`/tester/submissions?appId=${encodeURIComponent(app.id)}&new=1`}>
-                  Report a bug
-                </Btn>
-                <Btn kind="destructive" glyph="stop" variant="ghost" size="sm" loading={acting === app.slug} onClick={() => onLeave(app.slug)}>
-                  Leave
-                </Btn>
+                <BarCell value={app.accepted30d} max={app.submitted30d} label={`${app.accepted30d} of ${app.submitted30d} reports accepted in 30 days`} />
+                <span>{app.accepted30d} of {app.submitted30d} accepted</span>
               </>
             ) : (
-              <Btn kind="save" variant="primary" size="sm" loading={acting === app.slug} disabled={!app.meetsReputationGate} onClick={() => onJoin(app.slug)}>
-                Join
-              </Btn>
+              <span className="text-fg-secondary">No report in 30 days</span>
             )}
+          </span>
+          <span className="inline-flex items-center gap-2 tabular-nums lg:w-72">
+            <BarCell value={app.maxBountyPoints} max={topPoints} label={pays} />
+            <span>{pays}{median !== null ? <span className="text-fg-secondary"> · median {median.toLocaleString()}</span> : null}</span>
+          </span>
+        </span>
+      }
+      actions={
+        app.joined ? (
+          <Btn kind="open" glyph="plus" variant="ghost" size="sm" to={`/tester/submissions?appId=${encodeURIComponent(app.id)}&new=1`}>
+            Report a bug
+          </Btn>
+        ) : (
+          <Btn kind="save" variant={picked ? 'primary' : 'ghost'} size="sm" loading={acting === app.slug} disabled={!app.meetsReputationGate} onClick={() => onJoin(app.slug)}>
+            Join
+          </Btn>
+        )
+      }
+      toggleLabel={`More on ${app.name}`}
+      detail={
+        <div className="space-y-3 text-sm">
+          {app.description ? <p className="max-w-reading text-fg">{app.description}</p> : null}
+          <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-3">
+            {app.bountySchedule.length > 0 ? (
+              <Fact label="What each bug pays">
+                {app.bountySchedule.map((tier, i) => (
+                  <p key={tier.action + i} className="flex max-w-60 justify-between gap-3">
+                    <span>{actionLabel(tier.action)}{tier.daily_cap !== null ? <span className="text-fg-secondary"> · max {tier.daily_cap} a day</span> : null}</span>
+                    <span className="tabular-nums">{tier.points_per_event.toLocaleString()} pts</span>
+                  </p>
+                ))}
+              </Fact>
+            ) : null}
+            <Fact label="Answers">
+              <p>{lastAccepted(app.lastAcceptedAt)}</p>
+              {app.avgResponseHours !== null ? <p className="tabular-nums">Usually {app.avgResponseHours}h to an answer</p> : null}
+            </Fact>
+            {app.joined ? (
+              <Fact label="Your reports">
+                <p className="tabular-nums">{app.mySubmissions} sent · {app.myAccepted} accepted</p>
+                <p className="tabular-nums">{app.myPointsEarned.toLocaleString()} pts earned</p>
+              </Fact>
+            ) : (
+              <Fact label="Who can join">
+                {app.reputationMin > 0 ? (
+                  <p>
+                    {app.meetsReputationGate
+                      ? `You qualify: ${app.reputationMin} reputation is enough`
+                      : `From ${app.reputationMin} reputation. You have ${app.myReputationScore}; accepted reports add to it.`}
+                  </p>
+                ) : countries.length === 0 ? (
+                  <p>Open to all</p>
+                ) : null}
+                {countries.length > 0 ? (
+                  <p>
+                    {countries.slice(0, 4).join(' · ')}
+                    {countries.length > 4 ? ` and ${countries.length - 4} more` : ''}
+                  </p>
+                ) : null}
+              </Fact>
+            )}
+          </dl>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {links.map((link) => (
+              <a key={link.label} href={link.url} target="_blank" rel="noreferrer" className={LINK_ACCENT}>
+                {link.label} ↗
+              </a>
+            ))}
+            {app.joined ? (
+              <Btn kind="destructive" glyph="stop" variant="ghost" size="sm" loading={acting === app.slug} onClick={() => onLeave(app.slug)}>
+                Leave
+              </Btn>
+            ) : null}
           </div>
         </div>
-
-        {app.description ? <p className="line-clamp-3 max-w-reading text-sm text-fg-secondary">{app.description}</p> : null}
-
-        <dl className="grid grid-cols-1 gap-x-6 gap-y-3 border-t border-rule-subtle pt-3 text-sm sm:grid-cols-3">
-          <Fact label="Pays">
-            <p className="font-medium tabular-nums">Up to {app.maxBountyPoints.toLocaleString()} pts</p>
-            {median !== null ? <p className="tabular-nums text-fg-secondary">median {median.toLocaleString()} pts</p> : null}
-          </Fact>
-          <Fact label="Answers, last 30 days">
-            <p>{lastAccepted(app.lastAcceptedAt)}</p>
-            {app.submitted30d > 0 ? (
-              <p className="tabular-nums text-fg-secondary">
-                {app.accepted30d} of {app.submitted30d} reports accepted
-                {app.acceptRate30d !== null ? ` (${app.acceptRate30d}%)` : ''}
-              </p>
-            ) : null}
-            {app.avgResponseHours !== null ? <p className="tabular-nums text-fg-secondary">median {app.avgResponseHours}h to an answer</p> : null}
-          </Fact>
-          {app.joined ? (
-            <Fact label="Your reports">
-              <p className="tabular-nums">
-                {app.mySubmissions} sent · {app.myAccepted} accepted
-              </p>
-              <p className="tabular-nums text-fg-secondary">{app.myPointsEarned.toLocaleString()} pts earned</p>
-            </Fact>
-          ) : (
-            <Fact label="Who can join">
-              {app.reputationMin > 0 ? (
-                <p>
-                  {app.meetsReputationGate
-                    ? `You qualify: ${app.reputationMin} reputation is enough`
-                    : `From ${app.reputationMin} reputation. You have ${app.myReputationScore}; accepted reports add to it.`}
-                </p>
-              ) : countries.length === 0 ? (
-                <p>Open to all</p>
-              ) : null}
-              {countries.length > 0 ? (
-                <p className="text-fg-secondary">
-                  {countries.slice(0, 4).join(' · ')}
-                  {countries.length > 4 ? ` and ${countries.length - 4} more` : ''}
-                </p>
-              ) : null}
-            </Fact>
-          )}
-        </dl>
-
-        {app.bountySchedule.length > 0 ? (
-          <div className="border-t border-rule-subtle">
-            <TesterFold title={`What each bug pays (${app.bountySchedule.length})`}>
-              <dl className="max-w-md divide-y divide-rule-subtle">
-                {app.bountySchedule.map((tier, i) => (
-                  <div key={tier.action + i} className="flex items-baseline justify-between gap-4 py-1.5">
-                    <dt className="text-fg">{actionLabel(tier.action)}</dt>
-                    <dd className="tabular-nums text-fg-secondary">
-                      {tier.daily_cap !== null ? `max ${tier.daily_cap}/day · ` : ''}
-                      <span className="font-medium text-fg">{tier.points_per_event.toLocaleString()} pts</span>
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-              <p>Points awarded after developer review. 1,000 pts = $10 gift card or $13 Mushi Mushi Pro credit.</p>
-              <p>Redeeming isn&apos;t open yet. Your points stay in your wallet.</p>
-            </TesterFold>
-          </div>
-        ) : null}
-
-        <p className="flex flex-wrap gap-x-4 gap-y-2 border-t border-rule-subtle pt-3 text-sm">
-          {links.map((link) => (
-            <a key={link.label} href={link.url} target="_blank" rel="noreferrer" className={LINK_ACCENT}>
-              {link.label} ↗
-            </a>
-          ))}
-        </p>
-      </div>
-    </Card>
+      }
+    />
   )
 }
 
@@ -306,6 +311,8 @@ export function TesterAppsPage() {
     }
   }
 
+  const topPoints = Math.max(0, ...allApps.map((a) => a.maxBountyPoints))
+
   // Before the list is there, nobody knows how many apps it holds.
   const known = !loading && !error
   const showAll = () => {
@@ -322,7 +329,7 @@ export function TesterAppsPage() {
 
   return (
     <div className={PAGE_CONTENT_STACK}>
-      <TesterPageIntro title="Apps to test" description="Find real bugs and earn mushi-points." />
+      <TesterPageName>Apps to test</TesterPageName>
 
       {error ? <PageLoadError error={error} resource="the apps" onRetry={reload} /> : null}
 
@@ -363,6 +370,7 @@ export function TesterAppsPage() {
         <PageEmpty
           title={empty.title}
           sentence={empty.sentence}
+          kind={chip !== 'all' || search.trim() ? 'none' : 'new'}
           action={
             chip !== 'all' || search.trim() ? (
               <Btn kind="open" variant="ghost" onClick={showAll}>
@@ -378,11 +386,19 @@ export function TesterAppsPage() {
         />
       ) : null}
 
-      {known
-        ? filtered.map((app) => (
-            <AppCard key={app.id} app={app} picked={app.slug === highlightSlug} onJoin={handleJoin} onLeave={handleLeave} acting={acting} />
-          ))
-        : null}
+      {known && filtered.length > 0 ? (
+        <Section title="Apps open for testing">
+          <ListRows aria-label="Apps open for testing">
+            {filtered.map((app) => (
+              <AppRow key={app.id} app={app} picked={app.slug === highlightSlug} topPoints={topPoints} onJoin={handleJoin} onLeave={handleLeave} acting={acting} />
+            ))}
+          </ListRows>
+          <div className="mt-3 text-sm text-fg-secondary">
+            <p>1,000 pts = $10 gift card or $13 Mushi Mushi Pro credit.</p>
+            <p>Redeeming isn&apos;t open yet. Your points stay in your wallet.</p>
+          </div>
+        </Section>
+      ) : null}
     </div>
   )
 }

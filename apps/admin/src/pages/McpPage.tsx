@@ -9,7 +9,7 @@ import { useSearchParams } from 'react-router-dom'
 import { IconRefresh } from '../components/icons'
 import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { useCallback, useMemo, useState } from 'react'
-import { Section, Btn, SegmentedControl } from '../components/ui'
+import { Btn, SegmentedControl, Section } from '../components/ui'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageData } from '../lib/usePageData'
 import { apiFetch } from '../lib/supabase'
@@ -21,7 +21,6 @@ import { useForApp } from '../lib/useForApp'
 import { useToast } from '../lib/toast'
 import { describeActionError } from '../lib/actionError'
 import { usePageCopy } from '../lib/copy'
-import { McpStatusBanner } from '../components/mcp/McpStatusBanner'
 import { McpConnectGuide } from '../components/mcp/McpConnectGuide'
 import { McpSnapshotStrip } from '../components/mcp/McpSnapshotStrip'
 import { editorConnectionView } from '../components/mcp/connectedEditors'
@@ -50,11 +49,17 @@ import {
 import { accountKeyForProject, mcpJsonDraftCheck } from '../lib/mcpSetupView'
 import type { AccountKeyRow } from '../components/mcp/McpAccountKeysList'
 import { PageLoadError } from '../components/PageLoadError'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
+import { mayManageActiveOrg } from '../lib/orgPermissions'
+import { useEntitlements } from '../lib/useEntitlements'
+import { useScrollToHash } from '../lib/useScrollToHash'
 import { StartingPointHint } from '../components/onboarding/StartingPointHint'
 
 export function McpPage() {
   const activeProjectId = useActiveProjectId()
   const setup = useSetupStatus(activeProjectId)
+  const { projectRole, canEditProject } = useEntitlements()
+  const mayMakeKeys = mayManageActiveOrg(projectRole)
   const projectName = setup.activeProject?.project_name ?? null
   const copy = usePageCopy('/mcp')
   const toast = useToast()
@@ -98,6 +103,7 @@ export function McpPage() {
 
   const loading = projectsQuery.loading || statsQuery.loading
   const error = projectsQuery.error ?? statsQuery.error
+  useScrollToHash(!loading)
   const lastFetchedAt = statsQuery.lastFetchedAt
   const isValidating = projectsQuery.isValidating || statsQuery.isValidating
 
@@ -309,6 +315,7 @@ export function McpPage() {
         title={copy?.title ?? 'Editor agents'}
         projectScope={displayName}
 
+        helpExtra={<McpConnectGuide toolCount={stats.toolCount} coreToolCount={stats.coreToolCount} />}
         helpTitle={copy?.help?.title ?? 'About editor agents'}
         helpWhatIsIt={
           copy?.help?.whatIsIt ??
@@ -338,38 +345,28 @@ export function McpPage() {
         </PhoneLead>
       </PageHeaderBar>
       </div>
+      <ReadOnlyLine />
 
-      <PanelGroup>
       <PagePosture
         slots={[
-          {
-            priority: POSTURE_PRIORITY.status,
-            children: (
-              <McpStatusBanner
-                stats={stats}
-                onTab={setTab}
-                accountKey={accountKey}
-              />
-            ),
-          },
           {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
             children: (
               <McpSnapshotStrip
                 stats={stats}
+                accountKey={accountKey}
+                mayMakeKey={mayMakeKeys}
                 statsFetchedAt={lastFetchedAt}
                 statsValidating={isValidating}
+                active={activeTab}
+                onTab={setTab}
               />
             ),
-          },
-          {
-            priority: POSTURE_PRIORITY.guide,
-            show: stats.topPriority !== 'healthy',
-            children: <McpConnectGuide topPriority={stats.topPriority} toolCount={stats.toolCount} coreToolCount={stats.coreToolCount} />,
           },
         ]}
       />
 
+      <div data-first-section="">
       {activeTab === 'overview' && stats.connectedKeyCount === 0 && <StartingPointHint projectId={activeProjectId} surface="editor_agents" />}
 
       {activeTab === 'overview' && (
@@ -377,13 +374,8 @@ export function McpPage() {
           stats={stats}
           keys={projectsQuery.data ? (activeProject?.api_keys ?? []) : null}
           onOpenExamples={() => setTab('examples')}
-          onOpenSetup={() => setTab('setup')}
-          keyMixShown={stats.topPriority === 'report_only_keys'}
         />
       )}
-
-      {activeTab !== 'overview' && (
-      <Section title={activeTab === 'setup' ? 'Agent setup' : activeTab === 'catalog' ? 'Tool catalog' : 'Agent examples'}>
 
         {activeTab === 'setup' && (
           <McpSetupPanel
@@ -391,6 +383,8 @@ export function McpPage() {
             activeProjectId={activeProjectId}
             displayName={displayName}
             projects={projectsQuery.data?.projects}
+            mayMakeKeys={mayMakeKeys}
+            mayTest={canEditProject}
             hasReadKey={hasReadKey}
             hasWriteKey={hasWriteKey}
             accountKeyLabel={accountKey ? (accountKey.label ?? '') : null}
@@ -437,10 +431,8 @@ export function McpPage() {
           />
         )}
 
-        {activeTab === 'examples' && <McpExamplesPanel />}
-      </Section>
-      )}
-      </PanelGroup>
+        {activeTab === 'examples' && <PanelGroup><Section title="What to ask your editor"><McpExamplesPanel /></Section></PanelGroup>}
+      </div>
     </div>
   )
 }

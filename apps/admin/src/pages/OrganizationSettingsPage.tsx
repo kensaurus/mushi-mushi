@@ -17,7 +17,7 @@ import { usePublishPageContext } from '../lib/pageContext'
 import { useRealtimeReload } from '../lib/realtime'
 import { useToast } from '../lib/toast'
 import { trackSelf } from '../lib/track'
-import { Badge,
+import {
   Btn,
   Card,
   EmptyState,
@@ -25,7 +25,8 @@ import { Badge,
   Input,
   RelativeTime,
   SelectField,
-  Tooltip, } from '../components/ui'
+  Tooltip,
+} from '../components/ui'
 import { usePageCopy } from '../lib/copy'
 import { IconCheck, IconCopy, IconResend, IconUndo } from '../components/icons'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
@@ -40,9 +41,11 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { UpgradeLockOverlay } from '../components/billing/UpgradeNudge'
 import { useEntitlements } from '../lib/useEntitlements'
 import { StatusPill, type RunStatus } from '../components/signal/StatusMark'
+import { StatusGlyph } from '../components/signal/StatusGlyph'
 import { useUpdateOrganization } from '../lib/useUpdateOrganization'
 import { MembersReadout } from '../components/members/MembersReadout'
 import { MembersSnapshotStrip } from '../components/members/MembersSnapshotStrip'
+import { SeatMarks } from '../components/members/SeatMarks'
 import { OrgRoleGuideCard } from '../components/members/OrgRoleGuideCard'
 import { OrgAiKeysPanel } from '../components/members/OrgAiKeysPanel'
 import { AccessChangeList } from '../components/members/AccessChangeList'
@@ -134,49 +137,34 @@ interface MembersResponse {
   invitations: Invitation[]
 }
 
-// A role is a fact, not a status: no amber "owner" or green "member"
-// (round-2 review 2026-11-18; red/amber/green mean failure/warning/passing).
-const ROLE_TONE: Record<OrgRole, string> = {
-  owner: 'bg-surface-overlay text-fg font-semibold',
-  admin: 'bg-surface-overlay text-fg-secondary',
-  member: 'bg-surface-overlay text-fg-secondary',
-  viewer: 'bg-surface-overlay text-fg-muted',
-}
-
-// Provenance pill metadata. Two design choices that warrant a comment:
+// How someone joined, and their role, are facts and not states: plain words, no colour and no box.
 //
-//   1. We render *short* labels in the pill ("Founder", "Invited") and
-//      put the longer, audit-ready phrasing in the tooltip. Pills compete
-//      for horizontal space with the email + role; verbose pill text
-//      pushes the role select off the row on narrow viewports.
+//   1. The words are short ("Founder", "Via invite") and the longer phrasing is in the tooltip: they
+//      share their line with the email.
 //
 //   2. `personal_backfill` is intentionally hidden from the UI. It
 //      signals "this user's personal-org membership row" — useful for
 //      the data layer, but rendering "Personal" or "Self" in a team
 //      roster is just confusing. Personal orgs have exactly one member
-//      (the owner) so the pill would always say the same thing.
-const JOINED_VIA_META: Record<JoinedVia, { label: string; tooltip: string; tone: string } | null> = {
+//      (the owner) so it would always say the same thing.
+const JOINED_VIA_META: Record<JoinedVia, { label: string; tooltip: string } | null> = {
   founding_owner: {
     label: 'Founder',
     tooltip: 'Created this organization. Has been here since day one.',
-    tone: 'bg-surface-overlay text-fg-muted',
   },
   // "Invited" in a status colour beside "Active 22 hours ago" read as a
   // pending invite. It is how they joined: a plain word, no status colour.
   invitation: {
     label: 'Via invite',
     tooltip: 'Joined by accepting an email invitation.',
-    tone: 'bg-surface-overlay text-fg-muted',
   },
   sso: {
     label: 'SSO',
     tooltip: 'Joined by signing in through your SAML identity provider.',
-    tone: 'bg-surface-overlay text-fg-muted',
   },
   direct_admin: {
     label: 'Direct',
     tooltip: 'Added directly by an admin tool — no email invite was used.',
-    tone: 'bg-surface-overlay text-fg-muted',
   },
   personal_backfill: null,
 }
@@ -283,6 +271,7 @@ export function OrganizationSettingsPage() {
   // (the latter reads as broken UX rather than gating).
   const canRename = canManage
   const orgName = data?.organization?.name ?? ''
+  const noSeat = statsData?.atSeatCap === true
 
   // Hydrate / re-hydrate the rename draft whenever the server's name
   // changes. This handles two cases: the very first response after mount,
@@ -303,6 +292,8 @@ export function OrganizationSettingsPage() {
       reloadAll()
     },
   })
+  // Named only once a read said it: the empty default called every team's plan "hobby" while it loaded.
+  const planName = stats.planDisplayName ?? data?.organization?.plan_id ?? (statsData ? 'hobby' : null)
   // Source of truth: this team's plan as the server resolved it, the same answer the Plan label
   // shows. Entitlements answer for the open app's team, which can be another one: the page then said
   // "Plan: Studio" and "You're on Free" together (report 9db915d0). Until the stats answer, the
@@ -631,7 +622,7 @@ export function OrganizationSettingsPage() {
           description="Pick a team in the team switcher at the top, or add your first app: every app belongs to a team."
           action={
             <Link to="/projects" className="inline-block">
-              <Btn variant="primary" kind="open" size="sm">Open Projects</Btn>
+              <Btn variant="primary" kind="open" size="sm">Open Manage apps</Btn>
             </Link>
           }
         />
@@ -648,7 +639,7 @@ export function OrganizationSettingsPage() {
           description="This team shares an app with you to look at. Its members, invites and billing are for the people on the team. To manage a team, switch to your own at the top."
           action={
             <Btn variant="primary" kind="open" to="/projects" size="sm">
-              Open Projects
+              Open Manage apps
             </Btn>
           }
         />
@@ -686,9 +677,7 @@ export function OrganizationSettingsPage() {
         helpHowToUse={copy?.help?.howToUse ?? 'Change a role or remove someone in the list. Invites sends the email and shows who has not joined yet.'}
       >
         {/* Labelled: a bare "Studio" says nothing (2026-11-19). */}
-        <Badge tone={teamsEnabled ? 'neutral' : 'warn'}>
-          Plan: {stats.planDisplayName ?? data?.organization?.plan_id ?? 'hobby'}
-        </Badge>
+        {planName ? <span className="text-sm text-fg-secondary">Plan: {planName}</span> : null}
       </PageHeaderBar>
 
       <PanelGroup>
@@ -723,12 +712,14 @@ export function OrganizationSettingsPage() {
               <span className="text-xs font-medium text-fg-secondary">Not seen for 30 days</span>
             </label>
           )}
-          {teamsEnabled && canManage ? (
-            <Btn kind="open" glyph="none" size="sm" variant="primary" title="Invite a teammate" onClick={() => document.getElementById('invite-email')?.focus()}>
+          {/* One filled button: this one until an address is typed, then the form's. */}
+          {teamsEnabled && canManage && !noSeat ? (
+            <Btn kind="open" glyph="none" size="sm" variant={email ? 'ghost' : 'primary'} title="Invite a teammate" onClick={() => document.getElementById('invite-email')?.focus()}>
               Invite<span className="max-sm:sr-only"> a teammate</span>
             </Btn>
           ) : null}
         </div>
+        {teamsEnabled ? <SeatMarks stats={statsData} /> : null}
         {/* A 390px card clips this table: Active was hidden below sm, and a
             long email plus the role control pushed Remove outside overflow-hidden.
             Role, Active and Actions keep a fixed share so the email wraps in
@@ -739,13 +730,13 @@ export function OrganizationSettingsPage() {
           <thead className="hidden border-y border-rule-subtle text-left text-2xs text-fg-secondary font-semibold min-[480px]:table-header-group">
             <tr>
               <th className="py-1.5 pr-3">Member</th>
-              <th className="w-24 px-1 py-2 sm:w-36 sm:px-3">
+              <th className="w-28 px-1 py-2 lg:w-36 lg:px-3">
                 <Tooltip content="Owner, Admin, Member, or Viewer — controls invite rights, billing access, and whether someone can triage or only view.">
                   <span className="cursor-help">Role</span>
                 </Tooltip>
               </th>
-              <th className="w-24 px-1 py-2 sm:w-32 sm:px-3">Active</th>
-              <th className="w-24 py-2 text-right sm:w-28">Actions</th>
+              <th className="w-24 px-1 py-2 lg:w-32 lg:px-3">Active</th>
+              <th className="w-24 py-2 text-right lg:w-28">Actions</th>
             </tr>
           </thead>
           <tbody className="block divide-y divide-edge-subtle min-[480px]:table-row-group">
@@ -782,13 +773,13 @@ export function OrganizationSettingsPage() {
                 <tr key={member.user_id} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2 min-[480px]:table-row min-[480px]:p-0">
                   <td className="block min-w-0 basis-full min-[480px]:table-cell min-[480px]:py-2 min-[480px]:pr-3">
                     <div className="flex min-w-0 items-center gap-1.5">
-                      <span className="min-w-0 truncate whitespace-nowrap font-medium text-fg" title={member.email ?? undefined}>
+                      <span className="min-w-0 truncate whitespace-nowrap font-medium phone:whitespace-normal phone:[overflow-wrap:anywhere] text-fg" title={member.email ?? undefined}>
                         {member.email ?? 'Unknown email'}
                       </span>
-                      {isSelf && <Badge tone="neutral" className="shrink-0 whitespace-nowrap">you</Badge>}
+                      {isSelf && <span className="shrink-0 text-xs whitespace-nowrap text-fg-secondary">you</span>}
                       {joinedMeta && (
                         <Tooltip content={joinedMeta.tooltip}>
-                          <Badge className={`${joinedMeta.tone} shrink-0 whitespace-nowrap text-2xs`}>{joinedMeta.label}</Badge>
+                          <span className="shrink-0 text-xs whitespace-nowrap text-fg-secondary">{joinedMeta.label}</span>
                         </Tooltip>
                       )}
                     </div>
@@ -798,7 +789,7 @@ export function OrganizationSettingsPage() {
                       </div>
                     )}
                   </td>
-                  <td className="block w-25 min-[480px]:table-cell min-[480px]:w-auto min-[480px]:px-1 min-[480px]:py-2 sm:px-3">
+                  <td className="block w-25 min-[480px]:table-cell min-[480px]:w-auto min-[480px]:px-1 min-[480px]:py-2 lg:px-3">
                     {perms.roleOptions.length > 0 ? (
                       <select
                         value={member.role}
@@ -824,17 +815,18 @@ export function OrganizationSettingsPage() {
                       </select>
                     ) : (
                       <Tooltip content={canManage && perms.roleLockedReason ? perms.roleLockedReason : orgRoleDefinition(member.role).tagline}>
-                        <Badge className={ROLE_TONE[member.role]}>{orgRoleDefinition(member.role).label}</Badge>
+                        <span className="text-xs text-fg">{orgRoleDefinition(member.role).label}</span>
                       </Tooltip>
                     )}
                   </td>
-                  <td className="block text-xs whitespace-nowrap min-[480px]:table-cell min-[480px]:px-1 min-[480px]:py-2 sm:px-3">
+                  <td className="block text-xs whitespace-nowrap min-[480px]:table-cell min-[480px]:px-1 min-[480px]:py-2 lg:px-3">
                     {isNeverActive ? (
                       <Tooltip content="This member has not made an authenticated request in this organization since Mushi Mushi started to record visits.">
-                        <span className="font-medium text-warn-foreground">Never seen</span>
+                        <span className="inline-flex items-center gap-1.5 font-medium text-warn-foreground"><StatusGlyph tone="warn" />Never seen</span>
                       </Tooltip>
                     ) : (
-                      <span className={isInactive ? 'font-medium text-warn-foreground' : 'text-fg-secondary'}>
+                      <span className={isInactive ? 'inline-flex items-center gap-1.5 font-medium text-warn-foreground' : 'text-fg-secondary'}>
+                        {isInactive ? <StatusGlyph tone="warn" /> : null}
                         <RelativeTime value={member.last_active_at!} />
                       </span>
                     )}
@@ -866,15 +858,7 @@ export function OrganizationSettingsPage() {
                       <span className="text-2xs text-fg-muted" title={perms.removeLockedReason ?? undefined} data-testid="members-self-locked">
                         {perms.removeLockedReason ? 'Only owner' : null}
                       </span>
-                    ) : !canManage ? null : (
-                      <Tooltip content={perms.removeLockedReason ?? 'You cannot remove this person.'}>
-                        <span className="inline-flex">
-                          <Btn kind="destructive" size="sm" variant="ghost" disabled aria-label={`Remove ${memberLabel}`}>
-                            Remove
-                          </Btn>
-                        </span>
-                      </Tooltip>
-                    )}
+                    ) : null}
                   </td>
                 </tr>
               )
@@ -904,6 +888,9 @@ export function OrganizationSettingsPage() {
         </div>
         {teamsEnabled && !canManage ? (
           <p className="text-sm text-fg-secondary">Only owners and admins can invite people.</p>
+        ) : noSeat ? (
+          // The server refuses every invite now, so there is no form to fill in for nothing.
+          <p className="text-sm text-fg-secondary">No seat is free. An open invite holds one too: cancel it, or remove someone.</p>
         ) : (
         <UpgradeLockOverlay
           flag="teams"
@@ -927,7 +914,7 @@ export function OrganizationSettingsPage() {
               <option value="viewer">Viewer</option>
             </SelectField>
             <div className="flex items-end">
-              <Btn variant="primary" kind="send"
+              <Btn variant={email ? 'primary' : 'ghost'} kind="send"
                 onClick={invite}
                 disabled={!email || !teamsEnabled || !canManage || submitting}
                 loading={submitting}
@@ -1018,8 +1005,8 @@ export function OrganizationSettingsPage() {
                   }
                   title={
                     <span className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate" title={invite.email}>{invite.email}</span>
-                      <Badge className={`shrink-0 ${ROLE_TONE[invite.role]}`}>{orgRoleDefinition(invite.role).label}</Badge>
+                      <span className="min-w-0 truncate phone:whitespace-normal phone:[overflow-wrap:anywhere]" title={invite.email}>{invite.email}</span>
+                      <span className="shrink-0 text-xs text-fg-secondary">{orgRoleDefinition(invite.role).label}</span>
                     </span>
                   }
                   sub={
@@ -1128,7 +1115,7 @@ export function OrganizationSettingsPage() {
                   <IconUndo />
                 </Btn>
               )}
-              <Btn variant="primary" kind="save"
+              <Btn variant="ghost" kind="save"
                 type="submit"
                 disabled={renamingOrg || !orgNameDraft.trim() || orgNameDraft.trim() === orgName}
                 loading={renamingOrg}

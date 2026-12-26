@@ -16,6 +16,7 @@ import { withPlainWriting } from './plain-writing.ts'
 import { hasLiveAttempt, type AttemptLite } from './work-lanes.ts'
 import { signalDispatchBlock } from './report-signal.ts'
 import { featureRequestDispatchBlock } from './report-category.ts'
+import { UPKEEP_NO_CHANGES } from './upkeep-link.ts'
 
 /** What a daemon sends in its heartbeat's `takes` when it can run a combined fix (work_hosts.takes). */
 export const FIX_TOGETHER_TAKE = 'fix_together'
@@ -71,6 +72,8 @@ export interface TogetherFacts {
   hasRepo: boolean
   /** Drift findings whose saved removals wait for a person on Security (drift-confirm.ts): the line to show. */
   confirmFirst?: ReadonlyMap<string, string>
+  /** Reports of upkeep runs (upkeep-link.ts upkeepReports). */
+  upkeep?: ReadonlySet<string>
   /** The repository the pull request opens in (project_repos.id), when the app has several. */
   repoId?: string | null
   /** Its name, for the "different repo" sentence. */
@@ -93,6 +96,7 @@ export function togetherSkip(report: TogetherReport | null | undefined, id: stri
   if (!report || report.project_id !== facts.projectId) return skip('not_found', 'Not a report of this app.')
   const confirm = facts.confirmFirst?.get(id)
   if (confirm) return skip('confirm_first', confirm)
+  if (facts.upkeep?.has(id)) return skip('not_fixable', UPKEEP_NO_CHANGES)
   const status = (report.status ?? '').toLowerCase()
   if (CLOSED.has(status)) return skip('closed', `Already closed (${status}).`)
   if (signalDispatchBlock(report as { lane?: string | null })) return skip('not_fixable', 'No person reported it yet. Promote it to a bug first.')

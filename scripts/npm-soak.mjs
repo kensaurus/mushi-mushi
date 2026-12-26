@@ -153,7 +153,7 @@ export async function waitPublished(builds, exists, { tries = 30, delayMs = 20_0
   return missing.map((b) => `${b.name}@${b.version}`)
 }
 
-async function npmHasVersion(name, version) {
+export async function npmHasVersion(name, version) {
   try {
     const res = await fetch(`https://registry.npmjs.org/${name.replaceAll('/', '%2f')}/${encodeURIComponent(version)}`, { headers: { accept: 'application/json' }, cache: 'no-store' })
     await res.body?.cancel()

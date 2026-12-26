@@ -11,6 +11,8 @@ import { z } from 'npm:zod@3'
 
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
+import { sha256Hex } from '../../_shared/code-indexer.ts'
+import { codeIsRead, keepReadable, loadCodeReading, type CodeReading } from '../../_shared/code-index-use.ts'
 import { runInBackground } from '../../_shared/background.ts'
 import { adminOrApiKey } from '../../_shared/auth.ts'
 import { toSseEvent } from '../../_shared/sse.ts'
@@ -35,6 +37,7 @@ import {
   hitsToCitations,
   isSummaryStale,
   loadExploreGraph,
+  offReposMark,
   orderTourStops,
   retrieveCodeForQuestion,
   detectExploreLayer,
@@ -45,6 +48,7 @@ import {
 import { resolveImpactChangedPaths } from '../../_shared/codebase-impact-resolve.ts'
 import { enqueueCodebaseAnalyzeJob, runCodebaseAnalyzeJob } from '../../_shared/codebase-analyze-runner.ts'
 import { normalizeWikiRoot, WIKI_STALE_MS } from '../../_shared/wiki-ingest.ts'
+import { appAccess, keyMayWrite, ONLY_READS } from '../app-access.ts'
 import { dbError, callerCanAccessProject } from '../shared.ts'
 
 const routeLog = log.child('codebase-understand')
@@ -125,40 +129,71 @@ async function upsertCodebaseChatThread(
   await db.from('codebase_chat_threads').upsert(patch, { onConflict: 'id' })
 }
 
-/** The caller only views this app: read what is built, never build (AI spend, cache writes). */
-async function isViewer(c: Context, db: ReturnType<typeof getServiceClient>, userId: string, projectId: string): Promise<boolean> {
-  return (await callerCanAccessProject(c, db, userId, projectId)).role === 'viewer'
+/** Everybody on the app reads what is stored; a new answer is for the people who may change the app. */
+async function onlyReads(c: Context, db: ReturnType<typeof getServiceClient>, userId: string, projectId: string): Promise<boolean> {
+  return (await appAccess(c, db, userId, projectId)) !== 'change'
+}
+
+/** `?force=1` asks for a new answer although the stored one still fits; a key needs the write scope for it. */
+function wantsNewAnswer(c: Context): boolean {
+  return c.req.query('force') === '1' && keyMayWrite(c)
 }
 
 async function assertProjectAccess(c: Context, projectId: string, userId: string) {
   const db = getServiceClient()
   const access = await callerCanAccessProject(c, db, userId, projectId)
   if (!access.allowed) {
-    return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Not a member of this project' } }, 403)
+    const message = (await appAccess(c, db, userId, projectId)) === 'read' ? ONLY_READS : 'Not a member of this project'
+    return c.json({ ok: false, error: { code: 'FORBIDDEN', message } }, 403)
   }
   return null
 }
 
-async function assertIndexEnabled(c: Context, projectId: string) {
-  const db = getServiceClient()
-  const { data: settings } = await db
-    .from('project_settings')
-    .select('codebase_index_enabled')
-    .eq('project_id', projectId)
-    .maybeSingle()
-  if (!settings?.codebase_index_enabled) {
-    return c.json(
-      {
-        ok: false,
-        error: {
-          code: 'INDEX_DISABLED',
-          message: 'Codebase indexing is not enabled. Turn it on in Settings or Connect.',
-        },
-      },
-      400,
-    )
+/** Parts of a split file that an explanation reads: 8 previews of 500 characters fill its 4,000. */
+const SUMMARY_PARTS = 8
+
+const NO_CODE = 'This app has no indexed code. Turn codebase indexing on in Integrations, or run mushi index.'
+const SWITCHED_OFF = "Code indexing is switched off for this app's repo, so its stored code is not read. Turn it on in Integrations."
+const REPO_ONLY = 'This needs a connected GitHub repo. Files sent with mushi index are not enough.'
+
+function indexRefused(c: Context, message: string) {
+  return c.json({ ok: false, error: { code: 'INDEX_DISABLED', message } }, 400)
+}
+
+/** The database did not answer: that says nothing about the index. */
+function indexNotChecked(c: Context) {
+  c.header('Retry-After', '30')
+  return c.json({ ok: false, error: { code: 'INDEX_NOT_CHECKED', message: "Mushi Mushi could not check this app's code index. Try again in a minute." } }, 503)
+}
+
+/** What may be read, or the answer when nothing may. `uploads`: files sent with `mushi index` are enough. */
+async function readableIndex(c: Context, projectId: string, uploads = true): Promise<{ reading: CodeReading; refused: Response | null }> {
+  const reading = await loadCodeReading(getServiceClient(), projectId)
+  const refused = reading.use === 'unknown'
+    ? indexNotChecked(c)
+    : reading.use === 'off'
+      ? indexRefused(c, SWITCHED_OFF)
+      : !codeIsRead(reading.use)
+        ? indexRefused(c, NO_CODE)
+        // The stored graph is only rebuilt for a connected repo.
+        : !uploads && reading.use === 'upload' ? indexRefused(c, REPO_ONLY) : null
+  return { reading, refused }
+}
+
+/** The files and their imports, or null when they could not be read (logged): answer with indexNotChecked. */
+async function graphOrNull(projectId: string, opts: Parameters<typeof loadExploreGraph>[2]) {
+  try {
+    return await loadExploreGraph(getServiceClient(), projectId, opts)
+  } catch (err) {
+    routeLog.warn('code graph not read', { projectId, err: err instanceof Error ? err.message : String(err) })
+    return null
   }
-  return null
+}
+
+/** A stored answer for somebody who only reads: made without the repos that are switched off by now. */
+function madeOfReadable(fingerprint: string | null, reading: CodeReading): boolean {
+  const mark = offReposMark(reading.off)
+  return mark === '' || (fingerprint ?? '').endsWith(mark)
 }
 
 async function assertLlmAvailable(c: Context, projectId: string) {
@@ -240,8 +275,8 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
     const userId = c.get('userId') as string
     const forbidden = await assertProjectAccess(c, projectId, userId)
     if (forbidden) return forbidden
-    const indexErr = await assertIndexEnabled(c, projectId)
-    if (indexErr) return indexErr
+    const { reading, refused } = await readableIndex(c, projectId)
+    if (refused) return refused
     const llmErr = await assertLlmAvailable(c, projectId)
     if (llmErr) return llmErr
 
@@ -270,7 +305,8 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
     const db = getServiceClient()
     const { data: project } = await db.from('projects').select('name').eq('id', projectId).maybeSingle()
 
-    const retrieval = await retrieveCodeForQuestion(db, projectId, lastUser.content, 12)
+    const retrieval = await retrieveCodeForQuestion(db, projectId, lastUser.content, 12, { reading })
+    if (retrieval.reason === 'not_checked') return indexNotChecked(c)
     const citations = hitsToCitations(retrieval.files)
     const codeContext = retrieval.files.length
       ? retrieval.files
@@ -427,8 +463,8 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
     const userId = c.get('userId') as string
     const forbidden = await assertProjectAccess(c, projectId, userId)
     if (forbidden) return forbidden
-    const indexErr = await assertIndexEnabled(c, projectId)
-    if (indexErr) return indexErr
+    const { reading, refused } = await readableIndex(c, projectId)
+    if (refused) return refused
     const llmErr = await assertLlmAvailable(c, projectId)
     if (llmErr) return llmErr
 
@@ -456,7 +492,8 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
 
     const db = getServiceClient()
     const { data: project } = await db.from('projects').select('name').eq('id', projectId).maybeSingle()
-    const retrieval = await retrieveCodeForQuestion(db, projectId, lastUser.content, 12)
+    const retrieval = await retrieveCodeForQuestion(db, projectId, lastUser.content, 12, { reading })
+    if (retrieval.reason === 'not_checked') return indexNotChecked(c)
     const citations = hitsToCitations(retrieval.files)
     const codeContext = retrieval.files.length
       ? retrieval.files
@@ -634,8 +671,8 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
   ) {
     const forbidden = await assertProjectAccess(c, projectId, userId)
     if (forbidden) return forbidden
-    const indexErr = await assertIndexEnabled(c, projectId)
-    if (indexErr) return indexErr
+    const { reading, refused } = await readableIndex(c, projectId)
+    if (refused) return refused
 
     const filePath = opts.filePath ?? c.req.query('file_path')
     const symbolName = opts.symbolName ?? c.req.query('symbol_name') ?? null
@@ -645,6 +682,9 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
     }
 
     const db = getServiceClient()
+    const mayRead = await keepReadable(db, projectId, reading, [filePath], (p) => p)
+    if (mayRead === null) return indexNotChecked(c)
+    if (mayRead.length === 0) return indexRefused(c, 'Code indexing is switched off for the repo this file is from, so it is not read.')
     let q = db
       .from('project_codebase_files')
       .select('content_preview, content_hash, signature, file_path, symbol_name')
@@ -654,25 +694,49 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
     if (symbolName) q = q.eq('symbol_name', symbolName)
     else q = q.is('symbol_name', null)
 
-    const { data: row, error: rowErr } = await q.maybeSingle()
+    const { data: whole, error: rowErr } = await q.maybeSingle()
     if (rowErr) return dbError(c, rowErr)
+    let row = whole
+    if (!row && !symbolName) {
+      // A file the chunker split into functions has no row of its own: its parts, in order.
+      const { data: parts, error: partsErr } = await db
+        .from('project_codebase_files')
+        .select('content_preview, content_hash, signature, file_path, symbol_name')
+        .eq('project_id', projectId)
+        .eq('file_path', filePath)
+        .is('tombstoned_at', null)
+        .order('line_start', { ascending: true })
+        .order('id', { ascending: true })
+        .limit(SUMMARY_PARTS)
+      if (partsErr) return dbError(c, partsErr)
+      if (parts?.length) {
+        row = {
+          content_preview: parts.map((p) => p.content_preview ?? '').join('\n\n'),
+          content_hash: await sha256Hex(parts.map((p) => p.content_hash ?? '').join('')),
+          signature: null, file_path: filePath, symbol_name: null,
+        }
+      }
+    }
     if (!row) {
       return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'File not indexed' } }, 404)
     }
 
     const sym = symbolName ? String(symbolName) : null
-    const { data: cached } = await db
+    const stored = db
       .from('project_codebase_summaries')
       .select('summary, model, content_hash, updated_at')
       .eq('project_id', projectId)
       .eq('file_path', filePath)
-      .is('symbol_name', sym)
-      .maybeSingle()
+    const { data: cached } = await (sym ? stored.eq('symbol_name', sym) : stored.is('symbol_name', null)).maybeSingle()
 
-    if (cached && !force && !isSummaryStale(cached.content_hash, row.content_hash)) {
+    const current = cached && !isSummaryStale(cached.content_hash, row.content_hash)
+    if ((current && !force) || (await onlyReads(c, db, userId, projectId))) {
+      // `outdated`: the file changed after this was written.
       return c.json({
         ok: true,
-        data: { summary: cached.summary, model: cached.model, cached: true, updated_at: cached.updated_at },
+        data: cached
+          ? { summary: cached.summary, model: cached.model, cached: true, updated_at: cached.updated_at, outdated: !current }
+          : { summary: null, model: null, cached: false, updated_at: null },
       })
     }
 
@@ -778,7 +842,7 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
 
   app.get('/v1/admin/projects/:id/codebase/summary', readAuth, async (c) => {
     return handleSummary(c, c.req.param('id')!, c.get('userId') as string, {
-      force: c.req.query('force') === '1',
+      force: wantsNewAnswer(c),
     })
   })
 
@@ -800,14 +864,14 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
     const userId = c.get('userId') as string
     const forbidden = await assertProjectAccess(c, projectId, userId)
     if (forbidden) return forbidden
-    const indexErr = await assertIndexEnabled(c, projectId)
-    if (indexErr) return indexErr
+    const { reading, refused } = await readableIndex(c, projectId)
+    if (refused) return refused
 
     const db = getServiceClient()
-    const fingerprint = await getIndexFingerprint(db, projectId)
-    // A viewer reads what is built and never starts the AI or writes it (security review r5, W2).
-    const viewer = await isViewer(c, db, userId, projectId)
-    const force = c.req.query('force') === '1' && !viewer
+    const fingerprint = await getIndexFingerprint(db, projectId, reading.off)
+    // Someone who only reads gets what is built (security review r5, W2).
+    const viewer = await onlyReads(c, db, userId, projectId)
+    const force = wantsNewAnswer(c) && !viewer
 
     if (!force) {
       const { data: cached } = await db
@@ -815,13 +879,15 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
         .select('stops, updated_at, index_fingerprint')
         .eq('project_id', projectId)
         .maybeSingle()
-      if (cached && (viewer || cached.index_fingerprint === fingerprint)) {
+      if (cached && (cached.index_fingerprint === fingerprint || (viewer && madeOfReadable(cached.index_fingerprint, reading)))) {
         return c.json({ ok: true, data: { stops: cached.stops, cached: true, updated_at: cached.updated_at } })
       }
       if (viewer) return c.json({ ok: true, data: { stops: [], cached: false, updated_at: null } })
     }
 
-    const { nodes, edges } = await loadExploreGraph(db, projectId)
+    const graph = await graphOrNull(projectId, { reading })
+    if (!graph) return indexNotChecked(c)
+    const { nodes, edges } = graph
     let stops = orderTourStops(nodes, edges, 10)
 
     const llmErr = await assertLlmAvailable(c, projectId)
@@ -917,13 +983,13 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
     const userId = c.get('userId') as string
     const forbidden = await assertProjectAccess(c, projectId, userId)
     if (forbidden) return forbidden
-    const indexErr = await assertIndexEnabled(c, projectId)
-    if (indexErr) return indexErr
+    const { reading, refused } = await readableIndex(c, projectId)
+    if (refused) return refused
 
     const db = getServiceClient()
-    const fingerprint = await getIndexFingerprint(db, projectId)
-    const viewer = await isViewer(c, db, userId, projectId)
-    const force = c.req.query('force') === '1' && !viewer
+    const fingerprint = await getIndexFingerprint(db, projectId, reading.off)
+    const viewer = await onlyReads(c, db, userId, projectId)
+    const force = wantsNewAnswer(c) && !viewer
 
     if (!force) {
       const { data: cached } = await db
@@ -931,7 +997,7 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
         .select('domains, updated_at, index_fingerprint')
         .eq('project_id', projectId)
         .maybeSingle()
-      if (viewer && !cached) return c.json({ ok: true, data: { domains: [], source: null, cached: false, updated_at: null } })
+      if (viewer && !(cached && madeOfReadable(cached.index_fingerprint, reading))) return c.json({ ok: true, data: { domains: [], source: null, cached: false, updated_at: null } })
       if (cached && (viewer || cached.index_fingerprint === fingerprint)) {
         const domains = (cached.domains ?? []) as DomainView[]
         return c.json({
@@ -946,7 +1012,9 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
       }
     }
 
-    const { nodes } = await loadExploreGraph(db, projectId)
+    const graph = await graphOrNull(projectId, { reading })
+    if (!graph) return indexNotChecked(c)
+    const { nodes } = graph
     const fileList = nodes
       .slice(0, 80)
       .map((n) => `- ${n.metadata.file_path} (${n.metadata.layer})`)
@@ -1049,8 +1117,8 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
     const userId = c.get('userId') as string
     const forbidden = await assertProjectAccess(c, projectId, userId)
     if (forbidden) return forbidden
-    const indexErr = await assertIndexEnabled(c, projectId)
-    if (indexErr) return indexErr
+    const { refused } = await readableIndex(c, projectId, false)
+    if (refused) return refused
 
     const body = (await c.req.json().catch(() => ({}))) as { changed_paths?: string[] }
     const db = getServiceClient()
@@ -1444,9 +1512,10 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
       })
     }
 
-    const db = getServiceClient()
-    const { nodes, edges } = await loadExploreGraph(db, projectId)
-    const impact = computeImportImpact(resolved.data.changed_paths, nodes, edges)
+    // It colours the map, which draws every stored file.
+    const graph = await graphOrNull(projectId, { stored: true })
+    if (!graph) return indexNotChecked(c)
+    const impact = computeImportImpact(resolved.data.changed_paths, graph.nodes, graph.edges)
 
     return c.json({
       ok: true,

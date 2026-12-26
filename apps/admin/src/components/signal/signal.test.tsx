@@ -256,6 +256,16 @@ describe('StageTrain and StatusGlyph', () => {
     const plain = mount(createElement(StatusGlyph, { tone: 'warn' }))
     expect(plain.querySelector('svg')!.getAttribute('aria-hidden')).toBe('true')
   })
+
+  it('draws what needs a person solid and a note as an outline, in one box for all', () => {
+    const svg = (tone: 'danger' | 'warn' | 'ok' | 'info' | 'off') => mount(createElement(StatusGlyph, { tone })).querySelector('svg')!
+    for (const tone of ['danger', 'warn', 'ok'] as const) expect(svg(tone).getAttribute('fill'), tone).toBe('currentColor')
+    for (const tone of ['info', 'off'] as const) expect(svg(tone).getAttribute('fill'), tone).toBe('none')
+    for (const tone of ['danger', 'warn', 'ok', 'info', 'off'] as const) {
+      expect(svg(tone).getAttribute('viewBox'), tone).toBe('0 0 12 12')
+      expect(svg(tone).getAttribute('class'), tone).toContain('h-3 w-3')
+    }
+  })
 })
 
 describe('ThresholdBar and Chip', () => {

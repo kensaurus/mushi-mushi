@@ -4,7 +4,7 @@ Source: https://kensaur.us/mushi-mushi/docs/admin/feedback
 
 ---
 title: Help & support
-description: The Help & support page in Mushi Mushi lists the support tickets you filed from the console, active, shipped and all, with unread replies in one place.
+description: The Help & support page in Mushi Mushi shows what became of each bug or idea you sent from the console, and when it was sent, answered and shipped.
 ---
 
 # Help & support
@@ -12,17 +12,22 @@ description: The Help & support page in Mushi Mushi lists the support tickets yo
 **Route:** `/feedback` (sidebar: **Help & support**, in the sidebar footer; the page was called Feedback hub before)
 
 > **Scenario:** You filed support tickets with the Mushi Mushi team from the console and
-> want one place for active vs shipped feedback with unread replies.
+> want to know what became of each one.
 
-Tabs: **Overview · Active · Shipped · All**.
+When the team answered an open message, that message leads the page with **Read the
+answer**. Otherwise the first line says how many are open and how many shipped.
 
-- **Overview**: a status banner, the top priority, and how support tickets differ from
-  your users' bug reports.
-- **Active**: open and in-progress tickets. A **New reply** badge marks an unread reply.
-- **Shipped**: ideas linked to a release, with a version chip showing where your request landed.
-- **All**: the full history, filterable by **Bugs** or **Features**.
+Under it is every message, each with a short line of what became of it: **Sent**,
+**Answered**, **Shipped** (or **Resolved**, **Closed**, **Cancelled by you**), each with
+its date.
 
-Open a ticket to see its detail.
+Tabs: **All · Active · Shipped**.
+
+- **All**: everything you sent, filterable by **Bugs** or **Features**.
+- **Active**: open and in-progress messages.
+- **Shipped**: ideas that came in a release, with its version.
+
+Open a message to read the answer in full, or to cancel it.
 
 ## Related pages
 

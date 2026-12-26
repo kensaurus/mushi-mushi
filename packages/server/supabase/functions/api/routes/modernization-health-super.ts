@@ -438,12 +438,14 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
     if ('response' in resolvedProject) return resolvedProject.response;
     const projectId = resolvedProject.project.id;
 
-    const { data } = await db
+    const { data, error } = await db
       .from('integration_health_history')
       .select('id, kind, status, latency_ms, message, source, checked_at')
       .eq('project_id', projectId)
       .order('checked_at', { ascending: false })
       .limit(200);
+    // A failed read is not "never checked": every service on Integrations would say so.
+    if (error) return dbError(c, error);
 
     return c.json({ ok: true, data: { history: data ?? [] } });
   });
@@ -748,5 +750,5 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
   // Per-project billing summary for the admin /billing page.
   // Returns the resolved tier, current-period usage, included quota, overage
   // rate, and Stripe customer/subscription state — everything the BillingPage
-  // + PdcaCockpit + QuotaBanner read from one call.
+  // + Home's allowance row read from one call.
 }

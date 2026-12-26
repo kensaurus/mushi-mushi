@@ -1,6 +1,6 @@
 /**
  * FILE: packages/server/supabase/functions/api/routes/work.ts
- * PURPOSE: Local workers (ADR 0048, console ops plan P2), served by `api-loop`
+ * PURPOSE: Local workers (ADR 0048, console ops plan P2), served by `api-work`
  *          (deploy size limit; `api` forwards these paths).
  *
  *   The daemon (`mushi work --daemon`), with a worker:run key only:
@@ -15,6 +15,8 @@
  *                                          one audit pass (ADR 0050)
  *                                          A Screens capture of a phone app (ADR 0079) comes right after,
  *                                          for a daemon that drives an emulator (takes screens_capture)
+ *                                          An upkeep job (ADR 0161, work-upkeep.ts) comes last, for a fix
+ *                                          lane with nothing else to do (takes upkeep)
  *     POST /v1/worker/claims/:id/apk       a capture claim: a fresh download address of its APK
  *     POST /v1/worker/claims/:id/renew     extend the lease
  *     POST /v1/worker/claims/:id/done      { outcome, failureKind?, fixId?, prUrl?, detail?, headAfter? }
@@ -56,6 +58,7 @@
  */
 
 import { cleanText } from '../../_shared/clean-text.ts'
+import { asRead } from '../../_shared/request-write-scope.ts'
 import { askIdOf, claimAsk, settleAskClaim, type ReadPull } from '../../_shared/work-asks.ts'
 import { limitBody } from '../../_shared/body-limit.ts'
 import { keyProjectLimit } from '../../_shared/key-project-scope.ts'
@@ -128,7 +131,9 @@ import {
 } from '../../_shared/work-lanes.ts'
 import { callerCanAccessProject, callerCanAccessProjects, callerReachableProjectIds } from '../shared.ts'
 import { readKeyEnds } from '../../_shared/worker-key-end.ts'
-import { flagClaim, flagHost, flagsFor, registerWorkStatusRoutes } from './work-status.ts'
+import { claimUpkeep, upkeepEnding } from './work-upkeep.ts'
+import { flagClaim, flagHost, flagsFor } from './work-flag-reads.ts'
+import { registerWorkStatusRoutes } from './work-status.ts'
 import { cursorLoginView, parseStoredCursorLogin } from '../../_shared/cursor-login.ts'
 import { plaintextHolder } from '../../_shared/key-holder.ts'
 import { err, HOST_COLUMNS, LANE_COLUMNS, laneAgentOf, readLanesWithAgent, registerWorkerHeartbeatRoute, workerOnly, type HostRow, type LaneRow } from './work-heartbeat.ts'
@@ -146,6 +151,8 @@ import { contentClaimOf } from '../../_shared/content-claim.ts'
 import { safetyCheck, type SafetyVerdict } from '../../_shared/safety-stops.ts'
 import { NO_AGENT_UNREADABLE, noAgentReason } from '../../_shared/ai-scan/no-agent.ts'
 import { driftConfirmBlocks } from '../../_shared/security-check/drift-confirm.ts'
+import { UPKEEP_NO_CHANGES } from '../../_shared/upkeep-link.ts'
+import { upkeepReports } from '../../_shared/upkeep-link-db.ts'
 import { activeAutoPause, automaticFixRefusal } from '../../_shared/report-auto-budget.ts'
 import { storeAutoPause } from '../../_shared/report-auto-budget-db.ts'
 import { retryAfter } from '../../_shared/retry-after.ts'
@@ -253,9 +260,9 @@ interface ClaimRow {
   lane_id: string
   host_id: string
   project_id: string
-  /** Null for conflict, audit, fresh_eyes and capture claims. */
+  /** Null for conflict, audit, fresh_eyes, capture and upkeep claims. */
   report_id: string | null
-  kind: 'fix' | 'conflict' | 'audit' | 'fresh_eyes' | 'capture'
+  kind: 'fix' | 'conflict' | 'audit' | 'fresh_eyes' | 'capture' | 'upkeep'
   merge_queue_id: string | null
   /** A first-time user test the console queued (fresh_eyes claims), or a Screens capture (capture claims). */
   ux_run_id: string | null
@@ -367,7 +374,8 @@ async function autoRequeue(db: Db, claim: ClaimRow, failureKind: string | null, 
 
 /**
  * End leases that ran out in this app: expired, counted as infra. A report is
- * put back once; a conflict's queue row is freed and its cap slot given back.
+ * put back once; a conflict's queue row is freed and its cap slot given back; an
+ * upkeep job may be taken over.
  */
 export async function expireLeases(db: Db, projectId: string, now: Date): Promise<number> {
   const { data, error } = await db
@@ -383,6 +391,7 @@ export async function expireLeases(db: Db, projectId: string, now: Date): Promis
   }
   let n = 0
   for (const claim of (data ?? []) as ClaimRow[]) {
+    const endUpkeep = await upkeepEnding(db, claim)
     const { data: ended } = await db
       .from('work_claims')
       .update({ status: 'expired', outcome: 'lease_expired', failure_kind: 'infra', finished_at: now.toISOString(), updated_at: now.toISOString(), detail: 'The worker stopped renewing its lease (it was stopped, lost its network or crashed).' })
@@ -398,6 +407,8 @@ export async function expireLeases(db: Db, projectId: string, now: Date): Promis
       await endFreshEyesRun(db, claim.ux_run_id, 'lease_expired', null, now)
     } else if (claim.kind === 'capture') {
       await endCaptureRun(db, claim.ux_run_id, 'lease_expired', null, now)
+    } else if (claim.kind === 'upkeep') {
+      await endUpkeep('gone', now)
     } else {
       const askId = await claimAskId(db, claim)
       if (askId) await settleAskClaim(db as never, askId, { headAfter: null, detail: 'the worker stopped answering.' }, now)
@@ -715,10 +726,11 @@ async function claimCombinedChildren(
 ): Promise<string[]> {
   const want = [...new Set(ids)].filter((id) => id !== lead.reportId).slice(0, TOGETHER_MAX_PER_PR - 1)
   if (want.length === 0) return []
-  const [reps, atts, jobs] = await Promise.all([
+  const [reps, atts, jobs, upkeep] = await Promise.all([
     db.from('reports').select('id, project_id, status, lane, category, user_category, user_intent, category_confirmed_at, stage1_classification, stage2_analysis').in('id', want),
     db.from('fix_attempts').select(ATTEMPT_COLUMNS).in('report_id', want),
     db.from('fix_dispatch_jobs').select('report_id').in('report_id', want).in('status', ['queued', 'running']),
+    upkeepReports(db as never, want),
   ])
   if (reps.error || atts.error || jobs.error) {
     wlog.warn('combined fix: its other reports could not be read; the lead runs alone', { claimId: lead.claimId })
@@ -726,7 +738,7 @@ async function claimCombinedChildren(
   }
   const attempts = new Map<string, AttemptLite[]>()
   for (const a of (atts.data ?? []) as AttemptLite[]) attempts.set(a.report_id, [...(attempts.get(a.report_id) ?? []), a])
-  const facts = { projectId: lead.projectId, attempts, inFlight: new Set(((jobs.data ?? []) as Array<{ report_id: string }>).map((j) => j.report_id)), claimed: new Set<string>(), hasRepo: true }
+  const facts = { projectId: lead.projectId, attempts, inFlight: new Set(((jobs.data ?? []) as Array<{ report_id: string }>).map((j) => j.report_id)), claimed: new Set<string>(), hasRepo: true, upkeep }
   const byId = new Map(((reps.data ?? []) as Array<{ id: string; project_id: string; status: string | null }>).map((r) => [r.id, r]))
   const went: string[] = []
   for (const id of want) {
@@ -969,6 +981,9 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   // A drift finding whose saved removals wait for a person on Security is never handed out (drift-confirm.ts).
   const waitingDrift = await driftConfirmBlocks(db as never, candidates.map((r) => r.id))
   if (waitingDrift.size) candidates = candidates.filter((r) => !waitingDrift.has(r.id))
+  // Nor is the report of an upkeep run (ADR 0161): its pull request is a person's.
+  const upkeepIds = await upkeepReports(db as never, candidates.map((r) => r.id))
+  if (upkeepIds.size) candidates = candidates.filter((r) => !upkeepIds.has(r.id))
   // Owner decision (b), 2026-12-05: the lane's own picks (never its queue)
   // wait while their source rarely ships or enough of Mushi's own fixes wait on a person. Said, not skipped.
   const asks = await askCapForLane(db as never, lane.project_id, candidates.filter((r) => !r.fromQueue).map(laneAskRow))
@@ -997,6 +1012,8 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     if (asks.reason) return c.json({ ok: true, data: { claim: null, reason: asks.reason, readyToDraft: asks.held.size } })
     if (attention.reason) return c.json({ ok: true, data: { claim: null, reason: attention.reason, readyToDraft: attention.held.size } })
     if (securityHeld > 0) return c.json({ ok: true, data: { claim: null, reason: unsandboxedRefusal(host.hostname, 'security') } })
+    const upkeep = cfg.mode === 'fix' && !takesQueueOnly(lane.min_severity) ? await claimUpkeep(db, lane, host, { now, leaseUntil, userId, madeBy }) : null
+    if (upkeep) return c.json({ ok: true, data: { claim: { id: upkeep.claimId, kind: 'upkeep', laneId: lane.id, projectId: lane.project_id, leaseUntil, model: cfg.model, agent: 'cursor', upkeep: upkeep.upkeep } } })
     const reason = cfg.mode === 'skill'
       ? "Nothing to work on: no skill-run round waits in this lane's queue."
       : takesQueueOnly(lane.min_severity)
@@ -1218,6 +1235,7 @@ async function done(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     finished_at: now.toISOString(),
     updated_at: now.toISOString(),
   }
+  const endUpkeep = await upkeepEnding(db, own)
   const endClaim = (fields: Record<string, unknown>) => db.from('work_claims').update(fields).eq('id', own.id).eq('status', 'active').select('id')
   // ADR 0109: which Cursor account paid; a database without the columns yet still ends the claim.
   let endedRes = await endClaim(d.account ? { ...endFields, cursor_account_id: d.account.id, account_spent: d.account.spent } : endFields)
@@ -1244,6 +1262,10 @@ async function done(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   }
   if (own.kind === 'capture') {
     await endCaptureRun(db, own.ux_run_id, d.outcome, d.detail, now)
+    return c.json({ ok: true, data: { requeued: false } })
+  }
+  if (own.kind === 'upkeep') {
+    await endUpkeep(d, now)
     return c.json({ ok: true, data: { requeued: false } })
   }
   if (askId) {
@@ -1500,6 +1522,7 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     if (x.kind === 'audit') return 'Code-read audit pass'
     if (x.kind === 'fresh_eyes') return 'First-time user test'
     if (x.kind === 'capture') return 'Screens capture'
+    if (x.kind === 'upkeep') return 'Upkeep job'
     return title(x.report_id ?? '')
   }
   // Why no agent may open an app's repo (noAgentReason): its lanes' fixes wait, and the console says why.
@@ -1576,7 +1599,7 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
             minSeverity: l.min_severity,
             agent: laneAgentOf(l),
             agentStop: agentStops.get(l.project_id) ?? null,
-            canChange: mayControlLane(userId, hosts.get(l.host_id)?.owner_user_id, roles.get(l.project_id)?.role ?? null),
+            canChange: mayQueueOnAppLanes(roles.get(l.project_id) ?? { allowed: false, role: null }) && mayControlLane(userId, hosts.get(l.host_id)?.owner_user_id, roles.get(l.project_id)?.role ?? null),
             repo: l.repo,
             status: l.status ?? {},
             lastSeenAt: l.last_seen_at,
@@ -1600,7 +1623,7 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
             counts7d: {
               runs: finished.length,
               prs: finished.filter((x) => x.outcome === 'pr_opened').length,
-              merges: finished.filter((x) => x.outcome === 'pushed').length,
+              merges: finished.filter((x) => x.outcome === 'pushed' && x.kind !== 'upkeep').length,
               filed: finished.filter((x) => x.outcome === 'filed').length,
               noChange: finished.filter((x) => x.outcome === 'no_change' || x.outcome === 'verdict' || x.outcome === 'refused').length,
               gone: finished.filter((x) => x.outcome === 'gone').length,
@@ -1791,6 +1814,7 @@ async function putQueue(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     // A drift finding whose saved removals wait for a person on Security never goes to a worker (drift-confirm.ts).
     const waiting = await driftConfirmBlocks(db as never, ids)
     if (waiting.size) return err(c, 'DRIFT_CONFIRM_FIRST', [...waiting.values()][0]!, 409)
+    if ((await upkeepReports(db as never, ids)).size) return err(c, 'UPKEEP_FIX', UPKEEP_NO_CHANGES, 409)
     if (adding && ids.length === 0) return err(c, 'ALREADY_CLOSED', reportIds.length === 1 ? 'That report is already fixed or dismissed, so there is nothing to queue.' : 'These reports are all fixed or dismissed already, so there is nothing to queue.', 409)
   }
   const current = await waitingQueue(db, lane)
@@ -2043,7 +2067,8 @@ const utcMinute = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC
  * of apps the caller cannot open are left alone and not named. A revoked
  * machine refuses the whole request. Resuming skips a lane whose stop date
  * passed (it would still take nothing), and a code lane on a machine that may run no
- * code (hostMayRunCode): the answer names each and why. One audit row per changed
+ * code (hostMayRunCode): the answer names each and why, and each lane of an app the
+ * caller only views. One audit row per changed
  * lane, written first.
  */
 async function setHostLanesPaused(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
@@ -2061,8 +2086,11 @@ async function setHostLanesPaused(c: Ctx, deps: WorkRouteDeps): Promise<Response
   if (laneErr) return err(c, 'DB_ERROR', 'Could not read the lanes.', 500)
   const host = hostRow as HostRow | null
   const lanes = ((laneRows ?? []) as LaneRow[])
-  const access = lanes.length ? await deps.accessMany(c, db, userId, [...new Set(lanes.map((l) => l.project_id))]) : new Map()
-  const visible = lanes.filter((l) => access.get(l.project_id)?.allowed)
+  const appIds = [...new Set(lanes.map((l) => l.project_id))]
+  const access = lanes.length ? await deps.accessMany(c, db, userId, appIds) : new Map()
+  // A changing request reaches no app the caller only views; read those too, to name their lanes.
+  const seen = lanes.length ? await asRead(() => deps.accessMany(c, db, userId, appIds)) : new Map()
+  const visible = lanes.filter((l) => access.get(l.project_id)?.allowed || seen.get(l.project_id)?.allowed)
   if (!host || (host.owner_user_id !== userId && visible.length === 0)) return err(c, 'NOT_FOUND', 'Worker not found.', 404)
   if (host.revoked_at) return err(c, 'HOST_REVOKED', `${host.hostname} was revoked, so its lanes take nothing. Set the machine up again with mushi worker install.`, 409)
 
@@ -2073,8 +2101,9 @@ async function setHostLanesPaused(c: Ctx, deps: WorkRouteDeps): Promise<Response
   const note = (l: LaneRow): LaneNote => ({ id: l.id, name: l.name, projectId: l.project_id })
   const mayRunCode = hostMayRunCode(host.status, host.unsandboxed_decision)
   for (const l of visible) {
-    const role = access.get(l.project_id)?.role ?? null
-    if (role === 'viewer') skipped.push({ ...note(l), reason: 'You can only view this app, so you cannot pause or resume its lanes.' })
+    const app = access.get(l.project_id)
+    const role = app?.allowed ? app.role : 'viewer'
+    if (role === 'viewer') skipped.push({ ...note(l), reason: 'You can only view this app. Only an owner or member of that app can change it.' })
     else if (!mayControlLane(userId, host.owner_user_id, role)) skipped.push({ ...note(l), reason: LANE_CONTROL_REFUSAL })
     else if (l.paused === paused) unchanged.push(note(l))
     else if (!paused && !mayRunCode && laneTakesCodeWork({ ...l, paused: false }, now)) skipped.push({ ...note(l), reason: sandboxRequiredRefusal(host.hostname, host.status) })

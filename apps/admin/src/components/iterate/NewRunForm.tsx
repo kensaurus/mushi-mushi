@@ -6,7 +6,7 @@
 import { useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
-import { Card, Btn, Input } from '../ui'
+import { Btn, Input } from '../ui'
 import { IconIterate } from '../icons'
 import { usePageData } from '../../lib/usePageData'
 import type { ClaudeModelLists } from '../../lib/claudeModels'
@@ -71,9 +71,8 @@ export function NewRunForm({ projectId, projectName, onCreated }: Props) {
   }
 
   return (
-    <Card className="max-w-2xl space-y-5 p-6">
+    <div className="max-w-2xl space-y-5">
       <div className="space-y-1">
-        <h2 className="text-sm font-semibold text-fg">Start an improvement run</h2>
         <HelpNote>
           The runner fetches the target URL, loops producer → critic until the target score is met or max
           iterations{projectName ? ` for ${projectName}` : ''}.
@@ -170,6 +169,6 @@ export function NewRunForm({ projectId, projectName, onCreated }: Props) {
       >
         Queue run
       </Btn>
-    </Card>
+    </div>
   )
 }

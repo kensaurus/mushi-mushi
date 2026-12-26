@@ -5,7 +5,7 @@
 
 export type JudgeTabId = 'overview' | 'trend' | 'evaluations' | 'prompts'
 
-export type JudgeTopPriority =
+type JudgeTopPriority =
   | 'no_project'
   | 'no_evals'
   | 'low_score'

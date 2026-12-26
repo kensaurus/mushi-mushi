@@ -17,6 +17,7 @@ import {
   resolveBaseBranch,
   type FileChange,
 } from './github-pr.ts'
+import { githubRefusalOf } from './github-refusal.ts'
 import {
   SDK_UPGRADE_PR_LABELS,
   SDK_UPGRADE_PR_TITLE,
@@ -420,7 +421,9 @@ export async function runSdkUpgradeJob(jobId: string): Promise<SdkUpgradeRunResu
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     log.error('sdk-upgrade-runner: unexpected error', { jobId, error: message })
-    await finalize('failed', { error: message.slice(0, 500) })
-    return { ok: false, status: 'failed', error: message }
+    // The person reads this one: GitHub's reason in plain words when it refused.
+    const error = githubRefusalOf(err)?.message ?? message
+    await finalize('failed', { error: error.slice(0, 500) })
+    return { ok: false, status: 'failed', error }
   }
 }

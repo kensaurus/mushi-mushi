@@ -14,6 +14,8 @@ const PERSON = id(21)
 let db: FakeDb
 let caller: Record<string, unknown> = {}
 const asked = vi.hoisted(() => [] as unknown[])
+/** What the embedding call throws, when set. */
+let refuse: Error | null = null
 const logAudit = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => {}))
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => db }))
@@ -27,7 +29,7 @@ vi.mock('../../supabase/functions/api/middleware/auth.ts', async (orig) => ({ ..
 vi.mock('../../supabase/functions/_shared/entitlements.ts', async (orig) => ({ ...(await orig<Record<string, unknown>>()), requireFeature: () => async (_c: unknown, n: () => Promise<void>) => n() }))
 vi.mock('../../supabase/functions/_shared/audit.ts', async (orig) => ({ ...(await orig<Record<string, unknown>>()), logAudit }))
 vi.mock('../../supabase/functions/_shared/nl-query.ts', async (orig) => ({ ...(await orig<Record<string, unknown>>()), executeNaturalLanguageQuery: async (_db: unknown, apps: string[]) => { asked.push(apps); return { sql: '', explanation: '', results: [], summary: 'from a model' } } }))
-vi.mock('../../supabase/functions/_shared/embeddings.ts', async (orig) => ({ ...(await orig<Record<string, unknown>>()), createEmbedding: async (_q: string, o: { projectId: string }) => { asked.push(o.projectId); return [0] } }))
+vi.mock('../../supabase/functions/_shared/embeddings.ts', async (orig) => ({ ...(await orig<Record<string, unknown>>()), createEmbedding: async (_q: string, o: { projectId: string }) => { asked.push(o.projectId); if (refuse) throw refuse; return [0] } }))
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
 
 let app: Hono
@@ -45,6 +47,7 @@ beforeAll(async () => {
 const NOW = new Date().toISOString()
 beforeEach(() => {
   caller = {}
+  refuse = null
   logAudit.mockClear()
   asked.length = 0
   // Row n1 is of the first team's app, n2 of the second's, n3 of a team the person is not on.
@@ -214,6 +217,22 @@ describe('a question to an AI, no app named: the apps of the chosen team, and th
     expect((await find(EMPTY)).data).toEqual({ results: [] })
     expect((await find(ONE, { projectId: APP_X })).error?.code).toBe('FORBIDDEN')
     expect(asked).toEqual([])
+  })
+
+  it('a search over several apps runs under the strictest AI privacy setting, and says what to do when it may not run', async () => {
+    const { EmbeddingKeyError } = await import('../../supabase/functions/_shared/embeddings.ts')
+    const { clearOpenRouterPrivacyCache } = await import('../../supabase/functions/_shared/byok.ts')
+    clearOpenRouterPrivacyCache()
+    db.tables.project_settings = [{ project_id: APP_2, openrouter_privacy: 'zero_retention' }]
+    const find = async (more = {}) => (await post('/v1/admin/reports/similarity', { query: 'login fails', ...more })).error
+    await find()
+    await find({ projectId: APP_1 })
+    expect(asked).toEqual([APP_2, APP_1])
+    refuse = new EmbeddingKeyError('own_key_needed', 'x')
+    expect(await find()).toEqual({ code: 'OWN_AI_KEY_NEEDED', message: 'This search needs a working OpenAI or OpenRouter key of your own, because AI privacy of an app in it is set to "Keep nothing". Search one app, or add a key or change AI privacy in Settings → AI keys.' })
+    refuse = new Error('Embedding API error: 503')
+    expect((await find())?.code).toBe('SIMILARITY_FAILED')
+    clearOpenRouterPrivacyCache()
   })
 
   describe.each([

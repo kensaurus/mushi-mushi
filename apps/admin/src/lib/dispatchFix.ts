@@ -216,7 +216,7 @@ export function useDispatchFix(reportId: string, projectId: string) {
     }
   }, [poll])
 
-  const dispatch = useCallback(async (options?: { agentOverride?: string; targetRepoId?: string; instructions?: string; cursorKeyId?: string }) => {
+  const dispatch = useCallback(async (options?: { agentOverride?: string; targetRepoId?: string; instructions?: string; cursorKeyId?: string }): Promise<{ ok: true; dispatchId: string } | { ok: false; error: string }> => {
     cancelled.current = false
     reachedTerminal.current = false
     setState({ status: 'queueing' })
@@ -240,13 +240,15 @@ export function useDispatchFix(reportId: string, projectId: string) {
     if (!res.ok || !res.data) {
       // Plain English for the chip; the code used to lead it
       // ("AUTOFIX_DISABLED: Enable Autofix in project settings first").
-      setState({ status: 'failed', error: dispatchErrorText((res as { error?: { code?: string; message?: string } }).error) })
-      return
+      const error = dispatchErrorText((res as { error?: { code?: string; message?: string } }).error)
+      setState({ status: 'failed', error })
+      return { ok: false, error }
     }
     const { dispatchId } = res.data
     trackSelf('fix_dispatched', { report_id: reportId, agent: options?.agentOverride ?? 'default' })
     setState({ status: 'queued', dispatchId })
     void subscribeStream(dispatchId)
+    return { ok: true, dispatchId }
   }, [reportId, projectId, subscribeStream])
 
   const cancel = useCallback(() => {

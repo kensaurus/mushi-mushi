@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { buildFixQueue, fixQueueSectionOf, sentryQuiet, type FixQueueRow } from '../../supabase/functions/_shared/fix-queue.ts'
+import { buildFixQueue, fixQueueSectionOf, sentryQuiet, withSentryQuiet, type FixQueueRow } from '../../supabase/functions/_shared/fix-queue.ts'
 
 function row(id: string, state: string, at: string, merged_at: string | null = null): FixQueueRow {
   return {
@@ -159,6 +159,21 @@ describe('buildFixQueue', () => {
 
 // Owner walk 2026-12-09 (F8): MUSHI-MUSHI-ADMIN-8 and SERVER-4E were archived in Sentry (by Mushi Mushi,
 // after the agent's "not actionable") and stayed in Needs you as questions.
+describe('withSentryQuiet', () => {
+  const link = { archived_at: '2026-12-04T10:25:57Z', resolved_at: null, last_seen_at: '2026-12-04T09:01:43Z' }
+  const asked = { state: 'needs_you', agent_verdict: 'not_actionable' }
+
+  it('says it only for an agent\'s answer that waits for a person', () => {
+    expect(withSentryQuiet(asked, [link])).toEqual({ ...asked, sentry_quiet: { state: 'archived', since: '2026-12-04T10:25:57Z' } })
+    for (const state of [{ state: 'needs_you', agent_verdict: null }, { state: 'drafting', agent_verdict: 'not_actionable' }]) expect(withSentryQuiet(state, [link])).toBe(state)
+  })
+
+  it('says nothing once Sentry saw it again, or without a link', () => {
+    expect(withSentryQuiet(asked, [{ ...link, last_seen_at: '2026-12-05T00:00:00Z' }])).toBe(asked)
+    expect(withSentryQuiet(asked, [])).toBe(asked)
+  })
+})
+
 describe('sentryQuiet', () => {
   const link = (archived_at: string | null, resolved_at: string | null, last_seen_at: string | null) => ({ archived_at, resolved_at, last_seen_at })
 

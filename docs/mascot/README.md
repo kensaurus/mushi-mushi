@@ -94,6 +94,21 @@ journey state; `fieldGuide.test.ts` checks each one.
 - Only mentions buttons that are on that screen.
 - Writes "Mushi Mushi", never a bare "Mushi".
 
+### On an empty page
+
+`PageEmpty` (`components/ui/page-layout.tsx`) draws him on the line every bug walks
+(`components/signal/EmptyWay.tsx`). The picture says which kind of empty it is:
+
+| `kind` | Pose | The line | Use it when |
+| --- | --- | --- | --- |
+| `new` (the default) | `point` | He points at the dip still to come, dashed | Nothing has come yet |
+| `clear` | `allclear` | Level | There is nothing left to do, and every read has answered |
+| `none` | `magnify` | He looks into the empty dip | A filter or a search found nothing |
+| `off` | `laptop` | It stops | The feature is not switched on here |
+
+He says nothing there: the page's one sentence does. An empty part inside a page is an
+`EmptyState`, a line of text without him.
+
 ### Placement rules
 
 - **At most one Kenji per screen.** Each route has one owner. This counts

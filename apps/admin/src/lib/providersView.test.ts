@@ -4,10 +4,10 @@
 
 import { describe, expect, it } from 'vitest'
 import type { AiRoute, OpsMeta, OpsSnapshot, ProviderAccount, ProviderState } from './kensaurusOpsTypes'
+import { actorLabel, diffFields } from './providersHistory'
 import {
   accountLabel,
   allSharedAccounts,
-  actorLabel,
   ageLabel,
   applyOptimistic,
   buildAlerts,
@@ -15,7 +15,6 @@ import {
   buildHourlyBars,
   buildSpendGrid,
   cellKey,
-  diffFields,
   formatMicroUsd,
   groupHistory,
   incidentText,

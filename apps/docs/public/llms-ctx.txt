@@ -20,6 +20,8 @@ description: Run npx mushi-mushi, ship, and let Mushi Mushi turn your first user
 
 # Incident loop
 
+A user hit a bug in your live app, and you want your AI to fix it. The bug arrives in your Mushi Mushi list with the likely cause, and you paste its fix prompt into Cursor. If you build with AI, start here.
+
 - A user reports a bug in your live app, and Mushi Mushi works out what probably broke.
 - Your editor reads that over MCP, with instructions for the fix.
 - Your AI makes the change. You read it before it goes live. You need no extra AI key.
@@ -119,6 +121,8 @@ description: Set up the Mushi Mushi MCP server with npx mushi-mushi setup. Read 
 ---
 
 # MCP server
+
+Ask your editor what broke. Mushi Mushi answers there, with the report, the likely cause and how to fix it. The connection uses MCP, the standard way AI editors connect to outside tools.
 
 - MCP is how your AI editor (Claude Code, VS Code or Cursor, now called Grok Build) talks to Mushi Mushi.
 - Add the server in one click, sign in once in your browser. No key to paste.
@@ -422,6 +426,8 @@ description: Install Mushi Mushi with npx mushi-mushi, connect Cursor or Claude 
   **Built with Lovable or Bolt?** You need no terminal: [paste one prompt](/quickstart/lovable-bolt).
   **A phone app?** Go to [your phone app](/quickstart/mobile).
 
+Four steps: install it, report something, read the cause in your editor, then put it on your live site.
+
 ### Install
 
 Run this in your app's folder. It finds your framework, signs you in through
@@ -509,6 +515,10 @@ No SDK for your stack? Send reports with [one curl](/quickstart/http-api).
 
 ## Where to start
 
+Pick the one that sounds like you.
+
+A first diagnosis usually arrives in about 10 seconds. Pick a starting point:
+
 ## Good to know
 
 - You can [bring in a bug you already have in Sentry](/sdks/cli#sentry-issues-already-open).
@@ -532,6 +542,8 @@ description: Where to find your Mushi Mushi project ID and API key, what the rep
 # Project ID & API keys
 
 Mushi Mushi knows your app by two values: a **project ID** and an **API key**. `npx mushi-mushi` makes them for you and writes them to `.env.local`. In the console, **Manage apps** shows the project ID and makes new keys. A key is shown only once, when it is made.
+
+The wizard makes two keys (passwords your tools use to talk to Mushi Mushi): an SDK key that can only send reports, which goes in your app, and a CLI key that can also read them, which stays on your computer and also works for the MCP tools in your editor.
 
 The keys for OpenAI or Anthropic in the console's settings are something else: those are your own AI keys.
 
@@ -636,6 +648,8 @@ with a fix your AI editor can apply.
 The fastest way is one command in your app's folder, `npx mushi-mushi`. It
 gets your keys and installs the package, then prints the code for step 2 for
 you to paste. The steps below are the same thing by hand.
+
+  The wizard makes two keys (passwords your tools use to talk to Mushi Mushi): an SDK key that can only send reports, which goes in your app, and a CLI key that can also read them, which stays on your computer and also works for the MCP tools in your editor.
 
   **Coming from Create React App?** Migrate to Vite first: see
   the [CRA → Vite migration guide](/migrations/cra-to-vite). All Mushi Mushi React
@@ -1036,7 +1050,7 @@ read the contract before drafting a fix.
 ```
 
 See [`@mushi-mushi/mcp`](https://www.npmjs.com/package/@mushi-mushi/mcp)
-on npm for the full **158-tool** catalog and
+on npm for the full **160-tool** catalog and
 [Connecting your orchestrator](/concepts/orchestrator-interop) for the
 non-MCP surfaces (REST, A2A, AG-UI SSE).
 

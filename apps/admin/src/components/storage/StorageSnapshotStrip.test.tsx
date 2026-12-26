@@ -1,9 +1,8 @@
 /**
  * @vitest-environment jsdom
  *
- * FILE: apps/admin/src/components/storage/StorageSnapshotStrip.test.tsx
- * PURPOSE: Round-3 sweep (2026-11-19): built-in storage with nothing saved is one line, not a
- *          chip, a sentence and two empty tiles saying it four ways.
+ * Round-3 sweep (2026-11-19): the built-in storage is one line, not a chip, a sentence and two empty tiles
+ * saying it four ways. The numbers are on the app's row.
  */
 
 import { createElement } from 'react'
@@ -13,30 +12,28 @@ import { describe, expect, it } from 'vitest'
 import { StorageSnapshotStrip } from './StorageSnapshotStrip'
 import type { StorageStats } from './types'
 
-function html(stats: Partial<StorageStats>): string {
+function html(stats: Partial<StorageStats>, mayConfigure = true): string {
   return renderToStaticMarkup(
     createElement(MemoryRouter, null,
       createElement(StorageSnapshotStrip, {
-        stats: { projectId: 'p1', projectName: 'kensaur.us', activeProjectConfigured: false, activeProjectObjects: 0, activeProjectLastWrite: null, ...stats } as StorageStats,
-        statsFetchedAt: null,
-        onTab: () => {},
+        stats: { projectId: 'p1', projectName: 'Shop', activeProjectConfigured: false, activeProjectObjects: 12, activeProjectLastWrite: null, ...stats } as StorageStats,
+        onOpenSettings: () => {},
+        onHealthCheck: () => {},
+        mayConfigure,
       }),
     ),
   )
 }
 
 describe('StorageSnapshotStrip', () => {
-  it('says built-in and empty in one line with no tiles', () => {
-    const out = html({})
-    expect(out).toContain('kensaur.us · built-in storage · no screenshots yet')
-    expect(out).toContain('Use your own bucket')
-    expect(out).not.toContain('Screenshots</')
-    expect(out).not.toContain('Never')
+  it('says built-in in one line, and offers a bucket only to who may set one', () => {
+    expect(html({})).toContain('Shop stores screenshots in Mushi Mushi')
+    expect(html({})).toContain('Use your own bucket')
+    expect(html({}, false)).not.toContain('Use your own bucket')
+    expect(html({})).not.toContain('Screenshots</')
   })
 
-  it('keeps the numbers once this app has saved screenshots', () => {
-    const out = html({ activeProjectObjects: 12, activeProjectLastWrite: new Date().toISOString() })
-    expect(out).toContain('kensaur.us stores screenshots in Mushi Mushi')
-    expect(out).toContain('Screenshots')
+  it('a saved bucket nobody has checked: check it', () => {
+    expect(html({ activeProjectConfigured: true, activeProjectProvider: 'r2', activeProjectHealthStatus: 'unknown' })).toContain('Check bucket')
   })
 })

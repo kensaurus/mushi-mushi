@@ -57,6 +57,8 @@ test('the forwarder deploys after the functions it forwards to', () => {
   assert.deepEqual(deployOrder(['mcp', 'api-more']), ['mcp', 'api-more'])
   // 2026-12-09: api-ext and api-more pass the groups that moved to api-repo on to it, so api-repo goes first.
   assert.deepEqual(deployOrder(['api', 'api-ext', 'api-more', 'api-repo', 'mcp']), ['api-repo', 'api-ext', 'api-more', 'mcp', 'api'])
+  // 2026-12-25: api-more passes the local workers on to api-work.
+  assert.deepEqual(deployOrder(['api', 'api-more', 'api-work']), ['api-work', 'api-more', 'api'])
   // ADR 0157: ci-sync hands the steps of a pass to ci-step, and what starts a check asks ci-sync.
   assert.deepEqual(deployOrder(['api', 'api-ext', 'ci-sync', 'ci-step', 'mcp']), ['ci-step', 'ci-sync', 'api-ext', 'mcp', 'api'])
   assert.deepEqual(deployOrder(['api']), ['api'])
@@ -65,6 +67,7 @@ test('the forwarder deploys after the functions it forwards to', () => {
 
 test('a rollback goes the other way round: api first, api-repo last', () => {
   assert.deepEqual(rollbackOrder(['api-ext', 'api-repo', 'api-more', 'mcp', 'api']), ['api', 'mcp', 'api-more', 'api-ext', 'api-repo'])
+  assert.deepEqual(rollbackOrder(['api-more', 'api-work', 'api']), ['api', 'api-more', 'api-work'])
   assert.deepEqual(rollbackOrder(['api']), ['api'])
   assert.deepEqual(rollbackOrder([]), [])
 })

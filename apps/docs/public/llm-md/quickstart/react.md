@@ -18,6 +18,8 @@ The fastest way is one command in your app's folder, `npx mushi-mushi`. It
 gets your keys and installs the package, then prints the code for step 2 for
 you to paste. The steps below are the same thing by hand.
 
+  The wizard makes two keys (passwords your tools use to talk to Mushi Mushi): an SDK key that can only send reports, which goes in your app, and a CLI key that can also read them, which stays on your computer and also works for the MCP tools in your editor.
+
   **Coming from Create React App?** Migrate to Vite first: see
   the [CRA → Vite migration guide](/migrations/cra-to-vite). All Mushi Mushi React
   examples below assume Vite + React 19.

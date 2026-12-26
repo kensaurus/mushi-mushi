@@ -20,12 +20,12 @@ const bug = (id: string, title: string) => ({
 })
 const ROWS = [bug('a', 'Alpha'), bug('b', 'Beta'), bug('c', 'Gamma')]
 
-const server = vi.hoisted(() => ({ calls: [] as string[] }))
+const server = vi.hoisted(() => ({ calls: [] as string[], replied: '' }))
 vi.mock('../lib/supabase', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   apiFetch: async (path: string) => {
     server.calls.push(path)
-    if (path.startsWith('/v1/admin/reports?')) return { ok: true, data: { reports: ROWS, total: 3, facets: { total: 3, openCount: 3 } } }
+    if (path.startsWith('/v1/admin/reports?')) return { ok: true, data: { reports: ROWS.map((r) => (r.id === server.replied ? { ...r, last_reporter_reply_at: '2026-10-03T10:00:00Z' } : r)), total: 3, facets: { total: 3, openCount: 3 } } }
     if (path.startsWith('/v1/admin/reports/stats')) return { ok: true, data: { ...EMPTY_REPORTS_STATS, hasAnyProject: true, hasIngest: true, topPriority: 'clear', totalAllTime: 3 } }
     if (path.startsWith('/v1/org')) return { ok: true, data: { organizations: [{ id: 'o1', role: 'owner' }] } }
     if (path.startsWith('/v1/admin/setup')) return { ok: true, data: { has_any_project: true, projects: [] } }
@@ -149,6 +149,15 @@ describe('addresses', () => {
     await key('Escape')
     expect(list().querySelectorAll('tbody input:checked')).toHaveLength(1)
     expect(server.calls.filter((p) => p.startsWith('/v1/admin/reports?')).length).toBe(reads)
+  })
+
+  it('clears "New reply" in the list once the bug itself was read', async () => {
+    server.replied = 'b'
+    await open(WIDE, `/reports/b?project=${APP}`)
+    expect(host.textContent).toContain('New reply')
+    await act(async () => pane!.onSeen('b'))
+    server.replied = ''
+    expect(host.textContent).not.toContain('New reply')
   })
 
   it('reads the list again when the open bug changes', async () => {

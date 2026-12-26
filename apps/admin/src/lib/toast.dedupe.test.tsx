@@ -67,3 +67,35 @@ describe('toast dedupe', () => {
     expect(shown().filter((x) => x.includes('Saved'))).toHaveLength(1)
   })
 })
+
+describe('on a phone', () => {
+  const width = window.matchMedia
+  beforeEach(() => { window.matchMedia = ((media: string) => ({ matches: media.includes('639.98'), media, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as never })
+  afterEach(() => { window.matchMedia = width })
+
+  it('shows one at a time, loses none, and gives each its whole time', async () => {
+    const run = (t: ReturnType<typeof useToast>) => {
+      t.error('The reporter was not told')
+      t.success('Closed')
+    }
+    await act(async () => root.render(createElement(ToastProvider, null, createElement(Fire, { run }))))
+    expect(shown()).toEqual([expect.stringContaining('The reporter was not told')])
+    await act(async () => { vi.advanceTimersByTime(6_200) })
+    await act(async () => { vi.advanceTimersByTime(200) })
+    expect(shown()).toEqual([expect.stringContaining('Closed')])
+    await act(async () => { vi.advanceTimersByTime(3_000) })
+    expect(shown()).toHaveLength(1)
+    await act(async () => { vi.advanceTimersByTime(1_000) })
+    expect(shown()).toHaveLength(0)
+  })
+})
+
+it('the same words again: the button belongs to the latest change', async () => {
+  const undone: number[] = []
+  const run = (t: ReturnType<typeof useToast>) => {
+    for (const n of [1, 2]) t.success('Dismissed 1 bug', undefined, { label: 'Undo', onClick: () => undone.push(n) })
+  }
+  await act(async () => root.render(createElement(ToastProvider, null, createElement(Fire, { run }))))
+  await act(async () => Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.startsWith('Undo'))!.click())
+  expect(undone).toEqual([2])
+})

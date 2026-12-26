@@ -42,6 +42,7 @@ import {
   type AnomaliesTabId,
 } from '../components/anomalies/AnomaliesStatsTypes'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
+import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 import { BarSparkline } from '../components/charts'
 import { HelpNote } from '../components/ui/HelpNote'
 import { CHIP_TONE, chipToneKeyOf } from '../lib/chipTone'
@@ -223,17 +224,7 @@ export function AnomaliesPage() {
   }, [reloadAll, setActiveTab])
 
   if (statsLoading && !statsData) {
-    return (
-      <div className="space-y-4 animate-pulse" aria-hidden role="status" aria-label="Loading anomalies">
-        <div className="h-8 w-48 rounded bg-surface-raised" />
-        <div className="h-16 rounded bg-surface-raised/60" />
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-20 rounded bg-surface-raised" />
-          ))}
-        </div>
-      </div>
-    )
+    return <PageState><PanelSkeleton label="Loading the anomalies" inCard={false} /></PageState>
   }
 
   if (statsError) {

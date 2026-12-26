@@ -79,12 +79,14 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
     const plan = entitlement?.plan;
     const ssoEntitlement = entitlement?.hasFeature('sso') ?? false;
 
-    const { data: configs } = await db
+    const { data: configs, error: configsErr } = await db
       .from('enterprise_sso_configs')
       .select(
         'provider_name, registration_status, is_active, domains, registered_at, registration_error, acs_url',
       )
       .eq('project_id', project.id);
+    // A failed read is not "no providers".
+    if (configsErr) return dbError(c, configsErr);
 
     const rows = configs ?? [];
     let registeredCount = 0;
@@ -201,13 +203,14 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
     });
     if ('response' in resolvedProject) return resolvedProject.response;
     const project = resolvedProject.project;
-    const { data } = await db
+    const { data, error } = await db
       .from('enterprise_sso_configs')
       .select(
         'id, project_id, provider_type, provider_name, metadata_url, entity_id, acs_url, is_active, sso_provider_id, registration_status, registration_error, registered_at, domains, created_at',
       )
       .eq('project_id', project.id)
       .limit(50);
+    if (error) return dbError(c, error);
     return c.json({ ok: true, data: { configs: data ?? [] } });
   });
 

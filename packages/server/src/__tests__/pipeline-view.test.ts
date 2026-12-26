@@ -894,6 +894,11 @@ describe('a fix that shipped inside a batch PR counts as merged (F23, ADR 0119)'
     expect(stages.find((s) => s.id === 'merged')!.count).toBe(2)
   })
 
+  it('merged upkeep is no fix, and nobody has to do anything about it', () => {
+    const stages = run({ attempts: [attempt({ agent: 'upkeep', pr_state: 'merged', merged_at: '2026-10-25T09:00:00Z', shipped_at: '2026-10-25T09:00:00Z' })], reviews: [] })
+    expect(stages.reduce((n, s) => n + s.count, 0)).toBe(0)
+  })
+
   it('a held revert does not change how many fixes merged: Keep the fix leaves the count alone', () => {
     const shipped = attempt({ id: 'f-batch', pr_state: 'closed', merged_at: null, shipped_at: '2026-10-25T10:00:00Z' })
     const held = { id: 'h1', project_id: P, fix_attempt_id: 'f-batch', created_at: '2026-10-25T12:00:00Z', detail: 'Not reverted.', report_id: 'r1', fix_title: 'Fix the badge', fix_pr_number: 12, fix_pr_url: 'https://github.com/Kensaurus/Glot.it/pull/12' }

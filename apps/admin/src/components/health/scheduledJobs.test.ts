@@ -4,7 +4,7 @@
  *          summary of every job (2026-12-05: "Jobs OK 3/3" while 79 jobs ran).
  */
 import { describe, expect, it } from 'vitest'
-import { summarizeScheduledJobs, type ScheduledJobRow } from './scheduledJobs'
+import { jobGap, summarizeScheduledJobs, type ScheduledJobRow } from './scheduledJobs'
 
 const row = (key: string, word: ScheduledJobRow['word'], tone: ScheduledJobRow['tone'], reason = 'Finished in 2 s'): ScheduledJobRow => ({
   key,
@@ -58,5 +58,25 @@ describe('summarizeScheduledJobs', () => {
   it('all OK: N of N, no marks', () => {
     const s = summarizeScheduledJobs([row('a', 'OK', 'ok'), row('b', 'OK', 'ok')])
     expect(s).toMatchObject({ ok: 2, total: 2, failed: 0, marks: [] })
+  })
+})
+
+describe('jobGap', () => {
+  const NOW = Date.parse('2026-12-05T11:00:00Z')
+  const nightly = { ...row('judge-batch', 'OK', 'ok'), everyMin: 1440, lateAfterMin: 4320 }
+
+  it('holds the time since the last run against the job’s own schedule', () => {
+    expect(jobGap(nightly, NOW)).toEqual({ value: 300 / 4320, target: 1 / 3, label: 'Last ran 5h ago, runs every 24h, late after 3d' })
+    // The same five hours are far too long for a job of every ten minutes.
+    expect(jobGap({ ...nightly, everyMin: 10, lateAfterMin: 30 }, NOW)?.value).toBe(1)
+    // A clock a little behind the server's never draws a bar below zero.
+    expect(jobGap({ ...nightly, lastRunAt: '2026-12-05T11:00:30Z' }, NOW)?.value).toBe(0)
+  })
+
+  it('draws nothing it does not know: no run, an unreadable schedule, an older server, a job that is off', () => {
+    expect(jobGap({ ...nightly, lastRunAt: null }, NOW)).toBeNull()
+    expect(jobGap({ ...nightly, everyMin: null, lateAfterMin: null }, NOW)).toBeNull()
+    expect(jobGap(row('older-server', 'OK', 'ok'), NOW)).toBeNull()
+    expect(jobGap({ ...nightly, word: 'Off' }, NOW)).toBeNull()
   })
 })

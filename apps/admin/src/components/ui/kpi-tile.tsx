@@ -90,11 +90,11 @@ export function KpiTilePlaceholder({ label }: { label: string }) {
  * `pairs`: two across on a phone too, each only its sign, name and number; the parts are one tap away,
  * in the list the tile opens. For a page whose work starts under the numbers (Home).
  */
-export function KpiRow({ children, label, pairs = false }: { children: ReactNode; label: string; pairs?: boolean }) {
+export function KpiRow({ children, label, pairs = false, three = false }: { children: ReactNode; label: string; pairs?: boolean; /** Three tiles: three across from 1280 px, not three and a hole. */ three?: boolean }) {
   return (
-    <section aria-label={label} data-testid="kpi-row" data-pairs={pairs || undefined} className="group/kpis">
+    <section aria-label={label} data-testid="kpi-row" data-pairs={pairs || undefined} data-three={three || undefined} className="group/kpis">
       <Card className="overflow-hidden p-0">
-        <div className="panel-bleed grid grid-cols-1 group-data-pairs/kpis:max-sm:grid-cols-2 sm:grid-cols-2 xl:grid-cols-4 max-xl:[&>*:last-child:nth-child(odd)]:col-span-full [&>*]:-ml-px [&>*]:-mt-px [&>*]:min-w-0 [&>*]:border-l [&>*]:border-t [&>*]:border-rule-subtle [&>*]:px-4 [&>*]:py-3 group-data-pairs/kpis:max-sm:[&>*]:relative group-data-pairs/kpis:max-sm:[&>*]:px-3 group-data-pairs/kpis:max-sm:[&>*:nth-child(odd)]:pl-4 group-data-pairs/kpis:max-sm:[&>*]:py-2.5">
+        <div className="panel-bleed grid grid-cols-1 group-data-pairs/kpis:max-sm:grid-cols-2 sm:grid-cols-2 xl:grid-cols-4 group-data-three/kpis:xl:grid-cols-3 max-xl:[&>*:last-child:nth-child(odd)]:col-span-full [&>*]:-ml-px [&>*]:-mt-px [&>*]:min-w-0 [&>*]:border-l [&>*]:border-t [&>*]:border-rule-subtle [&>*]:px-4 [&>*]:py-3 xl:[&>*:first-child]:pl-0 xl:[&>*:last-child]:pr-0 group-data-pairs/kpis:max-sm:[&>*]:relative group-data-pairs/kpis:max-sm:[&>*]:px-3 group-data-pairs/kpis:max-sm:[&>*:nth-child(odd)]:pl-4 group-data-pairs/kpis:max-sm:[&>*]:py-2.5">
           {children}
         </div>
       </Card>
@@ -107,19 +107,23 @@ export interface TargetMeterProps {
   value: number
   /** 0 to 1: a tick on the track. Omit it when nothing was agreed; a bar never invents a target. */
   target?: number
+  /** 0 to 1 each: thin ticks for a scale's steps or for several readings, beside the one target. Name them in `label`. */
+  marks?: readonly number[]
   /** A bg-* token for the bar: the state's colour, or neutral when it cannot be judged. */
   barClass: string
   /** The whole reading in words: "88% agreed, target 80%". */
   label: string
 }
 
-/** One number against its target: a bar and a tick. */
-export function TargetMeter({ value, target, barClass, label }: TargetMeterProps) {
+/** One number against its target: a bar, a tick, and thin ticks for the steps of a scale. */
+export function TargetMeter({ value, target, marks, barClass, label }: TargetMeterProps) {
   const pct = (v: number) => `${Number((Math.min(1, Math.max(0, v)) * 100).toFixed(1))}%`
+  const at = (v: number, px: number) => ({ left: `min(${pct(v)}, calc(100% - ${px}px))` })
   return (
     <div role="img" aria-label={label} title={label} className="relative h-2 w-full min-w-16 rounded-xs bg-surface-overlay">
       <span className={`absolute inset-y-0 left-0 rounded-xs ${barClass}`} style={{ width: pct(value) }} />
-      {target == null ? null : <span className="absolute -inset-y-0.5 w-0.5 bg-fg" style={{ left: `min(${pct(target)}, calc(100% - 2px))` }} />}
+      {marks?.map((m, i) => <span key={i} data-meter-mark="" className="absolute inset-y-0 w-px bg-fg-muted" style={at(m, 1)} />)}
+      {target == null ? null : <span className="absolute -inset-y-0.5 w-0.5 bg-fg" style={at(target, 2)} />}
     </div>
   )
 }

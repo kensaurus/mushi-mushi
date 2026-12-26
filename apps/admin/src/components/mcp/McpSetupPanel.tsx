@@ -1,15 +1,14 @@
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Badge, Btn, Card, CopyButton, InfoHint, SegmentedControl } from '../ui'
-import { IconIntegrations } from '../icons'
+import { Btn, CopyButton, InfoHint, Section, SegmentedControl } from '../ui'
+import { PanelGroup } from '../ui/page-layout'
+import { StatusGlyph } from '../signal/StatusGlyph'
 import { ConfigHelp } from '../ConfigHelp'
 import { detectFromPackageJson } from '../../lib/frameworkDetect'
 import { McpQuickstartStep, type McpQuickstartStepProps } from './McpQuickstartStep'
 import {
   ActionPill,
   ContainedBlock,
-  InlineProof,
-  SignalChip,
 } from '../report-detail/ReportSurface'
 import { RESOLVED_EXTERNAL_API_URL, RESOLVED_MCP_HTTP_URL } from '../../lib/env'
 import { projectServerName } from '../../lib/cursorDeeplink'
@@ -22,8 +21,8 @@ import { McpAccountKeysList } from './McpAccountKeysList'
 import { McpConnectedApps } from './McpConnectedApps'
 import { StatusPill } from '../signal/StatusMark'
 import type { validateMcpJsonSyntax } from '../../lib/mcpPageHelpers'
-import { mcpKeyStep } from '../../lib/mcpSetupView'
-import { CHIP_TONE, LINK_ACCENT } from '../../lib/chipTone'
+import { mayMakeAppKey, mcpKeyStep } from '../../lib/mcpSetupView'
+import { LINK_ACCENT } from '../../lib/chipTone'
 import type { McpProjectRow, McpStats } from './types'
 import { HelpNote } from '../ui/HelpNote'
 import { CURSOR_CLIENT, VSCODE_CLIENT } from './mcp-clients'
@@ -36,6 +35,10 @@ export interface McpSetupPanelProps {
   activeProjectId: string
   displayName: string
   projects: McpProjectRow[] | undefined
+  /** Owners and admins make this app's keys; anyone else connects with a key of their own account. */
+  mayMakeKeys: boolean
+  /** The connection test makes and removes a key: not for a viewer. */
+  mayTest: boolean
   hasReadKey: boolean
   hasWriteKey: boolean
   /** The account key that reaches this app (null when none), so step 1 can name it. */
@@ -77,6 +80,8 @@ export function McpSetupPanel({
   activeProjectId,
   displayName,
   projects,
+  mayMakeKeys,
+  mayTest,
   hasReadKey,
   hasWriteKey,
   accountKeyLabel = null,
@@ -110,17 +115,14 @@ export function McpSetupPanel({
   onLoadGeneratedSnippet,
 }: McpSetupPanelProps) {
   const detectTaRef = useRef<HTMLTextAreaElement>(null)
+  // The apps you may make a key for; an account key reaches the others.
+  const ownApps = (projects ?? []).filter(mayMakeAppKey)
   // Bumped after a Remove so Account keys drops the keys that app held.
   const [keysEpoch, setKeysEpoch] = useState(0)
 
   return (
-    <div className="space-y-4" data-dav-anchor="mcp:decide">
-      <Card className="p-5 space-y-4" data-testid="mcp-quickstart">
-        <div className="flex items-baseline justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2">
-            <span className="text-fg-muted [&>svg]:h-4 [&>svg]:w-4"><IconIntegrations /></span>
-            <h3 className="text-sm font-semibold text-fg">Get an agent talking in 60 seconds</h3>
-          </div>
+    <div data-dav-anchor="mcp:decide"><PanelGroup>
+      <Section title="Get an agent talking in 60 seconds" action={
           <div className="flex items-center gap-1.5" data-testid="mcp-status-strip">
             {/* Drawn as marks: "mcp:read —" read as a broken chip (round-2 review 2026-11-18).
                 Plain names: the scope names are under the guide's Developer details. */}
@@ -131,17 +133,25 @@ export function McpSetupPanel({
               <StatusPill status={hasWriteKey ? 'passed' : 'idle'} label={hasWriteKey ? 'Read and change key' : 'No read and change key'} />
             </span>
           </div>
-        </div>
-
+      }>
+      <div className="space-y-4" data-testid="mcp-quickstart">
         <div className="grid gap-3 md:grid-cols-3">
           <McpQuickstartStep
             n={1}
             tone={step1Tone}
-            title="Make an editor key"
+            title={mayMakeKeys ? 'Make an editor key' : 'Make an account key'}
             body={
               hasReadKey ? (
                 // Neutral text: the tick already says done (round-3 review 2026-11-19).
                 <span>{mcpKeyStep(stats.mcpReadKeyCount, accountKeyLabel).text}</span>
+              ) : !mayMakeKeys ? (
+                <span>
+                  Owners and admins make this app&rsquo;s keys. Your own{' '}
+                  <Link to="/mcp?tab=setup#mcp-account-key" className="text-accent-foreground hover:text-accent underline underline-offset-2">
+                    account key
+                  </Link>{' '}
+                  works here too.
+                </span>
               ) : (
                 <span>
                   Pick <span className="text-fg">Read only</span> to look at bugs, or{' '}
@@ -172,6 +182,7 @@ export function McpSetupPanel({
           />
         </div>
 
+        {mayMakeKeys && (
         <div className="pt-1 space-y-3">
           {!hasReadKey && (
             <div className="space-y-2">
@@ -180,7 +191,7 @@ export function McpSetupPanel({
               </Btn>
             </div>
           )}
-          <p className="text-xs text-fg-muted">
+          <p className="text-xs text-fg-secondary">
             {/* Text walls round 3: the how is in the Connect page itself. */}
             Faster:{' '}
             <Link to="/connect" className="text-accent-foreground hover:text-accent underline underline-offset-2">
@@ -191,19 +202,6 @@ export function McpSetupPanel({
           <div className="flex flex-wrap items-start gap-2">
             {activeProjectId ? (
               <>
-                {/* One Cursor button: read + write by default, with a
-                    read-only checkbox. Two identical "Add to Cursor" buttons
-                    (read and write) could not be told apart (QA bug 125). */}
-                <ClientConnectButton
-                  client={CURSOR_CLIENT}
-                  projectId={activeProjectId}
-                  projectName={displayName}
-                  endpoint={RESOLVED_EXTERNAL_API_URL}
-                  mcpHttpUrl={RESOLVED_MCP_HTTP_URL}
-                  accessChoice
-                  variant="primary"
-                  size="sm"
-                />
                 <ClientConnectButton
                   client={VSCODE_CLIENT}
                   projectId={activeProjectId}
@@ -213,12 +211,26 @@ export function McpSetupPanel({
                   variant="ghost"
                   size="sm"
                 />
+                {/* One Cursor button: read + write by default, with a
+                    read-only checkbox. Two identical "Add to Cursor" buttons
+                    (read and write) could not be told apart (QA bug 125).
+                    Last, because its checkbox line is wider than both buttons. */}
+                <ClientConnectButton
+                  client={CURSOR_CLIENT}
+                  projectId={activeProjectId}
+                  projectName={displayName}
+                  endpoint={RESOLVED_EXTERNAL_API_URL}
+                  mcpHttpUrl={RESOLVED_MCP_HTTP_URL}
+                  accessChoice
+                  variant="ghost"
+                  size="sm"
+                />
                 <span className="self-center">
                   <InfoHint content="Add to Cursor creates one key for this page visit and opens your editor's install dialog, with no copy-paste. Clicking again reuses that key. It is in the install link and is not shown here." />
                 </span>
               </>
             ) : (
-              <Btn kind="save" glyph="plus" size="sm" variant="primary" disabled>
+              <Btn kind="save" glyph="plus" size="sm" variant="ghost" disabled>
                 Add to Cursor
               </Btn>
             )}
@@ -235,108 +247,12 @@ export function McpSetupPanel({
             />
           ) : null}
         </div>
-      </Card>
+        )}
+      </div>
+      </Section>
 
-      <Card className="p-5 space-y-4" data-testid="mcp-install">
-        <div>
-          <h3 className="text-sm font-semibold text-fg">Configuration values</h3>
-          <p className="mt-1 text-xs text-fg-muted">
-            For <span className="text-fg-secondary">{displayName}</span>
-          </p>
-        </div>
-
-        <div className="rounded-md border border-edge-subtle bg-surface-raised">
-          <Btn
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              onDetectOpenChange(!detectOpen)
-              if (!detectOpen) setTimeout(() => detectTaRef.current?.focus(), 50)
-            }}
-            className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-surface-overlay rounded-md"
-            aria-expanded={detectOpen}
-          >
-            <span className="font-medium text-fg">Detect monorepo / workspace (optional)</span>
-            <SignalChip tone="neutral" className="text-2xs" aria-hidden>
-              {detectOpen ? 'Hide' : 'Show'}<Sign char={detectOpen ? '▲' : '▼'} className="ml-1" />
-            </SignalChip>
-          </Btn>
-          {detectOpen && (
-            <div className="px-3 pb-3 pt-1 space-y-2">
-              <ContainedBlock tone="muted">
-                <InlineProof className="border-0 bg-transparent px-0 py-0 text-2xs leading-snug">
-                  Paste your <SignalChip tone="neutral">package.json</SignalChip> for monorepo install guidance.
-                </InlineProof>
-              </ContainedBlock>
-              <textarea
-                ref={detectTaRef}
-                value={detectText}
-                onChange={(e) => onDetectTextChange(e.target.value)}
-                placeholder={'{\n  "workspaces": ["apps/*", "packages/*"],\n  ...\n}'}
-                className="w-full h-28 font-mono text-2xs bg-surface-raised border border-edge-subtle rounded-sm px-2 py-1.5 text-fg-secondary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand resize-y placeholder:text-fg-faint"
-                spellCheck={false}
-              />
-              <div className="flex gap-2">
-                <Btn kind="bring"
-                  type="button"
-                  size="sm"
-                  variant="primary"
-                  disabled={!detectText.trim()}
-                  onClick={() => {
-                    const result = detectFromPackageJson(detectText)
-                    const globalNote = result.monorepo
-                      ? `Detected ${result.monorepo} monorepo.\n\n@mushi-mushi/mcp is a global CLI — install once:\n\n  npm install -g @mushi-mushi/mcp\n\nOr run on demand:\n\n  npx -y ${MCP_PIN_SPEC}`
-                      : null
-                    onMonorepoNoteChange(globalNote)
-                    onMonoWarningsChange(result.warnings)
-                    onDetectOpenChange(false)
-                  }}
-                >
-                  Detect
-                </Btn>
-                <Btn kind="quiet"
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    onDetectTextChange('')
-                    onDetectOpenChange(false)
-                    onMonorepoNoteChange(null)
-                    onMonoWarningsChange([])
-                  }}
-                >
-                  Cancel
-                </Btn>
-              </div>
-            </div>
-          )}
-          {!detectOpen && (monorepoNote || monoWarnings.length > 0) && (
-            <div className="px-3 pb-3 space-y-1.5">
-              {monorepoNote && (
-                <div className="rounded-sm border border-info/30 bg-info-muted/10 px-2 py-1.5">
-                  <p className="text-xs text-info font-semibold mb-0.5">Monorepo install guidance</p>
-                  <pre className="text-2xs text-fg-secondary whitespace-pre-wrap font-mono leading-snug">{monorepoNote}</pre>
-                </div>
-              )}
-              {monoWarnings.map((w, i) => (
-                <p key={i} className="text-2xs text-warn flex gap-1">
-                  <Sign char="⚠" />
-                  <span>{w}</span>
-                </p>
-              ))}
-              <ActionPill
-                onClick={() => {
-                  onMonorepoNoteChange(null)
-                  onMonoWarningsChange([])
-                }}
-              >
-                Dismiss
-              </ActionPill>
-            </div>
-          )}
-        </div>
-
+      <Section title={`The block to paste, for ${displayName}`}>
+      <div className="space-y-4" data-testid="mcp-install">
         <div className="flex items-center gap-2 border-b border-edge-subtle pb-2 flex-wrap">
           <ConfigHelp helpId="mcp.snippet_mode" />
           <SegmentedControl
@@ -355,7 +271,7 @@ export function McpSetupPanel({
 
         <div className="space-y-2">
           <div className="flex items-center gap-2 flex-wrap">
-            <Btn kind="run"
+            {mayTest && <Btn kind="run"
               size="sm"
               variant="ghost"
               loading={testingConnection}
@@ -363,7 +279,7 @@ export function McpSetupPanel({
               data-testid="mcp-test-connection"
             >
               {connectionTestResult ? 'Re-test' : 'Test connection'}
-            </Btn>
+            </Btn>}
             {/* /docs-bridge is the docs sign-in handshake, not a docs page:
                 linking it here showed a "missing nonce" error (QA bug 133). */}
             <a
@@ -378,23 +294,17 @@ export function McpSetupPanel({
           {connectionTestResult && (
             <div
               data-testid="mcp-connection-result"
-              className={`flex items-start gap-2.5 rounded-lg px-3 py-2.5 text-xs ${
-                connectionTestResult.ok
-                  ? CHIP_TONE.ok
-                  : CHIP_TONE.danger
-              }`}
+              className="flex items-start gap-2 text-sm text-fg-secondary"
             >
-              <span className="shrink-0 text-sm leading-none mt-0.5" aria-hidden>
-                <Sign char={connectionTestResult.ok ? '✓' : '✕'} />
-              </span>
+              <span className="mt-0.5 shrink-0"><StatusGlyph tone={connectionTestResult.ok ? 'ok' : 'danger'} /></span>
               <div className="min-w-0 space-y-0.5">
-                <p className="font-medium">{connectionTestResult.message}</p>
+                <p className="font-medium text-fg">{connectionTestResult.message}</p>
                 {!connectionTestResult.ok && (
-                  <p className="text-fg-muted">
+                  <p className="text-fg-secondary">
                     Run <code className="font-mono bg-surface px-1 rounded">mushi doctor</code> for a full diagnostic, or check the Supabase Edge Function logs.
                   </p>
                 )}
-                <p className="text-fg-muted">
+                <p className="text-fg-secondary">
                   Tested at {consoleClock(connectionTestResult.testedAt)}
                 </p>
               </div>
@@ -444,7 +354,7 @@ export function McpSetupPanel({
             />
           </div>
           <pre
-            className="mushi-code-block mushi-code-body border border-code-surface-border rounded-sm px-3 py-2 mt-1 text-2xs font-mono overflow-auto whitespace-pre-wrap wrap-anywhere max-h-64 select-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+            className="mushi-code-block mushi-code-body border border-code-surface-border rounded-sm px-3 py-2 mt-1 text-xs font-mono overflow-auto whitespace-pre-wrap wrap-anywhere max-h-64 select-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
             data-testid="mcp-snippet"
             // It scrolls past 16 rem, so a keyboard has to reach it to read the rest (axe
             // scrollable-region-focusable, serious; Screens run 20261212-061113-ffvp).
@@ -485,7 +395,7 @@ export function McpSetupPanel({
             </Btn>
           </div>
           <textarea
-            className="w-full min-h-32 rounded-sm border border-edge-subtle bg-surface px-3 py-2 font-mono text-2xs text-fg-secondary outline-none focus-visible:border-brand"
+            className="w-full min-h-32 rounded-sm border border-edge-subtle bg-surface px-3 py-2 font-mono text-xs text-fg-secondary outline-none focus-visible:border-brand"
             value={mcpJsonDraft}
             onChange={(event) => onMcpJsonDraftChange(event.target.value)}
             placeholder="Paste your ~/.cursor/mcp.json block here..."
@@ -495,7 +405,7 @@ export function McpSetupPanel({
           {syntaxCheck && (
           <ContainedBlock tone={syntaxCheck.ok ? 'ok' : 'warn'}>
             <p className="text-xs font-semibold text-fg">{syntaxCheck.title}</p>
-            <ul className="mt-1 list-disc pl-4 space-y-0.5 text-2xs text-fg-muted">
+            <ul className="mt-1 list-disc pl-4 space-y-0.5 text-xs text-fg-secondary">
               {syntaxCheck.details.map((detail) => (
                 <li key={detail}>{detail}</li>
               ))}
@@ -503,46 +413,119 @@ export function McpSetupPanel({
           </ContainedBlock>
           )}
         </div>
-      </Card>
-
-      {projects && projects.length > 0 && (
-        <Card className="p-5 space-y-4" data-testid="mcp-multi-project">
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="text-sm font-semibold text-fg">Connect all your projects</h3>
-              <Badge tone="info" className="text-2xs">
-                {projects.length} project{projects.length === 1 ? '' : 's'}
-              </Badge>
+        <div>
+          <Btn kind="open"
+            type="button"
+            variant="link"
+            size="sm"
+            onClick={() => {
+              onDetectOpenChange(!detectOpen)
+              if (!detectOpen) setTimeout(() => detectTaRef.current?.focus(), 50)
+            }}
+            aria-expanded={detectOpen}
+          >
+            Several apps in one repo?
+          </Btn>
+          {detectOpen && (
+            <div className="pb-3 pt-1 space-y-2">
+              <p className="text-sm text-fg-secondary">Paste your package.json to see how to install the server once for all of them.</p>
+              <textarea
+                ref={detectTaRef}
+                value={detectText}
+                onChange={(e) => onDetectTextChange(e.target.value)}
+                placeholder={'{\n  "workspaces": ["apps/*", "packages/*"],\n  ...\n}'}
+                className="w-full h-28 font-mono text-xs bg-surface-raised border border-edge-subtle rounded-sm px-2 py-1.5 text-fg-secondary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand resize-y placeholder:text-fg-muted"
+                spellCheck={false}
+              />
+              <div className="flex gap-2">
+                <Btn kind="bring"
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={!detectText.trim()}
+                  onClick={() => {
+                    const result = detectFromPackageJson(detectText)
+                    const globalNote = result.monorepo
+                      ? `Detected ${result.monorepo} monorepo.\n\n@mushi-mushi/mcp is a global CLI — install once:\n\n  npm install -g @mushi-mushi/mcp\n\nOr run on demand:\n\n  npx -y ${MCP_PIN_SPEC}`
+                      : null
+                    onMonorepoNoteChange(globalNote)
+                    onMonoWarningsChange(result.warnings)
+                    onDetectOpenChange(false)
+                  }}
+                >
+                  Detect
+                </Btn>
+                <Btn kind="quiet"
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    onDetectTextChange('')
+                    onDetectOpenChange(false)
+                    onMonorepoNoteChange(null)
+                    onMonoWarningsChange([])
+                  }}
+                >
+                  Cancel
+                </Btn>
+              </div>
             </div>
-            <ContainedBlock tone="muted" className="mt-2">
+          )}
+          {!detectOpen && (monorepoNote || monoWarnings.length > 0) && (
+            <div className="pb-3 space-y-1.5">
+              {monorepoNote && (
+                <div>
+                  <p className="text-sm text-fg font-semibold mb-0.5">Monorepo install guidance</p>
+                  <pre className="text-xs text-fg-secondary whitespace-pre-wrap font-mono leading-snug">{monorepoNote}</pre>
+                </div>
+              )}
+              {monoWarnings.map((w, i) => (
+                <p key={i} className="text-sm text-warn-foreground flex gap-1">
+                  <Sign char="⚠" />
+                  <span>{w}</span>
+                </p>
+              ))}
+              <ActionPill
+                onClick={() => {
+                  onMonorepoNoteChange(null)
+                  onMonoWarningsChange([])
+                }}
+              >
+                Dismiss
+              </ActionPill>
+            </div>
+          )}
+        </div>
+      </div>
+      </Section>
+
+      {ownApps.length > 0 && (
+        <Section title={ownApps.length === 1 ? 'Your app' : `Each of your ${ownApps.length} apps`}>
+        <div className="space-y-2" data-testid="mcp-multi-project">
               <HelpNote>
                 Each Mushi Mushi project uses its own API key and gets a uniquely-named MCP server entry
                 (<span className="text-fg-secondary">mushi-{'{'}name{'}'}-{'{'}id{'}'}</span>).
                 Click <strong>Add to Cursor</strong> for each project below — all of them will appear
                 simultaneously in your IDE so you can triage bugs across all your apps in one session.
               </HelpNote>
-            </ContainedBlock>
-          </div>
-          <div className="space-y-2">
-            {projects.map((p) => {
+          <div className="divide-y divide-edge-subtle border-y border-edge-subtle">
+            {ownApps.map((p) => {
               const serverSlug = projectServerName(p.id, p.name)
               const isActive = p.id === activeProjectId
               return (
                 <div
                   key={p.id}
                   // Wraps on a phone: the name kept "mus…" beside two buttons (round-2 review 2026-11-18).
-                  className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-md border px-3 py-2.5 ${
-                    isActive ? 'border-brand/40 bg-surface-raised' : 'border-edge-subtle bg-surface-raised/20'
-                  }`}
+                  className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2.5"
                 >
                   <div className="min-w-44 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-sm font-medium text-fg break-words">{p.name}</span>
                       {isActive && (
-                        <Badge>active</Badge>
+                        <span className="text-xs text-fg-secondary">open now</span>
                       )}
                     </div>
-                    <p className="text-xs text-fg-faint break-words mt-0.5">{serverSlug}</p>
+                    <p className="text-xs text-fg-secondary break-words mt-0.5">{serverSlug}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <ClientConnectButton
@@ -552,7 +535,7 @@ export function McpSetupPanel({
                       endpoint={RESOLVED_EXTERNAL_API_URL}
                       mcpHttpUrl={RESOLVED_MCP_HTTP_URL}
                       scopes={['mcp:write']}
-                      variant={isActive ? 'primary' : 'ghost'}
+                      variant="ghost"
                       size="sm"
                     />
                     <ClientConnectButton
@@ -575,50 +558,53 @@ export function McpSetupPanel({
             any server to see all your projects and their health. Ask the agent:
             <em className="not-italic text-fg-secondary"> "What are my most urgent bugs across all projects?"</em>
           </HelpNote>
-        </Card>
+        </div>
+        </Section>
       )}
 
       {/* Apps signed in through the consent page, with one Remove each (ADR 0097). */}
-      <Card className="p-5 space-y-3" data-testid="mcp-connected-apps-section">
+      <Section title="Connected apps">
+      <div className="space-y-3" data-testid="mcp-connected-apps-section">
         <div>
-          <h3 className="text-sm font-semibold text-fg">Connected apps</h3>
           <HelpNote className="mt-0.5">
             Editors and AI apps you signed in to Mushi Mushi from. Remove one to cut it off everywhere at once.
           </HelpNote>
         </div>
         <McpConnectedApps onRemoved={() => setKeysEpoch((n) => n + 1)} />
-      </Card>
+      </div>
+      </Section>
 
-      <Card className="p-5 space-y-4" data-testid="mcp-account-key">
+      {/* Said once: a heading, a callout and an inner card each explained the
+          account key (round-3 review 2026-11-19). */}
+      <Section title="Account key">
+      <div className="space-y-4" id="mcp-account-key" data-testid="mcp-account-key">
         <div>
-          {/* Said once: a heading, a callout and an inner card each explained the
-              account key (round-3 review 2026-11-19). */}
-          <h3 className="text-sm font-semibold text-fg">Account key</h3>
-          <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-fg-muted">
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-fg-secondary">
             <span>One server entry for every project you can open.</span>
             <InfoHint content="An account key has no MUSHI_PROJECT_ID, so it covers all your projects instead of one. The agent calls get_account_overview to list the projects it can reach, and picks the only one when you have just one." />
           </p>
         </div>
         <McpAccountKeyCard compact />
         <div className="space-y-2" data-testid="mcp-account-keys-section">
-          <h4 className="text-xs font-semibold text-fg">Account keys</h4>
-          <HelpNote>
+          <h4 className="text-sm font-semibold text-fg">Account keys</h4>
+          <HelpNote label="What they reach">
             Keys that reach all your projects, or the ones you picked when you connected an MCP client. They are not on any
             project's Keys page — revoke them here.
           </HelpNote>
           <McpAccountKeysList key={keysEpoch} />
         </div>
-      </Card>
+      </div>
+      </Section>
 
       {/* The app's own report button is Set up's job: one place for the SDK snippet, not a second
           copy here (re-check 2026-12-01, R21). */}
-      <HelpNote data-testid="mcp-sdk-pointer">
-        This page connects your coding agent. To add the report button to your app, use{' '}
+      <div className="layout-section text-sm text-fg-secondary" data-testid="mcp-sdk-pointer">
+        To add the report button to your app, use{' '}
         <Link to={activeProjectId ? `/onboarding?tab=sdk&project=${activeProjectId}` : '/onboarding?tab=sdk'} className="font-medium text-accent-foreground underline underline-offset-2 hover:text-accent">
           Set up
         </Link>
-        . The app has its own key there, which only sends reports.
-      </HelpNote>
-    </div>
+        . The app has its own key there.
+      </div>
+    </PanelGroup></div>
   )
 }

@@ -43,6 +43,7 @@ import { type CreatedProjectInfo } from '../components/ProjectCreatedSuccessPane
 import { CliSetupGuide } from '../components/CliSetupGuide'
 import { ProjectsStatusBanner } from '../components/projects/ProjectsStatusBanner'
 import { ProjectsHubGuide } from '../components/projects/ProjectsHubGuide'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { ProjectsSetupReadout } from '../components/projects/ProjectsSetupReadout'
 import { ProjectsSnapshotStrip } from '../components/projects/ProjectsSnapshotStrip'
 import { ProjectsCreatePanel } from '../components/projects/ProjectsCreatePanel'
@@ -78,7 +79,6 @@ import { ProjectNextStepsPanel } from '../components/projects/ProjectNextStepsPa
 import { rankProjectNeeds, stuckAppsSummary } from '../components/projects/projectNextSteps'
 import { StatusBannerShell } from '../components/StatusBannerShell'
 import { CHIP_TONE } from '../lib/chipTone'
-import { IconProjects } from '../components/icons'
 import { PageLoadError } from '../components/PageLoadError'
 import { useScrollToHash } from '../lib/useScrollToHash'
 import { projectsHeaderStatus } from '../lib/newApps'
@@ -621,7 +621,6 @@ export function ProjectsPage() {
       <PageHeaderBar
         title={copy?.title ?? 'Manage apps'}
         strip={phone ? <SegmentedControl appearance="tabs" scrollable value={activeTab} onChange={setTab} options={tabOptions} ariaLabel="Manage apps sections" size="sm" /> : undefined}
-        icon={<IconProjects />}
         description={
           copy?.description ??
           'What each app needs, its SDK version and keys.'
@@ -741,6 +740,8 @@ export function ProjectsPage() {
 
       {activeTab === 'overview' && (
         <div className="space-y-4">
+          {/* About the app in the readout above: without one there is no "this app". */}
+          {stats.activeProjectId && <ReadOnlyLine />}
           {/* Rename and delete live on the list: said behind the ⓘ beside the tabs (audit 2026-11-11, round 3). */}
           {stats.projectCount === 0 && <CliSetupGuide projectId={activeProjectId} />}
           {/* Ingest is fine, but stuck reports still need you: warn, never a green "all good"

@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import * as server from '../../supabase/functions/_shared/secret-patterns.ts'
-import * as cli from '../../../cli/src/radar/secret-patterns.ts'
+import * as cli from '../../../cli/src/upkeep/shared/secret-patterns.ts'
 
 /** 100,000 characters of one repeated piece, and a generous limit for a slow machine. */
 const slowOn = (read: (text: string) => unknown, pieces: string[]): string[] =>

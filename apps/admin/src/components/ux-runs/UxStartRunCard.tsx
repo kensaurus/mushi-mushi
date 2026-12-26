@@ -15,9 +15,10 @@
  */
 
 import { useState, type ReactNode } from 'react'
-import { CodeValue, DisclosurePanel, SegmentedControl } from '../ui'
+import { CopyPromptButton } from '../gates/CopyFixPromptButton'
+import { CodeValue, SegmentedControl } from '../ui'
 import { UxCloudRunCard } from './UxCloudRunCard'
-import { StatusPill } from '../signal/StatusMark'
+import { UxWorkflowFile } from './UxWorkflowFile'
 import { CHIP_TONE } from '../../lib/chipTone'
 
 const STUDIO_COMMAND = 'mushi ux ui'
@@ -38,7 +39,7 @@ type WhereStep = { where: string; what: ReactNode }
 
 const MERGE_STEP: WhereStep = { where: 'Merge · this page', what: 'Kept changes land on a branch as a draft PR. Merge it here once its checks pass.' }
 
-function uxRunSteps(mode: UxRunWhere): WhereStep[] {
+function uxRunSteps(mode: UxRunWhere, projectId: string): WhereStep[] {
   if (mode === 'cloud') {
     return [
       {
@@ -46,10 +47,10 @@ function uxRunSteps(mode: UxRunWhere): WhereStep[] {
         what: (
           <>
             A Cursor Cloud agent works through your app signed out, one screen at a time. Your repo needs{' '}
-            <code className="whitespace-nowrap font-mono">.github/workflows/mushi-ux.yml</code>.{' '}
-            {/* Mushi Mushi can't see the file before a run, so the requirement is marked not
-                checked rather than left unmarked or faked as found (2026-11-19). */}
-            <StatusPill status="idle" label="Not checked" className="align-middle" />
+            <code className="whitespace-nowrap font-mono">.github/workflows/mushi-ux.yml</code>.
+            <span className="mt-1 block">
+              <UxWorkflowFile projectId={projectId} />
+            </span>
           </>
         ),
       },
@@ -80,10 +81,11 @@ function MoreLine({ summary, children, testId }: { summary: string; children: Re
 export function UxStartRunCard({ hasRuns, projectId }: { hasRuns: boolean; projectId: string }) {
   const [where, setWhere] = useState<UxRunWhere>('local')
   return (
-    <DisclosurePanel title={hasRuns ? 'Start another run' : 'Start your first run'} defaultOpen={!hasRuns}>
-      <div className="flex flex-col gap-3 p-3 text-xs">
+    <section aria-labelledby="ux-start-title" className="layout-section" data-testid="ux-start">
+      <h2 id="ux-start-title" className="text-lg leading-7 font-semibold text-fg">{hasRuns ? 'Start another run' : 'Start your first run'}</h2>
+      <div className="mt-3 flex flex-col gap-3 text-sm">
         <ol className="grid gap-3 sm:grid-cols-3" aria-label="Where each step happens">
-          {uxRunSteps(where).map((w, i) => (
+          {uxRunSteps(where, projectId).map((w, i) => (
             <li key={w.where} className="flex min-w-0 gap-2">
               <span aria-hidden className={`mt-px inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${CHIP_TONE.neutral} text-2xs font-semibold tabular-nums`}>
                 {i + 1}
@@ -112,7 +114,10 @@ export function UxStartRunCard({ hasRuns, projectId }: { hasRuns: boolean; proje
           <UxCloudRunCard projectId={projectId} embedded />
         ) : (
         <>
-        <CodeValue value={STUDIO_COMMAND} />
+        <div className="flex flex-wrap items-center gap-3">
+          <CopyPromptButton text={STUDIO_COMMAND} label="Copy the command" variant="primary" testId="ux-start-copy" />
+          <CodeValue value={STUDIO_COMMAND} copyable={false} className="min-w-0 flex-1" />
+        </div>
         <MoreLine summary="What the studio asks" testId="ux-start-asks">
           <ol className="space-y-1">
             {CHOICES.map((c, i) => (
@@ -140,6 +145,6 @@ export function UxStartRunCard({ hasRuns, projectId }: { hasRuns: boolean; proje
         </>
         )}
       </div>
-    </DisclosurePanel>
+    </section>
   )
 }

@@ -674,7 +674,7 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
   const site = sig('site')
   if (site?.light === 'bad') items.push({ id: 'site_broken', impact: 100, text: `Your live site has ${site.headline}.`, action: { label: 'See pages', to: site.href } })
   if (input.criticalWaiting && input.criticalWaiting > 0) {
-    items.push({ id: 'critical_waiting', impact: 90, text: `${plural(input.criticalWaiting, 'critical bug')} ${input.criticalWaiting === 1 ? 'is' : 'are'} open.`, action: { label: 'Open', to: '/reports?status=open&severity=critical' } })
+    items.push({ id: 'critical_waiting', impact: 90, text: `${plural(input.criticalWaiting, 'critical bug')} ${input.criticalWaiting === 1 ? 'is' : 'are'} open.`, action: { label: input.criticalWaiting === 1 ? 'Open the bug' : 'Open the bugs', to: '/reports?status=open&severity=critical' } })
   }
   const ci = sig('ci')
   // The failing checks are named once, on Home's Health row (ciSignal detail). This line said the

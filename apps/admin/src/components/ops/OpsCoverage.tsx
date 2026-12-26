@@ -160,9 +160,9 @@ export function OpsCoverageMatrix({ data, now }: { data: OpsCoverageResponse; no
           {rows.map((r) => (
             <tr key={r.app.id} data-testid={`ops-coverage-row-${r.app.id}`}>
               <th scope="row" className="px-2 py-1 text-left font-medium text-fg">
-                <span className="flex items-center gap-1.5">
+                <span className="flex flex-wrap items-center gap-x-1.5">
                   <OpsAppIcon app={r.app} />
-                  <span className="truncate">{opsAppName(r.app)}</span>
+                  <span className="min-w-0 break-words">{opsAppName(r.app)}</span>
                   {r.mutedUntil && (
                     <span className="text-xs font-semibold text-fg-secondary" title={`Slack messages muted until ${consoleDate(r.mutedUntil, { time: true })}`}>
                       <IconBan className="mr-1 inline size-3 align-[-2px]" />muted

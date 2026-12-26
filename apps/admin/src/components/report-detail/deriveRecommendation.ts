@@ -447,7 +447,7 @@ function recommendationFor(
         actions: [
           { label: 'Check AI keys \u2192', to: '/settings?tab=byok', tone: 'primary' },
           { label: 'Open Fixes \u2192', to: '/fixes', tone: 'ghost' },
-          { label: 'Try again', onClick: onDispatch, tone: 'ghost' },
+          { label: 'Retry', onClick: onDispatch, tone: 'ghost' },
         ],
       }
     }
@@ -470,7 +470,7 @@ function recommendationFor(
         actions: [
           { label: 'Configure codebase indexing \u2192', to: '/integrations/config#integrations-codebase', tone: 'primary' },
           ...(webSearchOff ? [{ label: 'Turn on web search \u2192', to: KNOWN_ISSUES_SEARCH_HREF, tone: 'ghost' as const }] : []),
-          { label: 'Try again', onClick: onDispatch, tone: 'ghost' },
+          { label: 'Retry', onClick: onDispatch, tone: 'ghost' },
         ],
       }
     }
@@ -486,7 +486,7 @@ function recommendationFor(
         meta: lastAttemptMeta,
         actions: [
           { label: 'See what to do →', to: '/credits#agent-credits', tone: 'primary' },
-          { label: 'Try again', onClick: onDispatch, tone: 'ghost' },
+          { label: 'Retry', onClick: onDispatch, tone: 'ghost' },
         ],
       }
     }
@@ -505,7 +505,7 @@ function recommendationFor(
             href: docsUrl('/self-hosting/operate#what-runs-your-fixes'),
             tone: 'primary',
           },
-          { label: 'Try again', onClick: onDispatch, tone: 'ghost' },
+          { label: 'Retry', onClick: onDispatch, tone: 'ghost' },
         ],
       }
     }
@@ -538,7 +538,7 @@ function recommendationFor(
         tone: 'urgent',
         meta: lastAttemptMeta,
         actions: [
-          { label: 'Try again', onClick: onDispatch, tone: 'primary' },
+          { label: 'Retry', onClick: onDispatch, tone: 'primary' },
           {
             label: 'Check Anthropic dashboard \u2192',
             href: 'https://console.anthropic.com',
@@ -590,7 +590,7 @@ function recommendationFor(
         meta: lastAttemptMeta,
         actions: [
           { label: 'See the full log \u2192', to: '/fixes', tone: 'ghost' },
-          { label: 'Try again', onClick: onDispatch, tone: 'primary' },
+          { label: 'Retry', onClick: onDispatch, tone: 'primary' },
         ],
       }
     }
@@ -605,7 +605,7 @@ function recommendationFor(
         meta: lastAttemptMeta,
         actions: [
           { label: 'See the full log \u2192', to: '/fixes', tone: 'ghost' },
-          { label: 'Try again', onClick: onDispatch, tone: hasCodeLocation ? 'primary' : 'ghost' },
+          { label: 'Retry', onClick: onDispatch, tone: hasCodeLocation ? 'primary' : 'ghost' },
         ],
       }
     }
@@ -636,7 +636,7 @@ function recommendationFor(
   if (report.status === 'new' && (report.severity === 'critical' || report.severity === 'high')) {
     return triage({
       title: `Confirm priority for this ${severityLabel(report.severity).toLowerCase()} bug`,
-      description: 'Set the status to Classified, then start a fix or hand off to engineering.',
+      description: 'Set the status to Sorted, then start a fix or hand off to engineering.',
       cta: { label: 'Start a fix', onClick: onDispatch },
       tone: 'urgent',
     })

@@ -42,6 +42,7 @@ describe('shouldPollCodebaseStats', () => {
     expect(shouldPollCodebaseStats({ ...base, indexed_chunks: 10, last_indexed_at: '2026-10-03T10:00:00Z' }, false)).toBe(false)
     expect(shouldPollCodebaseStats(base, true)).toBe(false)
     expect(shouldPollCodebaseStats({ ...base, codebase_index_enabled: false }, false)).toBe(false)
+    expect(shouldPollCodebaseStats({ ...base, code_index_use: 'off' }, false)).toBe(false)
     expect(shouldPollCodebaseStats(null, false)).toBe(false)
   })
 })

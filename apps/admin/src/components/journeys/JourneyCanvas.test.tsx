@@ -66,7 +66,7 @@ describe('JourneyCanvas', () => {
 
   it('a press picks a page, and a second press shows every page again', () => {
     const onSelect = draw(null)
-    const card = () => host.querySelector('button[title="/pricing"]') as HTMLButtonElement
+    const card = () => [...host.querySelectorAll<HTMLButtonElement>('[data-testid="journey-page"]')].find((b) => b.textContent!.startsWith('/pricing'))!
     act(() => card().click())
     expect(onSelect).toHaveBeenLastCalledWith('/pricing')
     draw('/pricing', onSelect)

@@ -7,7 +7,8 @@
  */
 
 import { useMemo, useState } from 'react'
-import { Btn, DisclosurePanel, Input } from '../ui'
+import { Btn, Input } from '../ui'
+import { Details } from '../ui/Details'
 import type { DesignDirection, DesignEditability, DesignToken, TokenEdit } from '../../lib/recipeTypes'
 import { editKey, formatEditValue } from './designTokens'
 import { orderPalette } from './directionMock'
@@ -60,7 +61,7 @@ export function DuplicateDirectionForm({ source, existingNames, locked, onSubmit
 
   return (
     <form
-      className="flex flex-col gap-3 rounded-md border border-edge-subtle p-3"
+      className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault()
         if (!ready) return
@@ -72,7 +73,7 @@ export function DuplicateDirectionForm({ source, existingNames, locked, onSubmit
         })
       }}
     >
-      <p className="text-xs text-fg-secondary">
+      <p className="text-sm text-fg-secondary">
         Copies <code>{source.name}</code> into a new <code>directions/</code>{' '}
         folder. You will see the diff before a draft PR is opened.
       </p>
@@ -93,26 +94,23 @@ export function DuplicateDirectionForm({ source, existingNames, locked, onSubmit
         onChange={(e) => setDisplayName(e.target.value)}
         disabled={locked}
       />
-      <DisclosurePanel
-        title="Colour edits on the copy (optional)"
-        trailing={queued.length > 0 ? <span className="text-2xs text-fg-muted">{queued.length} queued</span> : null}
-      >
+      <Details summary={`Colour edits on the copy (${queued.length > 0 ? `${queued.length} queued` : 'optional'})`}>
         {colours.length === 0 ? (
-          <p className="text-xs text-fg-muted">This direction has no colour tokens.</p>
+          <p className="text-sm text-fg-secondary">This direction has no colour tokens.</p>
         ) : (
-          <ul className="flex max-h-80 flex-col gap-2 overflow-y-auto">
+          <ul className="flex flex-col gap-2">
             {colours.map((t) => {
               const q = edits.get(editKey({ path: t.path }))
               return (
                 <li key={t.path} className="flex flex-col gap-1">
-                  <span className="flex items-center gap-2 text-xs">
+                  <span className="flex items-center gap-2 text-sm">
                     <span
                       className="h-4 w-4 shrink-0 rounded-sm border border-edge"
                       style={{ background: t.hex ?? 'transparent' }}
                       aria-hidden="true"
                     />
                     <span className="min-w-0 truncate text-fg">{t.path}</span>
-                    <span className="text-fg-muted">{t.hex}</span>
+                    <span className="text-fg-secondary">{t.hex}</span>
                     {q && <span className="text-fg-secondary">→ {formatEditValue(q.value)}</span>}
                   </span>
                   <TokenEditor
@@ -148,7 +146,7 @@ export function DuplicateDirectionForm({ source, existingNames, locked, onSubmit
             </Btn>
           </div>
         )}
-      </DisclosurePanel>
+      </Details>
       <div className="flex flex-wrap gap-2">
         <Btn kind="open"
           size="sm"

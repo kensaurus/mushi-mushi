@@ -18,6 +18,7 @@ const ext = fn('api-ext/index.ts')
 const loop = fn('api-loop/index.ts')
 const more = fn('api-more/index.ts')
 const repo = fn('api-repo/index.ts')
+const work = fn('api-work/index.ts')
 
 const MOVED: Array<{ file: string; register: string; count: number }> = [
   { file: 'modernization-health-super', register: 'registerModernizationHealthSuperRoutes', count: 9 },
@@ -37,13 +38,13 @@ const MOVED: Array<{ file: string; register: string; count: number }> = [
   // Release 15, api upload budget: Analytics reads, the portfolio funnel and browser notifications.
   { file: 'events-admin', register: 'registerEventsAdminRoutes', count: 5 },
   { file: 'portfolio-funnel', register: 'registerPortfolioFunnelRoutes', count: 1 },
-  { file: 'push', register: 'registerPushRoutes', count: 3 },
+  { file: 'push', register: 'registerPushRoutes', count: 4 },
   // 2026-12-24, from api-more (its upload budget): the Signals tab's strip per screen.
   { file: 'signal-heat', register: 'registerSignalHeatRoutes', count: 1 },
   // 2026-12-24, back from api-loop (its upload budget): the Journey optimizer.
   { file: 'journeys', register: 'registerJourneyRoutes', count: 3 },
   // 2026-12-24, from api-more (its upload budget): the app switcher's per-app counts.
-  { file: 'needs-you-counts', register: 'registerNeedsYouCountsRoutes', count: 1 },
+  { file: 'needs-you-counts', register: 'registerNeedsYouCountsRoutes', count: 2 },
 ]
 
 // 2026-11-27: api-ext reached the deployment size limit (HTTP 413), so the
@@ -141,11 +142,6 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'sdk-assistant', register: 'registerSdkAssistantRoutes', count: 3 },
   // 2026-12-05 (g17): Screens' "Score the rest", api and api-loop at their upload budgets.
   { file: 'ux-scorecard-budget', register: 'registerUxScorecardBudgetRoutes', count: 1 },
-  // Release 8 (2026-12-06): api-loop within 4 KB and api within 8 KB of their upload budgets.
-  // work.ts (with work-status and work-collapse) under the /v1/worker/* and /v1/admin/work/* forwards,
-  // from api-loop (api-ext before 2026-12-02).
-  // Release 8: + POST /v1/admin/work/hosts/:id/unsandboxed (the owner's audited decision on a sandbox-off machine).
-  { file: 'work', register: 'registerWorkRoutes', count: 16 },
   // The Costs page's AI stage table, under the /v1/admin/costs/* forward.
   { file: 'ai-stages', register: 'registerAiStageRoutes', count: 1 },
   { file: 'radar', register: 'registerRadarRoutes', count: 4 },
@@ -225,7 +221,63 @@ const REPO: Array<{ file: string; register: string; count: number }> = [
   { file: 'recipe', register: 'registerRecipeRoutes', count: 14 },
   // 2026-12-24, from api-loop (its upload budget): Who pays on the fix dialogs.
   { file: 'cursor-payers', register: 'registerCursorPayerRoutes', count: 1 },
+  // 2026-12-25, from api (its upload budget): one gate finding, explained.
+  { file: 'finding-explain', register: 'registerFindingExplainRoutes', count: 1 },
 ]
+
+// 2026-12-25, from api-more (its upload budget): local workers, under the /v1/worker/* and /v1/admin/work/* forwards;
+// and upkeep (ADR 0161), whose modules a claim loads.
+const WORK: Array<{ file: string; register: string; count: number }> = [
+  { file: 'work', register: 'registerWorkRoutes', count: 16 },
+  { file: 'work-status', register: 'registerWorkStatusRoutes', count: 6 },
+  { file: 'work-collapse', register: 'registerCodeAuditCollapseRoutes', count: 2 },
+  { file: 'upkeep', register: 'registerUpkeepRoutes', count: 9 },
+]
+
+describe('route groups that run in api-work', () => {
+  const patternsOf = (name: string) =>
+    [...[...api.matchAll(new RegExp(`${name}\\(\\[([\\s\\S]*?)\\]\\)`, 'g'))].map((m) => m[1]).join(' ').matchAll(/'([^']+)'/g)].map((m) => m[1])
+  const covers = (patterns: string[], p: string) => patterns.some((f) => f === p || (f.endsWith('/*') && p.startsWith(f.slice(0, -1))))
+  const workPatterns = patternsOf('forwardToApiWork')
+  const otherPatterns = ['Ext', 'Loop', 'More', 'Repo'].flatMap((name) => patternsOf(`forwardToApi${name}`))
+  const pathsOf = (file: string) => [...new Set([...fn(`api/routes/${file}.ts`).matchAll(/app\.(?:get|post|put|patch|delete)\(\s*'([^']+)'/g)].map((m) => m[1]))]
+  for (const g of WORK) {
+    it(`api forwards every ${g.file} path to api-work, and only api-work registers the group`, () => {
+      const paths = pathsOf(g.file)
+      expect(paths).toHaveLength(g.count)
+      for (const p of paths) expect(covers(workPatterns, p), p).toBe(true)
+      // A leftover forward to another overflow function would catch the path first.
+      for (const p of paths) expect(covers(otherPatterns, p), p).toBe(false)
+      for (const index of [api, ext, loop, more, repo]) expect(index).not.toContain(`${g.register}(app)`)
+    })
+  }
+
+  it('registers the workers (their status and backlog routes with them) and upkeep', () => {
+    expect(work).toContain('registerWorkRoutes(app)')
+    expect(work).toContain('registerUpkeepRoutes(app)')
+    expect(fn('api/routes/work.ts')).toContain('registerWorkStatusRoutes(app, deps)')
+    expect(fn('api/routes/work.ts')).toContain('registerCodeAuditCollapseRoutes(app as never, deps)')
+  })
+
+  // For one release, a worker behind the previous `api` reaches its routes through api-more (deploys and a
+  // rollback of api alone). Upkeep needs none: no release served it elsewhere.
+  it('api-more passes every worker path on to api-work', () => {
+    const at = more.indexOf("proxyToFunction(c.req.raw, 'api-work', c.req.path.replace(/^\\/api-more(?=\\/)/, '')")
+    expect(at).toBeGreaterThan(0)
+    const passed = [...more.slice(more.lastIndexOf('for (const path of [', at), at).matchAll(/'(\/v1\/[^']+)'/g)].map((m) => m[1])
+    for (const p of ['work', 'work-status', 'work-collapse', 'work-heartbeat'].flatMap(pathsOf)) expect(covers(passed, p), p).toBe(true)
+  })
+
+  it('Home reads the worker flags without loading the worker routes', () => {
+    expect(fn('api/routes/project-home.ts')).toContain("from './work-flag-reads.ts'")
+    expect(fn('api/routes/work-flag-reads.ts')).not.toMatch(/from '\.\/work|upkeep/)
+  })
+
+  it('api-work is declared like its siblings (no gateway JWT check; each route runs its own auth)', () => {
+    const config = readFileSync(resolve(__dirname, '../../supabase/config.toml'), 'utf8')
+    expect(config).toMatch(/\[functions\.api-work\]\s*\nverify_jwt = false/)
+  })
+})
 
 describe('route groups that run in api-more', () => {
   const patternsOf = (name: string) =>
@@ -262,7 +314,7 @@ describe('route groups that run in api-more', () => {
   })
 
   it('the forward to api-more signs the caller IP like the other forwards', () => {
-    expect(api).toMatch(/function forwardTo\(fn: 'api-ext' \| 'api-loop' \| 'api-more' \| 'api-repo'/)
+    expect(api).toMatch(/function forwardTo\(fn: 'api-ext' \| 'api-loop' \| 'api-more' \| 'api-repo' \| 'api-work'/)
     expect(api).toMatch(/function forwardToApiMore\(paths: string\[\]\): void \{\s*forwardTo\('api-more', paths\);/)
     expect(api).toContain("clientIpSecret: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined,")
   })
@@ -421,20 +473,21 @@ describe('route groups that run in api-ext', () => {
 
   // 2026-11-11 audit: a forward is a second edge invocation. The runner push
   // and the worker heartbeat (each about one a minute per machine) are served
-  // by `api` itself from small modules; api-ext (runner) and api-more (worker)
+  // by `api` itself from small modules; api-ext (runner) and api-work (worker)
   // keep them for direct callers.
   it('api serves the runner push and the worker heartbeat itself, before any forward catches them', () => {
     expect(api).toContain('registerRunnerIngestRoute(app);')
     expect(api).toContain('registerWorkerHeartbeatRoute(app);')
     expect(api).not.toContain("'/v1/ingest/runner'")
     // Hono runs handlers in registration order: the heartbeat must come before the /v1/worker/* forward.
-    expect(api.indexOf('registerWorkerHeartbeatRoute(app);')).toBeLessThan(api.indexOf("forwardToApiMore(['/v1/worker/*'"))
+    expect(api.indexOf('registerWorkerHeartbeatRoute(app);')).toBeLessThan(api.indexOf("forwardToApiWork(['/v1/worker/*'"))
     expect(api).not.toContain('registerCiRoutes(app)')
     expect(api).not.toContain('registerWorkRoutes(app)')
     expect(ext).toContain('registerCiRoutes(app)')
     expect(ext).not.toContain('registerWorkRoutes(app)')
     expect(loop).not.toContain('registerWorkRoutes(app)')
-    expect(more).toContain('registerWorkRoutes(app)')
+    expect(more).not.toContain('registerWorkRoutes(app)')
+    expect(work).toContain('registerWorkRoutes(app)')
     expect(fn('api/routes/ci.ts')).toContain('registerRunnerIngestRoute(app, deps)')
     expect(fn('api/routes/work.ts')).toContain('registerWorkerHeartbeatRoute(app, deps)')
   })

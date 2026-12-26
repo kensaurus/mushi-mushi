@@ -9,6 +9,7 @@ import type * as CliShared from '../cli-shared.js'
 import { indexedPath } from '../lib/repo-prefix.js'
 
 const sent = vi.hoisted(() => [] as string[])
+const answer = vi.hoisted(() => ({ current: (_path: string): object => ({ chunks: 1 }) }))
 const former = vi.hoisted(() => ({}) as Record<string, string | undefined>)
 vi.mock('../cli-shared.js', async (original) => ({
   ...(await original<typeof CliShared>()),
@@ -17,7 +18,7 @@ vi.mock('../cli-shared.js', async (original) => ({
     const body = JSON.parse(init.body) as { filePath: string; formerPath?: string }
     sent.push(body.filePath)
     former[body.filePath] = body.formerPath
-    return { ok: true, data: { chunks: 1 } }
+    return { ok: true, data: answer.current(body.filePath) }
   },
 }))
 const { registerDiagnosticsCommands } = await import('./diagnostics.js')
@@ -54,6 +55,62 @@ afterEach(() => {
   vi.unstubAllEnvs()
   process.chdir(before)
   rmSync(dir, { recursive: true, force: true })
+})
+
+describe('the last line says what the diagnosis reads', () => {
+  let out: string
+  beforeEach(() => {
+    out = ''
+    const keep = (s: unknown) => { out += `${String(s)}\n`; return true }
+    vi.spyOn(process.stdout, 'write').mockImplementation(keep as never)
+    vi.spyOn(console, 'log').mockImplementation(keep as never)
+    vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never)
+  })
+  afterEach(() => {
+    answer.current = () => ({ chunks: 1 })
+  })
+
+  it.each([
+    ['upload', '3 files are indexed. The next diagnosis reads them.'],
+    ['off', 'Indexing is switched off for this app'],
+  ])('%s', async (state, line) => {
+    answer.current = () => ({ chunks: 2, index: state })
+    await index(dir, '.')
+    expect(out).toContain(line)
+    expect(out.includes('The next diagnosis reads')).toBe(state === 'upload')
+    expect(process.exit).not.toHaveBeenCalled()
+  })
+
+  it('promises nothing for a server that does not say it', async () => {
+    await index(dir, '.')
+    expect(out).toContain('Indexed 3 files')
+    expect(out).not.toContain('diagnosis')
+  })
+
+  it('counts a file of which nothing was stored as failed, and names the reason', async () => {
+    answer.current = (path) => (path === 'tool.ts' ? { chunks: 0, chunk_errors: ['tool.ts#whole: OPENAI_API_KEY not set'] } : { chunks: 1, index: 'upload' })
+    await index(dir, '.')
+    expect(notes).toContain('FAIL  tool.ts: tool.ts#whole: OPENAI_API_KEY not set')
+    expect(out).toContain('Indexed 2 files')
+    expect(out).toContain('1 failed')
+    expect(process.exit).toHaveBeenCalledWith(1)
+  })
+
+  it('counts a file of which only some parts were stored as failed', async () => {
+    answer.current = () => ({ chunks: 3, index: 'upload', chunk_errors: ['quota reached'] })
+    await index(dir, '.')
+    expect(notes).toContain('FAIL  tool.ts: quota reached')
+    expect(process.exit).toHaveBeenCalledWith(1)
+  })
+
+  it('says how many files were taken and how many not, when the index is full', async () => {
+    answer.current = (path) => (path === 'tool.ts' ? { chunks: 1, index: 'upload' } : { chunks: 0, skipped: 'file_limit', chunk_errors: ['Not taken: the index of this app is full.'] })
+    await index(dir, '.')
+    expect(out).toContain('1 of 3 files were taken, 2 were not. The index of this app is full.')
+    expect(out).toContain('1 file is indexed.')
+    expect(notes).not.toContain('FAIL')
+    expect(process.exit).not.toHaveBeenCalled()
+  })
 })
 
 describe('in a git repo', () => {

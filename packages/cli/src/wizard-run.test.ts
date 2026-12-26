@@ -40,13 +40,16 @@ vi.mock('node:child_process', async (importOriginal) => ({
 vi.mock('node:timers/promises', () => ({ setTimeout: async () => undefined }))
 
 /** What a person types at "Count visits?"; null when the run may not ask. Every other question is answered with no. */
-const typed = vi.hoisted(() => ({ answer: null as string | null, asked: [] as string[] }))
+const typed = vi.hoisted(() => ({ answer: null as string | null, asked: [] as string[], confirmed: [] as string[] }))
 /** What a person types at "What is wrong in your app right now?": '' is Enter, null is Escape. */
 const problem = vi.hoisted(() => ({ answer: null as string | null, asked: 0, refused: undefined as string | undefined }))
 vi.mock('./prompts.js', async (importOriginal) => ({
   ...(await importOriginal<typeof Prompts>()),
   isCancel: (value: unknown) => typeof value === 'symbol',
-  confirm: async ({ message }: { message: string }) => /init (snippet|block)/.test(message),
+  confirm: async ({ message }: { message: string }) => {
+    typed.confirmed.push(message)
+    return /init (snippet|block)/.test(message)
+  },
   text: async ({ message, validate }: { message: string; validate: (v: string) => string | undefined }) => {
     if (message.startsWith('What is wrong')) {
       problem.asked++
@@ -218,6 +221,14 @@ describe('"Count visits?"', () => {
   })
 })
 
+it('asks nothing about rewards: a yes changed no setting', async () => {
+  vanillaApp()
+  typed.confirmed.length = 0
+  const out = await atTerminal('no')
+  expect(typed.confirmed.length).toBeGreaterThan(0)
+  expect(`${typed.confirmed.join()}${out}`).not.toMatch(/reward/i)
+})
+
 describe('an Angular app', () => {
   const FILE = 'src/environments/mushi.ts'
   function angularApp(): void {
@@ -273,7 +284,7 @@ describe('a run ends with what is proven', () => {
     expect(out).toContain("[x] SDK added to your app's code: src/main.js")
     expect(out).toContain('[ ] App connected')
     expect(out).toContain('[x] Report received')
-    expect(out).toContain('Not finished yet: 4 of 5 done. Next: start your app and open it')
+    expect(out).toContain('Not finished yet: 4 of 5 done. Next: start your app, open it and send one report with the report button, then run `npx mushi-mushi doctor`')
     expect(out).not.toContain('Setup complete.')
     expect(process.exitCode).toBeUndefined()
     expect(out).toContain('Mushi Mushi counts visits. Say so in your privacy page, or turn it off with analytics: { enabled: false }')

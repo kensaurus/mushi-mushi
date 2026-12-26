@@ -9,13 +9,16 @@
  *          An optional step, a key to test or a copy to tidy up is said by its row.
  */
 
+import { mayManageActiveOrg } from '../../lib/orgPermissions'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { Btn } from '../ui'
 import { StatusBannerShell } from '../StatusBannerShell'
 import { keysNeedingAction, type KeySummary } from './keyStatus'
 import type { SettingsStats, SettingsTabId } from './types'
 
 interface Props {
-  stats: SettingsStats
+  /** `null` until it is read: only what does not come from it is said. */
+  stats: SettingsStats | null
   tab: SettingsTabId
   /** The saved fix-branch pattern breaks the current rule (fixes fall back to the default). */
   branchPatternInvalid?: boolean
@@ -24,50 +27,61 @@ interface Props {
 }
 
 /** A Slack setting is saved, but nothing can post: a channel id with no bot (slackCanPost is the send check). */
-function slackHalfSet(stats: SettingsStats): boolean {
-  return stats.slackConfigured && stats.slackCanPost === false
+function slackHalfSet(stats: SettingsStats | null): boolean {
+  return stats !== null && stats.slackConfigured && stats.slackCanPost === false
 }
 
 /**
  * How many things on each tab need the person, shown beside its name. Keys are counted from the same
  * saved-keys list the rows use (every row that asks for something, tidy-up included); the server's
- * counts only when that list could not be read.
+ * counts only when that list could not be read. `stats` is null until it is read: nothing is counted from it.
  */
-export function settingsTabCounts(stats: SettingsStats, keySummary: KeySummary | null | undefined, branchPatternInvalid = false): Partial<Record<SettingsTabId, number>> {
-  const keys = keySummary ? keysNeedingAction(keySummary) : stats.byokKeysFailing + (stats.byokKeysExpiring ?? 0) + stats.byokKeysUntested
+export function settingsTabCounts(stats: SettingsStats | null, keySummary: KeySummary | null | undefined, branchPatternInvalid = false): Partial<Record<SettingsTabId, number>> {
+  const keys = keySummary ? keysNeedingAction(keySummary) : stats ? stats.byokKeysFailing + (stats.byokKeysExpiring ?? 0) + stats.byokKeysUntested : 0
   const general = (branchPatternInvalid ? 1 : 0) + (slackHalfSet(stats) ? 1 : 0)
   return {
     ...(general > 0 ? { general } : {}),
     ...(keys > 0 ? { byok: keys } : {}),
-    ...(stats.sdkConfigEnabled ? {} : { sdk: 1 }),
+    ...(!stats || stats.sdkConfigEnabled ? {} : { sdk: 1 }),
   }
 }
 
+/** Which alert a tab has, if any: the page asks before it makes room for one. */
+export function settingsNotice(stats: SettingsStats | null, tab: SettingsTabId, branchPatternInvalid = false): 'widget' | 'branch' | 'slack' | null {
+  if (tab === 'sdk') return stats && !stats.sdkConfigEnabled ? 'widget' : null
+  if (tab !== 'general') return null
+  // The pattern first (every fix uses the default meanwhile); Slack's own row says the rest.
+  return branchPatternInvalid ? 'branch' : slackHalfSet(stats) ? 'slack' : null
+}
+
 export function SettingsStatusBanner({ stats, tab, branchPatternInvalid = false, onFixBranch }: Props) {
-  if (tab === 'sdk' && !stats.sdkConfigEnabled) {
+  const { canEditProject, projectRole } = useEntitlements()
+  const maySettle = mayManageActiveOrg(projectRole)
+  const notice = settingsNotice(stats, tab, branchPatternInvalid)
+  if (notice === 'widget') {
     return (
       <StatusBannerShell
         tone="warn"
         title="The bug widget is off"
-        subtitle={`People using ${stats.projectName ?? 'this project'} can't send bug reports.`}
+        subtitle={`People using ${stats?.projectName ?? 'this project'} can't send bug reports.`}
         action={
-          <Btn kind="open" size="sm" variant="ghost" to="/connect#connect-sdk">
-            Turn it on in Connect
-          </Btn>
+          canEditProject ? (
+            <Btn kind="open" size="sm" variant="ghost" to="/connect#connect-sdk">
+              Turn it on in Connect
+            </Btn>
+          ) : null
         }
       />
     )
   }
-  if (tab !== 'general') return null
-  // One alert: the pattern first (every fix uses the default meanwhile); Slack's own row says the rest.
-  if (branchPatternInvalid) {
+  if (notice === 'branch') {
     return (
       <StatusBannerShell
         tone="warn"
         title="Fix branch pattern no longer allowed"
         subtitle="Fixes use the default pattern until you reset or edit it."
         action={
-          onFixBranch ? (
+          onFixBranch && maySettle ? (
             <Btn kind="open" size="sm" variant="ghost" onClick={onFixBranch} className="whitespace-nowrap" data-testid="settings-banner-fix-branch">
               Fix pattern
             </Btn>
@@ -76,16 +90,18 @@ export function SettingsStatusBanner({ stats, tab, branchPatternInvalid = false,
       />
     )
   }
-  if (slackHalfSet(stats)) {
+  if (notice === 'slack') {
     return (
       <StatusBannerShell
         tone="warn"
         title="Slack alerts cannot be sent yet"
         subtitle="Add Mushi Mushi to Slack and pick a channel, or paste a webhook."
         action={
-          <Btn kind="open" size="sm" variant="ghost" to="/integrations/config#slack">
-            Finish Slack setup
-          </Btn>
+          maySettle ? (
+            <Btn kind="open" size="sm" variant="ghost" to="/integrations/config#slack">
+              Finish Slack setup
+            </Btn>
+          ) : null
         }
       />
     )

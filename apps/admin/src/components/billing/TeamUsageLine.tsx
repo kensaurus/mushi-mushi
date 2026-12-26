@@ -1,13 +1,13 @@
 /**
  * FILE: apps/admin/src/components/billing/TeamUsageLine.tsx
- * PURPOSE: One line under the team's meters: the warning when diagnoses run out, and where this month
- *          is heading. The numbers themselves are the meters'; each app's own reports are AppUsageRows.
+ * PURPOSE: One line under the allowance ruler: the warning when diagnoses run out, and where this month
+ *          is heading. The numbers themselves are the ruler's; each app's own reports are AppUsageRows.
  */
 
 import { Link } from 'react-router-dom'
-import { formatLlmCost } from '../../lib/format'
 import type { DiagnosisAllowance } from '../../lib/diagnosisAllowance'
-import { buildUsageForecast, fmtBillingLimit, type PeriodCostInputs } from '../../lib/billingUsageForecast'
+import { reportsHeadline, type UsageHeadline } from '../../lib/reportAllowance'
+import { buildUsageForecast, type PeriodCostInputs } from '../../lib/billingUsageForecast'
 
 interface TeamUsageLineProps {
   /** Reports of all the team's apps this period. */
@@ -32,48 +32,6 @@ interface TeamUsageLineProps {
   diagnosesLimit?: number | null
   /** Nobody is billed for this team: no price, no projection. */
   noCharge?: boolean
-  /** No meters above (a team that is not open): say the count here. */
-  showCount?: boolean
-}
-
-// The severity of the whole line.
-type UsageTone = 'ok' | 'warn' | 'danger' | 'muted'
-
-interface UsageHeadline {
-  tone: UsageTone
-  /** Short label for the right-aligned chip ("Within quota" / "Approaching quota" / "Over quota"). */
-  chipLabel: string
-  /** Long-form sentence under the bar. Plan-aware. `null` => suppress (no signal yet). */
-  narrative: string | null
-}
-
-/** A retired plan that counts reports: refused past the limit, or billed. Diagnoses are lib/diagnosisAllowance.ts. */
-function reportsHeadline(used: number, limit: number | null, pct: number | null, overQuota: boolean, overageRate: number | null): UsageHeadline {
-  if (limit == null) return { tone: 'muted', chipLabel: 'Unlimited', narrative: null }
-  const unit = (n: number) => (n === 1 ? 'report' : 'reports')
-  if (overQuota || (pct != null && pct >= 100)) {
-    const extra = Math.max(0, used - limit)
-    if (overageRate == null || overageRate <= 0) {
-      return {
-        tone: 'danger',
-        chipLabel: 'Over quota',
-        narrative:
-          extra > 0
-            ? `${extra.toLocaleString()} ${unit(extra)} rejected this period. Upgrade to keep ingesting.`
-            : 'New reports are being rejected. Upgrade to keep ingesting.',
-      }
-    }
-    return {
-      tone: 'danger',
-      chipLabel: 'Over quota',
-      narrative: `${extra.toLocaleString()} overage ${unit(extra)}, billed at $${overageRate.toFixed(4)} each: ${formatLlmCost(extra * overageRate)} this cycle.`,
-    }
-  }
-  if (pct != null && pct >= 80) {
-    const left = Math.max(0, limit - used)
-    return { tone: 'warn', chipLabel: 'Approaching quota', narrative: `${left.toLocaleString()} ${unit(left)} left this period.` }
-  }
-  return { tone: 'ok', chipLabel: pct != null ? `${pct}% used` : 'Within quota', narrative: null }
 }
 
 export function TeamUsageLine({
@@ -92,7 +50,6 @@ export function TeamUsageLine({
   diagnosesUsed,
   diagnosesLimit,
   noCharge = false,
-  showCount = false,
 }: TeamUsageLineProps) {
   // Phase 2: prefer diagnoses metering when the plan has a diagnoses limit.
   const usingDiagnoses = diagnosesLimit != null
@@ -131,7 +88,6 @@ export function TeamUsageLine({
       aria-label={`Quota usage: ${headline.chipLabel}${pct != null ? ` (${pct}%)` : ''}`}
       data-quota-tone={headline.tone}
     >
-      {showCount && <p className="tabular-nums text-fg">{fmtBillingLimit(reports, limitReports, diagnosesUsed, diagnosesLimit, pct)}</p>}
       {/* One sans line that wraps: the forecast used to be a monospace chip
           in a grey box, cut to "at th…" at 390 (review 2026-11-18). */}
       {forecastLine && (

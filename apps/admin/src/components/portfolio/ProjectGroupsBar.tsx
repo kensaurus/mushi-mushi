@@ -5,6 +5,7 @@
  *          admins can change groups; the server enforces it.
  */
 
+import { useOrgCanManage } from '../../lib/useOrgCanManage'
 import { useState } from 'react'
 import { Btn, Callout, Card } from '../ui'
 import { IconPencil, IconTrash } from '../icons'
@@ -31,6 +32,7 @@ export function ProjectGroupsBar({ orgId, groups, apps, active, onSelect, onChan
   const [renaming, setRenaming] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<ProjectGroup | null>(null)
   const base = projectGroupsPath(orgId)
+  const { canManage } = useOrgCanManage(orgId)
   const current = groups.find((g) => g.slug === active) ?? null
 
   async function run(path: string, method: string, body: unknown) {
@@ -82,6 +84,7 @@ export function ProjectGroupsBar({ orgId, groups, apps, active, onSelect, onChan
   const chip = (selected: boolean) =>
     `inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 text-sm ${selected ? SELECTED_TONE : SELECTED_TONE_IDLE}`
 
+  if (canManage === false && groups.length === 0) return null
   return (
     <div className="flex flex-col gap-2">
       <div role="group" aria-label="Filter apps by group" className="flex flex-wrap items-center gap-2">
@@ -95,9 +98,9 @@ export function ProjectGroupsBar({ orgId, groups, apps, active, onSelect, onChan
             <span className="text-fg-secondary tabular-nums">{g.project_ids.length}</span>
           </button>
         ))}
-        <Btn kind="open" glyph="down" size="sm" variant="link" onClick={() => setManaging((v) => !v)} aria-expanded={managing}>
+        {canManage !== false && <Btn kind="open" glyph="down" size="sm" variant="link" onClick={() => setManaging((v) => !v)} aria-expanded={managing}>
           {managing ? 'Done' : groups.length ? 'Manage groups' : 'Group your apps'}
-        </Btn>
+        </Btn>}
       </div>
 
       {managing && (

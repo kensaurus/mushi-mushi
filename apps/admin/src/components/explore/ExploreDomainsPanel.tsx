@@ -7,10 +7,12 @@ import type { CodebaseUnderstandError, DomainExtractionSource, DomainView } from
 
 interface Props {
   projectId: string
+  /** False for a viewer: they see the domains somebody had listed. */
+  mayChange: boolean
   onFileClick?: (filePath: string) => void
 }
 
-export function ExploreDomainsPanel({ projectId, onFileClick }: Props) {
+export function ExploreDomainsPanel({ projectId, mayChange, onFileClick }: Props) {
   const [domains, setDomains] = useState<DomainView[]>([])
   const [source, setSource] = useState<DomainExtractionSource | null>(null)
   const [loading, setLoading] = useState(true)
@@ -39,13 +41,13 @@ export function ExploreDomainsPanel({ projectId, onFileClick }: Props) {
   }, [load])
 
   if (error && (error.code === 'NO_LLM_KEY' || error.code === 'INDEX_DISABLED' || error.code === 'FORBIDDEN')) {
-    return <ExploreUnderstandEmpty error={error} onRetry={() => void load()} />
+    return <ExploreUnderstandEmpty mayChange={mayChange} error={error} onRetry={() => void load()} />
   }
 
   // Any other failure is an error, not "no domains": say what happened.
   const errorText = error ? apiErrorMessage(error, 'Domains could not be extracted. Try again in a moment.') : null
   if (error && domains.length === 0) {
-    return <ExploreUnderstandEmpty error={{ code: error.code, message: errorText! }} onRetry={() => void load()} />
+    return <ExploreUnderstandEmpty mayChange={mayChange} error={{ code: error.code, message: errorText! }} onRetry={() => void load()} />
   }
 
   if (loading && domains.length === 0) {
@@ -61,9 +63,11 @@ export function ExploreDomainsPanel({ projectId, onFileClick }: Props) {
     return (
       <Card className="p-4">
         <p className="text-sm text-fg-muted">No domains extracted yet.</p>
-        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" className="mt-2" onClick={() => void load(true)}>
-          Retry
-        </Btn>
+        {mayChange && (
+          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" className="mt-2" onClick={() => void load(true)}>
+            Retry
+          </Btn>
+        )}
       </Card>
     )
   }
@@ -76,21 +80,16 @@ export function ExploreDomainsPanel({ projectId, onFileClick }: Props) {
         </p>
       ) : null}
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <p className="text-xs text-fg-secondary">
-          Business domains → user flows → implementation files (LLM-extracted from the index).
-        </p>
+        <p className="text-sm text-fg-secondary">What your app does, step by step, and the files behind each step.</p>
         <div className="flex items-center gap-2 shrink-0">
           {source === 'fallback' && (
-            <Badge tone="warn">
-              Layer fallback
-            </Badge>
+            <Badge tone="warn">Sorted by layer, not by AI</Badge>
           )}
-          {source === 'llm' && (
-            <Badge tone="ok">LLM extracted</Badge>
+          {mayChange && (
+            <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => void load(true)} loading={loading}>
+              Refresh
+            </Btn>
           )}
-          <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => void load(true)} loading={loading}>
-            Refresh
-          </Btn>
         </div>
       </div>
 
@@ -101,10 +100,8 @@ export function ExploreDomainsPanel({ projectId, onFileClick }: Props) {
             type="button"
             onClick={() => setExpandedDomain(d.id)}
             className={[
-              'shrink-0 px-3 py-2 rounded-md border text-left min-w-[140px] max-w-[220px] transition-opacity',
-              expandedDomain === d.id
-                ? 'border-brand/50 bg-brand/10'
-                : 'border-edge-subtle bg-surface-overlay/40 hover:border-brand/30',
+              'shrink-0 px-3 py-2 rounded-md border text-left min-w-[140px] max-w-[220px]',
+              expandedDomain === d.id ? 'border-brand/50 bg-brand/10' : 'border-transparent hover:bg-surface-overlay',
             ].join(' ')}
           >
             <p className="text-sm font-medium text-fg truncate">{d.name}</p>
@@ -116,14 +113,10 @@ export function ExploreDomainsPanel({ projectId, onFileClick }: Props) {
       {domains
         .filter((d) => d.id === expandedDomain)
         .map((domain) => (
-          <Card key={domain.id} className="p-4 space-y-4">
-            <div>
-              <h3 className="text-sm font-semibold text-fg">{domain.name}</h3>
-              <p className="text-xs text-fg-muted mt-1">{domain.description}</p>
-            </div>
-            <div className="space-y-3">
+          <section key={domain.id} aria-label={domain.name}>
+            <div className="divide-y divide-rule-subtle border-t border-rule-subtle">
               {domain.flows.map((flow) => (
-                <div key={flow.id} className="border border-edge-subtle rounded-md p-3 bg-surface-overlay/20">
+                <div key={flow.id} className="py-3">
                   <p className="text-sm font-medium text-fg">{flow.name}</p>
                   <p className="text-xs text-fg-muted mt-0.5">{flow.description}</p>
                   <ol className="mt-2 space-y-2">
@@ -156,7 +149,7 @@ export function ExploreDomainsPanel({ projectId, onFileClick }: Props) {
                 </div>
               ))}
             </div>
-          </Card>
+          </section>
         ))}
     </div>
   )

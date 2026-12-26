@@ -10,6 +10,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { consoleDate } from '../../lib/format'
 import { PANE_FROM_REM } from '../../lib/pageLayout'
 import type { ShipRowId, ShipVerdict } from '../../lib/readyToShip'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { canBulkPick, SEVERITY_LABEL, STATE_LABEL, type SecFindingView } from '../../lib/securityCheckView'
 import { securityViewHref } from '../../lib/securityViews'
 import { usePaneList, withParam } from '../../lib/usePaneList'
@@ -17,10 +18,11 @@ import { useWideBody } from '../../lib/useWideBody'
 import { agoWords, shortAge } from '../reports/types'
 import { PaneBody, PaneFoot } from '../split/PaneBody'
 import { PaneGroup } from '../split/PaneList'
+import { ReadOnlyLine } from '../ReadOnlyLine'
 import { Badge, Btn } from '../ui'
 import { BulkDecideBar } from './BulkDecideDrawer'
 import { FindingPane, type SecurityDecision } from './FindingPane'
-import { ReadyToShipCard, SHIP_WORD, ShipGlyph } from './ReadyToShipCard'
+import { ReadyToShipCard, SHIP_WORD, ShipMarks } from './ReadyToShipCard'
 
 type SharedDb = { apps: string[]; elsewhere: number } | null
 
@@ -60,6 +62,8 @@ const READY = 'ready'
 const TENANCY = 'tenancy'
 
 export function FindingsView(p: Props) {
+  // As the server has it (security-check.ts): a viewer reads the findings and changes none of them.
+  const { canEditProject } = useEntitlements()
   const [params, setParams] = useSearchParams()
   const [bodyRef, wide] = useWideBody<HTMLDivElement>(PANE_FROM_REM)
   const picked = params.get('finding')
@@ -82,7 +86,7 @@ export function FindingsView(p: Props) {
   const to = (id: string) => ({ search: withParam(params, 'finding', id).toString() })
 
   // A shared database's drift finding is never in a bulk action, even if it was ticked before a reload.
-  const canTick = (f: SecFindingView) => canBulkPick(f, p.sharedDb)
+  const canTick = (f: SecFindingView) => canEditProject && canBulkPick(f, p.sharedDb)
   const ticked = p.active.filter((f) => canTick(f) && p.selected.has(f.reportId))
   const tickColumn = p.active.some(canTick)
   const decide = (action: SecurityDecision, ids: string[], reason: string | null, until: string | null) => {
@@ -119,7 +123,7 @@ export function FindingsView(p: Props) {
         data-testid="security-ready-row"
       >
         <span className="font-semibold text-fg">Ready to ship?</span>
-        <span className="ml-auto inline-flex items-center gap-1.5 whitespace-nowrap font-medium text-fg"><ShipGlyph verdict={p.verdict} /> {SHIP_WORD[p.verdict.state]}</span>
+        <span className="ml-auto inline-flex items-center gap-2 whitespace-nowrap font-medium text-fg"><ShipMarks verdict={p.verdict} /> {SHIP_WORD[p.verdict.state]}</span>
         <span aria-hidden="true" className="text-fg-muted">›</span>
       </button>
       {ticked.length > 0 ? (
@@ -132,6 +136,8 @@ export function FindingsView(p: Props) {
             onFixTogether={ticked.length > 1 ? () => p.onFixTogether(ticked) : null}
           />
         </div>
+      ) : !canEditProject ? (
+        <div className="border-b border-rule-subtle px-4 py-2 empty:hidden"><ReadOnlyLine /></div>
       ) : p.fixable.length > 1 || (p.fixIsNext && nextFix) ? (
         <div className="flex min-h-10 items-center gap-2 border-b border-rule-subtle px-4 py-1 text-sm">
           <span className="min-w-0 text-fg-secondary">{p.fixable.length} {p.fixable.length === 1 ? 'has' : 'have'} a proposed migration</span>
@@ -180,6 +186,7 @@ export function FindingsView(p: Props) {
       key={f.reportId}
       f={f}
       gone={inHand.gone}
+      mayChange={canEditProject}
       primary={p.fixIsNext && p.fixable.length === 1 && p.fixable[0] === f.reportId}
       busy={p.busy}
       sharedDb={p.sharedDb}

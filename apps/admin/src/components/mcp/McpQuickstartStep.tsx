@@ -13,8 +13,8 @@ export function McpQuickstartStep({ n, title, body, tone }: McpQuickstartStepPro
     tone === 'done'
       ? CHIP_TONE.ok
       : tone === 'next'
-        ? 'bg-brand text-brand-fg border-brand'
-        : 'bg-surface-overlay text-fg-muted border-edge-subtle'
+        ? 'border-fg text-fg'
+        : 'text-fg-secondary border-edge-subtle'
   return (
     <div className="flex gap-3 items-start">
       <span
@@ -25,7 +25,7 @@ export function McpQuickstartStep({ n, title, body, tone }: McpQuickstartStepPro
       </span>
       <div className="min-w-0 flex-1">
         <div className="text-sm font-semibold text-fg">{title}</div>
-        <div className="text-xs text-fg-muted mt-0.5">{body}</div>
+        <div className="text-sm text-fg-secondary mt-0.5">{body}</div>
       </div>
     </div>
   )

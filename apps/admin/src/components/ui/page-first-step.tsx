@@ -17,6 +17,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useMarkPageEmpty } from '../../lib/pageHelpContext'
+import type { EmptyKind } from '../signal/EmptyWay'
 import { Btn } from './forms'
 import { Card } from './layout'
 import { PageEmpty } from './page-layout'
@@ -49,6 +50,8 @@ export interface PageFirstStepProps {
    * (default): a card among the page's other content.
    */
   placement?: 'inline' | 'page'
+  /** The picture of an empty page (PageEmpty); `inline` has none. */
+  kind?: EmptyKind
   'data-testid'?: string
 }
 
@@ -60,12 +63,14 @@ export function PageFirstStep({
   icon,
   marksPageEmpty = true,
   placement = 'inline',
+  kind,
   'data-testid': testId = 'page-first-step',
 }: PageFirstStepProps) {
   useMarkPageEmpty(marksPageEmpty)
   if (placement === 'page') {
     return (
       <PageEmpty
+        kind={kind}
         title={title}
         sentence={sentence}
         action={<FirstStepButton action={action} />}
@@ -81,7 +86,7 @@ export function PageFirstStep({
           {icon ? (
             <span
               aria-hidden="true"
-              className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-sm border border-brand/28 bg-brand/12 text-brand"
+              className="mt-0.5 shrink-0 text-fg-secondary"
             >
               {icon}
             </span>

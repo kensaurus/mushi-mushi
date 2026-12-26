@@ -19,6 +19,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb, type Row } from './__stubs__/fake-supabase.ts'
+import { refusedCall, WORKFLOW_REFUSED_BY_NAME } from './__stubs__/github-answers.ts'
 
 const fakeLog = vi.hoisted(() => {
   ;(globalThis as { Deno?: unknown }).Deno ??= { env: { get: () => undefined } }
@@ -217,7 +218,7 @@ describe('runCiCostFixBundle', () => {
     const res = await runCiCostFixBundle(
       db as never,
       BUNDLE,
-      deps({ createPr: async () => { throw new Error('GitHub PUT https://api.github.com/repos/acme/app/contents/x → 403: refusing to allow a GitHub App to create or update workflow') } }),
+      deps({ createPr: async () => { throw refusedCall(WORKFLOW_REFUSED_BY_NAME) } }),
     )
     expect(res).toMatchObject({ ok: false, status: 'failed', code: 'GITHUB_WORKFLOWS_WRITE_MISSING' })
     expect(byKind('.github/workflows/ci.yml', 'skip_drafts')).toMatchObject({ status: 'failed', error_code: 'GITHUB_WORKFLOWS_WRITE_MISSING' })

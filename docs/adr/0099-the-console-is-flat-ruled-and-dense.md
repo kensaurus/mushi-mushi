@@ -8,6 +8,8 @@ layouting - not this kind of ai slop", and "would appreciate the light mode as
 default". The owner allows overturning ADRs when we can do better. The owner
 reviews this after deploy.
 
+Related: [0163](0163-one-white-sheet-one-dark-button-and-the-bugs-way.md) (2026-12-25) brings decision 1 back on wide screens, where 0147 had made panels.
+
 Supersedes:
 - [0078](0078-the-console-reads-at-14px-with-one-header-and-card-per-topic.md)
   decision 3 ("a card is a raised panel with one radius … and a soft shadow") and

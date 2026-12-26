@@ -14,9 +14,8 @@ import { useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { useEntitlements } from '../../lib/useEntitlements'
 import { useToast } from '../../lib/toast'
-import { Btn, Input } from '../ui'
+import { Btn, Input, Section } from '../ui'
 import { formatRelative } from '../ui/metrics'
-import { StatusMark } from '../signal/StatusMark'
 import { ResponsiveTable } from '../ResponsiveTable'
 import type { CostStats, UnpricedModelRow } from './types'
 
@@ -33,11 +32,8 @@ export function CostUnpricedPanel({ stats, projectId, onPriced }: Props) {
   if (total === 0) return null
 
   return (
-    <section aria-labelledby="cost-unpriced-title" className="rounded-md border border-edge bg-surface p-3" data-testid="cost-unpriced">
-      <h3 id="cost-unpriced-title" className="flex items-center gap-1.5 text-xs font-semibold text-fg">
-        <StatusMark status="slow" />
-        {total.toLocaleString()} unpriced call{total === 1 ? '' : 's'}
-      </h3>
+    <Section title={`${total.toLocaleString('en-US')} call${total === 1 ? '' : 's'} without a price`}>
+      <div data-testid="cost-unpriced">
       {/* text walls round 3: a "not counted" reason stays on screen (T6). */}
       <p className="mt-0.5 text-xs text-fg-secondary" data-testid="cost-unpriced-reason">
         No dollar figure here counts these: a price or the token counts are missing.
@@ -45,7 +41,7 @@ export function CostUnpricedPanel({ stats, projectId, onPriced }: Props) {
       </p>
       {stats.unpriced.length > 0 && (
         <ResponsiveTable ariaLabel="Unpriced calls by model" className="mt-2">
-          <table className="w-full text-2xs">
+          <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-edge text-left text-fg-secondary">
                 <th className="py-1 pr-2 font-semibold">Model</th>
@@ -78,7 +74,8 @@ export function CostUnpricedPanel({ stats, projectId, onPriced }: Props) {
       {!isSuperAdmin && (
         <p className="mt-1.5 text-xs text-fg-muted">Mushi Mushi adds the missing price to the shared price book; calls after that are priced.</p>
       )}
-    </section>
+      </div>
+    </Section>
   )
 }
 
@@ -176,19 +173,19 @@ function AddPriceForm({ row, projectId, onDone }: { row: UnpricedModelRow; proje
       }}
       aria-label={`Add a price for ${row.model}`}
     >
-      <label className="flex flex-col gap-0.5 text-2xs text-fg-secondary">
+      <label className="flex flex-col gap-0.5 text-xs text-fg-secondary">
         Input $ / 1M tokens
         <Input inputMode="decimal" required value={input} onChange={(e) => setInput(e.target.value)} className="w-24" />
       </label>
-      <label className="flex flex-col gap-0.5 text-2xs text-fg-secondary">
+      <label className="flex flex-col gap-0.5 text-xs text-fg-secondary">
         Output $ / 1M tokens
         <Input inputMode="decimal" required value={output} onChange={(e) => setOutput(e.target.value)} className="w-24" />
       </label>
-      <label className="flex flex-col gap-0.5 text-2xs text-fg-secondary">
+      <label className="flex flex-col gap-0.5 text-xs text-fg-secondary">
         Cache read $ / 1M (optional)
         <Input inputMode="decimal" value={cached} onChange={(e) => setCached(e.target.value)} className="w-24" />
       </label>
-      <label className="flex min-w-48 flex-1 flex-col gap-0.5 text-2xs text-fg-secondary">
+      <label className="flex min-w-48 flex-1 flex-col gap-0.5 text-xs text-fg-secondary">
         Pricing page (https)
         <Input type="url" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://…" />
       </label>

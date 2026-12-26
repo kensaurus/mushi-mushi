@@ -25,15 +25,15 @@ the summary is longer. The agent's raw notes sit behind **Show agent log**.
 
 When the coding agent stopped to ask you something (an approved version, where a
 test goes, whether a narrower scope is fine), the row reads **Your decision** and
-offers **Answer and try again** next to **Not a code bug**, **It is fixed: close**
+offers **Answer and retry** next to **Not a code bug**, **It is fixed: close**
 and **Send to my worker**. It shows the agent's question; type your answer (at
-most 8,000 characters) and press **Try again with my answer**. The retry sends
+most 8,000 characters) and press **Retry with my answer**. The retry sends
 your answer to the agent with its question, as your decision for this fix. It
 never widens what the agent may touch. Only a console session can answer: a key
 can ask for a fix, but cannot answer for a person.
 
 When the agent stopped without a question, the row reads **No question** and says
-so. It then offers **Try again**, and what you add is optional.
+so. It then offers **Retry**, and what you add is optional.
 
 When a fix opened a pull request that is close but not right, press **Details** on its
 row, then **Ask for changes** next to the PR link and write what to change (at most
@@ -224,7 +224,7 @@ the primary repo; another project's repo id is refused with
 
 ### Who pays
 
-When the fix runs on Cursor, **Start a fix**, **Answer and try again** and
+When the fix runs on Cursor, **Start a fix**, **Answer and retry** and
 **Retry** ask who pays. The default is **Mushi picks**: saved accounts with the
 same priority take turns, and one that fails its check is skipped. Or choose an
 account yourself. The list shows only accounts that can pay for this fix: the
@@ -635,7 +635,12 @@ It checks:
   column or a table, takes a permission away, turns row level security off, adds
   a required column with no default or changes a column type. If a statement is
   safe, write `-- mushi:allow <rule> <why>` above it. A missing lock timeout and
-  a plain index build are notes.
+  a plain index build are notes. A `DO` block and the text it runs with `EXECUTE`
+  are read like the rest of the file. So is the body of a function when the same
+  file makes it and calls it; a function the file only makes is not run, so its
+  body is not read. A risky statement whose table is only known when it runs
+  reads **Not checked**, with its line. So does a call of a function whose body
+  the check can't read, and a file it could not read to the end.
 - **Tests:** on a pull request a Mushi Mushi fix opened, a deleted test file, a
   skipped test, more assertions removed than added, or a snapshot changed with
   no code change. On anyone else's pull request these are notes.
@@ -682,6 +687,13 @@ rules on *other* tables that read what changed, and holds until a person has
 looked. It reads them from your app's last Security scan. With no scan from the
 last 14 days the check says so and links to **Security**, where you start one;
 the pull request does not wait for it.
+
+If a statement names its table only when it runs, or an SQL file could not be
+read to the end, the item says **Not checked** with the line or the file, and a
+person looks. The same goes for a role that skips row level security, a role
+given to visitors or signed-in people, and more than `USAGE` on a schema or a
+sequence for `anon` or `PUBLIC`: the Security scan does not cover those. When a policy is created only if none of that name exists, the
+item says that too: a policy already there under that name stays as it is.
 
 ### Prerequisites
 

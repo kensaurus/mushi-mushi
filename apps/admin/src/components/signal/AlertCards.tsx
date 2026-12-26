@@ -42,6 +42,8 @@ export interface SignalAlert {
   title: string
   detail: ReactNode
   metric: { value: string; unit: string }
+  /** In a list of rows the number stands first: the title as it reads right after it. Default: `title`. */
+  beside?: string
   /** Hovering the card lights these up across the page; the first is the one a click pins. */
   keys?: HighlightKey[]
   /** An external log or source (icon link). */
@@ -178,6 +180,54 @@ function AlertCard({
   )
 }
 
+/** The same problem as one line of a list: mark, how much and of what, why, what to do. */
+function AlertRow({ alert, narrowHidden, testIdPrefix, pinAlways }: { alert: SignalAlert; narrowHidden: boolean; testIdPrefix: string; pinAlways: boolean }) {
+  const keys = alert.keys ?? []
+  const pinnable = pinAlways || keys.length > 0
+  const link = useLinked(keys, keys[0] ?? alert.id, pinnable)
+  const critical = alert.severity === 'critical'
+  const word = critical ? 'Critical' : alert.label
+  // In a narrow row the number is the first line, with the one button at its end; two buttons get a line of their own.
+  const many = [alert.action, alert.href, alert.jump].filter(Boolean).length > 1
+  return (
+    <li
+      {...link}
+      className={`${link.className} flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1 py-2 hover:bg-surface-hover ${pinnable ? 'cursor-pointer' : ''} ${narrowHidden ? 'hidden @xl:flex' : ''}`}
+      data-testid={`${testIdPrefix}-alert-${alert.id}`}
+      data-severity={alert.severity}
+    >
+      <StatusGlyph tone={critical ? 'danger' : 'warn'} pulse={critical} className={critical ? 'mt-0.5 size-4!' : 'mt-1 ml-0.5 mr-0.5'} />
+      {/* The number leads its own sentence: at the far end of the row it had to be guessed what it counts. */}
+      <span className="w-21 shrink-0 @max-xl:w-auto @max-xl:min-w-0 @max-xl:flex-1 leading-snug whitespace-nowrap text-fg">
+        <span className={`font-semibold tabular-nums ${critical ? 'text-lg' : 'text-base'}`}>{alert.metric.value}</span>
+        <span className="text-sm text-fg-secondary"> {alert.metric.unit}</span>
+      </span>
+      <div className="min-w-0 flex-1 basis-48 @max-xl:order-1 @max-xl:basis-full @max-xl:pl-7">
+        <div className="flex flex-wrap items-baseline gap-x-2">
+        {pinnable ? (
+          <button type="button" className={`text-left leading-snug text-fg focus-visible:underline focus-visible:outline-none ${critical ? 'text-base font-semibold' : 'text-sm font-medium'}`} aria-pressed={link['data-pinned'] ?? false} title="Pin: light this up across the page">
+            {alert.beside ?? alert.title}
+          </button>
+        ) : (
+          <span className={`leading-snug text-fg ${critical ? 'text-base font-semibold' : 'text-sm font-medium'}`}>{alert.beside ?? alert.title}</span>
+        )}
+        <span className={`text-xs font-semibold whitespace-nowrap ${critical ? 'text-danger-foreground' : 'text-warn-foreground'}`}>{word}</span>
+        </div>
+        <div className="text-sm leading-snug text-fg-secondary">{alert.detail}</div>
+      </div>
+      <span className={`ml-auto flex shrink-0 justify-end gap-1 ${many ? '@max-xl:order-2' : ''}`} onClick={(e) => e.stopPropagation()}>
+        {alert.action && <ActionLink action={alert.action} />}
+        {alert.href && (
+          <a href={alert.href} target="_blank" rel="noopener noreferrer" className={SIGNAL_ICON_LINK} aria-label={alert.hrefLabel ?? 'Open the source'} title={alert.hrefLabel ?? 'Open the source'}>
+            <IconExternalLink size={13} />
+          </a>
+        )}
+        {alert.jump && <a href={alert.jump} className={ACTION}>{alert.jumpLabel ?? 'Show the evidence'}</a>}
+      </span>
+    </li>
+  )
+}
+
 export interface AlertCardsProps {
   alerts: readonly SignalAlert[]
   /** Shown (green ●) when there is nothing to flag. Null renders nothing instead. */
@@ -190,6 +240,8 @@ export interface AlertCardsProps {
   narrowShown?: number
   /** Widest grid: 3 columns (most pages) or 6 (the CI page's full-width strip). */
   columns?: 3 | 6
+  /** One problem per line instead of cards: no holes when their details differ in height. */
+  rows?: boolean
   /** Prefix for data-testid: `<prefix>-alerts`, `<prefix>-alert-<id>`, `<prefix>-pinned`. */
   testIdPrefix?: string
   /** A readable name for a pinned highlight key (the "Pinned" trail). */
@@ -207,6 +259,7 @@ export function AlertCards({
   maxShown = 3,
   narrowShown = SHOWN_NARROW,
   columns = 3,
+  rows = false,
   testIdPrefix = 'signal',
   keyLabel,
   pinWithoutKeys = false,
@@ -239,8 +292,10 @@ export function AlertCards({
           </h2>
           {/* The worst three on a phone, `maxShown` on a wide screen, so the page itself is still in view. */}
           <div className="@container flex flex-col gap-2">
-            <ul className={grid}>
-              {shown.map((a, i) => (
+            <ul className={rows ? 'divide-y divide-rule-subtle' : grid}>
+              {shown.map((a, i) => rows ? (
+                <AlertRow key={a.id} alert={a} narrowHidden={!all && i >= narrowShown} testIdPrefix={testIdPrefix} pinAlways={pinWithoutKeys} />
+              ) : (
                 <AlertCard key={a.id} alert={a} index={i} narrowHidden={!all && i >= narrowShown} testIdPrefix={testIdPrefix} pinAlways={pinWithoutKeys} />
               ))}
             </ul>

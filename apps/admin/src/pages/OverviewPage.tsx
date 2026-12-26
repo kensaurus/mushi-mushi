@@ -31,7 +31,6 @@ import { PageLoadError } from '../components/PageLoadError'
 import { PanelErrorBoundary } from '../components/PanelErrorBoundary'
 import { BarSparkline } from '../components/charts'
 import { relTime } from '../components/dashboard/types'
-import { IconGauge } from '../components/icons'
 import { HEARTBEAT_HINT } from '../lib/heartbeat'
 import { HEALTH_BADGE_TONE, HEALTH_RANK, healthBadgeLabel, healthToneFor, sessionDayBars, sessionsLine, splitBySessions, type HealthTone, type SessionDayPoint } from '../lib/overviewView'
 import { useSetupStatus } from '../lib/useSetupStatus'
@@ -41,6 +40,8 @@ import { useActiveOrgId } from '../components/OrgSwitcher'
 import { RecipeStateChip } from '../components/recipe/RecipeStateChip'
 import type { ElementState } from '../lib/recipeTypes'
 import type { PortfolioResponse } from '../lib/portfolioTypes'
+import { useEntitlements } from '../lib/useEntitlements'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { CountVisitsLink } from '../components/CountVisitsOffNotice'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -98,6 +99,7 @@ export function OverviewPage() {
   // first test report here" (project exists) and "create a project".
   const activeProjectId = useActiveProjectId()
   const setup = useSetupStatus(activeProjectId)
+  const { canEditProject } = useEntitlements()
   const emptyStateProject = data && data.length === 0 && !setup.loading ? setup.activeProject : null
 
   const portfolioTotals = data && data.length > 0 ? summarizePortfolio(data) : null
@@ -122,7 +124,6 @@ export function OverviewPage() {
             copy?.description ??
             'All connected projects — 7-day activity and open tickets at a glance.'
           }
-          icon={<IconGauge />}
           helpTitle={copy?.help?.title ?? 'About Overview'}
           helpWhatIsIt={
             copy?.help?.whatIsIt ??
@@ -188,7 +189,9 @@ export function OverviewPage() {
       {data && data.length === 0 && (
         // A project with no traffic yet gets the one-click first diagnosis
         // right here; a brand-new org with no project gets the wizard link.
-        emptyStateProject ? (
+        emptyStateProject && !canEditProject ? (
+          <ReadOnlyLine />
+        ) : emptyStateProject ? (
           <FirstDiagnosisInline
             surface="overview"
             projectId={emptyStateProject.project_id}

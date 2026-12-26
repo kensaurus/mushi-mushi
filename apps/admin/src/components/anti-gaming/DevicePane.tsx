@@ -55,6 +55,8 @@ export function deviceTitle(d: ReporterDevice): string {
 }
 
 export interface DeviceDecisions {
+  /** False for a viewer: the page says once who can decide. */
+  mayDecide: boolean
   busy: boolean
   onFlag: () => void
   onUnflag: () => void
@@ -62,7 +64,8 @@ export interface DeviceDecisions {
   onUntrust: () => void
 }
 
-export function DeviceActions({ device: d, busy, onFlag, onUnflag, onThisIsMe, onUntrust }: { device: ReporterDevice } & DeviceDecisions) {
+export function DeviceActions({ device: d, mayDecide, busy, onFlag, onUnflag, onThisIsMe, onUntrust }: { device: ReporterDevice } & DeviceDecisions) {
+  if (!mayDecide) return null
   return (
     <>
       {offersThisIsMe(d) ? (
@@ -147,11 +150,11 @@ export function DevicePane({ device, gone, ...decisions }: { device: ReporterDev
         <p role="status" className="text-sm text-fg-secondary" data-testid="device-pane-gone">
           This device is no longer on the list. Show all devices to see where it stands now.
         </p>
-      ) : (
+      ) : decisions.mayDecide ? (
         <div className="flex flex-wrap items-center gap-2">
           <DeviceActions device={device} {...decisions} />
         </div>
-      )}
+      ) : null}
       <DeviceFacts device={device} />
     </div>
   )

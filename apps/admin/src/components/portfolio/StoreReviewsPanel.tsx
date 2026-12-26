@@ -68,7 +68,7 @@ export function StoreReviewsPanel({ projectId }: { projectId: string }) {
   return (
     <Section
       title="Store reviews as reports"
-      action={(
+      action={data?.canPull === false ? undefined : (
         // The reason sits beside the button, one line, whenever it is disabled for one.
         <span className="flex flex-wrap items-center justify-end gap-2">
           {blocker && (

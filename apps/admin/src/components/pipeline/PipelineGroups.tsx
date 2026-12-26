@@ -746,7 +746,7 @@ function ActionSection({ action, groups, props, markId }: { action: PipelineActi
   )
 }
 
-/** One stage's groups, after its box is pressed in "Where the bugs are now". */
+/** One stage's groups, after its stop on the line is pressed. */
 export function PipelineGroups(props: PipelineGroupsProps) {
   if (props.groups.length === 0) {
     return <p className="text-xs text-fg-muted" data-testid="pipeline-groups-empty">Nothing here right now.</p>

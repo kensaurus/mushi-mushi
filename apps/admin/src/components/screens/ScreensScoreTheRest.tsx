@@ -11,6 +11,7 @@
 
 import { useState, type ReactNode } from 'react'
 import { Btn } from '../ui'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { HelpNote } from '../ui/HelpNote'
 import { scoreTheRest, scoreTheRestUsd, type UploadProgress } from '../../lib/screens'
 
@@ -79,13 +80,16 @@ export function ScreensScoreAnyway({
   ...props
 }: ScoreScreensProps & { keys: readonly string[]; line?: boolean; primary?: boolean; notes?: ReactNode; testId?: string }) {
   const { run, busy, error, working } = useScoreScreens(props, keys)
+  // The server refuses a viewer (ux-scorecard.ts), so only the line stays.
+  const { canEditProject } = useEntitlements()
+  if (!canEditProject && !line) return null
   return (
     <div data-tone={line ? 'warn' : undefined} className={line ? 'notice flex flex-col gap-1' : 'flex flex-col items-start gap-1'} role="status" data-testid={testId}>
       <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-fg">
         {line || working ? <span className="font-medium">{working ?? looksLikeHomeLine(keys.length)}</span> : null}
-        <Btn kind="run" size="sm" variant={primary ? 'primary' : 'ghost'} onClick={() => void run()} disabled={busy}>
+        {canEditProject ? <Btn kind="run" size="sm" variant={primary ? 'primary' : 'ghost'} onClick={() => void run()} disabled={busy}>
           {busy ? 'Scoring…' : scoreAnywayLabel(keys.length)}
-        </Btn>
+        </Btn> : null}
       </p>
       {line && notes ? <p className="text-sm text-fg-secondary">{notes}</p> : null}
       {error ? (
@@ -113,6 +117,7 @@ export function ScreensScoreTheRest({
   inGroup?: boolean
 }) {
   const { run, busy, error, working } = useScoreScreens(props)
+  const { canEditProject } = useEntitlements()
   return (
     <div
       data-tone={inGroup ? undefined : 'warn'}
@@ -125,9 +130,9 @@ export function ScreensScoreTheRest({
         <HelpNote lead={<span className="font-medium">{working ?? budgetLeftLine(left, covered)}</span>} label="What scoring the rest costs">
           It holds more of this app&apos;s monthly AI budget for these screens only, and gives back what it does not use. {notes}
         </HelpNote>
-        <Btn kind="run" size="sm" variant={primary ? 'primary' : 'ghost'} onClick={() => void run()} disabled={busy} data-testid="screens-score-the-rest">
+        {canEditProject ? <Btn kind="run" size="sm" variant={primary ? 'primary' : 'ghost'} onClick={() => void run()} disabled={busy} data-testid="screens-score-the-rest">
           {busy ? 'Scoring…' : scoreTheRestLabel(left)}
-        </Btn>
+        </Btn> : null}
       </div>
       {error ? (
         <p className="text-sm text-danger" role="alert">

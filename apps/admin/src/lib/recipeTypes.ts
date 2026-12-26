@@ -323,7 +323,7 @@ export interface DevianceBreakdownEntry {
   penalty: number
 }
 
-export type DevianceRunStatus = 'running' | 'pass' | 'warn' | 'fail' | 'error'
+type DevianceRunStatus = 'running' | 'pass' | 'warn' | 'fail' | 'error'
 
 export interface DevianceRun {
   runId: string
@@ -346,7 +346,7 @@ export interface DevianceRun {
   error: string | null
 }
 
-export interface DevianceSuggestion {
+interface DevianceSuggestion {
   token: string
   cssVar: string | null
   ts: string | null

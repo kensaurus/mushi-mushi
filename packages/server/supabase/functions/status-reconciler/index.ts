@@ -37,6 +37,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 import { getServiceClient } from '../_shared/db.ts';
 import { log } from '../_shared/logger.ts';
+import { CI_UPKEEP_GATE, UPKEEP_GATE } from '../_shared/gate-ids.ts';
 import { withSentry } from '../_shared/sentry.ts';
 import { safeErrorResponse } from '../_shared/safe-error.ts';
 import { requireServiceRoleAuth } from '../_shared/auth.ts';
@@ -237,6 +238,8 @@ async function buildContextForProject(
     .from('gate_findings')
     .select('node_id, rule_id, severity, gate_runs!inner(gate)')
     .eq('project_id', projectId)
+    .neq('gate_runs.gate', UPKEEP_GATE)
+    .neq('gate_runs.gate', CI_UPKEEP_GATE)
     .gte('created_at', cutoff)
     .eq('allowlisted', false)
     .returns<Array<FindingRow & { gate_runs: { gate: string } }>>();

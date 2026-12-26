@@ -122,7 +122,7 @@ describe('mushi-self', () => {
         analytics: { surface: 'console', idleTimeoutMs: 30 * 60_000 },
         widget: expect.objectContaining({
           trigger: 'auto',
-          hideOnSelector: 'html[data-mushi-console-modal]',
+          hideOnSelector: 'html[data-mushi-console-modal], [data-report-in-frame]',
         }),
       }),
     )
@@ -155,7 +155,7 @@ describe('mushi-self', () => {
       expect.objectContaining({
         widget: expect.objectContaining({
           trigger: 'auto',
-          hideOnSelector: CONSOLE_MODAL_SELECTOR,
+          hideOnSelector: `${CONSOLE_MODAL_SELECTOR}, [data-report-in-frame]`,
         }),
       }),
     )

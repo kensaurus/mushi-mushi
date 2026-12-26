@@ -30,7 +30,7 @@ const GATE_IDS = [
   'store_review',
 ] as const
 
-export type GateId = (typeof GATE_IDS)[number]
+type GateId = (typeof GATE_IDS)[number]
 
 const GATE_LABELS: Record<GateId, string> = {
   dead_handler: 'Dead handlers',

@@ -20,6 +20,7 @@ import { changeRisk } from '../_shared/quality-gate.ts'
 import { OWNER_MERGES_MESSAGE, ownerMergesOnly } from '../_shared/owner-merges.ts'
 import { failuresOnBase, type ChecksView } from '../_shared/merge-queue.ts'
 import { fixesWithActiveAsk } from '../_shared/person-changes-db.ts'
+import { upkeepAmongFixes } from '../_shared/upkeep-link-db.ts'
 import { activeAutoPause, countFixAttempts, fixBudgetSpent } from '../_shared/report-auto-budget.ts'
 import { storeAutoPause } from '../_shared/report-auto-budget-db.ts'
 import type { requeueReviewForNewHead } from '../_shared/fix-review-db.ts'
@@ -203,6 +204,8 @@ export async function runAutoDecide(
 
   // An ask for changes holds its PR (MB-007); a failed read stops the tick rather than close one.
   const asked = await fixesWithActiveAsk(db, ids, now)
+  // Upkeep is a person's to decide (ADR 0161), and so is what calls itself upkeep while its run cannot be read.
+  const { upkeep } = await upkeepAmongFixes(db, attempts)
 
   // A PR the queue knows (queued, merged, or taken out by a person) is not ours to decide.
   const queued = new Set(((queueRes.data ?? []) as Array<{ fix_attempt_id: string }>).map((r) => r.fix_attempt_id))
@@ -255,6 +258,11 @@ export async function runAutoDecide(
       return Promise.resolve()
     }
     if (queued.has(a.id)) {
+      await touch()
+      continue
+    }
+    if (upkeep.has(a.id)) {
+      line({ do: 'wait', reason: 'This is upkeep: only a person sends it on or closes it.' })
       await touch()
       continue
     }

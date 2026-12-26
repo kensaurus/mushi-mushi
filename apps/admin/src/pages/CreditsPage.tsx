@@ -9,8 +9,8 @@
  *          your own Cursor account (ADR 0048).
  *          Detailed forms stay where they were (Settings and Inventory); this
  *          page answers "is anything spending them, and on what?".
- *          Two tabs (the lead, 2026-12-18; the page was 5,070 px): what the credit bought
- *          and when it ends, then who fixes each app's bugs, who pays (owner, 2026-12-02)
+ *          Two tabs (the lead, 2026-12-18; the page was 5,070 px): when each credit ends
+ *          and what it bought, then who fixes each app's bugs, who pays (owner, 2026-12-02)
  *          and every switch. A link to a section (#cursor-fix-bugs, #who-fixes) opens its tab.
  */
 
@@ -21,7 +21,6 @@ import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PageLoadError } from '../components/PageLoadError'
 import { Section, SegmentedControl } from '../components/ui'
 import { PanelGroup } from '../components/ui/page-layout'
-import { IconCost } from '../components/icons'
 import { CursorLevers } from '../components/credits/CursorLevers'
 import { CreditCountdowns } from '../components/credits/CreditCountdowns'
 import { FirecrawlLevers, type FirecrawlBalance } from '../components/credits/FirecrawlLevers'
@@ -29,6 +28,7 @@ import { SkillRunsCard } from '../components/credits/SkillRunsCard'
 import { LocalWorkerModels } from '../components/credits/LocalWorkerModels'
 import { WhoFixesSection } from '../components/credits/WhoFixesSection'
 import { CreditBoughtSection } from '../components/credits/CreditBoughtSection'
+import { LINK_ACCENT } from '../lib/chipTone'
 import { CREDIT_BOUGHT_PATH, type CreditBoughtData } from '../lib/creditBought'
 import { WHO_FIXES_PATH, type WhoFixesData } from '../lib/whoFixes'
 import { usePageData } from '../lib/usePageData'
@@ -69,7 +69,7 @@ export function firecrawlBalance(data: CreditsResponse | null | undefined): Fire
 
 type CreditsTab = 'bought' | 'pays'
 const TABS: Array<{ id: CreditsTab; label: string }> = [
-  { id: 'bought', label: 'What the credit bought' },
+  { id: 'bought', label: 'Your credits' },
   { id: 'pays', label: 'Who fixes and who pays' },
 ]
 /** The sections of the second tab that pages link to. */
@@ -120,7 +120,6 @@ export function CreditsPage() {
       <PageHeaderBar
         strip={<SegmentedControl<CreditsTab> appearance="tabs" scrollable size="sm" value={tab} options={TABS} onChange={setTab} ariaLabel="Spend credits sections" />}
         title="Spend credits"
-        icon={<IconCost />}
         description="Your credits, when they expire, and what Mushi Mushi can spend them on."
         helpTitle="About Spend credits"
         helpWhatIsIt="Cursor and Firecrawl credits that lapse at the end of a period are worth more spent. This page lists each place Mushi Mushi can spend them on your apps, with a switch for each: Cursor fixes open bugs, answers review findings and runs skills that improve an app round by round; Firecrawl checks your live sites for broken pages that become bug reports."
@@ -157,19 +156,9 @@ export function CreditsPage() {
       {error && <PageLoadError error={error} resource="credit settings" endpoint="/v1/admin/byok/spend-down" onRetry={() => { spendDown.reload(); credits.reload() }} />}
 
       {/* Both tabs stay mounted: the status line reads Firecrawl's pace from the second one. */}
-      <div className={tab === 'bought' ? undefined : 'hidden'} hidden={tab !== 'bought'} data-testid="credits-tab-bought">
+      <div className={tab === 'bought' ? undefined : 'hidden'} hidden={tab !== 'bought'} data-testid="credits-tab-bought" data-first-section="">
       <PanelGroup>
-      {/* What the credit bought this period, per account (owner's request, 2026-12-17). */}
-      <Section title="What the credit bought" id="credit-bought">
-        {bought.data ? (
-          <CreditBoughtSection data={bought.data} />
-        ) : bought.error ? (
-          <PageLoadError error={bought.error} resource="what the credit bought" endpoint={CREDIT_BOUGHT_PATH} onRetry={() => bought.reload()} />
-        ) : (
-          <p className="text-xs text-fg-muted">Adding up this period…</p>
-        )}
-      </Section>
-      {/* Then: one countdown per expiring key, and the one switch that matters. */}
+      {/* Are the credits used before they end: one countdown per expiring key, and the one switch that matters. */}
       <PagePosture
         slots={[
           {
@@ -190,10 +179,22 @@ export function CreditsPage() {
           },
         ]}
       />
+      {/* Then what the credit bought this period, per account (owner's request, 2026-12-17). */}
+      {bought.data && bought.data.accounts.length === 0 && cursorKeys.length === 0 ? null : (
+        <Section title="What the credit bought" id="credit-bought">
+          {bought.data ? (
+            <CreditBoughtSection data={bought.data} />
+          ) : bought.error ? (
+            <PageLoadError error={bought.error} resource="what the credit bought" endpoint={CREDIT_BOUGHT_PATH} onRetry={() => bought.reload()} />
+          ) : (
+            <p className="text-xs text-fg-muted">Adding up this period…</p>
+        )}
+        </Section>
+      )}
       </PanelGroup>
       </div>
 
-      <div className={tab === 'pays' ? undefined : 'hidden'} hidden={tab !== 'pays'} data-testid="credits-tab-pays">
+      <div className={tab === 'pays' ? undefined : 'hidden'} hidden={tab !== 'pays'} data-testid="credits-tab-pays" data-first-section="">
       <PanelGroup>
       <Section title="Who fixes your bugs, and who pays" id="who-fixes">
         {whoFixes.data ? (
@@ -245,8 +246,8 @@ export function CreditsPage() {
       </Section>
 
       <p className="layout-section text-xs text-fg-secondary">
-        Fixes these levers open: <Link className="text-brand underline underline-offset-2" to="/fixes">Fixes</Link>, and the ones the AI review already approved under{' '}
-        <Link className="text-brand underline underline-offset-2" to="/fixes?status=review_merge">Approved</Link>.
+        Fixes these levers open: <Link className={LINK_ACCENT} to="/fixes">Fixes</Link>, and the ones the AI review already approved under{' '}
+        <Link className={LINK_ACCENT} to="/fixes?status=review_merge">Approved</Link>.
       </p>
       </PanelGroup>
       </div>

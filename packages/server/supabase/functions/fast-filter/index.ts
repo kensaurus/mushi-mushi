@@ -24,6 +24,7 @@ import { extractAnthropicCacheUsage, logLlmInvocation } from '../_shared/telemet
 import { reportError, withSentry } from '../_shared/sentry.ts'
 import { isStage1LlmUnavailable, sanitizeLlmError, withAnthropicOrOpenAi } from '../_shared/llm-failover.ts'
 import { isLlmAccountState } from '../_shared/llm-account-state.ts'
+import { LlmPrivacyUnavailableError } from '../_shared/openrouter-privacy.ts'
 import { HEURISTIC_STAGE1_MODEL, heuristicStage1Classification } from '../_shared/stage1-heuristic.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { deferDiagnosisForSignal } from '../_shared/report-signal.ts'
@@ -860,7 +861,8 @@ Deno.serve(withSentry('fast-filter', async (req) => {
         .from('reports')
         .update({
           processing_error: `stage1_unhandled: ${message.slice(0, 300)}`,
-          processing_attempts: failureAttempts + 1,
+          // An AI privacy setting that could not be read is no try: recovery takes the report again.
+          ...(err instanceof LlmPrivacyUnavailableError ? {} : { processing_attempts: failureAttempts + 1 }),
         })
         .eq('id', failureReportId)
       if (stampError) {

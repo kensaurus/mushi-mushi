@@ -190,7 +190,7 @@ describe('labels (ADR 0077): dot + word, outlined tag, count pill', () => {
       expect(m, name).not.toBeNull()
       expect(m![1]).not.toMatch(/bg-(?:ok|warn|danger|info|accent|brand|sev-medium)-(?:muted|subtle)|bg-surface-overlay/)
     }
-    for (const cls of counts.values()) expect(cls).not.toMatch(/bg-[\w-]*-(?:muted|subtle|soft)/)
+    for (const cls of counts.values()) expect(cls).not.toMatch(/\bbg-[\w-]*-(?:muted|subtle|soft)\b/)
   })
 
   for (const [themeName, theme] of Object.entries(THEMES)) {

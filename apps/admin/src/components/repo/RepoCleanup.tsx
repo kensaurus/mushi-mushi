@@ -78,7 +78,7 @@ type Choices = ReadonlyMap<string, boolean>
 export function RepoCleanup({ projectId }: { projectId: string }) {
   const base = `/v1/admin/projects/${projectId}/repo-cleanup`
   // The shell (decisions, restore, who may act) at once; each repo's list after it, on its own.
-  const { data, loading, error, reload } = usePageData<CleanupView>(`${base}?shell=1`)
+  const { data, loading, error, errorMessage, reload } = usePageData<CleanupView>(`${base}?shell=1`)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<Notice>(null)
   // The answer to a list's button, shown in that list's action bar (it appeared at the top, out of sight).
@@ -266,7 +266,7 @@ export function RepoCleanup({ projectId }: { projectId: string }) {
           key={b.message}
           tone="warn"
           label={b.repos.length === repoNames.length ? 'Clean-up cannot read your repositories' : `Clean-up cannot read ${b.repos.join(', ')}`}
-          action={b.needsToken ? <Btn kind="open" size="sm" to={GITHUB_TOKEN_SETTINGS_PATH}>Add token</Btn> : undefined}
+          action={b.needsToken && data.canRequest ? <Btn kind="open" size="sm" to={GITHUB_TOKEN_SETTINGS_PATH}>Add token</Btn> : undefined}
         >
           <span className="text-xs" data-testid="repo-cleanup-blocker">{b.message}</span>
         </Callout>
@@ -303,7 +303,7 @@ export function RepoCleanup({ projectId }: { projectId: string }) {
           <span role="status" className="text-xs">{notice.text}</span>
         </Callout>
       )}
-      {error && <p className="text-xs text-fg-muted" role="status">Could not refresh just now; this is the list from before. {error}</p>}
+      {error && <p className="text-xs text-fg-muted" role="status">Could not refresh just now; this is the list from before. {errorMessage ?? error}</p>}
 
       {lastRuns.length > 0 && (
         <Card className="p-3" data-testid="repo-cleanup-last-run">
@@ -576,14 +576,14 @@ function RepoCard({ repo, canRequest, canDecide, busy, staleDays, maxItems, onAs
           ) : (
             <>
               {/* Before a delete, on screen as one line (text walls round 3: it sat behind an (i)). */}
-              <p className="text-xs text-fg-secondary" data-testid="repo-cleanup-branch-note">
+              {canRequest && <p className="text-xs text-fg-secondary" data-testid="repo-cleanup-branch-note">
                 Nothing is ticked for you; a deleted branch can be restored from this tab.
-              </p>
+              </p>}
               <ul className="flex flex-col gap-1">
                 {repo.branches.map((b) => (
                   <li key={b.key} className="flex flex-col gap-0.5">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <Checkbox label={`${b.branch} at ${shortSha(b.headSha)}`} checked={ticked(b)} disabled={!canRequest} onChange={(on) => onChoose(repo.repo, [b.key], on)} />
+                      <PickOrName may={canRequest} label={`${b.branch} at ${shortSha(b.headSha)}`} checked={ticked(b)} onChange={(on) => onChoose(repo.repo, [b.key], on)} />
                       {b.shippedIn ? <Badge tone="ok">Shipped in #{b.shippedIn}</Badge> : null}
                     </div>
                     {/* "PR number · closed, not merged · date": the same 16-word sentence stood under every
@@ -599,22 +599,22 @@ function RepoCard({ repo, canRequest, canDecide, busy, staleDays, maxItems, onAs
                   </li>
                 ))}
               </ul>
-              <ActionBar testId="repo-cleanup-bar-branches" ticked={chosenBranches.length} notice={barNotice[`${repo.repo}|delete_branches`] ?? null}>
+              {canRequest && <ActionBar testId="repo-cleanup-bar-branches" ticked={chosenBranches.length} notice={barNotice[`${repo.repo}|delete_branches`] ?? null}>
                 {canDecide ? (
                   <Btn kind="destructive" size="sm" variant="danger" disabled={busy || chosenBranches.length === 0 || chosenBranches.length > maxItems} onClick={() => onRunNow(pick('delete_branches'))}>
                     Delete {branchWord(chosenBranches.length)} now
                   </Btn>
                 ) : (
-                  <Btn kind="send" size="sm" disabled={busy || !canRequest || chosenBranches.length === 0 || chosenBranches.length > maxItems} onClick={() => onAsk(repo.repo, 'delete_branches', chosenBranches)}>
+                  <Btn kind="send" size="sm" disabled={busy || chosenBranches.length === 0 || chosenBranches.length > maxItems} onClick={() => onAsk(repo.repo, 'delete_branches', chosenBranches)}>
                     Ask to delete {branchWord(chosenBranches.length)}
                   </Btn>
                 )}
-                {canRequest && chosenBranches.length === 0 && (
+                {chosenBranches.length === 0 && (
                   <Btn kind="open" glyph="none" size="sm" variant="ghost" disabled={busy} onClick={() => onChoose(repo.repo, repo.branches.slice(0, maxItems).map((b) => b.key), true)}>
                     Tick {repo.branches.length > maxItems ? `the first ${maxItems}` : 'all'}
                   </Btn>
                 )}
-                {canRequest && chosenBranches.length === 0 && oldBranches.length > 0 && (
+                {chosenBranches.length === 0 && oldBranches.length > 0 && (
                   <Btn kind="open" glyph="none" size="sm" variant="ghost" disabled={busy} onClick={() => onChoose(repo.repo, oldBranches.slice(0, maxItems), true)}>
                     {oldBranches.length > maxItems ? `Tick the first ${maxItems} closed more than ${OLD_DAYS} days ago` : `Tick all closed more than ${OLD_DAYS} days ago (${oldBranches.length})`}
                   </Btn>
@@ -624,9 +624,9 @@ function RepoCard({ repo, canRequest, canDecide, busy, staleDays, maxItems, onAs
                     Untick all
                   </Btn>
                 )}
-              </ActionBar>
+              </ActionBar>}
               {chosenBranches.length > maxItems && <p className="text-xs text-warn">At most {maxItems} go in one clean-up. Untick {chosenBranches.length - maxItems}.</p>}
-              {repo.branches.length > maxItems && <p className="text-xs text-fg-muted">At most {maxItems} go in one clean-up. Run another for the rest after this one.</p>}
+              {canRequest && repo.branches.length > maxItems && <p className="text-xs text-fg-muted">At most {maxItems} go in one clean-up. Run another for the rest after this one.</p>}
             </>
           )}
         </section>
@@ -639,12 +639,12 @@ function RepoCard({ repo, canRequest, canDecide, busy, staleDays, maxItems, onAs
             <HelpNote>None: no open Mushi Mushi fix is replaced by a newer one, held by the AI review, or without new commits for {staleDays} days.</HelpNote>
           ) : (
             <>
-              <p className="text-xs text-fg-muted">A fix whose CI passes is never listed, and nothing is ticked for you.</p>
+              <p className="text-xs text-fg-muted">A fix whose CI passes is never listed{canRequest ? ', and nothing is ticked for you' : ''}.</p>
               <ul className="flex flex-col gap-1">
                 {repo.prs.map((p) => (
                   <li key={p.key} className="flex flex-col gap-0.5">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <Checkbox label={`#${p.prNumber} (${p.branch})`} checked={ticked(p)} disabled={!canRequest} onChange={(on) => onChoose(repo.repo, [p.key], on)} />
+                      <PickOrName may={canRequest} label={`#${p.prNumber} (${p.branch})`} checked={ticked(p)} onChange={(on) => onChoose(repo.repo, [p.key], on)} />
                       {p.ci ? <Badge tone={CI_LABEL[p.ci].tone}>{CI_LABEL[p.ci].label}</Badge> : null}
                       {p.why.map((w) => <Badge key={w} tone="neutral">{WHY_LABEL[w]}</Badge>)}
                     </div>
@@ -652,22 +652,22 @@ function RepoCard({ repo, canRequest, canDecide, busy, staleDays, maxItems, onAs
                   </li>
                 ))}
               </ul>
-              <ActionBar testId="repo-cleanup-bar-prs" ticked={chosenPrs.length} notice={barNotice[`${repo.repo}|close_prs`] ?? null}>
+              {canRequest && <ActionBar testId="repo-cleanup-bar-prs" ticked={chosenPrs.length} notice={barNotice[`${repo.repo}|close_prs`] ?? null}>
                 {canDecide ? (
                   <Btn kind="destructive" size="sm" variant="danger" disabled={busy || chosenPrs.length === 0 || chosenPrs.length > maxItems} onClick={() => onRunNow(pick('close_prs'))}>
                     Close {prWord(chosenPrs.length)} now
                   </Btn>
                 ) : (
-                  <Btn kind="send" size="sm" disabled={busy || !canRequest || chosenPrs.length === 0 || chosenPrs.length > maxItems} onClick={() => onAsk(repo.repo, 'close_prs', chosenPrs)}>
+                  <Btn kind="send" size="sm" disabled={busy || chosenPrs.length === 0 || chosenPrs.length > maxItems} onClick={() => onAsk(repo.repo, 'close_prs', chosenPrs)}>
                     Ask to close {prWord(chosenPrs.length)}
                   </Btn>
                 )}
-                {canRequest && chosenPrs.length === 0 && (
+                {chosenPrs.length === 0 && (
                   <Btn kind="open" glyph="none" size="sm" variant="ghost" disabled={busy} onClick={() => onChoose(repo.repo, repo.prs.slice(0, maxItems).map((p) => p.key), true)}>
                     Tick {repo.prs.length > maxItems ? `the first ${maxItems}` : 'all'}
                   </Btn>
                 )}
-              </ActionBar>
+              </ActionBar>}
               {chosenPrs.length > maxItems && <p className="text-xs text-warn">At most {maxItems} go in one clean-up. Untick {chosenPrs.length - maxItems}.</p>}
             </>
           )}
@@ -680,16 +680,16 @@ function RepoCard({ repo, canRequest, canDecide, busy, staleDays, maxItems, onAs
           {/* text walls round 3: what the action does (and why it cannot) is on screen again (regression from #1498); the why stays in the (i). */}
           <div className="flex items-start gap-1 text-2xs text-fg-secondary" data-testid="repo-cleanup-setting-note">
             <span>
-              This turns on “Automatically delete head branches” for {repo.repo}; Mushi Mushi never turns it off.
-              {!repo.canChangeSetting && ' The stored GitHub token needs "Administration: Read and write" on this repository.'}
+              {canRequest ? <>This turns on “Automatically delete head branches” for {repo.repo}; Mushi Mushi never turns it off.</> : <>GitHub keeps merged branches in {repo.repo}: “Automatically delete head branches” is off.</>}
+              {canRequest && !repo.canChangeSetting && ' The stored GitHub token needs "Administration: Read and write" on this repository.'}
             </span>
             <HelpNote>GitHub can delete a pull request’s branch as soon as it merges, so branches stop piling up.</HelpNote>
           </div>
-          <div>
-            <Btn kind="send" size="sm" variant="ghost" disabled={busy || !canRequest || !repo.canChangeSetting || repo.settingPending} onClick={() => onAsk(repo.repo, 'set_delete_branch_on_merge')}>
+          {canRequest && <div>
+            <Btn kind="send" size="sm" variant="ghost" disabled={busy || !repo.canChangeSetting || repo.settingPending} onClick={() => onAsk(repo.repo, 'set_delete_branch_on_merge')}>
               {repo.settingPending ? 'Waiting for a decision' : 'Ask to turn it on'}
             </Btn>
-          </div>
+          </div>}
           {barNotice[`${repo.repo}|set_delete_branch_on_merge`] && (
             <p role="status" className="text-xs text-fg-muted">{barNotice[`${repo.repo}|set_delete_branch_on_merge`]!.text}</p>
           )}
@@ -712,6 +712,11 @@ function RepoCard({ repo, canRequest, canDecide, busy, staleDays, maxItems, onAs
   )
 }
 
+/** A list item: a box to tick, or its name alone for whoever may only look. */
+function PickOrName({ may, label, checked, onChange }: { may: boolean; label: string; checked: boolean; onChange: (on: boolean) => void }) {
+  return may ? <Checkbox label={label} checked={checked} onChange={onChange} /> : <span className="text-xs text-fg-secondary wrap-anywhere">{label}</span>
+}
+
 function RestoreCard({ items, canRequest, busy, onRestore }: {
   items: CleanupView['restorable']
   canRequest: boolean
@@ -727,10 +732,10 @@ function RestoreCard({ items, canRequest, busy, onRestore }: {
         <ul className="flex flex-col gap-1">
           {items.map((i) => (
             <li key={i.id}>
-              <Checkbox
+              <PickOrName
+                may={canRequest}
                 label={`${i.repo}: ${i.branch} at ${shortSha(i.deleted_sha)} (deleted ${formatRelative(i.created_at)})`}
                 checked={chosen.has(i.id)}
-                disabled={!canRequest}
                 onChange={(on) => setChosen((s) => {
                   const next = new Set(s)
                   if (on) next.add(i.id)
@@ -742,11 +747,11 @@ function RestoreCard({ items, canRequest, busy, onRestore }: {
           ))}
         </ul>
         {repos.length > 1 && <p className="text-xs text-warn">Restore branches of one repository at a time.</p>}
-        <div>
-          <Btn kind="send" size="sm" variant="ghost" disabled={busy || !canRequest || chosen.size === 0 || repos.length > 1} onClick={async () => { if (await onRestore([...chosen])) setChosen(new Set()) }}>
+        {canRequest && <div>
+          <Btn kind="send" size="sm" variant="ghost" disabled={busy || chosen.size === 0 || repos.length > 1} onClick={async () => { if (await onRestore([...chosen])) setChosen(new Set()) }}>
             Ask to restore {chosen.size} branch{chosen.size === 1 ? '' : 'es'}
           </Btn>
-        </div>
+        </div>}
       </div>
     </DisclosurePanel>
   )

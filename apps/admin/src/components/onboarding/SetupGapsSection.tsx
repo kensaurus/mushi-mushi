@@ -11,6 +11,7 @@
  *          was seen in 14 days).
  */
 
+import { useEntitlements } from '../../lib/useEntitlements'
 import { useState } from 'react'
 import { usePageData } from '../../lib/usePageData'
 import { isConsolePath, setupGapsSentence, type SetupGap, type SetupGapsResponse } from '../../lib/setupGaps'
@@ -29,10 +30,10 @@ const STATUS_WORD: Record<SetupGap['status'], string> = {
   ok: 'Fine',
 }
 
-function FixLink({ gap }: { gap: SetupGap }) {
+function FixLink({ gap, filled }: { gap: SetupGap; filled: boolean }) {
   const label = gap.status === 'gap' ? 'Fix' : 'Open'
   return isConsolePath(gap.fixHref) ? (
-    <Btn kind="open" size="sm" variant={gap.status === 'gap' ? 'primary' : 'ghost'} to={gap.fixHref} aria-label={`${label}: ${gap.title}`}>
+    <Btn kind="open" size="sm" variant={filled ? 'primary' : 'ghost'} to={gap.fixHref} aria-label={`${label}: ${gap.title}`}>
       {label}
     </Btn>
   ) : (
@@ -42,7 +43,8 @@ function FixLink({ gap }: { gap: SetupGap }) {
   )
 }
 
-function GapLine({ gap }: { gap: SetupGap }) {
+function GapLine({ gap, filled = false }: { gap: SetupGap; filled?: boolean }) {
+  const { canEditProject } = useEntitlements()
   return (
     <li className="flex min-w-0 flex-col gap-2 py-2.5 sm:flex-row sm:items-start sm:justify-between" data-testid={`setup-gap-${gap.id}`} data-status={gap.status}>
       <div className="flex min-w-0 items-start gap-2">
@@ -62,16 +64,17 @@ function GapLine({ gap }: { gap: SetupGap }) {
           ) : null}
         </div>
       </div>
-      {gap.status !== 'ok' ? (
+      {gap.status !== 'ok' && canEditProject ? (
         <div className="shrink-0 pl-4 sm:pl-0">
-          <FixLink gap={gap} />
+          <FixLink gap={gap} filled={filled} />
         </div>
       ) : null}
     </li>
   )
 }
 
-export function SetupGapsSection({ projectId }: { projectId: string | null }) {
+/** `next`: nothing on the page comes before the gaps, so the first one has the filled button. */
+export function SetupGapsSection({ projectId, next = true }: { projectId: string | null; next?: boolean }) {
   const [refresh, setRefresh] = useState(false)
   const path = projectId ? `/v1/admin/setup-gaps?projectId=${encodeURIComponent(projectId)}${refresh ? '&refresh=1' : ''}` : null
   const page = usePageData<SetupGapsResponse>(path)
@@ -80,6 +83,7 @@ export function SetupGapsSection({ projectId }: { projectId: string | null }) {
   const project = page.data?.projects.find((p) => p.projectId === projectId) ?? page.data?.projects[0] ?? null
   const gaps = project?.gaps ?? []
   const open = gaps.filter((g) => g.status !== 'ok')
+  const first = next ? open.find((g) => g.status === 'gap')?.id : undefined
   const fine = gaps.filter((g) => g.status === 'ok')
   const status = setupGapsSentence(gaps)
 
@@ -130,7 +134,7 @@ export function SetupGapsSection({ projectId }: { projectId: string | null }) {
             {open.length > 0 ? (
               <ul className="divide-y divide-edge-subtle" data-testid="setup-gaps-open">
                 {open.map((g) => (
-                  <GapLine key={g.id} gap={g} />
+                  <GapLine key={g.id} gap={g} filled={g.id === first} />
                 ))}
               </ul>
             ) : null}

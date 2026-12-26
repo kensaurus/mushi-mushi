@@ -28,9 +28,18 @@
  *
  *          `hold: { until, reason }` files it on hold: no automatic fix and no
  *          notice outside the console until that day.
+ *
+ *          `screenshotDataUrl` goes with it: a PNG or JPEG of at most 1.5 MB, from a console session only
+ *          (403 PICTURE_NEEDS_SIGN_IN with an API key). It is checked before anything is counted, and
+ *          stored before the report is, without what a photo carries beside the picture. A picture that
+ *          cannot be stored files nothing, so nobody believes it went along.
+ *
+ *          An `Idempotency-Key` header (a UUID) becomes the report's id, so a caller that heard
+ *          no answer may send again: it gets the report it already filed (`Idempotency-Replayed: true`),
+ *          and nothing is counted or stored twice.
  */
 
-import type { Hono } from 'npm:hono@4'
+import type { Context, Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { limitBody } from '../../_shared/body-limit.ts'
 import { getServiceClient } from '../../_shared/db.ts'
@@ -49,6 +58,9 @@ import { countsToLimit, filedEvidence } from '../../_shared/filing-limit.ts'
 import { claimFiling, detectorsFor } from '../../_shared/filing-limit-db.ts'
 import { z } from 'npm:zod@3'
 import { enqueueReports, isWorkerOnlyKey, laneForQueue, type QueueLane } from '../../_shared/work-claims.ts'
+import { getStorageAdapter } from '../../_shared/storage.ts'
+import { deleteStoredObject } from '../../_shared/report-objects.ts'
+import { readPicture } from '../../_shared/report-picture.ts'
 import { FILE_REPORT_RATE_SCOPE, FILED_REPORTS_PER_HOUR } from '../../_shared/report-file-rate.ts'
 import {
   filedReportRow,
@@ -59,6 +71,23 @@ import {
 const log = rootLog.child('report-file')
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+type FiledRow = { id: string; project_id: string; title: string | null; status: string; severity: string | null; component: string | null; known_by: string | null; evidence_level: string | null; custom_metadata: { source?: string; filed_by?: string } | null }
+
+/** The report this key filed, when it is this person's and in this app; 'taken' when the id is anything else's. */
+async function filedBefore(db: ReturnType<typeof getServiceClient>, id: string, projectId: string, userId: string): Promise<{ row: FiledRow | null | 'taken'; error: { message?: string } | null }> {
+  const { data, error } = await db.from('reports').select('id, project_id, title, status, severity, component, known_by, evidence_level, custom_metadata').eq('id', id).maybeSingle()
+  const row = data as FiledRow | null
+  if (error || !row) return { row: null, error }
+  const own = row.project_id === projectId && row.custom_metadata?.source === 'admin_file' && row.custom_metadata.filed_by === userId
+  return { row: own ? row : 'taken', error: null }
+}
+
+function answerFiled(c: Context, row: FiledRow | 'taken'): Response {
+  if (row === 'taken') return c.json({ ok: false, error: { code: 'IDEMPOTENCY_KEY_REUSED', message: 'This Idempotency-Key was used for something else. Send a new one.' } }, 409)
+  c.header('Idempotency-Replayed', 'true')
+  return c.json({ ok: true, data: { reportId: row.id, projectId: row.project_id, title: row.title, status: row.status, severity: row.severity, component: row.component, known_by: row.known_by, evidence_level: row.evidence_level, queued: null } }, 201)
+}
 
 const evidenceSchema = z.object(provenanceFields).strict().refine((v) => Object.values(v).some((x) => x !== undefined), 'send knownBy, riskKind, auditRun or reproduced')
 
@@ -95,6 +124,21 @@ export function registerReportFileRoutes(app: Hono<{ Variables: Variables }>): v
     }
     const viewerDenied = denyViewerWrite(c, access.role, 'file reports')
     if (viewerDenied) return viewerDenied
+
+    if (parsed.value.screenshotDataUrl !== undefined && c.get('authMethod') === 'apiKey') {
+      return c.json({ ok: false, error: { code: 'PICTURE_NEEDS_SIGN_IN', message: 'An API key cannot send a picture. Nothing was filed. Send the report without it, or file it in the console with the picture.' } }, 403)
+    }
+
+    const key = c.req.header('Idempotency-Key')?.trim().toLowerCase()
+    if (key && !UUID_RE.test(key)) return c.json({ ok: false, error: { code: 'BAD_REQUEST', message: 'Idempotency-Key must be a UUID' } }, 400)
+    if (key) {
+      const before = await filedBefore(db, key, projectId, userId)
+      if (before.error) return dbError(c, before.error)
+      if (before.row) return answerFiled(c, before.row)
+    }
+
+    const picture = parsed.value.screenshotDataUrl === undefined ? null : readPicture(parsed.value.screenshotDataUrl)
+    if (picture && !picture.ok) return c.json({ ok: false, error: { code: picture.code, message: picture.message } }, picture.code === 'PICTURE_TOO_LARGE' ? 413 : 422)
 
     // The lane is checked before anything is filed: a wrong lane files nothing.
     let lane: QueueLane | null = null
@@ -183,13 +227,31 @@ export function registerReportFileRoutes(app: Hono<{ Variables: Variables }>): v
       )
     }
 
-    const reportId = crypto.randomUUID()
+    const reportId = key ?? crypto.randomUUID()
+    let screenshotPath: string | null = null
+    if (picture) {
+      try {
+        const adapter = await getStorageAdapter(projectId)
+        const stored = await adapter.upload({ key: `${projectId}/${crypto.randomUUID()}.${picture.ext}`, body: picture.bytes, contentType: picture.contentType })
+        screenshotPath = stored.storagePath
+      } catch (err) {
+        log.error('picture of a filed report not stored', { projectId, err: String(err) })
+        return c.json({ ok: false, error: { code: 'PICTURE_NOT_STORED', message: 'The picture could not be stored, so nothing was filed. Try again in a moment.' } }, 503)
+      }
+    }
     const row = {
-      ...filedReportRow(parsed.value, { reportId, projectId, actorId: userId, via, agent, audit: found.audit, now: new Date() }),
+      ...filedReportRow(parsed.value, { reportId, projectId, actorId: userId, via, agent, audit: found.audit, now: new Date(), screenshotPath }),
       ...(evidence ?? {}),
     }
     const { error: insertError } = await db.from('reports').insert(row)
-    if (insertError) return dbError(c, insertError)
+    if (insertError) {
+      // No report, so nobody could ever find or delete the picture.
+      if (screenshotPath) await deleteStoredObject(db, projectId, screenshotPath).catch((err) => log.warn('picture of an unfiled report left behind', { projectId, err: String(err) }))
+      // The same report, sent twice at once: the other one was first.
+      const other = key && (insertError as { code?: string }).code === '23505' ? await filedBefore(db, key, projectId, userId) : null
+      if (other?.row) return answerFiled(c, other.row)
+      return dbError(c, insertError)
+    }
 
     // The same triage an SDK report gets: a stage-1 queue row (the reconciler
     // retries from it) and the fast-filter call.

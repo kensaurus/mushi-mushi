@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 import * as hubs from '../../lib/pageHubs'
 import { SETTINGS_TAB_LABELS } from '../../lib/settingsTabExplainer'
 import { REWARDS_TABS } from '../rewards/rewardsTabs'
-import { BrandName, hasPageIcon, modelBrand, PageIcon, panelIcon, tabIcons } from './titleIcons'
+import { BrandName, modelBrand, PageIcon, panelIcon, tabIcons } from './titleIcons'
 import { resolveBrand } from './BrandIcon'
 
 const SRC = join(__dirname, '../..')
@@ -50,8 +50,7 @@ describe('tabIcons', () => {
 describe('PageIcon', () => {
   it("a detail page wears its list's icon; an unknown page has none", () => {
     expect(renderToStaticMarkup(<PageIcon pathname="/reports/123" />)).toBe(renderToStaticMarkup(<PageIcon pathname="/reports" />))
-    expect(hasPageIcon('/reports/123')).toBe(true)
-    expect(hasPageIcon('/nowhere')).toBe(false)
+    expect(renderToStaticMarkup(<PageIcon pathname="/nowhere" />)).toBe('')
     expect(renderToStaticMarkup(<PageIcon pathname="/" />)).toBe('')
   })
 })

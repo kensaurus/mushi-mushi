@@ -246,7 +246,7 @@ describe('the plan badge reads only the plan (MB-089)', () => {
 })
 
 describe('the app switcher reads only what the shell shows (MB-089)', () => {
-  /** What the shell reads off a project row (useProjectSnapshots: Layout, ProjectSwitcher, projectSdkFromSnapshot, faviconSourceFromProject). */
+  /** What the shell reads off a project row (useProjectSnapshots: Layout, ProjectSwitcher, faviconSourceFromProject). */
   const SHOWN = ['id', 'name', 'slug', 'icon_url', 'last_report_at', 'open_critical', 'sdk_package', 'sdk_version', 'sdk_latest_version', 'sdk_deprecation_message', 'sdk_status', 'primary_repo', 'api_keys']
   const rowsOf = (text: string) => (JSON.parse(text) as { data: { projects: Array<Record<string, unknown>> } }).data.projects
   const shown = (rows: Array<Record<string, unknown>>) => rows.map((r) => Object.fromEntries(SHOWN.map((k) => [k, r[k]])))

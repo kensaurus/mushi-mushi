@@ -65,6 +65,8 @@ interface ChatThreadRow {
 
 interface Props {
   projectId: string
+  /** False for a viewer: each answer costs an AI call, so they read the chats they already have. */
+  mayChange: boolean
   seed?: AskSeed | null
   onSeedConsumed?: () => void
   onCitationClick?: (citation: CodebaseCitation) => void
@@ -72,6 +74,7 @@ interface Props {
 
 export function ExploreChatPanel({
   projectId,
+  mayChange,
   seed,
   onSeedConsumed,
   onCitationClick,
@@ -79,7 +82,7 @@ export function ExploreChatPanel({
   const toast = useToast()
   // The first suggestions ask about this app's worst open bugs, so Code map
   // starts from what is broken (console journeys 2026-10-27).
-  const openReports = usePageData<{ reports: ReportRow[] }>(OPEN_REPORTS_PATH)
+  const openReports = usePageData<{ reports: ReportRow[] }>(mayChange ? OPEN_REPORTS_PATH : null)
   const starters = useMemo(
     () => [...bugQuestions(openReports.data?.reports ?? []), ...STARTER_QUESTIONS].slice(0, 4),
     [openReports.data],
@@ -314,7 +317,7 @@ export function ExploreChatPanel({
           <span className="text-xs text-fg-secondary">
             <span className="font-semibold">Threads</span> · No past chats yet.
           </span>
-          {turns.length > 0 && (
+          {mayChange && turns.length > 0 && (
             <Btn kind="save" glyph="plus" size="sm" variant="ghost" onClick={startNewThread} disabled={loading}>
               New
             </Btn>
@@ -325,9 +328,11 @@ export function ExploreChatPanel({
           header={
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs text-fg-secondary font-semibold">Threads</span>
-              <Btn kind="save" glyph="plus" size="sm" variant="ghost" onClick={startNewThread} disabled={loading}>
-                New
-              </Btn>
+              {mayChange && (
+                <Btn kind="save" glyph="plus" size="sm" variant="ghost" onClick={startNewThread} disabled={loading}>
+                  New
+                </Btn>
+              )}
             </div>
           }
         >
@@ -374,7 +379,7 @@ export function ExploreChatPanel({
                 title={t.title ?? t.preview ?? 'Untitled chat'}
                 meta={consoleDate(t.updated_at)}
                 onClick={() => void loadThreadMessages(t.id)}
-                actions={
+                actions={!mayChange ? undefined : (
                   <div className="absolute top-1 right-1 flex items-center gap-0.5 action-reveal opacity-100">
                     <Tooltip content="Rename thread">
                       <button
@@ -404,7 +409,7 @@ export function ExploreChatPanel({
                       </button>
                     </Tooltip>
                   </div>
-                }
+                )}
               />
             ),
           )}
@@ -412,7 +417,14 @@ export function ExploreChatPanel({
       )}
     >
       <div className="flex min-h-0 flex-1 flex-col gap-2.5">
-        {turns.length === 0 && (
+        {turns.length === 0 && !mayChange && (
+          <Card className="p-4 bg-surface-raised">
+            <p className="text-sm text-fg-secondary">
+              {noThreads ? 'Owners, admins and members can ask about this code. You have no past chats here.' : 'Pick a past chat to read it.'}
+            </p>
+          </Card>
+        )}
+        {turns.length === 0 && mayChange && (
           <Card className="p-4 space-y-3 bg-surface-raised">
             <p className="text-sm text-fg-secondary">
               Ask plain-English questions about your indexed repo. Answers cite real files and lines from the codebase index.
@@ -465,7 +477,7 @@ export function ExploreChatPanel({
 
         {/* EU AI Act Art. 50: always visible, before and with every answer. */}
         <AiPanelNotice className="text-xs text-fg-muted px-0.5" />
-        <ChatComposer>
+        {mayChange && <ChatComposer>
           <form
             className="flex gap-2 items-end"
             onSubmit={(e) => {
@@ -491,7 +503,7 @@ export function ExploreChatPanel({
               Ask
             </Btn>
           </form>
-        </ChatComposer>
+        </ChatComposer>}
       </div>
       {confirmDeleteId ? (
         <ConfirmDialog confirmKind="destructive"

@@ -63,8 +63,8 @@ export function PagePosture({ slots, maxRows, className }: PagePostureProps) {
   if (visible.length === 0) return null
 
   return (
-    // Hidden when no slot wrapper holds anything: a slot whose component renders nothing (QuotaBanner with no
-    // quota warning) left a 0px block that still took a gap; Home showed a
+    // Hidden when no slot wrapper holds anything: a slot whose component renders nothing (Home's plan limit with
+    // room left) left a 0px block that still took a gap; Home showed a
     // ~50px blank band under its header (owner, 2026-10-30). One empty slot beside a filled one is hidden too.
     <div className={`${className ?? PAGE_CONTENT_STACK} [&:not(:has(>*>*))]:hidden [&>:empty]:hidden`} data-page-posture="">
       {visible.map((slot, idx) => (

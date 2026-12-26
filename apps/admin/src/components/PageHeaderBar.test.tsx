@@ -4,95 +4,61 @@
 
 /**
  * FILE: apps/admin/src/components/PageHeaderBar.test.tsx
- * PURPOSE: The mobile PDCA/overview chip must stay inside the header row.
- *
- * OVERVIEW:
- * - At 390px the breadcrumb is hidden, so PageHeaderBar renders the chip
- *   itself. The overview label ("Overview — your loop at a glance") is wider
- *   than the column; when the chip could not shrink it overflowed its row and
- *   rendered on top of the right-hand freshness pill.
- * - Asserts the chip is shrinkable and its label truncates instead.
- *
- * DEPENDENCIES: react-dom/client, react-router-dom (MemoryRouter), vitest.
- *
- * NOTES: jsdom has no layout engine, so the guard is on the layout contract
- * (classes) rather than measured geometry.
+ * PURPOSE: The page's head is one line, and on a wide screen it stands in the frame's top bar, not in a
+ *          second bar under it that says the page's name again.
  */
 
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { PageHeadSlotProvider } from '../lib/pageHeadSlot'
 import { PageHeaderBar } from './PageHeaderBar'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-describe('PageHeaderBar overview chip', () => {
-  let container: HTMLDivElement
+// jsdom has no matchMedia; a narrow window keeps the title's own scope.
+beforeEach(() => {
+  window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {} })) as unknown as typeof window.matchMedia
+})
+
+describe('PageHeaderBar in the top bar', () => {
+  let bar: HTMLDivElement
+  let page: HTMLDivElement
   let root: Root
-
   beforeEach(() => {
-    // Phone viewport: the breadcrumb is hidden, so the chip renders here.
-    window.matchMedia = ((q: string) => ({
-      matches: false,
-      media: q,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      addListener: () => {},
-      removeListener: () => {},
-    })) as unknown as typeof window.matchMedia
-    container = document.createElement('div')
-    document.body.appendChild(container)
-    root = createRoot(container)
+    bar = document.body.appendChild(document.createElement('div'))
+    page = document.body.appendChild(document.createElement('div'))
+    root = createRoot(page)
   })
-
   afterEach(() => {
     act(() => root.unmount())
-    container.remove()
+    bar.remove()
+    page.remove()
+  })
+  const head = (title: string, props: Record<string, unknown> = {}) => createElement(PageHeaderBar, { key: title, title, showCopyLink: false, ...props } as never)
+  const render = (el: HTMLElement | null, ...heads: unknown[]) =>
+    act(() => root.render(createElement(MemoryRouter, { initialEntries: ['/dashboard'] }, createElement(PageHeadSlotProvider, { el, children: heads as never }))))
+  const heads = (box: HTMLElement) => [...box.querySelectorAll('h2')].map((h) => h.textContent)
+
+  it('stands in the bar with its views and actions, and leaves nothing in the page', () => {
+    render(bar, head('Home', { strip: createElement('nav', null, 'Views'), children: createElement('button', null, 'Do it') }))
+    expect(bar.textContent).toBe('HomeViewsDo it')
+    // The breadcrumb in the same bar says the name, so this one is heard only.
+    expect(bar.querySelector('h2')!.className).toBe('sr-only')
+    expect(page.childElementCount).toBe(0)
   })
 
-  // A heading other than the chip's own word, so the chip renders (a chip that repeats the
-  // heading is hidden: see the last test).
-  function renderDashboardHeader(title = 'A long dashboard heading') {
-    act(() => {
-      root.render(
-        createElement(
-          MemoryRouter,
-          { initialEntries: ['/dashboard'] },
-          createElement(
-            PageHeaderBar,
-            { title, showCopyLink: false },
-            createElement('span', null, 'now'),
-          ),
-        ),
-      )
-    })
-  }
-
-  it('renders a chip that can shrink instead of overflowing the row', () => {
-    renderDashboardHeader()
-    const chip = container.querySelector<HTMLElement>('[aria-label^="Home:"]')
-    expect(chip).not.toBeNull()
-    const cls = chip!.className
-    expect(cls).toContain('min-w-0')
-    expect(cls).toContain('max-w-full')
-    expect(cls.split(/\s+/)).not.toContain('shrink-0')
-    // The tooltip anchor is the actual flex item — it must shrink too.
-    expect(chip!.parentElement!.className).toContain('min-w-0')
+  it('stays in the page without a bar: a phone, focus mode', () => {
+    render(null, head('Home'))
+    expect(heads(page)).toEqual(['Home'])
   })
 
-  it('truncates the chip label rather than widening the header', () => {
-    renderDashboardHeader()
-    const chip = container.querySelector<HTMLElement>('[aria-label^="Home:"]')
-    // The label is the page's own word ("Home", 2026-11-18), not "PDCA …" (P5).
-    const label = Array.from(chip!.querySelectorAll('span')).find((el) => el.textContent === 'Home')
-    expect(label).toBeDefined()
-    expect(label!.className).toContain('truncate')
-  })
-
-  it('hides the chip when it repeats the heading ("Home" over Home)', () => {
-    renderDashboardHeader('Home')
-    expect(container.querySelector('[aria-label^="Home:"]')).toBeNull()
+  it('takes one head: a second one stays where it is written, and a head that is away gives its place back', () => {
+    render(bar, head('Home'), head('A part of it'))
+    expect([heads(bar), heads(page)]).toEqual([['Home'], ['A part of it']])
+    render(bar, head('Home', { away: true }))
+    expect(heads(bar)).toEqual([])
   })
 })
 

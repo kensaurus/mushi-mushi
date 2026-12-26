@@ -12,6 +12,8 @@ description: Install Mushi Mushi with npx mushi-mushi, connect Cursor or Claude 
   **Built with Lovable or Bolt?** You need no terminal: [paste one prompt](/quickstart/lovable-bolt).
   **A phone app?** Go to [your phone app](/quickstart/mobile).
 
+Four steps: install it, report something, read the cause in your editor, then put it on your live site.
+
 ### Install
 
 Run this in your app's folder. It finds your framework, signs you in through
@@ -98,6 +100,10 @@ Previews for native apps: [iOS](/quickstart/ios) · [Android](/quickstart/androi
 No SDK for your stack? Send reports with [one curl](/quickstart/http-api).
 
 ## Where to start
+
+Pick the one that sounds like you.
+
+A first diagnosis usually arrives in about 10 seconds. Pick a starting point:
 
 ## Good to know
 

@@ -14,6 +14,7 @@ import { isCloudMode } from '../../lib/env'
 import { SETTINGS_SECTION_IDS } from '../../lib/settingsTabs'
 import { LifecycleEmailsToggle } from './LifecycleEmailsToggle'
 import { SettingsList } from './SettingsRow'
+import { PanelErrorBoundary } from '../PanelErrorBoundary'
 import { TwoStepSignInCard } from '../security/TwoStepSignInCard'
 import { SlackLinksCard } from '../security/SlackLinksCard'
 
@@ -33,7 +34,9 @@ export function AccountWideSettings() {
         {isCloudMode() && <LifecycleEmailsToggle />}
       </SettingsList>
       {/* The team's own Slack bot for Ops; one per team, not per app. */}
-      <SlackBotCard id={SETTINGS_SECTION_IDS.opsSlackBot} />
+      <PanelErrorBoundary label="the Team Slack bot">
+        <SlackBotCard id={SETTINGS_SECTION_IDS.opsSlackBot} />
+      </PanelErrorBoundary>
     </section>
   )
 }

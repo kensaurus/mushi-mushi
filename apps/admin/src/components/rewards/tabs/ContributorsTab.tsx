@@ -97,7 +97,7 @@ function ContributorDrawer({
 }) {
   const toast = useToast()
   const { data: tiers } = usePageData<RewardTier[]>('/v1/admin/rewards/tiers')
-  const { data: detail, loading, error, reload: reloadDetail } = usePageData<ContributorDetail>(
+  const { data: detail, loading, error, errorMessage, reload: reloadDetail } = usePageData<ContributorDetail>(
     endUserId ? `/v1/admin/rewards/contributors/${endUserId}` : null,
     { deps: [endUserId] },
   )
@@ -195,7 +195,7 @@ function ContributorDrawer({
             {displayName ?? endUserId.slice(0, 12)}
           </span>
           {tierBadge && detail?.points?.reward_tiers && (
-            <Badge className={`inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-semibold capitalize shrink-0 ${tierBadge}`}>
+            <Badge className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold capitalize shrink-0 ${tierBadge}`}>
               {detail.points.reward_tiers.display_name}
             </Badge>
           )}
@@ -205,14 +205,14 @@ function ContributorDrawer({
         !canEdit ? undefined :
         <button
           onClick={() => setShowActions((v) => !v)}
-          className={`text-2xs font-medium px-2 py-0.5 rounded transition-opacity ${showActions ? 'bg-brand text-brand-fg' : 'text-fg-muted hover:text-fg hover:bg-surface-overlay'}`}
+          className={`text-xs font-medium px-2 py-0.5 rounded transition-opacity ${showActions ? 'bg-brand text-brand-fg' : 'text-fg-secondary hover:text-fg hover:bg-surface-overlay'}`}
         >
           Admin actions
         </button>
       }
     >
       {loading && <TableSkeleton rows={6} />}
-      {error && <div className="p-4 text-xs text-danger">{error}</div>}
+      {error && <div className="p-4 text-xs text-danger">{errorMessage ?? error}</div>}
 
       {detail && (
         <div className="p-4 space-y-5 overflow-y-auto">
@@ -220,11 +220,11 @@ function ContributorDrawer({
           {/* ── Admin action panel ─── */}
           {canEdit && showActions && (
             <div className="rounded-xl border border-brand/20 bg-brand/5 p-3 space-y-3">
-              <div className="text-2xs font-semibold text-fg">Admin actions</div>
+              <div className="text-xs font-semibold text-fg">Admin actions</div>
 
               {/* Award bonus points */}
               <div className="space-y-1.5">
-                <div className="text-2xs text-fg-secondary font-medium">Award bonus points</div>
+                <div className="text-xs text-fg-secondary font-medium">Award bonus points</div>
                 <div className="flex gap-2">
                   <Input
                     type="number"
@@ -249,7 +249,7 @@ function ContributorDrawer({
 
               {/* Override tier */}
               <div className="space-y-1.5 border-t border-brand/15 pt-2.5">
-                <div className="text-2xs text-fg-secondary font-medium">Override tier</div>
+                <div className="text-xs text-fg-secondary font-medium">Override tier</div>
                 <div className="flex gap-2">
                   <SelectField
                     value={overrideTier}
@@ -354,7 +354,7 @@ function ActivityEventRow({
   return (
     <div className={`py-2 ${rejected ? 'opacity-50' : ''}`}>
       <div className="flex items-start gap-2">
-        <Badge title={event.action} className={`inline-flex items-center rounded-sm px-1.5 py-0.5 text-2xs shrink-0 mt-0.5 max-w-64 break-words ${tone}`}>
+        <Badge title={event.action} className={`inline-flex items-center rounded-sm px-1.5 py-0.5 text-xs shrink-0 mt-0.5 max-w-64 break-words ${tone}`}>
           {activityActionLabel(event.action, event.metadata)}
         </Badge>
         <div className="flex-1 min-w-0">
@@ -364,20 +364,20 @@ function ActivityEventRow({
                 <span className="font-semibold text-fg tabular-nums">+{event.points_awarded} pts</span>
               )}
               {rejected && (
-                <Badge tone="neutral" className="text-2xs">rejected</Badge>
+                <Badge tone="neutral" className="text-xs">rejected</Badge>
               )}
               {rejected && event.rejected_reason && (
-                <span className="text-fg-faint text-2xs truncate max-w-36">{event.rejected_reason}</span>
+                <span className="text-fg-secondary text-xs truncate max-w-36">{event.rejected_reason}</span>
               )}
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-              <span className="text-fg-faint">
+              <span className="text-fg-secondary">
                 <RelativeTime value={event.created_at} />
               </span>
               {hasMeta && (
                 <button
                   onClick={() => setExpanded((v) => !v)}
-                  className="text-fg-faint hover:text-fg transition-opacity"
+                  className="text-fg-secondary hover:text-fg transition-opacity"
                   aria-label="Toggle metadata"
                 >
                   {expanded
@@ -389,7 +389,7 @@ function ActivityEventRow({
             </div>
           </div>
           {expanded && hasMeta && (
-            <pre className="mushi-code-block mushi-code-body mt-1 text-2xs font-mono rounded p-1.5 overflow-auto max-h-24 break-all whitespace-pre-wrap">
+            <pre className="mushi-code-block mushi-code-body mt-1 text-xs font-mono rounded p-1.5 overflow-auto max-h-24 break-all whitespace-pre-wrap">
               {JSON.stringify(event.metadata, null, 2)}
             </pre>
           )}
@@ -503,15 +503,15 @@ export function ContributorsTab({ canEdit = false }: { canEdit?: boolean }) {
       : { kind: 'value' as const, points: c.total_points }
     const name = testerLabel(c.end_users)
     const tier = tierBadge && c.reward_tiers ? (
-      <Badge className={`inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-semibold capitalize whitespace-nowrap ${tierBadge}`}>
+      <Badge className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold capitalize whitespace-nowrap ${tierBadge}`}>
         {c.reward_tiers.display_name}
       </Badge>
-    ) : <span className="text-fg-faint">—</span>
+    ) : <span className="text-fg-secondary">—</span>
     const points = cell.kind === 'stale' ? (
       // The stored 30-day total was not recounted for someone away 30+ days: "—", with one
       // legend under the table (2026-11-19: hatched "Not recounted" 16 times).
       <span
-        className="font-normal text-fg-faint"
+        className="font-normal text-fg-secondary"
         title={`${cell.points.toLocaleString()} is an old 30-day total: no activity in the last 30 days, so it was not recounted.`}
         data-testid="rewards-points-stale"
       >
@@ -523,7 +523,7 @@ export function ContributorsTab({ canEdit = false }: { canEdit?: boolean }) {
     const flagText = flags.map(flagLabel).join(', ')
     const flag = flags.length > 0
       ? (
-        <span className="inline-flex items-center gap-1 whitespace-nowrap text-2xs text-warn-foreground" title={`Payouts held: ${flagText}`} data-testid="rewards-payout-hold">
+        <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs text-warn-foreground" title={`Payouts held: ${flagText}`} data-testid="rewards-payout-hold">
           <StatusGlyph tone="warn" label={`Payouts held: ${flagText}`} />
           Held
         </span>
@@ -546,19 +546,19 @@ export function ContributorsTab({ canEdit = false }: { canEdit?: boolean }) {
             className="w-full text-left py-2.5 flex items-start gap-2"
             data-testid="rewards-contributor-card"
           >
-            <span className="w-6 shrink-0 text-fg-faint tabular-nums text-xs">{rank}</span>
+            <span className="w-6 shrink-0 text-fg-secondary tabular-nums text-xs">{rank}</span>
             <span className="min-w-0 flex-1 space-y-1">
               <span className="flex items-center justify-between gap-2">
                 <span className="min-w-0 break-words font-medium text-fg text-xs">{p.name}</span>
                 <span className="shrink-0 tabular-nums font-semibold text-fg text-xs">{p.points}</span>
               </span>
-              <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs text-fg-muted">
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-secondary">
                 {p.tier}
                 <span>{p.seen}</span>
                 {p.flag}
               </span>
             </span>
-            <IconChevronRight className="h-3 w-3 mt-1 shrink-0 text-fg-faint" />
+            <IconChevronRight className="h-3 w-3 mt-1 shrink-0 text-fg-secondary" />
           </button>
         </li>
       )
@@ -570,7 +570,7 @@ export function ContributorsTab({ canEdit = false }: { canEdit?: boolean }) {
         className="cursor-pointer transition-opacity hover:bg-surface-overlay/50"
         onClick={() => openDrawer(c)}
       >
-        <td className="text-fg-faint tabular-nums w-8">{rank}</td>
+        <td className="text-fg-secondary tabular-nums w-8">{rank}</td>
         {/* mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas) */}
         <td className="max-w-0 w-[35%]">
           <div className="min-w-0">
@@ -580,14 +580,14 @@ export function ContributorsTab({ canEdit = false }: { canEdit?: boolean }) {
                 <span title="No activity in 7+ days" className="inline-block w-1.5 h-1.5 rounded-full bg-warn shrink-0" />
               )}
             </div>
-            {idLine && <div className="text-fg-faint font-mono truncate text-2xs">{idLine}</div>}
+            {idLine && <div className="text-fg-secondary font-mono truncate text-xs">{idLine}</div>}
           </div>
         </td>
         <td>{p.tier}</td>
         <td className="tabular-nums font-semibold text-fg text-right">{p.points}</td>
-        <td className="text-fg-muted">{p.seen}</td>
-        <td>{p.flag ?? <span className="text-fg-faint">—</span>}</td>
-        <td className="text-fg-faint w-6">
+        <td className="text-fg-secondary">{p.seen}</td>
+        <td>{p.flag ?? <span className="text-fg-secondary">—</span>}</td>
+        <td className="text-fg-secondary w-6">
           <IconChevronRight className="h-3 w-3" />
         </td>
       </tr>
@@ -644,7 +644,7 @@ export function ContributorsTab({ canEdit = false }: { canEdit?: boolean }) {
             aria-pressed={heldOnly}
             onClick={() => setHeldOnly((v) => !v)}
             // mushi-mushi-allowlist: a filter chip toggle, not card chrome
-            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-2xs ${heldOnly ? 'border-accent bg-accent-muted text-accent-foreground' : 'border-edge-subtle text-fg-secondary hover:bg-surface-overlay'}`}
+            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs ${heldOnly ? 'border-accent bg-accent-muted text-accent-foreground' : 'border-edge-subtle text-fg-secondary hover:bg-surface-overlay'}`}
             data-testid="rewards-held-filter"
           >
             <StatusGlyph tone="warn" />
@@ -681,7 +681,7 @@ export function ContributorsTab({ canEdit = false }: { canEdit?: boolean }) {
         icon={<IconUser />}
       >
         {range === '30d' && total > 0 && (
-          <p className="mb-2 text-xs text-fg-muted" data-testid="rewards-contributors-scope">Ranked by points earned in the last 30 days.</p>
+          <p className="mb-2 text-xs text-fg-secondary" data-testid="rewards-contributors-scope">Ranked by points earned in the last 30 days.</p>
         )}
         {loading && <TableSkeleton rows={PAGE_SIZE} />}
         {error && <ErrorAlert message={error} />}
@@ -710,11 +710,11 @@ export function ContributorsTab({ canEdit = false }: { canEdit?: boolean }) {
                   return (
                     <div key={slug}>
                       <div className="flex items-center gap-2 mb-2 pb-1.5 border-b border-edge-subtle">
-                        <Badge className={`inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-semibold capitalize ${badgeCls}`}>
+                        <Badge className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold capitalize ${badgeCls}`}>
                           {group.label}
                         </Badge>
-                        <span className="text-xs text-fg-muted">{group.items.length} users</span>
-                        <span className="text-xs tabular-nums text-fg-muted">
+                        <span className="text-xs text-fg-secondary">{group.items.length} users</span>
+                        <span className="text-xs tabular-nums text-fg-secondary">
                           · {groupPts.toLocaleString()} pts total
                         </span>
                       </div>
@@ -729,7 +729,7 @@ export function ContributorsTab({ canEdit = false }: { canEdit?: boolean }) {
             {totalPages > 1 && (
               <div className="flex items-center justify-between gap-2 pt-3 border-t border-edge-subtle text-xs">
                 {/* Short enough not to wrap at 390 (2026-11-19: "1–25 / of / 839"). */}
-                <span className="whitespace-nowrap tabular-nums text-fg-muted">
+                <span className="whitespace-nowrap tabular-nums text-fg-secondary">
                   {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, total)}/{total.toLocaleString()}
                 </span>
                 <div className="flex flex-wrap justify-end gap-1.5">
@@ -741,7 +741,7 @@ export function ContributorsTab({ canEdit = false }: { canEdit?: boolean }) {
                       <button
                         key={p}
                         onClick={() => setPage(p)}
-                        className={`px-2 py-0.5 rounded text-2xs font-medium transition-opacity ${p === page ? 'bg-brand text-brand-fg' : 'text-fg-muted hover:text-fg hover:bg-surface-overlay'}`}
+                        className={`px-2 py-0.5 rounded text-xs font-medium transition-opacity ${p === page ? 'bg-brand text-brand-fg' : 'text-fg-secondary hover:text-fg hover:bg-surface-overlay'}`}
                       >
                         {p + 1}
                       </button>
@@ -758,7 +758,7 @@ export function ContributorsTab({ canEdit = false }: { canEdit?: boolean }) {
       </Section>
 
       {anyStale && (
-        <p className="text-xs text-fg-faint mt-1" data-testid="rewards-stale-legend">
+        <p className="text-xs text-fg-secondary mt-1" data-testid="rewards-stale-legend">
           — = no activity in the last 30 days, so the 30-day total was not recounted.
         </p>
       )}
@@ -767,7 +767,7 @@ export function ContributorsTab({ canEdit = false }: { canEdit?: boolean }) {
         const ls = c.end_users?.last_seen_at ? new Date(c.end_users.last_seen_at) : null
         return ls && (Date.now() - ls.getTime()) > 7 * 24 * 60 * 60 * 1000
       }) && (
-        <p className="text-xs text-fg-faint mt-1">
+        <p className="text-xs text-fg-secondary mt-1">
           <span className="inline-block w-1.5 h-1.5 rounded-full bg-warn mr-1" />
           Orange dot = no activity in 7+ days — consider a re-engagement campaign.
         </p>

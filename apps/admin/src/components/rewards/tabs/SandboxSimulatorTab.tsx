@@ -114,7 +114,7 @@ export function SandboxSimulatorTab() {
             <div className="text-xs font-semibold text-fg-secondary mb-1.5">Breakdown</div>
             <table className="w-full text-xs">
               <thead>
-                <tr className="text-fg-muted border-b border-edge-subtle">
+                <tr className="text-fg-secondary border-b border-edge-subtle">
                   <th className="text-left py-1.5">Action</th>
                   <th className="text-right py-1.5">Count</th>
                   <th className="text-right py-1.5">Per event</th>
@@ -126,14 +126,14 @@ export function SandboxSimulatorTab() {
                 {result.breakdown.map((row, i) => (
                   <tr key={i} className="border-b border-edge-subtle">
                     <td className="py-1.5 text-fg">{row.action}</td>
-                    <td className="text-right py-1.5 text-fg-muted tabular-nums">{row.count}</td>
-                    <td className="text-right py-1.5 text-fg-muted tabular-nums">{row.unknown ? '–' : row.per_event}</td>
+                    <td className="text-right py-1.5 text-fg-secondary tabular-nums">{row.count}</td>
+                    <td className="text-right py-1.5 text-fg-secondary tabular-nums">{row.unknown ? '–' : row.per_event}</td>
                     <td className="text-right py-1.5 font-semibold text-fg tabular-nums">
                       {row.unknown ? '–' : row.subtotal.toLocaleString()}
                     </td>
                     <td className="py-1.5 pl-3">
-                      {row.unknown && <Badge tone="warn" className="text-2xs">unknown action</Badge>}
-                      {row.capped && <Badge tone="info" className="text-2xs">daily cap applied</Badge>}
+                      {row.unknown && <Badge tone="warn" className="text-xs">unknown action</Badge>}
+                      {row.capped && <Badge tone="info" className="text-xs">daily cap applied</Badge>}
                     </td>
                   </tr>
                 ))}
@@ -143,10 +143,10 @@ export function SandboxSimulatorTab() {
 
           {result.reached_tier?.host_credit_payload != null && (
             <div className="rounded-xl bg-surface-overlay border border-edge-subtle p-3">
-              <div className="text-2xs font-semibold text-fg-secondary mb-1.5">
+              <div className="text-xs font-semibold text-fg-secondary mb-1.5">
                 Host credit payload that would fire
               </div>
-              <pre className="text-2xs text-fg-muted overflow-auto font-mono">
+              <pre className="text-xs text-fg-secondary overflow-auto font-mono">
                 {JSON.stringify(result.reached_tier.host_credit_payload as Record<string, unknown>, null, 2)}
               </pre>
             </div>

@@ -34,16 +34,6 @@ export function judgeDisagreementHint(ratePct: number): string {
   return `Review disagreed with the diagnosis on ${ratePct}% of recent checks. Look at the mismatches before you merge fixes.`
 }
 
-export function llmErrorsHint(ratePct: number): string {
-  return `${ratePct}% of AI calls failed recently. Check your API keys in Settings or inspect the failing model on the LLM tab.`
-}
-
-export function cronErrorsHint(count: number): string {
-  return count === 1
-    ? 'A scheduled background job failed. Open Cron to see which job broke and when it last ran.'
-    : `${count} scheduled jobs failed. Open Cron to see which jobs broke and when they last ran.`
-}
-
 export function driftCriticalHint(count: number): string {
   return count === 1
     ? 'Your app docs, routes, and database no longer agree — fix this before users hit broken endpoints.'
@@ -74,14 +64,14 @@ export function codeHealthNoDataHint(projectLabel: string): string {
 
 export function codeHealthErrorsHint(count: number): string {
   return count === 1
-    ? 'One file is over 2,000 lines: split it before your next release.'
-    : `${count} files are over 2,000 lines: split them before your next release.`
+    ? 'One file is over 2,000 lines. Splitting it helps.'
+    : `${count} files are over 2,000 lines. Splitting the largest one helps most.`
 }
 
 export function codeHealthWarningsHint(count: number): string {
   return count === 1
-    ? 'One file is close to the 2,000-line budget: plan a split soon.'
-    : `${count} files are close to the 2,000-line budget: plan splits soon.`
+    ? 'One file is close to the 2,000-line budget.'
+    : `${count} files are close to the 2,000-line budget.`
 }
 
 export function anomaliesNoMetricsHint(): string {

@@ -215,6 +215,8 @@ export async function loadDiffReadView(
     headSha: string | null
     /** A token and the PR, to read GitHub reviews when the table has none; null when GitHub cannot be reached. */
     github?: () => Promise<{ token: string; repo: string; prNumber: number } | null>
+    /** The caller only reads the app: the merge queue's row stays as it is. */
+    readOnly?: boolean
   },
 ): Promise<DiffReadView | null> {
   const owner = input.attemptIds[input.attemptIds.length - 1]
@@ -233,7 +235,7 @@ export async function loadDiffReadView(
   }
   const read = evidence.status === 'read'
   // The read may have come from GitHub just now (no review webhooks yet): free the queue row too.
-  if (read) await requeueAfterRead(db, input.attemptIds)
+  if (read && !input.readOnly) await requeueAfterRead(db, input.attemptIds)
   return { required: true, read, status: evidence.status, via: evidence.via, areas: need.areas, reason: read ? null : diffReadReason(need) }
 }
 

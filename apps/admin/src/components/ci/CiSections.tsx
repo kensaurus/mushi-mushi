@@ -15,7 +15,7 @@ import { Btn, CodeChip, CopyButton, DataTableCell, DataTableHead, MiniInlineBar,
 import { IconExternalLink, IconInfo } from '../icons'
 import { StatusGlyph, type SignalTone } from '../signal/StatusGlyph'
 import { CiJobOutcomeChip } from './CiJobOutcomeChip'
-import { CiRerunRunButton, CiWhyButton } from './CiJobDebug'
+import { CiRerunRunButton, CiWhyButton, useCiMayChange } from './CiJobDebug'
 import { oneJobPerRun } from '../../lib/ciDebug'
 import { CiCostFixButton, costFixKey, useCostFixJobs } from './CiCostFixButton'
 import type { CiCostFixJob } from '../../lib/ciCostFix'
@@ -318,12 +318,14 @@ export function stoppedRunUrls(jobs: ReadonlyArray<Pick<CiJob, 'htmlUrl'>>): str
 }
 
 export function CiInfraFailures({ jobs }: { jobs: CiJob[] }) {
+  const mayChange = useCiMayChange()
   const list = recentInfraFailures(jobs, 10)
   if (list.length === 0) {
     return <p className="text-xs text-fg-muted">No test machine stopped a job in this window.</p>
   }
   const groups = groupInfraFailures(list)
   const perRun = oneJobPerRun(list)
+  const rerunHere = list.some((j) => mayChange(j.projectId)) ? ' Re-run them here.' : ''
   // "Re-run all" for one app at a time: a refusal names that app's GitHub access.
   const single = new Set(list.map((j) => j.projectId)).size === 1 ? list[0]!.projectId : null
   return (
@@ -331,9 +333,9 @@ export function CiInfraFailures({ jobs }: { jobs: CiJob[] }) {
       {/* The reason once, for every row below (it repeated on all seven, 2026-11-18). */}
       <div className="mb-1.5 flex flex-wrap items-start justify-between gap-2">
         {/* text walls round 3: the error and its recovery are one visible line (regression from #1498); the cause stays in the (i). */}
-        <HelpNote lead={<>The machine stopped before these jobs finished, so the code was never tested. Re-run them here.</>} className="text-xs text-fg-secondary" data-testid="ci-infra-reason" label="Why the machine stopped">
+        <HelpNote lead={<>The machine stopped before these jobs finished, so the code was never tested.{rerunHere}</>} className="text-xs text-fg-secondary" data-testid="ci-infra-reason" label="Why the machine stopped">
             The machine lost touch with GitHub before these jobs finished (it crashed, ran out of memory or lost its network), so the code was never
-            tested. Re-run them here.
+            tested.{rerunHere}
           </HelpNote>
         {/* Re-run in the console (2026-11-19; it linked to each run on GitHub). Jobs and runs named apart:
             "7 stopped" on the tab beside "Re-run all (6 runs)" read as two counts of one thing (round 3). */}

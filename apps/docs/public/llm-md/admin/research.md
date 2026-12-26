@@ -16,7 +16,7 @@ robots:
 
 Research in Mushi Mushi is a web search through your own Firecrawl key. Use it while
 reviewing a bug to find release notes, Stack Overflow threads or vendor changelogs, and
-attach what helps to the bug. The tabs are **Search** and **History**.
+attach what helps to the bug. The page has the search box, what it found, and the **Earlier searches**.
 
 ---
 
@@ -27,7 +27,8 @@ attach what helps to the bug. The tabs are **Search** and **History**.
 - **Check best practices**: "What are the current Supabase RLS performance recommendations?"
 
 Each search is saved as a session for the project, so teammates can open it from
-**History** (query, mode, number of results and when) without running it again.
+**Earlier searches** (query, number of findings and when) without running it again. The button beside
+the title opens the newest search with findings that are on no bug yet.
 
 ---
 
@@ -36,12 +37,11 @@ Each search is saved as a session for the project, so teammates can open it from
 1. Type a query of 2 to 500 characters (an error signature, library name or doc topic).
 2. Press **Search** or `Enter`.
 
-Each result card shows the page title, its URL and an excerpt of the page text, plus
-**Attached** or **Not attached**. Results are not summarised by AI and carry no
+Each result shows the page title, its URL and an excerpt of the page text. Results are not summarised by AI and carry no
 relevance score.
 
 If the search fails, the page names the reason:
-- **FIRECRAWL_NOT_CONFIGURED**: no Firecrawl key for this project. **Open Firecrawl key**
+- **FIRECRAWL_NOT_CONFIGURED**: no Firecrawl key for this project. **Add a Firecrawl key**
   takes you to it.
 - **FIRECRAWL_AUTH_FAILED**: Firecrawl rejected the key.
 - **RATE_LIMITED**: Firecrawl is rate-limiting you. Try again shortly.
@@ -56,7 +56,7 @@ see their [privacy policy](https://www.firecrawl.dev/privacy-policy).
 ## Attaching a result to a bug
 
 Click **Attach to bug** on a result, pick the bug under **Which bug does this help?**,
-and click **Attach to this bug**. The card then reads **Saved on bug** with a link to it.
+and click **Attach to this bug**. It then reads **Saved on bug** with a link to it.
 
 ---
 

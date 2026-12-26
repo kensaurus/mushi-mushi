@@ -15,13 +15,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
-import { DisclosurePanel, PanelGroup } from '../components/ui'
+import { DisclosurePanel, PageEmpty, PanelGroup } from '../components/ui'
 import { PageLoadError } from '../components/PageLoadError'
 import { describeApiError } from '../lib/humanizeApiError'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PageState } from '../components/PageState'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { shouldHideGuideWhenBannerActive, COMMON_HEALTHY_PRIORITIES } from '../lib/pagePostureHelpers'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { useToast } from '../lib/toast'
 import { apiFetch } from '../lib/supabase'
@@ -36,16 +35,16 @@ import { EvalDatasetCard } from '../components/prompt-lab/EvalDatasetCard'
 import { FineTuningJobsCard } from '../components/prompt-lab/FineTuningJobsCard'
 import { SyntheticReportsCard } from '../components/prompt-lab/SyntheticReportsCard'
 import { ConfigHelp } from '../components/ConfigHelp'
-import { PromptLabStatusBanner } from '../components/prompt-lab/PromptLabStatusBanner'
+import { NoAppState } from '../components/NoAppState'
 import { PromptLabGuide } from '../components/prompt-lab/PromptLabGuide'
 import { PromptLabSnapshotStrip } from '../components/prompt-lab/PromptLabSnapshotStrip'
 import { PromptLabReadout } from '../components/prompt-lab/PromptLabReadout'
 import { PromptScoreboard } from '../components/prompt-lab/PromptScoreboard'
 import { EMPTY_PROMPT_LAB_STATS, type PromptLabStats } from '../components/prompt-lab/PromptLabStatsTypes'
-import { promptRecommendation, type PromptRecommendationAction } from '../components/prompt-lab/promptRecommendation'
+import { promptRecommendation, type PromptRecommendation, type PromptRecommendationAction } from '../components/prompt-lab/promptRecommendation'
 import { STAGE_LABELS } from '../components/prompt-lab/types'
 import { trafficWords } from '../components/prompt-lab/VersionStateMark'
-import { promptTestSummary, reconcilePromptLabStats } from '../components/prompt-lab/promptLabCounts'
+import { reconcilePromptLabStats } from '../components/prompt-lab/promptLabCounts'
 import { opensFineTuning } from '../components/prompt-lab/fineTuneActions'
 import { RolloutApprovalDialog, type RolloutApproval } from '../components/prompt-lab/RolloutApprovalDialog'
 import { PromptProposalsCard } from '../components/prompt-lab/PromptProposalsCard'
@@ -369,7 +368,11 @@ export function PromptLabPage() {
   const parentForDiff = diffing
     ? data.prompts.find((p) => p.id === diffing.parent_version_id)
     : undefined
-  const testSummary = promptTestSummary(data.prompts)
+
+  // With no graded report nothing can be compared, so grading is the step before any test.
+  const lead: PromptRecommendation = promptLabStats.topPriority === 'no_dataset' && !recommendation.action
+    ? { stage: null, sentence: 'No report is graded yet, so no two versions can be compared.', tone: 'info', action: { kind: 'grade' }, actionLabel: 'Open grading' }
+    : recommendation
 
   // Rare-use tools. Opened from a fine-tuning link they render first, under the status, instead
   // of at the foot of the page under the eval dataset (2026-11-19: y about 3,300 at 390).
@@ -391,6 +394,7 @@ export function PromptLabPage() {
         strip={null}
         title="AI prompts"
 
+        helpExtra={<PromptLabGuide stats={promptLabStats} />}
         helpTitle="About AI prompts"
         helpWhatIsIt="An advanced page (a Lab) for the instructions Mushi Mushi gives the AI at each step: the fast filter, the diagnosis, grading, the fix writer and more. Each step shows the version in use and the version being tested, with their grades from Triage grading."
         helpUseCases={[
@@ -403,50 +407,35 @@ export function PromptLabPage() {
       />
       </div>
 
+      <div data-first-section="">
       <PanelGroup>
       <PagePosture
         slots={[
           {
             priority: POSTURE_PRIORITY.status,
-            // Setup gaps only: the status line below leads with the one recommendation.
-            show: promptLabStats.topPriority === 'no_project' || promptLabStats.topPriority === 'no_dataset',
-            children: (
-              <PromptLabStatusBanner
-                stats={promptLabStats}
-                onRefresh={() => {
-                  reload()
-                  reloadStats()
-                }}
-                refreshing={statsValidating}
-              />
-            ),
+            show: statsData != null && promptLabStats.topPriority === 'no_project',
+            children: <NoAppState layout="banner" fallback="none" purpose="try new AI prompts on its bugs" />,
           },
           {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
+            show: promptList.length > 0,
             children: (
               <PromptLabSnapshotStrip
-                stats={promptLabStats}
                 statsFetchedAt={statsFetchedAt}
                 statsValidating={statsValidating}
-                testSummary={testSummary}
-                recommendation={recommendation}
+                recommendation={lead}
                 onAction={runRecommendation}
               />
             ),
-          },
-          {
-            priority: POSTURE_PRIORITY.guide,
-            show: !shouldHideGuideWhenBannerActive(
-              true,
-              [...COMMON_HEALTHY_PRIORITIES, 'no_project'],
-              promptLabStats.topPriority,
-            ),
-            children: <PromptLabGuide topPriority={promptLabStats.topPriority} stats={promptLabStats} />,
           },
         ]}
       />
 
       {fineTuningLink && advanced}
+
+      {promptList.length === 0 && (
+        <PageEmpty title="No prompts yet" sentence="The built-in prompts come with the server's database migrations." />
+      )}
 
       <PromptScoreboard
         stages={orderedStages}
@@ -493,6 +482,7 @@ export function PromptLabPage() {
       {/* Rare-use tools: vendor fine-tuning jobs and synthetic test reports. */}
       {!fineTuningLink && advanced}
       </PanelGroup>
+      </div>
 
       {/* Endpoints and raw counts: developer detail, at the foot of the page. */}
       <PromptLabReadout

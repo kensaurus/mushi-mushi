@@ -13,7 +13,7 @@
  *              counts only complimentary organizations' widget reports.
  */
 
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Hono } from 'npm:hono@4'
@@ -155,12 +155,29 @@ describe('migration 20261028200000_production_checks_and_scoreboard.sql', () => 
   })
 })
 
-describe('migration 20261029100000_public_scoreboard_honest_counts.sql', () => {
+/** The function as the database has it: the newest migration that defines it, without comments, cut to its own statement. */
+function currentScoreboard(): { file: string; code: string; rights: string[] } {
+  const dir = resolve(__dirname, '../../supabase/migrations')
+  const all = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()
+    .map((file) => ({ file, sql: readFileSync(resolve(dir, file), 'utf8').replace(/--.*$/gm, '') }))
+  const define = /CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:public\.)?public_scoreboard\s*\([\s\S]*?AS (\$\w*\$)[\s\S]*?\1/gi
+  const found = all.flatMap(({ file, sql }) => [...sql.matchAll(define)].map((m) => ({ file, code: m[0] }))).at(-1)
+  if (!found) throw new Error('no migration defines public_scoreboard')
+  // CREATE OR REPLACE keeps the rights an earlier migration set, so they are read from all of them.
+  const rights = all.flatMap(({ sql }) => sql.match(/\b(?:GRANT|REVOKE)\b[^;]*\bpublic_scoreboard\b[^;]*;/gi) ?? [])
+  return { ...found, rights: rights.map((x) => x.replace(/\s+/g, ' ')) }
+}
+
+describe('public_scoreboard as the newest migration defines it', () => {
   // 2026-10-29: /proof called 676 reports "from users"; 637 were Mushi's own
   // (a backlog import, the AI audit loop, an automated sweep, test browsers).
-  const sql = readFileSync(resolve(__dirname, '../../supabase/migrations/20261029100000_public_scoreboard_honest_counts.sql'), 'utf8')
-  const code = sql.replace(/--.*$/gm, '')
-  const output = /jsonb_build_object\([\s\S]*\);\s*\$function\$/.exec(code)?.[0] ?? ''
+  const { file, code, rights } = currentScoreboard()
+  const output = /jsonb_build_object\([\s\S]*\);\s*\$\w*\$$/.exec(code)?.[0] ?? ''
+
+  it(`is found, whole and alone (${file})`, () => {
+    expect(code.match(/\bCREATE\b/gi)).toHaveLength(1)
+    expect(output).toMatch(/^jsonb_build_object\(\s*'days'/)
+  })
 
   it("leaves demo projects out of the owner's apps", () => {
     expect(code).toMatch(/o\.billing_mode = 'complimentary'/)
@@ -177,12 +194,12 @@ describe('migration 20261029100000_public_scoreboard_honest_counts.sql', () => {
   })
 
   it('still returns totals only: no app names, report text or reporter identity in the output', () => {
-    expect(output).not.toMatch(/p\.name|p\.slug|description|summary|email|reporter_token_hash(?!\))/)
+    expect(output).not.toMatch(/p\.name|p\.slug|description|summary|email|reporter_token_hash\b(?!\))/)
   })
 
   it('stays SECURITY DEFINER with a fixed search_path and service-role EXECUTE only', () => {
     expect(code).toMatch(/STABLE SECURITY DEFINER\s+SET search_path TO 'public'/)
-    expect(code).toMatch(/REVOKE ALL ON FUNCTION public\.public_scoreboard\(integer\) FROM PUBLIC, anon, authenticated;/)
-    expect(code).toMatch(/GRANT EXECUTE ON FUNCTION public\.public_scoreboard\(integer\) TO service_role;/)
+    expect(rights).toContain('REVOKE ALL ON FUNCTION public.public_scoreboard(integer) FROM PUBLIC, anon, authenticated;')
+    expect(rights.filter((x) => /^GRANT/i.test(x)).map((x) => x.replace(/.* TO /i, ''))).toSatisfy((to: string[]) => to.length > 0 && to.every((who) => who === 'service_role;'))
   })
 })

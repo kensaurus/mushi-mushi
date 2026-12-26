@@ -9,8 +9,9 @@ import { useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { useToast } from '../../lib/toast'
-import { Badge, Btn, Card, CodeValue, Input } from '../ui'
-import { CHIP_TONE } from '../../lib/chipTone'
+import { Btn, CodeValue, Input, Section } from '../ui'
+import { NumbersUnread } from '../ui/numbers-unread'
+import { StatusPill, type RunStatus } from '../signal/StatusMark'
 import { HelpNote } from '../ui/HelpNote'
 
 export interface SsoDomain {
@@ -30,14 +31,14 @@ const STATUS_LABEL: Record<SsoDomain['status'], string> = {
   lapsed: 'Record missing',
 }
 
-const STATUS_TONE: Record<SsoDomain['status'], string> = {
-  pending: CHIP_TONE.warn,
-  verified: CHIP_TONE.ok,
-  lapsed: CHIP_TONE.danger,
+const STATUS_MARK: Record<SsoDomain['status'], RunStatus> = {
+  pending: 'waiting',
+  verified: 'passed',
+  lapsed: 'failed',
 }
 
 export function SsoDomainsCard({ onChanged }: { onChanged?: () => void }) {
-  const { data, reload } = usePageData<{ domains: SsoDomain[]; canManage: boolean }>('/v1/admin/sso/domains')
+  const { data, error, reload } = usePageData<{ domains: SsoDomain[]; canManage: boolean }>('/v1/admin/sso/domains')
   const domains = data?.domains ?? []
   const canManage = data?.canManage ?? false
   const [newDomain, setNewDomain] = useState('')
@@ -81,24 +82,25 @@ export function SsoDomainsCard({ onChanged }: { onChanged?: () => void }) {
   }
 
   return (
-    <Card id="sso-domains" className="scroll-mt-16 p-3 space-y-3" data-testid="sso-domains">
-      <div>
-        <h3 className="text-xs font-semibold text-fg">Sign-in domains</h3>
+    <div id="sso-domains" className="scroll-mt-16" data-testid="sso-domains">
+    <Section title="Sign-in domains">
+      <div className="space-y-3">
         {/* Text walls round 3 regression: the setup step stays on screen as one line. */}
-        <HelpNote lead={<>Add the TXT record to your DNS, then press Check.</>} className="text-2xs text-fg-secondary" label="Why a TXT record">
+        <HelpNote lead={<>People with an e-mail address there go to your provider. Add the TXT record to your DNS, then press Check.</>} className="text-sm text-fg-secondary" label="Why a TXT record">
             A domain sends people to your identity provider only after you prove you own it. We check again every day.
           </HelpNote>
-      </div>
 
-      {domains.length === 0 ? (
-        <p className="text-xs text-fg-faint">No domains yet.</p>
+      {!data ? (
+        <NumbersUnread what="your sign-in domains" failed={Boolean(error)} onRetry={reload} />
+      ) : domains.length === 0 ? (
+        <p className="text-sm text-fg-secondary">No domains yet.</p>
       ) : (
         <ul className="divide-y divide-edge-subtle">
           {domains.map((d) => (
             <li key={d.domain} className="space-y-1.5 py-2 first:pt-0" data-testid={`sso-domain-${d.domain}`}>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs text-fg">{d.domain}</span>
-                <Badge className={STATUS_TONE[d.status]}>{STATUS_LABEL[d.status]}</Badge>
+                <span className="text-sm font-medium text-fg">{d.domain}</span>
+                <StatusPill status={STATUS_MARK[d.status]} label={STATUS_LABEL[d.status]} />
                 {canManage && (
                   <span className="ml-auto flex gap-1">
                     {d.status !== 'verified' && (
@@ -115,16 +117,16 @@ export function SsoDomainsCard({ onChanged }: { onChanged?: () => void }) {
               {d.status !== 'verified' && d.recordValue && (
                 <div
                   // mushi-mushi-allowlist: label / value columns (auto + the rest of the row)
-                  className="grid gap-1 sm:grid-cols-[auto_1fr] sm:items-center text-2xs"
+                  className="grid gap-1 sm:grid-cols-[auto_1fr] sm:items-center text-sm"
                 >
-                  <span className="text-fg-muted">Name</span>
+                  <span className="text-fg-secondary">Name</span>
                   <CodeValue value={d.recordName} tone="url" />
-                  <span className="text-fg-muted">TXT value</span>
+                  <span className="text-fg-secondary">TXT value</span>
                   <CodeValue value={d.recordValue} tone="hash" />
                 </div>
               )}
               {d.lastCheckError && d.status !== 'verified' && (
-                <p className="text-xs text-fg-muted">{d.lastCheckError}</p>
+                <p className="text-sm text-fg-secondary">{d.lastCheckError}</p>
               )}
             </li>
           ))}
@@ -144,6 +146,8 @@ export function SsoDomainsCard({ onChanged }: { onChanged?: () => void }) {
           </Btn>
         </div>
       )}
-    </Card>
+      </div>
+    </Section>
+    </div>
   )
 }

@@ -90,19 +90,18 @@ describe('a copy button on a code block', () => {
 describe('button kinds', () => {
   const src = read('lib/buttonKind.ts')
 
-  it('the recipes use the tokens measured here', () => {
-    for (const [solid, on, soft, ink, edge] of Object.values(HUES)) {
-      expect(src).toContain(`main: 'bg-${solid} text-${on}`)
-      expect(src).toContain(`second: 'bg-${soft} text-${ink} inset-ring inset-ring-${edge}`)
-      expect(src).toContain(`cellOn: { main: 'bg-${on} text-${solid}', rest: 'bg-${solid} text-${on}' }`)
-    }
+  const block = (k: string) => src.slice(src.indexOf(`\n  ${k}: {`), src.indexOf('\n  },', src.indexOf(`\n  ${k}: {`)))
+  const icon = (k: string) => /icon: '(?:text-([\w-]+))?'/.exec(block(k))![1] ?? null
+
+  it('the filled button is ink whatever its kind, and only destructive has a fill of its own', () => {
+    for (const k of ['save', 'fix', 'triage', 'run', 'send', 'bring', 'open']) expect(block(k), k).toMatch(/main: FIRST,\s+second: OPEN_SECOND/)
+    expect(src).toMatch(/FIRST = 'bg-brand text-brand-fg /)
   })
 
   it('open and quiet never take a hue, and only destructive is dashed', () => {
-    const block = (k: string) => src.slice(src.indexOf(`\n  ${k}: {`), src.indexOf('\n  },', src.indexOf(`\n  ${k}: {`)))
     for (const k of ['open', 'quiet']) {
-      expect(block(k)).toContain('cell: false')
-      expect(block(k)).not.toMatch(/bg-(brand|danger|warn|act)/)
+      expect(icon(k), k).toBeNull()
+      expect(block(k)).not.toMatch(/(bg|text)-(brand|danger|warn|act)/)
     }
     for (const k of ['save', 'fix', 'triage', 'run', 'send', 'bring', 'open', 'quiet']) expect(block(k)).not.toContain('dashed')
     expect(block('destructive').match(/dashed/g)).toHaveLength(3)
@@ -118,6 +117,11 @@ describe('button kinds', () => {
         }
       })
     }
+    it(`${name}: the kind's icon ≥ 3:1 on the outlined button`, () => {
+      for (const k of [...Object.keys(HUES), 'destructive']) {
+        expect(contrastRatio(color(theme, icon(k)!), color(theme, 'surface-raised')), k).toBeGreaterThanOrEqual(3)
+      }
+    })
     it(`${name}: the open and quiet outline ≥ 3:1`, () => {
       for (const s of SURFACES) expect(contrastRatio(color(theme, 'neutral-edge'), color(theme, s))).toBeGreaterThanOrEqual(3)
     })

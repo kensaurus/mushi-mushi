@@ -8,6 +8,7 @@
 
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type * as MergeQueueLib from '../../lib/mergeQueue'
 import type * as PersonProofLib from '../../lib/personProof'
@@ -19,7 +20,7 @@ const mocks = vi.hoisted(() => ({
   rolledBack: [] as string[],
   rollbackArgs: [] as unknown[][],
   removed: [] as string[],
-  restored: [] as string[],
+  restored: [] as unknown[],
   success: vi.fn(),
   /** Answers the server gives before it saves. */
   refusals: [] as unknown[],
@@ -62,8 +63,8 @@ vi.mock('../../lib/mergeQueue', async (importOriginal) => {
       mocks.removed.push(id)
       return { ok: true, data: { id, state: 'removed', restoreWithinMinutes: 15 } }
     },
-    restoreToMergeQueue: async (id: string) => {
-      mocks.restored.push(id)
+    restoreToMergeQueue: async (id: string, commit: string | null) => {
+      mocks.restored.push([id, commit])
       return { ok: true, data: { id, state: 'queued' } }
     },
   }
@@ -119,6 +120,16 @@ const row = (over: Record<string, unknown> = {}) => ({
 })
 
 describe('MergeQueuePanel', () => {
+  it('offers the upkeep of the app, also when nothing is queued', async () => {
+    await act(async () => {
+      root.render(createElement(MemoryRouter, null, createElement(MergeQueuePanel, { projectId: 'p1', refreshKey: 0 })))
+    })
+    await act(async () => {
+      mocks.resolve?.({ ok: true, data: { rows: [], upkeep: [{ projectId: 'p1', runId: 'r1', changes: 3, lines: 40, press: 'close', pullRequest: null, jobOpen: false }] } })
+    })
+    expect(host.querySelector('[data-testid="upkeep-along"]')?.textContent).toContain('3 upkeep changes, 40 lines')
+  })
+
   it('keeps its frame while the first read runs', async () => {
     await render()
     const frame = host.querySelector('section[aria-label="Merge queue"]')
@@ -311,7 +322,7 @@ describe('MergeQueuePanel', () => {
     mocks.restored.length = 0
     mocks.success.mockReset()
     await render()
-    await answer([row()])
+    await answer([row({ head_sha: 'abc' })])
     const remove = host.querySelector('button[aria-label="Remove #7 from the queue"]') as HTMLButtonElement
     await act(async () => remove.click())
     expect(mocks.removed).toEqual([])
@@ -327,7 +338,8 @@ describe('MergeQueuePanel', () => {
     expect(description).toContain('15 minutes')
     expect(action.label).toBe('Undo')
     await act(async () => action.onClick())
-    expect(mocks.restored).toEqual(['q1'])
+    // With the commit the page showed, so an Undo of an old page gives nothing else back.
+    expect(mocks.restored).toEqual([['q1', 'abc']])
   })
 
   it('Cancel in the confirm keeps the PR in the queue', async () => {

@@ -10,15 +10,17 @@
  *          calls for the project until the 1st (UTC).
  */
 
+import { mayManageActiveOrg } from '../../lib/orgPermissions'
 import { saveSetting, type SettingMarks } from '../../lib/settingMarks'
 import { SettingMarkChip } from './SettingMarkChip'
 import { useVerifyItsYou } from '../security/VerifyItsYouDialog'
 import { useCallback, useEffect, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { ErrorAlert, Input } from '../ui'
 import { SettingsFormFooter } from './SettingsFormFooter'
-import { SettingsList, SettingsRow } from './SettingsRow'
+import { SettingsList, SettingsRow, SettingValue } from './SettingsRow'
 import {
   buildLimitsPatch,
   formatLimit,
@@ -28,8 +30,10 @@ import {
 } from './spendLimits'
 
 /** `marks`: who set each limit and whether that was verified (ADR 0144); none while not read. */
-export function SpendLimitsPanel({ marks = null }: { marks?: SettingMarks | null } = {}) {
+export function SpendLimitsPanel({ marks = null }: { marks?: SettingMarks | null }) {
   const toast = useToast()
+  // The server takes this from an owner or admin; anyone else reads what is saved.
+  const maySettle = mayManageActiveOrg(useEntitlements().projectRole)
   const [saved, setSaved] = useState<SpendLimitValues | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [drafts, setDrafts] = useState<Partial<Record<SpendLimitField, string>>>({})
@@ -84,6 +88,10 @@ export function SpendLimitsPanel({ marks = null }: { marks?: SettingMarks | null
   if (loadError) return <ErrorAlert message={loadError} onRetry={() => void load()} />
   if (!saved) return null
 
+  // A saved limit nobody is on record for (ADR 0144). One cause, so it is said once, over the rows.
+  const unmarked = marks ? SPEND_LIMITS.filter((m) => saved[m.field] != null && !marks[`ai_budget.${m.field}`]) : []
+  const allUnmarked = unmarked.length === SPEND_LIMITS.filter((m) => saved[m.field] != null).length
+
   return (
     <div className="space-y-3">
       {proof.dialog}
@@ -92,6 +100,11 @@ export function SpendLimitsPanel({ marks = null }: { marks?: SettingMarks | null
         title="Spend limits"
         description="Caps on what this project spends. Mushi Mushi stops when a limit is reached and says why on the report or fix."
       >
+          {unmarked.length > 0 ? (
+            <p className="pb-3 text-sm text-fg-secondary" data-testid="spend-limits-unmarked">
+              Not verified: nobody is on record for {allUnmarked ? 'these limits' : unmarked.map((m) => m.label).join(', ')}. The next change records who made it.
+            </p>
+          ) : null}
           {SPEND_LIMITS.map((m) => (
             // No icon (seven limit rows drew the same one) and a narrow field: a
             // one-digit number stretched about 1090 px (round-3 review 2026-11-19).
@@ -102,34 +115,40 @@ export function SpendLimitsPanel({ marks = null }: { marks?: SettingMarks | null
               purpose={m.help}
               action={
                 <>
-                  <SettingMarkChip marks={marks} keys={[`ai_budget.${m.field}`]} />
-                  <Input
-                    id={`spend-limit-${m.field}`}
-                    aria-label={m.unit === 'usd' ? `${m.label}: amount in US dollars` : `${m.label}: number of fixes`}
-                    containerClassName="w-40"
-                    inputMode={m.unit === 'usd' ? 'decimal' : 'numeric'}
-                    placeholder={m.placeholder}
-                    value={valueOf(m.field)}
-                    error={errors[m.field]}
-                    onChange={(e) => {
-                      const next = e.target.value
-                      setDrafts((d) => ({ ...d, [m.field]: next }))
-                      setErrors((er) => ({ ...er, [m.field]: undefined }))
-                    }}
-                  />
+                  {marks?.[`ai_budget.${m.field}`] ? <SettingMarkChip marks={marks} keys={[`ai_budget.${m.field}`]} /> : null}
+                  {maySettle ? (
+                    <Input
+                      id={`spend-limit-${m.field}`}
+                      aria-label={m.unit === 'usd' ? `${m.label}: amount in US dollars` : `${m.label}: number of fixes`}
+                      containerClassName="w-40"
+                      inputMode={m.unit === 'usd' ? 'decimal' : 'numeric'}
+                      placeholder={m.placeholder}
+                      value={valueOf(m.field)}
+                      error={errors[m.field]}
+                      onChange={(e) => {
+                        const next = e.target.value
+                        setDrafts((d) => ({ ...d, [m.field]: next }))
+                        setErrors((er) => ({ ...er, [m.field]: undefined }))
+                      }}
+                    />
+                  ) : (
+                    <SettingValue>{saved[m.field] == null ? m.placeholder : `${m.unit === 'usd' ? '$' : ''}${formatLimit(saved[m.field])}`}</SettingValue>
+                  )}
                 </>
               }
             />
           ))}
       </SettingsList>
-      <SettingsFormFooter
-        dirty={dirty}
-        saving={saving}
-        changeCount={changeCount}
-        onSave={() => void save()}
-        onDiscard={discard}
-        saveLabel="Save spend limits"
-      />
+      {maySettle ? (
+        <SettingsFormFooter
+          dirty={dirty}
+          saving={saving}
+          changeCount={changeCount}
+          onSave={() => void save()}
+          onDiscard={discard}
+          saveLabel="Save spend limits"
+        />
+      ) : null}
     </div>
   )
 }

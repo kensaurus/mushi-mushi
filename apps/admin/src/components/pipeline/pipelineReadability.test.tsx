@@ -3,8 +3,8 @@
  *
  * FILE: apps/admin/src/components/pipeline/pipelineReadability.test.tsx
  * PURPOSE: At the console's type roles (ADR 0078) on a 1440px desktop: left
- *          nav labels 14px; stage descriptions, legends and the /users and
- *          sidebar headers 13px; ages at the 12px floor. A stage description
+ *          nav labels 14px; stage names, legends and the /users and
+ *          sidebar headers 13px; ages at the 12px floor. A stage name
  *          is not clipped.
  */
 
@@ -18,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearLastGood } from '../../lib/lastGoodCache'
 import type { PipelineGroup, PipelineItem, PipelineStage } from '../../lib/pipeline'
 import { StackedShareBar } from '../charts/StackedShareBar'
-import { FunnelLegend, PipelineFunnel } from './PipelineFunnel'
+import { PipelineFunnel } from './PipelineFunnel'
 import { PipelineGroups } from './PipelineGroups'
 
 const api = vi.hoisted(() => ({ apiFetch: vi.fn() }))
@@ -180,8 +180,7 @@ describe('desktop reading size at 1440px', () => {
           createElement(
             'div',
             null,
-            createElement(PipelineFunnel, { stages, openers: null, selected: null, onSelect: () => undefined, now: NOW }),
-            createElement(FunnelLegend, { stages }),
+            createElement(PipelineFunnel, { stages, selected: null, onSelect: () => undefined, now: NOW }),
             createElement(StackedShareBar, {
               ariaLabel: 'Who opens fixes',
               segments: [
@@ -206,17 +205,15 @@ describe('desktop reading size at 1440px', () => {
       )
     })
 
-    const description = host.querySelector('[data-testid="pipeline-stage-reported-plain"]')
+    const stageName = [...host.querySelectorAll('[data-testid="pipeline-stage-reported"] span')].find((el) => el.childElementCount === 0 && el.textContent === 'Reported')
     const age = [...host.querySelectorAll('[data-testid="pipeline-stage-reported"] span')].find((el) => el.textContent?.startsWith('oldest'))
-    const legend = host.querySelector('[data-testid="pipeline-funnel-legend"]')
     const chartLegend = host.querySelector('[data-testid="stacked-share-bar"]')?.parentElement?.querySelector('ul')
     const groupAge = host.querySelector('[data-testid="pipeline-group-review_changes-age"]')
     const email = [...host.querySelectorAll('th')].find((el) => el.textContent === 'Email')
     const navLink = host.querySelector('.nav-link')
     const navSection = host.querySelector('.nav-section')
-    expect(description).not.toBeNull()
+    expect(stageName).toBeTruthy()
     expect(age).toBeTruthy()
-    expect(legend).not.toBeNull()
     expect(chartLegend).not.toBeNull()
     expect(groupAge).not.toBeNull()
     expect(email, 'directory header').toBeTruthy()
@@ -225,15 +222,16 @@ describe('desktop reading size at 1440px', () => {
 
     // Body: the sidebar's page names.
     expect(px(navLink!), 'nav link').toBeGreaterThanOrEqual(14)
-    // Secondary: what a stage means, legends, table and sidebar headers.
-    for (const el of [description, legend, chartLegend, email, navSection]) {
+    // Secondary: a stage's name, legends, table and sidebar headers.
+    for (const el of [stageName, chartLegend, email, navSection]) {
       expect(px(el!), el!.className || el!.tagName).toBeGreaterThanOrEqual(13)
     }
     // Metadata: ages, at the owner's 12 px floor (ADR 0078), never below it.
     for (const el of [age, groupAge]) {
       expect(px(el!), el!.className || el!.tagName).toBeGreaterThanOrEqual(12)
     }
-    expect(description!.className).not.toMatch(/line-clamp/)
-    expect(description!.textContent).toContain('New bug reports')
+    expect(stageName!.className).not.toMatch(/line-clamp|truncate/)
+    // What the stage means is its hint here, and a sentence over its groups once pressed (PipelinePage).
+    expect(host.querySelector('[data-testid="pipeline-stage-reported"]')!.getAttribute('title')).toBe('New bug reports')
   })
 })

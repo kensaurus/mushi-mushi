@@ -84,3 +84,21 @@ describe('voice follow-ups (EU AI Act Art. 50)', () => {
     expect(sent.push[0].aiGenerated).toBe(false)
   })
 })
+
+describe('a device hears of a fix once', () => {
+  const run = async (settings: Record<string, unknown>[], event: 'fix_pr_opened' | 'fix_failed' | 'fix_merged') => {
+    sent.push = []
+    sent.slack = []
+    const db = makeFakeDb({ voice_intake_sessions: [session('dispatched', 'Login')], user_notice_settings: settings })
+    await mod.notifyVoiceSessionsForReport(db as never, P, R, event)
+    return { push: sent.push.length, slack: sent.slack.length }
+  }
+
+  it('the notices tell a ready or failed fix when their switch is on; the other channels and a merge stay', async () => {
+    const mine = { user_id: 'u1', ready: true, stuck: false }
+    expect(await run([mine], 'fix_pr_opened')).toEqual({ push: 0, slack: 1 })
+    expect(await run([mine], 'fix_failed')).toEqual({ push: 1, slack: 1 })
+    expect(await run([mine], 'fix_merged')).toEqual({ push: 1, slack: 1 })
+    expect(await run([], 'fix_pr_opened')).toEqual({ push: 1, slack: 1 })
+  })
+})

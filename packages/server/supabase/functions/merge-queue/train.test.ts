@@ -94,6 +94,7 @@ function deps(over: Partial<TrainDeps> = {}): TrainDeps & { calls: string[] } {
     deleteBranch: (_t, _r, b) => (calls.push(`delete ${b}`), Promise.resolve()),
     mergeMethod: () => Promise.resolve('merge'),
     trainMerge: (() => (calls.push('trainMerge'), Promise.resolve({ ok: true, result: { merged: true, alreadyMerged: false, sha: 'msha' } }))) as never,
+    upkeepHeld: () => Promise.resolve(null),
     finalize: (() => (calls.push('finalize'), Promise.resolve({ justMerged: true, reportStatus: 'fixed' }))) as never,
     requeueReview: (() => Promise.resolve('requeued')) as never,
     ...over,

@@ -534,6 +534,25 @@
     "method": "GET",
     "path": "/v1/admin/code-health?project_id={projectId}&days={days|30}"
   },
+  "get_next_upkeep_job": {
+    "scope": "mcp:write",
+    "description": "Take the next upkeep job of one project, or read why there is none now (ADR 0161).",
+    "method": "POST",
+    "path": "/v1/admin/projects/{projectId}/upkeep/next",
+    "requiresProject": true,
+    "body": {},
+    "hints": { "destructive": false, "idempotent": false }
+  },
+  "finish_upkeep_job": {
+    "scope": "mcp:write",
+    "description": "Give the commit of an upkeep job, or the reason why nothing was changed (ADR 0161).",
+    "method": "POST",
+    "path": "/v1/admin/projects/{projectId}/upkeep/jobs/{jobId}/send",
+    "required": ["jobId", "holdId"],
+    "requiresProject": true,
+    "transform": "finish_upkeep_job",
+    "hints": { "destructive": false, "idempotent": true }
+  },
   "get_timeline": {
     "scope": "mcp:read",
     "description": "The app release by release: what each release (or UX run) fixed, improved, scored and cost, the pinned screens and the last 30 days. No model call.",

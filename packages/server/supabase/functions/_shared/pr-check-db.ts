@@ -41,6 +41,7 @@ import { log } from './logger.ts'
 import { PR_CHECK_COLUMNS, type PrCheckRow } from './pr-check-read.ts'
 import { releaseFlagOn } from './rollout.ts'
 import { privilegeChanges, type PolicyRef, type PolicyScan } from './rls-blast-radius.ts'
+import { diffIsWhole } from './sql-reader.ts'
 import { fixAboutAreas } from './fix-about-db.ts'
 import { computeExpectation, withExpectationBlock, type Expectation } from './expectation-contract.ts'
 import { isApiPath, SPEC_CHECK_WINDOW_DAYS, type ApiContractState, type ApiFinding } from './api-contract-item.ts'
@@ -57,10 +58,17 @@ export const PR_CHECK_HEAD_FILES = 40
  * flags are on: twelve at most.
  */
 const PR_CHECK_MAX_ITEMS = 12
+/** Changed SQL files read whole at the head: a block's statements need the lines around the diff (sql-reader.ts). */
+const PR_CHECK_SQL_FILES = 20
 /** A file larger than this is not read whole. */
 const PR_CHECK_HEAD_BYTES = 300_000
-/** Added files whose diff GitHub left out, read whole at the head commit instead. */
+/** Added files whose diff GitHub left out or sent short, read whole at the head commit instead. */
 const PR_CHECK_FILL_FILES = 20
+/**
+ * Files with no text to read: pictures, fonts, sound, video, archives and PDF. An SVG is text. By name,
+ * because `changes: 0` does not tell: GitHub also sends it for text whose diff it left out (#1411).
+ */
+const NO_TEXT_FILE = /\.(png|jpe?g|gif|webp|avif|heic|ico|icns|bmp|tiff?|psd|pdf|woff2?|ttf|otf|eot|mp3|m4a|aac|ogg|flac|wav|mp4|m4v|mov|webm|avi|mkv|zip|gz|tgz|bz2|xz|7z|rar|tar|jar|aar)$/i
 /**
  * Characters of changes read per check. Past it a file counts by its name only and the check says it
  * was not read in full, so a check stays well inside the 2 seconds an edge function may compute.
@@ -153,7 +161,7 @@ export interface PrCheckDeps {
 }
 
 /** The apps that bind this repo to this installation and have Mushi check on, first by when the repo was connected. */
-export async function prCheckProjects(db: SupabaseClient, repo: string, installationId: number): Promise<Array<{ projectId: string; policy: QualityPolicy }>> {
+export async function prCheckProjects(db: SupabaseClient, repo: string, installationId: number, foreign: ReadonlySet<string> = new Set()): Promise<Array<{ projectId: string; policy: QualityPolicy }>> {
   const { data, error } = await db
     .from('project_repos')
     .select('project_id, created_at')
@@ -164,6 +172,7 @@ export async function prCheckProjects(db: SupabaseClient, repo: string, installa
   if (error) throw new Error(`pr check: project_repos read failed: ${error.message}`)
   const out: Array<{ projectId: string; policy: QualityPolicy }> = []
   for (const id of [...new Set(((data ?? []) as Array<{ project_id: string }>).map((r) => r.project_id))]) {
+    if (foreign.has(id)) continue
     const policy = await loadQualityPolicy(db, id)
     if (policy && policy.prCheckMode !== 'off') out.push({ projectId: id, policy })
   }
@@ -209,11 +218,11 @@ async function claimForPerson(db: SupabaseClient, checkId: string, now: Date): P
  * Start (or restart) the check of one PR head for each app that has it on.
  * Returns the rows it touched. Drafts are not checked (ADR 0047).
  */
-export async function startPrCheck(db: SupabaseClient, deps: PrCheckDeps, ev: PrEvent, opts: { force?: boolean } = {}): Promise<PrCheckRow[]> {
+export async function startPrCheck(db: SupabaseClient, deps: PrCheckDeps, ev: PrEvent, opts: { force?: boolean; foreign?: ReadonlySet<string> } = {}): Promise<PrCheckRow[]> {
   if (ev.draft) return []
   const repo = ev.repo.toLowerCase()
   if (!REPO_RE.test(repo) || !SHA_RE.test(ev.headSha) || !Number.isInteger(ev.prNumber) || ev.prNumber <= 0) return []
-  const projects = await prCheckProjects(db, repo, ev.installationId)
+  const projects = await prCheckProjects(db, repo, ev.installationId, opts.foreign)
   // Several apps on one repo would post several runs with one name: the first app that connected it checks.
   const first = projects[0]
   if (!first) return []
@@ -582,7 +591,8 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
     // A Mushi fix's PR: its quality gate captures the same head (ADR 0112). Share that one capture,
     // so a fix PR never costs two worker runs and two AI reservations.
     const fix = await fixOfPr(db, row)
-    const common = { projectId: row.project_id, headSha: row.head_sha, baseRef: row.base_ref, files: files.files.map((f) => f.filename), requestedBy: null, now }
+    // "Check again" (force) never waits on a capture that already failed for this head.
+    const common = { projectId: row.project_id, headSha: row.head_sha, baseRef: row.base_ref, files: files.files.map((f) => f.filename), requestedBy: null, now, retryFailed: force }
     const q = fix
       ? await queueBranchCapture(db as never, { ...common, attempt: fix })
       : await queuePrBranchCapture(db as never, {
@@ -590,8 +600,6 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
         prCheckId: row.id,
         repo: row.repo,
         branch: headRef,
-        // "Check again" never waits on a capture that already failed for this head.
-        retryFailed: force,
       })
     if (q.ok || q.code === 'ALREADY_CAPTURED') {
       const online = await branchWorkerOnline(db, row.project_id, now)
@@ -750,8 +758,8 @@ function decideUrlOf(detailsUrl: string, attemptId: string): string {
   }
 }
 
-/** The change with every diff the rules read, and which screen files they also read whole at the head. */
-interface ReadFiles { files: PrCheckFile[]; complete: boolean; headDate: string | null; wantHead: number[]; chars: number }
+/** The change with every diff the rules read, and which screen and SQL files they also read whole at the head. */
+interface ReadFiles { files: PrCheckFile[]; complete: boolean; headDate: string | null; wantHead: number[]; wantSql: number[]; chars: number }
 
 async function readFiles(gh: PrCheckGithub, token: string, row: PrCheckRow, listed: NonNullable<Awaited<ReturnType<PrCheckGithub['listFiles']>>>): Promise<ReadFiles> {
   let filled = 0
@@ -759,6 +767,7 @@ async function readFiles(gh: PrCheckGithub, token: string, row: PrCheckRow, list
   let cut = false
   const files: PrCheckFile[] = []
   const wantHead: number[] = []
+  const wantSql: number[] = []
   for (const f of listed.files) {
     chars += f.patch?.length ?? 0
     if (chars > PR_CHECK_PATCH_CHARS) {
@@ -768,7 +777,8 @@ async function readFiles(gh: PrCheckGithub, token: string, row: PrCheckRow, list
     }
     // GitHub leaves the diff out of a large change's listing. A file the change adds is all new, so
     // its diff is the file itself, read at the head commit (#1411: two new migrations went unchecked).
-    if (f.patch === null && f.status === 'added' && filled < PR_CHECK_FILL_FILES) {
+    // A picture has no diff either; read as text, twenty of them used up the characters of the whole check.
+    if (f.status === 'added' && !diffIsWhole(f) && !NO_TEXT_FILE.test(f.filename) && filled < PR_CHECK_FILL_FILES) {
       filled++
       const text = await gh.readFile(token, row.repo, f.filename, row.head_sha).catch(() => null)
       if (text !== null && text.length <= PR_CHECK_HEAD_BYTES) {
@@ -778,14 +788,15 @@ async function readFiles(gh: PrCheckGithub, token: string, row: PrCheckRow, list
       }
     }
     if (f.patch !== null && f.status !== 'removed' && isScreenCode(f.filename) && wantHead.length < PR_CHECK_HEAD_FILES) wantHead.push(files.length)
+    if (f.patch !== null && f.status !== 'removed' && f.status !== 'added' && /\.sql$/i.test(f.filename) && wantSql.length < PR_CHECK_SQL_FILES) wantSql.push(files.length)
     files.push({ filename: f.filename, status: f.status, patch: f.patch, head: null, ...(f.previous_filename ? { previous_filename: f.previous_filename } : {}), ...(typeof f.changes === 'number' ? { changes: f.changes } : {}) })
   }
-  return { files, complete: listed.complete && !cut, headDate: listed.headDate ?? null, wantHead, chars }
+  return { files, complete: listed.complete && !cut, headDate: listed.headDate ?? null, wantHead, wantSql, chars }
 }
 
-/** Fill in the whole text of the wanted screen files between `from` and `to`. */
-async function readHeads(gh: PrCheckGithub, token: string, row: PrCheckRow, read: ReadFiles, from = 0, to = read.files.length): Promise<void> {
-  for (const i of read.wantHead) {
+/** Fill in the whole text of the wanted files between `from` and `to`. */
+async function readHeads(gh: PrCheckGithub, token: string, row: PrCheckRow, read: ReadFiles, want: readonly number[], from = 0, to = read.files.length): Promise<void> {
+  for (const i of want) {
     if (i < from || i >= to) continue
     const f = read.files[i]!
     const head = await gh.readFile(token, row.repo, f.filename, row.head_sha).catch(() => null)
@@ -860,7 +871,7 @@ async function readChange(
   const read = await readFiles(gh, token, row, listed)
   const foldedNow = (portion?: Parameters<typeof foldedFixes>[7]) => foldedFixes(db, gh, token, row, read, now, detailsUrl, portion)
   if (!large) {
-    await readHeads(gh, token, row, read)
+    await readHeads(gh, token, row, read, [...read.wantHead, ...read.wantSql])
     return { files: read, folded: (await foldedNow()).fixes }
   }
   const digest = await digestOf(listed.files)
@@ -872,11 +883,12 @@ async function readChange(
   const from = parts.rules?.next ?? 0
   if (from < read.files.length) {
     const next = Math.min(read.files.length, from + (work.cut ? RULE_FILES_AFTER_CUT : RULE_FILES_PER_PART))
-    await readHeads(gh, token, row, read, from, next)
+    await readHeads(gh, token, row, read, read.wantHead, from, next)
     const found = prRuleHits(read.files.slice(from, next))
     const before = parts.rules ?? { hits: [], unread: [], unbalanced: [] }
     return { more: { ...parts, rules: { hits: [...before.hits, ...found.hits], unread: [...before.unread, ...found.unread], unbalanced: [...before.unbalanced, ...found.unbalanced], next } } }
   }
+  await readHeads(gh, token, row, read, read.wantSql)
   return { files: read, folded: parts.folded.fixes, ...(parts.rules ? { rules: parts.rules } : {}) }
 }
 

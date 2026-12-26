@@ -11,6 +11,8 @@ description: Where to find your Mushi Mushi project ID and API key, what the rep
 
 Mushi Mushi knows your app by two values: a **project ID** and an **API key**. `npx mushi-mushi` makes them for you and writes them to `.env.local`. In the console, **Manage apps** shows the project ID and makes new keys. A key is shown only once, when it is made.
 
+The wizard makes two keys (passwords your tools use to talk to Mushi Mushi): an SDK key that can only send reports, which goes in your app, and a CLI key that can also read them, which stays on your computer and also works for the MCP tools in your editor.
+
 The keys for OpenAI or Anthropic in the console's settings are something else: those are your own AI keys.
 
 ## API key scopes

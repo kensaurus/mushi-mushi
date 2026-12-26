@@ -50,6 +50,8 @@ import { resolveChosenCursorKey } from '../../_shared/cursor-payer-db.ts'
 import type { GithubRepoRef } from '../../_shared/github.ts'
 import { endActiveAsks, type EndedAsk } from '../../_shared/person-changes-db.ts'
 import { releaseAskWork } from '../../_shared/work-asks.ts'
+import { UPKEEP_NO_CHANGES } from '../../_shared/upkeep-link.ts'
+import { noAgentForUpkeep, upkeepReports } from '../../_shared/upkeep-link-db.ts'
 import { parsePullRequestUrl } from '../../_shared/pr-substance.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
@@ -334,11 +336,12 @@ async function startFixes(
   const primary = repos.find((r) => r.is_primary) ?? repos[0] ?? null
   const reports = new Map(((reportsRes.data ?? []) as TogetherReport[]).map((r) => [r.id, r]))
 
-  const [attRes, jobsRes, claimed, confirmFirst] = await Promise.all([
+  const [attRes, jobsRes, claimed, confirmFirst, upkeep] = await Promise.all([
     db.from('fix_attempts').select(ATTEMPT_COLUMNS).in('report_id', ids),
     db.from('fix_dispatch_jobs').select('report_id, dispatch_metadata').eq('project_id', projectId).in('status', ['queued', 'running']),
     activeWorkClaims(db as never, ids, deps.now()),
     driftConfirmBlocks(db as never, ids),
+    upkeepReports(db as never, ids),
   ])
   if (attRes.error || jobsRes.error || 'error' in claimed) return jsonError(c, 'DB_ERROR', 'Could not read what is already being fixed. Try again.', 500)
   const attempts = new Map<string, TogetherAttempt[]>()
@@ -357,6 +360,7 @@ async function startFixes(
     claimed: claimed.ids,
     hasRepo: !!primary || !!settings?.github_repo_url,
     confirmFirst,
+    upkeep,
     repoId: primary?.id ?? null,
     repoName: primary?.repo_url?.replace(/^https?:\/\/github\.com\//i, '') ?? null,
   })
@@ -512,6 +516,7 @@ async function fixRedo(c: Context, deps: FixTogetherDeps): Promise<Response> {
   const { data: kids, error: kidsErr } = await db.from('fix_attempts').select('report_id').eq('combined_into', lead.id)
   if (kidsErr) return jsonError(c, 'DB_ERROR', 'Could not read the fix. Try again.', 500)
   const ids = [...new Set([lead.report_id, ...((kids ?? []) as Array<{ report_id: string | null }>).map((k) => k.report_id).filter((x): x is string => !!x)])]
+  if (await noAgentForUpkeep(db as never, lead, ids)) return jsonError(c, 'UPKEEP_FIX', UPKEEP_NO_CHANGES, 409)
 
   // The lane that made the PR, from the lead report's latest claim (none: a cloud fix).
   const { data: claims } = await db.from('work_claims').select('lane_id').eq('report_id', lead.report_id).eq('kind', 'fix').order('claimed_at', { ascending: false }).limit(1)

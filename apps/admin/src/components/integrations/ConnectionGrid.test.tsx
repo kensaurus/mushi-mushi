@@ -64,9 +64,11 @@ function Harness(props: {
   checkingId?: GridToolId | null
   routing?: Array<{ integration_type: string; is_active: boolean }>
   alertEventsOn?: number | null
+  platform?: PlatformResponse
+  githubKnown?: boolean
 }) {
   const tiles = useConnectionTiles({
-    platform,
+    platform: props.platform ?? platform,
     history: props.history,
     slack: { configured: false, canPost: false, channelId: null },
     linearConnected: false,
@@ -81,12 +83,13 @@ function Harness(props: {
     canManage: props.canManage,
     checkingId: props.checkingId,
     alertEventsOn: props.alertEventsOn,
+    githubKnown: props.githubKnown,
   })
 }
 
 function render(
   history: HealthRow[],
-  extra: { routing?: Array<{ integration_type: string; is_active: boolean }>; checkingId?: GridToolId | null; alertEventsOn?: number | null; canManage?: boolean } = {},
+  extra: { routing?: Array<{ integration_type: string; is_active: boolean }>; checkingId?: GridToolId | null; alertEventsOn?: number | null; canManage?: boolean; platform?: PlatformResponse; githubKnown?: boolean } = {},
 ) {
   const onOpen = vi.fn()
   const onConnect = vi.fn()
@@ -209,11 +212,11 @@ describe('ConnectionGrid', () => {
     expect(host.querySelector('button[aria-label="Fix GitHub"]')).not.toBeNull()
   })
 
-  it('a check older than its limit reads not checked with a hollow mark, says when it was, and can be run again', () => {
+  it('a check older than its limit reads as old with a hollow mark, says when it was, and can be run again', () => {
     const old = new Date(Date.now() - 21 * 86_400_000).toISOString()
     const { onCheck } = render([{ ...history[0], status: 'ok', message: null, checked_at: old }])
     const row = host.querySelector('[data-testid="integration-tile-github"]')!
-    expect(row.textContent).toContain('Not checked')
+    expect(row.textContent).toContain('Old check')
     expect(row.textContent).toContain('Checked 3 weeks ago')
     expect(row.querySelector('[data-testid="status-mark"]')?.getAttribute('data-status')).toBe('idle')
     act(() => host.querySelector<HTMLButtonElement>('[data-testid="integration-check-github"]')!.click())
@@ -239,6 +242,30 @@ describe('ConnectionGrid', () => {
     expect(host.querySelector('[data-testid="integrations-tally"]')).toBeNull()
     act(() => host.querySelector<HTMLButtonElement>('[data-testid="integrations-channel-gap-connect"]')!.click())
     expect(onConnect).toHaveBeenCalledWith('slack')
+  })
+
+  it('without GitHub, Connect GitHub is the next step before an alert channel', () => {
+    const { onConnect } = render([], { alertEventsOn: 8, platform: { platform: {} } })
+    const status = host.querySelector('[aria-label="Connection status"]')!
+    expect(status.textContent).toMatch(/Start with GitHub/)
+    expect(host.querySelector('[data-testid="integrations-channel-gap-connect"]')).toBeNull()
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="integrations-connect-github"]')!.click())
+    expect(onConnect).toHaveBeenCalledWith('github')
+    // Its state still being read, or a person who may not connect it: no such button.
+    render([], { platform: { platform: {} }, githubKnown: false })
+    expect(host.querySelector('[data-testid="integrations-connect-github"]')).toBeNull()
+    render([], { platform: { platform: {} }, canManage: false })
+    expect(host.querySelector('[data-testid="integrations-connect-github"]')).toBeNull()
+  })
+
+  it('draws the last answers of a connected tool, from the second check on', () => {
+    const marks = () => host.querySelector('[data-testid="integration-tile-github"] [data-testid="answer-marks"]')
+    render([{ ...history[0]!, status: 'ok' }])
+    expect(marks()).toBeNull()
+    render([{ ...history[0]!, status: 'ok', latency_ms: 320 }, { ...history[0]!, id: 'g2' }])
+    expect(marks()?.querySelectorAll('[data-answer]')).toHaveLength(2)
+    expect(marks()?.textContent).toBe('320 ms')
+    expect(labelInNameProblems(host)).toEqual([])
   })
 
   it('has no gap while the prefs load or when every event is off', () => {

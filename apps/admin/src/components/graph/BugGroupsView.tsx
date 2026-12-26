@@ -6,7 +6,7 @@
 
 import { useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { groupName, groupSeverity, groupsHeadline, isStillOpen, readGroups, type BugGroup, type GroupsAnswer } from '../../lib/bugGroups'
+import { groupName, groupSeverity, groupsHeadline, isStillOpen, ONLY_A_PART, readGroups, type BugGroup, type GroupsAnswer } from '../../lib/bugGroups'
 import { consoleDate } from '../../lib/format'
 import { PANE_FROM_REM } from '../../lib/pageLayout'
 import { severityLabel } from '../../lib/tokens'
@@ -16,6 +16,7 @@ import type { usePageData } from '../../lib/usePageData'
 import { useWideBody } from '../../lib/useWideBody'
 import { PageLoadError } from '../PageLoadError'
 import { useActiveProjectId } from '../ProjectSwitcher'
+import { ReadOnlyLine } from '../ReadOnlyLine'
 import { agoWords, shortAge } from '../reports/types'
 import { StatusGlyph } from '../signal/StatusGlyph'
 import { TableSkeleton } from '../skeletons/TableSkeleton'
@@ -113,11 +114,14 @@ export function BugGroupsView({ query, nothingYet }: Props) {
   ) : groups.length === 0 ? nothingYet : null
 
   const anyOpen = groups.some(isStillOpen)
+  const onlyAPart = query.data?.truncated === true
   const head = (
     <div className="layout-nested flex shrink-0 flex-col gap-2 border-b border-rule-subtle bg-surface-raised px-4 py-3">
       <p className="flex items-center gap-2 text-sm font-medium text-fg" role="status" data-testid="groups-headline">
-        <StatusGlyph tone={anyOpen ? 'warn' : 'ok'} /> {groupsHeadline(groups)}
+        <StatusGlyph tone={anyOpen ? 'warn' : onlyAPart ? 'off' : 'ok'} /> {groupsHeadline(groups, onlyAPart)}
       </p>
+      <ReadOnlyLine />
+      {onlyAPart ? <p className="text-sm text-fg-secondary" data-testid="groups-only-a-part">{ONLY_A_PART}</p> : null}
       {inHand.missing ? <p className="text-sm text-fg-secondary" data-testid="group-missing">The group in this link is not on the list. It may have been merged.</p> : null}
       <Input placeholder="Search groups…" aria-label="Search groups by name, part or page" value={search} onChange={(e) => setSearch(e.target.value)} className="h-8 text-sm! max-sm:min-h-10" />
     </div>

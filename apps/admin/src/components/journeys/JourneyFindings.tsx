@@ -1,36 +1,48 @@
 /**
  * FILE: apps/admin/src/components/journeys/JourneyFindings.tsx
  * PURPOSE: The Journey optimizer's findings list (filter by kind or by the
- *          page selected on the map, copy one or all as agent prompts) and
- *          the most common paths, ranked with bars.
+ *          page selected on the map, copy one or all as agent prompts), the
+ *          worst of them, which the page leads with, and the most common
+ *          paths, ranked with bars.
  */
 
 import { useMemo, useState, type ReactNode } from 'react'
-import { Badge, CopyButton, FilterChip, Section } from '../ui'
-import { KIND_LABEL, KIND_SOURCE, SEVERITY_LABEL, SEVERITY_TONE, allFindingsPrompt, firstPages, percent, rankedPaths, type JourneyFinding, type JourneyMap } from '../../lib/journeys'
+import { CopyPromptButton } from '../gates/CopyFixPromptButton'
+import { ProblemRows } from '../problems/ProblemRows'
+import { StatusGlyph } from '../signal/StatusGlyph'
+import { Btn, FilterChip, Section, Tooltip } from '../ui'
+import { KIND_LABEL, KIND_SENTENCE, KIND_SOURCE, SEVERITY_LABEL, allFindingsPrompt, firstPages, percent, rankedPaths, type JourneyFinding, type JourneyMap } from '../../lib/journeys'
 import { VISITS_OFF } from '../../lib/promiseHealth'
 import { BarCell } from '../signal/BarCell'
 
-export function FindingsSection({ findings, selected, appUrl, hasScan = true, movesMeasured = true, counted = true }: { findings: JourneyFinding[]; selected: string | null; appUrl: string | null; hasScan?: boolean; /** False: page changes are not arriving, so nobody looked for pages people leave from or circle back to. */ movesMeasured?: boolean; /** False: "Count visits" is off and no visits are in the window. */ counted?: boolean }) {
+export function FindingsSection({ findings, worstId = null, selected, appUrl, hasScan = true, movesMeasured = true, counted = true }: { findings: JourneyFinding[]; /** The one the page already leads with: in the list of a picked page, not in the list of all. */ worstId?: string | null; selected: string | null; appUrl: string | null; hasScan?: boolean; /** False: page changes are not arriving, so nobody looked for pages people leave from or circle back to. */ movesMeasured?: boolean; /** False: "Count visits" is off and no visits are in the window. */ counted?: boolean }) {
   const [kind, setKind] = useState<'all' | JourneyFinding['kind']>('all')
-  const kinds = useMemo(() => [...new Set(findings.map((f) => f.kind))], [findings])
-  const shown = findings.filter((f) => (selected ? f.pages.includes(selected) : kind === 'all' || f.kind === kind))
-  const allPrompt = useMemo(() => allFindingsPrompt(shown, appUrl), [shown, appUrl])
+  const listed = useMemo(() => findings.filter((f) => selected != null || f.id !== worstId), [findings, selected, worstId])
+  const kinds = useMemo(() => [...new Set(listed.map((f) => f.kind))], [listed])
+  const shown = listed.filter((f) => (selected ? f.pages.includes(selected) : kind === 'all' || f.kind === kind))
+  // One prompt for all of them has the first one in it too.
+  const inPrompt = !selected && kind === 'all' ? findings : shown
+  const allPrompt = useMemo(() => allFindingsPrompt(inPrompt, appUrl), [inPrompt, appUrl])
+  if (worstId && listed.length === 0) return null
 
   return (
     <Section
-      title={selected ? `Problems on ${selected}` : 'What to improve'}
-      action={shown.length > 1 ? <CopyButton value={allPrompt} label={`Copy all ${shown.length} as one prompt`} copiedLabel="Copied all" size="md" data-testid="journey-copy-all" /> : undefined}
+      title={selected ? `Problems on ${selected}` : worstId ? 'What else to improve' : 'What to improve'}
+      action={inPrompt.length > 1 ? <CopyPromptButton text={allPrompt} label={`Copy all ${inPrompt.length} as one prompt`} testId="journey-copy-all" /> : undefined}
     >
       {/* A picked page is a filter already: chips counting every page would disagree with the list. */}
       {kinds.length > 1 && !selected && (
         <div className="mb-2 flex flex-wrap gap-1" role="group" aria-label="Filter by kind">
-          <FilterChip label="All" count={findings.length} active={kind === 'all'} onClick={() => setKind('all')} />
+          <FilterChip label="All" count={listed.length} active={kind === 'all'} onClick={() => setKind('all')} />
           {kinds.map((k) => (
-            <FilterChip key={k} label={KIND_LABEL[k]} count={findings.filter((f) => f.kind === k).length} active={kind === k} onClick={() => setKind(k)} />
+            <Tooltip key={k} content={KIND_SENTENCE[k]}>
+              <FilterChip label={KIND_LABEL[k]} count={listed.filter((f) => f.kind === k).length} active={kind === k} onClick={() => setKind(k)} />
+            </Tooltip>
           ))}
         </div>
       )}
+      {/* A finger has no hover: the picked chip says its sentence. */}
+      {kind !== 'all' && !selected && <p className="mb-2 text-sm text-fg-secondary" data-testid="journey-kind-sentence">{KIND_SENTENCE[kind]}</p>}
       {shown.length === 0 ? (
         <p className="max-w-prose text-sm text-fg-secondary" data-testid="journey-findings-empty">
           {findings.length > 0
@@ -55,28 +67,56 @@ export function FindingsSection({ findings, selected, appUrl, hasScan = true, mo
   )
 }
 
-function FindingRow({ finding: f }: { finding: JourneyFinding }) {
-  const [open, setOpen] = useState(false)
+const SEVERITY_SIGN: Record<JourneyFinding['severity'], 'danger' | 'warn' | 'info'> = { high: 'danger', medium: 'warn', low: 'info' }
+const SOURCE_WORDS = { visits: 'seen in real visits', scan: 'found by the site scan', watch: 'found by the live-site watch' } as const
+
+/** The worst problem in the way of people: the page's answer, with the page's one filled button. */
+export function WorstFinding({ finding: f, onShow }: { finding: JourneyFinding; /** Shows its page on the map. */ onShow?: () => void }) {
   return (
-    <li className="py-3 first:pt-1">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Badge tone={SEVERITY_TONE[f.severity]}>{SEVERITY_LABEL[f.severity]}</Badge>
-        <Badge tone="neutral">{KIND_LABEL[f.kind]}</Badge>
-        <span className="text-xs text-fg-secondary">from {KIND_SOURCE[f.kind] === 'visits' ? 'real visits' : KIND_SOURCE[f.kind] === 'scan' ? 'the site scan' : 'the live-site watch'}</span>
+    <Section title="Where people get stuck">
+      <ProblemRows
+        testId="journey-worst"
+        problems={[
+          {
+            id: f.id,
+            tone: SEVERITY_SIGN[f.severity],
+            title: f.title,
+            detail: `${f.detail} ${f.suggestion}`,
+            action: (variant) => (
+              <span className="flex flex-wrap items-center gap-2">
+                <CopyPromptButton text={f.prompt} variant={variant === 'primary' ? 'primary' : 'tonal'} label="Copy the prompt to fix it" testId="journey-worst-copy" />
+                {onShow ? <Btn kind="quiet" variant="ghost" onClick={onShow}>Show it on the map</Btn> : null}
+              </span>
+            ),
+          },
+        ]}
+      />
+    </Section>
+  )
+}
+
+function FindingRow({ finding: f }: { finding: JourneyFinding }) {
+  return (
+    <li className="flex min-w-0 items-start gap-3 py-2.5 first:pt-1 max-sm:flex-wrap">
+      <span className="pt-0.5" title={SEVERITY_LABEL[f.severity]}>
+        <StatusGlyph tone={SEVERITY_SIGN[f.severity]} />
+        <span className="sr-only">{SEVERITY_LABEL[f.severity]}</span>
+      </span>
+      <div className="min-w-0 flex-1 text-sm">
+        <p className="font-medium text-fg">{f.title}</p>
+        <p className="text-fg-secondary">
+          {f.detail} <span className="text-fg">{f.suggestion}</span>
+        </p>
+        <details className="text-fg-secondary">
+          <summary className="inline-flex min-h-8 cursor-pointer items-center hover:text-fg hover:underline max-sm:min-h-11">
+            {KIND_LABEL[f.kind]}, {SOURCE_WORDS[KIND_SOURCE[f.kind]]}. Show the prompt
+          </summary>
+          <pre className="mushi-code-block mushi-code-body max-h-56 overflow-auto whitespace-pre-wrap rounded-md px-3 py-2 text-xs">{f.prompt}</pre>
+        </details>
       </div>
-      <p className="mt-1.5 text-sm font-medium text-fg">{f.title}</p>
-      <p className="mt-0.5 text-sm text-fg-secondary">{f.detail}</p>
-      <p className="mt-1 text-sm text-fg">
-        <span className="font-medium">What to change: </span>
-        {f.suggestion}
-      </p>
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        <CopyButton value={f.prompt} label="Copy prompt for your coding agent" copiedLabel="Prompt copied" size="md" />
-        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="inline-flex min-h-11 items-center text-sm text-fg-secondary underline sm:min-h-8">
-          {open ? 'Hide prompt' : 'Show prompt'}
-        </button>
-      </div>
-      {open && <pre className="mushi-code-block mushi-code-body mt-2 max-h-56 overflow-auto whitespace-pre-wrap rounded-md px-3 py-2 text-2xs">{f.prompt}</pre>}
+      <span className="shrink-0 max-sm:pl-7">
+        <CopyPromptButton text={f.prompt} label="Copy prompt" />
+      </span>
     </li>
   )
 }

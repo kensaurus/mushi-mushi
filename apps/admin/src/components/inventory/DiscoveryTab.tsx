@@ -230,27 +230,27 @@ function NextStep({ routes, events, ready, waiting, generating, locked, projectI
     )
   }
 
-  const act = (label: ReactNode, first: boolean) => (
-    <Btn kind="run" size="sm" variant={first ? 'primary' : 'ghost'} loading={generating} disabled={locked !== null || generating} title={locked ?? 'One AI run. Nothing changes until you accept the draft.'} onClick={onGenerate} data-testid="mushi-discovery-generate">
+  const act = (label: ReactNode, first: boolean) => locked ? null : (
+    <Btn kind="run" size="sm" variant={first ? 'primary' : 'ghost'} loading={generating} disabled={generating} title="One AI run. Nothing changes until you accept the draft." onClick={onGenerate} data-testid="mushi-discovery-generate">
       {label}
     </Btn>
   )
   return (
-    <Section className={waiting && events === 0 ? UNDER_ASIDE : TOP} title={waiting ? 'Your draft is ready to review' : ready ? 'Ready to draft your stories' : 'A few more visits first'}>
+    <Section className={waiting && events === 0 ? UNDER_ASIDE : TOP} title={waiting ? (locked ? 'A draft waits for an answer' : 'Your draft is ready to review') : ready ? (locked ? 'Enough visits for a draft' : 'Ready to draft your stories') : 'A few more visits first'}>
       <div className="flex flex-col gap-3 text-sm">
         {seen}
         <p className="max-w-reading text-fg-secondary">
           {waiting ? (
-            <>Written <RelativeTime value={waiting.created_at} />. Nothing changes until you accept it.</>
+            <>Written <RelativeTime value={waiting.created_at} />. Nothing changes until {locked ? 'somebody accepts' : 'you accept'} it.</>
           ) : ready ? (
-            'Claude reads these pages and drafts your user stories. You review the draft before it counts.'
+            locked ? 'Claude can now read these pages and draft the user stories.' : 'Claude reads these pages and drafts your user stories. You review the draft before it counts.'
           ) : (
             `A draft needs ${NEEDED.routes} pages and ${NEEDED.events} views. Open your app and click through it.`
           )}
         </p>
         {waiting || ready ? (
           <div className="flex flex-wrap items-center gap-2">
-            {waiting ? <Btn kind="open" size="sm" variant="primary" onClick={() => onOpen(waiting.id)}>Review the draft</Btn> : null}
+            {waiting ? <Btn kind="open" size="sm" variant="primary" onClick={() => onOpen(waiting.id)}>{locked ? 'Read the draft' : 'Review the draft'}</Btn> : null}
             {ready ? act(generating ? 'Writing the draft…' : waiting ? 'Draft again' : 'Draft my stories', !waiting) : null}
           </div>
         ) : null}

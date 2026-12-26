@@ -147,18 +147,18 @@ export function ProposalReviewModal({ projectId, proposalId, onClose, onAccepted
       size="xl"
       dismissible={busy == null}
       title={parsed?.app?.name ? `Draft for ${parsed.app.name}` : 'Draft of your stories'}
-      footer={isDraft ? (
+      footer={isDraft && !locked ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <Btn kind="destructive" size="sm" variant="ghost" onClick={() => setConfirmDiscard(true)} disabled={busy != null || locked !== null} title={locked ?? undefined}>
+          <Btn kind="destructive" size="sm" variant="ghost" onClick={() => setConfirmDiscard(true)} disabled={busy != null}>
             Discard
           </Btn>
-          {locked || unsaved ? <p className="min-w-0 flex-1 basis-40 text-right text-fg-secondary">{locked ?? 'Save your edits first; then you can accept.'}</p> : <span className="flex-1" />}
+          {unsaved ? <p className="min-w-0 flex-1 basis-40 text-right text-fg-secondary">Save your edits first; then you can accept.</p> : <span className="flex-1" />}
           {unsaved ? (
-            <Btn kind="save" glyph="edit" size="sm" variant="primary" loading={busy === 'save'} onClick={() => void save()} disabled={busy != null || locked !== null} title={locked ?? undefined}>
+            <Btn kind="save" glyph="edit" size="sm" variant="primary" loading={busy === 'save'} onClick={() => void save()} disabled={busy != null}>
               Save edits
             </Btn>
           ) : (
-            <Btn kind="save" size="sm" variant="primary" loading={busy === 'accept'} onClick={() => void accept()} disabled={busy != null || locked !== null} title={locked ?? undefined} data-primary data-testid="mushi-proposal-accept">
+            <Btn kind="save" size="sm" variant="primary" loading={busy === 'accept'} onClick={() => void accept()} disabled={busy != null} data-primary data-testid="mushi-proposal-accept">
               Accept & ingest
             </Btn>
           )}
@@ -188,7 +188,7 @@ export function ProposalReviewModal({ projectId, proposalId, onClose, onAccepted
             onChange={setTab}
             options={[
               { id: 'stories', label: 'Stories', count: stories.length },
-              { id: 'yaml', label: isDraft ? 'Edit as YAML' : 'YAML' },
+              { id: 'yaml', label: isDraft && !locked ? 'Edit as YAML' : 'YAML' },
             ]}
           />
           {error ? <ErrorAlert message={error} onRetry={reload} /> : null}
@@ -199,7 +199,7 @@ export function ProposalReviewModal({ projectId, proposalId, onClose, onAccepted
             <textarea
               // mushi-mushi-allowlist: the file fills the dialog and scrolls in itself, never twice
               className="block min-h-[24rem] w-full resize-y rounded-sm border border-edge bg-surface-raised p-3 font-mono text-xs text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
-              aria-label={isDraft ? 'The draft as YAML' : 'The draft as YAML, read only'}
+              aria-label={isDraft && !locked ? 'The draft as YAML' : 'The draft as YAML, read only'}
               value={edited ?? data.proposed_yaml}
               onChange={(e) => setEdited(e.target.value)}
               readOnly={!isDraft || locked !== null}

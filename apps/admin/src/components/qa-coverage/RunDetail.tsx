@@ -2,7 +2,7 @@
  * FILE: apps/admin/src/components/qa-coverage/RunDetail.tsx
  * PURPOSE: One run of a scheduled test, opened in the run history: what started it, how long it took,
  *          what it saw, each thing that did not match (what was expected, what was there), the files
- *          kept as evidence and the replay.
+ *          kept as evidence and the replay. What the page looked like comes first.
  */
 
 import { usePageData } from '../../lib/usePageData'
@@ -28,11 +28,25 @@ export function RunDetail({ run, projectId, storyId, isDirectFetch }: {
   const evidence = (data?.evidence ?? []).filter((ev): ev is QaEvidence & { signed_url: string } => Boolean(ev.signed_url))
   const ms = run.latency_ms ?? (run.finished_at ? new Date(run.finished_at).getTime() - new Date(run.started_at).getTime() : null)
   const failures = run.assertion_failures ?? []
+  const pictures = evidence.filter((ev) => ev.kind === 'screenshot')
+  const files = evidence.filter((ev) => ev.kind !== 'screenshot')
 
   return (
     <div className="flex min-w-0 flex-col gap-3 pb-4 text-sm" data-testid="qa-run-detail">
       {run.summary && <p className="max-w-reading text-fg wrap-break-word">{run.summary}</p>}
       {run.error_message && <ErrorAlert title="Run failed" message={run.error_message} />}
+
+      {pictures.map((ev) => (
+        <figure key={ev.id} className="min-w-0">
+          <a href={ev.signed_url} target="_blank" rel="noopener noreferrer" className="block w-fit max-w-full">
+            <img src={ev.signed_url} alt={ev.step_label ?? 'Screenshot'} width={800} height={500} className="h-auto max-h-72 w-auto max-w-full rounded-sm border border-edge-subtle object-contain" loading="lazy" />
+          </a>
+          <figcaption className="mt-1 flex flex-wrap items-center gap-x-3 text-fg-secondary">
+            <span className="min-w-0 wrap-break-word">{ev.step_label ?? 'Screenshot'}</span>
+            <span className="ml-auto tabular-nums"><RelativeTime value={ev.captured_at} /></span>
+          </figcaption>
+        </figure>
+      ))}
 
       {failures.length > 0 && (
         <div>
@@ -57,22 +71,18 @@ export function RunDetail({ run, projectId, storyId, isDirectFetch }: {
 
       {loading ? (
         <p className="text-fg-secondary">Loading evidence…</p>
-      ) : evidence.length > 0 ? (
+      ) : files.length > 0 ? (
         <div>
-          <h5 className="font-semibold text-fg">Evidence ({evidence.length})</h5>
+          <h5 className="font-semibold text-fg">{pictures.length > 0 ? 'Other evidence' : 'Evidence'} ({files.length})</h5>
           <ul className="divide-y divide-rule-subtle">
-            {evidence.map((ev) => (
+            {files.map((ev) => (
               <li key={ev.id} className="flex flex-col gap-2 py-2">
                 <p className="flex flex-wrap items-center gap-x-3 text-fg-secondary">
                   <Badge>{ev.kind}</Badge>
                   {ev.step_label && <span className="min-w-0 wrap-break-word">{ev.step_label}</span>}
                   <span className="ml-auto tabular-nums"><RelativeTime value={ev.captured_at} /></span>
                 </p>
-                {ev.kind === 'screenshot' ? (
-                  <a href={ev.signed_url} target="_blank" rel="noopener noreferrer">
-                    <img src={ev.signed_url} alt={ev.step_label ?? 'Screenshot'} width={800} height={192} className="max-h-48 w-full bg-surface-overlay object-contain" loading="lazy" />
-                  </a>
-                ) : ev.kind === 'video' ? (
+                {ev.kind === 'video' ? (
                   <video src={ev.signed_url} controls className="max-h-48 w-full" />
                 ) : (
                   <a href={ev.signed_url} target="_blank" rel="noopener noreferrer" className={LINK_ACCENT}>Download {ev.kind}</a>
@@ -81,7 +91,7 @@ export function RunDetail({ run, projectId, storyId, isDirectFetch }: {
             ))}
           </ul>
         </div>
-      ) : run.status === 'skipped' ? null : (
+      ) : pictures.length > 0 || run.status === 'skipped' ? null : (
         <p className="text-fg-secondary">
           {isDirectFetch ? 'This test reads the text of the page, so it takes no screenshots.' : 'No evidence captured for this run.'}
         </p>

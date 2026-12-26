@@ -5,6 +5,8 @@
  *          never a key) and where its logs are.
  */
 
+import { mayManageActiveOrg } from '../../lib/orgPermissions'
+import { useEntitlements } from '../../lib/useEntitlements'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge, RelativeTime, Section, type BadgeTone } from '../ui'
@@ -45,6 +47,7 @@ interface Props {
 }
 
 export function AccessCard({ section, auditLog, sdkLinkElsewhere = false, showFixHistory = true, showUserActivity = true }: Props) {
+  const mayMakeKeys = mayManageActiveOrg(useEntitlements().projectRole)
   return (
     <Section title="Access and details" id="home-access">
       <HomeSectionBody section={section} what="access and details" notConnectedText="No details yet.">
@@ -94,9 +97,9 @@ export function AccessCard({ section, auditLog, sdkLinkElsewhere = false, showFi
               {!a.keysReadable ? (
                 <span className="text-xs text-danger-foreground">Could not read the keys just now.</span>
               ) : a.keys.length === 0 ? (
-                <Link to={appMintKeyHref(a.projectId)} className="text-link hover:underline">Create a key</Link>
+                mayMakeKeys ? <Link to={appMintKeyHref(a.projectId)} className="text-link hover:underline">Create a key</Link> : <span className="text-xs text-fg-muted">None yet</span>
               ) : (
-                <KeyList keys={a.keys} keysTotal={a.keysTotal} projectId={a.projectId} />
+                <KeyList keys={a.keys} keysTotal={a.keysTotal} projectId={a.projectId} mayManage={mayMakeKeys} />
               )}
             </Row>
             {/* On a new app the logs are empty and the sidebar reaches them anyway (ADR 0069). */}
@@ -125,7 +128,7 @@ function namesOf(keys: readonly GroupedKey[]): string {
   return keys.map((k) => `${k.label}${k.count > 1 ? ` ×${k.count}` : ''}`).join(', ')
 }
 
-function KeyList({ keys, keysTotal, projectId }: { keys: HomeAccess['keys']; keysTotal: number; projectId: string }) {
+function KeyList({ keys, keysTotal, projectId, mayManage }: { keys: HomeAccess['keys']; keysTotal: number; projectId: string; mayManage: boolean }) {
   const g = groupHomeKeys(keys)
   return (
     <ul className="space-y-1">
@@ -160,7 +163,7 @@ function KeyList({ keys, keysTotal, projectId }: { keys: HomeAccess['keys']; key
       {keysTotal > 0 && (
         <li>
           <Link to={appKeysHref(projectId)} className="text-xs text-link hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center">
-            {keysTotal > keys.length ? `All ${keysTotal} keys →` : 'Revoke or replace a key →'}
+            {keysTotal > keys.length ? `All ${keysTotal} keys →` : mayManage ? 'Revoke or replace a key →' : 'See the keys →'}
           </Link>
         </li>
       )}

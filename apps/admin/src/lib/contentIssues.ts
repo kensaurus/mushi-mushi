@@ -105,6 +105,14 @@ export function contentReasonWords(issue: Pick<ContentIssue, 'reason' | 'judge_s
   return [label, more, issue.reason === 'user_flag' ? null : flags].filter(Boolean).join(', ')
 }
 
+/** The reading behind the reason as a share of the best one (0 to 1); null for a flag, which has none. */
+export function contentReading(issue: Pick<ContentIssue, 'reason' | 'judge_score' | 'avg_star' | 'downvote_ratio'>): number | null {
+  if (issue.reason === 'user_flag') return null
+  if (issue.reason === 'low_star_rating') return issue.avg_star == null ? null : issue.avg_star / 5
+  if (issue.reason === 'high_downvote_ratio') return issue.downvote_ratio == null ? null : 1 - issue.downvote_ratio
+  return issue.judge_score
+}
+
 export function isRegenerating(issue: Pick<ContentIssue, 'regen_status'>): boolean {
   return issue.regen_status === 'queued' || issue.regen_status === 'running'
 }

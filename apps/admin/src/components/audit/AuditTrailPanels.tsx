@@ -61,9 +61,17 @@ export function integrityLine(i: AuditIntegrity | null | undefined): { tone: Bad
   }
 }
 
-/** "Audit log intact since <date>", from the server's chain check. Hidden when the check cannot load. */
+/** "Audit log intact since <date>", from the server's chain check, or that the check could not be read. */
 export function AuditIntegrityBadge() {
-  const { data } = usePageData<AuditIntegrity>('/v1/admin/audit/integrity')
+  const { data, error, reload } = usePageData<AuditIntegrity>('/v1/admin/audit/integrity')
+  if (error && !data) {
+    return (
+      <span className="inline-flex items-center gap-1 text-xs text-fg-secondary" data-testid="audit-integrity-unread">
+        Could not check the log
+        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reload}>Retry</Btn>
+      </span>
+    )
+  }
   const line = integrityLine(data)
   if (!line) return null
   return (

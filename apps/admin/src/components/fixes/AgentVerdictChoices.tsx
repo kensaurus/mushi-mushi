@@ -19,12 +19,12 @@
  *            branch. If it is, the close dialog opens with that commit as the
  *            evidence; otherwise the result says why not (P2).
  *
- *          "Answer and try again" (live 2026-12-05): when the agent stopped to
+ *          "Answer and retry" (live 2026-12-05): when the agent stopped to
  *          ask a person (an approved version, a test path, a scope), the row
  *          shows its question and takes the answer. The retry carries it to
  *          the agent (POST /v1/admin/fixes/dispatch { answer }, person-answer.ts).
  *
- *          "Try again" (report 818d37be): when it asked for nothing, nothing is there to answer.
+ *          "Retry" (report 818d37be): when it asked for nothing, nothing is there to answer.
  *          The dialog says it left no question, and what the person adds is optional (dispatch { instructions }).
  */
 
@@ -36,11 +36,15 @@ import { WordsCount } from './WordsCount'
 import { useSendToWorker } from '../pipeline/SendToWorkerButton'
 import { MoreActionsMenu } from '../signal/MoreActionsMenu'
 import { FixedHowField } from '../reports/FixedHowField'
+import { NOT_SENT, noNetwork } from '../../lib/connection'
 import { apiFetch, apiFetchMutate } from '../../lib/supabase'
+import { usePhone } from '../../lib/phone'
 import { useToast } from '../../lib/toast'
 import { useWhoPays } from '../../lib/useWhoPays'
 import { FIX_VIEWER_LINE, useFixGate } from '../../lib/fixGate'
 import { AGENT_WORDS_MAX } from '../../lib/fixTogether'
+import type { BugDecision } from '../../lib/bugPane'
+import type { SentryQuietClose } from '../../lib/fixQueue'
 import { closeResultLine, type CloseAnswer } from '../../lib/closeResult'
 import { REPORT_CLOSE_LABEL, ReportCloseDialog, type ReportCloseKind } from '../report-detail/ReportCloseDialog'
 
@@ -53,8 +57,8 @@ type Close = 'fixed' | 'dismissed'
 const ANSWERABLE: ReadonlySet<string> = new Set(['needs_human', 'not_actionable'])
 
 type RowAction = 'answer' | 'retry' | 'fixed' | 'dismissed'
-const ACTION_LABEL: Record<RowAction, string> = { answer: 'Answer and try again', retry: 'Try again', fixed: 'It is fixed: close', dismissed: 'Not a code bug' }
-/** Intent of the recommended action (tonal): answer = caution, try again = neutral, fixed = positive, not a bug = neutral. */
+const ACTION_LABEL: Record<RowAction, string> = { answer: 'Answer and retry', retry: 'Retry', fixed: 'It is fixed: close', dismissed: 'Not a code bug' }
+/** Intent of the recommended action (tonal): answer = caution, retry = neutral, fixed = positive, not a bug = neutral. */
 const RECOMMENDED_VARIANT: Record<RowAction, 'caution' | 'success' | 'tonal'> = { answer: 'caution', retry: 'tonal', fixed: 'success', dismissed: 'tonal' }
 
 const ASK: Record<Close, { title: string; body: string; label: string }> = {
@@ -98,6 +102,8 @@ export function AgentVerdictChoices({
   source = null,
   saysFixed = false,
   quietClose = null,
+  onDecided,
+  wide = false,
 }: {
   reportId: string
   projectId: string | null
@@ -114,9 +120,14 @@ export function AgentVerdictChoices({
   /** Its notes say the default branch already has the fix (lib/fixQueue agentSaysFixed): lead with the close (F10). */
   saysFixed?: boolean
   /** Sentry archived or resolved it and has not seen it since (lib/fixQueue sentryQuietClose, F8): that close leads. */
-  quietClose?: 'fixed' | 'dismissed' | null
+  quietClose?: SentryQuietClose | null
+  /** The server took the decision. True: whoever asked says it and goes on, so no toast and no `onDone` here. */
+  onDecided?: (decision: Pick<BugDecision, 'kind' | 'line' | 'dispatchId'>) => boolean
+  /** At the foot of a phone: the recommended action as wide as the screen. */
+  wide?: boolean
 }) {
   const toast = useToast()
+  const phone = usePhone()
   const [asking, setAsking] = useState<Close | null>(null)
   const [busy, setBusy] = useState(false)
   const [fixedHow, setFixedHow] = useState('')
@@ -134,12 +145,21 @@ export function AgentVerdictChoices({
   // The row's one recommended action, from its state: the agent asked a question, so answer it;
   // it stopped without one, so try again (never "Not a code bug", which closes a real bug);
   // it says the bug is already fixed, so close it as fixed; otherwise it is not a code bug.
-  const recommended: RowAction = quietClose ?? (verdict === 'already_fixed' || saysFixed ? 'fixed' : answerable ? again : 'dismissed')
+  const recommended: RowAction = quietClose?.as ?? (verdict === 'already_fixed' || saysFixed ? 'fixed' : answerable ? again : 'dismissed')
+  // The reason is Sentry's, not a verdict on the code, so the button and its question say that (lead, 2026-12-25).
+  const quietLabel = quietClose ? `Close: not seen since ${quietClose.since}` : null
+  const ask = (as: Close) => (quietLabel && as === quietClose?.as
+    ? { ...ASK[as], title: quietLabel, body: `${as === 'fixed' ? 'Resolved' : 'Archived'} in Sentry on ${quietClose.since}, and not seen there since. ${ASK[as].body}` }
+    : ASK[as])
   const worker = useSendToWorker(projectId ?? '', projectId ? [reportId] : [], projectId ? undefined : [])
   // Every choice here changes the bug: a viewer of its app is told who can (lib/fixGate).
   const fixGate = useFixGate(projectId)
   const runAction = (action: RowAction) => {
-    if (action === 'answer' || action === 'retry') return setAnswering(true)
+    if (action === 'answer' || action === 'retry') {
+      // The dialog asks the server who pays, so without a network its button would stay grey.
+      if (noNetwork()) return toast.error('Not started', NOT_SENT)
+      return setAnswering(true)
+    }
     if (action === 'fixed' && check?.state !== 'on_default') setFixedHow('')
     setAsking(action)
   }
@@ -149,9 +169,10 @@ export function AgentVerdictChoices({
     const res = await closeReport(reportId, status, fixedHow.trim())
     setBusy(false)
     setAsking(null)
+    if (res.warning) toast.error(res.warning)
+    if (res.ok && onDecided?.({ kind: 'closed', line: res.message })) return
     if (res.ok) toast.success(res.message)
     else toast.error(res.message)
-    if (res.warning) toast.error(res.warning)
     onDone()
   }
 
@@ -160,7 +181,7 @@ export function AgentVerdictChoices({
     const text = answer.trim()
     if ((question && !text) || !projectId) return
     setBusy(true)
-    const res = await apiFetchMutate('/v1/admin/fixes/dispatch', { method: 'POST', body: JSON.stringify({ reportId, projectId, ...(question ? { answer: text } : text ? { instructions: text } : {}), ...(who.cursorKeyId ? { cursorKeyId: who.cursorKeyId } : {}) }) })
+    const res = await apiFetchMutate<{ dispatchId?: string }>('/v1/admin/fixes/dispatch', { method: 'POST', body: JSON.stringify({ reportId, projectId, ...(question ? { answer: text } : text ? { instructions: text } : {}), ...(who.cursorKeyId ? { cursorKeyId: who.cursorKeyId } : {}) }) })
     setBusy(false)
     if (!res.ok) {
       toast.error('Not started', res.error?.message ?? (text ? 'The fix could not start. Your text is still in the box.' : 'The fix could not start.'))
@@ -168,6 +189,7 @@ export function AgentVerdictChoices({
     }
     setAnswering(false)
     setAnswer('')
+    if (onDecided?.({ kind: 'fix', dispatchId: res.data?.dispatchId })) return
     if (question) toast.success('Trying again with your answer', 'The agent reads it with its question. A pull request opens on Fixes.')
     else toast.success('Trying again', 'If the agent finds a fix, a pull request opens on Fixes.')
     onDone()
@@ -199,17 +221,18 @@ export function AgentVerdictChoices({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5" data-testid="fixes-queue-decide" data-action-row="">
+    <div className={`flex flex-wrap items-center gap-1.5 ${wide ? 'w-full' : ''}`} data-testid="fixes-queue-decide" data-action-row="">
       {/* One recommended action per row, styled by its intent; the rest in ⋯, destructive last in
           red (owner 2026-12-06; Primer DataTable: "Do not pull out more than 1 action"). */}
       <Btn kind={recommended === again ? 'fix' : 'send'}
-        size="sm"
+        size={wide ? 'md' : 'sm'}
+        className={wide ? 'min-h-11 flex-1' : undefined}
         variant={lead ? 'primary' : RECOMMENDED_VARIANT[recommended]}
         disabled={busy}
         onClick={() => runAction(recommended)}
         data-testid={recommended === again ? 'fixes-queue-answer' : `fixes-queue-decide-${recommended}`}
       >
-        {ACTION_LABEL[recommended]}
+        {quietLabel ?? ACTION_LABEL[recommended]}
       </Btn>
       <MoreActionsMenu
         label={`Report ${reportId.slice(0, 8)}`}
@@ -250,7 +273,7 @@ export function AgentVerdictChoices({
         <ConfirmDialog confirmKind="fix"
           title={ACTION_LABEL[again]}
           body={question ? 'The agent stopped to ask you something. Answer it, and Mushi Mushi tries the fix again with your answer.' : 'The agent left no question. Add what you know if it helps, and Mushi Mushi tries the fix again.'}
-          confirmLabel={question ? 'Try again with my answer' : 'Try again'}
+          confirmLabel={question ? 'Retry with my answer' : 'Retry'}
           loading={busy}
           confirmDisabled={(!!question && !answer.trim()) || answer.trim().length > AGENT_WORDS_MAX || !who.ready}
           onCancel={() => setAnswering(false)}
@@ -273,7 +296,8 @@ export function AgentVerdictChoices({
               placeholder={question ? 'For example: pin version 0.0.86, and put the test in tests/config.test.ts.' : 'For example: it happens only after signing in on a phone.'}
               className="w-full rounded-sm border border-edge-subtle bg-surface-raised px-2 py-1.5 text-sm text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
               data-testid="fixes-queue-answer-text"
-              data-autofocus
+              // On a phone the keyboard would cover the button: not for a field that may stay empty.
+              data-autofocus={phone && !question ? undefined : ''}
             />
             <WordsCount text={answer}>{`${question ? 'The agent reads it as your decision for this fix.' : 'The agent reads it with the report.'} It never widens what the agent may touch.`}</WordsCount>
             <WhoPaysField who={who} />
@@ -285,17 +309,18 @@ export function AgentVerdictChoices({
           reportId={reportId}
           kind={closingAs}
           onCancel={() => setClosingAs(null)}
-          onClosed={() => {
+          onClosed={(line) => {
             setClosingAs(null)
+            if (onDecided?.({ kind: 'closed', line })) return true
             onDone()
           }}
         />
       )}
       {asking && (
         <ConfirmDialog confirmKind="send"
-          title={ASK[asking].title}
-          body={ASK[asking].body}
-          confirmLabel={ASK[asking].label}
+          title={ask(asking).title}
+          body={ask(asking).body}
+          confirmLabel={ask(asking).label}
           loading={busy}
           onCancel={() => setAsking(null)}
           onConfirm={() => close(asking)}

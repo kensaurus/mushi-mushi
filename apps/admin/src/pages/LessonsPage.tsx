@@ -1,3 +1,4 @@
+// mushi-mushi-allowlist: no banner and no numbers over the content; each tab leads with its own rows
 /**
  * FILE: apps/admin/src/pages/LessonsPage.tsx
  * PURPOSE: Mistake clusters + learning rules (lessons) management.
@@ -10,10 +11,11 @@
  *     Try a change [query]          — paste a diff, see which rules apply (lessons.query)
  */
 
-import { useState, useCallback, useMemo, useRef } from 'react'
+import { useState, useCallback, useMemo } from 'react'
 import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { apiErrorText } from '../lib/apiErrorText'
 import { useEntitlements } from '../lib/useEntitlements'
 import { usePageData } from '../lib/usePageData'
@@ -26,14 +28,12 @@ import { usePageCopy } from '../lib/copy'
 import { resolveLessonsLandingTab } from '../lib/lessonsView'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PageState } from '../components/PageState'
-import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
+import { NoAppState } from '../components/NoAppState'
 import {
   Card,
-  Badge,
   Btn,
-  EmptyState,
+  PageEmpty,
   ErrorAlert,
-  RelativeTime,
   FilterSelect,
   SegmentedControl,
   Textarea,
@@ -41,8 +41,7 @@ import {
 } from '../components/ui'
 import { useProjectScope, useSetProjectScopeMode } from '../lib/projectScope'
 import { ConfirmDialog } from '../components/ConfirmDialog'
-import { LessonsStatusBanner } from '../components/lessons/LessonsStatusBanner'
-import { LessonsSnapshotStrip, lessonsNothingYet } from '../components/lessons/LessonsSnapshotStrip'
+import { PatternRows, type Cluster } from '../components/lessons/PatternRows'
 import { LessonsReadout } from '../components/lessons/LessonsReadout'
 import { lessonsTabCount } from '../components/lessons/lessonsTabCount'
 import {
@@ -65,7 +64,7 @@ import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { CHIP_TONE } from '../lib/chipTone'
 import { PageLoadError } from '../components/PageLoadError'
 import { HelpNote } from '../components/ui/HelpNote'
-import { groupClusters, groupedClustersLabel } from '../lib/lessonsView'
+import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 
 // ─── Types ────────────────────────────────────────────────────
 
@@ -90,20 +89,6 @@ interface Lesson {
     judge_coherence_score: number | null
     cluster_size: number
   } | null
-}
-
-interface Cluster {
-  id: string
-  project_id: string
-  cluster_size: number
-  severity_distribution: Record<string, number>
-  first_seen_at: string
-  last_seen_at: string
-  status: 'candidate' | 'promoted' | 'retired'
-  name: string | null
-  summary: string | null
-  suggested_rule: string | null
-  judge_coherence_score: number | null
 }
 
 interface QueryResult {
@@ -342,11 +327,8 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
 
   return (
     <Card>
-      <div className="mb-3 flex items-center justify-between gap-4 flex-wrap">
-        <p className="min-w-0 flex-1 basis-64 text-sm text-fg-secondary" title="Your editor can read these rules with the lessons.query MCP tool.">
-          Approve what agents may read. Reject or retire the rest.
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="mb-2 flex justify-end">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <SegmentedControl
             value={allApps ? 'all' : 'project'}
             onChange={(v) => {
@@ -389,9 +371,9 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
         // No icon: the compact empty state keeps the page's sans heading
         // (round-2 sweep: the editorial variant set "No lessons yet" in serif).
         // Named like its tab, "Rules in use" (2026-11-19: the tab's empty state said "No lessons yet").
-        <EmptyState
+        <PageEmpty
           title="No rules in use yet"
-          description="A rule is made when 3 or more reports share one cause and read alike. More reports bring the first one."
+          sentence="A rule is made when 3 or more reports share one cause and read alike."
         />
       )}
 
@@ -410,8 +392,8 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
 
       {lessons.length > 0 && (
         <LessonRuleRows
-          // Most-seen first: the rule that fires most is the one worth reading.
-          rows={[...lessons].sort((x, y) => y.frequency - x.frequency)}
+          // What waits for an answer first, then most-seen: the rule that fires most is the one worth reading.
+          rows={[...lessons].sort((x, y) => Number(lessonWaitsForApproval(y)) - Number(lessonWaitsForApproval(x)) || y.frequency - x.frequency)}
           retiring={retiring}
           canEdit={canEditProject}
           onRetire={(l) => {
@@ -471,12 +453,12 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
                 </p>
               </div>
             )}
-            <div className="pt-2 flex gap-2">
-              {!selectedLesson.retired_at && !selectedLesson.approved_at ? (
+            <div className="pt-2 flex gap-2 empty:hidden">
+              {canApproveLessons && !selectedLesson.retired_at && !selectedLesson.approved_at ? (
                 <Btn kind="save"
                   size="sm"
-                  disabled={!canApproveLessons || approving === selectedLesson.id}
-                  title={canApproveLessons ? 'Let agents read this lesson.' : 'Only project owners and admins can approve lessons.'}
+                  disabled={approving === selectedLesson.id}
+                  title="Let agents read this lesson."
                   onClick={() => {
                     handleApprove(selectedLesson.id)
                     setSelectedLesson(null)
@@ -485,11 +467,9 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
                   Approve lesson
                 </Btn>
               ) : null}
-              <Btn kind="destructive"
+              {canEditProject ? <Btn kind="destructive"
                 size="sm"
                 variant={selectedLesson.retired_at ? 'ghost' : 'danger'}
-                disabled={!canEditProject}
-                title={canEditProject ? undefined : 'Viewers can read lessons but cannot change them.'}
                 onClick={() => {
                   if (selectedLesson.retired_at) void handleRetire(selectedLesson.id, true)
                   else {
@@ -500,7 +480,7 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
                 }}
               >
                 {`${lessonRemoveVerb(selectedLesson)} lesson`}
-              </Btn>
+              </Btn> : null}
             </div>
           </div>
         </Drawer>
@@ -542,26 +522,6 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
 
 // ─── Clusters tab ─────────────────────────────────────────────
 
-/** On the tab it names, the lead's button goes to the first row that waits: to its Approve or Promote. False: no such row is shown. */
-function goToNext(tab: LessonsTabId): boolean {
-  const next = document.querySelector<HTMLButtonElement>(`[data-next-step="${tab}"]:not(:disabled)`)
-  next?.scrollIntoView?.({ block: 'center' })
-  next?.focus({ preventScroll: true })
-  return next !== null
-}
-
-/** Promote can only succeed with 3+ reports and a suggested rule to promote. */
-function canPromote(c: Cluster): boolean {
-  return c.status === 'candidate' && c.cluster_size >= 3 && !!c.suggested_rule
-}
-
-function clusterStatusWord(c: Cluster): string {
-  if (c.status === 'promoted') return 'Rule in use'
-  if (c.status === 'retired') return 'Retired'
-  if (canPromote(c)) return 'Ready to promote'
-  return c.cluster_size >= 3 ? 'No rule suggested yet' : 'Still growing'
-}
-
 function ClustersTab({ onChanged, canEditProject }: { onChanged: () => void; canEditProject: boolean }) {
   const [statusFilter, setStatusFilter] = useState<'all' | 'candidate' | 'promoted'>('candidate')
   const { data, loading, error, reload } = usePageData<{ data: Cluster[]; meta: { total: number } }>(
@@ -572,7 +532,6 @@ function ClustersTab({ onChanged, canEditProject }: { onChanged: () => void; can
 
   // Most reports first: the pattern costing you the most time leads.
   const clusters = [...listRows(data)].sort((a, b) => b.cluster_size - a.cluster_size)
-  const firstReady = clusters.find((c) => canPromote(c))
 
   const handlePromote = useCallback(async (cluster: Cluster) => {
     if (!cluster.suggested_rule) {
@@ -601,66 +560,11 @@ function ClustersTab({ onChanged, canEditProject }: { onChanged: () => void; can
     }
   }, [toast, reload, onChanged])
 
-  const renderCluster = (cluster: Cluster) => (
-    <div
-      key={cluster.id}
-      className="px-4 py-2 hover:bg-surface-hover"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap mb-1">
-            <Badge
-              className={cluster.status === 'promoted' ? CHIP_TONE.ok : canPromote(cluster) ? CHIP_TONE.warn : 'bg-surface-overlay text-fg-secondary'}
-            >
-              {clusterStatusWord(cluster)}
-            </Badge>
-            <span className="text-xs font-semibold tabular-nums text-fg">
-              {cluster.cluster_size} {cluster.cluster_size === 1 ? 'report' : 'reports'}
-            </span>
-          </div>
-          <p className="text-sm font-medium text-fg">
-            {cluster.name ?? <span className="text-fg-secondary italic">Unnamed pattern</span>}
-          </p>
-          {cluster.suggested_rule ? (
-            <p className="mt-1 max-w-reading text-sm text-fg-secondary" data-testid="suggested-rule">
-              <span className="text-fg-muted">Suggested rule: </span>
-              {cluster.suggested_rule}
-            </p>
-          ) : (
-            <p className="mt-1 text-xs text-fg-secondary">A rule is suggested once a few more reports arrive.</p>
-          )}
-          <p className="text-xs text-fg-secondary mt-1">
-            Last seen: <RelativeTime value={cluster.last_seen_at} />
-          </p>
-        </div>
-        {canPromote(cluster) && (
-          <Btn kind="save"
-            size="sm"
-            variant={cluster.id === firstReady?.id ? 'primary' : 'ghost'}
-            loading={promoting === cluster.id}
-            disabled={promoting !== null || !canEditProject}
-            title={canEditProject ? undefined : 'Viewers can read clusters but cannot promote them.'}
-            data-next-step="clusters"
-            onClick={() => handlePromote(cluster)}
-          >
-            Promote
-          </Btn>
-        )}
-      </div>
-    </div>
-  )
-
   if (error) return <ErrorAlert message={error} />
 
   return (
     <Card>
-      <div className="mb-3 flex items-center justify-between gap-4 flex-wrap">
-        <p
-          className="min-w-0 flex-1 basis-64 text-sm text-fg-secondary text-pretty"
-          title="Bugs that keep coming back with the same cause. Promote one and its suggested rule becomes a rule Mushi Mushi follows on every new report."
-        >
-          Promote a pattern to make its rule a lesson. Strong ones are promoted every 6 hours.
-        </p>
+      <div className="mb-2 flex justify-end">
         <SegmentedControl
           value={statusFilter}
           onChange={(v) => setStatusFilter(v as typeof statusFilter)}
@@ -675,31 +579,13 @@ function ClustersTab({ onChanged, canEditProject }: { onChanged: () => void; can
       {loading && <TableSkeleton rows={6} />}
 
       {!loading && clusters.length === 0 && (
-        <EmptyState
+        <PageEmpty
           title="No recurring patterns yet"
-          description="Patterns form by themselves once several reports share one cause. Nothing to do until then."
+          sentence="Patterns form by themselves once several reports share one cause. Nothing to do until then."
         />
       )}
 
-      <div className="panel-bleed divide-y divide-rule-subtle border-t border-rule-subtle empty:hidden">
-        {groupClusters(clusters).map((item) =>
-          item.kind === 'group' ? (
-            <div
-              key={item.key}
-              className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2"
-              data-testid="lessons-cluster-group"
-            >
-              {/* The label already says "still growing"; no chip repeating it. */}
-              <span className="min-w-0 text-sm font-medium text-fg">{groupedClustersLabel(item.clusters.length, item.size)}</span>
-              <span className="text-xs text-fg-secondary whitespace-nowrap">
-                Last seen: <RelativeTime value={item.lastSeenAt} />
-              </span>
-            </div>
-          ) : (
-          renderCluster(item.cluster)
-          ),
-        )}
-      </div>
+      <PatternRows clusters={clusters} promoting={promoting} onPromote={canEditProject ? (c) => void handlePromote(c) : undefined} />
     </Card>
   )
 }
@@ -860,7 +746,9 @@ export function LessonsPage() {
   const noApps = statsData != null && statsData.hasAnyProject === false
   // Every mode lands on the work tab that matches the posture; the URL wins.
   const postureTab = resolveLessonsLandingTab(stats)
-  const activeTab: LessonsTabId = explicitLessonsTab(tabParam) ?? (postureTab === 'overview' ? 'lessons' : postureTab)
+  const asked: LessonsTabId = explicitLessonsTab(tabParam) ?? (postureTab === 'overview' ? 'lessons' : postureTab)
+  // The server answers a tried change only for who may change the app.
+  const activeTab: LessonsTabId = asked === 'query' && !canEditProject ? 'lessons' : asked
 
   const setActiveTab = useCallback(
     (tab: LessonsTabId) => {
@@ -874,25 +762,15 @@ export function LessonsPage() {
     [setSearchParams],
   )
 
-  const [visit, setVisit] = useState(0)
-  const listRef = useRef<HTMLDivElement>(null)
-  /** A filter ("Retired") can hide the row the button speaks of: then the list starts over on its first view, and is shown. */
-  const showNext = (tab: LessonsTabId) => {
-    if (goToNext(tab)) return
-    setVisit((n) => n + 1)
-    listRef.current?.scrollIntoView?.({ block: 'start' })
-    listRef.current?.focus({ preventScroll: true })
-  }
-
   const tabOptions = useMemo(
     () =>
-      TABS.map((t) => ({
+      TABS.filter((t) => canEditProject || t.id !== 'query').map((t) => ({
         id: t.id,
         label: copy?.tabLabels?.[t.id] ?? t.label,
         // The header's number for the same thing, never a different one (lessonsTabCount).
         count: lessonsTabCount(t.id, { activeLessons: stats.activeLessons, waitingApproval: stats.waitingApproval, readyToPromote: stats.readyToPromote }),
       })),
-    [copy?.tabLabels, stats.activeLessons, stats.waitingApproval, stats.readyToPromote],
+    [canEditProject, copy?.tabLabels, stats.activeLessons, stats.waitingApproval, stats.readyToPromote],
   )
 
   usePublishPageContext({
@@ -913,17 +791,7 @@ export function LessonsPage() {
   })
 
   if (statsLoading && !statsData) {
-    return (
-      <div className="space-y-4 animate-pulse" aria-hidden role="status" aria-label="Loading lessons">
-        <div className="h-8 w-48 rounded bg-surface-raised" />
-        <div className="h-16 rounded bg-surface-raised/60" />
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-20 rounded bg-surface-raised" />
-          ))}
-        </div>
-      </div>
-    )
+    return <PageState><PanelSkeleton label="Loading the lessons" inCard={false} /></PageState>
   }
 
   if (statsError) {
@@ -950,48 +818,16 @@ export function LessonsPage() {
       />
       </div>
 
+      <div data-first-section="">
       <PanelGroup>
-      <PagePosture
-        slots={[
-          {
-            priority: POSTURE_PRIORITY.status,
-            // The status sentence below says how things stand and what is next, lessons
-            // waiting for approval first (ADR 0089 §11: agents read none of them until then).
-            // The banner is for a workspace with no project yet.
-            show: !stats.hasAnyProject,
-            children: (
-              <LessonsStatusBanner
-                stats={stats}
-                onTab={setActiveTab}
-                onRefresh={reloadStats}
-                refreshing={statsValidating}
-              />
-            ),
-          },
-          {
-            priority: POSTURE_PRIORITY.heroOrSnapshot,
-            // Nothing learned and nothing growing: the tab's empty state says
-            // so once (round-2 sweep: "No lessons yet" twice over 0/0 tiles).
-            show: !lessonsNothingYet(stats),
-            children: (
-              <LessonsSnapshotStrip
-                stats={stats}
-                statsFetchedAt={statsFetchedAt}
-                statsValidating={statsValidating}
-                statLabels={copy?.statLabels}
-                onTab={(tab) => (tab === activeTab ? showNext(tab) : setActiveTab(tab))}
-                canApprove={canApproveLessons}
-              />
-            ),
-          },
-        ]}
-      />
+      {stats.hasAnyProject ? null : <NoAppState layout="banner" fallback="none" purpose="see what its bugs taught" />}
 
       {noApps ? null : (
         <>
-      <div ref={listRef} tabIndex={-1} className="outline-none" data-testid="lessons-tab-body">
-      {activeTab === 'lessons' && <LessonsTab key={visit} onChanged={onLessonsChanged} canEditProject={canEditProject} canApproveLessons={canApproveLessons} />}
-      {activeTab === 'clusters' && <ClustersTab key={visit} onChanged={onLessonsChanged} canEditProject={canEditProject} />}
+      <div className="layout-section empty:hidden"><ReadOnlyLine /></div>
+      <div data-first-section="" data-testid="lessons-tab-body">
+      {activeTab === 'lessons' && <LessonsTab onChanged={onLessonsChanged} canEditProject={canEditProject} canApproveLessons={canApproveLessons} />}
+      {activeTab === 'clusters' && <ClustersTab onChanged={onLessonsChanged} canEditProject={canEditProject} />}
       {activeTab === 'query' && <QuerySimTab lessonCount={rulesInUse(stats)} />}
       </div>
 
@@ -999,6 +835,7 @@ export function LessonsPage() {
         </>
       )}
       </PanelGroup>
+      </div>
     </div>
   )
 }

@@ -1,153 +1,82 @@
+// mushi-mushi-allowlist: a page of panes (pageFrameForPath): Layout adds no padding here, so there is no stack root; each pane pads itself with PANE_PAD
 /**
- * FullStackAuditPage — One-click PM Full-Stack Audit.
+ * FILE: apps/admin/src/pages/FullStackAuditPage.tsx
+ * PURPOSE: /fullstack-audit — every check Mushi Mushi runs on this app, worst first, beside the one in hand
+ *          with its open findings (the newest run per check, ADR 0018), and the app's own database. The
+ *          counts are the server's exact ones, the same the sidebar shows. "Run audit" reads the linked
+ *          Supabase project (advisors, RLS, recent API errors) and starts the old checks again; its answer
+ *          is a row of its own. A partial read is "Incomplete", and a check that never ran is no pass.
  *
- * The body is the open findings of every check (GateFindingsSection, the
- * newest run per gate, GET /v1/admin/inventory/:id/findings, ADR 0018): the
- * same rule the sidebar and readout counts use (GET /v1/admin/fullstack-audit/stats).
- *
- * "Run audit" (POST /v1/admin/projects/:id/audit) reads the linked Supabase
- * backend (advisors, RLS, recent API errors), restarts stale checks, and then
- * refreshes that one findings list. Its own card keeps only what the list
- * cannot show: the verdict, the backend problems, which checks were restarted,
- * and every read that failed (`read_errors`), so a partial read reads
- * "Incomplete", never "All clear".
+ * Data: GET /v1/admin/inventory/:id/findings, GET /v1/admin/fullstack-audit/stats,
+ *       GET /v1/admin/projects/:id/vulnerabilities and …/db-advisors; POST …/audit, POST …/vulnerabilities/scan
+ * Address: ?item= the row in hand (a check's id, "dependency-holes", "database-health" or "audit"). The old
+ *          #check-<id>, #dependency-holes and #database-health still open theirs.
  */
 
-import { ReadOnlyLine } from '../components/ReadOnlyLine'
-import { useEntitlements } from '../lib/useEntitlements'
-import { NoAppState } from '../components/NoAppState'
-import { useCallback, useEffect, useState } from 'react'
-import { useLocation } from 'react-router-dom'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
-import { PageHeaderBar } from '../components/PageHeaderBar'
-import { PhoneLead } from '../components/phone/PhoneBar'
-import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { Btn, Callout, PageColumns, Section, ErrorAlert } from '../components/ui'
-import { useActiveProjectId } from '../components/ProjectSwitcher'
-import { PageLoadError } from '../components/PageLoadError'
-import { apiFetch, invalidateApiCache } from '../lib/supabase'
-import { describeApiError } from '../lib/humanizeApiError'
-import { usePageData } from '../lib/usePageData'
-import { FullStackAuditReadout } from '../components/fullstack-audit/FullStackAuditReadout'
-import {
-  EMPTY_FULLSTACK_AUDIT_STATS,
-  type FullstackAuditStats,
-} from '../components/fullstack-audit/FullstackAuditStatsTypes'
-import { CHIP_TONE } from '../lib/chipTone'
-import { gateLabel } from '../lib/gateLabels'
-import { GateFindingsSection } from '../components/gates/GateFindingsSection'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useLocation, useSearchParams } from 'react-router-dom'
+import { holesWord, KnownHolesPane, type KnownHolesView } from '../components/code-health/KnownHolesPane'
+import { AuditResultPane, auditVerdict, type AuditResult } from '../components/fullstack-audit/AuditResultPane'
+import { CheckPane } from '../components/fullstack-audit/CheckPane'
+import { checkReason, checkWord, isQuiet } from '../components/fullstack-audit/checkWords'
+import { DatabaseHealthPane, databaseState, type DbHealthPayload } from '../components/fullstack-audit/DatabaseHealthPane'
+import type { FullstackAuditStats } from '../components/fullstack-audit/FullstackAuditStatsTypes'
 import { CopyFixPromptButton } from '../components/gates/CopyFixPromptButton'
-import { KnownHolesCard } from '../components/code-health/KnownHolesCard'
-import { DatabaseHealthCard } from '../components/fullstack-audit/DatabaseHealthCard'
-import { PageStatus, type PageStatusTone } from '../components/ui/page-status'
-import { latestOpenFindings, latestRunPerGate, type GateFindingsPayload } from '../lib/gateFindings'
-import { pluralizeWithCount, consoleDate } from '../lib/format'
-import { StatusGlyph, TONE_INK, type SignalTone } from '../components/signal/StatusGlyph'
+import { NoAppState } from '../components/NoAppState'
+import { PageHeaderBar } from '../components/PageHeaderBar'
+import { useActiveProjectId } from '../components/ProjectSwitcher'
+import { PhoneLead } from '../components/phone/PhoneBar'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
+import { StateMarks } from '../components/signal/StateMarks'
+import { StatusMark, StatusPill } from '../components/signal/StatusMark'
+import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
+import { PaneBody } from '../components/split/PaneBody'
+import { PaneItem } from '../components/split/PaneItem'
+import { PaneGroup } from '../components/split/PaneList'
+import { Btn, ErrorAlert } from '../components/ui'
+import { apiErrorText } from '../lib/apiErrorText'
+import { pluralizeWithCount } from '../lib/format'
+import { findingsReadTruncated, groupFindingsByCheck, latestOpenFindings, latestRunPerGate, type CheckGroup, type GateFindingsPayload } from '../lib/gateFindings'
+import { gateLabel } from '../lib/gateLabels'
+import { describeApiError } from '../lib/humanizeApiError'
+import { PANE_FROM_REM, PANE_PAD, TOP_LINE_CLASS } from '../lib/pageLayout'
+import { STATUS_WORD_MARK, STATUS_WORD_TEXT, type StatusWordState } from '../lib/statusWords'
+import { apiFetch, apiFetchMutate, invalidateApiCache } from '../lib/supabase'
+import { useToast } from '../lib/toast'
+import { useEntitlements } from '../lib/useEntitlements'
+import { useFocusRefresh } from '../lib/useFocusRefresh'
+import { usePageData } from '../lib/usePageData'
+import { usePaneList, withParam } from '../lib/usePaneList'
+import { useWideBody } from '../lib/useWideBody'
 
-// ─── Local type definitions (mirrors fullstack-audit.ts response shapes) ─────
+/** The dependency check: its own pane lists the upgrades, so its findings are never listed twice. */
+const HOLES_GATE = 'portfolio_radar_vulns'
+const HOLES = 'dependency-holes'
+const DATABASE = 'database-health'
+const AUDIT = 'audit'
 
-interface AuditFinding {
-  severity: 'error' | 'warn' | 'info'
-  category: string
-  title: string
-  detail: string
-  fix_available?: boolean
+type GroupId = 'look' | 'backend' | 'quiet'
+
+interface Row {
+  id: string
+  group: GroupId
+  name: string
+  at: string | null
+  state: StatusWordState
+  words: string
+  check?: CheckGroup
 }
 
-interface AuditResult {
-  audit_at: string
-  /** null when the project settings could not be read. */
-  backend_linked: boolean | null
-  recent_backend_errors: number
-  /** Reads that failed; the verdict is then `unknown` unless an error was found. */
-  read_errors: string[]
-  summary: {
-    overall: 'pass' | 'warn' | 'fail' | 'unknown'
-  }
-  findings: AuditFinding[]
-  /** Stale checks this audit restarted; absent on an older server. */
-  gate_refresh?: { triggered: string[]; skipped: Array<{ gate: string; reason: string }> }
-}
+/** Worst first: what blocks, then the rest that needs a look, then what has no answer. */
+const RANK: Record<StatusWordState, number> = { blocks: 0, needs_you: 1, not_checked: 2, running: 3, ok: 4 }
 
-/** Audit findings the per-check list does not hold: the linked backend's own reads. */
-const BACKEND_CATEGORIES = new Set(['advisor', 'rls_gap', 'backend_error'])
-
-/** Verdict, when, backend link, backend problems and restarted checks, in one card. */
-function AuditResultCard({ result }: { result: AuditResult }) {
-  const { overall } = result.summary
-  const tone =
-    overall === 'fail'
-      ? CHIP_TONE.danger
-      : overall === 'warn' || overall === 'unknown'
-        ? CHIP_TONE.warn
-        : CHIP_TONE.ok
-  const label =
-    overall === 'fail'
-      ? 'Issues found'
-      : overall === 'warn'
-        ? 'Warnings'
-        : overall === 'unknown'
-          ? 'Incomplete: some checks could not be read'
-          : 'All clear'
-  const backend = result.findings.filter((f) => BACKEND_CATEGORIES.has(f.category))
-  const restarted = result.gate_refresh?.triggered ?? []
-
-  return (
-    <div className="space-y-2">
-      <div className={`flex flex-wrap items-center justify-between gap-2 rounded-md border px-4 py-3 ${tone}`}>
-        <p className="text-sm font-semibold">{label}</p>
-        <p className="text-xs text-fg-faint">
-          Audited {consoleDate(result.audit_at, { time: true })} ·{' '}
-          {result.backend_linked === null
-            ? 'Backend link unknown'
-            : result.backend_linked
-              ? 'Backend linked'
-              : 'Backend not linked'}
-        </p>
-      </div>
-
-      {result.read_errors.length > 0 && (
-        <Callout tone="warn" label="Some checks could not be read">
-          <ul className="flex list-disc flex-col gap-0.5 pl-4 text-xs text-fg-secondary" role="status">
-            {result.read_errors.map((e) => (
-              <li key={e}>{e}</li>
-            ))}
-          </ul>
-        </Callout>
-      )}
-
-      {backend.length > 0 && (
-        // Rows with a status glyph, not a card per finding; past five they fold (2026-11-19).
-        <details open={backend.length <= 5} className="space-y-1">
-          <summary className="cursor-pointer text-xs font-medium text-fg-secondary hover:text-fg">Your backend ({backend.length})</summary>
-          <ul className="flex flex-col divide-y divide-edge-subtle" data-testid="audit-backend-findings">
-            {backend.map((f, i) => (
-              <li key={i} className="flex items-start gap-2 py-1.5">
-                <StatusGlyph tone={f.severity === 'error' ? 'danger' : f.severity === 'warn' ? 'warn' : 'off'} label={f.severity === 'error' ? 'Error' : f.severity === 'warn' ? 'Warning' : 'Note'} className="mt-0.5" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-semibold text-fg">{f.title}</p>
-                  <p className="text-xs text-fg-secondary">{f.detail}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-
-      {restarted.length > 0 && (
-        <p className="text-xs text-fg-muted" role="status">
-          Restarted {restarted.map(gateLabel).join(', ')}: their new results land in the list below when they finish.
-        </p>
-      )}
-    </div>
-  )
-}
+/** How long a run the person started is followed before the page stops asking. */
+const FOLLOW_MS = 5 * 60_000
 
 /**
  * Exported for tests; page modules are knip entries, so it carries no tag. The checks whose newest
- * run ended in `error` ("Could not finish" in the list), by name. The stats' failedGateCount counts
- * `fail` runs, which are failing checks with findings, not unfinished ones (2026-11-18: the banner
- * said "2 checks could not finish" over two checks that had run and failed).
+ * run ended in `error`, by name. The stats' failedGateCount counts `fail` runs, which are failing
+ * checks with findings, not unfinished ones (2026-11-18).
  */
 export function unfinishedChecks(payload: GateFindingsPayload | null | undefined): string[] {
   if (!payload) return []
@@ -155,242 +84,312 @@ export function unfinishedChecks(payload: GateFindingsPayload | null | undefined
 }
 
 /**
- * Exported for tests; page modules are knip entries, so it carries no tag. The status, from the server's
- * exact counts (fullstack-audit/stats), never from the capped findings list. `sentence` is the plain
- * text (page context, screen readers); the banner draws it as marks.
+ * Exported for tests; page modules are knip entries, so it carries no tag. The page's first sentence, from
+ * the server's exact counts (fullstack-audit/stats), never from the capped findings list.
  */
-export function auditStatus(stats: FullstackAuditStats, unfinished: readonly string[] = []): { tone: PageStatusTone; sentence: string } {
+export function auditSentence(stats: FullstackAuditStats, unfinished: readonly string[] = [], everRan = true): string {
   if (stats.topPriority === 'unknown') {
-    return { tone: 'warn', sentence: `Mushi Mushi could not count the open findings${stats.readError ? `: ${stats.readError.replace(/\.$/, '')}.` : '.'} The list below may still load.` }
+    return `Mushi Mushi could not count the open findings${stats.readError ? `: ${stats.readError.replace(/\.$/, '')}.` : '.'} The list below may still load.`
   }
+  if (!everRan) return 'No check has run for this app yet. That is not a pass.'
   const { errorCount: errors, warnCount: warnings, failedGateCount: failing } = stats
   const stuck = unfinished.length > 0 ? ` ${pluralizeWithCount(unfinished.length, 'check')} could not finish: ${unfinished.join(', ')}.` : ''
-  if (errors + warnings === 0) {
-    return {
-      tone: failing > 0 ? 'danger' : unfinished.length > 0 ? 'warn' : 'ok',
-      sentence: `${failing > 0 ? `${pluralizeWithCount(failing, 'check')} failing.` : 'Nothing is open in the newest run of each check.'}${stuck}`,
-    }
-  }
+  if (errors + warnings === 0) return `${failing > 0 ? `${pluralizeWithCount(failing, 'check')} failing.` : 'Nothing is open in the newest run of each check.'}${stuck}`
   const parts = [errors > 0 ? pluralizeWithCount(errors, 'error') : null, warnings > 0 ? pluralizeWithCount(warnings, 'warning') : null].filter(Boolean)
-  return {
-    tone: errors > 0 || failing > 0 ? 'danger' : 'warn',
-    sentence: `${parts.join(' and ')} ${errors + warnings === 1 ? 'is' : 'are'} open.${stuck}`,
-  }
+  return `${parts.join(' and ')} ${errors + warnings === 1 ? 'is' : 'are'} open.${stuck}`
 }
 
-function Mark({ tone, n, word, testId }: { tone: SignalTone; n: number; word: string; testId: string }) {
-  return (
-    <span className="inline-flex items-center gap-1 whitespace-nowrap" data-testid={testId}>
-      <StatusGlyph tone={tone} />
-      <span className={`font-extrabold tabular-nums ${TONE_INK[tone]}`}>{n}</span>
-      <span className="text-fg-secondary">{word}</span>
-    </span>
-  )
+/** A link from before `?item=`: "#check-schema_drift", "#dependency-holes". */
+function itemFromHash(hash: string): string | null {
+  const id = hash.slice(1)
+  if (id === HOLES || id === DATABASE) return id
+  if (!id.startsWith('check-')) return null
+  const gate = id.slice('check-'.length)
+  return gate === HOLES_GATE ? HOLES : gate
 }
-
-/** The banner as marks: ▲ errors, ◆ warnings, and each check that could not finish by name, hatched (unknown). */
-function AuditMarks({ stats, unfinished }: { stats: FullstackAuditStats; unfinished: readonly string[] }) {
-  const { errorCount: errors, warnCount: warnings, failedGateCount: failing } = stats
-  return (
-    <span className="flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="audit-marks">
-      {errors > 0 && <Mark tone="danger" n={errors} word={errors === 1 ? 'error' : 'errors'} testId="audit-mark-errors" />}
-      {warnings > 0 && <Mark tone="warn" n={warnings} word={warnings === 1 ? 'warning' : 'warnings'} testId="audit-mark-warnings" />}
-      {errors + warnings === 0 && failing > 0 && <Mark tone="danger" n={failing} word="failing" testId="audit-mark-failing" />}
-      {/* Unknown is not clear: no green mark beside a check that could not finish. */}
-      {errors + warnings + failing === 0 && unfinished.length === 0 && <Mark tone="ok" n={0} word="open" testId="audit-mark-clear" />}
-      {unfinished.length > 0 && (
-        <span className="inline-flex flex-wrap items-center gap-1" data-testid="audit-unfinished">
-          <Mark tone="off" n={unfinished.length} word="could not finish:" testId="audit-mark-unfinished" />
-          {unfinished.map((name) => (
-            <span key={name} className="ci-nodata rounded-sm border border-edge-subtle px-1.5 text-2xs whitespace-nowrap text-fg-secondary">
-              {name}
-            </span>
-          ))}
-        </span>
-      )}
-    </span>
-  )
-}
-
-// ─── Main page ────────────────────────────────────────────────────────────────
 
 export function FullStackAuditPage() {
-  const { canEditProject } = useEntitlements()
   const projectId = useActiveProjectId()
-  const statsPath = projectId ? `/v1/admin/fullstack-audit/stats?project_id=${projectId}` : null
-  const {
-    data: auditStatsData,
-    loading: statsLoading,
-    error: statsError,
-    lastFetchedAt: statsFetchedAt,
-    isValidating: statsValidating,
-    reload: reloadStats,
-  } = usePageData<FullstackAuditStats>(statsPath, { deps: [projectId] })
-  const auditStats = auditStatsData ?? EMPTY_FULLSTACK_AUDIT_STATS
-  const [result, setResult] = useState<AuditResult | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [findingsKey, setFindingsKey] = useState(0)
-  // Same path as the list below, so the request is shared; it gives the top finding.
-  const findingsPath = projectId ? `/v1/admin/inventory/${encodeURIComponent(projectId)}/findings` : null
-  const { data: findingsData } = usePageData<GateFindingsPayload>(findingsPath, { deps: [projectId, findingsKey] })
-  const topFinding = findingsData ? latestOpenFindings(findingsData)[0] ?? null : null
-  // The aside's two reads, the same paths its cards read at the same moment (apiFetch folds them
-  // into one request each). The aside shows once both have answered: shown one at a time, the
-  // second pushed the first down the page as it loaded (C6 layout shift, 2026-12-10).
-  const holesRead = usePageData<unknown>(projectId ? `/v1/admin/projects/${projectId}/vulnerabilities` : null)
-  const dbRead = usePageData<unknown>(projectId ? `/v1/admin/projects/${projectId}/db-advisors` : null)
-  const asideReady = !(holesRead.loading && !holesRead.data) && !(dbRead.loading && !dbRead.data)
-  const unfinished = unfinishedChecks(findingsData)
-  const status = auditStatsData ? auditStatus(auditStats, unfinished) : null
-  const unknownCounts = auditStats.topPriority === 'unknown'
-  // Code size links to #dependency-holes and other pages to #check-<gate>; React Router does
-  // not scroll to hashes. The check cards exist only once the findings have loaded.
-  const location = useLocation()
-  useEffect(() => {
-    const target = location.hash.slice(1)
-    if (!projectId || (target !== 'dependency-holes' && !target.startsWith('check-'))) return
-    document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    // #dependency-holes exists once the aside has filled.
-  }, [location.hash, location.key, projectId, findingsData, asideReady])
+  if (projectId) return <Audit key={projectId} projectId={projectId} />
+  return (
+    <Frame>
+      <div className={PANE_PAD}>
+        <NoAppState purpose="run a full-stack audit on it" />
+      </div>
+    </Frame>
+  )
+}
 
-  const runAudit = useCallback(async () => {
-    if (!projectId) return
-    setLoading(true)
-    setError(null)
-    try {
-      const res = await apiFetch<AuditResult>(`/v1/admin/projects/${projectId}/audit`, {
-        method: 'POST',
-        body: '{}',
+/** The page's top line, and what fills the window under it. */
+function Frame({ actions, children }: { actions?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col" data-testid="mushi-page-full-stack-audit">
+      <div className={TOP_LINE_CLASS.panes}>
+        <PageHeaderBar
+          title="Full-stack audit"
+          strip={null}
+          helpTitle="Full-stack audit"
+          helpWhatIsIt="Every check Mushi Mushi runs on this app (API contract, unused endpoints, schema drift, design tokens, setup and hole checks) with its open findings, plus a one-click read of your linked Supabase backend."
+          helpUseCases={[
+            'Spot broken API contracts before users hit them',
+            'Identify backend endpoints never called by the frontend (orphan features)',
+            'Detect schema changes that break active API dependencies',
+            'See RLS gaps and DB advisor warnings in one view',
+          ]}
+          helpHowToUse="Set the Supabase project ref in Settings → General, then add a scoped, read-only Supabase access token under Settings → AI keys → Supabase. Then click Run audit."
+        >
+          <PhoneLead>{actions}</PhoneLead>
+        </PageHeaderBar>
+      </div>
+      {children}
+    </div>
+  )
+}
+
+function Audit({ projectId }: { projectId: string }) {
+  const toast = useToast()
+  const { canEditProject } = useEntitlements()
+  const locked = canEditProject ? null : 'Viewers have read-only access. Ask a team owner or admin.'
+  const location = useLocation()
+  const [params, setParams] = useSearchParams()
+  const [bodyRef, wide] = useWideBody<HTMLDivElement>(PANE_FROM_REM)
+  const [quietOpen, setQuietOpen] = useState<boolean | null>(null)
+  const [auditing, setAuditing] = useState(false)
+  const [starting, setStarting] = useState(false)
+  const [result, setResult] = useState<AuditResult | null>(null)
+  const [failure, setFailure] = useState<string | null>(null)
+  /** The dependency check started here: the result there was before it, and when it was asked for. */
+  const [asked, setAsked] = useState<{ before: string | null; at: number } | null>(null)
+
+  const base = `/v1/admin/projects/${projectId}`
+  const findingsPath = `/v1/admin/inventory/${encodeURIComponent(projectId)}/findings`
+  const findings = usePageData<GateFindingsPayload>(findingsPath)
+  const stats = usePageData<FullstackAuditStats>(`/v1/admin/fullstack-audit/stats?project_id=${projectId}`)
+  const holes = usePageData<KnownHolesView>(`${base}/vulnerabilities`)
+  const database = usePageData<DbHealthPayload | null>(`${base}/db-advisors`)
+
+  const groups = useMemo(() => (findings.data ? groupFindingsByCheck(findings.data) : []), [findings.data])
+  const all = useMemo(() => {
+    const checks = groups.map((g): Row => {
+      const isHoles = g.gate === HOLES_GATE
+      return {
+        id: isHoles ? HOLES : g.gate,
+        group: isQuiet(g) ? 'quiet' : 'look',
+        name: isHoles ? 'Known holes in your dependencies' : gateLabel(g.gate),
+        at: g.ranAt,
+        state: checkWord(g),
+        words: checkReason(g),
+        check: g,
+      }
+    })
+    if (findings.data && holes.data && !groups.some((g) => g.gate === HOLES_GATE)) {
+      const state = holesWord(holes.data)
+      checks.push({ id: HOLES, group: state === 'ok' ? 'quiet' : 'look', name: 'Known holes in your dependencies', at: holes.data.lastRun?.checkedAt ?? null, state, words: holes.data.lastRun ? '' : holes.data.available ? 'It runs every day at 05:25 UTC' : 'Not set up on this server yet' })
+    }
+    const rows = checks.filter((r) => r.group === 'look').sort((a, b) => RANK[a.state] - RANK[b.state])
+    if (result) rows.push({ id: AUDIT, group: 'backend', name: 'Audit result', at: result.audit_at, state: auditVerdict(result).state, words: auditVerdict(result).words })
+    const db = database.error ? { state: 'not_checked' as const, words: 'It could not be read' } : database.loading && !database.data ? { state: 'running' as const, words: 'Reading your Supabase project' } : databaseState(database.data)
+    rows.push({ id: DATABASE, group: 'backend', name: 'Database health', at: null, ...db })
+    return [...rows, ...checks.filter((r) => r.group === 'quiet')]
+  }, [groups, findings.data, holes.data, result, database.data, database.error, database.loading])
+
+  const inAddress = params.get('item')
+  const picked = inAddress ?? itemFromHash(location.hash)
+  // The folded group opens for the row a link names, until the person folds it again.
+  const isOpen = quietOpen ?? all.some((r) => r.group === 'quiet' && r.id === picked)
+  const rows = all.filter((r) => r.group !== 'quiet' || isOpen)
+
+  // Both reads first: otherwise the first row, and what the pane shows, changes under the person's eyes.
+  const read = useRef(false)
+  if ((findings.data || findings.error) && (stats.data || stats.error)) read.current = true
+
+  // On a phone the pane has the page, so the browser's Back returns to the list.
+  const show = (id: string | null) => setParams((now) => withParam(now, 'item', id), { replace: wide !== false || id === null || picked !== null, preventScrollReset: true })
+  const inHand = usePaneList<Row>({ rows: read.current ? rows : [], idOf: (r) => r.id, picked, scopeKey: projectId, onPick: show, wide, noun: 'row' })
+  const row = wide === false && (picked === null || inHand.missing) ? null : inHand.row
+
+  const reloadFindings = () => {
+    // The sidebar and the list read the same counts, so both go together.
+    invalidateApiCache(findingsPath)
+    invalidateApiCache('/v1/admin/fullstack-audit/stats')
+    findings.reload()
+    stats.reload()
+  }
+
+  // ── What was started here is followed until its result is in ──
+  const waiting = result && Date.now() - Date.parse(result.audit_at) < FOLLOW_MS
+    ? (result.gate_refresh?.triggered ?? []).filter((gate) => {
+        const ranAt = groups.find((g) => g.gate === gate)?.ranAt
+        return !ranAt || Date.parse(ranAt) < Date.parse(result.audit_at)
       })
+    : []
+  const checking = asked !== null && (holes.data?.lastRun?.checkedAt ?? null) === asked.before && Date.now() - asked.at < FOLLOW_MS
+  useFocusRefresh(() => {
+    reloadFindings()
+    if (checking) holes.reload()
+  }, { enabled: waiting.length > 0 || checking, intervalMs: 15_000, live: true })
+
+  const runAudit = async () => {
+    setAuditing(true)
+    setFailure(null)
+    try {
+      const res = await apiFetch<AuditResult>(`${base}/audit`, { method: 'POST', body: '{}' })
       if (res.ok && res.data) {
         setResult(res.data)
-        // The findings list and the counts are re-read, never duplicated here.
-        invalidateApiCache(`/v1/admin/inventory/${projectId}/findings`)
-        invalidateApiCache('/v1/admin/fullstack-audit/stats')
-        setFindingsKey((k) => k + 1)
-        reloadStats()
-      } else {
-        setError(describeApiError(res.error, 'The audit failed').hint)
-      }
+        reloadFindings()
+        show(AUDIT)
+      } else setFailure(describeApiError(res.error, 'The audit failed').hint)
     } catch {
-      setError('The audit could not run. Check your connection and try again.')
+      setFailure('The audit could not run. Check your connection and try again.')
     } finally {
-      setLoading(false)
+      setAuditing(false)
     }
-  }, [projectId, reloadStats])
+  }
+  const checkHoles = async () => {
+    setStarting(true)
+    try {
+      const res = await apiFetchMutate<{ queued: boolean }>(`${base}/vulnerabilities/scan`, { method: 'POST', body: '{}' })
+      // 409 RUN_IN_PROGRESS: a check is already running, so there is one to follow.
+      if (res.ok || res.error?.code === 'RUN_IN_PROGRESS') setAsked({ before: holes.data?.lastRun?.checkedAt ?? null, at: Date.now() })
+      else toast.error('The check could not start', apiErrorText(res.error, 'Try again in a moment.'))
+    } catch {
+      toast.error('The check could not start', 'Check your connection and try again.')
+    } finally {
+      setStarting(false)
+    }
+  }
 
-  return (
-    <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-full-stack-audit">
-      <PageHeaderBar
-        title="Full-stack audit"
+  const everRan = findings.data ? groups.length > 0 : true
+  const top = findings.data ? latestOpenFindings(findings.data)[0] ?? null : null
+  // The pane's own button covers the top finding once its check is in hand.
+  const topInHand = top !== null && row?.check?.gate === top.gate
+  const truncated = findings.data ? findingsReadTruncated(findings.data) : false
+  const running = [...waiting.map(gateLabel), ...(checking ? ['Known holes in your dependencies'] : [])]
 
-        helpTitle="Full-stack audit"
-        helpWhatIsIt="Every check Mushi Mushi runs on this app (API contract, unused endpoints, schema drift, design tokens, setup and hole checks) with its open findings, plus a one-click read of your linked Supabase backend."
-        helpUseCases={[
-          'Spot broken API contracts before users hit them',
-          'Identify backend endpoints never called by the frontend (orphan features)',
-          'Detect schema changes that break active API dependencies',
-          'See RLS gaps and DB advisor warnings in one view',
-        ]}
-        helpHowToUse="Set the Supabase project ref in Settings → General, then add a scoped, read-only Supabase access token under Settings → AI keys → Supabase. Then click Run audit."
-      >
-        {/* No app, no audit to run: the page leads with the setup step instead (review r4). */}
-        <PhoneLead>
-        {projectId && canEditProject ? (
-          <Btn kind="run"
-            variant={topFinding ? 'ghost' : 'primary'}
-            size="sm"
-            onClick={runAudit}
-            disabled={loading}
-            loading={loading}
-          >
-            {loading ? 'Running audit…' : 'Run audit'}
-          </Btn>
-        ) : null}
-        </PhoneLead>
-      </PageHeaderBar>
+  const instead = !read.current ? (
+    <PanelSkeleton rows={5} label="Loading the checks" inCard={false} />
+  ) : !findings.data && !stats.data ? (
+    <ErrorAlert title="The checks could not be read" message={findings.error ?? undefined} onRetry={reloadFindings} />
+  ) : null
 
-      {!projectId && (
-        <NoAppState purpose="run a full-stack audit on it" />
+  const runButton = (variant: 'primary' | 'ghost') => !canEditProject ? null : (
+    <Btn kind="run" size="sm" variant={variant} onClick={() => void runAudit()} loading={auditing} disabled={auditing} title="Read your linked backend and start the old checks again">
+      {auditing ? 'Running audit…' : 'Run audit'}
+    </Btn>
+  )
+
+  const strip = 'border-b border-rule-subtle px-4 py-3'
+  const head = (
+    <div className="layout-nested flex shrink-0 flex-col bg-surface-raised">
+      {stats.data ? (
+        <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-rule-subtle px-4 py-1.5 text-sm" data-testid="audit-status">
+          <p className="min-w-0 flex-1 basis-64 text-fg">{auditSentence(stats.data, unfinishedChecks(findings.data), everRan)}</p>
+          {everRan ? null : runButton('primary')}
+          {/* The check in hand has the filled button of its own; on a phone's list this is the only one. */}
+          {top && !topInHand ? <CopyFixPromptButton finding={top} variant={row ? 'tonal' : 'primary'} label="Copy fix prompt for the top finding" /> : null}
+          {/* The words stand in the list below; a mark opens its check there. */}
+          {everRan ? <StateMarks counts={false} label="Checks of this app" marks={[...all].sort((a, b) => RANK[a.state] - RANK[b.state]).map((r) => ({ id: r.id, label: r.name, status: STATUS_WORD_MARK[r.state], word: STATUS_WORD_TEXT[r.state], onOpen: () => { if (r.group === 'quiet') setQuietOpen(true); inHand.pick(r.id) } }))} /> : null}
+        </div>
+      ) : (
+        <div className={strip}><ErrorAlert title="The open findings could not be counted" message={stats.error ?? undefined} onRetry={stats.reload} /></div>
       )}
-
-      {projectId ? <ReadOnlyLine /> : null}
-
-      {projectId && status ? (
-        <PageStatus
-          ariaLabel="Audit status"
-          tone={status.tone}
-          marked={!unknownCounts}
-          sentence={unknownCounts ? status.sentence : <AuditMarks stats={auditStats} unfinished={unfinished} />}
-          freshness={{ at: statsFetchedAt, isValidating: statsValidating }}
-          action={topFinding ? <CopyFixPromptButton finding={topFinding} variant="primary" label="Copy fix prompt for the top finding" /> : undefined}
-          data-testid="audit-status"
-        />
-      ) : projectId && statsError ? (
-        // The counts did not load: say so, with a retry, never a "Counting…" line that stays up.
-        <PageLoadError resource="the audit counts" error={statsError} endpoint={statsPath ?? undefined} onRetry={reloadStats} />
-      ) : projectId && statsLoading ? (
-        // The status line's place, held while the counts load: it appearing later pushed the whole
-        // page down (C6 layout shift, 2026-12-10).
-        <PageStatus ariaLabel="Audit status" tone="neutral" sentence="Counting the open findings…" data-testid="audit-status-loading" />
+      {canEditProject ? null : <div className="border-b border-rule-subtle px-4 py-2"><ReadOnlyLine /></div>}
+      {failure ? <div className={strip}><ErrorAlert title="The audit failed" message={failure} onRetry={() => void runAudit()} /></div> : null}
+      {running.length > 0 ? (
+        <p role="status" className="flex items-center gap-2 border-b border-rule-subtle px-4 py-2 text-sm text-fg-secondary" data-testid="audit-running">
+          <StatusMark status="running" />
+          Running: {running.join(', ')}. The results show here by themselves.
+        </p>
       ) : null}
-
-      {error && <ErrorAlert title="The audit failed" message={error} onRetry={projectId ? () => void runAudit() : undefined} />}
-
-      {result && <AuditResultCard result={result} />}
-
-      {/* Desktop (2026-12-10): the open findings in the main column; the dependency holes and the
-          linked database's health beside them, instead of three long sections down the left. */}
-      {projectId && (
-      <PageColumns
-        asideLabel="Dependencies and database"
-        aside={
-          <>
-            {!asideReady && <p className="text-sm text-fg-muted" role="status">Reading your dependencies and database…</p>}
-            {/* Mounted from the start, so each card's read is the page's one request; shown once both answered. */}
-            <div className={asideReady ? 'flex min-w-0 flex-col gap-6' : 'hidden'} data-testid="audit-aside-cards">
-              <div id="dependency-holes" className="scroll-mt-4">
-                {/* Upgrades per package, with scan, dismiss and a fix prompt (vuln-watch, ADR 0038). Moved here from Code size. */}
-                <KnownHolesCard projectId={projectId} />
-              </div>
-              <DatabaseHealthCard projectId={projectId} />
-            </div>
-          </>
-        }
-      >
-        <Section
-          title="Open findings by check"
-          hint="The newest run of every check, with the file, line and rule behind each count."
-        >
-          <GateFindingsSection
-            projectId={projectId}
-            neverRunText="No check has run for this project yet."
-            refreshKey={findingsKey}
-            totals={auditStatsData && auditStats.topPriority !== 'unknown' ? { errors: auditStats.errorCount, warnings: auditStats.warnCount } : null}
-            shownElsewhere={{ portfolio_radar_vulns: { label: 'Known holes in your dependencies, below', to: '#dependency-holes' } }}
-            totalsShownAbove={!!status && !unknownCounts}
-          />
-        </Section>
-      </PageColumns>
-      )}
-
-      {projectId ? (
-        <PagePosture
-          slots={[
-            {
-              priority: POSTURE_PRIORITY.guide,
-              children: (
-                <FullStackAuditReadout
-                  stats={auditStats}
-                  fetchedAt={statsFetchedAt}
-                  isValidating={statsValidating}
-                />
-              ),
-            },
-          ]}
-        />
+      {findings.error ? <div className={strip}><ErrorAlert title="The findings could not be read" message={findings.error} onRetry={findings.reload} /></div> : null}
+      {truncated ? <p className={`${strip} text-sm text-fg-secondary`}>Only the newest 500 findings were read, so a check may have more than its row says.</p> : null}
+      {inHand.missing ? (
+        <p className={`${strip} text-sm text-fg-secondary`} data-testid="audit-item-missing">
+          {picked === AUDIT ? `An audit result shows only right after the run.${canEditProject ? ' Press Run audit for a new one.' : ''}` : 'The check in this link has no result for this app.'}
+        </p>
       ) : null}
     </div>
+  )
+
+  const quiet = all.filter((r) => r.group === 'quiet')
+  const titles: ReadonlyArray<{ id: GroupId; title: string }> = [
+    { id: 'look', title: 'Checks to look at' },
+    { id: 'backend', title: 'Your backend' },
+    { id: 'quiet', title: quiet.every((r) => r.state === 'ok') ? 'Checks OK' : 'Checks with nothing open' },
+  ]
+  const list = titles.map((g) => {
+    const inGroup = all.filter((r) => r.group === g.id)
+    if (inGroup.length === 0) return null
+    const folds = g.id === 'quiet'
+    return (
+      <PaneGroup key={g.id} title={g.title} count={inGroup.length} open={!folds || isOpen} onToggle={folds ? () => setQuietOpen(!isOpen) : undefined} data-testid={`audit-${g.id}`}>
+        <ul aria-label={g.title}>
+          {inGroup.map((r) => (
+            <PaneItem
+              key={r.id}
+              id={r.id}
+              name={r.name}
+              at={r.at}
+              current={wide === true && inHand.rowId === r.id}
+              to={{ search: withParam(params, 'item', r.id).toString() }}
+              onPick={() => inHand.pick(r.id)}
+              data-testid="audit-row"
+            >
+              <StatusPill status={STATUS_WORD_MARK[r.state]} label={STATUS_WORD_TEXT[r.state]} />
+              <span className="min-w-0 flex-1 basis-40 truncate" title={r.words}>{r.words}</span>
+            </PaneItem>
+          ))}
+        </ul>
+      </PaneGroup>
+    )
+  })
+
+  const pane = !row ? null : row.id === HOLES ? (
+    holes.data ? (
+      <KnownHolesPane
+        projectId={projectId}
+        view={holes.data}
+        locked={locked}
+        checking={starting || checking}
+        onCheck={() => void checkHoles()}
+        onChanged={() => { holes.reload(); reloadFindings() }}
+      />
+    ) : holes.error ? (
+      <ErrorAlert title="The known holes could not be read" message={holes.error} onRetry={holes.reload} />
+    ) : (
+      <PanelSkeleton rows={4} label="Reading the known holes" inCard={false} />
+    )
+  ) : row.id === DATABASE ? (
+    database.error ? (
+      <ErrorAlert title="Database health could not be read" message={database.error} onRetry={database.reload} />
+    ) : database.loading && !database.data ? (
+      <PanelSkeleton rows={4} label="Reading your Supabase project" inCard={false} />
+    ) : (
+      <DatabaseHealthPane payload={database.data} readAt={database.lastFetchedAt} />
+    )
+  ) : row.id === AUDIT ? (
+    result ? <AuditResultPane result={result} /> : null
+  ) : row.check ? (
+    <CheckPane key={row.id} projectId={projectId} group={row.check} onChanged={reloadFindings} />
+  ) : null
+
+  return (
+    <Frame actions={everRan || !stats.data ? runButton('ghost') : null}>
+      <PaneBody
+        bodyRef={bodyRef}
+        wide={wide}
+        instead={instead}
+        id="fullstack-audit"
+        listName="check list"
+        listRef={inHand.listRef}
+        listTestId="audit-list"
+        head={head}
+        list={list}
+        label="The selected check"
+        itemId={row?.id ?? null}
+        pane={pane}
+        back={picked && !inHand.missing ? { label: 'Back to the checks', noun: 'row', onBack: () => show(null), onPrevious: inHand.onPrevious, onNext: inHand.onNext } : null}
+      />
+    </Frame>
   )
 }

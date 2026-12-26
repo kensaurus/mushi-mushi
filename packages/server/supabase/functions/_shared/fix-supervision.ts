@@ -42,6 +42,7 @@ import { isReadRow } from './diff-read-gate.ts'
 import type { DeciderKind } from './fix-decisions.ts'
 import { countsAsPerson, isUnverifiedConsole } from './person-proof.ts'
 import { OUTSIDE_FIX_AGENT } from './auto-decide.ts'
+import { isBugFix } from './upkeep-link.ts'
 
 const SUPERVISION_DAYS = 30
 const DAY_MS = 86_400_000
@@ -217,13 +218,17 @@ export async function loadFixSupervision(db: SupabaseClient, projectId: string, 
     db.from('fix_attempts').select('id, shipped_at').eq('project_id', projectId).gte('shipped_at', since).limit(2000),
   ])
   if (decisions.error) return null
-  const decisionRows = (decisions.data ?? []) as DecisionRow[]
-  const shipRows = (ships.data ?? []) as Array<{ id: string; shipped_at: string | null }>
-  const shippedIds = [...new Set([...decisionRows.filter((d) => d.decision === 'merged' || d.decision === 'folded').map((d) => d.fix_attempt_id), ...shipRows.map((a) => a.id)])]
+  const allDecisions = (decisions.data ?? []) as DecisionRow[]
+  const allShips = (ships.data ?? []) as Array<{ id: string; shipped_at: string | null }>
+  const ids = [...new Set([...allDecisions.map((d) => d.fix_attempt_id), ...allShips.map((a) => a.id)])]
   const [authors, verifiedIds] = await Promise.all([
-    loadAuthors(db, shippedIds).catch(() => null),
-    loadVerifiedIds(db, projectId, decisionRows),
+    loadAuthors(db, ids).catch(() => null),
+    loadVerifiedIds(db, projectId, allDecisions),
   ])
+  // The strip is about fixes of bugs.
+  const bugFix = (id: string) => isBugFix({ agent: authors?.attempts.get(id)?.agent })
+  const decisionRows = allDecisions.filter((d) => bugFix(d.fix_attempt_id))
+  const shipRows = allShips.filter((a) => bugFix(a.id))
   return summarizeSupervision(
     decisionRows,
     // A failed read of the verified holds, or of the shipped fixes, is a failed read of the reads: never "read".

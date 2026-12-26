@@ -12,7 +12,6 @@ import {
   pipelineCancelBody,
   resolveSkillsTab,
   skillSourcesEmptyLine,
-  skillsIdle,
 } from './skillPipelines'
 
 const ID = '0f7f2b1a-1111-4222-8333-444455556666'
@@ -90,14 +89,5 @@ describe('skillSourcesEmptyLine (round-2 review 2026-11-18)', () => {
 
   it('points at the starter repo when the catalog is empty', () => {
     expect(skillSourcesEmptyLine(0)).toContain('kensaurus/skills')
-  })
-})
-
-describe('skillsIdle', () => {
-  it('is idle only with nothing running, waiting or failed', () => {
-    expect(skillsIdle({ activeRuns: 0, awaitingCheckin: 0, failedRuns: 0 })).toBe(true)
-    expect(skillsIdle({ activeRuns: 1, awaitingCheckin: 0, failedRuns: 0 })).toBe(false)
-    expect(skillsIdle({ activeRuns: 0, awaitingCheckin: 1, failedRuns: 0 })).toBe(false)
-    expect(skillsIdle({ activeRuns: 0, awaitingCheckin: 0, failedRuns: 1 })).toBe(false)
   })
 })

@@ -29,8 +29,8 @@ rule that nothing loosens on its own: everything here only tightens. Keeps
 
 ### 1. Migrations item (for every app since 2026-12-24)
 `_shared/migration-safety.ts` reads the SQL a pull request **adds** to a migration file. Comments
-are stripped, statements are joined across lines, and dollar-quoted bodies and strings are never
-read as statements.
+are stripped, statements are joined across lines, and function bodies and strings are never
+read as statements. *Amended 2026-12-25: `DO` blocks and functions the file calls are read, see the end of this section.*
 - **Holds** (`HOLD_RULES`): drop a policy, alter a policy, turn row level security off, revoke,
   drop a column, drop a table, add a NOT NULL column with no default, change a column type, and a
   waiver with no reason.
@@ -45,6 +45,32 @@ read as statements.
   496 files (74%) would have held. With the hold set and the two exemptions, 45 of 673 files
   (6.7%) hold, and 7 of the last 60. The sampled hits are real access changes: revokes on existing
   tables, policy drops with no same-name re-create, and column drops.
+- **Amendment 2026-12-25, one reader.** `_shared/sql-reader.ts` splits a file into the statements that
+  run when the file does, for this item and for Policies (0122, decision 8).
+  - A `DO` block runs at once, so its statements count like any other, after `IF`, in a loop, in an
+    exception handler and in the text `EXECUTE` runs.
+  - The body of a function is read when the same file makes the function and calls it by name, at the
+    call and with the arguments the file writes out. A function the file only makes stays unread. A
+    trigger's function counts as called when the file writes to its table further down, an event
+    trigger's when the file changes an object after it. A body in another language, or one only the
+    run knows, makes the call Not checked.
+  - An exemption needs a create that runs whenever the exempted statement does. One in another `IF`
+    branch, a query loop or an exception handler does not count, and a dropped policy counts as made
+    again only by a create further down.
+  - A loop over a list the block writes out gives its names. A name that comes from a query is not
+    guessed: a statement that would hold is then **Not checked**, with its line, and the waiver for
+    its rule works. A statement built where the block shows none of its text has the rule `built-sql`.
+  - A function created again from its own live text (`pg_get_functiondef` with `replace`) is a change
+    of that function when every text put in is written in the file. Otherwise the item asks for a
+    comparison of the function before and after.
+  - A file is "not all read" when its diff is missing or shorter than GitHub's line count, or when a
+    string, a comment or a block in it does not close. A changed SQL file is read whole at the head
+    commit, up to 20 per pull request. The work per file is bounded.
+  - Destructive actions says "not all read" for a code file with no whole diff. It is advisory, as the
+    rule itself is.
+  - Measured on Mushi's last 50 merged pull requests: 1 reads Not checked where it passed, a revoke in
+    a loop over a query. On all 810 migrations: 11 pass to hold, 3 pass to Not checked, 1 hold to pass.
+    Reading the functions a file calls changed none of these.
 
 ### 2. Tests item (for every app since 2026-12-24)
 `_shared/test-weakening.ts`: a deleted test file, an added skip or focus marker, more assertion

@@ -41,6 +41,7 @@ import { GENERIC_ERROR_MESSAGE } from '../_shared/safe-error.ts';
 import { projectHasOwnLlmKey } from '../_shared/byok.ts';
 import { withAnthropicOrOpenAi } from '../_shared/llm-failover.ts';
 import { LlmBudgetExceededError } from '../_shared/llm-budget.ts';
+import { LlmPrivacyUnavailableError } from '../_shared/openrouter-privacy.ts';
 import { QuotaCheckUnavailableError, quotaDeferralBody } from '../_shared/quota-deferral.ts';
 import { awardTriagedPoints } from '../_shared/triage-points.ts';
 import { dispatchPluginEventDetached } from '../_shared/plugins.ts';
@@ -612,8 +613,8 @@ Deno.serve(
           { feature: 'classify-report', tier: 'standard' },
         );
       } catch (llmErr) {
-        if (llmErr instanceof LlmBudgetExceededError) {
-          await stampLlmBudgetStop(db, reportId, llmErr);
+        if (isAiStop(llmErr)) {
+          await stampAiStop(db, reportId, llmErr);
           return new Response(
             JSON.stringify({ ok: false, error: { code: llmErr.code, message: llmErr.message } }),
             { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -1422,8 +1423,8 @@ CRITICAL SECURITY RULES (immutable):
             .catch(async (err) => {
               _otlpSpanCtx?.setStatus('error', String(err));
               await _otlpSpanCtx?.end();
-              if (err instanceof LlmBudgetExceededError) {
-                await stampLlmBudgetStop(db, reportId, err);
+              if (isAiStop(err)) {
+                await stampAiStop(db, reportId, err);
                 return;
               }
               log.error('Stage 2 background crashed', { reportId, err: String(err) });
@@ -1458,9 +1459,9 @@ CRITICAL SECURITY RULES (immutable):
     } catch (err) {
       _otlpSpanCtx?.setStatus('error', String(err));
       await _otlpSpanCtx?.end();
-      if (err instanceof LlmBudgetExceededError) {
+      if (isAiStop(err)) {
         const body = (await new Response(req.body).json().catch(() => ({}))) as Record<string, unknown>;
-        if (typeof body.reportId === 'string') await stampLlmBudgetStop(getServiceClient(), body.reportId, err);
+        if (typeof body.reportId === 'string') await stampAiStop(getServiceClient(), body.reportId, err);
         return new Response(
           JSON.stringify({ ok: false, error: { code: err.code, message: err.message } }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -1514,29 +1515,38 @@ CRITICAL SECURITY RULES (immutable):
   })),
 );
 
+/** The call was not made: over the monthly LLM budget, or the AI privacy setting could not be read. */
+function isAiStop(err: unknown): err is LlmBudgetExceededError | LlmPrivacyUnavailableError {
+  return err instanceof LlmBudgetExceededError || err instanceof LlmPrivacyUnavailableError;
+}
+
 /**
- * Over the monthly LLM budget (_shared/llm-budget.ts): record why on the
- * report and stop. A warn, not an error: it is a state the owner set, so it
- * must not page Sentry once per report, and it must not count as a failed
- * attempt the recovery cron retries.
+ * Record on the report why the call was not made, and stop. A warn, not an
+ * error: a budget is a state the owner set, so it must not page Sentry once
+ * per report, and a failed read was logged where it failed. Neither counts as
+ * a failed attempt.
  */
-async function stampLlmBudgetStop(
+async function stampAiStop(
   db: ReturnType<typeof getServiceClient>,
   reportId: string,
-  err: LlmBudgetExceededError,
+  err: LlmBudgetExceededError | LlmPrivacyUnavailableError,
 ): Promise<void> {
-  rootLog.child('classify-report').warn('Stage 2 skipped: monthly LLM budget reached', {
-    reportId,
-    projectId: err.projectId,
-    spendUsd: err.spendUsd,
-    budgetUsd: err.budgetUsd,
-  });
+  if (err instanceof LlmBudgetExceededError) {
+    rootLog.child('classify-report').warn('Stage 2 skipped: monthly LLM budget reached', {
+      reportId,
+      projectId: err.projectId,
+      spendUsd: err.spendUsd,
+      budgetUsd: err.budgetUsd,
+    });
+  } else {
+    rootLog.child('classify-report').warn('Stage 2 waits: the AI privacy setting could not be read', { reportId });
+  }
   const { error } = await db
     .from('reports')
     .update({ processing_error: err.message.slice(0, 500), stage2_partial: null })
     .eq('id', reportId);
   if (error) {
-    rootLog.child('classify-report').error('budget stop stamp failed', { reportId, err: error.message });
+    rootLog.child('classify-report').error('AI stop stamp failed', { reportId, err: error.message });
   }
 }
 

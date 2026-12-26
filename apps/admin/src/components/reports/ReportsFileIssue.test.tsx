@@ -13,15 +13,17 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { installApp } from '../../lib/__fixtures__/fakeCaches'
 
-const calls: Array<{ path: string; body: unknown }> = []
+const calls: Array<{ path: string; body: unknown; key?: string }> = []
 const state = vi.hoisted(() => ({ reply: { ok: true, data: { reportId: 'r-new' } } as unknown, lanes: [] as unknown[], hosts: [] as unknown[] }))
 vi.mock('../../lib/supabase', () => ({
-  apiFetch: async (path: string, init?: { body?: string }) => {
-    calls.push({ path, body: init?.body ? JSON.parse(init.body) : null })
+  apiFetch: async (path: string, init?: { body?: string; idempotencyKey?: string }) => {
+    calls.push({ path, body: init?.body ? JSON.parse(init.body) : null, key: init?.idempotencyKey })
     return state.reply
   },
 }))
+vi.mock('../../lib/auth', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }))
 vi.mock('../../lib/usePageData', () => ({
   usePageData: () => ({ data: { lanes: state.lanes, hosts: state.hosts, projects: [], generatedAt: '' }, loading: false, error: null, reload: vi.fn() }),
 }))
@@ -82,7 +84,7 @@ describe('ReportsFileIssue', () => {
     type('What happened', 'Tap Account. Blank for 5 s, then the list.')
     type('Where', 'Account')
     await send()
-    expect(calls[0]).toEqual({
+    expect(calls[0]).toMatchObject({
       path: '/v1/admin/projects/p1/reports',
       body: { title: 'The Account page takes 5 seconds to open', description: 'Tap Account. Blank for 5 s, then the list.', category: 'slow', component: 'Account' },
     })
@@ -136,5 +138,41 @@ describe('ReportsFileIssue', () => {
     await send()
     expect(container.querySelector('[role="alert"]')!.textContent).toBe('This app already had 30 reports filed in the last hour. Try again later.')
     expect(onFiled).not.toHaveBeenCalled()
+  })
+})
+
+describe('without a connection', () => {
+  const lost = { ok: false, error: { code: 'NETWORK_ERROR', message: 'Failed to fetch' } }
+  const write = () => {
+    render()
+    type('In one line', 'Total shows NaN')
+    type('What happened', 'Leave the amount empty.')
+  }
+
+  it('the installed app keeps the report and says so; the form is free for the next one', async () => {
+    const caches = installApp()
+    state.reply = lost
+    write()
+    await send()
+    await vi.waitFor(() => expect(container.textContent).toContain('The report waits here'))
+    const kept = await caches.open('mushi-waiting')
+    const [entry] = await kept.keys()
+    expect(await (await kept.match(entry.url))!.json()).toMatchObject({ userId: 'u1', projectId: 'p1', appName: 'yen-yen', key: calls[0].key, body: { title: 'Total shows NaN' } })
+    expect(container.querySelector<HTMLInputElement>('input[maxlength="200"]')!.value).toBe('')
+  })
+
+  it('a browser tab keeps the words in the form; pressed again it is the same report until an answer came', async () => {
+    installApp(false)
+    state.reply = lost
+    write()
+    await send()
+    expect(container.textContent).toContain('Failed to fetch')
+    state.reply = { ok: false, error: { code: 'RATE_LIMITED', message: 'Later.' } }
+    await send()
+    await send()
+    const keys = calls.map((c) => c.key)
+    expect(keys[1]).toBe(keys[0])
+    expect(keys[2]).not.toBe(keys[1])
+    expect(container.querySelector<HTMLInputElement>('input[maxlength="200"]')!.value).toBe('Total shows NaN')
   })
 })

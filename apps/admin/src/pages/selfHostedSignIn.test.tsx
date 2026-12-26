@@ -6,7 +6,7 @@
  * to ask, in the same words for every address.
  */
 import { act, createElement, type ReactElement } from 'react'
-import { createRoot } from 'react-dom/client'
+import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -24,9 +24,12 @@ vi.mock('../lib/supabase', () => ({ apiFetch: vi.fn(async () => ({ ok: true, dat
 vi.mock('../lib/toast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(), push: vi.fn(), warn: vi.fn() }) }))
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
+const roots: Root[] = []
 async function draw(node: ReactElement, path = '/'): Promise<string> {
   const host = document.body.appendChild(document.createElement('div'))
-  await act(async () => createRoot(host).render(createElement(MemoryRouter, { initialEntries: [path] }, node)))
+  const root = createRoot(host)
+  roots.push(root)
+  await act(async () => root.render(createElement(MemoryRouter, { initialEntries: [path] }, node)))
   return host.textContent ?? ''
 }
 async function login(path: string): Promise<string> {
@@ -35,8 +38,16 @@ async function login(path: string): Promise<string> {
   const { LoginPage } = await import('./LoginPage')
   return draw(createElement(LoginPage), path)
 }
-beforeEach(() => Object.assign(server, { cloud: false, known: true, google: false, signupClosed: true, sso: false }))
-afterEach(() => document.body.replaceChildren())
+beforeEach(() => {
+  Object.assign(server, { cloud: false, known: true, google: false, signupClosed: true, sso: false })
+  // The page asks the sign-in server how it is: no answer here, and none after the test is over.
+  vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})))
+})
+afterEach(async () => {
+  await act(async () => roots.splice(0).forEach((root) => root.unmount()))
+  vi.unstubAllGlobals()
+  document.body.replaceChildren()
+})
 
 it('says which way of signing in there is', async () => {
   expect(await login('/login')).toContain('Google and GitHub sign-in are not set up on this server. Use your email and password.')

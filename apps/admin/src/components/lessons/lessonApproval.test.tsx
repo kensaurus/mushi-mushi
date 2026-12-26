@@ -14,7 +14,6 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LessonRuleRows, lessonWaitsForApproval } from './LessonRuleRows'
-import { LessonsSnapshotStrip, lessonsWaitingTitle } from './LessonsSnapshotStrip'
 import { EMPTY_LESSONS_STATS, type LessonsStats } from './LessonsStatsTypes'
 import { resolveLessonsLandingTab } from '../../lib/lessonsView'
 import { LessonApproveBar } from './LessonApproveBar'
@@ -78,30 +77,15 @@ describe('a lesson waiting for approval', () => {
     expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Approve')).toBe(false)
   })
 
-  it('a member sees the label but cannot approve', () => {
-    const onApprove = render([row()], vi.fn(), false)
-    const approve = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Approve')!
-    expect(approve.disabled).toBe(true)
-    expect(approve.title).toBe('Only project owners and admins can approve lessons.')
-    expect(onApprove).not.toHaveBeenCalled()
+  it('a member reads that it waits, with nothing to press', () => {
+    render([row()], vi.fn(), false)
+    expect(host.querySelector('[data-testid="lesson-waiting"]')).not.toBeNull()
+    expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Approve')).toBe(false)
   })
 
-  it('the banner asks owners and admins in the same words as Home, and tells members who approves', () => {
-    expect(lessonsWaitingTitle(2, true)).toBe('2 lessons are waiting for your approval before agents can use them.')
-    expect(lessonsWaitingTitle(1, true)).toBe('1 lesson is waiting for your approval before agents can use it.')
-    expect(lessonsWaitingTitle(3, false)).toBe('3 lessons are waiting for an owner or admin to approve them before agents can use them.')
-  })
-
-  it('says a waiting lesson first of all, with the button that goes to it', () => {
-    const stats: LessonsStats = { ...EMPTY_LESSONS_STATS, hasAnyProject: true, activeLessons: 4, waitingApproval: 1, readyToPromote: 1, topPriority: 'lessons_waiting' }
-    const onTab = vi.fn()
-    act(() => root.render(createElement(MemoryRouter, null, createElement(LessonsSnapshotStrip, { stats, statsFetchedAt: null, onTab, canApprove: true }))))
-    // The waiting one is among the four active ones, and guides nothing yet.
-    expect(host.textContent).toContain('3 rules guide every new diagnosis and fix. 1 lesson is waiting for your approval before agents can use it.')
-    const button = host.querySelector<HTMLButtonElement>('[data-testid="lessons-lead-action"]')!
-    expect(button.textContent).toContain('Review 1')
-    act(() => button.click())
-    expect(onTab).toHaveBeenCalledWith('lessons')
+  it('a member reads who approves', () => {
+    render([row()], vi.fn(), false)
+    expect(host.querySelector('[data-testid="lesson-waiting"]')?.textContent).toBe("Waiting for an owner or admin to approve. Agents don't see it yet.")
   })
 
   it('one waiting lesson has no bar for many: its row has its own buttons', () => {
@@ -112,6 +96,13 @@ describe('a lesson waiting for approval', () => {
   it('a visit opens the lessons tab when lessons wait', () => {
     const stats: LessonsStats = { ...EMPTY_LESSONS_STATS, hasAnyProject: true, waitingApproval: 2, topPriority: 'lessons_waiting' }
     expect(resolveLessonsLandingTab(stats)).toBe('lessons')
+  })
+
+  // The page's question is which mistake keeps coming back; the rules lead only when one wants an answer.
+  it('with nothing waiting it opens the patterns, and the rules when there is no pattern', () => {
+    const calm: LessonsStats = { ...EMPTY_LESSONS_STATS, hasAnyProject: true, activeLessons: 4, topPriority: 'healthy' }
+    expect(resolveLessonsLandingTab({ ...calm, candidateClusters: 3 })).toBe('clusters')
+    expect(resolveLessonsLandingTab(calm)).toBe('lessons')
   })
 })
 

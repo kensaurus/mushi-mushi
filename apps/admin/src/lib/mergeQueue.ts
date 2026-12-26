@@ -14,6 +14,7 @@
 import { apiFetch } from './supabase'
 import { consoleDate } from './format'
 import { automationField } from './automatedBrowser'
+import type { UpkeepOffer } from './upkeep'
 
 export type MergeQueueState = 'queued' | 'waiting' | 'resolving' | 'blocked' | 'merged' | 'removed'
 
@@ -135,18 +136,19 @@ export function prLink(row: Pick<MergeQueueRow, 'repo' | 'pr_number'>): string {
 
 /**
  * Queue fixes to merge when ready. `personProof` after "Verify it's you" (R4-2): each merge is then
- * the person's verified decision, and a high-risk fix may merge on its own.
+ * the person's verified decision, and a high-risk fix may merge on its own. `commits`: for upkeep, the commit the
+ * page showed, by fix; the server sends no other one on.
  */
-export async function queueMerges(fixIds: string[], opts: { personProof?: boolean } = {}) {
+export async function queueMerges(fixIds: string[], opts: { personProof?: boolean; commits?: Record<string, string | null> } = {}) {
   return apiFetch<{ queued: number; skipped: Array<{ fixId: string; reason: string }>; verified?: boolean }>('/v1/admin/merge-queue', {
     method: 'POST',
-    body: JSON.stringify({ fixIds, ...(opts.personProof ? { personProof: true } : {}), ...automationField() }),
+    body: JSON.stringify({ fixIds, ...(opts.commits ? { commits: opts.commits } : {}), ...(opts.personProof ? { personProof: true } : {}), ...automationField() }),
   })
 }
 
 export async function loadMergeQueue(projectId: string | null) {
   const qs = projectId ? `?projectId=${encodeURIComponent(projectId)}` : ''
-  return apiFetch<{ rows: MergeQueueRow[]; trains?: ReleaseTrain[]; release?: ReleaseSettings[] }>(`/v1/admin/merge-queue${qs}`, { cache: 'no-store' })
+  return apiFetch<{ rows: MergeQueueRow[]; trains?: ReleaseTrain[]; release?: ReleaseSettings[]; upkeep?: UpkeepOffer[] }>(`/v1/admin/merge-queue${qs}`, { cache: 'no-store' })
 }
 
 export async function saveReleaseSettings(projectId: string, patch: Partial<Pick<ReleaseSettings, 'mode' | 'intervalMinutes' | 'maxMembers' | 'autoDecide' | 'mergeWithoutCi' | 'readyLocalDrafts' | 'ownerMergesOnly'>> & { reason?: string }) {
@@ -160,9 +162,9 @@ export async function removeFromMergeQueue(id: string) {
   return apiFetch<{ id: string; state: MergeQueueState; restoreWithinMinutes?: number }>(`/v1/admin/merge-queue/${id}`, { method: 'DELETE' })
 }
 
-/** Undo for Remove: puts the PR back in the queue (audited; within a few minutes of Remove). */
-export async function restoreToMergeQueue(id: string) {
-  return apiFetch<{ id: string; state: MergeQueueState }>(`/v1/admin/merge-queue/${id}/restore`, { method: 'POST' })
+/** Undo for Remove: puts the PR back in the queue (audited; within a few minutes of Remove). `commit`: the one the page showed on the row. */
+export async function restoreToMergeQueue(id: string, commit: string | null) {
+  return apiFetch<{ id: string; state: MergeQueueState }>(`/v1/admin/merge-queue/${id}/restore`, { method: 'POST', body: JSON.stringify({ commit }) })
 }
 
 /**

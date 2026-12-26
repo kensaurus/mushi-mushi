@@ -80,9 +80,13 @@ so one route is enough.
 
 The installer makes this server's own keys for notices on phones and browsers,
 so nothing goes through Mushi Mushi. Turn them on in the console, on each
-device: **Settings → Voice reports → Push to this device**. Phones and browsers take
+device: **Settings → Display & sidebar → Notices on your devices**. Phones and browsers take
 notices only from an `https` address (or `localhost`), and an iPhone only after
 you add the console to the Home Screen.
+
+Add your own console, not ours: your server's address is its own app. Somebody who
+already has the hosted app can type your address there under **My own server**, and
+it opens in the browser.
 
 An older install has no keys yet. `mushi.sh update` does not change the scripts
 and compose files in your folder, so get the new `mushi.sh` first:
@@ -104,6 +108,9 @@ npx mushi-mushi@latest selfhost push-keys --contact you@example.com
 
 It writes them to `push-keys.env` and prints where they go. `selfhost doctor`
 has a line **Notices on phones** that says whether the server can send.
+
+The server looks for news every five minutes, for up to 100 people at a time. With more people
+than that it takes turns, and a notice can come a few minutes later.
 
 ### Any model: your own server or a hosted one
 

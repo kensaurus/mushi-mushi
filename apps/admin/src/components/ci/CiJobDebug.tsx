@@ -44,13 +44,22 @@ import { Sign } from '../signal/Sign'
 
 interface CiDebugApi {
   open: (jobId: string) => void
+  /** Whether to offer a change to this app: false only for a known viewer (lib/fixGate). */
+  mayChange: (projectId: string) => boolean
 }
+
+const anyApp = () => true
 
 const CiDebugContext = createContext<CiDebugApi | null>(null)
 
 /** The page's debug drawer, or null outside a CiDebugProvider. */
 export function useCiDebug(): CiDebugApi | null {
   return useContext(CiDebugContext)
+}
+
+/** Whether to offer a re-run, a cancel or a fix for a job of this app; the server decides again. */
+export function useCiMayChange(): (projectId: string) => boolean {
+  return useContext(CiDebugContext)?.mayChange ?? anyApp
 }
 
 const WHY_BUTTON =
@@ -88,10 +97,10 @@ async function explainCall(jobId: string) {
 }
 
 /** The provider: holds the open job, fetches its debug view once per open, renders the drawer. */
-export function CiDebugProvider({ children, onChanged }: { children: ReactNode; onChanged?: () => void }) {
+export function CiDebugProvider({ children, onChanged, mayChange = anyApp }: { children: ReactNode; onChanged?: () => void; mayChange?: (projectId: string) => boolean }) {
   const [state, dispatch] = useReducer(debugPanelReducer, null, () => initialPanelState(null))
   const open = useCallback((jobId: string) => dispatch({ type: 'open', jobId }), [])
-  const api = useMemo(() => ({ open }), [open])
+  const api = useMemo(() => ({ open, mayChange }), [open, mayChange])
 
   // One read per open (not on every 30 s poll of the page).
   useEffect(() => {
@@ -141,6 +150,7 @@ const SECTION_H = 'mb-1 text-xs font-semibold text-fg-secondary'
 
 function Explanation({ state, dispatch }: { state: CiPanelState; dispatch: (e: CiPanelEvent) => void }) {
   const d = state.data!
+  const mayChange = useCiMayChange()(d.job.projectId)
   const e = d.explanation
   const run = async () => {
     dispatch({ type: 'explainStart' })
@@ -164,7 +174,7 @@ function Explanation({ state, dispatch }: { state: CiPanelState; dispatch: (e: C
       </section>
     )
   }
-  if (!d.actions.explain) return null
+  if (!d.actions.explain || !mayChange) return null
   return (
     <section className="flex flex-col gap-1.5" data-testid="ci-debug-explain">
       <Btn kind="run" size="sm" variant="primary" onClick={run} loading={state.explain.state === 'busy'} leadingIcon={<IconIntelligence size={13} />}>
@@ -262,6 +272,7 @@ const ACTION_DONE: Record<CiPanelAction, string> = {
 
 function Actions({ state, dispatch, onChanged }: { state: CiPanelState; dispatch: (e: CiPanelEvent) => void; onChanged?: () => void }) {
   const d = state.data!
+  const mayChange = useCiMayChange()(d.job.projectId)
   const act = async (action: CiPanelAction) => {
     dispatch({ type: 'actionStart', action })
     if (action === 'repair') {
@@ -291,12 +302,12 @@ function Actions({ state, dispatch, onChanged }: { state: CiPanelState; dispatch
   return (
     <div className="flex flex-col gap-1.5" data-testid="ci-debug-actions">
       <div className="flex flex-wrap items-center gap-1.5">
-        {d.actions.rerun && (
+        {mayChange && d.actions.rerun && (
           <Btn kind="run" glyph="refresh" size="sm" variant="ghost" onClick={() => void act('rerun')} loading={a.rerun.state === 'busy'} disabled={busyOrDone('rerun')} leadingIcon={<IconRerun size={13} />} data-testid="ci-debug-rerun">
             {a.rerun.state === 'done' ? <><Sign char="✓" className="mr-1" />Re-run queued</> : 'Re-run failed jobs'}
           </Btn>
         )}
-        {d.actions.cancel &&
+        {mayChange && d.actions.cancel &&
           (a.cancel.state === 'confirm' ? (
             <Btn kind="destructive" glyph="stop" size="sm" variant={a.repair.state === 'confirm' ? 'link' : 'danger'} onClick={() => void act('cancel')} leadingIcon={<IconBan size={13} />} data-testid="ci-debug-cancel-confirm">
               Confirm: cancel the whole run
@@ -306,7 +317,7 @@ function Actions({ state, dispatch, onChanged }: { state: CiPanelState; dispatch
               {a.cancel.state === 'done' ? <><Sign char="✓" className="mr-1" />Cancelling</> : 'Cancel run'}
             </Btn>
           ))}
-        {d.actions.ciRepair &&
+        {mayChange && d.actions.ciRepair &&
           (a.repair.state === 'confirm' ? (
             <Btn kind="fix" size="sm" variant="primary" onClick={() => void act('repair')} leadingIcon={<IconSend size={13} />} data-testid="ci-debug-repair-confirm">
               Confirm: an agent makes CI green
@@ -394,8 +405,9 @@ export function CiRerunRunButton({ jobIds, projectId, label = 'Re-run', onDone }
   const [state, setState] = useState<{ state: 'idle' | 'busy' | 'done' | 'part' | 'error'; message: string | null; fix: CiDebugFix | null }>({ state: 'idle', message: null, fix: null })
   // The runs a press did not re-run; the next press takes only those.
   const [refusedIds, setRefusedIds] = useState<string[]>([])
+  const mayChange = useCiMayChange()
   const left = jobIds.filter((id) => refusedIds.includes(id))
-  if (jobIds.length === 0) return null
+  if (jobIds.length === 0 || !mayChange(projectId)) return null
   const run = async () => {
     const ids = left.length > 0 ? left : jobIds
     setState({ state: 'busy', message: null, fix: null })

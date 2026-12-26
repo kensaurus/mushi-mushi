@@ -42,6 +42,8 @@ interface SharedSourceViewer {
   currentOrgId: string | null
   /** Apps the caller can open (accessibleProjectIds, or the key's own app). */
   accessibleProjectIds: ReadonlySet<string>
+  /** Those the caller may also change (writableApps): what the sync route asks. */
+  writableProjectIds: ReadonlySet<string>
 }
 
 interface SharedSourceOwner {
@@ -107,6 +109,6 @@ export function shapeSharedSource(
     last_sync_error: src.last_sync_error,
     owner_project_id: src.project_id,
     owner_project_name: owner?.name ?? null,
-    can_sync: viewer.accessibleProjectIds.has(src.project_id),
+    can_sync: viewer.writableProjectIds.has(src.project_id),
   }
 }

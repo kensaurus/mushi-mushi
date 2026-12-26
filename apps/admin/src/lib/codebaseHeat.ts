@@ -41,7 +41,6 @@ export interface HeatTile {
 
 /**
  * Tiles drawn per folder; the rest fold into one "N smaller files" tile.
- * @internal Exported for tests.
  */
 export const MAX_HEAT_TILES = 60
 
@@ -51,7 +50,7 @@ export const MAX_HEAT_TILES = 60
  * code all sits in `src/` does not start on one tile. Returns the prefix
  * actually shown.
  */
-export function heatTiles(heat: CodebaseHeatResponse, prefix: string): { prefix: string; tiles: HeatTile[] } {
+export function heatTiles(heat: CodebaseHeatResponse, prefix: string, max = MAX_HEAT_TILES): { prefix: string; tiles: HeatTile[] } {
   let at = prefix
   for (let guard = 0; guard < 64; guard++) {
     const tiles = childTiles(heat, at)
@@ -59,9 +58,9 @@ export function heatTiles(heat: CodebaseHeatResponse, prefix: string): { prefix:
       at = tiles[0].path
       continue
     }
-    return { prefix: at, tiles: capTiles(tiles) }
+    return { prefix: at, tiles: capTiles(tiles, max) }
   }
-  return { prefix: at, tiles: capTiles(childTiles(heat, at)) }
+  return { prefix: at, tiles: capTiles(childTiles(heat, at), max) }
 }
 
 function childTiles(heat: CodebaseHeatResponse, prefix: string): HeatTile[] {
@@ -105,10 +104,10 @@ function childTiles(heat: CodebaseHeatResponse, prefix: string): HeatTile[] {
   return [...byKey.values()].sort((a, b) => b.lines - a.lines || b.files - a.files || (a.name < b.name ? -1 : 1))
 }
 
-function capTiles(tiles: HeatTile[]): HeatTile[] {
-  if (tiles.length <= MAX_HEAT_TILES) return tiles
-  const kept = tiles.slice(0, MAX_HEAT_TILES - 1)
-  const rest = tiles.slice(MAX_HEAT_TILES - 1)
+function capTiles(tiles: HeatTile[], max: number): HeatTile[] {
+  if (tiles.length <= max) return tiles
+  const kept = tiles.slice(0, max - 1)
+  const rest = tiles.slice(max - 1)
   const files = rest.reduce((n, t) => n + t.files, 0)
   kept.push({
     key: 'more',
@@ -219,6 +218,33 @@ export function hottestFiles(heat: CodebaseHeatResponse, prefix: string, limit =
   return out
     .sort((a, b) => b.reports - a.reports || b.fixes - a.fixes || b.findings - a.findings || b.lines - a.lines)
     .slice(0, limit)
+}
+
+/**
+ * The folder under `prefix` whose own files have the most open reports, each report counted once
+ * per folder, or null when no report points at a file here. A tie goes to the smaller folder.
+ */
+export function hottestFolder(heat: CodebaseHeatResponse, prefix: string): { path: string; reports: number; of: number } | null {
+  const base = prefix ? `${prefix}/` : ''
+  const counts = new Map<string, number>()
+  let of = 0
+  for (const r of heat.report_list) {
+    const dirs = new Set<string>()
+    for (const i of r.paths) {
+      const p = heat.paths[i]
+      if (p?.startsWith(base)) dirs.add(p.slice(0, Math.max(0, p.lastIndexOf('/'))))
+    }
+    if (dirs.size > 0) of++
+    for (const d of dirs) counts.set(d, (counts.get(d) ?? 0) + 1)
+  }
+  if (counts.size === 0) return null
+  const lines = new Map<string, number>()
+  heat.paths.forEach((p, i) => {
+    const d = p.slice(0, Math.max(0, p.lastIndexOf('/')))
+    if (counts.has(d)) lines.set(d, (lines.get(d) ?? 0) + (heat.lines[i] ?? 0))
+  })
+  const [path, reports] = [...counts].sort((a, b) => b[1] - a[1] || (lines.get(a[0]) ?? 0) - (lines.get(b[0]) ?? 0) || (a[0] < b[0] ? -1 : 1))[0]!
+  return { path, reports, of }
 }
 
 /** The open reports that point at one file. */

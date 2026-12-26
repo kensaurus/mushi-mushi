@@ -1,186 +1,55 @@
 /**
  * FILE: apps/admin/src/components/research/ResearchSessionTable.tsx
- * PURPOSE: History table for Firecrawl research sessions with mode/age filters.
+ * PURPOSE: The earlier searches, newest first: what was asked, how much came back, when. A row opens its findings.
  */
 
-import { Badge, RelativeTime, SegmentedControl, EmptyState } from '../ui'
+import { useState } from 'react'
+import { Btn, RelativeTime } from '../ui'
+import { ListRow, ListRows } from '../ui/page-layout'
+import { pluralizeWithCount, withoutAddresses } from '../../lib/format'
 import type { SessionRow } from './types'
-import { MODE_TONE } from './types'
-import { withoutAddresses } from '../../lib/format'
 
-type SessionMode = 'all' | 'search' | 'scrape'
-type SessionAge = 'all' | '24h' | '7d'
+const SHOWN = 12
 
-const AGE_LIMITS: Record<SessionAge, number | null> = {
-  all: null,
-  '24h': 24 * 60 * 60 * 1000,
-  '7d': 7 * 24 * 60 * 60 * 1000,
-}
-
-interface Props {
-  sessions: SessionRow[]
-  projectName: string | null
-  modeFilter: SessionMode
-  ageFilter: SessionAge
-  onModeFilterChange: (mode: SessionMode) => void
-  onAgeFilterChange: (age: SessionAge) => void
+export function ResearchSessionTable({ sessions, onOpenSession, activeSessionId = null }: {
+  sessions: readonly SessionRow[]
   onOpenSession: (id: string) => void
   activeSessionId?: string | null
-  /** The page's first-step card already says "No searches yet" with its button. */
-  firstStepShown?: boolean
-  /** Opens the Search tab (the search box is there, not above this list). */
-  onSearch?: () => void
-}
-
-function filterSessions(
-  sessions: SessionRow[],
-  modeFilter: SessionMode,
-  ageFilter: SessionAge,
-): SessionRow[] {
-  return sessions.filter((s) => {
-    if (modeFilter !== 'all' && s.mode !== modeFilter) return false
-    const limit = AGE_LIMITS[ageFilter]
-    if (limit !== null) {
-      const age = Date.now() - new Date(s.created_at).getTime()
-      if (age > limit) return false
-    }
-    return true
-  })
-}
-
-export function ResearchSessionTable({
-  sessions,
-  projectName,
-  modeFilter,
-  ageFilter,
-  onModeFilterChange,
-  onAgeFilterChange,
-  onOpenSession,
-  activeSessionId,
-  firstStepShown = false,
-  onSearch,
-}: Props) {
-  const filtered = filterSessions(sessions, modeFilter, ageFilter)
-
-  if (sessions.length === 0) {
-    // Round-2 sweep 2026-11-18: two stacked empty states, and this one said
-    // "search above" though the search box is on the Search tab.
-    if (firstStepShown) return null
-    return (
-      <EmptyState
-        title={projectName ? `No research sessions for ${projectName} yet` : 'No research sessions yet'}
-        description="Each web search is saved here so you can reopen its results and attach findings to a bug."
-        action={
-          onSearch ? (
-            <button
-              type="button"
-              onClick={onSearch}
-              className="text-xs font-medium text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity"
-            >
-              Open Search
-            </button>
-          ) : undefined
-        }
-      />
-    )
-  }
-
+}) {
+  const [all, setAll] = useState(false)
+  const rows = all ? sessions : sessions.slice(0, SHOWN)
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <SegmentedControl
-          size="sm"
-          label="Mode"
-          value={modeFilter}
-          options={[
-            { id: 'all', label: 'All' },
-            { id: 'search', label: 'Search' },
-            { id: 'scrape', label: 'Scrape' },
-          ]}
-          onChange={onModeFilterChange}
-        />
-        <SegmentedControl
-          size="sm"
-          label="Since"
-          value={ageFilter}
-          options={[
-            { id: 'all', label: 'All' },
-            { id: '24h', label: '24h' },
-            { id: '7d', label: '7d' },
-          ]}
-          onChange={onAgeFilterChange}
-        />
-        <span className="text-xs text-fg-secondary">
-          {filtered.length}/{sessions.length} shown
-        </span>
-      </div>
-
-      {filtered.length === 0 ? (
-        <EmptyState
-          title="No sessions match these filters"
-          description="Try widening the time window or clearing mode filters."
-          action={
-            <button
-              type="button"
-              onClick={() => {
-                onModeFilterChange('all')
-                onAgeFilterChange('all')
-              }}
-              className="text-xs font-medium text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity"
-            >
-              Clear filters
-            </button>
-          }
-        />
-      ) : (
-        <div className="overflow-hidden rounded-md border border-edge">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Query</th>
-                <th>Mode</th>
-                <th>Results</th>
-                <th>When</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((s) => {
-                const isActive = activeSessionId === s.id
-                return (
-                  <tr
-                    key={s.id}
-                    className={isActive ? 'bg-brand/5' : ''}
-                  >
-                    {/* mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas) */}
-                    <td className="max-w-[32ch] truncate font-medium text-fg" title={withoutAddresses(s.query)}>
-                      {withoutAddresses(s.query)}
-                    </td>
-                    <td>
-                      <Badge className={MODE_TONE[s.mode]}>{s.mode}</Badge>
-                    </td>
-                    <td>{s.result_count}</td>
-                    <td className="text-fg-muted">
-                      <RelativeTime value={s.created_at} />
-                    </td>
-                    <td className="text-right">
-                      <button
-                        type="button"
-                        onClick={() => onOpenSession(s.id)}
-                        className={`text-xs font-medium hover:underline ${
-                          isActive ? 'text-brand' : 'text-accent'
-                        }`}
-                      >
-                        {isActive ? 'Viewing' : 'Open →'}
-                      </button>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
+    <>
+      <ListRows aria-label="Earlier searches" data-testid="research-sessions">
+        {rows.map((s) => {
+          const query = withoutAddresses(s.query)
+          const open = activeSessionId === s.id
+          return (
+            <ListRow
+              key={s.id}
+              data-testid="research-session"
+              title={
+                <button type="button" title={query} aria-current={open || undefined} onClick={() => onOpenSession(s.id)} className="max-w-full truncate text-left font-medium text-fg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60">
+                  {query}
+                </button>
+              }
+              meta={
+                <span className="flex flex-wrap justify-end gap-x-3 text-sm text-fg-secondary">
+                  {open ? <span className="font-medium text-fg">Open above</span> : null}
+                  {s.mode === 'scrape' ? <span>One page read</span> : null}
+                  <span className="tabular-nums">{s.result_count > 0 ? pluralizeWithCount(s.result_count, 'finding') : 'Nothing found'}</span>
+                  <RelativeTime value={s.created_at} />
+                </span>
+              }
+            />
+          )
+        })}
+      </ListRows>
+      {sessions.length > SHOWN ? (
+        <Btn kind="open" size="sm" variant="link" className="mt-2" onClick={() => setAll((v) => !v)}>
+          {all ? `Show ${SHOWN}` : `Show all ${sessions.length}`}
+        </Btn>
+      ) : null}
+    </>
   )
 }

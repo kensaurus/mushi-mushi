@@ -77,7 +77,7 @@ describe('BugStateBar', () => {
     expect(buttons()).toHaveLength(2)
     expect(q('bug-state-see-details')?.textContent).toBe('See the details')
     const btn = q('bug-state-action') as HTMLButtonElement
-    expect(btn.textContent).toBe('Try again')
+    expect(btn.textContent).toBe('Retry')
     act(() => btn.click())
     expect(onDispatch).toHaveBeenCalledTimes(1)
   })
@@ -104,6 +104,15 @@ describe('BugStateBar', () => {
     act(() => btn.click())
     expect(onCopyPrompt).toHaveBeenCalledTimes(1)
     expect(onDispatch).not.toHaveBeenCalled()
+  })
+
+  it('never says that a fix can go while the cause has low confidence, and keeps what follows', () => {
+    render(DIAGNOSED, { unsure: true })
+    expect(q('bug-state-line')?.textContent).toBe('This is the likely cause. Check it before you start a fix.')
+    render({ ...DIAGNOSED, line: `${DIAGNOSED.line} No fix was drafted: the budget is used up.` }, { unsure: true })
+    expect(q('bug-state-line')?.textContent).toBe('This is the likely cause. Check it before you start a fix. No fix was drafted: the budget is used up.')
+    render({ ...DIAGNOSED, line: 'This bug came back after a fix. Copy the fix prompt.' }, { unsure: true })
+    expect(q('bug-state-line')?.textContent).toBe('This bug came back after a fix. Copy the fix prompt.')
   })
 
   it('with no stack trace or file, Diagnosed points at the evidence instead of the prompt', () => {
@@ -317,6 +326,21 @@ describe('BugStateBar', () => {
     expect(q('fixes-queue-decide-accepted_risk')?.textContent).toBe('Accept the risk')
   })
 
+  it('leads with the close the Fixes list leads with, and says why: Sentry is quiet since', () => {
+    const quiet: BugState = {
+      state: 'needs_you',
+      label: 'Your decision',
+      line: 'The coding agent stopped.',
+      action: { kind: 'triage', label: 'Read the notes' },
+      fix_offered: true,
+      agent_verdict: 'needs_human',
+      sentry_quiet: { state: 'archived', since: '2026-12-04T10:25:57Z' },
+    }
+    render(quiet, { decide: { reportId: 'r1', projectId: 'p1', onDone: vi.fn() } })
+    expect(container.querySelector('[data-action-row] button')?.textContent).toMatch(/^Close: not seen since \d+ Dec( 2026)?$/)
+    expect(q('bug-state-sentry-quiet')?.textContent).toMatch(/^Archived in Sentry on .+, and not seen there since\.$/)
+  })
+
   it('does not quote the reason twice when the line already quotes it', () => {
     const quoted: BugState = {
       state: 'needs_you',
@@ -458,7 +482,7 @@ describe('BugStateBar: a failed fix says why and where', () => {
     const onDispatch = render(blocked)
     expect(q('bug-state-action')?.textContent).toBe('See the failing check')
     const retry = q('bug-state-retry-secondary') as HTMLButtonElement
-    expect(retry.textContent).toBe('Try again')
+    expect(retry.textContent).toBe('Retry')
     act(() => retry.click())
     expect(onDispatch).toHaveBeenCalledTimes(1)
     expect(q('bug-state-repo-check-since')?.textContent).toMatch(/^Stopping fixes since 30 Nov or earlier/)
@@ -481,10 +505,10 @@ describe('BugStateBar: a failed fix says why and where', () => {
 describe('BugStateBar retry for a viewer (lead, 2026-12-18)', () => {
   it('an owner or a member gets Try again; a viewer the line; nothing while the role loads', () => {
     render(FAILED, { fixGate: 'can' })
-    expect(q('bug-state-action')?.textContent).toBe('Try again')
+    expect(q('bug-state-action')?.textContent).toBe('Retry')
     render(FAILED, { fixGate: 'viewer' })
     expect(q('bug-state-action')).toBeNull()
-    expect(q('bug-state-viewer')?.textContent).toBe('Only an owner or member can start a fix or change this bug')
+    expect(q('bug-state-viewer')?.textContent).toBe('Only an owner or member can start a fix or change this bug.')
     render(FAILED, { fixGate: 'loading' })
     expect(q('bug-state-action')).toBeNull()
     expect(q('bug-state-viewer')).toBeNull()

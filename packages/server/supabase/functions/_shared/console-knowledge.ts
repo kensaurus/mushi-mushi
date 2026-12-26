@@ -60,6 +60,8 @@ export type ConsoleAssistReply = ConsoleAssistAnswer | ConsoleAssistClarify;
 export async function retrieveConsoleHelp(
   _db: SupabaseClient,
   query: string,
+  /** The app whose AI key and AI privacy setting the search follows; null when no app is involved. */
+  projectId: string | null,
   k = 8,
 ): Promise<{ chunks: ConsoleKnowledgeChunk[]; citations: ConsoleCitation[] }> {
   const trimmed = query.trim();
@@ -67,7 +69,7 @@ export async function retrieveConsoleHelp(
 
   let embedding: number[];
   try {
-    embedding = await createEmbedding(trimmed, { functionName: 'console-knowledge' });
+    embedding = await createEmbedding(trimmed, { projectId: projectId ?? undefined, functionName: 'console-knowledge' });
   } catch {
     return { chunks: [], citations: [] };
   }

@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/pages/IteratePage.tsx
- * PURPOSE: Banner + PDCA SNAPSHOT + tabs: Runs | New Run, then the readout.
+ * PURPOSE: One line with the next step, then the runs (or the form for a new one), then the readout.
  */
 
 import { NoAppState } from '../components/NoAppState'
@@ -14,14 +14,15 @@ import { useRealtimeReload } from '../lib/realtime'
 import { usePublishPageContext } from '../lib/pageContext'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useSetupStatus } from '../lib/useSetupStatus'
+import { useEntitlements } from '../lib/useEntitlements'
 import { usePageCopy } from '../lib/copy'
 import { useToast } from '../lib/toast'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { PageState } from '../components/PageState'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { Section, SegmentedControl, PanelGroup } from '../components/ui'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
-import { IterateStatusBanner } from '../components/iterate/IterateStatusBanner'
 import { IterateSnapshotStrip } from '../components/iterate/IterateSnapshotStrip'
 import { IterateReadout } from '../components/iterate/IterateReadout'
 import { PdcaRunTable } from '../components/iterate/PdcaRunTable'
@@ -37,6 +38,7 @@ import {
   type IterateTabId,
 } from '../components/iterate/IterateStatsTypes'
 import { MIN_BACKGROUND_REFRESH_MS, tabVisible } from '../lib/useFocusRefresh'
+import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 
 const TABS: Array<{ id: IterateTabId; label: string; description: string }> = [
   {
@@ -62,7 +64,9 @@ function resolveIterateTab(value: string | null): IterateTabId {
 export function IteratePage() {
   const copy = usePageCopy('/iterate')
   const [searchParams, setSearchParams] = useSearchParams()
-  const activeTab = resolveIterateTab(searchParams.get('tab'))
+  const { canEditProject } = useEntitlements()
+  // A viewer cannot start a run, so a link to New Run opens the runs.
+  const activeTab = canEditProject ? resolveIterateTab(searchParams.get('tab')) : 'runs'
 
   const activeProjectId = useActiveProjectId()
   const setup = useSetupStatus(activeProjectId)
@@ -125,6 +129,9 @@ export function IteratePage() {
   }, [activeProjectId])
   const activeRuns = runList.filter((r) => r.status === 'running' || r.status === 'queued')
 
+  // Newest first on the server: the last queued one has waited longest.
+  const nextQueued = runList.filter((r) => r.status === 'queued').at(-1) ?? null
+
   const reloadAll = useCallback(() => {
     reloadStats()
     reloadRuns()
@@ -180,7 +187,7 @@ export function IteratePage() {
 
   const tabOptions = useMemo(
     () =>
-      TABS.map((t) => ({
+      TABS.filter((t) => canEditProject || t.id !== 'new').map((t) => ({
         id: t.id,
         label: copy?.tabLabels?.[t.id] ?? t.label,
         count:
@@ -190,7 +197,7 @@ export function IteratePage() {
               ? stats.queued + stats.running
               : undefined,
       })),
-    [copy?.tabLabels, stats.total, stats.queued, stats.running],
+    [canEditProject, copy?.tabLabels, stats.total, stats.queued, stats.running],
   )
 
   const openDetail = useCallback(
@@ -267,17 +274,7 @@ export function IteratePage() {
   }, [refetchRun, selectedRun])
 
   if (statsLoading && !statsData) {
-    return (
-      <div className="space-y-4 animate-pulse" aria-hidden role="status" aria-label="Loading iterate">
-        <div className="h-8 w-48 rounded bg-surface-raised" />
-        <div className="h-16 rounded bg-surface-raised/60" />
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-20 rounded bg-surface-raised" />
-          ))}
-        </div>
-      </div>
-    )
+    return <PageState><PanelSkeleton label="Loading the improvement runs" inCard={false} /></PageState>
   }
 
   if (statsError) {
@@ -312,30 +309,23 @@ export function IteratePage() {
       />
       </div>
 
+      <div data-first-section="">
       <PanelGroup>
+      <ReadOnlyLine />
       <PagePosture
         slots={[
-          {
-            priority: POSTURE_PRIORITY.status,
-            // No runs: the snapshot below is the page's one first step (P3).
-            show: stats.topPriority !== 'no_runs',
-            children: (
-              <IterateStatusBanner
-                stats={stats}
-                onTab={setActiveTab}
-                onRefresh={reloadAll}
-                refreshing={statsValidating}
-              />
-            ),
-          },
           {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
             children: (
               <IterateSnapshotStrip
                 stats={stats}
+                mayStart={canEditProject}
                 statsFetchedAt={statsFetchedAt}
                 statsValidating={statsValidating}
-                statLabels={copy?.statLabels}
+                withAction={activeTab === 'runs'}
+                busy={nextQueued != null && busyRunIds.has(nextQueued.id)}
+                onTriggerNext={nextQueued ? () => void triggerRun(nextQueued.id) : null}
+                onNewRun={() => setActiveTab('new')}
               />
             ),
           },
@@ -358,10 +348,11 @@ export function IteratePage() {
                   ("No improvement runs yet · Start a run"); an empty Run
                   history said it a second time (2026-10-28). */}
               {!runsLoading && !runsError && !((runsTotal === 0)) && (
-                <Section title="Run history">
+                <Section title="Did the page get better?">
                   <PdcaRunTable
                     runs={runList}
                     projectName={stats.projectName ?? projectName}
+                    mayChange={canEditProject}
                     onOpen={(r) => void openDetail(r)}
                     onAbort={requestAbort}
                     onTrigger={(id) => void triggerRun(id)}
@@ -397,10 +388,12 @@ export function IteratePage() {
 
       <IterateReadout stats={stats} fetchedAt={statsFetchedAt} isValidating={statsValidating} />
       </PanelGroup>
+      </div>
 
       {drawerOpen && selectedRun && (
         <PdcaRunDrawer
           run={selectedRun}
+          mayChange={canEditProject}
           open={drawerOpen}
           onClose={() => {
             setDrawerOpen(false)

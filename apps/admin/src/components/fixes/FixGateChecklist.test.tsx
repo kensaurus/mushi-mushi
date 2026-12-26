@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FixVerification } from '../../lib/verifyTypes'
 
 const mocks = vi.hoisted(() => ({ apiFetch: vi.fn() }))
+vi.mock('../../lib/useEntitlements', () => ({ useEntitlements: () => ({ projectRole: 'owner', canEditProject: true }) }))
 vi.mock('../../lib/supabase', () => ({ apiFetch: mocks.apiFetch }))
 
 import { FixGateChecklist } from './FixGateChecklist'

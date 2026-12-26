@@ -50,6 +50,10 @@ describe('report detail: sentry_links', () => {
     expect(sharedRead()).toContain("res.error?.code === '42703' ? await read(columns) : res")
   })
 
+  it('the bug page says "quiet in Sentry" from the same rule as the Fixes list, and from no failed or cut read', () => {
+    expect(detailRoute()).toContain('bug_state: withSentryQuiet(bug_state, sentryLinksRes.error || links.length >= SENTRY_LINKS_MAX ? [] : links)')
+  })
+
   it('answers null on a failed read', () => {
     expect(detailRoute()).toContain('sentry_links: sentryLinksRes.error ? null : (sentryLinksRes.data ?? [])')
   })

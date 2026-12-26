@@ -1,17 +1,23 @@
 /**
  * FILE: apps/admin/src/components/PanelErrorBoundary.tsx
- * PURPOSE: Lightweight per-panel ErrorBoundary so one card crash does not
- *          take down the whole route (unlike the coarse app-shell boundary).
+ * PURPOSE: One part of a page breaks alone. The shared `Section` has it around its content, so its heading
+ *          stays, the words and Retry stand where the content was, and the rest of the page goes on.
+ *          Never a number and never "all clear" in that place: what could not be shown is said.
  */
 
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import * as Sentry from '@sentry/react'
-import { ErrorAlert } from './ui'
+import { isChunkLoadError } from '../lib/chunkReload'
+import { asUserRetry } from '../lib/userRetry'
+import { StatusGlyph } from './signal/StatusGlyph'
+import { Btn } from './ui/forms'
 
 interface Props {
   children: ReactNode
-  /** Label for the panel, used in the fallback copy. */
+  /** The part's name: for the error report, and in the words where no heading stands above them. */
   label?: string
+  /** The part has its own heading, or `label` is an id and no name: the words then leave it out. */
+  headed?: boolean
   /** Optional custom fallback. */
   fallback?: ReactNode
 }
@@ -34,22 +40,24 @@ export class PanelErrorBoundary extends Component<Props, State> {
     })
   }
 
-  private handleRetry = () => {
-    this.setState({ error: null })
-  }
+  private handleRetry = () => asUserRetry(() => this.setState({ error: null }))
 
   render() {
-    if (this.state.error) {
-      if (this.props.fallback) return this.props.fallback
-      return (
-        <ErrorAlert
-          title={this.props.label ? `${this.props.label} crashed` : 'This panel crashed'}
-          message="The rest of the page should still work. Retry to remount this panel, or refresh if it keeps failing."
-          code="PANEL_RENDER_ERROR"
-          onRetry={this.handleRetry}
-        />
-      )
-    }
-    return this.props.children
+    const { error } = this.state
+    if (!error) return this.props.children
+    // Code that did not download is the page's to load again (ErrorBoundary), not a broken part.
+    if (isChunkLoadError(error)) throw error
+    if (this.props.fallback) return this.props.fallback
+    const { label, headed } = this.props
+    return (
+      <div role="alert" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-sm text-fg" data-testid="part-not-shown">
+        <span className="flex min-w-0 items-center gap-2 font-medium">
+          <StatusGlyph tone="danger" />
+          {label && !headed ? `Couldn't show ${label}.` : "Couldn't show this part."}
+        </span>
+        <span className="text-fg-secondary">The rest of the page still works.</span>
+        <Btn kind="bring" glyph="refresh" variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); this.handleRetry() }}>Retry</Btn>
+      </div>
+    )
   }
 }

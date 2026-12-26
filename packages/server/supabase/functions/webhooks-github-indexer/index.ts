@@ -108,6 +108,7 @@ import { routeGithubShipEvent, type GithubShipPayload } from '../_shared/auto-re
 import { routeGithubDeployOps } from '../_shared/ops-sources.ts';
 import { TWO_MORE_TRIES_MS, dbDiagnosticMessage, isTransientDbConnectionError, logDbFailure, retryTransientRead } from '../_shared/error-codes.ts';
 import { projectIdsForRepo, RepoLookupError } from './repo-projects.ts';
+import { settleRepository, type RepoDelivery } from './repo-identity.ts';
 import { invokeVulnWatchWithTrigger, listPrFileNames, rescanAfterDependencyMerge } from '../_shared/dep-pr-rescan.ts';
 import { cachedLoadFreeze } from '../_shared/health-signals.ts';
 import { RADAR_VULN_GATE } from '../_shared/radar/gates.ts';
@@ -389,11 +390,11 @@ type PullRequestStatePayload = {
  * (_shared/fix-release-ship.ts). Runs in the background: the webhook answers
  * inside GitHub's 10 s.
  */
-async function scanMergedPrForShippedFixes(db: ReturnType<typeof getDb>, payload: PullRequestStatePayload): Promise<void> {
+async function scanMergedPrForShippedFixes(db: ReturnType<typeof getDb>, payload: PullRequestStatePayload, foreign: ReadonlySet<string>): Promise<void> {
   const repo = repoFullName(payload.repository?.full_name ?? null)?.toLowerCase() ?? null;
   const release = toPullFacts(payload.pull_request);
   if (!repo || !release?.merged) return;
-  const projectIds = await projectIdsForRepo(db, repo).catch(() => [] as string[]);
+  const projectIds = await projectIdsForRepo(db, repo, foreign).catch(() => [] as string[]);
   if (projectIds.length === 0) return;
   const token = await resolveCiGithubToken(db, projectIds[0], payload.installation?.id ?? null).catch(() => null);
   if (!token) return;
@@ -412,12 +413,12 @@ async function scanMergedPrForShippedFixes(db: ReturnType<typeof getDb>, payload
  * default branch runs the vulnerability watch again for the repo's apps, once
  * per PR (_shared/dep-pr-rescan.ts). Background, never throws.
  */
-async function rescanDependencyPr(db: ReturnType<typeof getDb>, payload: PullRequestStatePayload): Promise<void> {
+async function rescanDependencyPr(db: ReturnType<typeof getDb>, payload: PullRequestStatePayload, foreign: ReadonlySet<string>): Promise<void> {
   const repo = repoFullName(payload.repository?.full_name ?? null)?.toLowerCase() ?? null;
   const pr = payload.pull_request;
   if (!repo || typeof pr?.number !== 'number') return;
   const n = pr.number;
-  const projectIds = await projectIdsForRepo(db, repo).catch(() => [] as string[]);
+  const projectIds = await projectIdsForRepo(db, repo, foreign).catch(() => [] as string[]);
   await rescanAfterDependencyMerge(
     {
       repo,
@@ -458,14 +459,14 @@ async function rescanDependencyPr(db: ReturnType<typeof getDb>, payload: PullReq
  * (_shared/fix-merge.ts holdReportsFoldedLate). Only a branch of the same
  * repository counts: a fork's PR text says nothing about this app's fixes.
  */
-async function holdFoldedFromOpenPr(db: ReturnType<typeof getDb>, payload: PullRequestStatePayload): Promise<void> {
+async function holdFoldedFromOpenPr(db: ReturnType<typeof getDb>, payload: PullRequestStatePayload, foreign: ReadonlySet<string>): Promise<void> {
   const repo = repoFullName(payload.repository?.full_name ?? null)?.toLowerCase() ?? null;
   const pr = payload.pull_request;
   if (!repo || !pr?.number || !pr.html_url || pr.state !== 'open') return;
   if (pr.head?.repo?.full_name?.toLowerCase() !== repo) return;
   const reportIds = mushiReportIds(pr.body);
   if (reportIds.length === 0) return;
-  const projectIds = await projectIdsForRepo(db, repo).catch(() => [] as string[]);
+  const projectIds = await projectIdsForRepo(db, repo, foreign).catch(() => [] as string[]);
   const moved = await holdReportsFoldedLate(db as never, {
     repo,
     batch: { number: pr.number, url: pr.html_url },
@@ -509,6 +510,8 @@ async function handleReviewAttention(
     comment?: GithubReviewComment;
     pull_request?: { html_url?: string };
   },
+  /** Apps that bound this name to another repository (repo-identity.ts). */
+  foreign: ReadonlySet<string>,
 ): Promise<Response> {
   const json = (body: Record<string, unknown>, status = 202) =>
     new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -527,7 +530,8 @@ async function handleReviewAttention(
     .limit(1)
     .maybeSingle(), TWO_MORE_TRIES_MS);
   if (attemptError) throw new RepoLookupError('fix_attempts lookup failed', attemptError);
-  if (!attempt) return json({ ok: true, ignored: 'pr_not_a_mushi_fix' });
+  // The same address in somebody else's repository is another pull request.
+  if (!attempt || foreign.has(attempt.project_id)) return json({ ok: true, ignored: 'pr_not_a_mushi_fix' });
   const row =
     event === 'pull_request_review'
       ? reviewRow(attempt, payload.review ?? {}, mushiAppSlug())
@@ -556,6 +560,8 @@ async function shipCheckClosedFixFromWebhook(
 async function handlePullRequestState(
   payload: PullRequestStatePayload,
   deliveryId: string,
+  /** Apps that bound this name to another repository (repo-identity.ts). */
+  foreign: ReadonlySet<string>,
 ): Promise<Response> {
   const rawPrUrl = payload.pull_request?.html_url;
   if (!rawPrUrl)
@@ -578,16 +584,17 @@ async function handlePullRequestState(
     .limit(1)
     .maybeSingle(), TWO_MORE_TRIES_MS);
   if (found.error) throw new RepoLookupError('fix_attempts lookup failed', found.error);
-  let attempt = found.data;
+  // The same address in somebody else's repository is another pull request.
+  let attempt = found.data && !foreign.has(found.data.project_id) ? found.data : null;
   // Any merged PR, a Mushi fix too: a lockfile change re-runs the vulnerability watch.
   // ADR 0129: a merged pull request moves the bug guards it renamed and retires the ones it deleted.
   if (payload.action === 'closed' && payload.pull_request?.merged && payload.repository?.full_name && payload.pull_request.number && payload.pull_request.head?.sha) {
-    runInBackground(applyGuardMergeForPr(db as never, { repo: payload.repository.full_name, prNumber: payload.pull_request.number, headSha: payload.pull_request.head.sha }), 'bug-guards-merge');
+    runInBackground(applyGuardMergeForPr(db as never, { repo: payload.repository.full_name, prNumber: payload.pull_request.number, headSha: payload.pull_request.head.sha, foreign }), 'bug-guards-merge');
   }
-  if (payload.action === 'closed' && payload.pull_request?.merged) runInBackground(rescanDependencyPr(db, payload), 'dep-pr-rescan');
+  if (payload.action === 'closed' && payload.pull_request?.merged) runInBackground(rescanDependencyPr(db, payload, foreign), 'dep-pr-rescan');
   if (!attempt && payload.action === 'closed' && payload.pull_request?.merged) {
     // Not a fix, merged: a release PR may have shipped closed fixes.
-    runInBackground(scanMergedPrForShippedFixes(db, payload), 'release-ship-scan');
+    runInBackground(scanMergedPrForShippedFixes(db, payload, foreign), 'release-ship-scan');
     return new Response(
       JSON.stringify({ ok: true, ignored: 'pr_not_a_mushi_fix', pr_url: prUrl, release_scan: true }),
       { status: 202, headers: { 'Content-Type': 'application/json' } },
@@ -601,21 +608,21 @@ async function handlePullRequestState(
     const headRef = payload.pull_request?.head?.ref ?? null;
     const isOpening =
       payload.action === 'opened' || payload.action === 'reopened' || payload.action === 'ready_for_review';
-    const repoProjectIds = headRef && isOpening ? await projectIdsForRepo(db, payload.repository?.full_name) : [];
+    const repoProjectIds = headRef && isOpening ? await projectIdsForRepo(db, payload.repository?.full_name, foreign) : [];
     const cloudAttempt =
       headRef && repoProjectIds.length > 0 ? await matchCloudAttemptByHeadRef(db, headRef, repoProjectIds) : null;
     // A person's own PR that names a report with no fix running becomes its fix (outside-fix-pr.ts,
     // ring 0 first). It then follows the same bookkeeping as a Mushi fix PR below.
     const outside =
       !cloudAttempt && (isOpening || payload.action === 'edited')
-        ? await adoptOutsideFixPr(db as never, payload as OutsidePrPayload, (name) => projectIdsForRepo(db, name)).catch((err) => {
+        ? await adoptOutsideFixPr(db as never, payload as OutsidePrPayload, (name) => projectIdsForRepo(db, name, foreign)).catch((err) => {
           log.warn('outside fix PR adoption failed', { prUrl, err: String(err).slice(0, 200) });
           return null;
         })
         : null;
     if (!cloudAttempt && !outside?.adopted.length) {
       // Not a fix: perhaps a batch opened after the fix PRs it folds closed.
-      if (isOpening || payload.action === 'edited') runInBackground(holdFoldedFromOpenPr(db, payload), 'late-fold');
+      if (isOpening || payload.action === 'edited') runInBackground(holdFoldedFromOpenPr(db, payload, foreign), 'late-fold');
       return new Response(
         JSON.stringify({ ok: true, ignored: 'pr_not_a_mushi_fix', pr_url: prUrl }),
         { status: 202, headers: { 'Content-Type': 'application/json' } },
@@ -655,7 +662,7 @@ async function handlePullRequestState(
       .limit(1)
       .maybeSingle(), TWO_MORE_TRIES_MS);
     if (reread.error) throw new RepoLookupError('fix_attempts lookup failed', reread.error);
-    attempt = reread.data;
+    attempt = reread.data && !foreign.has(reread.data.project_id) ? reread.data : null;
     if (!attempt) {
       return new Response(
         JSON.stringify({ ok: true, matched_by: 'head_ref', applied: applied.applied, reason: applied.reason ?? null }),
@@ -752,7 +759,7 @@ async function handlePullRequestState(
   // record the `fixes_succeeded` usage_event.
   if (newState === 'merged') {
     runInBackground(recordReviewsOnDecision(db, attempt, payload), 'review-attention');
-    return stateSaved(await handleFixPrMerged(payload));
+    return stateSaved(await handleFixPrMerged(payload, attempt.id));
   }
 
   return stateSaved(new Response(
@@ -786,6 +793,7 @@ async function handleCheckRun(
     installation?: { id?: number };
   },
   deliveryId: string,
+  foreign: ReadonlySet<string>,
 ): Promise<Response> {
   const run = payload.check_run;
   if (!run)
@@ -803,7 +811,7 @@ async function handleCheckRun(
   const db = getDb();
   // A branch name or SHA is only meaningful inside the repository it came
   // from: match only attempts of projects bound to it (repo-projects.ts).
-  const projectIds = await projectIdsForRepo(db, payload.repository?.full_name);
+  const projectIds = await projectIdsForRepo(db, payload.repository?.full_name, foreign);
   if (projectIds.length === 0) {
     return new Response(
       JSON.stringify({ ok: true, ignored: 'no_project_for_repo', repo: payload.repository?.full_name ?? null }),
@@ -946,6 +954,7 @@ async function classifyCheckRunJob(
  */
 async function handleWorkflowJob(
   payload: { action?: string; workflow_job?: GhJob; repository?: { full_name?: string }; installation?: { id?: number } },
+  foreign: ReadonlySet<string>,
 ): Promise<Response> {
   const job = payload.workflow_job;
   const repo = repoFullName(payload.repository?.full_name ?? null);
@@ -953,7 +962,7 @@ async function handleWorkflowJob(
     return new Response(JSON.stringify({ ok: true, ignored: 'no_workflow_job' }), { status: 202 });
   }
   const db = getDb();
-  const projectIds = await projectIdsForRepo(db, repo);
+  const projectIds = await projectIdsForRepo(db, repo, foreign);
   if (projectIds.length === 0) {
     return new Response(JSON.stringify({ ok: true, ignored: 'no_project_for_repo', repo }), {
       status: 202,
@@ -1060,8 +1069,7 @@ async function emitCommitEventsForPush(
 /**
  * Handle a `pull_request.closed` event with `merged: true`.
  *
- * Looks up the `fix_attempts` row whose `pr_url` matches the merged PR — if
- * it's one of ours, append a `fixes_succeeded` usage_event so the aggregator
+ * Reads the `fix_attempts` row the caller matched with the merged PR and appends a `fixes_succeeded` usage_event so the aggregator
  * pushes it to Stripe Meter Events on the next tick. Idempotent: a `pr_url`
  * unique constraint on the metadata field would be ideal, but for now we
  * `select first` and bail if a `fixes_succeeded` event already exists for
@@ -1071,12 +1079,11 @@ async function emitCommitEventsForPush(
 async function handleFixPrMerged(payload: {
   pull_request?: { html_url?: string; number?: number; merged_at?: string | null; merged_by?: GithubActor | null };
   repository?: { full_name?: string };
-}): Promise<Response> {
+}, fixAttemptId: string): Promise<Response> {
   const rawPrUrl = payload.pull_request?.html_url;
   if (!rawPrUrl)
     return new Response(JSON.stringify({ ok: true, ignored: 'no_pr_url' }), { status: 202 });
   const prUrl = canonicalPrUrl(rawPrUrl) ?? rawPrUrl;
-  const prUrlForms = [...new Set([prUrl, rawPrUrl])];
 
   const db = getDb();
   const { data: attempt, error: attemptError } = await retryTransientRead(() => db
@@ -1084,13 +1091,8 @@ async function handleFixPrMerged(payload: {
     .select(
       'id, project_id, report_id, agent, branch, commit_sha, pr_url, pr_number, merged_at, summary, rationale, files_changed',
     )
-    .in('pr_url', prUrlForms)
-    // A combined fix's children carry its PR too; the lead owns it (ADR 0111).
-    .is('combined_into', null)
-    // Both spellings can match (a row from before canonical URLs and one
-    // after): newest first, so maybeSingle never errors on two rows.
-    .order('created_at', { ascending: false })
-    .limit(1)
+    // The caller settled whose pull request it is; the address alone can also be another repository's.
+    .eq('id', fixAttemptId)
     .maybeSingle(), TWO_MORE_TRIES_MS);
   if (attemptError) throw new RepoLookupError('fix_attempts lookup failed', attemptError);
 
@@ -2342,6 +2344,12 @@ async function handleVerifiedDelivery(
   setProject: (projectId: string) => Promise<void>,
 ): Promise<Response> {
   const json = (body: unknown, status = 200) => Response.json(body, { status });
+  // ADR 0165: which repository this is, by GitHub's number of it, before any lookup by name.
+  const { foreign, moved, failed } = await settleRepository(getDb() as never, event, JSON.parse(raw) as RepoDelivery, { mintToken: mintInstallationToken, log });
+  if (event === 'repository') {
+    if (moved[0]) await setProject(moved[0]);
+    return failed ? json({ ok: false, error: 'rename not taken over; redeliver' }, 500) : json({ ok: true, moved: moved.length }, 202);
+  }
   // pull_request.*: covers opened / reopened / converted_to_draft /
   // ready_for_review / closed. Each updates `fix_attempts.pr_state`, emits a
   // `pr_state_changed` fix_event, and for merged PRs records the
@@ -2378,16 +2386,16 @@ async function handleVerifiedDelivery(
     const prEvent = mushiCheckEvent(JSON.parse(raw));
     if (prEvent) {
       runInBackground(
-        startPrCheck(getDb() as never, { gh: liveGithub(), detailsUrl: liveDetailsUrl, now: new Date() }, prEvent).then(() => undefined),
+        startPrCheck(getDb() as never, { gh: liveGithub(), detailsUrl: liveDetailsUrl, now: new Date() }, prEvent, { foreign }).then(() => undefined),
         'mushi-check',
       );
     }
-    return await handlePullRequestState(prPayload, deliveryId);
+    return await handlePullRequestState(prPayload, deliveryId, foreign);
   }
 
   // Review attention on fix PRs (ADR 0124): delivered once the App subscribes to these events.
   if (event === 'pull_request_review' || event === 'pull_request_review_comment') {
-    return await handleReviewAttention(event, JSON.parse(raw));
+    return await handleReviewAttention(event, JSON.parse(raw), foreign);
   }
 
   // check_run.*: emits ci_started / ci_resolved fix_events and keeps the
@@ -2418,13 +2426,14 @@ async function handleVerifiedDelivery(
       );
       return json({ ok: true, rerun: 'mushi-check' }, 202);
     }
-    return await handleCheckRun(crPayload, deliveryId);
+    return await handleCheckRun(crPayload, deliveryId, foreign);
   }
 
   // workflow_job.*: job timing and runner for the CI view (Plan 022).
   if (event === 'workflow_job') {
     return await handleWorkflowJob(
       JSON.parse(raw) as { action?: string; workflow_job?: GhJob; repository?: { full_name?: string }; installation?: { id?: number } },
+      foreign,
     );
   }
 
@@ -2436,8 +2445,8 @@ async function handleVerifiedDelivery(
     // The Ops hub (docs/execplans/ops-hub-slack.md §4): a production deploy, or a failed one, becomes
     // a releases / alerts event for teams whose Slack bot is on. Runs after the answer; never throws.
     // The release post carries the commit subject (tsumagoi has no release post of its own).
-    if (event === 'deployment_status') runInBackground(routeGithubDeployOps(getDb() as never, JSON.parse(raw), { commitSubject: githubCommitSubject }), 'ops-deploy');
-    const routed = await routeGithubShipEvent(getDb(), event, JSON.parse(raw) as GithubShipPayload);
+    if (event === 'deployment_status') runInBackground(routeGithubDeployOps(getDb() as never, JSON.parse(raw), { commitSubject: githubCommitSubject, foreign }), 'ops-deploy');
+    const routed = await routeGithubShipEvent(getDb(), event, JSON.parse(raw) as GithubShipPayload, undefined, foreign);
     if (routed.projectIds[0]) await setProject(routed.projectIds[0]);
     return json(routed.body, routed.status);
   }
@@ -2478,7 +2487,8 @@ async function handleVerifiedDelivery(
   }
   const project = projectRow as InternalPushRepoRow | null;
 
-  if (!project?.project_id) {
+  // Deleted and made again under one installation: the same name, another repository.
+  if (!project?.project_id || foreign.has(project.project_id)) {
     return json({ ok: true, ignored: 'no_project_for_repo', repoFullName }, 202);
   }
 

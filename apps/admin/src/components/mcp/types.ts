@@ -84,6 +84,9 @@ export interface McpKeyRow {
 export interface McpProjectRow {
   id: string
   name: string
+  /** Your role in the app's team, and whether the server lets you make its keys. */
+  organization_role?: string | null
+  can_manage?: boolean
   api_keys: McpKeyRow[]
 }
 

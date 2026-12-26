@@ -10,7 +10,6 @@
   "apps/admin/src/components/ci/CiCostFixRollout.tsx": 1,
   "apps/admin/src/components/ci/CiPlacementSection.tsx": 3,
   "apps/admin/src/components/cost/CostStatusBanner.tsx": 1,
-  "apps/admin/src/components/design/DesignActionsCard.tsx": 1,
   "apps/admin/src/components/fixes/FixRecommendation.tsx": 2,
   "apps/admin/src/components/fixes/MergeFixPreflight.tsx": 3,
   "apps/admin/src/components/fixes/ShippedInForm.tsx": 1,

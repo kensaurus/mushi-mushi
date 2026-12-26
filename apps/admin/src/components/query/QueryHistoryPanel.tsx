@@ -11,13 +11,13 @@ export function HistoryItem({
   onDelete,
 }: {
   row: HistoryRow
-  onRerun: () => void
+  /** Undefined for a viewer, who cannot ask: the words are then only read. */
+  onRerun?: () => void
   onToggleSave: () => void
   onDelete: () => void
 }) {
-  return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 hover:bg-surface-overlay">
-      <button type="button" onClick={onRerun} className="min-w-0 flex-1 basis-64 text-left" title={row.error ?? 'Run it again'}>
+  const said = (
+    <>
         <span className="flex min-w-0 items-center gap-1.5 text-sm text-fg">
           {row.mode === 'raw' && (
             <Badge tone="warn" className="shrink-0">SQL</Badge>
@@ -28,7 +28,15 @@ export function HistoryItem({
           <RelativeTime value={row.created_at} />
           {row.error ? <span className="text-danger-foreground"> · failed</span> : ` · ${row.row_count} row${row.row_count === 1 ? '' : 's'}`}
         </span>
-      </button>
+    </>
+  )
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 hover:bg-surface-overlay">
+      {onRerun ? (
+        <button type="button" onClick={onRerun} className="min-w-0 flex-1 basis-64 text-left" title={row.error ?? 'Run it again'}>{said}</button>
+      ) : (
+        <div className="min-w-0 flex-1 basis-64">{said}</div>
+      )}
       <span className="flex shrink-0 items-center gap-2">
         <Btn kind="save" size="sm" variant="link" onClick={onToggleSave} aria-label={row.is_saved ? 'Unpin saved query' : 'Pin to Saved'}>
           {row.is_saved ? 'Unpin' : 'Pin'}
@@ -44,19 +52,18 @@ export function HistoryItem({
 // Teammate-saved query row. Shows the author's display name as the primary
 // attribution chip — without that the Team tab would be indistinguishable
 // from "Saved" except for "wait, why does it have a different prompt?".
-export function TeamItem({ row, onRerun }: { row: TeamRow; onRerun: () => void }) {
+export function TeamItem({ row, onRerun }: { row: TeamRow; onRerun?: () => void }) {
   const display = row.author_name ?? row.author_email ?? 'Teammate'
   const initial = (row.author_name ?? row.author_email ?? '?').charAt(0).toUpperCase()
   return (
     <li className="py-2 hover:bg-surface-overlay">
-      <button
-        type="button"
-        onClick={onRerun}
-        className="w-full text-left text-sm text-fg"
-        title={`Run this query (saved by ${display})`}
-      >
-        <span className="line-clamp-2">{row.prompt}</span>
-      </button>
+      {onRerun ? (
+        <button type="button" onClick={onRerun} className="w-full text-left text-sm text-fg" title={`Run this query (saved by ${display})`}>
+          <span className="line-clamp-2">{row.prompt}</span>
+        </button>
+      ) : (
+        <p className="line-clamp-2 text-sm text-fg">{row.prompt}</p>
+      )}
       <div className="flex items-center justify-between mt-1.5 text-xs gap-1">
         <span className="flex items-center gap-1 min-w-0">
           <span

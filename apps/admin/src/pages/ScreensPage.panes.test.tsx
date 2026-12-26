@@ -75,6 +75,14 @@ describe('Screens, two panes', () => {
     expect([...host.querySelectorAll('button')].filter((b) => b.textContent === 'Confirm')).toHaveLength(1)
   })
 
+  it('has one filled button: the verdict on the problem in hand, else Check new screens', async () => {
+    const filled = () => [...host.querySelectorAll<HTMLElement>('[data-button-strength="main"]')].map((b) => b.textContent)
+    await mount()
+    expect(filled()).toEqual(['Confirm'])
+    await click(byTest('screens-cause-screens')!.querySelector('button'))
+    expect(filled()).toEqual(['Check new screens'])
+  })
+
   it('j and k walk the problems and the address names the one in hand', async () => {
     await mount()
     await press('j')
@@ -126,6 +134,6 @@ describe('Screens, two panes', () => {
   it('Serious lists what it counts', async () => {
     await mount('/screens?causes=serious')
     expect(host.querySelectorAll('[data-testid="screens-cause"]')).toHaveLength(1)
-    expect(byTest('screens-summary')!.textContent).toMatch(/Serious problems\s*1/)
+    expect(byTest('screens-cause-filter')!.textContent).toMatch(/Serious\s*1/)
   })
 })

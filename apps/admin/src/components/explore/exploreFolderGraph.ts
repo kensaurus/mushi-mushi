@@ -41,7 +41,7 @@ interface FolderEdge {
   count: number
 }
 
-interface FolderView {
+export interface FolderView {
   boxes: FolderBox[]
   edges: FolderEdge[]
   /** Folders that are open, outermost first (what the breadcrumbs show). */

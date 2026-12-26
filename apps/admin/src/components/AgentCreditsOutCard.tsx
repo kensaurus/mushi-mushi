@@ -65,7 +65,7 @@ export function AgentCreditsOutCard({ state, withFollowups = true, note, classNa
             </div>
           )}
           <HelpNote>
-            No terminal? Open any bug and press Copy fix prompt, then paste it into Lovable, Cursor or Claude Code. Start a fix
+            No terminal? Open any bug and press Copy the fix prompt, then paste it into Lovable, Cursor or Claude Code. Start a fix
             on a bug page still works where it says the AI key for writing fixes is ready: that uses your team&apos;s own AI key, not
             these credits.
           </HelpNote>

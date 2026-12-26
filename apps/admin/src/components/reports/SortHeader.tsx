@@ -39,7 +39,7 @@ export function SortHeader({
       {label}
     </abbr>
   ) : (
-    label
+    <span data-word="">{label}</span>
   )
   const alignCls =
     align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left'

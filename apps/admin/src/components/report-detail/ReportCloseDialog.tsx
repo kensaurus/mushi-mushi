@@ -120,7 +120,8 @@ export function ReportCloseDialog({
   /** A person sent it (reportHasReporter): ask what they read. Unknown: ask; the server decides. */
   hasReporter?: boolean
   onCancel: () => void
-  onClosed: () => void
+  /** Closed; `line` says what that did. True: whoever asked says it, so no toast here. */
+  onClosed: (line: string) => boolean | void
 }) {
   const toast = useToast()
   const [busy, setBusy] = useState(false)
@@ -146,9 +147,9 @@ export function ReportCloseDialog({
       setRefusal(res.error?.message ?? 'It was not closed. Try again in a minute.')
       return
     }
-    toast.success(closeResultLine(ASK[kind].done, res.data))
+    const line = closeResultLine(ASK[kind].done, res.data)
+    if (onClosed(line) !== true) toast.success(line)
     if (res.data?.warning) toast.error(res.data.warning)
-    onClosed()
   }
 
   return (

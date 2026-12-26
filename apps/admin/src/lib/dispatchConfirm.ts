@@ -1,4 +1,5 @@
 import { cursorModelLabel } from './cursorModelLabel'
+import { noNetwork } from './connection'
 import { repoFullName } from './githubConnect'
 import { humanizeApiError, type HumanizedApiError } from './humanizeApiError'
 import { ALLOW_ASKED_FIXES_CHECK } from './dispatchSetupSteps'
@@ -88,7 +89,7 @@ const SIGNAL_DISPATCH_REASON = 'No person reported this. Promote it to a bug fir
 
 export function dispatchBlock(input: {
   report: Parameters<typeof featureRequestDispatchBlock>[0] & { status: string; lane?: string | null }
-  preflight?: { loading: boolean; ready: boolean; failing: ReadonlyArray<{ label: string; key?: string }> } | null
+  preflight?: { loading: boolean; ready: boolean; error?: string | null; failing: ReadonlyArray<{ label: string; key?: string }> } | null
   busy?: boolean
   /** The report's fix PR that is still open: a second paid fix of the same bug is not offered (report 9831ade8). */
   openPr?: { number: number | null } | null
@@ -105,6 +106,8 @@ export function dispatchBlock(input: {
   if (report.lane === 'signal') return { blocked: true, reason: SIGNAL_DISPATCH_REASON }
   const feature = featureRequestDispatchBlock(report)
   if (feature) return { blocked: true, reason: feature }
+  // The setup could not be read, which does not say that it is missing. Without a network the press itself says why.
+  if (preflight?.error) return noNetwork() ? { blocked: Boolean(busy), reason: null } : { blocked: true, reason: 'The fix setup could not be checked. Try again in a minute.' }
   if (preflight && !preflight.loading && !preflight.ready) {
     // The dial's "Diagnose only" (ADR 0075 §5) in its own words, never "Autofix enabled" (F29).
     const missing = preflight.failing.map((c) => (c.key === 'autofix' ? ALLOW_ASKED_FIXES_CHECK : c.label)).join(', ')

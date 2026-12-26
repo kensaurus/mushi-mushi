@@ -104,15 +104,15 @@ const PAGE_COPY: Record<string, PageCopy> = {
   },
   '/feedback': {
     title: 'Help & support',
-    description: 'Your support tickets to the Mushi Mushi team — banner and FEEDBACK SNAPSHOT before Overview, Active, Shipped, or All tabs.',
+    description: 'What became of the bugs and ideas you sent the Mushi Mushi team: sent, answered, shipped, each with its date.',
     help: {
       title: 'About Help & support',
       whatIsIt:
         'Your personal ticket inbox for console bugs and product ideas — separate from end-user reports sent through the SDK.',
       useCases: [
-        'Brand banner = team replied — open the ticket to read the thread',
-        'Active tab shows open / in-progress tickets with status chips',
-        'Shipped tab shows release version when your idea credits in a changelog',
+        'When the team answered, that message leads the page: read it there',
+        'Active shows what is still open or in progress',
+        'Shipped shows the release your idea came in',
       ],
       howToUse:
         'Report a bug for console issues; Request feature for product ideas. Billing questions go to Billing — not here.',
@@ -204,32 +204,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
   },
   '/research': {
     title: 'Research',
-    description:
-      'Status banner first — Summary for posture, Search to look things up, History for past sessions.',
-    sections: { snapshot: 'Summary' },
-    statLabels: {
-      sessions: 'Sessions',
-      snippets: 'Snippets',
-      attached: 'Attached',
-      unattached: 'Not attached',
-      firecrawl: 'Firecrawl',
-      domains: 'Domains',
-    },
-    actionLabels: {
-      setup: 'Go to Setup',
-      configure: 'Configure Firecrawl',
-      fix: 'Fix in Settings',
-      test: 'Test connection',
-      search: 'Run first search',
-      attach: 'Attach evidence',
-      history: 'View history',
-      refresh: 'Refresh',
-    },
-    tabLabels: {
-      overview: 'Summary',
-      search: 'Search',
-      history: 'History',
-    },
+    description: 'The search box first, then what it found, then the earlier searches.',
     help: {
       title: 'About web research',
       whatIsIt: 'Search the web while reviewing a bug — look up release notes, Stack Overflow threads, or vendor changelogs and pin the result to a specific report.',
@@ -238,7 +213,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
         'Find a Stack Overflow thread to attach as review evidence',
         'Check if a third-party library shipped a fix in the last 24 hours',
       ],
-      howToUse: 'Add your Firecrawl key in Settings, then search on the Search tab. Paste a report UUID on any snippet and click Attach evidence. Sessions persist per project — reopen them from History.',
+      howToUse: 'Add your Firecrawl key in Settings, then search. Press Attach to bug on a finding and pick the bug. Earlier searches stay below; press one to open its findings again.',
     },
   },
   '/repo': {
@@ -390,13 +365,13 @@ const PAGE_COPY: Record<string, PageCopy> = {
         'Use Cloudflare R2 to cut egress on heavy report volumes',
         'Self-host with MinIO inside an air-gapped network',
       ],
-      howToUse: 'Overview lists the screenshots of each app. Configure is where you choose the provider and bucket. Health check writes a test file and shows each step.',
+      howToUse: 'Each app is a row: where it stores, how many screenshots, when the last came. Open a row to choose the provider and bucket. Health check writes a test file and shows each step.',
     },
   },
   '/mcp': {
     title: 'Editor agents',
     description:
-      'The status line first, then Summary for how your editors connect, Setup for the snippet, Catalog for tools and resources.',
+      'Whether your editor is connected and when it last called; Setup has the block to paste, Catalog the tools.',
     sections: { snapshot: 'Summary' },
     statLabels: {
       activeKeys: 'Active keys',
@@ -502,22 +477,6 @@ const PAGE_COPY: Record<string, PageCopy> = {
     description:
       'Bugs that keep coming back, how many reports each has, and the rule Mushi Mushi suggests for it.',
     sections: { snapshot: 'Summary' },
-    statLabels: {
-      activeLessons: 'Rules in use',
-      critical: 'Critical',
-      candidates: 'Ready to promote',
-      promoted: 'Patterns made rules',
-      reportsClustered: 'Reports grouped',
-      highCoherence: 'Strong patterns',
-    },
-    actionLabels: {
-      setup: 'Go to Setup',
-      reports: 'Open Reports',
-      clusters: 'Review recurring patterns',
-      lessons: 'Review rules in use',
-      query: 'Try a change',
-      refresh: 'Refresh',
-    },
     tabLabels: {
       overview: 'Summary',
       lessons: 'Rules in use',
@@ -532,7 +491,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
         'Use these rules in AI code review so the agent knows your history',
         'Export lessons to a file so your whole team\'s tools share them',
       ],
-      howToUse: 'Lessons are created automatically. Click any lesson to read the full rule and see which past reports triggered it.',
+      howToUse: 'Strong patterns become rules every 6 hours; press Promote to do it at once. Click any lesson to read the full rule and see which past reports triggered it.',
     },
   },
   '/releases': {
@@ -581,26 +540,8 @@ const PAGE_COPY: Record<string, PageCopy> = {
   '/iterate': {
     title: 'Improvement runs',
     description:
-      'Status banner first — Summary for the big picture, Runs to watch progress, New Run to start a loop.',
-    sections: { snapshot: 'Summary' },
-    statLabels: {
-      total: 'Total runs',
-      active: 'Active',
-      succeeded: 'Succeeded',
-      failed: 'Failed',
-      avgScore: 'Avg score',
-      iterations: 'Iterations',
-    },
-    actionLabels: {
-      setup: 'Go to Setup',
-      runs: 'View runs',
-      openRuns: 'Open runs',
-      newRun: 'New run',
-      queue: 'Queue new run',
-      refresh: 'Refresh',
-    },
+      'Point Mushi Mushi at one page: an AI drafts a change, a second one scores it, round by round.',
     tabLabels: {
-      overview: 'Summary',
       runs: 'Runs',
       new: 'New Run',
     },
@@ -612,7 +553,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
         'Run a WCAG accessibility critique cycle on a live URL',
         'Use a conversion persona to suggest CTA and copy improvements',
       ],
-      howToUse: 'Overview shows current posture. Queue on New Run, trigger queued rows on Runs, open a run for score timeline and critique export.',
+      howToUse: 'Queue a page on New Run, then trigger it on Runs. Open a run for its score by round and what the reviewer said.',
     },
   },
   '/drift': {
@@ -692,24 +633,25 @@ const PAGE_COPY: Record<string, PageCopy> = {
     },
   },
   '/cost': {
-    title: 'What AI calls cost',
+    title: 'AI spend',
     description:
       'Status banner first — Summary for trend, Breakdown by model, Raw log to inspect individual calls.',
-    sections: { snapshot: 'Summary' },
+    sections: { snapshot: 'Totals' },
     statLabels: {
       total: 'Total logged',
       day24h: 'Last 24 hours',
       month: 'This month',
-      topDriver: 'Top driver',
+      // The chart above counts 14 days: these two say that they count 30.
+      topDriver: 'Top driver · 30 days',
       // One cell holds both counts on AI spend (2026-11-19: steps and models share a cell).
-      operations: 'Steps · models',
+      operations: 'Tasks · models · 30 days',
       keySource: 'Key source · 24h',
     },
     actionLabels: {
       health: 'Run health test',
       log: 'Inspect log',
       failures: 'View failures',
-      byok: 'Add your LLM keys',
+      byok: 'Add your AI keys',
       breakdown: 'View breakdown',
     },
     tabLabels: {
@@ -744,7 +686,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
     },
     actionLabels: {
       settings: 'Open Settings',
-      inbox: 'Review inbox',
+      inbox: 'See the unopened ones',
       setup: 'Open Setup',
       viewInbox: 'View inbox',
       refresh: 'Refresh',
@@ -756,18 +698,18 @@ const PAGE_COPY: Record<string, PageCopy> = {
     },
     help: {
       title: 'About reporter updates',
-      whatIsIt: 'Messages queued for end users who submitted bugs. The SDK polls this inbox so reporters see when their report was classified, fixed, or rewarded.',
+      whatIsIt: 'The messages people get after they report a bug: diagnosed, fixed, shipped, or a reply from you. They show in the bug widget of your app.',
       useCases: [
-        'Verify the reporter widget is receiving classify/fix updates',
-        'Audit which reporter tokens were notified for a given report',
-        'Debug stale unread rows when client polling stops',
+        'See whether the people who report bugs hear back, and whether they open it',
+        'Read exactly what one reporter was told',
+        'Let them ask for an email or a browser notification too',
       ],
-      howToUse: 'Filter by type or unread, expand payloads to inspect JSON, mark read when verified. Reporter updates must be on (Setup tab).',
+      howToUse: 'Turn the updates on under Setup. Sent lists every update; open one to see it as the reporter does.',
     },
   },
   '/revenue': {
     title: 'Payments & revenue',
-    description: 'Every payment in every app and Tsumagoi, from the web and the app stores.',
+    description: 'Every payment in every app, from the web and the app stores.',
     help: {
       title: 'About Payments & revenue',
       whatIsIt: 'Web payments come straight from Stripe. App Store and Google Play purchases come from the records RevenueCat sends us. Amounts stay in the currency they were paid in, so yen and dollars are never added together.',

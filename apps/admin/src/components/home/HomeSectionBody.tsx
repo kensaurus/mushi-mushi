@@ -5,6 +5,7 @@
  *          it), so no section shows an empty box or a 0 it never counted.
  */
 
+import { useEntitlements } from '../../lib/useEntitlements'
 import type { ReactNode } from 'react'
 import { Btn } from '../ui'
 import type { HomeSection } from '../../lib/projectHome'
@@ -21,6 +22,7 @@ interface Props<T> {
 }
 
 export function HomeSectionBody<T>({ section, what, notConnectedText, children }: Props<T>) {
+  const { canEditProject } = useEntitlements()
   if (section.status === 'error') {
     return (
       <p role="alert" className={`rounded-md border px-3 py-2 text-sm ${semanticBannerTone('danger')}`}>
@@ -34,7 +36,7 @@ export function HomeSectionBody<T>({ section, what, notConnectedText, children }
       <div className="flex flex-wrap items-center justify-between gap-2">
         {/* One plain line: a dashed box inside the card was a card in a card (sweep 2026-11-18). */}
         <p className="min-w-0 flex-1 text-sm text-fg-muted">{notConnectedText}</p>
-        {section.connect && (
+        {section.connect && canEditProject && (
           <Btn kind="open" size="sm" variant="ghost" to={homeConnectHref(section.connect)}>
             {section.connect.label}
           </Btn>

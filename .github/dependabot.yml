@@ -1,3 +1,8 @@
+# Dependabot — security updates only, one grouped pull request per ecosystem.
+#
+# open-pull-requests-limit: 0 turns routine version updates off. Security
+# updates keep their own limit. There is no `allow` list on purpose: it would
+# limit security updates as well, so only the packages it names could get a fix.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -5,7 +10,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 0
     # Defence-in-depth on top of pnpm's `minimumReleaseAge` (see
     # pnpm-workspace.yaml). Even when a contributor merges a Dependabot PR
     # without thinking, the *graph* won't include anything younger than
@@ -21,6 +26,10 @@ updates:
       include:
         - "*"
     groups:
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
       dev-dependencies:
         dependency-type: development
         update-types: [minor, patch]
@@ -35,7 +44,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     # Same rationale as the npm cooldown above. Pinning Actions by SHA
     # (which we already do in .github/workflows/release.yml) doesn't
     # protect against a freshly-pushed malicious tag/SHA — only time does.
@@ -46,3 +55,8 @@ updates:
       semver-patch-days: 3
       include:
         - "*"
+    groups:
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"

@@ -31,6 +31,7 @@ import { hookCheckNames, waitingCause, type ReportHistory, type WaitingCause } f
 import { MAX_PR_ATTEMPTS_PER_REPORT } from './auto-decide.ts'
 import { isFeatureRequest } from './report-category.ts'
 import { deploysSinceMerge, unconfirmedDeployIsSettled } from './live-observation.ts'
+import { UPKEEP_AGENT, UPKEEP_CONFLICT } from './upkeep-link.ts'
 
 export const PIPELINE_STAGES = [
   { id: 'reported', label: 'Reported' },
@@ -694,6 +695,7 @@ function blockedActions(actions: readonly PipelineAction[], ctx: BlockContext): 
       case 'conflict_agent': {
         const cloud = facts.cloud.get(a.project_id)
         if (!active) why = 'Not in the merge queue.'
+        else if (a.agent === UPKEEP_AGENT) why = UPKEEP_CONFLICT
         else if ((active.conflict_agents ?? 0) >= CONFLICT_AGENT_CAP) why = `Both conflict agents (${CONFLICT_AGENT_CAP} of ${CONFLICT_AGENT_CAP}) were used on this PR. Update the branch, or resolve it on GitHub.`
         else if (active.state !== 'resolving' && active.state !== 'blocked') why = 'Only a conflicted PR gets a conflict agent.'
         else if (cloud && !cloud.ready) why = `Needs a person: resolve the conflict on GitHub (${a.pr_url ?? 'the pull request'}). ${cloud.why}, so no conflict agent can run.`
@@ -886,6 +888,8 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
     // own PR closed, so merged_at is null. Without it, held reverts (stage merged) were the only
     // place batch-shipped fixes counted, and "Keep the fix" dropped them from the pace (F23).
     if (a.shipped_at || a.merged_at || a.pr_state === 'merged') {
+      // Merged upkeep is no fixed bug, and nobody has to do anything about it: its run says that it is in.
+      if (a.agent === UPKEEP_AGENT) continue
       const at = a.shipped_at ?? a.merged_at ?? a.completed_at ?? a.created_at
       if (age(now, at) > RECENT_MS) continue
       const fixes: [string, string] = ['fix', 'fixes']

@@ -1,9 +1,11 @@
 import { cleanText } from '../../_shared/clean-text.ts';
 import type { Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
+import { codeIsRead, loadCodeIndexUse, type CodeIndexUse } from '../../_shared/code-index-use.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts';
 import { logAudit } from '../../_shared/audit.ts';
+import { appAccess } from '../app-access.ts';
 import { dbError, callerProjectIds, resolveOwnedProject, callerCanAccessProject } from '../shared.ts';
 import {
   buildImportEdges,
@@ -14,6 +16,7 @@ import {
 import { pathMatchesScope } from '../../_shared/codebase-scope.ts';
 import { unverifiedGithubInstallsAllowed } from '../../_shared/github-install-trust.ts';
 import { platformGithubTokenFor, resolveProjectGithubToken } from '../../_shared/github.ts';
+import { CI_UPKEEP_GATE, UPKEEP_GATE } from '../../_shared/gate-ids.ts';
 import { resolveBranchForConnect } from '../../_shared/github-branch.ts';
 import { dereferenceMaybeVault, storeSettingsSecret } from '../../_shared/settings-secrets.ts';
 import { isVaultRef } from '../../_shared/vault-ref.ts';
@@ -48,6 +51,51 @@ import { codeMapReadiness } from '../../_shared/code-map-status.ts';
 import { loadFreezeRefusal } from '../../_shared/load-freeze-gate.ts';
 import { orFilterTerm, orQuote } from '../../_shared/postgrest-filter.ts';
 
+interface IndexedFile {
+  lines: number
+  language: string | null
+  imports: string[] | null
+  lastModified: string | null
+}
+
+/**
+ * Every file in the index, from its parts: a file the chunker split into functions has no row for the
+ * whole file. Read in pages, since PostgREST answers at most 1000 rows. `partial`: the index is larger
+ * than the pages read.
+ */
+async function filesFromParts(
+  db: ReturnType<typeof getServiceClient>,
+  projectId: string,
+  columns: string,
+): Promise<{ files: Map<string, IndexedFile>; partial: boolean; error: Parameters<typeof dbError>[1] }> {
+  const files = new Map<string, IndexedFile>()
+  let after: string | null = null
+  for (let page = 0; page < HEAT_MAX_ROW_PAGES; page++) {
+    let query = db
+      .from('project_codebase_files')
+      .select(columns)
+      .eq('project_id', projectId)
+      .is('tombstoned_at', null)
+    if (after !== null) query = query.gt('id', after)
+    const { data, error } = await query.order('id', { ascending: true }).limit(1000)
+    if (error) return { files, partial: true, error }
+    const rows = (data ?? []) as unknown as Array<{ id: string; file_path: string; line_end?: number | null; language?: string | null; imports?: string[] | null; last_modified?: string | null }>
+    for (const r of rows) {
+      const end = Number(r.line_end ?? 0)
+      const file = files.get(r.file_path)
+      files.set(r.file_path, {
+        lines: Math.max(file?.lines ?? 0, Number.isFinite(end) ? end : 0),
+        language: file?.language ?? r.language ?? null,
+        imports: file?.imports ?? r.imports ?? null,
+        lastModified: latestIso(file?.lastModified ?? null, r.last_modified ?? null),
+      })
+    }
+    if (rows.length < 1000) return { files, partial: false, error: null }
+    after = rows[rows.length - 1].id
+  }
+  return { files, partial: true, error: null }
+}
+
 /** The project_repos columns the codebase stats read. */
 interface CodebaseRepoRow {
   repo_url: string | null
@@ -64,6 +112,8 @@ interface CodebaseRepoRow {
   index_file_cap: number | null
   index_tree_truncated: boolean | null
   index_coverage_state: string | null
+  index_files_behind: number | null
+  index_continue: boolean | null
 }
 
 /** Coverage as the console shows it; null until a sweep has measured it. */
@@ -410,7 +460,7 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
 
     const { data: existingRepo } = await db
       .from('project_repos')
-      .select('id')
+      .select('id, github_app_installation_id, reconnect_needed_at')
       .eq('project_id', projectId)
       .eq('repo_url', repoUrl)
       .maybeSingle();
@@ -422,6 +472,8 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
       default_branch: defaultBranch,
       path_globs: pathGlobs,
       github_app_installation_id: installationId,
+      // A person connects it again: the next delivery says which repository this is (ADR 0165).
+      ...(existingRepo && (existingRepo.reconnect_needed_at || existingRepo.github_app_installation_id !== installationId) ? { github_repo_id: null, reconnect_needed_at: null } : {}),
       is_primary: true,
       indexing_enabled: true,
       updated_at: new Date().toISOString(),
@@ -591,7 +643,7 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
       db
         .from('project_repos')
         .select(
-          'repo_url, default_branch, path_globs, last_indexed_at, last_index_error, last_index_attempt_at, github_app_installation_id, indexing_enabled, index_swept_at, index_files_indexed, index_files_eligible, index_file_cap, index_tree_truncated, index_coverage_state',
+          'repo_url, default_branch, path_globs, last_indexed_at, last_index_error, last_index_attempt_at, github_app_installation_id, indexing_enabled, index_swept_at, index_files_indexed, index_files_eligible, index_file_cap, index_tree_truncated, index_coverage_state, index_files_behind, index_continue',
         )
         .eq('project_id', projectId)
         .eq('is_primary', true)
@@ -626,6 +678,7 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
       ok: true,
       data: {
         codebase_index_enabled: !!settings?.codebase_index_enabled,
+        code_index_use: await loadCodeIndexUse(db, projectId, settings?.codebase_index_enabled ?? null),
         repo_url: repo?.repo_url ?? settings?.codebase_repo_url ?? null,
         default_branch: repo?.default_branch ?? null,
         installation_id: repo?.github_app_installation_id ?? null,
@@ -645,6 +698,9 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
         index_swept_at: repo?.index_swept_at ?? null,
         last_index_attempt_at: repo?.last_index_attempt_at ?? null,
         last_index_error: repo?.last_index_error ?? null,
+        // Files left over that the 10-minute run goes on with by itself; it leaves a repo with an error alone.
+        continues: repo?.index_continue === true && !repo.last_index_error,
+        files_behind: repo?.index_files_behind ?? null,
         has_webhook_secret: !!settings?.github_webhook_secret,
         // PAT-connected repos get push indexing through the api's repo webhook.
         push_webhook_path: repo && !repo.github_app_installation_id ? '/v1/webhooks/github' : null,
@@ -676,6 +732,7 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
       projectName: null as string | null,
       projectCount: 0,
       codebaseIndexEnabled: false,
+      codeIndexUse: 'none' as CodeIndexUse,
       indexingEnabled: null as boolean | null,
       repoUrl: null as string | null,
       hasWebhookSecret: false,
@@ -777,7 +834,8 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
     const primaryRepo = primaryRepoRes.data
     // Whole-file rows only: a file the indexer split into symbols has none, so this undercounts files
     // (1,141 rows beside "5,000 of 6,577 code files"). Kept for the readiness rules below.
-    const indexedFiles = filesCountRes.count ?? 0
+    let indexedFiles = filesCountRes.count ?? 0
+    const codeIndexUse = await loadCodeIndexUse(db, pid, settings?.codebase_index_enabled ?? null)
     // The code files indexed, as the last sweep counted them: the banner's number (review r8 #8).
     const swept = Number(primaryRepo?.index_files_indexed)
     const codeFilesIndexed = Number.isFinite(swept) && primaryRepo?.index_files_indexed != null ? swept : null
@@ -800,6 +858,19 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
       const lang = row.language ? String(row.language) : null
       if (lang) langCounts.set(lang, (langCounts.get(lang) ?? 0) + 1)
     }
+    // Files sent with `mushi index`, in an app that never turned the index on: no sweep counted them,
+    // and most have no row of their own.
+    if (!codebaseIndexEnabled && symbolCount > 0) {
+      const read = await filesFromParts(db, pid, 'id, file_path, language')
+      if (read.error) return dbError(c, read.error)
+      indexedFiles = read.files.size
+      Object.assign(layers, emptyLayers)
+      langCounts.clear()
+      for (const [path, { language }] of read.files) {
+        layers[detectExploreLayer(path)]++
+        if (language) langCounts.set(language, (langCounts.get(language) ?? 0) + 1)
+      }
+    }
     const topLanguages = [...langCounts.entries()]
       .sort((a, b) => b[1] - a[1])
       .slice(0, 3)
@@ -811,11 +882,27 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
     const scoped = (path: string) =>
       `${path}${path.includes('?') ? '&' : '?'}project=${encodeURIComponent(pid)}`
 
-    if (!codebaseIndexEnabled && indexedFiles === 0) {
+    if (codeIndexUse === 'unknown' && indexedFiles > 0) {
+      // Neither ready nor off: Ask, Tour and Domains answer INDEX_NOT_CHECKED.
+      topPriority = 'partial'
+      topPriorityLabel = 'Mushi Mushi could not check whether this code may be read. Reload in a minute.'
+      topPriorityTo = scoped('/explore?tab=layers')
+    } else if ((!codebaseIndexEnabled || codeIndexUse === 'off') && indexedFiles === 0) {
       topPriority = 'not_enabled'
       topPriorityLabel =
         'Code search is off — turn on codebase indexing in Settings or Connect your GitHub repo.'
       topPriorityTo = scoped('/explore?tab=index')
+    } else if (!codebaseIndexEnabled || codeIndexUse === 'off') {
+      const read = codeIsRead(codeIndexUse)
+      // Switched off: the map and Search read what is stored; Ask, Tour, Domains and file explanations answer INDEX_DISABLED.
+      topPriority = read ? 'ready' : 'partial'
+      const count = `${indexedFiles.toLocaleString('en-US')} ${indexedFiles === 1 ? 'file' : 'files'}`
+      topPriorityLabel = codeIndexUse === 'upload'
+        ? `${count} sent with mushi index. This page and the diagnoses read them.`
+        : read
+          ? `${count} indexed. This page and the diagnoses read them.`
+          : `Code indexing is off. The map and Search show the ${count} stored earlier.`
+      topPriorityTo = scoped(read ? '/explore?tab=ask' : '/explore?tab=layers')
     } else if (lastIndexError) {
       topPriority = 'error'
       topPriorityLabel = `Indexer failed — ${lastIndexError.slice(0, 120)}${lastIndexError.length > 120 ? '…' : ''}`
@@ -851,6 +938,7 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
         projectName: activeProject.name ?? null,
         projectCount: projectIds.length,
         codebaseIndexEnabled,
+        codeIndexUse,
         indexingEnabled,
         repoUrl,
         hasWebhookSecret: !!settings?.github_webhook_secret,
@@ -899,32 +987,12 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
       files = fg.paths.map((path, i) => ({ path, lines: fg.lines[i] ?? 0 }))
     } else {
       source = 'index_rows'
-      const byPath = new Map<string, number>()
-      let after: string | null = null
-      partial = true
-      for (let page = 0; page < HEAT_MAX_ROW_PAGES; page++) {
-        let query = db
-          .from('project_codebase_files')
-          .select('id, file_path, line_end')
-          .eq('project_id', projectId)
-          .is('tombstoned_at', null)
-        if (after !== null) query = query.gt('id', after)
-        const { data: rows, error: rowsErr } = await query.order('id', { ascending: true }).limit(1000)
-        if (rowsErr) {
-          return c.json({ ok: false, error: { code: 'INDEX_UNAVAILABLE', message: 'The code index could not be read. Try again in a minute.' } }, 503)
-        }
-        for (const r of rows ?? []) {
-          const end = Number(r.line_end ?? 0)
-          const path = r.file_path as string
-          byPath.set(path, Math.max(byPath.get(path) ?? 0, Number.isFinite(end) ? end : 0))
-        }
-        if (!rows || rows.length < 1000) {
-          partial = false
-          break
-        }
-        after = rows[rows.length - 1].id as string
+      const read = await filesFromParts(db, projectId, 'id, file_path, line_end')
+      if (read.error) {
+        return c.json({ ok: false, error: { code: 'INDEX_UNAVAILABLE', message: 'The code index could not be read. Try again in a minute.' } }, 503)
       }
-      files = [...byPath.entries()].map(([path, lines]) => ({ path, lines }))
+      partial = read.partial
+      files = [...read.files].map(([path, { lines }]) => ({ path, lines }))
     }
     files = files.filter((f) => pathMatchesScope(f.path, scope))
 
@@ -976,8 +1044,10 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
 
     const { data: findingRows, error: findingErr } = await db
       .from('gate_findings')
-      .select('file_path')
+      .select('file_path, gate_runs!inner(gate)')
       .eq('project_id', projectId)
+      .neq('gate_runs.gate', UPKEEP_GATE)
+      .neq('gate_runs.gate', CI_UPKEEP_GATE)
       .eq('allowlisted', false)
       .not('file_path', 'is', null)
       .gte('created_at', since)
@@ -1158,7 +1228,22 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
     const { data: rows, error: dbErr } = await query
     if (dbErr) return dbError(c, dbErr)
 
-    const fileRows = (rows ?? []).filter((r) => pathMatchesScope(String(r.file_path), scope) && inPrefix(String(r.file_path)))
+    // Files without a row of their own, and those past the row limit above, come from their parts.
+    let all = rows ?? []
+    let fileCount: number | null = null
+    if (!includeSymbols) {
+      const read = await filesFromParts(db, projectId, 'id, file_path, line_end, language, last_modified, imports')
+      if (read.error) return dbError(c, read.error)
+      fileCount = read.files.size
+      const whole = new Set(all.map((r) => String(r.file_path)))
+      const split = [...read.files].filter(([path]) => !whole.has(path)).map(([path, f]) => ({
+        id: path, file_path: path, symbol_name: null, signature: null, line_start: 1, line_end: f.lines,
+        language: f.language, content_preview: null, last_modified: f.lastModified, imports: f.imports,
+      }))
+      all = [...all, ...split].sort((a, b) => (a.file_path < b.file_path ? -1 : 1)) as typeof all
+    }
+
+    const fileRows = all.filter((r) => pathMatchesScope(String(r.file_path), scope) && inPrefix(String(r.file_path)))
 
     // File nodes are keyed by path, like the stored-graph branch and the
     // Tour / Impact readers; symbol chunks keep their row id.
@@ -1211,7 +1296,7 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
     }
 
     // Total distinct files (not symbols)
-    const { count: totalFiles } = await db
+    const { count: totalFiles } = fileCount !== null ? { count: fileCount } : await db
       .from('project_codebase_files')
       .select('id', { count: 'exact', head: true })
       .eq('project_id', projectId)
@@ -1250,8 +1335,9 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
       )
     }
 
-    const access = await callerCanAccessProject(c, db, userId, projectId)
-    if (!access.allowed) {
+    // Searching changes nothing, so everybody on the app may; by meaning costs an AI call.
+    const access = await appAccess(c, db, userId, projectId)
+    if (access === 'none') {
       return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Not a member of this project' } }, 403)
     }
 
@@ -1302,6 +1388,10 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
           layer: detectExploreLayer(String(h.file_path ?? '')),
         }))
       return c.json({ ok: true, data: { results, query: body.query.trim(), mode: 'name' } })
+    }
+
+    if (access === 'read') {
+      return c.json({ ok: false, error: { code: 'NAME_SEARCH_ONLY', message: 'You can search this app by name. Search by meaning is for owners and members.' } }, 403)
     }
 
     const { createEmbedding } = await import('../../_shared/embeddings.ts')

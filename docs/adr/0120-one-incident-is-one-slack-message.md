@@ -121,8 +121,8 @@ rules):
       week, to the operator (added 2026-12-24). A single failure is not raised;
     - a drift finding open for more than 7 days: low, once a week, into the digest;
     - people's reports (widget, store review) still open after 3 days: low, one line for
-      all apps, once a week, into the digest (added 2026-12-24). A report put off, or whose
-      fix waits to go live, is not counted.
+      all apps, once a week, into the digest (added 2026-12-24). Sample data, a report put
+      off, and one whose fix waits to go live are not counted.
 11. **The email digest.** The daily digest across apps can also go by email. It lives
     in the console under Portfolio → Digest, and the Alert rules section links to it.
 12. **"Run a test incident"** in the console sends one marked test alert through open →

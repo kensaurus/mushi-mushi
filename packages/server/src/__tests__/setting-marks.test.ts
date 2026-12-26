@@ -53,6 +53,15 @@ describe('which way loosens', () => {
     ['release_flag', 'everyone', 'off', false, 'low_risk_holds_to_agent'],
     ['release_flag', 'ring0', 'off', true, 'attention_budget'],
     ['release_flag', 'off', 'ring0', false, 'attention_budget'],
+    ['upkeep_worker', 'off own_agent 3', 'off lane 3', true],
+    ['upkeep_worker', 'on own_agent 9', 'on lane 3', true],
+    ['upkeep_worker', 'off lane 3', 'on lane 3', true],
+    ['upkeep_worker', 'on lane 3', 'on lane 4', true],
+    ['upkeep_worker', 'on lane 3', 'on lane NaN', true], // a number that cannot be compared
+    ['upkeep_worker', 'on lane 3', 'on lane 2', false],
+    ['upkeep_worker', 'on lane 3', 'off lane 9', false],
+    ['upkeep_worker', 'on lane 3', 'on own_agent 50', false],
+    ['upkeep_worker', 'off own_agent 3', 'on own_agent 50', false],
   ]
   it.each(cases)('%s %s → %s: %s', (key, from, to, want, part) => {
     expect(loosens({ key, part, from, to })).toBe(want)

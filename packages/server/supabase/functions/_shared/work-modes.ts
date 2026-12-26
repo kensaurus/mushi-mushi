@@ -19,10 +19,10 @@ import { screenFindings } from './review-followup.ts'
 
 type Parsed<T> = { ok: true; value: T } | { ok: false; message: string }
 
-/** Why this outcome cannot end a claim of this kind, or null: a fix opens PRs, a conflict pushes merges, an audit files findings, a first-time user test runs. */
-export function outcomeKindRefusal(outcome: string, kind: 'fix' | 'conflict' | 'audit' | 'fresh_eyes' | 'capture'): string | null {
+/** Why this outcome cannot end a claim of this kind, or null: a fix opens PRs, a conflict pushes merges, an audit files findings, a first-time user test runs, upkeep pushes one checked change. */
+export function outcomeKindRefusal(outcome: string, kind: 'fix' | 'conflict' | 'audit' | 'fresh_eyes' | 'capture' | 'upkeep'): string | null {
   if ((outcome === 'pr_opened' || outcome === 'verdict' || outcome === 'gone') && kind !== 'fix') return 'Only a fix claim opens a pull request, ends on a verdict or finds its report already fixed.'
-  if ((outcome === 'pushed' || outcome === 'refused') && kind !== 'conflict') return 'Only a conflict claim pushes a merge or is refused by its checks.'
+  if ((outcome === 'pushed' || outcome === 'refused') && kind !== 'conflict' && kind !== 'upkeep') return 'Only a conflict claim or an upkeep claim pushes a commit or is refused by its checks.'
   if (outcome === 'filed' && kind !== 'audit') return 'Only an audit claim files findings.'
   if (outcome === 'ran' && kind !== 'fresh_eyes' && kind !== 'capture') return 'Only a first-time user test or a Screens capture ends as ran.'
   if (kind === 'fresh_eyes' && outcome === 'no_change') return 'A first-time user test ends as ran, failed, timeout, stopped or skipped.'

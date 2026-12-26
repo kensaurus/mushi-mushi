@@ -16,8 +16,6 @@ import { ComplianceSnapshotStrip } from '../compliance/ComplianceSnapshotStrip'
 import { EMPTY_COMPLIANCE_STATS } from '../compliance/types'
 import { CostSnapshotStrip } from '../cost/CostSnapshotStrip'
 import { EMPTY_COST_STATS } from '../cost/types'
-import { SsoSnapshotStrip } from '../sso/SsoSnapshotStrip'
-import { EMPTY_SSO_STATS } from '../sso/types'
 import { UsersSnapshotStrip } from '../users/UsersSnapshotStrip'
 import { EMPTY_USERS_STATS } from '../users/UsersStatsTypes'
 import { JudgeSnapshotStrip } from '../judge/JudgeSnapshotStrip'
@@ -26,9 +24,6 @@ import { NotificationsSnapshotStrip } from '../notifications/NotificationsSnapsh
 import { EMPTY_NOTIFICATIONS_STATS } from '../notifications/types'
 import { McpSnapshotStrip } from '../mcp/McpSnapshotStrip'
 import { EMPTY_MCP_STATS } from '../mcp/types'
-import { PromptLabSnapshotStrip } from '../prompt-lab/PromptLabSnapshotStrip'
-import { EMPTY_PROMPT_LAB_STATS } from '../prompt-lab/PromptLabStatsTypes'
-import { promptRecommendation } from '../prompt-lab/promptRecommendation'
 
 const render = (el: ReactElement) => {
   const host = document.createElement('div')
@@ -40,7 +35,6 @@ const render = (el: ReactElement) => {
 const cases: Array<[string, ReactElement, string, string[]]> = [
   ['Compliance', <ComplianceSnapshotStrip stats={{ ...EMPTY_COMPLIANCE_STATS, controlsTotal: 4, controlsPass: 4 }} statsFetchedAt={null} />, 'compliance-snapshot', ['controls', 'open-dsars', 'legal-holds', 'cluster']],
   ['Spend', <CostSnapshotStrip stats={{ ...EMPTY_COST_STATS, totalSpendUsd: 1.5, operationsCount: 3 }} fetchedAt={null} />, 'cost-snapshot', ['total', 'day24h', 'month', 'top-driver', 'operations', 'key-source']],
-  ['SSO', <SsoSnapshotStrip stats={EMPTY_SSO_STATS} statsFetchedAt={null} />, 'sso-snapshot', ['registered', 'pending-failed', 'domains', 'plan']],
   ['Users', <UsersSnapshotStrip stats={{ ...EMPTY_USERS_STATS, total_users: 12 }} fetchedAt={null} />, 'users-snapshot', ['total-signups', 'paid-users', 'mrr', 'signups-7d', 'signups-30d', 'churn-30d']],
 ]
 
@@ -50,9 +44,8 @@ const zeroOnly: Array<[string, ReactElement]> = [
   ['Spend', <CostSnapshotStrip stats={EMPTY_COST_STATS} fetchedAt={null} />],
   ['Users', <UsersSnapshotStrip stats={EMPTY_USERS_STATS} fetchedAt={null} />],
   ['Triage grading', <JudgeSnapshotStrip stats={EMPTY_JUDGE_STATS} />],
-  ['Notifications', <NotificationsSnapshotStrip stats={{ ...EMPTY_NOTIFICATIONS_STATS, notificationsEnabled: true }} fetchedAt={null} />],
+  ['Notifications', <NotificationsSnapshotStrip stats={{ ...EMPTY_NOTIFICATIONS_STATS, notificationsEnabled: true }} fetchedAt={null} mayChange />],
   ['MCP', <McpSnapshotStrip stats={EMPTY_MCP_STATS} statsFetchedAt={null} />],
-  ['AI prompts', <PromptLabSnapshotStrip stats={EMPTY_PROMPT_LAB_STATS} statsFetchedAt={null} recommendation={promptRecommendation([])} />],
 ]
 
 describe('zero-only strips hide until there is data', () => {
@@ -60,8 +53,8 @@ describe('zero-only strips hide until there is data', () => {
     expect(render(el).innerHTML).toBe('')
   })
 
-  it('notifications that are off still say so: that is not a zero', () => {
-    expect(render(<NotificationsSnapshotStrip stats={EMPTY_NOTIFICATIONS_STATS} fetchedAt={null} />).innerHTML).not.toBe('')
+  it.each([true, false])('notifications that are off still say so: that is not a zero (may change: %s)', (mayChange) => {
+    expect(render(<NotificationsSnapshotStrip stats={EMPTY_NOTIFICATIONS_STATS} fetchedAt={null} mayChange={mayChange} />).innerHTML).not.toBe('')
   })
 })
 

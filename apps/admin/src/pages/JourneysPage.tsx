@@ -9,6 +9,9 @@
  *
  * Data: GET /v1/admin/projects/:id/journeys?days=, POST …/journeys/scan
  *       (api/routes/journeys.ts, served by api-ext).
+ *
+ * 2026-12-25: the page starts with the worst problem and the one button to act on it, then the map; the
+ * numbers stand under the map.
  */
 
 import { NoAppState } from '../components/NoAppState'
@@ -23,14 +26,14 @@ import { JourneyCanvas } from '../components/journeys/JourneyCanvas'
 import { MAP_MIN_MOVES, movesInMap } from '../components/journeys/journeyLayout'
 import { RecordingCard, ScanBar } from '../components/journeys/JourneyControls'
 import { InfoHint } from '../components/ui/fields'
-import { FindingsSection, FirstPagesSection, FlowsSection } from '../components/journeys/JourneyFindings'
+import { FindingsSection, FirstPagesSection, FlowsSection, WorstFinding } from '../components/journeys/JourneyFindings'
 import { Btn, Callout, Card, ErrorAlert, PageColumns, PanelGroup, Section, SegmentedControl, Skeleton } from '../components/ui'
 import { useCountVisitsOff } from '../lib/countVisits'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { usePageData } from '../lib/usePageData'
 import { docsUrl } from '../lib/docsUrl'
 import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
-import { JOURNEY_DAYS, journeyScoreStat, journeySdkState, journeyStartHints, journeysPath, pageChangesNote, percent, type JourneyDays, type JourneysData } from '../lib/journeys'
+import { JOURNEY_DAYS, journeyScoreStat, journeySdkState, journeyStartHints, journeysPath, pageChangesNote, percent, worstFinding, type JourneyDays, type JourneysData } from '../lib/journeys'
 import { journeyVisitsDetail, VISIT_NAMES } from '../lib/numberNames'
 import { LIVE_RUN_POLL_MS, tabVisible } from '../lib/useFocusRefresh'
 
@@ -118,9 +121,10 @@ function JourneysBody({ projectId }: { projectId: string }) {
   // Visits arrive, and none names a page: a phone app names its screens itself.
   const screensUnnamed = !visitsOff && !hasVisits && (data.visits ?? 0) > 0
 
+  const worst = worstFinding(map.findings)
   const controls = !canEditProject ? <ReadOnlyLine /> : (
     <>
-      <ScanBar data={data} projectId={projectId} onStarted={onScanStarted} fallbackUrl={sdk.origin} />
+      <ScanBar data={data} projectId={projectId} onStarted={onScanStarted} fallbackUrl={sdk.origin} lead={!worst && !hasScan} />
       {!visitsOff && <RecordingCard data={data} projectId={projectId} onChanged={reload} />}
     </>
   )
@@ -167,8 +171,6 @@ function JourneysBody({ projectId }: { projectId: string }) {
               </p>
             </Callout>
           )}
-          <Figures items={figures} />
-
           {screensUnnamed ? <ScreensUnnamed /> : !hasVisits && !visitsOff && (
             <Callout tone="info" label="Map from the site scan only">
               {sdk.installed ? (
@@ -176,16 +178,18 @@ function JourneysBody({ projectId }: { projectId: string }) {
               ) : (
                 <>
                   Without visits the map shows your links, not what people do. Install the SDK with session tracking on to see real paths, dead ends and pages people leave from.{' '}
-                  <Link className="text-brand underline" to="/connect">Set up the SDK</Link>
+                  <Link className="text-link underline" to="/connect">Set up the SDK</Link>
                 </>
               )}
             </Callout>
           )}
+          {worst && <WorstFinding finding={worst} onShow={drawsMap ? () => setSelected(worst.pages[0] ?? null) : undefined} />}
           {drawsMap && (
             <Section title={flow ? 'Flow map' : 'Site map from the scan'} action={hasVisits ? period : undefined}>
               <JourneyCanvas map={map} mode={flow ? 'flow' : 'sitemap'} hasScan={hasScan} findings={map.findings} selected={selected} onSelect={setSelected} counted={!notCounted} />
             </Section>
           )}
+          {drawsMap && <Figures items={figures} />}
           <PageColumns
             asideLabel="Journeys: paths, scan and recording"
             aside={
@@ -196,8 +200,9 @@ function JourneysBody({ projectId }: { projectId: string }) {
             }
           >
             {!flow && hasVisits && <FirstPagesSection map={map} action={drawsMap ? undefined : period} note={noMapNote} />}
-            <FindingsSection findings={map.findings} selected={selected} appUrl={data.liveUrl} hasScan={hasScan} movesMeasured={movesMeasured} counted={!notCounted} />
+            <FindingsSection findings={map.findings} worstId={worst?.id ?? null} selected={selected} appUrl={data.liveUrl} hasScan={hasScan} movesMeasured={movesMeasured} counted={!notCounted} />
           </PageColumns>
+          {!drawsMap && <Figures items={figures} />}
         </>
       )}
     </>
@@ -212,7 +217,7 @@ interface Figure {
   ink?: string
 }
 
-/** The page's numbers in one row, split by hairlines; on a phone two to a line. */
+/** The page's numbers in one row, split by hairlines; on a phone two to a line, an odd count with the visits on a line of their own. */
 function Figures({ items }: { items: Figure[] }) {
   return (
     <dl
@@ -221,12 +226,12 @@ function Figures({ items }: { items: Figure[] }) {
       data-testid="journeys-figures"
     >
       {items.map((f) => (
-        <div key={f.label} className="flex min-w-0 flex-col gap-1 sm:px-4 sm:first:pl-0">
+        <div key={f.label} className={`flex min-w-0 flex-col gap-1 sm:px-4 sm:first:pl-0 ${items.length % 2 ? 'max-sm:first:col-span-2' : ''}`}>
           <dt className="flex items-center gap-1 text-sm text-fg-secondary">
             <span className="min-w-0">{f.label}</span>
             {f.hint ? <InfoHint content={f.hint} /> : null}
           </dt>
-          <dd className={`m-0 text-2xl leading-none font-semibold tracking-tight tabular-nums ${f.ink ?? 'text-fg'}`}>{f.value}</dd>
+          <dd className={`m-0 text-lg leading-none font-semibold tabular-nums ${f.ink ?? 'text-fg'}`}>{f.value}</dd>
           <dd className="m-0 text-sm text-fg-secondary">{f.detail}</dd>
         </div>
       ))}
@@ -240,7 +245,7 @@ function ScreensUnnamed() {
     <Callout tone="info" label="Ways between screens: not measured" data-testid="journeys-screens-unnamed">
       <p className="max-w-prose text-sm">
         This app does not say which screen is open. Next step: call <code className="font-mono">setScreen()</code> on every screen change.{' '}
-        <a className="text-brand underline" href={docsUrl('/sdks/react-native#wiring-screen-tracking')} target="_blank" rel="noopener noreferrer">
+        <a className="text-link underline" href={docsUrl('/sdks/react-native#wiring-screen-tracking')} target="_blank" rel="noopener noreferrer">
           How to wire it
         </a>
       </p>

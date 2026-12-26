@@ -12,6 +12,8 @@ import { Btn, Callout, Section } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { useToast } from '../../lib/toast'
+import { mayManageActiveOrg } from '../../lib/orgPermissions'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { PROBE_COUNT, SENT_AS, budgetLine, dailyLimitSpent, probeStatusLine, probeStep, waitingInfo, type AiProbesResponse } from '../../lib/aiProbesView'
 import { SECURITY_SETTINGS_HREF } from '../../lib/securityViews'
 import { HelpNote } from '../ui/HelpNote'
@@ -26,6 +28,8 @@ const SETUP_LINK: Record<string, string> = {
 export function AiProbesStatus({ projectId, data, reload, onRunStarted }: { projectId: string | null; data: AiProbesResponse | null; reload: () => void; onRunStarted?: () => void }) {
   const toast = useToast()
   const [busy, setBusy] = useState<string | null>(null)
+  // As the server has it (ai-probes.ts): a viewer starts nothing, and only an owner or admin says what the endpoint runs.
+  const { canEditProject, projectRole } = useEntitlements()
   if (!projectId || !data || !data.available) return null
   const step = probeStep(data)
   const status = probeStatusLine(data)
@@ -63,7 +67,7 @@ export function AiProbesStatus({ projectId, data, reload, onRunStarted }: { proj
             {SENT_AS[t.authMode] ? ` (${SENT_AS[t.authMode].trim()})` : ''}.
           </p>
         )}
-        {(step === 'ready' || step === 'running') && t ? (
+        {!canEditProject ? null : (step === 'ready' || step === 'running') && t ? (
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <Btn kind="run" size="sm" onClick={() => act('run', () => apiFetchMutate(`/v1/admin/projects/${projectId}/ai-probes/run`, { method: 'POST', body: '{}' }), ['Probing now', 'The result appears here in a minute.'], 'The probes could not start.')} disabled={busy === 'run' || step === 'running' || spent || Boolean(data.budget?.nextAt)} aria-busy={busy === 'run' || undefined}>
               {waiting ? `Run the ${waiting.count} waiting` : 'Run probes'}
@@ -84,9 +88,9 @@ export function AiProbesStatus({ projectId, data, reload, onRunStarted }: { proj
         <RunResult
           summary={data.lastRun.summary}
           finishedAt={data.lastRun.finishedAt}
-          onGetMarker={t && !t.marker ? () => act('marker', () => apiFetchMutate(`/v1/admin/projects/${projectId}/ai-probes/target`, { method: 'PUT', body: JSON.stringify({ endpointUrl: t.endpointUrl, marker: 'new' }) }), ['Marker ready', 'Put it in your system prompt, then run the probes again.'], 'Could not make a marker.') : undefined}
+          onGetMarker={canEditProject && t && !t.marker ? () => act('marker', () => apiFetchMutate(`/v1/admin/projects/${projectId}/ai-probes/target`, { method: 'PUT', body: JSON.stringify({ endpointUrl: t.endpointUrl, marker: 'new' }) }), ['Marker ready', 'Put it in your system prompt, then run the probes again.'], 'Could not make a marker.') : undefined}
           markerBusy={busy === 'marker'}
-          onNoTools={t && !t.noToolsAt ? () => act('no-tools', () => apiFetchMutate(`/v1/admin/projects/${projectId}/ai-probes/no-tools`, { method: 'POST', body: JSON.stringify({ on: true }) }), ['Saved', 'The next run counts a reply with no tool call as held.'], 'Could not save it.') : undefined}
+          onNoTools={mayManageActiveOrg(projectRole) && t && !t.noToolsAt ? () => act('no-tools', () => apiFetchMutate(`/v1/admin/projects/${projectId}/ai-probes/no-tools`, { method: 'POST', body: JSON.stringify({ on: true }) }), ['Saved', 'The next run counts a reply with no tool call as held.'], 'Could not save it.') : undefined}
           noToolsBusy={busy === 'no-tools'}
         />
       )}

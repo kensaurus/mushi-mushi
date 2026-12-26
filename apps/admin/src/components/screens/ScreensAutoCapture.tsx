@@ -33,6 +33,7 @@ import { WorkerUpdateHint } from '../pipeline/WorkerUpdateHint'
 import { MIN_BACKGROUND_REFRESH_MS, tabVisible } from '../../lib/useFocusRefresh'
 import { HelpNote } from '../ui/HelpNote'
 import { consoleDate } from '../../lib/format'
+import { ConnectGithubAgain } from '../ConnectGithubAgain'
 
 interface FoundAppId {
   id: string
@@ -80,6 +81,8 @@ interface SetupStep {
   message: string
   permission?: string | null
   fixUrl?: string | null
+  /** Why GitHub refused, when it was not a missing permission. */
+  code?: string
 }
 
 interface SetupResult {
@@ -378,7 +381,7 @@ export function ScreensAutoCapture({ projectId, retry }: { projectId: string; re
   const actionButton = (action: Exclude<FixAction, null>, label: string, primary: boolean) => {
     if (action === 'open_pr') {
       return pr ? (
-        <a href={pr.url} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center text-sm font-medium text-brand underline">
+        <a href={pr.url} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center text-sm font-medium text-link underline">
           {label}
         </a>
       ) : null
@@ -466,10 +469,11 @@ export function ScreensAutoCapture({ projectId, retry }: { projectId: string; re
                 <li key={s.step} className="flex flex-wrap items-center gap-2 text-sm text-danger">
                   <span className="min-w-0 flex-1">{s.message}</span>
                   {s.fixUrl ? (
-                    <a href={s.fixUrl} target="_blank" rel="noreferrer" className="font-medium text-brand underline">
+                    <a href={s.fixUrl} target="_blank" rel="noreferrer" className="font-medium text-link underline">
                       Grant it on GitHub
                     </a>
                   ) : null}
+                  <ConnectGithubAgain code={s.code} projectId={projectId} />
                 </li>
               ))}
             </ul>
@@ -509,7 +513,7 @@ export function ScreensAutoCapture({ projectId, retry }: { projectId: string; re
                   <span className="font-semibold">{t.label}</span>
                   <span className="min-w-0 flex-1 text-fg-secondary">{t.detail}</span>
                   {t.id === 'capture' && a.lastRun ? (
-                    <a href={a.lastRun.url} target="_blank" rel="noreferrer" className="text-xs font-medium text-brand underline">
+                    <a href={a.lastRun.url} target="_blank" rel="noreferrer" className="text-xs font-medium text-link underline">
                       Last run {RUN_WORDS[a.lastRun.status]}
                     </a>
                   ) : null}
@@ -534,7 +538,7 @@ export function ScreensAutoCapture({ projectId, retry }: { projectId: string; re
       {note ? (
         <p className="text-sm text-fg-secondary" role="status">
           {note.text}{' '}
-          {note.href ? <a href={note.href} target="_blank" rel="noreferrer" className="text-brand underline">Open on GitHub</a> : null}
+          {note.href ? <a href={note.href} target="_blank" rel="noreferrer" className="text-link underline">Open on GitHub</a> : null}
         </p>
       ) : null}
       {error ? <p className="text-sm text-danger" role="alert">{error}</p> : null}

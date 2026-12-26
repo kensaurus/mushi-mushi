@@ -84,6 +84,8 @@ Wants=network-online.target
 [Service]
 Type=simple
 ExecStart=${exec}
+# The home folder, not one with a project's own npm settings.
+WorkingDirectory=%h
 Environment=${systemdQuote(`PATH=${o.path}`)}
 Restart=on-failure
 RestartSec=300

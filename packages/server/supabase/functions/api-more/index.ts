@@ -13,8 +13,9 @@
  *          from api-ext), content quality (from api; lessons moved on to api-loop 2026-12-07),
  *          the Codebase Atlas (from api-ext) and the Costs page (from api), 2026-12-05.
  *          the design CI push and recipe drift (recipe-ingest.ts, from api-ext,
- *          2026-12-05). Release 8 (2026-12-06): local workers (work.ts) from
- *          api-loop, the radar and migration progress from api.
+ *          2026-12-05). Release 8 (2026-12-06): the radar and migration progress
+ *          from api, and local workers (work.ts) from api-loop, which moved on to
+ *          `api-work` on 2026-12-25 for this function's upload budget.
  *          2026-12-09 (over this function's upload budget): the Codebase Atlas,
  *          the codebase diagram and the codebase digest moved on to `api-repo`.
  *
@@ -56,7 +57,6 @@ import { registerPrCheckRoutes } from '../api/routes/pr-checks.ts'
 import { registerFixAttentionRoutes } from '../api/routes/fix-attention.ts'
 import { registerOpsRoutes } from '../api/routes/ops.ts'
 import { registerRecipeIngestRoutes } from '../api/routes/recipe-ingest.ts'
-import { registerWorkRoutes } from '../api/routes/work.ts'
 import { registerRadarRoutes } from '../api/routes/radar.ts'
 import { registerMigrationProgressRoutes } from '../api/routes/migration-progress.ts'
 import { registerPqReadinessRoutes } from '../api/routes/pq-readiness.ts'
@@ -132,9 +132,7 @@ registerUxScorecardBudgetRoutes(app)
 // An organization's AI keys without an app, and removing another owner's dead key (lead, 2026-12-05).
 // Moved from api-loop when release 7 took it 242 B over its upload budget.
 registerOrgByokKeyRoutes(app)
-// Release 8 (2026-12-06), upload budgets: local workers (work.ts) from api-loop; the radar and
-// migration progress from api.
-registerWorkRoutes(app)
+// Release 8 (2026-12-06), api upload budget: the radar and migration progress.
 registerRadarRoutes(app)
 registerMigrationProgressRoutes(app)
 // Security › Encryption: post-quantum readiness by layer (ADR 0136).
@@ -228,9 +226,21 @@ for (const path of [
 // The Signals tab's strip per screen moved to api-ext on 2026-12-24 for this function's upload budget. The
 // previous `api` still sends it here while a deploy runs and after a rollback of api alone. Remove after
 // the next release.
-for (const path of ['/v1/admin/signals/heat', '/v1/admin/needs-you/counts']) {
+for (const path of ['/v1/admin/signals/heat', '/v1/admin/needs-you', '/v1/admin/needs-you/counts']) {
   app.all(path, (c) =>
     proxyToFunction(c.req.raw, 'api-ext', c.req.path.replace(/^\/api-more(?=\/)/, ''), {
+      supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
+      clientIpSecret: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined,
+    }),
+  )
+}
+
+// Local workers (work.ts) moved to api-work on 2026-12-25 for this function's upload budget. The previous
+// `api` still sends them here while a deploy runs and after a rollback of api alone. Remove after the next
+// release.
+for (const path of ['/v1/worker/*', '/v1/admin/work/*']) {
+  app.all(path, (c) =>
+    proxyToFunction(c.req.raw, 'api-work', c.req.path.replace(/^\/api-more(?=\/)/, ''), {
       supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
       clientIpSecret: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined,
     }),

@@ -89,19 +89,10 @@ describe('mushi ux', () => {
   })
 })
 
-// N14 2026-12-05: the CLI asked npx for ux ^0.5.0, which on 0.x never reaches 0.6 or 0.7, so the
-// worker's branch capture ran `mushi-ux capture` on 0.5.2: "unknown command 'capture'".
+// 2026-12-25: with a range, npx's cached copy outside the sandbox and the new one inside it wanted different browsers.
 describe('the ux package the CLI runs', () => {
-  it('is a range the workspace @mushi-mushi/ux version is in (0.x caret: same minor)', () => {
+  it('is exactly the version of the workspace @mushi-mushi/ux', () => {
     const ux = JSON.parse(readFileSync(new URL('../../../ux/package.json', import.meta.url), 'utf8')) as { version: string }
-    const m = /^@mushi-mushi\/ux@\^(\d+)\.(\d+)\.(\d+)$/.exec(UX_PACKAGE)
-    expect(m).not.toBeNull()
-    const [maj, min, pat] = m!.slice(1).map(Number) as [number, number, number]
-    const [vMaj, vMin, vPat] = ux.version.split(/[.-]/).map(Number) as [number, number, number]
-    expect(vMaj).toBe(maj)
-    // Caret on 0.x pins the minor; on 1+ it pins the major only.
-    if (maj === 0) expect(vMin).toBe(min)
-    else expect(vMin).toBeGreaterThanOrEqual(min)
-    expect(vMin > min || vPat >= pat).toBe(true)
+    expect(UX_PACKAGE).toBe(`@mushi-mushi/ux@${ux.version}`)
   })
 })

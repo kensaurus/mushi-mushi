@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase'
 import { debugWarn } from './debug'
+import { useIdleState } from './userIdle'
 
 export interface ReportPresenceRow {
   id: number
@@ -101,9 +102,10 @@ export function useReportPresence(opts: UseReportPresenceOptions): {
     await upsert(nextIntent)
   }, [upsert])
 
-  // Initial load + heartbeat
+  // Initial load + heartbeat. After 15 min without input nobody is viewing: the row and the channel go.
+  const paused = useIdleState() === 'paused'
   useEffect(() => {
-    if (!reportId || !projectId) return
+    if (!reportId || !projectId || paused) return
     let cancelled = false
     const myGeneration = ++generationRef.current
 
@@ -163,7 +165,7 @@ export function useReportPresence(opts: UseReportPresenceOptions): {
     }
 
     return () => { void cleanup() }
-  }, [reportId, projectId, heartbeatMs, upsert])
+  }, [reportId, projectId, heartbeatMs, upsert, paused])
 
   return { others, setIntent }
 }

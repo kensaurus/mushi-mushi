@@ -152,6 +152,8 @@ describe('UsersPage directory', () => {
     const open = host.querySelector<HTMLButtonElement>('tbody button')
     expect(open?.getAttribute('aria-label')).toBe('View details for ada@example.test')
     expect(host.querySelector('tbody')!.textContent).toContain('Studio')
+    // The share that pays is drawn on the whole of the accounts, beside its number.
+    expect(metric('paid-users').querySelector('[role="img"], [aria-label]')?.getAttribute('aria-label')).toBe('7 of 42 accounts pay')
 
     await act(async () => open!.click())
     const calls = api.apiFetch.mock.calls.filter(([path]) => path === '/v1/super-admin/users/u1')

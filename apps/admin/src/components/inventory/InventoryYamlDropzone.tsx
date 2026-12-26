@@ -5,10 +5,9 @@ interface Props {
   onParsed?: (yaml: string) => void
   /** Clear drops the chosen file, so "Ingest selected file" cannot send it. */
   onCleared?: () => void
-  disabled?: boolean
 }
 
-export function InventoryYamlDropzone({ onParsed, onCleared, disabled }: Props) {
+export function InventoryYamlDropzone({ onParsed, onCleared }: Props) {
   const [err, setErr] = useState<string | null>(null)
   // The picked file's name: Clear is off until there is one (round 3: an enabled Clear beside
   // the browser's "No file chosen").
@@ -21,12 +20,11 @@ export function InventoryYamlDropzone({ onParsed, onCleared, disabled }: Props) 
       </p>
       <div className="flex flex-wrap items-center gap-2">
       {/* A labelled picker, not the browser's "Choose File No file chosen". */}
-      <label className={`relative inline-flex items-center min-h-8 rounded-sm border border-edge px-2.5 text-xs font-medium text-fg max-sm:min-h-11 focus-within:ring-2 focus-within:ring-brand/60 ${disabled ? 'opacity-50' : 'cursor-pointer hover:bg-surface-overlay'}`}>
+      <label className={`relative inline-flex items-center min-h-8 rounded-sm border border-edge px-2.5 text-xs font-medium text-fg max-sm:min-h-11 focus-within:ring-2 focus-within:ring-brand/60 cursor-pointer hover:bg-surface-overlay`}>
       <input
         ref={inputRef}
         type="file"
         accept=".yml,.yaml,text/yaml"
-        disabled={disabled}
         aria-label="inventory.yaml file"
         className="sr-only"
         onChange={async (e) => {
@@ -66,7 +64,7 @@ export function InventoryYamlDropzone({ onParsed, onCleared, disabled }: Props) 
         size="sm"
         variant="ghost"
         type="button"
-        disabled={disabled || !fileName}
+        disabled={!fileName}
         title={fileName ? undefined : 'Nothing picked to clear'}
         onClick={() => {
           setErr(null)

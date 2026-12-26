@@ -49,6 +49,7 @@ import { EditorialErrorState } from '../components/EditorialErrorState'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { UsersReadout } from '../components/users/UsersReadout'
 import { UsersSnapshotStrip } from '../components/users/UsersSnapshotStrip'
+import { BarCell } from '../components/signal/BarCell'
 import { StatusPill } from '../components/signal/StatusMark'
 import { reportRunStatus } from '../components/reports/reportRunStatus'
 
@@ -212,6 +213,7 @@ export function UsersPage() {
   }
 
   const users = usersData?.users ?? []
+  const mostReports = Math.max(0, ...users.map((u) => u.reports_last_30d ?? 0))
   const nextCursor = usersData?.next_cursor ?? null
   const pageStart = cursorStack.length * USERS_PAGE_SIZE + 1
 
@@ -236,6 +238,7 @@ export function UsersPage() {
       </PageHeaderBar>
       </div>
 
+      <div data-first-section="">
       <PanelGroup>
       <PagePosture
         slots={[
@@ -251,26 +254,16 @@ export function UsersPage() {
               />
             ),
           },
-          {
-            priority: POSTURE_PRIORITY.guide,
-            children: (
-              <UsersReadout
-                stats={usersStats}
-                fetchedAt={metricsFetchedAt}
-                isValidating={metricsValidating}
-              />
-            ),
-          },
         ]}
       />
 
       <Section
-        title="Directory"
+        title="Everyone"
       >
         <div className="mb-3 flex min-w-0 flex-wrap items-center gap-2">
           <Input
-            placeholder="Search by email…"
-            aria-label="Search by email"
+            placeholder="Find a person by e-mail…"
+            aria-label="Find a person by e-mail"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="h-8 text-sm! max-sm:min-h-10"
@@ -292,8 +285,8 @@ export function UsersPage() {
           <TableSkeleton rows={8} columns={7} showFilters={false} />
         ) : users.length === 0 ? (
           <EmptyState
-            title="No matching users"
-            description="Try clearing the search or switching the plan filter."
+            title={debouncedSearch || planFilter ? 'Nobody matches' : 'No accounts yet'}
+            description={debouncedSearch || planFilter ? 'Clear the search or choose another plan.' : 'A person shows here as soon as they sign up.'}
           />
         ) : phone ? (
           // Seven columns do not fit a phone: who it is, their plan and their last visit; the row opens the rest.
@@ -329,7 +322,7 @@ export function UsersPage() {
                   <th>Signed up</th>
                   <th>Plan</th>
                   <th className="text-right">Apps</th>
-                  <th className="text-right">Reports · 30d</th>
+                  <th>Bug reports, 30 days</th>
                   <th>Last report</th>
                   <th>Last sign-in</th>
                 </tr>
@@ -357,10 +350,10 @@ export function UsersPage() {
                         <RelativeTime value={u.signed_up_at} />
                       </td>
                       <td>
-                        {planLabel(u.current_plan)}
+                        <span className={planLabel(u.current_plan) === 'Free' ? 'text-fg-secondary' : 'font-semibold text-fg'}>{planLabel(u.current_plan)}</span>
                       </td>
                       <td className="text-right tabular-nums">{u.project_count ?? 0}</td>
-                      <td className="text-right tabular-nums">{u.reports_last_30d ?? 0}</td>
+                      <td className="whitespace-nowrap"><BarCell value={u.reports_last_30d ?? 0} max={mostReports} text={u.reports_last_30d ?? 0} /></td>
                       <td className="whitespace-nowrap text-fg-secondary">
                         {u.last_report_at ? <RelativeTime value={u.last_report_at} /> : <span className="text-fg-secondary">—</span>}
                       </td>
@@ -404,7 +397,9 @@ export function UsersPage() {
           </div>
         )}
       </Section>
+      <UsersReadout fetchedAt={metricsFetchedAt} isValidating={metricsValidating} />
       </PanelGroup>
+      </div>
 
       {selectedUserId && (
         <UserDetailDrawer

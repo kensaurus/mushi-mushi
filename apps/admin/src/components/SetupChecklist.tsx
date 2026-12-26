@@ -15,6 +15,7 @@
  *          real work only and never repeats a setup step beside it.
  */
 
+import { useEntitlements } from '../lib/useEntitlements'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { SetupProject, SetupStep } from '../lib/useSetupStatus'
@@ -256,6 +257,7 @@ export function optionalLabel(project: Pick<SetupProject, 'steps'>): string {
 
 function WizardChecklist({ project, requiredDone, pct, nextRequiredId, adminEndpointHost, extrasOnly }: InternalProps) {
   useClaimNextStep('setup', nextRequiredId !== null)
+  const { canEditProject } = useEntitlements()
   // On Set up the rail already counts the required steps; a second count
   // and progress bar here made three trackers (first-time user test).
   if (extrasOnly) {
@@ -270,7 +272,7 @@ function WizardChecklist({ project, requiredDone, pct, nextRequiredId, adminEndp
             title={stepLabel(step)}
             sub={<span className="block whitespace-normal">{step.description}</span>}
             actions={
-              !step.complete && step.cta_label ? (
+              canEditProject && !step.complete && step.cta_label ? (
                 <Btn kind="open" size="sm" variant="ghost" to={step.cta_to}>
                   {step.cta_label}
                 </Btn>
@@ -478,6 +480,7 @@ function ChecklistRow({
 }) {
   const diag = buildSdkDiagnostic(step, adminEndpointHost)
   const fix = useSdkFix(step, projectId)
+  const { canEditProject } = useEntitlements()
   return (
     <li className={`flex items-start gap-2.5 rounded-sm px-1.5 py-1 motion-safe:transition-opacity ${
       current ? 'bg-brand/5 ring-1 ring-brand/30' : 'hover:bg-surface-overlay/40'
@@ -503,7 +506,7 @@ function ChecklistRow({
       </div>
       {fix.button}
       {/* One action per row: the fix button when there is one, else the step's link. */}
-      {!step.complete && step.cta_label && !fix.button && (
+      {canEditProject && !step.complete && step.cta_label && !fix.button && (
         <Link
           to={step.cta_to}
           className="shrink-0 text-2xs text-accent-foreground hover:text-accent"
@@ -528,6 +531,7 @@ function ChecklistCard({
 }) {
   const diag = buildSdkDiagnostic(step, adminEndpointHost)
   const fix = useSdkFix(step, projectId)
+  const { canEditProject } = useEntitlements()
   return (
     // A done step is said once, by the ✓: no green fill and no "done" chip.
     <div data-step-done={step.complete ? 'true' : undefined} className={`rounded-md border p-3 motion-safe:transition-[transform,opacity] ${
@@ -559,7 +563,7 @@ function ChecklistCard({
           {fix.panel}
         </div>
         {fix.button}
-        {!step.complete && step.cta_label && !fix.button && (
+        {canEditProject && !step.complete && step.cta_label && !fix.button && (
           <Link
             to={step.cta_to}
             className="shrink-0 inline-flex items-center gap-1 rounded-sm bg-brand px-2.5 py-1 text-xs font-medium text-brand-fg hover:bg-brand-hover motion-safe:transition-opacity"

@@ -13,10 +13,15 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const ent = vi.hoisted(() => ({ isSuperAdmin: false }))
-const server = vi.hoisted(() => ({ cloud: true }))
+const server = vi.hoisted(() => ({ cloud: true, slackBreaks: false }))
 vi.mock('../../lib/env', async (original) => ({ ...(await original<object>()), isCloudMode: () => server.cloud }))
 vi.mock('../../lib/useEntitlements', () => ({ useEntitlements: () => ent }))
-vi.mock('../ops/SlackBotCard', () => ({ SlackBotCard: ({ id }: { id?: string }) => createElement('p', { id }, 'slack-bot-card') }))
+vi.mock('../ops/SlackBotCard', () => ({
+  SlackBotCard: ({ id }: { id?: string }) => {
+    if (server.slackBreaks) throw new Error('no channels')
+    return createElement('p', { id }, 'slack-bot-card')
+  },
+}))
 vi.mock('./LifecycleEmailsToggle', () => ({ LifecycleEmailsToggle: () => createElement('p', null, 'onboarding-emails') }))
 vi.mock('../security/TwoStepSignInCard', () => ({ TwoStepSignInCard: ({ id }: { id?: string }) => createElement('p', { id }, 'two-step-card') }))
 
@@ -38,6 +43,7 @@ afterEach(() => {
   host.remove()
   ent.isSuperAdmin = false
   server.cloud = true
+  server.slackBreaks = false
 })
 
 describe('AccountWideSettings', () => {
@@ -49,6 +55,17 @@ describe('AccountWideSettings', () => {
     expect(host.textContent).toContain('slack-bot-card')
     // ADR 0093: your own two-step sign-in lives with the account-wide tools.
     expect(host.querySelector('#two-step-sign-in')?.textContent).toBe('two-step-card')
+  })
+
+  // An answer without its channels took the whole Settings page down with it.
+  it('one card that cannot be drawn says so, and the settings beside it stay', () => {
+    server.slackBreaks = true
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+    act(() => root.render(createElement(AccountWideSettings)))
+    quiet.mockRestore()
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Couldn't show the Team Slack bot.")
+    expect(host.textContent).toContain('two-step-card')
+    expect(host.textContent).toContain('onboarding-emails')
   })
 
   // Only Mushi Mushi Cloud sends them (lifecycle-emails/index.ts), so elsewhere the switch would do nothing.

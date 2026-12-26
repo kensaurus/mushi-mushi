@@ -14,6 +14,7 @@
  *          a `<column>_set` flag and are never sent back. The Slack row's
  *          "can send" state also reads `slackCanPost` from settings stats
  *          (passed in) plus the row's own channel, webhook, and bot flags.
+ *          Who may not change these reads them in words instead (GeneralReadout.tsx).
  */
 
 import { useMemo, useState, type ReactNode } from 'react'
@@ -23,6 +24,8 @@ import { usePageData } from '../../lib/usePageData'
 import { useToast } from '../../lib/toast'
 import { Btn, Input, SecretInput, SelectField, ErrorAlert, Checkbox, ResultChip } from '../ui'
 import { ClaudeModelSelect } from './ClaudeModelSelect'
+import { GENERAL_DEFAULTS } from './generalDefaults'
+import { GeneralReadout } from './GeneralReadout'
 import { CloseAccountCard } from './CloseAccountCard'
 import { SETTINGS_SECTION_IDS } from '../../lib/settingsTabs'
 import { SettingDefaultActions } from './SettingDefaultActions'
@@ -42,6 +45,7 @@ import {
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { usePersistentState } from '../../lib/usePersistentState'
 import { getActiveProjectIdSnapshot } from '../../lib/activeProject'
+import { mayManageActiveOrg } from '../../lib/orgPermissions'
 import { useEntitlements } from '../../lib/useEntitlements'
 import { SettingsChangeHint } from './SettingsChangeHint'
 import { StoredSecretStatus } from './StoredSecretStatus'
@@ -59,6 +63,9 @@ import type { HealthRow, PlatformResponse } from '../integrations/types'
 
 /** Tri-state select values for `widget_brand_footer` (null = plan default). */
 type BrandFooterChoice = 'default' | 'on' | 'off'
+
+/** The choices of the "Show the line" field. */
+const BRAND_FOOTER_WORDS: Record<BrandFooterChoice, string> = { default: 'Plan default', on: 'Always show', off: 'Never show' }
 
 function brandFooterToChoice(value: boolean | null | undefined): BrandFooterChoice {
   if (value === true) return 'on'
@@ -142,7 +149,7 @@ const GENERAL_ADVANCED_ANCHORS: readonly string[] = [
  * limits). They stand between what every app needs and the closed Advanced group, and mount once this
  * panel's settings have landed, so its growth never pushes them.
  */
-export function GeneralPanel({ slackCanPost, children }: { slackCanPost?: boolean; children?: ReactNode }) {
+export function GeneralPanel({ slackCanPost, children }: { slackCanPost?: boolean | null; children?: ReactNode }) {
   const toast = useToast()
   const entitlements = useEntitlements()
   const { data, loading, error, reload } = usePageData<ProjectSettings>('/v1/admin/settings')
@@ -202,11 +209,11 @@ export function GeneralPanel({ slackCanPost, children }: { slackCanPost?: boolea
         { current: eff(settings.stage1_model, 'quick_check'), saved: eff(saved.stage1_model, 'quick_check') },
         { current: eff(settings.judge_model, 'judge'), saved: eff(saved.judge_model, 'judge') },
         { current: eff(settings.claude_default_model, 'fix'), saved: eff(saved.claude_default_model, 'fix') },
-        { current: settings.stage1_confidence_threshold ?? 0.85, saved: saved.stage1_confidence_threshold ?? 0.85 },
-        { current: settings.dedup_threshold ?? 0.82, saved: saved.dedup_threshold ?? 0.82 },
-        { current: settings.crawl_max_pages_per_day ?? 150, saved: saved.crawl_max_pages_per_day ?? 150 },
-        { current: settings.crawl_max_runs_per_day ?? 8, saved: saved.crawl_max_runs_per_day ?? 8 },
-        { current: settings.tdd_max_gens_per_day ?? 20, saved: saved.tdd_max_gens_per_day ?? 20 },
+        { current: settings.stage1_confidence_threshold ?? GENERAL_DEFAULTS.stage1_confidence_threshold, saved: saved.stage1_confidence_threshold ?? GENERAL_DEFAULTS.stage1_confidence_threshold },
+        { current: settings.dedup_threshold ?? GENERAL_DEFAULTS.dedup_threshold, saved: saved.dedup_threshold ?? GENERAL_DEFAULTS.dedup_threshold },
+        { current: settings.crawl_max_pages_per_day ?? GENERAL_DEFAULTS.crawl_max_pages_per_day, saved: saved.crawl_max_pages_per_day ?? GENERAL_DEFAULTS.crawl_max_pages_per_day },
+        { current: settings.crawl_max_runs_per_day ?? GENERAL_DEFAULTS.crawl_max_runs_per_day, saved: saved.crawl_max_runs_per_day ?? GENERAL_DEFAULTS.crawl_max_runs_per_day },
+        { current: settings.tdd_max_gens_per_day ?? GENERAL_DEFAULTS.tdd_max_gens_per_day, saved: saved.tdd_max_gens_per_day ?? GENERAL_DEFAULTS.tdd_max_gens_per_day },
         { current: settings.fix_branch_template ?? DEFAULT_BRANCH_TEMPLATE, saved: saved.fix_branch_template ?? DEFAULT_BRANCH_TEMPLATE },
         { current: settings.supabase_project_ref ?? '', saved: saved.supabase_project_ref ?? '' },
         { current: settings.crawler_base_url ?? '', saved: saved.crawler_base_url ?? '' },
@@ -235,7 +242,8 @@ export function GeneralPanel({ slackCanPost, children }: { slackCanPost?: boolea
 
   // ── Statuses: what is saved, and what Mushi has actually confirmed ──────────
   // A channel id alone cannot post. slackCanPost covers an org or operator
-  // bot that this project's settings row does not list.
+  // bot that this project's settings row does not list; null means that has not been read, so the row
+  // then never says there is no bot.
   const slackInput = {
     channelId: saved.slack_channel_id,
     webhookSet: saved.slack_webhook_url_set === true,
@@ -283,6 +291,37 @@ export function GeneralPanel({ slackCanPost, children }: { slackCanPost?: boolea
   const advancedLinked = GENERAL_ADVANCED_ANCHORS.includes(location.hash.slice(1))
   const advancedChosen = advancedChoice && advancedChoice.nav === location.key ? advancedChoice.open : null
   const showAdvanced = advancedChosen ?? (advancedLinked || Boolean(branch.error))
+  const toggleAdvanced = () => setAdvancedChoice({ nav: location.key, open: !showAdvanced })
+
+  const testMessage =
+    canTestSlack && entitlements.canEditProject ? (
+      <Btn kind="send" size="sm" variant="ghost" loading={testingSlack} onClick={() => void testSlack()}>
+        Send test message
+      </Btn>
+    ) : null
+  const testResult = slackTest && (
+    <ResultChip tone={slackTest.ok ? 'success' : 'error'} at={slackTest.at}>
+      {slackTest.ok ? 'Test message sent' : 'Test message failed'}
+    </ResultChip>
+  )
+  const closeAccount = <CloseAccountCard id={SETTINGS_SECTION_IDS.closeAccount} />
+
+  if (!mayManageActiveOrg(entitlements.projectRole)) {
+    return (
+      <GeneralReadout
+        saved={saved}
+        slack={{ status: slackStatus, action: testMessage, result: testResult }}
+        sentryStatus={sentryStatus}
+        supabaseStatus={supabaseStatus}
+        branchPattern={saved.fix_branch_template ?? DEFAULT_BRANCH_TEMPLATE}
+        widgetLine={BRAND_FOOTER_WORDS[brandFooterToChoice(saved.widget_brand_footer)]}
+        advanced={{ open: showAdvanced, onToggle: toggleAdvanced }}
+        closeAccount={closeAccount}
+      >
+        {children}
+      </GeneralReadout>
+    )
+  }
 
   return (
     <>
@@ -312,10 +351,8 @@ export function GeneralPanel({ slackCanPost, children }: { slackCanPost?: boolea
           status={slackStatus}
           action={
             canTestSlack ? (
-              <Btn kind="send" size="sm" variant="ghost" loading={testingSlack} onClick={() => void testSlack()}>
-                Send test message
-              </Btn>
-            ) : !(slackInput.botSet || slackCanPost) ? (
+              testMessage
+            ) : !slackInput.botSet && slackCanPost !== null && !slackCanPost ? (
               // A direct way to connect it (Screens check 2026-12-05: "Disconnected Slack setup has no direct route").
               <Btn kind="open" size="sm" variant="ghost" to="/integrations/config#slack">
                 Connect Slack
@@ -334,17 +371,13 @@ export function GeneralPanel({ slackCanPost, children }: { slackCanPost?: boolea
           />
           <p className="text-xs text-fg-faint">
             {/* One instruction line each (text walls round 3); "not the team bot" is the row's purpose already. */}
-            {slackInput.botSet || slackCanPost
+            {slackInput.botSet || slackCanPost || slackCanPost === null
               ? "Copy the ID from the channel's details in Slack, then invite the Mushi Mushi bot."
               : 'Needs the Mushi Mushi Slack app, or the older webhook under Advanced.'}
           </p>
 
           <SettingsChangeHint current={settings.slack_channel_id ?? ''} saved={saved.slack_channel_id ?? ''} kind="text" />
-          {slackTest && (
-            <ResultChip tone={slackTest.ok ? 'success' : 'error'} at={slackTest.at}>
-              {slackTest.ok ? 'Test message sent' : 'Test message failed'}
-            </ResultChip>
-          )}
+          {testResult}
         </SettingsRow>
       </SettingsList>
 
@@ -358,7 +391,7 @@ export function GeneralPanel({ slackCanPost, children }: { slackCanPost?: boolea
         // What it holds, in words rather than a 19-word sentence (text walls round 3).
         holds={['Sentry', 'Slack webhook', 'Supabase link', 'Bug sorting', 'Daily limits', 'Widget line', 'Close account']}
         open={showAdvanced}
-        onToggle={() => setAdvancedChoice({ nav: location.key, open: !showAdvanced })}
+        onToggle={toggleAdvanced}
         bodyId="settings-advanced-body"
         toggleTestId="settings-advanced-toggle"
       />
@@ -579,19 +612,19 @@ export function GeneralPanel({ slackCanPost, children }: { slackCanPost?: boolea
           <Slider
             label="Confidence needed"
             helpId="settings.general.stage1_confidence_threshold"
-            value={settings.stage1_confidence_threshold ?? 0.85}
+            value={settings.stage1_confidence_threshold ?? GENERAL_DEFAULTS.stage1_confidence_threshold}
             onChange={(v) => update({ stage1_confidence_threshold: v })}
           />
           <SettingDefaultActions
             id="stage1-confidence"
-            current={settings.stage1_confidence_threshold ?? 0.85}
-            defaultValue={0.85}
+            current={settings.stage1_confidence_threshold ?? GENERAL_DEFAULTS.stage1_confidence_threshold}
+            defaultValue={GENERAL_DEFAULTS.stage1_confidence_threshold}
             format={asPercent}
             onApply={(v) => update({ stage1_confidence_threshold: v })}
           />
           <SettingsChangeHint
-            current={settings.stage1_confidence_threshold ?? 0.85}
-            saved={saved.stage1_confidence_threshold ?? 0.85}
+            current={settings.stage1_confidence_threshold ?? GENERAL_DEFAULTS.stage1_confidence_threshold}
+            saved={saved.stage1_confidence_threshold ?? GENERAL_DEFAULTS.stage1_confidence_threshold}
             kind="number"
           />
         </SettingsRow>
@@ -603,17 +636,17 @@ export function GeneralPanel({ slackCanPost, children }: { slackCanPost?: boolea
           <Slider
             label="Similarity needed"
             helpId="settings.general.dedup_threshold"
-            value={settings.dedup_threshold ?? 0.82}
+            value={settings.dedup_threshold ?? GENERAL_DEFAULTS.dedup_threshold}
             onChange={(v) => update({ dedup_threshold: v })}
           />
           <SettingDefaultActions
             id="dedup"
-            current={settings.dedup_threshold ?? 0.82}
-            defaultValue={0.82}
+            current={settings.dedup_threshold ?? GENERAL_DEFAULTS.dedup_threshold}
+            defaultValue={GENERAL_DEFAULTS.dedup_threshold}
             format={asPercent}
             onApply={(v) => update({ dedup_threshold: v })}
           />
-          <SettingsChangeHint current={settings.dedup_threshold ?? 0.82} saved={saved.dedup_threshold ?? 0.82} kind="number" />
+          <SettingsChangeHint current={settings.dedup_threshold ?? GENERAL_DEFAULTS.dedup_threshold} saved={saved.dedup_threshold ?? GENERAL_DEFAULTS.dedup_threshold} kind="number" />
         </SettingsRow>
         <SettingsRow
           title="Fix branch names"
@@ -663,16 +696,16 @@ export function GeneralPanel({ slackCanPost, children }: { slackCanPost?: boolea
             min={10}
             max={500}
             step={10}
-            value={settings.crawl_max_pages_per_day ?? 150}
+            value={settings.crawl_max_pages_per_day ?? GENERAL_DEFAULTS.crawl_max_pages_per_day}
             onChange={(v) => update({ crawl_max_pages_per_day: v })}
           />
           <SettingDefaultActions
             id="crawl-pages"
-            current={settings.crawl_max_pages_per_day ?? 150}
-            defaultValue={150}
+            current={settings.crawl_max_pages_per_day ?? GENERAL_DEFAULTS.crawl_max_pages_per_day}
+            defaultValue={GENERAL_DEFAULTS.crawl_max_pages_per_day}
             onApply={(v) => update({ crawl_max_pages_per_day: v })}
           />
-          <SettingsChangeHint current={settings.crawl_max_pages_per_day ?? 150} saved={saved.crawl_max_pages_per_day ?? 150} kind="number" />
+          <SettingsChangeHint current={settings.crawl_max_pages_per_day ?? GENERAL_DEFAULTS.crawl_max_pages_per_day} saved={saved.crawl_max_pages_per_day ?? GENERAL_DEFAULTS.crawl_max_pages_per_day} kind="number" />
         </SettingsRow>
         <SettingsRow title="Crawls per day" purpose="How many separate crawls of your app may start.">
           <RangeField
@@ -680,16 +713,16 @@ export function GeneralPanel({ slackCanPost, children }: { slackCanPost?: boolea
             min={1}
             max={50}
             step={1}
-            value={settings.crawl_max_runs_per_day ?? 8}
+            value={settings.crawl_max_runs_per_day ?? GENERAL_DEFAULTS.crawl_max_runs_per_day}
             onChange={(v) => update({ crawl_max_runs_per_day: v })}
           />
           <SettingDefaultActions
             id="crawl-runs"
-            current={settings.crawl_max_runs_per_day ?? 8}
-            defaultValue={8}
+            current={settings.crawl_max_runs_per_day ?? GENERAL_DEFAULTS.crawl_max_runs_per_day}
+            defaultValue={GENERAL_DEFAULTS.crawl_max_runs_per_day}
             onApply={(v) => update({ crawl_max_runs_per_day: v })}
           />
-          <SettingsChangeHint current={settings.crawl_max_runs_per_day ?? 8} saved={saved.crawl_max_runs_per_day ?? 8} kind="number" />
+          <SettingsChangeHint current={settings.crawl_max_runs_per_day ?? GENERAL_DEFAULTS.crawl_max_runs_per_day} saved={saved.crawl_max_runs_per_day ?? GENERAL_DEFAULTS.crawl_max_runs_per_day} kind="number" />
         </SettingsRow>
         <SettingsRow title="Tests written per day" purpose="How many browser tests Mushi Mushi may write from your user stories.">
           <RangeField
@@ -697,16 +730,16 @@ export function GeneralPanel({ slackCanPost, children }: { slackCanPost?: boolea
             min={1}
             max={100}
             step={1}
-            value={settings.tdd_max_gens_per_day ?? 20}
+            value={settings.tdd_max_gens_per_day ?? GENERAL_DEFAULTS.tdd_max_gens_per_day}
             onChange={(v) => update({ tdd_max_gens_per_day: v })}
           />
           <SettingDefaultActions
             id="tdd-gens"
-            current={settings.tdd_max_gens_per_day ?? 20}
-            defaultValue={20}
+            current={settings.tdd_max_gens_per_day ?? GENERAL_DEFAULTS.tdd_max_gens_per_day}
+            defaultValue={GENERAL_DEFAULTS.tdd_max_gens_per_day}
             onApply={(v) => update({ tdd_max_gens_per_day: v })}
           />
-          <SettingsChangeHint current={settings.tdd_max_gens_per_day ?? 20} saved={saved.tdd_max_gens_per_day ?? 20} kind="number" />
+          <SettingsChangeHint current={settings.tdd_max_gens_per_day ?? GENERAL_DEFAULTS.tdd_max_gens_per_day} saved={saved.tdd_max_gens_per_day ?? GENERAL_DEFAULTS.tdd_max_gens_per_day} kind="number" />
         </SettingsRow>
       </SettingsList>
 
@@ -724,9 +757,9 @@ export function GeneralPanel({ slackCanPost, children }: { slackCanPost?: boolea
             onChange={(e) => update({ widget_brand_footer: choiceToBrandFooter(e.target.value as BrandFooterChoice) })}
           >
             {/* The row's purpose says what the plan default is; the long label was cut off on a phone. */}
-            <option value="default">Plan default</option>
-            <option value="on">Always show</option>
-            <option value="off">Never show</option>
+            <option value="default">{BRAND_FOOTER_WORDS.default}</option>
+            <option value="on">{BRAND_FOOTER_WORDS.on}</option>
+            <option value="off">{BRAND_FOOTER_WORDS.off}</option>
           </SelectField>
           <SettingsChangeHint
             current={brandFooterToChoice(settings.widget_brand_footer)}
@@ -736,7 +769,7 @@ export function GeneralPanel({ slackCanPost, children }: { slackCanPost?: boolea
         </SettingsRow>
       </SettingsList>
       {/* Rare and cannot be undone, so it is only here, in the closed group (ADR 0069 budget). */}
-      <CloseAccountCard id={SETTINGS_SECTION_IDS.closeAccount} />
+      {closeAccount}
       </div>
       )}
 

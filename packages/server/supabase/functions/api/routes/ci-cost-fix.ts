@@ -40,6 +40,7 @@ import {
 } from '../../_shared/ci-cost-fix-runner.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
+import { runForRequestMethod } from '../../_shared/request-write-scope.ts'
 import type { Variables } from '../types.ts'
 
 const clog = log.child('ci-cost-fix-routes')
@@ -207,6 +208,11 @@ async function getCostFix(c: Context, deps: CiCostFixRouteDeps): Promise<Respons
   if (!job) return jsonError(c, 'NOT_FOUND', 'Fix not found', 404)
   const access = await deps.callerCanAccessProject(c, db, c.get('userId') as string, job.project_id)
   if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'Fix not found', 404)
+
+  // Firing a stuck job again and reading GitHub are for who may change the app; the rest read what is stored.
+  const { project_id: projectId } = job
+  const mayChange = await runForRequestMethod('POST', () => deps.callerCanAccessProject(c, db, c.get('userId') as string, projectId))
+  if (!mayChange.allowed) return c.json({ ok: true, data: { job: toCostFixView(job) } })
 
   const nowMs = deps.now().getTime()
   // A bundle row stuck `running` past the stale window is fired again as its bundle (the worker reclaims it).

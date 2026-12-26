@@ -79,7 +79,7 @@ export function LessonRuleRows<T extends LessonRuleRow>({
   onOpen: (row: T) => void
   approving?: string | null
   onApprove?: (row: T) => void
-  /** Owners and admins only; members and viewers see the label but cannot approve. */
+  /** Owners and admins only; everyone else reads that the lesson waits. */
   canApprove?: boolean
   /** Waiting rows ticked for "Approve selected"; with onToggleSelect, waiting rows get a checkbox. */
   selected?: ReadonlySet<string>
@@ -89,6 +89,8 @@ export function LessonRuleRows<T extends LessonRuleRow>({
 }) {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
   const max = seenScale(rows)
+  // The bar's "Approve all" is the page's main action; it is not there for one waiting lesson, so that row has it.
+  const approveWeight = rows.filter(lessonWaitsForApproval).length === 1 ? 'primary' : 'ghost'
   const toggle = (id: string) =>
     setExpanded((prev) => {
       const next = new Set(prev)
@@ -98,13 +100,13 @@ export function LessonRuleRows<T extends LessonRuleRow>({
     })
 
   return (
-    <ul className="panel-bleed list-none divide-y divide-rule-subtle border-t border-rule-subtle p-0" data-testid="lesson-rule-rows">
+    <ul className="list-none divide-y divide-rule-subtle border-t border-rule-subtle p-0" data-testid="lesson-rule-rows">
       {rows.map((r) => {
         const sev = lessonSeverity(r.severity)
         const open = expanded.has(r.id)
         const waiting = lessonWaitsForApproval(r)
         return (
-          <li key={r.id} className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1 px-4 sm:flex-nowrap py-2 hover:bg-surface-hover" data-testid="lesson-rule-row" data-severity={r.severity} data-waiting={waiting ? 'true' : undefined}>
+          <li key={r.id} className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1 py-2 lg:flex-nowrap hover:bg-surface-hover" data-testid="lesson-rule-row" data-severity={r.severity} data-waiting={waiting ? 'true' : undefined}>
             {selected && onToggleSelect && canApprove ? (
               waiting ? (
                 <input
@@ -122,7 +124,7 @@ export function LessonRuleRows<T extends LessonRuleRow>({
             <span className="mt-0.5 shrink-0" title={sev.word}>
               <StatusGlyph tone={r.retired_at ? 'off' : sev.tone} label={sev.word} />
             </span>
-            <div className="min-w-0 flex-1 basis-40 sm:basis-auto">
+            <div className="min-w-0 flex-1 basis-40 lg:basis-auto">
               {appOf && appOf(r) ? (
                 <p className="text-xs font-semibold text-fg-secondary" data-testid="lesson-app">
                   {appOf(r)}
@@ -132,11 +134,11 @@ export function LessonRuleRows<T extends LessonRuleRow>({
                 {r.rule_text}
               </p>
               {waiting ? (
-                <p className="mt-0.5 text-xs font-medium text-warn" data-testid="lesson-waiting">
-                  Waiting for approval. Agents don't see it yet.
+                <p className="mt-0.5 text-sm text-warn-foreground" data-testid="lesson-waiting">
+                  {canApprove ? 'Waiting for approval.' : 'Waiting for an owner or admin to approve.'} Agents don't see it yet.
                 </p>
               ) : null}
-              {open && r.anti_pattern ? <p className="mt-0.5 text-xs text-fg-secondary">Avoid: {r.anti_pattern}</p> : null}
+              {open && r.anti_pattern ? <p className="mt-0.5 text-sm text-fg-secondary">Avoid: {r.anti_pattern}</p> : null}
               {r.rule_text.length > 140 || r.anti_pattern ? (
                 <button
                   type="button"
@@ -148,32 +150,30 @@ export function LessonRuleRows<T extends LessonRuleRow>({
                 </button>
               ) : null}
             </div>
-            {/* On a phone the facts and the buttons take a line of their own: beside the rule they pushed the page 52 px sideways. */}
-            <div className="flex shrink-0 items-start gap-3 max-sm:w-full max-sm:flex-wrap max-sm:items-center max-sm:justify-end">
+            {/* Below 1024 px the facts and the buttons take a line of their own: beside the rule they pushed the page 52 px sideways. */}
+            <div className="flex shrink-0 items-start gap-3 max-lg:w-full max-lg:flex-wrap max-lg:items-center max-lg:justify-end phone:gap-0.5">
             <span className="mt-0.5 hidden shrink-0 sm:inline-flex" title={`Seen ${r.frequency} ${r.frequency === 1 ? 'time' : 'times'}. A longer bar was seen more often.`}>
               <BarCell value={r.frequency} max={max} text={`Seen ${r.frequency}×`} tone="info" widthClass="w-14" />
             </span>
             {/* nowrap, no fixed width: "Last seen 4 weeks ago" wrapped in w-20 (the old "4 weeks ago" box). */}
-            <span className="mt-0.5 shrink-0 whitespace-nowrap text-right text-2xs text-fg-muted tabular-nums" title="When a report last reinforced this rule">
+            <span className="mt-0.5 shrink-0 whitespace-nowrap phone:mr-1.5 text-right text-xs text-fg-secondary tabular-nums" title="When a report last reinforced this rule">
               Last seen <RelativeTime value={r.last_reinforced_at} />
             </span>
-            {waiting && onApprove ? (
+            {waiting && onApprove && canApprove ? (
               <Btn kind="save"
                 size="sm"
-                // The bar's "Approve all" is the page's main action; one row's Approve is secondary.
-                variant="ghost"
+                variant={approveWeight}
                 className="shrink-0"
-                data-next-step="lessons"
-                disabled={approving === r.id || !canApprove}
+                disabled={approving === r.id}
                 loading={approving === r.id}
-                title={canApprove ? 'Let agents read this lesson.' : 'Only project owners and admins can approve lessons.'}
+                title="Let agents read this lesson."
                 onClick={() => onApprove(r)}
               >
                 Approve
               </Btn>
             ) : null}
             {/* Retiring is rare: it waits in ⋯, so seven red buttons do not outshout seven rules (ADR 0147). */}
-            <MoreActionsMenu
+            {canEdit ? <MoreActionsMenu
               label={r.rule_text.slice(0, 60)}
               testId="lesson-row-more"
               actions={[
@@ -182,18 +182,11 @@ export function LessonRuleRows<T extends LessonRuleRow>({
                   label: lessonRemoveVerb(r),
                   danger: !r.retired_at,
                   busy: retiring === r.id,
-                  disabled: !canEdit,
-                  title: canEdit
-                    ? r.retired_at
-                      ? 'Use this rule again'
-                      : waiting
-                        ? 'Agents never read this lesson'
-                        : 'Stop using this rule'
-                    : 'Viewers can read lessons but cannot change them.',
+                  title: r.retired_at ? 'Use this rule again' : waiting ? 'Agents never read this lesson' : 'Stop using this rule',
                   onSelect: () => onRetire(r),
                 },
               ]}
-            />
+            /> : null}
             <button
               type="button"
               className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm border border-edge-subtle bg-surface-raised text-fg-secondary hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 phone:size-11 phone:border-0 phone:bg-transparent"

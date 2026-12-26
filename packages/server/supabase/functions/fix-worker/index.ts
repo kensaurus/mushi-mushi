@@ -127,6 +127,7 @@ import {
   materializeFixFiles,
 } from '../_shared/fix-edits.ts';
 import { matchFramePathsToTree } from '../_shared/sentry-frames.ts';
+import { codeIsRead, keepReadable, loadCodeReading, partlyOff } from '../_shared/code-index-use.ts';
 import { canonicalPrUrl } from '../_shared/pr-substance.ts';
 import { enqueueFixReview } from '../_shared/fix-review-db.ts';
 import { featureRequestDispatchBlock } from '../_shared/report-category.ts';
@@ -136,7 +137,11 @@ import { projectOrgRow } from '../_shared/project-org.ts';
 function ragSkipReasonMessage(reason: RagSkipReason | 'ok', detail: string | undefined): string {
   switch (reason) {
     case 'disabled':
-      return 'Codebase indexing is disabled. Turn it on under Integrations → Codebase indexing and re-run the fix.';
+      return "The app's code is not indexed. Turn it on under Integrations → Codebase indexing, or run `mushi index .` in the app's folder, and re-run the fix.";
+    case 'switched_off':
+      return "Code indexing is switched off for the app's repo, so its code was not read. Turn it on under Integrations → Codebase indexing, then retry.";
+    case 'not_checked':
+      return "Mushi Mushi could not check whether the app's code may be read, so it was not read. Retry in a minute.";
     case 'empty_query':
       return 'Report lacks a summary/intent/component — cannot build a RAG query. Re-classify the report and retry.';
     case 'embedding_failed':
@@ -1032,7 +1037,7 @@ Deno.serve(
         // already renders context_assembly_failed as a retrieval-pipeline
         // error (deriveRecommendation.ts, dispatch-prerequisites.mdx).
         const failureCategory =
-          ragResult.reason === 'embedding_failed' || ragResult.reason === 'rpc_failed'
+          ragResult.reason === 'embedding_failed' || ragResult.reason === 'rpc_failed' || ragResult.reason === 'not_checked'
             ? 'context_assembly_failed'
             : 'no_relevant_code';
         await completeAttempt(db, fixAttemptId, {
@@ -3085,6 +3090,9 @@ async function assembleFullFileContext(
   // target repo's files may be read or edited.
   const scope = await loadLinkedRepoScope(db, projectId, repo);
   const attribute = (path: string) => attributeIndexPath(path, scope);
+  // Paths the index names, without those of a repo whose indexing is switched off (code-index-use.ts).
+  const reading = await loadCodeReading(db, projectId);
+  const readable = async (paths: string[]) => (await keepReadable(db, projectId, reading, paths, (p) => p)) ?? [];
 
   const literalHits = new Map<string, string[]>(); // code search on the target repo
   const indexLiteralHits = new Map<string, string[]>(); // project-wide index
@@ -3113,7 +3121,7 @@ async function assembleFullFileContext(
       }
       let indexed: string[] = [];
       try {
-        indexed = await indexFilesContaining(db, projectId, term);
+        indexed = await readable(await indexFilesContaining(db, projectId, term));
       } catch {
         indexed = [];
       }
@@ -3148,7 +3156,7 @@ async function assembleFullFileContext(
           }
           if (users.length === 0) {
             try {
-              users = await indexFilesContaining(db, projectId, key);
+              users = await readable(await indexFilesContaining(db, projectId, key));
             } catch {
               users = [];
             }
@@ -3163,7 +3171,7 @@ async function assembleFullFileContext(
 
   let frameRepoPaths: string[] = [];
   try {
-    frameRepoPaths = await indexPathsForFrames(db, projectId, framePaths);
+    frameRepoPaths = await readable(await indexPathsForFrames(db, projectId, framePaths));
   } catch {
     frameRepoPaths = [];
   }
@@ -3200,9 +3208,10 @@ async function assembleFullFileContext(
   let repoMap: ((exclude: ReadonlySet<string>, maxBytes: number) => string) | undefined;
   let repoMapNote = 'no stored file graph';
   try {
-    const graph = await loadRepoGraph(db as unknown as RepoMapDb, projectId);
+    const graph = codeIsRead(reading.use) ? await loadRepoGraph(db as unknown as RepoMapDb, projectId) : null;
     if (graph) {
-      const ranking = rankRepoMap(graph, evidence, attribute);
+      const shown = partlyOff(reading) ? new Set(await readable(graph.paths)) : null;
+      const ranking = rankRepoMap(graph, evidence, shown ? (p) => (shown.has(p) ? attribute(p) : 'other') : attribute);
       candidates = withRepoMapNeighbours(evidence, ranking);
       const listed = ranking.ranked.slice(0, REPO_MAP_LIMITS.maxMapFiles + REPO_MAP_LIMITS.maxAddedCandidates).map((r) => r.path);
       const signatures = await loadSignatures(db as unknown as RepoMapDb, projectId, listed);

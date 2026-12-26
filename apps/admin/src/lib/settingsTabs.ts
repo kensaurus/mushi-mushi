@@ -27,6 +27,8 @@ export const SETTINGS_SECTION_IDS = {
   /** ADR 0128: "What do you want Mushi to do first?", in Display. */
   startingPoint: 'starting-point',
   opsSlackBot: 'ops-slack-bot',
+  /** Which notices your devices get (NoticeSettings), in Display. */
+  notices: 'notices',
   /** Your own two-step sign-in (ADR 0093), in "For every app". */
   twoStep: 'two-step-sign-in',
   /** The Slack accounts that act as you (ADR 0093), in "For every app". */
@@ -43,6 +45,9 @@ export const KNOWN_ISSUES_SEARCH_HREF = `/settings?tab=tools#${SETTINGS_SECTION_
 
 /** Where "Make an acceptance check at triage" lives (AcceptanceCheckSettingsCard). */
 export const ACCEPTANCE_CHECKS_HREF = `/settings?tab=tools#${SETTINGS_SECTION_IDS.acceptanceChecks}`
+
+/** Where the notices of your devices are chosen (NoticeSettings). */
+export const NOTICES_HREF = `/settings?tab=display#${SETTINGS_SECTION_IDS.notices}`
 
 export interface SettingsTabTarget {
   tab: SettingsTabId

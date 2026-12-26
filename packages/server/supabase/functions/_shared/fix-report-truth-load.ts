@@ -17,6 +17,7 @@ import {
   type TruthAttempt,
   type TruthReport,
 } from './fix-report-truth.ts'
+import { isBugFix } from './upkeep-link.ts'
 import { keyStatusRows, type KeyStatusRow } from './byok-scope.ts'
 import { bugTitle, plainTitle } from './plain-title.ts'
 import type { AskStatus } from './person-changes-status.ts'
@@ -397,12 +398,12 @@ export async function loadRecentFixTruths(
   keyHealth.load.catch(() => {})
   const { data } = await db
     .from('fix_attempts')
-    .select('report_id')
+    .select('report_id, agent')
     .in('project_id', projectIds)
     .gte('created_at', fixTruthWindowStart(now))
     .order('created_at', { ascending: false })
     .limit(2000)
-  const ids = ((data ?? []) as Array<{ report_id: string }>).map((r) => r.report_id)
+  const ids = ((data ?? []) as Array<{ report_id: string; agent?: string | null }>).filter(isBugFix).map((r) => r.report_id)
   return loadReportFixTruths(db, ids, { ...opts, keyHealth })
 }
 

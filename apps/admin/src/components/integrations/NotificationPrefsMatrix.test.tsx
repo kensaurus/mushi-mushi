@@ -60,9 +60,12 @@ describe('NotificationPrefsMatrix', () => {
   it('shows someone who may only look what is on, with no switch to press and no Save', async () => {
     api.apiFetch.mockResolvedValue({ ok: true, data: { notification_prefs: {} } })
     await render({ canEdit: false })
-    expect(switches(container).length).toBeGreaterThan(5)
-    expect(switches(container).every((b) => b.disabled)).toBe(true)
-    expect(switches(container).some((b) => b.getAttribute('aria-checked') === 'true')).toBe(true)
+    expect(switches(container)).toHaveLength(0)
+    expect(container.querySelector('select')).toBeNull()
+    const values = [...container.querySelectorAll('[data-testid="notification-pref-value"]')].map((v) => v.textContent)
+    expect(values.length).toBeGreaterThan(5)
+    expect(values).toContain('On')
+    expect(values).toContain('Off')
     expect(container.textContent).not.toContain('Save preferences')
   })
 

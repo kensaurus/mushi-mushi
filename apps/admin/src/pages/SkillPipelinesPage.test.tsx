@@ -48,26 +48,6 @@ vi.mock('../components/skills/SkillsRunningNow', () => ({ SkillsRunningNow: () =
 vi.mock('../lib/realtime', () => ({ useRealtime: () => undefined }))
 vi.mock('../lib/pageContext', () => ({ usePublishPageContext: () => undefined }))
 vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: ({ strip }: { strip?: ReactNode }) => strip ?? null }))
-vi.mock('../components/PagePosture', () => ({
-  POSTURE_PRIORITY: { status: 0, recommended: 10, heroOrSnapshot: 20, guide: 30, nudge: 5 },
-  PagePosture: ({ slots }: { slots: Array<{ show?: boolean; children: ReactNode }> }) =>
-    createElement(
-      'div',
-      { 'data-testid': 'posture' },
-      slots.filter((slot) => slot.show !== false).map((slot, i) => createElement('div', { key: i }, slot.children)),
-    ),
-}))
-vi.mock('../components/skills/SkillsStatusBanner', () => ({
-  isSkillsBannerVisible: (stats: { hasAnyProject: boolean; topPriority: string }) =>
-    !stats.hasAnyProject || stats.topPriority !== 'healthy',
-  SkillsStatusBanner: ({ stats }: { stats: { hasAnyProject: boolean; topPriority: string } }) =>
-    createElement(
-      'div',
-      { 'data-testid': 'skills-banner' },
-      stats.hasAnyProject ? `banner:${stats.topPriority}` : 'No project selected Go to Setup',
-    ),
-}))
-
 import { SkillPipelinesPage, skillsTabSearch } from './SkillPipelinesPage'
 
 let host: HTMLDivElement
@@ -323,6 +303,19 @@ describe('SkillPipelinesPage while an app is already selected', () => {
     render('/skills?tab=pipelines')
     expect(host.querySelector('[data-testid="pipeline-runs-empty"]')).toBeNull()
     expect(host.textContent).not.toContain('No pipeline runs')
+  })
+
+  it('draws every run with its steps and its state, and opens on one with its answers first', () => {
+    const run = { id: 'run-1', report_id: 'r1', report_title: 'Pay does nothing', root_skill_slug: 'fix-and-ship', chain_slugs: ['test-unit'], mode: 'handoff', status: 'running', context_packet: null, created_at: '2026-12-20T09:00:00Z', finished_at: null, skill_pipeline_step_runs: [{ step_index: 0, skill_slug: 'debug-error', status: 'passed' }, { step_index: 1, skill_slug: 'test-unit', status: 'running' }] }
+    state.other = (path) =>
+      path.includes('/pipelines')
+        ? { data: { data: [run], total: 1 }, loading: false, error: null, isValidating: false }
+        : { data: null, loading: false, error: null, isValidating: false }
+    render('/skills?tab=pipelines')
+    expect(host.textContent).toContain('1 run')
+    expect(host.textContent).toContain('Waits for you')
+    expect(host.querySelector('[data-testid="step-line"]')?.getAttribute('aria-label')).toBe('Fix and ship: step 2 of 2, Test unit: Waits for you')
+    expect(host.textContent).not.toContain('Updated')
   })
 
   it('shows the empty runs state once the list has loaded empty', () => {

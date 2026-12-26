@@ -310,21 +310,51 @@ export function humanizeFixError(
   // GitHub: token rejected
   if (m.includes('github') && m.includes('401')) {
     return {
-      title: "Your GitHub token isn't authorised on this repo.",
-      hint: "Re-save the token in Integrations \u2192 GitHub with `contents:write` and `pull_requests:write` scopes.",
+      // The stored text does not say whose token it was; Mushi Mushi renews an App's by itself.
+      title: 'GitHub did not accept the access this time.',
+      hint: 'Try again first: Mushi Mushi may only need a new pass. If it fails again, the access has expired or was taken back, so connect GitHub again in Integrations.',
       severity: 'hard',
-      action: { label: 'Re-save GitHub token', target: { kind: 'route', to: '/integrations/config', hash: 'github' } },
+      action: { label: 'Check the GitHub connection', target: { kind: 'route', to: '/integrations/config', hash: 'platform-card-github' } },
       raw,
     };
   }
 
   // GitHub: rate limited
-  if (m.includes('github') && m.includes('403') && m.includes('rate limit')) {
+  if (m.includes('github') && (m.includes('403') || m.includes('429')) && m.includes('rate limit')) {
     return {
       title: 'GitHub rate-limited your token.',
       hint: 'The GitHub API rate limit resets every hour. Try again in a few minutes.',
       severity: 'soft',
       action: { label: 'Try again in a few minutes', target: { kind: 'retry' } },
+      raw,
+    };
+  }
+
+  // GitHub: 403s that name another reason than a missing permission
+  if (m.includes('github') && /installation\b.*\bsuspended/.test(m)) {
+    return {
+      title: 'The GitHub App is suspended for this repo.',
+      hint: "Unsuspend it in the GitHub settings of the account that owns the repo, under Applications, then try again.",
+      severity: 'hard',
+      action: { label: 'Check GitHub', target: { kind: 'route', to: '/integrations/config', hash: 'github' } },
+      raw,
+    };
+  }
+  if (m.includes('github') && m.includes('archived so is read-only')) {
+    return {
+      title: 'This repo is archived on GitHub, so nobody can change it.',
+      hint: 'Unarchive it in its GitHub settings, or connect another repo.',
+      severity: 'hard',
+      action: { label: 'Check repo URL', target: { kind: 'route', to: '/integrations/config', hash: 'github' } },
+      raw,
+    };
+  }
+  if (m.includes('github') && /without `?workflows?`? (permission|scope)/.test(m)) {
+    return {
+      title: 'Mushi Mushi may not change workflow files in this repo.',
+      hint: 'Give the GitHub App "Workflows: Read and write", or use a token with the workflow scope.',
+      severity: 'hard',
+      action: { label: 'Re-save GitHub token', target: { kind: 'route', to: '/integrations/config', hash: 'github' } },
       raw,
     };
   }

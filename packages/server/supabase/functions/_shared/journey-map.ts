@@ -445,14 +445,16 @@ export function buildJourneyMap(input: JourneyInput): JourneyMap {
     if (rate < HIGH_EXIT_RATE) continue
     const page = scanned.get(path)
     const ownLinks = page ? page.links.filter((l) => l !== path && !navLinks.has(l)).length : null
-    const pct = Math.round(rate * 100)
+    // Visits, not people: one person can come five times (2026-12-25).
+    const title = `${Math.round(rate * 100)}% of the visits to ${path} end there`
+    const ended = `${s.exits} of the ${s.sessions} visits that reached ${path} ended there`
     if (ownLinks === 0) {
       add({
         kind: 'dead_end',
         severity: s.sessions >= 30 ? 'high' : 'medium',
         pages: [path],
-        title: `Dead end on ${path}`,
-        detail: `${pct}% of the ${s.sessions} visits that reach ${path} end there, and the page has no link onward except the site menu.`,
+        title,
+        detail: `${ended}, and the page has no link onward except the site menu.`,
         suggestion: 'Add one clear next step on the page: a button to the thing people usually do next, or back to where they came from.',
       })
     } else {
@@ -460,8 +462,8 @@ export function buildJourneyMap(input: JourneyInput): JourneyMap {
         kind: 'high_exit',
         severity: rate >= 0.8 && s.sessions >= 30 ? 'high' : 'medium',
         pages: [path],
-        title: `People leave from ${path}`,
-        detail: `${pct}% of the ${s.sessions} visits that reach ${path} end there${s.entries > s.sessions / 2 ? ', most of them on the first page they saw' : ''}.`,
+        title,
+        detail: `${ended}${s.entries > s.sessions / 2 ? ', most of them on the first page they saw' : ''}.`,
         suggestion: 'Check that the page answers what people came for and that the main action is easy to see above the fold.',
       })
     }

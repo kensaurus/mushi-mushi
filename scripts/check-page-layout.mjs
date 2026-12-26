@@ -42,7 +42,8 @@
  *        `loneHints` in ./page-layout/hints.mjs, with its own self-test (2026-12-24).
  *   C13  at 390 and at 360 the page has the phone's frame (ADR 0158): sections touch the screen's edges, words
  *        and marks start 16 px from them, and the content starts at most 58 px down, 102 with views. Tables,
- *        code, charts, pictures and controls may have a box. `phoneFrame` in ./page-layout/phone.mjs, with
+ *        code, charts, pictures and controls may have a box. Its views stay in sight, with nothing over
+ *        them, all the way down (2026-12-25: three bars slid over them). `phoneFrame` in ./page-layout/phone.mjs, with
  *        its own self-test. PHONE_KNOWN names each exception with its reason.
  *   C5   its first load makes at most BUDGET API calls, the shell's included, and never the same
  *        GET twice (each call fans out into several database reads).
@@ -71,7 +72,7 @@ import { navEntries } from './check-status-forms.mjs'
 import { batchedReads, dbReadsFor } from './console-read-budget.mjs'
 import { allowedTokens, unknownTokens } from './page-layout/fixture-tokens.mjs'
 import { loneHints, loneHintSelfTest } from './page-layout/hints.mjs'
-import { phoneFrame, phoneFrameProblems, phoneFrameSelfTest } from './page-layout/phone.mjs'
+import { phoneFrame, phoneFrameProblems, phoneFrameSelfTest, phoneViewsHidden } from './page-layout/phone.mjs'
 import { smallSentences } from './page-layout/sentences.mjs'
 import { crowdedSelfTest, crowdedTargets, smallTargets } from './page-layout/targets.mjs'
 
@@ -415,7 +416,9 @@ async function measure(browser, base, route, fixture, shell, shots = null, shuff
   for (const w of [390, 360]) {
     await page.setViewportSize({ width: w, height: 900 })
     await clock.run(page, 400)
-    phone.push([w, phoneFrameProblems(await page.evaluate(phoneFrame))])
+    const frame = phoneFrameProblems(await page.evaluate(phoneFrame))
+    const hidden = await page.evaluate(phoneViewsHidden)
+    phone.push([w, hidden ? [...frame, hidden] : frame])
   }
   const opened = []
   // The opened state belongs to the route's own fixture; a `route@view` fixture is another scenario.

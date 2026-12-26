@@ -1,13 +1,13 @@
 /**
  * FILE: PipelineFunnel.test.ts
- * PURPOSE: The Diagnosed box says "waiting over 3 days" only for reports no
+ * PURPOSE: The Diagnosed stop says "waiting over 3 days" only for reports no
  *          fix started on in 3 days; other stuck reports there are "stuck"
  *          (Screens check 2026-12-04: "2 waiting over 3 days" beside "oldest 37 h").
  */
 
 import { describe, expect, it } from 'vitest'
-import { diagnosedStuckParts, splitEmptyStages, stageStuckWords } from './PipelineFunnel'
-import { needsYouCount } from '../../lib/pipelineSignals'
+import { stageStuckWords } from './PipelineFunnel'
+import { diagnosedStuckParts, needsYouCount } from '../../lib/pipelineSignals'
 
 const group = (id: string, count: number, tone: 'stuck' | 'moving' | 'done' = 'stuck') => ({ id, count, tone }) as never
 
@@ -22,7 +22,7 @@ describe('diagnosedStuckParts', () => {
 // Console walk r8 (2026-12-11, #4): header "Stuck 12", What's stuck 2 + 5 + 3 + 1 + 1, Home "9 stuck",
 // but the boxes read "8 stuck · 1 waiting" + "2 stuck" and Merged (count 0, a held revert) sat under
 // "Empty now", so the visible parts summed to 11.
-describe('the stage boxes add up to the Stuck total (r8 #4)', () => {
+describe('the stops add up to the Stuck total (r8 #4)', () => {
   const g = (id: string, count: number, stage: string) => ({ id, count, tone: 'stuck', stage, items: [] }) as never
   const stages = [
     { id: 'reported', label: 'Reported', count: 0, stuck: 0, oldestAt: null, groups: [] },
@@ -35,11 +35,8 @@ describe('the stage boxes add up to the Stuck total (r8 #4)', () => {
     { id: 'deployed', label: 'Deployed', count: 19, stuck: 0, oldestAt: null, groups: [] },
   ] as never as Parameters<typeof needsYouCount>[0]
 
-  it('shows every stuck stage as a box and leads each with its whole stuck count', () => {
-    const { boxes, empty } = splitEmptyStages(stages, null)
-    expect(empty.map((s) => s.id)).toEqual(['reported', 'pr', 'ci', 'train'])
-    expect(boxes.map((s) => s.id)).toContain('merged')
-    const leads = boxes.map((s) => stageStuckWords(s)).filter((w) => w !== null).map((w) => Number.parseInt(w!.lead, 10))
+  it('leads each stuck stage with its whole stuck count', () => {
+    const leads = stages.map((s) => stageStuckWords(s)).filter((w) => w !== null).map((w) => Number.parseInt(w!.lead, 10))
     expect(leads).toEqual([9, 2, 1])
     expect(leads.reduce((a, b) => a + b, 0)).toBe(needsYouCount(stages).total)
     expect(needsYouCount(stages).total).toBe(12)

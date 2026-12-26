@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { usePageData } from '../../lib/usePageData'
 import { useToast } from '../../lib/toast'
 import { Badge, Btn, ErrorAlert, RelativeTime, DetailRows, type DetailRowItem } from '../ui'
@@ -93,6 +94,7 @@ export function buildBackendRows(data: GraphBackendStatus): DetailRowItem[] {
 
 export function GraphBackendPanel() {
   const toast = useToast()
+  const { canEditProject } = useEntitlements()
   const { data, loading, error, reload } = usePageData<GraphBackendStatus>('/v1/admin/graph-backend/status')
   const [snapshotting, setSnapshotting] = useState(false)
 
@@ -117,7 +119,7 @@ export function GraphBackendPanel() {
         <h3 className="text-sm font-semibold text-fg">Graph storage</h3>
         {/* Drift snapshots compare SQL with AGE; without AGE there is nothing to
             compare, so the button only exists when it can run. */}
-        {data?.ageAvailable ? (
+        {data?.ageAvailable && canEditProject ? (
           <Btn kind="run" size="sm" onClick={snapshot} disabled={snapshotting} loading={snapshotting} className="shrink-0 whitespace-nowrap">
             Snapshot drift
           </Btn>

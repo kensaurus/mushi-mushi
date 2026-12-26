@@ -24,6 +24,7 @@ export const SETTING_KEYS = [
   'release_ring',
   'release_flag',
   'ai_budget',
+  'upkeep_worker',
 ] as const satisfies readonly SettingKey[]
 
 /** Settings of the person, not of one app: the same on every app they own. */
@@ -41,6 +42,8 @@ const limitLoosens = (from: SettingValue, to: SettingValue) => from !== null && 
  * flag does more when it is on.
  */
 export const HOLDING_FLAGS: ReadonlySet<string> = new Set(['attention_budget', 'pr_check_bug_guards', 'fix_guard_gate'])
+/** Who does an app's upkeep jobs (ADR 0161), as one value: "on lane 3". The number of jobs a day is in it, so a check is good for that number only. */
+export const upkeepWorkerValue = (on: boolean, runOn: string, jobsPerDay: number) => `${on ? 'on' : 'off'} ${runOn} ${jobsPerDay}`
 const STAGE: Readonly<Record<string, number>> = { off: 0, ring0: 1, everyone: 2 }
 
 /** The changes another function sent (setting-guard.ts), or null when any is not one. */
@@ -90,6 +93,12 @@ export function loosens(c: SettingChange): boolean {
     // Early access both adds what agents may do and holds some of it back, so neither way is a brake.
     case 'release_ring':
       return true
+    // A worker takes jobs by itself. Choosing it loosens also while upkeep is off: the two halves can come one by one.
+    case 'upkeep_worker': {
+      const [was, now] = [c.from, c.to].map((v) => String(v).split(' '))
+      if (now![1] !== 'lane') return false
+      return was![1] !== 'lane' || (now![0] === 'on' && (was![0] !== 'on' || !(Number(now![2]) <= Number(was![2]))))
+    }
     case 'release_flag': {
       const up = (STAGE[String(c.to)] ?? 2) > (STAGE[String(c.from)] ?? 0)
       return HOLDING_FLAGS.has(c.part ?? '') ? !up : up

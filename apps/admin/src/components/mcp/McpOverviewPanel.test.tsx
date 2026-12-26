@@ -1,9 +1,8 @@
 /**
  * @vitest-environment jsdom
  *
- * Editor agents → Overview opens on the editors that call Mushi (name and
- * last call), then prompts to paste, then key health in one line instead of
- * six key-scope tiles.
+ * Editor agents → Summary opens on every editor key: from the day it was made to its last call, or
+ * "Not used yet"; then prompts to ask. The line above says the one thing in the way (mcpLead).
  */
 
 import { act, createElement } from 'react'
@@ -20,6 +19,7 @@ vi.mock('./McpEndpointReadout', () => ({ McpEndpointReadout: () => null }))
 
 import { McpOverviewPanel } from './McpOverviewPanel'
 import { McpSnapshotStrip } from './McpSnapshotStrip'
+import { mcpLead } from './mcpLead'
 import { connectedEditors, distinctCallPhrases, keyHealthLine } from './connectedEditors'
 import { EMPTY_MCP_STATS, type McpKeyRow } from './types'
 
@@ -46,10 +46,12 @@ const KEYS = [
 ]
 
 describe('connectedEditors', () => {
-  it('lists live editor keys that called, newest first, never an SDK key', () => {
+  // A key made and never used is an answer to "is my editor connected?", so it is listed, last.
+  it('lists live editor keys, newest call first and unused ones last, never an SDK key', () => {
     expect(connectedEditors(KEYS).map((e) => [e.name, e.canWrite])).toEqual([
       ['Claude Code', false],
       ['Cursor', true],
+      ['Never used', false],
     ])
   })
 
@@ -98,7 +100,7 @@ describe('McpOverviewPanel', () => {
     host.remove()
   })
 
-  const render = (keys: McpKeyRow[] | null, extra: { keyMixShown?: boolean } = {}) =>
+  const render = (keys: McpKeyRow[] | null) =>
     act(() => {
       root.render(
         createElement(
@@ -108,8 +110,6 @@ describe('McpOverviewPanel', () => {
             stats: { ...EMPTY_MCP_STATS, activeKeyCount: 5, mcpReadKeyCount: 3, mcpWriteKeyCount: 1, reportOnlyKeyCount: 1 },
             keys,
             onOpenExamples: () => {},
-            onOpenSetup: () => {},
-            ...extra,
           }),
         ),
       )
@@ -124,7 +124,7 @@ describe('McpOverviewPanel', () => {
     expect(editors).toHaveLength(2)
     expect(editors.some((text) => text.includes('mushi_aaa111'))).toBe(true)
     expect(editors.some((text) => text.includes('mushi_bbb222'))).toBe(true)
-    const calls = editors.map((text) => text.slice(text.indexOf('Last call')))
+    const calls = editors.map((text) => text.slice(text.indexOf('Reads and fixes')))
     expect(new Set(calls).size).toBe(2)
     expect(editors.every((text) => text.includes('Reads and fixes'))).toBe(true)
   })
@@ -158,7 +158,7 @@ describe('McpOverviewPanel', () => {
     act(() => {
       root.render(
         createElement(MemoryRouter, null, createElement(McpSnapshotStrip, {
-          stats: { ...EMPTY_MCP_STATS, projectId: 'app-1', activeKeyCount: 3, connectedKeyCount: 1, neverConnectedCount: unused, lastSeenAt: new Date().toISOString() },
+          stats: { ...EMPTY_MCP_STATS, hasAnyProject: true, projectId: 'app-1', activeKeyCount: 3, connectedKeyCount: 1, neverConnectedCount: unused, lastSeenAt: new Date().toISOString() },
           statsFetchedAt: null,
         })),
       )
@@ -171,51 +171,68 @@ describe('McpOverviewPanel', () => {
     expect(line.textContent).toBe(`1 editor connected, last call now${words ? `; ${words}` : ''}.`)
   })
 
-  it('labels an editor connected when it called in the last 7 days', () => {
+  const list = () => host.querySelector('[data-testid="mcp-connected-editors"]')!
+
+  it('marks an editor as connected only when it called in the last 7 days', () => {
     const now = Date.now()
+    const day = 24 * 60 * 60 * 1000
     render([
-      key({ id: 'fresh', label: 'LiveCursor', scopes: ['mcp:read'], last_seen_at: new Date(now - 60 * 60 * 1000).toISOString() }),
+      key({ id: 'fresh', label: 'LiveCursor', last_seen_at: new Date(now - day / 24).toISOString() }),
+      key({ id: 'days', label: 'StaleCursor', last_seen_at: new Date(now - 10 * day).toISOString() }),
     ])
-    const card = host.querySelector('[data-testid="mcp-connected-editors"]')!
-    expect(card.querySelector('h3')!.textContent).toBe('Connected editors')
-    expect(card.querySelector('.bg-ok')).not.toBeNull()
-    expect(card.textContent).toContain('LiveCursor')
+    expect([...list().querySelectorAll('li')].map((li) => li.querySelector('svg[data-tone]')?.getAttribute('data-tone'))).toEqual(['ok', 'off'])
   })
 
-  it('does not label an editor connected when its last call was over a week ago', () => {
-    const now = Date.now()
+  it('draws each key from the day it was made to its last call, and nothing for one not used', () => {
     render([
-      key({ id: 'days', label: 'StaleCursor', scopes: ['mcp:read'], last_seen_at: new Date(now - 10 * 24 * 60 * 60 * 1000).toISOString() }),
-      key({ id: 'weeks', label: 'OldClaude', scopes: ['mcp:read', 'mcp:write'], last_seen_at: new Date(now - 20 * 24 * 60 * 60 * 1000).toISOString() }),
+      key({ id: 'a', label: 'Cursor', created_at: '2026-10-01T00:00:00Z', last_seen_at: '2026-10-26T10:00:00Z' }),
+      key({ id: 'd', label: 'Never used' }),
     ])
-    const card = host.querySelector('[data-testid="mcp-connected-editors"]')!
-    expect(card.textContent).toContain('StaleCursor')
-    expect(card.textContent).toContain('OldClaude')
-    expect(card.querySelector('h3')!.textContent).not.toMatch(/Connected/)
-    expect(card.querySelector('.bg-ok')).toBeNull()
-    expect(card.textContent).not.toMatch(/connected/i)
+    const [used, unused] = [...list().querySelectorAll('li')]
+    expect(used!.querySelector('[data-testid="span-bar"]')?.getAttribute('aria-label')).toMatch(/^Cursor: made .+, last call /)
+    expect(unused!.querySelector('[data-testid="span-bar"]')).toBeNull()
+    expect(unused!.textContent).toContain('Not used yet')
   })
 
-  it('puts connected editors first, then copyable prompts, then one key line', () => {
+  it('puts the editors first with the key count under them, then prompts to copy', () => {
     render(KEYS)
-    const editors = Array.from(host.querySelectorAll('[data-testid="mcp-connected-editors"] li')).map((li) => li.textContent)
+    const editors = [...list().querySelectorAll('li')].map((li) => li.textContent)
     expect(editors[0]).toContain('Claude Code')
-    expect(editors[0]).toContain('Last call')
     // Three on Summary; the Examples tab has them all (round-3 review 2026-11-19).
     expect(host.querySelectorAll('[aria-label="Example prompts"] li')).toHaveLength(3)
     expect(host.querySelector('[data-testid="mcp-key-health"]')!.textContent).toContain('5 keys: 3 for editors')
   })
 
-  it('drops the empty editors card when the page status already says it', () => {
-    render([key({ id: 'x' })])
-    expect(host.querySelector('[data-testid="mcp-connected-editors"]')).toBeNull()
-    expect(host.textContent).not.toContain('No editor has called')
+  it('shows ten keys and then the rest on request', () => {
+    render(Array.from({ length: 14 }, (_, i) => key({ id: `k${i}`, label: `Editor ${i}` })))
+    expect(list().querySelectorAll('li')).toHaveLength(10)
+    act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show all 14')!.click())
+    expect(list().querySelectorAll('li')).toHaveLength(14)
   })
 
-  it('keeps only Manage keys when the banner already gives the key mix', () => {
-    render(KEYS, { keyMixShown: true })
-    const line = host.querySelector('[data-testid="mcp-key-health"]')!
-    expect(line.textContent).not.toContain('keys:')
-    expect(line.textContent).toContain('Manage keys')
+  it('without an editor key it leaves the answer to the line above', () => {
+    render([key({ id: 'x', scopes: ['report:write'] })])
+    expect(host.querySelector('[data-testid="mcp-connected-editors"]')).toBeNull()
+  })
+})
+
+describe('mcpLead', () => {
+  const lead = (stats: object, rest: object = {}) => mcpLead({ stats: { ...EMPTY_MCP_STATS, hasAnyProject: true, projectId: 'p1', ...stats }, ...rest })
+
+  it('says a wrong address once, before anything else', () => {
+    expect(lead({ endpointMismatch: true, connectedKeyCount: 2, lastSeenEndpointHost: 'old.test', expectedEndpointHost: 'new.test' })).toMatchObject({ tone: 'warn', next: { to: 'setup' } })
+  })
+
+  // Round-2 review (2026-11-18): "Mint MCP key" while cursor-mcp-org already reached every project.
+  it('with an account key that reaches the app, offers the block, not another key', () => {
+    const l = lead({ reportOnlyKeyCount: 4 }, { accountKey: { label: 'cursor-mcp-org' } })
+    expect(l.sentence).toContain('Your account key cursor-mcp-org reaches this app.')
+    expect(l.next).toEqual({ label: 'Copy the block', to: 'setup' })
+  })
+
+  it('a key that only sends bug reports is not a fault, and Connect in the bar is the step', () => {
+    expect(lead({ reportOnlyKeyCount: 1 })).toMatchObject({ tone: 'neutral', next: null })
+    // The server makes an app's keys for an owner or admin only.
+    expect(lead({ reportOnlyKeyCount: 1 }, { mayMakeKey: false }).next).toEqual({ label: 'Use an account key', to: 'account-key' })
   })
 })

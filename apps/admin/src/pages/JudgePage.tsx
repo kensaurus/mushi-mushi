@@ -1,3 +1,4 @@
+// mushi-mushi-allowlist: opens with one sentence and its step, no posture stack (award console 2026-12-25)
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -5,15 +6,14 @@ import { apiFetch } from '../lib/supabase'
 import { usePageData } from '../lib/usePageData'
 import { useMergedErrors } from '../lib/useMergedErrors'
 import { usePublishPageContext } from '../lib/pageContext'
-import { EmptyState, Btn, PanelGroup, Section, RelativeTime, Tooltip, ResultChip, type ResultChipTone, SegmentedControl } from '../components/ui'
+import { EmptyState, Btn, PageEmpty, PanelGroup, Section, RelativeTime, Tooltip, ResultChip, type ResultChipTone, SegmentedControl } from '../components/ui'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { RunJudgeButton } from '../components/judge/RunJudgeButton'
 import { PageState } from '../components/PageState'
-import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { JudgeStatusBanner, isJudgeStatusBannerCritical } from '../components/judge/JudgeStatusBanner'
+import { JudgeStatusBanner } from '../components/judge/JudgeStatusBanner'
 import { JudgeAgreementOverview } from '../components/judge/JudgeAgreementOverview'
 import { PromiseHealthSection } from '../components/judge/PromiseHealthSection'
 import { JudgeSnapshotStrip } from '../components/judge/JudgeSnapshotStrip'
-import { JudgePipelineGuide } from '../components/judge/JudgePipelineGuide'
 import {
   ActionPill,
   ActionPillRow,
@@ -34,9 +34,9 @@ import {
 } from '../components/charts'
 import { useToast } from '../lib/toast'
 import { useEntitlements } from '../lib/useEntitlements'
-import { agreementSummary, breakdownAgreement, firstSentence, peopleAgreement, type GraderPatch } from '../lib/judgeReview'
+import { agreementSummary, breakdownAgreement, firstSentence, judgeLead, peopleAgreement, type GraderPatch } from '../lib/judgeReview'
 import { JudgeReviewRows } from '../components/judge/JudgeReviewRows'
-import { describeJudgeRun, useJudgeRunPrefill, type JudgeRunResponse } from '../lib/judgeRun'
+import { describeJudgeRun, type JudgeRunResponse } from '../lib/judgeRun'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageCopy } from '../lib/copy'
@@ -44,11 +44,12 @@ import { HeroJudgeScale } from '../components/illustrations/HeroIllustrations'
 import { ChartActionsMenu } from '../components/ChartActionsMenu'
 import { ChartAnnotations } from '../components/charts/ChartAnnotations'
 import type { ChartEvent } from '../lib/apiSchemas'
-import { CHIP_TONE, LINK_ACCENT } from '../lib/chipTone'
+import { LINK_ACCENT } from '../lib/chipTone'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ListPager } from '../components/ListPager'
 import { judgeEvaluationsPath, judgeRunConfirmBody } from '../lib/judgeFilters'
 import { PageLoadError } from '../components/PageLoadError'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
 import { BarCell } from '../components/signal/BarCell'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { VersionStateMark } from '../components/prompt-lab/VersionStateMark'
@@ -63,6 +64,7 @@ import {
 } from '../components/judge/judgePrompts'
 import { consoleDate } from '../lib/format'
 import { Sign } from '../components/signal/Sign'
+import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 
 interface WeekData {
   week_start: string
@@ -236,7 +238,8 @@ function ScorePill({ value }: { value: number | null }) {
   // silently shifting the visual definition of "good". Keep the
   // judge-specific ramp local to the domain rather than polluting the
   // shared higher-better tone ramp with a "sometimes-80-is-fine" knob.
-  const tone = value >= 0.8 ? 'text-ok' : value >= 0.6 ? 'text-warn' : 'text-danger'
+  // A good grade needs no colour (award console 2026-12-25): only what is under 80% stands out.
+  const tone = value >= 0.8 ? 'text-fg' : value >= 0.6 ? 'text-warn' : 'text-danger'
   return (
     <span className={`tabular-nums ${tone}`}>{(value * 100).toFixed(0)}%</span>
   )
@@ -257,7 +260,6 @@ function shortWeek(iso: string): string {
   return Number.isNaN(d.getTime()) ? iso : consoleDate(d, { timeZone: 'UTC' })
 }
 
-const JUDGE_RUN_BUTTON_ID = 'judge-run-now'
 /** Evaluations per page on the Evaluations tab. */
 const EVAL_PAGE_SIZE = 50
 
@@ -445,7 +447,6 @@ export function JudgePage() {
 
   // `/judge?action=run` (inbox, banners, Prompt Lab) used to POST the paid
   // judge batch on page load. It now only points at the Run button.
-  const runPrefilled = useJudgeRunPrefill(JUDGE_RUN_BUTTON_ID)
 
   // Publish page context so the browser tab says the headline agreement
   // ("10% agreed · last 14 days (5 of 51)", agreementSummary) and the
@@ -475,27 +476,17 @@ export function JudgePage() {
         id: t.id,
         label: copy?.tabLabels?.[t.id] ?? t.label,
         count:
-          t.id === 'evaluations' && stats.disagreementCount > 0
-            ? stats.disagreementCount
+          t.id === 'evaluations' && stats.totalEvaluations > 0
+            ? stats.totalEvaluations
             : t.id === 'prompts' && stats.promptVersionCount > 0
               ? stats.promptVersionCount
               : undefined,
       })),
-    [stats.disagreementCount, stats.promptVersionCount, copy?.tabLabels],
+    [stats.totalEvaluations, stats.promptVersionCount, copy?.tabLabels],
   )
 
   if (statsLoading && !statsData) {
-    return (
-      <div className="space-y-4 animate-pulse" aria-hidden role="status" aria-label="Loading judge">
-        <div className="h-8 w-48 rounded bg-surface-raised" />
-        <div className="h-16 rounded bg-surface-raised/60" />
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-20 rounded bg-surface-raised" />
-          ))}
-        </div>
-      </div>
-    )
+    return <PageState><PanelSkeleton label="Loading the grades" inCard={false} /></PageState>
   }
 
   if (statsError) {
@@ -505,6 +496,9 @@ export function JudgePage() {
   if (loading) return <PageState><TableSkeleton rows={6} columns={5} showFilters showKpiStrip label="Loading judge" /></PageState>
   if (error) return <PageState><PageLoadError error={error} resource={merged.failedLabel ?? 'judge data'} onRetry={loadAll} /></PageState>
 
+  const lead = judgeLead(stats)
+  // On Overview with nothing graded the empty state holds the one button.
+  const emptyHere = activeTab === 'overview' && stats.hasAnyProject && stats.totalEvaluations === 0
   const latest = weeks[0]
   const drawTrend = canDrawTrend(weeks.length)
   const trendValues = [...weeks].reverse().map((w) => w.avg_score)
@@ -516,7 +510,7 @@ export function JudgePage() {
   const trendPanel = (
     <>
       {/* mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas) */}
-      <div className="grid gap-3 md:grid-cols-[2fr_1fr]">
+      <div data-first-section="" className="grid gap-3 md:grid-cols-[2fr_1fr]">
         <Section
           title={drawTrend ? 'Grade by week (12 weeks)' : 'Latest grade'}
           action={
@@ -609,7 +603,7 @@ export function JudgePage() {
           )}
         </Section>
 
-        <Section title="Score distribution">
+        <Section title={dist && dist.total > 0 ? `${dist.total} grade${dist.total === 1 ? '' : 's'} by score` : 'Grades by score'}>
           {dist && dist.total > 0 ? (
             <>
               <Histogram
@@ -624,9 +618,6 @@ export function JudgePage() {
                 yAxisCaption="Evals"
                 xAxisCaption="Grade (%)"
               />
-              <InlineProof className="mt-2">
-                {dist.total} grade{dist.total === 1 ? '' : 's'}
-              </InlineProof>
             </>
           ) : (
             <EmptySectionMessage
@@ -656,7 +647,7 @@ export function JudgePage() {
               <tbody>
                 {weeks.map((w) => (
                   <tr key={w.week_start} className="text-fg-secondary">
-                    <td>{w.week_start}</td>
+                    <td>{shortWeek(w.week_start)}</td>
                     <td className="text-right"><ScorePill value={w.avg_score} /></td>
                     <td className="text-right"><ScorePill value={w.avg_accuracy} /></td>
                     <td className="text-right"><ScorePill value={w.avg_severity} /></td>
@@ -696,21 +687,7 @@ export function JudgePage() {
           {/* On a phone the sign alone, so the top line stays one row. */}
           <span className="max-sm:sr-only">Refresh</span>
         </Btn>
-        <Btn kind="run"
-          size="sm"
-          variant={stats.totalEvaluations > 0 ? 'ghost' : 'primary'}
-          id={JUDGE_RUN_BUTTON_ID}
-          onClick={() => setRunConfirmOpen(true)}
-          disabled={running}
-          loading={running}
-          leadingIcon={<PlayIcon />}
-          data-dav-anchor="judge:act"
-          className={runPrefilled ? 'ring-2 ring-brand ring-offset-2 ring-offset-surface' : ''}
-        >
-          <span>
-            Run<span className="max-sm:sr-only"> judge now</span>
-          </span>
-        </Btn>
+        {canEditProject && !emptyHere && <RunJudgeButton first={stats.totalEvaluations === 0} running={running} onRun={() => setRunConfirmOpen(true)} />}
         {runResult && (
           <ResultChip tone={runResult.tone} at={runResult.at}>
             {runResult.message}
@@ -719,54 +696,28 @@ export function JudgePage() {
       </PageHeaderBar>
       </div>
 
+      <div data-first-section="">
       <PanelGroup>
-      {/* Once grades exist the page leads with one status sentence and its
-          "See disagreements" action; the banner and the pipeline guide are
-          for an empty or broken page only (console journeys 2026-10-27). */}
-      {isJudgeStatusBannerCritical(stats) && stats.totalEvaluations === 0 ? (
-        <PagePosture
-          slots={[
-            {
-              priority: POSTURE_PRIORITY.status,
-              children: (
-                <JudgeStatusBanner
-                  stats={stats}
-                  onTab={setActiveTab}
-                  onRefresh={loadAll}
-                  refreshing={statsValidating || evalsQuery.isValidating || weeksQuery.isValidating}
-                  onRunJudge={() => setRunConfirmOpen(true)}
-                  running={running}
-                />
-              ),
-            },
-            {
-              priority: POSTURE_PRIORITY.guide,
-              children: <JudgePipelineGuide topPriority={stats.topPriority} stats={stats} />,
-            },
-            {
-              priority: POSTURE_PRIORITY.heroOrSnapshot,
-              children: (
-                <JudgeSnapshotStrip
-                  stats={stats}
-                  statsValidating={statsValidating}
-                  statLabels={copy?.statLabels}
-                />
-              ),
-            },
-          ]}
+      <ReadOnlyLine />
+      {/* Nothing graded yet: one sentence and one step. Once grades exist Overview opens with how they
+          stand and "Review N"; the other tabs open with their own list or chart. */}
+      {!stats.hasAnyProject ? (
+        <JudgeStatusBanner stats={stats} />
+      ) : emptyHere ? (
+        <PageEmpty
+          title="No grades yet"
+          sentence={stats.ungradedReports > 0 ? `${lead.sentence} A second AI checks each diagnosis and says where it would decide otherwise.` : lead.sentence}
+          action={
+            stats.ungradedReports === 0 ? (
+              <Btn kind="open" variant="primary" to="/reports">Open Bugs</Btn>
+            ) : canEditProject ? (
+              <RunJudgeButton here first running={running} onRun={() => setRunConfirmOpen(true)} />
+            ) : null
+          }
         />
-      ) : (
-        (
-          <JudgeSnapshotStrip
-            stats={stats}
-            statsValidating={statsValidating}
-            statLabels={copy?.statLabels}
-            onSeeDisagreements={seeDisagreements}
-            // The verdict sentence once, on Overview; other tabs keep the numbers (2026-11-19).
-            showSentence={activeTab === 'overview'}
-          />
-        )
-      )}
+      ) : activeTab === 'overview' ? (
+        <JudgeSnapshotStrip stats={stats} statsValidating={statsValidating} onSeeDisagreements={seeDisagreements} />
+      ) : null}
 
       {activeTab === 'overview' && stats.totalEvaluations > 0 ? (
         <JudgeAgreementOverview
@@ -777,6 +728,7 @@ export function JudgePage() {
           onChanged={loadAll}
           breakdown={breakdownAgreement(stats)}
           people={peopleAgreement(stats)}
+          recent={lead.graded > 0 ? { agreed: lead.graded - lead.disagreed, graded: lead.graded, days: recentDays } : null}
         />
       ) : null}
 
@@ -830,7 +782,7 @@ export function JudgePage() {
                   next.delete('filter')
                   setSearchParams(next, { replace: true })
                 }}
-                className={`inline-flex items-center gap-1 px-2 py-0.5 text-xs ${CHIP_TONE.warn} hover:bg-warn/20 focus-visible:ring-1 focus-visible:ring-warn/60`}
+                className="inline-flex items-center gap-1 px-2 py-0.5 text-xs bg-brand/12 text-brand border border-brand/28 hover:bg-brand/20 focus-visible:ring-1 focus-visible:ring-brand/60"
                 aria-label="Clear disagreement filter"
               >
                 <span>Disagreements only</span>
@@ -1025,7 +977,7 @@ export function JudgePage() {
       </Section>
       )}
 
-      {activeTab === 'overview' && (
+      {activeTab === 'overview' && !emptyHere && (
         <>
           {/* Promise health (owner's review 2026-12-09, P1-8): each promise's numbers and whether they ran lately. */}
           <PromiseHealthSection projectId={activeProjectId} />
@@ -1037,6 +989,7 @@ export function JudgePage() {
         </>
       )}
       </PanelGroup>
+      </div>
 
       {runConfirmOpen && (
         <ConfirmDialog confirmKind="run"
@@ -1149,7 +1102,7 @@ function JudgePromptTable({
         aria-label={`Filter grades by ${label} ${p.version}`}
         title={isSelected ? 'Click to clear the filter' : `Show the grades for ${label} ${p.version}`}
         className={`cursor-pointer border-b border-edge-subtle text-fg-secondary outline-none transition-opacity hover:bg-surface-overlay/40 focus-visible:bg-surface-overlay/60 focus-visible:ring-1 focus-visible:ring-brand/60 ${
-          isSelected ? 'bg-brand/10 text-fg' : ''
+          isSelected ? 'row-chosen text-fg' : ''
         }`}
       >
         <td className="whitespace-nowrap text-fg">{p.version}</td>
@@ -1226,19 +1179,5 @@ function JudgePromptTable({
         </table>
       </ResponsiveTable>
     </div>
-  )
-}
-
-function PlayIcon() {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      width="11"
-      height="11"
-      fill="currentColor"
-      aria-hidden="true"
-    >
-      <path d="M3.5 2.6v10.8c0 .9 1 1.4 1.7.9l8.3-5.4a1.1 1.1 0 0 0 0-1.8L5.2 1.7a1.1 1.1 0 0 0-1.7.9z" />
-    </svg>
   )
 }

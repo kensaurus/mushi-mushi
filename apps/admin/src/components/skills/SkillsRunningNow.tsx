@@ -1,30 +1,23 @@
 /**
  * FILE: apps/admin/src/components/skills/SkillsRunningNow.tsx
- * PURPOSE: The top of Agent skills (console journeys 2026-10-27): "is a skill
- *          run going?" answered first. Every tab used to open on four tiles and
- *          a "copy the report UUID from the address bar" guide.
+ * PURPOSE: The top of Agent skills: what an agent works through on this app now, one row per run,
+ *          with its steps as marks on a line, the step it is on in words, and the bug by its title.
  *
- *          Lists this app's running work, newest first:
- *            - skill runs (ADR 0042, started from Spend credits): the round,
- *              and the bug that round is working on;
- *            - skill pipelines on a bug: the step it is on.
- *          With nothing running it shows the last run instead. The skill is
- *          named in words (the catalog label, or the slug read as words) and
- *          the bug by its title. The hyphenated id and the short bug id stay
- *          beside those names. A finished
- *          skill run is titled "Last skill run". On the Pipeline Runs tab
- *          the card says that run is not a pipeline run, so the empty
- *          pipeline list does not read as missing history. The one action
- *          is "Run a skill on a bug", which opens the catalog on the bug-fix
- *          skill, where the bug is picked by title.
+ *          Skill runs (ADR 0042, started from Spend credits; a step is a round) and pipelines on a
+ *          bug (a step is a skill). What waits for a person comes first, then what runs, then what
+ *          failed. With none of these it shows the one last run. The hyphenated id stays beside a
+ *          name that says something else; the bug's short id is in the hover text.
+ *          On Pipeline Runs only the skill runs show: the list there has the pipelines.
  */
 
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Btn, Card } from '../ui'
+import { Btn, Card, RelativeTime } from '../ui'
+import { StepLine, type LineStep } from '../signal/StepLine'
+import { STATUS_INK, type RunStatus } from '../signal/StatusMark'
 import { usePageData } from '../../lib/usePageData'
-import { relativeTime } from '../../lib/setupGuideSteps'
 import { loadSkillRuns, skillRunLine, type SkillRun, type SkillRunSkill } from '../../lib/skillRuns'
+import { pipelineIsOpen, pipelineLineSteps, skillRunLineSteps } from '../../lib/skillRunSteps'
 import { HelpNote } from '../ui/HelpNote'
 import { bugRunLabel, skillDisplayName, skillSlugIsSecondary } from '../../lib/skillDisplay'
 
@@ -38,8 +31,8 @@ interface PipelineRunLite {
   created_at: string
   /** The bug's title, when the pipeline list could read it. */
   report_title?: string | null
-  steps?: Array<{ step_index: number; status: string }>
-  skill_pipeline_step_runs?: Array<{ step_index: number; status: string }>
+  steps?: Array<{ step_index: number; skill_slug?: string; status: string }>
+  skill_pipeline_step_runs?: Array<{ step_index: number; skill_slug?: string; status: string }>
 }
 
 /** One row of the "running now" list. */
@@ -52,25 +45,39 @@ export interface RunningItem {
   slug: string
   /** Raw bug title from the list, or null. */
   reportTitle: string | null
-  running: boolean
-  /** "Round 2 of 3" / "Step 2 of 4" / "Done: …" */
+  /** Waits for a person, is at work, failed, or is over. */
+  state: RunState
+  /** "Round 2 of 3" / "Step 2 of 4, Test unit: waits for you" / "Done: …" */
   where: string
+  steps: LineStep[]
   reportId: string | null
   at: string
   to: string
 }
 
-const PIPELINE_OPEN = new Set(['pending', 'running'])
+type RunState = 'waiting' | 'running' | 'failed' | 'over'
+const ORDER: Record<RunState, number> = { waiting: 0, running: 1, failed: 2, over: 3 }
+const INK: Record<RunState, RunStatus> = { waiting: 'waiting', running: 'running', failed: 'failed', over: 'idle' }
+// mushi-mushi-allowlist: the run, its steps, the step in words, the time
+const ROW = 'grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 py-2 @4xl:grid-cols-[minmax(0,5fr)_7rem_minmax(0,6fr)_7rem]'
+/** Rows before "See all". */
+const SHOWN = 5
 
-function pipelineWhere(run: PipelineRunLite): string {
-  const steps = run.steps ?? run.skill_pipeline_step_runs ?? []
+function pipelineState(run: PipelineRunLite): RunState {
+  if (pipelineIsOpen(run.status)) return run.mode === 'handoff' ? 'waiting' : 'running'
+  return run.status === 'failed' ? 'failed' : 'over'
+}
+
+function pipelineWhere(run: PipelineRunLite, steps: readonly LineStep[]): string {
   const total = steps.length || (run.chain_slugs?.length ?? 0) + 1
-  if (!PIPELINE_OPEN.has(run.status)) {
-    const label = run.status === 'completed' ? 'Done' : run.status === 'failed' ? 'Failed' : run.status === 'cancelled' ? 'Cancelled' : run.status
-    return `${label} · ${total} ${total === 1 ? 'step' : 'steps'}`
+  const at = steps.findIndex((s) => (pipelineIsOpen(run.status) ? s.status === 'waiting' || s.status === 'running' : s.status === 'failed'))
+  if (at >= 0) {
+    const s = steps[at]!
+    return `Step ${at + 1} of ${total}, ${s.label}: ${(s.word ?? s.status).toLowerCase()}`
   }
-  const current = steps.filter((s) => s.status === 'passed' || s.status === 'skipped').length + 1
-  return `Step ${Math.min(current, total)} of ${total}${run.mode === 'handoff' ? ' · waiting on your editor' : ''}`
+  if (pipelineIsOpen(run.status)) return `Step 1 of ${total}`
+  const label = run.status === 'completed' ? 'Done' : run.status === 'failed' ? 'Failed' : run.status === 'cancelled' || run.status === 'aborted' ? 'Cancelled' : run.status
+  return `${label}, ${total} ${total === 1 ? 'step' : 'steps'}`
 }
 
 function namedSkill(slug: string, labels: ReadonlyMap<string, string> | undefined): { skill: string; slug: string } {
@@ -78,8 +85,8 @@ function namedSkill(slug: string, labels: ReadonlyMap<string, string> | undefine
 }
 
 /**
- * @internal Exported for tests. This app's skill runs and pipelines as one
- * list: running first, newest first; with nothing running, the one latest run.
+ * @internal Exported for tests. This app's skill runs and pipelines as one list: what waits for a
+ * person, what runs, what failed, each newest first; with none of these, the one latest run.
  */
 export function runningItems(input: {
   projectId: string
@@ -95,57 +102,80 @@ export function runningItems(input: {
         kind: 'skill_run' as const,
         ...namedSkill(r.skill_slug, input.skillLabels),
         reportTitle: r.report_title ?? null,
-        running: r.status === 'active',
+        state: r.status === 'active' ? ('running' as const) : ('over' as const),
         where: skillRunLine(r),
+        steps: skillRunLineSteps(r),
         reportId: r.current_report_id,
         at: r.updated_at,
         to: '/credits',
       })),
-    ...input.pipelines.map((p) => ({
-      id: p.id,
-      kind: 'pipeline' as const,
-      ...namedSkill(p.root_skill_slug, input.skillLabels),
-      reportTitle: p.report_title ?? null,
-      running: PIPELINE_OPEN.has(p.status),
-      where: pipelineWhere(p),
-      reportId: p.report_id,
-      at: p.created_at,
-      to: `/skills?tab=pipelines&run=${p.id}`,
-    })),
+    ...input.pipelines.map((p) => {
+      const steps = pipelineLineSteps(
+        { status: p.status, mode: p.mode, steps: p.steps ?? p.skill_pipeline_step_runs ?? [] },
+        (slug) => namedSkill(slug, input.skillLabels).skill,
+      )
+      return {
+        id: p.id,
+        kind: 'pipeline' as const,
+        ...namedSkill(p.root_skill_slug, input.skillLabels),
+        reportTitle: p.report_title ?? null,
+        state: pipelineState(p),
+        where: pipelineWhere(p, steps),
+        steps,
+        reportId: p.report_id,
+        at: p.created_at,
+        to: `/skills?tab=pipelines&run=${p.id}`,
+      }
+    }),
   ].sort((a, b) => b.at.localeCompare(a.at))
-  const running = items.filter((i) => i.running)
-  return running.length > 0 ? running : items.slice(0, 1)
+  const open = items.filter((i) => i.state !== 'over').sort((a, b) => ORDER[a.state] - ORDER[b.state])
+  return open.length > 0 ? open : items.slice(0, 1)
 }
 
 /** The bug this run is on: its title; the short id is in the hover text. */
 function BugIdLink({ reportId, reportTitle }: { reportId: string; reportTitle: string | null }) {
   const bug = bugRunLabel(reportId, reportTitle)
   return (
-    <Link to={`/reports/${reportId}`} title={bug.shortId ? `${bug.label} (${bug.shortId})` : undefined} className="min-w-0 max-w-full truncate text-2xs text-accent-foreground underline underline-offset-2 hover:text-accent">
+    <Link to={`/reports/${reportId}`} title={bug.shortId ? `${bug.label} (${bug.shortId})` : undefined} className="min-w-0 max-w-full truncate text-sm text-accent-foreground underline underline-offset-2 hover:text-accent">
       {bug.label}
     </Link>
   )
 }
 
+/** "1 waits for you, 2 running, 1 failed": how many of each, in words. */
+function runCounts(items: readonly RunningItem[]): string {
+  const n = (state: RunState) => items.filter((i) => i.state === state).length
+  const waiting = n('waiting')
+  return [
+    waiting ? `${waiting} ${waiting === 1 ? 'waits' : 'wait'} for you` : null,
+    n('running') ? `${n('running')} running` : null,
+    n('failed') ? `${n('failed')} failed` : null,
+  ].filter(Boolean).join(', ')
+}
+
 /** "Running now" while work is in flight. A finished skill run is not a pipeline run. */
 function runningHeading(items: readonly RunningItem[]): string {
-  if (items.some((i) => i.running)) return 'Running now'
+  if (items.some((i) => i.state === 'waiting' || i.state === 'running')) return 'Running now'
   if (items.length === 0) return 'Skill runs'
+  if (items[0]!.state === 'failed') return 'Failed runs'
   if (items.every((i) => i.kind === 'skill_run')) return 'Last skill run'
   return 'Last run'
 }
 
 interface Props {
   projectId: string
-  onRunOnBug: () => void
+  /** Absent for a viewer: the runs are there to read. */
+  onRunOnBug?: () => void
+  /** The page's first action is on screen elsewhere (an open skill, an empty catalog): the button steps back. */
+  quiet?: boolean
   /**
-   * Render nothing once loaded with no runs. The Pipeline Runs tab gives its
-   * own empty state, and the card said it a second time (round-3 review 2026-11-19).
+   * On Pipeline Runs: only the skill runs, which its list does not have, and nothing without one
+   * (the tab has its own empty state, round-3 review 2026-11-19).
    */
-  hideWhenEmpty?: boolean
+  skillRunsOnly?: boolean
 }
 
-export function SkillsRunningNow({ projectId, onRunOnBug, hideWhenEmpty = false }: Props) {
+export function SkillsRunningNow({ projectId, onRunOnBug, quiet = false, skillRunsOnly = false }: Props) {
   const [skillRuns, setSkillRuns] = useState<SkillRun[] | null>(null)
   const [skillCatalog, setSkillCatalog] = useState<SkillRunSkill[]>([])
   useEffect(() => {
@@ -167,21 +197,27 @@ export function SkillsRunningNow({ projectId, onRunOnBug, hideWhenEmpty = false 
   const skillLabels = useMemo(() => new Map(skillCatalog.map((s) => [s.slug, s.label])), [skillCatalog])
   const ready = skillRuns != null && (pipelines.data != null || pipelines.error != null)
   const items = ready
-    ? runningItems({ projectId, skillRuns: skillRuns ?? [], pipelines: pipelines.data?.data ?? [], skillLabels })
+    ? runningItems({ projectId, skillRuns: skillRuns ?? [], pipelines: skillRunsOnly ? [] : pipelines.data?.data ?? [], skillLabels })
     : []
-  const skillRunOnly = items.length > 0 && items.every((i) => i.kind === 'skill_run')
-  if (hideWhenEmpty && ready && items.length === 0) return null
+  if (skillRunsOnly && items.length === 0) return null
+  const counts = runCounts(items)
+  const pipelinesHidden = items.slice(SHOWN).some((i) => i.kind === 'pipeline')
 
   return (
     <Card className="p-0" data-testid="skills-running-now">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule-subtle py-2">
-        <h2 className="text-sm font-semibold text-fg">{ready ? runningHeading(items) : 'Skill runs'}</h2>
-        <Btn kind="open" size="sm" variant="primary" onClick={onRunOnBug}>
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+          <h2 className="text-sm font-semibold text-fg">{ready ? runningHeading(items) : 'Skill runs'}</h2>
+          {counts ? <p className="text-sm text-fg-secondary">{counts}</p> : null}
+        </div>
+        {onRunOnBug ? <Btn kind="open" size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={onRunOnBug}>
           Run a skill on a bug
-        </Btn>
+        </Btn> : null}
       </div>
       {!ready ? (
         <p className="py-3 text-xs text-fg-muted">Reading your runs…</p>
+      ) : items.length === 0 && !onRunOnBug ? (
+        <HelpNote>Nothing has run on this app yet.</HelpNote>
       ) : items.length === 0 ? (
         <HelpNote>
           Nothing has run on this app yet. Pick a bug and a skill, or improve one part of the app round by round from{' '}
@@ -191,28 +227,37 @@ export function SkillsRunningNow({ projectId, onRunOnBug, hideWhenEmpty = false 
           .
         </HelpNote>
       ) : (
-        <ul aria-label="Skill runs" className="divide-y divide-edge-subtle">
-          {items.map((i) => (
-            <li key={`${i.kind}:${i.id}`} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-2">
-              <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${i.running ? 'bg-info motion-safe:animate-pulse' : 'bg-fg-faint'}`} />
-              <Link to={i.to} className="min-w-0 flex-1 basis-48 truncate text-xs text-fg hover:underline">
-                <span className="font-medium">{i.skill}</span>
-                {skillSlugIsSecondary(i.slug, i.skill) ? (
-                  <span className="ml-1.5 text-2xs text-fg-muted">{i.slug}</span>
-                ) : null}
-              </Link>
-              <span className="shrink-0 text-2xs text-fg-secondary">{i.where}</span>
-              {i.reportId ? (
-                <BugIdLink reportId={i.reportId} reportTitle={i.reportTitle} />
-              ) : (
-                <span className="shrink-0 text-2xs text-fg-faint">No bug yet</span>
-              )}
-              <span className="shrink-0 text-2xs text-fg-faint">{relativeTime(i.at)}</span>
+        <ul aria-label="Skill runs" className="@container divide-y divide-rule-subtle">
+          {items.slice(0, SHOWN).map((i) => (
+            <li key={`${i.kind}:${i.id}`} data-state={i.state} className={ROW}>
+              <span className="min-w-0">
+                <Link to={i.to} className="block min-w-0 truncate text-sm font-medium text-fg hover:underline">
+                  {i.skill}
+                  {skillSlugIsSecondary(i.slug, i.skill) ? (
+                    <span className="ml-1.5 text-xs font-normal text-fg-muted">{i.slug}</span>
+                  ) : null}
+                </Link>
+                {i.reportId ? (
+                  <span className="flex min-w-0"><BugIdLink reportId={i.reportId} reportTitle={i.reportTitle} /></span>
+                ) : (
+                  <span className="block text-sm text-fg-secondary">No bug yet</span>
+                )}
+              </span>
+              <StepLine label={i.skill} steps={i.steps} className="justify-self-end @4xl:justify-self-start" />
+              <span className={`min-w-0 text-sm ${i.state === 'over' ? 'text-fg-secondary' : `font-medium ${STATUS_INK[INK[i.state]]}`}`}>{i.where}</span>
+              <span className="justify-self-end whitespace-nowrap text-sm text-fg-secondary"><RelativeTime value={i.at} /></span>
             </li>
           ))}
         </ul>
       )}
-      {hideWhenEmpty && skillRunOnly ? (
+      {pipelinesHidden ? (
+        <p className="border-t border-rule-subtle py-2 text-sm">
+          <Link to="/skills?tab=pipelines" className="text-accent-foreground underline underline-offset-2 hover:text-accent">
+            See all {items.length}
+          </Link>
+        </p>
+      ) : null}
+      {skillRunsOnly && items.length > 0 ? (
         <HelpNote>
           This is a skill run from{' '}
           <Link to="/credits" className="text-accent-foreground underline underline-offset-2 hover:text-accent">

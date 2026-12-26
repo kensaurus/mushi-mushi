@@ -7,6 +7,8 @@
  */
 
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { LINK_ACCENT } from '../../lib/chipTone'
 import { apiFetch } from '../../lib/supabase'
 import { RESOLVED_EXTERNAL_API_URL } from '../../lib/env'
 import { apiErrorMessage } from '../../lib/humanizeApiError'
@@ -14,6 +16,7 @@ import { useToast } from '../../lib/toast'
 import { Btn, CodeValue, PageColumns, PanelGroup, Section } from '../ui'
 import { CodeBlock } from '../ui/CodeBlock'
 import { CrawlerSettingsCard } from './CrawlerSettingsCard'
+import { MAP_LIVE } from './inventoryView'
 import { InventoryYamlDropzone } from './InventoryYamlDropzone'
 import { YamlIssues, type YamlIssue } from './YamlIssues'
 
@@ -82,16 +85,15 @@ export function MapFilePanel({ projectId, saved, issues, locked, onSaved }: {
             {saved ? (
               <CodeBlock title="View the saved file" language="yaml" code={saved} data-testid="inventory-yaml-text" />
             ) : (
-              <p className="text-fg" data-testid="inventory-yaml-none">No map file saved yet.</p>
+              <p className="text-fg" data-testid="inventory-yaml-none">No map file saved yet.{locked ? null : <> <Link to={MAP_LIVE} className={LINK_ACCENT}>Map my live site</Link></>}</p>
             )}
             {issues.length > 0 ? <YamlIssues title="Problems in the saved file" issues={issues} /> : null}
           </div>
         </Section>
-        <Section title={saved ? 'Replace it' : 'Save your own'}>
+        {locked ? null : <Section title={saved ? 'Replace it' : 'Save your own'}>
           <div className="flex flex-col gap-3 text-sm">
             <InventoryYamlDropzone
               key={saves}
-              disabled={locked !== null}
               onParsed={(yaml) => {
                 setPicked(yaml)
                 setRefused(null)
@@ -101,7 +103,6 @@ export function MapFilePanel({ projectId, saved, issues, locked, onSaved }: {
                 setRefused(null)
               }}
             />
-            {locked ? <p className="text-fg-secondary">{locked}</p> : null}
             {picked ? (
               <>
                 <CodeBlock title="View the picked file" language="yaml" code={picked} data-testid="inventory-yaml-picked" />
@@ -114,7 +115,7 @@ export function MapFilePanel({ projectId, saved, issues, locked, onSaved }: {
               </>
             ) : null}
           </div>
-        </Section>
+        </Section>}
       </PageColumns>
     </PanelGroup>
   )

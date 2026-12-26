@@ -30,7 +30,6 @@ import { TabbedSubNav } from '../components/TabbedSubNav'
 import { PageLoadError } from '../components/PageLoadError'
 import { Btn, Loading, PageStatus, PanelGroup } from '../components/ui'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { BarCell } from '../components/signal/BarCell'
 import { IconRefresh } from '../components/icons'
 import { OpsServiceMissing } from '../components/providers/OpsServiceMissing'
 import { ProvidersAlerts } from '../components/providers/ProvidersAlerts'
@@ -65,10 +64,11 @@ import {
   providerHealth,
   providerName,
   routedProviders,
-  routesStatusLine,
+  fallbackLead,
   runChainSave,
   saveReportText,
   type DraftStep,
+  type FallbackLead,
   type ProviderHealth,
   type RouteChain,
 } from '../lib/routeChains'
@@ -89,6 +89,15 @@ import {
   makeAppProjectFinder,
   providersLead,
 } from '../lib/providersView'
+
+/** The first action for a provider that is down: give the stranded app a next step, or stop trying it first. */
+function LeadAction({ act, appName, onOrder, onAsk }: { act: FallbackLead['act']; appName: (a: string) => string; onOrder: (chainId: string) => void; onAsk: (provider: string) => void }) {
+  return act.kind === 'open-order' ? (
+    <Btn kind="open" variant="primary" onClick={() => onOrder(act.chainId)} data-testid="providers-lead-action">Add a step for {appName(act.app)}</Btn>
+  ) : (
+    <Btn kind="open" variant="primary" onClick={() => onAsk(act.provider)} data-testid="providers-lead-action">Switch {providerName(act.provider)} off for every app</Btn>
+  )
+}
 
 export function ProvidersPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -271,13 +280,13 @@ export function ProvidersPage() {
   const routeProviders = useMemo(() => (snapshot ? routedProviders(snapshot.routes, meta) : []), [snapshot, meta])
   const health = useMemo(() => new Map(routeProviders.map((p) => [p, providerHealth(p, snapshot?.providers ?? [])])), [routeProviders, snapshot])
   const overviewRows = useMemo(() => (snapshot ? buildOverview(snapshot, routeProviders, health) : []), [snapshot, routeProviders, health])
-  const statusLine = useMemo(() => routesStatusLine([...health.values()], snapshot?.incidents.length ?? 0), [health, snapshot])
+  const routeLead = useMemo(() => (snapshot ? fallbackLead(snapshot.routes, health, appName) : null), [snapshot, health, appName])
+  const [ask, setAsk] = useState<string | null>(null)
   const incidents = useMemo(() => (snapshot ? incidentCounts(snapshot) : new Map()), [snapshot])
   const alerts = useMemo(() => (snapshot ? buildAlerts(snapshot, now) : []), [snapshot, now])
   const history = useMemo(() => (snapshot ? buildHistory(snapshot.route_changes, snapshot.provider_changes) : []), [snapshot])
   const troubled = providers.filter((p) => p.enabled && (providerState(p) === 'down' || providerState(p) === 'warn')).length
   const lead = useMemo(() => providersLead(providers, snapshot?.incidents.length ?? 0), [providers, snapshot])
-  const openIncidents = snapshot?.incidents.length ?? 0
 
   usePublishPageContext({
     route: '/providers',
@@ -346,61 +355,34 @@ export function ProvidersPage() {
 
       {snapshot && (
         <>
+          <div data-first-section="">
           <PanelGroup>
           {/* What needs a look, and the one fix the console has for it (2026-11-19). */}
           <PagePosture
             slots={[
               {
                 priority: POSTURE_PRIORITY.status,
+                show: (tab === 'routes' && chainApps.length > 0) || tab === 'providers',
                 children: (
                   <PageStatus
                     ariaLabel="Providers status"
-                    tone={lead.tone}
-                    sentence={lead.sentence}
+                    tone={routeLead ? 'danger' : lead.tone}
+                    sentence={routeLead?.sentence ?? lead.sentence}
                     action={
                       lead.turnOn ? (
-                        <Btn kind="save"
-                          size="sm"
-                          variant="primary"
-                          disabled={pending.has(providerPendingKey(lead.turnOn.id))}
-                          onClick={() => onProviderToggle(lead.turnOn!, true)}
-                          data-testid="providers-lead-action"
-                        >
+                        <Btn kind="save" variant="primary" disabled={pending.has(providerPendingKey(lead.turnOn.id))} onClick={() => onProviderToggle(lead.turnOn!, true)} data-testid="providers-lead-action">
                           Turn on {lead.turnOn.label}
                         </Btn>
-                      ) : undefined
+                      ) : routeLead ? <LeadAction act={routeLead.act} appName={appName} onOrder={(id) => { openTab('routes'); setOpenChainId(id) }} onAsk={(p) => { openTab('routes'); setAsk(p) }} /> : undefined
                     }
-                    metrics={[
-                      {
-                        label: 'Working',
-                        value: `${lead.working}/${providers.length}`,
-                        tone: lead.working === providers.length ? 'ok' : 'warn',
-                        hint: 'Accounts that are on and passed their last health check.',
-                        to: tabHref('providers'),
-                        visual: providers.length > 0 ? <BarCell value={lead.working} max={providers.length} tone="ok" label={`${lead.working} of ${providers.length} working`} /> : undefined,
-                      },
-                      {
-                        label: 'Need a look',
-                        value: lead.needLook.length,
-                        tone: lead.needLook.length > 0 ? 'warn' : 'neutral',
-                        // The hint counts what the number counts (scorecard 2026-12-02: it named "off" too).
-                        hint: 'Switched-on accounts that are down, warning or not checked. Switched-off accounts are not counted.',
-                        to: tabHref('providers'),
-                      },
-                      {
-                        label: 'Open incidents',
-                        value: openIncidents,
-                        tone: openIncidents > 0 ? 'danger' : 'neutral',
-                        hint: 'Problems the provider watch raised and has not closed.',
-                        to: tabHref('providers'),
-                      },
-                    ]}
                   />
                 ),
               },
             ]}
           />
-          <ProvidersAlerts alerts={alerts} onOpen={openTab} />
+          {tab === 'providers' && <ProvidersAlerts alerts={alerts} onOpen={openTab} />}
+          {/* What the orders below do not show: an open incident, an app that loses money. */}
+          {tab === 'routes' && <ProvidersAlerts alerts={alerts.filter((a) => a.id === 'incidents-crit' || a.id === 'apps-loss')} onOpen={openTab} />}
           {tab === 'routes' && (
             <RoutesPanel
               apps={chainApps}
@@ -418,7 +400,9 @@ export function ProvidersPage() {
                   providers={routeProviders}
                   health={health}
                   rows={overviewRows}
-                  status={statusLine}
+                  ask={ask}
+                  onAsked={() => setAsk(null)}
+                  onOpen={setOpenChainId}
                   busy={pending}
                   appName={appName}
                   onSwitch={onProviderSwitch}
@@ -442,6 +426,7 @@ export function ProvidersPage() {
           {tab === 'spend' && <SpendPanel snapshot={snapshot} appName={appName} />}
           {tab === 'history' && <HistoryPanel rows={history} now={now} />}
           </PanelGroup>
+          </div>
           <ChainDrawer
             chain={tab === 'routes' ? openChain : null}
             appName={appName}

@@ -24,11 +24,11 @@ import {
 import { isUuid } from '../ids.ts';
 import { questionTooLong } from '../../_shared/question-limit.ts';
 import { groupUnderReport } from '../../_shared/report-groups.ts';
-import { denyViewerWrite } from '../viewer-gate.ts';
+import { denyViewerWrite, viewerOnly } from '../viewer-gate.ts';
 import { requireAudit } from '../../_shared/audit-required.ts';
 import { storedNotUndone, undoCannotReverse } from '../../_shared/report-bulk-undo.ts';
 import { SAMPLE_REPORT_OR_FILTER } from '../../_shared/sample-report.ts';
-import { NON_REAL_REPORT_SOURCES } from '../../_shared/first-report.ts';
+import { TEST_REPORT_SOURCES } from '../../_shared/first-report.ts';
 import { REAL_REPORT_OR_FILTER } from '../../_shared/open-bugs.ts';
 import { listFacets, showTestFallback, type ListFacetRow, type ListFacets } from '../../_shared/report-list-facets.ts';
 import { buildUnifiedReportTimeline } from '../../_shared/unified-timeline.ts';
@@ -38,6 +38,7 @@ import { buildReportFixPacket } from './report-agent-context.ts';
 import { inventoryAnchorOf } from './report-agent-context-helpers.ts';
 import { linkStoredObject, signStoredObject } from '../../_shared/report-objects.ts';
 import { runInBackground } from '../../_shared/background.ts';
+import { strictestPrivacyProject } from '../../_shared/byok.ts';
 import { loadReportDeployLive, type MergedFixRow } from '../../_shared/report-deploy-live.ts';
 import { loadReportFixTruths } from '../../_shared/fix-report-truth-load.ts';
 import { isFixUndone } from '../../_shared/fix-report-truth.ts';
@@ -87,7 +88,8 @@ import { liveConfirmation, parseBreakdownUpdate, personRelabel } from '../../_sh
 import { breakdownWordsOf } from '../../_shared/breakdown-words.ts';
 import { breakdownsShown } from '../../_shared/breakdowns-shown.ts';
 import { loadSecurityFindings, parseAuditFiledFilter, parseFixStateFilter, UNSORTED_FILING_FILTER, unsortedFilers, parseRiskKindFilter, RESOLVED_STATUSES, SECURITY_FINDING_OR_FILTER, securityFixStates } from '../../_shared/security-findings.ts';
-import { earliestLiveAt, liveProofInput, readAcceptanceRuns, readSentryLinks } from '../../_shared/live-proof.ts';
+import { withSentryQuiet, type SentryLinkState } from '../../_shared/fix-queue.ts';
+import { earliestLiveAt, liveProofInput, readAcceptanceRuns, readSentryLinks, SENTRY_LINKS_MAX } from '../../_shared/live-proof.ts';
 
 /** "Search again" web searches per app per hour (each costs a few Firecrawl credits). */
 const KNOWN_ISSUE_SEARCHES_PER_HOUR = 30;
@@ -786,7 +788,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       else if (originFilter) query = query.filter(originFilter.column, originFilter.operator, originFilter.value);
       if (includeNonReal) {
         // "Test reports": the console test report, the marketing seed and the new-project sample.
-        query = query.in('custom_metadata->>source', [...NON_REAL_REPORT_SOURCES]);
+        query = query.in('custom_metadata->>source', [...TEST_REPORT_SOURCES]);
       } else if (sourceKindParam && isReportSourceKind(sourceKindParam)) {
         const sourceFilter = reportSourceKindFilter(sourceKindParam);
         if (sourceFilter.kind === 'in') query = query.in('source', [...sourceFilter.values]);
@@ -1097,7 +1099,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // Scope: every project the caller can access (owner OR org member).
     // Optional projectId narrows further; we still require it to be inside
     // the accessible set so a member can't NL-query a project they don't see.
-    // Without one: the chosen team's apps, and the first one's AI key pays.
+    // Without one: the chosen team's apps, and the strictest one's AI key pays.
     let projectIds = body.projectId ? await callerReachableProjectIds(c, db, userId) : await callerProjectIds(c, db, userId);
     if (body.projectId) {
       if (!projectIds.includes(body.projectId)) {
@@ -1128,7 +1130,9 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
 
     try {
       const { createEmbedding } = await import('../../_shared/embeddings.ts');
-      const embedding = await createEmbedding(query, { projectId: projectIds[0], functionName: 'reports-search' });
+      // One text for all of them, so the strictest AI privacy setting decides.
+      const payer = await strictestPrivacyProject(db, projectIds);
+      const embedding = await createEmbedding(query, { projectId: payer, functionName: 'reports-search' });
       const embeddingLiteral = `[${embedding.join(',')}]`;
 
       // Fan out match_report_embeddings per project concurrently; merge,
@@ -1168,6 +1172,9 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
 
       return c.json({ ok: true, data: { results: merged } });
     } catch (err) {
+      const { searchRefusal } = await import('../../_shared/embeddings.ts');
+      const refused = searchRefusal(err, 'This search', projectIds.length);
+      if (refused) return c.json({ ok: false, error: { code: refused.code, message: refused.message } }, refused.status);
       return dbErrorAs(c, { message: err instanceof Error ? err.message : String(err) }, 'SIMILARITY_FAILED', 'Could not look for similar reports. Try again in a moment.');
     }
   });
@@ -1184,12 +1191,14 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
 
     const allowed = await canAccessReportProject(c, db, userId, data.project_id as string);
     if (!allowed) return reportNotFoundResponse(c, db, userId, data.project_id as string);
+    const onlyReads = await viewerOnly(db, userId, [data.project_id as string]);
 
     // A person opening the report in the console has seen the reporter's
     // latest reply (clears the unread dot). MCP / API-key reads do not count:
     // an agent reading the report is not the developer seeing it. A viewer's look does not clear it
-    // for the team either (security review r5, W2).
-    if (c.get('authMethod') === 'jwt' && (await userCanAccessProject(db, userId, data.project_id as string)).role !== 'viewer') {
+    // for the team either (security review r5, W2). `?seen=0`: the console reads it for a button
+    // (copying the fix prompt from the list) and shows nobody the reply, so the mark stays.
+    if (c.get('authMethod') === 'jwt' && !onlyReads && c.req.query('seen') !== '0') {
       runInBackground(
         (async () => {
           const { error: seenErr } = await db
@@ -1348,6 +1357,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         db,
         data as Record<string, unknown>,
         inventoryAnchorOf(inventoryAnchorRes.data),
+        !onlyReads,
       ),
       loadReportDeployLive(
         db,
@@ -1439,6 +1449,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       deployLive: deploy_live,
       strata,
     });
+    // Sentry settled it and has not seen it since: the page leads with the close, as the Fixes list does.
+    const links = (sentryLinksRes.data ?? []) as unknown as SentryLinkState[];
     // true / false from project_settings; null when unknown (no row, the
     // column not migrated yet, or a failed read), so the page never claims
     // "off" on a guess.
@@ -1493,7 +1505,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         llm_invocations: invocationsRes.data ?? [],
         fix_attempts: fixesRes.data ?? [],
         deploy_live,
-        bug_state,
+        bug_state: withSentryQuiet(bug_state, sentryLinksRes.error || links.length >= SENTRY_LINKS_MAX ? [] : links),
         live_confirmation,
         repair: repairRes.error ? null : (repairRes.data ?? null),
         project_name: (projectRes.data as { name?: string | null } | null)?.name ?? null,

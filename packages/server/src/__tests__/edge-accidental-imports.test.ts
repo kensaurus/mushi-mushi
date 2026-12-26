@@ -135,7 +135,7 @@ describe('the risk rules apart from the quality gate', () => {
 // module that starts cloud agents and what it imports (about 105,000 bytes), which none of their routes use.
 describe('stopping an agent apart from starting one', () => {
   it('no api function uploads agent-adapters.ts', () => {
-    for (const fn of ['api', 'api-ext', 'api-loop', 'api-more', 'api-repo']) expect(uploads(`${fn}/index.ts`), fn).not.toContain('_shared/agent-adapters.ts')
+    for (const fn of ['api', 'api-ext', 'api-loop', 'api-more', 'api-repo', 'api-work']) expect(uploads(`${fn}/index.ts`), fn).not.toContain('_shared/agent-adapters.ts')
     expect(uploads('api/index.ts')).toContain('_shared/cloud-agent-stop.ts')
     expect(uploads('api-ext/index.ts')).toContain('_shared/cloud-agent-stop.ts')
   })

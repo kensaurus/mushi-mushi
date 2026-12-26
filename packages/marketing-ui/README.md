@@ -55,7 +55,7 @@ render identically in either host.
        pricing: 'https://kensaur.us/mushi-mushi/docs/cloud#plans',
        docs: (path = '') => `https://kensaur.us/mushi-mushi/docs${path}`,
        repo: (path = '') => `https://github.com/kensaurus/mushi-mushi${path}`,
-       contact: (subject) => subject ? `mailto:hi@kensaur.us?subject=${encodeURIComponent(subject)}` : 'mailto:hi@kensaur.us',
+       contact: (subject) => subject ? `mailto:hello@example.com?subject=${encodeURIComponent(subject)}` : 'mailto:hello@example.com',
      },
    }
 

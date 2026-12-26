@@ -33,6 +33,18 @@ export function parseOpenRouterPrivacy(value: unknown): OpenRouterPrivacy {
   return value === 'no_training' || value === 'zero_retention' ? value : 'off'
 }
 
+/** The project's setting could not be read, so the call was not made (byok.ts `projectOpenRouterPrivacy`). */
+export class LlmPrivacyUnavailableError extends Error {
+  readonly code = 'LLM_PRIVACY_UNAVAILABLE'
+  constructor() {
+    super(
+      "llm_privacy_unavailable: Mushi Mushi could not read this app's AI privacy setting, so it did not call the model. " +
+        'Try again in a minute; if it keeps happening, check Health.',
+    )
+    this.name = 'LlmPrivacyUnavailableError'
+  }
+}
+
 /** OpenRouter `provider` fields for a level; null for 'off'. */
 export function openRouterPrivacyFields(level: OpenRouterPrivacy): Record<string, unknown> | null {
   if (level === 'no_training') return { data_collection: 'deny' }

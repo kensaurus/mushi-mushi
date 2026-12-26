@@ -243,10 +243,13 @@ function toggle(label: string): HTMLButtonElement | HTMLInputElement {
 }
 
 describe('CreditsPage', () => {
-  it('opens on what the credit bought, and a section link opens the tab that holds it (2026-12-18)', async () => {
+  it('opens on when the credits end, then what they bought, and a section link opens the tab that holds it (2026-12-18)', async () => {
     const shown = () => ['bought', 'pays'].filter((t) => !(host.querySelector(`[data-testid="credits-tab-${t}"]`) as HTMLElement).hidden)
     await render()
     expect(shown()).toEqual(['bought'])
+    const first = host.querySelector('[data-testid="credits-tab-bought"]')!.textContent!
+    expect(first.indexOf('spend-down is off')).toBeGreaterThan(-1)
+    expect(first.indexOf('spend-down is off')).toBeLessThan(first.indexOf('What the credit bought'))
     const tab = (label: string) => Array.from(host.querySelectorAll<HTMLElement>('[role="tab"], [role="radio"]')).find((b) => b.textContent?.includes(label))!
     await act(async () => tab('Who fixes and who pays').click())
     expect(shown()).toEqual(['pays'])
@@ -257,7 +260,7 @@ describe('CreditsPage', () => {
       expect(shown(), hash).toEqual(['pays'])
       expect(host.querySelector('[data-testid="credits-tab-pays"]')!.contains(document.getElementById(hash.slice(1))), hash).toBe(true)
       // The tabs still work from a section link.
-      await act(async () => tab('What the credit bought').click())
+      await act(async () => tab('Your credits').click())
       expect(shown(), hash).toEqual(['bought'])
     }
   })

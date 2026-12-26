@@ -28,6 +28,7 @@ import { CommandText } from './CommandText'
 import { apiFetchMutate } from '../../lib/supabase'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { useToast } from '../../lib/toast'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { fixTogetherHeadline, fixTogetherNext, fixTogetherRows, startFixTogether, type FixTogetherRow } from '../../lib/fixTogether'
 import {
   acceptExample,
@@ -73,6 +74,8 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
   const toast = useToast()
   const [busy, setBusy] = useState<string | null>(null)
   const [showClosed, setShowClosed] = useState(false)
+  // As the server has it (ai-scan.ts): a viewer reads, and starts, accepts or reopens nothing.
+  const { canEditProject } = useEntitlements()
   const [showTokens, setShowTokens] = useState(false)
   const [fixAllResult, setFixAllResult] = useState<{ headline: string; rows: FixTogetherRow[]; next: string | null; failed: boolean } | null>(null)
 
@@ -279,7 +282,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
                             </p>
                           )}
                           {covers && <p className="mt-1 text-fg-secondary" data-testid="ai-scan-covers">{covers}</p>}
-                          {f.state === 'dismissed' && (
+                          {canEditProject && f.state === 'dismissed' && (
                             <div className="mt-1">
                               <Btn kind="save" glyph="undo" size="sm" variant="ghost" onClick={() => reopen(f)} disabled={busy === f.reportId} aria-busy={busy === f.reportId || undefined}>
                                 Reopen
@@ -301,7 +304,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
           <Section
             title="To fix"
             action={
-              fixable.length > 1 ? (
+              canEditProject && fixable.length > 1 ? (
                 <Btn kind="fix" size="sm" variant={primary ? 'primary' : 'ghost'} onClick={() => fixAll(fixable)} disabled={busy === 'fix-all'} aria-busy={busy === 'fix-all' || undefined}>
                   Fix all {fixable.length}
                 </Btn>
@@ -325,7 +328,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
             )}
             <ul className="divide-y divide-rule-subtle" data-testid="ai-scan-findings">
               {active.map((f) => (
-                <AiFindingRow key={f.reportId} f={f} covers={kindsCovered(kindsToAccept(data.settings, f))} quiet={!primary || fixable.length > 1} partialModelCalls={run?.complete?.llm_calls === false} busy={busy === f.reportId} onFix={() => fix(f)} onRetest={() => scan(f.reportId)} onAccept={(reason) => accept(f, reason)} canRetest={Boolean(data.githubConnected)} />
+                <AiFindingRow key={f.reportId} f={f} mayChange={canEditProject} covers={kindsCovered(kindsToAccept(data.settings, f))} quiet={!primary || fixable.length > 1} partialModelCalls={run?.complete?.llm_calls === false} busy={busy === f.reportId} onFix={() => fix(f)} onRetest={() => scan(f.reportId)} onAccept={(reason) => accept(f, reason)} canRetest={Boolean(data.githubConnected)} />
               ))}
             </ul>
           </Section>
@@ -343,11 +346,13 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
               ))}
               {toApprove.length > 8 ? <span className="text-2xs text-fg-muted">+{toApprove.length - 8}</span> : null}
             </div>
-            <div className="mt-2">
-              <Btn kind="save" size="sm" variant="ghost" onClick={approveTools} disabled={busy === 'tools'} aria-busy={busy === 'tools' || undefined}>
-                Approve these tools
-              </Btn>
-            </div>
+            {canEditProject && (
+              <div className="mt-2">
+                <Btn kind="save" size="sm" variant="ghost" onClick={approveTools} disabled={busy === 'tools'} aria-busy={busy === 'tools' || undefined}>
+                  Approve these tools
+                </Btn>
+              </div>
+            )}
           </Section>
         )}
 
@@ -356,7 +361,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
             <p className="text-sm text-fg-secondary">Guesses and small things. They are not filed as bugs.</p>
             <ul className="mt-2 divide-y divide-rule-subtle text-sm" data-testid="ai-scan-worth">
               {worth.slice(0, 30).map((f) => (
-                <WorthRow key={f.key} f={f} busy={busy === f.key} onFix={() => fixListed(f)} onAccept={(reason) => acceptListed(f, reason)} />
+                <WorthRow key={f.key} f={f} mayChange={canEditProject} busy={busy === f.key} onFix={() => fixListed(f)} onAccept={(reason) => acceptListed(f, reason)} />
               ))}
             </ul>
           </Section>
@@ -404,7 +409,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
   )
 }
 
-function AiFindingRow({ f, covers, quiet, partialModelCalls, busy, onFix, onRetest, onAccept, canRetest }: { f: AiFindingView; covers: string | null; quiet: boolean; partialModelCalls: boolean; busy: boolean; onFix: () => void; onRetest: () => void; onAccept: (reason: string) => void; canRetest: boolean }) {
+function AiFindingRow({ f, mayChange, covers, quiet, partialModelCalls, busy, onFix, onRetest, onAccept, canRetest }: { f: AiFindingView; mayChange: boolean; covers: string | null; quiet: boolean; partialModelCalls: boolean; busy: boolean; onFix: () => void; onRetest: () => void; onAccept: (reason: string) => void; canRetest: boolean }) {
   const sev = f.severity ? AI_SEVERITY_LABEL[f.severity] ?? null : null
   const where = whereLine(f)
   const again = openedAgainLine(f)
@@ -432,17 +437,17 @@ function AiFindingRow({ f, covers, quiet, partialModelCalls, busy, onFix, onRete
             Fix this one by hand. No agent starts here until a scan no longer finds it.
           </p>
         )}
-        {(f.state === 'open' || f.state === 'reopened') && !fixedByHand(f) && (
+        {mayChange && (f.state === 'open' || f.state === 'reopened') && !fixedByHand(f) && (
           <Btn kind="fix" size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={onFix} disabled={busy} aria-busy={busy || undefined}>
             Fix it
           </Btn>
         )}
-        {(f.state === 'merged_still_open' || f.state === 'merged_rescan_pending') && canRetest && (
+        {mayChange && (f.state === 'merged_still_open' || f.state === 'merged_rescan_pending') && canRetest && (
           <Btn kind="run" size="sm" variant="ghost" onClick={onRetest} disabled={busy} aria-busy={busy || undefined}>
             Re-scan
           </Btn>
         )}
-        {(f.state === 'open' || f.state === 'reopened') && f.key && (
+        {mayChange && (f.state === 'open' || f.state === 'reopened') && f.key && (
           <AcceptReasonButton busy={busy} placeholder={acceptExample(f.scanner)} covers={covers} onAccept={onAccept} data-testid="ai-scan-accept" />
         )}
       </div>
@@ -451,16 +456,18 @@ function AiFindingRow({ f, covers, quiet, partialModelCalls, busy, onFix, onRete
 }
 
 /** A "Worth a look" item: not filed; Fix it files it first, or accept it with a reason. */
-function WorthRow({ f, busy, onFix, onAccept }: { f: AiRunFinding; busy: boolean; onFix: () => void; onAccept: (reason: string) => void }) {
+function WorthRow({ f, mayChange, busy, onFix, onAccept }: { f: AiRunFinding; mayChange: boolean; busy: boolean; onFix: () => void; onAccept: (reason: string) => void }) {
   return (
     <li className="py-3 first:pt-0 last:pb-0" data-testid="ai-scan-worth-row">
       <span className="font-medium text-fg">{f.title}.</span> <span className="text-fg-secondary">{f.message}</span>
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Btn kind="fix" size="sm" variant="ghost" onClick={onFix} disabled={busy} aria-busy={busy || undefined}>
-          Fix it
-        </Btn>
-        <AcceptReasonButton busy={busy} placeholder="Read-only and scoped to one project" onAccept={onAccept} data-testid="ai-scan-worth-accept" />
-      </div>
+      {mayChange && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Btn kind="fix" size="sm" variant="ghost" onClick={onFix} disabled={busy} aria-busy={busy || undefined}>
+            Fix it
+          </Btn>
+          <AcceptReasonButton busy={busy} placeholder="Read-only and scoped to one project" onAccept={onAccept} data-testid="ai-scan-worth-accept" />
+        </div>
+      )}
     </li>
   )
 }

@@ -11,7 +11,7 @@ Phase C inventory — **proposal only**. No files deleted in this pass. Tone tok
 
 ### Feature cards — keep (domain meaning)
 
-- `FixCard`, `QueueItemCard`, `ProjectBillingCard`, `BudgetForecastCard`, `GateFindingCard`, `IntelligenceReportCard`, integration `*IntegrationCard` family, `SdkInstallCard`, etc. — these encode workflow layout, not generic chrome.
+- `FixCard`, `QueueItemCard`, `ProjectBillingCard`, `BudgetForecastCard`, `IntelligenceReportCard`, integration `*IntegrationCard` family, `SdkInstallCard`, etc. — these encode workflow layout, not generic chrome.
 
 ### Merge candidates (proposal)
 
@@ -35,7 +35,6 @@ Phase C inventory — **proposal only**. No files deleted in this pass. Tone tok
 |-----------|----------|
 | `PlanBadge` | Billing tier + quota readout; deep-links to `/billing`. |
 | `UpgradePill` (`UpgradeNudge.tsx`) | Entitlement gate marker on nav rows; avoids nested `<a>`. |
-| `VersionBadge` | Release / changelog affordance in chrome. |
 | `PrivacyPostureBadge` | SOC2 / data-residency signal in sidebar. |
 | `PipelineStageChip` | PDCA stage letter + color from flow tokens. |
 | `OperationChip` | Audit log verb coloring. |
@@ -54,7 +53,6 @@ Phase C inventory — **proposal only**. No files deleted in this pass. Tone tok
 | Sprawl | Target | Rationale |
 |--------|--------|-----------|
 | Hand-rolled `<span className={CHIP_TONE.*}>` in new code | `Badge` or `SignalChip` | Single import; tone prop prevents drift. |
-| `SdkVersionBadge` vs `VersionBadge` | Document boundary or fold semver freshness into `VersionBadge` with `kind="sdk"` prop | Both show version strings in chrome. |
 | `OperationChip` vs generic `Badge` | Keep `OperationChip` but implement as `Badge` wrapper internally | Same tones, less duplicated class strings. |
 | `PipelineStageChip` vs `Badge` | Keep public API; inner span could use `Badge` + stage token map | Visual parity with PDCA flow. |
 | Ad-hoc rounded-full status spans in Connect/Projects | `JobStatusPill` | Already canonical for upgrade PR states. |

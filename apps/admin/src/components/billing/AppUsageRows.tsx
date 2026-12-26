@@ -25,7 +25,7 @@ interface Alerts {
 const COLUMNS = '@3xl:grid @3xl:grid-cols-[minmax(6rem,1fr)_minmax(0,3fr)_minmax(15rem,1.7fr)] @3xl:items-center @3xl:gap-x-6'
 const TWO_COLUMNS = '@3xl:grid @3xl:grid-cols-[minmax(7rem,1fr)_minmax(0,4fr)] @3xl:items-center @3xl:gap-x-6'
 
-export function AppUsageRows({ apps, alerts }: { apps: BillingProject[]; /** Left out where no alerts are sent (an account that pays nothing, a guest). */ alerts?: Alerts }) {
+export function AppUsageRows({ apps, alerts, drawnAbove = false }: { apps: BillingProject[]; /** The same days are already drawn over the rows. */ drawnAbove?: boolean; /** Left out where no alerts are sent (an account that pays nothing, a guest). */ alerts?: Alerts }) {
   const columns = alerts ? COLUMNS : TWO_COLUMNS
   return (
     <section className="@container" aria-label="Apps on this plan">
@@ -43,7 +43,7 @@ export function AppUsageRows({ apps, alerts }: { apps: BillingProject[]; /** Lef
         {apps.map((app) => (
           <li key={app.project_id} className={`space-y-1.5 py-2 @3xl:space-y-0 ${columns}`} data-testid="billing-app-row">
             <p className="truncate text-xs font-semibold text-fg" title={app.project_name}>{app.project_name}</p>
-            <AppReports app={app} />
+            <AppReports app={app} drawnAbove={drawnAbove} />
             {alerts && (alerts.readOnly ? <p className="truncate text-xs text-fg"><PhoneLabel>Alert email: </PhoneLabel>{app.alert_email || "App's owner"}</p> : <AlertEmail app={app} onSaved={alerts.onSaved} />)}
           </li>
         ))}
@@ -59,7 +59,7 @@ export function AppUsageRows({ apps, alerts }: { apps: BillingProject[]; /** Lef
   )
 }
 
-function AppReports({ app }: { app: BillingProject }) {
+function AppReports({ app, drawnAbove }: { app: BillingProject; drawnAbove: boolean }) {
   const s = summariseUsageSeries(app.usage_series)
   const ownKey = app.byok_uncapped && (app.diagnoses_usage_pct ?? 0) >= 100
   return (
@@ -67,14 +67,14 @@ function AppReports({ app }: { app: BillingProject }) {
       {!s ? null : s.total > 0 ? (
         <div className="flex items-center gap-3">
           {/* No room for the drawing on a phone; the numbers say the same. */}
-          <span className="hidden shrink-0 text-ok @md:block">
+          {drawnAbove ? null : <span className="hidden shrink-0 text-ok @md:block">
             <Sparkline
               values={s.values}
               width={112}
               height={24}
               ariaLabel={`Daily reports trend over the last 30 days. Total ${s.total}, ${s.activeDays} active days, peak ${s.peakReports}${s.peakDayLabel ? ` on ${s.peakDayLabel}` : ''}.`}
             />
-          </span>
+          </span>}
           <div className="min-w-0 flex-1 tabular-nums">
             <p className="text-fg">
               {s.total.toLocaleString()} counted report{s.total === 1 ? '' : 's'} · {s.activeDays} active day{s.activeDays === 1 ? '' : 's'}

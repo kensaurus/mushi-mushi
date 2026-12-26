@@ -150,6 +150,20 @@ describe('POST /v1/admin/projects/:id/fixes/together', () => {
     expect(JSON.stringify(s.db.table('fix_dispatch_jobs'))).not.toContain(R(3))
   })
 
+  it('leaves out the report of an upkeep run, in the cloud and on a worker', async () => {
+    const lanes = {
+      work_hosts: [{ id: 'h1', owner_user_id: U, takes: ['fix_together'], revoked_at: null }],
+      work_lanes: [{ id: 'l1', name: 'glot-a', project_id: P, host_id: 'h1', mode: 'fix' }],
+    }
+    for (const more of [{}, lanes]) {
+      const s = setup({ reports: [report(1), report(2), report(3)], skill_runs: [{ id: R(3), kind: 'upkeep' }], ...more })
+      const res = await s.post({ reportIds: [R(1), R(2), R(3)] })
+      expect(res.body.data.groups).toMatchObject([{ reportIds: [R(1), R(2)] }])
+      expect(res.body.data.skipped).toEqual([{ reportId: R(3), code: 'not_fixable', reason: expect.stringMatching(/^This is an upkeep pull request, and no agent/) }])
+      expect(JSON.stringify([s.db.table('fix_dispatch_jobs'), s.db.table('work_queue')])).not.toContain(R(3))
+    }
+  })
+
   it('treats a report inside another combined cloud fix as already being fixed', async () => {
     const s = setup({
       reports: [report(1), report(2), report(3)],

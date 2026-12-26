@@ -16,7 +16,7 @@
  *          (`splitQuietLanes`) so the busy runners sit together.
  */
 
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import type { CiJob } from '../../lib/ciTypes'
 import {
   CI_OUTCOME_META,
@@ -51,9 +51,16 @@ const WINDOW_OPTIONS = [
 const RUN_CLASS: Record<CiJobOutcome, string> = {
   ...(Object.fromEntries(Object.entries(CI_OUTCOME_STYLE).map(([k, v]) => [k, v.fill])) as Record<CiJobOutcome, string>),
   running: `${CI_OUTCOME_STYLE.running.fill} ci-stripes`,
+  // What went well or was stopped on purpose stays quiet, so what runs and what broke are seen first.
+  passed: CI_OUTCOME_STYLE.passed.chip,
+  cancelled: CI_OUTCOME_STYLE.cancelled.chip,
+  skipped: CI_OUTCOME_STYLE.skipped.chip,
 }
+const QUIET: ReadonlySet<CiJobOutcome> = new Set(['passed', 'cancelled', 'skipped'])
+/** The ink of the mark on a bar. */
+const markInk = (o: CiJobOutcome) => (QUIET.has(o) ? CI_OUTCOME_STYLE[o].text : 'text-surface-root')
 
-const LEGEND_OUTCOMES: CiJobOutcome[] = ['passed', 'code_failure', 'infra', 'running', 'cancelled']
+const LEGEND_OUTCOMES: CiJobOutcome[] = ['running', 'code_failure', 'infra', 'passed', 'cancelled']
 
 const HATCH = {
   backgroundImage: 'repeating-linear-gradient(135deg, var(--color-fg-faint) 0 2px, transparent 2px 6px)',
@@ -130,7 +137,7 @@ function Bar({ bar, timeline, onInspect }: { bar: CiTimelineBar; timeline: Timel
       {/* The outcome mark sits on the coloured part, never on the pale waiting part, and only where it fits. */}
       {markWidth >= 2 && (
         <span
-          className={`pointer-events-none absolute inset-y-0 flex items-center pl-1 text-3xs font-bold leading-none ${bar.run ? 'text-surface-root' : 'text-fg'}`}
+          className={`pointer-events-none absolute inset-y-0 flex items-center pl-1 text-3xs font-bold leading-none ${bar.run ? markInk(bar.outcome) : 'text-fg'}`}
           style={{ left: seg(markOn).left }}
           aria-hidden="true"
         >
@@ -162,7 +169,7 @@ function Bar({ bar, timeline, onInspect }: { bar: CiTimelineBar; timeline: Timel
 }
 
 /** One machine's row; pointing at it lights the machine, its apps and its jobs across the page. */
-function Lane({ lane, timeline, onInspect }: { lane: Timeline['lanes'][number]; timeline: Timeline; onInspect: (b: CiTimelineBar | null) => void }) {
+function Lane({ lane, timeline, onInspect, stacked = false }: { lane: Timeline['lanes'][number]; timeline: Timeline; onInspect: (b: CiTimelineBar | null) => void; stacked?: boolean }) {
   const keys = useMemo(
     () => [ciRunnerKey(lane.label), ...new Set(lane.bars.flatMap((b) => [ciRepoKey(b.repo), ciJobKey(b.repo, b.jobName)]))],
     [lane],
@@ -173,14 +180,14 @@ function Lane({ lane, timeline, onInspect }: { lane: Timeline['lanes'][number]; 
   return (
     <li
       {...link}
-      className={`${link.className} flex items-center gap-2 rounded-sm`}
+      className={`${link.className} flex gap-2 rounded-sm ${stacked ? 'flex-col @4xl:flex-row @4xl:items-center' : 'items-center'}`}
       data-testid={`ci-timeline-lane-${lane.label}`}
       data-failed={laneFailed(lane) || undefined}
       data-live={live || undefined}
     >
       <span
         // Pinned: on a narrow screen the lanes scroll sideways and the names stay put.
-        className={`sticky left-0 z-10 flex ${LABEL_W} shrink-0 items-center gap-1.5 bg-surface-raised text-2xs ${lane.unassigned ? 'italic text-fg-muted' : live ? 'font-semibold text-st-running-ink' : 'font-medium text-fg-secondary'}`}
+        className={`sticky left-0 z-10 flex ${stacked ? '@4xl:w-68' : LABEL_W} shrink-0 items-center gap-1.5 bg-surface-raised text-2xs ${lane.unassigned ? 'italic text-fg-muted' : live ? 'font-semibold text-st-running-ink' : 'font-medium text-fg-secondary'}`}
         title={lane.kind === 'family' ? `${lane.label}: jobs of one-job runners, packed so bars never overlap` : lane.label}
       >
         {lane.unassigned ? (
@@ -192,7 +199,7 @@ function Lane({ lane, timeline, onInspect }: { lane: Timeline['lanes'][number]; 
         )}
         <LaneName label={lane.label} />
       </span>
-      <div className={`relative h-7 flex-1 rounded-sm ${live ? 'bg-st-running-soft ring-1 ring-inset ring-st-running/30' : 'bg-surface-overlay/50'}`}>
+      <div className={`relative h-7 rounded-sm ${stacked ? '@4xl:flex-1' : 'flex-1'} ${live ? 'bg-st-running-soft ring-1 ring-inset ring-st-running/30' : 'bg-surface-overlay/50'}`}>
         {lane.bars.map((bar) => (
           <Bar key={bar.jobId} bar={bar} timeline={timeline} onInspect={onInspect} />
         ))}
@@ -236,7 +243,38 @@ export function leadingLiveLaneCount(lanes: ReadonlyArray<{ unassigned: boolean;
   return n
 }
 
-export function CiTimeline({ jobs }: { jobs: CiJob[] }) {
+/** A machine on the timeline: what it says about itself, and the runners whose bars are its own. */
+export interface TimelineMachine {
+  id: string
+  runners: readonly string[]
+  label: ReactNode
+}
+
+/** One machine: itself on the left, what its runners did on the right, on the shared time axis. */
+function MachineLane({ machine, lanes, timeline, onInspect }: { machine: TimelineMachine; lanes: Timeline['lanes']; timeline: Timeline; onInspect: (b: CiTimelineBar | null) => void }) {
+  return (
+    <li className="flex flex-col gap-x-2 gap-y-1.5 border-t border-rule-subtle py-2 first:border-t-0 @4xl:flex-row" data-testid={`ci-machine-lane-${machine.id}`}>
+      <div className="min-w-0 shrink-0 bg-surface-raised @4xl:w-68 @4xl:pr-4">{machine.label}</div>
+      <div className="flex min-w-0 flex-col justify-center gap-1 @4xl:flex-1">
+        {lanes.length === 0 ? (
+          <p className="flex h-7 items-center rounded-sm bg-surface-overlay/50 px-2 text-xs text-fg-secondary">Nothing ran here.</p>
+        ) : (
+          lanes.map((l) => (
+            <div key={l.id} className="relative h-7 rounded-sm bg-surface-overlay/50" title={l.label} data-testid={`ci-timeline-lane-${l.label}`}>
+              {l.bars.map((bar) => (
+                <Bar key={bar.jobId} bar={bar} timeline={timeline} onInspect={onInspect} />
+              ))}
+              <span className="absolute inset-y-0 right-0 w-px bg-brand" aria-hidden="true" />
+            </div>
+          ))
+        )}
+      </div>
+    </li>
+  )
+}
+
+export function CiTimeline({ jobs, machines, title }: { jobs: CiJob[]; machines?: readonly TimelineMachine[]; title?: ReactNode }) {
+  const stacked = !!machines && machines.length > 0
   const [win, setWin] = useState<WindowId>('2h')
   const [inspect, setInspect] = useState<CiTimelineBar | null>(null)
   const [showQuiet, setShowQuiet] = useState(false)
@@ -261,7 +299,7 @@ export function CiTimeline({ jobs }: { jobs: CiJob[] }) {
 
   // Nothing in the window: one line, no legend, no hint about bars (round 3: the empty 390 card
   // kept its legend, window picker and "Point at or tab to a bar"). A wider window is one click.
-  if (timeline.lanes.length === 0) {
+  if (timeline.lanes.length === 0 && !stacked) {
     return (
       <p className="flex flex-wrap items-center gap-x-2 text-xs text-fg-muted" data-testid="ci-timeline">
         No jobs in the last {WINDOW_OPTIONS.find((o) => o.id === win)!.label}.
@@ -277,6 +315,7 @@ export function CiTimeline({ jobs }: { jobs: CiJob[] }) {
   return (
     <div className="@container flex flex-col gap-2" data-testid="ci-timeline">
       <div className="flex flex-wrap items-center justify-between gap-2">
+        {title}
         <ul className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-fg-secondary" aria-label="What the bars mean">
           <li className="inline-flex items-center gap-1.5">
             <span className="inline-block h-3 w-5 rounded-sm opacity-70" style={HATCH} aria-hidden="true" />
@@ -286,7 +325,7 @@ export function CiTimeline({ jobs }: { jobs: CiJob[] }) {
             const st = CI_OUTCOME_STYLE[o]
             return (
               <li key={o} className="inline-flex items-center gap-1.5" title={st.meaning}>
-                <span className={`inline-flex h-3 w-5 items-center justify-center rounded-sm text-surface-root ${st.fill}`} aria-hidden="true">
+                <span className={`inline-flex h-3 w-5 items-center justify-center rounded-sm ${markInk(o)} ${QUIET.has(o) ? st.chip : st.fill}`} aria-hidden="true">
                   <st.Icon size={8} />
                 </span>
                 {st.label}
@@ -297,10 +336,10 @@ export function CiTimeline({ jobs }: { jobs: CiJob[] }) {
         <SegmentedControl<WindowId> value={win} options={WINDOW_OPTIONS} onChange={setWin} ariaLabel="Timeline window" size="sm" />
       </div>
 
-      <div className="overflow-x-auto">
-        <div className="min-w-160">
+      <div className={stacked ? '' : 'overflow-x-auto'}>
+        <div className={stacked ? '' : 'min-w-160'}>
           {/* Axis: labels sit centred on their tick; the first and last align to the edges. */}
-          <div className={`${AXIS_INSET} relative h-4 text-3xs text-fg-faint tabular-nums`} aria-hidden="true" data-testid="ci-timeline-axis">
+          <div className={`${stacked ? '@4xl:ml-70' : AXIS_INSET} relative h-4 text-3xs text-fg-faint tabular-nums`} aria-hidden="true" data-testid="ci-timeline-axis">
             {ticks.map((t, i) => (
               <span
                 key={i}
@@ -313,7 +352,7 @@ export function CiTimeline({ jobs }: { jobs: CiJob[] }) {
           </div>
           <div className="relative">
             {/* Gridlines behind the lanes, at the ticks that show. */}
-            <div className="pointer-events-none absolute inset-y-0 right-0 left-36 @min-[100rem]:left-52" aria-hidden="true">
+            <div className={`pointer-events-none absolute inset-y-0 right-0 ${stacked ? 'left-0 @4xl:left-70' : 'left-36 @min-[100rem]:left-52'}`} aria-hidden="true">
               {ticks.slice(1, -1).map((_, j) => {
                 const i = j + 1
                 return (
@@ -326,16 +365,19 @@ export function CiTimeline({ jobs }: { jobs: CiJob[] }) {
               })}
             </div>
             <ul className="relative flex flex-col gap-1" aria-label="Jobs per runner">
-              {liveCount > 0 && (
+              {machines?.map((m) => (
+                <MachineLane key={m.id} machine={m} lanes={timeline.lanes.filter((l) => m.runners.includes(l.label))} timeline={timeline} onInspect={setInspect} />
+              ))}
+              {!stacked && liveCount > 0 && (
                 <li className="sticky left-0 z-10 w-fit bg-surface-raised text-2xs font-semibold text-st-running-ink" data-testid="ci-timeline-live-label">
                   Running now ({liveCount})
                 </li>
               )}
-              {lanes.map((lane, i) => (
+              {lanes.filter((l) => !machines?.some((m) => m.runners.includes(l.label))).map((lane, i) => (
                 <Fragment key={lane.id}>
                   {/* A quiet line between what runs now and the rest. */}
-                  {liveCount > 0 && i === liveCount && <li className="my-1 border-t border-edge-subtle" aria-hidden="true" data-testid="ci-timeline-live-divider" />}
-                  <Lane lane={lane} timeline={timeline} onInspect={setInspect} />
+                  {!stacked && liveCount > 0 && i === liveCount && <li className="my-1 border-t border-edge-subtle" aria-hidden="true" data-testid="ci-timeline-live-divider" />}
+                  <Lane lane={lane} timeline={timeline} onInspect={setInspect} stacked={stacked} />
                 </Fragment>
               ))}
               {github.rest.length > 0 && (

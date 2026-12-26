@@ -83,8 +83,8 @@ describe('a verdict row whose Sentry issue went quiet (F8, owner walk 2026-12-09
   })
 
   it('leads with the matching close: archived is not a code bug, resolved is fixed', () => {
-    expect(sentryQuietClose(quiet('archived'))).toBe('dismissed')
-    expect(sentryQuietClose(quiet('resolved'))).toBe('fixed')
+    expect(sentryQuietClose(quiet('archived'))).toMatchObject({ as: 'dismissed' })
+    expect(sentryQuietClose(quiet('resolved'))).toMatchObject({ as: 'fixed' })
     expect(sentryQuietClose({ agent_verdict: 'not_actionable', sentry_quiet: null })).toBeNull()
   })
 })

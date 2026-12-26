@@ -692,26 +692,38 @@ export function registerCostsRoutes(parent: Hono<{ Variables: Variables }>) {
     const projectId = c.req.query('project_id')
     if (!projectId) return c.json({ ok: false, error: { code: 'ERROR', message: 'project_id required' } }, 400)
 
-    const [invRes, ledgerRes] = await Promise.all([
-      db()
-        .from('llm_invocations')
-        .select('function_name, stage, used_model, input_tokens, output_tokens, cost_usd, created_at')
-        .eq('project_id', projectId)
-        .order('created_at', { ascending: false })
-        .limit(5000),
-      db()
-        .from('llm_cost_usd')
-        .select('occurred_at, operation, model, cost_usd')
-        .eq('project_id', projectId)
-        .order('occurred_at', { ascending: false })
-        .limit(2000),
-    ])
-
-    if (invRes.error) {
-      return dbError(c, invRes.error)
-    }
-    if (ledgerRes.error) {
-      return dbError(c, ledgerRes.error)
+    // Every row, page by page: a bare `.limit(5000)` returns at most PostgREST's
+    // 1,000 rows, so the day chart and the task and model sums stopped at the
+    // newest 1,000 calls. Oldest first: a call logged while the pages are read
+    // lands on the last page and moves no row across a page border.
+    let invRows: Array<Pick<InvRow, 'function_name' | 'stage' | 'used_model' | 'cost_usd' | 'created_at'>>
+    let ledgerRows: LedgerRow[]
+    try {
+      ;[invRows, ledgerRows] = await Promise.all([
+        readAllPages<InvRow>('llm_invocations', (from, to) =>
+          db()
+            .from('llm_invocations')
+            .select('function_name, stage, used_model, cost_usd, created_at')
+            .eq('project_id', projectId)
+            .order('created_at', { ascending: true })
+            .order('id', { ascending: true })
+            .range(from, to),
+        ),
+        readAllPages<LedgerRow>('llm_cost_usd', (from, to) =>
+          db()
+            .from('llm_cost_usd')
+            .select('occurred_at, operation, model, cost_usd')
+            .eq('project_id', projectId)
+            .order('occurred_at', { ascending: true })
+            .order('id', { ascending: true })
+            .range(from, to),
+        ),
+      ])
+    } catch (err) {
+      if (err instanceof CostStatsReadError) {
+        return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Could not read LLM spend. Try again in a minute.' } }, 500)
+      }
+      throw err
     }
 
     const agg = new Map<string, {
@@ -734,13 +746,13 @@ export function registerCostsRoutes(parent: Hono<{ Variables: Variables }>) {
       agg.set(key, row)
     }
 
-    for (const row of invRes.data ?? []) {
+    for (const row of invRows) {
       const day = row.created_at?.slice(0, 10) ?? 'unknown'
       const operation = row.stage ? `${row.function_name}:${row.stage}` : row.function_name
       bump(day, operation, row.used_model, resolveCostUsd(row.cost_usd))
     }
 
-    for (const row of ledgerRes.data ?? []) {
+    for (const row of ledgerRows) {
       const day = row.occurred_at?.slice(0, 10) ?? 'unknown'
       bump(day, row.operation, row.model, Number(row.cost_usd ?? 0))
     }

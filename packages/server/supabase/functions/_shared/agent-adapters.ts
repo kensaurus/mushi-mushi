@@ -57,7 +57,7 @@ import {
 import { capsOf, creditsEndFor, poolForModel, storedUsage, type CursorUsage, type KeyCaps } from './cursor-usage.ts'
 import { chosenAccountRefusal, payerLabel, payerNameFromRef, withPayerLine } from './cursor-payer.ts'
 import { payerNameFields, resolveChosenCursorKey } from './cursor-payer-db.ts'
-import { fetchPullRequestCommits, fetchPullRequestFiles, parseGithubRepoUrl, platformGithubTokenFor, prNumberFromUrl, resolveProjectGithubToken } from './github.ts'
+import { fetchPullRequestCommits, fetchPullRequestFiles, installationIdForRepo, parseGithubRepoUrl, platformGithubTokenFor, prNumberFromUrl, resolveProjectGithubToken } from './github.ts'
 import { canonicalPrUrl, classifyPrSubstance, parsePullRequestUrl, type PrChangedFile } from './pr-substance.ts'
 import { classifyNoPrSummary, noPrErrorText } from './cloud-agent-no-pr.ts'
 import { generateCursorCloudBranchName, validateFixBranchName } from './github-pr.ts'
@@ -929,15 +929,8 @@ async function loadPrCommits(db: SupabaseClient, projectId: string, prUrl: strin
 
 /** The project's GitHub token for a PR's repo (inspectCloudAgentPr's order). */
 async function cloudPrToken(db: SupabaseClient, projectId: string, pr: { owner: string; repo: string }): Promise<string | null> {
-  const { data: repoRow } = await db
-    .from('project_repos')
-    .select('github_app_installation_id')
-    .eq('project_id', projectId)
-    .eq('repo_url', `https://github.com/${pr.owner}/${pr.repo}`)
-    .limit(1)
-    .maybeSingle()
-  const installationId = (repoRow as { github_app_installation_id?: number | null } | null)?.github_app_installation_id ?? null
-  return await resolveProjectGithubToken(db, projectId, installationId)
+  // A stored PR address is in lower case, the repo's own is as GitHub writes it.
+  return await resolveProjectGithubToken(db, projectId, await installationIdForRepo(db, projectId, `${pr.owner}/${pr.repo}`))
 }
 
 /** supersedeOlderFixPrs with the project's GitHub token for the PR's repo (inspectCloudAgentPr's order). */
@@ -971,16 +964,7 @@ export async function inspectCloudAgentPr(
   const pr = parsePullRequestUrl(prUrl)
   if (!pr) return { kind: 'unread', reason: 'not a GitHub pull request URL' }
   try {
-    const { data: repoRow } = await db
-      .from('project_repos')
-      .select('github_app_installation_id')
-      .eq('project_id', projectId)
-      .eq('repo_url', `https://github.com/${pr.owner}/${pr.repo}`)
-      .limit(1)
-      .maybeSingle()
-    const installationId =
-      (repoRow as { github_app_installation_id?: number | null } | null)?.github_app_installation_id ?? null
-    const token = await resolveProjectGithubToken(db, projectId, installationId)
+    const token = await cloudPrToken(db, projectId, pr)
     if (!token) return { kind: 'unread', reason: 'no GitHub token is stored for this project' }
     const listed = await fetchPullRequestFiles(token, { owner: pr.owner, repo: pr.repo }, pr.number)
     if (!listed) return { kind: 'unread', reason: 'GitHub did not find the pull request' }

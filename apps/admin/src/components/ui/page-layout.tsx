@@ -15,6 +15,7 @@
 
 import { useId, useState, type MouseEvent, type ReactNode } from 'react'
 import { IconChevronRight } from '../icons'
+import { EmptyWay, type EmptyKind } from '../signal/EmptyWay'
 import { LIST_ROWS_GRID, PAGE_COLUMNS_GRID, PAGE_COLUMNS_PANEL_GRID } from '../../lib/pageLayout'
 
 /* ── PageColumns ────────────────────────────────────────────────────────── */
@@ -169,7 +170,9 @@ export function ListRow({ mark, title, sub, meta, actions, detail, defaultOpen =
       </div>
       {noMeta ? null : <div className={`flex min-w-0 flex-wrap items-center gap-1.5 text-2xs text-fg-secondary empty:hidden max-sm:basis-full sm:justify-end sm:empty:block ${stacked ? `max-sm:order-2 max-sm:-col-end-1 ${noMark ? 'max-sm:col-start-1' : 'max-sm:col-start-2'}` : ''}`}>{meta}</div>}
       {/* On a phone the buttons wrap inside the row: as one unbreakable line they pushed the page 50 px sideways (live, 2026-12-22). */}
-      <div className={`flex shrink-0 items-center justify-end gap-1.5 ${stacked ? 'max-sm:contents' : 'max-sm:ml-auto max-sm:max-w-full max-sm:flex-wrap'}`}>
+      {/* Beside facts the buttons wrap too when the row has no room: the title keeps its share (LIST_ROWS_GRID). Three or more
+          take a line of their own below 1024 px; in their column they stood one under the other. */}
+      <div className={`flex items-center justify-end gap-1.5 ${noMeta ? 'shrink-0' : 'max-sm:shrink-0 sm:min-w-0 sm:flex-wrap sm:max-lg:has-[>:nth-child(4)]:col-span-full sm:max-lg:has-[>div>:nth-child(3)]:col-span-full'} ${stacked ? 'max-sm:contents' : 'max-sm:ml-auto max-sm:max-w-full max-sm:flex-wrap'}`}>
         {stacked ? <div className="contents empty:hidden max-sm:order-3 max-sm:col-span-full max-sm:flex max-sm:flex-wrap max-sm:justify-end max-sm:gap-1.5">{actions}</div> : actions}
         {hasDetail ? (
           <button
@@ -213,16 +216,20 @@ export interface PageEmptyProps {
   action?: ReactNode
   /** A quieter second way in ("Or write the map file yourself"). */
   secondary?: ReactNode
+  /** Which kind of empty (components/signal/EmptyWay.tsx). `clear` only where every read has answered. */
+  kind?: EmptyKind
   'data-testid'?: string
 }
 
 /**
- * An empty page or view: centred in the space the content would fill, one sentence, one next step.
+ * An empty page or view: centred in the space the content would fill, the picture of its kind, one sentence,
+ * one next step. An empty part inside a page is an `EmptyState`: a line of text, no picture.
  * Never a lone sentence at the top left of an empty screen (owner, 2026-12-10).
  */
-export function PageEmpty({ title, sentence, action, secondary, 'data-testid': testId = 'page-empty' }: PageEmptyProps) {
+export function PageEmpty({ title, sentence, action, secondary, kind = 'new', 'data-testid': testId = 'page-empty' }: PageEmptyProps) {
   return (
-    <div className="page-block flex min-h-72 w-full min-w-0 flex-col items-center justify-center gap-2 py-8 text-center" data-testid={testId} data-page-empty="">
+    <div className="page-block flex min-h-72 w-full min-w-0 flex-col phone:w-auto phone:self-stretch items-center justify-center gap-2 py-8 text-center" data-testid={testId} data-page-empty="">
+      <EmptyWay kind={kind} />
       <p className="text-base font-semibold text-fg text-balance">{title}</p>
       {sentence ? <p className="max-w-reading text-sm leading-relaxed text-fg-secondary text-pretty wrap-break-word">{sentence}</p> : null}
       {action || secondary ? (

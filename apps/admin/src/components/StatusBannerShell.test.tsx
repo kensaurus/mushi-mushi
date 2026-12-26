@@ -40,6 +40,15 @@ async function render(...children: ReactElement[]) {
 const status = createElement(PageStatus, { key: 'status', sentence: '3 editors connected; 129 tools available.', tone: 'ok' })
 
 describe('StatusBannerShell', () => {
+  // The owner's drawing (2026-12-25): one look for every banner, no coloured line at the left, no tint.
+  it.each(['ok', 'info', 'brand', 'warn', 'danger', 'neutral'] as const)('draws a %s banner with its sign and words only', async (tone) => {
+    await render(createElement(StatusBannerShell, { key: 'b', tone, title: 'One control needs a fix' }))
+    const banner = container.querySelector('[data-status-banner]')!
+    expect(banner.querySelector('svg, [data-glyph], [aria-hidden]')).not.toBeNull()
+    for (const el of [banner.parentElement!, banner]) expect(el.className).not.toMatch(/border-l|notice|-muted/)
+    expect(banner.parentElement!.className).toContain('layout-section')
+  })
+
   it('shows an ok banner on a page without a status sentence', async () => {
     await render(createElement(StatusBannerShell, { key: 'b', tone: 'ok', title: 'Your editor can talk to Mushi' }))
     expect(container.textContent).toContain('Your editor can talk to Mushi')

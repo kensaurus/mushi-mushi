@@ -13,6 +13,7 @@
  * Driven on a fake app with a recording fake DB.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NO_ACTIONS_WRITE, refusedCall, response, SECONDARY_LIMIT } from './__stubs__/github-answers.ts'
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => db }))
 vi.mock('../../supabase/functions/_shared/auth.ts', () => ({
@@ -41,7 +42,8 @@ vi.mock('../../supabase/functions/_shared/github.ts', () => ({
 vi.mock('../../supabase/functions/_shared/github-pr.ts', () => ({
   // 'forbidden': every GitHub call is refused, as for a GitHub App without Secrets: write.
   ghFetch: async () => {
-    if (gh.mode === 'forbidden') throw new Error('GitHub GET public-key → 403: Resource not accessible by integration')
+    if (gh.mode === 'forbidden') throw refusedCall(NO_ACTIONS_WRITE, 'actions/secrets/public-key', 'GET')
+    if (gh.mode === 'limited') throw refusedCall(SECONDARY_LIMIT, 'actions/secrets/public-key', 'GET')
     gh.secretWrites += 1
     return { key_id: 'k1', key: 'cHVi' }
   },
@@ -56,7 +58,7 @@ vi.mock('https://esm.sh/libsodium-wrappers@0.7.13', () => ({
     base64_variants: { ORIGINAL: 1 },
   },
 }))
-const gh = vi.hoisted(() => ({ mode: 'forbidden' as 'forbidden' | 'ok', secretWrites: 0 }))
+const gh = vi.hoisted(() => ({ mode: 'forbidden' as 'forbidden' | 'limited' | 'ok', secretWrites: 0 }))
 
 // ── recording fake DB ────────────────────────────────────────────────────────
 interface Op {
@@ -270,7 +272,7 @@ describe('POST /sync-ci-secrets (QA bug 30)', () => {
     gh.mode = 'forbidden'
     selectResults.projects = { id: PID, slug: 'acme' }
     selectResults.project_repos = { repo_url: 'https://github.com/acme/app', github_app_installation_id: 7 }
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('forbidden', { status: 403 })))
+    vi.stubGlobal('fetch', vi.fn(async () => response(NO_ACTIONS_WRITE)))
     const res = await call(ci.registerProjectCiSecretsRoutes, '/v1/admin/projects/:id/sync-ci-secrets', PID, {})
     vi.unstubAllGlobals()
     expect(res.body.error?.code).toBe('GH_SECRETS_FORBIDDEN')
@@ -278,6 +280,20 @@ describe('POST /sync-ci-secrets (QA bug 30)', () => {
     // Only the new key is inserted; no update deactivates the old ci-auto key.
     expect(keyWrites.map((o) => o.op)).toEqual(['insert'])
     expect(res.body.data).toMatchObject({ priorKeysRevoked: [] })
+  })
+
+  it('a rate limit is not a missing permission: each name says when to try again', async () => {
+    gh.mode = 'limited'
+    selectResults.projects = { id: PID, slug: 'acme' }
+    selectResults.project_repos = { repo_url: 'https://github.com/acme/app', github_app_installation_id: 7 }
+    vi.stubGlobal('fetch', vi.fn(async () => response(SECONDARY_LIMIT)))
+    const res = await call(ci.registerProjectCiSecretsRoutes, '/v1/admin/projects/:id/sync-ci-secrets', PID, {})
+    vi.unstubAllGlobals()
+    expect(res.body.error).toBeUndefined()
+    const data = res.body.data as { written: string[]; failed: Array<{ reason: string }> }
+    expect(data.written).toEqual([])
+    expect(data.failed.length).toBeGreaterThan(0)
+    for (const f of data.failed) expect(f.reason).toMatch(/limiting how many requests/)
   })
 
   it('revokes the older ci-auto keys only after GitHub accepted the new key, and never the new one', async () => {

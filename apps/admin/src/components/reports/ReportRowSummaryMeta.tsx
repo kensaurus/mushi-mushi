@@ -1,21 +1,17 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Tooltip, Badge, CopyButton } from '../ui'
-import { IconBolt } from '../icons'
-import { ReportCodeText } from './ReportCodeText'
+import { Tooltip, CopyButton } from '../ui'
 import { agoWords, type ReportRow } from './types'
 import { ReportSourceTag } from './ReportSourceTag'
+import { WhereLinks } from './WhereLinks'
 import { reportSourceKind } from '../../lib/reportSourceKind'
 import {
   captureMode,
   showCaptureChip,
-  inferReportLayer,
-  LAYER_PILL,
   reporterWho,
   resolveReportPath,
   routePathname,
   sentryIssueIdFromPath,
-  type ReportLayer,
 } from './reportRowAttribution'
 import { ebLabel } from '../../lib/experienceBreakdown'
 import { BREAKDOWN_MARK, FAMILY_ONLY_HINT, breakdownWords, isFirstRead } from '../../lib/experienceView'
@@ -94,53 +90,14 @@ function breakdownTooltip(bd: NonNullable<ReturnType<typeof breakdownWords>>): s
   return `${what}.${bd.familyOnly ? ` ${FAMILY_ONLY_HINT}` : ''} Show every report like this.`
 }
 
-function LayerPill({ layer }: { layer: ReportLayer }) {
-  const cfg = LAYER_PILL[layer]
-  return (
-    <Tooltip portal content={cfg.tooltip}>
-      <Badge className={`cursor-help ${cfg.tone}`}>{cfg.label}</Badge>
-    </Tooltip>
-  )
-}
-
-/** Where in the app it happened: the area, the page or code path, the layer and the Sentry trace. Null when nothing says. */
+/** Where in the app it happened. Null when nothing says, so the fact shows no row. */
 export function reportWhere(row: ReportRow): ReactNode | null {
-  const { path, fullTitle } = resolveReportPath(row)
+  const { path } = resolveReportPath(row)
   const page = rowPagePath(row)
-  const layer = inferReportLayer(row)
   const sentryIssue = sentryIssueIdFromPath(path) ?? sentryIssueIdFromPath(page)
-  const sdk = row.sdk_package ? `${row.sdk_package}${row.sdk_version ? `@${row.sdk_version}` : ''}` : null
-  if (!path && !page && !layer && !row.area_tag && !row.sentry_trace_id) return null
-  return (
-    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-      {row.area_tag ? (
-        <Tooltip portal content={`Show every report in ${row.area_tag}`}>
-          <Link to={`/reports?area=${encodeURIComponent(row.area_tag)}`} className="text-fg hover:underline">{row.area_tag}</Link>
-        </Tooltip>
-      ) : null}
-      {sentryIssue ? <SentryIssueChip id={sentryIssue} /> : null}
-      {page && !sentryIssue ? (
-        <Tooltip portal content={`Activity on ${page}`} className="min-w-0 max-w-full">
-          <Link to={`/activity?route=${encodeURIComponent(page)}`} className="min-w-0 max-w-full hover:underline">
-            <ReportCodeText title={page} className="max-w-full">{page}</ReportCodeText>
-          </Link>
-        </Tooltip>
-      ) : null}
-      {path && path !== page && !sentryIssueIdFromPath(path) ? (
-        <Tooltip portal content={[fullTitle, sdk].filter(Boolean).join(' · ') || path} className="min-w-0 max-w-full">
-          <span className="min-w-0 max-w-full cursor-help">
-            <ReportCodeText title={fullTitle ?? path} className="max-w-full">{path}</ReportCodeText>
-          </span>
-        </Tooltip>
-      ) : null}
-      {layer ? <LayerPill layer={layer} /> : null}
-      {row.sentry_trace_id ? (
-        <Tooltip portal content={`Sentry trace: ${row.sentry_trace_id}`}>
-          <Badge tone="info" className="cursor-help" icon={<IconBolt className="size-2.5" />}>{`${row.sentry_trace_id.slice(0, 7)}…`}</Badge>
-        </Tooltip>
-      ) : null}
-    </span>
-  )
+  if (sentryIssue && !row.area_tag) return <SentryIssue id={sentryIssue} />
+  if (!path && !page && !row.area_tag) return null
+  return <WhereLinks area={row.area_tag} page={sentryIssue ? null : page} path={path} />
 }
 
 /** Who filed it, and how it was captured when that adds something. */
@@ -173,7 +130,7 @@ export function FiledBy({ row }: { row: ReportRow }) {
 }
 
 /** "Sentry issue" with the id behind a copy button, never a raw /issues/<id>/ path. */
-function SentryIssueChip({ id }: { id: string }) {
+function SentryIssue({ id }: { id: string }) {
   return (
     <span className="inline-flex shrink-0 items-center gap-0.5 text-fg-secondary" data-testid="report-sentry-issue" onClick={(e) => e.stopPropagation()}>
       Sentry issue

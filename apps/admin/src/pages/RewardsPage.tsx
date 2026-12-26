@@ -1,32 +1,29 @@
 /**
  * FILE: apps/admin/src/pages/RewardsPage.tsx
- * PURPOSE: Rewards program management — URL-driven tab layout with posture
- *          chrome budget, snapshot strip, and mode-aware navigation.
+ * PURPOSE: Tester rewards: one line that says whether the program runs and what waits, then the open tab.
  */
 
 import { PAGE_CONTENT_STACK, TOP_LINE_CLASS } from '../lib/pageLayout'
-import { Link, Navigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useSearchParams } from 'react-router-dom'
 import { PublishingTab } from '../components/rewards/PublishingTab'
+import { NumbersUnread } from '../components/ui/numbers-unread'
 import { usePageData } from '../lib/usePageData'
 import { useEntitlements } from '../lib/useEntitlements'
+import { mayManageActiveOrg } from '../lib/orgPermissions'
 import { useActiveOrgSignal } from '../lib/activeOrg'
 import { usePublishPageContext } from '../lib/pageContext'
 import { tabbedPageTitle } from '../lib/pageTitle'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { ReadOnlyLine } from '../components/ReadOnlyLine'
+import { AdminOnlyLine } from '../components/settings/AdminOnlyLine'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { RewardsStatusBanner } from '../components/rewards/RewardsStatusBanner'
 import { RewardsEconomyGuide } from '../components/rewards/RewardsEconomyGuide'
 import { RewardsSnapshotStrip } from '../components/rewards/RewardsSnapshotStrip'
 import { RewardsTabNav } from '../components/rewards/RewardsTabNav'
 import { ProjectRewardsSwitch, useProjectRewardsToggle } from '../components/rewards/ProjectRewardsSwitch'
 import { EMPTY_REWARDS_STATS, type RewardsStats, type RewardsTabId } from '../components/rewards/types'
 import { REWARDS_TABS, rewardsTabMeta, resolveRewardsTabParam } from '../components/rewards/rewardsTabs'
-import { shouldHideEconomyGuide } from '../components/rewards/rewardsView'
-import { Badge, Btn, Card } from '../components/ui'
-import { runStatusTone } from '../lib/chipTone'
-import { rewardsHeaderChip } from '../components/rewards/overviewHelpers'
 import { rewardsPaused } from '../components/rewards/rewardsView'
-import { IconRewards } from '../components/icons'
 import {
   OverviewTab,
   ActivityRulesTab,
@@ -38,14 +35,20 @@ import {
   SandboxSimulatorTab,
 } from '../components/rewards/tabs'
 
+/** What only an owner or admin changes there; the others read it. */
+const ADMIN_TABS: ReadonlySet<RewardsTabId> = new Set(['rules', 'tiers', 'quests', 'settings'])
+
 export function RewardsPage() {
   const orgId = useActiveOrgSignal()
-  const { has, planName, loading: planLoading } = useEntitlements()
+  const { has, loading: planLoading, canEditProject, projectRole } = useEntitlements()
   const rewardsEnabled = has('rewards_program')
-  const canEdit = rewardsEnabled
+  // The program is the team's: its plan has it, and an owner or admin changes it.
+  const mayManage = mayManageActiveOrg(projectRole)
+  const canEdit = rewardsEnabled && mayManage
 
   const {
     data: rewardsStatsData,
+    error: rewardsStatsError,
     reload: reloadRewardsStats,
     isValidating: rewardsStatsValidating,
     lastFetchedAt: rewardsStatsFetchedAt,
@@ -55,7 +58,9 @@ export function RewardsPage() {
 
   const [searchParams, setSearchParams] = useSearchParams()
   const param = searchParams.get('tab')
-  const active: RewardsTabId = resolveRewardsTabParam(param)
+  const asked: RewardsTabId = resolveRewardsTabParam(param)
+  // A viewer cannot run the simulator, so a link to it opens the overview.
+  const active: RewardsTabId = asked === 'sandbox' && !canEditProject ? 'overview' : asked
   const activeMeta = rewardsTabMeta(active)
 
   const setActive = (id: RewardsTabId) => {
@@ -71,39 +76,22 @@ export function RewardsPage() {
     filters: { tab: active },
   })
 
-  const headerChip = rewardsHeaderChip({
-    entitled: rewardsEnabled,
-    projectEnabled: rewardsStats.projectRewardsEnabled,
-    hasProject: rewardsStats.projectId != null,
-    planName,
-    planLoading,
-  })
   const enableRewards =
     canEdit && rewardsStats.projectId
       ? () => void projectRewards.toggle(rewardsStats.projectId!, rewardsStats.projectName, true)
       : undefined
-  // "Off" is the page status's own sentence; its button rides there instead of a second banner.
-  const offInStatus = rewardsEnabled && rewardsStats.topPriority === 'project_disabled' && enableRewards != null
-  // A healthy program is said by the status line; the banner is for what needs you.
-  // While the plan read is out the page claims no lock (walk r8 #6: "read-only on Free" on a Studio team).
-  const showBanner = !planLoading && !offInStatus && !(rewardsEnabled && rewardsStats.topPriority === 'healthy')
-
-  // Off is said once, by the status line, with its one button: no "Off for this app" chip
-  // beside it and no second switch card on Settings (2026-11-18: said 3-4 times per tab).
+  // Off is said once, by the line at the top, with its one button: no second switch card on Settings
+  // (2026-11-18: said 3-4 times per tab).
+  const offInStatus = !rewardsStats.projectRewardsEnabled && enableRewards != null
   const paused = rewardsPaused({
     entitled: rewardsEnabled,
     projectId: rewardsStats.projectId,
     projectEnabled: rewardsStats.projectRewardsEnabled,
   })
-  const showHeaderChip = !offInStatus
-
-  const showHobbyInline =
-    !planLoading && !rewardsEnabled && rewardsStats.organizationId != null && rewardsStats.topPriority !== 'no_org'
-
-  if (param && param !== active) {
+  if (param && param !== asked) {
     const qs = new URLSearchParams(searchParams)
-    if (active === 'overview') qs.delete('tab')
-    else qs.set('tab', active)
+    if (asked === 'overview') qs.delete('tab')
+    else qs.set('tab', asked)
     return <Navigate to={`/rewards?${qs.toString()}`} replace />
   }
 
@@ -112,9 +100,9 @@ export function RewardsPage() {
       <div className={TOP_LINE_CLASS.page}>
         <PageHeaderBar
           title="Tester rewards"
-          strip={<RewardsTabNav active={active} onChange={setActive} />}
-          icon={<IconRewards />}
+          strip={<RewardsTabNav active={active} onChange={setActive} maySimulate={canEditProject} />}
           description="Reward people for reporting bugs, exploring and giving feedback: points, tiers and perks."
+          helpExtra={<RewardsEconomyGuide stats={rewardsStats} />}
           helpTitle="About tester rewards"
           helpWhatIsIt="The Rewards program tracks user activity via the Mushi Mushi SDK, awards points for SDK events (screen views, session time, bug reports), and promotes users through tiers as they accumulate points. Each tier can carry perks — Pro access, monetary payouts, or host-defined credits applied via webhook."
           helpUseCases={[
@@ -123,90 +111,61 @@ export function RewardsPage() {
             'Use quests to guide new users through key flows while earning bonus points',
           ]}
           helpHowToUse="Configure activity rules to set points per SDK event, then define the tier ladder. Share the SDK snippet with your app and call identify() to link users. Monitor contributors in the leaderboard; use the Simulator tab to preview changes before going live."
-        >
-          {/* The open app's switch, not the plan: a green "Active" sat over
-              "Rewards are off" when the plan allowed rewards but the app had them off (5f2ab6c5). */}
-          {showHeaderChip && (
-            <Badge tone={headerChip.tone === 'active' ? runStatusTone('active') : 'neutral'}>{headerChip.label}</Badge>
-          )}
-        </PageHeaderBar>
+        />
       </div>
+
+      <ReadOnlyLine />
 
       <PagePosture
         slots={[
           {
-            priority: POSTURE_PRIORITY.status,
-            show: showBanner,
-            children: (
-              <RewardsStatusBanner
-                stats={rewardsStats}
-                rewardsEntitlement={rewardsEnabled}
-                planName={planName}
-                onTab={setActive}
-                onRefresh={reloadRewardsStats}
-                refreshing={rewardsStatsValidating}
-                onEnableRewards={enableRewards}
-                enabling={projectRewards.busy}
-              />
-            ),
-          },
-          {
             priority: POSTURE_PRIORITY.heroOrSnapshot,
-            // No team picked: the line above says so, and its numbers would all be nothing.
-            show: rewardsStats.organizationId != null || !rewardsStatsData,
-            children: (
+            children: !rewardsStatsData ? (
+              <NumbersUnread what="the reward numbers" failed={rewardsStatsError != null} onRetry={reloadRewardsStats} />
+            ) : (
               <RewardsSnapshotStrip
                 stats={rewardsStats}
                 statsFetchedAt={rewardsStatsFetchedAt}
                 statsValidating={rewardsStatsValidating}
-                action={
-                  offInStatus ? (
-                    <Btn kind="save" size="sm" variant="primary" loading={projectRewards.busy} onClick={enableRewards}>
-                      Turn on rewards
-                    </Btn>
-                  ) : null
-                }
+                entitled={rewardsEnabled}
+                planLoading={planLoading}
+                mayManage={mayManage}
+                maySimulate={canEditProject}
+                active={active}
+                onTab={setActive}
+                onEnable={enableRewards}
+                enabling={projectRewards.busy}
               />
             ),
           },
-          {
-            priority: POSTURE_PRIORITY.guide,
-            show: !shouldHideEconomyGuide(rewardsStats?.topPriority),
-            children: <RewardsEconomyGuide topPriority={rewardsStats.topPriority} stats={rewardsStats} />,
-          },
         ]}
       />
-
-      {showHobbyInline && (
-        <Card  className="p-3 text-xs text-warn">
-          <strong>Rewards program needs Builder or higher.</strong>{' '}
-          <Link to="/billing" className="underline">Upgrade your plan</Link> to configure rules, tiers, and webhooks.
-          You can preview the program below.
-        </Card>
-      )}
 
       {orgId && (
         <div
           role="tabpanel"
           id={`rewards-panel-${active}`}
           aria-labelledby={`rewards-tab-${active}`}
+          data-first-section=""
         >
+          {rewardsEnabled && ADMIN_TABS.has(active) && <AdminOnlyLine />}
           {active === 'overview' && <OverviewTab projectId={rewardsStats.projectId} />}
-          {active === 'publishing' && <PublishingTab paused={paused} />}
-          {active === 'rules' && <ActivityRulesTab canEdit={canEdit} />}
-          {active === 'tiers' && <TierLadderTab canEdit={canEdit} />}
+          {active === 'publishing' && <PublishingTab paused={paused} canEdit={canEditProject} />}
+          {active === 'rules' && <ActivityRulesTab canEdit={canEdit} needsPlan={!rewardsEnabled} />}
+          {active === 'tiers' && <TierLadderTab canEdit={canEdit} needsPlan={!rewardsEnabled} />}
           {active === 'contributors' && <ContributorsTab canEdit={canEdit} />}
           {active === 'quests' && <QuestsTab canEdit={canEdit} paused={paused} projectId={rewardsStats.projectId} />}
           {active === 'analytics' && <RetentionAnalyticsTab />}
           {active === 'sandbox' && <SandboxSimulatorTab />}
           {active === 'settings' && (
             <>
-              {!offInStatus && (
+              {rewardsStatsData && !offInStatus && (
               <ProjectRewardsSwitch
                 projectId={rewardsStats.projectId}
                 projectName={rewardsStats.projectName}
                 enabled={rewardsStats.projectRewardsEnabled}
                 canEdit={canEdit}
+                needsPlan={!rewardsEnabled}
                 onChanged={reloadRewardsStats}
               />
               )}

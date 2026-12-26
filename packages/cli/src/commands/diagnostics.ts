@@ -54,9 +54,9 @@ program
   .option('--dry-run', 'Show what would be uploaded without sending')
   .option('--json', 'Machine-readable summary: { files, bytes } (alias for -o json)')
   .addHelpText('after', `
-Uploads source code into the Mushi vector index so the fix-worker can
-retrieve relevant context when generating patches. Only needed for private
-repos that cannot be auto-indexed via GitHub App.
+Uploads source code, so that diagnoses and fix prompts read it. Only needed
+for an app without a connected GitHub repo: a connected one is read by itself.
+Run it again after bigger changes.
 
 Paths are stored from the top folder of the git repo, whichever folder you
 name: ./src gives src/app.ts. Outside a git repo they start at that folder.
@@ -70,7 +70,7 @@ Examples:
   .action(async (path: string, opts: { language?: string; dryRun?: boolean; json?: boolean }) => {
     const config = requireConfig({ needsProject: true })
 
-    const { readdir, readFile, stat } = await import('node:fs/promises')
+    const { open, readdir } = await import('node:fs/promises')
     const nodePath = await import('node:path')
 
     // Whole folder names, only inside the folder the command names: `mushi index ./build` reads build.
@@ -95,15 +95,25 @@ Examples:
     }
 
     let count = 0; let bytes = 0; let errors = 0
+    // New files the server had no room for, and its own sentence about the limit.
+    let notTaken = 0; let full: string | undefined
+    // Whether the server's diagnoses read the files; an older server does not say.
+    let index: string | undefined
     for await (const file of walk(root)) {
       const lang = nodePath.extname(file).slice(1)
       if (opts.language && opts.language !== lang) continue
-      const stats = await stat(file)
-      if (stats.size > MAX_FILE_BYTES) {
+      // One open file: the size that is checked belongs to the text that is read.
+      const handle = await open(file)
+      let source: string | null
+      try {
+        source = (await handle.stat()).size > MAX_FILE_BYTES ? null : await handle.readFile('utf8')
+      } finally {
+        await handle.close()
+      }
+      if (source === null) {
         if (!opts.json) printText(`  skip  ${indexedPath(prefix, nodePath.relative(root, file))} (>${MAX_FILE_BYTES / 1000}KB)\n`)
         continue
       }
-      const source = await readFile(file, 'utf8')
       const relative = indexedPath(prefix, nodePath.relative(root, file))
       count++; bytes += source.length
       if (opts.dryRun) {
@@ -111,24 +121,39 @@ Examples:
         continue
       }
       const formerPath = formerIndexedPath(root, prefix, nodePath.relative(root, file))
-      const result = await apiCall<{ chunks: number }>('/v1/sync/codebase/upload', config, {
+      const result = await apiCall<{ chunks: number; index?: string; chunk_errors?: string[]; skipped?: string }>('/v1/sync/codebase/upload', config, {
         method: 'POST',
         body: JSON.stringify({ projectId: config.projectId, filePath: relative, source, ...(formerPath ? { formerPath } : {}) }),
       })
       if (!result.ok) {
         errors++
         printErrText(`  FAIL  ${relative}: ${result.error.message}\n`)
-      } else if (!opts.json) {
-        printText(`  ok    ${relative} → ${result.data.chunks} chunks\n`)
+      } else if (result.data.skipped === 'file_limit') {
+        notTaken++
+        const why = result.data.chunk_errors?.[0]?.replace(/^Not taken: /, '')
+        full ??= why && why[0]!.toUpperCase() + why.slice(1)
+      } else if (result.data.chunk_errors?.length) {
+        // Not all of the file was stored, for example without an OpenAI key for the index.
+        errors++
+        printErrText(`  FAIL  ${relative}: ${result.data.chunk_errors[0]}\n`)
+      } else {
+        index = result.data.index ?? index
+        if (!opts.json) printText(`  ok    ${relative} → ${result.data.chunks} chunks\n`)
       }
     }
 
-    const summary = { ok: errors === 0, files: count, bytes, errors }
+    const summary = { ok: errors === 0, files: count, bytes, errors, ...(notTaken ? { not_taken: notTaken, reason: full } : {}), ...(index ? { index } : {}) }
     if (outputIsJson(opts.json)) {
       console.log(JSON.stringify(summary, null, 2))
     } else {
       const kb = (bytes / 1024).toFixed(1)
-      printLine(`\nIndexed ${count} files (${kb} KB) into project ${config.projectId}${errors ? ` — ${errors} failed` : ''}`)
+      const done = count - errors - notTaken
+      printLine(opts.dryRun
+        ? `\n${count} files (${kb} KB) would be sent to project ${config.projectId}`
+        : `\nIndexed ${done} files (${kb} KB read) into project ${config.projectId}${errors ? ` — ${errors} failed` : ''}`)
+      if (notTaken) printLine(`${done} of ${count} files were taken, ${notTaken} ${notTaken === 1 ? 'was' : 'were'} not. ${full ?? 'The index of this app is full.'}`)
+      if (index === 'upload' || index === 'repo') printLine(`${done === 1 ? '1 file is' : `${done} files are`} indexed. The next diagnosis reads ${done === 1 ? 'it' : 'them'}.`)
+      if (index === 'off') printLine('Indexing is switched off for this app, so no diagnosis reads them. Switch it on in the console: Integrations → Codebase indexing.')
     }
     if (errors > 0) process.exit(1)
   })

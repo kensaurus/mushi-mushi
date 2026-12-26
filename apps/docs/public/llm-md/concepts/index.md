@@ -9,6 +9,8 @@ description: Mushi Mushi's core ideas in one place. Capture, plain-English diagn
 
 # Concepts
 
+A user runs into something broken. Mushi Mushi records it, tells you in plain English what went wrong, and gives your editor instructions for the fix.
+
 The loop in plain terms:
 
 1. **Capture**: users report what felt broken (by shaking the phone, tapping, or using the widget), and Mushi Mushi adds a screenshot and what they were doing.

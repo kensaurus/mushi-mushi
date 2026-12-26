@@ -17,6 +17,9 @@
  *     another repo, the round was dismissed or its PR closed → stopped;
  *   - a local worker holds the round's report (ADR 0048) → wait for it.
  *
+ * An upkeep run (ADR 0161, kind 'upkeep') collects its jobs elsewhere; here it only ends: one pull request, then
+ * waiting for how a person decides (_shared/upkeep-end.ts).
+ *
  * Auth: `requireServiceRoleAuth`. `POST { runId }` runs that run now.
  */
 
@@ -28,6 +31,7 @@ import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { parsePrRepoRef } from '../_shared/fix-merge.ts'
 import { findActiveSkillBySlug, skillScope } from '../_shared/skill-catalog.ts'
 import { nextSkillRunStep, skillRunReport, skillRunSkill, type RoundHistory } from '../_shared/skill-runs.ts'
+import { endUpkeepRun, ENDING_COLUMNS, type EndingRun } from '../_shared/upkeep-end.ts'
 import { enqueueReports, reportHasActiveWorkClaim } from '../_shared/work-claims.ts'
 
 const log = rootLog.child('skill-runs')
@@ -210,7 +214,7 @@ export async function processRun(db: SupabaseClient, run: RunRow): Promise<strin
 
 export async function runSkillRuns(db: SupabaseClient, runId?: string): Promise<Record<string, number>> {
   const nowIso = new Date().toISOString()
-  let q = db.from('skill_runs').select('id, project_id, skill_slug, scope, rounds_max, round, auto_merge, current_report_id, history, created_by, lane_id, claimed_until').eq('status', 'active')
+  let q = db.from('skill_runs').select('id, project_id, skill_slug, scope, rounds_max, round, auto_merge, current_report_id, history, created_by, lane_id, claimed_until').eq('kind', 'scope').eq('status', 'active')
   if (runId) q = q.eq('id', runId)
   const { data, error } = await q.order('updated_at', { ascending: true }).limit(RUNS_PER_TICK)
   if (error) throw new Error(`skill-runs read failed: ${error.message}`)
@@ -238,6 +242,43 @@ export async function runSkillRuns(db: SupabaseClient, runId?: string): Promise<
   return tally
 }
 
+/**
+ * The open upkeep runs, the one that was looked at longest ago first. `claimed_until` stays behind as the time of
+ * that look, so many runs that only collect never keep one with work to do from its turn.
+ */
+export async function runUpkeepEnds(db: SupabaseClient, runId?: string): Promise<Record<string, number>> {
+  let q = db.from('skill_runs').select('id').eq('kind', 'upkeep').eq('status', 'collecting').or(`claimed_until.is.null,claimed_until.lt.${new Date().toISOString()}`)
+  if (runId) q = q.eq('id', runId)
+  const { data, error } = await q.order('claimed_until', { ascending: true, nullsFirst: true }).limit(RUNS_PER_TICK)
+  if (error) throw new Error(`upkeep runs read failed: ${error.message}`)
+  const tally: Record<string, number> = {}
+  for (const { id } of (data ?? []) as Array<{ id: string }>) {
+    // The row as it is once it is ours: a person may have dropped the run a moment ago.
+    const { data: ours } = await db
+      .from('skill_runs')
+      .update({ claimed_until: new Date(Date.now() + LEASE_MS).toISOString() })
+      .eq('id', id)
+      .eq('status', 'collecting')
+      .or(`claimed_until.is.null,claimed_until.lt.${new Date().toISOString()}`)
+      .select(ENDING_COLUMNS)
+    const run = (ours as EndingRun[] | null)?.[0]
+    if (!run) continue
+    let outcome: string
+    let failed: { stop_reason?: string } = {}
+    try {
+      outcome = await endUpkeepRun(db, run)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      log.warn('upkeep run failed', { runId: id, err: message })
+      failed = { stop_reason: 'Something went wrong on the way to the pull request. Mushi Mushi tries again.' }
+      outcome = 'error'
+    }
+    await db.from('skill_runs').update({ claimed_until: new Date().toISOString(), ...failed }).eq('id', id)
+    tally[`upkeep_${outcome}`] = (tally[`upkeep_${outcome}`] ?? 0) + 1
+  }
+  return tally
+}
+
 export async function handler(req: Request): Promise<Response> {
   if (req.method !== 'POST') {
     return new Response(JSON.stringify({ ok: false, error: { code: 'METHOD_NOT_ALLOWED' } }), { status: 405 })
@@ -245,7 +286,8 @@ export async function handler(req: Request): Promise<Response> {
   const unauthorized = requireServiceRoleAuth(req)
   if (unauthorized) return unauthorized
   const body = (await req.json().catch(() => ({}))) as { runId?: unknown }
-  const tally = await runSkillRuns(getServiceClient(), typeof body.runId === 'string' ? body.runId : undefined)
+  const runId = typeof body.runId === 'string' ? body.runId : undefined
+  const tally = { ...(await runSkillRuns(getServiceClient(), runId)), ...(await runUpkeepEnds(getServiceClient(), runId)) }
   return new Response(JSON.stringify({ ok: true, data: tally }), { status: 200, headers: { 'Content-Type': 'application/json' } })
 }
 

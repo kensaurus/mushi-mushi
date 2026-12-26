@@ -487,7 +487,7 @@ export function CopyButton(props: CopyButtonProps) {
             ? 'text-code-surface-fg hover:bg-white/10'
             : copied
               ? 'text-ok hover:text-ok'
-              : 'text-act-bring-foreground hover:bg-surface-overlay'
+              : 'text-fg-secondary hover:bg-surface-overlay hover:text-fg'
         } focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40 motion-safe:transition-opacity ${className}`}
       >
         <svg

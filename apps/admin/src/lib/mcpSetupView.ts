@@ -12,6 +12,12 @@
  */
 
 import { validateMcpJsonSyntax, type McpJsonCheck } from './mcpPageHelpers'
+import { mayManageActiveOrg } from './orgPermissions'
+
+/** Whether to offer a key of this app: the server makes one for an owner or admin only. Unknown stays true and it decides. */
+export function mayMakeAppKey(app: { can_manage?: boolean; organization_role?: string | null }): boolean {
+  return app.can_manage ?? mayManageActiveOrg(app.organization_role ?? null)
+}
 
 /** The helper's verdict on what was pasted; nothing pasted is no verdict, not a warning. */
 export function mcpJsonDraftCheck(draft: string): McpJsonCheck | null {

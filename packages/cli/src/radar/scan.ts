@@ -14,7 +14,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { isRepoScanPath, scanStorageSqlDelete, type StorageScanFinding } from './repo-scan-core.js'
-import { findSecrets, jwtRole, type SecretLabel, type SecretMatch } from './secret-patterns.js'
+import { findSecrets, jwtRole, type SecretLabel, type SecretMatch } from '../upkeep/shared/secret-patterns.js'
 
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.next', 'out', 'coverage', '.turbo', '.expo', 'Pods', '.gradle', 'DerivedData', '.venv', 'venv', '__pycache__'])
 const MAX_FILES = 20_000

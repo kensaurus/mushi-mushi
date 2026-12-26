@@ -13,7 +13,7 @@ import { act, createElement, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { canEditTimeline, KeepForeverButton, PinButton, RunLinks, VIEWER_EDIT_HINT } from './TimelineControls'
+import { KeepForeverButton, RunLinks } from './TimelineControls'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -34,21 +34,12 @@ const render = async (node: ReactElement) => {
 }
 
 describe('who may change the timeline', () => {
-  it('only a known viewer is held back', () => {
-    expect(canEditTimeline('viewer')).toBe(false)
-    expect(canEditTimeline('member')).toBe(true)
-    expect(canEditTimeline('owner')).toBe(true)
-    expect(canEditTimeline(null)).toBe(true)
-  })
-
-  it('disables Keep forever for a viewer, with the reason, and never calls the API', async () => {
-    const onToggle = vi.fn()
-    await render(createElement(KeepForeverButton, { pinned: false, canEdit: false, onToggle }))
-    const btn = host.querySelector('button')!
-    expect(btn.disabled).toBe(true)
-    expect(btn.title).toBe(VIEWER_EDIT_HINT)
-    await act(async () => btn.click())
-    expect(onToggle).not.toHaveBeenCalled()
+  it('a viewer reads that a shot is kept, and gets no button', async () => {
+    await render(createElement(KeepForeverButton, { pinned: false, canEdit: false, onToggle: vi.fn() }))
+    expect(host.textContent).toBe('')
+    await render(createElement(KeepForeverButton, { pinned: true, canEdit: false, onToggle: vi.fn() }))
+    expect(host.textContent).toBe('Kept forever')
+    expect(host.querySelector('button')).toBeNull()
   })
 
   it('lets a member keep a shot forever', async () => {
@@ -56,13 +47,6 @@ describe('who may change the timeline', () => {
     await render(createElement(KeepForeverButton, { pinned: false, canEdit: true, onToggle }))
     await act(async () => host.querySelector('button')!.click())
     expect(onToggle).toHaveBeenCalledTimes(1)
-  })
-
-  it('disables Pin for a viewer, with the reason on hover', async () => {
-    const onPin = vi.fn()
-    await render(createElement(PinButton, { label: 'Pin current screens', canEdit: false, busy: false, onPin }))
-    expect(host.querySelector('button')!.disabled).toBe(true)
-    expect((host.querySelector('span[title]') as HTMLElement).title).toBe(VIEWER_EDIT_HINT)
   })
 })
 

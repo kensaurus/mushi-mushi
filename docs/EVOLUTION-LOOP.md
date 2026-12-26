@@ -46,9 +46,9 @@ The lesson library (`packages/mcp/src/catalog.ts` tool `lessons.query`) gives ev
 
 ## The promise
 
-- **BYOK, not black-box.** You provide your Anthropic or OpenAI key. Your prompts run against your account. Mushi never trains on your bug reports.
+- **BYOK, not black-box.** Diagnoses and fixes run on your own AI key first. If it fails, Mushi Mushi's key takes over, unless AI privacy is set to **Keep nothing**. Mushi Mushi never trains on your bug reports.
 - **RLS per project.** Every table is row-level-security isolated. Your reports cannot cross project boundaries. Your team's data stays in your org.
-- **Your code stays in your repo.** The fix agent reads your codebase via RAG index and writes a draft PR. It does not send your source files to a third party.
+- **What happens to your code.** The fix agent reads the matching parts of your code and the files it may change, sends them to the AI model that writes the fix, and opens a draft PR. Mushi Mushi does not train models on your code.
 - **No Jira required.** No PM bottleneck. No forced testing. Users report, AI fixes, humans merge. The loop is frictionless by design.
 
 ---

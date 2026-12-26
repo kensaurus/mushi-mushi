@@ -24,6 +24,7 @@ const state = vi.hoisted(() => ({
   payers: { cursor: true, accounts: [{ id: 'k1', label: 'Main', remaining: 40 }], auto: true, note: null } as unknown,
 }))
 
+vi.mock('../../lib/useEntitlements', () => ({ useEntitlements: () => ({ projectRole: 'owner', canEditProject: true }) }))
 vi.mock('../../lib/usePageData', () => ({
   usePageData: (path: string | null) => {
     state.reads.push(path)
@@ -111,6 +112,9 @@ describe('AskForChanges', () => {
     expect(canAskForChanges({ ...OPEN, pr_state: 'merged', merged_at: '2026-12-05T10:00:00Z' })).toBe(false)
     expect(canAskForChanges({ ...OPEN, pr_url: undefined })).toBe(false)
     expect(canAskForChanges({ ...OPEN, project_id: undefined })).toBe(false)
+    // No agent changes an upkeep pull request (ADR 0161).
+    expect(canAskForChanges({ ...OPEN, agent: 'upkeep' })).toBe(false)
+    expect(canAskForChanges({ ...OPEN, agent: null })).toBe(true)
   })
 
   it('renders nothing on a closed pull request', async () => {
@@ -135,6 +139,16 @@ describe('AskForChanges', () => {
       expect(done).not.toHaveBeenCalled()
     }
     expect(state.calls).toEqual([])
+  })
+
+  it('says why no agent changes it, with no other way offered, where the server refuses both', async () => {
+    state.options = { continues: false, refused: 'This is an upkeep pull request.' }
+    await render(OPEN)
+    await click(q('fix-ask-for-changes'))
+    expect(document.body.textContent).toContain('This is an upkeep pull request.')
+    expect(document.body.textContent).not.toContain('cannot add changes')
+    expect(q('fix-ask-start-over')).toBeNull()
+    expect(q('fix-ask-for-changes-text')).toBeNull()
   })
 
   it('Start over is a choice of its own: opening it sends nothing, and Back leaves it', async () => {

@@ -397,7 +397,6 @@ const INTENT_KIND: Partial<Record<ActionIntent, ButtonKind>> = { fix: 'fix', tri
 /** 44 px on touch for a button with a kind. Width too: some are one icon. */
 /** A disabled button with a kind: no hue, the label at the muted ink (contrast tested), never faded. */
 const DISABLED_BOX = 'disabled:opacity-100 bg-surface-raised text-fg-muted'
-const DISABLED_CELL = 'bg-surface-overlay text-fg-muted'
 
 const KIND_TOUCH = 'max-sm:min-h-11 max-sm:min-w-11 pointer-coarse:min-h-11'
 
@@ -441,31 +440,20 @@ export function Btn({
     const name = glyph ?? spec.glyph
     const px = size === 'md' ? 14 : 12
     // An external link shows the external-link icon after its words, in place of the chevron.
-    const icon = leadingIcon || (name === 'none' || (external && !spec.cell) ? null : <ButtonGlyphIcon name={name} size={px} />)
-    // A tinted button's cell runs its full height at the left edge. A filled button's cell is inset, so
-    // the button keeps its outline on a white page. A words-only button gets a round seal: a square one
-    // with a check looked like a ticked checkbox.
-    const cell = spec.cell && icon != null && !(kind === 'bring' && strength === 'third')
-    const flush = cell && strength !== 'third'
-    const trailing = !external && !spec.cell && !leadingIcon && (name === 'chevron' || name === 'down')
-    const mark = loading ? <BtnSpinner size={size} /> : icon
-    const pad = flush ? `relative overflow-hidden ${size === 'md' ? 'pl-10!' : 'pl-8!'}` : kind === 'bring' && strength === 'third' ? 'px-1.5!' : strength === 'third' && variant !== 'invisible' ? 'px-0!' : ''
+    const icon = leadingIcon || (name === 'none' || (external && kind === 'open') ? null : <ButtonGlyphIcon name={name} size={px} />)
+    const trailing = !external && !leadingIcon && (name === 'chevron' || name === 'down')
+    const pad = kind === 'bring' && strength === 'third' ? 'px-1.5!' : strength === 'third' && variant !== 'invisible' ? 'px-0!' : ''
     // Disabled: grey and readable (4.5:1), never a faded colour: a person sees the button before it can be pressed.
-    const box = disabled ? `${DISABLED_BOX} ${strength === 'third' ? '' : 'inset-ring inset-ring-neutral-edge'}` : spec.box[strength]
+    // Words that lead to another page take the link colour; words that act here are ink.
+    const leads = kind === 'open' && strength === 'third' && variant !== 'invisible' && Boolean(to || href)
+    const box = disabled ? `${DISABLED_BOX} ${strength === 'third' ? '' : 'inset-ring inset-ring-neutral-edge'}` : leads ? 'text-link hover:underline underline-offset-2' : spec.box[strength]
     classes = `${BTN_BASE} ${FORCED_EDGE[strength]} ${BTN_SIZES[size]} ${KIND_TOUCH} ${box} ${pad} ${className}`
     content = (
       <>
-        {cell ? (
-          <span
-            aria-hidden="true"
-            className={`grid place-items-center overflow-hidden ${!flush ? 'size-4.5 shrink-0 rounded-full' : strength === 'main' ? `absolute inset-y-1 left-1 rounded-sm ${size === 'md' ? 'w-7' : 'w-5.5'}` : `absolute inset-y-0 left-0 ${size === 'md' ? 'w-7.5' : 'w-6'}`} ${disabled ? DISABLED_CELL : strength === 'main' ? spec.cellOn.main : spec.cellOn.rest}`}
-          >
-            <span data-button-glyph="" className="grid place-items-center">{mark}</span>
-          </span>
-        ) : loading ? (
+        {loading ? (
           <BtnSpinner size={size} />
         ) : trailing || icon == null ? null : (
-          <span data-button-glyph="" aria-hidden="true" className="grid place-items-center">{icon}</span>
+          <span data-button-glyph="" aria-hidden="true" className={`grid place-items-center ${disabled || strength === 'main' ? '' : spec.icon}`}>{icon}</span>
         )}
         {children}
         {external && !loading && !hasArrow(children) ? <span data-button-glyph="" aria-hidden="true" className="grid place-items-center"><ButtonGlyphIcon name="external" size={px} /></span> : null}
@@ -557,7 +545,7 @@ export function RefreshIconButton({
       aria-busy={loading || undefined}
       title={label}
       data-button-kind="bring"
-      className={`inline-flex items-center justify-center gap-1.5 h-8 max-sm:h-10 ${showWord ? 'px-2 text-xs max-sm:min-w-10' : 'w-8 max-sm:w-10'} rounded-sm text-act-bring-foreground hover:bg-surface-overlay motion-safe:transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 h-8 max-sm:h-10 ${showWord ? 'px-2 text-xs max-sm:min-w-10' : 'w-8 max-sm:w-10'} rounded-sm text-fg-secondary hover:bg-surface-overlay hover:text-fg motion-safe:transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
     >
       {loading ? (
         <BtnSpinner size="icon" />
@@ -972,7 +960,7 @@ export function EmptyState({ title, description, action, hints, icon }: EmptySta
       {icon && (
         <div
           aria-hidden="true"
-          className="mb-3 grid h-11 w-11 place-items-center rounded-sm bg-surface-overlay text-fg-secondary"
+          className="mb-2 text-fg-secondary"
         >
           {icon}
         </div>

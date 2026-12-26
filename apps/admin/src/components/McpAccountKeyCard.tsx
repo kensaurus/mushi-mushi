@@ -77,7 +77,7 @@ export function McpAccountKeyCard({ accountLabel = 'account', compact = false }:
         <Tooltip content="Creates one read-only account key (no MUSHI_PROJECT_ID) that reaches every project you can open" side="top">
           <Btn kind="save" glyph="edit"
             size={size}
-            variant="primary"
+            variant="ghost"
             loading={minting === 'cursor'}
             disabled={minting !== null}
             onClick={() => void openOrgDeeplink('cursor', false)}

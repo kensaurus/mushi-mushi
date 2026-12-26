@@ -33,13 +33,3 @@ export const REWARDS_ECONOMY_CONCEPTS: RewardsEconomyConceptDefinition[] = [
 
 export const REWARDS_EXPLAINER_SUMMARY =
   'Rewards turns SDK activity into points and tiers so reporters come back. Rules award points, tiers unlock perks, and webhooks let your app grant roles or credits automatically.'
-
-export function isRewardsGuideExpanded(topPriority: string | undefined): boolean {
-  return (
-    topPriority === 'no_org' ||
-    topPriority === 'project_disabled' ||
-    topPriority === 'no_rules' ||
-    topPriority === 'no_contributors' ||
-    topPriority === 'webhooks_failing'
-  )
-}

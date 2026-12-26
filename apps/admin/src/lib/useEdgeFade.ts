@@ -41,12 +41,24 @@ export interface EdgeFade<T extends HTMLElement> {
   page: (dir: -1 | 1) => void
 }
 
-/** Moves `strip` so `item` is inside it. Only the strip scrolls, never the page. */
+/** The width of the edge arrow and its fade (`w-8`, 2rem at the console's 16 px root). */
+const ARROW_PX = 32
+
+/**
+ * Moves `strip` so `item` is inside it and clear of the edge arrows: a tab scrolled only to the
+ * edge itself sat half under the arrow ("Unusual spik"). At either end of the strip there is no
+ * arrow, so the first and last tab go right to the edge. Only the strip scrolls, never the page.
+ */
 function scrollItemIntoStrip(strip: HTMLElement, item: HTMLElement) {
   const s = strip.getBoundingClientRect()
   const t = item.getBoundingClientRect()
-  if (t.left < s.left) strip.scrollLeft += t.left - s.left
-  else if (t.right > s.right) strip.scrollLeft += t.right - s.right
+  let to = strip.scrollLeft
+  if (t.right > s.right - ARROW_PX) to += t.right - s.right + ARROW_PX
+  // Last, so a tab wider than the strip shows its start.
+  const left = t.left - (to - strip.scrollLeft)
+  if (left < s.left + ARROW_PX) to += left - s.left - ARROW_PX
+  to = Math.max(0, Math.min(to, strip.scrollWidth - strip.clientWidth))
+  if (Math.abs(to - strip.scrollLeft) > 1) strip.scrollLeft = to
 }
 
 export function useEdgeFade<T extends HTMLElement>(
@@ -88,9 +100,27 @@ export function useEdgeFade<T extends HTMLElement>(
     if (!track || !el) return
     const item = el.querySelector<HTMLElement>('[aria-selected="true"], [aria-checked="true"]')
     if (!item) return
-    scrollItemIntoStrip(el, item)
-    setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 2)
-    setLess(el.scrollLeft > 2)
+    const show = () => {
+      scrollItemIntoStrip(el, item)
+      setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 2)
+      setLess(el.scrollLeft > 2)
+    }
+    show()
+    if (typeof ResizeObserver === 'undefined') return
+    // The font and the tabs' counts arrive after the first paint and make the tabs wider, which
+    // pushed the chosen one back under the edge. Follow them until the person moves the strip.
+    const ro = new ResizeObserver(show)
+    ro.observe(el)
+    for (const tab of el.children) ro.observe(tab)
+    const stop = () => ro.disconnect()
+    const byHand = ['wheel', 'touchmove', 'pointerdown'] as const
+    // The frame also holds the arrows, so a press on one counts.
+    const frame = el.parentElement ?? el
+    for (const type of byHand) frame.addEventListener(type, stop, { passive: true })
+    return () => {
+      stop()
+      for (const type of byHand) frame.removeEventListener(type, stop)
+    }
   }, [track, selected, dep])
   const page = useCallback((dir: -1 | 1) => {
     const el = ref.current

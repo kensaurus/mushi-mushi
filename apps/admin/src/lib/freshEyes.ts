@@ -107,7 +107,7 @@ export interface FreshEyesListData {
   runner?: FreshEyesRunner | null
 }
 
-export interface FreshEyesTrendPoint {
+interface FreshEyesTrendPoint {
   metric_name: 'fresh_eyes.ttfv_seconds' | 'fresh_eyes.steps'
   dimension: string
   value: number
@@ -184,9 +184,23 @@ export function runHeadline(r: Pick<FreshEyesRunListItem, 'reached' | 'counts' |
   return `None of ${sessions} reached the goal`
 }
 
-/** Time-to-first-value points, oldest first, for the trend line. */
-export function ttfvTrend(points: readonly FreshEyesTrendPoint[]): number[] {
-  return points.filter((p) => p.metric_name === 'fresh_eyes.ttfv_seconds').map((p) => p.value)
+/** What a step cost the visitor: the app's wait and the reading, never the model's own thinking. */
+export function stepSeconds(st: Pick<FreshEyesStep, 'app_ms' | 'read_ms'>): number {
+  return (st.app_ms + st.read_ms) / 1000
+}
+
+/** How one visitor's try ended, as a mark and in a few words. */
+export function tryEnd(s: FreshEyesSession, lookAround: boolean): { status: 'passed' | 'failed' | 'idle'; words: string } {
+  if (s.outcome === 'reached') return { status: 'passed', words: s.ttfv_seconds == null ? 'Reached the goal, time not measured' : `Reached the goal in ${formatSeconds(s.ttfv_seconds)}` }
+  if (lookAround && s.stall?.reason === 'signup_wall') return { status: 'idle', words: 'Ended at sign-up' }
+  return { status: 'failed', words: s.stall ? `Stopped at step ${s.stall.step}` : 'Got stuck' }
+}
+
+/** The last test's time against the one before it; null without two. */
+export function timeChange(runs: readonly Pick<FreshEyesRunListItem, 'ttfv_seconds' | 'dry_run'>[]): string | null {
+  const [now, before] = runs.filter((r) => !r.dry_run && r.ttfv_seconds != null).map((r) => Math.round(r.ttfv_seconds!))
+  if (now === undefined || before === undefined) return null
+  return now === before ? 'as long as the time before' : `${formatSeconds(Math.abs(now - before))} ${now < before ? 'faster' : 'slower'} than the time before`
 }
 
 /**

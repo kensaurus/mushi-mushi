@@ -21,10 +21,13 @@ import { NoAppState } from '../components/NoAppState'
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout';
-import { PageScopeHint, SegmentedControl, StatCard, ErrorAlert } from '../components/ui';
+import { PageScopeHint, SegmentedControl, StatCard } from '../components/ui';
+import { NumbersUnread } from '../components/ui/numbers-unread';
 import { PageHeaderBar } from '../components/PageHeaderBar';
 import { docsUrl } from '../lib/docsUrl';
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture';
+import { ReadOnlyLine } from '../components/ReadOnlyLine';
+import { AdminOnlyLine } from '../components/settings/AdminOnlyLine';
 import { GeneralPanel } from '../components/settings/GeneralPanel';
 import { AutofixModePanel } from '../components/settings/AutofixModePanel';
 import { SpendLimitsPanel } from '../components/settings/SpendLimitsPanel';
@@ -44,11 +47,12 @@ import { VoiceIntakePanel } from '../components/settings/VoiceIntakePanel';
 import { SecuritySettingsPanel } from '../components/settings/SecuritySettingsPanel';
 import { HealthPanel } from '../components/settings/HealthPanel';
 import { DevToolsPanel } from '../components/settings/DevToolsPanel';
+import { NoticeSettings } from '../components/settings/NoticeSettings'
 import { SidebarPagesPanel } from '../components/settings/SidebarPagesPanel';
 import { DisplayPreferences } from '../components/DisplayPreferences';
 import { useFocusMode } from '../lib/focusMode';
 import { SettingsIntegrationsReadout } from '../components/settings/SettingsIntegrationsReadout';
-import { SettingsStatusBanner, settingsTabCounts } from '../components/settings/SettingsStatusBanner';
+import { SettingsStatusBanner, settingsNotice, settingsTabCounts } from '../components/settings/SettingsStatusBanner';
 import { SettingsSectionJump } from '../components/settings/SettingsSectionJump';
 import { savedFixBranchInvalid } from '../components/settings/fixBranchField';
 import { SettingsList } from '../components/settings/SettingsRow';
@@ -72,7 +76,6 @@ import { useActiveProjectId } from '../components/ProjectSwitcher';
 import { useSettingMarks } from '../lib/settingMarks';
 import { useSetupStatus } from '../lib/useSetupStatus';
 import { usePageCopy } from '../lib/copy';
-import { usePhone } from '../lib/phone';
 import { usePublishPageContext } from '../lib/pageContext';
 import { usePageData } from '../lib/usePageData';
 import { usePersistentState } from '../lib/usePersistentState';
@@ -90,8 +93,6 @@ import {
 import { slackStatLabel } from '../components/settings/slackAlertStatus';
 import { settingsLinks } from '../lib/statCardLinks';
 import { useRealtimeReload } from '../lib/realtime';
-import { PanelSkeleton } from '../components/skeletons/PanelSkeleton';
-import { IconSettings } from '../components/icons';
 import { StartingPointSettings } from '../components/settings/StartingPointSettings';
 import { useStartingPointOn } from '../lib/startingPoint'
 
@@ -127,7 +128,6 @@ function SettingsPageBody({
   const navigate = useNavigate();
   const copy = usePageCopy('/settings');
   const activeProjectId = useActiveProjectId();
-  const phone = usePhone();
   // Who set each spend limit, and whether that was verified (ADR 0144).
   const settingMarks = useSettingMarks(activeProjectId);
   // Pull request review, verified merge, CI cost and CI policy are four long
@@ -170,13 +170,15 @@ function SettingsPageBody({
   const statsPath = activeProjectId ? '/v1/admin/settings/stats' : null;
   const {
     data: statsData,
-    loading: statsLoading,
     error: statsError,
     reload: reloadStats,
     lastFetchedAt,
     isValidating,
   } = usePageData<SettingsStats>(statsPath);
   const stats = { ...EMPTY_SETTINGS_STATS, ...statsData };
+  // Until the summary is read, nothing on the page may state its empty default ("The bug widget is
+  // off", a count on a tab, "Slack can't post"). Every tab reads its own settings and works without it.
+  const statsRead = Boolean(statsData);
   // The same read GeneralPanel makes (concurrent reads share one request):
   // the cards below it wait for it, so its growth never pushes them.
   const generalSettings = usePageData<unknown>(active === 'general' && activeProjectId ? '/v1/admin/settings' : null);
@@ -193,12 +195,12 @@ function SettingsPageBody({
     return summarizeKeys(pool.data.keys ?? [], pool.data.legacyKeys ?? []);
   }, [byokEnabled, pool.data]);
   const hasAnthropicKey = useMemo(() => {
-    if (!pool.data) return stats.byokAnthropicConfigured;
+    if (!pool.data) return stats.byokAnthropicConfigured || !statsRead;
     return (
       hasWorkingPoolKey(pool.data.keys ?? [], 'anthropic') ||
       (pool.data.legacyKeys ?? []).some((k) => k.provider_slug === 'anthropic')
     );
-  }, [pool.data, stats.byokAnthropicConfigured]);
+  }, [pool.data, stats.byokAnthropicConfigured, statsRead]);
 
   const reloadAll = useCallback(() => {
     reloadStats();
@@ -222,12 +224,12 @@ function SettingsPageBody({
   // hold those ids can render: the AI keys rows wait for the saved-keys list.
   // General's lower cards mount only once its settings land, so a link to one
   // of them waits for that or it scrolls before the card exists.
-  useScrollToHash(Boolean(statsData) && !entitlements.loading && !poolPending && (active !== 'general' || generalLoaded));
+  useScrollToHash(!entitlements.loading && !poolPending && (active !== 'general' || generalLoaded));
 
   const criticalCount =
     (keySummary ? keySummary.attention + keySummary.expiring : stats.byokKeysFailing) +
     (!hasAnthropicKey ? 1 : 0) +
-    (!stats.sdkConfigEnabled ? 1 : 0) +
+    (statsRead && !stats.sdkConfigEnabled ? 1 : 0) +
     (keySummary ? keySummary.checking : stats.byokKeysUntested);
 
   usePublishPageContext({
@@ -239,10 +241,10 @@ function SettingsPageBody({
   });
 
   // What each tab needs from the person, beside its name: a tab never carries another tab's notice.
-  const tabCounts = settingsTabCounts(stats, keySummary, branchPatternInvalid);
+  const tabCounts = settingsTabCounts(statsRead ? stats : null, keySummary, branchPatternInvalid);
   const tabOptions = SETTINGS_TAB_IDS.map((id) => ({ id, label: SETTINGS_TAB_LABELS[id], count: tabCounts[id] }));
 
-  // On a phone the tabs are the header's own line of views (ADR 0158); on a wide screen they stand under the title.
+  // The tabs are the page's views, in the bar at every width.
   const tabs = (options: ReadonlyArray<{ id: SettingsTabId; label: string; count?: number }>) => (
     <div data-testid="settings-tab-strip" className="min-w-0">
       <SegmentedControl appearance="tabs" value={active} onChange={setActive} options={options} ariaLabel="Settings sections" scrollable />
@@ -264,15 +266,14 @@ function SettingsPageBody({
     const accountTab = ACCOUNT_TABS.includes(active);
     return (
       <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-settings">
-        <PageHeaderBar title={copy?.title ?? 'Settings'} strip={phone ? tabs(accountTabs) : undefined} />
+        <PageHeaderBar title={copy?.title ?? 'Settings'} strip={tabs(accountTabs)} />
         <PageScopeHint
           text={
             copy?.description ??
             'Per-project alerts, your AI keys, the bug widget, and developer options for the project you pick.'
           }
         />
-        {phone ? null : tabs(accountTabs)}
-        <div role="tabpanel" id={`settings-panel-${active}`} aria-labelledby={`settings-tab-${active}`} className="min-w-0 space-y-4">
+        <div role="tabpanel" id={`settings-panel-${active}`} aria-labelledby={`settings-tab-${active}`} className={PAGE_CONTENT_STACK}>
           {active === 'general' || !accountTab ? <NoAppState purpose="change its settings" /> : null}
           {active === 'general' ? (
             <>
@@ -281,25 +282,22 @@ function SettingsPageBody({
             </>
           ) : null}
           {active === 'security' ? <SecuritySettingsPanel /> : null}
-          {active === 'display' ? displayPreferences : null}
+          {active === 'display' ? (
+            <>
+              {displayPreferences}
+              <NoticeSettings />
+            </>
+          ) : null}
         </div>
       </div>
     );
-  }
-
-  if (statsLoading && !statsData) {
-    return <PanelSkeleton rows={6} label="Loading settings" />;
-  }
-  if (statsError) {
-    return <ErrorAlert message={`Couldn't load your settings: ${statsError}`} onRetry={reloadAll} />;
   }
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-settings">
       <PageHeaderBar
         title={copy?.title ?? 'Settings'}
-        icon={<IconSettings />}
-        strip={phone ? tabs(tabOptions) : undefined}
+        strip={tabs(tabOptions)}
         projectScope={projectName ?? stats.projectName}
         helpTitle={copy?.help?.title ?? 'About Settings'}
         helpWhatIsIt={
@@ -330,10 +328,6 @@ function SettingsPageBody({
         </p>
       ) : null}
 
-      {/* The tabs scroll with their own fade and arrows (ui/strip-scroll). The mask that sat here
-          stayed on below sm even with the strip scrolled to its end (walk r9). */}
-      {phone ? null : tabs(tabOptions)}
-
       {/* Keyed by app: a panel's unsaved edits and loaded values belong to the app they were read
           from, so switching apps in the header starts it again instead of saving them onto the other app. */}
       <div
@@ -341,17 +335,23 @@ function SettingsPageBody({
         role="tabpanel"
         id={`settings-panel-${active}`}
         aria-labelledby={`settings-tab-${active}`}
-        className="min-w-0 space-y-4"
+        className={PAGE_CONTENT_STACK}
       >
+        {/* Every tab but Display is about the app; what is yours alone on them stays yours. */}
+        {active === 'display' ? null : <ReadOnlyLine />}
+        {active === 'general' || active === 'voice' ? <AdminOnlyLine /> : null}
+        {/* Without the summary the tabs carry no counts and no alert: say so, never a calm page. */}
+        {statsError && !statsRead ? <NumbersUnread what="what still needs you on these tabs" failed onRetry={reloadAll} /> : null}
         {/* One alert for this tab, over its panels (ADR 0147). */}
         <PagePosture
           slots={[
             {
               priority: POSTURE_PRIORITY.status,
+              show: settingsNotice(statsRead ? stats : null, active, branchPatternInvalid) !== null,
               children: (
                 <SettingsStatusBanner
                   tab={active}
-                  stats={stats}
+                  stats={statsRead ? stats : null}
                   branchPatternInvalid={branchPatternInvalid}
                   onFixBranch={() => document.getElementById('fix-branch')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
                 />
@@ -365,7 +365,7 @@ function SettingsPageBody({
             {/* The General panel grows from a short skeleton when its settings land; cards rendered
                 below it were pushed off screen (layout shift 0.53, measured 2026-10-24). What it is
                 given mounts with its settings, and the rest once they have loaded. */}
-            <GeneralPanel slackCanPost={stats.slackCanPost}>
+            <GeneralPanel slackCanPost={statsRead ? stats.slackCanPost : null}>
               <AutofixModePanel />
               <SpendLimitsPanel marks={settingMarks.marks} />
             </GeneralPanel>
@@ -425,6 +425,7 @@ function SettingsPageBody({
         {active === 'display' && (
           <>
             {displayPreferences}
+            <NoticeSettings />
             <StartingPointSettings applies={startingPointApplies} />
             <div id={SETTINGS_SECTION_IDS.sidebarPages} className="scroll-mt-6 space-y-4">
               <SidebarPagesPanel />

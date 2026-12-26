@@ -132,6 +132,21 @@ describe('ReleaseKitBuilder', () => {
     expect(open.getAttribute('href')).toBe('http://127.0.0.1:4317/#/product?kit=https%3A%2F%2Fstorage.test%2Fsigned%2Fmanifest.json&preset=appstore-iphone')
   })
 
+  it('says it when a recording does not get to the storage', async () => {
+    api.apiFetch.mockResolvedValue({ ok: true, data: kit() })
+    await render()
+    api.apiFetchMutate.mockResolvedValue({ ok: true, data: { uploads: [{ name: 'a.mp4', assetId: 'a', signedUrl: 'https://storage.test/u' }] } })
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
+    const input = container.querySelector<HTMLInputElement>('[aria-label="Choose a device recording"]')!
+    Object.defineProperty(input, 'files', { value: [new File(['a'], 'a.mp4', { type: 'video/mp4' })] })
+    await act(async () => {
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+      await flush()
+    })
+    vi.unstubAllGlobals()
+    expect(container.querySelector('[role="status"]')?.textContent).toBe('The upload stopped before it finished. Try again.')
+  })
+
   it('reads an unapplied migration as a calm notice', async () => {
     api.apiFetch.mockResolvedValue({ ok: false, error: { code: 'MIGRATION_PENDING', message: 'not applied' } })
     await render()

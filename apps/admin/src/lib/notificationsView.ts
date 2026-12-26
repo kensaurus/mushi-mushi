@@ -36,11 +36,12 @@ export function reporterChannelBadge(enabled: boolean, provider: 'configured' | 
 
 export type StatusAction = { label: string; tab: 'inbox' | 'setup'; primary: boolean } | null
 
-/** The status row's one action: turn updates on, set up, or open the unopened ones. */
-export function notificationsStatusAction(stats: Pick<NotificationStats, 'topPriority' | 'unread'>): StatusAction {
+/** The status row's one action: turn updates on, set up, or open the unopened ones. Who may not change the setup only opens it. */
+export function notificationsStatusAction(stats: Pick<NotificationStats, 'topPriority' | 'unread'>, mayChange = true): StatusAction {
+  if (!mayChange && (stats.topPriority === 'disabled' || stats.topPriority === 'no_messages')) return { label: 'Open Setup', tab: 'setup', primary: false }
   if (stats.topPriority === 'disabled') return { label: 'Turn on reporter updates', tab: 'setup', primary: true }
   if (stats.topPriority === 'no_messages') return { label: 'Open Setup', tab: 'setup', primary: true }
-  if (stats.unread > 0) return { label: 'Review inbox', tab: 'inbox', primary: false }
+  if (stats.unread > 0) return { label: 'See the unopened ones', tab: 'inbox', primary: false }
   return null
 }
 
@@ -79,7 +80,7 @@ export function reporterSetupChecks(stats: Pick<NotificationStats, 'total' | 'un
       id: 'sdk-polls',
       status: opened > 0 ? 'passed' : 'idle',
       word: opened > 0 ? 'Seen' : 'Not seen yet',
-      text: 'The SDK polls GET /v1/notifications with the reporter token (seen when a reporter opens an update)',
+      text: 'Your app shows the updates. This is known once a reporter opens one in the bug widget.',
     },
   ]
 }

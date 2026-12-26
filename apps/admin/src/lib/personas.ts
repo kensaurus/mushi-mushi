@@ -343,7 +343,7 @@ export function avatarInitials(name: string): string {
  * green a pass), so a persona's colour never reads as how its test went.
  */
 /** @internal Exported for tests. */
-export const AVATAR_ACCENTS = ['accent', 'info', 'lime', 'brand'] as const
+export const AVATAR_ACCENTS = ['accent', 'info', 'brand'] as const
 export type AvatarAccent = (typeof AVATAR_ACCENTS)[number]
 
 /** The same name always gets the same hue (FNV-1a over its UTF-16 units). */
@@ -378,8 +378,15 @@ export function ttfvSeries(runs: readonly PersonaRun[]): number[] {
     .map((r) => r.ttfv_seconds as number)
 }
 
-/** The persona's last test in one line, and the state mark it shows with. */
-export function lastResult(runs: readonly PersonaRun[]): { status: 'passed' | 'failed' | 'running' | 'waiting' | 'idle'; text: string } {
+/** How many of a test's visitors reached the goal; null while it has no result (waiting, running, not run, or a look around). */
+export function testVisitors(r: PersonaRun): { reached: number; visitors: number } | null {
+  if (r.status !== 'done' || r.dry_run) return null
+  const reached = Math.max(0, r.reached ?? 0)
+  return { reached, visitors: Math.max(1, reached, r.counts?.sessions ?? 0) }
+}
+
+/** The persona's last test in one line, and the state mark it shows with: `partly` when only some of its visitors reached the goal. */
+export function lastResult(runs: readonly PersonaRun[]): { status: 'passed' | 'partly' | 'failed' | 'running' | 'waiting' | 'idle'; text: string } {
   const newest = runs[0]
   if (!newest) return { status: 'idle', text: 'No tests yet' }
   if (newest.status === 'queued') return { status: 'waiting', text: 'Waiting for your computer' }
@@ -390,7 +397,7 @@ export function lastResult(runs: readonly PersonaRun[]): { status: 'passed' | 'f
   const reached = last.reached ?? 0
   if (reached > 0) {
     const time = last.ttfv_seconds != null ? ` · ${formatSeconds(last.ttfv_seconds)} to first value` : ''
-    return { status: 'passed', text: `Reached the goal ${reached} of ${sessions}${time}` }
+    return { status: reached < sessions ? 'partly' : 'passed', text: `Reached the goal ${reached} of ${sessions}${time}` }
   }
   if (last.dry_run) return { status: 'idle', text: 'Looked around only' }
   return { status: 'failed', text: 'Stalled' }

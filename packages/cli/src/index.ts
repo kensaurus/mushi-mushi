@@ -53,6 +53,7 @@ import { registerWidgetCommands } from './commands/widget.js'
 import { registerUxCommands } from './commands/ux.js'
 import { registerUxRunsCommands } from './commands/ux-runs.js'
 import { registerRunnerCommands } from './commands/runner.js'
+import { registerUpkeepCommands } from './commands/upkeep.js'
 import { registerVerifyCommands } from './commands/verify.js'
 import { registerWorkCommands } from './commands/work.js'
 import { registerWorkerCommands } from './commands/worker.js'
@@ -155,6 +156,7 @@ registerWidgetCommands(program)
 registerUxCommands(program)
 registerUxRunsCommands(program)
 registerRunnerCommands(program)
+registerUpkeepCommands(program)
 registerVerifyCommands(program)
 registerWorkCommands(program)
 registerWorkerCommands(program)

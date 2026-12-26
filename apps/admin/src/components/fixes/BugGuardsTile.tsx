@@ -7,6 +7,8 @@ import { useState } from 'react'
 import { Btn, Card, FILTER_SELECT_CLASS } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
+import { mayManageActiveOrg } from '../../lib/orgPermissions'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { useToast } from '../../lib/toast'
 import { guardPolicyWords, guardsHeadline, type GuardPolicy, type GuardsResponse } from '../../lib/bugGuards'
 import { Sign } from '../signal/Sign'
@@ -15,6 +17,7 @@ export function BugGuardsTile({ projectId }: { projectId: string | null }) {
   const path = projectId ? `/v1/admin/projects/${projectId}/guards` : null
   const { data, reload } = usePageData<GuardsResponse>(path)
   const toast = useToast()
+  const manage = mayManageActiveOrg(useEntitlements().projectRole)
   const [policy, setPolicy] = useState<GuardPolicy | null>(null)
   const [reason, setReason] = useState('')
   const [saving, setSaving] = useState(false)
@@ -86,7 +89,7 @@ export function BugGuardsTile({ projectId }: { projectId: string | null }) {
           </ul>
         </details>
       )}
-      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+      {!manage ? <p className="mt-3 text-sm">A fix without a guard: <span className="font-semibold">{guardPolicyWords(data.policy)}</span></p> : <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
         <label htmlFor="guard-policy">A fix without a guard</label>
         <select id="guard-policy" className={FILTER_SELECT_CLASS} value={chosen} onChange={(e) => setPolicy(e.target.value as GuardPolicy)}>
           <option value="warn">{guardPolicyWords('warn')}</option>
@@ -101,7 +104,7 @@ export function BugGuardsTile({ projectId }: { projectId: string | null }) {
             </Btn>
           </>
         )}
-      </div>
+      </div>}
     </Card>
   )
 }

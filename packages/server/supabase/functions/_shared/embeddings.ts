@@ -1,13 +1,16 @@
 import { getServiceClient } from './db.ts'
 import { textForModel } from './report-for-model.ts'
 import { isOpenRouterBaseUrl, openAiCompatibleModelId } from './openai-model-id.ts'
-import { openRouterPrivacyFields, rewritePrivacy404, type OpenRouterPrivacy } from './openrouter-privacy.ts'
+import { AI_PRIVACY_NO_PROVIDER, isPrivacyNoProviderError, LlmPrivacyUnavailableError, openRouterPrivacyFields, rewritePrivacy404, type OpenRouterPrivacy } from './openrouter-privacy.ts'
 import { createTrace } from './observability.ts'
 import { EMBEDDING_KIND, tracesCallKind } from './langfuse-host.ts'
 import { log } from './logger.ts'
 import { isForeignKeyViolation, rowIsGone } from './error-codes.ts'
 import { markKeyStatus, markKeyUsed, projectOpenRouterPrivacy, resolveLlmKey } from './byok.ts'
 import { extractLlmUsage, recordLlmUsage } from './llm-usage.ts'
+import { describeEmptyEmbeddingResponse, hostOf, normalizeOpenAiBaseUrl } from './embeddings-gateway.ts'
+
+export { normalizeOpenAiBaseUrl } from './embeddings-gateway.ts'
 
 const embLog = log.child('embeddings')
 
@@ -30,6 +33,47 @@ export interface EmbeddingOptions {
   reportId?: string
   /** The caller's Langfuse trace, when it has one. */
   langfuseTraceId?: string
+  /** Retries after a 429 or 5xx; 0 when a person waits for the answer. createEmbedding only; default MAX_RETRIES. */
+  maxRetries?: number
+}
+
+/** No key may serve this embedding, so nothing was sent. */
+export class EmbeddingKeyError extends Error {
+  constructor(
+    /** `own_key_needed`: "Keep nothing" and no own key. `no_key`: no own key and none of ours. */
+    readonly reason: 'own_key_needed' | 'no_key',
+    message: string,
+  ) {
+    super(message)
+    this.name = 'EmbeddingKeyError'
+  }
+}
+
+/**
+ * Why a search may not run, in words for the person who asked; null for any
+ * other failure. `apps`: how many apps the search covers.
+ */
+export function searchRefusal(err: unknown, search: string, apps = 1): { status: 409 | 503; code: string; message: string } | null {
+  if (err instanceof LlmPrivacyUnavailableError) {
+    return { status: 503, code: err.code, message: `Mushi Mushi could not read the AI privacy setting of ${apps > 1 ? 'an app in this search' : 'this app'}, so nothing was sent. Try again in a minute.` }
+  }
+  if (err instanceof EmbeddingKeyError) {
+    if (err.reason === 'no_key') {
+      return { status: 503, code: 'EMBEDDINGS_UNAVAILABLE', message: `${search} is not set up on this server (no embeddings key). Add an OpenAI or OpenRouter key in Settings → AI keys, or ask the operator to configure it.` }
+    }
+    const needs = `${search} needs a working OpenAI or OpenRouter key of your own, because AI privacy`
+    return {
+      status: 409,
+      code: 'OWN_AI_KEY_NEEDED',
+      message: apps > 1
+        ? `${needs} of an app in it is set to "Keep nothing". Search one app, or add a key or change AI privacy in Settings → AI keys.`
+        : `${needs} is set to "Keep nothing". Add a key, or change AI privacy, in Settings → AI keys.`,
+    }
+  }
+  if (isPrivacyNoProviderError(err)) {
+    return { status: 409, code: AI_PRIVACY_NO_PROVIDER, message: `OpenRouter has no provider for this search that meets ${apps > 1 ? 'the strictest AI privacy setting of these apps' : 'your AI privacy setting'}. Add an OpenAI key, or change the setting, in Settings → AI keys.` }
+  }
+  return null
 }
 
 interface ResolvedOpenAi {
@@ -45,85 +89,6 @@ interface ResolvedOpenAi {
    * /embeddings too (checked live 2026-12-02: `only` and `zdr` both apply).
    */
   privacy?: OpenRouterPrivacy
-}
-
-/**
- * Normalise a BYOK / env base URL to the form the embeddings call expects.
- *
- * Convention: callers of `createEmbedding` append `/v1/embeddings` to the
- * returned `baseUrl`. If the stored BYOK value already includes the `/v1`
- * version prefix (which is the OpenAI SDK default — e.g. OpenRouter stores
- * `https://openrouter.ai/api/v1`), we'd hit `/api/v1/v1/embeddings` and get
- * a Next.js 404 HTML page — the exact failure that kept the glot.it repo
- * index at 0 rows.
- *
- * Sentry MUSHI-MUSHI-SERVER-G/B (regression, 2026-04-23): the original fix
- * stripped exactly ONE trailing `/v1` segment — so a stored URL of
- * `https://openrouter.ai/api/v1/v1` (a doubled prefix that crept in via copy-
- * paste from the OpenAI Python SDK docs, or a settings UI that auto-appends
- * `/v1`) leaked one suffix through and produced the same `/api/v1/v1/embeddings`
- * 404. Loop the strip so the function is idempotent against any number of
- * trailing `/v1` segments and any trailing-slash mix.
- */
-export function normalizeOpenAiBaseUrl(raw: string | null | undefined): string {
-  let trimmed = (raw ?? '').trim().replace(/\/+$/, '')
-  if (!trimmed) return 'https://api.openai.com'
-  // Strip every trailing `/v1` (and any slashes that re-surface between hops)
-  // so `…/api`, `…/api/v1`, `…/api/v1/`, `…/api/v1/v1` all collapse to `…/api`.
-  while (/\/v1\/*$/i.test(trimmed)) {
-    trimmed = trimmed.replace(/\/v1\/*$/i, '').replace(/\/+$/, '')
-  }
-  return trimmed
-}
-
-/**
- * Return the hostname of a base URL, or the raw string if it isn't parsable.
- * Used purely for error-message context (e.g. "openrouter.ai" vs "api.openai.com")
- * so an operator seeing a Sentry event knows which gateway returned the bad
- * payload without us leaking the full URL (which may contain auth in the
- * path for self-hosted proxies).
- */
-function hostOf(baseUrl: string): string {
-  try {
-    return new URL(baseUrl).hostname
-  } catch {
-    return baseUrl
-  }
-}
-
-/**
- * Extract a human-useful diagnostic string from a 200-OK response body that
- * *didn't* contain an embedding.
- *
- * Why this exists: `createEmbedding` originally threw a bare
- * `'No embedding returned from API'` whenever `data[0].embedding` was
- * missing, which is exactly what fired MUSHI-MUSHI-SERVER-B — we only knew
- * the embedding call failed, never *why*. OpenAI-compatible gateways
- * (OpenRouter, Together, Groq, etc.) tend to return `200 OK` with an
- * `{ error: { message, code, type } }` envelope for:
- *   - model routing failures (unprefixed model name on OpenRouter)
- *   - quota / credit exhaustion
- *   - content filter rejections
- *   - per-model capability gaps ("this model doesn't support embeddings")
- *
- * Surfacing `error.message` (when present) or the first 300 chars of the raw
- * body gives the admin an actionable signal in Sentry `extra.error` without
- * us guessing what each gateway does.
- */
-function describeEmptyEmbeddingResponse(result: unknown): string {
-  if (result && typeof result === 'object') {
-    const r = result as { error?: { message?: string; code?: string | number; type?: string } }
-    if (r.error?.message) {
-      const code = r.error.code !== undefined ? ` (code=${r.error.code})` : ''
-      return `${r.error.message}${code}`
-    }
-  }
-  try {
-    const raw = JSON.stringify(result)
-    return raw.length > 300 ? `${raw.slice(0, 300)}…` : raw
-  } catch {
-    return String(result)
-  }
 }
 
 /**
@@ -148,8 +113,8 @@ async function resolveOpenAi(projectId?: string): Promise<ResolvedOpenAi | null>
 
 async function resolveOpenAiUncached(projectId?: string): Promise<ResolvedOpenAi | null> {
   if (projectId) {
+    const db = getServiceClient()
     try {
-      const db = getServiceClient()
       // Every embedding call writes an llm_invocations row (see
       // recordEmbeddingCall), so its cost counts toward the LLM budget, but
       // `purpose: 'embedding'` keeps the budget from blocking it: an over-budget
@@ -164,15 +129,16 @@ async function resolveOpenAiUncached(projectId?: string): Promise<ResolvedOpenAi
           privacy: r.source === 'env' ? 'no_training' : r.openRouterPrivacy,
         }
       }
-      // Zero data retention: Mushi's own key can't promise it (ADR 0096).
-      if ((await projectOpenRouterPrivacy(db, projectId)) === 'zero_retention') {
-        throw new Error(
-          "Embeddings need the project's own AI key: its AI privacy setting is zero data retention, which Mushi Mushi's own key can't promise.",
-        )
-      }
     } catch (err) {
-      if (String(err).includes('zero data retention')) throw err
+      if (err instanceof LlmPrivacyUnavailableError) throw err
       embLog.warn('BYOK OpenAI resolve failed; falling back to env', { projectId, err: String(err).slice(0, 120) })
+    }
+    // Zero data retention: Mushi's own key can't promise it (ADR 0096).
+    if ((await projectOpenRouterPrivacy(db, projectId)) === 'zero_retention') {
+      throw new EmbeddingKeyError(
+        'own_key_needed',
+        "Embeddings need the project's own AI key: its AI privacy setting is zero data retention, which Mushi Mushi's own key can't promise.",
+      )
     }
   }
   return resolveEnvOpenAi()
@@ -470,8 +436,9 @@ async function createEmbeddingUnrecorded(
   state: EmbeddingCallState,
 ): Promise<number[]> {
   let resolved = await resolveOpenAi(opts.projectId)
-  if (!resolved) throw new Error('OPENAI_API_KEY not set (and no BYOK key configured)')
+  if (!resolved) throw new EmbeddingKeyError('no_key', 'OPENAI_API_KEY not set (and no BYOK key configured)')
   let failedOver = false
+  const maxRetries = opts.maxRetries ?? MAX_RETRIES
 
   // Retry loop: 429 (rate-limited) and 5xx (transient upstream) get retried
   // with backoff; everything else (4xx auth/quota, 200-OK soft-failures)
@@ -480,7 +447,7 @@ async function createEmbeddingUnrecorded(
   // hammered OpenRouter without any backoff and one bad chunk surfaced as
   // "No embedding returned from openrouter.ai … HTTP 429" in `last_index_error`.
   let lastError = ''
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
     state.resolved = resolved
     const response = await fetchEmbedding(resolved, embeddingModel, text)
 
@@ -512,7 +479,7 @@ async function createEmbeddingUnrecorded(
       }
     }
     const retryable = response.status === 429 || (response.status >= 500 && response.status < 600)
-    if (!retryable || attempt === MAX_RETRIES) {
+    if (!retryable || attempt === maxRetries) {
       throw new Error(
         `Embedding API error: ${response.status} from ${hostOf(resolved.baseUrl)} ` +
         `for model ${embeddingModel}: ${body.slice(0, 200)}`,
@@ -525,7 +492,7 @@ async function createEmbeddingUnrecorded(
       model: embeddingModel,
       status: response.status,
       attempt: attempt + 1,
-      maxAttempts: MAX_RETRIES + 1,
+      maxAttempts: maxRetries + 1,
       delayMs: Math.round(delay),
     })
     await sleep(delay)
@@ -534,7 +501,7 @@ async function createEmbeddingUnrecorded(
   // Unreachable in practice — the loop either returns or throws inside —
   // but TS needs a final fallthrough for the function's return type.
   throw new Error(
-    `Embedding API error after ${MAX_RETRIES + 1} attempts: ${lastError}`,
+    `Embedding API error after ${maxRetries + 1} attempts: ${lastError}`,
   )
 }
 
@@ -611,7 +578,7 @@ async function createEmbeddingBatchUnrecorded(
   state: EmbeddingCallState,
 ): Promise<number[][]> {
   let resolved = await resolveOpenAi(opts.projectId)
-  if (!resolved) throw new Error('OPENAI_API_KEY not set (and no BYOK key configured)')
+  if (!resolved) throw new EmbeddingKeyError('no_key', 'OPENAI_API_KEY not set (and no BYOK key configured)')
   let failedOver = false
 
   let lastError = ''

@@ -104,6 +104,7 @@ export const CHECK_META: Readonly<Record<string, CheckMeta>> = {
   stranded_reports: { part: 'pipeline', severity: 'warn', blocks: ['triage'] },
   dead_letter: { part: 'pipeline', severity: 'warn', blocks: ['triage'] },
   codebase_index: { part: 'github', severity: 'info', blocks: [] },
+  codebase_index_off: { part: 'github', severity: 'info', blocks: [] },
   recovery_token: { part: 'platform', severity: 'critical', blocks: [], audience: 'platform' },
   recovery_cron: { part: 'platform', severity: 'critical', blocks: [], audience: 'platform' },
   observability: { part: 'platform', severity: 'info', blocks: [], audience: 'platform' },

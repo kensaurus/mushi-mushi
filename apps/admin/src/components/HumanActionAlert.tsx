@@ -1,7 +1,7 @@
 /**
  * FILE: apps/admin/src/components/HumanActionAlert.tsx
  * PURPOSE: Reusable human-centric alert — plain headline, explanation, primary
- *          CTA, and optional deep-linked preview rows. Used on Projects,
+ *          CTA, and optional deep-linked preview rows. Used on Manage apps,
  *          Fixes, Dashboard, and other surfaces where operators need to know
  *          what went wrong and what to do next.
  */

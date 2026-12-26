@@ -8,6 +8,7 @@
 
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ReporterUpdateFunnel, funnelPct, funnelScope, funnelSentence, leftOutSentence } from './ReporterUpdateFunnel'
 
@@ -45,7 +46,7 @@ describe('ReporterUpdateFunnel', () => {
   it('shows told, opened and replied with their shares', () => {
     act(() => root.render(createElement(ReporterUpdateFunnel, { funnel: { told: 40, opened: 10, replied: 2 } })))
     const rows = Array.from(host.querySelectorAll('dl > div')).map((d) => d.textContent)
-    expect(rows).toEqual(['Told40', 'Opened10(25%)', 'Replied2(5%)'])
+    expect(rows).toEqual(['Told40', 'Opened1025%', 'Replied25%'])
   })
 
   // Fresh-eyes 2026-11-18: "over your latest 500 updates" with 2 sent, and
@@ -71,5 +72,17 @@ describe('ReporterUpdateFunnel', () => {
     act(() => root.render(createElement(ReporterUpdateFunnel, { funnel: { told: 20, opened: 3, replied: 1, leftOut: 480 }, totalUpdates: 2000, sampled: true, sampleSize: 500 })))
     expect(host.textContent).toContain('Counted in bug reports a person sent you, over your latest 500 updates.')
     expect(host.querySelector('[data-testid="reporter-update-funnel-left-out"]')?.textContent).toMatch(/^480 other reports/)
+  })
+
+  it('names what the updates said, each kind opening those in Sent, and nothing when there is one kind', () => {
+    const funnel = { told: 4, opened: 4, replied: 0 }
+    const show = (byType: Record<string, number>) =>
+      act(() => root.render(createElement(MemoryRouter, null, createElement(ReporterUpdateFunnel, { funnel, byType }))))
+    show({ classified: 2, fixed: 5, reward: 0 })
+    const links = [...host.querySelectorAll('[data-testid="reporter-update-types"] a')]
+    expect(links.map((a) => a.textContent)).toEqual(['5 Bug fixed', '2 Bug diagnosed'])
+    expect(links[0]!.getAttribute('href')).toBe('/notifications?tab=inbox&type=fixed')
+    show({ fixed: 5 })
+    expect(host.querySelector('[data-testid="reporter-update-types"]')).toBeNull()
   })
 })

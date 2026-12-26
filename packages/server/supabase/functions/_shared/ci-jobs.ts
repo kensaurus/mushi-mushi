@@ -15,6 +15,7 @@
  * Administration: read, and a 403/404 there is reported as 'missing'.
  */
 
+import { githubRefusalOfAnswer, type GithubRefusal } from './github-refusal.ts'
 import { fetchWithTimeout } from './http.ts'
 import {
   classifyCiJob,
@@ -49,6 +50,8 @@ export interface CiGithub {
   token: string
   /** Calls left; decremented by every request, never below 0. */
   budget: { remaining: number; used: number }
+  /** Why GitHub refused the last call; null when it did not (github-refusal.ts). */
+  refusal?: GithubRefusal | null
   fetchImpl?: (url: string, init: RequestInit) => Promise<Response>
 }
 
@@ -77,6 +80,7 @@ async function ghRequest<T>(gh: CiGithub, url: string, method: 'GET' | 'POST' = 
     },
   })
   const body = res.status === 204 ? null : ((await res.json().catch(() => null)) as T | null)
+  gh.refusal = res.ok ? null : githubRefusalOfAnswer(url, res, JSON.stringify(body), gh.token)
   return { status: res.status, body }
 }
 
@@ -105,7 +109,18 @@ export interface GhRun {
   created_at?: string | null
   updated_at?: string | null
   html_url?: string | null
+  /** `tree_id` is a hash of the files: two commits with the same one hold the same files. */
+  head_commit?: { id?: string | null; tree_id?: string | null } | null
   pull_requests?: Array<{ number?: number | null }> | null
+  /** Where the workflow ran, and where its branch is. They differ for a pull request from a fork. */
+  repository?: { id?: number | null } | null
+  head_repository?: { id?: number | null } | null
+}
+
+/** Whether a run came from a fork. Null: GitHub did not say, as when the fork is gone. */
+export function runFromFork(run: GhRun): boolean | null {
+  const [here, from] = [run.repository?.id, run.head_repository?.id]
+  return typeof here === 'number' && typeof from === 'number' ? here !== from : null
 }
 
 export interface GhJob extends CiJobInput {
@@ -266,6 +281,15 @@ export async function pullRequestDocsOnly(gh: CiGithub, repo: string, number: nu
   const files = res.body.map((f) => f?.filename ?? '').filter(Boolean)
   if (files.length === 0 || files.length >= 100) return { status: res.status, docsOnly: false }
   return { status: res.status, docsOnly: files.every(isDocsPath) }
+}
+
+/** Pure: the two 403s GitHub gives a re-run for the run itself, not for the access; null for any other refusal. */
+export function rerunRefusal(why: GithubRefusal): { code: string; message: string } | null {
+  if (/already running/i.test(why.message)) return { code: 'CI_RUNNING', message: 'GitHub is still running this workflow; re-run it when it finishes.' }
+  if (/over a month ago/i.test(why.message)) {
+    return { code: 'RUN_TOO_OLD', message: 'This run is over a month old, and GitHub no longer re-runs it. Push a new commit to run the workflow again.' }
+  }
+  return null
 }
 
 /** POST rerun-failed-jobs for a run. 201 = queued; 403 = the token cannot write Actions. */

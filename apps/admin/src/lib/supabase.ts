@@ -26,6 +26,11 @@ import { forgetHasAnyProject, forgetProjectNames } from './projectPresence'
 import { forgetSignOffCounts } from './signOffCountsStore'
 import type * as CrossTeamProject from './crossTeamProject'
 import { inUserRetry } from './userRetry'
+import { askAgain, NO_CONNECTION, NOT_SENT, noNetwork } from './connection'
+import { dropKept, wipeDevice } from './onDevice'
+import { isKeptPath, keepRead, readKept } from './keptReads'
+import { isUnreached, wholeStoredSession } from './storedSession'
+import { wroteSomething } from './iconNumber'
 
 const authOptions = {
   // Web defaults are true today, but making them explicit documents the
@@ -48,12 +53,36 @@ let _tokenExpiresAt = 0
 /** The signed-in user, for keying the shell reads kept across page loads (shellReadStore.ts). */
 let _cachedUserId: string | null = null
 
+/** The session needs a new token and the sign-in server cannot be reached: nothing can be sent as this person. */
+let _signInUnreached = false
+/** Without a network the library keeps trying for up to 30 s. A server on this machine answers well within this. */
+const NO_NETWORK_WAIT_MS = 1_500
+
+type SessionAnswer = Awaited<ReturnType<typeof supabase.auth.getSession>>
+
+async function readSession(): Promise<SessionAnswer | null> {
+  // Asked once already since the network went: the next read need not wait again.
+  if (noNetwork() && _signInUnreached) return null
+  const answer = supabase.auth.getSession()
+  if (!noNetwork()) return answer
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const waited = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), NO_NETWORK_WAIT_MS)
+  })
+  try {
+    return await Promise.race([answer, waited])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 async function getAccessToken(forceRefresh = false): Promise<string | null> {
   const now = Date.now() / 1000
   if (!forceRefresh && _cachedToken && _tokenExpiresAt > now + 30) return _cachedToken
 
-  const { data } = await supabase.auth.getSession()
-  let session = data.session
+  const answer = await readSession()
+  let session = answer?.data.session ?? null
+  _signInUnreached = !session && (answer === null || isUnreached(answer.error))
   if (!session) {
     _cachedToken = null
     _cachedUserId = null
@@ -339,7 +368,33 @@ export interface ApiFetchOptions<T> extends RequestInit {
   userRetry?: boolean
 }
 
-export async function apiFetch<T>(
+/** Whose reads are kept on the phone: the stored session's, which is still there without a connection. */
+function signedInUserId(): string | null {
+  return wholeStoredSession(supabase.auth['storageKey'])?.user.id ?? null
+}
+
+/** Without a network the words are ours, never the browser's "Failed to fetch" with the server's name. */
+const withoutNetwork = (method: string) => (method === 'GET' ? NO_CONNECTION : NOT_SENT)
+
+/**
+ * One request to the API. When the server cannot be reached, a read that the installed app keeps
+ * (keptReads.ts) is answered with the last good answer and its time (`keptAt`). A write is never
+ * answered from the phone and never sent later by itself.
+ */
+export async function apiFetch<T>(path: string, options?: ApiFetchOptions<T>): Promise<ApiResult<T>> {
+  const value = await request<T>(path, options)
+  const unreached = !value.ok && (value.error?.code === 'NETWORK_ERROR' || value.error?.code === 'TIMEOUT')
+  if (!unreached) return value
+  const method = (options?.method ?? 'GET').toUpperCase()
+  const said = noNetwork() ? { ...value, error: { ...value.error!, message: withoutNetwork(method) } } : value
+  if (method !== 'GET' || options?.body != null || !isKeptPath(path)) return said
+  const key = coalesceKey(method, path, null, options?.scope ?? 'project')
+  const user = signedInUserId()
+  const kept = key && user ? await readKept<T>(user, key, path) : null
+  return kept ? { ok: true, data: kept.data, keptAt: kept.at } : said
+}
+
+async function request<T>(
   path: string,
   options?: ApiFetchOptions<T>,
 ): Promise<ApiResult<T>> {
@@ -358,6 +413,7 @@ export async function apiFetch<T>(
   // A write may change any cached read (a new project, a saved setting), so
   // drop the held answers before it goes out, and again once it has landed (below).
   const isWrite = method !== 'GET' && method !== 'HEAD'
+  const keptBy = method === 'GET' && isKeptPath(path) ? signedInUserId() : null
   if (isWrite) dropKeptReads()
   else if (persistMaxAge != null && options?.cache === 'no-store') dropKeptViews(path)
   const generation = keptGeneration
@@ -396,6 +452,7 @@ export async function apiFetch<T>(
     const landed = () => {
       inFlight.clear()
       dropKeptReads()
+      wroteSomething()
     }
     promise.then(landed, landed)
   }
@@ -428,6 +485,7 @@ export async function apiFetch<T>(
       .then((value) => {
         if (!value.ok) return
         rememberLastGood(lastGoodKey, value.data)
+        if (keptBy && keptBy === signedInUserId()) void keepRead(keptBy, lastGoodKey, path, value.data)
         if (persistMaxAge != null && generation === keptGeneration && requestUser && requestUser === _cachedUserId) {
           // A `no-store` refresh replaces the held and kept answers too, so the next read is not older.
           if (!cacheKey) rememberRecent(lastGoodKey, path, value as ApiResult<unknown>)
@@ -453,8 +511,15 @@ supabase.auth.onAuthStateChange((event, session) => {
     forgetHasAnyProject()
     forgetProjectNames()
     forgetSignOffCounts()
+    // Signed out, here or by the server: nothing stays on the phone. Another account: only its own reads.
+    void (event === 'SIGNED_OUT' ? wipeDevice() : dropKept())
   }
   if (userId) lastGoodUserId = userId
+  // The first new token after a time without a connection: what failed or was kept can be read now.
+  if (event === 'TOKEN_REFRESHED' && _signInUnreached) {
+    _signInUnreached = false
+    askAgain()
+  }
 })
 
 /** POST/PATCH/DELETE helper — auto-generates Idempotency-Key unless provided. */
@@ -598,6 +663,8 @@ async function doFetchOnce<T>(
     for (let attempt = 0; attempt < 2; attempt++) {
       await waitOutSlowDown(deadline)
       const token = await withDeadline(getAccessToken(attempt > 0), deadline)
+      // Sent without a token it would come back as "not signed in".
+      if (!token && _signInUnreached) throw new TypeError('Failed to fetch')
       if (batch && token && attempt === 0) {
         // The batch carries the team and app; the server sends each read only the headers its scope takes.
         const project = getActiveProjectIdForApi()
@@ -668,6 +735,9 @@ async function doFetchOnce<T>(
       debugWarn('api', `${method} ${path} → ${res.status} (${ms}ms)`, { body: body.slice(0, 200) })
       // Refused, or the app is out of reach: access may have changed, so nothing kept is trusted.
       if (res.status === 401 || res.status === 403 || body.includes('"PROJECT_NOT_FOUND"')) dropKeptReads()
+      // The same for what is on the phone, when it is one of those reads that was refused. A panel
+      // this role may never read is refused on every page, and says nothing about the rest.
+      if (body.includes('"PROJECT_NOT_FOUND"') || ((res.status === 401 || res.status === 403) && isKeptPath(path))) void dropKept()
       // Entitlement gate (Phase 1d, 2026-04-27): the server's
       // `requireFeature` middleware returns 402 + `code: 'feature_not_in_plan'`
       // when a Free user tries to hit a paid endpoint (SSO, BYOK, plugins,
@@ -888,7 +958,8 @@ async function doFetchOnce<T>(
         },
       }
     }
-    if (err instanceof Error && err.name !== 'AbortError') {
+    // Without a network nothing is wrong with the server.
+    if (err instanceof Error && err.name !== 'AbortError' && !noNetwork()) {
       Sentry.captureException(err, {
         tags: {
           source: 'apiFetch',
@@ -980,12 +1051,13 @@ export async function apiFetchRaw(path: string, options?: RequestInit): Promise<
       data: { method, url: seenPath, duration_ms: ms, raw: true, error: String(err).slice(0, 200) },
       message: `raw ${method} ${seenPath} → NETWORK_ERROR`,
     })
-    if (err instanceof Error && err.name !== 'AbortError') {
+    if (err instanceof Error && err.name !== 'AbortError' && !noNetwork()) {
       Sentry.captureException(err, {
         tags: { source: 'apiFetchRaw', http_status: 'network_error', api_path: seenPath },
         contexts: { http: { method, url: seenPath, duration_ms: ms } },
       })
     }
+    if (noNetwork() && (err as Error)?.name !== 'AbortError') throw new Error(withoutNetwork(method), { cause: err })
     throw err
   }
 }

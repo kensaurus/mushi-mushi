@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest'
 import {
   OPEN_REPORT_STATUSES,
   REAL_REPORT_OR_FILTER,
+  fixingBugsQuery,
   openBugsQuery,
   openCriticalByProject,
   tallyOpenBugs,
@@ -67,6 +68,16 @@ describe('openBugsQuery', () => {
     ])
     expect(calls).toContainEqual(['eq', 'lane', 'bug'])
     expect(calls).toContainEqual(['or', REAL_REPORT_OR_FILTER])
+  })
+
+  it('fixingBugsQuery counts the same rows with a fix under way (Home "13 being fixed" beside the tab\'s 5, 2026-12-25)', () => {
+    const open = recordingDb()
+    openBugsQuery(open.db, ['p1'], { count: true })
+    const fixing = recordingDb()
+    fixingBugsQuery(fixing.db, ['p1'])
+    const but = (calls: Array<[string, ...unknown[]]>) => calls.filter(([m, col]) => !(m === 'in' && col === 'status'))
+    expect(but(fixing.calls)).toEqual(but(open.calls))
+    expect(fixing.calls).toContainEqual(['in', 'status', ['fixing']])
   })
 
   it('leaves fixing, fixed and dismissed out, and keeps the legacy open spellings', () => {

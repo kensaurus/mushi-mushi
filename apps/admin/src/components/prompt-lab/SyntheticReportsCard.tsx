@@ -62,18 +62,18 @@ export function SyntheticReportsCard() {
     <section className="border-t border-edge-subtle pt-4" data-testid="synthetic-reports">
       <div className="flex items-center justify-between mb-2 gap-2 flex-wrap">
         <div className="min-w-0">
-          <h3 className="text-xs font-semibold text-fg-secondary">Synthetic reports</h3>
-          <p className="text-xs text-fg-faint">
+          <h3 className="text-sm font-semibold text-fg">Synthetic reports</h3>
+          <p className="text-xs text-fg-secondary">
             LLM-generated bug reports with expected classifications. Use them to validate prompt changes without waiting for real users.
           </p>
         </div>
         <div className="flex items-center gap-2">
           {scored > 0 && (
-            <span className="text-2xs text-fg-muted">
+            <span className="text-2xs text-fg-secondary">
               {passed}/{scored} matched
             </span>
           )}
-          <Btn kind="run" size="sm" onClick={() => setAskingCount(true)} disabled={generating} loading={generating}>
+          <Btn kind="run" size="sm" variant="ghost" onClick={() => setAskingCount(true)} disabled={generating} loading={generating}>
             Generate
           </Btn>
           <ConfigHelp helpId="prompt-lab.synthetic_count" />
@@ -85,13 +85,13 @@ export function SyntheticReportsCard() {
       ) : error ? (
         <PageLoadError error={error} code={errorCode} resource="synthetic reports" onRetry={reload} />
       ) : reports.length === 0 ? (
-        <p className="text-xs text-fg-muted">
+        <p className="text-xs text-fg-secondary">
           No synthetic reports yet. Generate some to check a prompt change against expected diagnoses.
         </p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
-            <thead className="text-fg-faint">
+            <thead className="text-fg-secondary">
               <tr>
                 <th className="text-left font-normal px-2 py-1">Description</th>
                 <th className="text-left font-normal px-2 py-1">Expected</th>
@@ -106,7 +106,7 @@ export function SyntheticReportsCard() {
                 const act = r.actual_classification
                 const match = r.match_score
                 const matchTone = match == null
-                  ? 'bg-fg-faint/15 text-fg-muted border border-edge-subtle'
+                  ? 'bg-fg-faint/15 text-fg-secondary border border-edge-subtle'
                   : match >= 0.8
                     ? 'bg-ok-muted/50 text-ok-foreground border border-ok/25'
                     : match >= 0.5
@@ -119,10 +119,10 @@ export function SyntheticReportsCard() {
                         {r.generated_report?.description ?? '(no description)'}
                       </div>
                     </td>
-                    <td className="px-2 py-1.5 text-fg-muted">
+                    <td className="px-2 py-1.5 text-fg-secondary">
                       {exp?.category ?? '—'} / {exp?.severity ?? '—'}
                     </td>
-                    <td className="px-2 py-1.5 text-fg-muted">
+                    <td className="px-2 py-1.5 text-fg-secondary">
                       {act ? `${act.category ?? '—'} / ${act.severity ?? '—'}` : 'pending'}
                     </td>
                     <td className="px-2 py-1.5 text-right">
@@ -130,7 +130,7 @@ export function SyntheticReportsCard() {
                         {match == null ? 'pending' : formatPct(match)}
                       </Badge>
                     </td>
-                    <td className="px-2 py-1.5 text-fg-muted">
+                    <td className="px-2 py-1.5 text-fg-secondary">
                       <RelativeTime value={r.generated_at} />
                     </td>
                   </tr>

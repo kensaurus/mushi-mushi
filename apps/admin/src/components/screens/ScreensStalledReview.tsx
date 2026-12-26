@@ -12,6 +12,7 @@
 
 import { useState } from 'react'
 import { Btn } from '../ui'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { finishUploadReview, startUploadReview, stopServerReview, stopUploadReview, type UploadProgress } from '../../lib/screens'
 
 /** @internal Exported for tests only. Pure: the line for a review that lost its page. */
@@ -44,6 +45,7 @@ export function ScreensStalledReview({
   const [progress, setProgress] = useState<UploadProgress | null>(null)
   const [busy, setBusy] = useState<'finish' | 'stop' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const { canEditProject } = useEntitlements()
 
   const finish = async () => {
     setBusy('finish')
@@ -82,14 +84,14 @@ export function ScreensStalledReview({
       <p className="text-sm text-fg-secondary" role="status">
         {progress ? finishingLine(progress) : stalledReviewLine(upload)}
       </p>
-      <div className="flex flex-wrap items-center gap-2">
+      {canEditProject ? <div className="flex flex-wrap items-center gap-2">
         <Btn kind="run" size="sm" variant="primary" onClick={() => void finish()} disabled={!!busy} data-testid="screens-stalled-finish">
           {upload.by === 'server' ? (busy === 'finish' ? 'Starting…' : 'Start the review') : busy === 'finish' ? 'Finishing…' : `Finish the review (${upload.total - upload.scored} left)`}
         </Btn>
         <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" onClick={() => void stop()} disabled={!!busy} data-testid="screens-stalled-stop">
           {busy === 'stop' ? 'Stopping…' : upload.scored ? `Stop it with ${upload.scored} reviewed` : 'Stop it'}
         </Btn>
-      </div>
+      </div> : null}
       {error ? (
         <p className="text-sm text-danger" role="alert">
           {error}

@@ -134,7 +134,7 @@ export function FixWithAgentPanel({ report, cursorWorkspace, mainActionInHeader 
       <div role="group" aria-label="Ways to fix it" className="mt-2 flex flex-wrap items-center gap-2">
         {/* With no stack trace or file the triage bar leads with "Not a code
             bug"; a red Copy fix prompt here argued with it (sweep 2026-11-18). */}
-        <Btn kind="bring" glyph="copy" variant={reportHasCodeLocation(report) && !mainActionInHeader ? 'primary' : 'ghost'} size="sm" onClick={() => void copy('fix')} data-testid="copy-fix-prompt">
+        <Btn kind="bring" glyph="copy" variant={reportHasCodeLocation(report) && !mainActionInHeader ? 'primary' : 'tonal'} size="sm" onClick={() => void copy('fix')} data-testid="copy-fix-prompt">
           {copied === 'fix' ? 'Copied' : 'Copy fix prompt'}
         </Btn>
         {(Object.keys(LANE_LABEL) as Lane[]).map((lane) => (

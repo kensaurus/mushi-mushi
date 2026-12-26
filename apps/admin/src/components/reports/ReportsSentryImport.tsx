@@ -23,7 +23,7 @@ interface Props {
 }
 
 export function ReportsSentryImport({ onClose, onImported }: Props) {
-  const { data, loading, error, reload } = usePageData<PlatformResponse>('/v1/admin/integrations/platform')
+  const { data, loading, error, errorMessage, reload } = usePageData<PlatformResponse>('/v1/admin/integrations/platform')
   const config = (data?.platform?.sentry ?? {}) as Record<string, unknown>
   const connected = SENTRY_DEF != null && platformRequiredOk(SENTRY_DEF, config, data?.sourceByField)
 
@@ -46,7 +46,7 @@ export function ReportsSentryImport({ onClose, onImported }: Props) {
       ) : error && !data ? (
         // A failed read is not "not connected": never send the user to reconnect on a guess.
         <div className="border-t border-edge-subtle px-3 py-2 mt-2 flex flex-wrap items-center gap-2">
-          <p className="text-2xs text-fg-secondary flex-1 min-w-48">Couldn’t check your Sentry connection: {error}</p>
+          <p className="text-2xs text-fg-secondary flex-1 min-w-48">Couldn’t check your Sentry connection: {errorMessage ?? error}</p>
           <Btn kind="bring" glyph="refresh" type="button" variant="ghost" size="sm" onClick={reload}>
             Try again
           </Btn>

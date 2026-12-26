@@ -52,6 +52,9 @@ export const MAX_RED_TRAINS_PER_HEAD = 5
  */
 export const RED_TRAIN_DETAIL_PREFIX = 'Members failed CI:'
 
+/** `release_trains.detail` of a red train that goes again without its upkeep: not counted against the fixes in it. */
+export const UPKEEP_RED_DETAIL_PREFIX = 'CI failed with upkeep in it:'
+
 export interface TrainCandidate {
   rowId: string
   fixAttemptId: string
@@ -76,6 +79,8 @@ export interface TrainCandidate {
   ci: TrainCi
   /** Why it may not ride at this head (red trains), or null. */
   benched: string | null
+  /** Upkeep (ADR 0161): merged into the train last, and the first to stay behind. */
+  upkeep?: boolean
 }
 
 /**
@@ -128,11 +133,11 @@ export function benchReason(history: PastTrain[], rowId: string, headSha: string
   return null
 }
 
-/** Members for the next train: ready, not express, oldest first, at most `max`. */
+/** Members for the next train: ready, not express, upkeep after every fix, oldest first, at most `max`. */
 export function pickTrainMembers(candidates: TrainCandidate[], max = DEFAULT_TRAIN_MAX_MEMBERS): TrainCandidate[] {
   return candidates
     .filter((c) => isTrainReady(c) && !isExpress(c))
-    .sort((a, b) => a.queuedAt.localeCompare(b.queuedAt) || a.prNumber - b.prNumber)
+    .sort((a, b) => Number(!!a.upkeep) - Number(!!b.upkeep) || a.queuedAt.localeCompare(b.queuedAt) || a.prNumber - b.prNumber)
     .slice(0, Math.max(1, max))
 }
 

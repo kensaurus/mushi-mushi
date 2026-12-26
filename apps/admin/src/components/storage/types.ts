@@ -2,8 +2,6 @@
  * FILE: apps/admin/src/components/storage/types.ts
  */
 
-export type StorageTabId = 'overview' | 'configure' | 'usage'
-
 type StorageHealthStatus = 'unknown' | 'healthy' | 'degraded' | 'failing'
 
 export interface StorageStats {

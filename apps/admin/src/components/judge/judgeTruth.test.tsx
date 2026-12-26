@@ -96,7 +96,7 @@ function drawOverview(s: JudgeStats, data: PromiseHealthData) {
         MemoryRouter,
         null,
         createElement(JudgeSnapshotStrip, { stats: s }),
-        createElement(JudgeAgreementOverview, { weeks: [], windowDays: 14, breakdown: breakdownAgreement(s) }),
+        createElement(JudgeAgreementOverview, { weeks: [], windowDays: 14, breakdown: breakdownAgreement(s), recent: { agreed: s.recentEvaluations! - s.recentDisagreements!, graded: s.recentEvaluations!, days: 14 } }),
         createElement(PromiseHealthView, { data }),
       ),
     ),
@@ -108,8 +108,9 @@ const POPULATION = new RegExp(`\\b(${POPULATION_WORDS.your_users}|${POPULATION_W
 describe('M1 (T2): one number, two populations, never unlabelled on one screen', () => {
   it('the header, its breakdown line and every Promise health row say whose rows they count', () => {
     drawOverview(stats(ago(4)), promiseData(ago(4)))
-    const header = host.querySelector('[aria-label="Triage grading status"]')!
-    expect(header.textContent).toContain(`Agreed · ${POPULATION_WORDS.everyone} · 14 days`)
+    // The share moved from the line at the top to its picture (2026-12-25); it still says whose grades.
+    const share = host.querySelector('[data-testid="judge-recent-agreement"]')!
+    expect(share.textContent).toContain(`Agreed · ${POPULATION_WORDS.everyone} · 14 days`)
     const line = host.querySelector('[data-testid="judge-breakdown-agreement"]')!
     expect(line.textContent).toContain('36% agreed')
     expect(line.textContent).toContain(POPULATION_WORDS.everyone)

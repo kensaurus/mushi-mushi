@@ -17,6 +17,7 @@ import { resolve } from 'node:path'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
 import { makeFakeDb, type FakeDb, type Row } from './__stubs__/fake-supabase.ts'
+import { refusedCall, SECONDARY_LIMIT_WAIT, WORKFLOW_REFUSED_BY_NAME } from './__stubs__/github-answers.ts'
 
 const fakeLog = vi.hoisted(() => {
   const logger: Record<string, unknown> = {}
@@ -301,10 +302,16 @@ describe('the verify workflow', () => {
     calls.installed.mockResolvedValue(true)
     expect((await call(app(), 'POST', `/v1/admin/projects/${P}/verify-workflow/pr`)).json.error?.code).toBe('ALREADY_INSTALLED')
     calls.installed.mockResolvedValue(false)
-    calls.openPr.mockRejectedValue(new Error('GitHub PUT https://api.github.com/repos/acme/app/contents/x → 403: refusing to allow a GitHub App to create or update workflow'))
+    calls.openPr.mockRejectedValue(refusedCall(WORKFLOW_REFUSED_BY_NAME))
     const res = await call(app(), 'POST', `/v1/admin/projects/${P}/verify-workflow/pr`)
     expect(res.status).toBe(403)
     expect(res.json.error?.code).toBe('GITHUB_WORKFLOWS_WRITE_MISSING')
+
+    // A rate limit is not a missing permission: it says when to try again.
+    calls.openPr.mockRejectedValue(refusedCall(SECONDARY_LIMIT_WAIT))
+    const limited = await call(app(), 'POST', `/v1/admin/projects/${P}/verify-workflow/pr`)
+    expect(limited.status).toBe(429)
+    expect(limited.json.error?.code).toBe('GITHUB_RATE_LIMITED')
   })
 })
 
